@@ -5,10 +5,11 @@
 // sync-data.mjs / wipe-history.mjs) and writes gzipped JSONL files the engine
 // history tests can read later:
 //   <out>/snapshots/<UNDERLYING>/<YEAR>.jsonl.gz      daily snapshot rows
-//     {date, symbol, expiry, strike, right, bid, ask, iv, delta, gamma, vega,
-//      theta, source:"webull", underlying, spot, last, volume, oi, bid_size,
-//      ask_size, rho, quote_time, delay_min, stale, wide}
-//     (the row shape shared with the DoltHub history pull, source "dolthub")
+//     the shared option-history shape (OPTION_HISTORY_FIELDS: date, symbol,
+//     underlying, expiry, strike, right, bid, ask, iv, delta, gamma, vega,
+//     theta, source:"webull") then every extra field (OPTION_HISTORY_EXTRA)
+//     (the same shape as the DoltHub and ThetaData imports, so
+//     historyReader(<out>/snapshots) reads all three)
 //   <out>/expired-bars/<UNDERLYING>/<YEAR>.jsonl.gz   expired contracts' daily bars
 //     {date, symbol, expiry, strike, right, open, high, low, close, volume, source:"webull-bars"}
 //   <out>/manifest.json                                counts, date range, run time
@@ -21,6 +22,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { webullDataKeys, readGz } from "../lib/webull-data/store.mjs";
+import { OPTION_HISTORY_FIELDS, OPTION_HISTORY_EXTRA } from "../lib/option-history/index.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, def = null) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def; };
@@ -29,8 +31,12 @@ const out = resolve(flag("--out", "research-kit/webull-options"));
 const from = flag("--from", "0000-00-00"), to = flag("--to", "9999-99-99");
 const only = flag("--symbols") ? new Set(flag("--symbols").toUpperCase().split(",").map((s) => s.trim()).filter(Boolean)) : null;
 
-const SHARED = ["date", "symbol", "expiry", "strike", "right", "bid", "ask", "iv", "delta", "gamma", "vega", "theta", "source",
-  "underlying", "spot", "last", "volume", "oi", "bid_size", "ask_size", "rho", "quote_time", "delay_min", "stale", "wide"];
+// The shared option-history shape first (lib/option-history/index.mjs), then
+// every other field the saver keeps (OPTION_HISTORY_EXTRA), so nothing Webull
+// gave us is dropped on the way to the bench (OHLC, previous close, dollar
+// volume, the regular stock close, cycle and Penny Pilot flag were dropped
+// before 2026-11-29).
+const SHARED = [...OPTION_HISTORY_FIELDS, ...OPTION_HISTORY_EXTRA.filter((k) => !OPTION_HISTORY_FIELDS.includes(k))];
 const pick = (row) => Object.fromEntries(SHARED.map((k) => [k, row[k] ?? null]));
 
 function addTo(files, dir, sym, year, line) {

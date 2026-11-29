@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { occSymbol, rightOf, normalizeDoltRow, parseDoltApi, doltQueryUrl, writeRows, readYear, historyReader } from "../lib/option-history/index.mjs";
+import { occSymbol, rightOf, normalizeDoltRow, parseDoltApi, doltQueryUrl, writeRows, readYear, historyReader,
+  normalizeThetaRow, mergeThetaRows, parseCsv, OPTION_HISTORY_FIELDS, OPTION_HISTORY_EXTRA } from "../lib/option-history/index.mjs";
+import { insideGitCheckout, rowsOfFile } from "./thetadata-options-import.mjs";
 import { matchContract, repriceTrade, summarizeReprice, expiryIso } from "../lib/option-history/reprice.mjs";
 import { monthsBetween, monthSql } from "./dolthub-options-pull.mjs";
 import { runRealPrices } from "./engines-real-prices.mjs";
@@ -79,5 +81,23 @@ const closed = { engine: "reversion", setup: "oversold-bounce", symbol: "AAPL", 
 const tr = tradeOutRow(closed);
 ok("trades-out row: dates cut to days, contract fields flattened", tr.entryDate === "2024-03-01" && tr.exitDate === "2024-03-08" && tr.strike === 180 && tr.entryMid === 4.8 && tr.pnlPct === 31);
 ok("trades-out skips share trades", tradeOutRow({ ...closed, contract: { structure: "shares" } }) === null);
+
+// ---- ThetaData rows (2026-11-29)
+const tdQuote = normalizeThetaRow({ root: "AAPL", expiration: "20261218", strike: "150000", right: "C", date: "20261120", bid: "2.10", ask: "2.20", bid_size: "12", close: "2.15", volume: "40", count: "7" });
+ok("ThetaData v2 quote row: YYYYMMDD dates, strike in 1/1000 dollars", tdQuote.symbol === "AAPL261218C00150000" && tdQuote.strike === 150 && tdQuote.date === "2026-11-20" && tdQuote.bid === 2.1 && tdQuote.trades === 7);
+const tdGreeks = normalizeThetaRow({ Symbol: "AAPL", Expiration: "2026-12-18", Strike: "150.00", Right: "CALL", Timestamp: "2026-11-20T17:15:00.000", implied_vol: "0.312", delta: "0.41", underlying_price: "148.2" });
+ok("ThetaData v3 greeks row: ISO times, dollar strike, any header case", tdGreeks.symbol === tdQuote.symbol && tdGreeks.iv === 0.312 && tdGreeks.spot === 148.2);
+ok("failed IV solve dropped", normalizeThetaRow({ symbol: "AAPL", expiration: "2026-12-18", strike: "150", right: "P", date: "20261120", bid: "1", ask: "1.1", implied_vol: "0" }).iv === undefined);
+ok("unnamed contract is null", normalizeThetaRow({ symbol: "AAPL", strike: "150", right: "C", date: "20261120" }) === null);
+const tdOi = normalizeThetaRow({ root: "AAPL", expiration: "20261218", strike: "150000", right: "C", date: "20261120", open_interest: "5100" });
+const merged = mergeThetaRows([tdQuote, tdGreeks, tdOi, normalizeThetaRow({ root: "AAPL", expiration: "20261218", strike: "150000", right: "P", date: "20261120", bid: "3", ask: "2" })]);
+ok("quote + greeks + OI merge into one row; crossed market dropped", merged.length === 1 && merged[0].bid === 2.1 && merged[0].iv === 0.312 && merged[0].oi === 5100 && merged[0].spot === 148.2 && merged[0].source === "thetadata");
+ok("merged row in the shared field order", Object.keys(merged[0]).join() === [...OPTION_HISTORY_FIELDS, ...OPTION_HISTORY_EXTRA].join());
+ok("CSV with quoted commas", parseCsv('a,b,c\n1,"x, y",3\n').map((r) => r.b).join() === "x, y");
+ok("Terminal v2 JSON header+response read", rowsOfFile("x.json", JSON.stringify({ header: { format: ["root", "bid"] }, response: [["AAPL", 1.5]] }))[0].bid === 1.5);
+const tdDir = mkdtempSync(join(tmpdir(), "td-hist-"));
+writeRows(tdDir, merged);
+ok("ThetaData rows read back by the same history reader", historyReader(tdDir).rowsOn("AAPL", "2026-11-20")[0].oi === 5100);
+ok("licensed output refused inside a git checkout", insideGitCheckout(new URL("../lib/", import.meta.url).pathname) === true && insideGitCheckout(tdDir) === false);
 
 console.log(`option history smoke: ${n} checks passed`);

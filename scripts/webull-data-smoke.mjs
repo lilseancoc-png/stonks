@@ -65,6 +65,20 @@ ok(sel.some((c) => c.held && c.k === 140), "held contract kept outside the band"
 ok(sel.every((c) => c.held || (c.e !== "2026-11-24" && Math.abs(c.k / 100 - 1) <= 0.2)), "inside window (7-400 days) and band");
 ok(sel.filter((c) => !c.held).every((c) => c.k >= 90 && c.k <= 110), "nearest the money first");
 ok(!sel.some((c) => c.e === "2028-01-21" && !c.held), "past 400 days skipped");
+// Expiry weights (2026-11-29): a 225-contract name-day spends most of its
+// quota 15-60 days out and reaches the 30-delta wings there.
+{
+  const date = "2026-11-30", S = 270, add = (d) => new Date(Date.parse(date + "T12:00:00Z") + d * 864e5).toISOString().slice(0, 10);
+  const ch = [];
+  for (const d of [11, 18, 25, 32, 46, 60, 81, 109, 137, 200, 291, 382]) for (let k = 216; k <= 324; k += 5) for (const t of ["C", "P"]) ch.push({ s: occSymbol("XYZ", add(d), t, k), e: add(d), k, t });
+  const pick = selectContracts(ch, { spot: S, date, quota: 225 });
+  eq(pick.length, 225, "weighted selection fills the quota");
+  const mid = pick.filter((c) => { const d = (Date.parse(c.e) - Date.parse(date)) / 864e5; return d >= 15 && d <= 60; });
+  ok(mid.length / pick.length >= 0.5, "half or more of the quota 15-60 days out");
+  const k46 = pick.filter((c) => c.e === add(46)).map((c) => c.k);
+  ok(Math.min(...k46) <= S * 0.9 && Math.max(...k46) >= S * 1.1, "a 46-day expiry spans 10%+ each side (30-delta wings)");
+  ok(pick.every((c) => !("z" in c)), "sort key not saved");
+}
 
 // --- calendar ------------------------------------------------------------------------
 const at = (iso) => Date.parse(iso);
@@ -115,7 +129,7 @@ function fakeWebull({ clock, expiredAlive = () => true, log = [] } = {}) {
     get: async (path, q) => {
       clock.t += 120;
       log.push({ path, q, t: clock.t });
-      if (path.endsWith("/stocks/snapshots/list")) return q.symbols.split(",").filter((s) => SPOT[s] && (q.category === "US_ETF") === (s === "SPY")).map((s) => ({ symbol: s, price: String(SPOT[s]), quote_time: clock.t }));
+      if (path.endsWith("/stocks/snapshots/list")) return q.symbols.split(",").filter((s) => SPOT[s] && (q.category === "US_ETF") === (s === "SPY")).map((s) => ({ symbol: s, price: String(SPOT[s]), close: String(SPOT[s] - 0.5), pre_close: "98", volume: "1000", bid: String(SPOT[s] - 0.01), ask: String(SPOT[s] + 0.01), quote_time: clock.t, last_trade_time: clock.t }));
       if (path.endsWith("/options/contracts/list")) {
         const all = fullChain(q.underlying_symbols).filter((c) => Number(c.strike_price) >= Number(q.strike_price_gte) && Number(c.strike_price) <= Number(q.strike_price_lte));
         const start = Number(q.pagination_key || 0);
@@ -163,6 +177,15 @@ const gz = (store, key) => JSON.parse(gunzipSync(store.m.get(key)).toString("utf
   ok(aapl.rows.every((x) => x.expiry >= "2026-11-26"), "nothing under 7 days snapshotted");
   ok(aapl.rows.every((x) => x.stale === false && x.delay_min === 15), "fresh, delayed 15 min");
   ok(store.m.has(webullDataKeys.snapshot("2026-11-19", "SPY")), "fund snapshot (US_ETF category)");
+  // v2 (2026-11-29): the stock snapshot beside the options, contract meta on each row.
+  eq(aapl.v, 2, "snapshot doc v2");
+  eq([aapl.under.price, aapl.under.close, aapl.under.pre_close, aapl.under.volume], [100, 99.5, 98, 1000], "stock snapshot kept (price, regular close, previous close, volume)");
+  ok(aapl.rows.every((x) => x.under_close === 99.5 && x.spot === 100), "each row carries spot and the regular close");
+  ok(aapl.rows.filter((x) => x.symbol !== "AAPL270115C00150000").every((x) => x.cycle === "MONTHLY" && x.pp === 1), "picked rows carry cycle + Penny Pilot flag");
+  ok(aapl.rows.every((x) => x.deal_amount === 50388.23), "dollar volume kept");
+  eq(new Set(aapl.rows.map((x) => x.symbol)).size, aapl.rows.length, "one row per contract per day");
+  const stAfter = await readGz(store, webullDataKeys.state());
+  ok(!Object.keys(stAfter.jobs["option-snapshots"].state.day.meta || {}).length, "contract meta cleared from the cursor once written");
   // Registry: snapshotted contracts and this week's (first run) contracts.
   const reg1120 = gz(store, webullDataKeys.registry("2026-11-20"));
   ok(Object.keys(reg1120.contracts).length > 0, "first run registers this week's soon-to-expire contracts");

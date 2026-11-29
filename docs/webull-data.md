@@ -83,8 +83,15 @@ the job's own object, kept across days (also `ctx.state` in run and save).
    plus the Macro engine's funds, `lib/webull-data/universe.mjs`), one stock
    snapshot for the spot, the contract list within 20% of spot, then option
    snapshots (20 contracts a call) for standard 100-share contracts 7 to 400
-   days out, nearest the money first (distance scaled by time to expiry), up to
-   12,000 contracts a day shared across the names. Every contract an open Top
+   days out, up to
+   18,000 contracts a day shared across the names (12,000 until 2026-11-29;
+   the 12,000-contract days used about 30 of the 50-minute window). Each
+   name's share is split across its expiries by `EXPIRY_WEIGHTS` (most for
+   15-60 days, least past 120) and each expiry takes its share nearest the
+   money (distance in rough standard moves, capped at `Z_CAP`); unused shares
+   go back to the pool. Until 2026-11-29 one sort across all expiries put 44%
+   of the rows past 120 days and reached the 30-delta call on only 4% of 20-60
+   day expiries (the storage inventory's first run). Every contract an open Top
    Pick or engine trade holds is always included, even outside the band. Each
    saved contract joins the expiry registry, which the expiry saver reads after
    it expires.
@@ -205,7 +212,17 @@ never read by the MCP:
 
 Snapshot rows use the shared research row shape (`date, symbol, expiry, strike,
 right, bid, ask, iv, delta, gamma, vega, theta, source`) plus `underlying, spot,
-last, volume, oi, bid_size, ask_size, rho, quote_time, delay_min, stale, wide`.
+last, open, high, low, close, pre_close, volume, oi, deal_amount, bid_size,
+ask_size, rho, quote_time, last_trade_time, delay_min, instrument_id, stale,
+wide`, and since 2026-11-29 (snapshot doc `v: 2`) `under_close` (the stock's
+regular-session close: the runner reads at 16:40 ET, so `spot`, Webull's latest
+stock price, can carry an after-hours move while the 15-minute-late option
+quotes are the 16:00 close), `cycle` (Webull's `expired_cycle`, weekly or
+monthly) and `pp` (Penny Pilot flag), and the doc header keeps the whole stock
+snapshot as `under` (price, close, previous close, open, high, low, bid, ask,
+volume, quote and trade times). A contract asked twice in one day is kept once.
+Webull sends `change` and `change_ratio` too; they are `close - pre_close` and
+are not kept.
 `stale` = the quote is 30+ minutes older than the newest quote for that name;
 `wide` = no two-sided market or a spread over 50% of the mid. Values are kept
 as Webull sent them (15 minutes delayed on the paper keys), never filled in.
@@ -215,7 +232,8 @@ as Webull sent them (15 minutes delayed on the paper keys), never filled in.
 - Owner Settings → Live site: **Webull daily data** (`WEBULL_DATA`, the whole
   runner) and **Webull option price saver** (`WEBULL_OPTION_SAVER`, both jobs).
   Unset = on; both are site switches that can only turn the job off.
-- Vercel env (optional): `WEBULL_OPTION_MAX_CONTRACTS` (default 12000),
+- Vercel env (optional): `WEBULL_OPTION_MAX_CONTRACTS` (default 18000; a
+  value set there wins over the default),
   `WEBULL_OPTION_STRIKE_BAND` (0.20), `WEBULL_OPTION_MIN_DTE` (7),
   `WEBULL_OPTION_MAX_DTE` (400). The runner uses the mirror's
   `WEBULL_APP_KEY` / `WEBULL_APP_SECRET` (and optional `WEBULL_ACCESS_TOKEN`);
@@ -250,13 +268,47 @@ node --env-file=r2.env scripts/webull-options-export.mjs --out research-kit/webu
   [--from 2026-11-19] [--to 2026-12-31] [--symbols AAPL,SPY] [--no-bars]
 ```
 
-- `snapshots/<UNDERLYING>/<YEAR>.jsonl.gz` (the row shape above, the same shape
-  as the DoltHub history pull, `source: "dolthub"`),
+- `snapshots/<UNDERLYING>/<YEAR>.jsonl.gz` (every field above, in the shared
+  option-history order `OPTION_HISTORY_FIELDS` then `OPTION_HISTORY_EXTRA`,
+  `lib/option-history/index.mjs`; the same shape as the DoltHub pull and the
+  ThetaData import, so `historyReader(<out>/snapshots)` and
+  `scripts/engines-real-prices.mjs --history` read any of them),
 - `expired-bars/<UNDERLYING>/<YEAR>.jsonl.gz` (`date, symbol, expiry, strike,
   right, open, high, low, close, volume, source: "webull-bars"`),
 - `manifest.json` (counts, date range).
 
 Wiring these prices into `lib/engines/backtest.mjs` is a later step.
+
+### ThetaData beside it (2026-11-29)
+
+`scripts/thetadata-options-import.mjs --in <Terminal files> --out <folder>
+--delete-by YYYY-MM-DD` turns a ThetaData download (end-of-day quotes, Greeks
+and open interest, CSV or JSON) into the same rows, `source: "thetadata"`
+(`normalizeThetaRow`, `mergeThetaRows`). ThetaData's agreement is personal
+internal use, no redistribution, and every row deleted within 30 days of the
+subscription ending, so the import refuses a folder inside any git checkout,
+writes a `LICENSED.json` marker with the delete-by date, and
+`scripts/licensed-data-purge.mjs --dir <folder> --apply` deletes it (leaving a
+receipt with counts only). Licensed rows never go to R2, `data/` or the site;
+only aggregate results are kept. Check the first real file's column names
+against `normalizeThetaRow` before a long import (Terminal v2 and v3 differ).
+
+## Storage inventory and the completeness check (2026-11-29)
+
+`.github/workflows/storage-inventory.yml` (weekly, Sunday, and by hand) runs
+`scripts/storage-inventory.mjs`: it lists the whole private store, groups the
+keys by folded pattern (dates, tickers, contracts and generation ids become
+`<date>`, `<SYM>`, `<contract>`, `<gen>`; `lib/storage-inventory.mjs`), compares
+with the previous week's report for growth, and audits the Webull option data
+(`lib/webull-data/audit.mjs`): days saved and trading sessions missed, rows and
+bytes per day, contracts and expiries per name-day, the share of 20-60 day
+expiries that reach the 30-delta call and put, how often each field is filled,
+duplicates, crossed or one-sided markets, wide and stale shares, the after-hours
+spot gap, and for expired contracts registered vs saved vs deleted at Webull vs
+not saved. Each run writes one report (`_stonks/storage-inventory/v1/<date>.json.gz`)
+and prints counts, sizes and shares only (no ticker, price or contract); its
+last line, `STORAGE_INVENTORY_JSON {...}`, feeds the storage tracker page.
+Test: `node scripts/storage-inventory-smoke.mjs`.
 
 ## Assumptions
 
