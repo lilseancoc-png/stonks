@@ -2,6 +2,7 @@
 // and the fetch stub below; the build's usage ledger is only updated in memory.
 import assert from "node:assert/strict";
 
+delete process.env.AI_GEMINI_FALLBACK;
 process.env.AI_PROVIDER = "  ";
 delete process.env.GEMINI_API_KEY;
 process.env.ANTHROPIC_API_KEY = "fixture-claude";
@@ -196,4 +197,62 @@ assert.equal(collected.index.pendingBatch, undefined);
 assert.equal(collected.index.calls.AAPL.headline, summary.headline);
 assert.equal(collected.keyless, true);
 
-console.log("Insight providers passed: Gemini compatibility, Claude refusal, brief, Leadership, grounded search, transcript batching, and cost.");
+// Exercise the normal brief entry point with both transports. The API errors
+// are synthetic and never leave the process, even when testing account errors.
+process.env.AI_GEMINI_FALLBACK = "1";
+process.env.ANTHROPIC_API_KEY = "fixture-claude";
+const routed = createInsightClient(5000);
+const hosts = [];
+let firstResponse;
+globalThis.fetch = async (url) => {
+  const target = new URL(url);
+  hosts.push(target.hostname);
+  if (target.hostname === "api.anthropic.com") {
+    if (firstResponse instanceof Error) throw firstResponse;
+    return firstResponse;
+  }
+  assert.equal(target.hostname, "generativelanguage.googleapis.com");
+  assert.match(target.pathname, /gemini-3\.6-flash:generateContent$/);
+  return Response.json({
+    candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(brief) }] } }],
+    usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
+  });
+};
+firstResponse = Response.json({ content: [{ type: "text", text: JSON.stringify(brief) }], usage, stop_reason: "end_turn" });
+assert.equal((await generateBrief(routed, "morning", "2026-11-02", {})).model, analysis);
+assert.deepEqual(hosts, ["api.anthropic.com"]);
+const unavailableReplies = [401, 402, 403, 404, 408, 429, 503, 529].map(status =>
+  Response.json({ error: { type: "test_error" } }, { status, headers: { "retry-after": "300" } }));
+unavailableReplies.push(new DOMException("Provider timed out", "TimeoutError"));
+for (const response of unavailableReplies) {
+  hosts.length = 0;
+  firstResponse = response;
+  const result = await generateBrief(routed, "morning", "2026-11-02", {});
+  assert.equal(result.model, "gemini-3.6-flash", "record the model that produced the brief");
+  assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com"]);
+}
+
+// A content refusal and invalid request fail without sending the prompt to Gemini.
+for (const response of [
+  Response.json({ content: [], usage, stop_reason: "refusal" }),
+  Response.json({ error: { type: "invalid_request_error" } }, { status: 400 }),
+]) {
+  hosts.length = 0;
+  firstResponse = response;
+  await assert.rejects(generateBrief(routed, "morning", "2026-11-02", {}), /empty AI response|Claude HTTP 400/);
+  assert.deepEqual(hosts, ["api.anthropic.com"]);
+}
+
+delete process.env.ANTHROPIC_API_KEY;
+hosts.length = 0;
+assert.equal(hasInsightKey(), true);
+assert.equal(hasInsightKey(process.env, "claude"), false, "pending Claude batches still require their original credential");
+assert.equal(aiGraderMode(), "live");
+assert.throws(() => createInsightClient(5000, "claude"), /ANTHROPIC_API_KEY/);
+assert.equal(aiModelForAttempt(fast, 0), "gemini-3.1-flash-lite");
+const keylessPrimary = await generateBrief(createInsightClient(5000), "morning", "2026-11-02", {});
+assert.equal(keylessPrimary.model, "gemini-3.6-flash");
+assert.deepEqual(hosts, ["generativelanguage.googleapis.com"]);
+assert.ok(transcriptSummaryGenerateConfig("gemini").responseSchema, "Gemini transcripts keep their original request schema");
+
+console.log("Insight providers passed: routing, failover, refusals, brief, Leadership, grounded search, transcript batching, and cost.");

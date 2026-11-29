@@ -2,7 +2,7 @@
 // Never hydrate or publish market data, and report only usage and pass/fail.
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createInsightClient, hasInsightKey, insightModel, INSIGHT_PROVIDER } from "./insight-provider.mjs";
+import { createInsightClient, geminiFallbackEnabled, geminiFallbackModel, hasInsightKey, insightModel, INSIGHT_PROVIDER } from "./insight-provider.mjs";
 import {
   generateAiTheses, generateBrief, parseTranscriptSummaryResponse, transcriptSummaryGenerateConfig,
 } from "./build.mjs";
@@ -11,7 +11,7 @@ import { buildTranscriptBatchRequests, extractBatchResponses } from "../lib/tran
 import { TECH_PROXY_HTML } from "./fixtures/corporate-structure.mjs";
 
 assert.equal(INSIGHT_PROVIDER, "claude");
-assert.ok(hasInsightKey(), "ANTHROPIC_API_KEY is missing");
+assert.ok(hasInsightKey(process.env, "claude"), "ANTHROPIC_API_KEY is missing");
 const client = createInsightClient(90_000);
 const haiku = insightModel();
 const sonnet = insightModel(undefined, "analysis");
@@ -28,6 +28,32 @@ const brief = await generateBrief(client, "morning", date, {});
 assert.equal(brief.model, sonnet);
 assert.ok(brief.headline && brief.summary);
 console.log("Morning brief passed");
+
+if (process.argv.includes("--brief-fallback")) {
+  assert.ok(geminiFallbackEnabled(), "AI_GEMINI_FALLBACK and GEMINI_API_KEY are required");
+  const fetchProvider = globalThis.fetch;
+  const hosts = [];
+  try {
+    globalThis.fetch = (url, options) => {
+      const host = new URL(url).hostname;
+      hosts.push(host);
+      if (host === "api.anthropic.com") {
+        return Promise.resolve(Response.json({ error: { type: "overloaded_error" } }, { status: 503 }));
+      }
+      assert.equal(host, "generativelanguage.googleapis.com");
+      return fetchProvider(url, options);
+    };
+    const fallback = await generateBrief(client, "morning", date, {});
+    assert.equal(fallback.model, geminiFallbackModel(sonnet));
+    assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com"]);
+    assert.ok(fallback.headline && fallback.summary);
+    console.log("Gemini failover passed with a live " + fallback.model + " brief");
+  } finally {
+    globalThis.fetch = fetchProvider;
+  }
+  process.exit(0);
+}
+
 
 const filing = htmlToText(TECH_PROXY_HTML);
 const proxy = await extractProxyFacts({
