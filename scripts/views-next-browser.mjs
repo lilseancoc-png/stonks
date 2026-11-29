@@ -134,7 +134,7 @@ const data = {
 // --- server --------------------------------------------------------------------
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 let owner = true;
-const posts = [], publicAsks = [], recordAsks = [];
+const posts = [], publicAsks = [], recordAsks = [], dataAsks = [];
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const json = (v, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(v)); };
@@ -164,6 +164,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/auth/') && url.pathname !== '/api/auth/me') { if (!owner) publicAsks.push(url.pathname); return owner ? json({}) : json({ error: 'auth required' }, 401); }
   const key = url.pathname === '/api/auth/me' ? url.searchParams.get('data') : /^\/(?:api\/)?data\//.test(url.pathname) ? url.pathname.replace(/^\/(?:api\/)?data\//, '') : null;
   if (key) {
+    dataAsks.push(key);
     if (isPremiumKey(key) && !owner) { publicAsks.push(key); return json({ error: 'auth required' }, 401); }
     return key in data ? json(data[key]) : json({});
   }
@@ -291,6 +292,69 @@ try {
         ok(await s.page.locator('[data-stock-cone]').count() === 1, 'expected-move button');
         ok(/short interest/i.test(await s.page.locator('body').innerText()), 'short interest stat');
         await finish(s, 'stock-chart-' + t, '#stp-chart');
+        // The tab row sits above the chart and stays pinned under the site
+        // header; a tab opens its content just under it; the sector shows
+        // once; no key-number tile sits alone on the last row.
+        s = await open(width, theme, 'stock', '&s=NVDA');
+        await s.page.locator('#stp-chart').waitFor({ state: 'visible', timeout: 15000 });
+        if (owner) await s.page.waitForFunction(() => window.STONKS_OWNER_ACCESS === true, null, { timeout: 15000 });
+        await s.page.waitForTimeout(400);
+        const lay = await s.page.evaluate(() => {
+          const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+          const stats = document.querySelector('#stock-root .stp-stats');
+          const tiles = [...stats.children].map((c) => c.getBoundingClientRect());
+          const lastTop = Math.max(...tiles.map((x) => Math.round(x.top)));
+          const rowW = tiles.filter((x) => Math.round(x.top) === lastTop).reduce((a, x) => a + x.width, 0);
+          const bar = document.querySelector('[data-tabbar-owner]');
+          return {
+            strip: r('#stock-root .stp-tabs').top, chart: r('#stock-root .stp-chart-card').top,
+            sectorTags: document.querySelectorAll('#stock-root .stp-sector').length,
+            blurb: document.querySelector('#page-pane-stock .wf-blurb')?.textContent || '',
+            rowFull: Math.abs(rowW - stats.getBoundingClientRect().width) < 4,
+            headerReal: document.querySelector('.site-header').getBoundingClientRect().height,
+            ownerTab: !!bar && !bar.hidden && bar.offsetParent !== null,
+            tabCols: getComputedStyle(document.getElementById('phone-tabbar')).gridTemplateColumns.split(' ').length,
+          };
+        });
+        ok(lay.strip < lay.chart, 'stock tab row above the chart');
+        ok(lay.sectorTags === 0 && lay.blurb.trim().length > 0, 'sector shown once, under the title');
+        ok(lay.rowFull, 'no lone tile on the last row of key numbers');
+                if (width < 761) ok(lay.ownerTab === owner && lay.tabCols === (owner ? 6 : 5), owner ? 'Owner Trades button on the phone tab bar' : 'no Owner button on the public phone tab bar');
+        else ok(!lay.ownerTab, 'no phone tab bar on a wide screen');
+        await s.page.locator('[data-stock-tab="earnings"]').first().click();
+        await s.page.waitForTimeout(1300);
+        const pin = await s.page.evaluate(() => {
+          const strip = document.querySelector('#stock-root .stp-tabs').getBoundingClientRect();
+          const body = document.getElementById('stp-tab-body').getBoundingClientRect();
+          return { stripTop: strip.top, stripBottom: strip.bottom, bodyTop: body.top, y: scrollY };
+        });
+        ok(pin.y > 0 && pin.bodyTop >= pin.stripBottom - 1 && pin.bodyTop - pin.stripBottom < 40, 'a tab opens its content just under the pinned tab row');
+        ok(Math.abs(pin.stripTop - lay.headerReal) < 2, 'tab row pinned right under the site header');
+        if (owner && width < 761) {
+          await s.page.locator('[data-tabbar-owner]').click();
+          await s.page.waitForFunction(() => document.body.classList.contains('sidenav-open') && document.querySelector('details[data-nav-group="owner-ideas"]')?.open, null, { timeout: 5000 });
+          ok(true, 'the Trades button opens the Owner trade pages');
+          await s.page.keyboard.press('Escape');
+        }
+        await finish(s, 'stock-pinned-tabs-' + t, null);
+        if (owner) {
+          // Grade: one tab style, its News view named Grade news, no second price line.
+          s = await open(width, theme, 'stock', '&s=NVDA');
+          const g = s.page.locator('[data-stock-tab="grade"]').first();
+          await g.waitFor({ state: 'visible', timeout: 15000 });
+          await g.click();
+          await s.page.locator('#stp-tab-body #opt-analysis').waitFor({ state: 'visible', timeout: 15000 });
+          await s.page.waitForTimeout(800);
+          const gr = await s.page.evaluate(() => ({
+            news: document.getElementById('opt-tab-btn-news')?.textContent,
+            caps: getComputedStyle(document.getElementById('opt-tab-btn-tech')).textTransform,
+            spots: document.querySelectorAll('#stp-tab-body .opt-exec-spot').length,
+            spotShown: [...document.querySelectorAll('#stp-tab-body .opt-exec-spot')].some((e) => e.getClientRects().length > 0),
+          }));
+          ok(gr.news === 'Grade news' && gr.caps === 'none', 'Grade views read like the page tabs, News named Grade news');
+          ok(gr.spots > 0 && !gr.spotShown, 'the Grade tab does not repeat the price');
+          await finish(s, 'stock-grade-' + t, '#stp-tab-body .opt-tabs');
+        }
         for (const tab of ['story', 'earnings', 'options', 'owner'].filter((x) => owner || x !== 'owner')) {
           recordAsks.length = 0;
           s = await open(width, theme, 'stock', '&s=NVDA');
@@ -330,14 +394,23 @@ try {
       await finish(s, 'track-gates-' + tag, '.acc-gate-verdict');
     }
     if (want('open-picks')) {
+      dataAsks.length = 0;
       const s = await open(width, theme, 'open-picks');
       await s.page.waitForFunction(() => /Net stock exposure/i.test(document.body.innerText), null, { timeout: 20000 });
+      // Folded by default (2026-11-29): the KPI row shows, the trade list comes
+      // first, and the panel's own files wait until it is opened.
+      ok(await s.page.evaluate(() => !document.querySelector('details.book-risk').open), 'book risk is folded by default');
+      ok(await s.page.evaluate(() => { const l = document.querySelector('#open-picks-root .accuracy-group'), b = document.querySelector('details.book-risk'); return !!(l && b && (l.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)); }), 'the trade list comes before Book risk');
+      ok(await s.page.locator('details.book-risk .book-kpis .mm-kpi').count() === 6, 'six KPI tiles, no orphan tile');
+      await s.page.waitForTimeout(800);
+      ok(!dataAsks.some((k) => /^(market-days|market-analysis)\.json/.test(k)), 'a folded panel reads neither the daily moves nor the What-if file (' + dataAsks.join(', ') + ')');
+      await s.page.locator('details.book-risk > summary').click();
       await s.page.waitForFunction(() => /Fed 12-09|CPI 11-12/.test(document.querySelector('.book-risk')?.innerText || ''), null, { timeout: 10000 });
       ok(/E 11-19/.test(await text(s.page, '.book-risk')), 'expiry ladder flags the report before expiry');
       // v2 (2026-11-23): engine trades, the bad-day estimates and the replays.
       await s.page.waitForFunction(() => /Past sell-offs replayed/i.test(document.querySelector('.book-risk')?.innerText || ''), null, { timeout: 15000 });
       const book = await text(s.page, '.book-risk');
-      ok(/5 trades/.test(book) && /Technicals/.test(book) && /Momentum basket/.test(book), 'book risk counts Top Picks and engine trades');
+      ok(/\b5 of 5 open trades/.test(book) && /Technicals/.test(book) && /Momentum basket/.test(book), 'book risk counts Top Picks and engine trades');
       ok(/A bad day/i.test(book) && /Last year’s days replayed/i.test(book) && /like March 2020/i.test(book), 'bad-day estimates show');
       ok(/In S&P 500 dollars/i.test(book) && /Who carries the risk/i.test(book), 'beta-weighted exposure and risk shares show');
       ok(/Covid crash, 2020/.test(book) && /April 2025 tariff shock/.test(book), 'crash replays show');
@@ -354,21 +427,19 @@ try {
     const saved = data['market-days.json'];
     delete data['market-days.json'];
     const s = await open(1440, 'light', 'open-picks');
+    await s.page.locator('details.book-risk > summary').click();
     await s.page.waitForFunction(() => /could not be read|has no moves in it/i.test(document.querySelector('.book-risk')?.innerText || ''), null, { timeout: 15000 });
     ok(await bookRedraws(s.page) <= 1, 'book risk panel settles with no market days');
     ok(/Net stock exposure/i.test(await text(s.page, '.book-risk')), 'exposure still shows with no market days');
     await finish(s, 'open-picks-book-nodays', '.book-risk');
     data['market-days.json'] = saved;
   }
-  // Closed, reloaded, then opened: the What-if read waits for the open.
+  // Folded, opened, reloaded (remembered open), closed, reloaded (folded):
+  // the What-if read waits for the open.
   if (want('open-picks')) {
-    const s = await open(1440, 'light', 'open-picks');
-    await s.page.waitForFunction(() => /Growth scare/.test(document.querySelector('.book-risk')?.innerText || ''), null, { timeout: 15000 });
-    await s.page.locator('details.book-risk > summary').click();
-    await s.page.waitForFunction(() => !document.querySelector('details.book-risk')?.open, null, { timeout: 5000 });
     const asks = [];
+    const s = await open(1440, 'light', 'open-picks');
     s.page.on('request', (r) => { if (/market-analysis\.json/.test(r.url())) asks.push(r.url()); });
-    await s.page.reload({ waitUntil: 'domcontentloaded' });
     await s.page.waitForFunction(() => document.querySelector('details.book-risk[data-book-lazy]') && !document.querySelector('details.book-risk').open, null, { timeout: 20000 });
     await s.page.waitForTimeout(500);
     ok(asks.length === 0, 'a closed panel does not read the What-if file');
@@ -376,6 +447,14 @@ try {
     await s.page.waitForFunction(() => /Growth scare/.test(document.querySelector('details.book-risk[open]')?.innerText || ''), null, { timeout: 15000 });
     ok(asks.length === 1, 'opening it reads the What-if file once');
     ok(await bookRedraws(s.page) <= 1, 'book risk panel settles after opening');
+    await s.page.reload({ waitUntil: 'domcontentloaded' });
+    await s.page.waitForFunction(() => /Growth scare/.test(document.querySelector('details.book-risk[open]')?.innerText || ''), null, { timeout: 20000 });
+    ok(true, 'an opened panel stays open on the next visit');
+    await s.page.locator('details.book-risk > summary').click();
+    await s.page.waitForFunction(() => !document.querySelector('details.book-risk')?.open, null, { timeout: 5000 });
+    await s.page.reload({ waitUntil: 'domcontentloaded' });
+    await s.page.waitForFunction(() => document.querySelector('details.book-risk[data-book-lazy]') && !document.querySelector('details.book-risk').open, null, { timeout: 20000 });
+    ok(true, 'a closed panel stays folded on the next visit');
     await finish(s, 'open-picks-book-reopened', '.book-risk');
   }
   // Trade journal: add a note with tags on an open trade, then edit the ticker note.

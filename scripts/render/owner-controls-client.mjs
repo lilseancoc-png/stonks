@@ -71,7 +71,8 @@ export function renderOwnerControlsJs() {
   function ocBannerHtml(where){
     var d = OC.data;
     if (!d) return OC.error ? '<span class="oc-b-line muted">Owner controls couldn’t load. The engines read “no control” when nothing is saved.</span>' : '';
-    var link = where === 'engines' ? ' <button type="button" class="oc-b-link oc-b-jump" data-oc-act="jump">Controls below &darr;</button>' : ' <a class="oc-b-link" href="?tab=engines">Open controls &rarr;</a>';
+    // Controls have their own view on the engines page (2026-11-29).
+    var link = where === 'engines' ? ' <button type="button" class="oc-b-link oc-b-jump" data-oc-act="jump">Open controls &rarr;</button>' : ' <a class="oc-b-link" href="?tab=engines&amp;engine=controls">Open controls &rarr;</a>';
     var btn = d.stop
       ? '<button type="button" class="oc-btn oc-btn-go" data-oc-act="resume"' + (OC.saving ? ' disabled' : '') + '>Resume new trades</button>'
       : '<button type="button" class="oc-btn oc-btn-stop" data-oc-act="stop"' + (OC.saving ? ' disabled' : '') + '>Stop new trades</button>';
@@ -247,7 +248,7 @@ export function renderOwnerControlsJs() {
       '<div class="oc-row">' +
         (av ? '<button type="button" class="oc-btn" data-oc-act="lift" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Lift avoid</button>' : '<button type="button" class="oc-btn" data-oc-act="avoid-stock" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Avoid ' + ocEsc(sym) + '</button>') +
         (wa ? '<button type="button" class="oc-btn" data-oc-act="unwatch" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Stop watching</button>' : '<button type="button" class="oc-btn" data-oc-act="watch" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Watch closely</button>') +
-        '<a class="oc-b-link" href="?tab=engines">Check, flag a catalyst or close trades on the Strategy engines page &rarr;</a>' +
+        '<a class="oc-b-link" href="?tab=engines&amp;engine=controls">Check, flag a catalyst or close trades on the Strategy engines page &rarr;</a>' +
       '</div>' + (OC.msg && OC.msg.text ? '<p class="oc-msg ' + (OC.msg.ok ? 'is-ok' : 'is-bad') + '" role="status">' + ocEsc(OC.msg.text) + '</p>' : '') +
       '<p class="stp-src">Avoid: no new Top Picks, engine or Webull paper trade on it; open trades stay. Watch closely: front of each engine queue for five sessions, no bar lowered. Neither changes the grade.</p>';
     host.hidden = false;
@@ -264,7 +265,10 @@ export function renderOwnerControlsJs() {
     var act = btn.getAttribute('data-oc-act'), sym = btn.getAttribute('data-oc-sym');
     if (act === 'stop'){ if (ocConfirm('Stop new trades? No new Top Picks record trades, engine trades or Webull paper opens until you resume. Exits keep running.')) ocPost({ act: 'stop', confirm: true }); return; }
     if (act === 'resume'){ ocPost({ act: 'resume' }); return; }
-    if (act === 'jump'){ var pn = document.getElementById('oc-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (act === 'jump'){
+      if (typeof engSelect === 'function') engSelect('controls');
+      var pn = document.getElementById('oc-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'start', behavior: 'smooth' }); return;
+    }
     if (act === 'dial'){
       var level = btn.getAttribute('data-oc-level');
       if (level === 'riskier' && !ocConfirm('Riskier until Friday’s close? Engine trades buy 1.5x the size (inside the account limits) and the entry bar drops 3 points.')) return;

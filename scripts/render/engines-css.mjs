@@ -6,6 +6,13 @@ export function renderEnginesCss() {
 /* ---- Strategy engines (their own Owner page) ----------------------------- */
 .eng-switch { margin: 0 0 12px; min-width: 0; }
 .eng-tabs { gap: 0; }
+/* Engine bar groups and edge fade (2026-11-29). */
+.eng-tab-group { flex: 0 0 auto; align-self: center; margin: 0 2px 0 12px; padding: 0 2px; font: 650 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.eng-tabs.is-clipped-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.eng-tabs.is-clipped-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.eng-tabs.is-clipped-l.is-clipped-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* Controls (2026-11-29): the Owner controls panel shows on its own view. */
+#page-pane-engines:not([data-eng-view="controls"]) #oc-panel { display: none; }
 .eng-tab { display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; padding-right: 10px; font-size: 13.5px; }
 .eng-tab .ui-tab-count { margin-left: 0; }
 .eng-flag { font: 650 10px/1.5 var(--font-sans); letter-spacing: .05em; text-transform: uppercase; padding: 0 6px; border-radius: var(--r-pill, 999px); color: var(--accent, var(--text-strong)); background: color-mix(in srgb, var(--accent, var(--muted)) 14%, transparent); }
@@ -64,6 +71,15 @@ export function renderEnginesCss() {
 .eng-link { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--accent, var(--text-strong)); cursor: pointer; text-align: left; }
 .eng-link:hover { text-decoration: underline; }
 .eng-open-link { margin: 8px 0 12px; font: 450 13px/1.5 var(--font-sans); color: var(--muted-strong); }
+/* One open-trade count (2026-11-29) and the six-column engine trades table:
+   More columns shows the rest in place; hidden cells stay in the page. */
+.op-count-split { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); font: 450 13px/1.55 var(--font-sans); color: var(--text); }
+.op-count-split b { font-weight: 650; }
+.op-eng-cols:not(.is-more) .vt-more { display: none; }
+.op-eng-tools { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.op-missed-head { margin-top: 16px; }
+.op-eng-detail { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 6px; font: 450 12.5px/1.5 var(--font-sans); color: var(--muted-strong); }
+.op-eng-detail b { font-weight: 600; color: var(--text); }
 .eng-row-skipped td { color: var(--muted-strong); }
 .eng-rank-h { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted-strong); }
 .eng-rank-held td { background: color-mix(in srgb, var(--accent, var(--muted)) 7%, transparent); }

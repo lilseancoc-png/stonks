@@ -41,7 +41,12 @@ try{
   await page.route('**/api/auth/track-record-data?**',route=>new URL(route.request().url()).searchParams.get('key')==='picks-accuracy.json'?route.fulfill({json:record}):route.fulfill({json:{}}));
   await page.goto(preview.base+'/?tab=picks');
   await page.locator('.tpm-scores').first().waitFor();
-  assert.match(await page.locator('.tpm-scores').first().innerText(),/Stock conviction[\s\S]*Market trade score/);
+  // Score once on a tile (2026-11-29): the tile's own number is the market
+  // trade score; the strip only adds a score that differs from it.
+  {const fx=payload.picks[0],strip=await page.locator('.tpm-scores').first().innerText();
+   assert.equal(await page.locator('.pick-tab-card .ptc-score').first().getAttribute('title'),'Market trade score');
+   assert(!/Market trade score/.test(strip),'the tile does not repeat its market trade score');
+   if(Number(fx.stockConviction).toFixed(1)!==Number(fx.tradeScore).toFixed(1))assert.match(strip,/Stock conviction/);}
   await page.locator('.tpm-evidence > summary').click();
   assert.match(await page.locator('.tpm-evidence').innerText(),/Heatmap[\s\S]*Volume[\s\S]*Overseas Markets/);
   assert.equal(await page.locator('.tpm-evidence a').filter({hasText:'Risk analysis'}).getAttribute('href'),'?tab=risk');

@@ -258,7 +258,7 @@ function eqList(a, b, m) { assert.deepEqual(a, b, m); checks++; }
     { tradeId: "e4", engine: "technicals", symbol: "AAA", side: "call", lastSpot: 100, shared: { role: "follower" }, noMirror: true, contract: { strike: 100, expiry: exp, qty: 1, iv: 0.4 } },
   ];
   let html = ctx.bookRiskHtml(open, eng);
-  ok(/Book risk: the paper account/.test(html) && /4 trades/.test(html), "panel lists Top Picks and engine trades, a follower left out");
+  ok(/Book risk: every open trade/.test(html) && /4 of 5 open trades: 4 at the record’s size/.test(html) && /left out: 1 held by another trade on the same contract/.test(html), "panel lists Top Picks and engine trades, a follower left out");
   ok(/Loading the last year/.test(html), "risk waits for the year of moves");
   ok(fetched.includes("/data/market-days.json") && fetched.includes("/data/calendar.json") && fetched.includes("/data/market-analysis.json"), "panel reads market days, the calendar and the What-if sensitivities");
   ok(/held by another trade on the same contract/.test(html), "the follower is named in the notes");
@@ -275,9 +275,17 @@ function eqList(a, b, m) { assert.deepEqual(a, b, m); checks++; }
   // Webull sizes: a filled 3-lot replaces the record's 1, a missed trade drops out.
   ctx.opWb = { by: { tp1: { tradeId: "tp1", fillOutcome: "filled", state: "open", openQty: 3 }, e2: { tradeId: "e2", fillOutcome: "missed", state: "skipped", filledQty: 0 } } };
   html = ctx.bookRiskHtml(open, eng);
-  ok(/1 missed at Webull/.test(html) && /3 trades/.test(html), "a trade Webull missed is left out");
+  ok(/3 of 5 open trades: 1 held at Webull, 2 on the record only/.test(html) && /left out: 1 missed at Webull/.test(html), "a trade Webull missed is left out");
   const memo = ctx.bookData.memo;
   ok(memo && memo.ok, "analysis cached for the page");
+  // Folded (the default): the count line and totals show, and nothing waits
+  // on the year of market days, the calendar or the What-if sensitivities.
+  ctx.VIEWS = { get: () => false, set: () => {} };
+  ctx.bookData.days = null; ctx.bookData.memo = null; fetched.length = 0;
+  html = ctx.bookRiskHtml(open, eng);
+  ok(/data-book-lazy/.test(html) && !/<details[^>]* open/.test(html) && /3 of 5 open trades/.test(html), "Book risk starts folded with its count line");
+  ok(fetched.length === 0, "a folded panel reads no market days, calendar or What-if file");
+  ctx.VIEWS = { get: () => true, set: () => {} };
   ctx.HAS_OWNER_ACCESS = false; fetched.length = 0;
   ok(ctx.bookRiskHtml(open, eng) === "" && fetched.length === 0, "a public visitor gets nothing and fetches nothing");
 }
