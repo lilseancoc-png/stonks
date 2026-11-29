@@ -22,7 +22,15 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-11-29
 
+### Added
+- Read **structured news events** inside the existing per-stock news read (no new AI call): each company event it finds comes back with its type, whether it is new, a surprise from -2 to +2, a horizon, a confidence and whether the move already happened, checked against a supplied headline, 8-K filing or earnings-call line. The stock's 8-K items and its latest earnings-call changes are fed in, and each headline shows its source tier and the stock's move since. The news and catalyst votes read as before. Owner Settings `NEWS_EVENTS` (`lib/news-events.mjs`, docs/news-pipeline.md).
+- Keep an Owner-only **news event log** (`news-events.json`, read before the wipe): every event with the stock's move 1, 5, 10 and 20 sessions later after beta x SPY and its sector, measured per event type on the Evidence board ("News events": 30+ events, the same sign in both halves, BH q 0.10). Nothing feeds the grade until a type passes and the Owner says yes. Owner Settings `NEWS_EVENT_LOG`.
+- Check news against **open trades**: each Top Picks and engine trade gets flag, tighten or close candidate from its stock's new events, shown on Open picks and in the Owner brief and logged with what the trade did after (`news-positions.json`, `lib/news-positions.mjs`). Only a confirmed buyout of the stock (option trades) or a clear thesis killer closes a trade, through the Top Picks thesis-broken close or a new engine `news-close`; a failed event read holds closes for that run. Owner Settings `NEWS_POSITION_FLAGS` and `NEWS_POSITION_ACT`.
+- Log **grade v2** beside today's grade (`lib/grade-v2.mjs`): a fast score (the four trend votes as one capped reading, the 21-day reversal, flow, news events, options) and a slow score (quality, revisions, valuation, growth vs sector), with each stock's chance of rising over 10 sessions and of beating its sector and the market. It rides grades-daily, the run archive and new trades' entry snapshots, and is graded on the Evidence board and in the Calibration lab. The 2006-2026 bench test did not clear the bar (research/grade-v2/results/latest.json); it changes no pick, grade or gate. Owner Settings `GRADE_V2`.
+- Add a **news-event feed** to the engine data checks and the article-text rate to source health on the Update Checker.
+
 ### Changed
+- Merge **one story from several sources** into one headline before the news read: the wire or official copy leads, the longest article text is kept and the rest are listed as also in (`mergeSameStories` in `lib/news-feed.mjs`). Owner Settings `NEWS_STORY_MERGE`.
 - Run the tests shipped from Nov 23 to 29 in the Update Checker CI job (they had no CI step): book risk, the engine data checks, the Top Picks review, the daily bar gap fill, and the Track Record rule-change dots and last-good stock page browser tests.
 
 ### Fixed

@@ -98,6 +98,12 @@ jobs:
           node scripts/data-checks-smoke.mjs
           node scripts/top-picks-review-smoke.mjs
           node scripts/daily-bar-gaps-smoke.mjs
+      - name: Verify the news pipeline and grade v2
+        # Structured news events, the event log, news against open trades,
+        # the one-story merge and the grade v2 challenger (2026-11-29).
+        # Offline, a few seconds.
+        run: |
+          node scripts/news-pipeline-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1
