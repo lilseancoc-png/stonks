@@ -115,7 +115,7 @@ function fakeWebull({ clock, expiredAlive = () => true, log = [] } = {}) {
     get: async (path, q) => {
       clock.t += 120;
       log.push({ path, q, t: clock.t });
-      if (path.endsWith("/stocks/snapshots/list")) return q.symbols.split(",").filter((s) => SPOT[s] && (q.category === "US_ETF") === (s === "SPY")).map((s) => ({ symbol: s, price: String(SPOT[s]), quote_time: clock.t }));
+      if (path.endsWith("/stocks/snapshots/list")) return q.symbols.split(",").filter((s) => SPOT[s] && (q.category === "US_ETF") === (s === "SPY")).map((s) => ({ symbol: s, price: String(SPOT[s]), close: String(SPOT[s] - 0.5), pre_close: "98", volume: "1000", bid: String(SPOT[s] - 0.01), ask: String(SPOT[s] + 0.01), quote_time: clock.t, last_trade_time: clock.t }));
       if (path.endsWith("/options/contracts/list")) {
         const all = fullChain(q.underlying_symbols).filter((c) => Number(c.strike_price) >= Number(q.strike_price_gte) && Number(c.strike_price) <= Number(q.strike_price_lte));
         const start = Number(q.pagination_key || 0);
@@ -163,6 +163,15 @@ const gz = (store, key) => JSON.parse(gunzipSync(store.m.get(key)).toString("utf
   ok(aapl.rows.every((x) => x.expiry >= "2026-11-26"), "nothing under 7 days snapshotted");
   ok(aapl.rows.every((x) => x.stale === false && x.delay_min === 15), "fresh, delayed 15 min");
   ok(store.m.has(webullDataKeys.snapshot("2026-11-19", "SPY")), "fund snapshot (US_ETF category)");
+  // v2 (2026-11-29): the stock snapshot beside the options, contract meta on each row.
+  eq(aapl.v, 2, "snapshot doc v2");
+  eq([aapl.under.price, aapl.under.close, aapl.under.pre_close, aapl.under.volume], [100, 99.5, 98, 1000], "stock snapshot kept (price, regular close, previous close, volume)");
+  ok(aapl.rows.every((x) => x.under_close === 99.5 && x.spot === 100), "each row carries spot and the regular close");
+  ok(aapl.rows.filter((x) => x.symbol !== "AAPL270115C00150000").every((x) => x.cycle === "MONTHLY" && x.pp === 1), "picked rows carry cycle + Penny Pilot flag");
+  ok(aapl.rows.every((x) => x.deal_amount === 50388.23), "dollar volume kept");
+  eq(new Set(aapl.rows.map((x) => x.symbol)).size, aapl.rows.length, "one row per contract per day");
+  const stAfter = await readGz(store, webullDataKeys.state());
+  ok(!Object.keys(stAfter.jobs["option-snapshots"].state.day.meta || {}).length, "contract meta cleared from the cursor once written");
   // Registry: snapshotted contracts and this week's (first run) contracts.
   const reg1120 = gz(store, webullDataKeys.registry("2026-11-20"));
   ok(Object.keys(reg1120.contracts).length > 0, "first run registers this week's soon-to-expire contracts");

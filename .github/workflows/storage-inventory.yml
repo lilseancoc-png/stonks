@@ -1,0 +1,44 @@
+name: Storage inventory
+
+# What the private store holds and how fast it grows, plus the completeness
+# check of the saved Webull option data (scripts/storage-inventory.mjs,
+# 2026-11-29). Read-only on the store except one small report object a run
+# (_stonks/storage-inventory/v1/<date>.json.gz). No AI, no Webull call, no
+# deploy. The log prints folded key patterns, counts and sizes only, never a
+# ticker or a price. Weekly; late GitHub cron runs are fine here.
+on:
+  schedule:
+    - cron: "15 15 * * 0"
+  workflow_dispatch:
+  # TEMPORARY (remove before merge): one run from the PR branch to measure the store.
+  push:
+    branches: [webull-option-data-storage]
+    paths: [".github/workflows/storage-inventory.yml"]
+
+concurrency:
+  group: stonks-storage-inventory
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Measure the private store
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/storage-inventory.mjs
