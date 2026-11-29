@@ -88,6 +88,16 @@ jobs:
         run: |
           node scripts/stale-ticker-copy-smoke.mjs
           node scripts/engine-trade-stamps-smoke.mjs
+      - name: Verify the 2026-11-23 to 11-29 builds
+        # Book risk v2 and exposure (#922, #934), the engine data checks
+        # (#930), the Top Picks review (#919) and the daily bar gap fill
+        # shipped with tests but no CI step (2026-11-29 audit). Offline,
+        # a few seconds.
+        run: |
+          node scripts/book-risk-smoke.mjs
+          node scripts/data-checks-smoke.mjs
+          node scripts/top-picks-review-smoke.mjs
+          node scripts/daily-bar-gaps-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1
@@ -101,3 +111,5 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/ai-disruption-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/journal-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/owner-controls-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs

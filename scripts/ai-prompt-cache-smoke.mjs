@@ -126,6 +126,10 @@ await test("request shapes: explicit, contents prefix, system instruction", () =
   const c = buildCachedRequest({ model: "m", prompt: "P", message: "M", config: base, promptInContents: false });
   assert.deepEqual(c, { model: "m", config: { ...base, systemInstruction: "P" }, contents: "M" });
   assert.notEqual(b.config, base, "the caller's config object is not mutated or shared");
+  // A Claude call (2026-11-29): the instructions ride as the system prompt
+  // with the cache mark, whatever promptInContents says.
+  const d = buildCachedRequest({ model: "m", prompt: "P", message: "M", config: base, cacheSystem: true });
+  assert.deepEqual(d, { model: "m", cacheSystem: true, config: { ...base, systemInstruction: "P" }, contents: "M" });
 });
 
 await test("burst with no caching help: almost nothing hits (the old behavior)", async () => {

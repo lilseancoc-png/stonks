@@ -95,6 +95,20 @@ const toneBody = { timeline: [{ series: "Average Tone", data: pts.map((p) => ({ 
   ok("GDELT: a rate-limit answer stops the pass and leaves the rest undone", r.stopped === "rate limited" && r.done.join(",") === "NFLX" && calls.length === 2);
 }
 {
+  // An HTTP 429 (what GitHub's shared runners get): one wait, then a second
+  // 429 in a row stops the pass instead of asking for every stock.
+  const calls = [];
+  const fetchImpl = fakeFetch([[(u) => u.includes(encodeURIComponent('"Microsoft"')), { status: 429, body: "Please limit requests to one every 5 seconds" }], [() => true, { body: flatBody }]], calls);
+  const r = await readGdelt({ symbols: ["NFLX", "MSFT", "WMT", "COST"], nowMs: NOW, fetchImpl, gapMs: 0, rateWaitMs: 0 });
+  ok("GDELT: an HTTP 429 waits once, then a second 429 stops the pass as rate limited", r.stopped === "rate limited" && r.done.join(",") === "NFLX" && calls.length === 3 && r.errors.length === 1);
+  let n = 0;
+  const once = fakeFetch([[(u) => u.includes(encodeURIComponent('"Microsoft"')) && n++ === 0, { status: 429, body: "" }], [() => true, { body: flatBody }]], []);
+  const r2 = await readGdelt({ symbols: ["NFLX", "MSFT", "WMT"], nowMs: NOW, fetchImpl: once, gapMs: 0, rateWaitMs: 0 });
+  ok("GDELT: a single 429 is waited out and the pass goes on", r2.stopped === null && r2.done.join(",") === "NFLX,MSFT,WMT" && r2.errors.length === 0);
+  const r3 = await readGdelt({ symbols: ["NFLX", "MSFT", "WMT"], nowMs: NOW, fetchImpl: fakeFetch([[(u) => u.includes(encodeURIComponent('"Microsoft"')), { status: 429, body: "" }], [() => true, { body: flatBody }]], []), gapMs: 0, rateWaitMs: 60000, budgetMs: 1000 });
+  ok("GDELT: no time left for the wait stops the pass at the first 429", r3.stopped === "rate limited" && r3.done.join(",") === "NFLX" && r3.calls === 2);
+}
+{
   const fetchImpl = fakeFetch([[(u) => u.includes(encodeURIComponent('"Netflix"')), { status: 500, body: "x" }], [() => true, { body: flatBody }]], []);
   const r = await readGdelt({ symbols: ["NFLX", "MSFT"], nowMs: NOW, fetchImpl, gapMs: 0 });
   ok("GDELT: a failed stock is not marked done; the next one still reads", r.done.join(",") === "MSFT" && r.errors.length === 1);

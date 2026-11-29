@@ -13,6 +13,7 @@ import { ISM_CALENDAR_URL, ISM_SCHEDULE_VERIFIED_AT, censusCalendarUrl, parseCen
 import { computeStreakForTicker, streakTrendRead } from "../lib/streaks.mjs";
 export { computeStreakForTicker } from "../lib/streaks.mjs";
 import { PATTERN_HISTORY_DAYS, splitPatternHistory } from "../lib/pattern-history.mjs";
+import { fillDailyGaps, trimEarlyClose } from "../lib/daily-bar-gaps.mjs";
 import { buildRatesHistory } from "../lib/rates-history.mjs";
 // Renders index.html — a single-purpose Option Contract Rater.
 //
@@ -46,7 +47,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
-  INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  CLAUDE_INSIGHT_MODELS, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
   geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel,
 } from "./insight-provider.mjs";
 import YahooFinance from "yahoo-finance2";
@@ -3607,22 +3608,39 @@ async function fetchTickerChain(symbol) {
   let patternBars = null;
   let intraday = null;
   let priceHistoryProvenance = null;
+  let dailyRaw = null;
   try {
     const requestedAt = new Date().toISOString();
-    const history = splitPatternHistory(await fetchHistoricalBars(symbol));
+    dailyRaw = await fetchHistoricalBars(symbol);
     priceHistoryProvenance = { provider: 'Yahoo Finance chart', interval: '1d', requestedAt, fetchedAt: new Date().toISOString() };
-    bars = history.technical;
-    patternBars = history.research;
-    technicals = computeTechnicals(bars);
   } catch (err) {
     console.log(`    ⚠ ${symbol} historical/technicals failed: ${summarizeYahooError(err)}`);
   }
   // Intraday (30m) for the 1W/1M chart. Independent
   // of the daily fetch above and non-fatal — a failure just hides intraday.
+  // Rows after a 13:00 ET early close are dropped (trimEarlyClose).
   try {
-    intraday = await fetchIntradayBars(symbol);
+    intraday = trimEarlyClose(await fetchIntradayBars(symbol));
   } catch (err) {
     console.log(`    ⚠ ${symbol} intraday fetch failed: ${summarizeYahooError(err)}`);
+  }
+  // Sessions Yahoo's daily chart left out (SNDK's split week, 2026-11-20 to
+  // 11-25) are rebuilt from complete 30-minute sessions (lib/daily-bar-gaps.mjs)
+  // before the technicals read them.
+  if (dailyRaw) {
+    try {
+      const gap = fillDailyGaps(dailyRaw, intraday, { todayEt: etDateKey(new Date()) });
+      if (gap.filled.length) {
+        console.log(`    · ${symbol} daily history: ${gap.filled.length} session(s) missing from Yahoo's daily chart filled from 30-minute bars (${gap.filled.join(", ")})`);
+        priceHistoryProvenance = { ...priceHistoryProvenance, filledFromIntraday: gap.filled };
+      }
+      const history = splitPatternHistory(gap.bars);
+      bars = history.technical;
+      patternBars = history.research;
+      technicals = computeTechnicals(bars);
+    } catch (err) {
+      console.log(`    ⚠ ${symbol} historical/technicals failed: ${summarizeYahooError(err)}`);
+    }
   }
   // ETFs return mostly empty modules, so the renderer hides the card when
   // there's nothing useful to show. fetchFundamentals already logs its own
@@ -33997,6 +34015,9 @@ const AI_COMBINED = process.env.AI_COMBINED !== "0";
 // the build log's "Ticker-judgment prompt cache" line shows the primed
 // implicit cache missing. Either one alone works; both off = the old pass.
 const AI_TICKER_PRIME = !/^(?:0|false|off)$/i.test(String(process.env.AI_TICKER_PRIME ?? "1").trim());
+// Anthropic prompt cache on the ticker-judgment instructions (default on;
+// 0 = send them without the cache mark). Claude only.
+const AI_CLAUDE_PROMPT_CACHE = !/^(?:0|false|off)$/i.test(String(process.env.AI_CLAUDE_PROMPT_CACHE ?? "1").trim());
 const AI_TICKER_EXPLICIT_CACHE = /^(?:1|true|on)$/i.test(String(process.env.AI_TICKER_EXPLICIT_CACHE ?? "0").trim());
 const AI_TICKER_CACHE_TTL_S = 900;
 // Set for the length of one attachTickerJudgments pass: { gate, explicit, tally }.
@@ -34052,6 +34073,10 @@ function aiModelChain(primary) {
   if (INSIGHT_PROVIDER === "claude") {
     if (!geminiFallbackEnabled() || !isClaudeModel(primary)) return [primary];
     const backup = geminiFallbackModel(primary);
+    // Out of credit or past a spend limit (classifyAiError marks both Claude
+    // models): later calls go straight to Gemini instead of failing on Claude
+    // first every time.
+    if (_claudeAccountLimit && DEAD_AI_MODELS.has(primary)) return [backup];
     return hasInsightKey(process.env, "claude") ? [primary, backup] : [backup];
   }
   if (!AI_MODEL_FALLBACK) return [primary];
@@ -34507,9 +34532,13 @@ export function computeAiHealthReport() {
       : "no fresh AI calls needed (all outputs cache-reused)");
   } else if (AI_HEALTH.ok === 0) {
     status = "down";
+    if (_claudeAccountLimit) reasons.push(`Claude account limit reached (${_claudeAccountLimit}): add credit or raise the spend limit in the Anthropic Console`);
     reasons.push(`every fresh AI call failed (${AI_HEALTH.failAttempts} failed attempts, 0 successes)`);
   } else {
-    if (deadModels.length) {
+    if (_claudeAccountLimit) {
+      status = "degraded";
+      reasons.push(`Claude account limit reached (${_claudeAccountLimit}): ${geminiFallbackEnabled() ? "later calls went to Gemini" : "no Gemini fallback, so later Claude calls failed at once"}; add credit or raise the spend limit in the Anthropic Console`);
+    } else if (deadModels.length) {
       status = "degraded";
       reasons.push(`unavailable ${INSIGHT_PROVIDER} model(s): ${deadModels.join(", ")}`);
     }
@@ -34528,6 +34557,7 @@ export function computeAiHealthReport() {
     ok: AI_HEALTH.ok, failAttempts: AI_HEALTH.failAttempts,
     byClass: { ...AI_HEALTH.byClass }, byCallType: { ...AI_HEALTH.byCallType },
     deadModels,
+    accountLimit: _claudeAccountLimit,
     overloadedModels: [...AI_MODELS_EVER_BENCHED],
   };
 }
@@ -34558,7 +34588,8 @@ async function writeAiHealthReport() {
     `| ${rep.ok} | ${rep.failAttempts} | ${rep.byClass.deadModel} | ${rep.byClass.quota} | ${rep.byClass.server} | ${rep.byClass.network} | ${rep.byClass.other} |`,
     ``,
     `Successful calls by type: ${callTypes}`,
-    ...(rep.deadModels.length ? [``, `**Unavailable models:** ${rep.deadModels.join(", ")}. Check the models configured for ${INSIGHT_PROVIDER}.`] : []),
+    ...(rep.accountLimit ? [``, `**Claude account limit:** ${rep.accountLimit}. Add credit or raise the spend limit in the Anthropic Console.`]
+      : rep.deadModels.length ? [``, `**Unavailable models:** ${rep.deadModels.join(", ")}. Check the models configured for ${INSIGHT_PROVIDER}.`] : []),
     ...(rep.overloadedModels.length ? [``, `**Overload-benched models (persistent 503s this run):** ${rep.overloadedModels.join(", ")} — calls were routed to siblings; no action needed unless it persists across days.`] : []),
   ].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -34629,6 +34660,9 @@ const AI_MISS_SWEEP_WAIT_MS = 15000;
 // process) and return a token backoff so the loop rolls straight to the
 // sibling. Without the ladder a 404 stays terminal, as before.
 const DEAD_AI_MODELS = new Set();
+// Set once when the Claude account runs out of credit or hits a spend limit
+// (classifyAiError); the AI health report names it.
+let _claudeAccountLimit = null;
 
 // Overload cooldown — the 503 analog of DEAD_AI_MODELS. A "high demand" 503 is
 // classified transient (correct per call), but when a model is PERSISTENTLY
@@ -34678,6 +34712,21 @@ function classifyAiError(err, attempt, model = null) {
   if (/AI daily (?:token|call) cap exceeded/i.test(combined)) return null;
   const isDeadModel = /\b404\b|NOT_FOUND/i.test(combined) && /model/i.test(combined);
   AI_HEALTH.failAttempts += 1;
+  // Out of credit or past a spend limit (2026-11-29): no retry clears it, and
+  // it hits both Claude models at once. Stop retrying it (a spend-cap 429
+  // used to wait out six backoffs per call), and with the Gemini fallback on
+  // send this and every later call to Gemini.
+  // Only claudeFetch sets accountLimit, so the model is not checked: a caller
+  // that names the model after the fact may already see the Gemini backup.
+  if (err?.accountLimit) {
+    AI_HEALTH.byClass.quota += 1;
+    if (!_claudeAccountLimit) {
+      _claudeAccountLimit = `HTTP ${err.status || "?"}`;
+      console.log(`    ⚠ Claude account limit reached (${_claudeAccountLimit}) — ${geminiFallbackEnabled() ? "later calls go to Gemini" : "no Gemini fallback, later Claude calls fail fast"}`);
+    }
+    for (const m of CLAUDE_INSIGHT_MODELS) DEAD_AI_MODELS.add(m);
+    return geminiFallbackEnabled() ? 0 : null;
+  }
   if (isDeadModel) {
     AI_HEALTH.byClass.deadModel += 1;
     if (model) DEAD_AI_MODELS.add(model);
@@ -38258,6 +38307,11 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
   // does not change. AI_TICKER_SYSTEM_IN_CONTENTS=0 restores the old shape.
   // Nothing per-ticker may ever be interpolated into COMBINED_SYSTEM_PROMPT.
   const promptInContents = !/^(?:0|false)$/i.test(process.env.AI_TICKER_SYSTEM_IN_CONTENTS ?? "1");
+  // Claude has no implicit cache (2026-11-29): its calls send the block as
+  // the system prompt marked for Anthropic's prompt cache, so the ~84 calls of
+  // a pass read it at a tenth of the input price after the first one writes
+  // it. A Gemini fallback attempt keeps the Gemini shape above.
+  // AI_CLAUDE_PROMPT_CACHE=0 sends the system prompt without the cache mark.
 
   // Prompt caching (2026-11-19): the first call of the pass goes alone (the
   // primer) and makes the explicit cache before it; the others wait until the
@@ -38278,6 +38332,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
     for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
       const model = aiModelForAttempt(AI_TICKER_MODEL, attempt);
       const cacheName = pc ? pc.explicit.nameFor(model) : null;
+      const claudeCall = isClaudeModel(model);
       try {
         await acquireAiSlot({ judgment: true });
         response = await ai.generateContent(buildCachedRequest({
@@ -38285,7 +38340,8 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
           prompt: COMBINED_SYSTEM_PROMPT,
           message: userMessage,
           cacheName,
-          promptInContents,
+          promptInContents: promptInContents && !claudeCall,
+          cacheSystem: claudeCall && AI_CLAUDE_PROMPT_CACHE,
           config: {
             temperature: 0.3,
             // Wider than the old 600/900 because we're emitting news +
@@ -38757,7 +38813,9 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
   const missBySym = new Map();
   const hb = startHeartbeat("ticker judgments", entries.length);
   _judgmentPromptCache = {
-    gate: createPrimeGate({ enabled: INSIGHT_PROVIDER === "gemini" && AI_TICKER_PRIME }),
+    // Both providers: Gemini's implicit cache and Anthropic's prompt cache are
+    // only written by a finished first call, so the rest wait for it.
+    gate: createPrimeGate({ enabled: AI_TICKER_PRIME }),
     explicit: createExplicitPromptCache({
       enabled: INSIGHT_PROVIDER === "gemini" && AI_TICKER_EXPLICIT_CACHE,
       ai,
