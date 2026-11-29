@@ -139,7 +139,11 @@ try {
     });
     assert.deepEqual(await headerOver(), [], 'no header button slides under the panel');
     await page.setViewportSize({ width: 1024, height: 900 });
-    assert.deepEqual(await headerOver(), [], 'no header button slides under the panel at 1024 wide');
+    // The panel re-sizes on the window's resize event, so give it a moment
+    // (CI read the header before that event ran, 2026-11-29).
+    let over = await headerOver();
+    for (let i = 0; i < 20 && over.length; i += 1) { await page.waitForTimeout(100); over = await headerOver(); }
+    assert.deepEqual(over, [], 'no header button slides under the panel at 1024 wide');
     await page.setViewportSize({ width: 1366, height: 900 });
 
     await page.fill('[data-jr-text]', 'Calling it now: the market peaks after the OpenAI and Anthropic IPOs.\nNVDA leads into it.');
