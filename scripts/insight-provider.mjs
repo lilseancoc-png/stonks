@@ -171,9 +171,11 @@ function claudeBatches(options) {
         const sym = /^\d+$/.test(id) ? items[Number(id)]?.sym : null;
         if (!sym) throw new Error("Claude batch returned an unknown transcript ID");
         const metadata = { sym };
-        return result.type === "succeeded"
-          ? { metadata, response: claudeResult(result.message, { model, batch: true }) }
-          : { metadata, error: "Claude batch item " + result.type + (result.error?.type ? " (" + result.error.type + ")" : "") };
+        if (result.type === "succeeded") {
+          return { metadata, response: claudeResult(result.message, { model, batch: true }) };
+        }
+        const errorType = result.error?.error?.type || result.error?.type;
+        return { metadata, error: "Claude batch item " + result.type + (errorType ? " (" + errorType + ")" : "") };
       });
       if (inlinedResponses.length !== items.length || new Set(inlinedResponses.map(r => r.metadata.sym)).size !== items.length) {
         throw new Error("Claude batch results did not contain one outcome per transcript");

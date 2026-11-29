@@ -8903,17 +8903,22 @@ function transcriptArrayCapInstruction(node = TRANSCRIPT_SUMMARY_SCHEMA, path = 
 }
 
 export function transcriptSummaryGenerateConfig() {
+  const schema = transcriptOpenApiSchema();
+  // Claude's grammar compiler rejects this full nested schema. Include the
+  // same contract in the prompt and use the shared parser for both transports.
+  const claude = INSIGHT_PROVIDER === "claude";
+  const schemaInstruction = claude ? "\nUse this JSON schema: " + JSON.stringify(schema) : "";
   return {
     systemInstruction:
       `${TRANSCRIPT_SUMMARY_SYSTEM_PROMPT}\nHard JSON array limits: ` +
-      `${transcriptArrayCapInstruction().join(", ")}.`,
+      `${transcriptArrayCapInstruction().join(", ")}.${schemaInstruction}`,
     temperature: 0.3,
     // Keep the existing emergency ceiling until a live comparison establishes
     // that a tighter limit is safe. Thinking shares this response budget; the
     // compact prompt, not a smaller cutoff, should reduce normal output.
     maxOutputTokens: 16384,
     responseMimeType: "application/json",
-    responseSchema: transcriptOpenApiSchema(),
+    ...(claude ? {} : { responseSchema: schema }),
     thinkingConfig: { thinkingBudget: AI_TRANSCRIPT_THINK },
   };
 }

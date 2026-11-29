@@ -34,25 +34,4 @@ jobs:
           AI_THESIS_SEARCH: "0"
           PICKS_AI_SKIP_WHEN_NONE_READY: "0"
           PICKS_MAX_AI_THESES: "1"
-        run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          const headers = {
-            authorization: 'Bearer ' + process.env.ANTHROPIC_API_KEY,
-            'anthropic-version': '2026-10-21',
-          };
-          if (process.env.ANTHROPIC_WORKSPACE_ID) headers['anthropic-workspace-id'] = process.env.ANTHROPIC_WORKSPACE_ID;
-          const endpoint = 'https://api.anthropic.com/v1/messages/batches';
-          const response = await fetch(endpoint + '?limit=20', { headers, redirect: 'error' });
-          assert.ok(response.ok, 'Batch list HTTP ' + response.status);
-          const receiptAt = Date.parse('2026-11-29T02:46:08.811Z');
-          const candidates = (await response.json()).data.filter(batch =>
-            Math.abs(Date.parse(batch.created_at) - receiptAt) < 5000 && batch.request_counts.errored === 1);
-          assert.equal(candidates.length, 1, 'Expected exactly one failed synthetic batch at the verified test time');
-          const result = await fetch(endpoint + '/' + encodeURIComponent(candidates[0].id) + '/results', { headers, redirect: 'error' });
-          assert.ok(result.ok, 'Batch result HTTP ' + result.status);
-          const rows = (await result.text()).trim().split('\n').map(line => JSON.parse(line));
-          assert.ok(rows.length === 1 && rows[0].custom_id === '0' && rows[0].result.type === 'errored');
-          const error = rows[0].result.error.error;
-          console.log(JSON.stringify({ type: error.type, code: error.details?.error_code, message: error.message }));
-          JS
+        run: node scripts/claude-live-smoke.mjs

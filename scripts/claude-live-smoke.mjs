@@ -67,10 +67,13 @@ const contents = [
   "Analyst: Will higher freight costs change the outlook?",
   "CFO: The range already accounts for those costs. We still expect $35 million of full-year capex.",
 ].join("\n");
+const inline = await client.generateContent({ model: sonnet, config, contents });
+assert.ok(parseTranscriptSummaryResponse(inline).summary.headline);
+reportUsage("Inline transcript", sonnet, inline.usageMetadata);
 const src = buildTranscriptBatchRequests([{ sym: items[0].sym, userMessage: contents }], { config });
 let batch = await client.batches.create({ model: sonnet, src });
 assert.ok(batch.name, "Transcript batch submission returned no ID");
-console.log("Transcript batch accepted");
+console.log("Transcript batch accepted (" + batch.name + ")");
 const deadline = Date.now() + 7 * 60_000;
 while (batch.state === "JOB_STATE_RUNNING" && Date.now() < deadline) {
   await sleep(10_000);

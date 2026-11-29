@@ -74,7 +74,8 @@ answer([{ type: "text", text: '{"headline":"partial",' }], { stop_reason: "max_t
 const partial = await client.generateContent(base);
 assert.equal(partial.candidates[0].finishReason, "MAX_TOKENS");
 assert.match(partial.text, /partial/);
-assert.equal(request.body.output_config.format.schema.additionalProperties, false);
+assert.equal(request.body.output_config.format, undefined);
+assert.match(request.body.system, /Use this JSON schema: .*"guidance"/);
 assert.equal(request.body.output_config.effort, "medium");
 assert.equal(request.body.thinking, undefined);
 assert.deepEqual([partial.usageMetadata.candidatesTokenCount, partial.usageMetadata.thoughtsTokenCount], [16, 4]);
@@ -146,7 +147,8 @@ assert.equal(submitted.name, batchName);
 assert.equal(request.url, "https://api.anthropic.com/v1/messages/batches");
 assert.deepEqual(request.body.requests.map(row => row.custom_id), ["0", "1"]);
 assert.equal(request.body.requests[0].params.messages[0].content, "BRK.B");
-assert.equal(request.body.requests[0].params.output_config.format.schema.additionalProperties, false);
+assert.equal(request.body.requests[0].params.output_config.format, undefined);
+assert.match(request.body.requests[0].params.system, /Use this JSON schema: .*"guidance"/);
 const jobRequest = { name: batchName, items: pendingItems, model: analysis };
 reply = Response.json({ id: batchName, processing_status: "in_progress" });
 assert.equal((await client.batches.get(jobRequest)).state, "JOB_STATE_RUNNING");
@@ -155,7 +157,7 @@ assert.equal(request.method, "GET");
 const summary = { headline: "A steady quarter", execSummary: ["Revenue was steady."] };
 const message = { model: analysis, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(summary) }], usage };
 const batchRows = [
-  { custom_id: "1", result: { type: "canceled" } },
+  { custom_id: "1", result: { type: "errored", error: { type: "error", error: { type: "invalid_request_error", message: "provider detail" } } } },
   { custom_id: "0", result: { type: "succeeded", message } },
 ];
 globalThis.fetch = async (url) => String(url).endsWith("/results")
@@ -165,7 +167,7 @@ const finished = await client.batches.get(jobRequest);
 const results = extractBatchResponses(finished, pendingItems);
 assert.equal(results[0].response.text, JSON.stringify(summary));
 assert.equal(results[0].response.usageMetadata.estimatedUsd, 0.0002);
-assert.match(results[1].error, /canceled/);
+assert.equal(results[1].error, "Claude batch item errored (invalid_request_error)");
 const pending = pendingBatchRecord({ ...jobRequest, provider: "claude", submittedAtIso: new Date().toISOString() });
 assert.equal(pending.provider, "claude");
 
