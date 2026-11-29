@@ -90,6 +90,33 @@ real check. `lib/source-health.mjs` lists both as sources.
   traded enough (Kalshi 2,000 contracts, Polymarket $50,000). At most six
   outcomes of one event. A contract stays tracked until it resolves; resolved
   contracts are kept 120 days.
+- **Every line of a question** (2026-11-29): a ladder of deadlines or levels
+  ("rejoins NVIDIA by Nov 30 / Dec 31 / Mar 31") used to keep only the line
+  nearest 50%, so the cheap near-dated line (the 7% one) was never saved. In
+  the topics in `RUNG_THEMES` (companies, markets, the economy, the Fed,
+  policy, geopolitics, commodities) the event's first contract takes a topic
+  slot as before, and its other lines join once it is tracked: up to
+  `LADDER_MAX_RUNGS` (8) lines of a ladder priced 1-99% (multi-outcome
+  events are unchanged: six at most, 3% or more, in topic slots). They sit in a shared pool of
+  `RUNG_POOL_MAX` (80) open contracts instead of topic slots, are stored
+  with `rung: true`, and a ladder already tracked by one line gains the rest
+  at the next daily discovery. Crypto price ladders and election shares keep
+  one line. The lines never count against a topic cap, and when the lead
+  line settles the next discovery names a new lead. The extra lines are left
+  out of the reaction tests (each family keeps reading its lead line, so
+  learned directions do not shift), the shadow log (`pmn`, `pmo`, `pmPol`,
+  `pmJmp` keep their meaning) and each stock's list (`bySymbol`, one line
+  per question). The page's jumps, the Owner run-up watch and the Owner
+  alerts show one line per question (the one that moved most; a
+  multi-outcome event still gets one alert per outcome); the page file marks
+  the lines `rung: true`; settled lines still feed the resolved list and the
+  Calibration lab. The Fed decision and release
+  ladders keep their own path. Cost: no AI, no
+  new venue; price reads stay batched (about two more calls a bake), new
+  lines fill their history inside the same per-bake call budget and time
+  limit (the first discovery's fill takes a few bakes and can delay gap
+  top-ups meanwhile), and the internal state file grows about 5 KB a line (about 400 KB at
+  a full pool).
 - **History**: one value per trading day matched to the 16:00 ET close
   (`dq` = `1`); a day filled from a coarser read is marked and never used by
   the tests. New contracts backfill up to a year in 90-day hourly pieces
