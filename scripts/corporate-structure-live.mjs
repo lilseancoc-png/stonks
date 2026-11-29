@@ -1,11 +1,11 @@
 // Manual audit: run the Leadership collector against the live SEC for a few
 // symbols and print what it found. No store access; writes only to --out.
 //   node scripts/corporate-structure-live.mjs AAPL META GOOGL [--ai] [--out=dir] [--requests=600]
-// --ai reads each proxy / 20-F with Gemini Flash-Lite (needs GEMINI_API_KEY;
-// about one cent per document).
+// --ai reads each proxy / 20-F with the selected insight provider.
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { refreshCorporateStructure } from '../lib/corporate-structure/collector.mjs';
+import { createInsightClient, hasInsightKey, insightModel, INSIGHT_PROVIDER } from './insight-provider.mjs';
 import { buildCorporateViews } from '../lib/corporate-structure/assemble.mjs';
 
 const args = process.argv.slice(2);
@@ -22,11 +22,10 @@ let prior = null;
 try { prior = JSON.parse(await readFile(resolve(out, 'state.json'), 'utf8')); } catch {}
 const usage = [];
 let deps = null;
-if (useAi) {
-  const { GoogleGenAI } = await import('@google/genai');
+if (useAi && hasInsightKey()) {
   // Each raw reply goes to --out (reply-SYM-N.json) to see why one failed.
   const replies = {};
-  deps = { GoogleGenAI, apiKey: process.env.GEMINI_API_KEY, recordAiUsage: (u) => usage.push(u), maxAttempts: 2,
+  deps = { client: createInsightClient(120_000), provider: INSIGHT_PROVIDER, recordAiUsage: (u) => usage.push(u), maxAttempts: 2,
     onReply: (sym, text, finish) => { replies[sym] = (replies[sym] || 0) + 1; mkdir(out, { recursive: true }).then(() => writeFile(resolve(out, `reply-${sym}-${replies[sym]}.json`), JSON.stringify({ finish, chars: (text || '').length, text }))).catch(() => {}); } };
 }
 const t0 = Date.now();
@@ -34,7 +33,7 @@ const state = await refreshCorporateStructure({
   prior, universe: symbols, cikMap, userAgent: ua, gapMs: 140,
   maxRequests: Number(opt('requests', 600)), deadlineMs: Number(opt('seconds', 420)) * 1000, dailyRequests: 1e6, dailyBytes: 2e9,
   maxAi: symbols.length, dailyAi: 100,
-  ai: useAi ? { enabled: !!process.env.GEMINI_API_KEY, model: process.env.AI_CORP_MODEL || 'gemini-3.1-flash-lite', deps } : null,
+  ai: deps ? { enabled: true, model: insightModel(process.env.AI_CORP_MODEL || 'gemini-3.1-flash-lite'), deps } : null,
   log: (l) => console.log(l),
   // --debug-doc=TSM prints where the 20-F / proxy slice starts (layout checks).
   // --dump-doc=NVO prints the whole slice the model reads; --save-doc=AVGO

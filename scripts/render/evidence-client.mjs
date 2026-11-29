@@ -268,7 +268,7 @@ export function renderEvidenceJs() {
     if (!h){ root.innerHTML = '<p class="hint">' + (costState.error ? 'The cost ledger could not be loaded (' + escapeHtml(costState.error) + '). It is written with every build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
     var s = costSummary(h);
     if (!s){ root.innerHTML = '<p class="hint">No priced days yet.</p>'; return; }
-    var lead = '<p class="evb-note">Estimated spend at the paid Gemini token rates, from the same ledger the build log prints (a ceiling: grounding queries are priced at the overage rate). Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' target. ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';
+    var lead = '<p class="evb-note">Estimated spend by AI provider, including input, output, and web searches. Gemini grounding is estimated at the overage rate. Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' target. ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';
     root.innerHTML = lead + costChartSvg(h) + costTypesTable(h);
   }
   function loadCostHistory(force){

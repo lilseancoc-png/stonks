@@ -277,6 +277,12 @@ jobs:
       - name: Generate pre-market brief
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_PROVIDER: ${{ vars.PREMARKET_AI_PROVIDER || vars.AI_PROVIDER }}
+          CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
           AI_BRIEF_MODEL: ${{ vars.AI_BRIEF_MODEL }}
           BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
@@ -382,6 +388,10 @@ jobs:
       - name: Summarize new earnings-call transcripts
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_TRANSCRIPT_MODEL: ${{ vars.AI_TRANSCRIPT_MODEL }}
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
@@ -436,7 +446,7 @@ jobs:
       REFRESH_SWING_DESKS: ${{ needs.route.outputs.refresh_swing_desks }}
       REFRESH_BRIEF: ${{ needs.route.outputs.refresh_brief }}
       REFRESH_NARRATIVES: ${{ needs.route.outputs.refresh_narratives }}
-      # Dedicated 09:00 / 19:00 jobs own Gemini transcript summaries. The bake
+      # Dedicated 09:00 / 19:00 jobs own AI transcript summaries. The bake
       # still rewrites earnings-calls.json after the data/ wipe.
       REFRESH_TRANSCRIPTS: "false"
     steps:
@@ -518,7 +528,7 @@ jobs:
 
       - name: Verify data publication contract
         # Fails in seconds when a bake writer has no publication policy.
-        # Runs before the Yahoo and Gemini build so a contract gap does not
+        # Runs before the market-data and AI build so a contract gap does not
         # spend a full bake and then block the upload.
         run: npm run verify:freshness
 
@@ -547,6 +557,10 @@ jobs:
         env:
           EARNINGS_FORECAST_ENABLED: ${{ vars.EARNINGS_FORECAST_ENABLED }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           # Funded Tier-1 project: Flash/Flash-Lite carry 1K-4K RPM quotas, so
           # the build's per-minute AI pacer (build.mjs AI_RPM, default 100) can
           # run well above the conservative default without risking 429s. The
@@ -682,7 +696,7 @@ jobs:
           EXISTING=$(gh issue list --label ai-health --state open --json number --jq '.[0].number // empty' || true)
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           if [ "$STATUS" = "degraded" ] || [ "$STATUS" = "down" ]; then
-            TITLE="🚨 AI layer $(echo "$STATUS" | tr 'a-z' 'A-Z') — Gemini calls failing in the data workflows"
+            TITLE="🚨 AI layer $(echo "$STATUS" | tr 'a-z' 'A-Z') — AI calls failing in the data workflows"
             BODY_FILE=$(mktemp)
             { jq -r .md ai-health.json; echo; echo "_Latest run: $RUN_URL ($(date -u +%Y-%m-%dT%H:%MZ))_"; } > "$BODY_FILE"
             if [ -n "$EXISTING" ]; then
@@ -703,7 +717,7 @@ jobs:
             echo "closed ai-health issue #$EXISTING (recovered)"
             if [ -n "${DISCORD_ALERT_WEBHOOK_URL:-}" ]; then
               curl -sS -X POST -H 'Content-Type: application/json' \
-                -d '{"content":"✅ stonks AI layer recovered — fresh Gemini calls succeeding again."}' \
+                -d '{"content":"✅ stonks AI layer recovered — fresh AI calls succeeding again."}' \
                 "$DISCORD_ALERT_WEBHOOK_URL" || true
             fi
           else
@@ -894,7 +908,7 @@ jobs:
           # data/ai-usage.json are deliberately NOT in this list: the bake
           # itself writes both (writeHeatmapFile / writeAiUsageState), so
           # restoring the remote copies would throw away this run's heatmap
-          # rebuild and its recorded Gemini spend on every build.
+          # rebuild and its recorded AI spend on every build.
           SCANNER_FILES="data/unusual.json data/unusual-history.json data/unusual-log.json data/volume-flags.json data/volume-history.json data/flow-explanations.json data/oi-tracker.json data/oi-history.json"
           for attempt in 1 2 3; do
             git fetch origin "$BRANCH"

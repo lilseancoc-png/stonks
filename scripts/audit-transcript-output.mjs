@@ -18,6 +18,8 @@ export function auditTranscriptLog(text) {
     }
     const [,input,cached,output,thought] = counts;
     const bucket = {inputTokens:Number(input),cachedTokens:Number(cached),outputTokens:Number(output),thoughtTokens:Number(thought || 0)};
+    const cost = /\busd=(\d+(?:\.\d+)?)/.exec(line);
+    if (cost) bucket.estimatedUsd = Number(cost[1]);
     usage.push({symbol,model,usageAvailable:true,...bucket,ledgerEstimatedUsd:estimateAiBucketCost(model,bucket)});
   }
   const counts = [...text.matchAll(/earnings-calls: \d+\/\d+ names covered, (\d+) new summar(?:y|ies)/g)];

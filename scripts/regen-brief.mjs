@@ -8,6 +8,7 @@
 // Writes only data/briefs.json and data/ai-usage.json. buildMarketBriefs owns
 // the same-hour idempotency gate, so a retry carries the already-minted brief.
 
+import { hasInsightKey, INSIGHT_KEY_NAME } from "./insight-provider.mjs";
 import { readFile } from "node:fs/promises";
 import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
 import { dirname, resolve } from "node:path";
@@ -94,8 +95,8 @@ async function main() {
   if (hourEt !== 8) {
     throw new Error(`pre-market brief must run during the 08:xx ET hour (received ${String(hourEt).padStart(2, "0")}:xx ET)`);
   }
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is required to mint the pre-market brief");
+  if (!hasInsightKey()) {
+    throw new Error(INSIGHT_KEY_NAME + " is required to mint the pre-market brief");
   }
 
   await loadAiUsageState();
