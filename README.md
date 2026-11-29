@@ -105,8 +105,9 @@ updates" page on the site lists the full schedule.
 GitHub Actions generates the site’s AI insights. Gemini is the default. In Claude mode, Haiku 5.5 handles ticker news, fundamentals, signals, Leadership filing extraction, earnings-season summaries and catalyst searches. Sonnet 5.5 writes market briefs, narratives, earnings-call summaries and final Top Picks theses.
 
 1. Add a fresh `ANTHROPIC_API_KEY` in the repository’s **Settings → Secrets and variables → Actions → Secrets**. For an organization-scoped key, also set the Actions variable `ANTHROPIC_WORKSPACE_ID` to the workspace that will run the requests.
-2. For an 8:30 a.m. ET pre-market brief pilot, set the Actions variable `PREMARKET_AI_PROVIDER=claude`. The job logs show the model, tokens and estimated cost. The published brief records the model that wrote it.
-3. To enable Claude for all scheduled AI insights, set the Actions variable `AI_PROVIDER=claude` and clear the pilot override. To switch back to Gemini, clear both variables or set both to `gemini` and keep the Gemini secret in place.
+2. Run **Claude live verification** from Actions to check the key, both Claude models, grounded search, and transcript batching with synthetic inputs.
+3. For an 8:30 a.m. ET pre-market brief pilot, set the Actions variable `PREMARKET_AI_PROVIDER=claude`. The job logs show the model, tokens and estimated cost. The published brief records the model that wrote it.
+4. To enable Claude for all scheduled AI insights, set the Actions variable `AI_PROVIDER=claude` and clear the pilot override. To switch back to Gemini, clear both variables or set both to `gemini` and keep the Gemini secret in place.
 
 Claude defaults to 30 requests per minute. Set `CLAUDE_RPM` within your workspace’s request and token limits. Both providers share the daily token and call caps. Transcript jobs use the selected provider’s batch API by default. Keep both keys available while a pending batch from the previous provider finishes. For fresh catalyst research, enable web search in the Anthropic workspace. Each Claude research request can run up to three searches, and the grader accepts only research responses with cited sources. When fresh AI output is unavailable, the site can use previously generated results and deterministic analysis.
 
