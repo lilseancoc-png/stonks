@@ -63,6 +63,21 @@ weighted 0.5 president, 0.25 House, 0.25 Senate (`partyTiltFor`). The stock's ki
 from the grade's macro fit, or from `macroContextKindOf` when the macro context is off. They are history, not a
 forecast, and the page says so. They are hidden when the party data is missing.
 
+### News since the last report (2026-11-29)
+
+Each stock's high-impact or needs-review news events still in force (the review
+list in `lib/news-events.mjs`, docs/news-pipeline.md), up to five, ride the row
+as `news` and show as the "Big news since the last report" card: impact, needs
+review and why, what it changes, the stock's move after SPY since and whether
+that has priced it in, the source link (http(s) only) and, when the news read
+stated a dollar size, a "Try it in the model" button. The button is an
+environment in the "News since the last report" group (`news-1`..`news-5`,
+also a `scenario` for the MCP's `value_stock`): revenue or guidance news moves
+first-year growth by the amount's share of a year's revenue, EPS or margin news
+moves the earnings surprise by twice that share, signed by the surprise
+(`valuationPreset`). The card shows what it does to the model value. Defaults
+never include it. Display only.
+
 ## Range of outcomes
 
 300 seeded draws (the seed is the symbol, so the same inputs give the same picture) move

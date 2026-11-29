@@ -82,6 +82,32 @@ export function renderValuationLabJs() {
   }
 
   // ---- Pieces ----------------------------------------------------------------
+  // Big news since the last report (labeling audit, 2026-11-29): the news
+  // read's high-impact events for this stock (row.news, from the bake's
+  // review list), the stock's move after SPY since each one (the market's
+  // repricing) and, when the read stated a dollar size, a button that applies
+  // the matching input change (the same chip as "News since the last report"
+  // under More environments) with what it does to the model value.
+  var VL_PRICED = { yes: 'looks priced in', partly: 'partly priced in', no: 'not priced in yet', against: 'the stock moved the other way', unclear: 'no move to read yet' };
+  function vlNewsHtml(row){
+    var list = row && row.news ? row.news : [];
+    if (!list.length) return '';
+    var items = list.map(function(n){
+      var pr = n.priced || {}, bits = [];
+      var when = n.at ? String(n.at).slice(0, 10) : '';
+      var head = '<span class="vl-news-imp vl-news-' + escapeHtml(n.impact || 'medium') + '">' + escapeHtml(n.impact === 'high' ? 'High impact' : 'Medium impact') + '</span>' + (n.review ? '<span class="vl-news-rev">Needs review</span>' : '') +
+        ' <b>' + escapeHtml(n.label || n.type || 'News') + '</b>' + (vlFin(n.surprise) ? ' (surprise ' + (n.surprise > 0 ? '+' : '') + n.surprise + ')' : '') + (when ? ' · ' + escapeHtml(when) : '');
+      var what = n.detail || n.title || '';
+      if (vlFin(pr.afterSpyPct)) bits.push('Stock ' + vlPct(pr.afterSpyPct) + ' after SPY since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
+      if (n.preset && vlFin(n.modelMovePct)) bits.push('Matching input change moves the model value ' + vlPct(n.modelMovePct) + ' (to ' + vlMoney(n.valueWith) + ').');
+      if (n.why && n.why.length) bits.push('Why flagged: ' + n.why.join('; ') + '.');
+      var okLink = n.link && (String(n.link).toLowerCase().indexOf('https://') === 0 || String(n.link).toLowerCase().indexOf('http://') === 0);
+      var src = okLink ? ' <a class="book-more" href="' + escapeHtml(n.link) + '" target="_blank" rel="noopener">Source</a>' : (n.source ? ' <span class="hint">' + escapeHtml(n.source) + '</span>' : '');
+      var btn = n.preset ? ' <button type="button" class="vl-preset' + (vlState.scenario === n.id ? ' vl-on' : '') + '" data-vl-preset="' + escapeHtml(n.id) + '" title="' + escapeHtml(n.preset.note || '') + '">Try it in the model</button>' : '';
+      return '<li class="vl-news-i"><div class="vl-news-h">' + head + '</div><div class="vl-news-t">' + escapeHtml(what) + src + btn + '</div>' + (bits.length ? '<div class="vl-news-n">' + escapeHtml(bits.join(' ')) + '</div>' : '') + '</li>';
+    }).join('');
+    return '<div class="vl-card vl-news"><h3 class="vl-h3">Big news since the last report</h3><ul class="vl-news-l">' + items + '</ul><p class="hint">From the news read: an event is high impact when it is a major surprise, lasts quarters, or its stated size is large next to the company. Nothing is applied by itself; the button sets the matching input so you can see the model reprice.</p></div>';
+  }
   function vlKpis(row, a){
     var r = a.result, imp = a.implied;
     var k = [
@@ -356,7 +382,7 @@ export function renderValuationLabJs() {
     var a = VL.analyze(row, vlState.inputs);
     var st = $('vl-sticky');
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span><span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) +
+    out.innerHTML = vlKpis(row, a) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +

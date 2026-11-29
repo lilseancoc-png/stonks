@@ -42,6 +42,77 @@ that a name re-reads only when its evidence changes, as before. The Claude path
 and the Gemini fallback send the same schema. `NEWS_EVENTS=0` sends the old
 instructions and schema byte for byte, so the old cache keeps matching.
 
+### Impact, needs review and priced in (ne2, labeling audit, 2026-11-29)
+
+The Owner's test case: an earnings call where NVDA says it will stop selling
+to China at about a $10 billion hit. Before ne2 that came out as "guidance,
+−2, quarters" with nothing about its size, no flag to read it, and nothing that
+repriced the stock. `NEWS_EVENTS_VERSION` is now `ne2` (one re-read per name,
+the same first build as #948) and each event also carries:
+
+- **What it changes** (from the read): `detail` (a short line), `hits`
+  (revenue / eps / margin / cash / guidance / none), `amountUsdM` (a dollar
+  size only when the material states one) and `period`.
+- **Impact** (`impactOf`, rules only): **high** for a −2/+2 surprise at
+  medium or high confidence, a hard 8-K item, a quarters-long legal,
+  regulatory, management, guidance or deal event with a direction, or a stated
+  size of 2%+ of a year's revenue or 1%+ of market value; **medium** for any
+  other event with a direction or 0.5%+ of revenue; **low** otherwise. Off-topic
+  and low-confidence events never rank high.
+- **Needs review**: a high event that lasts quarters or hits revenue, EPS,
+  margin or guidance; a hard 8-K item; the serious 8-K items 1.05 (cyber
+  incident), 2.06 (impairment), 4.01 (auditor change) and 3.01 (listing
+  notice), added as their own events with no direction; a deal worth 10%+ of
+  the company; a quarters-long management change. `why` lists up to four
+  reasons ("About 4.3% of a year's revenue").
+- **Off-topic headlines**: a headline that is not about the company
+  (`headlineIsAboutSubject` on the title, then the article's start) is marked
+  "may be about another company" in the read's input; an event built on one is
+  kept as `offTopic` at low confidence, so it never counts, flags or closes.
+- **Novelty by date** for call and filing events (`eventNovelty`): new within
+  3 days of the call or filing, else repeat. Reused reads re-date it.
+- **The call brief's own words**: the summary, risks (marked when the last
+  call had them too), legal lines, financial rows and capital-allocation lines
+  join the call block, so a risk said only on the call can become an event.
+
+**Priced in** (`pricedCheck`): the stock's move after SPY since the event
+against what a surprise that size usually moves it: 1.5 daily moves (20-day)
+per surprise point, at least 2% a point. **yes** at the full move in the
+event's direction, **partly** at half, **against** when it went the other way
+by half, **no** otherwise, **unclear** with no direction or no move to read.
+The read's own `priced` guess is kept beside it (`readPriced`).
+
+**Review list** (`reviewList`): every high-impact or needs-review event still
+in force (7 days, or 90 for quarters-long news; this bake's reads plus the
+log), each with the priced-in check, sorted needs-review first, at most 40. A
+management change dated on or after the filings the Leadership tab is built
+from is marked needs review with "Leadership tab roles are from filings as of
+<date> and may not show this change". It feeds:
+
+- the **Valuation lab** ("Big news since the last report" card and scenarios
+  under "News since the last report"): impact, needs review, the priced-in
+  line and, when the read stated a dollar size, a one-click input change
+  (`valuationPreset`: revenue or guidance hits move first-year growth by the
+  share of a year's revenue; EPS or margin hits move the earnings surprise by
+  twice that share), with what it does to the model value. Never applied by
+  itself. The MCP's `value_stock` returns the same list as `big_news`.
+- the **Owner brief** (finding `desk:news-review`, priority 1 when a
+  needs-review event is not priced in yet).
+- `news-events.json` as `review` (the prior list is kept on a bake where it
+  did not build).
+- the **strategy engines' event gate** (`engineEvents` → `view.live.events`,
+  `eventBlock` in `lib/engines/config.mjs`, Owner Settings
+  `ENGINES_EVENT_GATE`): a high-impact on-topic company event with a direction
+  from the last 3 days (14 for quarters-long news) that the price has taken in
+  only partly or not at all holds back a new trade against it (bad news: longs;
+  good news: puts), shadow-tracked. Analyst notes, industry stories and "other"
+  never gate. A failed news-event data check skips the gate for that run. New
+  engine trades carry the name's `events` (type, surprise, priced).
+- **grade v2** (`longEvents`, `g2-2`): high-impact quarters-long events 3 to
+  63 days old keep half their say, at their priced-in state today.
+
+Nothing here changes a Top Pick, a grade or the Track Record.
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.
@@ -112,8 +183,9 @@ changes no pick: Top Picks stays at six names on today's grade.
 - **Fast score** (`g2f`): trend (`g2tr`: moving-average stack, streak, RSI,
   S/R break), reversal (`g2rv`: −21-day return / 15), flow (`g2fl`: unusual
   flow and volume), events (`g2ev`: the structured events of the last three
-  days, weighted by confidence and how much is priced), options (`g2op`: OI
-  skew).
+  days, weighted by confidence and how much is priced; since `g2-2` also
+  high-impact quarters-long news 3 to 63 days old at half weight, from the
+  log), options (`g2op`: OI skew).
 - **Slow score** (`g2s`): quality (`g2q`), revisions (`g2r`), valuation
   (`g2v`), growth (`g2g`).
 - **Two chances**: up over 10 sessions (`g2u`) and beating its sector and the
@@ -147,6 +219,11 @@ live log is the only test of them.
 AI: the per-stock read returns about 600 more output tokens per fresh read and a
 little more input (the 8-K and call block), plus one re-read of every name on
 the first build after deploy (new cache signature). Everything else is $0.
+ne2 adds four short fields per event and up to 14 call-brief lines (about 150
+more output tokens and 400 more input tokens per fresh read, about $0.01 to
+$0.03 a trading day on Haiku); its re-read falls on the same first build as
+#948's. Impact, priced in, the review list, the presets and the event gate are
+rules only.
 
 ## Tests
 

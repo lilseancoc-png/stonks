@@ -10,7 +10,10 @@ import assert from "node:assert/strict";
 import {
   NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_TYPES, newsEventsEnabled, cleanNewsEvents, filingHardEvents, filingsFor, callChangesFor,
   eventInputsBlock, eventInputsKey, moveSince, moveText, updateNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, countedEvents,
+  impactOf, withImpact, pricedCheck, dailyVolPct, reviewList, engineEvents, longEvents, valuationPreset, eventNovelty, NEWS_EVENTS_VERSION,
 } from "../lib/news-events.mjs";
+import { eventBlock } from "../lib/engines/config.mjs";
+import { buildValuationLab } from "../lib/valuation-lab.mjs";
 import { checkNewsPositions, killerFor, topPickTrade, engineTrade, updateNewsPositionLog, newsPositionSummary, newsPositionActEnabled } from "../lib/news-positions.mjs";
 import { mergeSameStories, sourceTierOf, sourceWeight } from "../lib/news-feed.mjs";
 import {
@@ -29,7 +32,9 @@ const NOW = "2026-11-30T16:00:00.000Z";
 // --- structured events --------------------------------------------------------------
 test("schema and prompt: every field required, enums closed, off restores the old read", () => {
   const it = NEWS_EVENTS_SCHEMA.items;
-  assert.deepEqual(it.required.slice().sort(), ["confidence", "horizon", "novelty", "priced", "role", "sourceTitle", "surprise", "type"]);
+  assert.deepEqual(it.required.slice().sort(), ["amountUsdM", "confidence", "detail", "hits", "horizon", "novelty", "period", "priced", "role", "sourceTitle", "surprise", "type"]);
+  assert.equal(NEWS_EVENTS_VERSION, "ne2");
+  assert.deepEqual(it.properties.hits.enum, ["revenue", "eps", "margin", "cash", "guidance", "none"]);
   assert.deepEqual(it.properties.type.enum, NEWS_EVENT_TYPES);
   assert.ok(/ALWAYS present/.test(NEWS_EVENTS_PROMPT));
   assert.equal(newsEventsEnabled({}), true);
@@ -82,6 +87,15 @@ test("move since the headline, shown on the read's line", () => {
   const m = moveSince("2026-11-28T15:00:00Z", { spot: 95, _bars: bars }, { spot: 101, _bars: bars });
   assert.ok(m && m.stock === -5 && m.spy === 1);
   assert.ok(moveText(m).includes("-5.0%"));
+  // The cutoff is 16:00 New York time in winter and summer alike.
+  const b2 = [{ t: "2026-12-01", c: 100 }, { t: "2026-12-02", c: 90 }];
+  assert.equal(moveSince("2026-12-02T20:30:00Z", { spot: 81, _bars: b2 }).stock, -19, "15:30 ET in winter reads from the prior close");
+  assert.equal(moveSince("2026-12-02T21:30:00Z", { spot: 81, _bars: b2 }).stock, -10, "16:30 ET in winter reads from that day's close");
+  const b3 = [{ t: "2026-07-01", c: 100 }, { t: "2026-07-02", c: 90 }];
+  assert.equal(moveSince("2026-07-02T20:30:00Z", { spot: 81, _bars: b3 }).stock, -10, "16:30 ET in summer reads from that day's close");
+  // A call dated by day only counts the reaction on that day (a call before the open moves the stock that day).
+  const call = callChangesFor({ callDate: "2026-12-02", quarter: "Q3", summary: { epsVerdict: "miss", guidance: [{ metric: "Revenue", change: "Lowered", period: "FY26" }] }, prior: { epsVerdict: "beat" } }, Date.parse("2026-12-03T15:00:00Z"));
+  assert.equal(moveSince(call.publishedAt, { spot: 81, _bars: b2 }).stock, -19, "a call's move counts from the close before the call day");
 });
 
 // A tiny market for the log's residual moves.
@@ -190,6 +204,130 @@ test("one story from several sources: the wire leads, the longest text is kept, 
   assert.equal(m.publisher, "Reuters"); assert.equal(m.body.length, 900); assert.deepEqual(m.alsoIn, ["Yahoo Finance"]);
   assert.equal(sourceTierOf("Reuters"), "wire");
   assert.ok(sourceWeight("Reuters") > sourceWeight("Seeking Alpha"));
+});
+
+// --- labeling audit (ne2, 2026-11-29): impact, needs review, priced in ------------
+// The example the Owner gave: a $10B hit to China sales on about $230B of revenue.
+const NVDA_REFS = { revenue: 230e9, marketCap: 4.4e12 };
+const chinaBan = { type: "regulatory", novelty: "new", surprise: -2, horizon: "quarters", confidence: "high", priced: "partly", role: "none", hits: "revenue", amountUsdM: 10000, period: "FY27", detail: "No more China data-center sales", title: "Nvidia to stop all China sales, a $10 billion hit", src: { kind: "headline", tier: "wire" }, at: "2026-11-27T21:00:00Z" };
+
+test("impact: a $10B hit on $230B of revenue is high impact and needs review; size alone lifts a small surprise", () => {
+  const im = impactOf(chinaBan, NVDA_REFS);
+  assert.equal(im.level, "high"); assert.equal(im.review, true);
+  assert.ok(im.why.includes("Major negative surprise") && im.why.includes("Changes the business over quarters"), im.why.join("|"));
+  assert.ok(im.why.some((w) => /4\.3% of a year's revenue/.test(w)), im.why.join("|"));
+  const small = impactOf({ type: "product", surprise: -1, horizon: "days", confidence: "medium", hits: "revenue", amountUsdM: 6000 }, NVDA_REFS);
+  assert.equal(small.level, "high", "2.6% of revenue is high on size alone"); assert.equal(small.review, true, "and it hits revenue");
+  const plain = impactOf({ type: "product", surprise: 1, horizon: "days", confidence: "high", hits: "none" }, NVDA_REFS);
+  assert.equal(plain.level, "medium"); assert.equal(plain.review, false);
+  assert.equal(impactOf({ ...chinaBan, offTopic: true }, NVDA_REFS).level, "low", "off topic is never high");
+  const low = impactOf({ ...chinaBan, confidence: "low" }, NVDA_REFS);
+  assert.equal(low.level, "medium"); assert.equal(low.review, false, "low confidence never needs review");
+  assert.equal(impactOf({ type: "legal", surprise: 0, horizon: "quarters", confidence: "high", reviewItem: "4.01" }).review, true, "an auditor change is read");
+  assert.equal(impactOf({ type: "deal", surprise: 1, horizon: "days", confidence: "high", amountUsdM: 700000 }, NVDA_REFS).review, true, "a deal worth 16% of the company");
+  assert.equal(impactOf({ type: "management", surprise: -1, horizon: "quarters", confidence: "medium" }).review, true, "a CEO exit: the Leadership tab may lag");
+  const w = withImpact(chinaBan, NVDA_REFS); assert.equal(w.impact, "high"); assert.equal(w.review, true); assert.ok(Array.isArray(w.why));
+});
+
+test("off-topic headlines, serious 8-K items and dated novelty for calls and filings", () => {
+  const hs = [{ title: "Tesla recalls 2 million cars", publisher: "Reuters", publishedAt: "2026-11-30T12:00:00Z", body: "Tesla..." }];
+  const raw = [{ type: "product", novelty: "new", surprise: -2, horizon: "days", confidence: "high", priced: "no", role: "none", detail: "", hits: "none", amountUsdM: 0, period: "", sourceTitle: "Tesla recalls 2 million cars" }];
+  const { events } = cleanNewsEvents(raw, { headlines: hs, builtAtIso: NOW, isAbout: () => false, refs: NVDA_REFS });
+  assert.equal(events.length, 1); assert.equal(events[0].offTopic, true); assert.equal(events[0].confidence, "low"); assert.equal(events[0].impact, "low");
+  assert.equal(events[0].amountUsdM, null, "a zero amount is no amount");
+  const items = filingHardEvents([{ title: "Acme 8-K: Item 4.01 change in auditor", publishedAt: "2026-11-29T21:00:00Z", items: ["4.01"], accession: "a2" }], { builtAtIso: NOW });
+  assert.equal(items.length, 1); assert.equal(items[0].reviewItem, "4.01"); assert.equal(items[0].review, true); assert.equal(items[0].surprise, 0, "no direction: read it, never trade on it");
+  assert.equal(eventNovelty("filing", "2026-11-10T21:00:00Z", NOW, "new"), "repeat", "a filing from weeks ago is not new");
+  assert.equal(eventNovelty("call", "2026-11-29T21:00:00Z", NOW, "repeat"), "new");
+  assert.equal(eventNovelty("headline", "2026-11-01T21:00:00Z", NOW, "new"), "new", "headlines keep the read's call");
+  const call = callChangesFor({ callDate: "2026-11-25", quarter: "Q3 2026", summary: { risks: ["China export rules could end data-center sales", "Supply is tight"], legal: ["DOJ antitrust probe continues"], execSummary: ["Revenue beat"] }, prior: { risks: ["Supply is tight"] } }, Date.parse(NOW));
+  assert.ok(call.extra.includes("risk: China export rules could end data-center sales"));
+  assert.ok(call.extra.includes("risk (also last call): Supply is tight"));
+  assert.ok(call.extra.includes("legal: DOJ antitrust probe continues"));
+  assert.ok(eventInputsBlock({ call }).includes("From the call brief"));
+});
+
+test("priced in: the move after SPY since the event against what a surprise that size usually moves it", () => {
+  const vol = 2.5; // need 1.5 x 2.5 x 2 = 7.5 points for a -2 surprise
+  assert.deepEqual(pricedCheck(chinaBan, { stock: -9, spy: -0.5 }, vol), { state: "yes", afterSpyPct: -8.5, needPct: 7.5 });
+  assert.equal(pricedCheck(chinaBan, { stock: -5, spy: 0 }, vol).state, "partly");
+  assert.equal(pricedCheck(chinaBan, { stock: -1, spy: 0 }, vol).state, "no");
+  assert.equal(pricedCheck(chinaBan, { stock: 4, spy: 0 }, vol).state, "against");
+  assert.equal(pricedCheck({ surprise: 0 }, { stock: -5, spy: 0 }, vol).state, "unclear");
+  assert.equal(pricedCheck(chinaBan, null, vol).state, "unclear");
+  assert.equal(pricedCheck(chinaBan, { stock: -3, spy: 0 }, null).needPct, 4, "no volatility read: 2 points a surprise point");
+  const bars = Array.from({ length: 25 }, (_, i) => ({ t: `2026-10-${String(i + 1).padStart(2, "0")}`, c: 100 * (i % 2 ? 1.02 : 1) }));
+  assert.ok(dailyVolPct({ _bars: bars }) > 1.5); assert.equal(dailyVolPct({ _bars: bars.slice(0, 3) }), null);
+});
+
+test("review list: big news in force, needs review first, the priced-in check and the Leadership check", () => {
+  const ceo = { type: "management", novelty: "new", surprise: -1, horizon: "quarters", confidence: "high", priced: "no", role: "none", title: "Nvidia CEO to step down", src: { kind: "headline", tier: "wire" }, at: "2026-11-29T13:00:00Z", impact: "high", review: true, why: ["Leadership change: the Leadership tab may not show it yet"] };
+  const minor = { type: "product", surprise: 1, horizon: "days", confidence: "high", title: "Nvidia launches a chip", at: "2026-11-30T12:00:00Z", impact: "medium", review: false };
+  const old = { sym: "NVDA", type: "earnings", surprise: 2, horizon: "days", confidence: "high", title: "Nvidia beats", at: "2026-11-10T21:00:00Z", impact: "high", review: false };
+  const longAgo = { sym: "NVDA", type: "legal", surprise: -2, horizon: "quarters", confidence: "high", title: "Nvidia sued by the FTC", at: "2026-10-20T21:00:00Z", impact: "high", review: true };
+  const r = reviewList({
+    current: { NVDA: [withImpact(chinaBan, NVDA_REFS), ceo, minor] }, rows: [old, longAgo], nowIso: NOW,
+    corporate: { NVDA: { source: { doc: { filed: "2026-05-12" } } } },
+    moveOf: () => ({ stock: -5, spy: 0 }), volOf: () => 2.5,
+  });
+  const titles = r.items.map((x) => x.title);
+  assert.ok(titles.includes(chinaBan.title) && titles.includes(ceo.title) && titles.includes(longAgo.title), titles.join("|"));
+  assert.ok(!titles.includes(minor.title), "medium impact stays off"); assert.ok(!titles.includes(old.title), "a days-long event leaves after a week");
+  assert.equal(r.needsReview, 3); assert.equal(r.bySym.NVDA.length, 3);
+  const ban = r.items.find((x) => x.title === chinaBan.title);
+  assert.equal(ban.priced.state, "partly"); assert.equal(ban.readPriced, "partly"); assert.equal(ban.amountUsdM, 10000);
+  const c = r.items.find((x) => x.title === ceo.title);
+  assert.deepEqual(c.conflict, { what: "leadership", asOf: "2026-05-12" });
+  assert.ok(c.why.some((w) => /Leadership tab roles are from filings as of 2026-05-12/.test(w)));
+});
+
+test("valuation preset: a stated size reprices growth or earnings, never on its own", () => {
+  const p = valuationPreset({ ...chinaBan }, NVDA_REFS);
+  assert.deepEqual(p.add, { g1: -4.5 }); assert.match(p.note, /\$10B is about 4\.3% of a year's revenue/);
+  assert.deepEqual(valuationPreset({ ...chinaBan, hits: "margin" }, NVDA_REFS).add, { epsShock: -8.5 });
+  assert.equal(valuationPreset({ ...chinaBan, amountUsdM: 500 }, NVDA_REFS), null, "0.2% of revenue: too small to move the model");
+  assert.equal(valuationPreset({ ...chinaBan, hits: "none" }, NVDA_REFS), null);
+  assert.equal(valuationPreset({ ...chinaBan, surprise: 0 }, NVDA_REFS), null);
+  assert.equal(valuationPreset(chinaBan, null), null);
+});
+
+test("engines read big news with a direction and its priced-in state; the gate blocks a trade against it", () => {
+  const minor = { type: "product", surprise: -1, horizon: "days", confidence: "high", title: "x", at: "2026-11-30T12:00:00Z", impact: "medium" };
+  const analyst = { type: "analyst", surprise: -2, horizon: "days", confidence: "high", title: "y", at: "2026-11-30T12:00:00Z", impact: "high" };
+  const stale = { sym: "NVDA", type: "legal", surprise: -2, horizon: "quarters", confidence: "high", title: "z", at: "2026-11-01T12:00:00Z", impact: "high" };
+  const ev = engineEvents({ current: { NVDA: [withImpact(chinaBan, NVDA_REFS), minor, analyst] }, rows: [stale], nowIso: NOW, moveOf: () => ({ stock: -2, spy: 0 }), volOf: () => 2.5 });
+  assert.equal(ev.NVDA.length, 1, "medium, analyst notes and news older than 14 days are left out");
+  assert.equal(ev.NVDA[0].priced, "no"); assert.equal(ev.NVDA[0].label, "Regulator or government");
+  assert.match(eventBlock(ev.NVDA, "call"), /^event gate: regulator or government \(surprise -2, high impact\) not priced in yet, stock -2% after SPY since blocks new longs$/);
+  assert.equal(eventBlock(ev.NVDA, "put"), null, "bad news never blocks a put");
+  const priced = engineEvents({ current: { NVDA: [withImpact(chinaBan, NVDA_REFS)] }, nowIso: NOW, moveOf: () => ({ stock: -9, spy: 0 }), volOf: () => 2.5 });
+  assert.equal(eventBlock(priced.NVDA, "call"), null, "once priced in, the gate lifts");
+  const days = engineEvents({ current: { NVDA: [{ ...withImpact(chinaBan, NVDA_REFS), horizon: "days", at: "2026-11-25T12:00:00Z" }] }, nowIso: NOW });
+  assert.equal(days.NVDA, undefined, "news that is not quarters-long counts for 3 days");
+});
+
+test("the Valuation lab shows the big news with its priced-in state and a preset it never applies by itself", () => {
+  const r = reviewList({ current: { NVDA: [withImpact(chinaBan, NVDA_REFS)] }, nowIso: NOW, moveOf: () => ({ stock: -5, spy: 0 }), volOf: () => 2.5 });
+  assert.equal(r.bySym.NVDA[0].priced.state, "partly");
+  assert.equal(typeof buildValuationLab, "function");
+});
+
+test("news that lasts quarters keeps half its say in grade v2 for about a quarter", () => {
+  const rows = [
+    { sym: "NVDA", type: "regulatory", surprise: -2, horizon: "quarters", confidence: "high", impact: "high", title: "ban", at: "2026-11-10T12:00:00Z" },
+    { sym: "NVDA", type: "regulatory", surprise: -2, horizon: "quarters", confidence: "high", impact: "high", title: "fresh", at: "2026-11-29T12:00:00Z" },
+    { sym: "NVDA", type: "product", surprise: -2, horizon: "days", confidence: "high", impact: "high", title: "days", at: "2026-11-10T12:00:00Z" },
+    { sym: "NVDA", type: "legal", surprise: -2, horizon: "quarters", confidence: "high", impact: "high", title: "too old", at: "2026-08-01T12:00:00Z" },
+    { sym: "NVDA", type: "legal", surprise: -2, horizon: "quarters", confidence: "high", impact: "high", title: "elsewhere", at: "2026-11-10T12:00:00Z", offTopic: true },
+  ];
+  const long = longEvents({ rows, nowIso: NOW, moveOf: () => ({ stock: -1, spy: 0 }), volOf: () => 2.5 });
+  assert.deepEqual(long.NVDA.map((e) => e.title), ["ban"]); assert.equal(long.NVDA[0].priced, "no");
+  assert.equal(eventReading([], Date.parse(NOW), long.NVDA), -1, "-2 x high x not priced x half");
+  assert.equal(eventReading([{ ...long.NVDA[0], novelty: "new", at: NOW }], Date.parse(NOW), long.NVDA), -2, "counted once when the read still has it");
+  assert.equal(gradeV2Parts({ pillars: {}, events: null, long: long.NVDA, nowMs: Date.parse(NOW) }).g2ev, -1);
+  assert.equal(gradeV2Parts({ pillars: {}, events: null, nowMs: Date.parse(NOW) }).g2ev, null);
+  const inp = gradeV2Inputs({ NVDA: { pillars: { technicals: { signals: [] } } } }, { longEvents: long, nowMs: Date.parse(NOW) });
+  assert.equal(inp[0].long.length, 1);
 });
 
 // --- grade v2 ------------------------------------------------------------------------

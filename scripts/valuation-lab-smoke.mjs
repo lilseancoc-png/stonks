@@ -57,9 +57,9 @@ export function valuationFixture() {
   return { chains, sectors, bands, scenarioEngine, grades, earningsForecast, macro, partyTracker };
 }
 
-export function valuationPayload() {
+export function valuationPayload(extra = {}) {
   const fx = valuationFixture();
-  return buildValuationLab({ chains: fx.chains, symbols: Object.keys(fx.chains), sectors: fx.sectors, industries: {}, bands: fx.bands, scenarioEngine: fx.scenarioEngine, grades: fx.grades, earningsForecast: fx.earningsForecast, growthProfileOf: (s, label) => (label === "Space" ? { key: "earlyStage", label: "Early-stage", rev: { low: null, above: 30, wellAbove: 60 } } : label === "Mega-cap tech" ? { key: "megaCap", label: "Mega-cap platforms", rev: { low: 8, above: 15, wellAbove: 25 } } : null), macro: fx.macro, rfrPct: 4.0, partyTracker: fx.partyTracker, partyNow: { president: "R", house: "R", senate: "R" }, partyTilt: partyTiltFor, kindEtf: KIND_PARTY_ETF, builtAtIso: "2026-11-17T16:00:00.000Z" });
+  return buildValuationLab({ ...extra, chains: fx.chains, symbols: Object.keys(fx.chains), sectors: fx.sectors, industries: {}, bands: fx.bands, scenarioEngine: fx.scenarioEngine, grades: fx.grades, earningsForecast: fx.earningsForecast, growthProfileOf: (s, label) => (label === "Space" ? { key: "earlyStage", label: "Early-stage", rev: { low: null, above: 30, wellAbove: 60 } } : label === "Mega-cap tech" ? { key: "megaCap", label: "Mega-cap platforms", rev: { low: 8, above: 15, wellAbove: 25 } } : null), macro: fx.macro, rfrPct: 4.0, partyTracker: fx.partyTracker, partyNow: { president: "R", house: "R", senate: "R" }, partyTilt: partyTiltFor, kindEtf: KIND_PARTY_ETF, builtAtIso: "2026-11-17T16:00:00.000Z" });
 }
 
 let checks = 0;
@@ -347,6 +347,24 @@ ok(valuationLabEnabled({}) && valuationLabEnabled({ VALUATION_LAB: "1" }) && !va
     ok(!/\b1 points\b/.test(JSON.stringify(ex)), `${sym}: drivers text says 1 point`);
   }
 
+  // Big news since the last report (labeling audit, 2026-11-29): shown with its
+  // priced-in state; a stated size becomes a scenario that is never applied by itself.
+  {
+    const megaRev = Number(fx2.chains.MEGA?.fundamentals?.revenue) || 1e11;
+    const item = { sym: "MEGA", type: "regulatory", label: "Regulator or government", surprise: -2, impact: "high", review: true, why: ["Major negative surprise"], title: "Export ban on the main product", horizon: "quarters", at: "2026-11-16T21:00:00Z", amountUsdM: Math.round(megaRev * 0.05 / 1e6), hits: "revenue", src: { publisher: "Reuters", link: "https://example.com/a" }, priced: { state: "partly", afterSpyPct: -4, needPct: 7.5 } };
+    const withNews = buildValuationLab({ ...common, newsReview: { MEGA: [item] }, newsPreset: (it) => ({ add: { g1: -5 }, note: "First-year revenue growth -5 points." }) });
+    const row = withNews.rows.MEGA;
+    ok(Array.isArray(row.news) && row.news.length === 1, "the big news rides the row");
+    const n = row.news[0];
+    ok(n.impact === "high" && n.review === true && n.priced.state === "partly" && n.id === "news-1", "impact, needs review and the priced-in state");
+    ok(Number.isFinite(n.valueWith) && n.modelMovePct < 0, "the model value with the news is lower");
+    const sc = L.scenarios(row).find((x) => x.id === "news-1");
+    ok(sc && sc.group === "News since the last report" && sc.add.g1 === -5, "the preset is a scenario");
+    const d0 = L.defaults(row).inputs;
+    ok(L.compute(row, d0).value === L.compute(withNews.rows.MEGA, L.defaults(withNews.rows.MEGA).inputs).value, "defaults never apply the news");
+    ok(buildValuationLab({ ...common, newsReview: { MEGA: [item] }, newsPreset: () => null }).rows.MEGA.news[0].preset === undefined, "no stated size: shown, no scenario");
+    ok(buildValuationLab(common).rows.MEGA.news === undefined, "no news: no block");
+  }
   // Fuzz: blank, zero, negative or junk fields must never throw or print raw values.
   let seed = 12345;
   const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
