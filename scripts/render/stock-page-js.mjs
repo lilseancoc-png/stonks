@@ -245,6 +245,50 @@ export function renderStockPageJs() {
       if (jump) jumpToTabs = true;
       try { localStorage.setItem(TAB_KEY, tab); } catch (_) {}
     }
+    // The tab row sits above the chart and stays pinned under the site
+    // header. The header's real height (it is taller than --header-h on wide
+    // screens, and gone inside a split-view pane) sets where the row pins.
+    function pinTabs(){
+      var root = document.getElementById('stock-root');
+      if (!root) return;
+      var hdr = document.querySelector('.site-header');
+      var h = 0;
+      try {
+        var pos = hdr ? getComputedStyle(hdr).position : '';
+        if (pos === 'sticky' || pos === 'fixed') h = Math.round(hdr.getBoundingClientRect().height);
+      } catch (_) {}
+      root.style.setProperty('--stp-pin', h + 'px');
+      var strip = root.querySelector('.stp-tabs');
+      if (strip) root.style.setProperty('--stp-tabs-h', strip.offsetHeight + 'px');
+    }
+    window.addEventListener('resize', function(){
+      var pane = document.getElementById('page-pane-stock');
+      if (pane && !pane.hidden) pinTabs();
+    });
+    // How far down the screen the open tab's content starts: under the
+    // header and the pinned tab row.
+    function tabsOffset(){
+      var root = document.getElementById('stock-root');
+      var strip = document.querySelector('#stock-root .stp-tabs');
+      var pin = 0;
+      try { pin = parseFloat(getComputedStyle(root).getPropertyValue('--stp-pin')) || 0; } catch (_) {}
+      return pin + (strip ? strip.offsetHeight : 0) + 8;
+    }
+    // Is the open tab's content already in view just under the tab row?
+    function bodyInView(){
+      var body = document.getElementById('stp-tab-body');
+      if (!body) return true;
+      var top = body.getBoundingClientRect().top;
+      var off = tabsOffset();
+      return top >= off - 2 && top <= window.innerHeight - 160;
+    }
+    // Bring the open tab's content up to just under the pinned tab row.
+    function revealBody(){
+      var body = document.getElementById('stp-tab-body');
+      if (!body) return;
+      var top = body.getBoundingClientRect().top;
+      try { window.scrollTo({ top: Math.max(0, Math.round(top + window.pageYOffset - tabsOffset())), behavior: 'auto' }); } catch (_) {}
+    }
     function maybeJumpToTabs(){
       if (!jumpToTabs) return;
       jumpToTabs = false;
@@ -252,13 +296,9 @@ export function renderStockPageJs() {
       // jump repeats twice more unless the visitor has scrolled since.
       var last = -1;
       function jump(){
-        var strip = document.querySelector('#stock-root .stp-tabs');
-        if (!strip || (last >= 0 && Math.abs(window.pageYOffset - last) > 2)) return;
-        try {
-          var top = Math.max(0, Math.round(strip.getBoundingClientRect().top + window.pageYOffset - 72));
-          window.scrollTo({ top: top, behavior: 'auto' });
-          last = window.pageYOffset;
-        } catch (_) {}
+        if (last >= 0 && Math.abs(window.pageYOffset - last) > 2) return;
+        revealBody();
+        last = window.pageYOffset;
       }
       jump();
       setTimeout(jump, 350);
@@ -497,9 +537,12 @@ export function renderStockPageJs() {
       var actions = '<button type="button" class="stp-btn stp-watch' + (watching ? ' is-on' : '') + '" data-stock-watch aria-pressed="' + (watching ? 'true' : 'false') + '">' + (watching ? '★ Watching' : '☆ Watch') + '</button>' +
         (typeof cmpToggleHtml === 'function' ? cmpToggleHtml(sym, 'stp-btn') : '');
       setHeader(name + ' (' + sym + ')', sector);
+      // The line under the page title already names the sector; show it
+      // here only when that line is missing.
+      var blurbShown = !!document.querySelector('#page-pane-stock .wf-blurb');
       return '<div class="stp-head">' +
         '<div class="stp-id"><span class="stp-ticker">' + escapeHtml(sym) + '</span>' +
-          (sector ? '<span class="stp-sector">' + escapeHtml(sector) + '</span>' : '') + '</div>' +
+          (sector && !blurbShown ? '<span class="stp-sector">' + escapeHtml(sector) + '</span>' : '') + '</div>' +
         '<div class="stp-price-slot">' + priceBlock() + '</div>' +
         '<div class="stp-actions">' + actions + '</div>' +
       '</div>';
@@ -539,10 +582,11 @@ export function renderStockPageJs() {
       ];
       // FINRA short interest (public, twice a month).
       var si = f.shortInterest;
-      if (si && si.percentFloat != null) cells.push(['Short interest', num(si.percentFloat, 1) + '% of float' + (si.daysToCover != null ? ' · ' + num(si.daysToCover, 1) + ' days to cover' : '')]);
-      return '<div class="stp-stats">' +
+      if (si && si.percentFloat != null) cells.push(['Short interest', num(si.percentFloat, 1) + '% of float' + (si.daysToCover != null ? ' · ' + num(si.daysToCover, 1) + ' days to cover' : ''), 'stp-stat-si']);
+      // has-si: the grid lays the extra tile out so no row ends half empty.
+      return '<div class="stp-stats' + (cells.length > 8 ? ' has-si' : '') + '">' +
         '<div class="stp-stat stp-stat-range"><span class="stp-stat-k">52-week range</span>' + (rangeBar || '<b>—</b>') + '</div>' +
-        cells.map(function(c){ return '<div class="stp-stat"><span class="stp-stat-k">' + escapeHtml(c[0]) + '</span><b>' + escapeHtml(c[1]) + '</b></div>'; }).join('') +
+        cells.map(function(c){ return '<div class="stp-stat' + (c[2] ? ' ' + c[2] : '') + '"><span class="stp-stat-k">' + escapeHtml(c[0]) + '</span><b>' + escapeHtml(c[1]) + '</b></div>'; }).join('') +
       '</div>';
     }
     var TABS = [['overview', 'Overview'], ['story', 'Timeline'], ['news', 'News'], ['earnings', 'Earnings'], ['options', 'Options'], ['ownership', 'Ownership'], ['leadership', 'Leadership'], ['similar', 'Similar stocks']];
@@ -553,7 +597,7 @@ export function renderStockPageJs() {
       if (d.corporate && d.corporate.fund) return false;
       return !!d.corporate || (typeof CALENDAR_STOCKS !== 'undefined' && CALENDAR_STOCKS.indexOf(state.sym) >= 0);
     }
-    function tabsHtml(){
+    function tabStripHtml(){
       var list = TABS.slice();
       if (!hasLeadership()) list = list.filter(function(t){ return t[0] !== 'leadership'; });
       // Owners: the full grade sits second, the stock's Top Picks trades last.
@@ -562,12 +606,14 @@ export function renderStockPageJs() {
       return '<div class="stp-tabs" role="tablist" aria-label="Stock sections">' + list.map(function(t){
         var on = t[0] === state.tab;
         return '<button type="button" role="tab" class="stp-tab' + (on ? ' is-on' : '') + '" data-stock-tab="' + t[0] + '" aria-selected="' + (on ? 'true' : 'false') + '">' + t[1] + '</button>';
-      }).join('') + '</div><div class="stp-tab-body" role="tabpanel" id="stp-tab-body"></div>';
+      }).join('') + '</div>';
     }
     function render(root){
       var d = state.data || {};
+      // The tab row comes right under the name and price, above the chart,
+      // so every view is visible without scrolling; it stays pinned.
       parkGrade();
-      root.innerHTML = headerHtml() +
+      root.innerHTML = headerHtml() + tabStripHtml() +
         '<div class="stp-chart-card">' +
           '<div class="stp-chart-tools"><div class="stp-kind" role="group" aria-label="Chart style">' +
             '<button type="button" class="ck-range" data-stock-kind="area" aria-pressed="' + (state.kind === 'area') + '">Line</button>' +
@@ -575,7 +621,8 @@ export function renderStockPageJs() {
           '</div><button type="button" class="ck-range stp-cone-btn" data-stock-cone aria-pressed="' + (state.cone ? 'true' : 'false') + '" title="Show the range the options market prices to the next two expirations">Expected move</button></div>' +
           '<div id="stp-chart"></div>' +
         '</div>' +
-        statsHtml() + tabsHtml() + searchBox();
+        statsHtml() + '<div class="stp-tab-body" role="tabpanel" id="stp-tab-body"></div>' + searchBox();
+      pinTabs();
       drawChart();
       paintTab();
       bindSearch(root);
@@ -1404,8 +1451,12 @@ export function renderStockPageJs() {
           b.classList.toggle('is-on', on);
           b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
+        // Scroll to the new view unless it already starts on screen. The jump
+        // repeats while the view's data arrives and the page grows.
+        if (!bodyInView()) jumpToTabs = true;
         setUrl(state.sym, true);
         paintTab();
+        maybeJumpToTabs();
       } else if (t.hasAttribute('data-stock-kind')){
         state.kind = t.getAttribute('data-stock-kind');
         document.querySelectorAll('[data-stock-kind]').forEach(function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-stock-kind') === state.kind ? 'true' : 'false'); });

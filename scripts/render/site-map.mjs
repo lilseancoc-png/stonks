@@ -217,6 +217,8 @@ export function hubMembers(hubId) {
 
 // Phone tab bar: four sections plus the existing search.
 export const TAB_BAR_SECTIONS = ['today', 'stocks', 'market', 'options'];
+// Plus one Owner button, shown only after the Owner sign-in check passes.
+export const TAB_BAR_OWNER_SECTION = 'owner-ideas';
 
 // Compact copy for the browser: [sectionId, label, short, desc, owner, items[[id,label,alias,blurb,navHidden,hub]]].
 export function siteMapForClient() {

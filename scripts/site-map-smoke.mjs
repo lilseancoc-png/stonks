@@ -3,7 +3,7 @@
 // chart helpers (round axis ticks, sparkline area) behave.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SITE_SECTIONS, TAB_BAR_SECTIONS, siteMapForClient } from "./render/site-map.mjs";
+import { SITE_SECTIONS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION, siteMapForClient } from "./render/site-map.mjs";
 import { renderAppJs } from "./render/app-js.mjs";
 
 const appJs = renderAppJs({});
@@ -35,6 +35,7 @@ for (const sec of SITE_SECTIONS) {
   }
 }
 for (const id of TAB_BAR_SECTIONS) assert.ok(SITE_SECTIONS.some((s) => s.id === id && !s.owner), `Tab bar section ${id} must be public`);
+assert.ok(SITE_SECTIONS.some((s) => s.id === TAB_BAR_OWNER_SECTION && s.owner), 'The tab bar Owner button must open an Owner section');
 assert.equal(JSON.parse(appJs.match(/var SITE_MAP = (.*);\n/)[1]).length, siteMapForClient().length);
 
 function helper(name) {

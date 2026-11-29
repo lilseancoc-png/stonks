@@ -92,7 +92,8 @@ try {
     const s = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines' });
     await s.page.locator('#eng-all-cmp').waitFor({ timeout: 15000 });
     await settle(s.page, 900);
-    check((await s.page.locator('#eng-bar [data-eng]').count()) === ENGINE_IDS.length + 4, 'the page has All engines, one tab per engine, the Allocator, the Scorecard and Experiments');
+    check((await s.page.locator('#eng-bar [data-eng]').count()) === ENGINE_IDS.length + 6, 'the page has All engines, one tab per engine, the Allocator, the Scorecard, Experiments, Changes and Controls');
+    check((await s.page.locator('#eng-bar .eng-tab-group').allInnerTexts()).map((x) => x.trim().toLowerCase()).join(',') === 'signal,core,tools', 'the engine bar is grouped Signal, Core and Tools');
     check((await s.page.locator('#eng-bar [data-eng="flagship"]').count()) === 0, 'Top Picks is not a tab here');
     check(await s.page.locator('#eng-bar [data-eng="all"]').evaluate((b) => b.classList.contains('is-on')), 'All engines is the default view');
     check(await s.page.locator('#page-pane-picks').isHidden(), 'the Top Picks page is not shown');
@@ -107,7 +108,12 @@ try {
     check(shareRow === 1, 'the fixture has engine share trades');
     const coreRow = view.total.core && (view.total.core.n + view.total.core.open) > 0 ? 1 : 0;
     check(coreRow === 1, 'the fixture has core-engine holdings');
-    check((await s.page.locator('#eng-all-cmp tbody tr').count()) === ENGINE_IDS.length + 2 + shareRow + coreRow, 'side by side: the flagship, nine engines, a total row, the share-trades row and the core-holdings row');
+    // Paper trials (2026-11-29): their own total row when the fixture has any.
+    const trialRow = view.total.trials && ((view.total.trials.n || 0) + (view.total.trials.open || 0)) > 0 ? 1 : 0;
+    check((await s.page.locator('#eng-all-cmp tbody tr').count()) === ENGINE_IDS.length + 2 + shareRow + coreRow + trialRow, 'side by side: the flagship, the engines, a total row, the share-trades row, the core-holdings row and the paper-trials row');
+    // One open count (2026-11-29): the Open trades heading counts every listed row.
+    const listed = view.engines.reduce((a, e) => a + e.open.length, 0);
+    check(new RegExp('Open trades, every engine \\(' + listed + '\\b').test(text), 'the open-trades heading counts every listed engine trade (' + listed + ')');
     const cmpText = await s.page.locator('#eng-all-cmp').innerText();
     check(/Signal engines, share trades/.test(cmpText) && /Core engines, holdings/.test(cmpText), 'share trades and core holdings are scored on their own lines');
     check(/core, monthly/.test(cmpText) && /vs SPY/.test(cmpText), 'a core engine row reads against SPY');
@@ -158,6 +164,19 @@ try {
     check((await s.page.locator('#eng-all-curve .ln-svg path.ln-line').count()) === withCurve, 'one running-total line per engine with closed trades');
     check(!/\d{4}-\d{2}-\d{2}/.test(await s.page.locator('#eng-all-curve .ln-svg').innerHTML().then((h) => h.replace(/data-ch='[^']*'/, ''))), 'the curve axis reads as days, not raw ISO dates');
     check(/Went first/i.test(await s.page.locator('#eng-all-runs').innerText()), 'the run log says which engine went first');
+    // The dated packs and the change log moved to their own Changes view (2026-11-29).
+    check(await s.page.locator('#eng-all-fixes, #eng-all-changes').count() === 0, 'All engines no longer carries the dated packs or the change log');
+    await s.page.locator('#eng-bar [data-eng="changes"]').click();
+    await s.page.locator('#eng-all-fixes').waitFor({ timeout: 10000 });
+    check(/engine=changes/.test(s.page.url()), 'Changes has its own address');
+    {
+      const rows = await s.page.locator('#eng-all-changes tbody tr').count(), keys = new Set((view.changes || []).map((c) => (c.date || c.iso || '').slice(0, 10) + '|' + (c.v || '') + '|' + (c.text || '')));
+      if ((view.changes || []).length) check(rows > 0 && rows <= keys.size, 'the change log groups the same change across engines (' + rows + ' rows for ' + view.changes.length + ' changes)');
+      if (rows) {
+        const head = await s.page.locator('#eng-all-changes thead').innerText();
+        check(/Rules version/.test(head) === (view.changes || []).some((c) => c.v), 'the Rules version column shows only when a change has one');
+      } else check(/No engine has changed a rule yet/.test(await s.page.locator('#eng-all-changes').innerText()), 'an empty change log says so');
+    }
     // The money-leak fixes (2026-11-17): one line each, with its switch state.
     const fix3 = view.fixes.filter((f) => !(f.step >= 4)), fix4 = view.fixes.filter((f) => f.step === 4), fix5 = view.fixes.filter((f) => f.step === 5);
     // The live data pack (2026-11-20): its own section, one line per part, switches named.
@@ -179,6 +198,8 @@ try {
     const cmp = view.sizing && view.sizing.compare;
     if (cmp && (cmp.options.n || cmp.shares.n)) check(/Does bigger size do better\?/.test(honestText) && /Sized up \(over 1\.1x\)/.test(honestText) && /1 to 200 contracts, at most \$200,000 of premium \(1 to 25 from 20 November, 1 to 10 before\)/.test(honestText), 'the sizing section splits closed trades by multiplier and says the range');
     check(/Fear and greed at the last run|No fear and greed reading/.test(honestText), 'the section says what fear and greed read at the last run');
+    await s.page.locator('#eng-bar [data-eng="all"]').click();
+    await s.page.locator('#eng-all-open').waitFor({ timeout: 10000 });
     // Every open option trade opened under the new rules says how it was sized and filled.
     const sized = view.engines.flatMap((e) => e.open).filter((t) => t.size);
     check(sized.length > 0 && (await s.page.locator('#eng-all-open details.eng-size').count()) >= sized.length, 'each new trade carries its Size line');
@@ -480,7 +501,14 @@ try {
     const engIds = view.engines.flatMap((e) => e.open.map((t) => t.tradeId));
     const group = s.page.locator('#open-picks-engines');
     const groupText = await group.innerText();
-    check(engIds.length > 0 && engIds.every((id) => groupText.includes(id)), 'Open picks lists every open engine trade (' + engIds.length + ')');
+    // Trade IDs sit in the More columns and the row detail (2026-11-29): in the page, not on screen.
+    const groupAll = await group.textContent();
+    check(engIds.length > 0 && engIds.every((id) => groupAll.includes(id)), 'Open picks lists every open engine trade (' + engIds.length + ')');
+    const visHead = await group.locator('table').first().locator('thead th:visible').allInnerTexts();
+    check(visHead.length === 6 && /Ticker/.test(visHead[0]) && /Days held/.test(visHead[5]), 'the engine trades table shows six columns by default (' + visHead.join(', ') + ')');
+    await group.locator('[data-op-more]').click(); await settle(s.page, 150);
+    check((await group.locator('table').first().locator('thead th:visible').count()) === 13, 'More columns shows all thirteen');
+    await group.locator('[data-op-more]').click(); await settle(s.page, 150);
     check(new RegExp('Strategy engine trades\\s*' + engIds.length, 'i').test(groupText), 'the engine group head counts them');
     const madeBy = await group.locator('tbody tr td:nth-child(2)').allInnerTexts();
     const names = new Set(view.engines.filter((e) => e.open.length).map((e) => e.name));
@@ -505,13 +533,13 @@ try {
       check(/Filled/.test(tpText) && /\+3\.6%/.test(tpText), 'the Top Picks row shows its Webull fill and paper result');
     }
     // Chance of profit (2026-11-22): a Chance column with a Why under each stamped row, and the Owner check.
-    const engHead = await group.locator('table').first().locator('thead').innerText();
+    const engHead = await group.locator('table').first().locator('thead').textContent();
     check(/Chance/.test(engHead), 'the engine table has a Chance column');
     const stampedOpen = view.engines.flatMap((e) => e.open).filter((t) => t.pop);
     check(stampedOpen.length > 0, 'the fixture opens engine trades with a stated chance (' + stampedOpen.length + ')');
     const chanceCells = await group.locator('table').first().locator('tbody tr:not(.vt-detail) td:nth-child(5)').allInnerTexts();
     check(chanceCells.some((x) => /\d+%/.test(x)), 'engine rows show their chance');
-    const why = group.locator('table').first().locator('td:nth-child(5) [data-vt-expand]').first();
+    const why = group.locator('table').first().locator('td:nth-child(1) [data-vt-expand]').first();
     if (await why.count()){
       await why.click(); await settle(s.page, 200);
       const whyText = await group.locator('.vt-detail:not([hidden]) .pop-why').first().innerText();

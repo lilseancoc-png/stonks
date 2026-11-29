@@ -27130,6 +27130,9 @@ body:not([data-active-tab="home"]) .page-sub { display: none; }
   .phone-tab { display: grid; justify-items: center; gap: 2px; min-height: 50px; padding: 6px 2px 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 var(--t-11)/1.1 var(--font-sans); cursor: pointer; min-width: 0; }
   .phone-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phone-tab.is-on { color: var(--accent); }
+  .phone-tab[hidden] { display: none; }
+  /* Six buttons when the Owner's Trades button is showing. */
+  .phone-tabbar:has(> .phone-tab[data-tabbar-owner]:not([hidden])) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .phone-tab.is-on svg { stroke-width: 2.2; }
   /* Room under the footer for the tab bar and the back-to-top button. Padding, not margin: a bottom margin collapses away on a short page and left the footer's last lines under the tab bar. */
   .site-footer { margin-bottom: 0; padding-bottom: calc(var(--s-6) + 112px + env(safe-area-inset-bottom, 0px)); }
@@ -28042,17 +28045,24 @@ body.jr-picking .jr-panel *, body.jr-picking .jr-pickbar * { cursor: auto !impor
 .stp-stat b { font-size: var(--t-16); font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .stp-stat-sub { font-size: var(--t-12); color: var(--muted); }
 .stp-stat-range { grid-column: span 2; }
+/* Short interest makes nine number tiles. On wide screens the range tile
+   gives up its second column so both rows stay full; at three columns the
+   nine tiles fill three rows, and eight leave the last tile two columns. */
+@media (min-width: 1181px) { .stp-stats.has-si .stp-stat-range { grid-column: span 1; } }
+@media (min-width: 761px) and (max-width: 1180px) { .stp-stats:not(.has-si):not(.stp-stats-3) > .stp-stat:last-child { grid-column: span 2; } }
 .stp-range { display: grid; gap: 6px; }
 .stp-range-track { position: relative; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--neg-soft, rgba(220,38,38,.3)), var(--surface-2) 50%, var(--pos-soft, rgba(22,163,74,.3))); }
 .stp-range-dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 999px; background: var(--text-strong); border: 2px solid var(--surface); transform: translate(-50%, -50%); }
 .stp-range-ends { display: flex; justify-content: space-between; font-size: var(--t-12); color: var(--muted); font-variant-numeric: tabular-nums; }
-.stp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+/* The tab row sits above the chart and stays pinned under the site header
+   while the page scrolls, so the other views are always one tap away. */
+.stp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; position: sticky; top: var(--stp-pin, var(--header-h, 56px)); z-index: 6; background: var(--bg); }
 .stp-tabs::-webkit-scrollbar { display: none; }
 .stp-tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 var(--t-14)/1 var(--font-sans); padding: 12px 12px 11px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
 .stp-tab:hover { color: var(--text-strong); }
 .stp-tab.is-on { color: var(--text-strong); border-bottom-color: var(--accent); }
 .stp-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.stp-tab-body { display: grid; gap: 20px; min-width: 0; margin-top: -4px; }
+.stp-tab-body { display: grid; gap: 20px; min-width: 0; }
 .stp-sec { display: grid; gap: 10px; min-width: 0; }
 .stp-h3 { margin: 0; font: 650 var(--t-16)/1.3 var(--font-sans); color: var(--text-strong); }
 .stp-lede { margin: 0; max-width: 72ch; color: var(--text); line-height: 1.6; }
@@ -28145,6 +28155,7 @@ body.jr-picking .jr-panel *, body.jr-picking .jr-pickbar * { cursor: auto !impor
   .stp-chart-card { padding: 12px; }
   .stp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stp-stat-range { grid-column: 1 / -1; }
+  .stp-stats.has-si .stp-stat-si { grid-column: 1 / -1; }
 }
 
 /* Owner Grade tab: the grade tool moves in from its old page. The stock page
@@ -28156,6 +28167,21 @@ body.jr-picking .jr-panel *, body.jr-picking .jr-pickbar * { cursor: auto !impor
 .stp-tab-body.is-grade > #opt-eval-section > .hint,
 .stp-tab-body.is-grade > #opt-eval-section > .opt-controls,
 .stp-tab-body.is-grade #opt-price-host { display: none !important; }
+/* One tab style on the stock page: the grade's own views (Setup, Contract
+   grade, Fundamentals, Implied vol, Grade news) read like the page tabs
+   above them, a step smaller, instead of upper-case code type. */
+.stp-tab-body.is-grade .opt-tabs { gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.stp-tab-body.is-grade .opt-tabs::-webkit-scrollbar { display: none; }
+.stp-tab-body.is-grade .opt-tab { font: 600 var(--t-13)/1 var(--font-sans); text-transform: none; letter-spacing: 0; padding: 10px 12px 9px; border-radius: 0; color: var(--muted); white-space: nowrap; flex: 0 0 auto; }
+.stp-tab-body.is-grade .opt-tab:hover { background: none; color: var(--text-strong); }
+.stp-tab-body.is-grade .opt-tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
+.stp-tab-body.is-grade .opt-tab[aria-selected="true"]::after { display: none; }
+/* The price sits at the top of the stock page, so the timing card's copy of
+   it is hidden here; a line with nothing else in it goes too. */
+.stp-tab-body.is-grade .opt-exec-spot { display: none; }
+.stp-tab-body.is-grade .opt-exec-meta:not(:has(> :not(.opt-exec-spot))) { display: none; }
+/* The grade's verdict bar pins under the stock page's tab row, not over it. */
+.stp-tab-body.is-grade .opt-result-sticky { top: calc(var(--stp-pin, var(--header-h, 56px)) + var(--stp-tabs-h, 42px)); }
 
 
 /* === Stock page: Leadership tab (scripts/render/leadership-client.mjs) === */
@@ -29489,6 +29515,17 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
 .pwa-offline[hidden] { display: none; }
 
 /* Top Picks market mode switch (lib/top-picks-mode.mjs). Owner-only. */
+/* Top Picks header (2026-11-29): the market note, Owner controls and Market
+   mode share one status row; the KPI chips sit in the Setup overview bar; one
+   wait note above the ideas; the no-contract tile keeps its header. */
+.picks-status-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0 0 var(--s-4, 14px); }
+#picks-section .picks-status-row > * { margin: 0; flex: 1 1 260px; min-width: 0; }
+#picks-section .picks-status-row > .picks-mode { flex: 2 1 440px; }
+#picks-section .picks-controls .picks-summary { flex: 1 1 100%; order: 9; margin: 2px 0 0; }
+#picks-section .picks-controls .picks-summary-chip { padding: 9px 12px; gap: 4px; }
+.picks-held-note { margin: 0 0 12px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--border)); border-radius: var(--r-2); background: color-mix(in srgb, var(--warn) 7%, transparent); font: 450 var(--t-13)/1.5 var(--font-sans); color: var(--text); }
+.nopick-card .nopick-also { margin-top: 6px; font-size: var(--t-13); color: var(--muted-strong); }
+#picks-section .pick-tab-card > .ptc-norec { grid-area: con; align-self: start; padding: 8px 0; border-top: 1px solid var(--border); }
 .picks-mode { margin: 0 0 var(--s-4, 14px); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); }
 .picks-mode[hidden] { display: none; }
 .picks-mode.is-hold { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
@@ -29672,6 +29709,13 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
 .acc-gate-verdict { white-space: nowrap; }
 .acc-gate-verdict small { color: var(--muted); }
 .book-risk .mm-kpis { margin-top: 2px; }
+/* Folded Book risk (2026-11-29): the summary carries the KPI row, in the
+   page's normal type rather than the summary's small capitals. */
+.book-risk > summary.book-risk-sum { line-height: 1.5; }
+.book-risk-sum .book-sum-n { text-transform: none; letter-spacing: 0; white-space: normal; }
+.book-risk-sum .mm-kpis { margin: 8px 0 6px; text-transform: none; letter-spacing: 0; font: 400 var(--t-13)/1.4 var(--font-sans); color: var(--text); cursor: pointer; }
+.book-risk-sum .book-sum-more { display: block; font: 500 var(--t-12)/1.4 var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--accent); }
+.book-risk-sum:hover .book-sum-more { text-decoration: underline; }
 .book-table td { vertical-align: middle; }
 .book-table td.num { white-space: nowrap; }
 .book-ev { white-space: nowrap; }
@@ -30590,6 +30634,13 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
 /* ---- Strategy engines (their own Owner page) ----------------------------- */
 .eng-switch { margin: 0 0 12px; min-width: 0; }
 .eng-tabs { gap: 0; }
+/* Engine bar groups and edge fade (2026-11-29). */
+.eng-tab-group { flex: 0 0 auto; align-self: center; margin: 0 2px 0 12px; padding: 0 2px; font: 650 var(--t-11)/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.eng-tabs.is-clipped-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.eng-tabs.is-clipped-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.eng-tabs.is-clipped-l.is-clipped-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* Controls (2026-11-29): the Owner controls panel shows on its own view. */
+#page-pane-engines:not([data-eng-view="controls"]) #oc-panel { display: none; }
 .eng-tab { display: inline-flex; align-items: center; gap: 5px; padding-left: 10px; padding-right: 10px; font-size: var(--t-14); }
 .eng-tab .ui-tab-count { margin-left: 0; }
 .eng-flag { font: 650 var(--t-10)/1.5 var(--font-sans); letter-spacing: .05em; text-transform: uppercase; padding: 0 6px; border-radius: var(--r-pill, 999px); color: var(--accent, var(--text-strong)); background: color-mix(in srgb, var(--accent, var(--muted)) 14%, transparent); }
@@ -30648,6 +30699,15 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
 .eng-link { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--accent, var(--text-strong)); cursor: pointer; text-align: left; }
 .eng-link:hover { text-decoration: underline; }
 .eng-open-link { margin: 8px 0 12px; font: 450 var(--t-13)/1.5 var(--font-sans); color: var(--muted-strong); }
+/* One open-trade count (2026-11-29) and the six-column engine trades table:
+   More columns shows the rest in place; hidden cells stay in the page. */
+.op-count-split { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); font: 450 var(--t-13)/1.55 var(--font-sans); color: var(--text); }
+.op-count-split b { font-weight: 650; }
+.op-eng-cols:not(.is-more) .vt-more { display: none; }
+.op-eng-tools { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.op-missed-head { margin-top: 16px; }
+.op-eng-detail { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 6px; font: 450 var(--t-13)/1.5 var(--font-sans); color: var(--muted-strong); }
+.op-eng-detail b { font-weight: 600; color: var(--text); }
 .eng-row-skipped td { color: var(--muted-strong); }
 .eng-rank-h { margin: 14px 0 6px; font-size: var(--t-13); font-weight: 600; color: var(--muted-strong); }
 .eng-rank-held td { background: color-mix(in srgb, var(--accent, var(--muted)) 7%, transparent); }

@@ -16,7 +16,7 @@ import { DOC_PAGES, DOC_ORDER, DOC_THEME_OVERRIDE } from './docs.mjs';
 import { contactSection } from './contact-client.mjs';
 import { ownerSettingsSection } from './owner-settings-client.mjs';
 import { ownerTradesSection } from './owner-trades-client.mjs';
-import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS } from './site-map.mjs';
+import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } from './site-map.mjs';
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
 import { i18nPickerHtml, i18nHeadScript } from './i18n-client.mjs';
@@ -181,11 +181,16 @@ const TAB_BAR_ICONS = {
   market: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5S9.5 6.1 12 3.5z"/>',
   options: '<path d="M13 2.5 4.5 13.5h6l-1 8 8.5-11h-6z"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  trades: '<path d="M7 3.5v17M17 3.5v17"/><rect x="4.5" y="7.5" width="5" height="8" rx="1"/><rect x="14.5" y="5.5" width="5" height="9" rx="1"/>',
 };
 function phoneTabBarHtml() {
   const ico = (k) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_BAR_ICONS[k]}</svg>`;
   const secs = TAB_BAR_SECTIONS.map((id) => SITE_SECTIONS.find((s) => s.id === id)).filter(Boolean);
+  // The Owner trade pages get their own button, hidden until the Owner
+  // sign-in check passes (app.js shows it), so public visitors never see it.
+  const own = SITE_SECTIONS.find((s) => s.id === TAB_BAR_OWNER_SECTION && s.owner);
   return secs.map((s) => `<button type="button" class="phone-tab" data-tabbar-section="${s.id}" aria-label="${htmlEscape(s.label)} pages">${ico(s.id)}<span>${htmlEscape(s.short)}</span></button>`).join('')
+    + (own ? `<button type="button" class="phone-tab" data-tabbar-section="${own.id}" data-tabbar-owner hidden aria-label="Owner trade pages">${ico('trades')}<span>${htmlEscape(own.short)}</span></button>` : '')
     + `<button type="button" class="phone-tab" data-tabbar-search="1" aria-label="Search stocks and pages">${ico('search')}<span>Search</span></button>`;
 }
 
@@ -420,9 +425,11 @@ export function topPicksSection() {
       <span class="tab-live-state" id="picks-live-state" aria-live="polite"></span>
       <button type="button" id="picks-export-csv" class="csv-export-btn" title="Download picks as CSV">Export CSV</button>
     </header>
+    <div class="picks-status-row">
     <div id="picks-market-note" class="picks-market-note" role="status" aria-live="polite" hidden></div>
     ${ownerControlsBanner('picks')}
     <div id="picks-mode" class="picks-mode" hidden></div>
+    </div>
     <div id="picks-market-evidence"></div>
     <div id="picks-live-board" class="picks-live-board" hidden></div>
     <div id="picks-listview" class="picks-listview">
@@ -447,6 +454,7 @@ export function topPicksSection() {
     </details>
     <div class="picks-controls" role="toolbar" aria-label="Sort top picks">
       <span class="picks-controls-title">Setup overview</span>
+      <div id="picks-summary" class="picks-summary"></div>
       <label class="picks-sort">
         <span class="picks-sort-label">Sort</span>
         <select id="picks-sort-select" aria-label="Sort top picks">
@@ -467,7 +475,6 @@ export function topPicksSection() {
       </label>
     </div>
       <div id="picks-whatif" class="picks-whatif-host" hidden></div>
-      <div id="picks-summary" class="picks-summary"></div>
       <div id="picks-liquidation-watch" class="fl-picks-watch" hidden></div>
       <div id="picks-grid" class="picks-grid">Loading top picks…</div>
       <div id="picks-empty" class="picks-empty" hidden>No actionable picks in this build — nothing cleared every bar (a strong grade, a strong thesis <em>and</em> a confirmed buy-now entry). A short or empty list is by design: the engine holds cash rather than pad a weak tape, and strong names still waiting on their entry sit in the watch list with a trigger price.</div>
@@ -1749,7 +1756,7 @@ function optionEvalSection() {
         <button type="button" class="opt-tab" role="tab" aria-selected="false" aria-controls="opt-tab-pane-contract" id="opt-tab-btn-contract" data-tab="contract">Contract grade</button>
         <button type="button" class="opt-tab" role="tab" aria-selected="false" aria-controls="opt-tab-pane-fund" id="opt-tab-btn-fund" data-tab="fund">Fundamentals</button>
         <button type="button" class="opt-tab" role="tab" aria-selected="false" aria-controls="opt-tab-pane-iv" id="opt-tab-btn-iv" data-tab="iv">Implied vol</button>
-        <button type="button" class="opt-tab" role="tab" aria-selected="false" aria-controls="opt-tab-pane-news" id="opt-tab-btn-news" data-tab="news">News</button>
+        <button type="button" class="opt-tab" role="tab" aria-selected="false" aria-controls="opt-tab-pane-news" id="opt-tab-btn-news" data-tab="news">Grade news</button>
       </div>
       <div class="opt-tab-pane" role="tabpanel" id="opt-tab-pane-tech" aria-labelledby="opt-tab-btn-tech">
         <div id="opt-exec-host" aria-live="polite"></div>

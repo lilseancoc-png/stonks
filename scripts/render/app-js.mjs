@@ -310,6 +310,8 @@ ${scenarioEventPhase.toString()}
     if (exportBtn) exportBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     var journalBtn = document.getElementById('journal-toggle');
     if (journalBtn) journalBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
+    // Phone tab bar: the Owner's Trades button (Top picks, Open picks, engines).
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tabbar-owner]'), function(b){ b.hidden = !HAS_OWNER_ACCESS; });
   }
   // Private-data deploys read through a data mode on the exact /api/auth/me
   // function that established membership for this page. Production has
@@ -3098,12 +3100,15 @@ ${scenarioEventPhase.toString()}
     var R20_TIP = '20-day resistance — the highest price the stock has hit in the last month. Acts as a ceiling: rallies often stall here until volume breaks through.';
     var S20_TIP = '20-day support — the lowest price the stock has hit in the last month. Acts as a floor: selloffs often find buyers here.';
     var RVOL_TIP = 'Relative volume — today\\'s shares traded divided by the recent daily average. 1.0x is normal. Above 1.5x = unusually active (institutions involved); below 0.7x = quiet tape. When live, today\\'s volume-so-far is projected to a full-day estimate using the intraday pace measured from recent sessions (heaviest in the first hour and the last hour) so it stays comparable through the session.';
-    var metaBits = ['<span>Spot $' + fmt(spot) + '</span>'];
+    var metaBits = [];
     if (todayMovePct != null) metaBits.push('<span>' + escapeHtml(signedPct(todayMovePct)) + ' today (' + escapeHtml(moveSrc) + ')</span>');
     if (rvol != null) metaBits.push('<span>' + rvol.toFixed(2) + 'x avg volume (' + escapeHtml(rvolSrc) + ')' + tipChip(RVOL_TIP) + '</span>');
     if (r20 != null) metaBits.push('<span>R20' + tipChip(R20_TIP) + ' $' + fmt(r20) + '</span>');
     if (s20 != null) metaBits.push('<span>S20' + tipChip(S20_TIP) + ' $' + fmt(s20) + '</span>');
     var metaLine = metaBits.join(' <span class="opt-exec-meta-sep">·</span> ');
+    // The stock page already shows the price at the top, so its Grade tab
+    // hides this copy (with its separator) through .opt-exec-spot.
+    metaLine = '<span class="opt-exec-spot"><span>Spot $' + fmt(spot) + '</span>' + (metaLine ? ' <span class="opt-exec-meta-sep">·</span> ' : '') + '</span>' + metaLine;
 
     // Market backdrop strip — compact row of live index moves so the user
     // can see SPY/QQQ/IWM/SMH/UVXY at a glance without scrolling to the
@@ -5034,6 +5039,8 @@ ${renderExportBindings()}
         if (go && valid.indexOf(go) >= 0){
           ev.preventDefault();
           selectTab(go);
+          var goEng = target.getAttribute('data-go-engine');
+          if (goEng && go === 'engines' && typeof engSelect === 'function') engSelect(goEng);
         }
       });
     }
@@ -42192,7 +42199,7 @@ ${renderExportBindings()}
       { label: 'Chance', num: true, title: POP_TIP, cell: function(o){ return popCellHtml(o, false); }, sort: popSortOf },
       { label: 'Exp. gain', num: true, title: EG_TIP, cell: egCellHtml, sort: egSortOf },
       { label: 'Webull', title: typeof OP_WB_TIP === 'string' ? OP_WB_TIP : 'What the Webull paper account did with this trade', cell: function(o){ return typeof opWebullHtml === 'function' ? opWebullHtml(tlTradeId(o)) : ''; }, sort: function(o){ return typeof opWebullSort === 'function' ? opWebullSort(tlTradeId(o)) : null; } },
-      { label: 'Like this', title: 'Past closed Top Picks trades with the same side, grade band and market type at entry: wins / matched · average P&L', cell: function(o){ return oddsCellHtml(oddsLookup(oddsTableNow(), o.symbol, o.side)); }, sort: function(o){ var od = oddsLookup(oddsTableNow(), o.symbol, o.side); return od && od.n ? od.winPct : null; } },
+      { label: 'Similar past trades', title: 'Past closed Top Picks trades with the same side, grade band and market type at entry, on any stock (this one included): wins / matched · average P&L', cell: function(o){ return oddsCellHtml(oddsLookup(oddsTableNow(), o.symbol, o.side)); }, sort: function(o){ var od = oddsLookup(oddsTableNow(), o.symbol, o.side); return od && od.n ? od.winPct : null; } },
       { label: 'Sector', cell: function(o){ return escapeHtml(o.sector || ''); }, sort: function(o){ return o.sector || null; } },
       { label: 'Conviction', cell: function(o){ return escapeHtml(o.conviction || o.label || ''); }, sort: function(o){ var v = Number(o.score); return isFinite(v) ? Math.abs(v) : null; } }
     ];
@@ -42217,6 +42224,18 @@ ${renderExportBindings()}
     });
     VIEWS.onFlip('open-picks', renderOpenPicks);
     VIEWS.onView('open-picks', renderOpenPicks);
+    // More columns on the engine trades table (2026-11-29): a class flip, no
+    // redraw; every column stays in the page (and in a CSV export).
+    root.addEventListener('click', function(ev){
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-op-more]') : null;
+      if (!b) return;
+      var box = b.closest('.op-eng-cols'); if (!box) return;
+      var on = !box.classList.contains('is-more');
+      box.classList.toggle('is-more', on);
+      b.textContent = on ? 'Fewer columns' : 'More columns';
+      opMoreCols = on;
+      VIEWS.set('open-picks.more-cols', on ? true : null);
+    });
   }
   // The chance of profit check (Owner): engines.json carries it as popCheck.
   function popCheckOpenHtml(){
@@ -42280,6 +42299,10 @@ ${renderExportBindings()}
     var wbOnly = withEngines ? opWebullOnly(open, engOpen) : [];
     var engHtml = withEngines ? engOpenPicksHtml(engOpen, wbOnly) : '';
     var total = open.length + engOpen.length + wbOnly.length;
+    // One open-trade count (2026-11-29): the same total everywhere, split by
+    // what the Webull paper account holds of each trade (opCountSplit).
+    var split = withEngines && typeof opCountSplit === 'function' ? opCountSplit(open, engOpen, wbOnly) : null;
+    var splitHtml = split ? opCountSplitHtml(split) : '';
     var marks = [], greens = 0;
     open.forEach(function(o){
       var p = Number(o.optionPnlPct);
@@ -42289,19 +42312,21 @@ ${renderExportBindings()}
     accPaneSummary('open-picks-sum', [
       { val: String(total), lbl: 'open trades', tip: 'Every open trade in the Webull paper account: Top Picks, the strategy engines (with their paper trials and tests) and anything still working at Webull.' },
       withEngines ? { val: open.length + ' · ' + engOpen.length, lbl: 'Top Picks · engines' } : null,
+      split && split.known ? { val: String(split.by.held || 0), lbl: 'held at Webull', tip: 'Open trades the Webull paper account holds now. The rest are listed under the count at the top of the pane.' } : null,
       marks.length ? { val: accPct(accMean(marks)), lbl: 'avg Top Picks mark · ' + greens + '/' + marks.length + ' green', cls: accMean(marks) >= 0 ? 'sig-pos' : 'sig-neg', tip: 'Average modeled contract P&L across the open Top Picks trades (unrealized).' } : null,
     ]);
     if (!open.length){
-      root.innerHTML = bookRiskHtml([], engOpen) + opNewsHtml() + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+      // The trade list first (2026-11-29); Book risk folds under it.
+      root.innerHTML = splitHtml + opNewsHtml() + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + bookRiskHtml([], engOpen) + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
       openPicksRunHealth(root, d);
       return;
     }
     loadAccFills();
     var opSort = VIEWS.choose('open-picks.sort', 'newest', OPEN_PICK_SORTS.map(function(o){ return o[0]; }));
-    root.innerHTML = bookRiskHtml(open, engOpen) + opNewsHtml() + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+    root.innerHTML = splitHtml + opNewsHtml() + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + bookRiskHtml(open, engOpen) + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
     // Strategy engines: a note when a Top Picks trade and an engine trade are on the exact same contract.
     var engNote = typeof engFlagshipSharedHtml === 'function' ? engFlagshipSharedHtml(open) : '';
-    if (engNote){ var engAfter = root.querySelector('.book-risk'); if (engAfter) engAfter.insertAdjacentHTML('afterend', engNote); else root.insertAdjacentHTML('afterbegin', engNote); }
+    if (engNote){ var engAfter = root.querySelector('.op-count-split'); if (engAfter) engAfter.insertAdjacentHTML('afterend', engNote); else root.insertAdjacentHTML('afterbegin', engNote); }
     openPicksRunHealth(root, d);
   }
 ${renderBookRiskJs()}
@@ -45452,13 +45477,13 @@ ${renderBookRiskJs()}
       '<span class="ptc-rank">' + (idx + 1) + '</span>' +
       '<span class="ptc-head"><span class="ptc-sym">' + escapeHtml(p.symbol) + '</span>' +
         '<span class="ptc-side ptc-side-' + sideCls + '">' + sideLabel + '</span>' + tacticalChip + classChip + liveChip + streakChip + fiftyChip + watchStarHtml(p) + '</span>' +
-      '<span class="ptc-score">' + escapeHtml(scoreStr) +
+      '<span class="ptc-score" title="' + (p.marketAdjustment && total != null && Number(total).toFixed(1) === Number(p.tradeScore).toFixed(1) ? 'Market trade score' : 'Score') + '">' + escapeHtml(scoreStr) +
         (p.costDebit > 0
           ? ' <span class="ptc-cost" title="Execution-cost debit: the contract\\'s round-trip bid/ask spread charged against the grade for ranking — net conviction ' + escapeHtml(String(p.netConviction != null ? p.netConviction : '')) + '">−' + escapeHtml(Number(p.costDebit).toFixed(1)) + ' spread</span>'
           : '') +
       '</span>' +
       (tierLabel ? '<span class="ptc-tier">' + tierLabel + '</span>' : '') +
-      TOP_PICKS_MARKET_UI.scores(p) + thesisLine +
+      TOP_PICKS_MARKET_UI.scores(p, { shown: total, held: picksState.commonHeld || null }) + thesisLine +
       entryLine +
       econ +
       pickRangeHtml(p) +
@@ -45879,7 +45904,9 @@ ${renderBookRiskJs()}
   }
   // "Why no picks today": when nothing is ready to buy, the five names that
   // came closest this run and the rule that stopped each (lib/no-picks.mjs).
-  function picksNoPicksHtml(data){
+  // extra (2026-11-29): the roster note, carried inside the box so a day with
+  // nothing ready explains itself once.
+  function picksNoPicksHtml(data, extra){
     if (!data || data.loadError || data.stale === true) return '';
     var gradesIdx = picksGradesState.data && !picksGradesState.data.loadError ? picksGradesState.data : null;
     var nm = NO_PICKS.nearMisses(data, gradesIdx, { isReady: function(p){ return pickDisplayDecision(p).ready; } });
@@ -45904,6 +45931,7 @@ ${renderBookRiskJs()}
       '<p>Nothing cleared every rule' + escapeHtml(when) + '. These ' + nm.misses.length + ' came closest' + (nm.misses.some(function(m){ return m.source === 'grades'; }) ? ' (names under the score bar of ' + nm.bar + ' come from the grades)' : '') + ', each with the rule that stopped it.</p>' +
       '<ol>' + items + '</ol>' +
       '<p class="nopick-foot">' + (nm.gates.length && nm.gates[0].n > 1 ? 'Most names this run stopped at: ' + top + '. ' : '') + 'Top Picks runs at 11:00 and 15:30 ET on trading days.</p>' +
+      (extra || '') +
     '</section>';
   }
   // MARKET MODE switch (lib/top-picks-mode.mjs): an Owner control that holds
@@ -46014,6 +46042,9 @@ ${renderBookRiskJs()}
     // rendered — but never off a failed load, which would wrongly freeze
     // every saved idea as "off today’s list".
     if (!data.loadError && !staleBuild) syncWatchlist(picksRaw);
+    // Saved watchlist tiles keep their own full wait reason; only the roster
+    // tiles shorten a reason every idea shares (set below, with its note).
+    picksState.commonHeld = null;
     var watchlistHtml = buildWatchlistGroupHtml();
     var picks = sortPicks(picksRaw, picksState.sort);
     picksState.sorted = picks;
@@ -46029,11 +46060,13 @@ ${renderBookRiskJs()}
       // idea outliving the list is exactly what it is for. Below it, the names
       // the rules turned away this run, grouped by the rule, so an empty day
       // still shows what the engine was looking at.
-      grid.innerHTML = picksNoPicksHtml(data) + watchlistHtml + (data.loadError || staleBuild ? '' : picksTurnedAwayHtml(data.rosterMeta));
+      var whyBox = picksNoPicksHtml(data);
+      grid.innerHTML = whyBox + watchlistHtml + (data.loadError || staleBuild ? '' : picksTurnedAwayHtml(data.rosterMeta));
       try { applyLiveEntryChips(); } catch (_){}
       if (summaryEl) summaryEl.innerHTML = '';
       if (empty){
-        empty.hidden = false;
+        // The why box already explains an empty roster (2026-11-29).
+        empty.hidden = !!whyBox && !data.loadError && !staleBuild;
         var rmE = data.rosterMeta || null;
         empty.dataset.state = data.loadError ? 'error' : staleBuild ? 'stale' : 'empty';
         var nHeld = ((rmE && rmE.eliteGated && rmE.eliteGated.length) || 0) + ((rmE && rmE.safetyGated && rmE.safetyGated.length) || 0);
@@ -46142,6 +46175,16 @@ ${renderBookRiskJs()}
     var rosterNote = noteBits.length
       ? '<div class="picks-roster-note" title="The engine ships fewer, better-timed, less-correlated picks rather than padding the list. A short list is the signal that there is little clean to buy.">⚖︎ ' + noteBits.join(' · ') + '</div>'
       : '';
+    // One "why nothing is ready" (2026-11-29): when the why box shows, the
+    // roster note rides inside it and the empty Actionable group says one line.
+    var whyHtml = picksNoPicksHtml(data, rosterNote ? '<p class="nopick-also">Also this run: ' + noteBits.join(' · ') + '</p>' : '');
+    if (whyHtml) rosterNote = '';
+    // One wait note (2026-11-29): when every idea waits for the same reason
+    // (a closed market, say), it is said once above the ideas and each tile
+    // keeps a short form of it.
+    var heldReasons = picks.map(function(p){ var a = p.marketApproval; return a && a.held ? (a.reason || 'Market review required') : null; });
+    picksState.commonHeld = picks.length > 1 && heldReasons.every(function(r){ return r && r === heldReasons[0]; }) ? heldReasons[0] : null;
+    var heldNote = picksState.commonHeld ? '<p class="picks-held-note"><b>Every idea is waiting:</b> ' + escapeHtml(picksState.commonHeld) + '.</p>' : '';
     // Two roster GROUPS (the grade × thesis matrix): Actionable top picks (strong
     // grade + strong thesis, full strategy) vs. lower-conviction Ideas / Watch.
     var actionableList = picks.filter(function(p){ return pickDisplayDecision(p).ready; });
@@ -46156,6 +46199,7 @@ ${renderBookRiskJs()}
     sectionHtml += groupHead('Actionable top picks', actionableList.length, 'Strong grade, strong thesis <b>and</b> a confirmed published entry. Recheck the quote and plan before trading.', 'picks-group-actionable');
     sectionHtml += actionableList.length
       ? actionableList.map(function(p, i){ return pickTabCardHtml(p, i); }).join('')
+      : whyHtml ? '<div class="picks-group-empty">Nothing is a buy right now. The box above says why.</div>'
       : '<div class="picks-group-empty">Nothing is a buy <i>right now</i> — no name cleared all three bars (a strong grade, a strong thesis <i>and</i> a confirmed entry). Cash is a position. Strong picks still waiting on their entry sit below with a trigger price, and move here when a scheduled Top Picks build confirms the full entry.</div>';
     var picksView = VIEWS.viewMode('picks', PICKS_VIEW_EXTRAS);
     if (picksView === 'chart'){
@@ -46170,7 +46214,7 @@ ${renderBookRiskJs()}
       sectionHtml += groupHead('Ideas · watch', watchList.length, 'Not a buy right now — strong picks waiting for entry, moderate grades, or thinner theses; a strategy is shown only where it’s earned', 'picks-group-watch');
       sectionHtml += watchList.map(function(p, i){ return pickTabCardHtml(p, i); }).join('');
     }
-    grid.innerHTML = picksNoPicksHtml(data) + watchlistHtml + rosterNote + sectionHtml;
+    grid.innerHTML = whyHtml + watchlistHtml + rosterNote + heldNote + sectionHtml;
     // Re-apply the live entry-trigger overlays on the freshly-rendered chips —
     // a sort toggle or watchlist change otherwise shows baked chips until the
     // next 30s poll lands.
@@ -48875,9 +48919,10 @@ ${renderBookRiskJs()}
     var ocd = typeof OC !== 'undefined' && OC ? OC.data : null;
     if (ocd && ocd.enabled !== false && (ocd.stop || ocd.any)){
       var ocBits = typeof ocSummary === 'function' ? ocSummary(ocd).map(function(b){ return String(b).replace(/<[^>]*>/g, ''); }) : [];
+      // Opens the engines page on its Controls view (2026-11-29).
       tiles.push(homeDeskTile('engines', 'Owner controls', ocd.stop ? 'New trades stopped' : 'In force',
         ocd.stop ? escapeHtml('since ' + ocWhen(ocd.stop.at) + ' · exits keep running' + (ocBits.length ? ' · ' + ocBits.join(' · ') : ''))
-          : escapeHtml(ocBits.join(' · ') || 'see the controls'), ocd.stop ? 'sig-neg' : ''));
+          : escapeHtml(ocBits.join(' · ') || 'see the controls'), ocd.stop ? 'sig-neg' : '').replace('data-go="engines"', 'data-go="engines" data-go-engine="controls"'));
     }
     if (open){
       var flags = [];

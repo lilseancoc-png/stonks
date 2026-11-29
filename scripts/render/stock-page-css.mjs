@@ -81,17 +81,24 @@ export function renderStockPageCss() {
 .stp-stat b { font-size: 16px; font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .stp-stat-sub { font-size: 12px; color: var(--muted); }
 .stp-stat-range { grid-column: span 2; }
+/* Short interest makes nine number tiles. On wide screens the range tile
+   gives up its second column so both rows stay full; at three columns the
+   nine tiles fill three rows, and eight leave the last tile two columns. */
+@media (min-width: 1181px) { .stp-stats.has-si .stp-stat-range { grid-column: span 1; } }
+@media (min-width: 761px) and (max-width: 1180px) { .stp-stats:not(.has-si):not(.stp-stats-3) > .stp-stat:last-child { grid-column: span 2; } }
 .stp-range { display: grid; gap: 6px; }
 .stp-range-track { position: relative; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--neg-soft, rgba(220,38,38,.3)), var(--surface-2) 50%, var(--pos-soft, rgba(22,163,74,.3))); }
 .stp-range-dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 999px; background: var(--text-strong); border: 2px solid var(--surface); transform: translate(-50%, -50%); }
 .stp-range-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.stp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+/* The tab row sits above the chart and stays pinned under the site header
+   while the page scrolls, so the other views are always one tap away. */
+.stp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; position: sticky; top: var(--stp-pin, var(--header-h, 56px)); z-index: 6; background: var(--bg); }
 .stp-tabs::-webkit-scrollbar { display: none; }
 .stp-tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 14px/1 var(--font-sans); padding: 12px 12px 11px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
 .stp-tab:hover { color: var(--text-strong); }
 .stp-tab.is-on { color: var(--text-strong); border-bottom-color: var(--accent); }
 .stp-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.stp-tab-body { display: grid; gap: 20px; min-width: 0; margin-top: -4px; }
+.stp-tab-body { display: grid; gap: 20px; min-width: 0; }
 .stp-sec { display: grid; gap: 10px; min-width: 0; }
 .stp-h3 { margin: 0; font: 650 16px/1.3 var(--font-sans); color: var(--text-strong); }
 .stp-lede { margin: 0; max-width: 72ch; color: var(--text); line-height: 1.6; }
@@ -184,6 +191,7 @@ export function renderStockPageCss() {
   .stp-chart-card { padding: 12px; }
   .stp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stp-stat-range { grid-column: 1 / -1; }
+  .stp-stats.has-si .stp-stat-si { grid-column: 1 / -1; }
 }
 
 /* Owner Grade tab: the grade tool moves in from its old page. The stock page
@@ -195,5 +203,20 @@ export function renderStockPageCss() {
 .stp-tab-body.is-grade > #opt-eval-section > .hint,
 .stp-tab-body.is-grade > #opt-eval-section > .opt-controls,
 .stp-tab-body.is-grade #opt-price-host { display: none !important; }
+/* One tab style on the stock page: the grade's own views (Setup, Contract
+   grade, Fundamentals, Implied vol, Grade news) read like the page tabs
+   above them, a step smaller, instead of upper-case code type. */
+.stp-tab-body.is-grade .opt-tabs { gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.stp-tab-body.is-grade .opt-tabs::-webkit-scrollbar { display: none; }
+.stp-tab-body.is-grade .opt-tab { font: 600 13px/1 var(--font-sans); text-transform: none; letter-spacing: 0; padding: 10px 12px 9px; border-radius: 0; color: var(--muted); white-space: nowrap; flex: 0 0 auto; }
+.stp-tab-body.is-grade .opt-tab:hover { background: none; color: var(--text-strong); }
+.stp-tab-body.is-grade .opt-tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
+.stp-tab-body.is-grade .opt-tab[aria-selected="true"]::after { display: none; }
+/* The price sits at the top of the stock page, so the timing card's copy of
+   it is hidden here; a line with nothing else in it goes too. */
+.stp-tab-body.is-grade .opt-exec-spot { display: none; }
+.stp-tab-body.is-grade .opt-exec-meta:not(:has(> :not(.opt-exec-spot))) { display: none; }
+/* The grade's verdict bar pins under the stock page's tab row, not over it. */
+.stp-tab-body.is-grade .opt-result-sticky { top: calc(var(--stp-pin, var(--header-h, 56px)) + var(--stp-tabs-h, 42px)); }
 `;
 }

@@ -113,6 +113,9 @@ body:not([data-active-tab="home"]) .page-sub { display: none; }
   .phone-tab { display: grid; justify-items: center; gap: 2px; min-height: 50px; padding: 6px 2px 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 600 10.5px/1.1 var(--font-sans); cursor: pointer; min-width: 0; }
   .phone-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phone-tab.is-on { color: var(--accent); }
+  .phone-tab[hidden] { display: none; }
+  /* Six buttons when the Owner's Trades button is showing. */
+  .phone-tabbar:has(> .phone-tab[data-tabbar-owner]:not([hidden])) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .phone-tab.is-on svg { stroke-width: 2.2; }
   /* Room under the footer for the tab bar and the back-to-top button. Padding, not margin: a bottom margin collapses away on a short page and left the footer's last lines under the tab bar. */
   .site-footer { margin-bottom: 0; padding-bottom: calc(var(--s-6) + 112px + env(safe-area-inset-bottom, 0px)); }

@@ -78,11 +78,16 @@ try {
   {
     const s = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines' });
     accept(s);
-    await s.page.locator('#oc-panel .oc-grid').first().waitFor({ timeout: 15000 });
+    await s.page.locator('#oc-panel .oc-grid').first().waitFor({ state: 'attached', timeout: 15000 });
     await settle(s.page, 700);
     const banner = s.page.locator('#page-pane-engines [data-oc-banner="engines"]');
     check(await banner.isVisible(), 'the engines page shows the banner');
     check(/none in force/.test(await banner.innerText()), 'nothing in force at first');
+    // Controls have their own view (2026-11-29): not under All engines, one click from the banner.
+    check(!(await s.page.locator('#oc-panel').isVisible()), 'All engines does not carry the controls panel');
+    await banner.locator('[data-oc-act="jump"]').click();
+    await s.page.locator('#oc-panel').waitFor({ state: 'visible', timeout: 10000 });
+    check(/engine=controls/.test(s.page.url()) && /is-on/.test(await s.page.locator('#eng-bar [data-eng="controls"]').getAttribute('class')), 'Open controls opens the Controls view');
     check(await s.page.locator('#oc-panel').isVisible(), 'the controls panel shows');
     const panel = await s.page.locator('#oc-panel').innerText();
     for (const t of ['Stop new trades', 'Risk dial', 'Check this stock', 'Avoid', 'Watch closely', 'Catalyst log', 'Account limits', 'Change log', 'Scorecard'])
@@ -161,7 +166,7 @@ try {
     await settle(s.page, 500);
     const txt = await s.page.locator('[data-oc-banner="' + where + '"]').innerText();
     check(/Risk dial Safer/.test(txt) && /Avoid TSLA/.test(txt) && /Watching NVDA/.test(txt), tab + ': the banner lists what is in force');
-    check((await s.page.locator('[data-oc-banner="' + where + '"] a[href="?tab=engines"]').count()) === 1, tab + ': the banner links to the controls');
+    check((await s.page.locator('[data-oc-banner="' + where + '"] a[href="?tab=engines&engine=controls"]').count()) === 1, tab + ': the banner links to the Controls view');
     check((await s.page.locator('[data-oc-banner="' + where + '"] [data-oc-act="stop"]').count()) === 1, tab + ': Stop is one click from here');
     if (tab === 'owner-settings') {
       const tabBtn = s.page.locator('#owner-settings-root').getByRole('tab', { name: /Account limits/ });
@@ -177,7 +182,7 @@ try {
 
   // ---- Owner, phone, dark ----------------------------------------------------
   {
-    const s = await openTab(browser, server.base, { width: 390, height: 844, theme: 'dark', tab: 'engines' });
+    const s = await openTab(browser, server.base, { width: 390, height: 844, theme: 'dark', tab: 'engines', extra: '&engine=controls' });
     await s.page.locator('#oc-panel .oc-grid').first().waitFor({ timeout: 15000 });
     await settle(s.page, 700);
     await clean(s, 'engines panel at 390 dark');
@@ -200,7 +205,7 @@ try {
     check(await s.page.locator('[data-oc-banner="picks"]').isHidden(), 'Top Picks hides the banner when the controls cannot load');
     await clean(s, 'Top Picks with the controls down');
     await s.context.close();
-    const e = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines' });
+    const e = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines', extra: '&engine=controls' });
     await e.page.locator('#oc-panel').waitFor({ state: 'visible', timeout: 15000 });
     await settle(e.page, 900);
     check(/couldn’t load/.test(await e.page.locator('#oc-panel').innerText()), 'the panel says it could not load');
@@ -219,7 +224,7 @@ try {
     check(/Owner controls are off/.test(t) && !/New trades are stopped/.test(t), 'Top Picks says the controls are off, not that trades are stopped');
     await clean(s, 'Top Picks with the controls switched off');
     await s.context.close();
-    const e = await openTab(browser, server.base, { width: 390, height: 900, theme: 'dark', tab: 'engines' });
+    const e = await openTab(browser, server.base, { width: 390, height: 900, theme: 'dark', tab: 'engines', extra: '&engine=controls' });
     await e.page.locator('#oc-panel .oc-grid').first().waitFor({ timeout: 15000 });
     await settle(e.page, 700);
     check(/nothing applies to Top Picks/.test(await e.page.locator('#oc-panel').innerText()), 'the panel says nothing applies while off');

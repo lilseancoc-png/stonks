@@ -7,7 +7,9 @@ export function topPicksMarketClientFactory() {
   const states={'risk-on':'Risk-on',neutral:'Neutral',fragile:'Fragile','risk-off':'Risk-off','severe-risk-off':'Severe risk-off','insufficient-data':'Unconfirmed market'};
   const destinations={market:'market','fear-greed':'fear-greed',heatmap:'heatmap',volume:'volume','index-cal':'index-cal',overnight:'overnight',gamma:'oi'};
   const axisNames={indexes:'SPY and QQQ',vix:'Equity volatility (VIX)',yields:'Long Treasury yields',twoY:'2-year Treasury yield',bondVol:'Bond volatility (MOVE)',dxy:'US dollar',fed:'Fed policy path',commodity:'Oil and gold',geo:'Geopolitics',inflation:'Inflation and employment',sentiment:'Fear & Greed',globalTape:'Overnight lead',breadth:'Tracked-stock breadth',putCall:'Options positioning',credit:'High-yield credit spreads',rotation:'Offense versus defense'};
-  const stamp=iso=>iso&&Number.isFinite(Date.parse(iso))?new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'Unknown';
+  // Times follow the site's time-zone picker like every other time on the
+  // site (2026-11-29; they used the browser's own zone before).
+  const stamp=iso=>{if(!iso||!Number.isFinite(Date.parse(iso)))return 'Unknown';const o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'};return typeof formatDisplayInstant==='function'?formatDisplayInstant(new Date(iso),o):new Date(iso).toLocaleString(undefined,o);};
   function snapshot(p,current=[]) {
     if(!p?.marketAdjustment)return p;
     const approved=current.find(r=>r.symbol===p.symbol&&r.side===p.side);
@@ -57,13 +59,22 @@ export function topPicksMarketClientFactory() {
     if(focusAttribute)for(const el of host.querySelectorAll('['+focusAttribute+']'))if(el.getAttribute(focusAttribute)===focusValue)el.focus({preventScroll:true});
     for(const el of host.querySelectorAll('[data-tpm-scroll]'))if(scrolled.has(el.getAttribute('data-tpm-scroll')))el.scrollLeft=scrolled.get(el.getAttribute('data-tpm-scroll'));
   }
-  function scores(p) {
+  // card (2026-11-29, grid tiles only): { shown: the trade score already on
+  // the tile, held: a wait reason every tile shares, said once above them }.
+  // A number equal to the one on the tile is not repeated; the detail page
+  // passes nothing and keeps every line.
+  function scores(p,card) {
     if(!p?.marketAdjustment)return '';
     const a=p.marketAdjustment;
+    const same=(x,y)=>x!=null&&y!=null&&Number(x).toFixed(1)===Number(y).toFixed(1);
+    const showTrade=!(card&&same(p.tradeScore,card.shown));
+    const showStock=!(card&&!showTrade&&same(p.stockConviction,p.tradeScore));
+    const reason=p.marketApproval?.reason||'Market review required';
+    const heldTxt=card&&card.held&&reason===card.held?String(reason).split(':')[0]+' (see the note above the ideas)':reason;
     return '<span class="tpm-scores" aria-label="Stock conviction and market-adjusted trade score">'+
-      '<span>Stock conviction <b>'+value(p.stockConviction)+'</b></span><span>Market trade score <b>'+value(p.tradeScore)+'</b></span>'+
+      (showStock?'<span>Stock conviction <b>'+value(p.stockConviction)+'</b></span>':'')+(showTrade?'<span>Market trade score <b>'+value(p.tradeScore)+'</b></span>':'')+
       '<span>'+esc(states[a.marketState]||a.marketState)+' · '+Number(a.multiplier).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:3})+'× · '+esc(a.trajectory)+'</span>'+
-      (p.marketApproval?.held?'<strong>Wait · '+esc(p.marketApproval.reason||'Market review required')+'</strong>':'')+
+      (p.marketApproval?.held?'<strong>Wait · '+esc(heldTxt)+'</strong>':'')+
       '<span class="tpm-time">Stock reviewed '+esc(stamp(p.marketApproval?.thesisReviewedAt))+' · Market checked '+esc(stamp(p.marketApproval?.checkedAt||a.marketAsOf))+'</span></span>';
   }
   function study(data,horizon=10,record={}) {

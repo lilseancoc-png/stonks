@@ -1646,6 +1646,50 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (jump) jumpToTabs = true;
       try { localStorage.setItem(TAB_KEY, tab); } catch (_) {}
     }
+    // The tab row sits above the chart and stays pinned under the site
+    // header. The header's real height (it is taller than --header-h on wide
+    // screens, and gone inside a split-view pane) sets where the row pins.
+    function pinTabs(){
+      var root = document.getElementById('stock-root');
+      if (!root) return;
+      var hdr = document.querySelector('.site-header');
+      var h = 0;
+      try {
+        var pos = hdr ? getComputedStyle(hdr).position : '';
+        if (pos === 'sticky' || pos === 'fixed') h = Math.round(hdr.getBoundingClientRect().height);
+      } catch (_) {}
+      root.style.setProperty('--stp-pin', h + 'px');
+      var strip = root.querySelector('.stp-tabs');
+      if (strip) root.style.setProperty('--stp-tabs-h', strip.offsetHeight + 'px');
+    }
+    window.addEventListener('resize', function(){
+      var pane = document.getElementById('page-pane-stock');
+      if (pane && !pane.hidden) pinTabs();
+    });
+    // How far down the screen the open tab's content starts: under the
+    // header and the pinned tab row.
+    function tabsOffset(){
+      var root = document.getElementById('stock-root');
+      var strip = document.querySelector('#stock-root .stp-tabs');
+      var pin = 0;
+      try { pin = parseFloat(getComputedStyle(root).getPropertyValue('--stp-pin')) || 0; } catch (_) {}
+      return pin + (strip ? strip.offsetHeight : 0) + 8;
+    }
+    // Is the open tab's content already in view just under the tab row?
+    function bodyInView(){
+      var body = document.getElementById('stp-tab-body');
+      if (!body) return true;
+      var top = body.getBoundingClientRect().top;
+      var off = tabsOffset();
+      return top >= off - 2 && top <= window.innerHeight - 160;
+    }
+    // Bring the open tab's content up to just under the pinned tab row.
+    function revealBody(){
+      var body = document.getElementById('stp-tab-body');
+      if (!body) return;
+      var top = body.getBoundingClientRect().top;
+      try { window.scrollTo({ top: Math.max(0, Math.round(top + window.pageYOffset - tabsOffset())), behavior: 'auto' }); } catch (_) {}
+    }
     function maybeJumpToTabs(){
       if (!jumpToTabs) return;
       jumpToTabs = false;
@@ -1653,13 +1697,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
       // jump repeats twice more unless the visitor has scrolled since.
       var last = -1;
       function jump(){
-        var strip = document.querySelector('#stock-root .stp-tabs');
-        if (!strip || (last >= 0 && Math.abs(window.pageYOffset - last) > 2)) return;
-        try {
-          var top = Math.max(0, Math.round(strip.getBoundingClientRect().top + window.pageYOffset - 72));
-          window.scrollTo({ top: top, behavior: 'auto' });
-          last = window.pageYOffset;
-        } catch (_) {}
+        if (last >= 0 && Math.abs(window.pageYOffset - last) > 2) return;
+        revealBody();
+        last = window.pageYOffset;
       }
       jump();
       setTimeout(jump, 350);
@@ -1898,9 +1938,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var actions = '<button type="button" class="stp-btn stp-watch' + (watching ? ' is-on' : '') + '" data-stock-watch aria-pressed="' + (watching ? 'true' : 'false') + '">' + (watching ? '★ Watching' : '☆ Watch') + '</button>' +
         (typeof cmpToggleHtml === 'function' ? cmpToggleHtml(sym, 'stp-btn') : '');
       setHeader(name + ' (' + sym + ')', sector);
+      // The line under the page title already names the sector; show it
+      // here only when that line is missing.
+      var blurbShown = !!document.querySelector('#page-pane-stock .wf-blurb');
       return '<div class="stp-head">' +
         '<div class="stp-id"><span class="stp-ticker">' + escapeHtml(sym) + '</span>' +
-          (sector ? '<span class="stp-sector">' + escapeHtml(sector) + '</span>' : '') + '</div>' +
+          (sector && !blurbShown ? '<span class="stp-sector">' + escapeHtml(sector) + '</span>' : '') + '</div>' +
         '<div class="stp-price-slot">' + priceBlock() + '</div>' +
         '<div class="stp-actions">' + actions + '</div>' +
       '</div>';
@@ -1940,10 +1983,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
       ];
       // FINRA short interest (public, twice a month).
       var si = f.shortInterest;
-      if (si && si.percentFloat != null) cells.push(['Short interest', num(si.percentFloat, 1) + '% of float' + (si.daysToCover != null ? ' · ' + num(si.daysToCover, 1) + ' days to cover' : '')]);
-      return '<div class="stp-stats">' +
+      if (si && si.percentFloat != null) cells.push(['Short interest', num(si.percentFloat, 1) + '% of float' + (si.daysToCover != null ? ' · ' + num(si.daysToCover, 1) + ' days to cover' : ''), 'stp-stat-si']);
+      // has-si: the grid lays the extra tile out so no row ends half empty.
+      return '<div class="stp-stats' + (cells.length > 8 ? ' has-si' : '') + '">' +
         '<div class="stp-stat stp-stat-range"><span class="stp-stat-k">52-week range</span>' + (rangeBar || '<b>—</b>') + '</div>' +
-        cells.map(function(c){ return '<div class="stp-stat"><span class="stp-stat-k">' + escapeHtml(c[0]) + '</span><b>' + escapeHtml(c[1]) + '</b></div>'; }).join('') +
+        cells.map(function(c){ return '<div class="stp-stat' + (c[2] ? ' ' + c[2] : '') + '"><span class="stp-stat-k">' + escapeHtml(c[0]) + '</span><b>' + escapeHtml(c[1]) + '</b></div>'; }).join('') +
       '</div>';
     }
     var TABS = [['overview', 'Overview'], ['story', 'Timeline'], ['news', 'News'], ['earnings', 'Earnings'], ['options', 'Options'], ['ownership', 'Ownership'], ['leadership', 'Leadership'], ['similar', 'Similar stocks']];
@@ -1954,7 +1998,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (d.corporate && d.corporate.fund) return false;
       return !!d.corporate || (typeof CALENDAR_STOCKS !== 'undefined' && CALENDAR_STOCKS.indexOf(state.sym) >= 0);
     }
-    function tabsHtml(){
+    function tabStripHtml(){
       var list = TABS.slice();
       if (!hasLeadership()) list = list.filter(function(t){ return t[0] !== 'leadership'; });
       // Owners: the full grade sits second, the stock's Top Picks trades last.
@@ -1963,12 +2007,14 @@ function recoveryEvidence(row, data, now = Date.now()) {
       return '<div class="stp-tabs" role="tablist" aria-label="Stock sections">' + list.map(function(t){
         var on = t[0] === state.tab;
         return '<button type="button" role="tab" class="stp-tab' + (on ? ' is-on' : '') + '" data-stock-tab="' + t[0] + '" aria-selected="' + (on ? 'true' : 'false') + '">' + t[1] + '</button>';
-      }).join('') + '</div><div class="stp-tab-body" role="tabpanel" id="stp-tab-body"></div>';
+      }).join('') + '</div>';
     }
     function render(root){
       var d = state.data || {};
+      // The tab row comes right under the name and price, above the chart,
+      // so every view is visible without scrolling; it stays pinned.
       parkGrade();
-      root.innerHTML = headerHtml() +
+      root.innerHTML = headerHtml() + tabStripHtml() +
         '<div class="stp-chart-card">' +
           '<div class="stp-chart-tools"><div class="stp-kind" role="group" aria-label="Chart style">' +
             '<button type="button" class="ck-range" data-stock-kind="area" aria-pressed="' + (state.kind === 'area') + '">Line</button>' +
@@ -1976,7 +2022,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
           '</div><button type="button" class="ck-range stp-cone-btn" data-stock-cone aria-pressed="' + (state.cone ? 'true' : 'false') + '" title="Show the range the options market prices to the next two expirations">Expected move</button></div>' +
           '<div id="stp-chart"></div>' +
         '</div>' +
-        statsHtml() + tabsHtml() + searchBox();
+        statsHtml() + '<div class="stp-tab-body" role="tabpanel" id="stp-tab-body"></div>' + searchBox();
+      pinTabs();
       drawChart();
       paintTab();
       bindSearch(root);
@@ -2805,8 +2852,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
           b.classList.toggle('is-on', on);
           b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
+        // Scroll to the new view unless it already starts on screen. The jump
+        // repeats while the view's data arrives and the page grows.
+        if (!bodyInView()) jumpToTabs = true;
         setUrl(state.sym, true);
         paintTab();
+        maybeJumpToTabs();
       } else if (t.hasAttribute('data-stock-kind')){
         state.kind = t.getAttribute('data-stock-kind');
         document.querySelectorAll('[data-stock-kind]').forEach(function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-stock-kind') === state.kind ? 'true' : 'false'); });
@@ -5860,7 +5911,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
     }
     var cls = o.avgPnlPct == null ? '' : o.avgPnlPct >= 0 ? 'sig-pos' : 'sig-neg';
     if (compact) {
-      return '<span class="ptc-odds' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">Like this: ' + o.wins + '/' + o.n + ' won · <span class="' + cls + '">' + escapeHtml(accPct(o.avgPnlPct)) + '</span></span>';
+      // Names what matched (2026-11-29): the side, grade band and market type,
+      // on any stock (this one included).
+      var what = oddsDescribe(o);
+      what = o.band || o.market ? 'Past ' + what : what.charAt(0).toUpperCase() + what.slice(1);
+      return '<span class="ptc-odds' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">' + escapeHtml(what) + ': ' + o.wins + '/' + o.n + ' won · <span class="' + cls + '">' + escapeHtml(accPct(o.avgPnlPct)) + '</span></span>';
     }
     return '<div class="odds-line' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">' +
       '<span class="odds-lbl">Similar past trades</span> ' +
@@ -8854,7 +8909,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
 
 
   // ---- Strategy engines (their own Owner page) ------------------------------
-  var ENG_TABS = [{"id":"flagship","name":"Top Picks","tag":"TOP"},{"id":"all","name":"All engines","tag":""},{"id":"earnings","name":"Earnings & events","tag":"ERN"},{"id":"macro","name":"Macro","tag":"MAC"},{"id":"technicals","name":"Technicals","tag":"TEC"},{"id":"fundamentals","name":"Fundamentals","tag":"FUN"},{"id":"flow","name":"Flow & positioning","tag":"FLO"},{"id":"reversion","name":"Reversion","tag":"REV"},{"id":"downside","name":"Downside puts","tag":"DWN"},{"id":"trend","name":"Trend follower","tag":"TRD"},{"id":"momentum","name":"Momentum basket","tag":"MOM"},{"id":"rotation","name":"Multi-asset rotation","tag":"ROT"},{"id":"allocator","name":"Allocator","tag":""},{"id":"scorecard","name":"Scorecard","tag":""},{"id":"experiments","name":"Experiments","tag":""}];
+  var ENG_TABS = [{"id":"flagship","name":"Top Picks","tag":"TOP"},{"id":"all","name":"All engines","tag":""},{"id":"earnings","name":"Earnings & events","tag":"ERN"},{"id":"macro","name":"Macro","tag":"MAC"},{"id":"technicals","name":"Technicals","tag":"TEC"},{"id":"fundamentals","name":"Fundamentals","tag":"FUN"},{"id":"flow","name":"Flow & positioning","tag":"FLO"},{"id":"reversion","name":"Reversion","tag":"REV"},{"id":"downside","name":"Downside puts","tag":"DWN"},{"id":"trend","name":"Trend follower","tag":"TRD"},{"id":"momentum","name":"Momentum basket","tag":"MOM"},{"id":"rotation","name":"Multi-asset rotation","tag":"ROT"},{"id":"allocator","name":"Allocator","tag":""},{"id":"scorecard","name":"Scorecard","tag":""},{"id":"experiments","name":"Experiments","tag":""},{"id":"changes","name":"Changes","tag":""},{"id":"controls","name":"Controls","tag":""}];
   var ENG_SUBS = [['now', 'Now'], ['record', 'Track record'], ['learn', 'Setups and learning'], ['history', 'History test'], ['webull', 'Webull paper']];
   var ENG_HIST = [['live', 'As the engine runs', 'Shadow-start setups held back and the learning rules switched on: the closest read of how the engine runs today.', 'shadow-start setups held back, learning on'], ['held', 'Learning off', 'Shadow-start setups held back, learning rules off.', 'shadow-start setups held back, no learning'], ['raw', 'Every setup', 'Every setup trading from day one and no learning: the unpicked read.', 'every setup from day one, no learning']];
   var ENG_ENV = [['rates', 'Fed policy'], ['inflation', 'Inflation'], ['conditions', 'Financial conditions'], ['curve', 'Yield curve'], ['vix', 'VIX level'], ['recession', 'Economy']];
@@ -9012,6 +9067,55 @@ function engEvidenceNote(t){
     (engOpen || []).forEach(function(t){ seen[t.tradeId] = 1; });
     return ((opWb.data && opWb.data.trades) || []).filter(function(w){ return w && w.tradeId && OP_WB_LIVE[w.state] && !seen[w.tradeId]; });
   }
+  // One open-trade count (2026-11-29): every open trade on the records (Top
+  // Picks, every engine with its paper trials, and anything still working at
+  // Webull after its record closed), split by what the paper account holds of
+  // it with the same buckets Book risk sizes by (BOOK_RISK.sizeOf). Labels
+  // only: nothing here changes a trade, a record or the mirror.
+  // More columns on the engine trades table, this visit (the saved view may
+  // be unavailable when the browser blocks site storage).
+  var opMoreCols = null;
+  var OP_SPLIT_ORDER = ['held', 'pending', 'shared', 'not-sent', 'missed', 'not-bought', 'closed'];
+  var OP_SPLIT_WORD = { held: 'held in the Webull paper account', pending: 'with an order still working at Webull', shared: 'held at Webull under another trade on the same contract', 'not-sent': 'on the record only, not in the Webull paper account', missed: 'missed at Webull (the entry never filled)', 'not-bought': 'not bought at Webull', closed: 'already closed at Webull' };
+  function opWbBasis(id, t){
+    if (!opWb.by || typeof BOOK_RISK === 'undefined') return null;
+    var w = opWb.by[id] || null;
+    // An engine option trade that follows another holder of the same
+    // contract, with no ledger row of its own: Book risk counts it as held
+    // under that trade (BOOK_RISK.positionOf), so this line does too.
+    if (!w && t && t.shared && t.shared.role === 'follower' && !(t.contract && t.contract.structure === 'shares')) return 'shared';
+    return BOOK_RISK.sizeOf(w, 1, true).basis;
+  }
+  function opCountSplit(flagOpen, engOpen, still){
+    var s = { total: 0, by: {}, trials: 0, still: (still || []).length, known: !!opWb.by, preShares: 0, eng: (engOpen || []).length, tp: (flagOpen || []).length };
+    var cut = Date.parse(opWb.data && opWb.data.sharesGoLiveIso);
+    function add(id, t){
+      s.total++;
+      var b = opWbBasis(id, t);
+      if (!b) return;
+      s.by[b] = (s.by[b] || 0) + 1;
+      if (b === 'not-sent' && t && t.contract && t.contract.structure === 'shares' && isFinite(cut) && (Date.parse(t.entryDate) || 0) < cut) s.preShares++;
+    }
+    (flagOpen || []).forEach(function(o){ add(tlTradeId(o), null); });
+    (engOpen || []).forEach(function(t){ add(t.tradeId, t); if (t.trial) s.trials++; });
+    s.total += s.still;
+    return s;
+  }
+  function opCountSplitHtml(s){
+    if (!s || !s.total) return '';
+    var parts = s.known ? OP_SPLIT_ORDER.filter(function(k){ return s.by[k]; }).map(function(k){
+      var w = s.by[k] + ' ' + OP_SPLIT_WORD[k];
+      if (k === 'not-sent' && s.preShares) w += ' (' + (s.preShares === s.by[k] ? (s.preShares === 1 ? 'a share holding' : 'share holdings') : s.preShares + ' of them ' + (s.preShares === 1 ? 'a share holding' : 'share holdings')) + ' bought before share orders reached Webull on ' + escapeHtml(engDay(opWb.data.sharesGoLiveIso)) + ')';
+      return w;
+    }) : [];
+    if (s.still) parts.push(s.still + ' still working at Webull after the record closed');
+    var lead = '<b>' + s.total + ' open trade' + (s.total === 1 ? '' : 's') + '</b>';
+    var tail = s.trials ? ' ' + s.trials + ' of them ' + (s.trials === 1 ? 'is a paper trial' : 'are paper trials') + '.' : '';
+    var wait = opWb.error === 'off' ? ' (the Webull mirror is off, so there is no split by what it holds).' : opWb.error ? ' (the Webull paper account could not be read).' : ' (reading the Webull paper account…).';
+    var also = 'Book risk counts these same trades' + (s.tp && s.eng ? '; the Strategy engines page lists the ' + s.eng + ' engine trade' + (s.eng === 1 ? '' : 's') + ' among them' : '') + '.';
+    return '<p class="op-count-split" data-op-count>' + lead + (parts.length ? ': ' + parts.join(', ') + '.' : s.known ? '.' : wait) + tail +
+      ' <span class="crd-dim">' + also + '</span></p>';
+  }
   var OP_WB_TIP = 'What the Webull paper account did with this trade: filled, partly filled, missed, held by another trade on the same contract, or not bought (with the reason on the Webull tab), and its paper result. Not sent = the trade predates the mirror, a switch kept it off, or the mirror has not run since it opened.';
   function opWebullHtml(id){
     if (!opWb.by){
@@ -9044,29 +9148,61 @@ function engEvidenceNote(t){
     return (c.qty > 1 ? c.qty + ' × ' : '') + engStrike(c.strike) + ' ' + escapeHtml(String(c.optionType || t.side || '')) + ' · ' + engExp(c.expiry);
   }
   // The engine group under the Top Picks one. Every row links to its engine.
+  // Six columns by default (2026-11-29): Ticker, Made by, Position, P&L,
+  // Webull and Days held; More columns shows the rest in place (they stay in
+  // the page, so a CSV export keeps them). Trade ID, setup and the chance's
+  // why also sit in each row's detail. Entries Webull missed or did not buy
+  // list apart under the table, with no P&L: the paper account holds nothing.
+  var OP_NOT_HELD = { missed: 1, 'not-bought': 1 };
+  function opEngDetailHtml(t, notHeld){
+    var bits = '<div class="op-eng-detail"><span><b>Trade ID</b> <span class="eng-id">' + escapeHtml(t.tradeId || '') + '</span></span>' +
+      (t.setup ? '<span><b>Setup</b> ' + escapeHtml(t.setup) + '</span>' : '') +
+      (t.entryDate && typeof accOpenedEt === 'function' ? '<span><b>Opened</b> ' + escapeHtml(accOpenedEt(t.entryDate)) + ' ET</span>' : '') +
+      (notHeld && t.optionPnlPct != null ? '<span><b>Engine record</b> ' + engPnl(t.optionPnlPct) + ' on the record’s own marks; the paper account holds nothing</span>' : '') +
+      '</div>';
+    return bits + (t.pop ? popWhyHtml(t.pop) : '');
+  }
   function engOpenPicksHtml(engOpen, extra){
     var d = engState.data;
-    var rows = (engOpen || []).slice().sort(function(a, b){ return (Date.parse(b.entryDate) || 0) - (Date.parse(a.entryDate) || 0); });
+    var all = (engOpen || []).slice().sort(function(a, b){ return (Date.parse(b.entryDate) || 0) - (Date.parse(a.entryDate) || 0); });
+    var rows = all.filter(function(t){ return !OP_NOT_HELD[opWbBasis(t.tradeId)]; });
+    var notHeld = all.filter(function(t){ return OP_NOT_HELD[opWbBasis(t.tradeId)]; });
+    var more = opMoreCols != null ? opMoreCols : !!VIEWS.get('open-picks.more-cols', false);
     var cols = [
-      { label: 'Ticker', cell: function(t){ return '<a href="?s=' + encodeURIComponent(t.symbol || '') + '">' + escapeHtml(t.symbol || '') + '</a> ' + engSideT(t); }, sort: function(t){ return t.symbol || null; } },
+      { label: 'Ticker', cell: function(t){ return VIEWS.expandHtml('Trade ID, setup and chance') + '<a href="?s=' + encodeURIComponent(t.symbol || '') + '">' + escapeHtml(t.symbol || '') + '</a> ' + engSideT(t); }, sort: function(t){ return t.symbol || null; } },
       { label: 'Made by', title: 'The strategy engine that opened this trade', cell: opSourceHtml, sort: function(t){ return engName(t.engine); } },
       { label: 'Position', cell: opPositionHtml, nosort: true },
       { label: 'P&L', num: true, title: 'The engine record’s open result: % of the premium for an option, % of the share price for shares', cell: function(t){ return t.optionPnlPct == null ? '' : engPnl(t.optionPnlPct); }, sort: function(t){ var v = Number(t.optionPnlPct); return t.optionPnlPct != null && isFinite(v) ? v : null; } },
-      { label: 'Chance', num: true, title: POP_TIP, cell: function(t){ return popCellHtml(t, true); }, sort: popSortOf },
+      { label: 'Chance', num: true, cls: 'vt-more', title: POP_TIP, cell: function(t){ return popCellHtml(t, false); }, sort: popSortOf },
       { label: 'Webull', title: OP_WB_TIP, cell: function(t){ return opWebullHtml(t.tradeId); }, sort: function(t){ return opWebullSort(t.tradeId); } },
-      { label: 'Exp. gain', num: true, title: EG_TIP, cell: egCellHtml, sort: egSortOf },
-      { label: 'Entry', num: true, title: 'Entry price per share (an option at the ask when the record books ask and bid)', cell: function(t){ var v = opEntry(t); return v == null ? '' : engMoney(v); }, sort: opEntry },
-      { label: 'Mark', num: true, title: 'Price the engine record would sell at now: the bid for options booked ask in, bid out, else the mid. P&L uses the same price.', cell: function(t){ var v = opMark(t); return v == null ? '' : engMoney(v) + (opBidMark(t) ? ' <span class="crd-dim">bid</span>' : ''); }, sort: opMark },
-      { label: 'Opened (ET)', cell: function(t){ return t.entryDate && typeof accOpenedEt === 'function' ? escapeHtml(accOpenedEt(t.entryDate)) : ''; }, sort: function(t){ var x = Date.parse(t.entryDate); return isFinite(x) ? x : null; } },
+      { label: 'Exp. gain', num: true, cls: 'vt-more', title: EG_TIP, cell: egCellHtml, sort: egSortOf },
+      { label: 'Entry', num: true, cls: 'vt-more', title: 'Entry price per share (an option at the ask when the record books ask and bid)', cell: function(t){ var v = opEntry(t); return v == null ? '' : engMoney(v); }, sort: opEntry },
+      { label: 'Mark', num: true, cls: 'vt-more', title: 'Price the engine record would sell at now: the bid for options booked ask in, bid out, else the mid. P&L uses the same price.', cell: function(t){ var v = opMark(t); return v == null ? '' : engMoney(v) + (opBidMark(t) ? ' <span class="crd-dim">bid</span>' : ''); }, sort: opMark },
+      { label: 'Opened (ET)', cls: 'vt-more', cell: function(t){ return t.entryDate && typeof accOpenedEt === 'function' ? escapeHtml(accOpenedEt(t.entryDate)) : ''; }, sort: function(t){ var x = Date.parse(t.entryDate); return isFinite(x) ? x : null; } },
       { label: 'Days held', num: true, cell: function(t){ var x = opDays(t.entryDate); return x == null ? '' : x.toFixed(x < 10 ? 1 : 0); }, sort: function(t){ return opDays(t.entryDate); } },
-      { label: 'Setup', cell: function(t){ return escapeHtml(t.setup || ''); }, sort: function(t){ return t.setup || null; } },
-      { label: 'Trade ID', cell: function(t){ return '<span class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</span>'; }, sort: function(t){ return t.tradeId || null; } }
+      { label: 'Setup', cls: 'vt-more', cell: function(t){ return escapeHtml(t.setup || ''); }, sort: function(t){ return t.setup || null; } },
+      { label: 'Trade ID', cls: 'vt-more', cell: function(t){ return '<span class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</span>'; }, sort: function(t){ return t.tradeId || null; } }
     ];
-    var head = '<div class="accuracy-group-head">Strategy engine trades <span class="accuracy-group-n">' + rows.length + '</span></div>';
+    // The missed group: the same columns, its P&L cell says why there is none.
+    var nhCols = cols.map(function(c){
+      if (c.label !== 'P&L') return c;
+      return { label: 'P&L', num: true, title: 'The Webull entry never filled, so the paper account holds nothing and there is no P&L. The engine record’s own mark is in the row’s detail.', cell: function(){ return '<span class="crd-dim">none, not held</span>'; }, sort: function(){ return null; } };
+    });
+    var moreBtn = '<div class="op-eng-tools"><button type="button" class="eng-link" data-op-more>' + (more ? 'Fewer columns' : 'More columns') + '</button></div>';
+    var head = '<div class="accuracy-group-head">Strategy engine trades <span class="accuracy-group-n">' + all.length + '</span></div>';
     var note = '<p class="eng-open-link">Paper trades from the strategy engines, including the paper trials and tests, in the same Webull paper account as Top Picks. They count on each engine’s own record, never on the Top Picks track record. <button type="button" class="eng-link" data-wf-go="engines">Open the Strategy engines page</button></p>';
     var body;
     if (!d) body = '<p class="hint">' + (engState.error ? 'The engine trades could not be read (' + escapeHtml(String(engState.error)) + ').' : 'Loading the engine trades…') + '</p>';
-    else body = VIEWS.tableHtml(cols, rows, { key: 'open-picks-engines', empty: 'No engine trades are open right now.', detail: function(t){ return t.pop ? popWhyHtml(t.pop) : ''; } });
+    else {
+      body = '<div class="op-eng-cols' + (more ? ' is-more' : '') + '">' + moreBtn + VIEWS.tableHtml(cols, rows, { key: 'open-picks-engines', empty: notHeld.length ? 'Every open engine trade is in the missed group below.' : 'No engine trades are open right now.', detail: function(t){ return opEngDetailHtml(t, false); } });
+      if (notHeld.length){
+        var allMissed = notHeld.every(function(t){ return opWbBasis(t.tradeId) === 'missed'; });
+        body += '<div class="accuracy-group-head op-missed-head">' + (allMissed ? 'Missed at Webull' : 'Missed or not bought at Webull') + ' <span class="accuracy-group-n">' + notHeld.length + '</span></div>' +
+          '<p class="eng-open-link">The engine record still lists ' + (notHeld.length === 1 ? 'this trade' : 'these trades') + ' as open, but the Webull entry never filled, so the paper account holds nothing and there is no paper P&amp;L. Each row’s detail shows the record’s own mark.</p>' +
+          VIEWS.tableHtml(nhCols, notHeld, { key: 'open-picks-engines-missed', empty: '', detail: function(t){ return opEngDetailHtml(t, true); } });
+      }
+      body += '</div>';
+    }
     var tail = '';
     if (extra && extra.length){
       var xcols = [
@@ -9125,6 +9261,13 @@ function engEvidenceNote(t){
     var yrs = keys[0].slice(0, 4) !== keys[keys.length - 1].slice(0, 4);
     return lineSvgHtml({ labels: keys.map(function(k){ return engAxisDay(k, yrs); }), series: shown, h: 240, zero: true, xEvery: engAxisEvery(keys.length),
       yFmt: function(v){ return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US'); }, ariaLabel: 'Running total of each strategy engine in dollars' }) + lineLegendHtml(shown);
+  }
+  // The open count as Open picks counts it (2026-11-29): every listed row,
+  // paper trials included and named.
+  function engOpenCountWords(d){
+    var n = 0, tr = 0;
+    (d.engines || []).forEach(function(e){ (e.open || []).forEach(function(t){ n++; if (t.trial) tr++; }); });
+    return n + (tr ? ', ' + tr + ' of them paper trial' + (tr === 1 ? '' : 's') : '');
   }
   // Every engine's open trades in one table (each engine tab still has its own).
   function engAllOpenHtml(d){
@@ -9820,6 +9963,21 @@ function engEvidenceNote(t){
     return slpTable([[only ? 'Setup' : 'Engine and setup', 'l'], ['Sent', 1, 'Trades the mirror sent to Webull. Not counted: a contract another holder already had, and trades skipped before any order (for example a contract Webull does not support)'], ['Filled', 1, 'Entries that filled, in full or in part'], ['Missed', 1, 'Entries that did not fill inside the allowed price range'], ['Open', 1, 'Filled and not closed yet'], ['Closed', 1], ['Won', 1, 'Closed paper trades that made money'], ['Paper result', 1, 'Average result per closed trade from the Webull paper fill prices, before fees'], ['Engine result', 1, 'The engine record’s own result on the same closed trades, from its own prices'], ['Gap', 1, 'Paper result minus the engine’s on the same trades: below zero means fills cost more than the engine assumed'], ['Paper dollars', 1, 'Closed trades: paper fills times size, less known fees'], ['Entry gap', 1, 'Average paper fill against the engine’s entry price; above zero means the paper account paid more']], body) +
       '<p class="evb-note">Real Webull paper fills only: an engine that looks good here is doing it with real fills and spreads. Options and shares are kept on their own rows (a 10% option move and a 1% share move are not the same thing), and so are paper trials and tests. Small counts move a lot, so read the closed column first.</p>';
   }
+  // The mirror's open count against every open engine trade (2026-11-29): the
+  // health check skips share holdings opened before share orders reached
+  // Webull (they stay on the engines' own record), so say how many and why.
+  function engMirrorCountHtml(m, h){
+    var all = 0;
+    ((engState.data && engState.data.engines) || []).forEach(function(e){ all += (e.open || []).length; });
+    // engines.json is read at most every five minutes and the mirror live, so
+    // the mirror can briefly know of a trade the cached engines file does not.
+    all = Math.max(all, h.open);
+    var off = Math.max(0, all - h.open);
+    var cut = m && m.sharesGoLiveIso ? ' on ' + escapeHtml(engDay(m.sharesGoLiveIso)) : '';
+    return '<p class="evb-note">Open engine trades: ' + (all || h.open) + '. ' + (off ? 'The mirror tracks ' + h.open + ': ' : 'Of them: ') +
+      'in the paper account ' + h.mirrored + ', shared with another holder ' + h.shared + ', entry not filled ' + h.unfilled + (h.held ? ' (' + h.held + ' held back by your controls)' : '') + ', waiting on an order ' + h.pending + ', no mirror record yet ' + h.untracked + '.' +
+      (off ? ' The other ' + off + ' ' + (off === 1 ? 'is a share holding' : 'are share holdings') + ' opened before share orders reached Webull' + cut + ' (or while share orders were off); ' + (off === 1 ? 'it stays' : 'they stay') + ' on the engines’ own record, never sent to Webull.' : '') + '</p>';
+  }
   function engMirrorHtml(id){
     var m = engState.mirror;
     var lead = '<p class="evb-lead">Every engine trades in the same Webull paper account as Top Picks. Option trades are sent at the engine record’s size (1 to ' + ((engState.data && engState.data.sizing && engState.data.sizing.maxQty) || 200) + ' contracts; 1 to 25 before 23 November 2026, 1 to 10 before 20 November) and share trades, including the Trend follower, Momentum basket and Multi-asset rotation holdings, are bought as stock (long only, never short). Trades sent before 19 November 2026 were one contract each, so compare the % results here, not the dollars.</p>' +
@@ -9849,7 +10007,7 @@ function engEvidenceNote(t){
         ['Avg entry gap', avgGap == null ? '—' : slpPts(avgGap, 1) + '%', 'Paper fill against the engine’s entry price; above zero means the paper account paid more'],
         ['Avg paper result', engPnl(avgPaper), 'Closed paper trades only'],
       ]) +
-      (id === 'all' && h ? '<p class="evb-note">Open engine trades: ' + h.open + '. In the paper account: ' + h.mirrored + '. Shared with another holder: ' + h.shared + '. Entry not filled: ' + h.unfilled + (h.held ? ' (' + h.held + ' held back by your controls)' : '') + '. Waiting on an order: ' + h.pending + '. No mirror record yet: ' + h.untracked + '.</p>' : '') +
+      (id === 'all' && h ? engMirrorCountHtml(m, h) : '') +
       (issues.length ? '<ul class="eng-notes">' + issues.map(function(i){ return '<li>' + escapeHtml(i.message || i.code) + '</li>'; }).join('') + '</ul>' : '') +
       (rows.length ? '<h4 class="eng-wb-head">' + (id === 'all' ? 'Webull results by engine' : 'Webull results by setup') + '</h4>' + engWbByEngineHtml(rows, id !== 'all') : '') +
       '<p class="evb-note">Entry and Exit show the paper fill, with the engine’s own price and the gap between them underneath.</p>' +
@@ -9909,6 +10067,24 @@ function engEvidenceNote(t){
     var honestHtml = honest.length ? slpSection('eng-all-honest', 'Honest paper trades (19 November 2026)', '<p class="evb-note">These make the paper record count what a real account would pay and hold. They were not picked from the history test. Option trades book the ask going in and the bid coming out, so the spread is a cost in the record (stops and targets still fire on the mid). Each trade is sized to risk about ' + (z && z.budget ? engUsdWord(z.budget) : 'the risk budget') + ', 1 to ' + ((z && z.maxQty) || 200) + ' contracts (1 to 25 until 23 November, 1 to 10 until 20 November), and a conviction multiplier of ' + slpNum((z && z.convMin) || 0.5, 1) + 'x to ' + slpNum((z && z.convMax) || 2, 0) + 'x moves it with how far the score clears the bar, the Allocator’s read, whether the options are cheap or rich, the spread, and what is already open in the name and its sector group; every trade keeps its flat size beside it. Technicals trades shares only. Reversion’s washout bounce stands aside after a 7% one-day drop. The extreme-fear bounce is a labeled test: one call and a shares twin when fear and greed is under ' + ((fg && fg.below) || 25) + ', each with its own fills. Each has its own switch in Owner Settings (Data & desks → Strategy engines), and the record splits at a new rules version, never reset.' + (fg ? ' Fear and greed at the last run: ' + slpNum(fg.score, 0) + ' (' + escapeHtml(fg.source || 'CNN') + (fg.stale ? ', stale' : '') + ')' + (fg.score < fg.below && !fg.stale ? ', under ' + fg.below + ': the test can open.' : '.') : ' No fear and greed reading reached the last run, so the test opened nothing.') + '</p><ul class="eng-notes eng-fixes">' + honest.map(li).join('') + '</ul>' + (z && z.compare ? engSizingHtml(z.compare, d) : '')) : '';
     return engHedgePackHtml(d) + engDownPackHtml(d) + engLivePackHtml(d) + honestHtml + slpSection('eng-all-fixes', 'Rule fixes from the history replay', '<p class="evb-note">On 17 November 2026 every 2007 to 2026 history-test trade was replayed with other entries, exits and contracts. The ' + (['no', 'one', 'two', 'three', 'four', 'five', 'six'][list.length] || list.length) + ' changes below helped in both halves of the history and still helped when the whole history was run again with each one switched off in turn. A fifth, no take-profit on Macro’s yields-falling TLT calls, looked better trade by trade but made less in that full run (each call held longer and blocked the next TLT signal), so it was not made. Each change has its own switch in Owner Settings (Data & desks → Strategy engines); off puts that part back for new trades. They were picked from the same history they are scored on, so the live record decides: each engine’s Track record tab shows its setups live against the test.</p><ul class="eng-notes eng-fixes">' + rows + '</ul>');
   }
+  // The Changes view (2026-11-29): the dated rule packs, then the change log
+  // with the same change on several engines on one row and the Rules version
+  // column only when a change carries one. Built only when the view is open.
+  function engChangesHtml(d){
+    var list = d.changes || [], groups = [], byKey = {};
+    list.forEach(function(c){
+      var day = engDay(c.date || c.iso), key = day + '|' + (c.v || '') + '|' + (c.text || '');
+      var g = byKey[key];
+      if (!g){ g = byKey[key] = { day: day, v: c.v || '', text: c.text || '', engines: [] }; groups.push(g); }
+      var nm = engName(c.engine); if (g.engines.indexOf(nm) < 0) g.engines.push(nm);
+    });
+    var withV = groups.some(function(g){ return g.v; });
+    var head = [['Date'], ['Engines', 'l']].concat(withV ? [['Rules version']] : []).concat([['What changed', 'l']]);
+    var log = groups.length ? '<p class="evb-note">' + list.length + ' change' + (list.length === 1 ? '' : 's') + ' in ' + groups.length + ' row' + (groups.length === 1 ? '' : 's') + ': the same change on several engines shares a row.</p>' +
+      slpTable(head, groups.map(function(g){ return '<tr><td>' + escapeHtml(g.day) + '</td><td class="l">' + escapeHtml(g.engines.join(', ')) + '</td>' + (withV ? '<td>' + escapeHtml(g.v) + '</td>' : '') + '<td class="l">' + escapeHtml(g.text) + '</td></tr>'; }).join(''))
+      : '<p class="hint">No engine has changed a rule yet.</p>';
+    return slpSection('eng-all-changes', 'Rule changes the engines made', log) + engFixesHtml(d);
+  }
   function engAllHtml(d){
     var f = d.flagshipStats;
     var rows = (d.compare || []).map(function(c){
@@ -9931,7 +10107,11 @@ function engEvidenceNote(t){
     var sharesRow = ts && ((ts.n || 0) + (ts.open || 0)) ? '<tr class="eng-total-row"><td class="eng-cmp-name"><b>Signal engines, share trades</b><div class="crd-dim">% of the share price, not counted above</div></td><td></td><td class="num">' + (ts.open || 0) + '</td><td class="num">' + (ts.n || 0) + '</td><td class="num">' + engRate(ts.winRate) + '</td><td class="num">' + engPnl(ts.avg, 2) + '</td><td class="num ' + slpSign(ts.usd) + '">' + engUsd(ts.usd) + '</td><td class="num">' + slpNum(ts.profitFactor, 2) + '</td><td></td></tr>' : '';
     var tc = t.core || null;
     var coreRow = tc && ((tc.n || 0) + (tc.open || 0)) ? '<tr class="eng-total-row"><td class="eng-cmp-name"><b>Core engines, holdings</b><div class="crd-dim">% of the share price, not counted above</div></td><td></td><td class="num">' + (tc.open || 0) + '</td><td class="num">' + (tc.n || 0) + '</td><td class="num">' + engRate(tc.winRate) + '</td><td class="num">' + engPnl(tc.avg, 1) + '</td><td class="num ' + slpSign(tc.usd) + '">' + engUsd(tc.usd) + '</td><td class="num">' + slpNum(tc.profitFactor, 2) + '</td><td></td></tr>' : '';
-    var cmp = slpTable([['Engine'], ['Status'], ['Open', 1, 'Open trades of the slots it may use, and their unrealized result on the latest marks'], ['Closed', 1], ['Win rate', 1], ['Average trade', 1], ['Dollars', 1, engSizeTip()], ['Profit factor', 1], ['Shadow trades', 1, 'Closed shadow trades and their average result']], flag + rows + sharesRow + coreRow + total);
+    // Paper trials (2026-11-29): their own total row, so the rows add up to
+    // the open trades listed below (trials never count in the lines above).
+    var tt = t.trials || null;
+    var trialsRow = tt && ((tt.n || 0) + (tt.open || 0)) ? '<tr class="eng-total-row"><td class="eng-cmp-name"><b>Paper trials</b><div class="crd-dim">Scored on their own, not counted above</div></td><td></td><td class="num">' + (tt.open || 0) + '</td><td class="num">' + (tt.n || 0) + '</td><td class="num">' + engRate(tt.winRate) + '</td><td class="num">' + engPnl(tt.avg, 1) + '</td><td class="num ' + slpSign(tt.usd) + '">' + engUsd(tt.usd) + '</td><td class="num">' + slpNum(tt.profitFactor, 2) + '</td><td></td></tr>' : '';
+    var cmp = slpTable([['Engine'], ['Status'], ['Open', 1, 'Open trades of the slots it may use, and their unrealized result on the latest marks'], ['Closed', 1], ['Win rate', 1], ['Average trade', 1], ['Dollars', 1, engSizeTip()], ['Profit factor', 1], ['Shadow trades', 1, 'Closed shadow trades and their average result']], flag + rows + sharesRow + coreRow + trialsRow + total);
 
     var mk = d.market || {}, env = mk.env || {}, mac = mk.macro || {};
     var envChips = ENG_ENV.map(function(k){ return env[k[0]] ? '<span class="eng-chip"><b>' + k[1] + ':</b> ' + escapeHtml(String(env[k[0]])) + '</span>' : ''; }).join('');
@@ -9951,7 +10131,6 @@ function engEvidenceNote(t){
       return '<tr><td class="l"><b>' + escapeHtml(s.symbol) + '</b> ' + engStrike(s.contract.strike) + ' ' + escapeHtml(String(s.contract.optionType || '')) + ' · ' + engExp(s.contract.expiry) + '</td><td class="l">' + (s.heldBy ? escapeHtml(s.heldBy.name) + ' <span class="crd-dim">' + escapeHtml(s.heldBy.tradeId || '') + '</span>' : '—') + '</td><td class="l">' + (s.alsoOn || []).map(function(x){ return escapeHtml(x.name) + ' <span class="crd-dim">' + escapeHtml(x.tradeId || '') + '</span>'; }).join(', ') + '</td></tr>';
     }).join('')) : '<p class="hint">No contract is on more than one engine right now.</p>';
 
-    var changes = (d.changes || []).length ? slpTable([['Date'], ['Engine'], ['Rules version'], ['What changed', 'l']], d.changes.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date || c.iso)) + '</td><td>' + escapeHtml(engName(c.engine)) + '</td><td>' + escapeHtml(c.v || '') + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">No engine has changed its own rules yet.</p>';
 
     var runs = (d.runs || []).length ? slpTable([['Run'], ['Opened', 1], ['Closed', 1], ['Shadow started', 1], ['Shadow finished', 1], ['Rule changes', 1], ['Names read', 1], ['Went first', 'l', 'The engines take turns opening new trades, one each per pass, and the engine that goes first moves on by one every run'], ['Errors', 'l']], d.runs.map(function(r){ return '<tr><td>' + escapeHtml(rglEt(r.iso)) + (r.mode && r.mode !== 'on' ? ' <span class="crd-dim">(' + escapeHtml(r.mode) + ')</span>' : '') + '</td><td class="num">' + (r.opened || 0) + '</td><td class="num">' + (r.closed || 0) + '</td><td class="num">' + (r.shadowOpened || 0) + '</td><td class="num">' + (r.shadowClosed || 0) + '</td><td class="num">' + (r.changes || 0) + '</td><td class="num">' + (r.views == null ? '—' : r.views) + '</td><td class="l">' + (r.first ? escapeHtml(engName(r.first)) : '—') + '</td><td class="l">' + ((r.errors || []).length ? '<span class="sig-neg">' + r.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No run logged yet.</p>';
 
@@ -9981,15 +10160,14 @@ function engEvidenceNote(t){
     var mode = d.mode === 'off' ? engPill('Engines off', 'evb-s-fail') : d.mode === 'pause' ? engPill('Paused: open trades are still managed, nothing new opens', 'evb-s-collect') : engPill('Running', 'evb-s-pass');
     return '<p class="evb-lead">' + mode + ' Ten rules-only engines trade on paper beside Top Picks. Seven signal engines (since 20 November 2026 including Downside puts, a live test that buys puts only on a risk-off market tape) each have their own idea, data, score and track record and share one Webull paper account; three core engines (Trend follower, Momentum basket, and since 20 November 2026 the Multi-asset rotation, a live test) hold stock month to month, bought as stock in the same paper account. The Allocator decides which signal setups may trade in today’s market. None of them uses AI, and none can change a Top Pick, a grade or the Top Picks Track Record. Paper tracking started ' + escapeHtml(engDay(d.startedIso || d.startDate)) + '.</p>' +
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
-      engFixesHtml(d) +
+      slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
-      slpSection('eng-all-open', 'Open trades, every engine (' + (((d.total && d.total.open) || 0) + ((d.total && d.total.shares && d.total.shares.open) || 0) + ((d.total && d.total.core && d.total.core.open) || 0)) + ')', engAllOpenHtml(d)) +
+      '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
       slpSection('eng-all-market', 'What the market looks like to them', backdrop) +
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
-      slpSection('eng-all-changes', 'Rule changes the engines made', changes) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
       slpSection('eng-all-runs', 'Run log', runs);
@@ -10141,18 +10319,33 @@ function engEvidenceNote(t){
     var counts = bar.querySelectorAll('[data-eng-count]');
     for (var j = 0; j < counts.length; j++){
       var id = counts[j].getAttribute('data-eng-count'), n = null;
-      if (d && id !== 'flagship' && id !== 'all'){ var e = engFind(d, id); n = e ? (e.open || []).length : null; }
-      else if (d && id === 'all') n = d.total ? d.total.open : null;
+      if (d && id === 'all'){ n = 0; (d.engines || []).forEach(function(x){ n += (x.open || []).length; }); }
+      else if (d && id !== 'flagship'){ var e = engFind(d, id); n = e ? (e.open || []).length : null; }
       counts[j].hidden = !(n > 0);
       counts[j].textContent = n > 0 ? String(n) : '';
       counts[j].title = n > 0 ? n + ' open' : '';
       total += n || 0;
     }
+    engBarEdge(bar);
+  }
+  // The edge fade (2026-11-29): shown only while more tabs sit off screen.
+  function engBarEdge(bar){
+    if (!bar) return;
+    var more = bar.scrollWidth > bar.clientWidth + 1;
+    bar.classList.toggle('is-clipped-r', more && bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
+    bar.classList.toggle('is-clipped-l', more && bar.scrollLeft > 2);
   }
   function renderEngines(){
     engSyncBar();
     var pane = $('eng-pane');
     if (!pane) return;
+    // Controls (2026-11-29): the Owner controls panel shows on its own view
+    // (CSS keys off this attribute) and needs no engine file to draw.
+    var pg = $('page-pane-engines'); if (pg) pg.setAttribute('data-eng-view', engState.sel);
+    if (engState.sel === 'controls'){
+      pane.innerHTML = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Owner</span><h2 class="card-title">Controls</h2><p class="picks-intro">Stop new trades, the Risk dial, Avoid and Watch, the account limits and the change log. They apply to Top Picks, every engine and the Webull paper account.</p></div></header>';
+      return;
+    }
     var d = engState.data;
     if (!d){
       var msg = engState.loading ? 'Loading the engines…' : engState.error === 'not written yet'
@@ -10165,6 +10358,7 @@ function engEvidenceNote(t){
     if (engState.sel === 'allocator') html = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Paper engines</span><h2 class="card-title">Allocator</h2><p class="picks-intro">Which signal-engine setups may trade in today’s market, and at what size.</p></div></header><div class="eng-body">' + engAllocHtml(d) + '</div>';
     else if (engState.sel === 'scorecard') html = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Paper engines</span><h2 class="card-title">Scorecard</h2><p class="picks-intro">Each engine measured on its own, and the loser brake.</p></div></header>' + engScorecardHtml(d);
     else if (engState.sel === 'experiments') html = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Paper engines</span><h2 class="card-title">Experiments</h2><p class="picks-intro">Copies of an engine with one thing changed, run on paper beside it.</p></div></header>' + engExperimentsHtml(d);
+    else if (engState.sel === 'changes') html = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Paper engines</span><h2 class="card-title">Changes</h2><p class="picks-intro">Every rule change the engines made, and the rule packs by date.</p></div></header><div class="eng-body">' + engChangesHtml(d) + '</div>';
     else if (engState.sel === 'all') html = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Paper engines</span><h2 class="card-title">All engines</h2><p class="picks-intro">Seven signal engines and three core engines on paper beside Top Picks, each on its own record. Top Picks has its own pages.</p></div></header><div class="eng-body">' + engAllHtml(d) + '</div>';
     else { var e = engFind(d, engState.sel); html = e ? engOneHtml(d, e) : '<p class="hint eng-empty">This engine is not in the latest file.</p>'; }
     pane.innerHTML = html + '<p class="evb-note eng-foot">Paper only. Written by the ' + escapeHtml(rglEt(d.runIso)) + ' run' + (d.builtAtIso && d.builtAtIso !== d.runIso ? ', carried by the ' + escapeHtml(rglEt(d.builtAtIso)) + ' build' : '') + '. Engines version ' + escapeHtml(String(d.version || '')) + '. Research, not advice: an option can lose its whole premium.</p>';
@@ -10173,7 +10367,9 @@ function engEvidenceNote(t){
   }
   function loadEngines(force){
     if (!HAS_OWNER_ACCESS) return;
-    if (engState.loading) return;
+    // Still loading: draw the page for the view just picked (its header and
+    // the Controls panel need no engine data), then wait for the file.
+    if (engState.loading){ renderEngines(); return; }
     if (!force && (engState.data || engState.error) && Date.now() - engState.fetchedAt < 5 * 60 * 1000){ renderEngines(); return; }
     engState.loading = true; engState.error = null;
     renderEngines();
@@ -10218,6 +10414,8 @@ function engEvidenceNote(t){
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-eng]') : null;
       if (b) engSelect(b.getAttribute('data-eng'));
     });
+    bar.addEventListener('scroll', function(){ engBarEdge(bar); }, { passive: true });
+    window.addEventListener('resize', function(){ engBarEdge(bar); });
     bar.addEventListener('keydown', function(ev){
       if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
       var btns = Array.prototype.slice.call(bar.querySelectorAll('[data-eng]')), i = btns.indexOf(document.activeElement);
@@ -10301,7 +10499,8 @@ function engEvidenceNote(t){
   function ocBannerHtml(where){
     var d = OC.data;
     if (!d) return OC.error ? '<span class="oc-b-line muted">Owner controls couldn’t load. The engines read “no control” when nothing is saved.</span>' : '';
-    var link = where === 'engines' ? ' <button type="button" class="oc-b-link oc-b-jump" data-oc-act="jump">Controls below &darr;</button>' : ' <a class="oc-b-link" href="?tab=engines">Open controls &rarr;</a>';
+    // Controls have their own view on the engines page (2026-11-29).
+    var link = where === 'engines' ? ' <button type="button" class="oc-b-link oc-b-jump" data-oc-act="jump">Open controls &rarr;</button>' : ' <a class="oc-b-link" href="?tab=engines&amp;engine=controls">Open controls &rarr;</a>';
     var btn = d.stop
       ? '<button type="button" class="oc-btn oc-btn-go" data-oc-act="resume"' + (OC.saving ? ' disabled' : '') + '>Resume new trades</button>'
       : '<button type="button" class="oc-btn oc-btn-stop" data-oc-act="stop"' + (OC.saving ? ' disabled' : '') + '>Stop new trades</button>';
@@ -10477,7 +10676,7 @@ function engEvidenceNote(t){
       '<div class="oc-row">' +
         (av ? '<button type="button" class="oc-btn" data-oc-act="lift" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Lift avoid</button>' : '<button type="button" class="oc-btn" data-oc-act="avoid-stock" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Avoid ' + ocEsc(sym) + '</button>') +
         (wa ? '<button type="button" class="oc-btn" data-oc-act="unwatch" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Stop watching</button>' : '<button type="button" class="oc-btn" data-oc-act="watch" data-oc-sym="' + ocEsc(sym) + '"' + dis + '>Watch closely</button>') +
-        '<a class="oc-b-link" href="?tab=engines">Check, flag a catalyst or close trades on the Strategy engines page &rarr;</a>' +
+        '<a class="oc-b-link" href="?tab=engines&amp;engine=controls">Check, flag a catalyst or close trades on the Strategy engines page &rarr;</a>' +
       '</div>' + (OC.msg && OC.msg.text ? '<p class="oc-msg ' + (OC.msg.ok ? 'is-ok' : 'is-bad') + '" role="status">' + ocEsc(OC.msg.text) + '</p>' : '') +
       '<p class="stp-src">Avoid: no new Top Picks, engine or Webull paper trade on it; open trades stay. Watch closely: front of each engine queue for five sessions, no bar lowered. Neither changes the grade.</p>';
     host.hidden = false;
@@ -10494,7 +10693,10 @@ function engEvidenceNote(t){
     var act = btn.getAttribute('data-oc-act'), sym = btn.getAttribute('data-oc-sym');
     if (act === 'stop'){ if (ocConfirm('Stop new trades? No new Top Picks record trades, engine trades or Webull paper opens until you resume. Exits keep running.')) ocPost({ act: 'stop', confirm: true }); return; }
     if (act === 'resume'){ ocPost({ act: 'resume' }); return; }
-    if (act === 'jump'){ var pn = document.getElementById('oc-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (act === 'jump'){
+      if (typeof engSelect === 'function') engSelect('controls');
+      var pn = document.getElementById('oc-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'start', behavior: 'smooth' }); return;
+    }
     if (act === 'dial'){
       var level = btn.getAttribute('data-oc-level');
       if (level === 'riskier' && !ocConfirm('Riskier until Friday’s close? Engine trades buy 1.5x the size (inside the account limits) and the entry bar drops 3 points.')) return;
@@ -13958,6 +14160,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (exportBtn) exportBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     var journalBtn = document.getElementById('journal-toggle');
     if (journalBtn) journalBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
+    // Phone tab bar: the Owner's Trades button (Top picks, Open picks, engines).
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tabbar-owner]'), function(b){ b.hidden = !HAS_OWNER_ACCESS; });
   }
   // Private-data deploys read through a data mode on the exact /api/auth/me
   // function that established membership for this page. Production has
@@ -16746,12 +16950,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var R20_TIP = '20-day resistance — the highest price the stock has hit in the last month. Acts as a ceiling: rallies often stall here until volume breaks through.';
     var S20_TIP = '20-day support — the lowest price the stock has hit in the last month. Acts as a floor: selloffs often find buyers here.';
     var RVOL_TIP = 'Relative volume — today\'s shares traded divided by the recent daily average. 1.0x is normal. Above 1.5x = unusually active (institutions involved); below 0.7x = quiet tape. When live, today\'s volume-so-far is projected to a full-day estimate using the intraday pace measured from recent sessions (heaviest in the first hour and the last hour) so it stays comparable through the session.';
-    var metaBits = ['<span>Spot $' + fmt(spot) + '</span>'];
+    var metaBits = [];
     if (todayMovePct != null) metaBits.push('<span>' + escapeHtml(signedPct(todayMovePct)) + ' today (' + escapeHtml(moveSrc) + ')</span>');
     if (rvol != null) metaBits.push('<span>' + rvol.toFixed(2) + 'x avg volume (' + escapeHtml(rvolSrc) + ')' + tipChip(RVOL_TIP) + '</span>');
     if (r20 != null) metaBits.push('<span>R20' + tipChip(R20_TIP) + ' $' + fmt(r20) + '</span>');
     if (s20 != null) metaBits.push('<span>S20' + tipChip(S20_TIP) + ' $' + fmt(s20) + '</span>');
     var metaLine = metaBits.join(' <span class="opt-exec-meta-sep">·</span> ');
+    // The stock page already shows the price at the top, so its Grade tab
+    // hides this copy (with its separator) through .opt-exec-spot.
+    metaLine = '<span class="opt-exec-spot"><span>Spot $' + fmt(spot) + '</span>' + (metaLine ? ' <span class="opt-exec-meta-sep">·</span> ' : '') + '</span>' + metaLine;
 
     // Market backdrop strip — compact row of live index moves so the user
     // can see SPY/QQQ/IWM/SMH/UVXY at a glance without scrolling to the
@@ -20968,6 +21175,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (go && valid.indexOf(go) >= 0){
           ev.preventDefault();
           selectTab(go);
+          var goEng = target.getAttribute('data-go-engine');
+          if (goEng && go === 'engines' && typeof engSelect === 'function') engSelect(goEng);
         }
       });
     }
@@ -28236,7 +28445,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const states={'risk-on':'Risk-on',neutral:'Neutral',fragile:'Fragile','risk-off':'Risk-off','severe-risk-off':'Severe risk-off','insufficient-data':'Unconfirmed market'};
   const destinations={market:'market','fear-greed':'fear-greed',heatmap:'heatmap',volume:'volume','index-cal':'index-cal',overnight:'overnight',gamma:'oi'};
   const axisNames={indexes:'SPY and QQQ',vix:'Equity volatility (VIX)',yields:'Long Treasury yields',twoY:'2-year Treasury yield',bondVol:'Bond volatility (MOVE)',dxy:'US dollar',fed:'Fed policy path',commodity:'Oil and gold',geo:'Geopolitics',inflation:'Inflation and employment',sentiment:'Fear & Greed',globalTape:'Overnight lead',breadth:'Tracked-stock breadth',putCall:'Options positioning',credit:'High-yield credit spreads',rotation:'Offense versus defense'};
-  const stamp=iso=>iso&&Number.isFinite(Date.parse(iso))?new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'Unknown';
+  // Times follow the site's time-zone picker like every other time on the
+  // site (2026-11-29; they used the browser's own zone before).
+  const stamp=iso=>{if(!iso||!Number.isFinite(Date.parse(iso)))return 'Unknown';const o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'};return typeof formatDisplayInstant==='function'?formatDisplayInstant(new Date(iso),o):new Date(iso).toLocaleString(undefined,o);};
   function snapshot(p,current=[]) {
     if(!p?.marketAdjustment)return p;
     const approved=current.find(r=>r.symbol===p.symbol&&r.side===p.side);
@@ -28286,13 +28497,22 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if(focusAttribute)for(const el of host.querySelectorAll('['+focusAttribute+']'))if(el.getAttribute(focusAttribute)===focusValue)el.focus({preventScroll:true});
     for(const el of host.querySelectorAll('[data-tpm-scroll]'))if(scrolled.has(el.getAttribute('data-tpm-scroll')))el.scrollLeft=scrolled.get(el.getAttribute('data-tpm-scroll'));
   }
-  function scores(p) {
+  // card (2026-11-29, grid tiles only): { shown: the trade score already on
+  // the tile, held: a wait reason every tile shares, said once above them }.
+  // A number equal to the one on the tile is not repeated; the detail page
+  // passes nothing and keeps every line.
+  function scores(p,card) {
     if(!p?.marketAdjustment)return '';
     const a=p.marketAdjustment;
+    const same=(x,y)=>x!=null&&y!=null&&Number(x).toFixed(1)===Number(y).toFixed(1);
+    const showTrade=!(card&&same(p.tradeScore,card.shown));
+    const showStock=!(card&&!showTrade&&same(p.stockConviction,p.tradeScore));
+    const reason=p.marketApproval?.reason||'Market review required';
+    const heldTxt=card&&card.held&&reason===card.held?String(reason).split(':')[0]+' (see the note above the ideas)':reason;
     return '<span class="tpm-scores" aria-label="Stock conviction and market-adjusted trade score">'+
-      '<span>Stock conviction <b>'+value(p.stockConviction)+'</b></span><span>Market trade score <b>'+value(p.tradeScore)+'</b></span>'+
+      (showStock?'<span>Stock conviction <b>'+value(p.stockConviction)+'</b></span>':'')+(showTrade?'<span>Market trade score <b>'+value(p.tradeScore)+'</b></span>':'')+
       '<span>'+esc(states[a.marketState]||a.marketState)+' · '+Number(a.multiplier).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:3})+'× · '+esc(a.trajectory)+'</span>'+
-      (p.marketApproval?.held?'<strong>Wait · '+esc(p.marketApproval.reason||'Market review required')+'</strong>':'')+
+      (p.marketApproval?.held?'<strong>Wait · '+esc(heldTxt)+'</strong>':'')+
       '<span class="tpm-time">Stock reviewed '+esc(stamp(p.marketApproval?.thesisReviewedAt))+' · Market checked '+esc(stamp(p.marketApproval?.checkedAt||a.marketAsOf))+'</span></span>';
   }
   function study(data,horizon=10,record={}) {
@@ -65427,7 +65647,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       { label: 'Chance', num: true, title: POP_TIP, cell: function(o){ return popCellHtml(o, false); }, sort: popSortOf },
       { label: 'Exp. gain', num: true, title: EG_TIP, cell: egCellHtml, sort: egSortOf },
       { label: 'Webull', title: typeof OP_WB_TIP === 'string' ? OP_WB_TIP : 'What the Webull paper account did with this trade', cell: function(o){ return typeof opWebullHtml === 'function' ? opWebullHtml(tlTradeId(o)) : ''; }, sort: function(o){ return typeof opWebullSort === 'function' ? opWebullSort(tlTradeId(o)) : null; } },
-      { label: 'Like this', title: 'Past closed Top Picks trades with the same side, grade band and market type at entry: wins / matched · average P&L', cell: function(o){ return oddsCellHtml(oddsLookup(oddsTableNow(), o.symbol, o.side)); }, sort: function(o){ var od = oddsLookup(oddsTableNow(), o.symbol, o.side); return od && od.n ? od.winPct : null; } },
+      { label: 'Similar past trades', title: 'Past closed Top Picks trades with the same side, grade band and market type at entry, on any stock (this one included): wins / matched · average P&L', cell: function(o){ return oddsCellHtml(oddsLookup(oddsTableNow(), o.symbol, o.side)); }, sort: function(o){ var od = oddsLookup(oddsTableNow(), o.symbol, o.side); return od && od.n ? od.winPct : null; } },
       { label: 'Sector', cell: function(o){ return escapeHtml(o.sector || ''); }, sort: function(o){ return o.sector || null; } },
       { label: 'Conviction', cell: function(o){ return escapeHtml(o.conviction || o.label || ''); }, sort: function(o){ var v = Number(o.score); return isFinite(v) ? Math.abs(v) : null; } }
     ];
@@ -65452,6 +65672,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
     });
     VIEWS.onFlip('open-picks', renderOpenPicks);
     VIEWS.onView('open-picks', renderOpenPicks);
+    // More columns on the engine trades table (2026-11-29): a class flip, no
+    // redraw; every column stays in the page (and in a CSV export).
+    root.addEventListener('click', function(ev){
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-op-more]') : null;
+      if (!b) return;
+      var box = b.closest('.op-eng-cols'); if (!box) return;
+      var on = !box.classList.contains('is-more');
+      box.classList.toggle('is-more', on);
+      b.textContent = on ? 'Fewer columns' : 'More columns';
+      opMoreCols = on;
+      VIEWS.set('open-picks.more-cols', on ? true : null);
+    });
   }
   // The chance of profit check (Owner): engines.json carries it as popCheck.
   function popCheckOpenHtml(){
@@ -65515,6 +65747,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var wbOnly = withEngines ? opWebullOnly(open, engOpen) : [];
     var engHtml = withEngines ? engOpenPicksHtml(engOpen, wbOnly) : '';
     var total = open.length + engOpen.length + wbOnly.length;
+    // One open-trade count (2026-11-29): the same total everywhere, split by
+    // what the Webull paper account holds of each trade (opCountSplit).
+    var split = withEngines && typeof opCountSplit === 'function' ? opCountSplit(open, engOpen, wbOnly) : null;
+    var splitHtml = split ? opCountSplitHtml(split) : '';
     var marks = [], greens = 0;
     open.forEach(function(o){
       var p = Number(o.optionPnlPct);
@@ -65524,19 +65760,21 @@ function scenarioEventPhase(ev, now = Date.now()) {
     accPaneSummary('open-picks-sum', [
       { val: String(total), lbl: 'open trades', tip: 'Every open trade in the Webull paper account: Top Picks, the strategy engines (with their paper trials and tests) and anything still working at Webull.' },
       withEngines ? { val: open.length + ' · ' + engOpen.length, lbl: 'Top Picks · engines' } : null,
+      split && split.known ? { val: String(split.by.held || 0), lbl: 'held at Webull', tip: 'Open trades the Webull paper account holds now. The rest are listed under the count at the top of the pane.' } : null,
       marks.length ? { val: accPct(accMean(marks)), lbl: 'avg Top Picks mark · ' + greens + '/' + marks.length + ' green', cls: accMean(marks) >= 0 ? 'sig-pos' : 'sig-neg', tip: 'Average modeled contract P&L across the open Top Picks trades (unrealized).' } : null,
     ]);
     if (!open.length){
-      root.innerHTML = bookRiskHtml([], engOpen) + opNewsHtml() + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+      // The trade list first (2026-11-29); Book risk folds under it.
+      root.innerHTML = splitHtml + opNewsHtml() + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + bookRiskHtml([], engOpen) + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
       openPicksRunHealth(root, d);
       return;
     }
     loadAccFills();
     var opSort = VIEWS.choose('open-picks.sort', 'newest', OPEN_PICK_SORTS.map(function(o){ return o[0]; }));
-    root.innerHTML = bookRiskHtml(open, engOpen) + opNewsHtml() + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+    root.innerHTML = splitHtml + opNewsHtml() + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + bookRiskHtml(open, engOpen) + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
     // Strategy engines: a note when a Top Picks trade and an engine trade are on the exact same contract.
     var engNote = typeof engFlagshipSharedHtml === 'function' ? engFlagshipSharedHtml(open) : '';
-    if (engNote){ var engAfter = root.querySelector('.book-risk'); if (engAfter) engAfter.insertAdjacentHTML('afterend', engNote); else root.insertAdjacentHTML('afterbegin', engNote); }
+    if (engNote){ var engAfter = root.querySelector('.op-count-split'); if (engAfter) engAfter.insertAdjacentHTML('afterend', engNote); else root.insertAdjacentHTML('afterbegin', engNote); }
     openPicksRunHealth(root, d);
   }
 
@@ -65924,7 +66162,26 @@ function scenarioEventPhase(ev, now = Date.now()) {
 })({ price: stratBsPrice, greeks: greeks, r: RFR });
   var BOOK_CRASHES = {"version":1,"builtFrom":"2026-11-20/bars.json.gz","windows":[{"id":"covid-2020","label":"Covid crash, 2020","from":"2020-02-19","to":"2020-03-23","note":"The S&P 500's close from its February 19 peak to its March 23 low.","sessions":23,"spy":-0.3372,"vix":{"from":14.38,"to":61.59},"corr":0.72,"corrStocks":59,"moves":{"AAPL":-0.3067,"ACN":-0.3345,"ADBE":-0.1983,"AMAT":-0.4041,"AMD":-0.293,"AMZN":-0.1232,"ANET":-0.2806,"ASML":-0.2654,"AVGO":-0.3767,"AXP":-0.4964,"BABA":-0.2062,"BAC":-0.4759,"BE":-0.7239,"C":-0.5466,"COST":-0.1161,"CRM":-0.2714,"CRWD":-0.2208,"DELL":-0.3637,"EWY":-0.3619,"FTNT":-0.2794,"GLD":-0.0362,"GOOGL":-0.3087,"GS":-0.4278,"HD":-0.329,"IBM":-0.3718,"INTC":-0.2612,"INTU":-0.3628,"IWM":-0.4068,"JPM":-0.4252,"KWEB":-0.2033,"LLY":-0.1547,"MA":-0.41,"META":-0.319,"MRK":-0.1836,"MRNA":0.4043,"MRVL":-0.2479,"MS":-0.5061,"MSFT":-0.2739,"MU":-0.3624,"NFLX":-0.0671,"NKE":-0.3854,"NOW":-0.2863,"NVDA":-0.3237,"NVO":-0.2141,"OKTA":-0.1513,"ORCL":-0.2029,"PANW":-0.4123,"QCOM":-0.304,"QQQ":-0.2792,"SBUX":-0.3726,"SCHW":-0.3992,"SHOP":-0.3089,"SLV":-0.2855,"SMH":-0.3116,"SPY":-0.3372,"TEAM":-0.1576,"TGT":-0.1763,"TLT":0.1423,"TSLA":-0.5266,"TSM":-0.2073,"TXN":-0.2606,"UBER":-0.4543,"UNH":-0.359,"USO":-0.5635,"UVXY":5.5233,"V":-0.3636,"VRT":-0.4978,"VST":-0.4256,"WDC":-0.5059,"WMT":-0.0246,"XLB":-0.3621,"XLE":-0.5607,"XLF":-0.4279,"XLI":-0.4158,"XLP":-0.2416,"XLRE":-0.3782,"XLU":-0.3537,"XLV":-0.2793,"XLY":-0.335}},{"id":"bear-2022","label":"Rate-hike bear market, 2022","from":"2022-01-03","to":"2022-10-12","note":"The S&P 500's close from its January 3 peak to its October 12 low, as the Fed raised rates.","sessions":195,"spy":-0.245,"vix":{"from":16.6,"to":33.57},"corr":0.5,"corrStocks":62,"moves":{"AAPL":-0.2368,"ACN":-0.3775,"ADBE":-0.493,"AMAT":-0.5215,"AMD":-0.6149,"AMZN":-0.3375,"ANET":-0.2713,"ASML":-0.4959,"AVGO":-0.3356,"AXP":-0.1797,"BABA":-0.3709,"BAC":-0.3422,"BE":-0.2475,"C":-0.3345,"COST":-0.173,"CRM":-0.443,"CRWD":-0.2286,"DELL":-0.3986,"EWY":-0.3691,"FTNT":-0.2764,"GLD":-0.0733,"GOOGL":-0.3271,"GS":-0.2383,"HD":-0.3005,"HOOD":-0.4219,"IBM":-0.1036,"INTC":-0.5117,"INTU":-0.3817,"IWM":-0.2504,"JPM":-0.339,"KWEB":-0.3778,"LLY":0.2074,"MA":-0.2316,"META":-0.6234,"MRK":0.2061,"MRNA":-0.4439,"MRVL":-0.5735,"MS":-0.2162,"MSFT":-0.3212,"MU":-0.4461,"NFLX":-0.6303,"NKE":-0.4584,"NOW":-0.4142,"NVDA":-0.6179,"NVO":-0.0298,"OKTA":-0.772,"ORCL":-0.2618,"PANW":-0.1438,"PLTR":-0.5645,"QCOM":-0.4078,"QQQ":-0.3429,"SBUX":-0.2421,"SCHW":-0.1547,"SHOP":-0.8093,"SLV":-0.1695,"SMH":-0.4439,"SNOW":-0.5225,"SPY":-0.245,"TEAM":-0.4196,"TGT":-0.3255,"TLT":-0.2933,"TSLA":-0.4568,"TSM":-0.4944,"TXN":-0.1889,"UBER":-0.4089,"UNH":0.005,"USO":0.2936,"UVXY":0.1219,"V":-0.1908,"VRT":-0.5525,"VST":-0.0355,"WDC":-0.4801,"WMT":-0.0824,"XLB":-0.2209,"XLE":0.445,"XLF":-0.2226,"XLI":-0.1821,"XLP":-0.1062,"XLRE":-0.3224,"XLU":-0.1132,"XLV":-0.1159,"XLY":-0.3351}},{"id":"unwind-2024","label":"August 2024 carry unwind","from":"2024-07-16","to":"2024-08-05","note":"The S&P 500's close from its July 16 peak to the August 5 yen carry-trade unwind.","sessions":14,"spy":-0.0841,"vix":{"from":13.19,"to":38.57},"corr":0.4,"corrStocks":63,"moves":{"AAPL":-0.1088,"ACN":-0.0346,"ADBE":-0.101,"AMAT":-0.2601,"AMD":-0.2407,"AMZN":-0.1658,"ANET":-0.1209,"ARM":-0.3822,"ASML":-0.2306,"AVGO":-0.1612,"AXP":-0.095,"BABA":-0.0179,"BAC":-0.1695,"BE":-0.2772,"C":-0.1564,"COST":-0.0562,"CRM":-0.0665,"CRWD":-0.3983,"DELL":-0.2662,"EWY":-0.119,"FTNT":-0.0688,"GLD":-0.0255,"GOOGL":-0.1341,"GS":-0.0875,"HD":-0.0518,"HOOD":-0.3333,"IBM":-0.0135,"INTC":-0.4144,"INTU":-0.0948,"IWM":-0.0997,"JPM":-0.0876,"KWEB":-0.0714,"LLY":-0.1767,"MA":-0.0034,"META":-0.0287,"MRK":-0.1047,"MRNA":-0.3307,"MRVL":-0.2372,"MS":-0.1254,"MSFT":-0.121,"MU":-0.2908,"NFLX":-0.088,"NKE":-0.0191,"NOW":0.0269,"NVDA":-0.205,"NVO":-0.1056,"OKTA":-0.1747,"ORCL":-0.1034,"PANW":-0.1309,"PLTR":-0.1597,"QCOM":-0.2466,"QQQ":-0.1228,"SBUX":-0.0219,"SCHW":-0.0762,"SHOP":-0.2504,"SLV":-0.1311,"SMH":-0.2207,"SNOW":-0.1731,"SPY":-0.0841,"TEAM":-0.2201,"TGT":-0.1364,"TLT":0.0527,"TSLA":-0.2248,"TSM":-0.2047,"TXN":-0.1174,"UBER":-0.2129,"UNH":0.0384,"USO":-0.0739,"UVXY":1.8348,"V":-0.0476,"VRT":-0.2451,"VST":-0.1825,"WDC":-0.2604,"WMT":-0.0343,"XLB":-0.0434,"XLE":-0.0634,"XLF":-0.0609,"XLI":-0.0592,"XLP":-0.0005,"XLRE":0.0027,"XLU":0.0313,"XLV":-0.0202,"XLY":-0.1208}},{"id":"tariff-2025","label":"April 2025 tariff shock","from":"2025-04-02","to":"2025-04-08","note":"The S&P 500's close from the April 2 tariff announcement to the April 8 low.","sessions":4,"spy":-0.1205,"vix":{"from":21.51,"to":52.33},"corr":0.65,"corrStocks":65,"moves":{"AAPL":-0.2299,"ACN":-0.1105,"ADBE":-0.1187,"AMAT":-0.1272,"AMD":-0.2404,"AMZN":-0.1293,"ANET":-0.133,"ARM":-0.2064,"ASML":-0.1101,"AVGO":-0.0933,"AXP":-0.1566,"BABA":-0.2344,"BAC":-0.163,"BE":-0.1941,"C":-0.181,"COST":-0.0584,"CRM":-0.1015,"CRWD":-0.125,"CRWV":-0.2893,"DELL":-0.2385,"EWY":-0.1045,"FTNT":-0.1012,"GLD":-0.045,"GOOGL":-0.0786,"GS":-0.1792,"HD":-0.0961,"HOOD":-0.1994,"IBM":-0.1158,"INTC":-0.1752,"INTU":-0.1238,"IWM":-0.1374,"JPM":-0.1123,"KWEB":-0.1911,"LLY":-0.1124,"MA":-0.1232,"META":-0.1258,"MRK":-0.0883,"MRNA":-0.1111,"MRVL":-0.2088,"MS":-0.159,"MSFT":-0.0722,"MU":-0.2603,"NFLX":-0.0696,"NKE":-0.18,"NOW":-0.117,"NVDA":-0.1279,"NVO":-0.0973,"OKTA":-0.1328,"ORCL":-0.1464,"PANW":-0.1192,"PLTR":-0.1158,"QCOM":-0.1909,"QQQ":-0.1262,"SBUX":-0.1984,"SCHW":-0.1102,"SHOP":-0.2341,"SLV":-0.1177,"SMH":-0.1595,"SNDK":-0.3214,"SNOW":-0.1325,"SPY":-0.1205,"TEAM":-0.1791,"TGT":-0.1608,"TLT":-0.0337,"TSLA":-0.2154,"TSM":-0.1703,"TXN":-0.1806,"UBER":-0.1266,"UNH":0.0571,"USO":-0.1852,"UVXY":1.1149,"V":-0.1099,"VRT":-0.1843,"VST":-0.1966,"WDC":-0.2449,"WMT":-0.0888,"XLB":-0.1464,"XLE":-0.1879,"XLF":-0.1244,"XLI":-0.125,"XLP":-0.0638,"XLRE":-0.1188,"XLU":-0.0797,"XLV":-0.0784,"XLY":-0.1327}}]};
   var bookData = { days: null, daysAt: null, daysLoading: false, daysError: null, sens: null, sensLoading: false, sensTried: false, memo: null, memoKey: '' };
-  function bookRerender(){ var pane = $('page-pane-open-picks'); if (pane && !pane.hidden && typeof renderOpenPicks === 'function') renderOpenPicks(); }
+  // Open or folded this visit. Kept here as well as in the saved views, so the
+  // panel still opens when the browser blocks site storage.
+  var bookOpenMem = null;
+  // Redraw only the panel when it is on the page, so an expanded row or a
+  // note being typed elsewhere on Open picks is left alone.
+  function bookRerender(){
+    var pane = $('page-pane-open-picks');
+    if (!pane || pane.hidden) return;
+    var old = pane.querySelector('[data-book-risk]');
+    if (old && old.parentNode && bookData.args){
+      var ae = document.activeElement, hadFocus = !!(ae && ae.tagName === 'SUMMARY' && old.contains(ae));
+      var box = document.createElement('div');
+      box.innerHTML = bookRiskHtml(bookData.args[0], bookData.args[1]);
+      var fresh = box.firstElementChild;
+      if (fresh) old.parentNode.replaceChild(fresh, old); else old.parentNode.removeChild(old);
+      if (fresh && hadFocus){ var sm = fresh.querySelector('summary'); if (sm) try { sm.focus({ preventScroll: true }); } catch (_) {} }
+      return;
+    }
+    if (typeof renderOpenPicks === 'function') renderOpenPicks();
+  }
   function bookLoadDays(){
     if (bookData.days || bookData.daysLoading || bookData.daysError) return;
     bookData.daysLoading = true;
@@ -65960,16 +66217,21 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function bookUsd(v){ var a = Math.abs(v); return (v < 0 ? '−' : '') + '$' + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'K' : Math.round(a).toLocaleString()); }
   function bookPct(v, d){ var n = Number(v); if (!isFinite(n)) return '—'; return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n * 100).toFixed(d == null ? 0 : d) + '%'; }
   function bookDay(s){ var d = new Date(String(s).slice(0, 10) + 'T12:00:00Z'); return isFinite(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : String(s || ''); }
+  var BOOK_BASIS_WORD = { held: 'held at Webull', pending: 'with an order working at Webull', 'not-sent': 'on the record only (not in the Webull paper account)', record: 'at the record’s size (the Webull ledger is not read yet)' };
   var BOOK_SKIP_LABEL = { missed: 'missed at Webull', 'not-bought': 'not bought at Webull', closed: 'already closed at Webull', shared: 'held by another trade on the same contract', 'no-price': 'no price', 'no-expiry': 'no expiry', 'no-contract': 'no contract' };
   function bookRiskHtml(open, engOpen){
     if (!HAS_OWNER_ACCESS) return '';
+    bookData.args = [open, engOpen];
     var pos = [], skipped = {};
     function add(r){ if (r.skip){ skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } pos.push(r); }
     (open || []).forEach(function(o){ add(bookPosition(o, 'Top Picks', false)); });
     (engOpen || []).forEach(function(t){ add(bookPosition(t, t.madeBy || (typeof engName === 'function' ? engName(t.engine) : String(t.engine || 'Engine')), true)); });
     if (!pos.length) return '';
-    bookLoadCalendar(); bookLoadDays();
-    var isOpen = VIEWS.get('open-picks.book', true);
+    // Folded by default (2026-11-29): a closed panel shows its KPI row and
+    // reads no file; the daily moves, the calendar and the What-if file load
+    // when it is opened. A new key, so the fold applies once to everyone.
+    var isOpen = bookOpenMem != null ? bookOpenMem : !!VIEWS.get('open-picks.book-open', false);
+    if (isOpen){ bookLoadCalendar(); bookLoadDays(); }
     var sens = isOpen ? bookSens() : null;
     bookFillIv(pos, bookData.days);
     var G = pos.map(BOOK_RISK.greeksOf);
@@ -65984,7 +66246,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     });
     var key = pos.map(function(p){ return p.id + ':' + p.basis + ':' + (p.kind === 'shares' ? p.shares : p.legs[0].q) + ':' + p.S; }).join('|') + '#' + (bookData.daysAt || '') + '#' + (sens ? sens.length : 'x');
     var A = bookData.memoKey === key ? bookData.memo : null;
-    if (!A && bookData.days){
+    if (!A && isOpen && bookData.days){
       var crisis = BOOK_CRASHES.windows.filter(function(w){ return w.id === 'covid-2020'; })[0];
       A = BOOK_RISK.analyze(pos, bookData.days, { crisisRho: crisis ? crisis.corr : null });
       if (A.ok){
@@ -66001,15 +66263,17 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var spy = Number(SPOTS && SPOTS.SPY);
     var maxAbs = 0;
     Object.keys(groups).forEach(function(k){ if (Math.abs(groups[k].delta) > maxAbs) maxAbs = Math.abs(groups[k].delta); });
-    var groupRows = Object.keys(groups).sort(function(a, b){ return Math.abs(groups[b].delta) - Math.abs(groups[a].delta); }).map(function(k){
+    var groupRows = !isOpen ? '' : Object.keys(groups).sort(function(a, b){ return Math.abs(groups[b].delta) - Math.abs(groups[a].delta); }).map(function(k){
       var b = groups[k];
       var mix = [b.calls ? b.calls + 'C' : '', b.puts ? b.puts + 'P' : '', b.shares ? b.shares + 'S' : ''].filter(Boolean).join(' · ');
       return '<tr><td>' + escapeHtml(k) + '</td><td class="num">' + b.n + ' <small>(' + mix + ')</small></td><td class="num">' + vtCbarHtml(b.delta / (maxAbs || 1) * 10, 10, bookUsd(b.delta)) + '</td><td class="num">' + (grossDelta ? Math.round(Math.abs(b.delta) / grossDelta * 100) + '%' : '—') + '</td></tr>';
     }).join('');
     var topRow = BS.rows[0];
-    var betaKpi = A && A.ok ? '<div class="mm-kpi"><span title="Each trade’s delta $ times its stock’s beta to SPY over the last year: the same exposure in S&amp;P 500 dollars.">In S&amp;P 500 dollars</span><b class="' + (A.betaDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(A.betaDelta) + '</b>' + (spy > 0 ? '<small>≈ ' + Math.round(A.betaDelta / spy).toLocaleString() + ' SPY shares</small>' : '') + '</div>' : '';
-    var kpis = '<div class="mm-kpis">' +
-      '<div class="mm-kpi"><span>Net stock exposure (delta $)</span><b class="' + (netDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(netDelta) + '</b></div>' + betaKpi +
+    // Six tiles (2026-11-29): the S&P 500 dollars ride under the net exposure
+    // (they need the daily moves, read once the panel is open).
+    var betaLine = A && A.ok ? '<small title="Each trade’s delta $ times its stock’s beta to SPY over the last year: the same exposure in S&amp;P 500 dollars.">In S&amp;P 500 dollars: <span class="' + (A.betaDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(A.betaDelta) + '</span>' + (spy > 0 ? ' (≈ ' + Math.round(A.betaDelta / spy).toLocaleString() + ' SPY shares)' : '') + '</small>' : '';
+    var kpis = '<div class="mm-kpis book-kpis">' +
+      '<div class="mm-kpi"><span>Net stock exposure (delta $)</span><b class="' + (netDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(netDelta) + '</b>' + betaLine + '</div>' +
       '<div class="mm-kpi"><span>Gross exposure</span><b>' + bookUsd(grossDelta) + '</b></div>' +
       '<div class="mm-kpi"><span title="What the options lose to time if prices and implied volatility stay where they are (calendar days; shares have none).">Daily time decay</span><b class="' + (theta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(theta) + '/day</b><small title="The next seven days repriced at today’s prices and volatility, so an option that expires inside the week loses at most what it is worth.">' + bookUsd(week) + ' over a week</small></div>' +
       '<div class="mm-kpi"><span title="What the book gains (or loses) if every option’s implied volatility rises one point; falls the same if it drops a point.">Per point of volatility</span><b class="' + (vega >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(vega) + '</b></div>' +
@@ -66024,25 +66288,39 @@ function scenarioEventPhase(ev, now = Date.now()) {
     } else {
       riskHtml = bookBadDayHtml(A, value) + bookWhoHtml(pos, G, A) + bookReplaysHtml(A, value, sens);
     }
-    var ladder = bookLadderHtml(pos, G);
+    // A folded panel draws only its summary; the rest is drawn when opened.
+    var ladder = isOpen ? bookLadderHtml(pos, G) : '';
     var notes = [];
     var basisN = {}; pos.forEach(function(p){ basisN[p.basis] = (basisN[p.basis] || 0) + 1; });
     notes.push('Sizes are what the Webull paper account holds: the filled quantity' + (basisN.pending ? ', the size asked for while an order still works (' + basisN.pending + ')' : '') + (basisN.record || basisN['not-sent'] ? ', and the record’s own size for ' + ((basisN.record || 0) + (basisN['not-sent'] || 0)) + ' trade' + ((basisN.record || 0) + (basisN['not-sent'] || 0) === 1 ? '' : 's') + ' the ledger has no row for' + (basisN.record ? ' (the ledger is still loading or could not be read)' : '') : '') + '.');
     var sk = Object.keys(skipped).map(function(k){ return skipped[k] + ' ' + (BOOK_SKIP_LABEL[k] || k); });
     var still = typeof opWebullOnly === 'function' ? opWebullOnly(open, engOpen).length : 0;
+    // One count (2026-11-29): the same open trades Open picks counts, split
+    // the way the sizes are set (BOOK_RISK.sizeOf), and what is left out.
+    var nOut = Object.keys(skipped).reduce(function(a, k){ return a + skipped[k]; }, 0) + still;
+    var nAll = pos.length + nOut;
+    var sumSplit = ['held', 'pending', 'not-sent', 'record'].filter(function(k){ return basisN[k]; }).map(function(k){ return basisN[k] + ' ' + BOOK_BASIS_WORD[k]; }).join(', ');
+    var outList = Object.keys(skipped).map(function(k){ return skipped[k] + ' ' + (BOOK_SKIP_LABEL[k] || k); });
+    if (still) outList.push(still + ' still at Webull after the record closed');
+    var sumOut = outList.length ? '; left out: ' + outList.join(', ') : '';
     if (still) sk.push(still + ' still working at Webull after the record closed (listed below)');
     if (sk.length) notes.push('Left out: ' + sk.join(', ') + '.');
     var est = pos.filter(function(p){ return p.ivEst; }).length;
+    // Folded, the year of moves is not read, so a missing implied volatility
+    // stands at 45% in the totals until the panel opens.
+    var estNote = est && !bookData.days ? ' · ' + est + ' option' + (est === 1 ? '' : 's') + ' with no implied volatility on the record use' + (est === 1 ? 's' : '') + ' 45% until this opens' : '';
     if (est) notes.push(est + ' option' + (est === 1 ? '' : 's') + ' had no implied volatility on the record; the stock’s own swings over the year stand in.');
     if (A && A.ok && A.proxied.length) notes.push(A.proxied.join(', ') + (A.proxied.length === 1 ? ' has' : ' have') + ' no daily moves on file (not a tracked name), so ' + (A.proxied.length === 1 ? 'it moves' : 'they move') + ' one for one with the S&P 500 in the bad-day estimates; the past sell-offs use each fund’s own move.');
     if (A && A.ok && A.gaps.length) notes.push(A.gaps.join(', ') + ' missed more than five days of the year; ' + (A.gaps.length === 1 ? 'its' : 'their') + ' missing days move by beta times the S&P 500.');
     notes.push('Delta $ is the stock-equivalent position: if every stock rose 1%, the book would gain about 1% of it. Options are priced with Black-Scholes at each trade’s implied volatility at entry and the latest price.');
-    return '<details class="accuracy-advanced book-risk"' + (isOpen ? ' open' : ' data-book-lazy') + ' data-book-risk><summary class="accuracy-advanced-summary">Book risk: the paper account <span class="mm-owner-tag">Owner</span> <small class="book-sum-n">' + pos.length + ' trade' + (pos.length === 1 ? '' : 's') + '</small></summary><div class="accuracy-advanced-body">' +
-      kpis + bookByStockHtml(BS, !!A || !!bookData.daysError) + riskHtml +
+    // The summary carries the KPI row, so a folded panel still shows the book.
+    return '<details class="accuracy-advanced book-risk"' + (isOpen ? ' open' : ' data-book-lazy') + ' data-book-risk><summary class="accuracy-advanced-summary book-risk-sum"><span class="book-sum-t">Book risk: every open trade <span class="mm-owner-tag">Owner</span></span> <small class="book-sum-n" title="The same open trades Open picks counts, sized by what the Webull paper account holds.">' + pos.length + ' of ' + nAll + ' open trade' + (nAll === 1 ? '' : 's') + ': ' + escapeHtml(sumSplit + sumOut + estNote) + '</small>' +
+      kpis + '<span class="book-sum-more">' + (isOpen ? 'Hide' : 'Show') + ' exposure by stock, bad days, past sell-offs, sectors and expiries</span></summary><div class="accuracy-advanced-body">' +
+      (isOpen ? bookByStockHtml(BS, !!A || !!bookData.daysError) + riskHtml +
       '<h4 class="pd-h4">Exposure by sector group</h4>' +
       '<div class="acc-tscroll"><table class="acc-qtable book-table" data-nosort><thead><tr><th>Sector group</th><th class="num">Trades</th><th class="num">Net delta $</th><th class="num">Share of gross</th></tr></thead><tbody>' + groupRows + '</tbody></table></div>' +
       bookExposureBarsHtml(groups, bookUsd) + ladder +
-      '<p class="hint acc-research-note">' + notes.map(escapeHtml).join(' ') + '</p>' +
+      '<p class="hint acc-research-note">' + notes.map(escapeHtml).join(' ') + '</p>' : '') +
     '</div></details>';
   }
   // Exposure by stock (2026-11-25): each stock's trades netted, opposite bets
@@ -66164,7 +66442,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // A panel drawn closed skipped the What-if read; draw it again once when
     // it is opened. A panel drawn open fires this event too as it is
     // inserted, so it must not redraw (that would loop).
-    if (d && d.hasAttribute && d.hasAttribute('data-book-risk')){ VIEWS.set('open-picks.book', !!d.open); if (d.open && d.hasAttribute('data-book-lazy')) bookRerender(); }
+    if (d && d.hasAttribute && d.hasAttribute('data-book-risk')){
+      bookOpenMem = !!d.open;
+      VIEWS.set('open-picks.book-open', d.open ? true : null);
+      var more = d.querySelector('.book-sum-more'); if (more) more.textContent = more.textContent.replace(/^(Show|Hide)/, d.open ? 'Hide' : 'Show');
+      if (d.open && d.hasAttribute('data-book-lazy')) bookRerender();
+    }
   }, true);
 
   // --- Week recap (Friday recap, 2026-11-06) ---------------------------------
@@ -69314,13 +69597,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<span class="ptc-rank">' + (idx + 1) + '</span>' +
       '<span class="ptc-head"><span class="ptc-sym">' + escapeHtml(p.symbol) + '</span>' +
         '<span class="ptc-side ptc-side-' + sideCls + '">' + sideLabel + '</span>' + tacticalChip + classChip + liveChip + streakChip + fiftyChip + watchStarHtml(p) + '</span>' +
-      '<span class="ptc-score">' + escapeHtml(scoreStr) +
+      '<span class="ptc-score" title="' + (p.marketAdjustment && total != null && Number(total).toFixed(1) === Number(p.tradeScore).toFixed(1) ? 'Market trade score' : 'Score') + '">' + escapeHtml(scoreStr) +
         (p.costDebit > 0
           ? ' <span class="ptc-cost" title="Execution-cost debit: the contract\'s round-trip bid/ask spread charged against the grade for ranking — net conviction ' + escapeHtml(String(p.netConviction != null ? p.netConviction : '')) + '">−' + escapeHtml(Number(p.costDebit).toFixed(1)) + ' spread</span>'
           : '') +
       '</span>' +
       (tierLabel ? '<span class="ptc-tier">' + tierLabel + '</span>' : '') +
-      TOP_PICKS_MARKET_UI.scores(p) + thesisLine +
+      TOP_PICKS_MARKET_UI.scores(p, { shown: total, held: picksState.commonHeld || null }) + thesisLine +
       entryLine +
       econ +
       pickRangeHtml(p) +
@@ -69741,7 +70024,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   // "Why no picks today": when nothing is ready to buy, the five names that
   // came closest this run and the rule that stopped each (lib/no-picks.mjs).
-  function picksNoPicksHtml(data){
+  // extra (2026-11-29): the roster note, carried inside the box so a day with
+  // nothing ready explains itself once.
+  function picksNoPicksHtml(data, extra){
     if (!data || data.loadError || data.stale === true) return '';
     var gradesIdx = picksGradesState.data && !picksGradesState.data.loadError ? picksGradesState.data : null;
     var nm = NO_PICKS.nearMisses(data, gradesIdx, { isReady: function(p){ return pickDisplayDecision(p).ready; } });
@@ -69766,6 +70051,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<p>Nothing cleared every rule' + escapeHtml(when) + '. These ' + nm.misses.length + ' came closest' + (nm.misses.some(function(m){ return m.source === 'grades'; }) ? ' (names under the score bar of ' + nm.bar + ' come from the grades)' : '') + ', each with the rule that stopped it.</p>' +
       '<ol>' + items + '</ol>' +
       '<p class="nopick-foot">' + (nm.gates.length && nm.gates[0].n > 1 ? 'Most names this run stopped at: ' + top + '. ' : '') + 'Top Picks runs at 11:00 and 15:30 ET on trading days.</p>' +
+      (extra || '') +
     '</section>';
   }
   // MARKET MODE switch (lib/top-picks-mode.mjs): an Owner control that holds
@@ -69876,6 +70162,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // rendered — but never off a failed load, which would wrongly freeze
     // every saved idea as "off today’s list".
     if (!data.loadError && !staleBuild) syncWatchlist(picksRaw);
+    // Saved watchlist tiles keep their own full wait reason; only the roster
+    // tiles shorten a reason every idea shares (set below, with its note).
+    picksState.commonHeld = null;
     var watchlistHtml = buildWatchlistGroupHtml();
     var picks = sortPicks(picksRaw, picksState.sort);
     picksState.sorted = picks;
@@ -69891,11 +70180,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // idea outliving the list is exactly what it is for. Below it, the names
       // the rules turned away this run, grouped by the rule, so an empty day
       // still shows what the engine was looking at.
-      grid.innerHTML = picksNoPicksHtml(data) + watchlistHtml + (data.loadError || staleBuild ? '' : picksTurnedAwayHtml(data.rosterMeta));
+      var whyBox = picksNoPicksHtml(data);
+      grid.innerHTML = whyBox + watchlistHtml + (data.loadError || staleBuild ? '' : picksTurnedAwayHtml(data.rosterMeta));
       try { applyLiveEntryChips(); } catch (_){}
       if (summaryEl) summaryEl.innerHTML = '';
       if (empty){
-        empty.hidden = false;
+        // The why box already explains an empty roster (2026-11-29).
+        empty.hidden = !!whyBox && !data.loadError && !staleBuild;
         var rmE = data.rosterMeta || null;
         empty.dataset.state = data.loadError ? 'error' : staleBuild ? 'stale' : 'empty';
         var nHeld = ((rmE && rmE.eliteGated && rmE.eliteGated.length) || 0) + ((rmE && rmE.safetyGated && rmE.safetyGated.length) || 0);
@@ -70004,6 +70295,16 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var rosterNote = noteBits.length
       ? '<div class="picks-roster-note" title="The engine ships fewer, better-timed, less-correlated picks rather than padding the list. A short list is the signal that there is little clean to buy.">⚖︎ ' + noteBits.join(' · ') + '</div>'
       : '';
+    // One "why nothing is ready" (2026-11-29): when the why box shows, the
+    // roster note rides inside it and the empty Actionable group says one line.
+    var whyHtml = picksNoPicksHtml(data, rosterNote ? '<p class="nopick-also">Also this run: ' + noteBits.join(' · ') + '</p>' : '');
+    if (whyHtml) rosterNote = '';
+    // One wait note (2026-11-29): when every idea waits for the same reason
+    // (a closed market, say), it is said once above the ideas and each tile
+    // keeps a short form of it.
+    var heldReasons = picks.map(function(p){ var a = p.marketApproval; return a && a.held ? (a.reason || 'Market review required') : null; });
+    picksState.commonHeld = picks.length > 1 && heldReasons.every(function(r){ return r && r === heldReasons[0]; }) ? heldReasons[0] : null;
+    var heldNote = picksState.commonHeld ? '<p class="picks-held-note"><b>Every idea is waiting:</b> ' + escapeHtml(picksState.commonHeld) + '.</p>' : '';
     // Two roster GROUPS (the grade × thesis matrix): Actionable top picks (strong
     // grade + strong thesis, full strategy) vs. lower-conviction Ideas / Watch.
     var actionableList = picks.filter(function(p){ return pickDisplayDecision(p).ready; });
@@ -70018,6 +70319,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     sectionHtml += groupHead('Actionable top picks', actionableList.length, 'Strong grade, strong thesis <b>and</b> a confirmed published entry. Recheck the quote and plan before trading.', 'picks-group-actionable');
     sectionHtml += actionableList.length
       ? actionableList.map(function(p, i){ return pickTabCardHtml(p, i); }).join('')
+      : whyHtml ? '<div class="picks-group-empty">Nothing is a buy right now. The box above says why.</div>'
       : '<div class="picks-group-empty">Nothing is a buy <i>right now</i> — no name cleared all three bars (a strong grade, a strong thesis <i>and</i> a confirmed entry). Cash is a position. Strong picks still waiting on their entry sit below with a trigger price, and move here when a scheduled Top Picks build confirms the full entry.</div>';
     var picksView = VIEWS.viewMode('picks', PICKS_VIEW_EXTRAS);
     if (picksView === 'chart'){
@@ -70032,7 +70334,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       sectionHtml += groupHead('Ideas · watch', watchList.length, 'Not a buy right now — strong picks waiting for entry, moderate grades, or thinner theses; a strategy is shown only where it’s earned', 'picks-group-watch');
       sectionHtml += watchList.map(function(p, i){ return pickTabCardHtml(p, i); }).join('');
     }
-    grid.innerHTML = picksNoPicksHtml(data) + watchlistHtml + rosterNote + sectionHtml;
+    grid.innerHTML = whyHtml + watchlistHtml + rosterNote + heldNote + sectionHtml;
     // Re-apply the live entry-trigger overlays on the freshly-rendered chips —
     // a sort toggle or watchlist change otherwise shows baked chips until the
     // next 30s poll lands.
@@ -72737,9 +73039,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var ocd = typeof OC !== 'undefined' && OC ? OC.data : null;
     if (ocd && ocd.enabled !== false && (ocd.stop || ocd.any)){
       var ocBits = typeof ocSummary === 'function' ? ocSummary(ocd).map(function(b){ return String(b).replace(/<[^>]*>/g, ''); }) : [];
+      // Opens the engines page on its Controls view (2026-11-29).
       tiles.push(homeDeskTile('engines', 'Owner controls', ocd.stop ? 'New trades stopped' : 'In force',
         ocd.stop ? escapeHtml('since ' + ocWhen(ocd.stop.at) + ' · exits keep running' + (ocBits.length ? ' · ' + ocBits.join(' · ') : ''))
-          : escapeHtml(ocBits.join(' · ') || 'see the controls'), ocd.stop ? 'sig-neg' : ''));
+          : escapeHtml(ocBits.join(' · ') || 'see the controls'), ocd.stop ? 'sig-neg' : '').replace('data-go="engines"', 'data-go="engines" data-go-engine="controls"'));
     }
     if (open){
       var flags = [];

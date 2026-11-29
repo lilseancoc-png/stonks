@@ -33,7 +33,26 @@ export function renderBookRiskJs() {
   var BOOK_RISK = (${bookRiskFactory.toString()})({ price: stratBsPrice, greeks: greeks, r: RFR });
   var BOOK_CRASHES = ${JSON.stringify(BOOK_CRASHES)};
   var bookData = { days: null, daysAt: null, daysLoading: false, daysError: null, sens: null, sensLoading: false, sensTried: false, memo: null, memoKey: '' };
-  function bookRerender(){ var pane = $('page-pane-open-picks'); if (pane && !pane.hidden && typeof renderOpenPicks === 'function') renderOpenPicks(); }
+  // Open or folded this visit. Kept here as well as in the saved views, so the
+  // panel still opens when the browser blocks site storage.
+  var bookOpenMem = null;
+  // Redraw only the panel when it is on the page, so an expanded row or a
+  // note being typed elsewhere on Open picks is left alone.
+  function bookRerender(){
+    var pane = $('page-pane-open-picks');
+    if (!pane || pane.hidden) return;
+    var old = pane.querySelector('[data-book-risk]');
+    if (old && old.parentNode && bookData.args){
+      var ae = document.activeElement, hadFocus = !!(ae && ae.tagName === 'SUMMARY' && old.contains(ae));
+      var box = document.createElement('div');
+      box.innerHTML = bookRiskHtml(bookData.args[0], bookData.args[1]);
+      var fresh = box.firstElementChild;
+      if (fresh) old.parentNode.replaceChild(fresh, old); else old.parentNode.removeChild(old);
+      if (fresh && hadFocus){ var sm = fresh.querySelector('summary'); if (sm) try { sm.focus({ preventScroll: true }); } catch (_) {} }
+      return;
+    }
+    if (typeof renderOpenPicks === 'function') renderOpenPicks();
+  }
   function bookLoadDays(){
     if (bookData.days || bookData.daysLoading || bookData.daysError) return;
     bookData.daysLoading = true;
@@ -69,16 +88,21 @@ export function renderBookRiskJs() {
   function bookUsd(v){ var a = Math.abs(v); return (v < 0 ? '−' : '') + '$' + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'K' : Math.round(a).toLocaleString()); }
   function bookPct(v, d){ var n = Number(v); if (!isFinite(n)) return '—'; return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n * 100).toFixed(d == null ? 0 : d) + '%'; }
   function bookDay(s){ var d = new Date(String(s).slice(0, 10) + 'T12:00:00Z'); return isFinite(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : String(s || ''); }
+  var BOOK_BASIS_WORD = { held: 'held at Webull', pending: 'with an order working at Webull', 'not-sent': 'on the record only (not in the Webull paper account)', record: 'at the record’s size (the Webull ledger is not read yet)' };
   var BOOK_SKIP_LABEL = { missed: 'missed at Webull', 'not-bought': 'not bought at Webull', closed: 'already closed at Webull', shared: 'held by another trade on the same contract', 'no-price': 'no price', 'no-expiry': 'no expiry', 'no-contract': 'no contract' };
   function bookRiskHtml(open, engOpen){
     if (!HAS_OWNER_ACCESS) return '';
+    bookData.args = [open, engOpen];
     var pos = [], skipped = {};
     function add(r){ if (r.skip){ skipped[r.skip] = (skipped[r.skip] || 0) + 1; return; } pos.push(r); }
     (open || []).forEach(function(o){ add(bookPosition(o, 'Top Picks', false)); });
     (engOpen || []).forEach(function(t){ add(bookPosition(t, t.madeBy || (typeof engName === 'function' ? engName(t.engine) : String(t.engine || 'Engine')), true)); });
     if (!pos.length) return '';
-    bookLoadCalendar(); bookLoadDays();
-    var isOpen = VIEWS.get('open-picks.book', true);
+    // Folded by default (2026-11-29): a closed panel shows its KPI row and
+    // reads no file; the daily moves, the calendar and the What-if file load
+    // when it is opened. A new key, so the fold applies once to everyone.
+    var isOpen = bookOpenMem != null ? bookOpenMem : !!VIEWS.get('open-picks.book-open', false);
+    if (isOpen){ bookLoadCalendar(); bookLoadDays(); }
     var sens = isOpen ? bookSens() : null;
     bookFillIv(pos, bookData.days);
     var G = pos.map(BOOK_RISK.greeksOf);
@@ -93,7 +117,7 @@ export function renderBookRiskJs() {
     });
     var key = pos.map(function(p){ return p.id + ':' + p.basis + ':' + (p.kind === 'shares' ? p.shares : p.legs[0].q) + ':' + p.S; }).join('|') + '#' + (bookData.daysAt || '') + '#' + (sens ? sens.length : 'x');
     var A = bookData.memoKey === key ? bookData.memo : null;
-    if (!A && bookData.days){
+    if (!A && isOpen && bookData.days){
       var crisis = BOOK_CRASHES.windows.filter(function(w){ return w.id === 'covid-2020'; })[0];
       A = BOOK_RISK.analyze(pos, bookData.days, { crisisRho: crisis ? crisis.corr : null });
       if (A.ok){
@@ -110,15 +134,17 @@ export function renderBookRiskJs() {
     var spy = Number(SPOTS && SPOTS.SPY);
     var maxAbs = 0;
     Object.keys(groups).forEach(function(k){ if (Math.abs(groups[k].delta) > maxAbs) maxAbs = Math.abs(groups[k].delta); });
-    var groupRows = Object.keys(groups).sort(function(a, b){ return Math.abs(groups[b].delta) - Math.abs(groups[a].delta); }).map(function(k){
+    var groupRows = !isOpen ? '' : Object.keys(groups).sort(function(a, b){ return Math.abs(groups[b].delta) - Math.abs(groups[a].delta); }).map(function(k){
       var b = groups[k];
       var mix = [b.calls ? b.calls + 'C' : '', b.puts ? b.puts + 'P' : '', b.shares ? b.shares + 'S' : ''].filter(Boolean).join(' · ');
       return '<tr><td>' + escapeHtml(k) + '</td><td class="num">' + b.n + ' <small>(' + mix + ')</small></td><td class="num">' + vtCbarHtml(b.delta / (maxAbs || 1) * 10, 10, bookUsd(b.delta)) + '</td><td class="num">' + (grossDelta ? Math.round(Math.abs(b.delta) / grossDelta * 100) + '%' : '—') + '</td></tr>';
     }).join('');
     var topRow = BS.rows[0];
-    var betaKpi = A && A.ok ? '<div class="mm-kpi"><span title="Each trade’s delta $ times its stock’s beta to SPY over the last year: the same exposure in S&amp;P 500 dollars.">In S&amp;P 500 dollars</span><b class="' + (A.betaDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(A.betaDelta) + '</b>' + (spy > 0 ? '<small>≈ ' + Math.round(A.betaDelta / spy).toLocaleString() + ' SPY shares</small>' : '') + '</div>' : '';
-    var kpis = '<div class="mm-kpis">' +
-      '<div class="mm-kpi"><span>Net stock exposure (delta $)</span><b class="' + (netDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(netDelta) + '</b></div>' + betaKpi +
+    // Six tiles (2026-11-29): the S&P 500 dollars ride under the net exposure
+    // (they need the daily moves, read once the panel is open).
+    var betaLine = A && A.ok ? '<small title="Each trade’s delta $ times its stock’s beta to SPY over the last year: the same exposure in S&amp;P 500 dollars.">In S&amp;P 500 dollars: <span class="' + (A.betaDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(A.betaDelta) + '</span>' + (spy > 0 ? ' (≈ ' + Math.round(A.betaDelta / spy).toLocaleString() + ' SPY shares)' : '') + '</small>' : '';
+    var kpis = '<div class="mm-kpis book-kpis">' +
+      '<div class="mm-kpi"><span>Net stock exposure (delta $)</span><b class="' + (netDelta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(netDelta) + '</b>' + betaLine + '</div>' +
       '<div class="mm-kpi"><span>Gross exposure</span><b>' + bookUsd(grossDelta) + '</b></div>' +
       '<div class="mm-kpi"><span title="What the options lose to time if prices and implied volatility stay where they are (calendar days; shares have none).">Daily time decay</span><b class="' + (theta >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(theta) + '/day</b><small title="The next seven days repriced at today’s prices and volatility, so an option that expires inside the week loses at most what it is worth.">' + bookUsd(week) + ' over a week</small></div>' +
       '<div class="mm-kpi"><span title="What the book gains (or loses) if every option’s implied volatility rises one point; falls the same if it drops a point.">Per point of volatility</span><b class="' + (vega >= 0 ? 'sig-pos' : 'sig-neg') + '">' + bookUsd(vega) + '</b></div>' +
@@ -133,25 +159,39 @@ export function renderBookRiskJs() {
     } else {
       riskHtml = bookBadDayHtml(A, value) + bookWhoHtml(pos, G, A) + bookReplaysHtml(A, value, sens);
     }
-    var ladder = bookLadderHtml(pos, G);
+    // A folded panel draws only its summary; the rest is drawn when opened.
+    var ladder = isOpen ? bookLadderHtml(pos, G) : '';
     var notes = [];
     var basisN = {}; pos.forEach(function(p){ basisN[p.basis] = (basisN[p.basis] || 0) + 1; });
     notes.push('Sizes are what the Webull paper account holds: the filled quantity' + (basisN.pending ? ', the size asked for while an order still works (' + basisN.pending + ')' : '') + (basisN.record || basisN['not-sent'] ? ', and the record’s own size for ' + ((basisN.record || 0) + (basisN['not-sent'] || 0)) + ' trade' + ((basisN.record || 0) + (basisN['not-sent'] || 0) === 1 ? '' : 's') + ' the ledger has no row for' + (basisN.record ? ' (the ledger is still loading or could not be read)' : '') : '') + '.');
     var sk = Object.keys(skipped).map(function(k){ return skipped[k] + ' ' + (BOOK_SKIP_LABEL[k] || k); });
     var still = typeof opWebullOnly === 'function' ? opWebullOnly(open, engOpen).length : 0;
+    // One count (2026-11-29): the same open trades Open picks counts, split
+    // the way the sizes are set (BOOK_RISK.sizeOf), and what is left out.
+    var nOut = Object.keys(skipped).reduce(function(a, k){ return a + skipped[k]; }, 0) + still;
+    var nAll = pos.length + nOut;
+    var sumSplit = ['held', 'pending', 'not-sent', 'record'].filter(function(k){ return basisN[k]; }).map(function(k){ return basisN[k] + ' ' + BOOK_BASIS_WORD[k]; }).join(', ');
+    var outList = Object.keys(skipped).map(function(k){ return skipped[k] + ' ' + (BOOK_SKIP_LABEL[k] || k); });
+    if (still) outList.push(still + ' still at Webull after the record closed');
+    var sumOut = outList.length ? '; left out: ' + outList.join(', ') : '';
     if (still) sk.push(still + ' still working at Webull after the record closed (listed below)');
     if (sk.length) notes.push('Left out: ' + sk.join(', ') + '.');
     var est = pos.filter(function(p){ return p.ivEst; }).length;
+    // Folded, the year of moves is not read, so a missing implied volatility
+    // stands at 45% in the totals until the panel opens.
+    var estNote = est && !bookData.days ? ' · ' + est + ' option' + (est === 1 ? '' : 's') + ' with no implied volatility on the record use' + (est === 1 ? 's' : '') + ' 45% until this opens' : '';
     if (est) notes.push(est + ' option' + (est === 1 ? '' : 's') + ' had no implied volatility on the record; the stock’s own swings over the year stand in.');
     if (A && A.ok && A.proxied.length) notes.push(A.proxied.join(', ') + (A.proxied.length === 1 ? ' has' : ' have') + ' no daily moves on file (not a tracked name), so ' + (A.proxied.length === 1 ? 'it moves' : 'they move') + ' one for one with the S&P 500 in the bad-day estimates; the past sell-offs use each fund’s own move.');
     if (A && A.ok && A.gaps.length) notes.push(A.gaps.join(', ') + ' missed more than five days of the year; ' + (A.gaps.length === 1 ? 'its' : 'their') + ' missing days move by beta times the S&P 500.');
     notes.push('Delta $ is the stock-equivalent position: if every stock rose 1%, the book would gain about 1% of it. Options are priced with Black-Scholes at each trade’s implied volatility at entry and the latest price.');
-    return '<details class="accuracy-advanced book-risk"' + (isOpen ? ' open' : ' data-book-lazy') + ' data-book-risk><summary class="accuracy-advanced-summary">Book risk: the paper account <span class="mm-owner-tag">Owner</span> <small class="book-sum-n">' + pos.length + ' trade' + (pos.length === 1 ? '' : 's') + '</small></summary><div class="accuracy-advanced-body">' +
-      kpis + bookByStockHtml(BS, !!A || !!bookData.daysError) + riskHtml +
+    // The summary carries the KPI row, so a folded panel still shows the book.
+    return '<details class="accuracy-advanced book-risk"' + (isOpen ? ' open' : ' data-book-lazy') + ' data-book-risk><summary class="accuracy-advanced-summary book-risk-sum"><span class="book-sum-t">Book risk: every open trade <span class="mm-owner-tag">Owner</span></span> <small class="book-sum-n" title="The same open trades Open picks counts, sized by what the Webull paper account holds.">' + pos.length + ' of ' + nAll + ' open trade' + (nAll === 1 ? '' : 's') + ': ' + escapeHtml(sumSplit + sumOut + estNote) + '</small>' +
+      kpis + '<span class="book-sum-more">' + (isOpen ? 'Hide' : 'Show') + ' exposure by stock, bad days, past sell-offs, sectors and expiries</span></summary><div class="accuracy-advanced-body">' +
+      (isOpen ? bookByStockHtml(BS, !!A || !!bookData.daysError) + riskHtml +
       '<h4 class="pd-h4">Exposure by sector group</h4>' +
       '<div class="acc-tscroll"><table class="acc-qtable book-table" data-nosort><thead><tr><th>Sector group</th><th class="num">Trades</th><th class="num">Net delta $</th><th class="num">Share of gross</th></tr></thead><tbody>' + groupRows + '</tbody></table></div>' +
       bookExposureBarsHtml(groups, bookUsd) + ladder +
-      '<p class="hint acc-research-note">' + notes.map(escapeHtml).join(' ') + '</p>' +
+      '<p class="hint acc-research-note">' + notes.map(escapeHtml).join(' ') + '</p>' : '') +
     '</div></details>';
   }
   // Exposure by stock (2026-11-25): each stock's trades netted, opposite bets
@@ -273,7 +313,12 @@ export function renderBookRiskJs() {
     // A panel drawn closed skipped the What-if read; draw it again once when
     // it is opened. A panel drawn open fires this event too as it is
     // inserted, so it must not redraw (that would loop).
-    if (d && d.hasAttribute && d.hasAttribute('data-book-risk')){ VIEWS.set('open-picks.book', !!d.open); if (d.open && d.hasAttribute('data-book-lazy')) bookRerender(); }
+    if (d && d.hasAttribute && d.hasAttribute('data-book-risk')){
+      bookOpenMem = !!d.open;
+      VIEWS.set('open-picks.book-open', d.open ? true : null);
+      var more = d.querySelector('.book-sum-more'); if (more) more.textContent = more.textContent.replace(/^(Show|Hide)/, d.open ? 'Hide' : 'Show');
+      if (d.open && d.hasAttribute('data-book-lazy')) bookRerender();
+    }
   }, true);
 `;
 }

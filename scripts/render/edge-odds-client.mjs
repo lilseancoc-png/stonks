@@ -52,7 +52,11 @@ export function renderEdgeOddsJs() {
     }
     var cls = o.avgPnlPct == null ? '' : o.avgPnlPct >= 0 ? 'sig-pos' : 'sig-neg';
     if (compact) {
-      return '<span class="ptc-odds' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">Like this: ' + o.wins + '/' + o.n + ' won · <span class="' + cls + '">' + escapeHtml(accPct(o.avgPnlPct)) + '</span></span>';
+      // Names what matched (2026-11-29): the side, grade band and market type,
+      // on any stock (this one included).
+      var what = oddsDescribe(o);
+      what = o.band || o.market ? 'Past ' + what : what.charAt(0).toUpperCase() + what.slice(1);
+      return '<span class="ptc-odds' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">' + escapeHtml(what) + ': ' + o.wins + '/' + o.n + ' won · <span class="' + cls + '">' + escapeHtml(accPct(o.avgPnlPct)) + '</span></span>';
     }
     return '<div class="odds-line' + (few ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '">' +
       '<span class="odds-lbl">Similar past trades</span> ' +
