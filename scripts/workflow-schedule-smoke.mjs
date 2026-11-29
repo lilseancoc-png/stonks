@@ -36,6 +36,21 @@ assert.match(daily, /ET_MIN.*-eq 540.*ET_MIN.*-eq 1140|ET_MIN.*-eq 1140.*ET_MIN.
 assert.match(daily, /regen-transcripts\.mjs/);
 assert.match(daily, /REFRESH_TRANSCRIPTS: "false"/);
 
+for (const [name, command, provider] of [
+  ["Generate pre-market brief", "scripts/regen-brief.mjs", "vars.PREMARKET_AI_PROVIDER || vars.AI_PROVIDER"],
+  ["Summarize new earnings-call transcripts", "scripts/regen-transcripts.mjs", "vars.AI_PROVIDER"],
+  ["Build site", "scripts/build.mjs", "vars.AI_PROVIDER"],
+]) {
+  const step = daily.split(`      - name: ${name}\n`)[1]?.split("\n      - name: ")[0];
+  assert.ok(step?.split("\n").some((line) => line.includes("run: node ") && line.endsWith(" " + command)),
+    `${name} must run the insight generator`);
+  assert.ok(step.includes("\n          AI_PROVIDER: ${{ " + provider + " }}"));
+  assert.ok(step.includes("ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}"));
+  assert.ok(step.includes("ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}"));
+  assert.ok(step.includes("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"));
+  assert.ok(step.includes("AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}"));
+}
+
 const closeFallback = workflow("close-bake-fallback.yml");
 for (const hour of [20, 21, 22]) {
   assert.match(closeFallback, new RegExp(`cron: ["']20 ${hour} \\* \\* 1-5["']`));

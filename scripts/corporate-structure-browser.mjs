@@ -15,7 +15,7 @@ const nowMs = Date.parse('2026-11-12T15:00:00Z');
 const sec = fakeSec();
 const state = await refreshCorporateStructure({
   universe: ['AAPL', 'META'], cikMap: new Map([['AAPL', TECH_CIK], ['META', SOCIAL_CIK]]), fetchImpl: sec.fetchImpl, nowMs, gapMs: 0,
-  ai: { enabled: true, model: 'test', deps: { GoogleGenAI: fakeAi({ 'Example Tech Inc.': TECH_PROXY_AI, 'Example Social Inc.': SOCIAL_PROXY_AI }), apiKey: 'test' } },
+  ai: { enabled: true, model: 'test', deps: { client: new (fakeAi({ 'Example Tech Inc.': TECH_PROXY_AI, 'Example Social Inc.': SOCIAL_PROXY_AI }))().models } },
 });
 const views = buildCorporateViews(state, { prices: { AAPL: 300, META: 600 }, sharesOut: { AAPL: 1e9 }, nowMs });
 assert.ok(views.AAPL && views.META, 'fixture views built');

@@ -1,0 +1,42 @@
+name: Claude live verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_fallback:
+        description: Test a Claude brief and live Gemini failover
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify provider contracts offline
+        run: |
+          npm run verify:ai-cost
+          npm run verify:transcripts
+          npm run test:workflow-schedules
+      - name: Verify Claude on synthetic fixtures
+        env:
+          AI_PROVIDER: claude
+          AI_GEMINI_FALLBACK: ${{ inputs.verify_fallback && '1' || '0' }}
+          GEMINI_API_KEY: ${{ inputs.verify_fallback && secrets.GEMINI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_THESIS_SEARCH: "0"
+          PICKS_AI_SKIP_WHEN_NONE_READY: "0"
+          PICKS_MAX_AI_THESES: "1"
+        run: node scripts/claude-live-smoke.mjs ${{ inputs.verify_fallback && '--brief-fallback' || '' }}

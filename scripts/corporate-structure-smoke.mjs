@@ -95,7 +95,7 @@ const cikMap = new Map([['EXT', TECH_CIK], ['EXS', SOCIAL_CIK], ['ETFX', '000090
 const usage = [];
 const state = await refreshCorporateStructure({
   universe: ['EXT', 'EXS', 'ETFX'], skip: (s) => s === 'ETFX', cikMap, fetchImpl: sec.fetchImpl, nowMs, gapMs: 0,
-  ai: { enabled: true, model: 'gemini-3.1-flash-lite', deps: { GoogleGenAI: FakeAI, apiKey: 'test', recordAiUsage: (u) => usage.push(u) } },
+  ai: { enabled: true, model: 'gemini-3.1-flash-lite', deps: { client: new FakeAI().models, recordAiUsage: (u) => usage.push(u) } },
 });
 ok(!state.lastRun.errors.length, 'no errors: ' + JSON.stringify(state.lastRun.errors));
 ok(!state.companies.ETFX, 'funds skipped');
@@ -176,7 +176,7 @@ ok(hv.interlocks.some((i) => i.symbol === 'EXS' && i.people[0].via === 'proxy'),
 
 // A second run the same day re-reads nothing it has.
 const sec2 = fakeSec();
-const again = await refreshCorporateStructure({ prior: state, universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec2.fetchImpl, nowMs: nowMs + 3_600_000, gapMs: 0, ai: { enabled: true, model: 'm', deps: { GoogleGenAI: FakeAI, apiKey: 'k' } } });
+const again = await refreshCorporateStructure({ prior: state, universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec2.fetchImpl, nowMs: nowMs + 3_600_000, gapMs: 0, ai: { enabled: true, model: 'm', deps: { client: new FakeAI().models } } });
 ok(sec2.calls.length === 0, 'same-day rerun makes no requests (' + sec2.calls.length + ')');
 ok(chooseFilings(again.companies.EXT).length === 0, 'nothing left to read');
 // Budget stop keeps what it has and says why.
@@ -548,7 +548,7 @@ ok(schemaCapped(PROXY_SCHEMA), 'every array in the reply schema has maxItems');
 // A model that refuses the caps gets the same schema without them.
 let capCalls = 0;
 class CapRefuser { constructor() { this.models = { generateContent: async (req) => { capCalls++; if (JSON.stringify(req.config.responseSchema).includes('maxItems')) throw new Error('{"error":{"code":400,"status":"INVALID_ARGUMENT"}}'); return { text: '{"board":[],"owners":[],"classes":[],"executives":[]}', candidates: [{ finishReason: 'STOP' }] }; } }; } }
-const capRead = await extractProxyFacts({ message: 'x', model: 'test', deps: { GoogleGenAI: CapRefuser, apiKey: 'k', maxAttempts: 2 } });
+const capRead = await extractProxyFacts({ message: 'x', model: 'test', deps: { client: new CapRefuser().models, maxAttempts: 2 } });
 ok(capCalls === 2 && capRead.calls === 1 && Array.isArray(capRead.json.board), 'a 400 on the list caps retries once without them');
 // A 20-F that points to its annual report: the exhibit's board pages are added.
 ok(refersToAnnualReport('Reference is made to pages 37-39 of our Annual Report 2025 for name, position and period of service as director for members of the Board of Directors as of the date hereof.') && !refersToAnnualReport('Our annual report on Form 20-F is filed with the SEC.'), 'a cross-reference to the annual report is spotted');
@@ -605,7 +605,7 @@ ok(JSON.stringify(salvageJson('{"a":"x\\"y,z","b":[1,2')) === '{"a":"x\\"y,z","b
 // Both replies cut off: the larger salvage is kept, marked partial.
 let cutCalls = 0;
 class CutOff { constructor() { this.models = { generateContent: async () => { cutCalls++; const t = cutCalls === 1 ? '{"board":[{"name":"A One"},{"name":"B Two"},{"na' : '{"board":[{"name":"A One"},{"name":"B Two"},{"name":"C Three","roles":["Chair","Chair","Ch'; return { text: t, candidates: [{ finishReason: 'MAX_TOKENS' }] }; } }; } }
-const cutRead = await extractProxyFacts({ message: 'x', model: 'test', deps: { GoogleGenAI: CutOff, apiKey: 'k', maxAttempts: 1 } });
+const cutRead = await extractProxyFacts({ message: 'x', model: 'test', deps: { client: new CutOff().models, maxAttempts: 1 } });
 ok(cutRead.partial === true && cutRead.calls === 2 && cutRead.json.board.length === 3 && /cut off/.test(cutRead.firstError), 'two cut-off replies: the larger salvage, marked partial');
 // A partial read ends nobody's board seat and says it is partial.
 const partialState = (partial) => ({ companies: { PRT: { symbol: 'PRT', cik: '0000777001', name: 'PART CO', sub: { doc: { acc: 'p1', form: 'DEF 14A', filed: '2026-04-01' } }, sweep: { at: '2026-11-12T00:00:00Z', through: '2026-11-12', pending: [] },
