@@ -15,6 +15,9 @@ ok("expired key folded", keyPattern("_stonks/webull-data/v1/options/expired/2026
 ok("generation folded", keyPattern("_stonks/generations/20261128211503123-bake-12-1f-ab12cd34/iv-history/NVDA.json") === "_stonks/generations/<gen>/iv-history/<SYM>.json");
 ok("dated and per-name file names folded", keyPattern("_stonks/generations/20261128211503123-bake-12-1f-ab12cd34/picks-run-2026-11-20.json").endsWith("/picks-run-<date>.json")
   && keyPattern("transcript-AAPL.json") === "transcript-<SYM>.json");
+ok("game ids and decision snapshot ids folded", keyPattern("_stonks/sports/v1/nba/research/2026/games/401910050.json") === "_stonks/sports/v1/nba/research/2026/games/<id>.json"
+  && keyPattern("_stonks/generations/20261128211503123-bake-12-1f-ab12cd34/objects/signal-decisions/2026-11-02T16-04-51-941Z-25b1eb0718061b6b.json").endsWith("/signal-decisions/<id>.json")
+  && keyPattern("_stonks/sports/v1/nba/player-games/2025.json").endsWith("/player-games/2025.json"));
 ok("plain names kept", keyPattern("picks-accuracy.json") === "picks-accuracy.json" && keyArea("picks-accuracy.json") === "(store root files)");
 ok("webull areas split by kind", keyArea("_stonks/webull-data/v1/options/registry/2026-12-18.json.gz") === "_stonks/webull-data/v1/options/registry/");
 const s1 = summarizeListing([{ key: "a/x.json", size: 100, uploadedAt: "2026-11-20T00:00:00Z" }, { key: "a/y.json", size: 50, uploadedAt: "2026-11-22T00:00:00Z" }, { key: "_stonks/generations/20261128211503123-b-1-1-a/AAPL.json", size: 10 }]);

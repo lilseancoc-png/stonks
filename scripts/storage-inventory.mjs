@@ -50,6 +50,14 @@ export async function runInventory(store, { nowMs = Date.now(), webull = true, w
   }
   const out = { v: 1, atIso, objects: summary.objects, bytes: summary.bytes, areas: summary.areas, patterns: summary.patterns, generations: summary.generations,
     growth: prev ? growth(prev, summary, prev.atIso, atIso) : null, prevAtIso: prev?.atIso || null };
+  // The live publication: what the site reads now. The rest of the
+  // generations area is older copies kept about a day (gcGenerations) plus
+  // small publication lists.
+  try {
+    const pub = typeof store.getPublication === "function" ? await store.getPublication() : null;
+    const recs = Object.values(pub?.manifest?.objects || {});
+    if (recs.length) out.live = { objects: recs.length, bytes: recs.reduce((a, r) => a + (Number(r.size) || 0), 0) };
+  } catch { /* leave live out */ }
   if (webull) {
     const wb = list.filter((o) => o.key.startsWith(WEBULL_DATA_PREFIX));
     const snapKeys = wb.filter((o) => o.key.startsWith(webullDataKeys.snapshotsRoot()) && o.key.endsWith(".json.gz"));
@@ -76,6 +84,7 @@ export async function runInventory(store, { nowMs = Date.now(), webull = true, w
 export function printInventory(inv) {
   console.log(`Private store: ${inv.objects} objects, ${mb(inv.bytes)} MB (R2 free tier 10 GB).`);
   console.log(`Data generations: ${inv.generations.count} kept, ${mb(inv.generations.bytes)} MB (newest ${mb(inv.generations.newestBytes)} MB).`);
+  if (inv.live) console.log(`Live site data (the current publication): ${inv.live.objects} files, ${mb(inv.live.bytes)} MB; older copies awaiting cleanup: ${mb(Math.max(0, inv.generations.bytes - inv.live.bytes))} MB.`);
   if (inv.growth) console.log(`Growth since ${inv.prevAtIso.slice(0, 10)}: ${mb(inv.growth.totalPerDayBytes)} MB a day.`);
   console.log("Areas (largest first):");
   for (const a of inv.areas.slice(0, 30)) console.log(`  ${mb(a.bytes).padStart(9)} MB  ${String(a.objects).padStart(7)} objects  ${a.k}`);
