@@ -45,7 +45,7 @@ import { buildValuationLab, valuationLabEnabled, VALUATION_LAB_KEY } from "../li
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
-import { GoogleGenAI } from "@google/genai";
+import { INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, hasInsightKey, insightModel } from "./insight-provider.mjs";
 import YahooFinance from "yahoo-finance2";
 import { expiryCloseEpochSec, greeks, bsPrice, yearsToExpiry, ncdf } from "../lib/greeks.mjs";
 import { assessOptionEntryEconomics, OPTION_ENTRY_POLICY_VERSION } from "../lib/option-entry-economics.mjs";
@@ -7842,7 +7842,7 @@ const EARNINGS_AI_MIN_REPORTS = 5;
 // The "heading into earnings" forward look covers names reporting inside this
 // many calendar days (~3 weeks — the long run-up window).
 const EARNINGS_UPCOMING_DAYS = 21;
-const AI_EARNINGS_MODEL = process.env.AI_EARNINGS_MODEL || "gemini-3.1-flash-lite";
+const AI_EARNINGS_MODEL = insightModel(process.env.AI_EARNINGS_MODEL || "gemini-3.1-flash-lite");
 
 // Reporting-season key for an announcement date: "2026Q1" = announced Jan–Mar
 // 2026 (the season carrying the fiscal-Q4-2025 prints). Exported for testing.
@@ -8038,13 +8038,13 @@ export function earningsSummaryInputSignature(userMessage, model = AI_EARNINGS_M
 }
 
 async function generateEarningsSeasonSummary(season, universeCount, preparedUserMessage = null) {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const userMessage = preparedUserMessage ?? earningsSummaryUserMessage(season, universeCount);
   let response, lastErr;
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot();
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(AI_EARNINGS_MODEL, attempt),
         config: {
           systemInstruction: EARNINGS_SUMMARY_SYSTEM_PROMPT,
@@ -8065,9 +8065,9 @@ async function generateEarningsSeasonSummary(season, universeCount, preparedUser
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
   const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!text) throw new Error("empty AI response");
   const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const firstBrace = stripped.indexOf("{");
   const lastBrace = stripped.lastIndexOf("}");
@@ -8314,7 +8314,7 @@ export async function buildEarningsTrackerPayload(store, chains, builtAtIso, pri
     const exactCarry = carry?.inputSig === inputSig ? carry : null;
     if (exactCarry) {
       aiRead = exactCarry;
-    } else if (process.env.GEMINI_API_KEY && current.counts.reported >= EARNINGS_AI_MIN_REPORTS) {
+    } else if (hasInsightKey() && current.counts.reported >= EARNINGS_AI_MIN_REPORTS) {
       try {
         const gen = await generateEarningsSeasonSummary(current, universe.size, userMessage);
         aiRead = {
@@ -8404,7 +8404,7 @@ const transcriptKeyForSym = (sym) => `transcript-${sym}.json`;
 // compact formatting alone must not trigger a paid re-summary of the archive.
 const TRANSCRIPT_SUMMARY_VERSION = "ect3";
 export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
-const AI_TRANSCRIPT_MODEL = process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash";
+const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "analysis");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as
 // quickly without increasing simultaneous full-model pressure; concurrency
@@ -8903,17 +8903,22 @@ function transcriptArrayCapInstruction(node = TRANSCRIPT_SUMMARY_SCHEMA, path = 
 }
 
 export function transcriptSummaryGenerateConfig() {
+  const schema = transcriptOpenApiSchema();
+  // Claude's grammar compiler rejects this full nested schema. Include the
+  // same contract in the prompt and use the shared parser for both transports.
+  const claude = INSIGHT_PROVIDER === "claude";
+  const schemaInstruction = claude ? "\nUse this JSON schema: " + JSON.stringify(schema) : "";
   return {
     systemInstruction:
       `${TRANSCRIPT_SUMMARY_SYSTEM_PROMPT}\nHard JSON array limits: ` +
-      `${transcriptArrayCapInstruction().join(", ")}.`,
+      `${transcriptArrayCapInstruction().join(", ")}.${schemaInstruction}`,
     temperature: 0.3,
     // Keep the existing emergency ceiling until a live comparison establishes
     // that a tighter limit is safe. Thinking shares this response budget; the
     // compact prompt, not a smaller cutoff, should reduce normal output.
     maxOutputTokens: 16384,
     responseMimeType: "application/json",
-    responseSchema: transcriptOpenApiSchema(),
+    ...(claude ? {} : { responseSchema: schema }),
     thinkingConfig: { thinkingBudget: AI_TRANSCRIPT_THINK },
   };
 }
@@ -9025,13 +9030,13 @@ function recordTranscriptUsage({ model, symbol, usage, mode = null }) {
 }
 async function summarizeEarningsCall(sym, meta) {
   const sourceInput = prepareTranscriptInput(meta.text, transcriptMaxChars());
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const userMessage = transcriptUserMessage(sym, meta, sourceInput);
   let response, lastErr;
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot();
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(AI_TRANSCRIPT_MODEL, attempt),
         config: transcriptSummaryGenerateConfig(),
         contents: userMessage,
@@ -9045,7 +9050,7 @@ async function summarizeEarningsCall(sym, meta) {
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
   const { summary, notes, partial } = parseTranscriptSummaryResponse(response);
   return { summary, sourceInput, notes, partial };
 }
@@ -9063,7 +9068,7 @@ export function parseTranscriptSummaryResponse(response) {
   const truncated = response?.candidates?.[0]?.finishReason === "MAX_TOKENS";
   const text = batchResponseText(response);
   if (!text) {
-    const err = new Error(truncated ? "response hit the maxOutputTokens cap (finishReason MAX_TOKENS) with no text" : "empty Gemini response");
+    const err = new Error(truncated ? "response hit the maxOutputTokens cap (finishReason MAX_TOKENS) with no text" : "empty AI response");
     if (truncated) err.transcriptContentFailure = true;
     throw err;
   }
@@ -9152,6 +9157,8 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   }
   // A batch job the previous transcript slot left running (lib/transcript-batch.mjs).
   let pendingBatch = prior?.pendingBatch && typeof prior.pendingBatch === "object" && typeof prior.pendingBatch.name === "string" ? prior.pendingBatch : null;
+  const pendingProvider = pendingBatch?.provider || "gemini";
+  const canCollectBatch = pendingBatch && hasInsightKey(process.env, pendingProvider);
   const finishIndex = () => ({
     builtAtIso: builtAtIso || nowIso,
     updatedAt: nowIso,
@@ -9167,7 +9174,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   // Keyless / off-cadence: no point discovering transcripts we can't summarize —
   // carry the index forward untouched (and don't burn probe cooldowns). The
   // 09:00 / 19:00 ET jobs are the only production summarize slots.
-  if (!process.env.GEMINI_API_KEY || TRANSCRIPTS_PER_BUILD === 0 || skipSummarize) {
+  if (TRANSCRIPTS_PER_BUILD === 0 || skipSummarize || (!hasInsightKey() && !canCollectBatch)) {
     return { index: finishIndex(), details: [], keyless: true };
   }
 
@@ -9242,19 +9249,30 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   //    land now. Failed, expired or over the age limit → dropped, names go
   //    back to discovery. Still running → carried, names kept out of this run.
   const pendingSyms = new Set();
+  const retryInline = new Set();
   if (pendingBatch) {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
     let job = null, lookupErr = null;
-    try { job = await ai.batches.get({ name: pendingBatch.name }); } catch (err) { lookupErr = err; }
+    try {
+      const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, pendingProvider);
+      job = await ai.batches.get({ name: pendingBatch.name, items: pendingBatch.items, model: pendingBatch.model });
+    } catch (err) { lookupErr = err; }
     if (job && batchJobSucceeded(job.state)) {
       const results = extractBatchResponses(job, pendingBatch.items);
       for (const r of results) {
         const meta = { ...pendingBatch.items.find((it) => it.sym === r.sym), batch: true };
-        if (!r.response) { failTranscript(r.sym, new Error(r.error || "no response in the batch result")); continue; }
+        if (!r.response) {
+          delete probes[r.sym];
+          retryInline.add(r.sym);
+          failTranscript(r.sym, new Error(r.error || "no response in the batch result"));
+          continue;
+        }
         try {
           recordTranscriptUsage({ model: pendingBatch.model || AI_TRANSCRIPT_MODEL, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
           commitTranscript(meta, { ...parseTranscriptSummaryResponse(r.response), sourceInput: meta.sourceInput });
-        } catch (err) { failTranscript(r.sym, err); }
+        } catch (err) {
+          delete probes[r.sym];
+          failTranscript(r.sym, err);
+        }
       }
       console.log(`  [calls] batch ${pendingBatch.name} finished — ${results.filter((r) => r.response).length}/${results.length} brief(s) collected`);
       pendingBatch = null;
@@ -9262,7 +9280,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
       console.log(`  ⚠ [calls] batch ${pendingBatch.name} ended ${job.state}: ${batchJobFailureReason(job)} — names return to discovery`);
       for (const sym of pendingBatchSymbols(pendingBatch)) delete probes[sym];
       pendingBatch = null;
-    } else if (!job && lookupErr && /not found|404/i.test(String(lookupErr?.message || ""))) {
+    } else if (!job && (lookupErr?.status === 404 || (pendingProvider === "gemini" && /not found|404/i.test(String(lookupErr?.message || ""))))) {
       console.log(`  ⚠ [calls] batch ${pendingBatch.name} no longer exists — names return to discovery`);
       for (const sym of pendingBatchSymbols(pendingBatch)) delete probes[sym];
       pendingBatch = null;
@@ -9275,6 +9293,8 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
       for (const sym of pendingBatchSymbols(pendingBatch)) pendingSyms.add(sym);
     }
   }
+
+  if (!hasInsightKey()) return { index: finishIndex(), details, keyless: true };
 
   // 1. Listing poll — the ~20 newest publications sitewide, one fetch.
   const queue = new Map();
@@ -9421,9 +9441,10 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   //    carried as `pendingBatch` and collected next slot. A failed batch
   //    request falls back to the inline calls for the same names right away.
   let inlineItems = parsedItems;
-  if (parsedItems.length && transcriptBatchEnabled() && !pendingBatch) {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
-    const prepared = parsedItems.map((p) => {
+  const batchItems = parsedItems.filter((p) => !retryInline.has(p.item.sym));
+  if (batchItems.length && transcriptBatchEnabled() && !pendingBatch) {
+    const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
+    const prepared = batchItems.map((p) => {
       const sourceInput = prepareTranscriptInput(p.parsed.text, transcriptMaxChars());
       return { ...p, sourceInput, userMessage: transcriptUserMessage(p.item.sym, p.parsed, sourceInput) };
     });
@@ -9439,30 +9460,34 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
       job = null;
     }
     if (job) {
+      const pendingItems = prepared.map((p) => ({ ...p.meta, sourceInput: p.sourceInput }));
       const deadline = Date.now() + transcriptBatchWaitMs();
       while (!batchJobDone(job.state) && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, TRANSCRIPT_BATCH_POLL_MS));
-        try { job = await ai.batches.get({ name: job.name }); } catch (err) { console.log(`  [calls] batch poll failed: ${String(err?.message || err).split("\n")[0].slice(0, 80)}`); }
+        try { job = await ai.batches.get({ name: job.name, items: pendingItems, model: AI_TRANSCRIPT_MODEL }); } catch (err) { console.log(`  [calls] batch poll failed: ${String(err?.message || err).split("\n")[0].slice(0, 80)}`); }
       }
-      const pendingItems = prepared.map((p) => ({ ...p.meta, sourceInput: p.sourceInput }));
       if (batchJobSucceeded(job.state)) {
         const results = extractBatchResponses(job, pendingItems);
         for (const r of results) {
           const p = prepared.find((x) => x.item.sym === r.sym);
-          if (!r.response) { failTranscript(r.sym, new Error(r.error || "no response in the batch result")); continue; }
+          if (!r.response) {
+            retryInline.add(r.sym);
+            failTranscript(r.sym, new Error(r.error || "no response in the batch result"));
+            continue;
+          }
           try {
             recordTranscriptUsage({ model: AI_TRANSCRIPT_MODEL, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
             commitTranscript({ ...p.meta, batch: true }, { ...parseTranscriptSummaryResponse(r.response), sourceInput: p.sourceInput });
           } catch (err) { failTranscript(r.sym, err); }
         }
-        inlineItems = [];
+        inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
       } else if (batchJobDone(job.state)) {
         console.log(`  ⚠ [calls] batch ${job.name} ended ${job.state}: ${batchJobFailureReason(job)} — summarizing inline instead`);
       } else {
-        pendingBatch = pendingBatchRecord({ name: job.name, model: AI_TRANSCRIPT_MODEL, submittedAtIso: nowIso, items: pendingItems });
+        pendingBatch = pendingBatchRecord({ name: job.name, provider: INSIGHT_PROVIDER, model: AI_TRANSCRIPT_MODEL, submittedAtIso: nowIso, items: pendingItems });
         for (const p of prepared) summarized.add(p.item.sym); // keep the probe stamp: the brief is on its way
         console.log(`  [calls] batch ${job.name} still ${job.state} after the wait — ${prepared.length} brief(s) will be collected next slot`);
-        inlineItems = [];
+        inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
       }
     }
   }
@@ -29146,7 +29171,7 @@ export async function readPriorPicks() {
 // factors are load-bearing. It is generated POST-GATE — only for the names that
 // have already CLEARED THE GRADE + every roster gate (a name earns a thesis after
 // it ships, not before), so it no longer feeds assessThesisQuality (the gate reads
-// the deterministic market read). Degrades gracefully without GEMINI_API_KEY
+// the deterministic market read). Degrades gracefully without the selected provider key
 // (the deterministic card stands). An exact-input, sub-hour retry cache avoids
 // duplicate spend, but every normal hourly build re-runs current web research
 // and the final decision. regen-picks.mjs runs offline (no AI).
@@ -29156,7 +29181,7 @@ export async function readPriorPicks() {
 // 3.6 Flash keeps the full-model judgment tier while lowering billed
 // output/thinking tokens vs 3.5 Flash ($7.50/M vs $9.00/M as of 2026-07-25).
 // Google also positions it as the stronger chart/multimodal reasoner.
-const AI_THESIS_MODEL = process.env.AI_THESIS_MODEL || "gemini-3.6-flash";
+const AI_THESIS_MODEL = insightModel(process.env.AI_THESIS_MODEL || "gemini-3.6-flash", "analysis");
 // WEB-SEARCH GROUNDING (2026-07-10, owner directive): before grading, each
 // cache-miss name gets ONE Google-Search-grounded research call so the grader
 // judges on live news (fresh catalysts, analyst moves, breaking developments the
@@ -29171,7 +29196,7 @@ const AI_THESIS_SEARCH = process.env.AI_THESIS_SEARCH !== "0";
 // and let the full-Flash grader weigh the resulting dated facts + sources. This
 // cuts the research pass's token rates by 80–83% vs full Flash without moving
 // the decision itself off the capable tier. Override to AI_THESIS_MODEL for an A/B.
-const AI_THESIS_SEARCH_MODEL = process.env.AI_THESIS_SEARCH_MODEL || "gemini-3.1-flash-lite";
+const AI_THESIS_SEARCH_MODEL = insightModel(process.env.AI_THESIS_SEARCH_MODEL || "gemini-3.1-flash-lite");
 // Thinking budget for the research call. Default 0: it is a search-and-list
 // task (dated bullet facts, no judgment — that lives in the grader call, which
 // keeps its real AI_THESIS_THINK budget). Left unset, Flash's DYNAMIC thinking
@@ -29887,7 +29912,7 @@ async function fetchThesisWebResearch(ai, r, side) {
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot({ pickLevel: true });
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(AI_THESIS_SEARCH_MODEL, attempt),
         config: { tools: [{ googleSearch: {} }], temperature: 0.2, maxOutputTokens: 1200, thinkingConfig: { thinkingBudget: AI_THESIS_SEARCH_THINK } },
         contents: prompt,
@@ -29898,7 +29923,7 @@ async function fetchThesisWebResearch(ai, r, side) {
         callType: "pick-thesis-research",
         symbol: r.sym,
         usage: response?.usageMetadata,
-        searchQueries: Array.isArray(webSearchQueries) ? webSearchQueries.length : 0,
+        searchQueries: response?.usageMetadata?.searchQueries ?? (Array.isArray(webSearchQueries) ? webSearchQueries.length : 0),
       });
       break;
     } catch (err) {
@@ -30026,7 +30051,7 @@ export function graderContextBuilder(opts = {}) {
 // archive; nothing here changes while the variable is unset.
 export function aiGraderMode(env = process.env) {
   if (String(env.AI_THESIS ?? "").trim() === "0") return "off";
-  return env.GEMINI_API_KEY ? "live" : "keyless";
+  return hasInsightKey(env) ? "live" : "keyless";
 }
 
 export async function generateAiTheses(preScored, macroBackdrop, opts = {}, priorCache = {}) {
@@ -30108,7 +30133,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
   }
   if (keyless || !toCall.length) return { map, cache: next, skipped, mode };
 
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   console.log(`Writing AI thesis for ${toCall.length} candidate(s)… (${Object.keys(next).length} reused${AI_THESIS_SEARCH ? ", web-search grounded" : ""})`);
   await runPooled(toCall, AI_THESIS_CONCURRENCY, async ({ r, side, k, sig, decisionGuardSig }) => {
     // Per-candidate isolation: a bad data shape or a hard API failure on ONE name
@@ -30121,12 +30146,12 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         macroGraderBlock(r, side, graderMacroContext) +
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
-        (research ? `\n\nWEB RESEARCH (live Google Search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
+        (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
       let response = null;
       for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
         try {
           await acquireAiSlot({ pickLevel: true });
-          response = await ai.models.generateContent({
+          response = await ai.generateContent({
             model: aiModelForAttempt(AI_THESIS_MODEL, attempt),
             // The final grader deliberates (a real thinking budget — this call
             // decides grade + entry on ≤14 names/build, so quality > tokens);
@@ -33918,7 +33943,7 @@ async function writeSpilloverFiles(matrix, log) {
 // News-aware AI take per ticker. Runs after chains are fetched. The model
 // sees recent headlines + spot price and returns a one-paragraph plain-English
 // read plus a sentiment tag the runtime uses to nudge a borderline (Fair)
-// verdict toward Good or Bad. Skipped silently if no GEMINI_API_KEY is set,
+// verdict toward Good or Bad. Skipped silently without the selected provider key,
 // so forks without a key still build.
 //
 // Default to gemini-3.1-flash-lite — every text AI call in the build runs on
@@ -33944,15 +33969,15 @@ const AI_MODEL = process.env.AI_MODEL || "gemini-3.1-flash-lite";
 // Gemma is one env var per call type. Note Flash-Lite's responseSchema
 // requires a Tier 1 funded project; the parser still tolerates fenced
 // output so a fallback model can be slotted in without churn.
-const AI_NEWS_MODEL = process.env.AI_NEWS_MODEL || "gemini-3.1-flash-lite";
-const AI_FUNDAMENTALS_MODEL = process.env.AI_FUNDAMENTALS_MODEL || "gemini-3.1-flash-lite";
+const AI_NEWS_MODEL = insightModel(process.env.AI_NEWS_MODEL || "gemini-3.1-flash-lite");
+const AI_FUNDAMENTALS_MODEL = insightModel(process.env.AI_FUNDAMENTALS_MODEL || "gemini-3.1-flash-lite");
 // Combined ticker-judgment call (news + fundamentals in one round-trip).
 // Halves the request count per ticker and shares a long static system
 // prompt across every call so Gemini's implicit caching engages
 // (visible as cachedContentTokenCount > 0 in data/ai-usage.json).
 // AI_COMBINED=0 disables this path and falls back to the two
 // independent attachAiNewsTakes / attachFundamentalsJudgments calls.
-const AI_TICKER_MODEL = process.env.AI_TICKER_MODEL || "gemini-3.1-flash-lite";
+const AI_TICKER_MODEL = insightModel(process.env.AI_TICKER_MODEL || "gemini-3.1-flash-lite");
 const AI_COMBINED = process.env.AI_COMBINED !== "0";
 // Prompt caching for the judgment pass (2026-11-19, lib/ai-prompt-cache.mjs).
 // AI_TICKER_PRIME (default on; 0 = off) lets the first call go alone and
@@ -33975,7 +34000,7 @@ let _judgmentPromptCache = null;
 // fail with "prepayment credits depleted" without it. Defaults to AI_MODEL
 // (now gemini-2.5-flash-lite). Override with NARRATIVES_MODEL=gemini-2.5-pro
 // etc. after adding billing in AI Studio.
-const NARRATIVES_MODEL = process.env.NARRATIVES_MODEL || AI_MODEL;
+const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "analysis");
 
 // ── Model-fallback ladder for 503 "high demand" storms ───────────────────────
 // A 503 is a PER-MODEL load-shed (one capacity pool spiking), so retrying the
@@ -34017,7 +34042,7 @@ const AI_FALLBACK_CHAINS = {
 };
 const AI_EXTRA_FALLBACKS = (process.env.AI_FALLBACK_MODELS || "").split(",").map((s) => s.trim()).filter(Boolean);
 function aiModelChain(primary) {
-  if (!AI_MODEL_FALLBACK) return [primary];
+  if (!AI_MODEL_FALLBACK || INSIGHT_PROVIDER === "claude") return [primary];
   const chain = [primary, ...(AI_FALLBACK_CHAINS[primary] || []), ...AI_EXTRA_FALLBACKS]
     .filter((m, i, a) => m && a.indexOf(m) === i); // de-dup, keep order
   // Models marked dead this process (a model-level 404 in classifyAiError —
@@ -34083,7 +34108,7 @@ const MACRO_TOTAL_CAP = 28;
 // measured rate above 15 and earning 429s on otherwise-healthy tasks.
 //
 // To stop retry storms from breaking the cap, EVERY call to
-// ai.models.generateContent (fresh start AND every retry attempt across all
+// ai.generateContent (fresh start AND every retry attempt across all
 // three passes) goes through one shared sliding-window limiter. The limiter
 // keeps a FIFO of timestamps of acquired slots; acquireAiSlot blocks until
 // fewer than AI_RPM timestamps sit inside the last AI_WINDOW_MS, then records
@@ -34093,7 +34118,10 @@ const MACRO_TOTAL_CAP = 28;
 // Leaves a 10–40× cushion for retry bursts. Overridable via env so the same
 // code runs on the free Gemma tier (set AI_RPM=10 there — Gemma free is
 // 15 RPM and a 5-RPM cushion is the right shape).
-const AI_RPM = Number(process.env.AI_RPM) || 100;
+const claudeRpm = Number(process.env.CLAUDE_RPM);
+const AI_RPM = INSIGHT_PROVIDER === "claude"
+  ? (Number.isSafeInteger(claudeRpm) && claudeRpm > 0 ? claudeRpm : 30)
+  : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
 // Hard DAILY token + request ceilings (across all models sharing
@@ -34303,6 +34331,7 @@ const AI_TOKEN_PRICES = {
 };
 
 export function estimateAiBucketCost(model, bucket) {
+  if (model?.startsWith("claude-")) return bucket?.estimatedUsd ?? null;
   const table = AI_TOKEN_PRICES[model];
   if (!table || !bucket) return null;
   const price = bucket.mode === "batch" ? table.batch : table.inline;
@@ -34335,7 +34364,7 @@ export async function loadAiUsageState() {
 }
 
 // ── AI-layer health tally ────────────────────────────────────────────────────
-// Counts FRESH Gemini outcomes for this process so the end-of-run report
+// Counts FRESH provider outcomes for this process so the end-of-run report
 // (writeAiHealthReport) can say — loudly, and machine-readably — whether the
 // AI layer actually worked. Motivated by the 2026-07-08 gemini-2.5-flash-lite
 // shutdown, which killed every fresh AI call for ~2 days with ZERO
@@ -34353,10 +34382,15 @@ const AI_HEALTH = {
   byCallType: {},    // callType -> successful-call count
 };
 
-export function recordAiUsage({ model, callType, symbol, usage, mode, searchQueries = 0 }) {
-  AI_HEALTH.ok += 1;
+export function recordAiUsage({ model, callType, symbol, usage, mode, searchQueries = 0, usable = usage?.usable !== false }) {
   noteAiModelSuccess(model); // a serving model clears its overload strikes/cooldown
-  AI_HEALTH.byCallType[callType] = (AI_HEALTH.byCallType[callType] || 0) + 1;
+  if (usable) {
+    AI_HEALTH.ok += 1;
+    AI_HEALTH.byCallType[callType] = (AI_HEALTH.byCallType[callType] || 0) + 1;
+  } else {
+    AI_HEALTH.failAttempts += 1;
+    AI_HEALTH.byClass.other += 1;
+  }
   if (!_aiUsageState) _aiUsageState = { dates: {} };
   const today = new Date().toISOString().slice(0, 10);
   const byDate = (_aiUsageState.dates[today] ??= {});
@@ -34370,13 +34404,15 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   bucket.cachedTokens += usage?.cachedContentTokenCount || 0;
   bucket.thoughtTokens += usage?.thoughtsTokenCount || 0;
   bucket.searchQueries = (bucket.searchQueries || 0) + Math.max(0, Number(searchQueries) || 0);
+  if (Number.isFinite(usage?.estimatedUsd)) bucket.estimatedUsd = (bucket.estimatedUsd || 0) + usage.estimatedUsd;
   if (mode) bucket.mode = mode;
   const inT = usage?.promptTokenCount ?? "?";
   const outT = usage?.candidatesTokenCount ?? "?";
   const cachedT = usage?.cachedContentTokenCount ?? 0;
   const thoughtT = usage?.thoughtsTokenCount ?? 0;
   const sym = symbol ? ` ${symbol}` : "";
-  console.log(`    [ai]${sym} ${callType} ${model} in=${inT} cached=${cachedT} out=${outT}${thoughtT ? ` thought=${thoughtT}` : ""}${searchQueries ? ` search=${searchQueries}` : ""}`);
+  const cost = Number.isFinite(usage?.estimatedUsd) ? ` usd=${usage.estimatedUsd.toFixed(9)}` : "";
+  console.log(`    [ai]${sym} ${callType} ${model} in=${inT} cached=${cachedT} out=${outT}${thoughtT ? ` thought=${thoughtT}` : ""}${searchQueries ? ` search=${searchQueries}` : ""}${cost}`);
 }
 
 // NOTE: this is a full read-modify-overwrite of data/ai-usage.json, shared by
@@ -34442,28 +34478,28 @@ function logAiUsageSummary() {
 // Statuses: "ok" (fresh calls succeeded, or none were needed — full cache
 // reuse), "degraded" (a dead model id was probed — the ladder recovered, but a
 // pinned env var needs repointing — or >30% of attempts failed), "down" (a key
-// is present and EVERY fresh call failed), "keyless" (no GEMINI_API_KEY — the
+// is present and EVERY fresh call failed), "keyless" (no provider key — the
 // AI steps are skipped by design; not an incident).
 export function computeAiHealthReport() {
-  const keyed = !!process.env.GEMINI_API_KEY;
+  const keyed = hasInsightKey();
   const deadModels = [...DEAD_AI_MODELS];
   const attempts = AI_HEALTH.ok + AI_HEALTH.failAttempts;
   let status = "ok";
   const reasons = [];
   if (!keyed) {
     status = "keyless";
-    reasons.push("no GEMINI_API_KEY — AI steps skipped by design");
+    reasons.push(`no ${INSIGHT_KEY_NAME} — AI steps skipped by design`);
   } else if (attempts === 0) {
     reasons.push(_aiBudgetStopped
       ? "daily AI spend cap reached — remaining outputs reused or skipped"
       : "no fresh AI calls needed (all outputs cache-reused)");
-  } else if (AI_HEALTH.ok === 0 && AI_HEALTH.failAttempts >= 3) {
+  } else if (AI_HEALTH.ok === 0) {
     status = "down";
     reasons.push(`every fresh AI call failed (${AI_HEALTH.failAttempts} failed attempts, 0 successes)`);
   } else {
     if (deadModels.length) {
       status = "degraded";
-      reasons.push(`dead model id(s) probed: ${deadModels.join(", ")} — calls recovered via the fallback ladder; repoint the AI_MODEL/NARRATIVES_MODEL Actions Variables`);
+      reasons.push(`unavailable ${INSIGHT_PROVIDER} model(s): ${deadModels.join(", ")}`);
     }
     const failRate = attempts ? AI_HEALTH.failAttempts / attempts : 0;
     if (attempts >= 10 && failRate > 0.3) {
@@ -34510,7 +34546,7 @@ async function writeAiHealthReport() {
     `| ${rep.ok} | ${rep.failAttempts} | ${rep.byClass.deadModel} | ${rep.byClass.quota} | ${rep.byClass.server} | ${rep.byClass.network} | ${rep.byClass.other} |`,
     ``,
     `Successful calls by type: ${callTypes}`,
-    ...(rep.deadModels.length ? [``, `**Dead models:** ${rep.deadModels.join(", ")} — fix: \`gh variable set AI_MODEL --body gemini-3.1-flash-lite\` (+ \`NARRATIVES_MODEL\`), and check the code defaults in \`scripts/build.mjs\`.`] : []),
+    ...(rep.deadModels.length ? [``, `**Unavailable models:** ${rep.deadModels.join(", ")}. Check the models configured for ${INSIGHT_PROVIDER}.`] : []),
     ...(rep.overloadedModels.length ? [``, `**Overload-benched models (persistent 503s this run):** ${rep.overloadedModels.join(", ")} — calls were routed to siblings; no action needed unless it persists across days.`] : []),
   ].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -34551,7 +34587,7 @@ const AI_5XX_MAX_BACKOFF_MS = Number(process.env.AI_5XX_MAX_BACKOFF_MS ?? 4000);
 // slowest legitimate call in the build (full-Flash + thinking runs
 // ~30-60s); past that the request is a casualty of the same overload the
 // retry ladder handles — better to abort, take the strike, and re-issue on a
-// sibling model. Passed as httpOptions.timeout to every GoogleGenAI client.
+// sibling model. Both provider clients enforce the same deadline.
 const AI_HTTP_TIMEOUT_MS = Number(process.env.AI_HTTP_TIMEOUT_MS ?? 120_000);
 
 // Between-pass "miss sweep" wait. After an AI pass, any ticker still missing a
@@ -34564,7 +34600,7 @@ const AI_HTTP_TIMEOUT_MS = Number(process.env.AI_HTTP_TIMEOUT_MS ?? 120_000);
 // just degrades to no-AI-take (graceful), so the longer wait bought little.
 const AI_MISS_SWEEP_WAIT_MS = 15000;
 
-// Classify a Gemini/Gemma error as transient and return the backoff (ms) the
+// Classify a provider error as transient and return the backoff (ms) the
 // caller should wait before retrying, or null if the error isn't transient.
 // 429s carry a "Please retry in 14.6985s" hint we should respect — otherwise
 // we'd retry into the same rate-limit window and burn an attempt.
@@ -34611,7 +34647,7 @@ function noteAiModelSuccess(model) {
   AI_MODEL_COOLDOWN_UNTIL.delete(model);
 }
 function noteAiModelOverloadStrike(model) {
-  if (!AI_MODEL_FALLBACK || AI_MODEL_COOLDOWN_STRIKES <= 0) return;
+  if (INSIGHT_PROVIDER === "claude" || !AI_MODEL_FALLBACK || AI_MODEL_COOLDOWN_STRIKES <= 0) return;
   const strikes = (AI_MODEL_STRIKES.get(model) || 0) + 1;
   AI_MODEL_STRIKES.set(model, strikes);
   if (strikes >= AI_MODEL_COOLDOWN_STRIKES && !aiModelOnCooldown(model)) {
@@ -34633,14 +34669,14 @@ function classifyAiError(err, attempt, model = null) {
   if (isDeadModel) {
     AI_HEALTH.byClass.deadModel += 1;
     if (model) DEAD_AI_MODELS.add(model);
-    return AI_MODEL_FALLBACK ? 250 : null;
+    return AI_MODEL_FALLBACK && INSIGHT_PROVIDER === "gemini" ? 250 : null;
   }
   const is429 = /\b(429|RESOURCE_EXHAUSTED|quota)\b/i.test(combined);
-  const is5xx = /\b(500|502|503|504|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|BAD_GATEWAY)\b/i.test(combined);
+  const is5xx = /\b(500|502|503|504|529|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|BAD_GATEWAY)\b/i.test(combined);
   // Network-layer failures (no HTTP response — connection refused, DNS lookup
   // fails, TLS handshake aborts, socket reset mid-stream). undici surfaces
   // these as the bare TypeError "fetch failed" with the real cause on .cause.
-  const isNetwork = /\b(fetch failed|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|UND_ERR|network|socket hang up)\b/i.test(combined);
+  const isNetwork = err?.name === "TimeoutError" || /\b(fetch failed|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|UND_ERR|network|socket hang up)\b/i.test(combined);
   if (is429) AI_HEALTH.byClass.quota += 1;
   else if (is5xx) AI_HEALTH.byClass.server += 1;
   else if (isNetwork) AI_HEALTH.byClass.network += 1;
@@ -34675,7 +34711,7 @@ function classifyAiError(err, attempt, model = null) {
 // build writes a "morning" setup read (overnight/futures context), mid-session
 // builds an "intraday" where-the-tape-stands read, and the 16:10 build the
 // "afternoon" closing read. Written to data/briefs.json ({ current }),
-// rendered on the Brief tab. Self-skips without GEMINI_API_KEY; a keyless
+// rendered on the Brief tab. Self-skips without the selected provider key; a keyless
 // build still carries forward a same-policy brief a prior keyed build produced
 // (read-before-wipe in main()).
 const BRIEFS_FILE = "briefs.json";
@@ -34766,7 +34802,7 @@ export async function writeNewsFeedFile({ prior, builtAtIso, chains, marketHeadl
   await writeFile(resolve(DATA_DIR, NEWS_FEED_FILE), json, "utf8");
   return { ...payload.counts, bytes: json.length };
 }
-const AI_BRIEF_MODEL = process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite";
+const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "analysis");
 // Kind boundaries: the 08:30 Brief-only job and any build before 10:00 ET frame
 // the brief as the MORNING setup; 16:00 ET onward (the close bake) as the
 // AFTERNOON closing read; everything between is the INTRADAY session read.
@@ -36333,15 +36369,16 @@ const BRIEF_SCHEMA = {
 // is allowed to add. Failed attempts take call slots, not another full output.
 const BRIEF_MAX_OUTPUT_TOKENS = 3072;
 
-async function generateBrief(ai, kind, dateKey, signals) {
+export async function generateBrief(ai, kind, dateKey, signals) {
   const userMessage = briefUserMessage(kind, dateKey, signals);
   const system = briefSystemPrompt(kind);
-  let response, lastErr;
+  let response, model, lastErr;
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
+    model = aiModelForAttempt(AI_BRIEF_MODEL, attempt);
     try {
       await acquireAiSlot({ reserved: true });
-      response = await ai.models.generateContent({
-        model: aiModelForAttempt(AI_BRIEF_MODEL, attempt),
+      response = await ai.generateContent({
+        model,
         config: {
           systemInstruction: system,
           temperature: 0.4,
@@ -36352,20 +36389,28 @@ async function generateBrief(ai, kind, dateKey, signals) {
         },
         contents: userMessage,
       });
-      recordAiUsage({ model: aiModelForAttempt(AI_BRIEF_MODEL, attempt), callType: `brief-${kind}`, usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(AI_BRIEF_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, model);
       if (wait == null || attempt === AI_MAX_ATTEMPTS - 1) throw err;
       const reason = String(err?.message || err).split("\n")[0].slice(0, 120);
       console.log(`    ⌛ brief(${kind}) AI attempt ${attempt + 1}/${AI_MAX_ATTEMPTS} hit ${reason} — backing off ${Math.round(wait / 1000)}s`);
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
-  const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
+  let brief;
+  try {
+    brief = parseBriefResponse(response.text, signals);
+    return { model, ...brief };
+  } finally {
+    recordAiUsage({ model, callType: `brief-${kind}`, usage: response.usageMetadata, usable: Boolean(brief) });
+  }
+}
+
+function parseBriefResponse(text, signals) {
+  if (!text) throw new Error("empty AI response");
   const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const firstBrace = stripped.indexOf("{");
   const lastBrace = stripped.lastIndexOf("}");
@@ -36393,7 +36438,7 @@ async function generateBrief(ai, kind, dateKey, signals) {
     }
     if (clean.pattern && clean.resemblance && clean.history && clean.assessment) analog = clean;
   }
-  return analog ? { headline, summary, highlights, analog } : { headline, summary, highlights };
+  return { headline, summary, highlights, ...(analog ? { analog } : {}) };
 }
 
 // Which framing a brief minted at this ET hour gets. Exported for testing.
@@ -36453,7 +36498,7 @@ export async function buildMarketBriefs(opts) {
     && briefsPrev.current.accessPolicyVersion === BRIEF_ACCESS_POLICY_VERSION
     ? briefsPrev.current
     : null;
-  const haveKey = !!process.env.GEMINI_API_KEY;
+  const haveKey = hasInsightKey();
   // Hourly gating: mint unless the carried brief was already minted this same
   // ET hour (etHour stamp; fall back to the generatedAtIso timestamp for a
   // brief minted before the stamp existed).
@@ -36464,7 +36509,7 @@ export async function buildMarketBriefs(opts) {
   let generated = 0;
   if (haveKey && want) {
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+      const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
       const siteTools = await collectBriefSiteTools({ kind, narratives, payloads: { ...siteToolPayloads, overnight: correlations } });
       // Core desks already have first-class fact-sheet sections in
       // gatherBriefSignals. Include them in the coverage audit without
@@ -36504,7 +36549,6 @@ export async function buildMarketBriefs(opts) {
         etHour: hourEt,
         accessPolicyVersion: BRIEF_ACCESS_POLICY_VERSION,
         generatedAtIso: new Date().toISOString(),
-        model: AI_BRIEF_MODEL,
         ...gen,
         ...briefRenderFields(signals),
       };
@@ -37464,7 +37508,7 @@ async function generateNewsTake(ai, symbol, spot, headlines) {
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot({ judgment: true });
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(AI_NEWS_MODEL, attempt),
         contents: `${AI_SYSTEM_PROMPT}\n\n${userMessage}`,
         config: {
@@ -37491,10 +37535,10 @@ async function generateNewsTake(ai, symbol, spot, headlines) {
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
 
   const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!text) throw new Error("empty AI response");
   // Gemma occasionally wraps JSON in ```json fences or trails commentary,
   // even with responseMimeType=application/json. Strip fences and extract the
   // outermost {...} block before parsing.
@@ -37545,7 +37589,7 @@ async function generateNewsTake(ai, symbol, spot, headlines) {
 // and (b) which way did its most recent forward GUIDANCE go. Mutates
 // data.aiSignals in memory (consumed by scoreFundamentals) — no file write, so
 // this must run AFTER the news pass populates data.news.headlines and BEFORE
-// writeTopPicksFile scores. Purely additive: self-skips without GEMINI_API_KEY
+// writeTopPicksFile scores. Purely additive: self-skips without the selected provider key
 // (the two signals fall back to the analyst-estimate guidance proxy + "no data"
 // for contracts), and a per-ticker failure leaves that ticker's signals unset
 // rather than aborting the build. Shares the global AI rate-limiter + budget
@@ -37661,12 +37705,12 @@ function sanitizeGuidanceDirection(direction, evidence) {
 // a fresh result is stored back onto the entry, which main() persists after
 // the data/ wipe. writeChainFiles strips the ephemeral headline field.
 async function attachAiContractGuidance(chains, judgmentCache = null) {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set — Major Contract + Guidance signals stay on proxy / no-data.");
+  if (!hasInsightKey()) {
+    console.log(`No ${INSIGHT_KEY_NAME} set — Major Contract + Guidance signals stay on proxy / no-data.`);
     return;
   }
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
-  const model = process.env.AI_SIGNALS_MODEL || AI_NEWS_MODEL;
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
+  const model = insightModel(process.env.AI_SIGNALS_MODEL || AI_NEWS_MODEL);
   let tagged = 0;
   let reusedSignals = 0;
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -37712,7 +37756,7 @@ async function attachAiContractGuidance(chains, judgmentCache = null) {
     for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
       try {
         await acquireAiSlot();
-        response = await ai.models.generateContent({
+        response = await ai.generateContent({
           model: aiModelForAttempt(model, attempt),
           config: {
             systemInstruction: AI_SIGNALS_SYSTEM_PROMPT,
@@ -37932,7 +37976,7 @@ async function generateFundamentalsJudgment(ai, symbol, spot, fundamentals) {
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot({ judgment: true });
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(AI_FUNDAMENTALS_MODEL, attempt),
         contents: `${FUNDAMENTALS_SYSTEM_PROMPT}\n\n${userMessage}`,
         config: {
@@ -37957,9 +38001,9 @@ async function generateFundamentalsJudgment(ai, symbol, spot, fundamentals) {
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
   const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!text) throw new Error("empty AI response");
   const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const firstBrace = stripped.indexOf("{");
   const lastBrace = stripped.lastIndexOf("}");
@@ -38218,7 +38262,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
       const cacheName = pc ? pc.explicit.nameFor(model) : null;
       try {
         await acquireAiSlot({ judgment: true });
-        response = await ai.models.generateContent(buildCachedRequest({
+        response = await ai.generateContent(buildCachedRequest({
           model,
           prompt: COMBINED_SYSTEM_PROMPT,
           message: userMessage,
@@ -38257,10 +38301,10 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
   } finally {
     releasePrime(!!response);
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
 
   const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!text) throw new Error("empty AI response");
   const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const firstBrace = stripped.indexOf("{");
   const lastBrace = stripped.lastIndexOf("}");
@@ -38408,11 +38452,11 @@ function startHeartbeat(label, total) {
 }
 
 async function attachFundamentalsJudgments(chains) {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set — skipping fundamentals judgments. Raw metrics still attached.");
+  if (!hasInsightKey()) {
+    console.log(`No ${INSIGHT_KEY_NAME} set — skipping fundamentals judgments. Raw metrics still attached.`);
     return;
   }
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const entries = Object.entries(chains).filter(([, data]) => hasUsefulFundamentals(data.fundamentals));
   console.log(`Generating fundamentals judgments for ${entries.length} tickers…`);
   // Pacing is handled centrally by acquireAiSlot() inside the generate call;
@@ -38445,12 +38489,12 @@ async function attachFundamentalsJudgments(chains) {
 }
 
 async function attachAiNewsTakes(chains, macroBackdrop) {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set — fetching straight headlines for the News desk; skipping AI news takes.");
+  if (!hasInsightKey()) {
+    console.log(`No ${INSIGHT_KEY_NAME} set — fetching straight headlines for the News desk; skipping AI news takes.`);
     await collectNewsFeedHeadlinesOnly(chains);
     return;
   }
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const entries = Object.entries(chains);
   console.log(`Generating AI news takes for ${entries.length} tickers…`);
   resetBodyFetchStats();
@@ -38633,7 +38677,7 @@ export function tickerJudgmentSignature(rawHeadlines, fundamentals) {
     TICKER_JUDGMENT_CACHE_VERSION,
     0, // the retired signals fold-in flag (always off); kept so cached entries still match
     AI_TICKER_MODEL,
-    process.env.AI_SIGNALS_MODEL || AI_NEWS_MODEL, // the split guidance pass's model
+    insightModel(process.env.AI_SIGNALS_MODEL || AI_NEWS_MODEL), // the split guidance pass's model
     tickerJudgmentInstructionSignature(),
   ];
   const headsHash = createHash("sha1").update(heads).digest("hex").slice(0, 12);
@@ -38678,14 +38722,14 @@ async function writeTickerJudgmentCache(cache) {
 // data/ wipe (see TICKER_JUDGMENT_CACHE_FILE above); a keyless build carries
 // the prior cache forward unchanged rather than clobbering it.
 async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set — fetching straight headlines for the News desk; skipping AI ticker judgments.");
+  if (!hasInsightKey()) {
+    console.log(`No ${INSIGHT_KEY_NAME} set — fetching straight headlines for the News desk; skipping AI ticker judgments.`);
     await collectNewsFeedHeadlinesOnly(chains);
     // Carry the prior cache forward unchanged: a transiently-missing key must
     // not force the next keyed build to start cold.
     return priorCache;
   }
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const entries = Object.entries(chains);
   console.log(`Generating combined ticker judgments (news + fundamentals) for ${entries.length} tickers…`);
   _capitalRaiseFlags = []; // reset the capital-raises accumulator each build
@@ -38695,9 +38739,9 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
   const missBySym = new Map();
   const hb = startHeartbeat("ticker judgments", entries.length);
   _judgmentPromptCache = {
-    gate: createPrimeGate({ enabled: AI_TICKER_PRIME }),
+    gate: createPrimeGate({ enabled: INSIGHT_PROVIDER === "gemini" && AI_TICKER_PRIME }),
     explicit: createExplicitPromptCache({
-      enabled: AI_TICKER_EXPLICIT_CACHE,
+      enabled: INSIGHT_PROVIDER === "gemini" && AI_TICKER_EXPLICIT_CACHE,
       ai,
       model: AI_TICKER_MODEL,
       systemInstruction: COMBINED_SYSTEM_PROMPT,
@@ -39316,7 +39360,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   for (let attempt = 0; attempt < attemptLimit; attempt++) {
     try {
       await acquireAiSlot({ reserved: true });
-      response = await ai.models.generateContent({
+      response = await ai.generateContent({
         model: aiModelForAttempt(NARRATIVES_MODEL, attempt),
         // System prompt goes in config.systemInstruction (NOT inlined into
         // contents) so it forms the implicit-cache key prefix — matching the
@@ -39375,9 +39419,9 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
       await new Promise((r) => setTimeout(r, effectiveWait));
     }
   }
-  if (!response) throw lastErr ?? new Error("no response from Gemini");
+  if (!response) throw lastErr ?? new Error("no response from AI provider");
   const text = response.text;
-  if (!text) throw new Error("empty Gemini response");
+  if (!text) throw new Error("empty AI response");
   const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const firstBrace = stripped.indexOf("{");
   const lastBrace = stripped.lastIndexOf("}");
@@ -39936,8 +39980,8 @@ function narrativeRetryFitsReserve({ recordedInputTokens = null, retryMessage = 
 }
 
 async function attachMarketNarratives(chains, previousHistory, macroReleaseReads = [], riskInputs = {}) {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set — skipping market narrative extraction.");
+  if (!hasInsightKey()) {
+    console.log(`No ${INSIGHT_KEY_NAME} set — skipping market narrative extraction.`);
     // The headline slate is pure RSS (no key needed) and feeds the macro
     // regime's headline-tone axis — fetch it anyway so a keyless bake doesn't
     // persist [] into trends.json and silently disable that axis (plus the
@@ -39946,7 +39990,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     try { keylessHeadlines = await fetchMacroHeadlines(); } catch (_) { /* degrade to empty */ }
     return { narratives: [], sectorOverviews: {}, recentlyEnded: [], history: previousHistory, macroHeadlines: keylessHeadlines };
   }
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_HTTP_TIMEOUT_MS } });
+  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   // Real names only, unioned across the last few newest-first snapshots.
   // The latest snapshot by itself is the one written during a collapse, so a
   // one-snapshot list anchors the model on a single story. Filler stays out.
@@ -40172,6 +40216,7 @@ async function collectCorporateStructure(prior) {
   if (process.env.CORP_STRUCTURE === "0") { console.log("Corporate structure: CORP_STRUCTURE=0, keeping the prior data"); return priorOk; }
   const decisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
   try {
+    const aiEnabled = process.env.CORP_STRUCTURE_AI !== "0" && hasInsightKey();
     return await refreshCorporateStructure({
       prior: priorOk,
       universe: TICKERS,
@@ -40182,9 +40227,12 @@ async function collectCorporateStructure(prior) {
       deadlineMs: decisionRun ? 25_000 : 150_000,
       maxAi: decisionRun ? 2 : 6,
       ai: {
-        enabled: process.env.CORP_STRUCTURE_AI !== "0" && !!process.env.GEMINI_API_KEY,
-        model: process.env.AI_CORP_MODEL || "gemini-3.1-flash-lite",
-        deps: { GoogleGenAI, apiKey: process.env.GEMINI_API_KEY, acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError, maxAttempts: 4, timeoutMs: AI_HTTP_TIMEOUT_MS },
+        enabled: aiEnabled,
+        model: insightModel(process.env.AI_CORP_MODEL || "gemini-3.1-flash-lite"),
+        deps: {
+          provider: INSIGHT_PROVIDER, client: aiEnabled ? createInsightClient(AI_HTTP_TIMEOUT_MS) : null,
+          acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError,
+        },
       },
       log: (line) => console.log(line),
     });
@@ -41678,7 +41726,7 @@ async function main() {
     });
     console.log(
       `wrote data/${EARNINGS_CALLS_FILE} — ${callsInfo.covered}/${callsInfo.universe} names covered, ` +
-      `${callsInfo.wrote} new summar${callsInfo.wrote === 1 ? "y" : "ies"}${callsInfo.keyless ? (shouldRefreshTranscripts() && !process.env.GEMINI_API_KEY ? " (keyless carry-forward)" : " (carried forward; briefs are written at 09:00 and 19:00 ET)") : ""}, ${callsInfo.bytes} bytes`,
+      `${callsInfo.wrote} new summar${callsInfo.wrote === 1 ? "y" : "ies"}${callsInfo.keyless ? (shouldRefreshTranscripts() && !hasInsightKey() ? " (keyless carry-forward)" : " (carried forward; briefs are written at 09:00 and 19:00 ET)") : ""}, ${callsInfo.bytes} bytes`,
     );
   } catch (err) {
     console.log(`  ⚠ Earnings-calls step failed (non-fatal): ${err.message}`);
@@ -42540,7 +42588,7 @@ async function main() {
   // and why. Detected against the SAME pre-wipe grade snapshot the grade-change
   // log uses (gradesHistoryPrev.latest), so it's immune to the pre-bell pick
   // collapse. Deterministic detection first, then an optional AI one-liner per
-  // new event (self-skips without GEMINI_API_KEY), then append + prune + write.
+  // new event (self-skips without the selected provider key), then append + prune + write.
   if (refreshTopPicks) {
     try {
       const churnEvents = buildPicksChanges(gradesHistoryPrev.latest, gradesIndex, builtAtIso, picksChangesPrev);
@@ -42562,7 +42610,7 @@ async function main() {
   // and diffs against the prior visible top-N (picksPrev) plus the
   // pre-wipe whole-universe grade snapshot (gradesHistoryPrev.latest, which keeps
   // status pre-bell-collapse immune). Deterministic forecast first, then an
-  // optional AI gloss (self-skips without GEMINI_API_KEY).
+  // optional AI gloss (self-skips without the selected provider key).
   if (refreshTopPicks) {
     try {
       let currentPicksPayload = null;

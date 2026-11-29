@@ -42,7 +42,7 @@ function or workflow.
 | Submissions JSON (`data.sec.gov/submissions`) | which document to read (newest DEF 14A within 20 months, else a 10-K/A that carries Part III, else a 20-F / 40-F, else a recent 424B4), leadership 8-Ks | once a day per company |
 | EDGAR full-text search (`efts.sec.gov`) | every Form 3/4/5 filed for the company in the last ~18 months, then new ones each day; each person's filings at other companies | once a day per company; people every 45 days |
 | Form 3/4/5 XML | roles, officer title, holdings by line, trades | each new filing once |
-| Proxy (DEF 14A), 10-K/A Part III or 20-F (plus the annual report exhibit a 20-F points to) | board list with independence, committees, director-since years, other public boards, executive officers, share classes and votes, the beneficial ownership table | one Gemini Flash-Lite read per new document |
+| Proxy (DEF 14A), 10-K/A Part III or 20-F (plus the annual report exhibit a 20-F points to) | board list with independence, committees, director-since years, other public boards, executive officers, share classes and votes, the beneficial ownership table | one model read per new document (Gemini Flash-Lite or Claude Haiku) |
 | Filing index (`-index.htm`) | the annual report exhibit of a 20-F that refers to it for the board (Novo Nordisk's EX-15.1) | with that 20-F |
 
 Gotchas found on the live filings:
@@ -241,7 +241,7 @@ Gotchas found on the live filings:
 - `CORP_STRUCTURE=0` keeps the prior data and makes no SEC requests;
   `CORP_STRUCTURE_AI=0` stops the document reads (filings still update).
   Both are repo variables passed by `daily.yml` and switches on the Owner
-  Settings page. `AI_CORP_MODEL` overrides the model.
+  Settings page. `AI_CORP_MODEL` overrides the Gemini model.
 - Manual audit against the live SEC: `node scripts/corporate-structure-live.mjs AAPL META [--ai]`
   (writes only to `out/corporate-live/`).
 - Tests: `npm run test:corporate-structure` (offline, fixtures in
