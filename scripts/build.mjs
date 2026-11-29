@@ -54,7 +54,11 @@ import YahooFinance from "yahoo-finance2";
 import { expiryCloseEpochSec, greeks, bsPrice, yearsToExpiry, ncdf } from "../lib/greeks.mjs";
 import { assessOptionEntryEconomics, OPTION_ENTRY_POLICY_VERSION } from "../lib/option-entry-economics.mjs";
 import { entryVolatilityRisk, ENTRY_VOLATILITY_POLICY } from "../lib/entry-volatility-risk.mjs";
-import { buildNewsFeedPayload } from "../lib/news-feed.mjs";
+import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/news-feed.mjs";
+import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
+import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
+import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -110,7 +114,7 @@ import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } fr
 import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
 import { collectStaleTickerCopies } from "../lib/stale-ticker-copy.mjs";
 import { buildDataHealthAlert, DATA_HEALTH_REPORT_FILE } from "../lib/data-health-alert.mjs";
-import { checkEngineFeeds, guardEngineInputs, dataChecksMode, compactChecks, feedsSwitchedOff } from "../lib/data-checks.mjs";
+import { checkEngineFeeds, guardEngineInputs, dataChecksMode, compactChecks, feedsSwitchedOff, checkNewsEvents } from "../lib/data-checks.mjs";
 import { OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
 // The Owner Settings report from scripts/owner-settings-env.mjs (null when the
 // build ran without the preload). picksTag is stamped on new record trades.
@@ -4523,7 +4527,7 @@ export async function writeAutoPicksFile(picks, builtAtIso = new Date().toISOStr
 
 // Public per-ticker body. Transient series and the LEAPS tail stay in memory.
 export function publicChainFilePayload(data) {
-  const { _bars, _patternBars, _intraday, _signalHeadlines, _listedExpirations, _leapsChains, _fetchedAt, autoPick: _legacyAutoPick, ...rest } = data;
+  const { _bars, _patternBars, _intraday, _signalHeadlines, _newsEvents, _listedExpirations, _leapsChains, _fetchedAt, autoPick: _legacyAutoPick, ...rest } = data;
   return {
     ...rest,
     priceSeries: buildPriceSeries(_bars),
@@ -29120,6 +29124,12 @@ async function writeTopPicksFile(chains, narratives, builtAtIso, unusualPayload 
   // Run archive (lib/picks-run-archive.mjs): the scored universe exactly as
   // this run saw it, with each name's single-option quote and the grader's
   // verdict. Measurement only; it is built after the roster and never feeds it.
+  // Grade v2 keys (logged only) onto the shared shadow block before the
+  // archive record reads it; the same block rides each new trade's snapshot.
+  if (typeof extras.gradeV2Apply === "function") {
+    const n = extras.gradeV2Apply(topScored?.scored || []);
+    if (n) console.log(`[grade-v2] ${n} name(s) scored for the run archive`);
+  }
   let picksRun = null;
   if (picksRunArchiveEnabled()) {
     try {
@@ -31403,6 +31413,16 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
     // Counted like any close (it is a real exit), checked after the price exits.
     if (!res && opts.ownerControls && ownerAvoidCloses(opts.ownerControls, e.symbol, e.entryDate)) {
       res = { status: "owner-avoid", outcome: outcomeFromPnl(scaleOut && pnum(optionPnlPct) != null ? scaleOut.pnlPct / 2 + optionPnlPct / 2 : pnum(optionPnlPct)) };
+    }
+    // NEWS AGAINST THE TRADE (lib/news-positions.mjs, 2026-11-29): the
+    // company is a buyout target, or a clear thesis killer (a guidance cut or
+    // a restatement / bankruptcy / major legal blow, the price confirming).
+    // The trade closes through the thesis-broken path, marked closeWhy "news".
+    if (!res && opts.newsCloses && typeof opts.newsCloses.get === "function" && opts.newsCloses.has(pickTradeId(e))) {
+      const why = opts.newsCloses.get(pickTradeId(e));
+      res = { status: "thesis-broken", outcome: outcomeFromPnl(scaleOut && pnum(optionPnlPct) != null ? scaleOut.pnlPct / 2 + optionPnlPct / 2 : pnum(optionPnlPct)) };
+      marked.closeWhy = "news";
+      marked.newsClose = { rule: why?.rule || null, title: String(why?.title || "").slice(0, 160) };
     }
     // NEVER-TRADE LIST (lib/never-trade.mjs): an open trade on a listed name
     // closes at this run's mark, whatever the Owner controls say.
@@ -36785,6 +36805,19 @@ async function fetchGoogleNewsRssHeadlines(symbol) {
   } catch { return []; }
 }
 
+// One story from several sources becomes one row with `alsoIn` (lib/news-feed.mjs
+// mergeSameStories, 2026-11-29). NEWS_STORY_MERGE=0 (Owner Settings) keeps
+// every copy as its own headline, as before.
+const NEWS_STORY_MERGE = !/^(?:0|false|off)$/i.test(String(process.env.NEWS_STORY_MERGE ?? "1").trim());
+const _storyMergeStats = { rows: 0, kept: 0 };
+function mergeStoriesIfOn(rows) {
+  if (!NEWS_STORY_MERGE) return rows;
+  const out = mergeSameStories(rows);
+  _storyMergeStats.rows += rows.length;
+  _storyMergeStats.kept += out.length;
+  return out;
+}
+export function storyMergeStatsOfRun() { return NEWS_STORY_MERGE ? { ..._storyMergeStats } : null; }
 async function fetchTickerHeadlines(symbol) {
   // PRIMARY: hit Yahoo per-ticker RSS and Google News RSS in parallel.
   // Yahoo is fast and labels everything as "Yahoo Finance"; Google News
@@ -36796,7 +36829,7 @@ async function fetchTickerHeadlines(symbol) {
     fetchGoogleNewsRssHeadlines(symbol),
   ]);
   if (yahoo.length > 0 || google.length > 0) {
-    return mergeTickerNewsRows([...google, ...yahoo], Date.now(), AI_NEWS_COUNT * 2);
+    return mergeStoriesIfOn(mergeTickerNewsRows([...google, ...yahoo], Date.now(), AI_NEWS_COUNT * 2));
   }
   // SECONDARY: fall back to yahooFinance.search() which returns headlines
   // from a broader publisher set but without description. The downstream
@@ -36826,7 +36859,7 @@ async function fetchTickerHeadlines(symbol) {
       const db = b.publishedAt ? Date.parse(b.publishedAt) : 0;
       return db - da;
     });
-    return mergeTickerNewsRows(normalized, Date.now(), AI_NEWS_COUNT);
+    return mergeStoriesIfOn(mergeTickerNewsRows(normalized, Date.now(), AI_NEWS_COUNT));
   } catch (err) {
     console.log(`    ⚠ ${symbol} headline fetch failed: ${err.message}`);
     return [];
@@ -36942,6 +36975,18 @@ function resetBodyFetchStats() {
     }
   }
   _bodyFetchDomainFails.clear();
+}
+// The article-text rate of the per-stock read pass (source-health row
+// "article-bodies", 2026-11-29). Snapshot taken when the pass ends.
+let _bodyFetchRun = null;
+function snapshotBodyFetchStats() {
+  const s = _bodyFetchStats, h = s.httpByStatus;
+  const tried = s.ok + s.ogOnly + s.http + s.ctype + s.tooSmall + s.noExtraction + s.paywall + s.paywallDomain + s.err + s.domainSkipped;
+  _bodyFetchRun = { tried, ok: s.ok, summary: s.ogOnly, blocked: s.http + s.paywall + s.paywallDomain + s.domainSkipped, forbidden: h["403"], ...(storyMergeStatsOfRun() ? { merge: storyMergeStatsOfRun() } : {}) };
+  return _bodyFetchRun;
+}
+function articleBodiesSourcePayload() {
+  return _bodyFetchRun ? { ..._bodyFetchRun } : { note: "not read this run" };
 }
 function summarizeBodyFetchStats() {
   const s = _bodyFetchStats;
@@ -38104,7 +38149,7 @@ async function generateFundamentalsJudgment(ai, symbol, spot, fundamentals) {
 // if anything ticker-specific leaks into this constant the cache stops
 // matching and the discount disappears silently (canary: the "Ticker-judgment
 // prompt cache" log line and cachedContentTokenCount in data/ai-usage.json).
-const COMBINED_SYSTEM_PROMPT = `You are an options-savvy equity analyst writing a tight pre-trade briefing that combines a NEWS context paragraph with a FUNDAMENTALS scorecard plus an upcoming CATALYSTS list for a US-listed ticker. All three pieces feed an options trader who is deciding whether to open a contract on the name.
+const COMBINED_SYSTEM_PROMPT_BASE = `You are an options-savvy equity analyst writing a tight pre-trade briefing that combines a NEWS context paragraph with a FUNDAMENTALS scorecard plus an upcoming CATALYSTS list for a US-listed ticker. All three pieces feed an options trader who is deciding whether to open a contract on the name.
 
 OUTPUT SHAPE — you always return a single JSON object with at minimum a "news" field. The "fundamentals" field is included only when the user message contains a "Fundamentals snapshot:" block (some tickers — ETFs, ADRs without disclosure, micro-caps — have no useful fundamentals; for those return only the news field and omit fundamentals entirely). The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field).
 
@@ -38220,6 +38265,17 @@ Expected output:
 {"news":{"paragraph":"LCAT is sitting at a binary moment: NASA is due to rule on the Phase-2 lunar lander award today, with the company also pursuing a counter-claim in its ongoing patent fight. A second lunar mission targeted for October provides a longer-dated catalyst tail. Implied vol should be priced for a sharp move on the contract outcome.","sentiment":"uncertain"},"catalysts":[{"date":"2026-05-26","title":"NASA Phase-2 lunar lander contract decision","category":"contract","confidence":"high"},{"date":"2026-06-09","title":"Patent infringement court ruling","category":"court","confidence":"high"}]}
 
 END EXAMPLES.`;
+// Structured news events (2026-11-29, lib/news-events.mjs): with NEWS_EVENTS
+// on (the default) the shared instructions gain the EVENTS FIELD section and
+// the schema an `events` array; NEWS_EVENTS=0 sends the instructions and the
+// schema exactly as before, so the old cache entries keep matching. The
+// section is the same for every call of a pass (nothing per-ticker in it).
+const NEWS_EVENTS_ON = newsEventsEnabled(process.env);
+const COMBINED_SYSTEM_PROMPT = NEWS_EVENTS_ON
+  ? COMBINED_SYSTEM_PROMPT_BASE
+      .replace('The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field).', 'The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field). The "events" field is ALWAYS present too (an array, empty when the material holds no company event); the worked examples below predate it and leave it out, but your output must include it.')
+      .replace("WORKED EXAMPLES —", NEWS_EVENTS_PROMPT + "\n\nWORKED EXAMPLES —")
+  : COMBINED_SYSTEM_PROMPT_BASE;
 
 const CATALYST_CATEGORIES = ["fda", "contract", "launch", "court", "trial", "merger", "investor", "guidance", "other"];
 const TICKER_JUDGMENT_SCHEMA = {
@@ -38266,8 +38322,14 @@ const TICKER_JUDGMENT_SCHEMA = {
   // when no qualifying event exists, so this forces consideration, not invention.
   required: ["news", "catalysts"],
 };
+if (NEWS_EVENTS_ON) {
+  TICKER_JUDGMENT_SCHEMA.properties.events = NEWS_EVENTS_SCHEMA;
+  TICKER_JUDGMENT_SCHEMA.required = ["news", "catalysts", "events"];
+}
 
-async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals) {
+// eventInputs (NEWS_EVENTS on): { filings, call, moves: Map title -> move }
+// from attachTickerJudgments; null sends the message exactly as before.
+async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null) {
   // Articles arrive from enrichHeadlinesWithBodies. Items with a body got
   // a successful publisher-URL fetch (or a usable RSS description); items
   // without a body are headline-only — the publisher fetch failed (common
@@ -38276,7 +38338,11 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
   const headlineBlock = headlines.length
     ? headlines
         .map((h, i) => {
-          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${h.publisher || "unknown"}) ${h.title}`;
+          const src = eventInputs
+            ? `${h.publisher || "unknown"} · ${sourceTierOf(h.publisher, h.sourceKind)}${Array.isArray(h.alsoIn) && h.alsoIn.length ? ` · also in ${h.alsoIn.length} more` : ""}`
+            : (h.publisher || "unknown");
+          const move = eventInputs ? moveText(eventInputs.moves?.get(h.title)) : "";
+          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${src}) ${h.title}${move}`;
           return h.body
             ? `${head}\n   ${h.contentKind === "article-excerpt" ? "ARTICLE EXCERPT" : "SUMMARY"} (${h.bodyPublisher || h.publisher || "unknown source"}): ${h.body}`
             : head;
@@ -38296,6 +38362,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
     // the noise floor and worth it for keeping the helper unchanged.
     userMessage += `\n\nFundamentals snapshot:\n${formatFundamentalsForPrompt(symbol, spot, fundamentals)}`;
   }
+  if (eventInputs) userMessage += eventInputsBlock(eventInputs);
 
   const judgmentSchema = TICKER_JUDGMENT_SCHEMA;
   // Implicit prompt caching (2026-11-08): the shared ~2,900-token instruction
@@ -38347,7 +38414,8 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
             // Wider than the old 600/900 because we're emitting news +
             // fundamentals + catalysts in one response; still well under
             // the 8192 default.
-            maxOutputTokens: 1800,
+            // +600 for the events array (at most six short items).
+            maxOutputTokens: eventInputs ? 2400 : 1800,
             responseMimeType: "application/json",
             responseSchema: judgmentSchema,
             thinkingConfig: { thinkingBudget: 0 },
@@ -38482,7 +38550,17 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals)
     if (catalysts.length >= 5) break;
   }
 
-  return { news, judgment, catalysts };
+  // Structured events (lib/news-events.mjs): anything without a supplied
+  // source title is dropped; 8-K items that mark a restatement, bankruptcy or
+  // change of control are added by rule when the read left them out.
+  let events = null;
+  if (eventInputs) {
+    const cleaned = cleanNewsEvents(parsed?.events, { headlines, filings: eventInputs.filings, call: eventInputs.call, builtAtIso: builtAt });
+    const have = new Set(cleaned.events.map((e) => e.title));
+    events = { list: [...cleaned.events, ...filingHardEvents(eventInputs.filings).filter((e) => !have.has(e.title))], dropped: cleaned.dropped };
+  }
+
+  return { news, judgment, catalysts, events };
 }
 
 // Periodic progress heartbeat. Each AI phase fans out via Promise.all against
@@ -38727,7 +38805,10 @@ export function tickerJudgmentInstructionSignature() {
     .slice(0, 16);
 }
 
-export function tickerJudgmentSignature(rawHeadlines, fundamentals) {
+// eventKey (NEWS_EVENTS on): the 8-K filings and earnings-call lines the
+// read was given (eventInputsKey), so a new filing or call re-reads the name.
+// Empty leaves the key exactly as before.
+export function tickerJudgmentSignature(rawHeadlines, fundamentals, eventKey = "") {
   const heads = rawHeadlines
     .map((h) => `${h.title}|${h.publisher || ""}|${h.publishedAt || ""}|${createHash("sha1").update(h.body || "").digest("hex")}`)
     .join("\n");
@@ -38753,6 +38834,7 @@ export function tickerJudgmentSignature(rawHeadlines, fundamentals) {
     AI_TICKER_MODEL,
     insightModel(process.env.AI_SIGNALS_MODEL || AI_NEWS_MODEL), // the split guidance pass's model
     tickerJudgmentInstructionSignature(),
+    ...(eventKey ? [createHash("sha1").update(eventKey).digest("hex").slice(0, 12)] : []),
   ];
   const headsHash = createHash("sha1").update(heads).digest("hex").slice(0, 12);
   const fundHash = createHash("sha1").update(fundBits).digest("hex").slice(0, 12);
@@ -38795,7 +38877,41 @@ async function writeTickerJudgmentCache(cache) {
 // Returns the refreshed ticker-judgment cache for main() to persist after the
 // data/ wipe (see TICKER_JUDGMENT_CACHE_FILE above); a keyless build carries
 // the prior cache forward unchanged rather than clobbering it.
-async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
+// Event inputs for the per-stock read (NEWS_EVENTS on, lib/news-events.mjs):
+// the name's 8-K filings of the last week from this bake's SEC pass (waited
+// for until SEC_EVENT_WAIT_MS after the pass starts, then the prior state's
+// filings), the latest earnings call against the one before, and each
+// headline's move since it was published.
+const SEC_EVENT_WAIT_MS = Number(process.env.NEWS_EVENTS_SEC_WAIT_MS) || 30000;
+let _newsEventCoverage = null;
+export function newsEventCoverageOfRun() { return _newsEventCoverage; }
+function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}) {
+  const started = Date.now();
+  let secList = null;
+  const secReady = (async () => {
+    if (!secEvents) return secPriorEvents || [];
+    const left = Math.max(0, SEC_EVENT_WAIT_MS - (Date.now() - started));
+    const timeout = new Promise((r) => { const t = setTimeout(() => r(null), left); t.unref?.(); });
+    const got = await Promise.race([secEvents.catch(() => null), timeout]);
+    secList = Array.isArray(got) ? got : (secPriorEvents || []);
+    return secList;
+  })();
+  return {
+    async forSymbol(sym, data, headlines) {
+      const fund = SECTORS[sym] === "ETF";
+      const filings = fund ? [] : filingsFor(await secReady, sym);
+      let call = null;
+      if (!fund) {
+        try { call = callChangesFor(JSON.parse(await readFile(resolve(DATA_DIR, `transcript-${sym}.json`), "utf8"))); } catch { call = null; }
+      }
+      const moves = new Map();
+      for (const h of headlines || []) { const m = moveSince(h.publishedAt, data, chains.SPY); if (m) moves.set(h.title, m); }
+      return { filings, call, moves, key: eventInputsKey({ filings, call }) };
+    },
+  };
+}
+
+async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eventOpts = {}) {
   if (!hasInsightKey()) {
     console.log(`No ${INSIGHT_KEY_NAME} set — fetching straight headlines for the News desk; skipping AI ticker judgments.`);
     await collectNewsFeedHeadlinesOnly(chains);
@@ -38810,6 +38926,9 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
   resetBodyFetchStats();
   const nextCache = {};
   let reused = 0;
+  const eventSources = NEWS_EVENTS_ON ? makeEventSources(chains, eventOpts) : null;
+  const evCov = { names: entries.length, read: 0, fresh: 0, events: 0, dropped: 0, failed: 0, at: new Date().toISOString() };
+  _newsEventCoverage = NEWS_EVENTS_ON ? evCov : null;
   const missBySym = new Map();
   const hb = startHeartbeat("ticker judgments", entries.length);
   _judgmentPromptCache = {
@@ -38856,6 +38975,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
           const sector = SECTORS[sym] || null;
           data.news = synthesizeFallbackNewsTake(sym, sector, macroBackdrop, data.fundamentals, data.spot);
           console.log(`  ⊘ ${sym} — Yahoo returned no recent news → fallback macro paragraph`);
+          if (eventSources) { evCov.noNews = (evCov.noNews || 0) + 1; data._newsEvents = { list: [], fresh: false }; }
           return;
         }
         // Deterministic capital-raise scan over the same headlines (debt/bond/
@@ -38869,7 +38989,8 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
         // tolerance) + same slow fundamentals facts + spot within the drift
         // band ⇒ reuse the prior build's judgment and skip both the
         // body-enrichment fetches and the Gemini call.
-        const { sig, metaSig, titles, fundHash, headlineContent } = tickerJudgmentSignature(rawHeadlines, data.fundamentals);
+        const eventInputs = eventSources ? await eventSources.forSymbol(sym, data, rawHeadlines) : null;
+        const { sig, metaSig, titles, fundHash, headlineContent } = tickerJudgmentSignature(rawHeadlines, data.fundamentals, eventInputs?.key || "");
         const prior = AI_TICKER_CACHE ? priorCache[sym] : null;
         const materialSubject = { symbol: sym, name: data.fundamentals?.name || null };
         const spotOk = prior &&
@@ -38896,6 +39017,11 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
           data.news = prior.news;
           if (prior.judgment) data.fundamentals = { ...data.fundamentals, judgment: prior.judgment };
           data.catalysts = currentCachedCatalysts(prior.catalysts);
+          if (eventSources && Array.isArray(prior.events)) {
+            data._newsEvents = { list: prior.events, fresh: false };
+            evCov.read += 1;
+            evCov.events += prior.events.length;
+          }
           // Keep the ORIGINAL entry (spot + title set) so both the spot drift
           // and the new-headline count accumulate against the read that
           // actually produced the judgment, not against each other reuse.
@@ -38934,7 +39060,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
         // publisher + date — the AI prompt knows how to ground a take in that.
         const headlines = await enrichHeadlinesWithBodies(rawHeadlines);
         const withBody = headlines.filter((h) => h.body).length;
-        const { news, judgment, catalysts } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals);
+        const { news, judgment, catalysts, events } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs);
         // Preserve the independent signal extraction across a broader
         // judgment-cache rollover. Its exact signature + age guard decide
         // whether attachAiContractGuidance may reuse it.
@@ -38947,8 +39073,13 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
           : {};
         nextCache[sym] = {
           sig, metaSig, titles, headlineContent, spot: data.spot, news, judgment, catalysts,
+          ...(events ? { events: events.list } : {}),
           ...priorSignals,
         };
+        if (events) {
+          data._newsEvents = { list: events.list, fresh: true };
+          evCov.read += 1; evCov.fresh += 1; evCov.events += events.list.length; evCov.dropped += events.dropped;
+        }
         data.news = news;
         if (judgment) {
           data.fundamentals = { ...data.fundamentals, judgment };
@@ -38956,7 +39087,8 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
         data.catalysts = catalysts && catalysts.length ? catalysts : [];
         const fundTag = judgment ? ` · fundamentals ${judgment.verdict}` : "";
         const catTag = data.catalysts.length ? ` · ${data.catalysts.length} catalyst(s)` : "";
-        console.log(`  ✓ ${sym} — ${news.sentiment} (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}`);
+        const evTag = events ? ` · ${events.list.length} event(s)` : "";
+        console.log(`  ✓ ${sym} — ${news.sentiment} (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}${evTag}`);
       } catch (err) {
         console.log(`  ✗ ${sym} ticker judgment failed: ${err.message}`);
         // Budget stops and transient provider failures keep the last successful
@@ -38997,7 +39129,12 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}) {
     }
   }
   console.log(summarizeBodyFetchStats());
+  snapshotBodyFetchStats();
   hb.stop();
+  if (eventSources) {
+    evCov.failed = Math.max(0, evCov.names - evCov.read - (evCov.noNews || 0));
+    console.log(`News events: ${evCov.read}/${evCov.names} names read (${evCov.fresh} fresh), ${evCov.events} events, ${evCov.dropped} dropped as unsupported, ${evCov.failed} without a read.`);
+  }
   console.log(`Ticker-judgment cache: ${reused}/${entries.length} reused from the prior build.`);
   console.log(`Ticker-judgment cache misses: ${summarizeTickerJudgmentMisses(missBySym)}.`);
   return nextCache;
@@ -40489,6 +40626,11 @@ async function main() {
   // prior map forward untouched so a temporary flag flip doesn't clear it.
   const tickerJudgmentCachePrev = await readTickerJudgmentCache();
   let tickerJudgmentCacheNext = tickerJudgmentCachePrev;
+  // News event log (lib/news-events.mjs, Owner-only, accumulates): read
+  // before the wipe, written after it in the research block.
+  const newsEventLogPrev = await readPriorDataJson(NEWS_EVENT_LOG_KEY);
+  // News against open trades (lib/news-positions.mjs): its log, same rule.
+  const newsPositionLogPrev = await readPriorDataJson(NEWS_POSITIONS_KEY);
   resetNewsFeedHeadlineRows();
   const freeNewsPrior = await readFile(resolve(DATA_DIR, NEWS_EVIDENCE_KEY), "utf8").then(JSON.parse).catch(() => null);
   // Free deterministic collection overlaps existing work and never enters the
@@ -40496,6 +40638,11 @@ async function main() {
   // SEC 8-K filings (lib/sec-filing-news.mjs) cover every operating company;
   // funds file no company events worth a news row. A failed CIK map keeps the
   // CIKs saved in the prior state. NEWS_SEC_8K=0 skips the pass.
+  // The 8-K filings also feed the per-stock read's structured events
+  // (lib/news-events.mjs): handed over as soon as the SEC pass ends, with the
+  // prior state's filings as the fallback when it runs past the wait.
+  let resolveSecEvents = () => {};
+  const secEventsForRead = new Promise((r) => { resolveSecEvents = r; });
   const freeNewsPromise = fetchCikMap().catch(() => null).then((cikMap) => collectFreeNewsSources({
     universe: TICKERS,
     prior: freeNewsPrior,
@@ -40503,9 +40650,13 @@ async function main() {
     // Yahoo's mixed-case company names read better than EDGAR's capitals.
     secNames: Object.fromEntries(TICKERS.map((s) => [s, chains[s]?.fundamentals?.name || null]).filter(([, n]) => n)),
     secUserAgent: SEC_USER_AGENT,
-  }));
+    onSecState: (st) => resolveSecEvents(Array.isArray(st?.events) ? st.events : null),
+  })).finally(() => resolveSecEvents(null));
   if (AI_COMBINED) {
-    tickerJudgmentCacheNext = await attachTickerJudgments(chains, macroBackdrop, tickerJudgmentCachePrev);
+    tickerJudgmentCacheNext = await attachTickerJudgments(chains, macroBackdrop, tickerJudgmentCachePrev, {
+      secEvents: secEventsForRead,
+      secPriorEvents: freeNewsPrior?.sources?.["sec-8k"]?.events || [],
+    });
   } else {
     await attachAiNewsTakes(chains, macroBackdrop);
     // No explicit cooldown — acquireAiSlot() is shared across passes, so the
@@ -42229,6 +42380,33 @@ async function main() {
   } catch (err) {
     console.warn(`[grades] shadow signals skipped — ${String(err?.message || err).split("\n")[0]}`);
   }
+  // Grade v2 challenger (lib/grade-v2.mjs, logged only): the model for
+  // today's two chances is the bench prior, refitted walk-forward on the
+  // stored grades-daily rows whose 10-session outcome is in. The keys are
+  // appended to the shadow block in place once the pillars are scored (the
+  // Top Picks run before its archive record, then the grade index), so the
+  // run archive, grades-daily and new trades' entrySnapshot carry them.
+  // GRADE_V2=0 appends nothing.
+  let gradeV2Model = null;
+  if (gradeV2Enabled()) {
+    try {
+      gradeV2Model = fitGradeV2(gradeV2History(gradesDailyPrev?.days || [], { series: seriesFromChains(chains, { asOf: builtAtIso }), sectors: SECTORS }), { today: etDateKey(new Date(builtAtIso)) });
+      console.log(`[grade-v2] ${GRADE_V2_VERSION} model ${gradeV2Model.state} (${gradeV2Model.rows} resolved name-days over ${gradeV2Model.days} day(s))`);
+    } catch (err) {
+      console.warn(`[grade-v2] model skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
+  const gradeV2Apply = (source) => {
+    if (!gradeV2Model || !shadowSignalsToday) return 0;
+    try {
+      const rows = gradeV2Rows(gradeV2Inputs(source, { shadow: shadowSignalsToday, chains, nowMs: Date.parse(builtAtIso) }), gradeV2Model);
+      addGradeV2ToShadow(shadowSignalsToday, rows);
+      return Object.keys(rows).length;
+    } catch (err) {
+      console.warn(`[grade-v2] rows skipped — ${String(err?.message || err).split("\n")[0]}`);
+      return 0;
+    }
+  };
   const scannerExtras = {
     forcedLiquidation,
     pendingBuyouts: pendingBuyoutsForPicks,
@@ -42239,6 +42417,7 @@ async function main() {
     // PICKS_ODDS_GRADER). Context only.
     odds: predictionRun?.pub || null,
     shadow: shadowSignalsToday,
+    gradeV2Apply,
     oiTracker: scoringOiTracker,
     // Trending-IV payload (written just above) — the AI final grader's prompt
     // cites each candidate's IV momentum (1d/5d/20d + rising streak) from it.
@@ -42439,6 +42618,8 @@ async function main() {
   // Build the grade index once and reuse it for the grades file, the grade-change
   // history diff, and the picks-accuracy checkpoint scores (avoids re-scoring).
   const gradesIndex = buildGradesIndex(chains, scoringNarratives, streaksInfo.map, scoringUnusual, macroBackdrop, scoringVolumeFlags, { builtAtIso, priorGrades: gradesHistoryPrev?.latest ?? null, priorClosed: picksAccuracyPrev?.closed ?? null, ...scannerExtras });
+  // Grade v2 over the whole universe (every bake) for grades-daily.
+  { const n = gradeV2Apply(gradesIndex); if (n) console.log(`[grade-v2] ${n} name(s) scored for grades-daily`); }
   const gradesInfo = await writeGradesFile(chains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, scoringVolumeFlags, gradesIndex);
   console.log(`wrote data/grades.json — ${gradesInfo.count} tickers, ${gradesInfo.bytes} bytes`);
   // Valuation lab (lib/valuation-lab.mjs): one row of valuation inputs per
@@ -42571,6 +42752,7 @@ async function main() {
     if (!shadowSignalsToday) {
       try {
         shadowSignalsToday = buildShadowSignals(chains, shadowOpts);
+        gradeV2Apply(gradesIndex);
       } catch (err) {
         console.warn(`[grades] shadow signals skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
@@ -42716,6 +42898,47 @@ async function main() {
   // (lib/market-risk-stamp.mjs, log only): this build's Bottom tracker verdict
   // and the Quant labs fall / low-holds odds from the prior quant-labs.json
   // (the labs run after the engines). Nothing reads it into a decision.
+  // News against open trades (lib/news-positions.mjs, 2026-11-29): each open
+  // Top Picks and engine trade against its name's structured news events
+  // (this bake's reads plus the event log's last days). Flags and tightens
+  // are logged only; a buyout target or a clear thesis killer closes the
+  // trade at this decision run (NEWS_POSITION_ACT=0: logged as "would close").
+  let newsPositionCheck = null, newsPositionSummaryToday = null;
+  const newsPositionsOn = newsPositionFlagsEnabled(process.env);
+  // The event read's own data check (lib/data-checks.mjs checkNewsEvents):
+  // a read that failed for most names, or reads unsupported or all-negative
+  // events at once, closes nothing this run (flags are still logged).
+  const newsEventsCurrent = {};
+  for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) newsEventsCurrent[sym] = d._newsEvents.list;
+  let newsEventsFeed = null;
+  try { newsEventsFeed = newsEventCoverageOfRun() ? checkNewsEvents({ today: etDateKey(new Date(builtAtIso)), coverage: newsEventCoverageOfRun(), events: newsEventsCurrent }) : null; } catch { newsEventsFeed = null; }
+  if (newsPositionsOn) {
+    try {
+      const nowCut = Date.parse(builtAtIso) - 4 * 86400000;
+      const eventsBySym = {};
+      const add = (sym, ev) => {
+        if (!sym || !ev?.type) return;
+        const list = (eventsBySym[sym] ||= []);
+        if (!list.some((x) => x.title === ev.title && x.type === ev.type)) list.push(ev);
+      };
+      for (const [sym, d] of Object.entries(chains)) for (const ev of d?._newsEvents?.list || []) add(sym, ev);
+      for (const r of readNewsEventLog(newsEventLogPrev).rows) if (Date.parse(r.at || r.seenAt || "") >= nowCut) add(r.sym, r);
+      const trades = [
+        ...(picksAccuracyPrev?.open || []).map((e) => topPickTrade(e, pickTradeId)),
+        ...(enginesLoaded?.record?.open || []).map((t) => engineTrade(t, engineIsSharesTrade)),
+      ].filter(Boolean);
+      const actOk = newsPositionActEnabled(process.env) && newsEventsFeed?.state !== "fail";
+      if (newsPositionActEnabled(process.env) && !actOk) console.log(`News against open trades: closes held this run (the event read's data check failed: ${newsEventsFeed?.why?.join("; ") || "no detail"}).`);
+      newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY), nowIso: builtAtIso, act: actOk });
+      const lv = (l) => newsPositionCheck.rows.filter((r) => r.level === l).length;
+      // Counts only: this log is public.
+      console.log(`News against open trades: ${trades.length} trade(s) checked; ${lv("flag")} flag, ${lv("tighten")} tighten, ${lv("close")} close${newsPositionCheck.closes.size ? ` (${newsPositionCheck.closes.size} to close${refreshTopPicks ? " this run" : " at the next decision run"})` : ""}.`);
+    } catch (err) {
+      newsPositionCheck = null;
+      console.warn(`[news-positions] check skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
+  const newsClosesRun = newsPositionCheck?.closes?.size ? newsPositionCheck.closes : null;
   let marketRiskNow = null;
   try { marketRiskNow = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { marketRiskNow = null; }
   if (refreshTopPicks) {
@@ -42725,7 +42948,7 @@ async function main() {
       const loopForecast = loopState?.ledger && loopState.lastRun?.date === loopDay
         ? (symbol, side) => loopForecastFor(loopState.ledger, { date: loopDay, symbol, side, modelRows: loopState.lastRun?.modelRows ?? null })
         : null;
-      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, marketRisk: marketRiskNow });
+      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, marketRisk: marketRiskNow, newsCloses: newsClosesRun });
       console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed${acc.winRate != null ? `, ${(acc.winRate * 100).toFixed(0)}% win rate` : ""}`);
     } catch (err) {
       console.warn(`[picks] accuracy tracker skipped — ${String(err?.message || err).split("\n")[0]}`);
@@ -42819,7 +43042,7 @@ async function main() {
   try {
     const checksToday = etDateKey(new Date(builtAtIso));
     if (!enginesFeeds) throw new Error("engine feeds were not built");
-    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null }, {
+    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent } }, {
       today: checksToday, builtAtIso, mode: dataChecksMode(), switchedOff: feedsSwitchedOff(),
       universe: [...new Set([...TICKERS, ...ENGINES_MACRO_ETFS])],
       stocks: TICKERS.filter((s) => SECTORS[s] !== "ETF" && !ENGINES_MACRO_ETFS.includes(s)),
@@ -42873,6 +43096,7 @@ async function main() {
           rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE,
           research: await loadEnginesResearch(ROOT),
           controls: ownerControlsRun,
+          newsCloses: newsClosesRun,
           marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {
@@ -42897,11 +43121,38 @@ async function main() {
       }
     }
   }
+  // The news-against-open-trades log: this bake's rows, then each flagged
+  // trade followed to its close (the P/L at the flag, the lowest since, the
+  // final P/L), read from the records as written or carried this bake.
+  if (newsPositionsOn && newsPositionCheck) {
+    try {
+      const openNow = new Map(), closedNow = new Map();
+      for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) {
+        let doc = null;
+        try { doc = JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8")); } catch { doc = null; }
+        const idOf = (t) => (key === PICKS_ACCURACY_FILE ? pickTradeId(t) : t.tradeId);
+        for (const t of doc?.open || []) if (t?.symbol) openNow.set(idOf(t), t.optionPnlPct);
+        for (const t of doc?.closed || []) if (t?.symbol) closedNow.set(idOf(t), { pnl: t.optionPnlPct, status: t.status });
+      }
+      const act = newsPositionActEnabled(process.env);
+      const upd = updateNewsPositionLog(newsPositionLogPrev, { rows: newsPositionCheck.rows, open: openNow, closed: closedNow, nowIso: builtAtIso });
+      const summary = newsPositionSummary(upd.log, { act, flags: true });
+      await writeFile(resolve(DATA_DIR, NEWS_POSITIONS_KEY), JSON.stringify({ ...upd.log, summary }), "utf8");
+      newsPositionSummaryToday = summary;
+      console.log(`wrote data/${NEWS_POSITIONS_KEY} — ${upd.added} new row(s), ${summary.counts.open} open, ${upd.log.rows.length} logged`);
+    } catch (err) {
+      console.warn(`[news-positions] log skipped — ${String(err?.message || err).split("\n")[0]}`);
+      if (newsPositionLogPrev) { try { await writeFile(resolve(DATA_DIR, NEWS_POSITIONS_KEY), JSON.stringify(newsPositionLogPrev), "utf8"); } catch { /* prior copy stays in the store */ } }
+    }
+  } else if (newsPositionLogPrev) {
+    try { await writeFile(resolve(DATA_DIR, NEWS_POSITIONS_KEY), JSON.stringify(newsPositionLogPrev), "utf8"); } catch { /* prior copy stays in the store */ }
+  }
   // Grade-edge report and paper books. Stored grades and daily closes only.
   // No Gemini call. Written on every bake, including carry-forward runs, so the
   // Track Record can show the latest snapshot days. The shadow-signal table
   // (lib/shadow-research.mjs) rides the same file and the evidence board.
   let shadowResearchToday = null;
+  let newsEventLogToday = null, newsEventMeasureToday = null, gradeV2HistoryToday = null, gradeV2MeasureToday = null;
   try {
     let dailySnap = { days: [] };
     let picksSnap = null;
@@ -42921,6 +43172,38 @@ async function main() {
       console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} clear the bar, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
       console.warn(`[research] shadow research skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+    // News events (lib/news-events.mjs): this bake's fresh event reads join
+    // the log, each row gets its residual moves (beta x SPY out, sector
+    // demeaned; the same rows the grade IC uses) once the closes exist, and
+    // each event type is measured against its pass bar. Measurement only.
+    try {
+      const eventsBySym = {};
+      for (const [sym, d] of Object.entries(chains)) if (d?._newsEvents?.fresh && d._newsEvents.list.length) eventsBySym[sym] = d._newsEvents.list;
+      const logOn = newsEventLogEnabled(process.env);
+      const upd = logOn
+        ? updateNewsEventLog(newsEventLogPrev, { eventsBySym, builtAtIso, today: etDateKey(new Date(builtAtIso)), series: researchSeries, sectors: SECTORS, spotOf: (sym) => chains[sym]?.spot, coverage: newsEventCoverageOfRun() })
+        : { log: readNewsEventLog(newsEventLogPrev), added: 0, filled: 0 };
+      newsEventLogToday = upd.log;
+      if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
+      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });
+      research.newsEvents = newsEventMeasureToday;
+      console.log(`  · news events: ${upd.added} added, ${upd.filled} outcome(s) filled, ${upd.log.rows.length} logged, ${newsEventMeasureToday.counted} counted${logOn ? "" : " (NEWS_EVENT_LOG=0, file carried)"}`);
+    } catch (err) {
+      console.warn(`[news-events] log skipped — ${String(err?.message || err).split("\n")[0]}`);
+      if (newsEventLogPrev) { try { await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(newsEventLogPrev), "utf8"); } catch { /* the prior copy stays in the store */ } }
+    }
+    // Grade v2 challenger (lib/grade-v2.mjs): its stated chances graded on
+    // the same residual rows, against today's grade. Measurement only.
+    if (gradeV2Enabled()) {
+      try {
+        gradeV2HistoryToday = gradeV2History(dailySnap.days || [], { series: researchSeries, sectors: SECTORS });
+        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday);
+        research.gradeV2 = { ...gradeV2MeasureToday, model: gradeV2Model ? { state: gradeV2Model.state, rows: gradeV2Model.rows, days: gradeV2Model.days, up: gradeV2Model.up, beat: gradeV2Model.beat } : null };
+        console.log(`  · grade v2: ${gradeV2MeasureToday.days} graded day(s), ${gradeV2MeasureToday.rows} name-day(s), ${gradeV2MeasureToday.status}`);
+      } catch (err) {
+        console.warn(`[grade-v2] research skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
     }
     const info = await writeGradeResearchFile(DATA_DIR, research);
     console.log(`wrote data/grade-research.json — ${info.days} snapshot day(s), ${info.bytes} bytes${info.established ? ", five-session research threshold met" : ""}`);
@@ -43036,7 +43319,9 @@ async function main() {
     const board = buildEvidenceBoard({
       outcomes: picksOutcomesState, closed: accNow?.closed || [], open: accNow?.open || [], shadowDays, builtAtIso, today: todayEt,
       tradeBar: PICKS_MIN_CONVICTION, gradeModelVersion: GRADE_MODEL_VERSION, structurePolicyVersion: PICKS_STRUCTURE_POLICY_VERSION,
-      extraTests: [...(regimeLabPayload?.evidence || []), ...loopTests, ...(webullW3 ? w3EvidenceTests(webullW3, todayEt) : [])],
+      extraTests: [...(regimeLabPayload?.evidence || []), ...loopTests, ...(webullW3 ? w3EvidenceTests(webullW3, todayEt) : []),
+        ...(newsEventMeasureToday ? [newsEventsEvidenceTest(newsEventMeasureToday, { today: todayEt })].filter(Boolean) : []),
+        ...(gradeV2MeasureToday ? [gradeV2EvidenceTest(gradeV2MeasureToday, { model: gradeV2Model })] : [])],
       shadow: shadowResearchToday,
     });
     const boardInfo = await writeEvidenceBoard(DATA_DIR, board);
@@ -43142,6 +43427,8 @@ async function main() {
             ...forecastCalibrationSources((earningsForecastPrepared?.state || priorEarningsForecast)?.lab),
             // Chance of profit on the Webull trades (lib/trade-pop.mjs).
             ...popLabSources(popRows({ flagship: allClosed, engines: enginesRecord?.closed || [] })),
+            // Grade v2's two stated chances (logged challenger).
+            ...(gradeV2HistoryToday ? gradeV2CalibrationSources(gradeV2HistoryToday) : []),
           ],
         });
         for (const line of labsRun.lines) console.log(line);
@@ -43375,6 +43662,7 @@ async function main() {
     // Google News RSS is not a file of its own: pass the bake's own count of
     // names asked and answered (source row "google-news").
     sourcePayloads.set("google-news-rss.synthetic", { payload: googleNewsSourcePayload() });
+    sourcePayloads.set("article-bodies.synthetic", { payload: articleBodiesSourcePayload() });
     const health = buildSourceHealth({ payloads: sourcePayloads, prior: priorSourceHealth, builtAtIso, feedChecks: compactChecks(engineDataChecks) });
     const healthInfo = await writeSourceHealth(DATA_DIR, health);
     // The data-health alert's input (lib/data-health-alert.mjs): repo root,
@@ -43510,6 +43798,9 @@ async function main() {
     } catch (err) {
       console.warn(`[owner-brief] policy and news on held names skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
+    // News against open trades (lib/news-positions.mjs): the open flags,
+    // tightens and closes this bake logged.
+    ownerDeskForBrief.newsPositions = newsPositionSummaryToday ? { act: newsPositionSummaryToday.act, open: newsPositionSummaryToday.open.slice(0, 12) } : null;
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
     ownerDeskForBrief.dataChecks = compactChecks(engineDataChecks);

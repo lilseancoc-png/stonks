@@ -3,7 +3,7 @@
 // engines. Run: node scripts/data-checks-smoke.mjs (no npm script, so
 // verify:risk-cost stays green).
 import assert from "node:assert/strict";
-import { checkEngineFeeds, guardEngineInputs, dataChecksMode, compactChecks, checksBriefLine, feedsSwitchedOff, barsProblem, priorSession, sessionsBehind, FEEDS } from "../lib/data-checks.mjs";
+import { checkEngineFeeds, guardEngineInputs, dataChecksMode, compactChecks, checksBriefLine, feedsSwitchedOff, checkNewsEvents, barsProblem, priorSession, sessionsBehind, FEEDS } from "../lib/data-checks.mjs";
 import { buildEngineViews } from "../lib/engines/index.mjs";
 import { buildSourceHealth } from "../lib/source-health.mjs";
 import { buildOwnerMarketBrief } from "../lib/owner-market-brief.mjs";
@@ -48,6 +48,7 @@ function input(over = {}) {
     vix, vix3m, liveVol: { date: TODAY, vix: 21, vix3m: 22 },
     fred, fearGreed: { score: 30, asOf: `${TODAY}T14:00:00Z`, stale: false }, fearHistory: [{ date: "2026-11-20", score: 28 }, { date: PRIOR, score: 29 }],
     sectorBars: { XLE: bars(90), XLV: bars(140) }, sectorSpot: { XLE: 95.5, XLV: 148 },
+    newsEvents: { coverage: { names: STOCKS.length, read: STOCKS.length, fresh: 4, events: 12, dropped: 1, failed: 0, noNews: 0, at: `${TODAY}T15:00:00Z` }, events: Object.fromEntries(STOCKS.map((s, i) => [s, i % 3 ? [] : [{ type: "guidance", novelty: "new", surprise: 1, confidence: "medium" }]])) },
     barMap,
   };
   return { ...base, ...over };
@@ -271,6 +272,24 @@ test("source health carries the checks; the Owner brief adds one finding on a fa
   assert.deepEqual(brief.desk.dataChecks.failed, ["news"]);
   const quiet = buildOwnerMarketBrief({ builtAtIso: `${TODAY}T16:00:00Z`, desk: { dataChecks: ok } });
   assert.equal(quiet.findings.find((x) => x.id === "desk:data"), undefined);
+});
+
+
+test("news events: coverage, unsupported events and an all-negative read fail; the guard notes held closes", () => {
+  const cov = (o) => ({ names: 20, read: 20, fresh: 5, events: 20, dropped: 2, failed: 0, noNews: 0, at: `${TODAY}T15:00:00Z`, ...o });
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: null }).state, "missing");
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: cov({}) }).state, "ok");
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: cov({ read: 6 }) }).state, "fail");
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: cov({ events: 10, dropped: 6 }) }).state, "warn");
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: cov({ events: 4, dropped: 10 }) }).state, "fail");
+  const neg = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`N${i}`, [{ surprise: -2, novelty: "new", confidence: "high" }]]));
+  assert.equal(checkNewsEvents({ today: TODAY, coverage: cov({}), events: neg }).state, "fail");
+  const c = run(input({ newsEvents: { coverage: cov({ read: 2 }), events: {} } }));
+  const f = feed(c, "news-events");
+  assert.equal(f.state, "fail"); assert.equal(f.guarded, true);
+  assert.ok(guardEngineInputs(input(), c).dataGuard.skipped.some((x) => x.id === "news-events"));
+  assert.equal(feed(run(input({ newsEvents: undefined })), "news-events").state, "missing");
+  assert.ok(feedsSwitchedOff({ NEWS_EVENTS: "0" }).includes("news-events"));
 });
 
 console.log(`data-checks-smoke: ${passed} passed`);

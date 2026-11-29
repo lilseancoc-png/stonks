@@ -661,5 +661,10 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
   .heatmap-source-seg { flex: 1; }
   .heatmap-source-seg button { flex: 1; min-height: 34px; }
 }
+/* News on open trades (Open picks, lib/news-positions.mjs, 2026-11-29). */
+.op-news { margin: 18px 0; }
+.op-news h3 { margin: 0 0 4px; font-size: 15px; }
+.op-news > p { margin: 0 0 8px; font-size: 12.5px; }
+.op-news .acc-qtable th:nth-child(-n+4), .op-news .acc-qtable td:nth-child(-n+4) { text-align: left; }
 `;
 }

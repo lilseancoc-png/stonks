@@ -39962,7 +39962,7 @@ ${renderExportBindings()}
   // the persisted side-adjusted underlyingPnlPct vs optionPnlPct), winner
   // anatomy, the best/worst segments across every breakdown dimension, a fired-
   // diagnostics "what to fix next" list, and a per-pick why-it-won/lost feed.
-  var ACC_STATUS_LABEL = { 'hit-tp-prem':'take-profit', 'trail-stop':'trail stop (half banked)', 'hit-stop-prem':'premium stop', 'hit-stop-under':'stock stop', 'thesis-broken':'thesis broken', 'event-review':'event review', 'shock-time':'post-shock time limit', 'time-limit':'hold time limit', 'theta-stop':'theta stop', 'timed-out':'14-day time stop (retired)', 'expired':'expired', 'pre-earnings':'pre-earnings exit (retired)', 'dropped':'left universe', 'left-coverage':'name left coverage (not counted)', 'owner-avoid':'closed by your Avoid', 'never-trade':'closed: on the never-trade list', 'reset':'weekly reset close (retired)', 'open-mark':'open mark' };
+  var ACC_STATUS_LABEL = { 'hit-tp-prem':'take-profit', 'trail-stop':'trail stop (half banked)', 'hit-stop-prem':'premium stop', 'hit-stop-under':'stock stop', 'thesis-broken':'thesis broken', 'event-review':'event review', 'shock-time':'post-shock time limit', 'time-limit':'hold time limit', 'theta-stop':'theta stop', 'timed-out':'14-day time stop (retired)', 'expired':'expired', 'pre-earnings':'pre-earnings exit (retired)', 'dropped':'left universe', 'left-coverage':'name left coverage (not counted)', 'owner-avoid':'closed by your Avoid', 'news-close':'closed on news', 'never-trade':'closed: on the never-trade list', 'reset':'weekly reset close (retired)', 'open-mark':'open mark' };
   // Loss-attribution thresholds (mirror diagnose-pick-losses.mjs): a side-
   // adjusted stock move <= -3% against the trade is clearly direction-driven;
   // >= -1% (flat or favorable) with a red option is pure vehicle bleed.
@@ -41823,7 +41823,7 @@ ${renderExportBindings()}
   // text, and "Copy all" copies exactly what the feed link shows). Change one,
   // change the other. Ids and times are always ET so the tab matches the feed.
   var TL_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var TL_CLOSE_REASON = { 'hit-tp-prem':'take-profit hit', 'trail-stop':'trail stop', 'hit-stop-prem':'premium stop hit', 'hit-stop-under':'stock stop hit', 'thesis-broken':'thesis broken', 'event-review':'closed at the post-event review', 'shock-time':'post-shock time limit', 'time-limit':'held its sessions (hold exit)', 'theta-stop':'theta stop', 'expired':'contract expired', 'dropped':'name left the universe', 'left-coverage':'name left coverage (not counted in the record)', 'owner-avoid':'closed by your Avoid control', 'never-trade':'closed: on the never-trade list' };
+  var TL_CLOSE_REASON = { 'hit-tp-prem':'take-profit hit', 'trail-stop':'trail stop', 'hit-stop-prem':'premium stop hit', 'hit-stop-under':'stock stop hit', 'thesis-broken':'thesis broken', 'event-review':'closed at the post-event review', 'shock-time':'post-shock time limit', 'time-limit':'held its sessions (hold exit)', 'theta-stop':'theta stop', 'expired':'contract expired', 'dropped':'name left the universe', 'left-coverage':'name left coverage (not counted in the record)', 'owner-avoid':'closed by your Avoid control', 'news-close':'closed on news (a buyout or a thesis-breaking event)', 'never-trade':'closed: on the never-trade list' };
   var TL_RULE = '============================================================';
   var TL_LABEL_W = 10;
   var tlFmt = null;
@@ -42215,8 +42215,39 @@ ${renderExportBindings()}
     if (!engState.data) return '';
     return popCheckHtml(engState.data.popCheck || null);
   }
+  // News against open trades (lib/news-positions.mjs, 2026-11-29): the open
+  // flags, tightens and closes from news-positions.json (Owner-only).
+  var opNewsState = { data: null, loading: false, error: false };
+  function opLoadNews(){
+    if (!HAS_OWNER_ACCESS || opNewsState.data || opNewsState.loading || opNewsState.error) return;
+    opNewsState.loading = true;
+    fetch(dataUrl('news-positions.json'), { cache: 'no-cache' })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function(j){ opNewsState.data = j || {}; })
+      .catch(function(){ opNewsState.error = true; })
+      .then(function(){ opNewsState.loading = false; if (opNewsState.data && $('open-picks-root')) renderOpenPicks(); });
+  }
+  function opNewsHtml(){
+    var sm = opNewsState.data && opNewsState.data.summary;
+    var rows = sm && Array.isArray(sm.open) ? sm.open : [];
+    if (!rows.length) return '';
+    var LV = { flag: ['News against', 'ers-chip ers-chip-flat'], tighten: ['News against, price agrees', 'ers-chip ers-chip-neg'], close: [sm.act ? 'Closed on news' : 'Would close (closing off)', 'ers-chip ers-chip-neg'] };
+    var body = rows.slice(0, 20).map(function(r){
+      var lv = LV[r.level] || [r.level, ''];
+      var ev = r.event || {};
+      var who = r.src === 'engine' ? (r.engine || 'engine') : 'Top Picks';
+      var pnl = function(v){ return v == null || !isFinite(Number(v)) ? '—' : '<span class="' + (Number(v) >= 0 ? 'sig-pos' : 'sig-neg') + '">' + accPct(Number(v)) + '</span>'; };
+      return '<tr><td><b>' + escapeHtml(r.symbol) + '</b></td><td>' + escapeHtml(who) + '</td><td><span class="' + lv[1] + '">' + escapeHtml(lv[0]) + '</span></td>' +
+        '<td>' + escapeHtml(String(ev.title || '').slice(0, 140)) + (ev.type ? ' <small class="muted">(' + escapeHtml(ev.type) + ', surprise ' + (ev.surprise > 0 ? '+' : '') + escapeHtml(String(ev.surprise)) + ', ' + escapeHtml(ev.tier || 'source') + ')</small>' : '') + '</td>' +
+        '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
+    }).join('');
+    return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
+  }
   function renderOpenPicks(){
     var root = $('open-picks-root'); if (!root) return;
+    if (HAS_OWNER_ACCESS) opLoadNews();
     bindOpenPicksControls(root);
     var eyebrow = $('open-picks-eyebrow');
     var d = openPicksState.data || {};
@@ -42252,13 +42283,13 @@ ${renderExportBindings()}
       marks.length ? { val: accPct(accMean(marks)), lbl: 'avg Top Picks mark · ' + greens + '/' + marks.length + ' green', cls: accMean(marks) >= 0 ? 'sig-pos' : 'sig-neg', tip: 'Average modeled contract P&L across the open Top Picks trades (unrealized).' } : null,
     ]);
     if (!open.length){
-      root.innerHTML = bookRiskHtml([], engOpen) + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+      root.innerHTML = bookRiskHtml([], engOpen) + opNewsHtml() + '<p class="acc-pane-empty">No Top Picks trades are open right now. New ones open at the 11:00 and 15:30 ET Top Picks runs.</p>' + engHtml + popCheckOpenHtml() + tradeLinesHtml([], Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
       openPicksRunHealth(root, d);
       return;
     }
     loadAccFills();
     var opSort = VIEWS.choose('open-picks.sort', 'newest', OPEN_PICK_SORTS.map(function(o){ return o[0]; }));
-    root.innerHTML = bookRiskHtml(open, engOpen) + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
+    root.innerHTML = bookRiskHtml(open, engOpen) + opNewsHtml() + openPicksControlsHtml(opSort) + accOpenGroupHtml(open, opSort, VIEWS.viewMode('open-picks') === 'table') + engHtml + popCheckOpenHtml() + tradeLinesHtml(open, Array.isArray(d.closed) ? d.closed : [], d.builtAtIso);
     // Strategy engines: a note when a Top Picks trade and an engine trade are on the exact same contract.
     var engNote = typeof engFlagshipSharedHtml === 'function' ? engFlagshipSharedHtml(open) : '';
     if (engNote){ var engAfter = root.querySelector('.book-risk'); if (engAfter) engAfter.insertAdjacentHTML('afterend', engNote); else root.insertAdjacentHTML('afterbegin', engNote); }
