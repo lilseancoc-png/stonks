@@ -20,6 +20,21 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-11-29
+
+### Changed
+- Run the tests shipped from Nov 23 to 29 in the Update Checker CI job (they had no CI step): book risk, the engine data checks, the Top Picks review, the daily bar gap fill, and the Track Record rule-change dots and last-good stock page browser tests.
+
+### Fixed
+- Stop the engine data check failing the **Webull order-flow feed** on every build. It treated a negative net share (big orders selling on balance) as an impossible value, so on most days the feed read "fail" and the engine guard held back the Flow engine's big-order paper trial. Only a share past 100% either way is now dropped (`checkWebullFlow` in `lib/data-checks.mjs`).
+- Stop the **GDELT news pass** sending requests after GDELT rate-limits it. An HTTP 429 now waits 30 seconds once, and a second one in a row ends the pass as "rate limited" (the stocks not reached wait for the next bake) instead of failing every remaining stock (`lib/policy-news/gdelt.mjs`). GitHub's shared runners are often limited by GDELT, so low coverage there can continue.
+- Fill **daily bars Yahoo left out** from the same stock's 30-minute bars. After SanDisk's 8-for-1 split, Yahoo's daily chart skipped Nov 20 to 25 while its 30-minute chart had every session, so SNDK's technicals and charts jumped from Nov 19 to Nov 27 and the strategy engines left it out as stale. A missing session is rebuilt only from a complete regular session (open of the first bar, close of the last, high and low of all, volume summed), never for today, a closed day, or a close more than 2x from the last daily close (a split the 30-minute bars may not carry) (`lib/daily-bar-gaps.mjs`, logged per stock in the build).
+- Drop the flat, zero-volume **after-close rows** Yahoo sends for a 13:00 ET early close from the 30-minute bars, which drew a flat tail on the 1W / 1M charts after Nov 27 (`trimEarlyClose`).
+- When the **Claude account runs out of credit or hits a spend limit**, stop retrying it like a rate limit. A spend-cap 429 used to wait out six backoffs on every call; now the first such reply marks both Claude models, and with the Gemini fallback on (`AI_GEMINI_FALLBACK=1`) that call and every later one go straight to Gemini. Without the fallback the calls fail at once. The AI health report and its issue say "Claude account limit reached" with what to do (`accountLimit` in `scripts/insight-provider.mjs`, `classifyAiError` in `build.mjs`).
+
+### Perf
+- Use **Anthropic's prompt cache** on the per-stock news and fundamentals read under Claude. The ~2,900-token instructions now go as the cached system prompt, and the first call of the pass again goes alone so the rest read the cache at a tenth of the input price (the first-call wait had been switched off for Claude). About $0.10 to $0.15 a trading day less; the instructions and output schema are unchanged. `AI_CLAUDE_PROMPT_CACHE=0` sends them without the cache mark; Gemini calls keep their old shape.
+
 ## [Unreleased]
 
 ### Added

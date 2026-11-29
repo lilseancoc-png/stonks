@@ -50,6 +50,13 @@ non-Top-Picks bake the same day.
   only by `lastOkDate`.
 - The engines page's data check says how many stocks had a news read (the
   news gate and Downside's news points skip a stock with none).
+- **Rate limits (2026-11-29).** GDELT often limits GitHub's shared runners.
+  An HTTP 429 (or another error answer carrying GDELT's "limit requests"
+  text) now waits 30 seconds once (`GDELT_RATE_WAIT_MS`); a second one in a
+  row stops the pass as `rate limited`. A plain-text limit answer sent with a
+  200 still stops the pass at once, as before. Stocks not reached stay due
+  for the next non-Top-Picks bake. If reads stay low, Owner Settings `GDELT_NEWS`
+  turns the source off.
 
 ## Tagging rules (Federal Register)
 

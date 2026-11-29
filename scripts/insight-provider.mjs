@@ -33,6 +33,9 @@ export function geminiFallbackModel(model) {
 
 const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
+// Both Claude models share one account: when its credit or spend limit runs
+// out, both stop at once (classifyAiError in build.mjs marks them together).
+export const CLAUDE_INSIGHT_MODELS = Object.freeze([HAIKU, SONNET]);
 export function insightModel(geminiModel, tier = "fast") {
   if (INSIGHT_PROVIDER === "gemini") return geminiModel;
   return tier === "analysis" ? SONNET : HAIKU;
@@ -75,7 +78,10 @@ function claudeUsage(model, usage, batch) {
   };
 }
 
-function claudeRequest({ model, contents, config }) {
+// `cacheSystem` (a request field, not a Gemini config field) marks the system
+// prompt for Anthropic's prompt cache, for a pass that sends the same long
+// instructions many times within five minutes. The Gemini wrapper drops it.
+function claudeRequest({ model, contents, config, cacheSystem = false }) {
   if (model !== HAIKU && model !== SONNET) throw new Error("Unsupported Claude insight model: " + model);
   const search = Boolean(config.tools?.some(tool => tool.googleSearch));
   const useThinking = config.thinkingConfig?.thinkingBudget > 0;
@@ -95,7 +101,11 @@ function claudeRequest({ model, contents, config }) {
   // existing output budgets available for the answer. Sonnet 5.5 uses
   // between_tools when it should answer without any up-front thinking.
   if (!useThinking) request.thinking = { type: model === SONNET ? "between_tools" : "disabled" };
-  if (system) request.system = system;
+  if (system) {
+    request.system = cacheSystem
+      ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
+      : system;
+  }
   if (search) request.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
   return request;
 }
@@ -119,8 +129,17 @@ async function claudeFetch(path, { apiKey, workspaceId, timeout }, request) {
     const reference = requestId ? ", request " + requestId : "";
     const code = detail.error?.details?.error_code;
     const model = request?.model ? " for model " + request.model : "";
-    const error = new Error(`Claude HTTP ${response.status} (${type}${code ? "/" + code : ""})${model}${hint}${reference}`);
+    // Out of credit or past a spend limit (2026-11-29): a 402 billing error,
+    // a spend-cap 429, or the older 400 "credit balance is too low". No retry
+    // clears it until the account is topped up, so it must not be retried
+    // like a rate limit; build.mjs sends later calls to Gemini when allowed.
+    const accountLimit = response.status === 402 || type === "billing_error" ||
+      /spend_limit|billing/i.test(String(code || "")) ||
+      /credit balance|spend(?:ing)? limit|usage limits?/i.test(String(detail.error?.message || ""));
+    const tag = accountLimit ? ", account limit" : "";
+    const error = new Error(`Claude HTTP ${response.status} (${type}${code ? "/" + code : ""}${tag})${model}${hint}${reference}`);
     error.status = response.status;
+    error.accountLimit = accountLimit;
     error.schemaRejected = response.status === 400 && /schema|grammar/i.test(detail.error?.message || code || "");
     throw error;
   }
@@ -207,7 +226,7 @@ export function createInsightClient(timeout, provider) {
   if (provider === "gemini") {
     const { models, caches, batches } = new GoogleGenAI({ apiKey, httpOptions: { timeout } });
     return {
-      generateContent: request => models.generateContent(request),
+      generateContent: ({ cacheSystem, ...request }) => models.generateContent(request),
       caches,
       batches: {
         create: request => batches.create(request),

@@ -32,7 +32,8 @@ function input(over = {}) {
   const chains = {}, barMap = {};
   for (const s of TICKERS) { barMap[s] = bars(); chains[s] = { spot: barMap[s][barMap[s].length - 1].c, earningsHx: { next: { date: "2026-12-10" } } }; }
   const policyNews = Object.fromEntries(STOCKS.map((s) => [s, { frn: 0, nvr: 1.1, ntn: 0.1 }]));
-  const webullFlow = Object.fromEntries(STOCKS.map((s) => [s, { wfl: 5, wft: 1e6, wfl5: 3, date: PRIOR }]));
+  // wft is the all-size net share (%), signed like wfl: half the names sell.
+  const webullFlow = Object.fromEntries(STOCKS.map((s, i) => [s, { wfl: i % 2 ? -4 : 5, wft: i % 2 ? -12.5 : 2.1, wfl5: 3, date: PRIOR }]));
   const crowdRollup = STOCKS.map((s) => ({ symbol: s, shortZ20: 0.4, borrowFeePct: null }));
   const vix = bars(20).map((b) => ({ t: b.t, v: b.c }));
   const vix3m = bars(22).map((b) => ({ t: b.t, v: b.c }));
@@ -170,6 +171,19 @@ test("webull flow: a net share past 100% drops that name; a stale log fails", ()
   const c2 = run(input({ webullFlow: old }));
   assert.equal(feed(c2, "webull-flow").state, "fail");
   assert.equal(guardEngineInputs(input({ webullFlow: old }), c2).webullFlow, null);
+});
+
+test("webull flow: net selling (negative wft) is normal; only a share past 100% either way is dropped", () => {
+  const sell = Object.fromEntries(STOCKS.map((s) => [s, { wfl: -24.1, wft: -31.6, wfl5: -9.8, date: PRIOR }]));
+  const c = run(input({ webullFlow: sell }));
+  assert.equal(feed(c, "webull-flow").state, "ok", feed(c, "webull-flow").detail);
+  assert.equal(feed(c, "webull-flow").bad, 0);
+  const inp = input();
+  inp.webullFlow = { ...inp.webullFlow, S4: { wfl: 3, wft: -140, wfl5: 2, date: PRIOR } };
+  const c2 = run(inp);
+  assert.equal(feed(c2, "webull-flow").state, "warn");
+  assert.match(feed(c2, "webull-flow").names.S4, /-140% \(wft\)/);
+  assert.equal(guardEngineInputs(inp, c2).webullFlow.S4, undefined);
 });
 
 test("option flow: an old scan or impossible premiums fail and the guard drops it", () => {

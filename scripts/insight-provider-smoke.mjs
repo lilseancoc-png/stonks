@@ -18,8 +18,9 @@ globalThis.fetch = async (url, options) => {
 };
 process.env.GEMINI_API_KEY = "fixture-google";
 reply = Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "ok" }] } }] });
-const googleResult = await gemini.createInsightClient(5000).generateContent({ model: "gemini-fixture", contents: "fixture" });
+const googleResult = await gemini.createInsightClient(5000).generateContent({ model: "gemini-fixture", contents: "fixture", cacheSystem: true });
 assert.equal(googleResult.text, "ok");
+assert.doesNotMatch(JSON.stringify(request.body), /cacheSystem|cache_control/, "the Claude cache mark never reaches Gemini");
 assert.equal(new URL(request.url).hostname, "generativelanguage.googleapis.com");
 assert.equal(request.headers.has("authorization"), false);
 
@@ -113,8 +114,36 @@ reply = Response.json({ error: { type: "rate_limit_error", message: "sensitive d
 await assert.rejects(client.generateContent(base), error => {
   assert.match(error.message, /429.*retry in 17s.*req_fixture/);
   assert.doesNotMatch(error.message, /sensitive details|fixture-claude/);
+  assert.equal(error.accountLimit, false, "a plain rate limit is not an account limit");
   return true;
 });
+// Out of credit or past a spend limit (2026-11-29): the three shapes the API
+// uses are tagged so the build stops retrying them.
+for (const [status, error] of [
+  [400, { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." }],
+  [402, { type: "billing_error", message: "Billing problem" }],
+  [429, { type: "rate_limit_error", message: "Monthly spend cap", details: { error_code: "enforced_spend_limit_reached" } }],
+]) {
+  reply = Response.json({ error }, { status });
+  await assert.rejects(client.generateContent(base), err => {
+    assert.equal(err.accountLimit, true, "account limit on HTTP " + status);
+    assert.match(err.message, /account limit/);
+    assert.doesNotMatch(err.message, /credit balance|Monthly spend cap/, "the API's own text stays out of logs");
+    return true;
+  });
+}
+reply = Response.json({ error: { type: "invalid_request_error", message: "messages: roles must alternate" } }, { status: 400 });
+await assert.rejects(client.generateContent(base), err => err.accountLimit === false);
+// The cache mark on the system prompt, only when asked for.
+answer([{ type: "text", text: "{}" }]);
+await client.generateContent({ ...base, model: fast, cacheSystem: true });
+assert.ok(Array.isArray(request.body.system), "a cached system prompt is sent as a text block");
+assert.deepEqual(request.body.system.at(-1).cache_control, { type: "ephemeral" });
+assert.match(request.body.system[0].text, /Use this JSON schema/);
+assert.equal(request.body.cacheSystem, undefined, "the flag itself is not sent");
+answer([{ type: "text", text: "{}" }]);
+await client.generateContent({ ...base, model: fast });
+assert.equal(typeof request.body.system, "string", "no cache mark unless asked");
 
 const proxyFacts = { board: [], executives: [], classes: [], owners: [] };
 answer([{ type: "text", text: JSON.stringify(proxyFacts) }]);
@@ -221,7 +250,8 @@ globalThis.fetch = async (url) => {
 firstResponse = Response.json({ content: [{ type: "text", text: JSON.stringify(brief) }], usage, stop_reason: "end_turn" });
 assert.equal((await generateBrief(routed, "morning", "2026-11-02", {})).model, analysis);
 assert.deepEqual(hosts, ["api.anthropic.com"]);
-const unavailableReplies = [401, 402, 403, 404, 408, 429, 503, 529].map(status =>
+// 402 is an account limit, which sticks for the rest of the run: tested last.
+const unavailableReplies = [401, 403, 404, 408, 429, 503, 529].map(status =>
   Response.json({ error: { type: "test_error" } }, { status, headers: { "retry-after": "300" } }));
 unavailableReplies.push(new DOMException("Provider timed out", "TimeoutError"));
 for (const response of unavailableReplies) {
@@ -254,5 +284,34 @@ const keylessPrimary = await generateBrief(createInsightClient(5000), "morning",
 assert.equal(keylessPrimary.model, "gemini-3.6-flash");
 assert.deepEqual(hosts, ["generativelanguage.googleapis.com"]);
 assert.ok(transcriptSummaryGenerateConfig("gemini").responseSchema, "Gemini transcripts keep their original request schema");
+
+// Account limit (2026-11-29). With the fallback on, the first out-of-credit
+// reply goes on to Gemini, and every later call skips Claude; the health
+// report names it.
+process.env.ANTHROPIC_API_KEY = "fixture-claude";
+const limited = createInsightClient(5000);
+hosts.length = 0;
+firstResponse = Response.json({ error: { type: "billing_error", message: "Billing problem" } }, { status: 402 });
+assert.equal((await generateBrief(limited, "morning", "2026-11-02", {})).model, "gemini-3.6-flash");
+assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com"]);
+hosts.length = 0;
+assert.equal((await generateBrief(limited, "morning", "2026-11-02", {})).model, "gemini-3.6-flash");
+assert.deepEqual(hosts, ["generativelanguage.googleapis.com"], "later calls skip Claude once the account is out");
+assert.equal(aiModelForAttempt(analysis, 0), "gemini-3.6-flash");
+const limitHealth = computeAiHealthReport();
+assert.equal(limitHealth.status, "degraded");
+assert.equal(limitHealth.accountLimit, "HTTP 402");
+assert.ok(limitHealth.reasons.some(r => /Claude account limit reached .*went to Gemini/.test(r)));
+// Without the fallback an account limit fails at once: one request, no
+// rate-limit backoff (a spend-cap 429 used to wait out six retries per call).
+delete process.env.AI_GEMINI_FALLBACK;
+const alone = createInsightClient(5000);
+hosts.length = 0;
+firstResponse = Response.json({ error: { type: "rate_limit_error", details: { error_code: "enforced_spend_limit_reached" } } }, { status: 429 });
+const started = Date.now();
+await assert.rejects(generateBrief(alone, "morning", "2026-11-02", {}), /account limit/);
+assert.deepEqual(hosts, ["api.anthropic.com"]);
+assert.ok(Date.now() - started < 5000, "no backoff on an account limit");
+assert.ok(computeAiHealthReport().reasons.some(r => /later Claude calls failed at once/.test(r)));
 
 console.log("Insight providers passed: routing, failover, refusals, brief, Leadership, grounded search, transcript batching, and cost.");
