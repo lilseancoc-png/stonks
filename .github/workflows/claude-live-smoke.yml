@@ -1,0 +1,38 @@
+name: Claude live verification
+
+on:
+  workflow_dispatch:
+  # Exercise the real provider before the integration reaches main.
+  push:
+    branches: [codex/claude-insights]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify provider contracts offline
+        run: |
+          npm run verify:ai-cost
+          npm run verify:transcripts
+          npm run test:workflow-schedules
+      - name: Verify Claude on synthetic fixtures
+        env:
+          AI_PROVIDER: claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_THESIS_SEARCH: "0"
+          PICKS_AI_SKIP_WHEN_NONE_READY: "0"
+          PICKS_MAX_AI_THESES: "1"
+        run: node scripts/claude-live-smoke.mjs
