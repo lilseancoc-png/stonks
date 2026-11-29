@@ -1851,6 +1851,28 @@ or gate is considered. No switch: it changes nothing.
 Both: no AI call, no new download, no new file. Test:
 `node scripts/engine-trade-stamps-smoke.mjs`.
 
+## News events pack (2026-11-29)
+
+`ENGINE_FIXES` step 14 (`EVENT_PACK`, key `|events:`), every signal engine and
+Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
+`runEngines` each name's high-impact company events still in force
+(`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
+confidence, not an analyst note, an industry story or "other"; from the last 3
+days, or 14 for news the read says lasts quarters) with its priced-in check:
+the stock's move after SPY since the event against 1.5 daily moves per
+surprise point (at least 2% a point). In `consider()` after the GDELT news
+gate, `eventBlock` holds back a new long against bad news and a new put
+against good news while the check reads **no** or **partly**; once the move
+has happened (yes), went the other way (against) or cannot be read (unclear)
+nothing is held. The skipped trade is a shadow trade (Fundamentals, a standing
+engine, makes none, as with the news gate). Core engines are never gated. New
+trades carry `events` (type, surprise, priced) for the name. A failed
+news-event data check sets `newsEvents` to null for that run. The engines page
+health has `events` (names with an event, names with one not priced). Off: the
+news read never holds back a trade; the rules step is the key only. History
+test: no event history, so the gate has no backtest and is judged live on its
+shadow trades.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

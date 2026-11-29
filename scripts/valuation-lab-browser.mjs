@@ -17,7 +17,10 @@ import { VALUATION_LAB_KEY } from '../lib/valuation-lab.mjs';
 
 const output = process.env.VALUATION_LAB_BROWSER_OUT || resolve(tmpdir(), 'stonks-valuation-lab-browser');
 await mkdir(output, { recursive: true });
-const payload = valuationPayload();
+// One big-news item on MEGA (labeling audit, 2026-11-29): the card, its
+// priced-in line and the button that reprices the model.
+const NEWS_ITEM = { sym: 'MEGA', type: 'regulatory', label: 'Regulator or government', surprise: -2, impact: 'high', review: true, why: ['Major negative surprise'], title: 'Export ban on the main product', detail: 'Sales of the main product to one region stop; about $5B of revenue a year.', horizon: 'quarters', at: '2026-11-16T21:00:00Z', amountUsdM: 5000, hits: 'revenue', src: { publisher: 'Reuters', link: 'https://example.com/a' }, priced: { state: 'partly', afterSpyPct: -4, needPct: 7.5 } };
+const payload = valuationPayload({ newsReview: { MEGA: [NEWS_ITEM] }, newsPreset: () => ({ add: { g1: -5 }, note: 'First-year revenue growth -5 points.' }) });
 let owner = true, haveFile = true;
 const server = await startSiteServer({ owner: () => owner, data: (key) => (key === VALUATION_LAB_KEY ? (haveFile ? payload : null) : null) });
 const browser = await launchBrowser();
@@ -49,6 +52,12 @@ try {
     check(vp.width > 1100 ? inboxOpen : !inboxOpen, vp.name + (vp.width > 1100 ? ': inputs open beside the results' : ': inputs folded above the results on a phone'));
     check(/at defaults/.test(await s.page.locator('#vl-inbox-n').innerText()), vp.name + ': inputs say they are at defaults');
     check(/Mega Platforms/.test(await s.page.locator('[data-vl-sym]').inputValue().then(() => s.page.locator('[data-vl-sym] option:checked').innerText())), vp.name + ': ?symbol= picks the stock');
+    // Big news since the last report: shown with its labels, never applied by itself.
+    const newsText = await s.page.locator('#vl-out .vl-news').innerText();
+    check(/Big news since the last report/.test(newsText) && /High impact/.test(newsText) && /Needs review/.test(newsText) && /partly priced in/.test(newsText) && /about \$5B of revenue/.test(newsText), vp.name + ': big news card with its labels');
+    check((await s.page.locator('#vl-out .vl-news a[href="https://example.com/a"]').count()) === 1, vp.name + ': the source link');
+    check((await s.page.locator('#vl-inputs .vl-changed').count()) === 0, vp.name + ': the news is not applied by itself');
+    await s.page.locator('#vl-out .vl-news').screenshot({ path: resolve(output, `${vp.name}-news.png`) });
     let problems = await pageProblems(s);
     check(problems.length === 0, vp.name + ': ' + problems.join(' | '));
     await s.page.screenshot({ path: resolve(output, `${vp.name}.png`), fullPage: true });
@@ -87,6 +96,15 @@ try {
     await s.page.locator('[data-vl-preset="dsweep"]').click();
     await settle(s.page, 200);
     check(/\+2\.80?%/.test(await s.page.locator('[data-vl-iv="politicsPct"]').innerText()), vp.name + ': Democratic sweep sets the sector tilt');
+    // The news button reprices the model and marks the input it moved.
+    await s.page.locator('[data-vl-reset]').click();
+    await settle(s.page, 200);
+    const plain = await modeled(s.page);
+    await s.page.locator('#vl-out .vl-news [data-vl-preset="news-1"]').click();
+    await settle(s.page, 200);
+    const priced = await modeled(s.page);
+    check(parseFloat(priced.replace(/[$,]/g, '')) < parseFloat(plain.replace(/[$,]/g, '')) && (await s.page.locator('#vl-inputs .vl-changed').count()) >= 1, vp.name + `: the news button lowers the value (${plain} -> ${priced})`);
+    check(!JUNK.test(await s.page.locator('#vl-out').innerText()), vp.name + ': no raw values after the news button');
     // The usual-surprise button sets the earnings surprise.
     await s.page.locator('[data-vl-reset]').click();
     await settle(s.page, 200);

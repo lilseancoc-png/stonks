@@ -58,7 +58,7 @@ import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/new
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
-import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents } from "../lib/news-events.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -38342,7 +38342,11 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
             ? `${h.publisher || "unknown"} · ${sourceTierOf(h.publisher, h.sourceKind)}${Array.isArray(h.alsoIn) && h.alsoIn.length ? ` · also in ${h.alsoIn.length} more` : ""}`
             : (h.publisher || "unknown");
           const move = eventInputs ? moveText(eventInputs.moves?.get(h.title)) : "";
-          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${src}) ${h.title}${move}`;
+          // ne2: a headline the company-name test says is not about this
+          // stock is marked, so the read does not build an event on it.
+          let other = "";
+          if (eventInputs && typeof eventInputs.isAbout === "function") { try { other = eventInputs.isAbout(h) === false ? " · may be about another company" : ""; } catch { other = ""; } }
+          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${src}${other}) ${h.title}${move}`;
           return h.body
             ? `${head}\n   ${h.contentKind === "article-excerpt" ? "ARTICLE EXCERPT" : "SUMMARY"} (${h.bodyPublisher || h.publisher || "unknown source"}): ${h.body}`
             : head;
@@ -38555,9 +38559,9 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
   // change of control are added by rule when the read left them out.
   let events = null;
   if (eventInputs) {
-    const cleaned = cleanNewsEvents(parsed?.events, { headlines, filings: eventInputs.filings, call: eventInputs.call, builtAtIso: builtAt });
+    const cleaned = cleanNewsEvents(parsed?.events, { headlines, filings: eventInputs.filings, call: eventInputs.call, builtAtIso: builtAt, isAbout: eventInputs.isAbout, refs: eventInputs.refs });
     const have = new Set(cleaned.events.map((e) => e.title));
-    events = { list: [...cleaned.events, ...filingHardEvents(eventInputs.filings).filter((e) => !have.has(e.title))], dropped: cleaned.dropped };
+    events = { list: [...cleaned.events, ...filingHardEvents(eventInputs.filings, { builtAtIso: builtAt, refs: eventInputs.refs }).filter((e) => !have.has(e.title))], dropped: cleaned.dropped };
   }
 
   return { news, judgment, catalysts, events };
@@ -38906,7 +38910,19 @@ function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}
       }
       const moves = new Map();
       for (const h of headlines || []) { const m = moveSince(h.publishedAt, data, chains.SPY); if (m) moves.set(h.title, m); }
-      return { filings, call, moves, key: eventInputsKey({ filings, call }) };
+      // Labeling audit (ne2, 2026-11-29): is a headline about this company
+      // (the shared title test, or the article text when there is one)? An
+      // event built on one that is not is kept at low confidence and marked
+      // off topic. The size refs turn a stated dollar amount into a share of
+      // revenue and market value for the impact level.
+      const subject = { symbol: sym, name: String(data?.fundamentals?.name || "").trim() };
+      const isAbout = (h) => {
+        if (!h?.title) return null;
+        if (headlineIsAboutSubject(h.title, subject)) return true;
+        return h.body ? headlineIsAboutSubject(String(h.body).slice(0, 2000), subject) : false;
+      };
+      const refs = { revenue: Number(data?.fundamentals?.revenue) || null, marketCap: Number(data?.fundamentals?.marketCap) || null };
+      return { filings, call, moves, isAbout, refs, key: eventInputsKey({ filings, call }) };
     },
   };
 }
@@ -39018,7 +39034,10 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
           if (prior.judgment) data.fundamentals = { ...data.fundamentals, judgment: prior.judgment };
           data.catalysts = currentCachedCatalysts(prior.catalysts);
           if (eventSources && Array.isArray(prior.events)) {
-            data._newsEvents = { list: prior.events, fresh: false };
+            // A reused read keeps its events; a call or filing event's
+            // novelty is dated by rule again (ne2), so a call read three
+            // days ago no longer reads as new today.
+            data._newsEvents = { list: prior.events.map((e) => (e?.src?.kind === "call" || e?.src?.kind === "filing" ? { ...e, novelty: eventNovelty(e.src.kind, e.at, evCov.at, e.novelty) } : e)), fresh: false };
             evCov.read += 1;
             evCov.events += prior.events.length;
           }
@@ -42396,10 +42415,21 @@ async function main() {
       console.warn(`[grade-v2] model skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
   }
+  // News that lasts quarters (lib/news-events.mjs longEvents, grade v2 g2-2):
+  // high-impact events from the log, 3 to 63 days old, with today's
+  // priced-in state; built once, on first use.
+  let gradeV2Long;
+  const gradeV2LongEvents = () => {
+    if (gradeV2Long !== undefined) return gradeV2Long;
+    try {
+      gradeV2Long = longEvents({ rows: readNewsEventLog(newsEventLogPrev).rows, nowIso: builtAtIso, moveOf: (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]) });
+    } catch { gradeV2Long = null; }
+    return gradeV2Long;
+  };
   const gradeV2Apply = (source) => {
     if (!gradeV2Model || !shadowSignalsToday) return 0;
     try {
-      const rows = gradeV2Rows(gradeV2Inputs(source, { shadow: shadowSignalsToday, chains, nowMs: Date.parse(builtAtIso) }), gradeV2Model);
+      const rows = gradeV2Rows(gradeV2Inputs(source, { shadow: shadowSignalsToday, chains, nowMs: Date.parse(builtAtIso), longEvents: gradeV2LongEvents() }), gradeV2Model);
       addGradeV2ToShadow(shadowSignalsToday, rows);
       return Object.keys(rows).length;
     } catch (err) {
@@ -42622,6 +42652,29 @@ async function main() {
   { const n = gradeV2Apply(gradesIndex); if (n) console.log(`[grade-v2] ${n} name(s) scored for grades-daily`); }
   const gradesInfo = await writeGradesFile(chains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, scoringVolumeFlags, gradesIndex);
   console.log(`wrote data/grades.json — ${gradesInfo.count} tickers, ${gradesInfo.bytes} bytes`);
+  // Big news, labeled and priced (labeling audit, 2026-11-29, lib/news-events
+  // ne2): the high-impact and needs-review events still in force (this bake's
+  // reads plus the event log), each with its priced-in check (the stock's
+  // move after SPY since the event against what a surprise that size usually
+  // moves it) and the Leadership tab check. Read by the Valuation lab (news
+  // presets), the Owner brief, the event log file and the strategy engines'
+  // event gate (engineEvents). Rules only; no AI, no fetch.
+  let newsReviewNow = null, engineNewsEvents = null;
+  try {
+    const current = {};
+    for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
+    const priorRows = readNewsEventLog(newsEventLogPrev).rows;
+    const corporate = Object.fromEntries(Object.entries(chains).filter(([, d]) => d?.corporate && !d.corporate.fund).map(([s, d]) => [s, d.corporate]));
+    const moveOf = (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY);
+    const volOf = (sym) => dailyVolPct(chains[sym]);
+    newsReviewNow = reviewList({ current, rows: priorRows, nowIso: builtAtIso, corporate, moveOf, volOf });
+    engineNewsEvents = engineEvents({ current, rows: priorRows, nowIso: builtAtIso, moveOf, volOf });
+    // Counts only: this log is public.
+    console.log(`News review list: ${newsReviewNow.count} high-impact event(s) in force, ${newsReviewNow.needsReview} marked needs review; ${Object.keys(engineNewsEvents).length} name(s) with a high-impact event the engines read.`);
+  } catch (err) {
+    newsReviewNow = null; engineNewsEvents = null;
+    console.warn(`[news-review] skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
   // Valuation lab (lib/valuation-lab.mjs): one row of valuation inputs per
   // covered stock, from data already in memory (fundamentals and their
   // quarterly histories, the peer and own-history bands, the scenario
@@ -42642,6 +42695,11 @@ async function main() {
         builtAtIso,
         // Webull analyst target (W3 backup): used only where Yahoo has none.
         streetBackup: webullW3?.backup ? streetTargetBackup(webullW3.backup, etDateKey(new Date(builtAtIso))) : null,
+        // Big news since the last report (labeling audit, 2026-11-29): each
+        // name's high-impact events with a one-click input preset when the
+        // read stated a dollar size (valuationPreset). Never applied by itself.
+        newsReview: newsReviewNow?.bySym || null,
+        newsPreset: (it, sym) => valuationPreset(it, { revenue: Number(chains[sym]?.fundamentals?.revenue) || null }),
       });
       webullTargetsFilled = lab.streetBackupFilled || [];
       await writeFile(resolve(DATA_DIR, VALUATION_LAB_KEY), JSON.stringify(lab), "utf8");
@@ -43009,6 +43067,11 @@ async function main() {
     sectorBars: priorWideState?.bars?.dates ? Object.fromEntries(ENGINES_HEDGE.sectorFunds.map((s) => [s, wideBarsFor(priorWideState.bars, s)])) : null,
     sectorSpot: Array.isArray(priorWide?.tickers) ? Object.fromEntries(priorWide.tickers.filter((r) => r && r.fund && !r.stale && ENGINES_HEDGE.sectorFunds.includes(r.t) && r.sp > 0).map((r) => [r.t, r.sp])) : null,
     policyNews: policyNewsState ? policyNewsShadow(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS }).rows : null,
+    // News events pack (2026-11-29, Owner Settings ENGINES_EVENT_GATE): each
+    // name's high-impact news events still in force with their priced-in
+    // check (engineEvents above); a new trade against one the market has not
+    // priced yet waits (eventBlock in lib/engines/config.mjs).
+    newsEvents: engineNewsEvents,
     fred: Object.fromEntries(["DGS10", "DGS2", "T10Y2Y", "DFF", "NFCI", "DTWEXBGS", "CPIAUCSL", "UNRATE", "USREC"].map((id) => [id, enginesFeedFred(id)])),
     vix: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
     vix3m: regimeLabVolSeries(historicalSourceCache, null, globalMarkets?.["^VIX3M"]),
@@ -43184,6 +43247,11 @@ async function main() {
       const upd = logOn
         ? updateNewsEventLog(newsEventLogPrev, { eventsBySym, builtAtIso, today: etDateKey(new Date(builtAtIso)), series: researchSeries, sectors: SECTORS, spotOf: (sym) => chains[sym]?.spot, coverage: newsEventCoverageOfRun() })
         : { log: readNewsEventLog(newsEventLogPrev), added: 0, filled: 0 };
+      // The big-news review list (impact, needs review, priced-in check,
+      // the Leadership tab check) rides the Owner-only log; a bake where it
+      // did not build keeps the prior list.
+      if (newsReviewNow) { const { bySym, ...rv } = newsReviewNow; upd.log.review = rv; }
+      else if (newsEventLogPrev?.review) upd.log.review = newsEventLogPrev.review;
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
       newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });
@@ -43801,6 +43869,13 @@ async function main() {
     // News against open trades (lib/news-positions.mjs): the open flags,
     // tightens and closes this bake logged.
     ownerDeskForBrief.newsPositions = newsPositionSummaryToday ? { act: newsPositionSummaryToday.act, open: newsPositionSummaryToday.open.slice(0, 12) } : null;
+    // Big news, labeled and priced (lib/news-events.mjs reviewList): the
+    // high-impact and needs-review events still in force, with whether the
+    // price has taken each in.
+    ownerDeskForBrief.newsReview = newsReviewNow ? {
+      count: newsReviewNow.count, needsReview: newsReviewNow.needsReview,
+      items: newsReviewNow.items.slice(0, 8).map((x) => ({ sym: x.sym, label: x.label, surprise: x.surprise, title: x.title, at: x.at, review: x.review, priced: x.priced?.state || null, afterSpyPct: x.priced?.afterSpyPct ?? null, conflict: x.conflict?.what || null })),
+    } : null;
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
     ownerDeskForBrief.dataChecks = compactChecks(engineDataChecks);

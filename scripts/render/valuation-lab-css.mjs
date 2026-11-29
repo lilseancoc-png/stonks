@@ -42,6 +42,15 @@ export function renderValuationLabCss() {
 .vl-down { color: var(--neg); }
 .vl-flat { color: var(--muted-strong); }
 .vl-card { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-2, 12px); background: var(--surface); min-width: 0; }
+.vl-news-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vl-news-i { min-width: 0; overflow-wrap: anywhere; }
+.vl-news-h { font: 500 12.5px/1.4 var(--font-sans); color: var(--text); }
+.vl-news-t { margin-top: 2px; font: 400 13px/1.45 var(--font-sans); color: var(--text); }
+.vl-news-n { margin-top: 2px; font: 400 12px/1.45 var(--font-sans); color: var(--muted-strong); }
+.vl-news-imp, .vl-news-rev { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; font: 600 11px/1.5 var(--font-sans); border: 1px solid var(--border); color: var(--muted-strong); }
+.vl-news-high { color: var(--neg); border-color: currentColor; }
+.vl-news-rev { color: var(--warn, var(--neg)); border-color: currentColor; }
+.vl-news .vl-preset { margin-left: 6px; }
 .vl-field { width: 100%; height: auto; display: block; }
 .vl-field .vl-grid { stroke: var(--border); stroke-width: 1; }
 .vl-field .vl-tick { font: 500 10.5px var(--font-sans); fill: var(--muted); }
