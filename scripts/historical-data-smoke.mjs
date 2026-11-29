@@ -19,6 +19,10 @@ const study = id => index.studies.find(s => s.id === id);
 assert.equal(completedCloseCutoff('2026-07-10T19:59:00Z'), '2026-07-09');
 assert.equal(completedCloseCutoff('2026-07-10T20:15:00Z'), '2026-07-10');
 assert.equal(completedCloseCutoff('2026-01-10T20:59:00Z'), '2026-01-09', 'ET date/time survives DST');
+assert.equal(completedCloseCutoff('2026-11-27T18:16:00Z'), '2026-11-27', 'a 13:00 ET early close is complete from 13:15 ET');
+assert.equal(completedCloseCutoff('2026-11-27T18:14:00Z'), '2026-11-26', 'before 13:15 ET on an early close the prior date stands');
+assert.equal(completedCloseCutoff('2026-11-27T21:12:00Z'), '2026-11-27', 'the 16:10 ET bake on an early close counts that close');
+assert.equal(completedCloseCutoff('2026-11-30T21:12:00Z'), '2026-11-29', 'a regular day still waits for 16:15 ET');
 for(let t=Date.parse('2026-01-01');t<Date.parse('2029-01-01');t+=86400000){const day=new Date(t).toISOString().slice(0,10);assert.equal(isHistoricalTradingDate(day),sessionForDate(day).open,day+' matches the verified modern NYSE calendar');}
 for(const day of ['2001-09-11','2001-09-14','2012-10-29','2012-10-30','2018-12-05','2025-01-09','2024-03-29']) assert.equal(isHistoricalTradingDate(day),false,day+' is a published closure');
 assert.equal(historicalTradingDate('2024-03-31'),'2024-03-28');

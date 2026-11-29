@@ -182,6 +182,16 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   // All zero.
   const zero = numericProfile({ a: 0, b: { c: 0, d: [0, 0, 0, 0] } });
   assert.equal(applyValueChecks(okRow("fear-greed"), d("fear-greed"), { profile: zero, today: "2026-11-09" }).state, "partial");
+  // historical-sources: off-calendar row counts of 0 are the healthy value, and
+  // they repeat day after day; freshness comes from confirmedThrough instead.
+  const hsRecs = numericProfile({ records: Object.fromEntries(["^GSPC", "^IXIC", "SPY", "QQQ", "IWM", "DGS10", "VIXCLS", "BAA10Y"].map((s) => [s, { confirmedThrough: "2026-11-27", offCalendarRows: 0 }])) });
+  assert.equal(applyValueChecks(okRow("historical-sources"), d("historical-sources"), { profile: hsRecs, today: "2026-11-30" }).state, "ok", "all-zero off-calendar counts are healthy");
+  assert.equal(applyValueChecks(okRow("historical-sources"), d("historical-sources"), { profile: hsRecs, priorRow: { fp: hsRecs.hash, fpSince: "2026-11-20", live: hsRecs.live }, today: "2026-11-30" }).state, "ok", "unchanged zero counts are healthy");
+  const hsWas = numericProfile({ records: Object.fromEntries(["^GSPC", "^IXIC", "SPY", "QQQ", "IWM", "DGS10", "VIXCLS", "BAA10Y"].map((s, i) => [s, { confirmedThrough: "2026-11-27", offCalendarRows: i === 0 ? 2 : 0 }])) });
+  const hsFirst = applyValueChecks(okRow("historical-sources"), d("historical-sources"), { profile: hsRecs, priorRow: { fp: hsWas.hash, fpSince: "2026-11-20", live: hsWas.live }, today: "2026-11-29" });
+  assert.equal(applyValueChecks(okRow("historical-sources"), d("historical-sources"), { profile: hsRecs, priorRow: hsFirst, today: "2026-11-30" }).state, "ok", "off-calendar rows cleared back to 0 is healthy");
+  // Other sources keep the all-zero alarm.
+  assert.equal(applyValueChecks(okRow("crowd-short-volume"), d("crowd-short-volume"), { profile: zero, today: "2026-11-09" }).state, "partial");
   // A field with values last build that is zero in every row now.
   const before = numericProfile({ funds: rows("flowUsd", [5, 0, 3, 9, 1, 2]) });
   assert.ok(before.live.includes("flowUsd"));
