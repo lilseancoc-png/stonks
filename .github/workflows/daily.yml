@@ -281,6 +281,7 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           AI_PROVIDER: ${{ vars.PREMARKET_AI_PROVIDER || vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
+          AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
           AI_BRIEF_MODEL: ${{ vars.AI_BRIEF_MODEL }}
@@ -392,6 +393,7 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
+          AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
           AI_TRANSCRIPT_MODEL: ${{ vars.AI_TRANSCRIPT_MODEL }}
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
@@ -561,6 +563,7 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
+          AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
           # Funded Tier-1 project: Flash/Flash-Lite carry 1K-4K RPM quotas, so
           # the build's per-minute AI pacer (build.mjs AI_RPM, default 100) can
           # run well above the conservative default without risking 429s. The

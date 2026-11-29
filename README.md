@@ -109,6 +109,8 @@ GitHub Actions generates the site’s AI insights. Gemini is the default. In Cla
 3. For an 8:30 a.m. ET pre-market brief pilot, set the Actions variable `PREMARKET_AI_PROVIDER=claude`. The job logs show the model, tokens and estimated cost. The published brief records the model that wrote it.
 4. To enable Claude for all scheduled AI insights, set the Actions variable `AI_PROVIDER=claude` and clear the pilot override. To switch back to Gemini, clear both variables or set both to `gemini` and keep the Gemini secret in place.
 
+Set the Actions variable `AI_GEMINI_FALLBACK=1` to enable automatic failover in Claude mode. Keep `GEMINI_API_KEY` in Actions Secrets. Rate limits, provider or account failures, and connection failures can retry on Gemini 3.1 Flash-Lite or Gemini 3.6 Flash within the existing call budget. If the Claude key is missing, new requests start on Gemini. Content refusals and local budget stops follow the existing behavior. Pending transcript batches always use their original provider.
+
 Claude defaults to 30 requests per minute. Set `CLAUDE_RPM` within your workspace’s request and token limits. Both providers share the daily token and call caps. Transcript jobs use the selected provider’s batch API by default. Keep both keys available while a pending batch from the previous provider finishes. For fresh catalyst research, enable web search in the Anthropic workspace. Each Claude research request can run up to three searches, and the grader accepts only research responses with cited sources. When fresh AI output is unavailable, the site can use previously generated results and deterministic analysis.
 
 ## Project layout

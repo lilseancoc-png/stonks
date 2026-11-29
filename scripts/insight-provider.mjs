@@ -14,8 +14,21 @@ function keyName(provider) {
 
 export const INSIGHT_PROVIDER = providerFor(process.env);
 export const INSIGHT_KEY_NAME = keyName(INSIGHT_PROVIDER);
-export function hasInsightKey(env = process.env, provider = providerFor(env)) {
-  return Boolean(env[keyName(provider)]?.trim());
+export function geminiFallbackEnabled(env = process.env) {
+  return providerFor(env) === "claude" && env.AI_GEMINI_FALLBACK === "1" && Boolean(env.GEMINI_API_KEY?.trim());
+}
+
+export function hasInsightKey(env = process.env, provider) {
+  return Boolean(env[keyName(provider || providerFor(env))]?.trim()) ||
+    (!provider && geminiFallbackEnabled(env));
+}
+
+export function isClaudeModel(model) {
+  return typeof model === "string" && model.startsWith("claude-");
+}
+
+export function geminiFallbackModel(model) {
+  return model === SONNET ? "gemini-3.6-flash" : "gemini-3.1-flash-lite";
 }
 
 const HAIKU = "claude-haiku-5-5";
@@ -185,10 +198,12 @@ function claudeBatches(options) {
   };
 }
 
-export function createInsightClient(timeout, provider = INSIGHT_PROVIDER) {
+export function createInsightClient(timeout, provider) {
+  const fallback = !provider && INSIGHT_PROVIDER === "claude" && geminiFallbackEnabled();
+  provider ||= INSIGHT_PROVIDER;
   const name = keyName(provider);
   const apiKey = process.env[name]?.trim();
-  if (!apiKey) throw new Error(name + " is required for " + provider);
+  if (!apiKey && !fallback) throw new Error(name + " is required for " + provider);
   if (provider === "gemini") {
     const { models, caches, batches } = new GoogleGenAI({ apiKey, httpOptions: { timeout } });
     return {
@@ -201,8 +216,10 @@ export function createInsightClient(timeout, provider = INSIGHT_PROVIDER) {
     };
   }
   const options = { apiKey, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID?.trim(), timeout };
+  const gemini = fallback ? createInsightClient(timeout, "gemini") : null;
   return {
     async generateContent(request) {
+      if (gemini && !isClaudeModel(request.model)) return gemini.generateContent(request);
       const params = claudeRequest(request);
       const response = await claudeFetch("", options, params);
       return claudeResult(await response.json(), { model: params.model, search: Boolean(params.tools) });

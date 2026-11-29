@@ -45,7 +45,10 @@ import { buildValuationLab, valuationLabEnabled, VALUATION_LAB_KEY } from "../li
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
-import { INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, hasInsightKey, insightModel } from "./insight-provider.mjs";
+import {
+  INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel,
+} from "./insight-provider.mjs";
 import YahooFinance from "yahoo-finance2";
 import { expiryCloseEpochSec, greeks, bsPrice, yearsToExpiry, ncdf } from "../lib/greeks.mjs";
 import { assessOptionEntryEconomics, OPTION_ENTRY_POLICY_VERSION } from "../lib/option-entry-economics.mjs";
@@ -8040,12 +8043,13 @@ export function earningsSummaryInputSignature(userMessage, model = AI_EARNINGS_M
 async function generateEarningsSeasonSummary(season, universeCount, preparedUserMessage = null) {
   const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
   const userMessage = preparedUserMessage ?? earningsSummaryUserMessage(season, universeCount);
-  let response, lastErr;
+  let response, model, lastErr;
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
+    model = aiModelForAttempt(AI_EARNINGS_MODEL, attempt);
     try {
       await acquireAiSlot();
       response = await ai.generateContent({
-        model: aiModelForAttempt(AI_EARNINGS_MODEL, attempt),
+        model,
         config: {
           systemInstruction: EARNINGS_SUMMARY_SYSTEM_PROMPT,
           temperature: 0.4,
@@ -8056,11 +8060,11 @@ async function generateEarningsSeasonSummary(season, universeCount, preparedUser
         },
         contents: userMessage,
       });
-      recordAiUsage({ model: aiModelForAttempt(AI_EARNINGS_MODEL, attempt), callType: "earnings-season", usage: response?.usageMetadata });
+      recordAiUsage({ model, callType: "earnings-season", usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(AI_EARNINGS_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, model);
       if (wait == null || attempt === AI_MAX_ATTEMPTS - 1) throw err;
       await new Promise((r) => setTimeout(r, wait));
     }
@@ -8086,7 +8090,7 @@ async function generateEarningsSeasonSummary(season, universeCount, preparedUser
     .filter((x) => x.note && valid.has(x.ticker))
     .slice(0, 5);
   const tone = ["positive", "mixed", "negative"].includes(parsed?.tone) ? parsed.tone : null;
-  return { headline, summary, standouts, tone };
+  return { model, headline, summary, standouts, tone };
 }
 
 // Assemble the payload. Pure given the store + chains except for the AI season
@@ -8321,7 +8325,6 @@ export async function buildEarningsTrackerPayload(store, chains, builtAtIso, pri
           seasonKey: current.key,
           date: todayIso,
           generatedAtIso: new Date().toISOString(),
-          model: AI_EARNINGS_MODEL,
           inputSig,
           ...gen,
         };
@@ -8902,11 +8905,11 @@ function transcriptArrayCapInstruction(node = TRANSCRIPT_SUMMARY_SCHEMA, path = 
   return caps;
 }
 
-export function transcriptSummaryGenerateConfig() {
+export function transcriptSummaryGenerateConfig(provider = INSIGHT_PROVIDER) {
   const schema = transcriptOpenApiSchema();
   // Claude's grammar compiler rejects this full nested schema. Include the
   // same contract in the prompt and use the shared parser for both transports.
-  const claude = INSIGHT_PROVIDER === "claude";
+  const claude = provider === "claude";
   const schemaInstruction = claude ? "\nUse this JSON schema: " + JSON.stringify(schema) : "";
   return {
     systemInstruction:
@@ -9034,18 +9037,19 @@ async function summarizeEarningsCall(sym, meta) {
   const userMessage = transcriptUserMessage(sym, meta, sourceInput);
   let response, lastErr;
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
+    const model = aiModelForAttempt(AI_TRANSCRIPT_MODEL, attempt);
     try {
       await acquireAiSlot();
       response = await ai.generateContent({
-        model: aiModelForAttempt(AI_TRANSCRIPT_MODEL, attempt),
-        config: transcriptSummaryGenerateConfig(),
+        model,
+        config: transcriptSummaryGenerateConfig(isClaudeModel(model) ? "claude" : "gemini"),
         contents: userMessage,
       });
-      recordTranscriptUsage({ model: aiModelForAttempt(AI_TRANSCRIPT_MODEL, attempt), symbol: sym, usage: response?.usageMetadata });
+      recordTranscriptUsage({ model, symbol: sym, usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(AI_TRANSCRIPT_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, model);
       if (wait == null || attempt === AI_MAX_ATTEMPTS - 1) throw err;
       await new Promise((r) => setTimeout(r, wait));
     }
@@ -9443,18 +9447,20 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   let inlineItems = parsedItems;
   const batchItems = parsedItems.filter((p) => !retryInline.has(p.item.sym));
   if (batchItems.length && transcriptBatchEnabled() && !pendingBatch) {
-    const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
+    const batchProvider = hasInsightKey(process.env, INSIGHT_PROVIDER) ? INSIGHT_PROVIDER : "gemini";
+    const model = batchProvider === INSIGHT_PROVIDER ? AI_TRANSCRIPT_MODEL : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
+    const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, batchProvider);
     const prepared = batchItems.map((p) => {
       const sourceInput = prepareTranscriptInput(p.parsed.text, transcriptMaxChars());
       return { ...p, sourceInput, userMessage: transcriptUserMessage(p.item.sym, p.parsed, sourceInput) };
     });
-    const requests = buildTranscriptBatchRequests(prepared.map((p) => ({ sym: p.item.sym, userMessage: p.userMessage })), { config: transcriptSummaryGenerateConfig() });
+    const requests = buildTranscriptBatchRequests(prepared.map((p) => ({ sym: p.item.sym, userMessage: p.userMessage })), { config: transcriptSummaryGenerateConfig(batchProvider) });
     let job = null;
     try {
       await acquireAiSlot();
-      job = await ai.batches.create({ model: AI_TRANSCRIPT_MODEL, src: requests, config: { displayName: `earnings-calls-${nowIso.slice(0, 16).replace(/[:T]/g, "-")}` } });
+      job = await ai.batches.create({ model, src: requests, config: { displayName: `earnings-calls-${nowIso.slice(0, 16).replace(/[:T]/g, "-")}` } });
       if (!job?.name) throw new Error("batch job created without a name");
-      console.log(`  [calls] batch ${job.name} submitted — ${requests.length} transcript(s) on ${AI_TRANSCRIPT_MODEL}`);
+      console.log(`  [calls] batch ${job.name} submitted — ${requests.length} transcript(s) on ${model}`);
     } catch (err) {
       console.log(`  ⚠ [calls] batch submit failed (${String(err?.message || err).split("\n")[0].slice(0, 120)}) — summarizing inline instead`);
       job = null;
@@ -9464,7 +9470,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
       const deadline = Date.now() + transcriptBatchWaitMs();
       while (!batchJobDone(job.state) && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, TRANSCRIPT_BATCH_POLL_MS));
-        try { job = await ai.batches.get({ name: job.name, items: pendingItems, model: AI_TRANSCRIPT_MODEL }); } catch (err) { console.log(`  [calls] batch poll failed: ${String(err?.message || err).split("\n")[0].slice(0, 80)}`); }
+        try { job = await ai.batches.get({ name: job.name, items: pendingItems, model }); } catch (err) { console.log(`  [calls] batch poll failed: ${String(err?.message || err).split("\n")[0].slice(0, 80)}`); }
       }
       if (batchJobSucceeded(job.state)) {
         const results = extractBatchResponses(job, pendingItems);
@@ -9476,7 +9482,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
             continue;
           }
           try {
-            recordTranscriptUsage({ model: AI_TRANSCRIPT_MODEL, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
+            recordTranscriptUsage({ model, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
             commitTranscript({ ...p.meta, batch: true }, { ...parseTranscriptSummaryResponse(r.response), sourceInput: p.sourceInput });
           } catch (err) { failTranscript(r.sym, err); }
         }
@@ -9484,7 +9490,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
       } else if (batchJobDone(job.state)) {
         console.log(`  ⚠ [calls] batch ${job.name} ended ${job.state}: ${batchJobFailureReason(job)} — summarizing inline instead`);
       } else {
-        pendingBatch = pendingBatchRecord({ name: job.name, provider: INSIGHT_PROVIDER, model: AI_TRANSCRIPT_MODEL, submittedAtIso: nowIso, items: pendingItems });
+        pendingBatch = pendingBatchRecord({ name: job.name, provider: batchProvider, model, submittedAtIso: nowIso, items: pendingItems });
         for (const p of prepared) summarized.add(p.item.sym); // keep the probe stamp: the brief is on its way
         console.log(`  [calls] batch ${job.name} still ${job.state} after the wait — ${prepared.length} brief(s) will be collected next slot`);
         inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
@@ -29954,7 +29960,7 @@ async function fetchThesisWebResearch(ai, r, side) {
     .filter((s) => s && s.uri)
     .filter((s, i, a) => a.findIndex((x) => x.uri === s.uri) === i)
     .slice(0, 5);
-  return { text, sources };
+  return INSIGHT_PROVIDER === "claude" && !sources.length ? null : { text, sources };
 }
 
 // Generate the AI thesis + FINAL GRADE, keyed `symbol:side`. Returns { map, cache }
@@ -30147,12 +30153,13 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
         (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
-      let response = null;
+      let response = null, model;
       for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
+        model = aiModelForAttempt(AI_THESIS_MODEL, attempt);
         try {
           await acquireAiSlot({ pickLevel: true });
           response = await ai.generateContent({
-            model: aiModelForAttempt(AI_THESIS_MODEL, attempt),
+            model,
             // The final grader deliberates (a real thinking budget — this call
             // decides grade + entry on ≤14 names/build, so quality > tokens);
             // maxOutputTokens is raised to cover thinking + the JSON payload
@@ -30160,10 +30167,10 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
             config: { systemInstruction: THESIS_SYSTEM, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
             contents: userMsg,
           });
-          recordAiUsage({ model: aiModelForAttempt(AI_THESIS_MODEL, attempt), callType: "pick-thesis", symbol: r.sym, usage: response?.usageMetadata });
+          recordAiUsage({ model, callType: "pick-thesis", symbol: r.sym, usage: response?.usageMetadata });
           break;
         } catch (err) {
-          const wait = classifyAiError(err, attempt, aiModelForAttempt(AI_THESIS_MODEL, attempt));
+          const wait = classifyAiError(err, attempt, model);
           if (wait == null || attempt === AI_MAX_ATTEMPTS - 1) { response = null; break; }
           await new Promise((res) => setTimeout(res, wait));
         }
@@ -30176,7 +30183,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         if (research) parsed.webResearch = { at: new Date().toISOString(), sources: research.sources };
         // Audit fields for the run archive (2026-11-08): the model that
         // answered and the call's token counts. Display-only, never scored.
-        parsed.model = typeof response?.modelVersion === "string" ? response.modelVersion : AI_THESIS_MODEL;
+        parsed.model = typeof response?.modelVersion === "string" ? response.modelVersion : model;
         const um = response?.usageMetadata || null;
         if (um) parsed.usage = { in: um.promptTokenCount || 0, out: um.candidatesTokenCount || 0, th: um.thoughtsTokenCount || 0, cached: um.cachedContentTokenCount || 0 };
         map[k] = parsed;
@@ -34042,7 +34049,12 @@ const AI_FALLBACK_CHAINS = {
 };
 const AI_EXTRA_FALLBACKS = (process.env.AI_FALLBACK_MODELS || "").split(",").map((s) => s.trim()).filter(Boolean);
 function aiModelChain(primary) {
-  if (!AI_MODEL_FALLBACK || INSIGHT_PROVIDER === "claude") return [primary];
+  if (INSIGHT_PROVIDER === "claude") {
+    if (!geminiFallbackEnabled() || !isClaudeModel(primary)) return [primary];
+    const backup = geminiFallbackModel(primary);
+    return hasInsightKey(process.env, "claude") ? [primary, backup] : [backup];
+  }
+  if (!AI_MODEL_FALLBACK) return [primary];
   const chain = [primary, ...(AI_FALLBACK_CHAINS[primary] || []), ...AI_EXTRA_FALLBACKS]
     .filter((m, i, a) => m && a.indexOf(m) === i); // de-dup, keep order
   // Models marked dead this process (a model-level 404 in classifyAiError —
@@ -34669,10 +34681,12 @@ function classifyAiError(err, attempt, model = null) {
   if (isDeadModel) {
     AI_HEALTH.byClass.deadModel += 1;
     if (model) DEAD_AI_MODELS.add(model);
-    return AI_MODEL_FALLBACK && INSIGHT_PROVIDER === "gemini" ? 250 : null;
+    return (AI_MODEL_FALLBACK && INSIGHT_PROVIDER === "gemini") ||
+      (isClaudeModel(model) && geminiFallbackEnabled()) ? 250 : null;
   }
   const is429 = /\b(429|RESOURCE_EXHAUSTED|quota)\b/i.test(combined);
-  const is5xx = /\b(500|502|503|504|529|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|BAD_GATEWAY)\b/i.test(combined);
+  const is5xx = (err?.status >= 500 && err.status < 600) ||
+    /\b(500|502|503|504|529|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|BAD_GATEWAY)\b/i.test(combined);
   // Network-layer failures (no HTTP response — connection refused, DNS lookup
   // fails, TLS handshake aborts, socket reset mid-stream). undici surfaces
   // these as the bare TypeError "fetch failed" with the real cause on .cause.
@@ -34684,6 +34698,10 @@ function classifyAiError(err, attempt, model = null) {
   // 5xx/network failures feed the overload cooldown (429 quota does not — that
   // is OUR budget, not the model's capacity, and switching models won't help).
   if ((is5xx || isNetwork) && model) noteAiModelOverloadStrike(model);
+  // Transport, account and capacity failures can retry with Gemini. Refusals
+  // and malformed output still go through the job's existing content checks.
+  if (isClaudeModel(model) && geminiFallbackEnabled() &&
+      (is429 || is5xx || isNetwork || [401, 402, 403, 408].includes(err?.status))) return 0;
   if (!is429 && !is5xx && !isNetwork) return null;
   if (is429) {
     const m = msg.match(/retry in ([\d.]+)\s*s/i);
