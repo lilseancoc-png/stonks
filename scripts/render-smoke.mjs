@@ -302,7 +302,8 @@ try {
   const marketNav = html.match(/data-nav-group="market"[\s\S]*?<\/details>/)?.[0] || "";
   assert.doesNotMatch(marketNav, /bottom-tracker/);
   assert.match(appJs, /name === 'open-picks' && HAS_TRACK_RECORD && typeof loadOpenPicks === 'function'/);
-  assert.match(appJs, /root\.innerHTML = bookRiskHtml\(open, engOpen\) \+ opNewsHtml\(\) \+ openPicksControlsHtml\(opSort\) \+ accOpenGroupHtml\(open, opSort, /);
+  // Open picks: the one count line first, the trade lists next, Book risk (folded) after them.
+  assert.match(appJs, /root\.innerHTML = splitHtml \+ opNewsHtml\(\) \+ openPicksControlsHtml\(opSort\) \+ accOpenGroupHtml\(open, opSort, [^\n]*\+ engHtml \+ bookRiskHtml\(open, engOpen\) \+ /);
   assert.doesNotMatch(appJs, /day-trading\.json|day-trading-history\.json|loadDayTrading/);
   assert.match(appJs, /HAS_TRACK_RECORD = HAS_OWNER_ACCESS/);
   assert.match(appJs, /HAS_TOP_PICKS = HAS_OWNER_ACCESS/);

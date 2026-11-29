@@ -171,6 +171,13 @@ export function renderViewsNextCss() {
 .acc-gate-verdict { white-space: nowrap; }
 .acc-gate-verdict small { color: var(--muted); }
 .book-risk .mm-kpis { margin-top: 2px; }
+/* Folded Book risk (2026-11-29): the summary carries the KPI row, in the
+   page's normal type rather than the summary's small capitals. */
+.book-risk > summary.book-risk-sum { line-height: 1.5; }
+.book-risk-sum .book-sum-n { text-transform: none; letter-spacing: 0; white-space: normal; }
+.book-risk-sum .mm-kpis { margin: 8px 0 6px; text-transform: none; letter-spacing: 0; font: 400 13px/1.4 var(--font-sans); color: var(--text); cursor: pointer; }
+.book-risk-sum .book-sum-more { display: block; font: 500 12px/1.4 var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--accent); }
+.book-risk-sum:hover .book-sum-more { text-decoration: underline; }
 .book-table td { vertical-align: middle; }
 .book-table td.num { white-space: nowrap; }
 .book-ev { white-space: nowrap; }

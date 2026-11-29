@@ -236,6 +236,17 @@ export function renderSiteNextCss() {
 .pwa-offline[hidden] { display: none; }
 
 /* Top Picks market mode switch (lib/top-picks-mode.mjs). Owner-only. */
+/* Top Picks header (2026-11-29): the market note, Owner controls and Market
+   mode share one status row; the KPI chips sit in the Setup overview bar; one
+   wait note above the ideas; the no-contract tile keeps its header. */
+.picks-status-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0 0 var(--s-4, 14px); }
+#picks-section .picks-status-row > * { margin: 0; flex: 1 1 260px; min-width: 0; }
+#picks-section .picks-status-row > .picks-mode { flex: 2 1 440px; }
+#picks-section .picks-controls .picks-summary { flex: 1 1 100%; order: 9; margin: 2px 0 0; }
+#picks-section .picks-controls .picks-summary-chip { padding: 9px 12px; gap: 4px; }
+.picks-held-note { margin: 0 0 12px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--border)); border-radius: var(--r-2); background: color-mix(in srgb, var(--warn) 7%, transparent); font: 450 13px/1.5 var(--font-sans); color: var(--text); }
+.nopick-card .nopick-also { margin-top: 6px; font-size: 12.5px; color: var(--muted-strong); }
+#picks-section .pick-tab-card > .ptc-norec { grid-area: con; align-self: start; padding: 8px 0; border-top: 1px solid var(--border); }
 .picks-mode { margin: 0 0 var(--s-4, 14px); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); }
 .picks-mode[hidden] { display: none; }
 .picks-mode.is-hold { border-color: color-mix(in srgb, var(--warn, #c78a00) 45%, var(--border)); background: color-mix(in srgb, var(--warn, #c78a00) 8%, var(--surface)); }
