@@ -394,6 +394,87 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   ok('the Kalshi Fed decision is kept past a full Fed topic list', sel.added.some((id) => id.startsWith('K:KXFEDDECISION-')));
 }
 
+// ---- every line of a company or economy question (2026-11-29) -------------
+{
+  const pm = (id, label, p, vol) => ({ id, question: `Will Jensen Huang rejoin NVIDIA by ${label}?`, groupItemTitle: label, outcomes: '["Yes","No"]', outcomePrices: JSON.stringify([String(p), String(1 - p)]), clobTokenIds: JSON.stringify([`tok${id}`, 'x']), bestBid: p - 0.01, bestAsk: p + 0.01, volumeNum: vol, volume24hr: vol / 10, endDate: iso(NOW + 400 * DAY), active: true, closed: false });
+  const ladderEv = { id: 7001, slug: 'jensen-huang-rejoins-nvidia-by', title: 'Jensen Huang rejoins NVIDIA by...?', volume: 12e6, tags: [{ slug: 'business' }], markets: [
+    pm(7101, 'November 30, 2026', 0.07, 5.8e6), pm(7102, 'December 31, 2026', 0.14, 5.6e6), pm(7103, 'March 31, 2027', 0.22, 190000), pm(7104, 'December 31, 2027', 0.31, 770000), pm(7105, 'December 31, 2028', 0.005, 60000),
+  ] };
+  const cands = polyCandidates(ladderEv);
+  ok('a deadline list reads as a ladder', cands[0].kind === 'ladder');
+  const uni = new Set(UNIVERSE);
+  const c1 = {};
+  const sel1 = selectContracts(c1, [polyCandidates(ladderEv)], { universe: uni, nowMs: NOW });
+  ok('a company deadline ladder keeps every line priced 1% or more', ['P:7101', 'P:7102', 'P:7103', 'P:7104'].every((id) => sel1.added.includes(id)) && !sel1.added.includes('P:7105'));
+  ok('the lead line has no rung mark and the others do', !c1['P:7104'].rung && c1['P:7101'].rung && c1['P:7102'].rung);
+  // The lines ride in the pool, not the company topic list.
+  const full = {};
+  for (let i = 0; i < 29; i += 1) full[`P:c${i}`] = { id: `P:c${i}`, venue: 'polymarket', theme: 'company', status: 'open' };
+  const sel2 = selectContracts(full, [polyCandidates(ladderEv)], { universe: uni, nowMs: NOW });
+  ok('the lines of one question take one topic slot', sel2.added.length === 4 && Object.values(full).filter((c) => c.theme === 'company' && !c.rung).length === 30);
+  // A ladder tracked the old way (one line) gains its other lines at the next discovery.
+  const oneLine = () => ({ 'P:7104': { id: 'P:7104', venue: 'polymarket', theme: 'company', status: 'open', eventId: '7001', eventSlug: 'jensen-huang-rejoins-nvidia-by' } });
+  const old = oneLine();
+  const sel3 = selectContracts(old, [polyCandidates(ladderEv)], { universe: uni, nowMs: NOW });
+  ok('a ladder tracked by one line gains the cheap near-dated line', sel3.added.includes('P:7101') && sel3.added.length === 3);
+  // The pool has a ceiling.
+  const pooled = oneLine();
+  for (let i = 0; i < 80; i += 1) pooled[`P:r${i}`] = { id: `P:r${i}`, venue: 'polymarket', theme: 'macro', status: 'open', rung: true };
+  const sel4 = selectContracts(pooled, [polyCandidates(ladderEv)], { universe: uni, nowMs: NOW });
+  ok('no line is added once the pool is full', sel4.added.length === 0 && sel4.candidates.some((r) => r.why === 'line pool full'));
+  // Crypto price ladders keep one line (checked on the full bake above too).
+  const btc = { id: 7201, slug: 'btc-above', title: 'Bitcoin above ___ on Dec 31?', volume: 5e6, tags: [{ slug: 'crypto' }], markets: [
+    { ...pm(7211, '100,000', 0.7, 900000), question: 'Will Bitcoin be above $100,000 on Dec 31?' },
+    { ...pm(7212, '120,000', 0.45, 900000), question: 'Will Bitcoin be above $120,000 on Dec 31?' },
+    { ...pm(7213, '150,000', 0.1, 900000), question: 'Will Bitcoin be above $150,000 on Dec 31?' },
+  ] };
+  const sel5 = selectContracts({}, [polyCandidates(btc)], { universe: uni, nowMs: NOW });
+  ok('a crypto price ladder still keeps one line', sel5.added.length === 1 && sel5.added[0] === 'P:7212');
+}
+
+// The extra lines stay out of the shadow log, a stock's list and duplicate alerts.
+{
+  const d0 = new Date(NOW).toISOString();
+  const mk = (id, p, ev, rung, prevP, kind = 'ladder') => ({ id, venue: 'polymarket', theme: 'company', status: 'open', kind, eventId: ev, title: `Line ${id}`, last: { p, at: d0 }, links: [{ sym: 'NVDA', sign: 0, rule: 'company' }], ...(rung ? { rung: true } : {}), hv: [prevP], h0: Math.floor((NOW - 3600000 * 26) / 3600000) * 3600, volume: 1e6, volume24h: 1e5 });
+  const st = { contracts: { 'P:a': mk('P:a', 0.31, 'e1', false, 0.31), 'P:b': mk('P:b', 0.07, 'e1', true, 0.14), 'P:c': mk('P:c', 0.12, 'e1', true, 0.2) } };
+  const sh = predictionShadow(st, { universe: ['NVDA'], nowMs: NOW });
+  ok('a question with three lines counts once in the shadow log', sh.rows.NVDA.pmn === 1);
+  const pub = buildPredictionPublic(st, null, { nowMs: NOW });
+  ok('a stock lists one line per question', pub.bySymbol.NVDA.length === 1 && pub.bySymbol.NVDA[0].id === 'P:a');
+  ok('the extra lines are marked on the page file', pub.themes.find((t) => t.id === 'company').contracts.filter((c) => c.rung).length === 2);
+  const own = buildPredictionOwner(st, analyzePrediction(st, { nowMs: NOW }), { nowMs: NOW, openTrades: [{ id: 'T1', symbol: 'NVDA', side: 'call' }], universe: ['NVDA'] });
+  ok('one alert per trade and question, the line that moved most', own.alerts.length === 1 && own.alerts[0].id === 'P:c' && !('_m' in own.alerts[0]));
+  // A multi-outcome event keeps one alert per outcome (they can read opposite ways).
+  const st2 = { contracts: { 'P:x': mk('P:x', 0.5, 'e2', false, 0.4, 'outcomes'), 'P:y': mk('P:y', 0.3, 'e2', false, 0.4, 'outcomes') } };
+  const own2 = buildPredictionOwner(st2, analyzePrediction(st2, { nowMs: NOW }), { nowMs: NOW, openTrades: [{ id: 'T1', symbol: 'NVDA', side: 'call' }], universe: ['NVDA'] });
+  ok('a multi-outcome event keeps an alert per outcome', own2.alerts.length === 2);
+  // The run-up watch lists a question once per stock.
+  const ru = own.runUp.filter((r) => r.sym === 'NVDA');
+  ok('the run-up watch lists one line per question and stock', ru.length <= 1);
+}
+
+// Extra lines never use topic slots at a later discovery, and a settled lead is replaced.
+{
+  const mkEv = (id, title, mkts) => ({ id, slug: `ev-${id}`, title, volume: 12e6, tags: [{ slug: 'business' }], markets: mkts });
+  const pm = (id, q, label, p, vol) => ({ id, question: q, groupItemTitle: label, outcomes: '["Yes","No"]', outcomePrices: JSON.stringify([String(p), String(1 - p)]), clobTokenIds: JSON.stringify([`tok${id}`, 'x']), bestBid: p - 0.01, bestAsk: p + 0.01, volumeNum: vol, volume24hr: vol / 10, endDate: iso(NOW + 400 * DAY), active: true, closed: false });
+  const lad = mkEv(7301, 'Jensen Huang rejoins NVIDIA by...?', [7311, 7312, 7313, 7314].map((id, i) => pm(id, `Will Jensen Huang rejoin NVIDIA by ${2027 + i}?`, String(2027 + i), 0.1 + 0.15 * i, 2e6)));
+  const uni = new Set(UNIVERSE);
+  const st = {};
+  for (let i = 0; i < 28; i += 1) st[`P:c${i}`] = { id: `P:c${i}`, venue: 'polymarket', theme: 'company', status: 'open' };
+  selectContracts(st, [polyCandidates(lad)], { universe: uni, nowMs: NOW });
+  ok('a four-line question took one company slot', Object.values(st).filter((c) => c.theme === 'company' && !c.rung).length === 29);
+  const other = mkEv(7401, 'NVIDIA buys a chip startup?', [pm(7411, 'Will NVIDIA announce an acquisition of a chip startup?', 'Yes', 0.4, 2e6)]);
+  const next = selectContracts(st, [polyCandidates(other)], { universe: uni, nowMs: NOW });
+  ok('the next day a new company question still fits (lines use no topic slot)', next.added.includes('P:7411'));
+  // The lead settles: the next discovery names a new lead (no rung mark).
+  const lead = Object.values(st).find((c) => String(c.id).startsWith('P:731') && !c.rung);
+  lead.status = 'settled';
+  const more = mkEv(7301, lad.title, lad.markets.concat([pm(7315, 'Will Jensen Huang rejoin NVIDIA by 2031?', '2031', 0.5, 2e6)]));
+  const st3 = Object.fromEntries(Object.entries(st).filter(([k]) => !k.startsWith('P:c')));
+  selectContracts(st3, [polyCandidates(more)], { universe: uni, nowMs: NOW });
+  ok('a settled lead is replaced by a new lead line', st3['P:7315'] && !st3['P:7315'].rung);
+}
+
 // ---- small-sample p-values --------------------------------------------------
 {
   const near = (a, b, tol = 0.0006) => Math.abs(a - b) <= tol;
