@@ -41,6 +41,8 @@
 //                       lib/intuition-journal.mjs)
 //   journal-shot     -> Owner-only journal pictures: upload (same-origin POST)
 //                       and view (GET ?id=)
+//   owner-trades     -> Owner-only: the trades the Owner placed by hand in the
+//                       Webull paper account (GET; lib/owner-trades.mjs)
 //   calendar-ics     -> .ics feed of watchlist earnings, CPI, jobs and FOMC
 //                       (?s=SYMBOLS for anyone, ?o=<signed token> for an
 //                       Owner's synced watchlist; lib/calendar-ics.mjs)
@@ -129,6 +131,8 @@ export function mcpRouteOf(req) {
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
 const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
+  // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
+  "OWNER_TRADES",
   // The daily Webull data runner and its jobs (2026-11-19, lib/webull-data/).
   "WEBULL_DATA", "WEBULL_OPTION_SAVER",
   // W3 Webull data logs: order flow, market breadth, backups.
@@ -158,7 +162,7 @@ function syncSiteSwitches(overrides) {
 }
 // The Vercel value of each switch, without this page's overrides.
 const siteSwitchBase = () => Object.fromEntries(SITE_SWITCH_KEYS.map((k) => [k, siteSwitchForced.has(k) ? siteSwitchForced.get(k) : process.env[k]]));
-const SITE_SWITCH_ACTIONS = new Set(["contact", "contact-inbox", "journal", "journal-shot", "webull-mirror", "webull-data", "mcp", "mcp-meta", "mcp-oauth"]);
+const SITE_SWITCH_ACTIONS = new Set(["contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "webull-mirror", "webull-data", "mcp", "mcp-meta", "mcp-oauth"]);
 let siteSwitchCache = { at: 0, overrides: {} };
 async function applySiteSwitches(req, action) {
   if (!SITE_SWITCH_ACTIONS.has(action) && !(action === "me" && req.query?.sports)) return;
@@ -221,6 +225,8 @@ export default async function handler(req, res) {
       return journalRoute(req, res);
     case "journal-shot":
       return journalShot(req, res);
+    case "owner-trades":
+      return ownerTradesRoute(req, res);
     case "top-picks":
       return (await import('../top-picks.js')).default(req,res);
     // Mingstreet MCP server (lib/mcp/). vercel.json rewrites /mcp,
@@ -1170,6 +1176,33 @@ async function contactInbox(req, res) {
   }
 }
 
+// --- The Owner's own trades (Owner only, 2026-11-29) ----------------------------
+// GET /api/auth/owner-trades -> the My trades page: open positions, closed
+//   trades, stats and the last order-history read, from the Owner's own
+//   record (lib/owner-trades.mjs). The mirror run writes the record; this
+//   only reads it, plus the mirror's Owner alerts. No order IDs, no account
+//   data. Off (OWNER_TRADES=0) still shows the record with enabled:false.
+async function ownerTradesRoute(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
+  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "method not allowed" }); }
+  const session = await getSession(req).catch(() => null);
+  if (!session) return res.status(401).json({ error: "auth required" });
+  if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+  try {
+    const [{ store }, ot] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/owner-trades.mjs")]);
+    const [recBuf, ledgerBuf] = await Promise.all([store.rawGet(ot.OWNER_TRADES_KEY), store.get("webull-paper-ledger.json").catch(() => null)]);
+    const view = ot.ownerTradesView(ot.readOwnerRecord(recBuf), { enabled: envOn(process.env.OWNER_TRADES) });
+    let alerts = [];
+    try { alerts = ledgerBuf == null ? [] : JSON.parse(ledgerBuf.toString("utf8"))?.reconciliation?.ownerAlerts || []; } catch { alerts = []; }
+    return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 200)) : [] });
+  } catch (err) {
+    console.error("owner trades read failed", { message: String(err?.message || err) });
+    return res.status(502).json({ error: "record unavailable" });
+  }
+}
+
 // --- Intuition journal (Owner only) -------------------------------------------
 // GET  /api/auth/journal[?limit=&before=]   -> { entries, total, more }
 // POST /api/auth/journal { op: add|edit|outcome|delete|discard, ... }
@@ -1527,8 +1560,41 @@ async function webullMirror(req, res) {
       const stockFetch = data.stockQuotes ? makeWebullStockFetcher(client, fetchQuote, { onEvent: (k) => { stockEvents[k] = (stockEvents[k] || 0) + 1; } }) : fetchQuote;
       const quoteFn = mirror.makeQuoteFn(fetchContract, stockFetch);
       const checkpoint = async (next) => { guard(); await store.put(mirror.LEDGER_KEY, JSON.stringify(next)); };
+      // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs,
+      // Owner Settings OWNER_TRADES): one read of Webull's order history
+      // (its own endpoint, outside the mirror's counted calls) before the
+      // mirror's work, saved to the Owner's own record, never to the ledger.
+      // The mirror gets only what the Owner holds, so a hand trade is not
+      // read as an unexplained holdings change. Anything that fails here
+      // leaves `owner` null: the mirror then runs exactly as before.
+      // If this run's read or save fails, the last saved record still
+      // explains what the Owner was already known to hold.
+      let owner = null, ownerScan = null;
+      if (envOn(process.env.OWNER_TRADES)) {
+        let ot = null, known = null;
+        try {
+          ot = await import("../../lib/owner-trades.mjs");
+          const nowMs = Date.now(), prev = ot.readOwnerRecord(await store.rawGet(ot.OWNER_TRADES_KEY), new Date(nowMs).toISOString());
+          if (prev.unreadable) ownerScan = "record unreadable";
+          else {
+            known = prev;
+            const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard,
+              topSets: ot.topPicksLegSets(acc, nowMs, mirror.mirrorLegs) });
+            known = scan.record;
+            ownerScan = scan.ok ? "read" : "partial";
+            guard();
+            await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(scan.record));
+          }
+        } catch (err) {
+          if (["RUN_BUDGET", "LEASE_EXPIRED"].includes(err?.code)) throw err;
+          console.error("owner trades scan failed", { message: String(err?.message || err) });
+          ownerScan = "failed";
+        }
+        try { owner = ot && known ? ot.sleeveForMirror(known, ledger) : null; } catch { owner = null; ownerScan = "failed"; }
+      }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: { ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, contractCheck: data.contractCheck ? makeContractCheck(client) : null });
+        sizing: { ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner });
+      if (ownerScan) summary.ownerScan = ownerScan;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
       // Real fees: one order-history read (only when a filled order lacks
       // its real fee), never blocking the run. Counts only in the reply.
