@@ -104,6 +104,12 @@ jobs:
         # Offline, a few seconds.
         run: |
           node scripts/news-pipeline-smoke.mjs
+      - name: Verify the Owner's hand-placed trades
+        # My trades (2026-11-29): hand Webull orders found by order ID, kept
+        # out of every engine record, and never pausing engine orders.
+        # Offline, a few seconds.
+        run: |
+          node scripts/owner-trades-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1
@@ -117,5 +123,6 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/ai-disruption-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/journal-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/owner-controls-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/owner-trades-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs

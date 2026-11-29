@@ -108,6 +108,11 @@ Picks per run is capped at today's 6 so the AI grader never reads more names.
   contract check and stock quotes are marked high impact because they change
   which orders the mirror sends or at what price. See
   docs/webull-paper-controls.md "Webull's own data".
+- My trades switch (2026-11-29): `OWNER_TRADES` is a live site switch read by
+  `webull-mirror` (on by default). On = each run reads Webull's order history
+  for the Owner's hand-placed orders and tells the mirror what they hold, so a
+  hand trade doesn't pause the engines. Off = no read, and a hand trade in a
+  mirrored stock pauses engine orders as before. See docs/owner-trades.md.
 
 No AI call, no new fetch, serverless function or workflow. The only env variables added since are the six optional Webull switches above (three sizing, three data) (`0` in Vercel does what the switch does).
 

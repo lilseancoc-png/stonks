@@ -1,0 +1,402 @@
+#!/usr/bin/env node
+// The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs,
+// docs/owner-trades.md).
+//   node scripts/owner-trades-smoke.mjs
+// Offline: a fake Webull keeps positions from its own fills plus whatever the
+// "Owner" holds by hand; no network, no store, never a real or paper order.
+// The point of every mirror scenario: the Owner's trades are recorded apart
+// and never pause, change, size or close an engine trade.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  runWebullMirror as runActual, mergeEngineTrades, LIVE_SIZING, isStockTrade, clientOrderId, mirrorLegs,
+} from "../lib/webull-mirror.mjs";
+import { reconcilePositions, parsePositions } from "../lib/webull-reconciliation.mjs";
+import { brokerLegKey } from "../lib/webull-position-groups.mjs";
+import * as OT from "../lib/owner-trades.mjs";
+import { ownerSettingDef, runtimeEnvOverrides } from "../lib/owner-settings.mjs";
+import { ENGINES } from "../lib/engines/config.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+let passed = 0, failed = 0;
+const ok = async (name, fn) => { try { await fn(); passed++; } catch (err) { failed++; console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
+
+const PX = 4, STOCK = 150, HALF = 0.05;
+const EXP = Date.UTC(2027, 0, 15) / 1000, EXP_YMD = "2027-01-15";
+const T0 = Date.parse("2026-11-19T16:10:00Z"), MIN = 60000;
+const BUILT = "2026-11-19T16:02:00.000Z", ENTRY = "2026-11-19T16:00:00.000Z";
+const accOf = (open = [], closed = []) => ({ builtAtIso: BUILT, open, closed });
+const engOf = (open = [], closed = []) => ({ version: 1, builtAtIso: BUILT, open, closed });
+const eng = (engine, symbol, o = {}) => ({ engine, tag: ENGINES[engine].tag, tradeId: `${ENGINES[engine].tag}:${symbol}-C-11/19/26-11:00`, symbol, side: "call", entryDate: ENTRY,
+  contract: { structure: "long", optionType: "call", strike: 100, expiry: EXP, mid: PX, qty: 2 }, optionPnlPct: 0, ...o });
+const shr = (engine, symbol, shares, o = {}) => eng(engine, symbol, { tradeId: `${ENGINES[engine].tag}:${symbol}-S-11/19/26-11:00`,
+  contract: { structure: "shares", optionType: "call", shares, mid: STOCK, usd: Math.round(shares * STOCK), costPct: 0.1 }, ...o });
+const r2 = (v) => Math.round(v * 100) / 100;
+const quote = async (t) => isStockTrade(t)
+  ? { bid: r2((t.engineExitPrice || t.engineEntryPrice) - HALF), ask: r2((t.engineExitPrice || t.engineEntryPrice) + HALF), spot: t.engineEntryPrice }
+  : { bid: t.engineExitPrice || t.engineEntryPrice, ask: t.engineExitPrice || t.engineEntryPrice };
+const SIZING = { ...LIVE_SIZING, riskUsd: 2000, stockMinUsd: 0, stockMaxUsd: 1e12 };
+const run = (args) => runActual({ clock: () => 0, quoteFn: quote, sizing: SIZING, ...args });
+
+// Fake Webull: the mirror's own fills, plus `ownerStock` / `ownerOptions`
+// (contract key -> signed qty) / `ownerGroups` (raw grouped rows) for what
+// the Owner holds by hand.
+function fakeWebull() {
+  const orders = new Map(), placed = [];
+  return {
+    orders, placed, ownerStock: {}, ownerOptions: {}, ownerGroups: [], history: [],
+    accountList: async () => [{ account_id: "PAPER1" }],
+    positions: async function () {
+      const opt = new Map(), eq = new Map(Object.entries(this.ownerStock));
+      const addOpt = (l, q) => {
+        const key = [l.symbol, l.option_expire_date, l.option_type, Number(l.strike_price)].join("|");
+        const prior = opt.get(key) || { instrument_type: "OPTION", symbol: l.symbol, quantity: 0, legs: [{ symbol: l.symbol, option_expire_date: l.option_expire_date, option_type: l.option_type, strike_price: String(l.strike_price), quantity: 0 }] };
+        prior.legs[0].quantity += q; prior.quantity = prior.legs[0].quantity; opt.set(key, prior);
+      };
+      for (const o of orders.values()) {
+        const qty = Number(o.filled_quantity || 0);
+        if (!qty) continue;
+        if (o.body.instrument_type === "EQUITY") { eq.set(o.body.symbol, (eq.get(o.body.symbol) || 0) + (o.body.side === "BUY" ? qty : -qty)); continue; }
+        for (const l of o.body.legs) addOpt(l, l.side === "BUY" ? qty : -qty);
+      }
+      for (const [key, q] of Object.entries(this.ownerOptions)) { const [symbol, e, type, strike] = key.split("|"); addOpt({ symbol, option_expire_date: e, option_type: type, strike_price: strike }, q); }
+      return [...[...opt.values()].filter((p) => p.quantity), ...this.ownerGroups,
+        ...[...eq.entries()].filter(([, q]) => q).map(([symbol, q]) => ({ instrument_type: "EQUITY", symbol, quantity: String(q) }))];
+    },
+    previewOrder: async () => ({ estimated_transaction_fee: "0.50" }),
+    placeOrder: async (acct, list) => {
+      const o = list[0];
+      if (orders.has(o.client_order_id)) throw new Error("duplicate client_order_id");
+      orders.set(o.client_order_id, { status: "SUBMITTED", body: o }); placed.push(o);
+      return { client_order_id: o.client_order_id };
+    },
+    orderDetail: async (acct, id) => {
+      const o = orders.get(id);
+      if (!o) throw new Error("not found");
+      return { orders: [{ client_order_id: id, status: o.status, filled_price: o.filled_price ?? null, filled_quantity: o.filled_quantity || "0", filled_time_at: o.filled_time_at ?? null }] };
+    },
+    cancelOrder: async (acct, id) => { const o = orders.get(id); if (!o || o.status === "FILLED") throw new Error("cannot cancel"); o.status = "CANCELLED"; return {}; },
+    orderHistory: async function () { return { data: this.history }; },
+    fillOpen() { for (const o of orders.values()) if (o.status === "SUBMITTED") { o.filled_quantity = String(o.body.quantity); o.status = "FILLED"; o.filled_price = o.body.limit_price; o.filled_time_at = "2026-11-19T16:12:00.000Z"; } },
+  };
+}
+const HEX = (n) => n.toString(16).padStart(32, "0").replace(/^0/, "a");
+// An order as Webull's order history returns one typed into the app.
+const appStock = (n, symbol, side, qty, price, iso, status = "FILLED", filled = qty) => ({ combo_type: "NORMAL", orders: [{
+  client_order_id: HEX(n), order_id: `W${n}`, symbol, side, status, instrument_type: "EQUITY", order_type: "LIMIT", total_quantity: String(qty), filled_quantity: String(filled),
+  filled_price: filled ? String(price) : undefined, filled_time_at: filled ? iso : undefined, place_time_at: iso, limit_price: String(price), fees: [], commission: {} }] });
+const leg = (symbol, side, type, strike, qty, expiry = EXP_YMD) => ({ quantity: String(qty), side, symbol, option_type: type, option_expire_date: expiry, strike_price: String(strike), option_contract_multiplier: "100", option_contract_deliverable: "100" });
+const appOption = (n, symbol, side, legs, qty, price, iso, intent = side === "BUY" ? "BUY_TO_OPEN" : "SELL_TO_CLOSE") => ({ combo_type: "NORMAL", orders: [{
+  client_order_id: HEX(n), order_id: `W${n}`, symbol, side, status: "FILLED", instrument_type: "OPTION", option_strategy: legs.length > 1 ? "VERTICAL" : "SINGLE", order_type: "LIMIT",
+  total_quantity: String(qty), filled_quantity: String(qty), filled_price: String(price), filled_time_at: iso, place_time_at: iso, limit_price: String(price), position_intent: intent,
+  legs, fees: [{ type: "CLEARING_FEE", actual_value: "0.06" }], commission: {} }] });
+const sleeveOf = async (wb, ledger, nowMs) => {
+  const s = await OT.scanOwnerOrders({ client: wb, accountId: "PAPER1", record: OT.emptyOwnerRecord(new Date(nowMs).toISOString()), ledger, nowMs });
+  return { record: s.record, owner: OT.sleeveForMirror(s.record, ledger) };
+};
+
+// --- 1. Telling orders apart ------------------------------------------------
+await ok("order IDs: every mirror ID is ours; Webull app IDs never are", () => {
+  for (const e of [null, "technicals", "fundamentals", "reversion", "macro", "flow", "rotation", "earnings"]) {
+    for (let i = 1; i <= 3; i++) assert.ok(OT.isMirrorOrderId(clientOrderId(`T${i}`, "entry", i, e)), `${e} id`);
+  }
+  // Real app-order IDs from the 2026-11-21 order pull (32 hex characters).
+  for (const id of ["df28e3cc567148c6b4fde9c3667c1871", "2b88a0df2edf4470971d012affe1fac6"]) assert.equal(OT.isMirrorOrderId(id), false);
+  assert.equal(OT.isMirrorOrderId(""), false); assert.equal(OT.isMirrorOrderId(null), false);
+  assert.equal(OT.isMirrorOrderId("ms" + "a".repeat(30)), false, "length matters");
+});
+await ok("normalize: an app vertical and an app stock order, exactly; a ratio leg is never guessed", () => {
+  const v = OT.normalizeOrder(appOption(1, "ZZZ", "BUY", [leg("ZZZ", "BUY", "PUT", 390, 1), leg("ZZZ", "SELL", "PUT", 345, 1)], 1, 20.9, "2026-11-20T15:00:00.000Z").orders[0]);
+  assert.equal(v.unparsed, undefined); assert.equal(v.legs.length, 2); assert.equal(v.filledPrice, 20.9); assert.equal(v.fees, 0.06);
+  assert.deepEqual(v.legs.map((l) => l.key).sort(), ["ZZZ|2027-01-15|PUT|345", "ZZZ|2027-01-15|PUT|390"]);
+  const st = OT.normalizeOrder(appStock(2, "ZZZ", "BUY", 30, 101.5, "2026-11-20T15:00:00.000Z").orders[0]);
+  assert.equal(st.instrument, "EQUITY"); assert.equal(st.filledQty, 30);
+  const ratio = appOption(3, "ZZZ", "BUY", [leg("ZZZ", "BUY", "CALL", 100, 2), leg("ZZZ", "SELL", "CALL", 110, 1)], 1, 1, "2026-11-20T15:00:00.000Z").orders[0];
+  assert.equal(OT.normalizeOrder(ratio).unparsed, "leg ratio");
+  assert.equal(OT.normalizeOrder({ ...st, client_order_id: null }).unparsed, "no client order ID");
+});
+await ok("ingest: mirror orders and orders the mirror adopted are never the Owner's; adoption later wins", () => {
+  const adopted = HEX(77);
+  const ledger = { trades: { a: { entryAttempts: [{ clientOrderId: adopted, source: "manual" }], exitAttempts: [] } }, positionBaseline: { capturedAtIso: "2026-11-01T00:00:00Z", externalOrders: [{ clientOrderId: HEX(78) }] } };
+  const page = [appStock(1, "ZZZ", "BUY", 10, 50, "2026-11-20T15:00:00.000Z"), { orders: [{ ...appStock(2, "YYY", "BUY", 5, 9, "2026-11-20T15:00:00.000Z").orders[0], client_order_id: clientOrderId("X", "entry", 1, "technicals") }] },
+    { orders: [{ ...appStock(3, "AAA", "BUY", 5, 9, "2026-11-20T15:00:00.000Z").orders[0], client_order_id: adopted }] }, { orders: [{ ...appStock(4, "BBB", "BUY", 5, 9, "2026-11-20T15:00:00.000Z").orders[0], client_order_id: HEX(78) }] }];
+  const out = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [page], { ledger });
+  assert.deepEqual(Object.keys(out.record.orders), [HEX(1)]); assert.equal(out.counts.mirror, 3);
+  // The mirror adopts the Owner's order afterwards: it leaves the record.
+  const later = { trades: { ...ledger.trades, b: { entryAttempts: [{ clientOrderId: HEX(1) }], exitAttempts: [] } }, positionBaseline: ledger.positionBaseline };
+  const again = OT.ingestOrderHistory(out.record, [[]], { ledger: later });
+  assert.equal(Object.keys(again.record.orders).length, 0); assert.equal(again.counts.removed, 1);
+});
+await ok("sleeve: only fills after the baseline count; working orders become an allowance", () => {
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appStock(1, "ZZZ", "BUY", 10, 50, "2026-10-01T15:00:00.000Z"), appStock(2, "ZZZ", "BUY", 7, 50, "2026-11-20T15:00:00.000Z"),
+    appStock(3, "ZZZ", "SELL", 4, 50, "2026-11-20T16:00:00.000Z", "SUBMITTED", 0)]]).record;
+  const s = OT.ownerSleeve(rec, { positionBaseline: { capturedAtIso: "2026-11-01T00:00:00Z" } });
+  assert.deepEqual(s.equities, { ZZZ: 7 }); assert.deepEqual(s.working.shares.ZZZ, { up: 0, down: 4 });
+  assert.equal(OT.ownerSleeve(rec, {}), null, "no baseline yet: no sleeve (the first run's baseline holds everything)");
+  assert.equal(OT.ownerSleeve({ ...rec, unreadable: true }, { positionBaseline: { capturedAtIso: "2026-11-01T00:00:00Z" } }), null);
+});
+
+// --- 2. The mirror with the Owner's trades -----------------------------------
+const placeStock = async (wb, s) => {
+  const acc = () => mergeEngineTrades(accOf(), engOf([s]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  return { acc, ledger };
+};
+await ok("shares: a hand buy in a stock an engine holds no longer pauses anything (and still does with the switch off)", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "AAPL", 20);
+  let { acc, ledger } = await placeStock(wb, s);
+  wb.ownerStock = { AAPL: 50 }; wb.history = [appStock(1, "AAPL", "BUY", 50, 151, new Date(T0 + 4 * MIN).toISOString())];
+  // Switch off (no sleeve): exactly today's behavior, every trade waits.
+  const off = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: structuredClone(ledger), nowMs: T0 + 6 * MIN });
+  assert.equal(off.ledger.reconciliation.status, "attention");
+  assert.ok(off.ledger.reconciliation.blockedTradeIds.includes(s.tradeId));
+  // Switch on: the Owner's 50 shares are explained; nothing waits.
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  assert.deepEqual(owner.equities, { AAPL: 50 });
+  const placedBefore = wb.placed.length;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  assert.equal(ledger.reconciliation.blockedTradeIds.length, 0); assert.equal(ledger.reconciliation.ownerHeld, 1);
+  assert.equal(wb.placed.length, placedBefore, "no order for the Owner's shares");
+  assert.equal(ledger.trades[s.tradeId].openQty, 20, "the engine's shares are untouched");
+  // The engine closes: the mirror sells exactly its own 20, never the Owner's 50.
+  const closedAcc = () => mergeEngineTrades(accOf(), engOf([], [{ ...s, status: "rotate", exitDate: "2026-11-19T16:20:00.000Z", exitPrice: STOCK }]), null, { shares: true });
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: closedAcc(), ledger, nowMs: T0 + 12 * MIN, owner }));
+  const sells = wb.placed.filter((o) => o.side === "SELL");
+  assert.equal(sells.length, 1); assert.equal(sells[0].quantity, "20"); assert.ok(OT.isMirrorOrderId(sells[0].client_order_id));
+});
+await ok("shares: a hand sell that dips into the engine's shares holds only that symbol, never the account", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "AAPL", 20), o = eng("flow", "MSFT");
+  const acc = () => mergeEngineTrades(accOf(), engOf([s, o]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  wb.ownerStock = { AAPL: -5 }; wb.history = [appStock(1, "AAPL", "SELL", 5, 151, new Date(T0 + 4 * MIN).toISOString())];
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(ledger.reconciliation.status, "matched", "no account-wide pause");
+  assert.ok(ledger.reconciliation.ownerAlerts.some((a) => /AAPL: an Owner order sold shares the mirror holds/.test(a)));
+  assert.ok(ledger.reconciliation.blockedTradeIds.includes(s.tradeId));
+  assert.ok(!ledger.reconciliation.blockedTradeIds.includes(o.tradeId), "the option trade elsewhere carries on");
+});
+await ok("options: no engine entry into a contract the Owner holds; the engine record keeps the trade", async () => {
+  const wb = fakeWebull();
+  // The mirror's first run captures the baseline; the Owner then buys a call.
+  const first = eng("flow", "NVDA", { tradeId: "FLO:NVDA-C-11/19/26-10:00", contract: { structure: "long", optionType: "call", strike: 200, expiry: EXP, mid: PX, qty: 1 } });
+  const acc0 = () => mergeEngineTrades(accOf(), engOf([first]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc0(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc0(), ledger, nowMs: T0 + 3 * MIN }));
+  wb.ownerOptions = { "AMD|2027-01-15|CALL|100": 3 }; wb.history = [appOption(5, "AMD", "BUY", [leg("AMD", "BUY", "CALL", 100, 3)], 3, 4.1, new Date(T0 + 4 * MIN).toISOString())];
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  const clash = eng("technicals", "AMD"), fine = eng("reversion", "META");
+  const acc = () => mergeEngineTrades(accOf(), engOf([first, clash, fine]), null, { shares: true });
+  const n = wb.placed.length;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  assert.equal(ledger.trades[clash.tradeId].state, "missed"); assert.match(ledger.trades[clash.tradeId].note, /Owner holds by hand/);
+  const newOrders = wb.placed.slice(n);
+  assert.ok(newOrders.every((x) => x.legs?.[0]?.symbol !== "AMD"), "nothing sent on the Owner's contract");
+  assert.ok(newOrders.some((x) => x.legs?.[0]?.symbol === "META"), "the other engine trade is sent as usual");
+});
+await ok("options: the Owner buys more of an engine's own contract; the engine trade carries on and exits only its own", async () => {
+  const wb = fakeWebull(), o = eng("flow", "AMD");
+  const acc = () => mergeEngineTrades(accOf(), engOf([o]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  assert.equal(ledger.trades[o.tradeId].openQty, 2);
+  wb.ownerOptions = { "AMD|2027-01-15|CALL|100": 3 }; wb.history = [appOption(5, "AMD", "BUY", [leg("AMD", "BUY", "CALL", 100, 3)], 3, 4.1, new Date(T0 + 4 * MIN).toISOString())];
+  const off = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: structuredClone(ledger), nowMs: T0 + 6 * MIN });
+  assert.ok(off.ledger.reconciliation.blockedTradeIds.includes(o.tradeId), "without the record it waits, as today");
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  const closed = () => mergeEngineTrades(accOf(), engOf([], [{ ...o, status: "rotate", exitDate: "2026-11-19T16:20:00.000Z", optionPnlPct: 2 }]), null, { shares: true });
+  const n = wb.placed.length;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: closed(), ledger, nowMs: T0 + 12 * MIN, owner }));
+  const exits = wb.placed.slice(n);
+  assert.equal(exits.length, 1); assert.equal(exits[0].quantity, "2", "sells the engine's 2, never the Owner's 3");
+});
+await ok("options: an Owner spread group on an engine's contract is read, not a reason to stop every order", async () => {
+  const wb = fakeWebull(), o = eng("flow", "AMD");
+  const acc = () => mergeEngineTrades(accOf(), engOf([o]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  // A v3 group: the Owner's 100/110 call spread x2, legs without direction.
+  wb.ownerGroups = [{ instrument_type: "OPTION", position_id: "PG1", option_strategy: "VERTICAL", quantity: "2", symbol: "AMD",
+    legs: [{ leg_id: "L1", symbol: "AMD", option_expire_date: EXP_YMD, option_type: "CALL", strike_price: "100" }, { leg_id: "L2", symbol: "AMD", option_expire_date: EXP_YMD, option_type: "CALL", strike_price: "110" }] }];
+  wb.history = [appOption(6, "AMD", "BUY", [leg("AMD", "BUY", "CALL", 100, 2), leg("AMD", "SELL", "CALL", 110, 2)], 2, 3.2, new Date(T0 + 4 * MIN).toISOString())];
+  const off = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: structuredClone(ledger), nowMs: T0 + 6 * MIN });
+  assert.equal(off.ledger.reconciliation.status, "unavailable", "without the record: the group can't be read (today's pause)");
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation));
+  assert.equal(ledger.reconciliation.blockedTradeIds.length, 0);
+  // The binding is per run and never saved into the ledger.
+  assert.ok(!JSON.stringify(ledger).includes("PG1"));
+});
+await ok("the ledger holds no Owner data, and the engine record is never touched", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "AAPL", 20);
+  const engRec = engOf([s]), snapshot = JSON.stringify(engRec);
+  const acc = () => mergeEngineTrades(accOf(), engRec, null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  wb.ownerStock = { AAPL: 50 }; wb.history = [appStock(1, "AAPL", "BUY", 50, 151, new Date(T0 + 4 * MIN).toISOString())];
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner }));
+  assert.equal(JSON.stringify(engRec), snapshot);
+  assert.deepEqual(Object.keys(ledger.trades), [s.tradeId]);
+  assert.ok(!JSON.stringify(ledger).includes(HEX(1)), "no Owner order ID in the ledger");
+});
+
+await ok("twin runs: the same engine trades with and without the Owner's hand trades send the same orders and keep the same record", async () => {
+  // World A: no hand trades. World B: the Owner holds shares of an engine's
+  // stock, a call on an engine's stock (another strike), a stock no engine
+  // holds, and has a working order; then sells part. Every engine order, fill
+  // and ledger trade must come out identical.
+  const sh = shr("technicals", "AAPL", 20), op = eng("flow", "NVDA"), later = eng("reversion", "META");
+  const accA = (list) => mergeEngineTrades(accOf(), engOf(list), null, { shares: true });
+  const world = async (withOwner) => {
+    const wb = fakeWebull();
+    let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: accA([sh, op]), ledger: null, nowMs: T0 });
+    wb.fillOpen();
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: accA([sh, op]), ledger, nowMs: T0 + 3 * MIN }));
+    let owner = null;
+    if (withOwner) {
+      const at = (m) => new Date(T0 + m * MIN).toISOString();
+      wb.ownerStock = { AAPL: 30, TSLA: 4 };
+      wb.ownerOptions = { "NVDA|2027-01-15|CALL|120": 2 };
+      wb.history = [appStock(1, "AAPL", "BUY", 30, 151, at(4)), appStock(2, "TSLA", "BUY", 4, 250, at(4)),
+        appOption(3, "NVDA", "BUY", [leg("NVDA", "BUY", "CALL", 120, 2)], 2, 3.2, at(4)), appStock(4, "AAPL", "BUY", 10, 140, at(5), "SUBMITTED", 0)];
+      ({ owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN));
+    }
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: accA([sh, op, later]), ledger, nowMs: T0 + 6 * MIN, owner }));
+    wb.fillOpen();
+    if (withOwner) { wb.ownerStock = { AAPL: 18, TSLA: 4 }; wb.history.push(appStock(5, "AAPL", "SELL", 12, 155, new Date(T0 + 8 * MIN).toISOString())); ({ owner } = await sleeveOf(wb, ledger, T0 + 9 * MIN)); }
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: accA([sh, op, later]), ledger, nowMs: T0 + 9 * MIN, owner }));
+    // The engines close the share trade and the NVDA call.
+    const closed = [{ ...sh, exitDate: "2026-11-19T16:20:00.000Z", exitPrice: 155 }, { ...op, exitDate: "2026-11-19T16:20:00.000Z", exitPrice: PX + 1 }];
+    const accC = () => mergeEngineTrades(accOf(), engOf([later], closed), null, { shares: true });
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: accC(), ledger, nowMs: T0 + 12 * MIN, owner }));
+    wb.fillOpen();
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: accC(), ledger, nowMs: T0 + 15 * MIN, owner }));
+    return { ledger, placed: wb.placed };
+  };
+  const a = await world(false), b = await world(true);
+  assert.equal(b.ledger.reconciliation.status, "matched", JSON.stringify(b.ledger.reconciliation.alerts));
+  assert.equal(a.ledger.reconciliation.status, "matched");
+  assert.deepEqual(b.placed, a.placed, "the engines sent exactly the same orders");
+  assert.deepEqual(b.ledger.trades, a.ledger.trades, "every engine trade, fill and state is the same");
+  assert.ok(Object.values(a.ledger.trades).some((t) => t.closedQty > 0 || t.state === "closed"), "the twin closed real trades");
+});
+
+// --- 3. Reconciliation unit checks -------------------------------------------
+await ok("reconcile: no owner argument = exactly the old result", () => {
+  const ledger = { positionBaseline: { capturedAtIso: "2026-10-20T15:00:00Z", options: {}, equities: { MSFT: 10 } },
+    trades: { a: { tradeId: "a", structure: "shares", symbol: "MSFT", state: "open", openQty: 7, legs: [] } } };
+  const snap = parsePositions([{ instrument_type: "EQUITY", symbol: "MSFT", quantity: "27" }]);
+  assert.equal(reconcilePositions(ledger, snap, "x").status, "attention");
+  assert.equal(reconcilePositions(ledger, snap, "x", { owner: { equities: { MSFT: 10 } } }).status, "matched");
+  assert.equal(reconcilePositions(ledger, snap, "x", { owner: { equities: { MSFT: 9 } } }).status, "attention", "a wrong count still pauses");
+  // Shares from before the baseline may be the Owner's to sell.
+  const sold = parsePositions([{ instrument_type: "EQUITY", symbol: "MSFT", quantity: "12" }]);
+  const r = reconcilePositions(ledger, sold, "x", { owner: { equities: { MSFT: -5 } } });
+  assert.equal(r.status, "matched"); assert.equal(r.ownerAlerts, undefined);
+  // A spread held before the baseline (an approved outside group) that the
+  // Owner closes by hand no longer pauses everything; any other change does.
+  const k1 = "AMD|2026-12-18|CALL|200", k2 = "AMD|2026-12-18|CALL|220";
+  const gl = { positionBaseline: { capturedAtIso: "2026-10-20T15:00:00Z", options: { [k1]: 1, [k2]: -1 }, equities: {}, groups: { G1: { options: { [k1]: 1, [k2]: -1 } } } }, trades: {} };
+  const closed = { options: {}, equities: {}, groups: {} };
+  assert.equal(reconcilePositions(gl, closed, "x").status, "attention");
+  assert.equal(reconcilePositions(gl, closed, "x", { owner: { options: { [k1]: -1, [k2]: 1 } } }).status, "matched");
+  assert.equal(reconcilePositions(gl, closed, "x", { owner: { options: { [k1]: -1 } } }).status, "attention", "a half-explained change still pauses");
+});
+
+// --- 4. The Owner's page -------------------------------------------------------
+await ok("positions: scale in and out, P&L from cash, spreads close with their own legs, stats", () => {
+  const d = (h) => new Date(Date.parse("2026-11-20T15:00:00.000Z") + h * 3600000).toISOString();
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[
+    appStock(1, "ZZZ", "BUY", 10, 100, d(0)), appStock(2, "ZZZ", "BUY", 10, 110, d(1)), appStock(3, "ZZZ", "SELL", 20, 120, d(48)),
+    appOption(4, "QQQ", "BUY", [leg("QQQ", "BUY", "PUT", 390, 1), leg("QQQ", "SELL", "PUT", 345, 1)], 1, 20.9, d(2)),
+    appOption(5, "QQQ", "SELL", [leg("QQQ", "SELL", "PUT", 390, 1), leg("QQQ", "BUY", "PUT", 345, 1)], 1, 18.4, d(30)),
+    appStock(6, "YYY", "BUY", 5, 40, d(3)),
+  ]]).record;
+  const v = OT.ownerTradesView(rec);
+  assert.equal(v.closed.length, 2); assert.equal(v.open.length, 1);
+  const z = v.closed.find((t) => t.symbol === "ZZZ"), q = v.closed.find((t) => t.symbol === "QQQ");
+  assert.equal(z.pnlUsd, 300); assert.equal(z.costUsd, 2100); assert.equal(z.heldDays, 2); assert.equal(z.direction, "long");
+  assert.equal(q.pnlUsd, r2((18.4 - 20.9) * 100 - 0.12)); assert.equal(q.direction, "long");
+  assert.equal(v.stats.closed, 2); assert.equal(v.stats.wins, 1); assert.equal(v.stats.winRatePct, 50); assert.equal(v.stats.enoughToJudge, false);
+  assert.equal(v.open[0].symbol, "YYY"); assert.equal(v.open[0].qty, 5); assert.equal(v.open[0].costUsd, 200);
+  const text = JSON.stringify(v);
+  assert.ok(!text.includes(HEX(1)) && !text.includes("W1"), "no order IDs on the page");
+});
+await ok("labels: a hand order that matches a Top Pick opened that day is labeled apart and left out of stats", () => {
+  const tp = { symbol: "QQQ", side: "put", entryDate: "2026-11-20T15:30:00.000Z", contract: { structure: "long", strike: 390, expiry: EXP, mid: 5 } };
+  const sets = OT.topPicksLegSets({ open: [tp, { ...tp, engine: "flow" }], closed: [] }, Date.parse("2026-11-20T16:00:00Z"), mirrorLegs);
+  assert.equal(sets.length, 1, "engine trades are not Top Picks");
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appOption(1, "QQQ", "BUY", [leg("QQQ", "BUY", "PUT", 390, 1)], 1, 5, "2026-11-20T15:40:00.000Z"),
+    appOption(2, "QQQ", "SELL", [leg("QQQ", "SELL", "PUT", 390, 1)], 1, 7, "2026-11-21T15:40:00.000Z")]], { topSets: sets }).record;
+  assert.equal(Object.values(rec.orders)[0].label, "top-picks-match");
+  const v = OT.ownerTradesView(rec);
+  assert.equal(v.stats.closed, 0); assert.equal(v.topPicksMatches, 1);
+});
+await ok("scan: a failing or paged history never throws and keeps what it had", async () => {
+  const rec0 = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appStock(1, "ZZZ", "BUY", 10, 100, "2026-11-20T15:00:00.000Z")]]).record;
+  const broken = { orderHistory: async () => { throw Object.assign(new Error("x"), { status: 500 }); } };
+  const s = await OT.scanOwnerOrders({ client: broken, accountId: "P", record: rec0, nowMs: T0 });
+  assert.equal(s.ok, false); assert.equal(s.record.lastScan.error, "HTTP 500"); assert.equal(Object.keys(s.record.orders).length, 1);
+  let calls = 0;
+  const paged = { orderHistory: async () => ({ data: [appStock(10 + calls, "ZZZ", "BUY", 1, 1, "2026-11-20T15:00:00.000Z")], pagination_key: `k${++calls}` }) };
+  const p = await OT.scanOwnerOrders({ client: paged, accountId: "P", record: rec0, nowMs: T0 });
+  assert.equal(calls, OT.OWNER_MAX_PAGES); assert.equal(p.ok, false); assert.equal(Object.keys(p.record.orders).length, 1 + OT.OWNER_MAX_PAGES);
+  let t = 0;
+  const slow = await OT.scanOwnerOrders({ client: paged, accountId: "P", record: rec0, nowMs: T0, clock: () => (t += 5000) });
+  assert.equal(slow.record.lastScan.error, "time budget");
+  assert.equal(OT.readOwnerRecord(Buffer.from("{oops")).unreadable, true);
+  const w = OT.scanWindow({ lastScan: { okIso: new Date(T0 - 3600000).toISOString() } }, T0);
+  assert.equal(Date.parse(w.start_time), T0 - 2 * 3600000);
+  // A new record reads from an hour before it started, never 7 days back.
+  assert.equal(Date.parse(OT.scanWindow({ startedIso: new Date(T0 - 600000).toISOString() }, T0).start_time), T0 - 600000 - 3600000);
+  assert.equal(Date.parse(OT.scanWindow({}, T0).start_time), T0 - 7 * 86400000 + 60000);
+  // A still-working Owner order from today stretches the window back to it.
+  const working = { lastScan: { okIso: new Date(T0 - 60000).toISOString() }, orders: { a: { status: "SUBMITTED", placedIso: new Date(T0 - 5 * 3600000).toISOString() } } };
+  assert.equal(Date.parse(OT.scanWindow(working, T0).start_time), T0 - 5 * 3600000 - 60000);
+});
+
+// --- 5. Isolation and wiring -----------------------------------------------------
+await ok("isolation: no engine, record or metric code reads the Owner's trades", () => {
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/render/owner-trades-client.mjs"]);
+  const readers = [...walk(path.join(ROOT, "lib")), ...walk(path.join(ROOT, "api")), ...walk(path.join(ROOT, "scripts"))]
+    .filter((f) => /\.(m?js)$/.test(f) && /(from\s+|import\()\s*["'][^"']*owner-trades\.mjs["']|_stonks\/owner-trades\//.test(fs.readFileSync(f, "utf8")))
+    .map((f) => path.relative(ROOT, f));
+  for (const f of readers) assert.ok(allowed.has(f), `${f} reads the Owner's trades`);
+  // The mirror uses it only to read Owner groups (no record, no store).
+  const mirrorSrc = fs.readFileSync(path.join(ROOT, "lib/webull-mirror.mjs"), "utf8");
+  assert.match(mirrorSrc, /import \{ ownerGroupBindings \} from "\.\/owner-trades\.mjs";/);
+  assert.ok(!/OWNER_TRADES_KEY|scanOwnerOrders|ownerTradesView/.test(mirrorSrc));
+  const libSrc = fs.readFileSync(path.join(ROOT, "lib/owner-trades.mjs"), "utf8");
+  assert.ok(!/^import /m.test(libSrc), "lib/owner-trades.mjs imports nothing");
+});
+await ok("switch: OWNER_TRADES is a Live site switch that can only turn it off", () => {
+  const def = ownerSettingDef("OWNER_TRADES");
+  assert.ok(def); assert.equal(def.tab, "Live site"); assert.equal(def.default, true);
+  assert.deepEqual(runtimeEnvOverrides({ values: { OWNER_TRADES: false } }), { OWNER_TRADES: "0" });
+  assert.deepEqual(runtimeEnvOverrides({ values: { OWNER_TRADES: true } }), {});
+  const api = fs.readFileSync(path.join(ROOT, "api/auth/[action].js"), "utf8");
+  assert.match(api, /"OWNER_TRADES",/); assert.match(api, /envOn\(process\.env\.OWNER_TRADES\)/);
+  assert.match(api, /case "owner-trades":/);
+  assert.ok(OT.OWNER_TRADES_KEY.startsWith("_stonks/owner-trades/"), "a raw private key, never published");
+});
+
+console.log(`owner trades: ${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);

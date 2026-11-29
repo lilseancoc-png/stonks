@@ -93,6 +93,8 @@ body:not(.is-owner) [data-page-tab="open-picks"],
 body:not(.is-owner) #page-pane-open-picks,
 body:not(.is-owner) [data-page-tab="track"],
 body:not(.is-owner) #page-pane-track,
+body:not(.is-owner) [data-page-tab="my-trades"],
+body:not(.is-owner) #page-pane-my-trades,
 body:not(.is-owner) [data-page-tab="engines"],
 body:not(.is-owner) #page-pane-engines,
 body:not(.is-owner) [data-page-tab="quant"],
@@ -207,6 +209,23 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .os-history .os-undone { opacity: .6; }
 .os-when { color: var(--muted); }
 @media (max-width: 640px) { .os-row { flex-direction: column; gap: 8px; } }
+
+
+#owner-trades-section { max-width: 1080px; }
+.ot-h { font: 600 var(--t-15)/1.3 var(--font-sans); margin: 22px 0 8px; }
+.ot-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ot-stat { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.ot-stat-k { font: 500 var(--t-12)/1.3 var(--font-sans); color: var(--muted); }
+.ot-stat-v { font: 600 var(--t-18)/1.3 var(--font-sans); color: var(--text); margin-top: 2px; overflow-wrap: anywhere; }
+.ot-stat-s { font-size: var(--t-12); color: var(--muted); margin-top: 2px; }
+.ot-wrap { overflow-x: auto; max-width: 100%; }
+.ot-table { width: 100%; border-collapse: collapse; font-size: var(--t-13); }
+.ot-table th, .ot-table td { padding: 6px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+.ot-table th { font-weight: 600; color: var(--muted); border-top: 0; }
+.ot-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ot-pos { color: var(--pos); }
+.ot-neg { color: var(--neg); }
+.ot-list { margin: 4px 0; padding-left: 18px; font-size: var(--t-13); line-height: 1.5; }
 
 
 .contact-box { max-width: 760px; }

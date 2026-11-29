@@ -1,0 +1,117 @@
+# My trades (Owner discretionary trades)
+
+Added 2026-11-29. Mingstreet is quantamental: the engines trade systematically
+on the Webull paper account, and the Owner also places trades by hand in the
+Webull app. Those hand trades are recorded here as the Owner's own record and
+are kept fully apart from the engines.
+
+Owner rule (2026-11-29): "whatever I do doesn't affect the engines trade or
+data collection... If I produced a huge win it should not affect the engines
+win or profits or any metric whatsoever."
+
+## How a hand trade is found
+
+Every order the mirror sends has a client order ID of "ms" + an optional
+engine tag + hex, 30 characters (`clientOrderId` in `lib/webull-mirror.mjs`).
+An order placed in the Webull app gets a 32-character hex ID that never starts
+with "ms". At the start of each mirror run, `api/auth/[action].js`
+(`webull-mirror`) reads Webull's order history and keeps every non-"ms" order
+that the mirror did not send or adopt. Each read covers from an hour before
+the last complete read (Webull's history can lag), stretched back to any of
+the Owner's orders still working from the last day; the first read starts an
+hour before the record began. At most 3 pages and 5 seconds. Webull documents
+no page size or sort order for this endpoint, so the window stays short.
+
+- Orders in the ledger (any attempt, `brokerPosition.orderId`) and orders in
+  the holdings baseline (`positionBaseline.externalOrders`, approved group
+  bindings) are the mirror's, never the Owner's. A manual entry the mirror
+  adopted for an engine trade stays the engine's.
+- An order whose legs match a Top Pick opened in the last 3 days is labeled
+  `top-picks-match` ("Top Picks, placed by agent"): an Owner's agent that
+  places Top Picks through `get_trade_instructions` also gets non-"ms" IDs.
+  Those stay out of the Owner's stats.
+- An order the page can't describe (no ID, a leg ratio, an adjusted contract)
+  is kept as `unparsed` and left out of the numbers.
+
+The order-history endpoint is not one of the mirror's rate-limited endpoints
+(`lib/webull-quota.mjs`), so the scan spends none of the engines' Webull call
+budget, and no `orderDetail` call is made.
+
+## Where the data lives
+
+`_stonks/owner-trades/v1/record.json` (raw store key, `lib/owner-trades.mjs`
+`OWNER_TRADES_KEY`). Never published, never synced, never in the engine
+ledger (`webull-paper-ledger.json`) or any engine record. A record that can't
+be read is left untouched and the mirror runs as if the feature were off.
+
+## What the mirror does with it
+
+The scan builds the Owner's "sleeve" (what the Owner holds from fills since
+the holdings baseline was captured, plus working orders) and passes it to the
+mirror only to explain holdings:
+
+- Reconciliation (`lib/webull-reconciliation.mjs`) subtracts the Owner's
+  shares and contracts before comparing Webull's holdings with the ledger, so
+  a hand trade no longer reads as "stock holdings changed" and pauses every
+  engine order.
+- An Owner spread group is bound from its own orders, so it no longer fails
+  the positions read.
+- If an Owner order sells shares the mirror holds, or trades against a
+  contract the mirror holds, the alert goes to `ownerAlerts` and only that
+  symbol's trades wait. It never sets the reconciliation status to
+  "attention", so every other engine trade carries on.
+- An engine never opens a trade with a leg the Owner holds or has a working
+  order on ("shares a contract with a position the Owner holds by hand").
+  Shares of the same stock may sit beside an engine's shares; each side is
+  counted on its own.
+- The engines sell or close only their own quantity.
+
+- A spread held before the holdings baseline (an approved outside group) that
+  the Owner closes or resizes by hand no longer pauses the account, as long
+  as the change matches the Owner's own fills on every leg exactly.
+
+The sleeve never creates, changes or cancels an order. If this run's read
+fails, the last saved record still explains what the Owner was known to hold;
+if there is no readable record the mirror runs exactly as before this feature
+(`summary.ownerScan` says "failed", "partial", "record unreadable" or "read";
+the summary reaches a public workflow log, so it never says what the Owner
+holds).
+
+## The page
+
+Owner · Trades → My trades (`scripts/render/owner-trades-client.mjs`,
+`GET /api/auth/owner-trades`, Owner sign-in only). Open trades, working
+orders, closed trades and the Owner's own record: win rate with a 90% range,
+total P&L after fees, average win and loss, profit factor, median hold and
+average size. A trade is closed when the position goes back to flat; P&L is
+cash in minus cash out. Order IDs never leave the server.
+
+None of this is read by `lib/engines/`, Top Picks, the track record, the
+scorecards, backtests or Book risk. `scripts/owner-trades-smoke.mjs` checks
+which files may import `lib/owner-trades.mjs` or touch the raw key.
+
+## Kill switch
+
+`OWNER_TRADES` (Owner Settings → Live site → "My trades (hand-placed)", or
+`0` in Vercel). Off = no order-history read and no sleeve, so a hand trade in
+a mirrored stock pauses the engines as it did before.
+
+## Limits
+
+- Cash is shared. Owner buys use the same Webull paper cash the engines' cash
+  check sees. Software can't split one account's cash.
+- A good-till-cancelled Owner order that fills more than a day after it was
+  placed may be missed.
+- Webull's history can lag its holdings by a few minutes: a hand trade filled
+  just before a run can pause engine orders for that one run, as it did
+  before this feature. The next run explains it.
+- An Owner spread with exactly the same legs as an engine spread can still
+  fail closed (positions pause, as before).
+- Hand trades from before the first scan are not included.
+
+Next (build 2): notes and thesis per trade, journal link, live marks for open
+trades, an Owner row beside the engines, and a separate Owner view in Book
+risk that never changes the engine totals.
+
+Cost: $0 AI. One extra Webull order-history read per mirror run.
+Test: `node scripts/owner-trades-smoke.mjs`.
