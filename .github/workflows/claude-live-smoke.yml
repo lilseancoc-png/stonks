@@ -2,8 +2,6 @@ name: Claude live verification
 
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/claude-insights]
 
 permissions:
   contents: read
