@@ -65,6 +65,20 @@ ok(sel.some((c) => c.held && c.k === 140), "held contract kept outside the band"
 ok(sel.every((c) => c.held || (c.e !== "2026-11-24" && Math.abs(c.k / 100 - 1) <= 0.2)), "inside window (7-400 days) and band");
 ok(sel.filter((c) => !c.held).every((c) => c.k >= 90 && c.k <= 110), "nearest the money first");
 ok(!sel.some((c) => c.e === "2028-01-21" && !c.held), "past 400 days skipped");
+// Expiry weights (2026-11-29): a 225-contract name-day spends most of its
+// quota 15-60 days out and reaches the 30-delta wings there.
+{
+  const date = "2026-11-30", S = 270, add = (d) => new Date(Date.parse(date + "T12:00:00Z") + d * 864e5).toISOString().slice(0, 10);
+  const ch = [];
+  for (const d of [11, 18, 25, 32, 46, 60, 81, 109, 137, 200, 291, 382]) for (let k = 216; k <= 324; k += 5) for (const t of ["C", "P"]) ch.push({ s: occSymbol("XYZ", add(d), t, k), e: add(d), k, t });
+  const pick = selectContracts(ch, { spot: S, date, quota: 225 });
+  eq(pick.length, 225, "weighted selection fills the quota");
+  const mid = pick.filter((c) => { const d = (Date.parse(c.e) - Date.parse(date)) / 864e5; return d >= 15 && d <= 60; });
+  ok(mid.length / pick.length >= 0.5, "half or more of the quota 15-60 days out");
+  const k46 = pick.filter((c) => c.e === add(46)).map((c) => c.k);
+  ok(Math.min(...k46) <= S * 0.9 && Math.max(...k46) >= S * 1.1, "a 46-day expiry spans 10%+ each side (30-delta wings)");
+  ok(pick.every((c) => !("z" in c)), "sort key not saved");
+}
 
 // --- calendar ------------------------------------------------------------------------
 const at = (iso) => Date.parse(iso);

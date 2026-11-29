@@ -83,9 +83,15 @@ the job's own object, kept across days (also `ctx.state` in run and save).
    plus the Macro engine's funds, `lib/webull-data/universe.mjs`), one stock
    snapshot for the spot, the contract list within 20% of spot, then option
    snapshots (20 contracts a call) for standard 100-share contracts 7 to 400
-   days out, nearest the money first (distance scaled by time to expiry), up to
+   days out, up to
    18,000 contracts a day shared across the names (12,000 until 2026-11-29;
-   the 12,000-contract days used about 30 of the 50-minute window). Every contract an open Top
+   the 12,000-contract days used about 30 of the 50-minute window). Each
+   name's share is split across its expiries by `EXPIRY_WEIGHTS` (most for
+   15-60 days, least past 120) and each expiry takes its share nearest the
+   money (distance in rough standard moves, capped at `Z_CAP`); unused shares
+   go back to the pool. Until 2026-11-29 one sort across all expiries put 44%
+   of the rows past 120 days and reached the 30-delta call on only 4% of 20-60
+   day expiries (the storage inventory's first run). Every contract an open Top
    Pick or engine trade holds is always included, even outside the band. Each
    saved contract joins the expiry registry, which the expiry saver reads after
    it expires.
