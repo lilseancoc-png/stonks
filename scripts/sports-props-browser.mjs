@@ -14,7 +14,7 @@ const at = new Date(now).toISOString(); let serverNow = now;
 const game = { game_id: 'g1', season: 2026, local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
 const players = ['One', 'Two', 'Out'].map((n, i) => ({ sport: 'nba', player_id: 'p' + i, name: 'Fixture ' + n, position: 'G', team: i === 1 ? 'gs' : 'lal', provider_ids: { espn: String(i + 1) } }));
 const rows = players.flatMap((p) => Array.from({ length: 20 }, (_, i) => ({ player_id: p.player_id, game_id: 'old' + i, sport: 'nba', season: 2026,
-  date: new Date(Date.parse('2026-10-16T12:00Z') + i * 86400000).toISOString().slice(0, 10), team: p.team, opponent: p.team === 'lal' ? 'gs' : 'lal', home: p.team === 'lal', played: true, position: 'G', minutes: p.name === 'Fixture Out' ? 12 : 32, stats: { points: 25, rebounds: 7, assists: 5 } })));
+  date: new Date(Date.parse('2026-10-16T12:00Z') + i * 86400000).toISOString().slice(0, 10), team: p.team, opponent: p.team === 'lal' ? 'gs' : 'lal', home: p.team === 'lal', played: true, starter: true, position: 'G', minutes: p.name === 'Fixture Out' ? 12 : 32, stats: { points: 25, rebounds: 7, assists: 5 } })));
 const objects = new Map();
 const put = (kind, value, opts = {}) => objects.set(sportsKey(kind, { sport: 'nba', ...opts }), JSON.stringify(value));
 put('status', { state: 'ok', seasons: [2026], last_success_utc: at, latest_game_date: '2026-11-04' });
@@ -36,6 +36,10 @@ const referenceEvents = () => ['draftkings', 'fanduel', 'betmgm'].map((book) => 
 const sources = async (args = {}) => { sourceCalls++; lastForce = !!args.force; return {
   lines: { goblin_lines: includeGoblins ? players.map(p => ({ event_id: 'e1', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', start_utc: game.start_utc, player_name: p.name, stat: 'points', side: 'over', threshold: 10.5, offer_type: 'goblin', observed_utc: at })) : [], state: feedState, provider: 'Fixture PropLine', message: feedState === 'ok' ? null : 'Fixture feed unavailable', lines: players.map((p) => ({ event_id: 'e1', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', start_utc: game.start_utc, player_name: p.name, stat: 'points', side: 'over', threshold: 15.5, observed_utc: at })) },
   reference: { state: 'ok', quotes: normalizeNBAQuotes(referenceEvents(), serverNow), raw_events: referenceEvents() },
+  lineups: { state: 'ok', observed_utc: at, teams: ['lal', 'gs'].map(team => ({
+    event_id: 'e1', team, updated_utc: at,
+    players: players.filter(p => p.team === team).map(p => ({ name: p.name.toLowerCase(), role: p.name === 'Fixture Out' ? 'inactive' : 'starter' })),
+  })) },
   injuries: { state: 'ok', observed_utc: at, reports: [{ name: 'Fixture Out', team: 'lal', status: 'Out', detail: 'Fixture injury', report_utc: at }] },
 }; };
 const server = createServer(async (req, res) => {
@@ -87,6 +91,12 @@ try {
     assert.match(await pane.locator('.sp-prop').first().innerText(), /Sportsbook comparison/);
     assert.match(await pane.locator('.sp-prop').first().innerText(), /Minutes & role scenario/);
     await pane.locator('.sp-prop').first().screenshot({ path: resolve(output, 'team-context-' + width + '.png') });
+    await pane.getByRole('button', { name: 'Rebounds & assists' }).click();
+    await pane.getByRole('heading', { name: 'Rebounds & assists picker' }).waitFor();
+    assert.match(await pane.locator('[data-sp-slate="opportunity_today"]').innerText(), /Pass\./);
+    assert.equal(await pane.locator('.sp-prop').count(), 0, 'focused picker hides general props');
+    await pane.getByRole('button', { name: 'All props' }).click();
+    await pane.locator('.sp-prop').nth(1).waitFor();
     const pairCard = pane.locator('[data-sp-pair-game]');
     assert.equal(await pane.locator('[data-sp-slate="today"] .sp-slate-prop').count(), 2);
     assert.match(await pane.locator('[data-sp-slate="today"]').innerText(), /Best two-player pair across the slate/);

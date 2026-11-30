@@ -7,6 +7,42 @@ record is immutable; NBA also starts a separate prospective cohort so its
 results are not mixed with the old ranking. No retrospective accuracy gain
 is claimed. New games, recorded before kickoff, test this strategy.
 
+## Selective issuance and the Rebounds & assists picker
+
+The current `nba-market-2` policy can pass an entire game or issue a single
+standard leg. It uses the free PropLine lineups feed and requires a confirmed
+starter or reserve, at least five of the last ten played games in that role,
+no unresolved role flags, and a conservative market estimate above 50% from
+at least three fresh operators. Expected lineups and inactive players do not
+qualify. The daily slate takes the same qualifying pool and retains Goblin
+More, cross-game and exact-payout checks.
+
+The **Rebounds & assists** view restricts candidates to rebounds or assists.
+It uses final PropLine tracking data joined by player, team, opponent and
+Eastern game date, with minutes as a consistency check. At least five
+same-role tracking games and fifteen total opportunities are required.
+The forecast multiplies estimated minutes by recent rebound chances or
+potential assists per minute and the player's observed conversion rate.
+When three matched games reflect a currently absent teammate, they contribute
+a sample-discounted adjustment to opportunities per minute. A count model
+using the existing stat spread checks the posted side under ±10% minutes.
+The conservative tracking chance and the conservative sportsbook chance must
+both favor the same side. The tracking estimate is experimental.
+
+The scheduled NBA data refresh uses the existing `PROPLINE_API_KEY` to
+populate an Owner-only rolling 28-day tracking record in R2. It fetches up
+to 180 final game records on a cold start and incrementally checks new finals
+and late tracking data on later runs. The interactive and scheduled prop
+scans add one bulk lineup request each. Missing lineup data leads to a pass.
+Missing tracking data only prevents a pick in the focused view.
+
+The track record shows the new general selector by version, plus a focused
+per-game cohort with coverage, leg hit rate and the rate at which both
+standard legs won. The slate still uses Pick Builder for manually tracked
+cross-game or Goblin entries. Existing research bundles replay with their
+original policy. The remaining sections describe the pricing, original
+selection behavior and archive underlying both versions.
+
 ## Quote comparisons
 
 The existing PropLine key makes two bulk NBA requests: PrizePicks and

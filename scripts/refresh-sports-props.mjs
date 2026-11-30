@@ -23,7 +23,7 @@ const SAFE_REASONS = new Set(['a current feed is unavailable',
 for (const sport of requested ? [requested] : ['nba', 'nfl']) {
   let feeds = '';
   try {
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : [])] });
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     // Feed states only ("ok", "stale", "rate_limited", "unavailable", ...),
     // plus the provider's HTTP status number for a failed sportsbook read.
@@ -36,7 +36,7 @@ for (const sport of requested ? [requested] : ['nba', 'nfl']) {
       : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`);
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
-      feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size}`;
+      feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
     }
     const feedsOk = sources.lines.state === 'ok' && sources.injuries.state === 'ok';
     if (!feedsOk && sport !== 'nba') throw new Error('a current feed is unavailable');
@@ -67,6 +67,7 @@ for (const sport of requested ? [requested] : ['nba', 'nfl']) {
     const result = await capturePropPicks({ store, view, lines: sources.lines.lines, clock: Date.now });
     if (result.state === 'busy') { console.log(`${sport}: another scan is recording picks; existing records preserved`); continue; }
     if (result.state !== 'ok') throw new Error('recording is unavailable or busy');
+    if (sport === 'nba') console.log(`nba: ${view.games.filter((g) => g.state === 'pass').length} games passed; tracking history covers ${view.sources.tracking.games} games`);
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).
     const booked = sport === 'nfl' && view.rank_version?.startsWith('nfl-market-')

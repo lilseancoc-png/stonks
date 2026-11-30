@@ -5,7 +5,7 @@ name: Sports data refresh
 # official injury report, rosters and game spreads/totals; hoopR / ESPN box
 # scores for NBA, cross-checked against NBA.com) and writes private JSON
 # records under `_stonks/sports/v1/` in the R2 store. It writes nothing to the
-# repo or data/, makes no AI or sportsbook calls, and logs counts only
+# repo or data/, makes no AI calls, and logs counts only
 # (workflow logs are public). 13:20 UTC is early morning US time, after the
 # providers' overnight updates and after the previous night's games. 22:30
 # UTC (since 2026-11-11) is late afternoon US time: it picks up provider
@@ -79,6 +79,7 @@ jobs:
 
       - name: Refresh NBA records
         env:
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

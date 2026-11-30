@@ -9,11 +9,17 @@ calls. Pick Builder still accepts lines typed by hand or read from a screenshot.
 
 ## Best two props per game
 
-**NBA now uses [`nba-market-1`](nba-market-strategy.md):** a shortlist anchored
-to fresh sportsbook prices, one player from each team, measured role scenarios,
-explicit pass states, actual-payout evaluation, and complete private research
-snapshots. This is an experimental prospective strategy, not a claimed accuracy
-gain.
+**NBA uses the selective `nba-market-2` picker.** The board issues a prop
+only with a confirmed PropLine starter or reserve, a stable recent role,
+no unresolved lineup/workload flags, and at least three current sportsbook
+comparisons whose conservative estimate favors that side. A game can have
+zero or one standard leg. The daily slate includes qualifying standard and
+Goblin More offers across different teams and can pass entirely.
+
+The **Rebounds & assists** toggle uses those same checks and requires
+agreement from a separate player-tracking forecast. It displays qualifying
+individual props and compares two-player combinations across games.
+Archived NBA picks retain their original scoring version. [NBA selection details](nba-market-strategy.md#selective-issuance-and-the-rebounds--assists-picker)
 
 **NFL uses the sportsbooks' prices (`nfl-market-1`, 2026-11-30).** On real
 PrizePicks lines the NFL model scored worse than a coin flip for every stat
@@ -61,10 +67,10 @@ manual refresh uses that same cache. Hidden pages stop polling. Provider
 quota/access/outage errors get explicit empty states, without stale picks.
 
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
-and ESPN's public league injury endpoint. Only PrizePicks full-game, main,
-standard selections are eligible. Suspended, alternate, goblin/demon,
-restricted sides, started events and lines last observed more than ten
-minutes ago are excluded. Numeric `+100` prices in a DFS feed are synthetic
+and ESPN's public league injury endpoint. Per-game picks use PrizePicks
+full-game, main, standard offers. NBA slate mode also accepts explicitly
+tagged Goblin More offers. Suspended markets, Demons, restricted sides,
+started events and stale lines are excluded. Numeric `+100` prices in a DFS feed are synthetic
 and **never** treated as a market probability or an entry payout. New lines
 replace the prior snapshot; this feature does not buy the provider's paid
 historical-line service. A missing `PROPLINE_API_KEY` produces a setup state.
@@ -146,13 +152,13 @@ older season files remain retained privately for future research.
 14:37 to 04:37 UTC (9:37 AM to 11:37 PM Eastern in winter), 15 runs a day,
 plus manual dispatch, even when no Owner has the site open. It runs
 `scripts/refresh-sports-props.mjs`, shares the exact page ranking and capture
-code, and logs only counts. Five bulk requests a run (three NBA, two NFL) is
-about 75 a day. `.github/workflows/nba-prop-research.yml` captures NBA
+code, and logs only counts. Six bulk odds/lineup requests a run (four NBA and two NFL) is
+about 90 a day. `.github/workflows/nba-prop-research.yml` captures NBA
 research evidence at :22 and :52 from 16:22 to 03:52 UTC, 24 runs a day,
 each eight minutes before a possible on-the-hour or half-hour tip-off, since
 the research record's closing-line value counts only a capture within ten
-minutes of the start; two requests a run is 48 a day. The baseline is about
-125 of the free 1,000 PropLine requests a day before interactive use.
+minutes of the start; three requests a run is 72 a day. That totals about 162 of the free
+1,000 PropLine requests a day before tracking refreshes and interactive use.
 Until 2026-11-17 the props scan ran every 30 minutes around the clock (48
 runs) and the research collector every five minutes (150 runs); the Owner
 cut both. Measured 2026-11-10 to 11-17, GitHub's scheduler started the props
