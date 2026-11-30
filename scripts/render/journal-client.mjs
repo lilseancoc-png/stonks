@@ -122,6 +122,24 @@ export function journalClient(window, document, ctx) {
     if (!state.loaded && !state.loading) load();
     if (!quiet) { var f = panel.querySelector(prefs.view === 'write' ? '[data-jr-text]' : '[data-jr-q]'); if (f && !phone()) f.focus(); }
   }
+  // Open the writer with a draft from another page (My trades "Write the
+  // thesis", 2026-11-30): text, a call and one page reference. A draft that
+  // already has words is kept, never overwritten.
+  function compose(pre){
+    if (!owner() || !pre) return false;
+    if (draft.editing || String(draft.text || '').trim()) {
+      prefs.view = 'write'; savePrefs(); open();
+      setMsg('Your unsaved draft is still here. Save or clear it, then press the button again.', 'bad');
+      return false;
+    }
+    draft = emptyDraft();
+    draft.text = String(pre.text || '');
+    if (pre.call) for (var ck in draft.call) if (pre.call[ck] != null) draft.call[ck] = String(pre.call[ck]);
+    if (pre.evidence) draft.evidence = [pre.evidence];
+    saveDraft(); prefs.view = 'write'; savePrefs(); state.msg = '';
+    open();
+    return true;
+  }
   function close(quiet){
     stopPick();
     if (panel) panel.hidden = true;
@@ -866,5 +884,5 @@ export function journalClient(window, document, ctx) {
   document.addEventListener('stonks-owner-ready', sync);
   window.addEventListener('resize', function(){ if (panel && !panel.hidden) applyWidth(); });
   sync();
-  return { sync: sync, open: open, close: close, state: state };
+  return { sync: sync, open: open, close: close, compose: compose, state: state };
 }
