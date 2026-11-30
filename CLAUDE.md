@@ -154,7 +154,7 @@ odds API (`PROPLINE_API_KEY`, `lib/sports/prop-sources.mjs`): PrizePicks
 lines plus sportsbook reference prices (margin removed with Shin's
 method, `shinProbabilities` in `lib/sports/nba-market.mjs`; NBA_BOOKS and,
 since 2026-11-13, NFL_BOOKS, read for NFL only when a caller asks for
-`reference`: the MCP and the scheduled scan, never the NFL board; a slip
+`reference`: the MCP, the scheduled scan and, since 2026-11-30, the NFL board; a slip
 line no book posts is priced from the nearest book line moved by the
 model's step, state `anchored`, `anchoredPrice` in `book-price.mjs`) and, as a request
 of its own since 2026-11-12 (`game_lines` in `loadPropSources`' parts; the
