@@ -76,7 +76,7 @@ export function renderSelfLoopJs() {
   // the stated-vs-actual bins for the 10-session chance.
   function slpHonestyHtml(d){
     var h = (d.scorecard && d.scorecard.honesty) || {};
-    var rows = [['5 sessions', h.p5], ['10 sessions', h.p10], ['20 sessions', h.p20], ['Hits +25% first', h.pTp]];
+    var rows = [['5 sessions', h.p5], ['10 sessions', h.p10], ['20 sessions', h.p20], ['Hits +25% first (stated from Nov 20, window over)', h.pTp]];
     var body = rows.map(function(r){
       var x = r[1] || {};
       var better = x.skillVsBase == null ? '' : x.skillVsBase > 0.01 ? 'sig-pos' : x.skillVsBase < -0.01 ? 'sig-neg' : '';

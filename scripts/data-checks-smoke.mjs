@@ -106,6 +106,19 @@ test("news: stale GDELT day fails", () => {
   assert.equal(f.state, "fail"); assert.match(f.detail, /2026-11-18/);
 });
 
+test("news: stale GDELT with our own counts standing in warns, not fails (2026-11-30)", () => {
+  const pn = Object.fromEntries(STOCKS.map((s) => [s, { frn: 0, nvr: 1.1, ntn: 0.1, src: "own" }]));
+  const inp = input({ policyNews: pn, gdelt: { lastOkDate: "2026-11-10" }, ownNews: { ready: true, baseDays: 5 } });
+  const c = checkEngineFeeds(inp, { today: TODAY, builtAtIso: `${TODAY}T16:00:00Z`, mode: "guard", universe: TICKERS, stocks: STOCKS });
+  const f = feed(c, "news");
+  assert.equal(f.state, "warn"); assert.match(f.detail, /own news counts stand in/);
+  assert.equal(guardEngineInputs(inp, c).policyNews, inp.policyNews, "a warn takes nothing away");
+  const notReady = feed(run(input({ policyNews: pn, gdelt: { lastOkDate: "2026-11-10" }, ownNews: { ready: false } })), "news");
+  assert.equal(notReady.state, "fail", "own counts not ready yet: still a fail");
+  const thin = Object.fromEntries(STOCKS.slice(0, 1).map((s) => [s, { nvr: 1.1, src: "own" }]));
+  assert.equal(feed(run(input({ policyNews: thin, gdelt: { lastOkDate: "2026-11-10" }, ownNews: { ready: true } })), "news").state, "fail", "thin coverage still fails");
+});
+
 test("a feed switched off on purpose reads missing and is not guarded", () => {
   assert.deepEqual(feedsSwitchedOff({ GDELT_NEWS: "0", CROWD: "false" }), ["news", "crowd"]);
   assert.deepEqual(feedsSwitchedOff({}), []);

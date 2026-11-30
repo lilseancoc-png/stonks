@@ -114,6 +114,33 @@ Downside's souring-news points and the Reversion news tag. A stock with no
 fresh read is never blocked or scored; the engines page's news data check
 shows how many had one.
 
+### Our own news counts when GDELT fails (2026-11-30)
+
+From 2026-11-25 GDELT answered most requests from GitHub's shared runners
+with HTTP 429, so it read 0 of 66 stocks and the engines' news gate saw
+nothing. `lib/policy-news/own-news.mjs` keeps a stand-in from headlines every
+bake already fetches (the Yahoo / Google News rows behind the News page, not
+the official-context rows): each story once, by its normalized title and its
+earliest publish time, for eight days, in `policy-news.json` under `own`
+(`runs`: the bake times; `seen`: per stock `[key, time, direction]`). It reads
+the same numbers as GDELT: stories in the last 24 hours, against the stories a
+day in the six spans before that had a bake (a weekend or missed day is left
+out, not read as quiet); a ratio from four such spans and a base of one story
+a day; tone only on a spike (2x and 5+ stories), from the headlines' wording
+(`headlineDirection`) times 2.5, so a one-point tone change is a 0.4 swing in
+the net share of positive over negative headlines. The bake only fetches each
+stock's newest headlines, so a busy stock's count is capped, the same cap every
+day.
+
+Used only by the engines (`policyNewsShadow(..., { fallback: true })`) and
+only for a stock with no GDELT row from today or yesterday; such a row carries
+`src: "own"`. The shadow log, the Owner brief's held names and the MCP's
+spikes stay GDELT only. The news data check reads a stale GDELT with the
+stand-in covering half the stocks as a warning, not a failure, so the guard
+keeps the rows; before the stand-in has four spans it fails as before. The
+counts start when this ships and give ratios from about the fifth trading day.
+No AI, no new download.
+
 ## Switches
 
 Owner Settings, Data & desks, Data sources: `FEDERAL_REGISTER` and

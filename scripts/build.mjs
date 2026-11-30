@@ -125,7 +125,8 @@ import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { updateDisruptionState, buildDisruptionFiles, readDisruptionPrior, writeDisruptionFiles, AI_DISRUPTION_KEY, AI_DISRUPTION_OWNER_KEY } from "../lib/ai-disruption/log.mjs";
-import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
+import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, ownNewsStatus, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
+import { foldOwnNews } from "../lib/policy-news/own-news.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { updatePredictionState, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
@@ -42428,6 +42429,21 @@ async function main() {
   // after the wipe). A run that read nothing carries the prior file as is.
   const policyNewsRun = await policyNewsPromise;
   const policyNewsState = policyNewsRun?.state || policyNewsPrior || null;
+  // Our own news counts (2026-11-30): every bake folds this bake's company
+  // headlines (Yahoo / Google News rows, not the official-context rows) into
+  // policy-news.json `own`, the engines' stand-in when GDELT has no fresh
+  // read (lib/policy-news/own-news.mjs). Runs whether or not GDELT was due.
+  let ownNewsNow = null;
+  try {
+    if (policyNewsState) {
+      const ownRows = _newsFeedHeadlineRows.filter((r) => r && r.symbol && !r.contextOnly);
+      policyNewsState.own = foldOwnNews(policyNewsState.own, ownRows, { nowMs: Date.parse(builtAtIso), symbols: TICKERS });
+      ownNewsNow = ownNewsStatus(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS });
+      console.log(`[policy-news] own news counts: ${ownRows.length} headlines folded, ${ownNewsNow.baseDays} of 6 base days, ${ownNewsNow.withRatio}/${ownNewsNow.of} stocks with a ratio${ownNewsNow.ready ? "" : " (not ready yet)"}`);
+    }
+  } catch (err) {
+    console.warn(`[policy-news] own news counts skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
   try {
     if (policyNewsState) await writePolicyNewsFile(DATA_DIR, policyNewsState);
     if (policyNewsRun) {
@@ -43130,7 +43146,8 @@ async function main() {
     // closes (read before the wipe) and its last hourly mark. No call.
     sectorBars: priorWideState?.bars?.dates ? Object.fromEntries(ENGINES_HEDGE.sectorFunds.map((s) => [s, wideBarsFor(priorWideState.bars, s)])) : null,
     sectorSpot: Array.isArray(priorWide?.tickers) ? Object.fromEntries(priorWide.tickers.filter((r) => r && r.fund && !r.stale && ENGINES_HEDGE.sectorFunds.includes(r.t) && r.sp > 0).map((r) => [r.t, r.sp])) : null,
-    policyNews: policyNewsState ? policyNewsShadow(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS }).rows : null,
+    // Engines only: GDELT first, our own news counts where GDELT has no fresh read.
+    policyNews: policyNewsState ? policyNewsShadow(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS, fallback: true }).rows : null,
     // News events pack (2026-11-29, Owner Settings ENGINES_EVENT_GATE): each
     // name's high-impact news events still in force with their priced-in
     // check (engineEvents above); a new trade against one the market has not
@@ -43169,7 +43186,7 @@ async function main() {
   try {
     const checksToday = etDateKey(new Date(builtAtIso));
     if (!enginesFeeds) throw new Error("engine feeds were not built");
-    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent } }, {
+    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, ownNews: ownNewsNow, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent } }, {
       today: checksToday, builtAtIso, mode: dataChecksMode(), switchedOff: feedsSwitchedOff(),
       universe: [...new Set([...TICKERS, ...ENGINES_MACRO_ETFS])],
       stocks: TICKERS.filter((s) => SECTORS[s] !== "ETF" && !ENGINES_MACRO_ETFS.includes(s)),
