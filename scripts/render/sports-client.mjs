@@ -40,7 +40,7 @@ export function sportsFactory(host, doc, options) {
   const league = (lg) => state.leagues[lg] || (state.leagues[lg] = {
     board: null, boardErr: null, game: null, gameId: null, gameErr: null, results: null, query: '', player: null, playerId: null, playerErr: null,
     props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0,
-    recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {},
+    recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {}, nbaStatPicker: 'all',
     view: 'games', gameStat: '', logAll: false, logSet: 'main',
     chart: { stat: null, n: 10, kind: 'bars', line: '' },
     leaders: { data: null, err: null, key: null, cache: {}, season: null, window: 'season', sort: null, dir: 'desc', team: '', group: '', min: null, all: false, mode: 'table', set: 'main' },
@@ -337,15 +337,20 @@ export function sportsFactory(host, doc, options) {
     if (!P) return '<div class="sp-props-status">Checking PrizePicks lines and player availability… ' + refresh + '</div>';
     const S = P.sources;
     const books = lg === 'nfl' && bookPicks(P);
-    return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA market research · best two-player slate' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
+    const selective = lg === 'nba' && !!S.lineups;
+    const picker = selective ? '<div class="sp-actions" role="group" aria-label="NBA prop picker">' +
+      [['all', 'All props'], ['opportunity', 'Rebounds & assists']].map(([id, title]) =>
+        '<button type="button" class="sp-btn" data-sp-stat-picker="' + id + '" aria-pressed="' + (L.nbaStatPicker === id) + '">' + title + '</button>').join(' ') + '</div>' : '';
+    return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
       (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' Goblin' : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
       '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a> · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
       (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable') + '</p>' + refresh +
       (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
       (books ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh sportsbook quotes checked. A pick needs its line priced by at least three books.' : S.reference?.message || 'Sportsbook prices are unavailable; NFL picks wait for them.') + '</p>' : '') +
-      '<p class="sp-note">' + (lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Refreshes before quotes expire, at least every 2 minutes while visible.' : 'Each pair needs one player from each team; uncovered slots stay open. Refreshes every 2 minutes while this page is visible.') + '</p>' +
+      (selective ? '<p class="sp-note">' + (S.lineups.state === 'ok' ? S.lineups.teams + ' confirmed team lineups' : 'Confirmed lineup feed unavailable') + ' · tracking history from ' + (S.tracking?.games || 0) + ' games.</p>' : '') +
+      '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Refreshes before quotes expire, at least every 2 minutes while visible.' : 'Each pair needs one player from each team; uncovered slots stay open. Refreshes every 2 minutes while this page is visible.') + '</p>' +
       '<p class="sp-note">' + escape(P.tracking?.state === 'ok' ? 'Track record saves the first pair per game. Live rankings can change; the recorded lines and reasoning stay fixed.' : P.tracking?.message || 'Recording status unavailable.') + ' <button type="button" class="sp-link" data-sp-view="record">View prop track record</button></p>' +
-      (L.propsMsg ? '<p role="status">' + escape(L.propsMsg) + ' <button type="button" class="sp-link" data-sp-goto="' + BUILDER + '">Open Pick Builder</button></p>' : '') + '</div>';
+      picker + (L.propsMsg ? '<p role="status">' + escape(L.propsMsg) + ' <button type="button" class="sp-link" data-sp-goto="' + BUILDER + '">Open Pick Builder</button></p>' : '') + '</div>';
   }
   function nbaSlateRow(day, id) {
     const S = league('nba').props?.slates?.find((s) => s.day === day);
@@ -384,21 +389,23 @@ export function sportsFactory(host, doc, options) {
       '<p class="sp-note" data-sp-slate-ev role="status">' + escape(d.error || nbaSlateEV(R)) + '</p></div>';
   }
   function nbaSlateHtml(day) {
-    const L = league('nba'), S = nbaSlateRow(day);
+    const S = nbaSlateRow(day), focused = day.startsWith('opportunity_');
     if (!S) return '';
     const stale = nbaSlateExpired(S), P = S.pair, D = nbaSlateDraft(day);
     const primary = S.pairs?.find((r) => r.pair_id === S.pair_id) || S;
     const others = (S.pairs || []).filter((r) => r.pair_id !== S.pair_id);
     const best = S.selection_mode === 'expected_value' && !stale;
-    return '<section class="sp-nba-pair sp-slate" data-sp-slate="' + day + '"><h4>' + (best ? 'Best value among checked pairs' : 'Best two-player pair across the slate') + '</h4>' +
+    return '<section class="sp-nba-pair sp-slate" data-sp-slate="' + day + '"><h4>' + (focused ? 'Rebounds &amp; assists picker' + (best ? ' · best checked value' : '') :
+      best ? 'Best value among checked pairs' : 'Best two-player pair across the slate') + '</h4>' +
+      (focused ? '<p class="sp-note">Uses rebound chances and potential assists, conversion rates, and confirmed playing roles. The tracking model and sportsbook comparison must favor the same side.</p>' : '') +
       '<p class="sp-note">Compared ' + S.eligible_count + ' supported standard and Goblin selections. ' + (S.payout_checked_count || 0) + ' pairs have current app payouts. Expected value ranks checked pairs; hit probability breaks ties.</p>' +
-      (!best ? '<p class="sp-note">No pair clears the current payout and lineup checks. This is a research shortlist.</p>' : '') +
+      (!best && S.picks.length === 2 ? '<p class="sp-note">Check the actual payout to evaluate this research pair.</p>' : '') +
       (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + escape(p.player_name) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> <span class="sp-muted">' + (p.offer_type === 'goblin' ? 'Goblin' : 'Standard') + '</span><br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + '</p><details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
         (stale ? '<p role="status">Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.</p>' : '') + nbaSlatePayoutHtml(day, primary) +
         '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '"' + (stale ? ' disabled' : '') + '>Add both to Pick Builder</button><p class="sp-note">Adds the exact lines and available market chances. A checked payout carries into an empty entry. Save in Pick Builder to track the combination; the standard per-game record remains separate.</p>' :
-        '<p>No eligible two-player combination yet. Waiting for fresh lines and sufficient market coverage.</p>') +
+        '<p role="status">Pass. ' + (focused ? 'Fewer than two players from different teams cleared the lineup, market and tracking checks.' : 'Fewer than two players from different teams cleared the lineup and market checks.') + '</p>') +
       (others.length ? '<details><summary>Compare more pairs (' + others.length + ')</summary>' + others.map((R) => '<section class="sp-nba-pair" data-sp-slate-alternative="' + R.pair_id + '"><p>' + R.picks.map((p) => '<b>' + escape(nbaOfferLabel(p)) + '</b>').join('<br>') + '</p><p>Both hit: ' + nbaPct(R.pair.low) + '–' + nbaPct(R.pair.high) + (R.pair.probability != null ? ' · central ' + nbaPct(R.pair.probability) : '') + '</p>' + nbaSlatePayoutHtml(day, R) + '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '" data-sp-slate-pair-id="' + R.pair_id + '"' + (nbaSlateExpired(R) ? ' disabled' : '') + '>Add both to Pick Builder</button></section>').join('') + '</details>' : '') +
       (S.offers?.length ? '<details><summary>Compare your own two-player pair</summary><p class="sp-note">Search all supported offers for this day. Enter the exact two-pick Power payout shown by PrizePicks.</p>' + [0, 1].map((i) => '<label>Player ' + (i + 1) + '<input type="search" data-sp-slate-search="' + day + '-' + i + '" placeholder="Search player, stat or Goblin" value="' + escape(D.search[i]) + '"><select data-sp-slate-offer="' + day + '-' + i + '">' + nbaSlateOptions(day, i) + '</select></label>').join('') + '<label>Actual total payout (×) <input type="number" min="1.01" max="100" step="0.01" data-sp-slate-custom-payout="' + day + '" value="' + escape(D.value) + '"></label><button type="button" class="sp-btn" data-sp-slate-custom-check="' + day + '"' + (D.pending ? ' disabled' : '') + '>Check payout & compare</button><p role="status">' + escape(D.error || '') + '</p></details>' : '') +
       '<p class="sp-note">Enter the total payout shown in PrizePicks for each exact pair; Goblin payouts vary by combination. Value estimates count both picks winning; refunds for pushes or voids are not modeled. Confirmations expire after five minutes or tipoff, and changing either selection requires a new payout.</p></section>';
@@ -422,8 +429,10 @@ export function sportsFactory(host, doc, options) {
     if (L.propsErr && !P) return '<p class="sp-prop-empty">Prop analysis unavailable.</p>';
     if (!P) return '<p class="sp-prop-empty">Checking props…</p>';
     if (lg !== 'nba' && Date.parse(P.expires_utc) <= Date.now()) return '<p class="sp-prop-empty">This analysis expired. Refresh lines and injuries.</p>';
-    const G = P.games.find((v) => v.game_id === g.game_id);
-    if (!G) return '<p class="sp-prop-empty">No analysis for this game yet.</p>';
+    const game = P.games.find((v) => v.game_id === g.game_id);
+    if (!game) return '<p class="sp-prop-empty">No analysis for this game yet.</p>';
+    const focused = lg === 'nba' && L.nbaStatPicker === 'opportunity';
+    const G = focused ? { availability: game.availability, ...(game.opportunity || { picks: [], message: game.message }) } : game;
     const stale = Date.parse(G.expires_utc || P.expires_utc) <= Date.now();
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
@@ -432,7 +441,7 @@ export function sportsFactory(host, doc, options) {
       '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + picks + (lg === 'nba' ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -454,7 +463,7 @@ export function sportsFactory(host, doc, options) {
     return propsHeader(lg) + groups.map(([day, name]) => {
       const list = games.filter((g) => g.day === day);
       return '<div class="sp-day-group"><h4>' + name + ' <span>' + escape(fmtDay(L.board.window[day])) + '</span></h4>' +
-        (lg === 'nba' && list.length ? nbaSlateHtml(day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
+        (lg === 'nba' && list.length ? nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
     }).join('');
   }
 
@@ -1853,7 +1862,7 @@ export function sportsFactory(host, doc, options) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-2' ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
@@ -1869,9 +1878,14 @@ export function sportsFactory(host, doc, options) {
   }
   function nbaResearchStatsHtml(R) {
     if (!R) return '';
-    const C = R.closing_value, P = R.paper;
+    const C = R.closing_value, P = R.paper, O = R.opportunities;
+    const opportunity = O ? '<h4>Rebounds &amp; assists · first issued per game</h4><p>' +
+      O.wins + ' wins / ' + O.losses + ' busts · ' + nbaPct(O.hit_rate) + ' hit rate' +
+      (O.win_range ? ' (95% range ' + nbaPct(O.win_range.low) + '–' + nbaPct(O.win_range.high) + ')' : '') + '.' +
+      ' At least one pick in ' + O.games_with_pick + ' of ' + O.games + ' final games captured. Both legs won in ' +
+      O.both_win + ' of ' + O.pairs + ' graded pairs.</p>' : '';
     const bins = R.calibration.bins.map((b) => '<tr><td>' + b.bin + '–' + (b.bin + 9) + '%</td><td>' + b.n + '</td><td>' + nbaPct(b.predicted) + '</td><td>' + nbaPct(b.observed) + '</td><td>' + (b.status === 'insufficient_sample' ? 'Small sample' : 'Descriptive') + '</td></tr>').join('');
-    return '<section class="sp-nba-research"><h4>NBA research · prospective record</h4><p class="sp-note">All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
+    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
       '<p>Both props won: ' + R.both_win + '/' + R.resolved_pairs + ' (' + nbaPct(R.both_win_rate) + '). Market calibration: ' + R.calibration.n + ' exact-price samples; Brier ' + num(R.calibration.brier) + '.</p>' +
       '<p>Closing comparison: ' + C.n + ' samples; average probability change ' + (C.average_probability_change == null ? '—' : (C.average_probability_change * 100).toFixed(2) + ' points') + '. ' + escape(C.note) + '</p>' +
       '<p>Paper pairs: ' + P.saved + ' saved, ' + P.resolved + ' resolved; ' + num(P.net_units) + ' net units, ROI ' + nbaPct(P.roi) + '. ' + P.excluded_push_void + ' excluded for push/void settlement.</p>' +
@@ -3201,6 +3215,12 @@ export function sportsFactory(host, doc, options) {
     if (t.closest('[data-sp-record-export]')) { exportPropRecord(page, lg); return true; }
     if (t.closest('[data-sp-record-refresh]')) { loadPropRecord(page, lg); return true; }
     if ((b = t.closest('[data-sp-props-refresh]'))) { if (!b.disabled && !L.propsPending) loadBoard(page, lg, true); return true; }
+    if (lg === 'nba' && (b = t.closest('[data-sp-stat-picker]'))) {
+      L.nbaStatPicker = b.getAttribute('data-sp-stat-picker');
+      paint(page, 'board', boardHtml('nba'));
+      doc.getElementById('page-pane-' + page)?.querySelector('[data-sp-stat-picker="' + L.nbaStatPicker + '"]')?.focus();
+      return true;
+    }
     if ((b = t.closest('[data-sp-slate-check-payout]'))) { checkNBASlatePayout(page, b.getAttribute('data-sp-slate-day'), b.getAttribute('data-sp-slate-check-payout')); return true; }
     if ((b = t.closest('[data-sp-slate-custom-check]'))) { checkNBASlatePayout(page, b.getAttribute('data-sp-slate-custom-check'), null); return true; }
     if ((b = t.closest('[data-sp-slate-add]'))) {
@@ -3227,9 +3247,11 @@ export function sportsFactory(host, doc, options) {
     if ((b = t.closest('[data-sp-prop-add]'))) {
       const gameId = b.getAttribute('data-sp-prop-add'), P = L.props;
       const game = L.board?.games.find((g) => g.game_id === gameId);
-      const p = P?.games.find((g) => g.game_id === gameId)?.picks[Number(b.getAttribute('data-sp-prop-index'))];
+      const result = P?.games.find((g) => g.game_id === gameId);
+      const active = lg === 'nba' && L.nbaStatPicker === 'opportunity' ? result?.opportunity : result;
+      const p = active?.picks[Number(b.getAttribute('data-sp-prop-index'))];
       const d = draft();
-      if (!p || !game || game.status !== 'scheduled' || game.time_tbd || Date.parse(game.start_utc) <= Date.now() || Date.parse(p.start_utc) <= Date.now() || Date.parse(P.games.find((g) => g.game_id === gameId)?.expires_utc || P.expires_utc) <= Date.now()) { L.propsMsg = 'This pick expired. Refresh the lines before adding it.'; }
+      if (!p || !game || game.status !== 'scheduled' || game.time_tbd || Date.parse(game.start_utc) <= Date.now() || Date.parse(p.start_utc) <= Date.now() || Date.parse(active?.expires_utc || P.expires_utc) <= Date.now()) { L.propsMsg = 'This pick expired. Refresh the lines before adding it.'; }
       else if (d.legs.length >= MAX_PICKS) L.propsMsg = 'The entry already has 6 picks.';
       else if (d.legs.some((l) => l.sport === lg && l.game_id === gameId && l.player_id === p.player_id && l.stat === p.stat)) L.propsMsg = 'That player and stat is already in the entry.';
       else {

@@ -49,7 +49,8 @@ const before = rankGameProps(timing);
 assert.equal(before.picks.length, 2);
 assert.equal(rankGameProps({ ...timing, now: now + 60000 }).picks.length, 0, 'a late stored kickoff cannot keep provider-started picks open');
 const loadTiming = async (kind, options = {}) => options.season != null && options.season !== 2026 ? null : ({ status: { seasons: [2026] }, games: { games: [timing.game] }, players: { players }, 'player-games': { rows } })[kind] || null;
-const timingView = await recommendationsView({ load: loadTiming, sport: 'nba', now, tz: 'America/Los_Angeles', sources: { lines: { state: 'ok', lines: timing.lines }, injuries } });
+// This archived v1 fixture has no sportsbook prices or lineup inputs.
+const timingView = await recommendationsView({ selective: false, load: loadTiming, sport: 'nba', now, tz: 'America/Los_Angeles', sources: { lines: { state: 'ok', lines: timing.lines }, injuries } });
 assert.equal(timingView.expires_utc, early, 'the UI expiry follows the earlier feed kickoff');
 // With no live game read (the research collector skips it, or the books'
 // game request failed), the NBA view takes the line an earlier scan archived
@@ -74,7 +75,7 @@ assert.equal(capture.state, 'ok'); assert.equal(capture.added, 0); assert.equal(
 const originalFetch = globalThis.fetch; let fetches = 0;
 globalThis.fetch = async (url) => {
   fetches++;
-  return new Response(JSON.stringify(String(url).includes('prop-line') ? [{ id: 'cache-event', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', commence_time: early,
+  return new Response(JSON.stringify(String(url).endsWith('/lineups') ? { games: [] } : String(url).includes('prop-line') ? [{ id: 'cache-event', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', commence_time: early,
     bookmakers: [{ key: 'prizepicks', markets: [{ key: 'player_points', last_update: at, outcomes: [{ description: players[0].name, name: 'Over', point: 15.5, dfs_odds_type: 'standard' }] }] }] }]
     : { status: 'success', timestamp: at, injuries: [] }));
 };
@@ -82,7 +83,7 @@ try {
   const params = { sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-cache-boundary' } };
   assert.equal((await loadPropSources(params)).lines.lines.length, 1);
   assert.equal((await loadPropSources({ ...params, now: now + 60000 })).lines.lines.length, 0);
-  assert.equal(fetches, 4, 'NBA reuses its three bulk requests (PrizePicks, book player prices, book game lines) and the injury cache but still closes started events');
+  assert.equal(fetches, 5, 'NBA reuses its four bulk PropLine reads and injury cache but still closes started events');
 } finally { globalThis.fetch = originalFetch; }
 
 // A real-size research dataset exceeds one function response. Every page

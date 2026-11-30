@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
+import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
 const MAX_BYTES = 80 * 1024 * 1024;
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
@@ -80,6 +81,14 @@ async function main() {
   // skips them. Never read from an offline source directory.
   const kalshi = process.env.SPORTS_KALSHI !== '0' && !args['source-dir'];
   const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi });
+  if (sport === 'nba' && !args['source-dir'] && !dryRun) {
+    try {
+      const tracking = await refreshNBATracking({ store, apiKey: process.env.PROPLINE_API_KEY });
+      console.log('NBA player tracking:', JSON.stringify(tracking));
+    } catch (err) {
+      console.log('::warning::NBA player tracking refresh unavailable' + (Number.isInteger(err?.status) ? ' (HTTP ' + err.status + ')' : ''));
+    }
+  }
   for (const w of result.writes) console.log(`${dryRun ? 'would write' : 'wrote'} ${w.key.replace(/^_stonks\/sports\/v1\//, '')} (${Math.round(w.bytes / 1024)} KB)`);
 }
 

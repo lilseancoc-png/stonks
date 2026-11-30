@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
-import { normalizeOdds, loadPropSources, loadPropSourcesWithRetry, RETRY_WAIT_MS, FORCE_REUSE_MS } from '../lib/sports/prop-sources.mjs';
+import { normalizeOdds, loadPropSources, loadPropSourcesWithRetry, RETRY_WAIT_MS, FORCE_REUSE_MS, teamCode } from '../lib/sports/prop-sources.mjs';
 import { normalizeNBAQuotes, nbaMarketForProp, impliedAmerican, nbaPairEstimate, checkNBAPayout, selectNBAProps, selectNBASlate, nbaPicksExpiry, shinProbabilities } from '../lib/sports/nba-market.mjs';
 import { nbaRoleScenario, nbaTeamOpportunity } from '../lib/sports/nba-role.mjs';
 import { recommendationsView } from '../lib/sports/props.mjs';
 import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary, exportNBAResearch, decodeNBAResearch, encodeNBAResearch } from '../lib/sports/nba-research.mjs';
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
+import { normalizeNBALineups } from '../lib/sports/nba-lineups.mjs';
+import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
 let now = Date.parse('2026-11-05T18:00Z');
 const game = { game_id: 'nba-test', season: 2026, status: 'scheduled', local_date: '2026-11-05', home_team: 'lal', away_team: 'gs', start_utc: '2026-11-05T23:00Z' };
@@ -123,7 +125,86 @@ put('status', { seasons: [2026], state: 'ok' }); put('players', { players: peopl
 const sources = () => ({ lines: { state: 'ok', lines: lines(), raw_events: [event('prizepicks')], provider: 'Fixture' },
   reference: { state: 'ok', quotes: refs(), raw_events: ['draftkings', 'fanduel', 'betmgm'].map((b) => event(b)), provider: 'Fixture' },
   injuries: { state: 'ok', reports: [], observed_utc: new Date(now).toISOString() } });
-const view = () => recommendationsView({ load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: sources() });
+const view = () => recommendationsView({ selective: false, load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: sources() });
+// The normal board uses confirmed roles and may skip an entire game. This
+// case also verifies opportunity ingestion, selective replay and grading.
+{
+  const current = new Map(objects);
+  const trackingStore = { backend: 'r2', rawGet: async (k) => current.has(k) ? Buffer.from(current.get(k)) : null,
+    rawPut: async (k, v) => current.set(k, String(v)), withLease: async (_, fn) => ({ busy: false, result: await fn(() => {}) }) };
+  const write = (kind, value, opts = {}) => current.set(sportsKey(kind, { sport: 'nba', ...opts }), JSON.stringify(value));
+  write('player-games', { rows: history.map((row) => ({ ...row, starter: true })) }, { season: 2026 });
+  write('model', { as_of_date: '2026-11-04', context: { spread: { rebounds: { a: 0, b: 1.1 }, assists: { a: 0, b: 1.1 } } } });
+  const previousDates = [...new Set(history.map((row) => row.date))].slice(-6);
+  const scores = previousDates.map((day, i) => ({ id: 300 + i, status: 'final', commence_time: day + 'T21:00Z', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors' }));
+  const makeProviderPlayers = (code, offset) => Array.from({ length: 5 }, (_, i) => ({
+    player_name: 'Roster ' + code + i, player_id: 'nba:' + (offset + i), team_abbr: code,
+  }));
+  const rawRoster = [...makeProviderPlayers('LAL', 10), ...makeProviderPlayers('GSW', 20)];
+  const playerStats = rawRoster.flatMap((p) => Object.entries({ minutes: 32, reb_chances: 12, rebounds: 8, potential_assists: 10, assists: 5 })
+    .map(([stat_type, stat_value]) => ({ ...p, stat_type, stat_value })));
+  let providerReads = 0;
+  const fetchImpl = async (url) => {
+    providerReads++;
+    const score = scores.find((g) => String(url).endsWith('/' + g.id + '/stats'));
+    return Response.json(score ? { ...score, stats: playerStats } : scores);
+  };
+  const readTracking = () => refreshNBATracking({ store: trackingStore, apiKey: 'fixture', now, fetchImpl, wait: async () => {} });
+  assert.deepEqual(await readTracking(), { state: 'ok', games: 6, completed: 6, errors: 0 });
+  await readTracking();
+  assert.equal(providerReads, 8, 'completed tracking games are not requested again');
+  const date = new Date(now).toISOString(), l = sources();
+  l.lines.lines = l.lines.lines.filter((p) => p.side === 'over' && p.player_name !== people[1].name).map((p) => ({
+    ...p, event_id: '3000', stat: p.player_name === people[0].name ? 'rebounds' : 'assists',
+    threshold: p.player_name === people[0].name ? 4.5 : 2.5, provider_player_id: p.player_name === people[0].name ? 'nba:10' : 'nba:20',
+  }));
+  l.reference.quotes = l.reference.quotes.filter((q) => l.lines.lines.some((p) => p.player_name === q.player_name)).map((q) => {
+    const p = l.lines.lines.find((p) => p.player_name === q.player_name);
+    return { ...q, event_id: p.event_id, stat: p.stat, threshold: p.threshold };
+  });
+  const team = (code, player, offset) => ({ team_abbr: code, status: 'confirmed', updated_at: date,
+    players: makeProviderPlayers(code, offset).map((p, i) => ({ ...p, player_name: i === 0 ? player.name : p.player_name, role: 'starter', status: 'confirmed' })) });
+  const rawLineups = { games: [{ event_id: 3000, teams: [team('LAL', people[0], 10), team('GSW', people[2], 20)] }] };
+  const normal = (feed = l) => recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: feed });
+  const absent = await normal();
+  assert.equal(absent.games[0].state, 'pass');
+  assert.equal(absent.games[0].picks.length, 0);
+  assert.equal(absent.slates.find((s) => s.day === 'today').picks.length, 0);
+  const projected = structuredClone(rawLineups);
+  projected.games[0].teams[0].status = 'expected';
+  const oneTeam = await normal({ ...l, lineups: { state: 'ok', observed_utc: date, teams: normalizeNBALineups(projected, teamCode) } });
+  assert.equal(oneTeam.games[0].picks.length, 1, 'expected lineups cannot fill a second leg');
+  assert.equal(oneTeam.slates.find((s) => s.day === 'today').picks.length, 0);
+  l.lineups = { state: 'ok', observed_utc: date, teams: normalizeNBALineups(rawLineups, teamCode) };
+  const populated = await normal();
+  assert.equal(populated.rank_version, 'nba-market-2');
+  assert.equal(populated.games[0].picks.length, 2);
+  assert.deepEqual(populated.games[0].opportunity.picks.map((p) => p.stat).sort(), ['assists', 'rebounds']);
+  assert.equal(populated.games[0].opportunity.picks.find((p) => p.stat === 'rebounds').opportunity.mean, 8);
+  assert.equal(populated.slates.find((s) => s.day === 'opportunity_today').picks.length, 2);
+  const stale = await normal({ ...l, lineups: { ...l.lineups, observed_utc: new Date(now - 300001).toISOString() } });
+  assert.equal(stale.games[0].picks.length, 0);
+  const thin = await normal({ ...l, reference: { ...l.reference, quotes: l.reference.quotes.filter((q) => q.book !== 'betmgm') } });
+  assert.equal(thin.games[0].state, 'pass');
+  const opposed = await normal({ ...l, lines: { ...l.lines, lines: l.lines.lines.map((p) => ({ ...p, threshold: 12.5 })) },
+    reference: { ...l.reference, quotes: l.reference.quotes.map((q) => ({ ...q, threshold: 12.5 })) } });
+  assert.equal(opposed.games[0].picks.length, 2, 'market can still supply a broad-board pick');
+  assert.equal(opposed.games[0].opportunity.picks.length, 0, 'the tracking screen requires agreement');
+  assert.equal((await captureNBAResearch({ store: trackingStore, view: populated, now })).state, 'ok');
+  const cwd = await mkdtemp(join(tmpdir(), 'nba-selective-'));
+  try {
+    const file = join(cwd, 'replay.json.gz');
+    await writeFile(file, await exportNBAResearch({ store: trackingStore, season: 2026, gameId: game.game_id }));
+    const replay = JSON.parse(execFileSync(process.execPath, ['scripts/replay-nba-research.mjs', file], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }));
+    assert.equal(replay.matched, 1);
+  } finally { await rm(cwd, { recursive: true, force: true }); }
+  write('games', { games: [{ ...game, status: 'final' }] }, { season: 2026 });
+  write('player-games', { rows: populated.games[0].picks.map((p) => ({ player_id: p.player_id, game_id: game.game_id, played: true, stats: { rebounds: 5, assists: 2 } })) }, { season: 2026 });
+  const check = await nbaResearchSummary({ load: recordLoader(trackingStore), seasons: [2026] });
+  assert.equal(check.opportunities.games_with_pick, 1);
+  assert.equal(check.opportunities.wins, 1);
+  assert.equal(check.opportunities.losses, 1);
+}
 // Per-game deadlines and local-day slate boundaries use canonical schedules.
 {
   const extraGame = { ...game, game_id: 'nba-extra', home_team: 'chi', away_team: 'bos', start_utc: '2026-11-06T00:00Z' };
@@ -136,7 +217,7 @@ const view = () => recommendationsView({ load: recordLoader(store), sport: 'nba'
     player_key: p.name.toLowerCase(), player_name: p.name, event_id: 'extra-event', home_team: 'Chicago Bulls', away_team: 'Boston Celtics', start_utc: extraGame.start_utc })));
   const load = async (kind) => kind === 'status' ? { seasons: [2026] } : kind === 'players' ? { players: [...people, ...extraPlayers] } :
     kind === 'games' ? { games: sameDay } : kind === 'player-games' ? { rows: [...history, ...extraRows] } : null;
-  const separated = await recommendationsView({ load, sport: 'nba', now, tz: 'America/Los_Angeles', sources: extraSources });
+  const separated = await recommendationsView({ selective: false, load, sport: 'nba', now, tz: 'America/Los_Angeles', sources: extraSources });
   assert.equal(Date.parse(separated.games.find((g) => g.game_id === game.game_id).expires_utc), now + 1000);
   assert.equal(Date.parse(separated.games.find((g) => g.game_id === extraGame.game_id).expires_utc), now + 300000);
   assert.equal(separated.slates[0].eligible_count, separated.games.reduce((n, g) => n + g.research.candidates.filter((p) => p.market.state === 'supported').length, 0), 'both eligible games feed the slate');
@@ -144,14 +225,14 @@ const view = () => recommendationsView({ load: recordLoader(store), sport: 'nba'
   extraGame.start_utc = '2026-11-07T00:00Z';
   extraSources.lines.lines.filter((p) => p.event_id === 'extra-event').forEach((p) => p.start_utc = extraGame.start_utc);
   extraSources.reference.quotes.filter((p) => p.event_id === 'extra-event').forEach((p) => p.start_utc = extraGame.start_utc);
-  const separateDays = await recommendationsView({ load, sport: 'nba', now, tz: 'America/Los_Angeles', sources: extraSources });
+  const separateDays = await recommendationsView({ selective: false, load, sport: 'nba', now, tz: 'America/Los_Angeles', sources: extraSources });
   assert.ok(separateDays.slates[0].picks.every((p) => p.game_id === game.game_id));
   assert.equal(separateDays.slates[1].picks.length, 2);
   assert.ok(separateDays.slates[1].picks.every((p) => p.game_id === extraGame.game_id));
 }
 let v = await view(); const beforeCapture = writes;
 const ageing = sources(); ageing.lines.lines = ageing.lines.lines.map((p) => ({ ...p, observed_utc: new Date(now - 299000).toISOString() }));
-const expiring = await recommendationsView({ load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: ageing });
+const expiring = await recommendationsView({ selective: false, load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: ageing });
 assert.equal(Date.parse(expiring.expires_utc), now + 1000, 'NBA analysis expires with its oldest selected source');
 assert.equal((await captureNBAResearch({ store, view: expiring, now, clock: () => now + 2000 })).added, 0, 'lease delay cannot record expired source data');
 assert.equal(v.rank_version, 'nba-market-1'); assert.equal(v.games[0].pair.state, 'payout_needed');
@@ -195,7 +276,7 @@ await assert.rejects(() => nbaPairAction({ store, body, now: now + 300001 }), (e
 // Later quotes can update CLV and the live shortlist, never the issued pair.
 now = Date.parse('2026-11-05T22:55Z');
 const laterSources = sources(); laterSources.reference.quotes = refs(now, -600);
-v = await recommendationsView({ load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: laterSources });
+v = await recommendationsView({ selective: false, load: recordLoader(store), sport: 'nba', now, tz: 'America/Los_Angeles', sources: laterSources });
 assert.equal((await captureNBAResearch({ store, view: v, now })).state, 'ok');
 saved = decodeNBAResearch(JSON.parse(objects.get(key))); assert.deepEqual(saved.paper, fixed); assert.equal(saved.points.length, 2);
 const inputKey = sportsKey('nba-research-input', { sport: 'nba', digest: saved.points[0].input_hash }), originalInput = objects.get(inputKey), originalCase = objects.get(key);
@@ -232,7 +313,7 @@ try {
   const file = join(dir, 'research.json.gz'); await writeFile(file, exported); execFileSync(process.execPath, ['scripts/replay-nba-research.mjs', file], { cwd: new URL('..', import.meta.url), stdio: 'pipe' });
   const outageObjects = new Map(objects), outageStore = { ...store, rawGet: async (k) => outageObjects.has(k) ? Buffer.from(outageObjects.get(k)) : null, rawPut: async (k, value) => outageObjects.set(k, String(value)) };
   const failedSources = sources(); failedSources.lines = { state: 'unavailable', lines: [], message: 'Fixture outage' };
-  const outageView = await recommendationsView({ load: recordLoader(outageStore), sport: 'nba', now: now + 30000, tz: 'America/Los_Angeles', sources: failedSources });
+  const outageView = await recommendationsView({ selective: false, load: recordLoader(outageStore), sport: 'nba', now: now + 30000, tz: 'America/Los_Angeles', sources: failedSources });
   assert.equal((await captureNBAResearch({ store: outageStore, view: outageView, now: now + 30000 })).state, 'ok');
   const outageFile = join(dir, 'outage.json.gz'); await writeFile(outageFile, await exportNBAResearch({ store: outageStore, season: 2026, gameId: game.game_id }));
   const replay = JSON.parse(execFileSync(process.execPath, ['scripts/replay-nba-research.mjs', outageFile], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }));
@@ -286,7 +367,7 @@ assert.equal(nflCalls, 2); assert.equal(nfl.reference, undefined, 'NFL feed and 
   r = await loadPropSourcesWithRetry({ sport: 'nba', parts: ['lines', 'injuries', 'reference'], load: fake([{ lines: 'rate_limited' }]), sleep });
   assert.equal(calls.length, 1); assert.equal(waits.length, 0); assert.equal(r.retried, '');
 }
-console.log('NBA alpha passed: fresh paired prices, timestamp/ladder safety, margin removal, strict wins, correlated pair screens, role scenarios, immutable evidence/paper entries, exact offline replay, grading/CLV/ROI and Owner/CSRF isolation.');
+console.log('NBA alpha passed: fresh paired prices, timestamp/ladder safety, margin removal, strict wins, correlated pair screens, role scenarios, confirmed-lineup passes, rebound/assist tracking, immutable evidence/paper entries, exact offline replay, grading/CLV/ROI and Owner/CSRF isolation.');
 // Book-price data fixes (2026-11-13): more books, NFL prices, anchored prices,
 // the real-line warning and NBA.com headers. Run here so test:sports covers it.
 await import('./sports-book-data-smoke.mjs');

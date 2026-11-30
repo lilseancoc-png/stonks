@@ -146,7 +146,7 @@ assert.ok(push.history.pushes > 0 && push.history.hits < push.history.games, 'pu
 let calls = [];
 const fetchImpl = async (url, options) => {
   calls.push({ url: String(url), headers: options.headers });
-  return new Response(JSON.stringify(String(url).includes('prop-line') ? [event] : { status: 'success', timestamp: at, injuries: [] }), { status: 200 });
+  return new Response(JSON.stringify(String(url).endsWith('/lineups') ? { games: [] } : String(url).includes('prop-line') ? [event] : { status: 'success', timestamp: at, injuries: [] }), { status: 200 });
 };
 const sources = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl });
 assert.equal(sources.lines.state, 'ok');
@@ -154,11 +154,11 @@ assert.equal(sources.lines.lines.length, 1);
 assert.equal(sources.injuries.state, 'ok');
 assert.ok(calls.every((c) => !c.url.includes('fixture-secret')), 'key travels in a header, never in a URL');
 assert.ok(!JSON.stringify(sources).includes('fixture-secret'), 'key never reaches the response');
-assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 3, 'NBA uses three bulk requests: PrizePicks, sportsbook player prices and sportsbook game lines, never one per game');
+assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 4, 'NBA uses four bulk requests including confirmed lineups, never one per game');
 {
   // The game markets are their own request: a refused or oversized game read
   // never takes the player prices down (2026-11-12), and the other way round.
-  const marketsOf = (u) => new URL(u).searchParams.get('markets').split(',');
+  const marketsOf = (u) => (new URL(u).searchParams.get('markets') || '').split(',');
   const playerCall = calls.find((c) => c.url.includes('prop-line') && marketsOf(c.url).includes('player_points') && !c.url.includes('prizepicks'));
   const gameCall = calls.find((c) => c.url.includes('prop-line') && marketsOf(c.url).includes('spreads'));
   assert.ok(playerCall && !['spreads', 'totals', 'h2h'].some((m) => marketsOf(playerCall.url).includes(m)), 'the player price request carries no game markets');
@@ -168,6 +168,7 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 3, 'NBA us
   const split = (failGames, status) => async (url) => {
     const u = String(url);
     if (!u.includes('prop-line')) return new Response(JSON.stringify({ status: 'success', timestamp: at, injuries: [] }), { status: 200 });
+    if (u.endsWith('/lineups')) return new Response(JSON.stringify({ games: [] }));
     const games = new URL(u).searchParams.get('markets').includes('spreads');
     return games === failGames ? new Response('{}', { status }) : new Response(JSON.stringify([event]), { status: 200 });
   };
