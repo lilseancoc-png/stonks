@@ -117,5 +117,46 @@ export function renderValuationLabCss() {
 .vl-story [data-vl-apply] { margin: 2px 0 8px; }
 .vl-screen { margin: 16px 0 8px; }
 .vl-screen summary { cursor: pointer; font: 650 13px/1.4 var(--font-sans); color: var(--text-strong); }
+/* The umbrella (2026-11-30) */
+.vu-kpis .vu-main b { color: var(--accent); }
+.vu-why { margin: 4px 0 10px; }
+.vu-why > summary { cursor: pointer; font: 650 13px/1.4 var(--font-sans); color: var(--text-strong); margin: 0 0 6px; }
+.vu-why .ql-lines { margin-left: 16px; max-width: 100ch; }
+.vu-ladder { width: 100%; height: auto; display: block; margin: 2px 0 6px; }
+.vu-ladder .vl-grid { stroke: var(--border); stroke-width: 1; }
+.vu-ladder .vl-tick { font: 500 10.5px var(--font-sans); fill: var(--muted); }
+.vu-ladder .vu-span { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-dasharray: 3 3; }
+.vu-ladder .vu-pt { stroke: var(--surface); stroke-width: 1.5; }
+.vu-ladder .vu-price { fill: var(--text-strong); }
+.vu-ladder .vu-ours { fill: var(--accent); }
+.vu-ladder .vu-model { fill: var(--muted-strong); }
+.vu-ladder .vu-street { fill: #d98a1c; }
+.vu-ladder .vu-lt { font: 550 11px var(--font-sans); fill: var(--text); }
+.vu-ladder .vu-lt-price, .vu-ladder .vu-lt-ours { font-weight: 700; fill: var(--text-strong); }
+.vu-table td { vertical-align: top; }
+.vu-table td:first-child { min-width: 200px; max-width: 360px; white-space: normal; }
+.vu-table td small { display: block; font: 450 10.5px/1.3 var(--font-sans); color: var(--muted); white-space: nowrap; }
+.vu-table td small.vl-up { color: var(--pos); }
+.vu-table td small.vl-down { color: var(--neg); }
+.vu-table tr.vu-na td { color: var(--muted); }
+.vu-oc { min-width: 190px; }
+.vu-odds { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font: 500 11.5px/1.3 var(--font-sans); color: var(--text); }
+.vu-odds span { flex: 1 1 auto; min-width: 0; }
+.vu-odds input { width: 4.2em; padding: 3px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-strong); font: 600 12px var(--font-mono); text-align: right; }
+.vu-odds input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vu-fd { margin-top: 4px; }
+.vu-fd > summary { cursor: pointer; font: 500 11.5px/1.4 var(--font-sans); color: var(--muted-strong); }
+.vu-fd .ql-lines { margin: 4px 0 4px 16px; font-size: 12px; }
+.vu-bridge .vl-tr-bar i.vu-neg { background: color-mix(in srgb, var(--neg) 55%, transparent); }
+.vu-bridge .vl-tr-bar i.vu-pos { background: color-mix(in srgb, var(--pos) 55%, transparent); }
+.vu-moves { margin-left: 16px; max-width: 100ch; }
+.vu-ladder-list { display: none; list-style: none; margin: 2px 0 8px; padding: 0; }
+.vu-ladder-list li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); font: 500 12.5px/1.35 var(--font-sans); color: var(--text); }
+.vu-ladder-list b { font: 650 12.5px var(--font-mono); color: var(--text-strong); }
+.vu-ladder-list .vu-li-price, .vu-ladder-list .vu-li-ours { font-weight: 700; }
+.vu-ladder-list .vu-li-ours b { color: var(--accent); }
+@media (max-width: 640px) { .vu-ladder { display: none; } .vu-ladder-list { display: block; } }
+.vu-moves b { font-family: var(--font-mono); margin-right: 4px; }
+@media (max-width: 640px) { .vu-table td:first-child { min-width: 150px; } .vu-oc { min-width: 150px; } }
 `;
 }

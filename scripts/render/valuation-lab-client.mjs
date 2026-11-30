@@ -14,11 +14,16 @@
 // that scope. Per-stock input changes are a per-device convenience in
 // localStorage (stonks-valuation-v1); every read and write is guarded.
 import { valuationLabFactory } from "../../lib/valuation-lab.mjs";
+import { valuationUmbrellaFactory } from "../../lib/valuation-umbrella.mjs";
 
 export function renderValuationLabJs() {
   return `
   // ---- Valuation lab (Owner page) --------------------------------------------
   var VL = (${valuationLabFactory.toString()})();
+  // The umbrella (2026-11-30): rates, financing, policy, legal, demand and a
+  // Taiwan tail over the lab's value, with odds you can change per stock.
+  var VU = (${valuationUmbrellaFactory.toString()})(VL);
+  var VU_STORE = 'stonks-valuation-umbrella-v1';
   var vlState = { data: null, error: null, pending: null, sym: null, inputs: null, defaults: null, scenario: null, inputsOpen: null };
   var VL_STORE = 'stonks-valuation-v1';
   var VL_COLORS = { dcf: '#4f7cff', earnings: '#12a37f', peers: '#d98a1c', history: '#0e9fb3', peg: '#d4507a', power: '#9b5de5', book: '#8c6a3f', street: '#7a8699' };
@@ -47,6 +52,9 @@ export function renderValuationLabJs() {
   function vlSaved(){ try { var raw = localStorage.getItem(VL_STORE); var o = raw ? JSON.parse(raw) : {}; return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
   function vlSave(sym, inputs){ try { var o = vlSaved(); if (inputs) o[sym] = inputs; else delete o[sym]; localStorage.setItem(VL_STORE, JSON.stringify(o)); } catch (_) {} }
   function vlClone(o){ return JSON.parse(JSON.stringify(o)); }
+  function vuSaved(){ try { var raw = localStorage.getItem(VU_STORE); var o = raw ? JSON.parse(raw) : {}; return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
+  function vuOdds(sym){ var o = vuSaved()[sym]; return o && typeof o === 'object' ? o : null; }
+  function vuSave(sym, odds){ try { var o = vuSaved(); if (odds) o[sym] = odds; else delete o[sym]; localStorage.setItem(VU_STORE, JSON.stringify(o)); } catch (_) {} }
 
   function vlFetch(force){
     if (!HAS_OWNER_ACCESS) return Promise.resolve(null);
@@ -107,6 +115,98 @@ export function renderValuationLabJs() {
       return '<li class="vl-news-i"><div class="vl-news-h">' + head + '</div><div class="vl-news-t">' + escapeHtml(what) + src + btn + '</div>' + (bits.length ? '<div class="vl-news-n">' + escapeHtml(bits.join(' ')) + '</div>' : '') + '</li>';
     }).join('');
     return '<div class="vl-card vl-news"><h3 class="vl-h3">Big news since the last report</h3><ul class="vl-news-l">' + items + '</ul><p class="hint">From the news read: an event is high impact when it is a major surprise, lasts quarters, or its stated size is large next to the company. Nothing is applied by itself; the button sets the matching input so you can see the model reprice.</p></div>';
+  }
+  // ---- The umbrella --------------------------------------------------------
+  // Clean (the lab at your inputs, no worries), the Mingstreet value (every
+  // combination of the six factors weighted by its odds), lifted (worries
+  // gone, demand intact) and stress, then why the price sits where it does
+  // and where we sit against the analysts, the factors with their odds (you
+  // can change them), the bridge from clean to ours, and what would change it.
+  function vuLadder(why, ev, row){
+    var pts = why.ladder.filter(function(x){ return vlFin(x.value); });
+    if (pts.length < 2) return '';
+    var vals = pts.map(function(x){ return x.value; });
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), pad = (mx - mn) * 0.06 || mx * 0.1;
+    mn = Math.max(0, mn - pad); mx = mx + pad;
+    var W = 720, L = 30, R = 30, rowH = 20, H = pts.length * rowH + 44;
+    function X(v){ return L + (v - mn) / (mx - mn) * (W - L - R); }
+    var s = '<svg class="vu-ladder" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Where the price, our values and the analysts\\' targets sit">';
+    for (var t = 0; t <= 4; t++){ var tv = mn + (mx - mn) * t / 4, tx = X(tv); s += '<line x1="' + tx + '" x2="' + tx + '" y1="6" y2="' + (H - 26) + '" class="vl-grid"/><text x="' + tx + '" y="' + (H - 10) + '" text-anchor="middle" class="vl-tick">' + escapeHtml(vlMoney(tv)) + '</text>'; }
+    if (vlFin(ev.stress) && vlFin(ev.lifted)) s += '<rect x="' + X(ev.stress) + '" y="4" width="' + Math.max(2, X(ev.lifted) - X(ev.stress)) + '" height="' + (H - 32) + '" class="vu-span"><title>' + escapeHtml('Stress to lifted: ' + vlMoney(ev.stress) + ' to ' + vlMoney(ev.lifted)) + '</title></rect>';
+    pts.forEach(function(p, i){
+      var y = 14 + i * rowH, x = X(p.value), right = x > W * 0.62;
+      s += '<circle cx="' + x + '" cy="' + y + '" r="' + (p.kind === 'price' || p.kind === 'ours' ? 6 : 4.5) + '" class="vu-pt vu-' + p.kind + '"><title>' + escapeHtml(p.label + ': ' + vlMoney(p.value)) + '</title></circle>';
+      s += '<text x="' + x + '" y="' + (y + 4) + '" dx="' + (right ? -10 : 10) + '"' + (right ? ' text-anchor="end"' : '') + ' class="vu-lt vu-lt-' + p.kind + '">' + escapeHtml(p.label + ' ' + vlMoney(p.value)) + '</text>';
+    });
+    // A phone gets the same points as a list (the chart's text is too small there).
+    var list = '<ol class="vu-ladder-list">' + pts.slice().reverse().map(function(p){ return '<li class="vu-li-' + p.kind + '"><span>' + escapeHtml(p.label) + '</span><b>' + vlMoney(p.value) + '</b></li>'; }).join('') + '</ol>';
+    return s + '</svg>' + list;
+  }
+  function vuHtml(row, a, ev0){
+    if (!row.umbrella){
+      var off = vlState.data && !vlState.data.umbrella;
+      return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3><p class="hint">' + (off ? 'Not in this build yet (the umbrella is switched off with VALUATION_UMBRELLA=0, or the first build since it shipped has not run).' : 'No umbrella read for this stock.') + '</p></div>';
+    }
+    if (row.umbrella.error) return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella</h3><p class="hint">The build could not read the umbrella for this stock (' + escapeHtml(row.umbrella.error) + ').</p></div>';
+    var odds = vuOdds(row.symbol);
+    var ev = ev0 || VU.evaluate(row, vlState.inputs, odds);
+    if (!ev || !vlFin(ev.today)) return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella</h3><p class="hint">No value at these inputs.</p></div>';
+    var why = VU.whyPriced(row, ev, a.implied, a.result.inputs) || { lines: [], ladder: [], verdict: null };
+    var k = [
+      ['Mingstreet value', vlMoney(ev.today), 'odds-weighted, ' + vlPct(ev.gapPct) + ' vs the price'],
+      ['Clean', vlMoney(ev.clean), 'the lab at your inputs, no worries'],
+      ['Lifted', vlMoney(ev.lifted), 'worries lift, demand intact'],
+      ['Stress', vlMoney(ev.stress), 'every worry comes true'],
+      ['Worth more than the price', vlFin(ev.chanceAbove) ? Math.round(ev.chanceAbove) + '%' : '—', 'across the ' + ev.combos + ' combinations, by their odds'],
+      ['Price implies', ev.together && vlFin(ev.together.pct) ? Math.round(ev.together.pct) + '% each' : ev.together && ev.together.why === 'above' ? 'all clear' : ev.together && ev.together.why === 'below' ? 'all worse' : '—', 'chance every worry comes true; ours average ' + (vlFin(ev.oursAvgWorse) ? Math.round(ev.oursAvgWorse) + '%' : '—')]
+    ];
+    var kp = '<div class="mm-kpis vl-kpis vu-kpis">' + k.map(function(x, i){ return '<div class="mm-kpi' + (i === 0 ? ' vu-main' : '') + '"><span>' + escapeHtml(x[0]) + '</span><b>' + x[1] + '<small>' + escapeHtml(x[2]) + '</small></b></div>'; }).join('') + '</div>';
+    var verdict = why.verdict ? '<p class="vl-headline">' + escapeHtml(why.verdict.text) + '</p>' : '';
+    var whyBlock = '<details class="vu-why" open><summary>Why it is priced this way, and where we sit against the analysts</summary>' + vuLadder(why, ev, row) +
+      '<ul class="ql-lines">' + why.lines.map(function(l){ return '<li>' + escapeHtml(l.text) + '</li>'; }).join('') + '</ul></details>';
+    // Factors with editable odds.
+    var rowsHtml = ev.factors.map(function(F){
+      if (!F.applies) return '<tr class="vu-na"><td><b>' + escapeHtml(F.label) + '</b><div class="vl-detail">' + escapeHtml(F.note || 'Not counted for this stock.') + '</div></td><td colspan="4" class="hint">Not counted</td></tr>';
+      var w = F.states[0], l = null;
+      F.states.forEach(function(st){ if (st.id === 'lifted') l = st; if (st.id === 'worse') w = st; });
+      function oddsIn(id, v, label){ return '<label class="vu-odds"><span>' + escapeHtml(label) + '</span><input type="number" min="0" max="95" step="1" inputmode="numeric" value="' + Math.round(v) + '" data-vu-odds="' + F.key + '" data-vu-state="' + id + '" aria-label="' + escapeHtml(F.label + ': chance of ' + label) + '">%</label>'; }
+      var oddsCell = oddsIn('worse', F.odds.worse, w.label) + (l ? oddsIn('lifted', F.odds.lifted, l.label) : '') + '<small>As now ' + Math.round(F.odds.now) + '%' + (F.changed ? ' · changed by you' : '') + '</small>';
+      var imp = F.implied ? (vlFin(F.implied.pct) ? Math.round(F.implied.pct) + '%' : 'not alone') : '—';
+      var impTitle = F.implied && F.implied.note ? F.implied.note : 'The chance of "' + w.label + '" that makes our value equal the price, the other factors at their odds.';
+      var dWorse = F.inputs && F.inputs.worse ? VU.describe(F.inputs.worse, row) : '', dLift = F.inputs && F.inputs.lifted ? VU.describe(F.inputs.lifted, row) : '';
+      var detail = '<details class="vu-fd"><summary>Why these odds, and what each state does</summary><ul class="ql-lines">' + (F.why || []).map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' +
+        (F.note ? '<p class="vl-cap">' + escapeHtml(F.note) + '</p>' : '') +
+        '<p class="vl-cap"><b>' + escapeHtml(w.label) + ':</b> ' + escapeHtml(dWorse || 'no input change') + '. ' + escapeHtml(F.trigger.worse) + (l ? ' <b>' + escapeHtml(l.label) + ':</b> ' + escapeHtml(dLift || 'no input change') + '. ' + escapeHtml(F.trigger.lifted) : '') + '</p></details>';
+      return '<tr><td><b>' + escapeHtml(F.label) + '</b>' + detail + '</td><td class="vu-oc">' + oddsCell + '</td>' +
+        '<td class="num">' + vlMoney(w.value) + '<small class="vl-down">' + (vlFin(F.moveIfWorse) ? (F.moveIfWorse >= 0 ? '+' : '-') + vlMoney(Math.abs(F.moveIfWorse)) : '') + '</small></td>' +
+        '<td class="num">' + (l ? vlMoney(l.value) + '<small class="vl-up">' + (vlFin(F.moveIfLifted) ? (F.moveIfLifted >= 0 ? '+' : '-') + vlMoney(Math.abs(F.moveIfLifted)) : '') + '</small>' : '—') + '</td>' +
+        '<td class="num" title="' + escapeHtml(impTitle) + '">' + escapeHtml(imp) + '<small>we say ' + Math.round(F.odds.worse) + '%</small></td></tr>';
+    }).join('');
+    var table = '<h4 class="slp-h4">The six factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+      '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
+    // Bridge from clean to ours.
+    var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
+    var bridge = '<h4 class="slp-h4">From clean to the Mingstreet value</h4><div class="vl-tornado vu-bridge"><div class="vl-tr"><span class="vl-tr-l">Clean value</span><span></span><span class="vl-tr-v">' + vlMoney(ev.clean) + '</span></div>' + ev.bridge.map(function(b){
+      var wd = mxd > 0 && vlFin(b.delta) ? Math.max(0.6, Math.abs(b.delta) / mxd * 50) : 0, left = b.delta < 0 ? 50 - wd : 50;
+      return '<div class="vl-tr"><span class="vl-tr-l">' + escapeHtml(b.label) + '</span><span class="vl-tr-bar"><i class="' + (b.delta < 0 ? 'vu-neg' : 'vu-pos') + '" style="left:' + left.toFixed(2) + '%;width:' + wd.toFixed(2) + '%"></i><em></em></span><span class="vl-tr-v">' + (vlFin(b.delta) ? (b.delta >= 0 ? '+' : '-') + vlMoney(Math.abs(b.delta)) : '—') + '</span></div>';
+    }).join('') + '<div class="vl-tr"><span class="vl-tr-l"><b>Mingstreet value</b></span><span></span><span class="vl-tr-v"><b>' + vlMoney(ev.today) + '</b></span></div></div>' +
+      '<p class="vl-cap">Each factor\\'s odds switched on in turn, in the order shown; the steps add up to the gap between clean and ours.</p>';
+    // What would change it.
+    var moves = [];
+    ev.factors.forEach(function(F){
+      if (!F.applies) return;
+      var wl = '', ll = '';
+      F.states.forEach(function(st){ if (st.id === 'worse') wl = st.label; if (st.id === 'lifted') ll = st.label; });
+      if (vlFin(F.moveIfLifted) && Math.abs(F.moveIfLifted) >= 0.01 && F.key !== 'geo') moves.push({ m: F.moveIfLifted, t: F.label + ' (' + ll + '): ' + F.trigger.lifted });
+      if (vlFin(F.moveIfWorse) && Math.abs(F.moveIfWorse) >= 0.01) moves.push({ m: F.moveIfWorse, t: F.label + ' (' + wl + '): ' + F.trigger.worse });
+    });
+    moves.sort(function(x, y){ return Math.abs(y.m) - Math.abs(x.m); });
+    var change = moves.length ? '<h4 class="slp-h4">What would change it</h4><ul class="ql-lines vu-moves">' + moves.slice(0, 8).map(function(x){ return '<li><b class="' + (x.m >= 0 ? 'vl-up' : 'vl-down') + '">' + (x.m >= 0 ? '+' : '-') + vlMoney(Math.abs(x.m)) + '</b> ' + escapeHtml(x.t) + '</li>'; }).join('') + '</ul>' : '';
+    var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
+    if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
+    else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\\'s values are logged and graded against the price 91 days later.';
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3>' + kp + verdict + whyBlock + table + bridge + change +
+      '<p class="vl-cap">Odds come from written rules on the build\\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){
     var r = a.result, imp = a.implied;
@@ -330,12 +430,12 @@ export function renderValuationLabJs() {
 
   function vlScreenHtml(){
     var rows = (vlState.data && vlState.data.rows) || {};
-    var list = Object.keys(rows).map(function(s){ var b = rows[s].base || {}; return { s: s, name: rows[s].name, gap: b.gapPct, v: b.value, spot: rows[s].spot, ig: b.impliedGrowth, above: b.aboveShare }; }).filter(function(x){ return vlFin(x.gap); });
+    var list = Object.keys(rows).map(function(s){ var b = rows[s].base || {}, u = (rows[s].umbrella && rows[s].umbrella.base) || {}; return { s: s, name: rows[s].name, gap: b.gapPct, v: b.value, spot: rows[s].spot, ig: b.impliedGrowth, above: b.aboveShare, mv: u.today, mgap: u.gapPct, lifted: u.lifted }; }).filter(function(x){ return vlFin(x.gap); });
     list.sort(function(a, b){ return b.gap - a.gap; });
     if (!list.length) return '';
-    function rowHtml(x){ return '<tr><td><button type="button" class="ql-linkbtn" data-vl-go="' + escapeHtml(x.s) + '">' + escapeHtml(x.s) + '</button> <small>' + escapeHtml(x.name || '') + '</small></td><td class="num">' + vlMoney(x.spot) + '</td><td class="num">' + vlMoney(x.v) + '</td><td class="num ' + vlGapCls(x.gap) + '">' + vlPct(x.gap) + '</td><td class="num">' + (vlFin(x.ig) ? vlNum(x.ig) + '%' : '—') + '</td><td class="num">' + (vlFin(x.above) ? Math.round(x.above * 100) + '%' : '—') + '</td></tr>'; }
-    var head = '<thead><tr><th>Stock</th><th class="num">Market</th><th class="num">Model</th><th class="num">Gap</th><th class="num">Price implies growth</th><th class="num">Worth more than price</th></tr></thead>';
-    return '<details class="vl-screen"><summary>All covered stocks at default inputs (' + list.length + ')</summary><div class="acc-tscroll"><table class="acc-qtable vl-table">' + head + '<tbody>' + list.map(rowHtml).join('') + '</tbody></table></div><p class="vl-cap">Defaults only, from the last build. A big gap at defaults is a question to ask, not a signal: open the stock and check which inputs drive it.</p></details>';
+    function rowHtml(x){ return '<tr><td><button type="button" class="ql-linkbtn" data-vl-go="' + escapeHtml(x.s) + '">' + escapeHtml(x.s) + '</button> <small>' + escapeHtml(x.name || '') + '</small></td><td class="num">' + vlMoney(x.spot) + '</td><td class="num">' + vlMoney(x.v) + '</td><td class="num ' + vlGapCls(x.gap) + '">' + vlPct(x.gap) + '</td><td class="num">' + vlMoney(x.mv) + '</td><td class="num ' + vlGapCls(x.mgap) + '">' + vlPct(x.mgap) + '</td><td class="num">' + vlMoney(x.lifted) + '</td><td class="num">' + (vlFin(x.ig) ? vlNum(x.ig) + '%' : '—') + '</td><td class="num">' + (vlFin(x.above) ? Math.round(x.above * 100) + '%' : '—') + '</td></tr>'; }
+    var head = '<thead><tr><th>Stock</th><th class="num">Market</th><th class="num">Clean model</th><th class="num">Gap</th><th class="num">Mingstreet</th><th class="num">Gap</th><th class="num">Lifted</th><th class="num">Price implies growth</th><th class="num">Worth more than price</th></tr></thead>';
+    return '<details class="vl-screen"><summary>All covered stocks at default inputs (' + list.length + ')</summary><div class="acc-tscroll"><table class="acc-qtable vl-table">' + head + '<tbody>' + list.map(rowHtml).join('') + '</tbody></table></div><p class="vl-cap">Defaults and the build\\'s odds only, from the last build. Mingstreet = the umbrella\\'s odds-weighted value; lifted = worries gone with demand intact. A big gap at defaults is a question to ask, not a signal: open the stock and check which inputs drive it.</p></details>';
   }
 
   // ---- Render ----------------------------------------------------------------
@@ -381,8 +481,9 @@ export function renderValuationLabJs() {
     var out = $('vl-out'), row = vlRow(); if (!out || !row) return;
     var a = VL.analyze(row, vlState.inputs);
     var st = $('vl-sticky');
-    if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span><span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlNewsHtml(row) +
+    var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
+    if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
+    out.innerHTML = vlKpis(row, a) + vuHtml(row, a, uev) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +
@@ -433,13 +534,31 @@ export function renderValuationLabJs() {
     var t = ev.target; if (t && t.classList && t.classList.contains('vl-inbox')) vlState.inputsOpen = !!t.open;
   }, true);
   document.addEventListener('change', function(ev){
-    var t = ev.target; if (!t || !t.matches || !t.matches('[data-vl-sym]')) return;
+    var t = ev.target; if (!t || !t.matches) return;
+    if (t.matches('[data-vu-odds]')){
+      var row = vlRow(); if (!row || !row.umbrella || !row.umbrella.odds) return;
+      var key = t.getAttribute('data-vu-odds'), stt = t.getAttribute('data-vu-state'), v = Number(t.value);
+      // Only the factors you change are kept, so the others follow the
+      // build's odds as they change from day to day.
+      var base = row.umbrella.odds[key] || { worse: 0, lifted: 0 };
+      var cur = vuOdds(row.symbol) || {};
+      var one = cur[key] ? vlClone(cur[key]) : { worse: base.worse, lifted: base.lifted };
+      one[stt] = vlFin(v) ? Math.max(0, Math.min(95, v)) : base[stt];
+      if (one.worse === base.worse && one.lifted === base.lifted) delete cur[key]; else cur[key] = one;
+      var any = false; for (var ck in cur) if (Object.prototype.hasOwnProperty.call(cur, ck)) any = true;
+      vuSave(row.symbol, any ? cur : null);
+      vlRenderOut();
+      var back = document.querySelector('[data-vu-odds="' + key + '"][data-vu-state="' + stt + '"]'); if (back && back.focus) back.focus();
+      return;
+    }
+    if (!t.matches('[data-vl-sym]')) return;
     vlPick(t.value); renderValuationLab();
   });
   document.addEventListener('click', function(ev){
     var t = ev.target; if (!t || !t.closest || !t.closest('#valuation-lab-root')) return;
     var go = t.closest('[data-vl-go]');
     if (go){ vlPick(go.getAttribute('data-vl-go')); renderValuationLab(); var root = $('valuation-lab-root'); if (root && root.scrollIntoView) root.scrollIntoView({ block: 'start' }); return; }
+    if (t.closest('[data-vu-reset]')){ vuSave(vlState.sym, null); vlRenderOut(); return; }
     if (t.closest('[data-vl-reset]')){ vlState.inputs = vlClone(vlState.defaults.inputs); vlState.scenario = null; vlSave(vlState.sym, null); renderValuationLab(); return; }
     if (t.closest('[data-vl-apply="beat"]')){
       var sb = VL.analyze(vlRow(), vlState.inputs, { range: false }).story.beat;

@@ -60,7 +60,7 @@ change has a name, a time and an undo on Settings):
 
 | Key | Default | What |
 |---|---|---|
-| `COST_BUDGET_DAY_USD` | 3 | AI budget per trading day ($0.50 to $50) |
+| `COST_BUDGET_DAY_USD` | 4 | AI budget per trading day ($0.50 to $50) |
 | `COST_CLAUDE_CREDIT_USD` | 100 | Monthly Claude credit (0 hides the line) |
 | `COST_PAYER_<CLAUDE, GEMINI, VERCEL, R2, GITHUB, DOMAIN, OTHER>` | Claude MiniMe; Vercel, R2, GitHub free plan; others not set | Who pays: MiniMe, LilSean, Shared, Free plan, Not set |
 | `COST_<VERCEL, R2, GITHUB, OTHER>_USD` | 0 | Price per month |

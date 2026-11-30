@@ -127,6 +127,89 @@ Also on the page: a football field (each method's value and its range across rat
 the blend, and a table of every covered stock at defaults with the share of draws worth
 more than the price.
 
+## The umbrella (2026-11-30)
+
+The lab values a stock on the analysts' path with today's 10-year yield; every policy,
+legal and rate-path dial starts at zero, so its value is the one with every worry
+lifted. The umbrella (`lib/valuation-umbrella.mjs`, `valuationUmbrellaFactory`) puts six
+factors over it, each with states that move the lab's own inputs, and odds for each state:
+
+| Factor | Worse | Lifted | Applies to |
+|---|---|---|---|
+| Rates path | +50bp, spread +0.25 | -50bp, spread -0.25 | every stock |
+| Financing squeeze | spread +1.5 x e, risk premium +0.75 x e (suppliers and power: growth -3 x e) | spread and premium -0.25 x e | e by Booms & busts role (borrower 1, power 0.8, supplier 0.7, spender 0.35, user 0.3), else leverage; banks 0.5; +0.2 with a 5%+ default chance |
+| Policy and export rules | chip export names: lose 60% of the China + Hong Kong revenue share (SEC split); importers: 0.75 pts of revenue in tariff cost; domestic-rule names: earnings -5% | win back half the China share as growth; +1 pt growth; earnings +2% | names on a Federal Register topic, with tagged rules, linked prediction lines or regulatory news, or 30%+ foreign sales |
+| Legal and governance | a cash loss per share beyond what is booked (largest of the SEC reasonably possible loss (the estimate, or the top of the range less the reserve), the reserve again, a sized news item, or 1% of market value for unsized legal news; capped at 25%); risk premium +0.25 for a leadership problem | risk premium -0.15 (overhang) | names with an SEC legal figure or legal / leadership news |
+| Demand and margins | growth and EPS growth -max(5, 60%), earnings -10% to -35%, margin -3 pts | "beats": +3 pts growth, +1 pt margin | every stock |
+| Geopolitical tail | earnings -40% x e, risk premium +1.5 x e | none | TSM (e 1), names the Taiwan prediction rule links (0.6), chip exporters in the supplier role or with 10%+ Taiwan revenue (0.5) |
+
+Odds (percent, worse / lifted) are set by written rules in `umbrellaExposure` from data
+the bake already has, and every rule writes the evidence line shown on the page:
+rates tilt with the 2-year yield over fed funds (±5), the next Fed meeting's Kalshi /
+Polymarket odds (±3) and CPI (±5) around 25 / 25; financing starts 15 / 15 and rises with
+the junk-bond spread (4%+ +10, 5%+ +20, a quarter point wider in 5 days +8), the AI
+buildout stage for buildout roles (bust +15, late or strain +8) and credit flags (+3 each);
+policy starts 12 (6 without a topic) and adds 2 per Federal Register document in 90 days,
+15% of each adverse or easing prediction line's price, and 10 / 8 per negative / positive
+regulatory news item; legal starts 8 and adds 15 for negative legal news, 5 for a
+needs-review item, 5 for a reserve of 0.5%+ of market value and 10 for a leadership
+problem; demand starts 15 / 15 and moves with the 30-day EPS revision, guidance and
+earnings news, the AI stage for suppliers, power and borrowers, and the Kalshi recession
+odds (x0.3 for a beta of 1.2+, else x0.2); the Taiwan tail takes the most-traded Taiwan
+line scaled to about a year (2% to 20%; 3% when there is none). Worse plus lifted never
+passes 95%.
+
+From the value of every combination of states (up to 486, each valued once; odds only
+re-weight them) the factory gives the values below. The analysts' target is one of the
+lab's methods and does not move with our inputs, so each combination is valued with the
+street weight at zero and the lab's value is moved by the same ratio: clean stays the
+lab's headline, and no state is cushioned by the street target (on 2026-11-30 data a
+demand break for the largest chip name came out about $11 a share higher with the
+target left in). The export hit converts a share of total revenue to the lab's share of
+foreign sales with the lab's own US share (0.6 when unknown); a US-only seller gets none.
+The factory gives: **clean** (every factor as now: the lab value),
+the **Mingstreet value** (odds-weighted), **lifted** (worries lifted, demand intact: the
+rebound case), **stress** (every worry), the chance the value is above the price, the
+bridge from clean to ours (each factor's odds switched on in turn; the steps add up),
+the value if each factor settles either way, the chance of each factor's worse state
+that alone makes our value equal the price (or "not alone"), the single chance of every
+worry at once that matches the price, and `whyPriced`: the ladder (stress, price, ours,
+clean, lifted, the analysts' low / mean / high), the price against our values, what the
+price implies about the worries and growth, which case the analysts' mean is closest to,
+the options' range, and where we sit (between the market and the analysts, below both,
+or above both).
+
+- Bake: `attachUmbrella` joins `row.umbrella` (exposure, odds, evidence, baked values)
+  onto every `valuation-lab.json` row after `buildValuationLab`, plus a file-level
+  `umbrella` block (market reads, the three-month check). Sources: `macroBackdrop`
+  (rates detail, CPI, HY spread), `fedNextDecision` on the prediction tracker, the Taiwan
+  and linked lines (`linkedLines`), the Owner Booms & busts credit reads and stage,
+  `policy-news.json` Federal Register docs (`frDocsFor`), the labeled big news
+  (`row.news`), the SEC revenue split (`geoShares`) and the SEC loss-contingency frames.
+- SEC legal figures: `fetchLegalFrames` reads the free XBRL frames API (one call returns
+  every filer) for `LossContingencyAccrualAtCarryingValue`,
+  `LossContingencyEstimateOfPossibleLoss` and `LossContingencyRangeOfPossibleLossMaximum`
+  at the two latest quarter ends, at most six calls once a week, kept only for the covered
+  names (both share classes when one filer has two), kept in the Owner-only
+  `valuation-umbrella.json` (read before the wipe; a failed read keeps the last one).
+- Daily log and check: the same file keeps one row per stock per ET day (price, clean,
+  ours, lifted, stress, the analysts' mean, the implied chance) for 400 days;
+  `umbrellaCheck` compares each day 91+ days old with the price 91 days later: median miss
+  for ours, clean, the analysts and no change, and how often the price moved the way ours
+  pointed. Measurement only.
+- Page: the umbrella card sits under the headline numbers; the odds boxes change the
+  value at once and are kept per device (`stonks-valuation-umbrella-v1`, only the factors you change, so the
+  others follow the build's odds day to day; Reset odds); lab
+  input changes flow into the umbrella; the sticky bar and the all-stocks table carry the
+  Mingstreet value and lifted value.
+- MCP: `value_stock` returns `umbrella` (values, factors with evidence and triggers,
+  bridge, why priced, where we sit, ladder, check) and takes `umbrella_odds`.
+- Kill switch: `VALUATION_UMBRELLA=0` (Owner Settings → Research): no umbrella on the
+  rows; the state file is kept. No AI call; nothing here changes a pick, a grade, a gate or
+  an engine.
+- Tests: `node scripts/valuation-umbrella-smoke.mjs`, `node
+  scripts/valuation-umbrella-browser.mjs`.
+
 ## Data and switches
 
 - Bake: `buildValuationLab` in `scripts/build.mjs`, right after the grade index, writes
