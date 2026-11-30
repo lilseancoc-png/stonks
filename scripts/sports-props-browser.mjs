@@ -113,6 +113,7 @@ try {
     assert.equal(research.format, 'nba-research-export-1'); assert.ok(research.research.points[0].candidates.length >= 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no horizontal page overflow');
     await page.screenshot({ path: resolve(output, 'picks-' + width + '.png'), fullPage: true });
+    assert.ok(await pane.locator('.sp-be-tag').count() > 0, 'picks show the 57.7% break-even tag beside the books\u2019 chance');
     await pane.locator('[data-sp-prop-add]').first().click();
     const draft = await page.evaluate(() => JSON.parse(sessionStorage.getItem('stonks-sports-draft-v1')));
     assert.equal(draft.legs.length, 1); assert.equal(draft.legs[0].threshold, 15.5); assert.equal(draft.legs[0].probability, null);
@@ -134,6 +135,8 @@ try {
     assert.match(await pane.locator('.sp-prop-record').innerText(), /50\.0%/);
     assert.match(await pane.locator('.sp-prop-record').innerText(), /95% range\s*9\.4–90\.5%/, 'win rate shows its Wilson range');
     assert.match(await pane.locator('.sp-prop-record').innerText(), /Break-even\s*57\.7% · not proven[\s\S]*the win rate a 2-pick power play at 3x needs/, 'and the break-even with its verdict');
+    assert.match(await pane.locator('.sp-prop-record').innerText(), /Results by what the books said[\s\S]*3\+ books[\s\S]*Books repricing after PrizePicks/, 'the record splits by what the books said at issue');
+    assert.match(await pane.locator('.sp-nba-research').innerText(), /Books\u2019 closing chance on our saved lines[\s\S]*Last pregame pair \(books priced\)/, 'the research block shows the closing chance and the last pregame pair');
     assert.equal(await pane.getByText('Bust', { exact: true }).count(), 1, 'a slower pending response cannot overwrite the newer settled results');
     const smallDownload = page.waitForEvent('download');
     await pane.locator('[data-sp-record-export]').click();
