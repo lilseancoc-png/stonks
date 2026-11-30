@@ -14,6 +14,7 @@ import {
   cleanPolicyNews, writePolicyNewsFile, readPolicyNewsPrior, POLICY_NEWS_KEY,
 } from "../lib/policy-news/index.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
+import { emptyOwnNews, foldOwnNews, ownNewsRead, ownNewsCoverage } from "../lib/policy-news/own-news.mjs";
 
 // The covered list, read from build.mjs's TICKERS block (no import: build.mjs
 // pulls in the whole bake). Funds are the "ETF" labels plus DRAM.
@@ -234,6 +235,42 @@ ok("GDELT rows: one per day, older than 90 days dropped", folded.NFLX.map((r) =>
 const fr = foldFederalRegister([{ id: "a", date: "2026-09-01" }, { id: "b", date: "2026-11-18", pending: false, title: "pub" }], { docs: [{ id: "b", date: "2026-11-19", pending: true, title: "pi" }, { id: "c", date: "2026-11-19", abstract: "x".repeat(900) }] }, "2026-11-19");
 ok("Register docs: 30-day window, a published copy beats a pending one, abstracts trimmed", fr.map((d) => d.id).join(",") === "c,b" && fr.find((d) => d.id === "b").title === "pub" && fr[0].abstract.length === 300);
 ok("a bad stored file starts fresh", cleanPolicyNews({ version: 99 }).fr.docs.length === 0);
+
+// ---- our own news counts (2026-11-30): the engines' stand-in for GDELT
+{
+  const D = 86400000;
+  const now = Date.parse("2026-11-30T16:00:00Z");
+  let own = emptyOwnNews();
+  // Six earlier daily bakes, two stories a day; then today ten stories, mostly bad news.
+  for (let d = 6; d >= 1; d--) {
+    const t = now - d * D;
+    own = foldOwnNews(own, [
+      { symbol: "NFLX", title: `Netflix story ${d}a`, publishedAt: new Date(t - 3600000).toISOString() },
+      { symbol: "NFLX", title: `Netflix story ${d}b`, publishedAt: new Date(t - 7200000).toISOString() },
+    ], { nowMs: t, symbols: ["NFLX", "AAPL"] });
+  }
+  const today = [];
+  for (let i = 0; i < 10; i++) today.push({ symbol: "NFLX", title: i < 7 ? `Netflix shares plunge after downgrade ${i}` : `Netflix note ${i}`, publishedAt: new Date(now - (i + 1) * 3600000).toISOString() });
+  own = foldOwnNews(own, today, { nowMs: now, symbols: ["NFLX", "AAPL"] });
+  const again = foldOwnNews(own, today.slice(0, 3), { nowMs: now + 60000, symbols: ["NFLX", "AAPL"] });
+  const r = ownNewsRead(own, "NFLX", now);
+  ok("own counts: 24h volume and a base over the six days that had a bake", r.vol24 === 10 && r.baseDays === 6 && r.base === 2 && r.ratio === 5);
+  ok("own counts: tone read on a spike, negative headlines read negative", r.tone24 < 0 && r.toneBase === 0);
+  ok("own counts: a story seen again is counted once", ownNewsRead(again, "NFLX", now + 60000).vol24 === 10);
+  ok("own counts: a stock with no stories has no ratio", ownNewsRead(own, "AAPL", now).ratio === null);
+  const young = foldOwnNews(emptyOwnNews(), today, { nowMs: now, symbols: ["NFLX"] });
+  ok("own counts: no ratio until four base days had a bake", ownNewsRead(young, "NFLX", now).ratio === null && !ownNewsCoverage(young, ["NFLX"], now).ready);
+  ok("own counts: stories older than eight days leave", foldOwnNews(own, [], { nowMs: now + 9 * D }).seen.NFLX === undefined);
+  const st = { ...cleanPolicyNews(null), own };
+  const eng = policyNewsShadow(st, { nowMs: now, symbols: ["NFLX", "AAPL"], fallback: true });
+  ok("engines input: own counts stand in where GDELT has no fresh read", eng.rows.NFLX?.nvr === 5 && eng.rows.NFLX.src === "own" && eng.own === 1 && Number.isFinite(eng.rows.NFLX.ntn));
+  const shadowOnly = policyNewsShadow(st, { nowMs: now, symbols: ["NFLX"] });
+  ok("shadow log: own counts never used without fallback", !shadowOnly.rows.NFLX && shadowOnly.own === 0);
+  const withG = { ...st, gdelt: { ...st.gdelt, lastOkDate: "2026-11-30", days: { NFLX: [{ d: "2026-11-30", vol24: 4, ratio: 1.3 }] } } };
+  const gFirst = policyNewsShadow(withG, { nowMs: now, symbols: ["NFLX"], fallback: true });
+  ok("engines input: a fresh GDELT row wins over own counts", gFirst.rows.NFLX.nvr === 1.3 && !gFirst.rows.NFLX.src);
+  ok("own counts survive the stored-file clean", cleanPolicyNews({ ...st, version: 1 }).own.runs.length === own.runs.length);
+}
 
 // ---- file round trip and access
 const dir = mkdtempSync(join(tmpdir(), "policy-news-"));

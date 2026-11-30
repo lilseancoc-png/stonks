@@ -147,7 +147,14 @@ The scorecard (`buildScorecard`) grades the chances once the moves are in:
 - **Honesty:** Brier score per horizon (the average squared miss; always
   saying 50% scores 0.250) against the base rate's score on the same rows,
   plus ten stated-vs-happened bins. Only estimates with real rows behind them
-  count.
+  count. The option chance (`pTp`) is graded only on rows stated from
+  2026-11-20 (`PTP_GRADED_FROM`, calibration v2) whose 20-session window is
+  over (`pTpGradable`); the Calibration lab's "Loop: planned option reaches
+  +25% before -50%" source uses the same rule. Before the 2026-11-30 audit fix
+  both graded every row decided so far, so the old fit's 94-96% chances and
+  the early-decided sample read as "said 72%, 49% happened" although the
+  model itself had been fixed on 2026-11-20. Expect no graded rows until about
+  2026-12-22 (20 sessions after 2026-11-20).
 - **Direction:** how often the move went the grade's way (flat moves left
   out), for any lean and for trade-grade names, at 5/10/20 sessions.
 - **Rank skill:** the Spearman correlation of the grade total with the move
