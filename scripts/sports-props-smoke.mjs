@@ -296,3 +296,5 @@ fillObjects.set(recordKey, JSON.stringify(legacy));
 assert.equal((await capturePropPicks({ store: fillStore, view, now })).added, 0);
 assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule never rewrites legacy issues');
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
+// NFL picks from the books' prices and the No edge label (2026-11-30).
+await import('./sports-nfl-book-picks-smoke.mjs');

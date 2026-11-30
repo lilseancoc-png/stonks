@@ -166,7 +166,14 @@ recording job and (since 2026-11-11) by the MCP's `sports_evaluate_entry` /
 (`lib/sports/book-price.mjs`, flag at a 5-point gap), the ESPN injury
 status, the official NFL report and roster status, the game's spread and total
 and a `data_check` block (`STALE_DATA` after 1.5 days without a run); it never signs into a sportsbook or PrizePicks account, scrapes no
-pages and places nothing. Model chances are recalibrated only when a
+pages and places nothing. **NFL props (2026-11-30):** the model scored worse than a coin
+flip on real NFL PrizePicks lines, so NFL picks are chosen by the sportsbooks' prices
+(`selectNFLProps` in `nba-market.mjs`, rule set `nfl-market-1`: per team the line with the
+highest lowest no-vig chance across 3+ books; no book price = no pick), and the board, the
+record and the MCP carry a "No edge" label (`propEdge` in `prop-record.mjs`) until the
+current rule set's whole win range clears 57.7% over 30+ decided picks; the record splits
+`by_rules` and `by_book`. `SPORTS_NFL_BOOK_PICKS=0` (Vercel) puts the board back on the
+rank; the scheduled scan does not read it. Model chances are recalibrated only when a
 cross-fitted Platt curve beats the raw ones (`fitCalibration`, seven stats
 pass on the 2026-11-11 data); forecasts carry `tested` and `early_season` notes instead. The Owner Market
 Brief and MCP feature list leave Sports out; the MCP

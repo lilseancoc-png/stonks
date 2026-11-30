@@ -377,6 +377,7 @@ ok(PR.nba_research && 'calibration' in PR.nba_research && !('recent_games' in PR
 eq((await tool('sports_get_prop_record', { sport: 'nba', recent: 0 })).structuredContent.results.records, [], 'recent 0 gives the totals only');
 eq(pr.structuredContent.as_of, '2026-01-15T11:30:00Z', 'dated by the prop record, not the league data run');
 ok(PR.records.every((r) => !('evidence' in r) && !('availability' in r) && 'model_probability' in r && 'result' in r), 'list rows are compact');
+ok(PR.records.every((r) => r.rules === 'nba-test-1' && 'book_chance' in r && 'book_count' in r), 'list rows name the rule set and the books chance');
 ok(!JSON.stringify(PR).includes('object with'), 'the splits are not cut');
 const one = (await tool('sports_get_prop_record', { sport: 'nba', prop_id: PR.records[1].prop_id })).structuredContent.results.pick;
 ok(one && one.evidence[0].text === 'cleared 7 of 10' && one.result === PR.records[1].result, 'prop_id returns that pick in full');
@@ -384,6 +385,8 @@ eq(JSON.parse((await tool('sports_get_prop_record', { sport: 'nba', prop_id: 'no
 const nflPr = (await tool('sports_get_prop_record', { sport: 'nfl' })).structuredContent;
 ok(nflPr.warnings.some((w) => /NO_PICKS/.test(w)), 'a league with no issued props says so');
 ok(!('nba_research' in nflPr.results), 'NFL has no books-chance block');
+ok(nflPr.results.edge?.label === 'No edge' && nflPr.warnings.some((w) => /^NO_EDGE: /.test(w)), 'NFL props carry the no-edge label: ' + JSON.stringify(nflPr.warnings));
+ok(!('edge' in PR) && !pr.structuredContent.warnings.some((w) => /NO_EDGE/.test(w)), 'NBA has no NFL edge label');
 const lead = await tool('sports_get_league_stats', { sport: 'nba', sort_by: 'points', limit: 5 });
 ok(!lead.isError, 'leaders read: ' + JSON.stringify(lead).slice(0, 300));
 const LD = lead.structuredContent.results;

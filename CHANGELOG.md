@@ -22,6 +22,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-11-30
 
+### Added
+- Label the NFL props **"No edge"** on the board, each pick, the prop track record and the MCP (`NO_EDGE` warning, `edge` field): 37 of 88 decided NFL picks won (42%), below the 57.7% a 2-pick power play at 3x needs. The label lifts only when the current rule set's whole likely range clears break-even over 30+ decided picks (`propEdge` in `lib/sports/prop-record.mjs`).
+- Split the prop track record **by rule set** (`by_rules`) and **by the books' chance at issue** (`by_book`, plus a books' chance check), so the old model picks and the new book picks are never blended; MCP rows carry `rules` and `book_chance`.
+
+### Changed
+- Choose NFL props **by the sportsbooks' prices** (rule set `nfl-market-1`, `selectNFLProps`): for each team, the PrizePicks line whose lowest no-vig chance across three or more books is highest. The model scored worse than a coin flip on real NFL lines for every stat, so it no longer chooses; it stays under "Why". No book price means no pick. `SPORTS_NFL_BOOK_PICKS=0` (Vercel) restores the rank. No AI call; the board adds at most one PropLine book request per two-minute window while open.
+
 ### Fixed
 - Find an **earnings print that came without a date on file**: when a stock has no upcoming report stored and its last print is 80+ days old, the earnings backfill now looks for the new print once a day instead of waiting 110 days. CrowdStrike reported Q3 FY27 a week early on 2026-11-23 with its Zscaler deal, no source listed the date, and the print was missing from the stock page, the earnings tracker and the Top Picks grader's earnings record. That print is also read as a before-open report (the call was at 8:00 a.m. ET), so its reaction is that day's move. No AI call; a few more Nasdaq and Yahoo reads a day.
 
