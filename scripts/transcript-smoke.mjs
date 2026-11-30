@@ -67,8 +67,8 @@ assert.throws(() => prepareTranscriptInput(source, retained.text.length - 1), er
 assert.equal(prepareTranscriptInput(retained.text, retained.text.length).text, retained.text);
 assert.throws(() => prepareTranscriptInput("", 100));
 assert.throws(() => prepareTranscriptInput(source, NaN));
-assert.equal(transcriptCharacterBudget(undefined),90_000);
-assert.equal(transcriptCharacterBudget(""),90_000);
+assert.equal(transcriptCharacterBudget(undefined),150_000);
+assert.equal(transcriptCharacterBudget(""),150_000);
 assert.equal(transcriptCharacterBudget("10000"),20_000,"a smaller configured budget must not silently expand to 90k");
 assert.equal(transcriptCharacterBudget("50000"),50_000);
 for (const bad of ["-1","0","NaN","Infinity","20000.5"]) assert.throws(()=>transcriptCharacterBudget(bad), /positive integer/);

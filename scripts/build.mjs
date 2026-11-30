@@ -36914,8 +36914,11 @@ const ARTICLE_MIN_BODY_CHARS = 400;
 // of that pass's input tokens (~750 tokens per full body × up to 10 articles),
 // so this is the direct input-cost lever for the most expensive AI pass.
 // Env-overridable (AI_ARTICLE_BODY_CHARS, wired into daily.yml as an Actions
-// variable) so spend can be tuned without a deploy. The default is 1500 characters.
-const ARTICLE_MAX_BODY_CHARS = Number(process.env.AI_ARTICLE_BODY_CHARS) || 1500;
+// variable) so spend can be tuned without a deploy. The default is 3000
+// characters (2026-11-30, back from the October cut to 1500: only the ~20
+// full-article fetches a build reach the cap, so the extra text costs well
+// under a cent a day on Claude Haiku).
+const ARTICLE_MAX_BODY_CHARS = Number(process.env.AI_ARTICLE_BODY_CHARS) || 3000;
 const ARTICLE_PARA_MIN_CHARS = 40;
 const PAYWALL_PHRASES = [
   "subscribe to continue",
