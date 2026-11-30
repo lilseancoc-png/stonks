@@ -42,7 +42,14 @@ import { buildValuationBands, VALUATION_BANDS_KEY } from "../lib/valuation-band.
 // Valuation lab (lib/valuation-lab.mjs, Owner-only valuation-lab.json): five
 // valuation methods per stock on adjustable inputs. Display only, no AI, no
 // fetch; kill switch VALUATION_LAB=0.
-import { buildValuationLab, valuationLabEnabled, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
+import { buildValuationLab, valuationLabFactory, valuationLabEnabled, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
+// Valuation umbrella (lib/valuation-umbrella.mjs, 2026-11-30, Owner-only):
+// rates path, financing, policy and export rules, legal, demand and a Taiwan
+// tail over each Valuation lab value, with rule-set odds; joined onto
+// valuation-lab.json rows. Its own Owner file valuation-umbrella.json keeps
+// the weekly SEC loss-contingency read and the daily log for the three-month
+// check. No AI; display only; kill switch VALUATION_UMBRELLA=0.
+import { attachUmbrella, umbrellaContext, valuationUmbrellaEnabled, fetchLegalFrames, legalDue, updateUmbrellaLog, umbrellaCheck, VALUATION_UMBRELLA_KEY } from "../lib/valuation-umbrella.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -127,7 +134,7 @@ import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { updateDisruptionState, buildDisruptionFiles, readDisruptionPrior, writeDisruptionFiles, AI_DISRUPTION_KEY, AI_DISRUPTION_OWNER_KEY } from "../lib/ai-disruption/log.mjs";
 import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
-import { updatePredictionState, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
+import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
 import { buildEnginesHistory, ENGINES_HISTORY_KEY, ENGINES_HISTORY_RESULTS } from "../lib/engines-history.mjs";
 import { AI_COST_HISTORY_KEY, AI_COST_ET_LEDGER_DAYS, addEtCost, etDayOf, parseAiCostHistory, pruneEtCost, upsertAiCostHistory } from "../lib/ai-cost-history.mjs";
@@ -40712,6 +40719,9 @@ async function main() {
   // News event log (lib/news-events.mjs, Owner-only, accumulates): read
   // before the wipe, written after it in the research block.
   const newsEventLogPrev = await readPriorDataJson(NEWS_EVENT_LOG_KEY);
+  // Valuation umbrella state (SEC legal read + daily log): read before the
+  // wipe, written after it with the Valuation lab.
+  const valuationUmbrellaPrev = await readPriorDataJson(VALUATION_UMBRELLA_KEY);
   // News against open trades (lib/news-positions.mjs): its log, same rule.
   const newsPositionLogPrev = await readPriorDataJson(NEWS_POSITIONS_KEY);
   resetNewsFeedHeadlineRows();
@@ -42766,6 +42776,51 @@ async function main() {
         newsPreset: (it, sym) => valuationPreset(it, { revenue: Number(chains[sym]?.fundamentals?.revenue) || null }),
       });
       webullTargetsFilled = lab.streetBackupFilled || [];
+      // Valuation umbrella (lib/valuation-umbrella.mjs): exposures, rule-set
+      // odds and the baked clean / risk-weighted / lifted / stress values on
+      // every row, from data already in memory plus one weekly SEC frames
+      // read (legal reserves). A failure leaves the lab file without it.
+      if (valuationUmbrellaEnabled()) {
+        try {
+          const nowMs = Date.parse(builtAtIso) || Date.now();
+          const umbrellaState = valuationUmbrellaPrev && typeof valuationUmbrellaPrev === "object" ? valuationUmbrellaPrev : {};
+          if (legalDue(umbrellaState, nowMs)) {
+            const cikMap = await fetchCikMap();
+            if (cikMap) {
+              const fetchJson = async (url) => {
+                const res = await fetchWithTimeout(url, { headers: { "user-agent": SEC_USER_AGENT, accept: "application/json" } }, 30000);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const text = await res.text();
+                if (text.length > 8 * 1024 * 1024) throw new Error("SEC frame too large");
+                return JSON.parse(text);
+              };
+              const read = await fetchLegalFrames({ cikMap, symbols: Object.keys(lab.rows || {}), fetchJson, nowMs });
+              // Keep the prior read when every call failed.
+              if (Object.keys(read.bySym).length || !umbrellaState.legal) umbrellaState.legal = read;
+              else umbrellaState.legal = { ...umbrellaState.legal, lastTry: read.fetchedAt, errors: read.errors };
+              console.log(`  · SEC legal reserves: ${Object.keys(read.bySym).length} covered names, ${read.calls} calls${read.errors.length ? `, ${read.errors.length} error(s): ${read.errors[0]}` : ""}`);
+            }
+          }
+          const predState = predictionRun?.state || predictionPrior?.state || null;
+          const openContracts = Object.values(predState?.contracts || {}).filter((c) => c?.status === "open");
+          const creditBySym = {};
+          for (const r of [...(historyRhymesOwner?.buildout || []), ...(historyRhymesOwner?.others || [])]) if (r?.symbol) creditBySym[r.symbol] = r;
+          const ctx = umbrellaContext({ macro: macroBackdrop, fedNext: fedNextDecision(openContracts, nowMs), historyRhymesOwner, predictionState: predState, recessionOdds: lab.market?.recessionOdds ?? null, nowMs });
+          const n = attachUmbrella(lab, valuationLabFactory(), { chains, ctx, creditBySym, policyNewsState, predictionState: predState, legalBySym: umbrellaState.legal?.bySym || {}, nowMs });
+          updateUmbrellaLog(umbrellaState, lab, { nowMs });
+          umbrellaState.check = umbrellaCheck(umbrellaState, { nowMs });
+          lab.umbrella.check = umbrellaState.check;
+          lab.umbrella.legalAsOf = umbrellaState.legal?.fetchedAt || null;
+          await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(umbrellaState), "utf8");
+          console.log(`[valuation-umbrella] ${n} names; log ${Object.keys(umbrellaState.log || {}).length} day(s); check ${umbrellaState.check.status}`);
+        } catch (err) {
+          console.warn(`[valuation-umbrella] skipped — ${String(err?.message || err).split("\n")[0]}`);
+          if (valuationUmbrellaPrev) await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(valuationUmbrellaPrev), "utf8").catch(() => {});
+        }
+      } else {
+        console.log("[valuation-umbrella] off (VALUATION_UMBRELLA=0)");
+        if (valuationUmbrellaPrev) await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(valuationUmbrellaPrev), "utf8").catch(() => {});
+      }
       await writeFile(resolve(DATA_DIR, VALUATION_LAB_KEY), JSON.stringify(lab), "utf8");
       console.log(`wrote data/${VALUATION_LAB_KEY} — ${lab.count} names (${lab.skipped} skipped)`);
     } catch (err) {

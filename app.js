@@ -8467,6 +8467,391 @@ function recoveryEvidence(row, data, now = Date.now()) {
 
   return { OIL_DAMP: OIL_DAMP, METHODS: METHODS, INPUTS: INPUTS, WEIGHT_KEYS: WEIGHT_KEYS, defaults: defaults, normalize: normalize, compute: compute, implied: implied, drivers: drivers, grid: grid, range: range, scenarios: scenarios, applyScenario: applyScenario, partyTilt: partyTilt, story: story, explain: explain, analyze: analyze, ordinal: ordinal };
 })();
+  // The umbrella (2026-11-30): rates, financing, policy, legal, demand and a
+  // Taiwan tail over the lab's value, with odds you can change per stock.
+  var VU = (function valuationUmbrellaFactory(lab) {
+  function fin(x) { return typeof x === "number" && isFinite(x); }
+  function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+  function r1(x) { return fin(x) ? Math.round(x * 10) / 10 : null; }
+  function r2(x) { return fin(x) ? Math.round(x * 100) / 100 : null; }
+  function copy(o) { var out = {}; for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) out[k] = o[k]; return out; }
+  function has(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function money(x) { return fin(x) ? "$" + (Math.abs(x) >= 1000 ? Math.round(x).toLocaleString("en-US") : x.toFixed(2)) : "n/a"; }
+  function pct0(x) { return fin(x) ? Math.round(x) + "%" : "n/a"; }
+  function signed(x) { return fin(x) ? (x > 0 ? "+" : "") + x.toFixed(1) + "%" : "n/a"; }
+
+  // State ids are the same for every factor; the labels differ. "lifted" on
+  // the demand factor is "beats"; the geopolitical tail has no lifted state.
+  var STATES = ["worse", "now", "lifted"];
+  var FACTORS = [
+    { key: "rates", label: "Rates path", states: { worse: "Higher for longer (+50bp)", now: "As priced today", lifted: "Cuts come (-50bp)" },
+      trigger: { worse: "Hot inflation prints or a hawkish Fed push the 10-year up half a point.", lifted: "Cooling inflation and Fed cuts take the 10-year down half a point." } },
+    { key: "financing", label: "Financing squeeze", states: { worse: "Credit tightens", now: "Credit as now", lifted: "Credit eases" },
+      trigger: { worse: "Junk-bond spreads widen, lenders pull back from debt-funded building, or the AI buildout shows more bust signs.", lifted: "Spreads tighten and debt markets reopen for the builders and their customers." } },
+    { key: "policy", label: "Policy and export rules", states: { worse: "Rules tighten", now: "Rules as now", lifted: "Rules ease" },
+      trigger: { worse: "New export curbs, tariffs or a regulation that cuts sales or adds cost.", lifted: "Licenses granted, a trade deal, or a rule rolled back." } },
+    { key: "legal", label: "Legal and governance", states: { worse: "A loss or a governance hit", now: "As now", lifted: "Overhang lifts" },
+      trigger: { worse: "A ruling, fine or settlement above the reserve, or a leadership or accounting problem.", lifted: "A settlement inside the reserve, a dismissal, or a clean leadership change." } },
+    { key: "demand", label: "Demand and margins", states: { worse: "Demand breaks", now: "Intact (analysts' path)", lifted: "Beats" },
+      trigger: { worse: "Orders or guidance cut, estimates revised down, margins squeezed.", lifted: "Guidance raised and estimates revised up with margins holding." } },
+    { key: "geo", label: "Geopolitical tail", states: { worse: "Taiwan shock", now: "No shock", lifted: "No shock" },
+      trigger: { worse: "A blockade or conflict around Taiwan stops chip supply.", lifted: "Tension fades (no change to the value: the tail is already small)." } }
+  ];
+  var KEYS = FACTORS.map(function (f) { return f.key; });
+
+  function factorDef(key) { for (var i = 0; i < FACTORS.length; i++) if (FACTORS[i].key === key) return FACTORS[i]; return null; }
+
+  // Input changes for one factor in one state. d = the lab inputs the
+  // umbrella starts from; x = the factor's exposure from the bake.
+  function deltas(row, d, key, state, x) {
+    var e = x || {}, add = {}, cash = 0;
+    if (state === "now") return { add: add, cash: 0 };
+    var f = row.facts || {};
+    // The same US share the lab's policy dial uses (0.6 when unknown), so a
+    // share of total revenue converts to the lab's share of foreign sales.
+    var nonUs = fin(f.usShare) ? 1 - clamp(f.usShare, 0, 1) : 0.4;
+    if (key === "rates") {
+      if (state === "worse") { add.rateShiftBp = 50; add.creditSpread = 0.25; }
+      else { add.rateShiftBp = -50; add.creditSpread = -0.25; }
+    } else if (key === "financing") {
+      var k = fin(e.exposure) ? clamp(e.exposure, 0, 1) : 0;
+      if (state === "worse") { add.creditSpread = 1.5 * k; add.erp = 0.75 * k; if (e.demandLinked) { add.g1 = -3 * k; add.epsGrowth = -3 * k; } }
+      else { add.creditSpread = -0.25 * k; add.erp = -0.25 * k; }
+    } else if (key === "policy") {
+      if (state === "worse") {
+        if (fin(e.atRisk) && e.atRisk > 0 && nonUs >= 0.01) add.tradeHitPct = clamp(e.atRisk * 100 / nonUs, 0, 50);
+        if (fin(e.tariffPp) && e.tariffPp > 0) add.tariffPp = e.tariffPp;
+        if (fin(e.ruleHitPct) && e.ruleHitPct > 0) add.epsShock = -e.ruleHitPct;
+        if (e.erp) add.erp = e.erp;
+      } else {
+        if (fin(e.regain) && e.regain > 0) add.g1 = e.regain * 100;
+        if (fin(e.ruleLiftPct) && e.ruleLiftPct > 0) add.epsShock = e.ruleLiftPct;
+        if (e.erp) add.erp = -Math.min(0.15, e.erp);
+      }
+    } else if (key === "legal") {
+      var sh = f.shares;
+      if (state === "worse") {
+        if (fin(e.worseUsd) && e.worseUsd > 0 && fin(sh) && sh > 0) cash = -e.worseUsd / sh;
+        if (e.governance) add.erp = 0.25;
+      } else if (e.overhang) add.erp = -0.15;
+    } else if (key === "demand") {
+      if (state === "worse") {
+        add.g1 = -Math.max(5, 0.6 * Math.max(d.g1, 0));
+        add.epsGrowth = -Math.max(5, 0.6 * Math.max(d.epsGrowth, 0));
+        add.epsShock = -clamp(10 + 0.5 * Math.max(0, d.g1 - 10), 10, 35);
+        add.marginDrift = -3;
+      } else { add.g1 = 3; add.epsGrowth = 3; add.marginDrift = 1; }
+    } else if (key === "geo") {
+      var gk = fin(e.exposure) ? clamp(e.exposure, 0, 1) : 0;
+      if (state === "worse") { add.epsShock = -40 * gk; add.erp = 1.5 * gk; }
+    }
+    return { add: add, cash: cash };
+  }
+
+  // Odds as shares (0-1) for worse / now / lifted, from percents. Bad input
+  // falls back to the bake's odds; the two named states never pass 95%.
+  function oddsOf(o, fallback) {
+    var w = o && fin(Number(o.worse)) ? Number(o.worse) : (fallback && fin(fallback.worse) ? fallback.worse : 0);
+    var l = o && fin(Number(o.lifted)) ? Number(o.lifted) : (fallback && fin(fallback.lifted) ? fallback.lifted : 0);
+    w = clamp(w, 0, 95); l = clamp(l, 0, 95);
+    if (w + l > 95) { var s = 95 / (w + l); w = w * s; l = l * s; }
+    return { worse: w / 100, now: 1 - (w + l) / 100, lifted: l / 100 };
+  }
+
+  // The factors that apply to this stock with their states and odds. A
+  // factor with no exposure has only the "now" state. The odds argument overrides the
+  // bake's odds per factor ({ rates: { worse: 30, lifted: 10 } }, percents).
+  function setup(row, odds) {
+    var u = row && row.umbrella ? row.umbrella : {};
+    var ex = u.exposure || {}, base = u.odds || {}, why = u.why || {};
+    var out = [];
+    for (var i = 0; i < FACTORS.length; i++) {
+      var F = FACTORS[i], x = ex[F.key] || {};
+      var applies = x.applies !== false && has(ex, F.key);
+      var states = !applies ? ["now"] : F.key === "geo" ? ["worse", "now"] : STATES;
+      var o = applies ? oddsOf(odds && odds[F.key], base[F.key]) : { worse: 0, now: 1, lifted: 0 };
+      if (F.key === "geo") { o.now = o.now + o.lifted; o.lifted = 0; }
+      var p = [];
+      for (var j = 0; j < states.length; j++) p.push(o[states[j]]);
+      out.push({ key: F.key, label: F.label, applies: applies, states: states, p: p, odds: o, exposure: x, why: why[F.key] || [], note: x.note || null,
+        changed: changedOdds(applies, odds && odds[F.key], base[F.key]) });
+    }
+    return out;
+  }
+
+  // An override counts as a change only when it lands on different odds
+  // from the build's (a partial or equal override is not a change).
+  function changedOdds(applies, o, b) {
+    if (!applies || !o || typeof o !== "object") return false;
+    var x = oddsOf(o, b), y = oddsOf(b, null);
+    return Math.abs(x.worse - y.worse) > 1e-9 || Math.abs(x.lifted - y.lifted) > 1e-9;
+  }
+
+  // Every combination of states, valued once. Values do not depend on the
+  // odds, so any odds can be re-weighted without valuing again.
+  //
+  // The analysts' target is one of the lab's methods and does not move with
+  // our inputs, so left in the blend it would cushion every state (a 10%
+  // weight takes a tenth off each move). Each combination is therefore
+  // valued with the street weight at zero and the lab's own value is moved
+  // by the same ratio: the clean value stays the lab's headline and every
+  // other state moves as far as our own methods say.
+  function enumerate(row, inputs, fs) {
+    var d = lab.normalize(inputs), n = 1, radix = [], i;
+    var labClean = lab.compute(row, d).value;
+    var dn = copy(d); dn.weights = copy(d.weights); dn.weights.street = 0;
+    var ownClean = lab.compute(row, dn).value;
+    var scale = fin(labClean) && fin(ownClean) && ownClean > 0 ? labClean / ownClean : null;
+    for (i = 0; i < fs.length; i++) { radix.push(fs[i].states.length); n *= fs[i].states.length; }
+    var combos = [];
+    for (var c = 0; c < n; c++) {
+      var rest = c, idx = [], dd = copy(scale != null ? dn : d), cash = 0;
+      for (i = 0; i < fs.length; i++) {
+        var si = rest % radix[i]; rest = Math.floor(rest / radix[i]);
+        idx.push(si);
+        var st = fs[i].states[si];
+        var dl = deltas(row, d, fs[i].key, st, fs[i].exposure);
+        for (var k in dl.add) if (has(dl.add, k)) dd[k] = (fin(dd[k]) ? dd[k] : 0) + dl.add[k];
+        cash += dl.cash;
+      }
+      var res = lab.compute(row, dd);
+      var v = fin(res.value) ? (scale != null ? res.value * scale : res.value) + cash : null;
+      if (fin(v) && v < 0) v = 0;
+      combos.push({ idx: idx, value: v });
+    }
+    return { combos: combos, n: n };
+  }
+
+  // Probability-weighted value. pOf(i, si) gives the chance of state si of
+  // factor i. Combinations without a value are left out and the rest scaled.
+  function expect(fs, en, pOf) {
+    var acc = 0, wsum = 0;
+    for (var c = 0; c < en.combos.length; c++) {
+      var cb = en.combos[c];
+      if (!fin(cb.value)) continue;
+      var w = 1;
+      for (var i = 0; i < fs.length && w > 0; i++) w *= pOf(i, cb.idx[i]);
+      if (w <= 0) continue;
+      acc += w * cb.value; wsum += w;
+    }
+    return wsum > 0 ? acc / wsum : null;
+  }
+  function stateIndex(f, id) { for (var j = 0; j < f.states.length; j++) if (f.states[j] === id) return j; return -1; }
+  function oneHot(f, id) { var j = stateIndex(f, id); if (j < 0) j = stateIndex(f, "now"); return function (si) { return si === j ? 1 : 0; }; }
+  function atOdds(f) { return function (si) { return f.p[si]; }; }
+
+  // The whole umbrella for one stock at the given lab inputs and odds.
+  function evaluate(row, inputs, odds) {
+    if (!row || !row.umbrella) return null;
+    var fs = setup(row, odds);
+    var en = enumerate(row, inputs, fs);
+    var spot = row.spot;
+    function E(pick) { return expect(fs, en, function (i, si) { return pick[i](si); }); }
+    var nowP = fs.map(function (f) { return oneHot(f, "now"); });
+    var oddsP = fs.map(function (f) { return atOdds(f); });
+    var clean = E(nowP);
+    var today = E(oddsP);
+    var lifted = E(fs.map(function (f) { return oneHot(f, f.key === "demand" ? "now" : "lifted"); }));
+    var stress = E(fs.map(function (f) { return oneHot(f, "worse"); }));
+    var best = E(fs.map(function (f) { return oneHot(f, "lifted"); }));
+    // Bridge from clean to today: each factor's odds switched on in turn.
+    var bridge = [], prev = clean, pick = nowP.slice();
+    for (var i = 0; i < fs.length; i++) {
+      if (!fs[i].applies) continue;
+      pick[i] = oddsP[i];
+      var cur = E(pick);
+      bridge.push({ key: fs[i].key, label: fs[i].label, delta: fin(cur) && fin(prev) ? cur - prev : null });
+      prev = cur;
+    }
+    // Each factor: its value if it alone resolves each way (the others at
+    // their odds), and the chance of its worse state the price implies.
+    var factors = [];
+    for (var f = 0; f < fs.length; f++) {
+      var F = fs[f], def = factorDef(F.key), alone = {};
+      for (var s = 0; s < F.states.length; s++) {
+        var pk = oddsP.slice(); pk[f] = oneHot(F, F.states[s]);
+        alone[F.states[s]] = E(pk);
+      }
+      var implied = F.applies ? impliedFactor(fs, en, f, spot) : null;
+      factors.push({
+        key: F.key, label: F.label, applies: F.applies, changed: F.changed,
+        states: F.states.map(function (id) { return { id: id, label: def.states[id], odds: r1(F.odds[id] * 100), value: r2(alone[id]) }; }),
+        odds: { worse: r1(F.odds.worse * 100), now: r1(F.odds.now * 100), lifted: r1(F.odds.lifted * 100) },
+        moveIfWorse: fin(alone.worse) && fin(today) ? r2(alone.worse - today) : null,
+        moveIfLifted: fin(alone.lifted) && fin(today) ? r2(alone.lifted - today) : null,
+        implied: implied, why: F.why, note: F.note, trigger: def.trigger,
+        inputs: F.applies ? { worse: deltas(row, lab.normalize(inputs), F.key, "worse", F.exposure), lifted: F.key === "geo" ? null : deltas(row, lab.normalize(inputs), F.key, "lifted", F.exposure) } : null
+      });
+    }
+    // All worries at once: the single chance t (every factor worse with
+    // chance t, lifted otherwise; demand intact otherwise) that matches the
+    // price. Compared with the average of our own worse odds.
+    var together = impliedTogether(fs, en, spot);
+    var ours = 0, nOn = 0;
+    for (var a = 0; a < fs.length; a++) if (fs[a].applies) { ours += fs[a].odds.worse; nOn++; }
+    // The spread of outcomes across combinations.
+    var dist = [], above = 0, tot = 0;
+    for (var c = 0; c < en.combos.length; c++) {
+      var cb = en.combos[c];
+      if (!fin(cb.value)) continue;
+      var w = 1;
+      for (var q = 0; q < fs.length; q++) w *= fs[q].p[cb.idx[q]];
+      if (w <= 0) continue;
+      dist.push({ v: cb.value, w: w }); tot += w;
+      if (fin(spot) && cb.value > spot) above += w;
+    }
+    dist.sort(function (x, y) { return x.v - y.v; });
+    function wq(qq) { var run = 0; for (var z = 0; z < dist.length; z++) { run += dist[z].w; if (run >= qq * tot - 1e-12) return dist[z].v; } return dist.length ? dist[dist.length - 1].v : null; }
+    return {
+      symbol: row.symbol, spot: spot, clean: r2(clean), today: r2(today), lifted: r2(lifted), stress: r2(stress), best: r2(best),
+      gapPct: fin(today) && fin(spot) && spot > 0 ? r1((today / spot - 1) * 100) : null,
+      cleanGapPct: fin(clean) && fin(spot) && spot > 0 ? r1((clean / spot - 1) * 100) : null,
+      umbrellaPct: fin(today) && fin(clean) && clean > 0 ? r1((today / clean - 1) * 100) : null,
+      chanceAbove: tot > 0 && fin(spot) ? r1(above / tot * 100) : null,
+      p10: r2(wq(0.1)), p50: r2(wq(0.5)), p90: r2(wq(0.9)),
+      bridge: bridge.map(function (b) { return { key: b.key, label: b.label, delta: r2(b.delta) }; }),
+      factors: factors,
+      together: together, oursAvgWorse: nOn ? r1(ours / nOn * 100) : null,
+      combos: en.n
+    };
+  }
+
+  // The chance of one factor's worse state that makes the value equal the
+  // price, the others held at their odds. Raising "worse" takes from "now"
+  // and "lifted" in proportion. Null with a reason when no chance does it.
+  function impliedFactor(fs, en, f, spot) {
+    if (!(fin(spot) && spot > 0)) return null;
+    var F = fs[f], wi = stateIndex(F, "worse");
+    if (wi < 0) return null;
+    var restBase = 1 - F.p[wi];
+    function val(x) {
+      return expect(fs, en, function (i, si) {
+        if (i !== f) return fs[i].p[si];
+        if (si === wi) return x;
+        return restBase > 1e-9 ? F.p[si] / restBase * (1 - x) : (F.states[si] === "now" ? 1 - x : 0);
+      });
+    }
+    var v0 = val(0), v1 = val(0.999);
+    if (!fin(v0) || !fin(v1)) return null;
+    if (spot >= v0) return { pct: null, why: "above", note: "Even with no chance of this worry, our value is below the price: the price needs better odds on the other factors." };
+    if (spot <= v1) return { pct: null, why: "below", note: "Even if this worry is certain, our value is above the price: the price needs other worries too." };
+    var lo = 0, hi = 0.999;
+    for (var it = 0; it < 50; it++) { var m = (lo + hi) / 2; if (val(m) > spot) lo = m; else hi = m; if (hi - lo < 0.001) break; }
+    return { pct: r1((lo + hi) / 2 * 100), why: "ok", note: null };
+  }
+  function impliedTogether(fs, en, spot) {
+    if (!(fin(spot) && spot > 0)) return null;
+    function val(t) {
+      return expect(fs, en, function (i, si) {
+        var F = fs[i];
+        if (!F.applies) return 1;
+        var id = F.states[si];
+        if (id === "worse") return t;
+        var other = F.key === "demand" || F.key === "geo" ? "now" : "lifted";
+        return id === other ? 1 - t : 0;
+      });
+    }
+    var v0 = val(0), v1 = val(1);
+    if (!fin(v0) || !fin(v1)) return null;
+    if (spot >= v0) return { pct: null, why: "above", note: "The price is at or above the lifted case: it assumes every worry clears." };
+    if (spot <= v1) return { pct: null, why: "below", note: "The price is at or below the stress case: it assumes every worry comes true." };
+    var lo = 0, hi = 1;
+    for (var it = 0; it < 50; it++) { var m = (lo + hi) / 2; if (val(m) > spot) lo = m; else hi = m; if (hi - lo < 0.001) break; }
+    return { pct: r1((lo + hi) / 2 * 100), why: "ok", note: null };
+  }
+
+  // Why the stock is priced where it is, and where Mingstreet sits against
+  // the market and the analysts. ev = evaluate(); imp = lab.implied() at the
+  // same inputs; d = the lab inputs (for the analysts' growth).
+  function whyPriced(row, ev, imp, d) {
+    if (!ev) return null;
+    var spot = row.spot, st = row.street || {}, lines = [], ladder = [];
+    function add(label, v, kind) { if (fin(v) && v > 0) ladder.push({ label: label, value: r2(v), kind: kind }); }
+    add("Stress (every worry)", ev.stress, "model");
+    add("Market price", spot, "price");
+    add("Mingstreet value", ev.today, "ours");
+    add("Clean (no worries)", ev.clean, "model");
+    add("Lifted (rebound case)", ev.lifted, "model");
+    add("Analysts' low target", st.low, "street");
+    add("Analysts' mean target", st.mean, "street");
+    add("Analysts' high target", st.high, "street");
+    ladder.sort(function (a, b) { return a.value - b.value; });
+    // 1. The price against our value and the clean value.
+    if (fin(ev.today) && fin(spot)) {
+      var g = (ev.today / spot - 1) * 100;
+      lines.push({ k: "price", text: "At " + money(spot) + " the stock trades " + (Math.abs(g) < 3 ? "close to" : g > 0 ? Math.abs(g).toFixed(0) + "% below" : Math.abs(g).toFixed(0) + "% above") + " our risk-weighted value of " + money(ev.today) + (fin(ev.clean) ? ", and " + signedWord((ev.clean / spot - 1) * 100) + " the clean value of " + money(ev.clean) + " (the analysts' path with no worries)." : ".") });
+    }
+    // 2. What the price implies about the worries.
+    var tg = ev.together;
+    if (tg && tg.why === "ok") lines.push({ k: "worry", text: "Read as worry, the price fits about a " + pct0(tg.pct) + " chance that each worry comes true at once; our odds average " + pct0(ev.oursAvgWorse) + ". " + (tg.pct > ev.oursAvgWorse + 5 ? "The market is more worried than we are." : tg.pct < ev.oursAvgWorse - 5 ? "The market is less worried than we are." : "The market and our odds roughly agree.") });
+    else if (tg && tg.note) lines.push({ k: "worry", text: tg.note });
+    // 3. The single factor that would explain the price on its own.
+    var expl = [];
+    for (var i = 0; i < ev.factors.length; i++) {
+      var F = ev.factors[i];
+      if (F.applies && F.implied && F.implied.why === "ok") expl.push(F);
+    }
+    expl.sort(function (a, b) { return Math.abs(b.implied.pct - b.odds.worse) - Math.abs(a.implied.pct - a.odds.worse); });
+    if (expl.length) {
+      var top = expl[0];
+      lines.push({ k: "factor", text: "On its own, the price fits a " + pct0(top.implied.pct) + " chance of '" + lowerFirst(stateLabel(top, "worse")) + "' (" + top.label.toLowerCase() + "); we put it at " + pct0(top.odds.worse) + "." });
+    }
+    // 4. The biggest piece of the bridge.
+    var big = null;
+    for (var b = 0; b < ev.bridge.length; b++) if (fin(ev.bridge[b].delta) && (!big || Math.abs(ev.bridge[b].delta) > Math.abs(big.delta))) big = ev.bridge[b];
+    if (big && fin(ev.clean) && ev.clean > 0 && Math.abs(big.delta) >= 0.005 * ev.clean) lines.push({ k: "bridge", text: big.label + " moves our value most: " + (big.delta < 0 ? "-" : "+") + money(Math.abs(big.delta)) + " a share against the clean value." });
+    // 5. Growth the price implies against the analysts.
+    if (imp && fin(imp.g1) && d && fin(d.g1)) lines.push({ k: "growth", text: "The price implies " + imp.g1.toFixed(1) + "% first-year revenue growth in the cash-flow model; the analysts' path uses " + d.g1.toFixed(1) + "%." });
+    // 6. The analysts, and where we sit.
+    var verdict = null;
+    if (fin(st.mean) && st.mean > 0 && fin(spot)) {
+      var up = (st.mean / spot - 1) * 100;
+      var near = nearest(st.mean, [["clean", ev.clean], ["lifted", ev.lifted], ["risk-weighted", ev.today], ["stress", ev.stress]]);
+      lines.push({ k: "street", text: "Analysts' mean target " + money(st.mean) + (fin(st.n) ? " from " + Math.round(st.n) + " analysts" : "") + (fin(st.low) && fin(st.high) ? " (range " + money(st.low) + " to " + money(st.high) + ")" : "") + " is " + signed(up) + " from the price and closest to our " + near + " case" + (near === "clean" || near === "lifted" ? ", so the street mostly prices the worries away." : ".") + (st.source === "webull-backup" ? " (Backup target from Webull.)" : "") });
+      if (fin(ev.today)) {
+        var lowS = Math.min(spot, st.mean), highS = Math.max(spot, st.mean);
+        var pos = ev.today < lowS * 0.98 ? "below both" : ev.today > highS * 1.02 ? "above both" : "between";
+        var vsStreet = (ev.today / st.mean - 1) * 100, vsPrice = (ev.today / spot - 1) * 100;
+        verdict = { position: pos, vsPricePct: r1(vsPrice), vsStreetPct: r1(vsStreet),
+          text: pos === "between" ? "We sit between the market and the analysts: " + signed(vsPrice) + " from the price, " + signed(vsStreet) + " from the street's mean target."
+            : pos === "below both" ? "We sit below both the market and the analysts: " + signed(vsPrice) + " from the price, " + signed(vsStreet) + " from the street. Our odds on the worries are heavier than both."
+            : "We sit above both the market and the analysts: " + signed(vsPrice) + " from the price, " + signed(vsStreet) + " from the street." };
+      }
+    } else if (fin(ev.today) && fin(spot)) {
+      verdict = { position: ev.today > spot ? "above price" : "below price", vsPricePct: r1((ev.today / spot - 1) * 100), vsStreetPct: null, text: "No analyst target; we sit " + signed((ev.today / spot - 1) * 100) + " from the price." };
+    }
+    // 7. The options' one-year range, when the bake has it.
+    var orr = row.optionsRange;
+    if (orr && fin(orr.lo) && fin(orr.hi)) lines.push({ k: "options", text: "Option prices put about two in three one-year outcomes between " + money(orr.lo) + " and " + money(orr.hi) + "; our stress-to-lifted span is " + money(ev.stress) + " to " + money(ev.lifted) + "." });
+    return { lines: lines, ladder: ladder, verdict: verdict };
+  }
+  function signedWord(g) { return Math.abs(g) < 3 ? "close to" : g > 0 ? Math.abs(g).toFixed(0) + "% below" : Math.abs(g).toFixed(0) + "% above"; }
+  function lowerFirst(s) { s = String(s || ""); return s.charAt(0).toLowerCase() + s.slice(1); }
+  function stateLabel(F, id) { for (var i = 0; i < F.states.length; i++) if (F.states[i].id === id) return F.states[i].label; return id; }
+  function nearest(v, list) {
+    var best = null, bd = Infinity;
+    for (var i = 0; i < list.length; i++) { if (!fin(list[i][1])) continue; var dd = Math.abs(list[i][1] - v); if (dd < bd) { bd = dd; best = list[i][0]; } }
+    return best || "clean";
+  }
+
+  // Short text of a state's input changes, for the page and the MCP.
+  var INPUT_WORDS = { rateShiftBp: ["rates", "bp"], creditSpread: ["borrowing spread", "pt"], erp: ["risk premium", "pt"], g1: ["first-year growth", "pt"], epsGrowth: ["EPS growth", "pt"], epsShock: ["earnings", "%"], marginDrift: ["margin", "pt"], tradeHitPct: ["foreign sales lost", "%"], tariffPp: ["tariff cost", "pt of revenue"] };
+  function describe(dl, row) {
+    if (!dl) return "";
+    var parts = [];
+    for (var k in dl.add) {
+      if (!has(dl.add, k) || !fin(dl.add[k]) || Math.abs(dl.add[k]) < 0.005) continue;
+      var w = INPUT_WORDS[k] || [k, ""];
+      var v = dl.add[k];
+      parts.push(w[0] + " " + (v > 0 ? "+" : "-") + (Math.abs(v) >= 10 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(Math.abs(v) < 1 ? 2 : 1)) + (w[1] === "%" || w[1] === "bp" ? w[1] : " " + w[1]));
+    }
+    if (fin(dl.cash) && dl.cash < 0) parts.push(money(-dl.cash) + " a share in cash");
+    return parts.join(", ");
+  }
+
+  return { FACTORS: FACTORS, KEYS: KEYS, STATES: STATES, deltas: deltas, setup: setup, evaluate: evaluate, whyPriced: whyPriced, describe: describe, oddsOf: oddsOf };
+})(VL);
+  var VU_STORE = 'stonks-valuation-umbrella-v1';
   var vlState = { data: null, error: null, pending: null, sym: null, inputs: null, defaults: null, scenario: null, inputsOpen: null };
   var VL_STORE = 'stonks-valuation-v1';
   var VL_COLORS = { dcf: '#4f7cff', earnings: '#12a37f', peers: '#d98a1c', history: '#0e9fb3', peg: '#d4507a', power: '#9b5de5', book: '#8c6a3f', street: '#7a8699' };
@@ -8495,6 +8880,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function vlSaved(){ try { var raw = localStorage.getItem(VL_STORE); var o = raw ? JSON.parse(raw) : {}; return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
   function vlSave(sym, inputs){ try { var o = vlSaved(); if (inputs) o[sym] = inputs; else delete o[sym]; localStorage.setItem(VL_STORE, JSON.stringify(o)); } catch (_) {} }
   function vlClone(o){ return JSON.parse(JSON.stringify(o)); }
+  function vuSaved(){ try { var raw = localStorage.getItem(VU_STORE); var o = raw ? JSON.parse(raw) : {}; return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
+  function vuOdds(sym){ var o = vuSaved()[sym]; return o && typeof o === 'object' ? o : null; }
+  function vuSave(sym, odds){ try { var o = vuSaved(); if (odds) o[sym] = odds; else delete o[sym]; localStorage.setItem(VU_STORE, JSON.stringify(o)); } catch (_) {} }
 
   function vlFetch(force){
     if (!HAS_OWNER_ACCESS) return Promise.resolve(null);
@@ -8555,6 +8943,98 @@ function recoveryEvidence(row, data, now = Date.now()) {
       return '<li class="vl-news-i"><div class="vl-news-h">' + head + '</div><div class="vl-news-t">' + escapeHtml(what) + src + btn + '</div>' + (bits.length ? '<div class="vl-news-n">' + escapeHtml(bits.join(' ')) + '</div>' : '') + '</li>';
     }).join('');
     return '<div class="vl-card vl-news"><h3 class="vl-h3">Big news since the last report</h3><ul class="vl-news-l">' + items + '</ul><p class="hint">From the news read: an event is high impact when it is a major surprise, lasts quarters, or its stated size is large next to the company. Nothing is applied by itself; the button sets the matching input so you can see the model reprice.</p></div>';
+  }
+  // ---- The umbrella --------------------------------------------------------
+  // Clean (the lab at your inputs, no worries), the Mingstreet value (every
+  // combination of the six factors weighted by its odds), lifted (worries
+  // gone, demand intact) and stress, then why the price sits where it does
+  // and where we sit against the analysts, the factors with their odds (you
+  // can change them), the bridge from clean to ours, and what would change it.
+  function vuLadder(why, ev, row){
+    var pts = why.ladder.filter(function(x){ return vlFin(x.value); });
+    if (pts.length < 2) return '';
+    var vals = pts.map(function(x){ return x.value; });
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), pad = (mx - mn) * 0.06 || mx * 0.1;
+    mn = Math.max(0, mn - pad); mx = mx + pad;
+    var W = 720, L = 30, R = 30, rowH = 20, H = pts.length * rowH + 44;
+    function X(v){ return L + (v - mn) / (mx - mn) * (W - L - R); }
+    var s = '<svg class="vu-ladder" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Where the price, our values and the analysts\' targets sit">';
+    for (var t = 0; t <= 4; t++){ var tv = mn + (mx - mn) * t / 4, tx = X(tv); s += '<line x1="' + tx + '" x2="' + tx + '" y1="6" y2="' + (H - 26) + '" class="vl-grid"/><text x="' + tx + '" y="' + (H - 10) + '" text-anchor="middle" class="vl-tick">' + escapeHtml(vlMoney(tv)) + '</text>'; }
+    if (vlFin(ev.stress) && vlFin(ev.lifted)) s += '<rect x="' + X(ev.stress) + '" y="4" width="' + Math.max(2, X(ev.lifted) - X(ev.stress)) + '" height="' + (H - 32) + '" class="vu-span"><title>' + escapeHtml('Stress to lifted: ' + vlMoney(ev.stress) + ' to ' + vlMoney(ev.lifted)) + '</title></rect>';
+    pts.forEach(function(p, i){
+      var y = 14 + i * rowH, x = X(p.value), right = x > W * 0.62;
+      s += '<circle cx="' + x + '" cy="' + y + '" r="' + (p.kind === 'price' || p.kind === 'ours' ? 6 : 4.5) + '" class="vu-pt vu-' + p.kind + '"><title>' + escapeHtml(p.label + ': ' + vlMoney(p.value)) + '</title></circle>';
+      s += '<text x="' + x + '" y="' + (y + 4) + '" dx="' + (right ? -10 : 10) + '"' + (right ? ' text-anchor="end"' : '') + ' class="vu-lt vu-lt-' + p.kind + '">' + escapeHtml(p.label + ' ' + vlMoney(p.value)) + '</text>';
+    });
+    // A phone gets the same points as a list (the chart's text is too small there).
+    var list = '<ol class="vu-ladder-list">' + pts.slice().reverse().map(function(p){ return '<li class="vu-li-' + p.kind + '"><span>' + escapeHtml(p.label) + '</span><b>' + vlMoney(p.value) + '</b></li>'; }).join('') + '</ol>';
+    return s + '</svg>' + list;
+  }
+  function vuHtml(row, a, ev0){
+    if (!row.umbrella){
+      var off = vlState.data && !vlState.data.umbrella;
+      return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3><p class="hint">' + (off ? 'Not in this build yet (the umbrella is switched off with VALUATION_UMBRELLA=0, or the first build since it shipped has not run).' : 'No umbrella read for this stock.') + '</p></div>';
+    }
+    if (row.umbrella.error) return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella</h3><p class="hint">The build could not read the umbrella for this stock (' + escapeHtml(row.umbrella.error) + ').</p></div>';
+    var odds = vuOdds(row.symbol);
+    var ev = ev0 || VU.evaluate(row, vlState.inputs, odds);
+    if (!ev || !vlFin(ev.today)) return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella</h3><p class="hint">No value at these inputs.</p></div>';
+    var why = VU.whyPriced(row, ev, a.implied, a.result.inputs) || { lines: [], ladder: [], verdict: null };
+    var k = [
+      ['Mingstreet value', vlMoney(ev.today), 'odds-weighted, ' + vlPct(ev.gapPct) + ' vs the price'],
+      ['Clean', vlMoney(ev.clean), 'the lab at your inputs, no worries'],
+      ['Lifted', vlMoney(ev.lifted), 'worries lift, demand intact'],
+      ['Stress', vlMoney(ev.stress), 'every worry comes true'],
+      ['Worth more than the price', vlFin(ev.chanceAbove) ? Math.round(ev.chanceAbove) + '%' : '—', 'across the ' + ev.combos + ' combinations, by their odds'],
+      ['Price implies', ev.together && vlFin(ev.together.pct) ? Math.round(ev.together.pct) + '% each' : ev.together && ev.together.why === 'above' ? 'all clear' : ev.together && ev.together.why === 'below' ? 'all worse' : '—', 'chance every worry comes true; ours average ' + (vlFin(ev.oursAvgWorse) ? Math.round(ev.oursAvgWorse) + '%' : '—')]
+    ];
+    var kp = '<div class="mm-kpis vl-kpis vu-kpis">' + k.map(function(x, i){ return '<div class="mm-kpi' + (i === 0 ? ' vu-main' : '') + '"><span>' + escapeHtml(x[0]) + '</span><b>' + x[1] + '<small>' + escapeHtml(x[2]) + '</small></b></div>'; }).join('') + '</div>';
+    var verdict = why.verdict ? '<p class="vl-headline">' + escapeHtml(why.verdict.text) + '</p>' : '';
+    var whyBlock = '<details class="vu-why" open><summary>Why it is priced this way, and where we sit against the analysts</summary>' + vuLadder(why, ev, row) +
+      '<ul class="ql-lines">' + why.lines.map(function(l){ return '<li>' + escapeHtml(l.text) + '</li>'; }).join('') + '</ul></details>';
+    // Factors with editable odds.
+    var rowsHtml = ev.factors.map(function(F){
+      if (!F.applies) return '<tr class="vu-na"><td><b>' + escapeHtml(F.label) + '</b><div class="vl-detail">' + escapeHtml(F.note || 'Not counted for this stock.') + '</div></td><td colspan="4" class="hint">Not counted</td></tr>';
+      var w = F.states[0], l = null;
+      F.states.forEach(function(st){ if (st.id === 'lifted') l = st; if (st.id === 'worse') w = st; });
+      function oddsIn(id, v, label){ return '<label class="vu-odds"><span>' + escapeHtml(label) + '</span><input type="number" min="0" max="95" step="1" inputmode="numeric" value="' + Math.round(v) + '" data-vu-odds="' + F.key + '" data-vu-state="' + id + '" aria-label="' + escapeHtml(F.label + ': chance of ' + label) + '">%</label>'; }
+      var oddsCell = oddsIn('worse', F.odds.worse, w.label) + (l ? oddsIn('lifted', F.odds.lifted, l.label) : '') + '<small>As now ' + Math.round(F.odds.now) + '%' + (F.changed ? ' · changed by you' : '') + '</small>';
+      var imp = F.implied ? (vlFin(F.implied.pct) ? Math.round(F.implied.pct) + '%' : 'not alone') : '—';
+      var impTitle = F.implied && F.implied.note ? F.implied.note : 'The chance of "' + w.label + '" that makes our value equal the price, the other factors at their odds.';
+      var dWorse = F.inputs && F.inputs.worse ? VU.describe(F.inputs.worse, row) : '', dLift = F.inputs && F.inputs.lifted ? VU.describe(F.inputs.lifted, row) : '';
+      var detail = '<details class="vu-fd"><summary>Why these odds, and what each state does</summary><ul class="ql-lines">' + (F.why || []).map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' +
+        (F.note ? '<p class="vl-cap">' + escapeHtml(F.note) + '</p>' : '') +
+        '<p class="vl-cap"><b>' + escapeHtml(w.label) + ':</b> ' + escapeHtml(dWorse || 'no input change') + '. ' + escapeHtml(F.trigger.worse) + (l ? ' <b>' + escapeHtml(l.label) + ':</b> ' + escapeHtml(dLift || 'no input change') + '. ' + escapeHtml(F.trigger.lifted) : '') + '</p></details>';
+      return '<tr><td><b>' + escapeHtml(F.label) + '</b>' + detail + '</td><td class="vu-oc">' + oddsCell + '</td>' +
+        '<td class="num">' + vlMoney(w.value) + '<small class="vl-down">' + (vlFin(F.moveIfWorse) ? (F.moveIfWorse >= 0 ? '+' : '-') + vlMoney(Math.abs(F.moveIfWorse)) : '') + '</small></td>' +
+        '<td class="num">' + (l ? vlMoney(l.value) + '<small class="vl-up">' + (vlFin(F.moveIfLifted) ? (F.moveIfLifted >= 0 ? '+' : '-') + vlMoney(Math.abs(F.moveIfLifted)) : '') + '</small>' : '—') + '</td>' +
+        '<td class="num" title="' + escapeHtml(impTitle) + '">' + escapeHtml(imp) + '<small>we say ' + Math.round(F.odds.worse) + '%</small></td></tr>';
+    }).join('');
+    var table = '<h4 class="slp-h4">The six factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+      '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
+    // Bridge from clean to ours.
+    var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
+    var bridge = '<h4 class="slp-h4">From clean to the Mingstreet value</h4><div class="vl-tornado vu-bridge"><div class="vl-tr"><span class="vl-tr-l">Clean value</span><span></span><span class="vl-tr-v">' + vlMoney(ev.clean) + '</span></div>' + ev.bridge.map(function(b){
+      var wd = mxd > 0 && vlFin(b.delta) ? Math.max(0.6, Math.abs(b.delta) / mxd * 50) : 0, left = b.delta < 0 ? 50 - wd : 50;
+      return '<div class="vl-tr"><span class="vl-tr-l">' + escapeHtml(b.label) + '</span><span class="vl-tr-bar"><i class="' + (b.delta < 0 ? 'vu-neg' : 'vu-pos') + '" style="left:' + left.toFixed(2) + '%;width:' + wd.toFixed(2) + '%"></i><em></em></span><span class="vl-tr-v">' + (vlFin(b.delta) ? (b.delta >= 0 ? '+' : '-') + vlMoney(Math.abs(b.delta)) : '—') + '</span></div>';
+    }).join('') + '<div class="vl-tr"><span class="vl-tr-l"><b>Mingstreet value</b></span><span></span><span class="vl-tr-v"><b>' + vlMoney(ev.today) + '</b></span></div></div>' +
+      '<p class="vl-cap">Each factor\'s odds switched on in turn, in the order shown; the steps add up to the gap between clean and ours.</p>';
+    // What would change it.
+    var moves = [];
+    ev.factors.forEach(function(F){
+      if (!F.applies) return;
+      var wl = '', ll = '';
+      F.states.forEach(function(st){ if (st.id === 'worse') wl = st.label; if (st.id === 'lifted') ll = st.label; });
+      if (vlFin(F.moveIfLifted) && Math.abs(F.moveIfLifted) >= 0.01 && F.key !== 'geo') moves.push({ m: F.moveIfLifted, t: F.label + ' (' + ll + '): ' + F.trigger.lifted });
+      if (vlFin(F.moveIfWorse) && Math.abs(F.moveIfWorse) >= 0.01) moves.push({ m: F.moveIfWorse, t: F.label + ' (' + wl + '): ' + F.trigger.worse });
+    });
+    moves.sort(function(x, y){ return Math.abs(y.m) - Math.abs(x.m); });
+    var change = moves.length ? '<h4 class="slp-h4">What would change it</h4><ul class="ql-lines vu-moves">' + moves.slice(0, 8).map(function(x){ return '<li><b class="' + (x.m >= 0 ? 'vl-up' : 'vl-down') + '">' + (x.m >= 0 ? '+' : '-') + vlMoney(Math.abs(x.m)) + '</b> ' + escapeHtml(x.t) + '</li>'; }).join('') + '</ul>' : '';
+    var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
+    if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
+    else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\'s values are logged and graded against the price 91 days later.';
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3>' + kp + verdict + whyBlock + table + bridge + change +
+      '<p class="vl-cap">Odds come from written rules on the build\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){
     var r = a.result, imp = a.implied;
@@ -8778,12 +9258,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
 
   function vlScreenHtml(){
     var rows = (vlState.data && vlState.data.rows) || {};
-    var list = Object.keys(rows).map(function(s){ var b = rows[s].base || {}; return { s: s, name: rows[s].name, gap: b.gapPct, v: b.value, spot: rows[s].spot, ig: b.impliedGrowth, above: b.aboveShare }; }).filter(function(x){ return vlFin(x.gap); });
+    var list = Object.keys(rows).map(function(s){ var b = rows[s].base || {}, u = (rows[s].umbrella && rows[s].umbrella.base) || {}; return { s: s, name: rows[s].name, gap: b.gapPct, v: b.value, spot: rows[s].spot, ig: b.impliedGrowth, above: b.aboveShare, mv: u.today, mgap: u.gapPct, lifted: u.lifted }; }).filter(function(x){ return vlFin(x.gap); });
     list.sort(function(a, b){ return b.gap - a.gap; });
     if (!list.length) return '';
-    function rowHtml(x){ return '<tr><td><button type="button" class="ql-linkbtn" data-vl-go="' + escapeHtml(x.s) + '">' + escapeHtml(x.s) + '</button> <small>' + escapeHtml(x.name || '') + '</small></td><td class="num">' + vlMoney(x.spot) + '</td><td class="num">' + vlMoney(x.v) + '</td><td class="num ' + vlGapCls(x.gap) + '">' + vlPct(x.gap) + '</td><td class="num">' + (vlFin(x.ig) ? vlNum(x.ig) + '%' : '—') + '</td><td class="num">' + (vlFin(x.above) ? Math.round(x.above * 100) + '%' : '—') + '</td></tr>'; }
-    var head = '<thead><tr><th>Stock</th><th class="num">Market</th><th class="num">Model</th><th class="num">Gap</th><th class="num">Price implies growth</th><th class="num">Worth more than price</th></tr></thead>';
-    return '<details class="vl-screen"><summary>All covered stocks at default inputs (' + list.length + ')</summary><div class="acc-tscroll"><table class="acc-qtable vl-table">' + head + '<tbody>' + list.map(rowHtml).join('') + '</tbody></table></div><p class="vl-cap">Defaults only, from the last build. A big gap at defaults is a question to ask, not a signal: open the stock and check which inputs drive it.</p></details>';
+    function rowHtml(x){ return '<tr><td><button type="button" class="ql-linkbtn" data-vl-go="' + escapeHtml(x.s) + '">' + escapeHtml(x.s) + '</button> <small>' + escapeHtml(x.name || '') + '</small></td><td class="num">' + vlMoney(x.spot) + '</td><td class="num">' + vlMoney(x.v) + '</td><td class="num ' + vlGapCls(x.gap) + '">' + vlPct(x.gap) + '</td><td class="num">' + vlMoney(x.mv) + '</td><td class="num ' + vlGapCls(x.mgap) + '">' + vlPct(x.mgap) + '</td><td class="num">' + vlMoney(x.lifted) + '</td><td class="num">' + (vlFin(x.ig) ? vlNum(x.ig) + '%' : '—') + '</td><td class="num">' + (vlFin(x.above) ? Math.round(x.above * 100) + '%' : '—') + '</td></tr>'; }
+    var head = '<thead><tr><th>Stock</th><th class="num">Market</th><th class="num">Clean model</th><th class="num">Gap</th><th class="num">Mingstreet</th><th class="num">Gap</th><th class="num">Lifted</th><th class="num">Price implies growth</th><th class="num">Worth more than price</th></tr></thead>';
+    return '<details class="vl-screen"><summary>All covered stocks at default inputs (' + list.length + ')</summary><div class="acc-tscroll"><table class="acc-qtable vl-table">' + head + '<tbody>' + list.map(rowHtml).join('') + '</tbody></table></div><p class="vl-cap">Defaults and the build\'s odds only, from the last build. Mingstreet = the umbrella\'s odds-weighted value; lifted = worries gone with demand intact. A big gap at defaults is a question to ask, not a signal: open the stock and check which inputs drive it.</p></details>';
   }
 
   // ---- Render ----------------------------------------------------------------
@@ -8829,8 +9309,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var out = $('vl-out'), row = vlRow(); if (!out || !row) return;
     var a = VL.analyze(row, vlState.inputs);
     var st = $('vl-sticky');
-    if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span><span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlNewsHtml(row) +
+    var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
+    if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
+    out.innerHTML = vlKpis(row, a) + vuHtml(row, a, uev) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +
@@ -8881,13 +9362,31 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var t = ev.target; if (t && t.classList && t.classList.contains('vl-inbox')) vlState.inputsOpen = !!t.open;
   }, true);
   document.addEventListener('change', function(ev){
-    var t = ev.target; if (!t || !t.matches || !t.matches('[data-vl-sym]')) return;
+    var t = ev.target; if (!t || !t.matches) return;
+    if (t.matches('[data-vu-odds]')){
+      var row = vlRow(); if (!row || !row.umbrella || !row.umbrella.odds) return;
+      var key = t.getAttribute('data-vu-odds'), stt = t.getAttribute('data-vu-state'), v = Number(t.value);
+      // Only the factors you change are kept, so the others follow the
+      // build's odds as they change from day to day.
+      var base = row.umbrella.odds[key] || { worse: 0, lifted: 0 };
+      var cur = vuOdds(row.symbol) || {};
+      var one = cur[key] ? vlClone(cur[key]) : { worse: base.worse, lifted: base.lifted };
+      one[stt] = vlFin(v) ? Math.max(0, Math.min(95, v)) : base[stt];
+      if (one.worse === base.worse && one.lifted === base.lifted) delete cur[key]; else cur[key] = one;
+      var any = false; for (var ck in cur) if (Object.prototype.hasOwnProperty.call(cur, ck)) any = true;
+      vuSave(row.symbol, any ? cur : null);
+      vlRenderOut();
+      var back = document.querySelector('[data-vu-odds="' + key + '"][data-vu-state="' + stt + '"]'); if (back && back.focus) back.focus();
+      return;
+    }
+    if (!t.matches('[data-vl-sym]')) return;
     vlPick(t.value); renderValuationLab();
   });
   document.addEventListener('click', function(ev){
     var t = ev.target; if (!t || !t.closest || !t.closest('#valuation-lab-root')) return;
     var go = t.closest('[data-vl-go]');
     if (go){ vlPick(go.getAttribute('data-vl-go')); renderValuationLab(); var root = $('valuation-lab-root'); if (root && root.scrollIntoView) root.scrollIntoView({ block: 'start' }); return; }
+    if (t.closest('[data-vu-reset]')){ vuSave(vlState.sym, null); vlRenderOut(); return; }
     if (t.closest('[data-vl-reset]')){ vlState.inputs = vlClone(vlState.defaults.inputs); vlState.scenario = null; vlSave(vlState.sym, null); renderValuationLab(); return; }
     if (t.closest('[data-vl-apply="beat"]')){
       var sb = VL.analyze(vlRow(), vlState.inputs, { range: false }).story.beat;
@@ -42994,7 +43493,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   var runningCosts = (function runningCostsClient(window, document, ctx) {
   var hist = null, settings = null, settingsError = '', error = '', loading = false, generation = 0, editing = false, busy = false, saveMsg = '';
   var SERVICES = ctx.services || [], FREE = ctx.freeServices || [], PAYERS = ctx.payers || [], LABELS = ctx.typeLabels || {};
-  var DEFAULTS = { COST_BUDGET_DAY_USD: 3, COST_CLAUDE_CREDIT_USD: 100 };
+  var DEFAULTS = { COST_BUDGET_DAY_USD: 4, COST_CLAUDE_CREDIT_USD: 100 };
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function usd(v, digits){
     if (v == null || !isFinite(Number(v))) return '—';
