@@ -1,0 +1,75 @@
+name: Audit
+
+# The on-demand audit (docs/audit-pipeline.md): a preset, areas or single
+# checks from lib/audit/checks.mjs, run when the Owner presses Run workflow.
+# Read-only: it reads the repo, the private store, the public site and
+# GitHub, and writes one Owner-only report (audit-report.json). No AI call,
+# no order, no deploy. The log prints only check ids, states and counts
+# (the repo is public); findings and subjects stay in the report.
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: "Which checks: quick (about 2 min), full (every scripted check), deep (full plus the list for the judgment pass), since-last (what changed since the last report)"
+        type: choice
+        options: [quick, full, deep, since-last]
+        default: quick
+      ids:
+        description: "Or single checks or groups, comma separated (for example data.freshness,engines). Leave empty to use the preset."
+        type: string
+        default: ""
+      areas:
+        description: "Or areas, comma separated (for example risk,biases). Leave empty to use the preset."
+        type: string
+        default: ""
+
+concurrency:
+  group: stonks-audit
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+  pull-requests: read
+  deployments: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Install a browser for the page checks
+        env:
+          PRESET: ${{ inputs.preset }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/audit-browser" --no-audit --no-fund playwright@1.64.1
+          if [ "$PRESET" = "quick" ]; then browsers="chromium"; else browsers="chromium webkit"; fi
+          "$RUNNER_TEMP/audit-browser/node_modules/.bin/playwright" install --with-deps $browsers
+      - name: Run the audit
+        env:
+          PRESET: ${{ inputs.preset }}
+          IDS: ${{ inputs.ids }}
+          AREAS: ${{ inputs.areas }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/audit-browser/node_modules/playwright/index.mjs
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          case "$IDS$AREAS" in *[!A-Za-z0-9.,_-]*) echo "::error::ids and areas take letters, digits, dots, dashes and commas only"; exit 2;; esac
+          args="--public --exit-zero --write-report"
+          if [ -n "$IDS" ]; then args="$args --ids $IDS"; fi
+          if [ -n "$AREAS" ]; then args="$args --areas $AREAS"; fi
+          if [ -z "$IDS$AREAS" ]; then args="$args --preset $PRESET"; fi
+          node scripts/audit-suite.mjs $args
