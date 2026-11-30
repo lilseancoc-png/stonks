@@ -130,7 +130,9 @@ import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPre
 import { updatePredictionState, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
 import { buildEnginesHistory, ENGINES_HISTORY_KEY, ENGINES_HISTORY_RESULTS } from "../lib/engines-history.mjs";
-import { AI_COST_HISTORY_KEY, parseAiCostHistory, upsertAiCostHistory } from "../lib/ai-cost-history.mjs";
+import { AI_COST_HISTORY_KEY, AI_COST_ET_LEDGER_DAYS, addEtCost, etDayOf, parseAiCostHistory, pruneEtCost, upsertAiCostHistory } from "../lib/ai-cost-history.mjs";
+import { runningCostsConfigFromEnv } from "../lib/running-costs.mjs";
+import { anthropicBillDue, fetchAnthropicBill } from "../lib/anthropic-cost.mjs";
 import { refreshCorporateStructure, CORPORATE_STATE_VERSION } from "../lib/corporate-structure/collector.mjs";
 import { buildCorporateViews } from "../lib/corporate-structure/assemble.mjs";
 import {
@@ -34366,6 +34368,7 @@ function acquireAiSlot(opts = {}) {
 const AI_USAGE_FILE = "ai-usage.json";
 const AI_USAGE_HISTORY_DAYS = 14;
 let _aiUsageState = null;
+let _aiCostHistoryPrior = null;
 
 // Paid Gemini Developer API token rates, USD per 1M tokens (verified
 // 2026-08-11). Grounding query counts are taken from response metadata and
@@ -34438,6 +34441,11 @@ export async function loadAiUsageState() {
   } catch (_) {
     _aiUsageState = { dates: {} };
   }
+  // The long cost ledger is read here too, before the bake's data/ wipe:
+  // reading it only at write time (after the wipe) rebuilt it from the
+  // 14-day usage ledger every bake, so it never held more than ~14 days.
+  try { _aiCostHistoryPrior = parseAiCostHistory(await readFile(resolve(DATA_DIR, AI_COST_HISTORY_KEY), "utf8")); }
+  catch { _aiCostHistoryPrior = null; }
   _aiCallsAtBuildStart = aiCallsToday();
   _aiAttemptSlots = 0;
   return _aiUsageState;
@@ -34486,6 +34494,14 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   bucket.searchQueries = (bucket.searchQueries || 0) + Math.max(0, Number(searchQueries) || 0);
   if (Number.isFinite(usage?.estimatedUsd)) bucket.estimatedUsd = (bucket.estimatedUsd || 0) + usage.estimatedUsd;
   if (mode) bucket.mode = mode;
+  // Running costs page (lib/ai-cost-history.mjs addEtCost): this call's cost
+  // on its US Eastern day, priced like the bucket above. Bookkeeping only.
+  const callUsd = Number.isFinite(usage?.estimatedUsd) ? usage.estimatedUsd : estimateAiBucketCost(model, {
+    calls: 1, inputTokens: usage?.promptTokenCount || 0, outputTokens: usage?.candidatesTokenCount || 0,
+    cachedTokens: usage?.cachedContentTokenCount || 0, thoughtTokens: usage?.thoughtsTokenCount || 0,
+    searchQueries: Math.max(0, Number(searchQueries) || 0), mode: mode || bucket.mode,
+  });
+  addEtCost(_aiUsageState, { model, callType, usd: callUsd == null ? NaN : callUsd });
   const inT = usage?.promptTokenCount ?? "?";
   const outT = usage?.candidatesTokenCount ?? "?";
   const cachedT = usage?.cachedContentTokenCount ?? 0;
@@ -34513,14 +34529,36 @@ export async function writeAiUsageState() {
   // Same 14-day cutoff as dates. No-op when an older ledger has no
   // retryCounters field, so the save does not invent one.
   pruneCollapsedRetryCounters(_aiUsageState, cutoff);
+  pruneEtCost(_aiUsageState, etDayOf(Date.now() - AI_COST_ET_LEDGER_DAYS * 86400000));
   await writeFile(resolve(DATA_DIR, AI_USAGE_FILE), JSON.stringify(_aiUsageState), "utf8");
   // Long daily cost ledger (lib/ai-cost-history.mjs): every day the 14-day
   // usage ledger still carries is upserted into a ~400-day Owner-only file,
   // priced with the same table as the log summary. Non-fatal.
   try {
+    // The copy on disk (a producer that did not wipe data/), else the copy
+    // read before the bake's wipe.
     let prior = null;
-    try { prior = parseAiCostHistory(await readFile(resolve(DATA_DIR, AI_COST_HISTORY_KEY), "utf8")); } catch { /* first write */ }
-    const hist = upsertAiCostHistory(prior, _aiUsageState, estimateAiBucketCost);
+    try { prior = parseAiCostHistory(await readFile(resolve(DATA_DIR, AI_COST_HISTORY_KEY), "utf8")); } catch { /* wiped or first write */ }
+    if (!prior) prior = _aiCostHistoryPrior;
+    // Running costs (docs/running-costs.md). Only the bake runs with the
+    // Owner's settings in its environment (owner-settings-env.mjs sets
+    // OWNER_SETTINGS_REPORT), so only the bake saves the budget and payers;
+    // other producers keep the prior ones. Anthropic's own bill is read when
+    // the optional ANTHROPIC_ADMIN_KEY secret is set, at most once an hour.
+    const config = process.env.OWNER_SETTINGS_REPORT != null ? runningCostsConfigFromEnv(process.env) : undefined;
+    let bill;
+    const adminKey = String(process.env.ANTHROPIC_ADMIN_KEY || "").trim();
+    if (adminKey && anthropicBillDue(prior?.bill)) {
+      bill = await fetchAnthropicBill({ adminKey });
+      // A failed read keeps the last good numbers and notes the error. The
+      // log line carries no dollar amount (the Actions logs are public).
+      if (!bill.ok && prior?.bill?.ok) bill = { ...prior.bill, lastError: bill.error, lastErrorAt: bill.fetchedAt, fetchedAt: bill.fetchedAt };
+      console.log(bill.ok && !bill.lastError
+        ? `[ai-usage] Anthropic bill read: ${bill.days.length} days, data to ${bill.refreshedAt || "unknown"}`
+        : `[ai-usage] Anthropic bill read failed (${bill.lastError || bill.error})`);
+    }
+    const hist = upsertAiCostHistory(prior, _aiUsageState, estimateAiBucketCost, { config, bill });
+    _aiCostHistoryPrior = hist;
     await writeFile(resolve(DATA_DIR, AI_COST_HISTORY_KEY), JSON.stringify(hist), "utf8");
   } catch (err) {
     console.warn(`[ai-usage] cost history skipped — ${String(err?.message || err).split("\n")[0]}`);

@@ -1,6 +1,8 @@
 import { updateCheckerClient } from './update-checker-client.mjs';
 import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.mjs';
 import { ownerTradesClient } from './owner-trades-client.mjs';
+import { runningCostsClient } from './running-costs-client.mjs';
+import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
 import { closureTables } from '../../lib/us-equity-calendar.mjs';
@@ -296,6 +298,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof contactBox !== 'undefined') contactBox.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
+    if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -4368,7 +4371,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4911,6 +4914,7 @@ ${renderExportBindings()}
       if (name === 'update-checker') updateChecker.load();
       if (name === 'owner-settings') ownerSettings.load();
       if (name === 'my-trades') ownerTrades.load();
+      if (name === 'running-costs') runningCosts.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -25646,6 +25650,20 @@ ${renderExportBindings()}
   var ownerTrades = (${ownerTradesClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
+  });
+  // Running costs page (lib/running-costs.mjs, docs/running-costs.md): AI spend
+  // by ET day against the Owners' budget, who pays, Anthropic's bill. Display only.
+  var runningCosts = (${runningCostsClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    hover: function(points){ return chHoverAttr(points); },
+    holidays: MARKET_HOLIDAYS,
+    services: ${JSON.stringify(COST_SERVICES)},
+    freeServices: ${JSON.stringify(COST_FREE_SERVICES)},
+    payers: ${JSON.stringify(COST_PAYERS)},
+    typeLabels: ${JSON.stringify(AI_CALL_TYPE_LABELS)},
+    go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
   });
   var contactBox = (${contactClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },

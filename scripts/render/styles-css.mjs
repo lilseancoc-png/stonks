@@ -1,6 +1,7 @@
 import { updateCheckerCss } from './update-checker-css.mjs';
 import { ownerSettingsCss } from './owner-settings-client.mjs';
 import { ownerTradesCss } from './owner-trades-client.mjs';
+import { runningCostsCss } from './running-costs-client.mjs';
 import { contactCss } from './contact-client.mjs';
 import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
@@ -54,6 +55,7 @@ ${ownerOnlyCss()}
 ${updateCheckerCss}
 ${ownerSettingsCss}
 ${ownerTradesCss}
+${runningCostsCss}
 ${contactCss}
 ${ownerMarketBriefCss()}
 ${renderOwnershipExplorerCss()}

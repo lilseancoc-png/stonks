@@ -34,7 +34,7 @@ export const SITE_HUBS = {
   'research-labs': { label: 'Research labs', blurb: 'Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop.' },
   'company-models': { label: 'Company models', blurb: 'Earnings forecasts and the valuation lab for single companies.' },
   'owner-history': { label: 'Owner history', blurb: 'The stored history behind the private research, and how markets did under each party.' },
-  admin: { label: 'Admin', blurb: 'Site switches with history and undo, and build health.' },
+  admin: { label: 'Admin', blurb: 'Site switches with history and undo, running costs, and build health.' },
 };
 
 export const SITE_SECTIONS = [
@@ -169,6 +169,7 @@ export const SITE_SECTIONS = [
     id: 'owner-admin', label: 'Owner · Admin', short: 'Admin', desc: 'Settings and build health', owner: true,
     items: [
       { id: 'owner-settings', hub: 'admin', label: 'Settings', alias: 'Owner settings switches kill switch toggles config controls', blurb: 'Change Top Picks, research and live site switches on the site, with history and undo.' },
+      { id: 'running-costs', hub: 'admin', label: 'Running costs', alias: 'Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions', blurb: 'What the site costs to run each day against your budget, and who pays for each service.' },
       { id: 'update-checker', hub: 'admin', label: 'Update Checker', alias: 'Build status failures feature health stale missing updates', blurb: 'Build failures and checks of published feature outputs.' },
     ],
   },

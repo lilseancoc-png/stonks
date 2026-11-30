@@ -261,9 +261,9 @@
   }
 
 
-  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, annual report changes.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA and NFL research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
+  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, annual report changes.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA and NFL research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
   // Merged pages: hub id -> [label, blurb]. A page's hub is item[5].
-  var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read and the market themes behind it."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, and build health."]};
+  var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read and the market themes behind it."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
   var RECENT_KEY = 'stonks-recent-v1';
   function wfReadRecent(){
     try {
@@ -6435,7 +6435,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     if (!h){ root.innerHTML = '<p class="hint">' + (costState.error ? 'The cost ledger could not be loaded (' + escapeHtml(costState.error) + '). It is written with every build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
     var s = costSummary(h);
     if (!s){ root.innerHTML = '<p class="hint">No priced days yet.</p>'; return; }
-    var lead = '<p class="evb-note">Estimated spend by AI provider, including input, output, and web searches. Gemini grounding is estimated at the overage rate. Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' target. ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';
+    var lead = '<p class="evb-note">Estimated spend by AI provider, including input, output, and web searches. Gemini grounding is estimated at the overage rate. Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' budget (set it on Owner · Admin → Running costs). ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';
     root.innerHTML = lead + costChartSvg(h) + costTypesTable(h);
   }
   function loadCostHistory(force){
@@ -14125,7 +14125,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // the Owner analysis/idea/record desks and Owner Lab; this UI boundary keeps
   // destinations hidden until the owner session's compatibility claims resolve.
   // Discord mints both only after verifying the existing Top Picks owner role.
-  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-pick-builder":1};
+  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-pick-builder":1};
   var GATE_ON = false;
   var HAS_TRACK_RECORD = false;
   var HAS_TOP_PICKS = false;
@@ -14146,6 +14146,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!HAS_OWNER_ACCESS && typeof contactBox !== 'undefined') contactBox.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
+    if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -18218,7 +18219,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -21047,6 +21048,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (name === 'update-checker') updateChecker.load();
       if (name === 'owner-settings') ownerSettings.load();
       if (name === 'my-trades') ownerTrades.load();
+      if (name === 'running-costs') runningCosts.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -42725,6 +42727,340 @@ function scenarioEventPhase(ev, now = Date.now()) {
 })(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
+  });
+  // Running costs page (lib/running-costs.mjs, docs/running-costs.md): AI spend
+  // by ET day against the Owners' budget, who pays, Anthropic's bill. Display only.
+  var runningCosts = (function runningCostsClient(window, document, ctx) {
+  var hist = null, settings = null, settingsError = '', error = '', loading = false, generation = 0, editing = false, busy = false, saveMsg = '';
+  var SERVICES = ctx.services || [], FREE = ctx.freeServices || [], PAYERS = ctx.payers || [], LABELS = ctx.typeLabels || {};
+  var DEFAULTS = { COST_BUDGET_DAY_USD: 3, COST_CLAUDE_CREDIT_USD: 100 };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function usd(v, digits){
+    if (v == null || !isFinite(Number(v))) return '—';
+    var n = Number(v), d = digits != null ? digits : (Math.abs(n) < 100 ? 2 : 0);
+    return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function when(v){
+    var n = Date.parse(v); if (!isFinite(n)) return '—';
+    try { return new Date(n).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
+    catch (e) { return new Date(n).toLocaleString(); }
+  }
+  function dayLabel(d){ try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+  function etToday(){
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function addDays(d, n){ var t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+  function isTrading(d){
+    var wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    return wd !== 0 && wd !== 6 && !(ctx.holidays && Object.prototype.hasOwnProperty.call(ctx.holidays, d));
+  }
+  function providerOf(model){ model = String(model || ''); return model.indexOf('claude-') === 0 ? 'claude' : (model.indexOf('gemini') === 0 ? 'gemini' : 'other'); }
+  function typeLabel(t){ if (/^brief-/.test(t)) return 'Briefs'; return LABELS[t] || t; }
+  function payerName(id){ for (var i = 0; i < PAYERS.length; i++) if (PAYERS[i][0] === id) return PAYERS[i][1]; return 'Not set'; }
+
+  // --- settings: live from Owner Settings, else the bake's copy ---------------
+  function setting(key){
+    var list = settings && settings.settings || [];
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function value(key){
+    var s = setting(key); if (s) return s.value;
+    var c = hist && hist.config;
+    if (c) {
+      if (key === 'COST_BUDGET_DAY_USD') return c.budgetPerTradingDay;
+      if (key === 'COST_CLAUDE_CREDIT_USD') return c.monthlyCredit;
+      for (var i = 0; i < SERVICES.length; i++) {
+        var sv = SERVICES[i], cs = c.services && c.services[sv.id];
+        if (cs && key === sv.payerKey) return cs.payer;
+        if (cs && key === sv.usdKey) return cs.price;
+      }
+    }
+    if (DEFAULTS.hasOwnProperty(key)) return DEFAULTS[key];
+    for (var j = 0; j < SERVICES.length; j++) { if (SERVICES[j].payerKey === key) return SERVICES[j].payerDefault; if (SERVICES[j].usdKey === key) return 0; }
+    return null;
+  }
+  function monthlyOf(sv){ var p = Number(value(sv.usdKey)) || 0; return sv.per === 'year' ? p / 12 : p; }
+
+  // --- the numbers --------------------------------------------------------------
+  // One row per US Eastern day. Days before the Eastern ledger began come from
+  // the UTC rows (the 19:00 ET transcript job then counts on the next day).
+  function dayMap(){
+    var map = {}, et = (hist && hist.etDays) || [], utc = (hist && hist.days) || [];
+    var firstEt = et.length ? et[0].d : '9999-99-99';
+    utc.forEach(function(r){
+      if (r.d >= firstEt) return;
+      var providers = {};
+      Object.keys(r.models || {}).forEach(function(m){ var p = providerOf(m); providers[p] = (providers[p] || 0) + (r.models[m] || 0); });
+      map[r.d] = { d: r.d, usd: r.usd || 0, calls: r.calls || 0, providers: providers, models: r.models || {}, types: r.types || {}, approx: true };
+    });
+    et.forEach(function(r){ map[r.d] = { d: r.d, usd: r.usd || 0, calls: r.calls || 0, providers: r.providers || {}, models: r.models || {}, types: r.types || {}, unpriced: r.unpriced || 0 }; });
+    return map;
+  }
+  function numbers(){
+    var map = dayMap(), today = etToday(), month = today.slice(0, 7);
+    var budget = Number(value('COST_BUDGET_DAY_USD')) || DEFAULTS.COST_BUDGET_DAY_USD, credit = Number(value('COST_CLAUDE_CREDIT_USD'));
+    var first = month + '-01', d, tdMonth = 0, tdLeft = 0, offLeft = 0, mtd = 0, claudeMtd = 0, geminiMtd = 0, types = {}, models = {}, approx = false;
+    for (d = first; d.slice(0, 7) === month; d = addDays(d, 1)) {
+      var trading = isTrading(d);
+      if (trading) tdMonth++;
+      if (d > today) { if (trading) tdLeft++; else offLeft++; continue; }
+      var r = map[d]; if (!r) continue;
+      if (r.approx) approx = true;
+      mtd += r.usd; claudeMtd += r.providers.claude || 0; geminiMtd += r.providers.gemini || 0;
+      Object.keys(r.types).forEach(function(t){ var k = typeLabel(t); var v = r.types[t]; types[k] = types[k] || { usd: 0, calls: 0 }; types[k].usd += v.usd || 0; types[k].calls += v.calls || 0; });
+      Object.keys(r.models).forEach(function(m){ models[m] = (models[m] || 0) + (r.models[m] || 0); });
+    }
+    // Run rate: the last ten trading days and last eight other days before today.
+    var tr = [], off = [];
+    for (d = addDays(today, -1); (tr.length < 10 || off.length < 8) && d > addDays(today, -60); d = addDays(d, -1)) {
+      var row = map[d]; if (!row) continue;
+      if (isTrading(d)) { if (tr.length < 10) tr.push(row.usd); } else if (off.length < 8) off.push(row.usd);
+    }
+    var avg = function(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; };
+    var avgTr = avg(tr), avgOff = avg(off) || 0;
+    var claudeShare = mtd > 0 ? claudeMtd / mtd : 1;
+    var projected = avgTr == null ? null : mtd + avgTr * tdLeft + avgOff * offLeft;
+    var last30 = [];
+    for (d = addDays(today, -29); d <= today; d = addDays(d, 1)) last30.push({ d: d, row: map[d] || null, trading: isTrading(d) });
+    var lastTrading = null; for (d = addDays(today, -1); d > addDays(today, -14); d = addDays(d, -1)) if (isTrading(d)) { lastTrading = d; break; }
+    var t = map[today] || null;
+    return {
+      today: today, todayRow: t, todayUsd: t ? t.usd : 0, todayTrading: isTrading(today), budget: budget, credit: isFinite(credit) ? credit : 0,
+      month: month, tdMonth: tdMonth, tdLeft: tdLeft, monthBudget: budget * tdMonth, mtd: mtd, claudeMtd: claudeMtd, geminiMtd: geminiMtd,
+      avgTrading: avgTr, avgOff: avgOff, projected: projected, claudeProjected: projected == null ? null : projected * claudeShare,
+      geminiProjected: projected == null ? null : projected * (mtd > 0 ? geminiMtd / mtd : 0),
+      types: types, models: models, approx: approx, last30: last30, lastTrading: lastTrading, lastTradingRow: lastTrading ? map[lastTrading] || null : null,
+      overDays: last30.filter(function(x){ return x.row && x.row.usd > budget; }).length
+    };
+  }
+
+  // --- pieces -------------------------------------------------------------------
+  function meter(v, max){
+    var pct = max > 0 ? Math.min(100, Math.max(0, v / max * 100)) : 0, over = max > 0 && v > max;
+    return '<div class="rc-meter' + (over ? ' rc-over' : '') + '" role="img" aria-label="' + Math.round(max > 0 ? v / max * 100 : 0) + '% of budget"><span style="width:' + pct.toFixed(1) + '%"></span></div>';
+  }
+  function tile(k, v, sub, extra){ return '<div class="rc-tile"><div class="rc-k">' + esc(k) + '</div><div class="rc-v">' + v + '</div>' + (extra || '') + (sub ? '<div class="rc-s">' + sub + '</div>' : '') + '</div>'; }
+  function tilesHtml(n){
+    var tiles = [];
+    tiles.push(tile('Today (' + (n.todayTrading ? 'trading day' : 'market closed') + ')', esc(usd(n.todayUsd)), 'of ' + esc(usd(n.budget)) + ' a trading day' + (n.todayRow ? ' · ' + esc(n.todayRow.calls) + ' AI calls' : ' · no AI calls yet'), meter(n.todayUsd, n.budget)));
+    tiles.push(tile('This month so far', esc(usd(n.mtd)), 'of ' + esc(usd(n.monthBudget, 0)) + ' (' + n.tdMonth + ' trading days × ' + esc(usd(n.budget)) + ')', meter(n.mtd, n.monthBudget)));
+    tiles.push(tile('Month, at this pace', n.projected == null ? '—' : 'about ' + esc(usd(n.projected)), n.avgTrading == null ? 'Needs a few days of history.' : esc(usd(n.avgTrading)) + ' a trading day lately · ' + n.tdLeft + (n.tdLeft === 1 ? ' trading day left' : ' trading days left'), n.projected == null ? '' : meter(n.projected, n.monthBudget)));
+    if (n.credit > 0) tiles.push(tile('Claude credit used', esc(usd(n.claudeMtd)), 'of ' + esc(usd(n.credit, 0)) + ' this month' + (n.claudeProjected != null ? ' · about ' + esc(usd(n.claudeProjected)) + ' by month end' : ''), meter(n.claudeMtd, n.credit)));
+    var fixed = 0; SERVICES.forEach(function(sv){ if (sv.usdKey) fixed += monthlyOf(sv); });
+    tiles.push(tile('Fixed plans', esc(usd(fixed)) + '<span class="rc-unit"> a month</span>', fixed ? 'from the prices you entered' : 'Everything else is on a free plan.'));
+    return '<div class="rc-tiles">' + tiles.join('') + '</div>';
+  }
+  function warningsHtml(n){
+    var w = [];
+    if (n.todayTrading && n.todayUsd > n.budget) w.push('Today has already cost ' + usd(n.todayUsd) + ', over the ' + usd(n.budget) + ' budget for a trading day.');
+    if (n.lastTradingRow && n.lastTradingRow.usd > n.budget) w.push(dayLabel(n.lastTrading) + ' cost ' + usd(n.lastTradingRow.usd) + ', over the ' + usd(n.budget) + ' budget.');
+    if (n.projected != null && n.projected > n.monthBudget) w.push('At this pace the month comes to about ' + usd(n.projected) + ', over its ' + usd(n.monthBudget, 0) + ' budget.');
+    if (n.credit > 0 && n.claudeProjected != null && n.claudeProjected > n.credit) w.push('Claude calls may use more than the ' + usd(n.credit, 0) + ' credit this month (about ' + usd(n.claudeProjected) + '). Past the credit, the key is billed or stops working, depending on the account.');
+    else if (n.credit > 0 && n.claudeMtd > n.credit * 0.8) w.push('This month’s Claude calls have used ' + Math.round(n.claudeMtd / n.credit * 100) + '% of the ' + usd(n.credit, 0) + ' credit.');
+    var b = hist && hist.bill;
+    if (b && b.lastError) w.push('The last read of Anthropic’s bill failed (' + b.lastError + '), so the billed numbers are from ' + when(b.refreshedAt || b.fetchedAt) + '.');
+    if (b && !b.ok && b.error) w.push('Anthropic’s bill could not be read (' + b.error + '). Check that the admin key is right and belongs to the organization that owns the Mingstreet key.');
+    if (!w.length) return '<p class="rc-ok">Within budget: today, the month so far and the month at this pace are all under it.</p>';
+    return '<div class="os-warn rc-warn"><strong>Over budget or close to it</strong><ul class="ot-list">' + w.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p class="os-muted">Warnings only. No AI call is stopped.</p></div>';
+  }
+  function chartHtml(n){
+    var days = n.last30, W = 760, H = 220, L = 46, R = 12, T = 16, B = 34, w = W - L - R, h = H - T - B;
+    var max = Math.max(n.budget * 1.25, Math.max.apply(null, days.map(function(x){ return x.row ? x.row.usd : 0; })) * 1.1, 0.01);
+    var y = function(v){ return T + h - Math.min(1, v / max) * h; }, step = w / days.length, bw = Math.max(3, step - 3);
+    var out = '', points = [];
+    [0, max / 2, max].forEach(function(v){ out += '<line class="rc-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '"/><text class="rc-axis" x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + esc(usd(v)) + '</text>'; });
+    // Date labels: first, last, each 1st of the month and mid-window, never
+    // closer than five bars (the last one wins a clash).
+    var marks = [];
+    days.forEach(function(x, i){ if (i === 0 || i === days.length - 1 || x.d.slice(8) === '01' || i === 15) marks.push(i); });
+    var keep = {}, lastKept = 1e9;
+    for (var mi = marks.length - 1; mi >= 0; mi--) if (lastKept - marks[mi] >= 5) { keep[marks[mi]] = true; lastKept = marks[mi]; }
+    days.forEach(function(x, i){
+      var v = x.row ? x.row.usd : 0, px = L + i * step + 1.5;
+      var cls = 'rc-bar' + (v > n.budget ? ' rc-bar-over' : '') + (x.trading ? '' : ' rc-bar-off') + (x.d === n.today ? ' rc-bar-today' : '');
+      out += '<rect class="' + cls + '" x="' + px.toFixed(1) + '" y="' + y(v).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0.5, T + h - y(v)).toFixed(1) + '" rx="1.5"/>';
+      var p = x.row && x.row.providers || {};
+      points.push({ x: px + bw / 2, y: y(v), label: dayLabel(x.d) + (x.trading ? '' : ' (market closed)') + '\n' + usd(v, 3) + (x.row ? ' · ' + x.row.calls + ' calls' : ' · no calls') + (p.claude ? '\nClaude ' + usd(p.claude, 3) : '') + (p.gemini ? '\nGemini ' + usd(p.gemini, 3) : '') + (x.d === n.today ? '\nso far today' : '') });
+      if (keep[i]) out += '<text class="rc-axis" x="' + (px + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + esc(new Date(x.d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })) + '</text>';
+    });
+    out += '<line class="rc-budget" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(n.budget).toFixed(1) + '" y2="' + y(n.budget).toFixed(1) + '"/>';
+    var hover = typeof ctx.hover === 'function' ? ctx.hover(points) : '';
+    return '<svg class="rc-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="AI cost by day, last 30 days" preserveAspectRatio="xMinYMin meet"' + hover + '>' + out + '</svg>' +
+      '<p class="os-muted"><span class="rc-key" aria-hidden="true"></span> Dashed red line: the budget, ' + esc(usd(n.budget)) + ' a trading day. Days are US Eastern. Pale bars are days the market was closed. ' + n.overDays + ' of the last 30 days went over the budget line.' + (n.approx ? ' Days before this page began are counted by UTC day, so a 7 PM ET job can show on the next day.' : '') + '</p>';
+  }
+  function splitTable(title, obj, total, labelFn){
+    var keys = Object.keys(obj).filter(function(k){ return (obj[k].usd != null ? obj[k].usd : obj[k]) > 0; });
+    if (!keys.length) return '';
+    var v = function(k){ return obj[k].usd != null ? obj[k].usd : obj[k]; };
+    keys.sort(function(a, b){ return v(b) - v(a); });
+    return '<div class="rc-split"><h4>' + esc(title) + '</h4><table class="ot-table"><thead><tr><th>' + esc(title.replace(/^By /, '').replace(/^./, function(c){ return c.toUpperCase(); })) + '</th>' + (obj[keys[0]].calls != null ? '<th class="num">Calls</th>' : '') + '<th class="num">Cost</th><th class="num">Share</th></tr></thead><tbody>' +
+      keys.map(function(k){ return '<tr><td>' + esc(labelFn ? labelFn(k) : k) + '</td>' + (obj[k].calls != null ? '<td class="num">' + esc(obj[k].calls) + '</td>' : '') + '<td class="num">' + esc(usd(v(k))) + '</td><td class="num">' + (total > 0 ? Math.round(v(k) / total * 100) : 0) + '%</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  function breakdownHtml(n){
+    if (!(n.mtd > 0)) return '<p class="os-muted">No AI spend recorded this month yet.</p>';
+    var prov = {}; if (n.claudeMtd) prov['Claude'] = n.claudeMtd; if (n.geminiMtd) prov['Gemini (backup)'] = n.geminiMtd;
+    var other = n.mtd - n.claudeMtd - n.geminiMtd; if (other > 0.005) prov['Other'] = other;
+    return '<div class="rc-splits">' + splitTable('By provider', prov, n.mtd) + splitTable('By job', n.types, n.mtd) + splitTable('By model', n.models, n.mtd) + '</div>';
+  }
+  function payerSelect(key){
+    var cur = value(key);
+    return '<select data-rc-key="' + esc(key) + '" aria-label="Who pays">' + PAYERS.map(function(p){ return '<option value="' + esc(p[0]) + '"' + (p[0] === cur ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select>';
+  }
+  function servicesHtml(n){
+    var byPayer = {};
+    var rows = SERVICES.map(function(sv){
+      var monthly, costText;
+      if (sv.kind === 'metered') {
+        monthly = sv.id === 'claude' ? n.claudeProjected : n.geminiProjected;
+        var sofar = sv.id === 'claude' ? n.claudeMtd : n.geminiMtd;
+        if (monthly == null) monthly = sofar;
+        costText = esc(usd(sofar)) + ' so far' + (monthly !== sofar ? '<br><span class="os-muted">about ' + esc(usd(monthly)) + ' by month end</span>' : '');
+      } else {
+        monthly = monthlyOf(sv);
+        var price = Number(value(sv.usdKey)) || 0;
+        costText = editing ? '<label class="rc-price">$<input type="number" min="0" max="1000" step="1" inputmode="decimal" data-rc-key="' + esc(sv.usdKey) + '" value="' + esc(price) + '" aria-label="' + esc(sv.label) + ' price per ' + esc(sv.per) + '"> a ' + esc(sv.per) + '</label>'
+          : (price ? esc(usd(price)) + ' a ' + esc(sv.per) + (sv.per === 'year' ? '<br><span class="os-muted">' + esc(usd(monthly)) + ' a month</span>' : '') : (sv.id === 'domain' ? '<span class="os-muted">Price not entered</span>' : 'Free'));
+      }
+      var who = value(sv.payerKey);
+      if (monthly) { byPayer[who] = (byPayer[who] || 0) + monthly; }
+      return '<tr><td><strong>' + esc(sv.label) + '</strong><div class="os-muted">' + esc(sv.what) + (sv.plan ? ' Plan: ' + esc(sv.plan) + '.' : '') + (sv.tracked ? ' ' + esc(sv.tracked) : '') + '</div></td><td>' + (editing ? payerSelect(sv.payerKey) : esc(payerName(who))) + '</td><td class="num">' + costText + '</td></tr>';
+    }).join('');
+    var payerRows = Object.keys(byPayer).filter(function(k){ return byPayer[k] > 0.005; }).sort(function(a, b){ return byPayer[b] - byPayer[a]; });
+    var total = payerRows.reduce(function(a, k){ return a + byPayer[k]; }, 0);
+    return '<div class="ot-wrap"><table class="ot-table rc-services"><thead><tr><th>Service</th><th>Who pays</th><th class="num">This month</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      (payerRows.length ? '<h4 class="rc-h4">Each Owner’s share this month (AI at this pace, plans at their monthly price)</h4><div class="rc-tiles rc-payers">' + payerRows.map(function(k){ return tile(payerName(k), esc(usd(byPayer[k])), total > 0 ? Math.round(byPayer[k] / total * 100) + '% of ' + esc(usd(total)) : ''); }).join('') + '</div>' : '') +
+      '<p class="os-muted">Also used, free: ' + FREE.map(function(f){ return esc(f[0]) + ' (' + esc(f[1]) + ')'; }).join(', ') + '.</p>';
+  }
+  function budgetFormHtml(){
+    if (!editing) return '';
+    return '<div class="rc-form"><label>AI budget per trading day <span class="rc-price">$<input type="number" min="0.5" max="50" step="0.25" inputmode="decimal" data-rc-key="COST_BUDGET_DAY_USD" value="' + esc(value('COST_BUDGET_DAY_USD')) + '"></span></label>' +
+      '<label>Claude credit per month <span class="rc-price">$<input type="number" min="0" max="1000" step="5" inputmode="decimal" data-rc-key="COST_CLAUDE_CREDIT_USD" value="' + esc(value('COST_CLAUDE_CREDIT_USD')) + '"></span></label></div>';
+  }
+  function billHtml(){
+    var b = hist && hist.bill;
+    if (!b || (!b.ok && !b.days)) {
+      return '<p>Not connected. The numbers above are our own estimate: every call is priced from the token counts Anthropic sends back, at Anthropic’s list prices. To show Anthropic’s actual bill beside it:</p><ol class="ot-list"><li>MiniMe creates an Admin API key in the Claude Console (Settings → Admin keys) in the organization that owns the Mingstreet key. Admin keys need a Console organization, not an individual account.</li><li>LilSean adds it to the repo as the GitHub Actions secret <code>ANTHROPIC_ADMIN_KEY</code>.</li><li>The next build reads the bill (at most once an hour) and saves only dollar amounts. The key stays in the build and is never shown here.</li></ol>';
+    }
+    var est = {}; ((hist && hist.days) || []).forEach(function(r){ var c = 0; Object.keys(r.models || {}).forEach(function(m){ if (providerOf(m) === 'claude') c += r.models[m] || 0; }); est[r.d] = c; });
+    var days = (b.days || []).slice(-14).reverse();
+    var names = b.keyNames || {}, keyTotals = {};
+    (b.days || []).forEach(function(d){ if (d.d.slice(0, 7) === etToday().slice(0, 7)) Object.keys(d.keys || {}).forEach(function(k){ keyTotals[k] = (keyTotals[k] || 0) + d.keys[k]; }); });
+    var keyRows = Object.keys(keyTotals).sort(function(a, c){ return keyTotals[c] - keyTotals[a]; });
+    var estMonth = 0; Object.keys(est).forEach(function(d){ if (d.slice(0, 7) === etToday().slice(0, 7)) estMonth += est[d]; });
+    return '<p>Billed by Anthropic this month: <strong>' + esc(usd(b.monthUsd)) + '</strong> (all keys in the organization), against our Claude estimate of ' + esc(usd(estMonth)) + ' for the same UTC days. Anthropic’s data runs to ' + esc(when(b.refreshedAt)) + ' and usually lags by up to a few hours, sometimes a day; read ' + esc(when(b.fetchedAt)) + '.</p>' +
+      (keyRows.length ? '<h4 class="rc-h4">By API key, this month</h4><table class="ot-table"><tbody>' + keyRows.map(function(k){ return '<tr><td>' + esc(names[k] || (k === 'none' ? 'No key (Console use)' : k)) + '</td><td class="num">' + esc(usd(keyTotals[k])) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+      '<h4 class="rc-h4">Billed against our estimate, by UTC day</h4><div class="ot-wrap"><table class="ot-table"><thead><tr><th>Day (UTC)</th><th class="num">Billed</th><th class="num">Our estimate</th><th class="num">Gap</th></tr></thead><tbody>' +
+      days.map(function(d){ var e = est[d.d] || 0, gap = d.usd - e; return '<tr><td>' + esc(dayLabel(d.d)) + '</td><td class="num">' + esc(usd(d.usd, 3)) + '</td><td class="num">' + esc(usd(e, 3)) + '</td><td class="num">' + (e > 0 || d.usd > 0 ? esc((gap >= 0 ? '+' : '') + usd(gap, 3)) : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<p class="os-muted">The bill covers every key in the organization, including Console use; our estimate covers the site’s scheduled calls. The newest day is partial until Anthropic catches up.</p>';
+  }
+  function historyHtml(){
+    var hs = (settings && settings.history) || [], out = [];
+    hs.forEach(function(h){
+      var ch = (h.changes || []).filter(function(c){ return /^COST_/.test(c.key); });
+      if (!ch.length) return;
+      out.push('<li>' + esc(when(h.at)) + (h.by ? ' · ' + esc(h.by) : '') + (h.undone ? ' · undone' : '') + ': ' + ch.map(function(c){
+        var s = setting(c.key) || { label: c.key, kind: 'number' };
+        var f = c.from == null ? s.default : c.from, t = c.to == null ? s.default : c.to;
+        var fmt = function(v){ return s.kind === 'choice' ? payerName(v) : usd(v); };
+        return esc(s.label) + ' ' + esc(fmt(f)) + ' → ' + esc(fmt(t));
+      }).join('; ') + '</li>');
+    });
+    if (!out.length) return '<p class="os-muted">No changes to the budget or payers yet.</p>';
+    return '<ul class="ot-list">' + out.slice(0, 12).join('') + '</ul><p class="os-muted">Undo a change on Settings → Costs.</p>';
+  }
+  function render(){
+    var root = document.getElementById('running-costs-root'); if (!root) return;
+    if (!ctx.owner()) { root.innerHTML = ''; return; }
+    if (loading && !hist) { root.innerHTML = '<p class="os-muted">Loading costs…</p>'; return; }
+    if (error && !hist) { root.innerHTML = '<p class="os-warn">' + esc(error) + '</p><p><button type="button" class="book-more" data-rc-refresh>Try again</button></p>'; bind(root); return; }
+    if (!hist) { root.innerHTML = ''; return; }
+    var n = numbers();
+    var canEdit = !!settings;
+    root.innerHTML =
+      (settingsError ? '<p class="os-note">' + esc(settingsError) + ' Showing the budget and payers as the last build saved them.</p>' : '') +
+      warningsHtml(n) + tilesHtml(n) +
+      '<h3 class="ot-h">AI cost by day</h3>' + chartHtml(n) +
+      '<h3 class="ot-h">Where this month’s AI money went</h3>' + breakdownHtml(n) +
+      '<h3 class="ot-h">Services and who pays</h3>' +
+      '<p class="os-toolbar">' + (canEdit ? (editing
+        ? '<button type="button" class="book-more" data-rc-save' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : 'Save changes') + '</button> <button type="button" class="book-more" data-rc-cancel' + (busy ? ' disabled' : '') + '>Cancel</button>'
+        : '<button type="button" class="book-more" data-rc-edit>Edit budget, payers and prices</button>') : '<span class="os-muted">Editing needs the Settings service, which did not answer.</span>') +
+      (saveMsg ? ' <span class="os-meta" role="status">' + esc(saveMsg) + '</span>' : '') + '</p>' +
+      budgetFormHtml() + servicesHtml(n) +
+      '<h3 class="ot-h">Anthropic’s own bill</h3>' + billHtml() +
+      '<h3 class="ot-h">Recent changes</h3>' + historyHtml() +
+      '<p class="os-muted">AI cost is estimated per call from the token counts each provider returns, at list prices (Claude Sonnet 5.5 $2 / $10 and Haiku 5.5 $0.10 / $0.50 per million input / output tokens, web searches $0.01 each; Gemini at Google’s paid rates). Ledger updated ' + esc(when(hist.updatedAt)) + '.' + (hist.config && hist.config.at ? ' Budget last applied by the ' + esc(when(hist.config.at)) + ' build.' : '') + '</p>' +
+      '<p class="os-toolbar"><button type="button" class="book-more" data-rc-refresh' + (loading ? ' disabled' : '') + '>' + (loading ? 'Refreshing…' : 'Refresh') + '</button></p>';
+    bind(root);
+  }
+  function bind(root){
+    var rf = root.querySelector('[data-rc-refresh]'); if (rf) rf.addEventListener('click', function(){ load(true); });
+    var ed = root.querySelector('[data-rc-edit]'); if (ed) ed.addEventListener('click', function(){ editing = true; saveMsg = ''; render(); });
+    var cn = root.querySelector('[data-rc-cancel]'); if (cn) cn.addEventListener('click', function(){ editing = false; saveMsg = ''; render(); });
+    var sv = root.querySelector('[data-rc-save]'); if (sv) sv.addEventListener('click', function(){ save(root); });
+  }
+  function save(root){
+    if (busy) return;
+    var values = {}, count = 0, bad = '';
+    Array.prototype.forEach.call(root.querySelectorAll('[data-rc-key]'), function(el){
+      var key = el.getAttribute('data-rc-key'), s = setting(key); if (!s) return;
+      var v = el.tagName === 'SELECT' ? el.value : Number(el.value);
+      if (el.tagName !== 'SELECT') {
+        if (el.value === '' || !isFinite(v) || v < s.min || v > s.max) { bad = s.label + ' must be between $' + s.min + ' and $' + s.max + '.'; return; }
+        if (s.step) v = Math.round(v / s.step) * s.step;
+        v = Math.round(v * 100) / 100;
+      }
+      if (v !== s.value) { values[key] = v; count++; }
+    });
+    if (bad) { saveMsg = bad; render(); return; }
+    if (!count) { editing = false; saveMsg = 'Nothing changed.'; render(); return; }
+    busy = true; saveMsg = ''; render();
+    var gen = generation;
+    fetch('/api/auth/owner-settings', { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: 'set', values: values }) }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if (gen !== generation) return;
+        if (r.status === 401) { ctx.revoke(); throw new Error('Sign in again to change costs.'); }
+        if (!r.ok || !j || !Array.isArray(j.settings)) throw new Error('Could not save (' + (j && j.error || ('HTTP ' + r.status)) + ').');
+        settings = j; editing = false; saveMsg = 'Saved. ' + count + (count === 1 ? ' change' : ' changes') + ', shown here now and saved by the next build.';
+      });
+    }).catch(function(e){ if (gen === generation) saveMsg = e.message || 'Could not save.'; })
+      .then(function(){ if (gen !== generation) return; busy = false; render(); });
+  }
+  function load(force){
+    if (!ctx.owner() || loading) return;
+    if (!force && hist && Date.now() - (load.at || 0) < 5 * 60 * 1000) { render(); return; }
+    var gen = generation;
+    loading = true; error = ''; render();
+    var a = ctx.fetchData('ai-cost-history.json').then(function(j){
+      if (gen !== generation) return;
+      if (!j || !Array.isArray(j.days)) throw new Error('The cost ledger is not written yet. It is saved by every build.');
+      hist = j;
+    }).catch(function(e){ if (gen === generation) error = e && e.status === 401 ? 'Sign in again to see costs.' : e && e.status === 404 ? 'The cost ledger is not written yet. It is saved by every build.' : 'The cost ledger could not be loaded (' + ((e && e.message) || 'no answer') + ').'; });
+    var b = fetch('/api/auth/owner-settings', { method: 'GET', cache: 'no-store', credentials: 'same-origin' }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if (gen !== generation) return;
+        if (r.status === 401) { ctx.revoke(); return; }
+        if (!r.ok || !j || !Array.isArray(j.settings)) throw new Error('The Settings service did not answer.');
+        settings = j; settingsError = '';
+      });
+    }).catch(function(e){ if (gen === generation) { settingsError = e.message || 'The Settings service did not answer.'; } });
+    Promise.all([a, b]).then(function(){ if (gen !== generation) return; loading = false; load.at = Date.now(); render(); });
+  }
+  function reset(){ generation++; hist = null; settings = null; error = ''; settingsError = ''; loading = false; editing = false; busy = false; saveMsg = ''; load.at = 0; var root = document.getElementById('running-costs-root'); if (root) root.innerHTML = ''; }
+  return { load: function(){ load(false); }, reset: reset };
+})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    hover: function(points){ return chHoverAttr(points); },
+    holidays: MARKET_HOLIDAYS,
+    services: [{"id":"claude","label":"Claude API","kind":"metered","payerKey":"COST_PAYER_CLAUDE","payerDefault":"minime","what":"Every scheduled AI call: the news read, the Top Picks grader, market themes, briefs and earnings-call summaries.","tracked":"Priced per call from the token counts Anthropic returns, at Anthropic's list prices. With an admin key, Anthropic's own bill is shown beside it."},{"id":"gemini","label":"Gemini API (backup)","kind":"metered","payerKey":"COST_PAYER_GEMINI","payerDefault":"unset","what":"Only used when a Claude call fails and the Gemini fallback is on.","tracked":"Priced per call from Google's token counts at the paid rates. Google's own bill needs a billing export and is not read."},{"id":"vercel","label":"Vercel","kind":"plan","plan":"Hobby (free)","payerKey":"COST_PAYER_VERCEL","payerDefault":"free","usdKey":"COST_VERCEL_USD","per":"month","what":"Hosts the site and its server functions."},{"id":"r2","label":"Cloudflare R2","kind":"plan","plan":"Free tier (10 GB)","payerKey":"COST_PAYER_R2","payerDefault":"free","usdKey":"COST_R2_USD","per":"month","what":"The private data store every build reads and writes."},{"id":"github","label":"GitHub","kind":"plan","plan":"Free (public repo, Actions included)","payerKey":"COST_PAYER_GITHUB","payerDefault":"free","usdKey":"COST_GITHUB_USD","per":"month","what":"The code and the scheduled builds (GitHub Actions)."},{"id":"domain","label":"Domain (mingstreet.app)","kind":"plan","plan":"Yearly renewal","payerKey":"COST_PAYER_DOMAIN","payerDefault":"unset","usdKey":"COST_DOMAIN_USD","per":"year","what":"The site's web address."},{"id":"other","label":"Other subscriptions","kind":"plan","plan":"Anything else (a data feed, a Vercel Pro upgrade…)","payerKey":"COST_PAYER_OTHER","payerDefault":"unset","usdKey":"COST_OTHER_USD","per":"month","what":"Add any paid plan the site uses that is not listed here."}],
+    freeServices: [["cron-job.org","Starts the on-time builds"],["PropLine odds API","Sports lines, free key"],["Webull OpenAPI","Paper trading account"],["Market data","Yahoo, SEC, FRED, BLS, Treasury, OpenFIGI, GDELT, CBOE"],["Discord","Owner sign-in and alerts"]],
+    payers: [["unset","Not set"],["minime","MiniMe"],["lilsean","LilSean"],["shared","Shared"],["free","Free plan, nobody pays"]],
+    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read"},
+    go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
   });
   var contactBox = (function contactClient(window, document, ctx) {
   var ticket = null, ticketAt = 0, sending = false, inbox = null, inboxBusy = false, bound = false;
@@ -73017,7 +73353,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // accessibility trees. The server separately withholds their data.
   function enforceOwnerUi(root){
     if (HAS_OWNER_ACCESS || !root || !root.querySelectorAll) return;
-    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
+    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
     if (root.matches && root.matches(selector)) { root.remove(); return; }
     root.querySelectorAll(selector).forEach(function(el){ el.remove(); });
   }
