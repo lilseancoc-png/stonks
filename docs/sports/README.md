@@ -155,10 +155,14 @@ plus manual dispatch, even when no Owner has the site open. It runs
 code, and logs only counts. Six bulk odds/lineup requests a run (four NBA and two NFL) is
 about 90 a day. `.github/workflows/nba-prop-research.yml` captures NBA
 research evidence at :22 and :52 from 16:22 to 03:52 UTC, 24 runs a day,
-each eight minutes before a possible on-the-hour or half-hour tip-off, since
-the research record's closing-line value counts only a capture within ten
-minutes of the start; three requests a run is 72 a day. That totals about 162 of the free
-1,000 PropLine requests a day before tracking refreshes and interactive use.
+each eight minutes before a possible on-the-hour or half-hour tip-off;
+three requests a run is 72 a day. That totals about 162 of the free 1,000
+PropLine requests a day before tracking refreshes and interactive use. Until
+2026-11-30 the research record's closing-line value counted only a capture
+within ten minutes of the start, which no capture met (0 of 173 games: the
+on-time dispatch lands on the hour and the backup cron starts hours late), so
+it now counts a capture up to two hours before the tip
+(`NBA_CLOSE_WINDOW_SECONDS`) and shows the median lead.
 Until 2026-11-17 the props scan ran every 30 minutes around the clock (48
 runs) and the research collector every five minutes (150 runs); the Owner
 cut both. Measured 2026-11-10 to 11-17, GitHub's scheduler started the props
@@ -226,6 +230,30 @@ by line move) plus `by_line_move`. The page shows saved line → close in the
 table, a "Beat the close" fact, the histogram and the split. Test:
 `node scripts/sports-clv-smoke.mjs`. No extra feed call: the scan already
 holds every current line.
+
+**What the books said, and the last pregame pair** (2026-11-30). Most NBA
+picks are issued 12 to 36 hours before the tip, at the first scan that sees a
+PrizePicks line, often before the sportsbooks post that player's prices (the
+pick then falls back to the rank score). Three reads measure lines against
+the books without changing which picks issue:
+- `by_book_price` and `by_reprice_watch` on the NBA record
+  (`bookPriceBucket` in `lib/sports/prop-record.mjs`): 3+ / 1-2 / no books
+  when the pick was issued, and whether 2+ books changed their price after
+  PrizePicks last moved the line (`market.movement.watch`). The break-even
+  split is `by_book` (both leagues, `bookBand`; 57.7% is the 2-pick 3x
+  break-even, 5- and 6-pick flex need about 54%). Every saved NBA pick keeps
+  its market block, so these cover the whole record.
+- `nba_research.closing_chance`: the books' no-margin chance on each issued
+  pick's original line at the last capture with 3+ books within two hours of
+  the tip (`head.closing`), the average of exact prices, how often it came true
+  and how many cleared 57.7% at the lowest book.
+- `nba_research.last_pregame_pair`: each capture with 3+ books on both of the
+  board's picks overwrites `head.late` in the research index; the capture skip
+  after the tip freezes it. Counted when captured within two hours of the tip.
+  Starts with captures from 2026-11-30; the first issued pair is unchanged.
+The board and slate cards tag each pick "clears 57.7%" / "below 57.7%" beside
+the books' lowest chance (`playableTag` in `sports-client.mjs`). Tests:
+`node scripts/sports-clv-smoke.mjs`, `node scripts/nba-alpha-smoke.mjs`.
 
 ## Pages
 

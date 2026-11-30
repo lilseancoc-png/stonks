@@ -409,6 +409,9 @@ export function renderSportsCss() {
 .sp-source-fold[open] > summary::after { content: '\\25B4'; }
 .sp-source-fold[open] > summary { margin-bottom: 8px; }
 .sp-be { margin: 4px 0 14px; }
+.sp-be-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--muted-strong); background: color-mix(in srgb, var(--border) 60%, transparent); white-space: nowrap; }
+.sp-be-tag.is-ok { color: var(--pos); background: color-mix(in srgb, var(--pos) 14%, transparent); }
+.sp-table tr.sp-split-head th { padding-top: 10px; font-weight: 600; color: var(--muted-strong); background: transparent; }
 .sp-be-head, .sp-be-scale { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted-strong); font-variant-numeric: tabular-nums; }
 .sp-be-head b { color: var(--text); font-weight: 600; margin-left: 4px; }
 .sp-be-head b.sp-pos { color: var(--pos); } .sp-be-head b.sp-neg { color: var(--neg); }

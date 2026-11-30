@@ -326,6 +326,26 @@ const summary = await nbaResearchSummary({ load: recordLoader(store), seasons: [
 assert.equal(summary.wins, 2); assert.equal(summary.both_win, 1); assert.equal(summary.calibration.n, 2);
 assert.equal(summary.paper.net_units, 2); assert.equal(summary.paper_by_screen.positive_screen.resolved, 1);
 assert.equal(summary.closing_value.n, 2); assert.ok(summary.closing_value.average_probability_change > 0);
+// 2026-11-30: books' closing chance on the saved lines, the last pregame
+// pair (3+ books on both, frozen at the tip) and the splits on what the books
+// said at issue.
+assert.equal(summary.closing_chance.n, 2); assert.equal(summary.closing_chance.too_early, 0); assert.equal(summary.closing_chance.observed.win_rate, 1);
+assert.ok(summary.closing_chance.average_probability > 0.5 && summary.closing_chance.median_lead_seconds > 0 && summary.closing_chance.median_lead_seconds <= 7200);
+assert.equal(summary.last_pregame_pair.counted_games, 1); assert.equal(summary.last_pregame_pair.wins, 2); assert.equal(summary.last_pregame_pair.both_win, 1);
+assert.ok(summary.last_pregame_pair.average_market_low > 0.5 && summary.last_pregame_pair.win_range.high === 1);
+assert.equal(summary.issued_by_book_price.books_3_plus.wins, 2);
+assert.ok(Math.abs(summary.playable_rate - 1 / Math.sqrt(3)) < 1e-6);
+const lateHead = JSON.parse(objects.get(sportsKey('nba-research-index', { sport: 'nba', season: 2026 }))).games[game.game_id];
+assert.equal(lateHead.late.captured_utc, lateHead.latest_capture_utc, 'the last pregame pair follows the newest book-priced capture');
+assert.equal(lateHead.issued[0].issued_utc, undefined); assert.notEqual(lateHead.late.snapshot_id, saved.points[0].snapshot_id, 'the first issued pair stays separate from the last pregame pair');
+// A pair captured more than two hours before the tip is not a tip-time pick.
+const earlyIx = JSON.parse(objects.get(sportsKey('nba-research-index', { sport: 'nba', season: 2026 })));
+earlyIx.games[game.game_id].late = { ...earlyIx.games[game.game_id].late, lead_seconds: 3 * 3600 };
+earlyIx.games[game.game_id].closing = { ...earlyIx.games[game.game_id].closing, lead_seconds: 3 * 3600 };
+const earlyLoad = async (kind, ctx) => kind === 'nba-research-index' ? earlyIx : recordLoader(store)(kind, ctx);
+const earlySummary = await nbaResearchSummary({ load: earlyLoad, seasons: [2026], now: Date.parse(game.start_utc) + 1000 });
+assert.equal(earlySummary.last_pregame_pair.counted_games, 0); assert.equal(earlySummary.last_pregame_pair.too_early, 1);
+assert.equal(earlySummary.closing_chance.n, 0); assert.equal(earlySummary.closing_chance.too_early, 2); assert.equal(earlySummary.closing_value.n, 0);
 put('player-games', { rows: finalRows.slice(0, 1) }, { season: 2026 });
 const incomplete = await nbaResearchSummary({ load: recordLoader(store), seasons: [2026], now: Date.parse(game.start_utc) + 1000 });
 assert.equal(incomplete.pending, 1); assert.equal(incomplete.voids, 0); assert.equal(incomplete.paper.resolved, 0, 'missing NBA rows do not invent settlement or profit');
