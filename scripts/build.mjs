@@ -34221,10 +34221,20 @@ const AI_SLOT_POLL_BUFFER_MS = 120;
 // acquireAiSlot (fresh calls AND retries), so the cap is enforced there:
 // once today's recorded spend crosses the ceiling the slot REJECTS, the
 // caller's existing degrade-gracefully catch path kicks in (reuse last-good,
-// skip the gloss), and the build still ships. Four million recorded tokens and
+// skip the gloss), and the build still ships. Ten million recorded tokens and
 // 750 reserved attempts bound both verbose calls and concurrent fan-outs. 0
-// disables either guard explicitly.
-const AI_DAILY_TOKEN_CAP = Number(process.env.AI_DAILY_TOKEN_CAP || 4_000_000);
+// disables either guard explicitly. The token cap was 4M until 2026-11-30
+// (owner): under Claude the ledger counts cache-read input tokens too (60% of
+// the day's input on 2026-11-30), so 4M ran out by 15:30 ET at only ~$1.70.
+// The dollar cap below now holds spend to the daily budget.
+const AI_DAILY_TOKEN_CAP = Number(process.env.AI_DAILY_TOKEN_CAP || 10_000_000);
+// Daily DOLLAR ceiling (2026-11-30): today's estimated AI spend (the same
+// per-bucket estimate the usage summary and Running costs page show) may not
+// pass the Owners' budget. AI_DAILY_USD_CAP wins, else the Owner Settings
+// budget COST_BUDGET_DAY_USD, else $4. Bulk calls stop AI_RESERVED_USD short
+// of it so the narrative + Brief calls still run. 0 disables.
+const AI_DAILY_USD_CAP = aiUsdCapFrom(process.env);
+const AI_RESERVED_USD = Math.max(0, Number(process.env.AI_RESERVED_USD ?? 0.2) || 0);
 const AI_DAILY_CALL_CAP = Number(process.env.AI_DAILY_CALL_CAP || 750);
 // Headroom held back under both ceilings for the few calls whose output the
 // whole page leans on (market narratives + the Brief). Bulk per-ticker passes
@@ -34254,6 +34264,29 @@ function aiTokensToday() {
   for (const byModel of Object.values(byDate)) {
     for (const b of Object.values(byModel)) {
       total += (b.inputTokens || 0) + (b.outputTokens || 0) + (b.thoughtTokens || 0);
+    }
+  }
+  return total;
+}
+export function aiUsdCapFrom(env = {}) {
+  for (const key of ["AI_DAILY_USD_CAP", "COST_BUDGET_DAY_USD"]) {
+    const raw = env[key];
+    if (raw == null || String(raw).trim() === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return 4;
+}
+// Today's estimated spend, summed per model bucket (unpriced models count 0).
+function aiUsdToday() {
+  if (!_aiUsageState || !_aiUsageState.dates) return 0;
+  const byDate = _aiUsageState.dates[new Date().toISOString().slice(0, 10)];
+  if (!byDate) return 0;
+  let total = 0;
+  for (const [model, byModel] of Object.entries(byDate)) {
+    for (const b of Object.values(byModel)) {
+      const usd = estimateAiBucketCost(model, b);
+      if (Number.isFinite(usd)) total += usd;
     }
   }
   return total;
@@ -34297,6 +34330,15 @@ function acquireAiSlot(opts = {}) {
     try {
       // Non-priority callers stop short of the hard ceiling so the reserved
       // headroom stays available for the narrative + Brief calls.
+      const usdNow = AI_DAILY_USD_CAP > 0 ? aiUsdToday() : 0;
+      if (AI_DAILY_USD_CAP > 0 && (usdNow >= AI_DAILY_USD_CAP || aiReserveBlocks(usdNow, AI_DAILY_USD_CAP, AI_RESERVED_USD, priority))) {
+        _aiBudgetStopped = true;
+        if (!_aiCapLogged) {
+          _aiCapLogged = true;
+          console.log(`  ⚠ AI daily dollar budget reached ($${usdNow.toFixed(2)} of $${AI_DAILY_USD_CAP.toFixed(2)}${usdNow < AI_DAILY_USD_CAP ? ", reserve held for narratives + the Brief" : ""}) — refusing further AI calls today; deterministic paths continue.`);
+        }
+        throw new Error(`AI daily dollar cap exceeded ($${usdNow.toFixed(2)} >= $${AI_DAILY_USD_CAP.toFixed(2)})`);
+      }
       const reserveTokens = aiReserveBlocks(aiTokensToday(), AI_DAILY_TOKEN_CAP, AI_RESERVED_TOKENS, priority);
       const reserveCalls = aiReserveBlocks(_aiCallsAtBuildStart + _aiAttemptSlots, AI_DAILY_CALL_CAP, AI_RESERVED_CALLS, priority);
       if (reserveTokens || reserveCalls) {
@@ -34798,7 +34840,7 @@ function classifyAiError(err, attempt, model = null) {
   const combined = msg + " " + causeMsg;
   // An intentional local spend stop is not a provider-health incident and must
   // never trigger retries, model failover, or an AI-down alert.
-  if (/AI daily (?:token|call) cap exceeded/i.test(combined)) return null;
+  if (/AI daily (?:token|call|dollar) cap exceeded/i.test(combined)) return null;
   const isDeadModel = /\b404\b|NOT_FOUND/i.test(combined) && /model/i.test(combined);
   AI_HEALTH.failAttempts += 1;
   // Out of credit or past a spend limit (2026-11-29): no retry clears it, and
