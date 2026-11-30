@@ -6925,7 +6925,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   // the stated-vs-actual bins for the 10-session chance.
   function slpHonestyHtml(d){
     var h = (d.scorecard && d.scorecard.honesty) || {};
-    var rows = [['5 sessions', h.p5], ['10 sessions', h.p10], ['20 sessions', h.p20], ['Hits +25% first', h.pTp]];
+    var rows = [['5 sessions', h.p5], ['10 sessions', h.p10], ['20 sessions', h.p20], ['Hits +25% first (stated from Nov 20, window over)', h.pTp]];
     var body = rows.map(function(r){
       var x = r[1] || {};
       var better = x.skillVsBase == null ? '' : x.skillVsBase > 0.01 ? 'sig-pos' : x.skillVsBase < -0.01 ? 'sig-neg' : '';
@@ -63427,7 +63427,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       wbGroupTable('By structure', closed, function(x){ return x.t.structure === 'long' ? 'Single option' : x.t.structure === 'credit_vertical' ? 'Credit spread' : 'Debit spread'; }) +
       wbGroupTable('By sector', withRec, function(x){ return x.rec.sector; }) +
       wbGroupTable('By market regime at entry', withRec, function(x){ return x.rec.entryRegime; }) +
-      (popRows.length ? '<div class="acc-an-subhead">Probability of profit: predicted vs real</div><p class="hint acc-research-note">If the model is calibrated, the real win rate sits near the predicted one in each row.</p><div class="acc-tscroll"><table class="acc-qtable"><thead><tr><th>Predicted</th><th>Trades</th><th>Avg predicted</th><th>Real win rate</th></tr></thead><tbody>' + popRows.join('') + '</tbody></table></div>' : '') +
+      (popRows.length ? '<div class="acc-an-subhead">Hold-to-expiry odds vs real win rate</div><p class="hint acc-research-note">The odds are for holding to expiry (the stock past the breakeven); trades close earlier at +25% or -50%, so the two need not match. The Chance column on Open picks is the exit-aware chance.</p><div class="acc-tscroll"><table class="acc-qtable"><thead><tr><th>Predicted</th><th>Trades</th><th>Avg predicted</th><th>Real win rate</th></tr></thead><tbody>' + popRows.join('') + '</tbody></table></div>' : '') +
       (reasonRows.length ? '<div class="acc-an-subhead">Why the engine closed them</div>' + wbBars(reasonRows) : '');
 
     // 4. Model check ---------------------------------------------------------------
@@ -63534,9 +63534,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (c.iv != null && isFinite(Number(c.iv))) gk.push('IV ' + Math.round(Number(c.iv) * 100) + '%');
     if (c.delta != null && isFinite(Number(c.delta))) gk.push('Δ ' + Number(c.delta).toFixed(2));
     if (c.thetaDay != null && isFinite(Number(c.thetaDay))) gk.push('Θ ' + accSignedUsd(c.thetaDay) + '/day');
-    if (c.pop != null && isFinite(Number(c.pop))) gk.push('PoP ' + Math.round(Number(c.pop) * 100) + '%');
+    if (c.pop != null && isFinite(Number(c.pop))) gk.push('Expiry odds ' + Math.round(Number(c.pop) * 100) + '%');
     if (gk.length) specRow('At entry', gk.join(' · '),
-      'Implied volatility, delta, daily time decay and probability-of-profit of the position when the pick shipped.');
+      'Implied volatility, delta, daily time decay and the hold-to-expiry odds (chance the stock finishes past the breakeven at expiry; not the chance the trade makes money, since trades close at +25% or -50%) when the pick shipped.');
     // Where the contract stands: modeled mark now (open) / at exit (closed).
     var pnl = Number(e.optionPnlPct);
     if (e.optionPnlPct != null && isFinite(pnl)){
@@ -63754,7 +63754,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     thesis2:    { label: 'Thesis (secondary)', key: function(e){ return e.thesisCategorySecondary || 'none'; }, lab: function(k){ return k === 'none' ? '— none' : (ACC_THESIS_LABEL[k] || k); }, order: ACC_THESIS_ORDER.concat(['none']) },
     conviction: { label: 'Conviction', key: accConvictionTier, lab: function(k){ return k; }, order: ['Very High','High'] },
     dte:        { label: 'DTE', key: accDteBucket, lab: function(k){ return k; }, order: ['0-7','8-21','22-45','45+','Unknown'] },
-    pop:        { label: 'PoP', key: accPopBucket, lab: function(k){ return k; }, order: ['<30%','30-45%','45-60%','>60%','Unknown'] },
+    pop:        { label: 'Expiry odds', key: accPopBucket, lab: function(k){ return k; }, order: ['<30%','30-45%','45-60%','>60%','Unknown'] },
     regime:     { label: 'Market regime', key: function(e){ return e.entryRegime || 'Unknown'; }, lab: function(k){ return ACC_REGIME_LABEL[k] || k; }, order: ACC_REGIME_ORDER },
     sector:     { label: 'Sector', key: accSectorOf, lab: function(k){ return k; }, order: null },
     side:       { label: 'Side', key: function(e){ return e.side === 'put' ? 'put' : 'call'; }, lab: function(k){ return k === 'put' ? 'Put' : 'Call'; }, order: ['call','put'] },
@@ -64942,7 +64942,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
           (rep.working.length ? '<ul class="acc-sum-list">' + rep.working.map(function(s){ return accSumSegRow(s, true); }).join('') + '</ul>' : '<p class="muted acc-an-note">No segment with ≥' + rep.segMin + ' trades is positive yet.</p>') + '</div>' +
         '<div class="acc-sum-col"><div class="acc-an-subhead">Negative cohort observations</div>' +
           (rep.lagging.length ? '<ul class="acc-sum-list">' + rep.lagging.map(function(s){ return accSumSegRow(s, false); }).join('') + '</ul>' : '<p class="muted acc-an-note">No segment with ≥' + rep.segMin + ' trades is negative — nothing stands out yet.</p>') + '</div>' +
-      '</div><p class="hint acc-an-note">Segments span every breakdown dimension (side, conviction, thesis, structure, DTE, PoP, regime, sector); only buckets with ≥' + rep.segMin + ' resolved trades are displayed. These overlapping samples are exploratory, not validated drivers of performance. R = return on risk per trade.</p>';
+      '</div><p class="hint acc-an-note">Segments span every breakdown dimension (side, conviction, thesis, structure, DTE, expiry odds, regime, sector); only buckets with ≥' + rep.segMin + ' resolved trades are displayed. These overlapping samples are exploratory, not validated drivers of performance. R = return on risk per trade.</p>';
     } else if (rep.n) {
       colsBlock = '<div class="acc-an-subhead">Preliminary cohort observations</div><p class="muted acc-an-note">Needs at least ' + rep.segMin + ' resolved trades in a segment before it can be called out — keep letting the record build.</p>';
     }
@@ -65411,11 +65411,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       bkBest ? { val: accMoney(bkBest.m.expectancy, true), lbl: 'best bucket — ' + escapeHtml(bkBest.label), cls: accSignClass(bkBest.m.expectancy), tip: bkTip(bkBest) } : null,
       bkWorst ? { val: accMoney(bkWorst.m.expectancy, true), lbl: 'weakest bucket — ' + escapeHtml(bkWorst.label), cls: accSignClass(bkWorst.m.expectancy), tip: bkTip(bkWorst) } : null,
     ], bkSegs.length
-      ? 'Best and weakest expectancy across the DTE / PoP / conviction / thesis buckets below (' + moneyUnit + '; a bucket needs ≥' + MINBK + ' trades to qualify).'
+      ? 'Best and weakest expectancy across the DTE / expiry odds / conviction / thesis buckets below (' + moneyUnit + '; a bucket needs ≥' + MINBK + ' trades to qualify).'
       : 'A bucket needs ≥' + MINBK + ' trades before a best / weakest call-out — keep letting the record build.');
     function section(title, dimName, opts){ return '<div class="acc-an-subhead">' + escapeHtml(title) + '</div>' + accBucketTableHtml(accBucketize(dec, dimName), Object.assign({ dimLabel: ACC_DIMS[dimName].label, basis: metricBasis }, opts || {})); }
     var tables = section('By days-to-expiration (DTE)', 'dte') +
-      section('By modeled probability-of-profit (PoP)', 'pop') +
+      section('By hold-to-expiry odds (stock past breakeven at expiry)', 'pop') +
       section('By conviction tier', 'conviction') +
       section('By thesis category', 'thesis', { total: true }) +
       (dec.some(function(e){ return e && e.eventPlay && e.eventPlay.kind; }) ? section('By event play (macro events, earnings, post-shock puts)', 'event', { total: true }) : '');
@@ -68436,8 +68436,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (c.pop != null && isFinite(c.pop)){
       var popPct = Math.round(Number(c.pop) * 100);
       var popCls = popPct >= 55 ? 'good' : popPct >= 45 ? 'fair' : 'bad';
-      pop = '<div class="pick-contract-rr pick-rr-' + popCls + '" title="Probability the position is profitable at expiry — the risk-neutral chance the stock finishes past the breakeven, from the contract IV and time to expiry. A long single option is structurally a minority-of-the-time winner; a defined-risk spread or a closer-to-the-money strike raises it.">' +
-        '≈' + popPct + '% chance of profit by expiry' +
+      pop = '<div class="pick-contract-rr pick-rr-' + popCls + '" title="Hold-to-expiry odds: the chance the stock finishes past the breakeven at expiry (Black-Scholes N(d2) at the contract IV). It is not the chance the trade makes money: trades close early at +25% or -50%. The Chance column on Open picks follows those exits. A long single option is structurally a minority-of-the-time winner at expiry; a defined-risk spread or a closer-to-the-money strike raises it.">' +
+        '≈' + popPct + '% odds past breakeven if held to expiry' +
       '</div>';
     }
     var liqParts = [];
@@ -68919,7 +68919,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   };
   var PICK_SORTS = ['conviction', 'alpha', 'sector', 'side', 'dte', 'breakeven', 'premium', 'pop', 'delta', 'iv', 'oi', 'maxloss', 'score'];
   var PICKS_VIEW_EXTRAS = [['chart', 'Risk map']];
-  // Risk map: max loss per contract (across) against chance of profit (up).
+  // Risk map: max loss per contract (across) against the hold-to-expiry odds (up).
   // Picks without a chance-of-profit read fall back to the stock move needed
   // to break even, on its own chart so the two scales never mix.
   function picksRiskMapHtml(picks){
@@ -68932,7 +68932,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var lines = p.symbol + ' ' + side.toUpperCase() + (ready ? ' · ready' : ' · watching') +
         (p.marketAdjustment ? '\nStock conviction '+Number(p.stockConviction).toFixed(1)+' · Market trade score '+Number(p.tradeScore).toFixed(1) : '') +
         '\nMax loss $' + (loss == null ? '—' : Math.round(loss).toLocaleString()) + ' per contract' +
-        (pop != null ? '\nChance of profit ' + Math.round(pop * 100) + '%' : '') +
+        (pop != null ? '\nExpiry odds ' + Math.round(pop * 100) + '%' : '') +
         (be != null ? '\nBreakeven move ' + (be > 0 ? '+' : '') + be.toFixed(1) + '%' : '') +
         (c.dte != null ? '\n' + c.dte + ' days to expiry' : '') +
         (c.earningsInWindow ? '\nEarnings before expiry' : '');
@@ -68943,7 +68943,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     });
     var money = function(v){ return '$' + (v >= 1000 ? (Math.round(v / 100) / 10) + 'k' : Math.round(v)); };
     var out = '<div class="picks-riskmap"><div class="sc-controls"><span class="sc-legend"><i class="sc-key call"></i>Call <i class="sc-key put"></i>Put <span class="pr-ready-key"></span>Bigger dot = ready to buy</span></div>';
-    var a = scatterSvgHtml(withPop, { xLabel: 'Max loss per contract', yLabel: 'Chance of profit %', xFmt: money, yFmt: function(v){ return Math.round(v) + '%'; }, h: 340, ariaLabel: 'Top Picks risk map' });
+    var a = scatterSvgHtml(withPop, { xLabel: 'Max loss per contract', yLabel: 'Hold-to-expiry odds %', xFmt: money, yFmt: function(v){ return Math.round(v) + '%'; }, h: 340, ariaLabel: 'Top Picks risk map' });
     var b = scatterSvgHtml(withBe, { xLabel: 'Max loss per contract', yLabel: 'Stock move needed to break even %', xFmt: money, yFmt: function(v){ return v.toFixed(1) + '%'; }, h: 300, ariaLabel: 'Top Picks by breakeven move' });
     if (a) out += '<div class="sc-host">' + a + '</div>';
     if (b) out += (a ? '<p class="hint">These picks have no chance-of-profit read, so they are shown by the stock move needed to break even (lower is easier).</p>' : '') + '<div class="sc-host">' + b + '</div>';
@@ -68973,7 +68973,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       { label: 'Premium', num: true, cell: function(p){ return money(pickPremium(p)); }, sort: pickPremium },
       { label: 'Max loss', num: true, title: 'Per contract', cell: function(p){ var v = pickMaxLossUsd(p); return v == null ? '' : '$' + Math.round(v).toLocaleString(); }, sort: pickMaxLossUsd },
       { label: 'Breakeven', num: true, title: 'Stock move needed to break even at expiry', cell: function(p){ var v = PICK_SORT_MISSING.breakeven(p); return v == null ? '' : (v > 0 ? '+' : '') + v.toFixed(1) + '%'; }, sort: function(p){ var v = PICK_SORT_MISSING.breakeven(p); return v == null ? null : Math.abs(v); } },
-      { label: 'PoP', num: true, cell: function(p){ return pct(PICK_SORT_VALUE.pop(p)); }, sort: PICK_SORT_VALUE.pop },
+      { label: 'Expiry odds', num: true, title: 'Hold-to-expiry odds: the chance the stock finishes past the breakeven at expiry (Black-Scholes N(d2) at the contract IV). It is not the chance the trade makes money: trades close early at +25% or -50%. The Chance column on Open picks follows those exits.', cell: function(p){ return pct(PICK_SORT_VALUE.pop(p)); }, sort: PICK_SORT_VALUE.pop },
       { label: 'Delta', num: true, cell: function(p){ var d = PICK_SORT_VALUE.delta(p); return d == null ? '' : d.toFixed(2); }, sort: PICK_SORT_VALUE.delta },
       { label: 'IV', num: true, cell: function(p){ return pct(PICK_SORT_VALUE.iv(p)); }, sort: PICK_SORT_VALUE.iv },
       { label: 'OI', num: true, cell: function(p){ var v = PICK_SORT_VALUE.oi(p); return v == null ? '' : v.toLocaleString(); }, sort: PICK_SORT_VALUE.oi }
@@ -70734,7 +70734,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (c.pop != null && isFinite(c.pop)){
         var popP = Math.round(Number(c.pop) * 100);
         var popC = popP >= 55 ? ' ptc-con-be-good' : popP >= 45 ? ' ptc-con-be-fair' : ' ptc-con-be-bad';
-        popChip = '<span class="ptc-con-pop' + popC + '" title="Probability of profit at expiry — the risk-neutral chance the stock finishes past the breakeven.">≈' + popP + '% PoP</span>';
+        popChip = '<span class="ptc-con-pop' + popC + '" title="Hold-to-expiry odds: the chance the stock finishes past the breakeven at expiry (Black-Scholes N(d2) at the contract IV). It is not the chance the trade makes money: trades close early at +25% or -50%. The Chance column on Open picks follows those exits.">≈' + popP + '% expiry odds</span>';
       }
       var econTitle = 'Suggested contract: $' + c.strike + ' ' + sideLabel + ' · ' + (c.expiryLabel || '') + ' (' + c.dte + 'd)' +
         (premPerContract ? ' · ' + premPerContract : '') +
