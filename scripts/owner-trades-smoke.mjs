@@ -372,10 +372,184 @@ await ok("scan: a failing or paged history never throws and keeps what it had", 
   assert.equal(Date.parse(OT.scanWindow(working, T0).start_time), T0 - 5 * 3600000 - 60000);
 });
 
+// --- 6. Build 2: notes, what Mingstreet held, the engines beside you, the book ----
+const freeze = (o) => { if (o && typeof o === "object") { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
+await ok("stamp: what Mingstreet held at entry is stamped once, from directions only, and never changes", () => {
+  const acc = { open: [
+    { symbol: "AAA", side: "call", contract: { structure: "long" } },
+    { symbol: "AAA", side: "put", engine: "flow", contract: { structure: "long" } },
+    { symbol: "BBB", side: "call", contract: { structure: "shares" } },
+    { symbol: "DDD", side: "put", engine: "flow", contract: { structure: "credit_vertical" } },
+  ] };
+  const ctx = OT.entryContext(acc, "2026-11-20T15:00:00.000Z");
+  assert.deepEqual(ctx.bySymbol.AAA, { picks: [1], engines: [{ engine: "flow", bias: -1 }] });
+  assert.deepEqual(ctx.bySymbol.DDD.engines[0].bias, 1, "a put credit spread bets up");
+  const iso = "2026-11-20T15:05:00.000Z";
+  const rows = [appStock(1, "AAA", "BUY", 1, 10, iso), appOption(2, "BBB", "BUY", [leg("BBB", "BUY", "PUT", 50, 1)], 1, 2, iso), appStock(3, "CCC", "BUY", 1, 10, iso),
+    appOption(4, "DDD", "BUY", [leg("DDD", "BUY", "CALL", 100, 1), leg("DDD", "SELL", "CALL", 110, 1)], 1, 3, iso),
+    appOption(5, "EEE", "SELL", [leg("EEE", "SELL", "PUT", 100, 1), leg("EEE", "BUY", "PUT", 90, 1)], 1, 2, iso, "SELL_TO_OPEN")];
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [rows], { context: ctx }).record;
+  const st = (n) => rec.orders[HEX(n)].stamp;
+  assert.equal(st(1).view, "mixed"); assert.equal(st(2).view, "against"); assert.equal(st(3).view, "none");
+  assert.equal(st(4).bias, 1, "a call debit spread bets up"); assert.equal(st(4).view, "with");
+  assert.equal(st(5).bias, 1, "a sold put spread bets up");
+  assert.deepEqual(Object.keys(st(1)).sort(), ["atIso", "bias", "engines", "topPicks", "view"], "directions and names only, no sizes or prices");
+  const again = OT.ingestOrderHistory(rec, [rows], { context: OT.entryContext({ open: [] }) }).record;
+  assert.deepEqual(again.orders[HEX(1)].stamp, st(1), "set once");
+  assert.equal(OT.ingestOrderHistory(OT.emptyOwnerRecord(), [rows]).record.orders[HEX(1)].stamp, null, "no context, no stamp");
+  const v = OT.ownerTradesView(rec, { nameOf: (k) => ENGINES[k]?.name || k });
+  const a = v.open.find((t) => t.symbol === "AAA");
+  assert.equal(a.stamp.engines[0].name, ENGINES.flow.name); assert.ok(OT.POSITION_ID_RE.test(a.id)); assert.equal(a.units, 1);
+});
+await ok("notes: checked, saved only to the Owner's own notes file, and a relabel moves a trade out of (or into) the stats", () => {
+  const iso = (d) => `2026-11-2${d}T15:00:00.000Z`;
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appStock(1, "AAA", "BUY", 10, 100, iso(0)), appStock(2, "AAA", "SELL", 10, 110, iso(2))]]).record;
+  const id = OT.ownerTradesView(rec).closed[0].id;
+  let doc = OT.readOwnerNotes(null);
+  const bad = (note, re) => { const r = OT.applyOwnerNote(doc, { id, note }); assert.ok(r.error && re.test(r.error), JSON.stringify(r)); assert.equal(r.doc, doc); };
+  bad({ placedBy: "Someone" }, /MiniMe or LilSean/); bad({ conviction: 6 }, /1 to 5/); bad({ stop: "-1" }, /price above 0/); bad({ label: "engine" }, /bad label/); bad({ journalId: "x" }, /journal/);
+  assert.equal(OT.applyOwnerNote(doc, { id: "W1", note: {} }).status, 400, "only a trade id");
+  const r = OT.applyOwnerNote(doc, { id, note: { placedBy: "LilSean", thesis: "  breakout‮  ", conviction: "4", stop: "95.5", target: "", setup: "breakout" } }, { by: "MiniMe", nowIso: iso(3) });
+  assert.ok(r.save); doc = r.doc;
+  assert.deepEqual(doc.trades[id], { placedBy: "LilSean", thesis: "breakout", conviction: 4, stop: 95.5, setup: "breakout", updatedIso: iso(3), updatedBy: "MiniMe" });
+  assert.equal(OT.applyOwnerNote(doc, { id, note: { conviction: 4 } }).save, false, "no change, no save");
+  let v = OT.ownerTradesView(rec, { notes: doc });
+  assert.equal(v.closed[0].placedBy, "LilSean"); assert.equal(v.closed[0].notes.thesis, "breakout"); assert.equal(v.stats.closed, 1);
+  doc = OT.applyOwnerNote(doc, { id, note: { label: "top-picks-match" } }).doc;
+  v = OT.ownerTradesView(rec, { notes: doc });
+  assert.equal(v.stats.closed, 0, "relabeled as an agent-placed Top Pick: out of the stats"); assert.equal(v.closed[0].scanLabel, "owner");
+  doc = OT.applyOwnerNote(doc, { id, note: { label: "", placedBy: "", thesis: "", conviction: null, stop: "", setup: "" } }).doc;
+  assert.equal(doc.trades[id], undefined, "clearing every field removes the trade's notes");
+  assert.equal(OT.readOwnerNotes(Buffer.from("{bad")).version, 1);
+  assert.ok(OT.OWNER_NOTES_KEY.startsWith("_stonks/owner-trades/"), "a raw private key, never published");
+  const mirrorSrc = fs.readFileSync(path.join(ROOT, "lib/webull-mirror.mjs"), "utf8");
+  assert.ok(!/notes\.json|OWNER_NOTES|applyOwnerNote/.test(mirrorSrc), "the mirror never reads or writes notes");
+});
+await ok("engines beside you: their closed Webull trades from real fills, Top Picks on its own row; the ledger is only read", () => {
+  const since = "2026-11-19T12:00:00.000Z";
+  const ledger = freeze({ trades: {
+    a: { engine: "flow", symbol: "AAA", side: "call", structure: "long", fillPrice: 2, closeFillPrice: 3, closedQty: 2, fees: 1.2, fillIso: "2026-11-20T15:00:00Z", closeFillIso: "2026-11-22T15:00:00Z" },
+    b: { engine: null, symbol: "BBB", side: "call", structure: "shares", fillPrice: 100, closeFillPrice: 90, closedQty: 10, fees: 0, fillIso: "2026-11-20T15:00:00Z", closeFillIso: "2026-11-21T15:00:00Z" },
+    c: { engine: "flow", symbol: "AAA", side: "put", structure: "credit_vertical", fillPrice: 1.5, closeFillPrice: 0.5, closedQty: 1, fees: 0.5, fillIso: "2026-11-20T15:00:00Z", closeFillIso: "2026-11-24T15:00:00Z" },
+    d: { engine: "flow", symbol: "AAA", side: "call", structure: "long", fillPrice: 2, closeFillPrice: 9, closedQty: 1, fees: 0, fillIso: "2026-11-10T15:00:00Z", closeFillIso: "2026-11-12T15:00:00Z" },
+    e: { engine: "flow", symbol: "AAA", side: "call", structure: "long", fillPrice: 2, closeFillPrice: null, openQty: 1, fillIso: "2026-11-21T15:00:00Z" },
+  } });
+  const before = JSON.stringify(ledger);
+  const cmp = OT.engineComparison(ledger, since, { nameOf: (k) => ENGINES[k]?.name || k });
+  assert.equal(cmp.all.closed, 2, "closed before the record started, or still open: left out");
+  assert.equal(cmp.all.totalUsd, r2((3 - 2) * 2 * 100 - 1.2 + (1.5 - 0.5) * 100 - 0.5), "a credit spread gains as it falls");
+  const tp = cmp.rows.find((x) => x.key === "top-picks");
+  assert.equal(tp.name, "Top Picks"); assert.equal(tp.totalUsd, -100);
+  assert.equal(cmp.rows.find((x) => x.key === "flow").name, ENGINES.flow.name);
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(since), [[appStock(1, "AAA", "BUY", 1, 10, "2026-11-21T16:00:00.000Z")]]).record;
+  const v = OT.ownerTradesView(rec, { ledger, nowIso: "2026-11-23T16:00:00.000Z", nameOf: (k) => ENGINES[k]?.name || k });
+  assert.deepEqual(v.open[0].sameStock.map((x) => x.bias), [1, 1, 1], "the engine trades on the stock in your dates (a sold put spread bets up)");
+  assert.equal(JSON.stringify(ledger), before, "the ledger is unchanged");
+});
+await ok("splits and journal: groups of your record; a linked entry, else nearby calls on the same stock and direction", () => {
+  const d = (h) => new Date(Date.parse("2026-11-20T15:00:00.000Z") + h * 3600000).toISOString();
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appStock(1, "AAA", "BUY", 10, 100, d(0)), appStock(2, "AAA", "SELL", 10, 110, d(30)),
+    appOption(3, "BBB", "BUY", [leg("BBB", "BUY", "PUT", 50, 1)], 1, 2, d(1)), appOption(4, "BBB", "SELL", [leg("BBB", "SELL", "PUT", 50, 1)], 1, 1, d(200))]],
+    { context: OT.entryContext({ open: [{ symbol: "AAA", side: "call", contract: {} }] }) }).record;
+  const sp = Object.fromEntries(OT.ownerTradesView(rec).splits.map((x) => [x.name, x.closed]));
+  assert.equal(sp.Shares, 1); assert.equal(sp.Options, 1); assert.equal(sp["Bet up"], 1); assert.equal(sp["Bet down"], 1);
+  assert.equal(sp["With Mingstreet at entry"], 1); assert.equal(sp["Nothing open at entry"], 1); assert.equal(sp["Held under 5 days"], 1); assert.equal(sp["Held 5 to 20 days"], 1);
+  const pos = OT.ownerTradesView(rec).closed.find((t) => t.symbol === "AAA");
+  const j = { entries: [
+    { id: "jabc123def0000a1", createdAt: d(-10), text: "AAA higher", call: { subject: "AAA", direction: "up" } },
+    { id: "jabc123def0000a2", createdAt: d(-200), text: "too early", call: { subject: "AAA", direction: "up" } },
+    { id: "jabc123def0000a3", createdAt: d(-5), text: "wrong way", call: { subject: "AAA", direction: "down" } },
+  ] };
+  assert.deepEqual(OT.journalMatches(j, pos, null).suggest.map((e) => e.id), ["jabc123def0000a1"]);
+  assert.equal(OT.journalMatches(j, pos, "jabc123def0000a3").linked.id, "jabc123def0000a3", "a link wins");
+  const viaUrl = { entries: [{ id: "jabc123def0000a4", createdAt: d(5), text: "x", evidence: [{ kind: "page", url: `/?tab=my-trades&trade=${pos.id}` }] }] };
+  assert.equal(OT.journalMatches(viaUrl, pos, null).linked.id, "jabc123def0000a4", "the journal's page link to the trade links it");
+});
+await ok("book: your open trades are measured alone; the engine book, by engine and by stock are identical with or without them", async () => {
+  const { computeBookExposure } = await import("../lib/mcp/book-tools.mjs");
+  const { bookSizesReader } = await import("../lib/mcp/read-only-store.mjs");
+  const now = Date.parse("2026-11-25T16:00:00Z"), exp = Math.round(now / 1000) + 30 * 86400;
+  const dates = Array.from({ length: 80 }, (_, i) => new Date(now - (80 - i) * 86400000).toISOString().slice(0, 10));
+  const wave = (k, amp) => dates.map((_, i) => Math.round(amp * Math.sin(i * k) + 10 * Math.cos(i * 0.7)));
+  const files = freeze({
+    "picks-accuracy.json": { builtAtIso: "2026-11-25T14:00:00Z", open: [] },
+    "engines.json": { engines: [{ id: "rotation", open: [{ tradeId: "ROT-SPY-1", engine: "rotation", symbol: "SPY", side: "call", lastSpot: 600, contract: { structure: "shares", shares: 14 } }] },
+      { id: "macro", open: [{ tradeId: "MAC-QQQ-2", engine: "macro", symbol: "QQQ", side: "put", lastSpot: 500, contract: { strike: 500, expiry: exp, qty: 1, iv: 0.25 } }] }] },
+    "market-days.json": { dates, moves: { SPY: wave(0.9, 80), QQQ: wave(0.9, 110) } },
+    "heatmap.json": { tickers: [{ t: "SPY", sp: 600 }, { t: "QQQ", sp: 500 }, { t: "AAA", sp: 50 }] },
+    "rfr-history.json": { rate: 0.04 },
+  });
+  const read = async (k) => { if (!files[k]) throw new Error("missing"); return { payload: files[k] }; };
+  const d = (h) => new Date(Date.parse("2026-11-24T15:00:00.000Z") + h * 3600000).toISOString();
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[appStock(1, "AAA", "BUY", 100, 50, d(0)), appOption(2, "SPY", "BUY", [leg("SPY", "BUY", "PUT", 590, 2, "2026-12-24")], 2, 6, d(1)),
+    appOption(3, "QQQ", "SELL", [leg("QQQ", "SELL", "PUT", 480, 1, "2026-12-24"), leg("QQQ", "BUY", "PUT", 470, 1, "2026-12-24")], 1, 2, d(2), "SELL_TO_OPEN")]]).record;
+  const store = { get: async () => null, rawGet: async (k) => (k === OT.OWNER_TRADES_KEY ? Buffer.from(JSON.stringify(rec)) : null) };
+  const ownerOpen = await bookSizesReader(store).ownerOpen();
+  assert.equal(ownerOpen.length, 3);
+  assert.ok(ownerOpen.every((r) => !("avgPrice" in r) && !("cashUsd" in r) && !("costUsd" in r)), "no price or cash leaves the reader");
+  const plain = await computeBookExposure({ read, ownerOpen: null, nowMs: now });
+  const both = await computeBookExposure({ read, ownerOpen, nowMs: now });
+  assert.equal(plain.results.owner, undefined);
+  for (const k of ["book", "by_engine", "by_stock", "left_out"]) assert.deepEqual(both.results[k], plain.results[k], `${k} is the same with or without your trades`);
+  const o = both.results.owner;
+  assert.equal(o.trades, 3);
+  assert.equal(o.by_stock.find((x) => x.symbol === "AAA").net_delta_usd, 5000);
+  const spy = o.by_stock.find((x) => x.symbol === "SPY");
+  assert.ok(spy.net_delta_usd < 0 && spy.engines_net_delta_usd > 0 && spy.against_engines, "your SPY put against the engines' SPY shares");
+  assert.ok(o.by_stock.find((x) => x.symbol === "QQQ").net_delta_usd > 0, "a sold put spread is long the stock");
+  assert.ok(Number.isFinite(o.decay_per_day_usd) && Number.isFinite(o.bad_day_1_in_20_usd));
+  const prev = process.env.OWNER_TRADES; process.env.OWNER_TRADES = "0";
+  try { assert.equal(await bookSizesReader(store).ownerOpen(), null, "switched off: no owner block"); } finally { if (prev == null) delete process.env.OWNER_TRADES; else process.env.OWNER_TRADES = prev; }
+});
+await ok("audit fixes: partial closes and expiry settlements are not priced; ids survive a fill; bad notes files are never overwritten; the book is fenced", async () => {
+  const since = "2026-11-19T12:00:00.000Z";
+  const cmp = OT.engineComparison({ trades: {
+    p: { engine: "flow", symbol: "AAA", structure: "long", fillPrice: 2, closeFillPrice: 3, filledQty: 4, closedQty: 1, openQty: 3, fees: 3, fillIso: "2026-11-20T15:00:00Z", closeFillIso: "2026-11-21T15:00:00Z" },
+    s: { engine: "flow", symbol: "AAA", structure: "long", fillPrice: 3, filledQty: 2, closedQty: 0, settledQty: 2, openQty: 0, state: "settled", fillIso: "2026-11-20T15:00:00Z", flatSinceIso: "2026-11-22T21:00:00Z" },
+  } }, since);
+  assert.equal(cmp.all, null, "a partly closed trade is still open"); assert.equal(cmp.settledUnpriced, 1, "a settled trade is counted apart, never priced");
+  // The same opening order seen part filled, then filled later: one id.
+  const part = appStock(1, "AAA", "BUY", 10, 100, "2026-11-20T15:00:00.000Z", "PARTIAL_FILLED", 4);
+  const r1 = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[part]]).record;
+  const full = appStock(1, "AAA", "BUY", 10, 100, "2026-11-20T17:30:00.000Z");
+  const r2_ = OT.ingestOrderHistory(r1, [[full]]).record;
+  assert.equal(OT.ownerPositions(r1).open[0].id, OT.ownerPositions(r2_).open[0].id, "the id hangs on the order, not its fill time");
+  const badNotes = OT.readOwnerNotes(Buffer.from("{oops"));
+  assert.equal(badNotes.unreadable, true);
+  assert.equal(OT.applyOwnerNote(badNotes, { id: OT.ownerPositions(r1).open[0].id, note: { thesis: "x" } }).status, 503, "an unreadable notes file is not overwritten");
+  assert.equal(OT.readOwnerNotes(null).unreadable, undefined, "no file yet is just empty");
+  const proto = OT.entryContext({ open: [{ symbol: "constructor", side: "call", contract: {} }, { symbol: "__proto__", side: "put", contract: {} }] });
+  assert.equal(OT.entryStamp({ symbol: "toString", instrument: "EQUITY", side: "BUY", legs: [] }, proto).view, "none", "odd symbols never break the scan");
+  const { computeBookExposure } = await import("../lib/mcp/book-tools.mjs");
+  const files = { "picks-accuracy.json": { open: [] }, "engines.json": { engines: [{ id: "rotation", open: [{ tradeId: "ROT-SPY-1", engine: "rotation", symbol: "SPY", side: "call", lastSpot: 600, contract: { structure: "shares", shares: 3 } }] }] }, "heatmap.json": { tickers: [{ t: "SPY", sp: 600 }] } };
+  const read = async (k) => { if (!files[k]) throw new Error("missing"); return { payload: files[k] }; };
+  const evil = [{ id: "p0000000000000000", symbol: "SPY", instrument: "OPTION", units: 1, legs: [{ expiry: "2026-12-24", strike: 590, side: "BUY", get type() { throw new Error("bad"); } }] }];
+  const plain = await computeBookExposure({ read, nowMs: Date.parse("2026-11-25T16:00:00Z") });
+  const fenced = await computeBookExposure({ read, ownerOpen: evil, nowMs: Date.parse("2026-11-25T16:00:00Z") });
+  assert.deepEqual(fenced.results.book, plain.results.book); assert.equal(fenced.results.owner, undefined);
+  assert.ok(fenced.warnings.some((w) => w.startsWith("OWNER_BLOCK_FAILED")), "a bad Owner row drops only the Owner block");
+  const api = fs.readFileSync(path.join(ROOT, "api/auth/[action].js"), "utf8");
+  assert.match(api, /projectWebullLedger\(rawLedger/, "the engines beside you follow the Webull track record resets");
+  assert.match(api, /notesBuf === NOTES_FAILED \? \{ version: 1, trades: \{\}, unreadable: true \}/, "a failed notes read turns Save off");
+  assert.equal(OT.ownerTradesView(OT.emptyOwnerRecord(), { notes: badNotes }).notesUnreadable, true);
+});
+await ok("page wiring: notes are an Owner-only, same-origin POST under their own lease; the mirror run stamps new orders", () => {
+  const api = fs.readFileSync(path.join(ROOT, "api/auth/[action].js"), "utf8");
+  const route = api.slice(api.indexOf("async function ownerTradesRoute"), api.indexOf("// --- Intuition journal"));
+  assert.match(route, /session\.tr !== true \|\| session\.tp !== true/); assert.match(route, /req\.method === "POST" && !isSameOriginRequest\(req\)/);
+  assert.match(route, /withLease\(ot\.OWNER_NOTES_LEASE/); assert.match(route, /rawPut\(ot\.OWNER_NOTES_KEY/);
+  assert.ok(!/rawPut\(ot\.OWNER_TRADES_KEY|webull-paper-ledger\.json", JSON|store\.put\(/.test(route), "the page never writes the record or the ledger");
+  assert.match(api, /context: ot\.entryContext\(acc, /);
+  assert.notEqual(OT.OWNER_NOTES_LEASE, "webull-paper", "never the mirror's lease");
+});
+
 // --- 5. Isolation and wiring -----------------------------------------------------
 await ok("isolation: no engine, record or metric code reads the Owner's trades", () => {
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-  const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/render/owner-trades-client.mjs"]);
+  // lib/mcp/read-only-store.mjs: the Owner-only get_book_exposure reader,
+  // which hands the Owner's open trades to their own `owner` block only.
+  const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/render/owner-trades-client.mjs",
+    "lib/mcp/read-only-store.mjs"]);
   const readers = [...walk(path.join(ROOT, "lib")), ...walk(path.join(ROOT, "api")), ...walk(path.join(ROOT, "scripts"))]
     .filter((f) => /\.(m?js)$/.test(f) && /(from\s+|import\()\s*["'][^"']*owner-trades\.mjs["']|_stonks\/owner-trades\//.test(fs.readFileSync(f, "utf8")))
     .map((f) => path.relative(ROOT, f));

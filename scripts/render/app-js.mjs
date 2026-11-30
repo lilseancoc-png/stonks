@@ -4561,6 +4561,8 @@ ${renderExportBindings()}
       dateText: formatDisplayDate,
       dateKey: displayDateKey,
     });
+    // My trades "Write the thesis" opens this writer with a draft.
+    journalComposer = journalPanel.compose;
     // Restore the persisted desktop collapse before the first sync so the
     // sidebar doesn't flash open for a user who keeps it closed.
     try {
@@ -25647,8 +25649,10 @@ ${renderExportBindings()}
   });
   // My trades page: the Owner's hand-placed Webull trades (lib/owner-trades.mjs,
   // /api/auth/owner-trades). Its own record, apart from every engine number.
+  var journalComposer; // set by bindPageTabs (no initializer: it may run first)
   var ownerTrades = (${ownerTradesClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
+    journal: function(pre){ return typeof journalComposer === 'function' ? journalComposer(pre) : null; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
   });
   // Running costs page (lib/running-costs.mjs, docs/running-costs.md): AI spend

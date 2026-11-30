@@ -1176,30 +1176,92 @@ async function contactInbox(req, res) {
   }
 }
 
-// --- The Owner's own trades (Owner only, 2026-11-29) ----------------------------
+// --- The Owner's own trades (Owner only, 2026-11-29; build 2 2026-11-30) ------
 // GET /api/auth/owner-trades -> the My trades page: open positions, closed
 //   trades, stats and the last order-history read, from the Owner's own
-//   record (lib/owner-trades.mjs). The mirror run writes the record; this
-//   only reads it, plus the mirror's Owner alerts. No order IDs, no account
-//   data. Off (OWNER_TRADES=0) still shows the record with enabled:false.
+//   record (lib/owner-trades.mjs), with the Owner's notes, the engines beside
+//   them (read only) and journal matches. The mirror run writes the record;
+//   this only reads it, plus the mirror's Owner alerts. No order IDs, no
+//   account data. Off (OWNER_TRADES=0) still shows the record with
+//   enabled:false.
+// GET /api/auth/owner-trades?book=1 -> the Owner's own open trades as a book
+//   (lib/mcp/book-tools.mjs ownerBlock): measured alone, beside the engines'
+//   book, never inside it.
+// POST /api/auth/owner-trades { id, note:{...} } (same-origin) -> save one
+//   trade's notes to the Owner's own notes file (never the record, never the
+//   ledger), then the page view.
 async function ownerTradesRoute(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
-  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "method not allowed" }); }
+  if (req.method !== "GET" && req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "method not allowed" }); }
   const session = await getSession(req).catch(() => null);
   if (!session) return res.status(401).json({ error: "auth required" });
   if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+  if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+  let saved = false;
+  const NOTES_FAILED = Symbol("notes read failed");
   try {
     const [{ store }, ot] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/owner-trades.mjs")]);
-    const [recBuf, ledgerBuf] = await Promise.all([store.rawGet(ot.OWNER_TRADES_KEY), store.get("webull-paper-ledger.json").catch(() => null)]);
-    const view = ot.ownerTradesView(ot.readOwnerRecord(recBuf), { enabled: envOn(process.env.OWNER_TRADES) });
-    let alerts = [];
-    try { alerts = ledgerBuf == null ? [] : JSON.parse(ledgerBuf.toString("utf8"))?.reconciliation?.ownerAlerts || []; } catch { alerts = []; }
+    if (req.method === "GET" && String(req.query?.book || "") === "1") {
+      const [{ computeBookExposure }, { bookSizesReader }] = await Promise.all([import("../../lib/mcp/book-tools.mjs"), import("../../lib/mcp/read-only-store.mjs")]);
+      const sizes = bookSizesReader(store);
+      const ownerOpen = await sizes.ownerOpen().catch(() => null);
+      if (!ownerOpen) return res.status(200).json({ book: null, warnings: [] });
+      const read = async (key) => {
+        const buf = await store.get(key);
+        if (buf == null) throw new Error(`${key} missing`);
+        return { payload: JSON.parse(buf.toString("utf8")) };
+      };
+      const out = await computeBookExposure({ read, heldSizes: () => sizes.heldSizes(), ownerOpen, nowMs: Date.now() });
+      return res.status(200).json({ book: out.results.owner || null, warnings: out.warnings.filter((w) => /^OWNER_|^NO_MARKET_DAYS|^ENGINES_UNAVAILABLE/.test(w)).slice(0, 10) });
+    }
+    if (req.method === "POST") {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const by = String(session.name || "Owner").slice(0, 60);
+      const run = async (guard) => {
+        const doc = ot.readOwnerNotes(await store.rawGet(ot.OWNER_NOTES_KEY));
+        const out = ot.applyOwnerNote(doc, body, { by });
+        if (out.save) { if (guard) guard(); await store.rawPut(ot.OWNER_NOTES_KEY, JSON.stringify(out.doc)); }
+        return out;
+      };
+      let out;
+      if (store.backend === "r2" && typeof store.withLease === "function") {
+        let leased;
+        try { leased = await store.withLease(ot.OWNER_NOTES_LEASE, run); }
+        catch (err) { if (err?.code === "LEASE_CONFLICT") leased = { busy: true }; else throw err; }
+        if (leased?.busy) return res.status(409).json({ error: "Busy saving another note. Try again in a moment." });
+        out = leased.result;
+      } else out = await run(null);
+      if (out.error) return res.status(out.status || 400).json({ error: out.error });
+      saved = true;
+    }
+    const [recBuf, ledgerBuf, notesBuf, journalBuf, { ENGINES }, reset] = await Promise.all([
+      store.rawGet(ot.OWNER_TRADES_KEY), store.get("webull-paper-ledger.json").catch(() => null), store.rawGet(ot.OWNER_NOTES_KEY).catch(() => NOTES_FAILED),
+      process.env.JOURNAL_ENABLED !== "0" ? import("../../lib/intuition-journal.mjs").then((j) => store.rawGet(j.JOURNAL_KEY)).catch(() => null) : null,
+      import("../../lib/engines/config.mjs"),
+      import("../../lib/track-record-reset.mjs").then(async (r) => ({ r, buf: await store.get(r.RESET_KEYS.webull) })).catch(() => null),
+    ]);
+    let ledger = null, rawLedger = null;
+    try { rawLedger = ledgerBuf == null ? null : JSON.parse(ledgerBuf.toString("utf8")); } catch { rawLedger = null; }
+    // The engines beside you follow the Webull track record's own resets, so
+    // a wiped stretch is wiped here too (lib/track-record-reset.mjs).
+    // Fails closed: if the reset file can't be read, the engines are not shown.
+    try { ledger = rawLedger && reset ? reset.r.projectWebullLedger(rawLedger, reset.r.parseReset(reset.buf)) : null; } catch { ledger = null; }
+    let journal = null;
+    if (journalBuf != null) { try { journal = (await import("../../lib/intuition-journal.mjs")).readJournalDoc(journalBuf); } catch { journal = null; } }
+    // A notes read that failed is "unreadable": the page shows it and turns
+    // Save off, so a blank form can never wipe saved notes.
+    const notes = notesBuf === NOTES_FAILED ? { version: 1, trades: {}, unreadable: true } : ot.readOwnerNotes(notesBuf);
+    const view = ot.ownerTradesView(ot.readOwnerRecord(recBuf), { enabled: envOn(process.env.OWNER_TRADES), notes, ledger, journal,
+      nameOf: (k) => ENGINES[k]?.name || String(k) });
+    const alerts = rawLedger?.reconciliation?.ownerAlerts;
     return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 200)) : [] });
   } catch (err) {
-    console.error("owner trades read failed", { message: String(err?.message || err) });
-    return res.status(502).json({ error: "record unavailable" });
+    console.error("owner trades failed", { message: String(err?.message || err) });
+    // Saved, but the page view could not be built: say so, and the page reloads.
+    if (saved) return res.status(200).json({ ok: true, saved: true });
+    return res.status(502).json({ error: req.method === "POST" ? "Your note could not be saved. Try again." : "record unavailable" });
   }
 }
 
@@ -1579,7 +1641,7 @@ async function webullMirror(req, res) {
           else {
             known = prev;
             const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard,
-              topSets: ot.topPicksLegSets(acc, nowMs, mirror.mirrorLegs) });
+              topSets: ot.topPicksLegSets(acc, nowMs, mirror.mirrorLegs), context: ot.entryContext(acc, new Date(nowMs).toISOString()) });
             known = scan.record;
             ownerScan = scan.ok ? "read" : "partial";
             guard();

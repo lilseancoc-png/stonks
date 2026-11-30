@@ -86,8 +86,50 @@ total P&L after fees, average win and loss, profit factor, median hold and
 average size. A trade is closed when the position goes back to flat; P&L is
 cash in minus cash out. Order IDs never leave the server.
 
+### Build 2 (2026-11-30)
+
+- **Trade ids.** Each position gets an id (`p` + 16 hex, a hash of its
+  instrument and its opening order's ID, so it holds while the order fills),
+  never an order ID itself. Notes and journal links hang on it.
+- **What Mingstreet held at entry.** When the mirror run first sees a new
+  Owner order it stamps it once with the open Top Picks and engine trades on
+  that stock (directions and engine names only, from the run's own record) and
+  whether the order went with them, against them, mixed, or nothing was open.
+  It never changes after that. Orders seen before build 2 have no stamp.
+- **Notes.** Placed by (MiniMe or LilSean), who it was (your hand trade, or a
+  Top Pick placed by your agent, which moves it out of your stats), setup,
+  conviction 1-5, stop, target, thesis and a note.
+  `POST /api/auth/owner-trades` (Owner, same-origin) saves them to
+  `_stonks/owner-trades/v1/notes.json` under its own store lease
+  (`owner-trades-notes`). The mirror never reads or writes notes, and the
+  page never writes the trades record or the ledger.
+- **Journal.** "Write the thesis in your journal" opens the journal writer
+  with the thesis, a call on the stock (up or down, by the option's expiry)
+  and a page reference to `/?tab=my-trades&trade=<id>`, which links the entry
+  to the trade once saved. Otherwise calls on the same stock and direction
+  written from 3 days before the entry to a day after are offered as "Link
+  this". The journal itself is unchanged (`get_journal` does not show links).
+- **Live marks.** Open trades are marked in the browser from `/api/quotes`
+  (stocks) and `/api/contract` (each option leg's mid, at most 40 legs).
+  Open P&L = units x live unit value + cash so far, after fees.
+- **You and the engines.** The engines' and Top Picks' own trades closed at
+  Webull since the record started, from their real fills and fees (the ledger,
+  read only), in the same stats as yours. "Same stock, same days" lists the
+  engine trades on the stock while you held it.
+- **Your record split.** Shares or options, bet up or down, with / against /
+  mixed / nothing open at entry, hold length, with or without a thesis.
+- **Your book.** `GET /api/auth/owner-trades?book=1` (opened on request)
+  measures your open trades alone with the Book risk math
+  (`lib/mcp/book-tools.mjs` `ownerBlock`): net and S&P 500 delta $, gross,
+  decay a day and a week, vega, a 1-in-20 bad day, by stock with the engines'
+  delta $ on the same stock and an "against the engines" flag. The MCP
+  `get_book_exposure` returns the same as a separate `owner` block; its
+  `book`, `by_engine` and `by_stock` are identical with or without it (tested).
+  Prices are the build's saved spots, so a stock outside the site's list is
+  left out ("no price").
+
 None of this is read by `lib/engines/`, Top Picks, the track record, the
-scorecards, backtests or Book risk. `scripts/owner-trades-smoke.mjs` checks
+scorecards, backtests or Book risk's engine totals. `scripts/owner-trades-smoke.mjs` checks
 which files may import `lib/owner-trades.mjs` or touch the raw key.
 
 ## Kill switch
@@ -109,9 +151,10 @@ a mirrored stock pauses the engines as it did before.
   fail closed (positions pause, as before).
 - Hand trades from before the first scan are not included.
 
-Next (build 2): notes and thesis per trade, journal link, live marks for open
-trades, an Owner row beside the engines, and a separate Owner view in Book
-risk that never changes the engine totals.
+Later: a Discretionary curve over time, a 5- and 20-day "what if you had
+held" exit check, and journal links shown in `get_journal`.
 
-Cost: $0 AI. One extra Webull order-history read per mirror run.
+Cost: $0 AI. One extra Webull order-history read per mirror run. Build 2
+adds no AI call and no Webull call: marks use the site's own quote endpoints
+from the Owner's browser, and the book reads published build files.
 Test: `node scripts/owner-trades-smoke.mjs`.
