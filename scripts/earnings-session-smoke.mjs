@@ -9,6 +9,7 @@ import {
   curatedEarningsSession, earningsSessionRepairTargets, applyAmSessionRepair,
   computeEarningsReaction, updateEarningsEventsHistory, etDateKey,
   liveDailyBarDate, repairEarningsWeek1, EARNINGS_WEEK1_FIX_VERSION,
+  earningsBackfillNeeded,
 } from './build.mjs';
 import { renderAppJs } from './render/app-js.mjs';
 import { readFile } from 'node:fs/promises';
@@ -22,6 +23,20 @@ assert.equal(curatedEarningsSession('DIS', '2024-08-07'), 'AM');
 assert.equal(curatedEarningsSession('PYPL', '2024-02-07'), null);
 assert.equal(curatedEarningsSession('PYPL', '2024-04-30'), 'AM');
 assert.equal(curatedEarningsSession('AAPL', '2025-10-30'), null, 'after-close names keep the default');
+assert.equal(curatedEarningsSession('CRWD', '2026-11-23'), 'AM', 'the early Q3 FY27 print came before the open');
+assert.equal(curatedEarningsSession('CRWD', '2026-08-26'), null, 'its other prints keep the after-close default');
+
+// 1b. A quarter with no upcoming report on file: look for the print daily.
+const fullPast = (newest) => ({ events: [
+  ...['2024-11-26', '2025-03-04', '2025-06-03', '2025-08-27', '2025-12-02', '2026-03-03', '2026-06-03']
+    .map((date) => ({ date, epsActual: 0.1, epsEstimate: 0.1 })),
+  { date: newest, epsActual: 0.01, epsEstimate: 0.05 },
+] });
+assert.equal(earningsBackfillNeeded(fullPast('2026-08-26'), '2026-11-10'), false, '76 days on: not due yet');
+assert.equal(earningsBackfillNeeded(fullPast('2026-08-26'), '2026-11-30'), true, '96 days on with nothing upcoming: look again');
+const withUpcoming = fullPast('2026-08-26');
+withUpcoming.events.push({ date: '2026-12-02', epsActual: null, epsEstimate: null });
+assert.equal(earningsBackfillNeeded(withUpcoming, '2026-11-30'), false, 'an upcoming report on file is left to the pending stamp');
 
 // 2. One print: the stock jumps 20% at the open on the announcement day.
 const days = [];
