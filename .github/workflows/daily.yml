@@ -560,6 +560,10 @@ jobs:
           EARNINGS_FORECAST_ENABLED: ${{ vars.EARNINGS_FORECAST_ENABLED }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional Admin API key: the Owner Running costs page shows
+          # Anthropic's own bill beside our estimate (lib/anthropic-cost.mjs,
+          # read at most once an hour, dollar amounts only). Unset = off.
+          ANTHROPIC_ADMIN_KEY: ${{ secrets.ANTHROPIC_ADMIN_KEY }}
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}

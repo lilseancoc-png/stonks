@@ -23,6 +23,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ## 2026-11-30
 
 ### Added
+- Add the Owner **Running costs** page (Owner · Admin → Running costs): AI spend today, this month and the month at this pace against a budget the Owners set ($3 per trading day by default), the Claude credit used, a 30-day chart with the budget line, where the money went (provider, job, model), every service the site uses with who pays for it and each Owner's share, and a change log. The budget, the Claude credit, who pays and plan prices are 14 Owner Settings rows on a new **Costs** tab, editable on the page. Display only: nothing stops or delays an AI call. Each call's cost is now also counted on its US Eastern day, so the 7 p.m. ET transcript job counts on its trading day (`lib/running-costs.mjs`, docs/running-costs.md).
+- Read **Anthropic's own bill** beside our estimate once the optional GitHub Actions secret `ANTHROPIC_ADMIN_KEY` is set (`lib/anthropic-cost.mjs`): the build reads Anthropic's cost API at most once an hour and keeps only dollar amounts by day, model and key. Off until the key is added. No AI call.
 - Label the NFL props **"No edge"** on the board, each pick, the prop track record and the MCP (`NO_EDGE` warning, `edge` field): 37 of 88 decided NFL picks won (42%), below the 57.7% a 2-pick power play at 3x needs. The label lifts only when the current rule set's whole likely range clears break-even over 30+ decided picks (`propEdge` in `lib/sports/prop-record.mjs`).
 - Split the prop track record **by rule set** (`by_rules`) and **by the books' chance at issue** (`by_book`, plus a books' chance check), so the old model picks and the new book picks are never blended; MCP rows carry `rules` and `book_chance`.
 
@@ -32,6 +34,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - An earnings call can be up to 150,000 characters before its brief is skipped (90,000 before). No call was skipped in the last five weeks, but the longest one (86,513 characters) came close.
 
 ### Fixed
+- Keep the long AI cost ledger (`ai-cost-history.json`) across bakes: the bake read it only after wiping `data/`, so it was rebuilt from the 14-day usage ledger every time and never held more than about two weeks. It is now read before the wipe.
 - Find an **earnings print that came without a date on file**: when a stock has no upcoming report stored and its last print is 80+ days old, the earnings backfill now looks for the new print once a day instead of waiting 110 days. CrowdStrike reported Q3 FY27 a week early on 2026-11-23 with its Zscaler deal, no source listed the date, and the print was missing from the stock page, the earnings tracker and the Top Picks grader's earnings record. That print is also read as a before-open report (the call was at 8:00 a.m. ET), so its reaction is that day's move. No AI call; a few more Nasdaq and Yahoo reads a day.
 
 ## 2026-11-29
