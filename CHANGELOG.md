@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-11-30
+
+### Fixed
+- Find an **earnings print that came without a date on file**: when a stock has no upcoming report stored and its last print is 80+ days old, the earnings backfill now looks for the new print once a day instead of waiting 110 days. CrowdStrike reported Q3 FY27 a week early on 2026-11-23 with its Zscaler deal, no source listed the date, and the print was missing from the stock page, the earnings tracker and the Top Picks grader's earnings record. That print is also read as a before-open report (the call was at 8:00 a.m. ET), so its reaction is that day's move. No AI call; a few more Nasdaq and Yahoo reads a day.
+
 ## 2026-11-29
 
 ### Added

@@ -6843,6 +6843,9 @@ const EARNINGS_DEEP_YEARS = 10;
 // "done" to the depth + EPS checks and the Nasdaq fallback — the only source
 // of the recent quarters — is never retried.
 const EARNINGS_STALE_AFTER_DAYS = 110;
+// With no upcoming report stored, the next print is due about a quarter after
+// the last one; from this many days the backfill looks for it daily.
+const EARNINGS_QUARTER_DUE_DAYS = 80;
 // A past event that still has no EPS actual this long after the date is a stale
 // placeholder (a moved estimate, or a bogus row from the upstream calendar),
 // not a real report — every genuine print reports EPS within a day or two. Used
@@ -6880,10 +6883,22 @@ const EARNINGS_BMO_REPORTERS = new Map([
   ["DIS", "2024-05-01"], ["PYPL", "2024-04-01"],
 ]);
 
+// One-off prints that broke a name's usual reporting time, keyed
+// "SYMBOL|YYYY-MM-DD". CrowdStrike, an after-close reporter, released Q3 FY27
+// early with its Zscaler deal on 2026-11-23 and held the call at 8:00 a.m. ET
+// (Business Wire release and Nasdaq notice of that date), so the reaction is
+// that day's session.
+const EARNINGS_SESSION_EXCEPTIONS = new Map([
+  ["CRWD|2026-11-23", "AM"],
+]);
+
 // "AM" when the curated list says this name reported before the open on that
 // date, else null (the caller keeps its own default).
 export function curatedEarningsSession(symbol, dateIso) {
   const sym = String(symbol || "").toUpperCase();
+  if (typeof dateIso === "string" && EARNINGS_SESSION_EXCEPTIONS.has(`${sym}|${dateIso.slice(0, 10)}`)) {
+    return EARNINGS_SESSION_EXCEPTIONS.get(`${sym}|${dateIso.slice(0, 10)}`);
+  }
   if (!EARNINGS_BMO_REPORTERS.has(sym) || typeof dateIso !== "string") return null;
   const since = EARNINGS_BMO_REPORTERS.get(sym);
   return !since || dateIso.slice(0, 10) >= since ? "AM" : null;
@@ -7374,7 +7389,7 @@ function upsertEarningsEvent(events, ev, overwriteStamps = false) {
   }
 }
 
-function earningsBackfillNeeded(entry, todayIso) {
+export function earningsBackfillNeeded(entry, todayIso) {
   const past = (entry.events || []).filter((e) => e?.date && e.date <= todayIso);
   // Below target depth (new ticker / recent IPO / first builds) — keep trying,
   // but at most once per ET day (entry.backfilledAt gates the caller).
@@ -7387,6 +7402,14 @@ function earningsBackfillNeeded(entry, todayIso) {
   // (a one-day Nasdaq flake on the first backfill leaves the ticker frozen at
   // the Yahoo feed's mid-2025 tail otherwise). Keep retrying until one lands.
   const newest = past.reduce((m, e) => (e.date > m ? e.date : m), past[0].date);
+  // A quarter has passed with no upcoming report on file: the name may have
+  // reported without a date ever reaching the pending stamp (CrowdStrike moved
+  // its Q3 FY27 print up a week on 2026-11-23 and no source listed it), so
+  // look once a day until the print lands instead of waiting the full 110 days.
+  const hasUpcoming = (entry.events || []).some((e) => e?.date && e.date > todayIso);
+  const dueCutoff = new Date(Date.parse(`${todayIso}T00:00:00Z`) - EARNINGS_QUARTER_DUE_DAYS * 86400000)
+    .toISOString().slice(0, 10);
+  if (!hasUpcoming && newest < dueCutoff) return true;
   const staleCutoff = new Date(Date.parse(`${todayIso}T00:00:00Z`) - EARNINGS_STALE_AFTER_DAYS * 86400000)
     .toISOString().slice(0, 10);
   return newest < staleCutoff;
