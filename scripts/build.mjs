@@ -34550,10 +34550,11 @@ export async function writeAiUsageState() {
     const adminKey = String(process.env.ANTHROPIC_ADMIN_KEY || "").trim();
     if (adminKey && anthropicBillDue(prior?.bill)) {
       bill = await fetchAnthropicBill({ adminKey });
-      // A failed read keeps the last good numbers and notes the error.
+      // A failed read keeps the last good numbers and notes the error. The
+      // log line carries no dollar amount (the Actions logs are public).
       if (!bill.ok && prior?.bill?.ok) bill = { ...prior.bill, lastError: bill.error, lastErrorAt: bill.fetchedAt, fetchedAt: bill.fetchedAt };
       console.log(bill.ok && !bill.lastError
-        ? `[ai-usage] Anthropic bill read: USD ${bill.monthUsd.toFixed(2)} this month, data to ${bill.refreshedAt || "unknown"}`
+        ? `[ai-usage] Anthropic bill read: ${bill.days.length} days, data to ${bill.refreshedAt || "unknown"}`
         : `[ai-usage] Anthropic bill read failed (${bill.lastError || bill.error})`);
     }
     const hist = upsertAiCostHistory(prior, _aiUsageState, estimateAiBucketCost, { config, bill });
