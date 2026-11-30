@@ -3,7 +3,7 @@
 // scan notes the current PrizePicks line for each saved pick; the last one
 // before the start is the closing line. Offline, fake store, no network.
 import assert from 'node:assert/strict';
-import { capturePropPicks, propRecordView, closingLineFor, closingValue, CLOSING_LEAD_MAX_SECONDS } from '../lib/sports/prop-record.mjs';
+import { capturePropPicks, propRecordView, closingLineFor, closingValue, CLOSING_LEAD_MAX_SECONDS, bookBand, bookPriceBucket } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 
 const start = '2026-11-10T00:00:00.000Z';
@@ -103,5 +103,19 @@ assert.deepEqual(Object.keys(early.by_line_move).sort(), ['no closing line', 'un
 const bare = await propRecordView({ load: async (kind) => kind === 'prop-record' ? { picks: JSON.parse(objects.get(recordKey)).picks.map(({ closing, ...p }) => p) } : load(kind), sport: 'nba', seasons: [2026], now: final, all: true });
 assert.equal(bare.summary.closing_line.n, 0); assert.equal(bare.records[0].clv, null);
 assert.deepEqual(Object.keys(bare.by_line_move), ['no closing line']);
+
+// 2026-11-30: NBA splits on what the books said when each pick was issued.
+assert.deepEqual(Object.keys(bare.by_book_price), ['no book price'], 'picks saved before the NBA market version show no book price');
+assert.deepEqual(Object.keys(bare.by_book), ['no book price']); assert.deepEqual(Object.keys(bare.by_reprice_watch), ['no 3-book price']);
+const withMarket = await propRecordView({ load: async (kind) => kind === 'prop-record' ? { picks: JSON.parse(objects.get(recordKey)).picks.map((p) => p.player_id === 'p1'
+  ? { ...p, market: { state: 'supported', low: 0.6, high: 0.64, book_count: 4, movement: { watch: true } } }
+  : { ...p, market: { state: 'thin', low: 0.55, high: 0.58, book_count: 2 } }) } : load(kind), sport: 'nba', seasons: [2026], now: final, all: true });
+assert.equal(withMarket.by_book_price['3+ books'].wins, 1); assert.equal(withMarket.by_book_price['1-2 books'].losses, 1);
+assert.equal(withMarket.by_book['books at or above break-even'].wins, 1); assert.equal(withMarket.by_book['no book price'].losses, 1, 'by_book counts 3+ book prices only');
+assert.equal(withMarket.by_reprice_watch['books moved after PrizePicks'].wins, 1); assert.equal(withMarket.by_reprice_watch['no 3-book price'].losses, 1);
+assert.equal(bookBand({ market: { state: 'supported', low: 0.5773 } }), 'books 50% to break-even', 'just under 1/sqrt(3) is below');
+assert.equal(bookPriceBucket({}), 'no book price');
+const nfl = await propRecordView({ load, sport: 'nfl', seasons: [2026], now: final, all: true });
+assert.equal(nfl.by_book_price, undefined, 'NFL picks never read book prices, so no book splits');
 
 console.log('sports-clv-smoke: ok');
