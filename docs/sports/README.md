@@ -13,7 +13,36 @@ calls. Pick Builder still accepts lines typed by hand or read from a screenshot.
 to fresh sportsbook prices, one player from each team, measured role scenarios,
 explicit pass states, actual-payout evaluation, and complete private research
 snapshots. This is an experimental prospective strategy, not a claimed accuracy
-gain. NFL keeps `props-rank-3` and the historical ranking described below.
+gain.
+
+**NFL uses the sportsbooks' prices (`nfl-market-1`, 2026-11-30).** On real
+PrizePicks lines the NFL model scored worse than a coin flip for every stat
+(Brier 0.252 to 0.281 against 0.25), and the record stood at 37 wins and 51
+busts (42%), below the 57.7% break-even. So the model no longer chooses NFL
+picks: for each team, `selectNFLProps` (`lib/sports/nba-market.mjs`) takes the
+PrizePicks line whose **lowest** no-vig chance across three or more books is
+highest (`nbaMarketForProp` with `sport: 'nfl'`; the lowest book guards
+against picking a line one stale book misprices). A team with no line priced
+by three books gets no pick, and a failed book read issues none; the model,
+recent form and the matchup stay under "Why". The board asks PropLine for
+`lines`, `injuries` and `reference` (one book request per two-minute cache
+window while open; the scheduled scan already read them). Nothing was fitted
+to the NFL record. Expect the books' own accuracy (about 52 to 55%), not a
+proven edge.
+
+**"No edge" label.** `propEdge` (`lib/sports/prop-record.mjs`) reads the
+record: the current rule set is the newest pick's `rank_version`, and the
+label reads "Edge shown" only when that rule set's whole Wilson 95% range is
+above the 57.7% break-even with 30 or more decided picks (`PROP_EDGE_MIN`).
+It shows on the NFL board, on every NFL pick, on the prop track record and in
+the MCP (`edge`, warning `NO_EDGE`). The record also splits `by_rules` (never
+reset; each rule set counted apart) and `by_book` (books at or above
+break-even, 50% to break-even, under 50%, no book price), with a books'
+chance check (`book_check`).
+
+`SPORTS_NFL_BOOK_PICKS=0` (Vercel) puts the board back on `props-rank-3`, the
+historical ranking described below. The scheduled scan does not read it, so
+its picks keep the book rule; every pick is stamped with its rule set.
 
 Set **`PROPLINE_API_KEY` in Vercel** (server-side only). Get a free key from
 [PropLine](https://prop-line.com/odds-api/book/prizepicks); its published free
@@ -1561,6 +1590,8 @@ One branch and pull request each, from `main`:
 npm run test:sports           # access, route, time zones, keys, schema, wiring, both adapters, ingest, views, payout math, the journal, the stat models, same-game chances, the MCP tools, the player / team stats and the team game model (sports-team-smoke: pricing, page/server parity, rest, curves)
 npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
+node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
+node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390
 node scripts/sports-promo-smoke.mjs   # promos, promo tables, the parlay check, the mirror seed (also run by sports-pick-smoke)
 node scripts/sports-factor-research.mjs --store DIR --sport nba|nfl [--before DATE]   # offline factor research on a local copy of the records
 ```

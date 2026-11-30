@@ -278,6 +278,9 @@ export function renderSportsCss() {
 .sp-res-win { color: var(--pos); font-weight: 600; }
 .sp-res-loss { color: var(--neg); font-weight: 600; }
 .sp-res-push, .sp-res-void { color: var(--warn); }
+.sp-edge { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 8px; font-size: 13px; line-height: 1.45; font-weight: 400; }
+.sp-edge b { color: var(--warn); }
+.sp-prop-score .sp-badge { display: inline-block; margin-top: 4px; }
 .sp-badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
 .sp-badge-win { color: var(--pos); border-color: var(--pos); }
 .sp-badge-loss { color: var(--neg); border-color: var(--neg); }
