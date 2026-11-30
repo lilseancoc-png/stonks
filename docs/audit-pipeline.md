@@ -11,7 +11,9 @@ https://claude.ai/artifact/AajX5Fjr2nREqEzwpXmk5g.
 1. **Scripted checks (69, $0).** `lib/audit/*` and `scripts/audit-suite.mjs`.
    Each check returns `{ state: pass | warn | fail | skip, finding, counts,
    items: [{ subject, state, detail }] }`. A check that throws or times out is
-   a `fail`, never a crash of the run.
+   a `fail`, never a crash of the run. A unit or browser test that fails while
+   others run beside it is run once more on its own; passing then makes it
+   `flaky` (the check warns) rather than broken.
 2. **Judgment checks (19, `review.*`).** Read by Claude in a session through the
    `mingstreet-audit` skill: Owner pages in a real browser, labels, logic,
    math intent, theses, biases, cost against value, improvement ideas and a
