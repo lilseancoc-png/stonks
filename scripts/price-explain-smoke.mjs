@@ -152,6 +152,45 @@ ok(buildPriceExplain({ row: null, lab, data }) === null, "no row = null");
   ok(ex.lenses.fundamental.blind.some((b) => /bond spread/.test(b)) && ex.lenses.fundamental.coverage.missing.includes("Company bond spread and rating"), "no credit feed = a named hole");
 }
 
+// Audit fixes (2026-12-01).
+{
+  // Group part is the peers' move beyond their own market beta: a high-beta
+  // group riding a market rally is market, not group.
+  const hiPeers = [series(1.6, 0, 0.004, 50), series(1.5, 0, 0.004, 70), series(1.7, 0, 0.004, 90)].map((c) => ({ data: { _bars: bars(c) } }));
+  const pure = returnAttribution({ data: { _bars: bars(series(1.0, 0, 0.004, 40)) }, spy, peers: hiPeers });
+  const m1 = pure.windows.find((w) => w.key === "3m");
+  ok(Math.abs(m1.group) < Math.max(1, Math.abs(m1.market) * 0.2), `high-beta peers do not show up as group move (group ${m1.group}, market ${m1.market})`);
+  // A before-the-open report starts from the close before the report date.
+  const amAt = returnAttribution({ data: stockData0, spy, peers, lastReportDate: dates[N - 30], lastReportSession: "AM" });
+  const pmAt = returnAttribution({ data: stockData0, spy, peers, lastReportDate: dates[N - 30], lastReportSession: "PM" });
+  const amW = amAt.windows.find((w) => w.key === "report"), pmW = pmAt.windows.find((w) => w.key === "report");
+  const expAm = (stockC[N - 1] / stockC[N - 31] - 1) * 100, expPm = (stockC[N - 1] / stockC[N - 30] - 1) * 100;
+  ok(Math.abs(amW.stock - expAm) < 0.2 && Math.abs(pmW.stock - expPm) < 0.2, `AM report counts the reaction day (am ${amW.stock} vs ${expAm.toFixed(1)}, pm ${pmW.stock} vs ${expPm.toFixed(1)})`);
+  // Webull backup targets never reach the text.
+  const wRow = { ...row, street: { mean: 999, low: 900, high: 1100, n: 5, source: "webull-backup" } };
+  const wx = buildPriceExplain({ row: wRow, lab, data, spy, peers, nowMs: Date.now() });
+  ok(!wx.lenses.fundamental.factors.some((x) => x.key === "street") && !/999|1,100/.test(JSON.stringify(wx)), "a Webull backup target is left out of the breakdown");
+  // Gamma, news volume, cp ratio under 1, negative funding, missing percentiles.
+  const d2 = { ...data, ivRank: { iv: 0.36 }, technicals: { ...data.technicals, volRegime: { rv30: 0.42 } }, oiTrackerRow: { ...data.oiTrackerRow, cpRatio: 0.5 } };
+  const g = { net: -4.2e8, flip: 305, callWall: { strike: 310 }, putWall: { strike: 270 } };
+  const nx = buildPriceExplain({ row, lab, data: d2, spy, peers, crowd: { perpFundingAnnualPct: -22, perpVsClosePct: -0.4, perpOiUsd: 2e7 }, gex: g, newsVol: { vol24: 18, base: 6, ratio: 3, ntn: -1.2, src: "own" }, nowMs: Date.now() });
+  const gf = nx.lenses.mechanical.factors.find((x) => x.key === "gamma");
+  ok(gf && /negative/.test(gf.text) && gf.pull === "context" && !nx.lenses.mechanical.blind.some((b) => /Dealer gamma/.test(b)), "gamma read from the saved chain, as context");
+  const nv = nx.lenses.narrative.factors.find((x) => x.key === "newsvol");
+  ok(nv && /3x its normal/.test(nv.text) && /more negative/.test(nv.text), "news volume against its normal read");
+  ok(/Put open interest is 2x call/.test(nx.lenses.mechanical.factors.find((x) => x.key === "oi").text), "cp ratio under 1 says puts outnumber");
+  ok(/shorts pay 22/.test(nx.lenses.mechanical.factors.find((x) => x.key === "perp").text), "negative funding: shorts pay");
+  ok(!/0th percentile|nullth|undefinedth/.test(JSON.stringify(nx)), "no fake 0th percentile");
+  ok(!NOT_COLLECTED.some((x) => /gamma|News volume against/.test(x.what)), "gamma and news volume are no longer listed as not collected");
+  ok(!/GOOGL|META|SpaceX/.test(JSON.stringify(NOT_COLLECTED)), "no named stock in the static holes list");
+  // RSI extremes are context, not a vote.
+  const hot = buildPriceExplain({ row, lab, data: { ...data, technicals: { ...data.technicals, rsi: 78 } }, spy, peers, nowMs: Date.now() });
+  ok(hot.lenses.technical.factors.find((x) => x.key === "momentum").pull === "context", "overbought RSI is context");
+  // Short interest rise on a tiny short base is context.
+  const lowSi = buildPriceExplain({ row, lab, data: { ...data, fundamentals: { ...f, shortInterest: { percentFloat: 0.8, changePct: 12 } } }, spy, peers, nowMs: Date.now() });
+  ok(lowSi.lenses.mechanical.factors.find((x) => x.key === "short").pull === "context", "short rise on a tiny base is context");
+}
+
 if (process.env.SHOW) { console.log(ex.summary.join("\n")); for (const [k, L] of Object.entries(ex.lenses)) { console.log(`\n== ${L.label}: ${L.stance} (${L.coverage.have}/${L.coverage.of})`); for (const x of L.factors) console.log(`- [${x.pull}] ${x.label}: ${x.text}`); for (const b of L.blind) console.log(`  hole: ${b}`); } }
 console.log(`price-explain-smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

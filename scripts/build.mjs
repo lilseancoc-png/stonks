@@ -139,8 +139,8 @@ import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { updateDisruptionState, buildDisruptionFiles, readDisruptionPrior, writeDisruptionFiles, AI_DISRUPTION_KEY, AI_DISRUPTION_OWNER_KEY } from "../lib/ai-disruption/log.mjs";
-import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, ownNewsStatus, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
-import { foldOwnNews } from "../lib/policy-news/own-news.mjs";
+import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, ownNewsStatus, cleanPolicyNews, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
+import { foldOwnNews, ownNewsRead } from "../lib/policy-news/own-news.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
@@ -42897,6 +42897,15 @@ async function main() {
           const crowdBySym = {};
           for (const r of crowdPayload?.rollup || []) if (r?.symbol) crowdBySym[r.symbol] = { ...r, shortDate: crowdPayload?.shortVolume?.bySymbol?.[r.symbol]?.date || null };
           const predPub = predictionRun?.pub || null;
+          // News volume against each stock's own normal: GDELT where it has a
+          // fresh read, else our own headline counts (lib/policy-news).
+          let newsRows = {}, ownNews = null;
+          try {
+            if (policyNewsState) {
+              newsRows = policyNewsShadow(policyNewsState, { nowMs, symbols: TICKERS, fallback: true }).rows || {};
+              ownNews = cleanPolicyNews(policyNewsState).own || null;
+            }
+          } catch { newsRows = {}; ownNews = null; }
           let n = 0, failed = 0;
           for (const row of Object.values(lab.rows || {})) {
             const sym = row.symbol;
@@ -42904,6 +42913,15 @@ async function main() {
               const peers = (row.peers?.members || []).filter((m) => m !== sym && chains[m]).map((m) => ({ data: chains[m] }));
               let odds = null;
               try { odds = predPub ? predictionContextFor(predPub, sym) : null; } catch { odds = null; }
+              let gex = null;
+              try { gex = chains[sym]?.chains && row.spot > 0 ? computeGexSummary(chains[sym].chains, row.spot, { now: nowMs }) : null; } catch { gex = null; }
+              let newsVol = null;
+              try {
+                const own = ownNews ? ownNewsRead(ownNews, sym, nowMs) : null;
+                const nr = newsRows[sym] || {};
+                if (Number.isFinite(nr.nvr)) newsVol = { ...(nr.src === "own" && own ? own : {}), ratio: nr.nvr, ntn: Number.isFinite(nr.ntn) ? nr.ntn : null, src: nr.src === "own" ? "own" : "gdelt" };
+                else if (own && own.vol24 > 0) newsVol = { ...own, src: "own" };
+              } catch { newsVol = null; }
               const ex = buildPriceExplain({
                 row, lab: labF, U, data: chains[sym], spy: chains.SPY, peers, grade: gradesIndex?.[sym] || null,
                 crowd: crowdBySym[sym] || null, odds, callBrief: callsIndex?.calls?.[sym] || null,
@@ -42912,6 +42930,7 @@ async function main() {
                 // and rating feed attaches `chains[sym].credit` (shape in
                 // lib/price-explain.mjs, fundamental lens 8b).
                 credit: chains[sym]?.credit || null,
+                gex, newsVol, newsEventsOn: NEWS_EVENTS_ON,
               });
               if (ex) { row.explain = ex; n++; }
             } catch (err) {

@@ -7933,10 +7933,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
     // One-off items (a gain on an investment, a tax charge) swing a single
     // year's EPS: when this year's and next year's analyst growth sit more
     // than 15 points apart, neither year is the trend, so take the middle of
-    // the two and revenue growth (2026-12-01 review: GOOGL +19% / -24%).
+    // the two and revenue growth (2026-12-01 review: a +19% year then a
+    // -24% year on one mega-cap).
     if (fin(f.growthEstimateCurY) && fin(f.epsGrowthNextY) && Math.abs(f.growthEstimateCurY - f.epsGrowthNextY) > 15) {
       eg = median([f.growthEstimateCurY, f.epsGrowthNextY, d.g1]);
-      src.epsGrowth = "middle of this year's (" + r1(f.growthEstimateCurY) + "%) and next year's (" + r1(f.epsGrowthNextY) + "%) analyst EPS growth and revenue growth: one-off items distort the yearly EPS figures";
+      src.epsGrowth = "middle of this year's (" + r1(f.growthEstimateCurY) + "%) and next year's (" + r1(f.epsGrowthNextY) + "%) analyst EPS growth and revenue growth, because the two years differ by more than 15 points (one-off items or a real change in pace; check the reports)";
     }
     d.epsGrowth = r1(clamp(eg, -10, 40));
     d.epsShock = 0; src.epsShock = "none";
@@ -7950,17 +7951,20 @@ function recoveryEvidence(row, data, now = Date.now()) {
     d.marginDrift = 0; src.marginDrift = "none";
     // Investment phase (2026-12-01 review): when capital spending has jumped
     // as a share of revenue, today's free-cash-flow margin is a build-out
-    // trough, not the run rate. Holding it flat for ever valued GOOGL's cash
-    // flows at a fraction of the business. The default lets the margin climb
-    // back to cash from operations less last year's spending rate by the end
-    // of the growth years (at most 15 points); set it to 0 to test "spending
-    // stays this high for good".
+    // trough, not the run rate. Holding it flat for ever valued one
+    // mega-cap's cash flows at a fraction of the business. The default lets
+    // the margin climb back HALF way to cash from operations less last year's
+    // spending rate by the end of the growth years (at most 10 points; the
+    // 2026-12-01 audit: companies guiding spending higher rarely give all of
+    // it back); set it to 0 to test "spending stays this high for good".
+    // Power, data center, energy and telecom names always spend heavily, so
+    // the rule skips them.
     var ci = f.capexIntensity, ciPrior = f.capexIntensityPrior, om = f.ocfMargin;
-    if (!row.financial && fin(ci) && fin(ciPrior) && fin(om) && ci >= ciPrior + 4 && ci >= ciPrior * 1.25) {
-      var drift = clamp(om - ciPrior - d.fcfMargin, 0, 15);
+    if (!row.financial && ["Power", "Data center", "Clean energy", "Energy", "Telecom", "Cable"].indexOf(String(row.sector || "")) < 0 && fin(ci) && fin(ciPrior) && fin(om) && ci >= ciPrior + 4 && ci >= ciPrior * 1.25) {
+      var drift = clamp((om - ciPrior - d.fcfMargin) / 2, 0, 10);
       if (drift >= 1) {
         d.marginDrift = r1(drift);
-        src.marginDrift = "investment phase: capital spending is " + r1(ci) + "% of revenue vs " + r1(ciPrior) + "% a year earlier, so the cash margin climbs back to " + r1(d.fcfMargin + drift) + "% (cash from operations " + r1(om) + "% less last year's spending rate) by the end of the growth years";
+        src.marginDrift = "investment phase: capital spending is " + r1(ci) + "% of revenue vs " + r1(ciPrior) + "% a year earlier, so the cash margin climbs half way back, to " + r1(d.fcfMargin + drift) + "% (full way: cash from operations " + r1(om) + "% less last year's spending rate), by the end of the growth years; set 0 if spending stays this high";
       }
     }
     d.roe = fin(f.roe) ? r1(clamp(f.roe, 4, 60)) : 15; src.roe = fin(f.roe) ? "trailing return on equity" : "fallback";
@@ -8081,7 +8085,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   // A profitable company is valued on the peers' forward P/E alone; the
   // sales multiples are shown, not counted (2026-12-01 review: in a mixed
   // group a few very high-growth names lift the median price/sales, which
-  // put META and GOOGL near twice their price). Sales multiples count only
+  // put two mega-caps near twice their price). Sales multiples count only
   // where there is no positive EPS (early-stage names).
   function peers(row, d, P) {
     var p = row.peers || {}, prem = 1 + d.peerPremium / 100;
@@ -8094,8 +8098,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
       for (var j = 0; j < parts.length; j++) parts[j].counted = parts[j].key === "fpe";
       return { value: fp.value, parts: parts, basis: p.label || null, n: p.n || null, rule: "forward P/E only (a profitable company); sales multiples shown for reference" };
     }
-    for (var k = 0; k < parts.length; k++) parts[k].counted = true;
-    return { value: median(parts.map(function (x) { return x.value; })), parts: parts, basis: p.label || null, n: p.n || null, rule: "median of the peer multiples (no positive EPS)" };
+    var cnt = [];
+    for (var k = 0; k < parts.length; k++) { parts[k].counted = !(parts[k].key === "fpe" && !(fin(e.value) && e.value > 0)); if (parts[k].counted) cnt.push(parts[k].value); }
+    if (!cnt.length) return { value: null, reason: "No positive EPS and no sales multiple to use.", parts: parts };
+    return { value: median(cnt), parts: parts, basis: p.label || null, n: p.n || null, rule: "median of the peer multiples (no positive EPS)" };
   }
 
   // The stock's own median multiple over the saved daily snapshots (up to a
