@@ -99,6 +99,16 @@ const ev = U.evaluate(nv, dn);
   close(ev.clean + sum, ev.today, 0.05, "the bridge from clean adds up to the Mingstreet value");
   ok(ev.bridge.length === 6 && ev.bridge.every((b) => Number.isFinite(b.delta)), "a bridge step for each factor that applies");
   ok(ev.p10 <= ev.p50 && ev.p50 <= ev.p90, "weighted quantiles in order");
+  // The trends factor is left out of "our odds average", where "worse" means
+  // the trends turning back rather than a worry.
+  const nvT = JSON.parse(JSON.stringify(nv));
+  nvT.umbrella.exposure.trends = { applies: true, orient: 1, effectPct: 3, moves: { g1: 2, epsShock: -1 }, reverseMoves: { g1: 2 } };
+  nvT.umbrella.odds.trends = { worse: 30, lifted: 45 };
+  const evT = U.evaluate(nvT, dn);
+  ok(evT.oursAvgWorse === ev.oursAvgWorse, "trends do not move our average worry odds");
+  const tb = U.deltas(nvT, dn, "trends", "worse", nvT.umbrella.exposure.trends);
+  ok(tb.add.g1 === -1 && tb.add.epsShock === undefined, "trends turning back reverse half the move and leave the raises out");
+  ok(U.deltas(nvT, dn, "trends", "lifted", nvT.umbrella.exposure.trends).add.epsShock === -1, "trends that keep going carry the raises");
   ok(ev.chanceAbove >= 0 && ev.chanceAbove <= 100, "chance above the price in range");
   // Every factor at "now" with certainty equals clean.
   const noOdds = {}; for (const k of U.KEYS) noOdds[k] = { worse: 0, lifted: 0 };
@@ -191,6 +201,18 @@ const ev = U.evaluate(nv, dn);
   // Positive legal news lifts the overhang odds.
   const good = umbrellaExposure({ row: { ...nv, news: [{ type: "legal", label: "Legal", surprise: 2, title: "Made-up dismissal" }] }, ctx: {}, legal: null });
   ok(good.exposure.legal.applies === false || good.odds.legal.lifted > 8, "good legal news: no loss counted, or better odds of lifting");
+  // Credit trends tilt financing: the larger of the five-day rule and the
+  // trend counts (one widening is not counted twice), and the trends together
+  // are capped.
+  const fin = (ctx) => umbrellaExposure({ row: { ...nv, news: [] }, ctx }).odds.financing;
+  const base = fin({ hyOas: 3.5, hyOasChg5d: 0 });
+  const five = fin({ hyOas: 3.5, hyOasChg5d: 0.3 });
+  const both = fin({ hyOas: 3.5, hyOasChg5d: 0.3, trends: { spreads: { dir: "widening", read: "Made-up widening.", tilt: { worse: 6, lifted: 0 } } } });
+  ok(five.worse - base.worse === 8 && both.worse === five.worse, "a widening seen by both the five-day rule and the trend counts once, at the larger");
+  const huge = fin({ hyOas: 3.5, hyOasChg5d: 0, trends: { spreads: { dir: "widening", read: "a", tilt: { worse: 9, lifted: 0 } }, issuance: { dir: "falling", read: "b", tilt: { worse: 9, lifted: 0 } }, raising: { dir: "rising", read: "c", tilt: { worse: 9, lifted: 0 } } } });
+  ok(huge.worse - base.worse <= 10, `credit trends together move the worse odds by at most 10 points (${huge.worse - base.worse})`);
+  const ease = fin({ hyOas: 3.5, hyOasChg5d: 0, trends: { spreads: { dir: "tightening", read: "d", tilt: { worse: -4, lifted: 4 } } } });
+  ok(ease.worse < base.worse && ease.lifted > base.lifted, "tightening spreads lower the worse odds and raise the lifted odds");
 }
 
 // ---- Market context -----------------------------------------------------------
@@ -249,6 +271,7 @@ const ev = U.evaluate(nv, dn);
   const ck = umbrellaCheck(st, { nowMs: Date.parse("2026-11-02T20:00:00Z") });
   ok(ck.status === "checked" && ck.pairs === Object.keys(payload.rows).length && ck.medianMissPct.mingstreet === 0, "a price that lands on the Mingstreet value scores a zero miss");
   ok(ck.medianMissPct.noChange > 0 && ck.direction && ck.direction.hitPct === 100, "no-change misses; direction right");
+  ok(ck.byVersion && ck.byVersion["2"] && ck.byVersion["2"].pairs === ck.pairs, "the check splits rows by umbrella version, so a rule change is checked on its own");
   st = updateUmbrellaLog(st, later, { nowMs: Date.parse("2028-01-02T15:00:00Z") });
   ok(!st.log["2026-08-03"], "days past the keep window drop out");
   ok(umbrellaCheck({}, {}).status === "collecting", "empty log");
@@ -277,7 +300,7 @@ const ev = U.evaluate(nv, dn);
   const out = await tool.run(ctx, { symbol: "NVDA" });
   const u = out.results.umbrella;
   ok(u && Math.abs(u.mingstreet_value - ev.today) < 0.011 && Math.abs(u.clean_value - ev.clean) < 0.011, "MCP umbrella = page umbrella");
-  ok(u.factors.length === 6 && u.factors.find((f) => f.key === "policy").evidence.length > 0 && Array.isArray(u.why_priced_this_way), "factors with evidence and the why-priced read");
+  ok(u.factors.length === 7 && u.factors.find((f) => f.key === "policy").evidence.length > 0 && Array.isArray(u.why_priced_this_way), "factors with evidence and the why-priced read");
   const out2 = await tool.run(ctx, { symbol: "NVDA", umbrella_odds: { demand: { worse: 60 } } });
   ok(out2.results.umbrella.mingstreet_value < u.mingstreet_value && out2.results.umbrella.factors.find((f) => f.key === "demand").changed_by_caller, "caller odds change the value");
   ok(out.ai_calls === 0, "zero AI calls");
