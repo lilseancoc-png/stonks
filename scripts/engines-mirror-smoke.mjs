@@ -466,4 +466,56 @@ await ok("end to end: the book's own rows go through the mirror; a shared contra
   assert.equal(Number(order.limit_price) > 0, true);
 });
 
+await ok("scale-out (2026-12-01): the record's part sale reaches Webull as one partial sell; the rest waits for the trade's own exit", async () => {
+  const wb = fakeWebull();
+  const e0 = eng("reversion", "RRR", { setup: "oversold-bounce", contract: { structure: "long", optionType: "call", strike: 100, expiry: EXP, mid: 4, qty: 4 } });
+  const sizing = { ...LIVE_SIZING, riskUsd: 2000 };
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf(), engOf([e0]), null), ledger: null, nowMs: T0, sizing });
+  assert.equal(wb.placed.length, 1); assert.equal(Number(wb.placed[0].quantity), 4);
+  wb.fillAll();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf(), engOf([e0]), ledger), ledger, nowMs: T0 + 3 * MIN, sizing }));
+  const id = e0.tradeId;
+  assert.equal(ledger.trades[id].openQty, 4);
+  // The 13:30 ET management pass sold half on the record at $6.
+  const e1 = { ...e0, optionPnlPct: 25, scale: { at: "2026-11-16T18:30:00.000Z", date: "2026-11-16", kind: "option", of: 4, qty: 2, frac: 0.5, pnlPct: 50, px: 6, mid: 6.1, spot: 104 } };
+  const BUILT2 = "2026-11-16T18:32:00.000Z";
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf([], [], BUILT2), engOf([e1], [], BUILT2), ledger), ledger, nowMs: T0 + 2.5 * H, sizing }));
+  const sells = wb.placed.filter((o) => o.position_intent === "SELL_TO_CLOSE");
+  assert.equal(sells.length, 1); assert.equal(Number(sells[0].quantity), 2, "half the filled contracts");
+  assert.ok(Number(sells[0].limit_price) >= 6 * 0.98 - 0.05, `priced off the record's sale: ${sells[0].limit_price}`);
+  let t = ledger.trades[id];
+  assert.equal(t.state, "open"); assert.equal(t.exitAttempts.at(-1).trim, true); assert.equal(t.trim.want, 2);
+  // Pending: a fixed label the build log treats as normal.
+  wb.fillAll();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf([], [], BUILT2), engOf([e1], [], BUILT2), ledger), ledger, nowMs: T0 + 2.5 * H + 3 * MIN, sizing }));
+  t = ledger.trades[id];
+  assert.equal(t.openQty, 2); assert.equal(t.closedQty, 2); assert.equal(t.state, "open"); assert.equal(t.trim.done, true);
+  assert.ok(t.labels.some((l) => /^Part sold \(scale-out\): 2 of 4 contracts$/.test(l)), t.labels.join(" | "));
+  assert.equal(t.paperPnlPct, null, "not closed yet");
+  // Another run: no second part sale.
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf([], [], BUILT2), engOf([e1], [], BUILT2), ledger), ledger, nowMs: T0 + 3 * H, sizing }));
+  assert.equal(wb.placed.filter((o) => o.position_intent === "SELL_TO_CLOSE").length, 1);
+  // The trade's own exit sells the rest.
+  const BUILT3 = "2026-11-17T16:02:00.000Z";
+  const e2 = closedRow(e1, { status: "time", optionPnlPct: 30, exitMid: 4.8, lastMid: 4.8, lastBid: 4.8, exitDate: BUILT3 });
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf([], [], BUILT3), engOf([], [e2], BUILT3), ledger), ledger, nowMs: T0 + 24 * H }));
+  const sells2 = wb.placed.filter((o) => o.position_intent === "SELL_TO_CLOSE");
+  assert.equal(sells2.length, 2); assert.equal(Number(sells2[1].quantity), 2, "the rest");
+  wb.fillAll();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: merged(accOf([], [], BUILT3), engOf([], [e2], BUILT3), ledger), ledger, nowMs: T0 + 24 * H + 3 * MIN }));
+  t = ledger.trades[id];
+  assert.equal(t.state, "closed"); assert.equal(t.openQty, 0);
+  assert.ok(t.paperPnlPct > 0, `blended paper result ${t.paperPnlPct}`);
+  assert.equal(ledger.reconciliation.status, "matched");
+  // A one-contract trade is never split.
+  const wb2 = fakeWebull();
+  const one = eng("reversion", "ONE", { setup: "oversold-bounce", contract: { structure: "long", optionType: "call", strike: 100, expiry: EXP, mid: 4, qty: 1 } });
+  let { ledger: l1 } = await run({ client: wb2, accountId: "PAPER1", acc: merged(accOf(), engOf([one]), null), ledger: null, nowMs: T0, sizing });
+  wb2.fillAll();
+  ({ ledger: l1 } = await run({ client: wb2, accountId: "PAPER1", acc: merged(accOf(), engOf([one]), l1), ledger: l1, nowMs: T0 + 3 * MIN, sizing }));
+  ({ ledger: l1 } = await run({ client: wb2, accountId: "PAPER1", acc: merged(accOf([], [], BUILT2), engOf([{ ...one, scale: { ...e1.scale, of: 2, qty: 1 } }], [], BUILT2), l1), ledger: l1, nowMs: T0 + 2.5 * H, sizing }));
+  assert.equal(wb2.placed.filter((o) => o.position_intent === "SELL_TO_CLOSE").length, 0);
+  assert.equal(l1.trades[one.tradeId].trim.skip, "position too small to split");
+});
+
 console.log(`${passed} engine mirror checks passed${process.exitCode ? " (with failures)" : ""}`);

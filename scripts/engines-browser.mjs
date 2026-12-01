@@ -164,6 +164,12 @@ try {
     check((await s.page.locator('#eng-all-curve .ln-svg path.ln-line').count()) === withCurve, 'one running-total line per engine with closed trades');
     check(!/\d{4}-\d{2}-\d{2}/.test(await s.page.locator('#eng-all-curve .ln-svg').innerHTML().then((h) => h.replace(/data-ch='[^']*'/, ''))), 'the curve axis reads as days, not raw ISO dates');
     check(/Went first/i.test(await s.page.locator('#eng-all-runs').innerText()), 'the run log says which engine went first');
+    // The management pack (2026-12-01): the lead engines, scale-out and management passes.
+    const mgText = await s.page.locator('#eng-all-manage').innerText();
+    check(/Macro/.test(mgText) && /Reversion/.test(mgText) && /Scale-out sales/.test(mgText) && /Management passes/.test(mgText), 'the management section names the lead engines, scale-out sales and management passes');
+    check((await s.page.locator('#eng-all-manage tbody tr').count()) >= (view.management?.leads || []).length, 'one row per lead engine');
+    const withLedger = view.engines.reduce((n, e) => n + e.open.filter((t) => t.ledger).length, 0);
+    check((await s.page.locator('#eng-all-open .eng-ledger').count()) === withLedger, 'every open trade with a ledger carries its plan in the row detail');
     // The dated packs and the change log moved to their own Changes view (2026-11-29).
     check(await s.page.locator('#eng-all-fixes, #eng-all-changes').count() === 0, 'All engines no longer carries the dated packs or the change log');
     await s.page.locator('#eng-bar [data-eng="changes"]').click();

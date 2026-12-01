@@ -843,6 +843,25 @@ jobs:
           gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
           echo "Webull mirror: dispatched (Webull paper reconciliation workflow)."
 
+      - name: Mirror engine exits from a management pass to Webull paper
+        # The management pack (2026-12-01): the 10:00 and 13:30 ET builds
+        # also run the strategy engines' exits and scale-outs (no entries).
+        # When that pass closed or trimmed a trade (./engines-run.json,
+        # gitignored, counts only), send the same mirror workflow so the
+        # Webull paper account sells it now rather than at the next Top Picks
+        # run. Owner Settings ENGINES_MANAGE off: the pass does not run.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && needs.route.outputs.refresh_top_picks != 'true' && steps.flush.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f engines-run.json ] && node -e 'const r = JSON.parse(require("fs").readFileSync("engines-run.json", "utf8")); process.exit(r.ran && r.manage && (r.closed > 0 || r.trimmed > 0) ? 0 : 1);'; then
+            gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
+            echo "Webull mirror: dispatched after the engines' management pass."
+          else
+            echo "Webull mirror: nothing closed or trimmed by a management pass."
+          fi
+
       - name: Start the Webull end-of-day window
         # GitHub's cron for webull-eod.yml has fired hours late (after the
         # close) every day, so the closing window never ran. This build is

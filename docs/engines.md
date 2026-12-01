@@ -1250,8 +1250,11 @@ in the history test.
 
 At the 11:00 and 15:30 ET Top Picks runs, right after the Top Picks record is
 written. That is when the Webull mirror is pinged, so the record and the paper
-account move together. Every other build re-writes the three files exactly as
-it read them.
+account move together. Since 2026-12-01 the 10:00 and 13:30 ET builds also run
+a management pass (marks, reviews, exits and scale-out sales of the signal
+engines' open trades; nothing opens; see "Management pack"), and the Webull
+mirror is sent after a pass that closed or trimmed something. Every other
+build re-writes the three files exactly as it read them.
 
 The next report date comes from the stock's earnings history (Yahoo /
 Nasdaq). When that has none, the Webull backup date stands in
@@ -1894,6 +1897,91 @@ engines page health has `credit` (names with a read, warnings, distress).
 Off: the bond read never holds back or sizes a trade; the rules step is the
 key only. History test: the bond history starts with this feature, so the
 gate has no backtest and is judged live on its shadow trades.
+
+## Management pack (2026-12-01)
+
+The Owners picked two lead engines and asked the engines to manage what they
+hold, not only open and close it. Three parts, each an Owner Settings switch
+(Data & desks → Strategy engines). No AI call, no new download, function or
+workflow.
+
+**Lead engines (`ENGINES_LEAD`, default Macro and Reversion).** Reversion is
+the pick for today's choppy, fearful market and Macro for the trend that
+usually follows. A lead engine's **share** setup that the Allocator rates
+above 1x in today's market type (`ad.w > 1`, a setup with a record) gets
+`BOOK.lead`: 1.5x the size (held so conviction times the lead stays at or
+under 2x, `combinedMax`), two more open slots and one more new trade a run.
+Options, puts, paper trials, labeled tests and pooled setups are never
+tilted, and the loser brake wins (a braked trade gets no lead step). Each
+tilted trade carries `lead: { mult, w }` and a `lead` part on its size line.
+The step switches itself off for an engine once 20 or more tilted trades have
+closed and together average a loss with t under -1 (`leadObserve`,
+`state.lead[engine].off`, a `lead-off` rules note); picking the leads again
+starts a fresh record (`state.leadKey`). Choices: Macro and Reversion,
+Reversion and Technicals, Macro and Technicals, one of them, or off. A lead
+engine's rules gain a step (`leadRules`, key `|lead:1` / `|lead:0`), so the
+record splits there and is never reset.
+
+**Position ledger and review (T1).** Every new signal-engine trade carries a
+`ledger`: what would end it (stock stop, premium stop, thesis, event, time
+limit, expiry) and the plan (take-profit, target, trail, scale-out, "no adds:
+one entry per signal"), from `tradeLedger` in `lib/engines/book.mjs`. Each
+mark writes a `review` (`reviewTrade`: time, count, verdict, what is closest:
+ATR to the stop, points above the premium stop, sessions left, a report
+date, the scale-out level). Display only: the existing exits still decide.
+The engines page shows both in the open-trade row's detail.
+
+**Management passes (T2, `ENGINES_MANAGE`, on).** The 10:00 and 13:30 ET
+builds run `runEngines({ manageOnly: true })`: the signal engines (not the
+core engines) are marked and reviewed, exits and scale-out sales fire, and
+nothing opens, nothing is learned and the candidate lists stay from the last
+entry run. The bake writes `engines-run.json` (gitignored); when a management
+pass closed or trimmed something, `daily.yml` dispatches
+`webull-mirror.yml` so the paper account copies it the same hour. Side
+effects to know: a run-in trade with `exitEarly` closes at the first pass of
+its exit day (10:00); the straddle's after-report sale happens at 10:00; a
+news close of an engine trade can act at a management pass.
+
+**Scale-out sales (T4, `ENGINES_SCALE_OUT`, off by default).** Signal engines only (not
+Downside puts, core engines, trials, tests or straddles; `scalePlanFor`). An
+option trade on a time-only setup (Reversion and Macro) with 2+ contracts
+sells half the first time it is up 50% at the mid; a call-side share trade
+with 3+ shares sells a third the first time the stock is 2 ATR (at entry)
+over the entry (`BOOK.scale`). Once a trade (`scaleOutCheck`); the sale is
+booked at the bid for options. The record keeps `scale` (when, how many of
+how many, the result at the sale) and `restPnlPct`, and `optionPnlPct` is the
+blend of the two parts, so learning, the Allocator, the brake and every total
+read the whole trade. The Webull mirror sells the same part (`trimStep` in
+`lib/webull-mirror.mjs`: the paper position's filled quantity × the fraction,
+never all of it; "position too small to split" when it would be under one;
+the same price ladder as an exit, six tries at most, an order still working
+shows as "trim order working"). A trim Webull could not fill keeps the record
+trimmed and logs the miss. The mirror's exit gap blends the trim and the
+final fill. **Off by default since the pre-merge check (2026-12-01):** the
+history test (2007-2026, learning on, the Allocator advising) cut Reversion
+from about $195,000 to $158,000 and Macro from about +$11,000 to -$3,000;
+the win rate rose from 43% to 51% but the winners it cut short were worth
+more. The option part cost about $43,000 and the share part about $11,000.
+`1` turns it on. Off: no part sales (a plan already on an open trade
+waits); part-sold trades keep their record.
+
+**History test of the lead tilt (2026-12-01).** Same run: the tilt added
+about $200 to Reversion and nothing to Macro with the full prior; fitted on
+2007-2016 and tested on 2017-2026 it was about $9,600 (2.4%) worse. The
+tilt is small either way and stays on as the Owners chose. The management
+passes (exits about an hour earlier on the 10:00 and 13:30 builds) cannot
+be tested on daily bars.
+
+The engines page's **Lead engines and position management** section (All
+engines) shows each lead engine (lead or stepped back, its lead trades and
+what the bigger size added), the scale-out sales and what selling part added
+against holding all of it to the same exit, and the last management pass.
+The run log marks management passes. `management` in `engines.json`
+(`managementView`). Tests: `node scripts/engines-smoke.mjs`,
+`node scripts/engines-mirror-smoke.mjs`, `node scripts/engines-browser.mjs`.
+
+Not built: buying more of a winner, hedges, pair trades and the AI review of
+the book from the roadmap; and the theme guard (T6).
 
 ## Not in scope
 
