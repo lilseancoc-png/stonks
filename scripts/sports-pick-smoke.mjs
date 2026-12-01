@@ -121,6 +121,25 @@ ok(/no measured link|not been measured/.test(sameP.evaluation.detail), 'and the 
 const priced = await evaluateEntry({ load: load(), body: { legs: [curry('401900003', { probability: 0.6 }), lebron('401900004', { probability: 0.55, probability_source: 'history' })], operator: 'betr', format: 'power', stake: 10, payouts: { 2: 3 } }, now: NOW });
 eq([priced.evaluation.status, priced.evaluation.joint_probability, priced.evaluation.expected_gross, priced.evaluation.expected_net], ['independence_baseline', 0.33, 9.9, -0.1], 'two games: the independence baseline');
 eq(priced.legs.map((l) => l.probability_source), ['owner', 'history'], 'where each chance came from is kept');
+// The breakeven multiplier (owner ask 2026-12-01): 1 / chance all hit, a margin
+// of safety at cautious chances, and a verdict when a payout is typed.
+{
+  const B = sameP.evaluation.breakeven_multiplier;
+  eq([B.status, B.chance_all_hit, B.breakeven_multiplier, B.verdict], ['if_unrelated', 0.3, 3.33, 'below_breakeven'], 'same game, no measured link: the unrelated product, labeled, and 3x is under 3.33x');
+  ok(/treated as unrelated/.test(B.explanation), 'the explanation says the picks are treated as unrelated');
+  const P = priced.evaluation.breakeven_multiplier;
+  eq([P.status, P.chance_all_hit, P.breakeven_multiplier, P.offered_multiplier, P.verdict], ['independent', 0.33, 3.03, 3, 'below_breakeven'], '60% x 55% = 33%: breakeven 3.03x, so 3x loses');
+  ok(P.worth_it_multiplier > P.breakeven_multiplier && P.cautious_chance_all_hit < P.chance_all_hit, 'the margin of safety sits above breakeven');
+  ok(/60\.0% × 55\.0% = 33\.0%/.test(P.explanation) && /1 ÷ 0\.3300 = 3\.03x/.test(P.explanation), 'the math is written out: ' + P.explanation);
+  const none = await evaluateEntry({ load: load(), body: { legs: [curry('401900003', { probability: 0.8 }), lebron('401900004', { probability: 0.8 })] }, now: NOW });
+  const N = none.evaluation.breakeven_multiplier;
+  eq([N.chance_all_hit, N.breakeven_multiplier, N.verdict, N.offered_multiplier], [0.64, 1.56, 'no_payout_given', null], 'no payout typed: 80% x 80% = 64%, breakeven 1.56x (not 2.5x)');
+  eq([N.cautious_chance_all_hit, N.worth_it_multiplier], [0.5929, 1.86], 'margin of safety: each chance 3 points lower, 10% return');
+  eq(N.multiplier_for_return, { plus_10pct: 1.72, plus_25pct: 1.95 });
+  const model = await evaluateEntry({ load: load(), body: { legs: [curry('401900003'), lebron('401900004')] }, now: NOW });
+  const M = model.evaluation.breakeven_multiplier;
+  ok(M && (M.status === 'needs_chances' || (M.picks.every((x) => x.source === 'model') && M.breakeven_multiplier > 1)), 'model chances fill in when none are typed: ' + JSON.stringify(M && M.picks));
+}
 // Good or bad at these chances (evCheck): one read for the page, the journal and the MCP.
 const PC = priced.evaluation.ev_check;
 eq([PC.verdict, PC.expected_roi, PC.chance_all_hit, PC.breakeven, PC.gap_pts, PC.chances_from], ['negative_ev', -0.01, 0.33, 0.333333, -0.3, { owner: 1, history: 1 }], '33% against 33.3% at 3x: a 1% loss, flagged');
@@ -410,6 +429,7 @@ eq([shared.evaluation.status, shared.evaluation.joint_probability, shared.evalua
 eq(shared.evaluation.shared_numbers, [{ legs: [0, 1] }]);
 eq([shared.evaluation.odds.fair.american, shared.evaluation.odds.offered.decimal, shared.evaluation.odds.edge], [100, 2.5, 0.25], 'fair odds, the typed parlay price and the edge');
 eq([shared.evaluation.expected_net, shared.evaluation.breakeven_probability], [2.5, 0.4]);
+eq([shared.evaluation.breakeven_multiplier.status, shared.evaluation.breakeven_multiplier.chance_all_hit, shared.evaluation.breakeven_multiplier.breakeven_multiplier], ['linked', 0.5, 2], 'one number priced together: 50%, breakeven 2x, not the 30% product');
 const perPick = await evaluateEntry({ load: load(), body: { legs: [gsWin({ probability: 0.6, price: '-150' }), curry('401900004', { probability: 0.5, price: '1.91' })], operator: 'sportsbook', format: 'parlay', stake: 10 }, now: NOW });
 eq([perPick.prices, perPick.payouts], [[1.6667, 1.91], { 2: 3.1834 }], 'each pick’s odds, multiplied');
 eq([perPick.evaluation.status, perPick.evaluation.joint_probability, perPick.evaluation.expected_net], ['independence_baseline', 0.3, -0.45], 'two games, at the multiplied odds');

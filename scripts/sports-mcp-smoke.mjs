@@ -214,6 +214,17 @@ eq(E.legs[1].availability.status, 'not listed');
 ok(Math.abs(E.evaluation.breakeven_per_pick - Math.sqrt(1 / 3)) < 1e-6, 'each pick needs the square root of 1/3 on a 2-pick 3x power play');
 ok(E.legs[0].hit_history.all.range && E.legs[0].hit_history.all.range.low <= E.legs[0].hit_history.all.range.high, 'hit counts carry a 95% range');
 ok(feedCalls.some(([sport, parts]) => sport === 'nba' && parts === 'injuries,reference'), 'the PrizePicks board is not read for this');
+// The breakeven multiplier and the per-pick why (owner ask 2026-12-01).
+{
+  const BM = E.evaluation.breakeven_multiplier;
+  ok(BM && BM.status === 'linked' && Math.abs(BM.chance_all_hit - E.evaluation.joint_probability) < 1e-3, 'the breakeven reads the same-game number: ' + JSON.stringify(BM && [BM.status, BM.chance_all_hit]));
+  eq(BM.breakeven_multiplier, Math.round(100 / BM.chance_all_hit) / 100, 'breakeven = 1 / chance all hit');
+  ok(BM.if_unrelated && BM.if_unrelated.chance_all_hit === 0.275 && BM.worth_it_multiplier > BM.breakeven_multiplier, 'with the unrelated product beside it (55% x 50% = 27.5%) and a margin of safety above');
+  eq([BM.offered_multiplier, BM.verdict], [3, BM.breakeven_multiplier > 3 ? 'below_breakeven' : BM.worth_it_multiplier > 3 ? 'thin_edge' : 'worth_it'], 'the 3x payout is judged against both');
+  ok(ev.structuredContent.warnings.some((w) => w.startsWith('BREAKEVEN: ') && /Breakeven multiplier: 1 ÷/.test(w)), 'and the warning writes the math out');
+  for (const l of E.legs) ok(l.why && ['good', 'thin', 'bad', 'avoid', 'unknown'].includes(l.why.lean) && Array.isArray(l.why.reasons) && l.why.reasons.length >= 1 && typeof l.why.summary === 'string', 'every pick says why it is good or bad: ' + (l.why && l.why.summary));
+  ok(E.legs[0].why.reasons.some((r) => r.factor === 'availability') && E.legs[0].why.reasons.some((r) => r.factor === 'books'), 'the injury listing and the books are among the reasons');
+}
 // Book chances only on request, labeled.
 const withBook = (await tool('sports_evaluate_entry', { legs: legs.map(({ chance, ...l }) => l), operator: 'betr', format: 'power', stake: 5, payouts: { 2: 3 }, use_book_chances: true })).structuredContent;
 eq(withBook.results.legs.map((l) => [l.chance, l.chance_source]), [[0.7, 'book'], [null, null]], 'use_book_chances copies the exact book price, labeled');
@@ -230,6 +241,17 @@ const bare = await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player
 const BR = bare.structuredContent;
 eq([BR.results.legs[0].game_id, BR.results.legs[0].chance, BR.results.evaluation.status], ['mnext1', null, 'needs_probabilities'], 'no chance is filled in by itself; the next game is used');
 ok(BR.warnings.some((w) => /GAME_FROM_SCHEDULE/.test(w)), 'and the fallback game is flagged');
+{
+  const BB = BR.results.evaluation.breakeven_multiplier;
+  const m0 = BR.results.legs[0].model;
+  const bk = BR.results.legs[0].book?.chance;
+  if (bk > 0 || m0.status === 'ok') {
+    const want = bk > 0 ? ['book', bk] : ['model', m0.probability];
+    eq([BB.picks[0].source, BB.picks[0].chance, BB.breakeven_multiplier], [...want, Math.round(100 / want[1]) / 100], 'no chance typed: the breakeven still works, from the books’ no-vig chance first, then the model, labeled');
+    if (bk > 0 && m0.status === 'ok') eq(BB.picks[0].cautious, Math.round(Math.min(bk, m0.probability, ...(Number.isFinite(m0.tested?.shift) && m0.tested.games >= 30 ? [m0.probability + m0.tested.shift] : [])) * 10000) / 10000, 'the cautious chance is the lowest of the books and the model');
+    eq([BB.offered_multiplier, BB.verdict === 'no_payout_given'], [1.8, false], 'and the typed 1.8x is judged');
+  } else eq(BB.status, 'needs_chances', 'no chance anywhere: it says what is missing');
+}
 const withModel = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: gsStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 15.5 }], operator: 'betr', format: 'power', stake: 5, payouts: { 1: 1.8 }, use_model_chances: true })).structuredContent.results;
 eq([withModel.legs[0].chance, withModel.legs[0].chance_source, withModel.evaluation.status], [withModel.legs[0].model.probability, 'model', 'independence_baseline'], 'use_model_chances copies the model’s chance, labeled');
 // A model chance is also priced at how often the model's past calls near it hit.

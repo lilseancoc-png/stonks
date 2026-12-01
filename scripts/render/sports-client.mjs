@@ -2768,7 +2768,15 @@ export function sportsFactory(host, doc, options) {
       body = beBarHtml(E.joint_probability, E.breakeven_probability, E.bounds) + '<div class="sp-tiles">' + tiles + '</div>' + dist + sameGameNoteHtml(E, n) + oddsBlockHtml(E, ev) +
         '<p class="sp-note">Independence baseline: it assumes no pick affects another, using the chances entered above' + (fromHistory ? ' (some copied from history rates)' : '') + '. A starting point, not a forecast.</p>';
     }
-    return '<div class="sp-eval">' + (warn.length ? '<ul class="sp-warn">' + warn.map((w) => '<li>' + w + '</li>').join('') + '</ul>' : '') + evCheckHtml(E.ev_check) + body + promoEvalHtml(E, ev) + parlayCheckHtml(E.parlay_check) + '</div>';
+    return '<div class="sp-eval">' + (warn.length ? '<ul class="sp-warn">' + warn.map((w) => '<li>' + w + '</li>').join('') + '</ul>' : '') + evCheckHtml(E.ev_check) + beMultHtml(E.breakeven_multiplier) + body + promoEvalHtml(E, ev) + parlayCheckHtml(E.parlay_check) + '</div>';
+  }
+  // The multiplier the entry needs (journal.mjs breakevenMultiplier): chance
+  // all hit, 1 / that, and a margin of safety at cautious chances.
+  function beMultHtml(B) {
+    if (!B || !B.breakeven_multiplier) return '';
+    const x = (m) => (m == null ? '—' : m + '×');
+    const offer = B.offered_multiplier != null ? ' This entry pays <b>' + x(B.offered_multiplier) + '</b>: ' + (B.verdict === 'worth_it' ? 'above the margin of safety.' : B.verdict === 'thin_edge' ? 'above breakeven, under the margin of safety (a thin edge).' : 'under breakeven, so it loses money on average.') : '';
+    return '<div class="sp-bem" role="status"><p>All hit about <b>' + pct(B.chance_all_hit) + '</b>' + (B.status === 'if_unrelated' ? ' (if unrelated; no measured same-game link)' : '') + ' → breakeven multiplier <b>' + x(B.breakeven_multiplier) + '</b>; worth the risk from about <b>' + x(B.worth_it_multiplier) + '</b> (chances a few points lower still return 10%).' + offer + '</p></div>';
   }
   // The promo's value: the expected return with and without it, and the
   // promo size that makes the entry break even.
