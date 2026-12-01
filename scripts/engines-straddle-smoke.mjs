@@ -197,8 +197,10 @@ ok("switch: on by default, off retires it (open legs are still sold), Owner Sett
   assert.ok(ENGINE_TRIALS.some((t) => t.id === "straddle" && t.engine === "earnings" && t.env === "ENGINES_TRIAL_STRADDLE"));
   assert.equal(ENGINES.earnings.setups.straddle.trial, true);
   // (The news events pack of 2026-11-29 sits on top: its step is the one before.)
-  const er = ENGINES.earnings.rules.before;
-  assert.match(ENGINES.earnings.rules.note, /^New rules \(news events pack\)/);
+  // (The company credit pack of 2026-12-01 sits on top of that.)
+  const er = ENGINES.earnings.rules.before.before;
+  assert.match(ENGINES.earnings.rules.note, /^New rules \(company credit pack\)/);
+  assert.match(ENGINES.earnings.rules.before.note, /^New rules \(news events pack\)/);
   assert.match(er.note, /^New rules: a paper trial is added, labeled unproven: the earnings straddle/);
   assert.equal(er.date, "2026-11-27"); assert.match(er.key, /\|trials4:straddle$/);
   const off = engineSpecs(undefined, { straddle: false });

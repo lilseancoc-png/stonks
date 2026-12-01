@@ -5709,6 +5709,9 @@ ${renderExportBindings()}
       state.priceSeries = entry.priceSeries || null;
       state.intradaySeries = entry.intradaySeries || null;
       state.fundamentals = entry.fundamentals || null;
+      // Company credit (2026-12-01): the stock's own bond spread, its trend
+      // and distress read, and its ratings (lib/company-credit.mjs).
+      state.credit = entry.credit || null;
       state.social = entry.social || null;
       // Earnings history (last ~8 prints + the upcoming one) — baked by
       // build.mjs' earnings-history pass. Older data (pre-feature) lacks the
@@ -6875,13 +6878,54 @@ ${renderExportBindings()}
     if (v === 'weak') return 'Weak fundamentals';
     return 'Mixed fundamentals';
   }
+  // Company credit tiles (2026-12-01): the bond spread over Treasuries with
+  // its trend and a 60-session line, the credit read (ok / watch / warning /
+  // distress), what the bonds trade like, every agency rating on the last
+  // bond term sheet, and why there is no CDS. A company with no bonds in the
+  // two index funds gets one plain tile.
+  var CREDIT_LEVEL = { ok: 'Normal', watch: 'Watch', warn: 'Warning', distress: 'Distress' };
+  function creditBp(v){ return v == null || !isFinite(Number(v)) ? null : (Number(v) >= 0 ? '+' : '') + Math.round(Number(v)) + 'bp'; }
+  function creditMetricsHtml(c){
+    if (!c) return '';
+    var out = '';
+    var sub = function(parts){ parts = parts.filter(Boolean); return parts.length ? ' <span class="opt-fund-metric-sub">' + escapeHtml(parts.join(' · ')) + '</span>' : ''; };
+    if (c.spreadBp != null && isFinite(Number(c.spreadBp))){
+      var lvl = c.level || 'ok';
+      var tone = lvl === 'distress' ? 'neg' : lvl === 'warn' ? 'neg' : lvl === 'watch' ? 'warn' : c.trend === 'tightening' ? 'pos' : null;
+      var ch = [c.chg5Bp != null ? creditBp(c.chg5Bp) + ' in 5 days' : null, c.chg20Bp != null ? creditBp(c.chg20Bp) + ' in 20' : null, c.chg60Bp != null ? creditBp(c.chg60Bp) + ' in 60' : null];
+      var spark = Array.isArray(c.spark) && c.spark.length > 2 ? ' ' + rowSparkHtml(c.spark, function(v){ return Math.round(v) + 'bp'; }, 'Bond spread, last ' + c.spark.length + ' readings') : '';
+      out += fundMetric('Bond spread over Treasuries' + (c.trend ? ' · ' + c.trend : ''),
+        Math.round(Number(c.spreadBp)) + 'bp' + spark + sub(ch.concat([c.bonds ? c.bonds + ' bond' + (c.bonds === 1 ? '' : 's') : null, c.asOf ? 'as of ' + c.asOf : null, c.status === 'stale' ? 'last good read' : null])), tone);
+      var why = Array.isArray(c.why) && c.why.length ? c.why[0] : (lvl === 'ok' ? 'spread and its moves are in a normal range' : null);
+      out += fundMetric('Credit read', escapeHtml(CREDIT_LEVEL[lvl] || lvl) + sub([why, c.idio20Bp != null ? creditBp(c.idio20Bp) + ' vs its rating group in 20 days' : null]), lvl === 'distress' || lvl === 'warn' ? 'neg' : lvl === 'watch' ? 'warn' : null);
+      if (c.implied && c.implied.rating){
+        out += fundMetric('Bonds trade like', escapeHtml(c.implied.rating) + sub([c.implied.vs === 'below' || c.implied.vs === 'above' ? c.implied.vs + ' its ' + (c.rating || '') + ' rating' : c.implied.vs || null, c.implied.bucketBp != null ? 'that group trades at ' + Math.round(c.implied.bucketBp) + 'bp' : null]),
+          c.implied.vs === 'below' ? 'warn' : null);
+      }
+    } else {
+      out += fundMetric('Bond spread', 'No index bonds' + sub([c.note || null]));
+    }
+    var rs = c.ratings || null;
+    if (rs){
+      var agencies = [['moodys', "Moody's"], ['sp', 'S&P'], ['fitch', 'Fitch']].filter(function(a){ return rs[a[0]]; })
+        .map(function(a){ var o = rs.outlook && rs.outlook[a[0]]; return a[1] + ' ' + rs[a[0]] + (o ? ' (' + o + ')' : ''); });
+      if (agencies.length > 1){
+        out += fundMetric('Ratings on its last bond sale', escapeHtml(agencies.join(', ')) + sub([c.ratingAsOf ? 'filed ' + c.ratingAsOf : null, c.ratingAge && c.ratingAge !== 'current' ? c.ratingAge : null]));
+      }
+    }
+    if (c.ratingNews && c.ratingNews.title){
+      out += fundMetric('Rating news', escapeHtml(String(c.ratingNews.title).slice(0, 140)) + sub([c.ratingNews.date || null]), 'warn');
+    }
+    out += fundMetric('CDS spread', 'Not shown' + sub([c.cdsNote || 'paid data']));
+    return out;
+  }
   function renderFundamentals(sym){
     var box = $('opt-fundamentals');
     if (!box) return;
     var f = state.fundamentals;
     if (!f){ box.hidden = true; return; }
     var hasJudgment = f.judgment && (f.judgment.positives && f.judgment.positives.length || f.judgment.negatives && f.judgment.negatives.length || f.judgment.summary);
-    var hasMetrics = (f.trailingPE != null || f.forwardPE != null || f.marketCap != null || f.profitMargin != null || f.revenueGrowthYoy != null || f.totalDebt != null || f.creditRating || f.lastQuarter || f.nextEarningsDate || f.shortInterest);
+    var hasMetrics = (f.trailingPE != null || f.forwardPE != null || f.marketCap != null || f.profitMargin != null || f.revenueGrowthYoy != null || f.totalDebt != null || f.creditRating || f.lastQuarter || f.nextEarningsDate || f.shortInterest || state.credit);
     if (!hasJudgment && !hasMetrics){ box.hidden = true; return; }
 
     var verdictEl = $('opt-fund-verdict');
@@ -6959,6 +7003,7 @@ ${renderExportBindings()}
         : null;
       metrics += fundMetric('Credit rating', escapeHtml(cr.rating) + crSub, crTone);
     }
+    metrics += creditMetricsHtml(state.credit);
     metrics += fundMetric('Free cash flow · Yahoo snapshot (period unverified)', fmtBigDollars(f.freeCashFlow),
       f.freeCashFlow != null ? (f.freeCashFlow > 0 ? 'pos' : 'neg') : null);
     metrics += fundMetric('Dividend yield', f.dividendYield != null && f.dividendYield > 0 ? f.dividendYield.toFixed(2) + '%' : null);

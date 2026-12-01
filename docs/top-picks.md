@@ -2158,3 +2158,23 @@ Measurement (changes no trade):
   real-fill expectancy (ask in, bid out) beside the modeled one.
 
 Test: `node scripts/top-picks-review-smoke.mjs`.
+
+## Company credit, December 1, 2026
+
+Each scored row carries `credit` (`companyCreditContext` in `build.mjs`): the
+stock's own bond spread over Treasuries, its trend against the market, its
+level and its rating (spec [`company-credit.md`](company-credit.md)). Two
+uses, no new AI call:
+
+- **Distress block** (`PICKS_CREDIT_VETO`, on; Owner Settings, high impact):
+  `structuralVeto` returns `credit-distress` for a new **call** on a stock
+  whose bonds read as distress (1,000bp or more, or 100bp+ wider than the
+  market in 5 sessions, or 150bp+ in 20). Puts are untouched. Turned-away
+  names land in `rosterMeta.creditBlocked` and "Why no picks today" shows the
+  rule. A stock with no bonds in the funds is never held back.
+- **Grader line:** every AI final-grader call gets one line of credit facts
+  after the macro block (`creditGraderBlock`: rating with agency and date,
+  spread and its 5/20-session change, trend, what rating the bonds trade
+  like, the level and rating news). About 40 tokens a name.
+
+The grade itself and the conviction bars are unchanged.
