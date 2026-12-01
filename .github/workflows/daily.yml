@@ -282,7 +282,10 @@ jobs:
           AI_PROVIDER: ${{ vars.PREMARKET_AI_PROVIDER || vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
-          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
+          # Token cap: the code default (10M since 2026-11-30, #964) unless the
+          # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
           AI_BRIEF_MODEL: ${{ vars.AI_BRIEF_MODEL }}
           BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
@@ -395,7 +398,10 @@ jobs:
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
           AI_TRANSCRIPT_MODEL: ${{ vars.AI_TRANSCRIPT_MODEL }}
-          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
+          # Token cap: the code default (10M since 2026-11-30, #964) unless the
+          # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
         run: node scripts/regen-transcripts.mjs
 
@@ -584,7 +590,10 @@ jobs:
           # Hard spend brakes shared with the private ai-usage ledger. Defaults
           # in build.mjs remain active when these variables are unset; repo
           # variables let the owner tighten them immediately without a deploy.
-          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP }}
+          # Token cap: the code default (10M since 2026-11-30, #964) unless the
+          # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
           # Model selection is plumbed through Actions Variables so we can
           # swap models (Gemma free tier → Gemini 2.5 Flash-Lite on paid
