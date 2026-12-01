@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
 import { umbrellaPayload } from './valuation-umbrella-smoke.mjs';
+import { trendsPayload } from './valuation-trends-smoke.mjs';
 import { VALUATION_LAB_KEY } from '../lib/valuation-lab.mjs';
 
 const output = process.env.VALUATION_UMBRELLA_BROWSER_OUT || resolve(tmpdir(), 'stonks-valuation-umbrella-browser');
@@ -38,13 +39,13 @@ try {
     await s.page.locator('#vu-card').waitFor({ timeout: 15000 });
     await settle(s.page, 400);
     const text = await s.page.locator('#vu-card').innerText();
-    check(/The umbrella: rates, credit, policy, legal and demand/.test(text), vp.name + ': umbrella card');
+    check(/The umbrella: rates, credit, policy, legal, demand and trends/.test(text), vp.name + ': umbrella card');
     check(/Mingstreet value/.test(text) && /Clean/.test(text) && /Lifted/.test(text) && /Stress/.test(text) && /Price implies/.test(text), vp.name + ': the four values and the implied odds');
     check(/We sit (between|below both|above both)/.test(text), vp.name + ': where we sit');
     check(/Why it is priced this way, and where we sit against the analysts/.test(text) && /Analysts' mean target/.test(text), vp.name + ': why-priced read with the analysts');
     check((await s.page.locator('#vu-card svg.vu-ladder circle').count()) >= 6 && (await s.page.locator('#vu-card .vu-ladder-list li').count()) >= 6, vp.name + ': ladder marks the price, our values and the targets (chart, and a list on a phone)');
     check(vp.width < 640 ? await s.page.locator('#vu-card .vu-ladder-list').isVisible() : await s.page.locator('#vu-card svg.vu-ladder').isVisible(), vp.name + ': the ladder form that fits the screen');
-    check((await s.page.locator('#vu-card .vu-table tbody tr').count()) === 6, vp.name + ': six factors');
+    check((await s.page.locator('#vu-card .vu-table tbody tr').count()) === 7, vp.name + ': seven factors (trends not counted in this file)');
     check((await s.page.locator('#vu-card [data-vu-odds]').count()) === 11, vp.name + ': odds boxes (geo has no lifted box)');
     check((await s.page.locator('#vu-card .vu-bridge .vl-tr').count()) === 8, vp.name + ': bridge from clean through six factors to ours');
     check(/What would change it/.test(text) && (await s.page.locator('#vu-card .vu-moves li').count()) >= 4, vp.name + ': what would change it');
@@ -92,6 +93,23 @@ try {
     problems = await pageProblems(s);
     check(problems.length === 0, vp.name + ' after edits: ' + problems.join(' | '));
     await s.page.screenshot({ path: resolve(output, `${vp.name}.png`), fullPage: true });
+    await s.context.close();
+  }
+  // Trends (2026-12-01): the card sits above the umbrella, and the umbrella
+  // gets its seventh row.
+  file = trendsPayload();
+  for (const vp of [{ width: 1440, height: 1000, theme: 'light', name: 'trends-1440-light' }, { width: 390, height: 844, theme: 'dark', name: 'trends-390-dark' }]) {
+    const s = await openTab(browser, server.base, { tab: 'valuation-lab', extra: '&symbol=MEGA', ...vp });
+    await s.page.locator('#vlt-card').waitFor({ timeout: 15000 });
+    await settle(s.page, 300);
+    const t = await s.page.locator('#vlt-card').innerText();
+    check(/Rates are rising: made-up/.test(t) && /Credit spreads are widening: made-up/.test(t) && /capex|capital spending/i.test(t), vp.name + ': market trend reads');
+    check(/%/.test(t) && !JUNK.test(t), vp.name + ': stock trend items with their effect, no raw values');
+    check(await s.page.evaluate(() => { const a = document.getElementById('vlt-card'), b = document.getElementById('vu-card'); return !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)); }), vp.name + ': trends card above the umbrella');
+    check((await s.page.locator('#vu-card .vu-table tbody tr').count()) === 7 && /Trends in money and prices/.test(await s.page.locator('#vu-card').innerText()), vp.name + ': umbrella has the trends row');
+    const problems = await pageProblems(s);
+    check(problems.length === 0, vp.name + ': ' + problems.join(' | '));
+    await s.page.locator('#vlt-card').screenshot({ path: resolve(output, `${vp.name}-card.png`) });
     await s.context.close();
   }
   // A file without the umbrella: one hint, the lab still works.

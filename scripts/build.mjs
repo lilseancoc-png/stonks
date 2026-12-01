@@ -43,6 +43,10 @@ import { buildValuationBands, VALUATION_BANDS_KEY } from "../lib/valuation-band.
 // valuation methods per stock on adjustable inputs. Display only, no AI, no
 // fetch; kill switch VALUATION_LAB=0.
 import { buildValuationLab, valuationLabFactory, valuationLabEnabled, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
+// Valuation trends (lib/valuation-trends.mjs, 2026-12-01): rates, spreads,
+// bond sales, hyperscaler capex, sector money and price trends, priced into
+// the umbrella (odds tilts and a seventh factor). Owner-only, display only.
+import { marketTrends, attachTrends, valuationTrendsEnabled, raiseEventsFrom } from "../lib/valuation-trends.mjs";
 // Valuation umbrella (lib/valuation-umbrella.mjs, 2026-11-30, Owner-only):
 // rates path, financing, policy and export rules, legal, demand and a Taiwan
 // tail over each Valuation lab value, with rule-set odds; joined onto
@@ -56,7 +60,7 @@ import { attachUmbrella, valuationUmbrellaFactory, umbrellaContext, valuationUmb
 // options and positioning, the chart, news and sentiment), and the file a
 // site-wide list of inputs we lacked. No AI, no fetch; display only.
 // VALUATION_EXPLAIN=0 leaves it out.
-import { buildPriceExplain, explainHoles, PRICE_EXPLAIN_VERSION } from "../lib/price-explain.mjs";
+import { buildPriceExplain, explainHoles, closesOf, PRICE_EXPLAIN_VERSION } from "../lib/price-explain.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -42934,6 +42938,33 @@ async function main() {
         newsPreset: (it, sym) => valuationPreset(it, { revenue: Number(chains[sym]?.fundamentals?.revenue) || null }),
       });
       webullTargetsFilled = lab.streetBackupFilled || [];
+      // Valuation trends (lib/valuation-trends.mjs, 2026-12-01): which way
+      // rates, credit spreads, bond sales, hyperscaler capex, sector money
+      // and each stock's price are moving, from data already in memory or
+      // just written (ai-capex, capital-raises, ipo-credit), the shared FRED
+      // cache and the wide tier's stored sector closes. Market trends tilt
+      // the umbrella's rates and financing odds; each stock's trends become
+      // its seventh factor. No AI, no fetch. VALUATION_TRENDS=0 = off.
+      let trendsMarket = null;
+      if (valuationTrendsEnabled()) {
+        try {
+          const nowMs = Date.parse(builtAtIso) || Date.now();
+          const readJson = async (k) => { try { return JSON.parse(await readFile(resolve(DATA_DIR, k), "utf8")); } catch { return null; } };
+          const aiCapexNow = (await readJson("ai-capex.json")) || priorAiCapex;
+          const raisesNow = (await readJson("capital-raises.json")) || priorCapitalRaises;
+          const ipoCreditNow = (await readJson("ipo-credit.json")) || priorIpoCredit;
+          trendsMarket = marketTrends({ fred: (id) => sharedFredRows(historicalSourceCache, id), aiCapex: aiCapexNow, ipoCredit: ipoCreditNow, capitalRaises: raisesNow, wideState: priorWideState, spyCloses: closesOf(chains.SPY), nowMs });
+          const roles = {};
+          for (const r of [...(historyRhymesOwner?.buildout || []), ...(historyRhymesOwner?.others || [])]) if (r?.symbol && r.role) roles[r.symbol] = r.role;
+          const sectorBySym = new Map((Array.isArray(priorWide?.tickers) ? priorWide.tickers : []).filter((r) => r && !r.fund && r.t).map((r) => [r.t, r.s]));
+          const t = attachTrends(lab, valuationLabFactory(), { market: trendsMarket, chains, roles, raiseEvents: raiseEventsFrom({ ipoCredit: ipoCreditNow, capitalRaises: raisesNow }), sectorOf: (sym) => sectorBySym.get(sym) || null, nowMs });
+          // Counts and directions only (this log is public).
+          console.log(`[valuation-trends] ${t.n} names, ${t.priced} with a priced trend; rates ${trendsMarket.rates.dir}${trendsMarket.rates.early ? " (early)" : ""}, spreads ${trendsMarket.spreads.dir}${trendsMarket.spreads.early ? " (early)" : ""}, bond sales ${trendsMarket.issuance.dir}, raising ${trendsMarket.raising.dir}, capex ${trendsMarket.capex.dir}${trendsMarket.capex.slowing ? " (slowing)" : ""}, ${trendsMarket.flows.rows?.length || 0} sector funds`);
+        } catch (err) {
+          trendsMarket = null;
+          console.warn(`[valuation-trends] skipped — ${String(err?.message || err).split("\n")[0]}`);
+        }
+      } else console.log("[valuation-trends] off (VALUATION_TRENDS=0)");
       // Valuation umbrella (lib/valuation-umbrella.mjs): exposures, rule-set
       // odds and the baked clean / risk-weighted / lifted / stress values on
       // every row, from data already in memory plus one weekly SEC frames
@@ -42964,6 +42995,7 @@ async function main() {
           const creditBySym = {};
           for (const r of [...(historyRhymesOwner?.buildout || []), ...(historyRhymesOwner?.others || [])]) if (r?.symbol) creditBySym[r.symbol] = r;
           const ctx = umbrellaContext({ macro: macroBackdrop, fedNext: fedNextDecision(openContracts, nowMs), historyRhymesOwner, predictionState: predState, recessionOdds: lab.market?.recessionOdds ?? null, nowMs });
+          if (trendsMarket) ctx.trends = trendsMarket;
           const n = attachUmbrella(lab, valuationLabFactory(), { chains, ctx, creditBySym, policyNewsState, predictionState: predState, legalBySym: umbrellaState.legal?.bySym || {}, nowMs });
           updateUmbrellaLog(umbrellaState, lab, { nowMs });
           umbrellaState.check = umbrellaCheck(umbrellaState, { nowMs });

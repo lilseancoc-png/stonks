@@ -303,6 +303,116 @@ to the lifted side, with one line saying where the bonds trade.
 `exposure.financing` carries `bondBp` and `bondLevel`. MCP `value_stock`
 returns `company_bond`.
 
+## Trends (2026-12-01)
+
+`lib/valuation-trends.mjs` reads which way money and prices are moving and prices
+another year of it into the value. Rules were written before looking at any stock;
+the sizes are all in `TREND_RULES`. Today's daily bar is dropped before 16:00 ET
+(`dropOpenBar`), so a half-built session never reads as a trend.
+
+**Market reads** (`marketTrends`, from data the bake already has):
+
+- **Rates** (`ratesTrend`, FRED `DGS10`, `DGS2`, `DFF` from the shared cache): up when
+  the 10-year rose 0.25+ points over 60 sessions or the 2-year 0.30+; down mirrors. An
+  early turn is a 20-session move of 0.15+ against the 60-session one (0.20 when the
+  60 is flat). Hikes are priced when the 2-year sits 0.25+ over fed funds, and the gap
+  rising 0.15+ in 20 sessions adds +3 to the "higher for longer" odds. Tilts on the
+  umbrella's rates odds (worse, lifted): up +8 / -5, early up +4 / -2, down -5 / +8,
+  early down -2 / +4.
+- **Credit spreads** (`spreadsTrend`, `BAMLH0A0HYM2`, `BAMLC0A0CM`): widening when junk
+  rose 0.30+ in 20 sessions or 0.50+ in 60; tightening when both fell 0.25+; early
+  widening when a 0.15+ rise in 20 sessions starts from the bottom quarter of three
+  years. Investment grade rising 0.10+ confirms. A blank year-earlier month reads
+  unknown, not flat. Tilts on the financing odds: widening +8 / -4 (early +4 / 0),
+  confirmed +4 / 0, tightening -3 / +5.
+- **Bond sales** (`issuanceTrend`, SIFMA months in `ipo-credit.json`): the last three
+  complete months of junk plus convertible sales against the same months a year
+  earlier, rising or falling at 25%. Supply rising into widening spreads adds +4 to
+  the financing worse odds; supply met by tightening adds +3 to lifted.
+- **Who is raising money** (`raisingTrend`): covered companies' raises (debt,
+  convertibles, shares; buybacks apart) over the last 90 days against the 90 before,
+  from `ipo-credit.json`'s tracked events and `capital-raises.json` merged and deduped
+  (`raiseEventsFrom`, `dedupeRaises`: one event per company and kind within 14 days,
+  at the largest size). Rising or falling at 25% with 4+ events; with fewer, the SEC
+  424B prospectus count of the last complete quarter against a year earlier decides.
+  It names the biggest raisers and the hyperscalers' own debt and convertible sales
+  (part of the build is borrowed). Rising adds +3 to the financing worse odds, +2 more
+  into widening spreads.
+- **Hyperscaler capex** (`capexTrend`, `ai-capex.json`): the trailing 12 months against
+  the last full year (else the year-on-year change) plus the count of raised and cut
+  guides. Up from +15% (or +10% with at least as many raises as cuts), down at 0 or
+  below (or more cuts with under +10%). Strength is the lead over 40, between 0.25 and
+  1. A run-rate 15+ points under the last full year's growth is "still growing, but
+  more slowly" and counts at half strength. When rates are rising and the build is
+  still up, the read says so: spending keeps climbing while rates rise.
+- **Sector money** (`sectorFlows`, the wide tier's stored closes): each sector SPDR
+  against SPY over one and three months on the same dates. "In" at +3 points over
+  three months with the month not against it; a month of +3 against a flat or falling
+  three months is an early turn.
+
+**Credit trends together** move the financing odds by at most +10 worse / +8 lifted
+(`finTrendCap`), scaled by how much credit bites the stock (0.5 plus half its credit
+exposure). When the five-day spread rule and the trend both see a widening, the larger
+of the two counts, not both.
+
+**This stock's trend items** (`stockTrendItems`), each a change to the lab's own inputs
+if it keeps going for a year. Sizes are a second year beyond the analysts' first-year
+path, which already holds the guidance:
+
+- **Capex, by the stock's role in the buildout** (Booms & busts): a supplier gets
+  first-year and EPS growth +4 points times the strength, power +3, a borrower +3 plus
+  0.15 points of credit spread, a spender a free-cash-flow margin drift of -1 (-0.5
+  more when it raised its own guide). Halved when the analysts' 30-day revisions
+  already move the same way (3+ net). A user of the capacity is context only.
+  Keeps going 55% of the time with 3+ guides, else 45%.
+- **Raising money** (90 days of the merged raise events): a share sale or convertible
+  at 0.5%+ of market value cuts earnings by 0.4 of its share (the cash it brings in
+  earns something; convertibles half again) and adds 0.1 to the risk premium; debt at
+  2%+ adds 0.15 of credit spread; a buyback at 0.5%+ adds 0.4 of its share to
+  earnings. Keeps going 50%. Raises never reverse: they continue or stop.
+- **Sector money flow**: money going in lowers the risk premium by up to 0.1 points
+  (full at 8 points over three months, never under 0.05), early 0.05; going out
+  raises it. Keeps going 40% (early 35%).
+- **Price trend** (daily closes, 221+): above a rising 200-day with the 50-day over it
+  and not lagging SPY over three months is up; down mirrors. A 50/200 cross inside 15
+  sessions, or a price cross of the 200-day inside 10 with the month agreeing, is
+  early. Risk premium -0.1 (early -0.05), down mirrors. Keeps going 45% (early 35%).
+- Flows and price are momentum, not cash flow: together they move the risk premium by
+  at most 0.15 points (`momentumCap`).
+
+**Pricing** (`priceTrendItems`): each item's effect is the value with its moves against
+the value without, street target weight at 0. The items together become the umbrella's
+seventh factor, **Trends in money and prices**, when they move the value 0.5%+. Three
+states: "keep going" is the full move, "turn back" reverses half of it (money raising
+left out, it only stops), "stall" changes nothing. When the trends help the stock,
+keep going is the umbrella's "lifted" side and turn back its "worse" side; when they
+hurt, the mirror. Odds: keep going = the items' persistence weighted by their effect
+(25 to 65), turn back = 15 (25 when the biggest item is early). Both are set by rule,
+not measured; the page and the MCP say so. The trends factor is left out of the "ours
+on average" comparison, so it does not tilt that read.
+
+**Where it shows:** a Trends card above the umbrella on the Owner Valuation lab
+(`vlTrendsHtml`, from the build at default inputs; market pills for rates, spreads,
+bond sales, raising, capex and sector money), the umbrella's trends row and evidence,
+and MCP `value_stock` `trends` (`market` and `stock`, with `helps`,
+`keeps_going_pct`, `turns_back_pct` and each item's `never_reversed`) with
+`umbrella_odds.trends`. The bake log prints counts and directions only.
+
+**What is counted where:** a company's own bond spread is the credit thread's
+(`row.bond`, "Company bonds" above) and moves its financing odds directly; this section
+adds only market-wide spread, bond-sale and raising trends on top, capped together.
+The two are separate sources, so the stock's own spread and the market's trend can
+both count. Inside the value, a borrower's capex item and a debt raise each add credit
+spread to the lab's inputs; that is a change to the value, while the umbrella's
+financing odds are a separate weight on the states, so they do not double one number.
+
+**Switch:** `VALUATION_TRENDS=0` (Owner Settings → Research): no trend read, the
+umbrella's trends factor does not apply and the rates and financing odds lose their
+tilt. No AI call, no new download; display only, so no pick, grade, gate or engine
+changes. Tests: `node scripts/valuation-trends-smoke.mjs` (synthetic) and
+`node scripts/valuation-umbrella-smoke.mjs`, both also run by the umbrella browser
+check.
+
 ## Data and switches
 
 - Bake: `buildValuationLab` in `scripts/build.mjs`, right after the grade index, writes
