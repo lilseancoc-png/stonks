@@ -72,6 +72,7 @@ import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
 import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../lib/news-evidence.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
+import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels } from "../lib/macro-levels.mjs";
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
@@ -18863,7 +18864,7 @@ import {
   PICKS_TIMING_PULLBACK_BAND, PICKS_EVENT_SOFT_BLOCKS, PICKS_EVENT_AWARE,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_ROTATION_PP_20D, PICKS_MACRO_FED_PRICED_PTS,
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
-  PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ,
+  PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
@@ -18886,7 +18887,7 @@ export {
   PICKS_ENTRY_TIMING_VERSION, PICKS_TIMING_THRESHOLDS,
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
-  PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
+  PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -22203,6 +22204,10 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
     // the contracts that name this stock or move it, with their weekly
     // change. Context only; the AI grader reads it behind PICKS_ODDS_GRADER.
     r.odds = predictionContextFor(opts.odds, sym);
+    // Company credit (2026-12-01): the stock's own bond read (level, spread,
+    // trend) and the one-line summary the AI grader reads. structuralVeto()
+    // keeps a new call off a company in distress (PICKS_CREDIT_VETO).
+    r.credit = companyCreditContext(sym, data.credit);
     scored.push(r);
     const pg = peerGroupOf(sym, data);
     (peerIndex[pg] ||= []).push({ symbol: sym, total: r.total, tier: r.recommendation.tier, label: r.recommendation.label });
@@ -23373,6 +23378,7 @@ export function structuralVeto(r, side, marketState = null) {
   // its stock's macro fit; the grade, the AI grader and timing still decide.
   if (macroConflict(r, side) && marketLaneFor(r, side, marketState) !== "with") return "macro-conflict";
   if (side === "put" && crowdSqueeze(r)) return "crowd-squeeze";
+  if (side === "call" && creditDistress(r)) return "credit-distress";
   // Self-improving loop, step 4 (lib/self-loop/tune.mjs): with the Owner's OK
   // and self-tuning live, a name whose stated option value after costs is
   // below zero does not open. Set only by applyLoopTuning.
@@ -23456,6 +23462,26 @@ export function crowdSqueeze(r) {
   if (!Number.isFinite(bf)) return false;
   if (bf >= PICKS_CROWD_SQUEEZE_FEE) return true;
   return bf >= PICKS_CROWD_SQUEEZE_FEE_LO && Number.isFinite(svz) && svz >= PICKS_CROWD_SQUEEZE_SVZ;
+}
+// Company credit (2026-12-01): the context a scored row carries. Null for a
+// company with neither a bond spread nor a rating.
+export function companyCreditContext(sym, block) {
+  if (!block) return null;
+  const g = creditGateRead(block), line = creditLine(sym, block);
+  if (!g && !line) return null;
+  return { ...(g || {}), ...(block.rating ? { rating: block.rating } : {}), line };
+}
+// The credit block (PICKS_CREDIT_VETO, on by default): a new call on a
+// company whose own bonds read as distress (spread 1,000bp+, or 100bp+ wider
+// than the market in 5 sessions, or 150bp+ in 20). Puts are never held back.
+export function creditDistress(r) {
+  if (!PICKS_CREDIT_VETO) return false;
+  return r?.credit?.level === "distress";
+}
+// The AI grader's credit line (every grader call; one line of facts).
+function creditGraderBlock(r) {
+  const line = r?.credit?.line;
+  return line ? `\nCOMPANY CREDIT (its own bonds over Treasuries; context, weigh it): ${line}` : "";
 }
 // The macro block (PICKS_MACRO_CONTEXT=1, PICKS_MACRO_BLOCK_PTS > 0): a call
 // whose macro fit reads -0.5 or lower, or a put at +0.5 or higher, fights the
@@ -23706,6 +23732,13 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
     }
     if (veto === "macro-conflict") {
       meta.macroBlocked.push({ sym: r.sym, side: actionable ? r.side : "put", points: r.macroFit?.points ?? null });
+      if (actionable) traceGate(r, r.side, veto);
+      continue;
+    }
+    // Company credit (2026-12-01): a call on a company whose bonds read as
+    // distress is held off (PICKS_CREDIT_VETO).
+    if (veto === "credit-distress") {
+      (meta.creditBlocked ||= []).push({ sym: r.sym, side: r.side, spreadBp: r.credit?.spreadBp ?? null, chg5Bp: r.credit?.chg5Bp ?? null });
       if (actionable) traceGate(r, r.side, veto);
       continue;
     }
@@ -30211,6 +30244,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
       const research = AI_THESIS_SEARCH ? await fetchThesisWebResearch(ai, r, side) : null;
       const userMsg = buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
         macroGraderBlock(r, side, graderMacroContext) +
+        creditGraderBlock(r) +
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
         (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
@@ -40731,6 +40765,9 @@ async function main() {
   } catch (err) {
     console.log(`Global markets sweep failed: ${err.message}`);
   }
+  // The Treasury par rows fetched below, kept for the company bond spreads
+  // (lib/company-credit.mjs) so they need no second download.
+  let treasuryParRows = [];
   // The Rates page's long view: the whole Treasury curve today, a month ago
   // and a year ago, plus a year of daily 2Y / 10Y / 30Y and the dollar index.
   // Reuses the Treasury feed (the overnight 2Y already fetched this year) and
@@ -40739,6 +40776,7 @@ async function main() {
   try {
     const ratesYear = new Date().getUTCFullYear();
     const treasuryRows = [...(await fetchTreasuryParYear(ratesYear - 1)), ...(await fetchTreasuryParYear(ratesYear))];
+    treasuryParRows = treasuryRows;
     const rates = buildRatesHistory({
       treasury: treasuryRows,
       tenors: TREASURY_TENORS,
@@ -41618,6 +41656,60 @@ async function main() {
   }
   // Each stock's people view rides its own per-ticker file (public).
   attachCorporateViews(chains, corporate);
+  // Company credit (lib/company-credit.mjs, 2026-12-01): each covered
+  // company's bond spread over Treasuries from the iShares USIG / HYG daily
+  // holdings files (once per ET day, plus a backfill of past dates on the
+  // non-decision bakes until 65 sessions are stored), its rating from its own
+  // SEC bond term sheets (a few issuers a bake, each once a week) and the
+  // trend / distress read against the ICE rating buckets in the shared FRED
+  // cache. The block rides each stock's public research file as `credit` and
+  // feeds the Valuation lab, the umbrella, the engines' credit gate, the Top
+  // Picks grader line and veto, and the MCP. No AI. COMPANY_CREDIT=0 keeps
+  // the stored state and attaches nothing. Non-fatal.
+  let companyCreditState = null, companyCreditBlocks = null;
+  if (companyCreditEnabled()) {
+    try {
+      const prior = await readPriorDataJson(COMPANY_CREDIT_KEY);
+      const credSyms = TICKERS.filter((s) => SECTORS[s] !== "ETF" && chains[s]);
+      const cikMap = await fetchCikMap().catch(() => null);
+      const { fetchText: creditText, fetchJson: creditJson } = creditFetchers({ secUserAgent: SEC_USER_AGENT });
+      const decisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
+      const out = await refreshCompanyCredit({
+        prior, symbols: credSyms, today: etDateKey(new Date(builtAtIso)), nowMs: Date.parse(builtAtIso) || Date.now(),
+        treasuryRows: treasuryParRows, tenors: TREASURY_TENORS, fredContext: historicalSourcePrev?.context || null,
+        fetchText: creditText, fetchJson: creditJson,
+        cikOf: (sym) => cikMap?.get(sym) || null,
+        headlinesOf: (sym) => chains[sym]?._signalHeadlines || null,
+        verifiedOf: (sym) => issuerCreditRatingFor(sym),
+        // The Top Picks runs read the latest file only; the past-date
+        // backfill waits for the 10:00, 13:30 and 16:10 bakes.
+        backfill: !decisionRun,
+        // A time budget: 45 s on the Top Picks runs (three ratings at most),
+        // 150 s on the others. Each download has its own limit too.
+        ratingsPerRun: decisionRun ? 3 : 8,
+        maxMs: decisionRun ? 45000 : 150000,
+      });
+      companyCreditState = out.state;
+      companyCreditBlocks = out.blocks;
+      for (const [sym, b] of Object.entries(out.blocks)) {
+        if (!chains[sym]) continue;
+        chains[sym].credit = b;
+        // The Fundamentals card's rating line shows the newest rating.
+        if (b.rating && chains[sym].fundamentals) {
+          chains[sym].fundamentals.creditRating = { agency: b.ratingAgency, rating: b.rating, outlook: b.outlook ? b.outlook[0].toUpperCase() + b.outlook.slice(1) : null, asOf: b.ratingAsOf, sourceUrl: b.ratingUrl, classification: isInvestmentGrade(b.rating) === false ? "High yield" : isInvestmentGrade(b.rating) ? "Investment grade" : null };
+        }
+      }
+      const lv = Object.values(out.blocks).reduce((a, b) => { if (b.level) a[b.level] = (a[b.level] || 0) + 1; return a; }, {});
+      // Counts only: this log is public.
+      console.log(`[company-credit] ${out.stats.issuers}/${credSyms.length} companies with bonds or a rating; latest holdings ${out.stats.latest || "not read"}; ${out.stats.backfilled} past date(s) added, ${companyCreditState.dates.length} stored; ratings ${out.stats.ratingsFound}/${out.stats.ratingsChecked} read; levels ${JSON.stringify(lv)}; ${out.stats.calls} call(s)${out.stats.timedOut ? "; time budget reached" : ""}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s)` : ""}`);
+    } catch (err) {
+      console.warn(`[company-credit] skipped — ${String(err?.message || err).split("\n")[0]}`);
+      companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
+    }
+  } else {
+    console.log("[company-credit] off (COMPANY_CREDIT=0)");
+    companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -41637,6 +41729,7 @@ async function main() {
     builtAtIso,
     { staleCopies: staleTickerCopies },
   );
+  if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
   if (corporate) await writeFile(resolve(DATA_DIR, CORPORATE_STRUCTURE_KEY), JSON.stringify(corporate), "utf8");
   await writeLeverageDistress(DATA_DIR, leverageDistress);
@@ -43250,6 +43343,10 @@ async function main() {
     // check (engineEvents above); a new trade against one the market has not
     // priced yet waits (eventBlock in lib/engines/config.mjs).
     newsEvents: engineNewsEvents,
+    // Company credit pack (2026-12-01, Owner Settings ENGINES_CREDIT_GATE):
+    // each stock's own bond spread read (lib/company-credit.mjs). Distress
+    // holds back a new long; a warning halves its size (config.mjs creditBlock).
+    credit: companyCreditBlocks ? creditFeed(companyCreditBlocks) : null,
     fred: Object.fromEntries(["DGS10", "DGS2", "T10Y2Y", "DFF", "NFCI", "DTWEXBGS", "CPIAUCSL", "UNRATE", "USREC"].map((id) => [id, enginesFeedFred(id)])),
     vix: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
     vix3m: regimeLabVolSeries(historicalSourceCache, null, globalMarkets?.["^VIX3M"]),
@@ -44043,6 +44140,24 @@ async function main() {
       ownerDeskForBrief.policy = policyNewsState ? heldPolicyNews(policyNewsState, held, { nowMs: ownerBriefNow.getTime() }) : [];
     } catch (err) {
       console.warn(`[owner-brief] policy and news on held names skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+    // Company credit (2026-12-01): covered companies whose own bonds read as a
+    // warning or distress, the held ones first. Context; the engines' credit
+    // gate and the Top Picks distress block act on it themselves.
+    try {
+      if (companyCreditBlocks) {
+        const held = new Set();
+        for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) {
+          try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) held.add(t.symbol); } catch { /* no record yet */ }
+        }
+        const rows = Object.entries(companyCreditBlocks)
+          .filter(([, b]) => b?.status === "ok" && (b.level === "warn" || b.level === "distress"))
+          .map(([sym, b]) => ({ symbol: sym, level: b.level, spreadBp: b.spreadBp, chg5Bp: b.chg5Bp ?? null, chg20Bp: b.chg20Bp ?? null, why: (b.why || [])[0] || null, held: held.has(sym) }))
+          .sort((a, b) => (b.held - a.held) || (b.level === "distress") - (a.level === "distress") || (b.spreadBp - a.spreadBp));
+        ownerDeskForBrief.credit = rows.slice(0, 10);
+      }
+    } catch (err) {
+      console.warn(`[owner-brief] company credit skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
     // News against open trades (lib/news-positions.mjs): the open flags,
     // tightens and closes this bake logged.

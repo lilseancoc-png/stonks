@@ -7922,7 +7922,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
     d.erp = 5; src.erp = "long-run US average, about 5%";
     var b = fin(row.sens && row.sens.marketBeta) ? row.sens.marketBeta : f.beta;
     d.beta = fin(b) ? r2(clamp(b, 0.5, 2.5)) : 1; src.beta = fin(row.sens && row.sens.marketBeta) ? "measured vs the S&P 500 (Market Analysis)" : fin(f.beta) ? "Yahoo beta" : "market average";
-    d.creditSpread = row.financial ? 1 : fin(f.debtToEquity) && f.debtToEquity > 150 ? 2.5 : 1.5; src.creditSpread = "rule of thumb from leverage";
+    var bd = row.bond || null;
+    if (bd && fin(bd.spreadBp) && bd.spreadBp > -50) {
+      d.creditSpread = r2(clamp(bd.spreadBp / 100, 0, 10)); src.creditSpread = "the company's own bond spread over Treasuries" + (bd.asOf ? ", " + bd.asOf : "");
+    } else {
+      d.creditSpread = row.financial ? 1 : fin(f.debtToEquity) && f.debtToEquity > 150 ? 2.5 : 1.5; src.creditSpread = "rule of thumb from leverage";
+    }
     var growthCands = [f.revenueGrowthYoy, f.fwdRevenueGrowth, f.growthEstimateCurY].filter(fin);
     var g = median(growthCands);
     d.g1 = fin(g) ? r1(clamp(g, -10, 40)) : 5; src.g1 = growthCands.length ? "median of last year's revenue growth, analysts' revenue and EPS growth" : "fallback";
@@ -12928,6 +12933,7 @@ function validNewsFeedPayload(data) {
     'pending-buyout': 'Signed takeover target (price pinned to the deal)',
     'macro-conflict': 'Fights the macro backdrop (rates, credit, cycle)',
     'crowd-squeeze': 'Hard to borrow with heavy shorting (squeeze risk on a put)',
+    'credit-distress': 'Its own bonds read as credit distress (no new call)',
     'loop-ev': 'Stated option value below zero after costs (self-tuning value gate)',
     'option-economics': 'Option target does not support the profit exit after quote costs',
     'sector-cap': 'Sector cap', 'factor-cap': 'Factor cap', 'factor-run-cap': 'Same-group limit (2 new per run)', 'factor-trend': 'Weak factor trend', 'side-cap': 'Call / put cap',
@@ -12960,6 +12966,7 @@ function validNewsFeedPayload(data) {
     'pending-buyout': 'A signed takeover pins the price to the deal.',
     'macro-conflict': 'Its macro fit points 0.5 or more against the trade; it clears when the rates, credit or rotation read turns.',
     'crowd-squeeze': 'The borrow fee has to ease, or short volume has to cool, before a put can open.',
+    'credit-distress': 'Its bond spread has to fall back from distress (under 1,000bp and no longer blowing out against the market) before a call can open.',
     'loop-ev': 'The count model has to read a stated option value of zero or better for this setup.',
     'option-economics': 'After the bid/ask cost the option cannot reach the profit target.',
     'sector-cap': 'Its sector already holds the most picks allowed.',
@@ -22360,6 +22367,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       state.priceSeries = entry.priceSeries || null;
       state.intradaySeries = entry.intradaySeries || null;
       state.fundamentals = entry.fundamentals || null;
+      // Company credit (2026-12-01): the stock's own bond spread, its trend
+      // and distress read, and its ratings (lib/company-credit.mjs).
+      state.credit = entry.credit || null;
       state.social = entry.social || null;
       // Earnings history (last ~8 prints + the upcoming one) — baked by
       // build.mjs' earnings-history pass. Older data (pre-feature) lacks the
@@ -23526,13 +23536,54 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (v === 'weak') return 'Weak fundamentals';
     return 'Mixed fundamentals';
   }
+  // Company credit tiles (2026-12-01): the bond spread over Treasuries with
+  // its trend and a 60-session line, the credit read (ok / watch / warning /
+  // distress), what the bonds trade like, every agency rating on the last
+  // bond term sheet, and why there is no CDS. A company with no bonds in the
+  // two index funds gets one plain tile.
+  var CREDIT_LEVEL = { ok: 'Normal', watch: 'Watch', warn: 'Warning', distress: 'Distress' };
+  function creditBp(v){ return v == null || !isFinite(Number(v)) ? null : (Number(v) >= 0 ? '+' : '') + Math.round(Number(v)) + 'bp'; }
+  function creditMetricsHtml(c){
+    if (!c) return '';
+    var out = '';
+    var sub = function(parts){ parts = parts.filter(Boolean); return parts.length ? ' <span class="opt-fund-metric-sub">' + escapeHtml(parts.join(' · ')) + '</span>' : ''; };
+    if (c.spreadBp != null && isFinite(Number(c.spreadBp))){
+      var lvl = c.level || 'ok';
+      var tone = lvl === 'distress' ? 'neg' : lvl === 'warn' ? 'neg' : lvl === 'watch' ? 'warn' : c.trend === 'tightening' ? 'pos' : null;
+      var ch = [c.chg5Bp != null ? creditBp(c.chg5Bp) + ' in 5 days' : null, c.chg20Bp != null ? creditBp(c.chg20Bp) + ' in 20' : null, c.chg60Bp != null ? creditBp(c.chg60Bp) + ' in 60' : null];
+      var spark = Array.isArray(c.spark) && c.spark.length > 2 ? ' ' + rowSparkHtml(c.spark, function(v){ return Math.round(v) + 'bp'; }, 'Bond spread, last ' + c.spark.length + ' readings') : '';
+      out += fundMetric('Bond spread over Treasuries' + (c.trend ? ' · ' + c.trend : ''),
+        Math.round(Number(c.spreadBp)) + 'bp' + spark + sub(ch.concat([c.bonds ? c.bonds + ' bond' + (c.bonds === 1 ? '' : 's') : null, c.asOf ? 'as of ' + c.asOf : null, c.status === 'stale' ? 'last good read' : null])), tone);
+      var why = Array.isArray(c.why) && c.why.length ? c.why[0] : (lvl === 'ok' ? 'spread and its moves are in a normal range' : null);
+      out += fundMetric('Credit read', escapeHtml(CREDIT_LEVEL[lvl] || lvl) + sub([why, c.idio20Bp != null ? creditBp(c.idio20Bp) + ' vs its rating group in 20 days' : null]), lvl === 'distress' || lvl === 'warn' ? 'neg' : lvl === 'watch' ? 'warn' : null);
+      if (c.implied && c.implied.rating){
+        out += fundMetric('Bonds trade like', escapeHtml(c.implied.rating) + sub([c.implied.vs === 'below' || c.implied.vs === 'above' ? c.implied.vs + ' its ' + (c.rating || '') + ' rating' : c.implied.vs || null, c.implied.bucketBp != null ? 'that group trades at ' + Math.round(c.implied.bucketBp) + 'bp' : null]),
+          c.implied.vs === 'below' ? 'warn' : null);
+      }
+    } else {
+      out += fundMetric('Bond spread', 'No index bonds' + sub([c.note || null]));
+    }
+    var rs = c.ratings || null;
+    if (rs){
+      var agencies = [['moodys', "Moody's"], ['sp', 'S&P'], ['fitch', 'Fitch']].filter(function(a){ return rs[a[0]]; })
+        .map(function(a){ var o = rs.outlook && rs.outlook[a[0]]; return a[1] + ' ' + rs[a[0]] + (o ? ' (' + o + ')' : ''); });
+      if (agencies.length > 1){
+        out += fundMetric('Ratings on its last bond sale', escapeHtml(agencies.join(', ')) + sub([c.ratingAsOf ? 'filed ' + c.ratingAsOf : null, c.ratingAge && c.ratingAge !== 'current' ? c.ratingAge : null]));
+      }
+    }
+    if (c.ratingNews && c.ratingNews.title){
+      out += fundMetric('Rating news', escapeHtml(String(c.ratingNews.title).slice(0, 140)) + sub([c.ratingNews.date || null]), 'warn');
+    }
+    out += fundMetric('CDS spread', 'Not shown' + sub([c.cdsNote || 'paid data']));
+    return out;
+  }
   function renderFundamentals(sym){
     var box = $('opt-fundamentals');
     if (!box) return;
     var f = state.fundamentals;
     if (!f){ box.hidden = true; return; }
     var hasJudgment = f.judgment && (f.judgment.positives && f.judgment.positives.length || f.judgment.negatives && f.judgment.negatives.length || f.judgment.summary);
-    var hasMetrics = (f.trailingPE != null || f.forwardPE != null || f.marketCap != null || f.profitMargin != null || f.revenueGrowthYoy != null || f.totalDebt != null || f.creditRating || f.lastQuarter || f.nextEarningsDate || f.shortInterest);
+    var hasMetrics = (f.trailingPE != null || f.forwardPE != null || f.marketCap != null || f.profitMargin != null || f.revenueGrowthYoy != null || f.totalDebt != null || f.creditRating || f.lastQuarter || f.nextEarningsDate || f.shortInterest || state.credit);
     if (!hasJudgment && !hasMetrics){ box.hidden = true; return; }
 
     var verdictEl = $('opt-fund-verdict');
@@ -23610,6 +23661,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         : null;
       metrics += fundMetric('Credit rating', escapeHtml(cr.rating) + crSub, crTone);
     }
+    metrics += creditMetricsHtml(state.credit);
     metrics += fundMetric('Free cash flow · Yahoo snapshot (period unverified)', fmtBigDollars(f.freeCashFlow),
       f.freeCashFlow != null ? (f.freeCashFlow > 0 ? 'pos' : 'neg') : null);
     metrics += fundMetric('Dividend yield', f.dividendYield != null && f.dividendYield > 0 ? f.dividendYield.toFixed(2) + '%' : null);
@@ -62076,7 +62128,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_MACRO_CONTEXT":"Macro context block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","PREDICTION_MARKETS":"Prediction-market odds","NEWS_STORY_MERGE":"One story across sources","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){

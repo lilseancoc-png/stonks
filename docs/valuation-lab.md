@@ -210,6 +210,19 @@ or above both).
 - Tests: `node scripts/valuation-umbrella-smoke.mjs`, `node
   scripts/valuation-umbrella-browser.mjs`.
 
+## Company bonds (2026-12-01)
+
+When a stock has bonds in the iShares USIG / HYG funds, the lab's borrowing
+spread input (`creditSpread`) starts from its own spread over Treasuries
+(`row.bond`, from the stock's `credit` block, spec
+[`company-credit.md`](company-credit.md)); otherwise the leverage rule of
+thumb stays. The umbrella's financing factor reads the same bond read: a
+distress level adds 20 points to the worse odds and 0.3 to the exposure, a
+warning 12 and 0.15, a watch or widening spread 6, and a tightening spread 5
+to the lifted side, with one line saying where the bonds trade.
+`exposure.financing` carries `bondBp` and `bondLevel`. MCP `value_stock`
+returns `company_bond`.
+
 ## Data and switches
 
 - Bake: `buildValuationLab` in `scripts/build.mjs`, right after the grade index, writes
