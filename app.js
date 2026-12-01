@@ -7934,7 +7934,17 @@ function recoveryEvidence(row, data, now = Date.now()) {
     d.years = 5; src.years = "standard";
     d.gT = 2.5; src.gT = "about long-run nominal GDP less a margin";
     var eg = fin(f.growthEstimateCurY) ? f.growthEstimateCurY : d.g1;
-    d.epsGrowth = r1(clamp(eg, -10, 40)); src.epsGrowth = fin(f.growthEstimateCurY) ? "analysts' current-year EPS growth" : "same as revenue growth";
+    src.epsGrowth = fin(f.growthEstimateCurY) ? "analysts' current-year EPS growth" : "same as revenue growth";
+    // One-off items (a gain on an investment, a tax charge) swing a single
+    // year's EPS: when this year's and next year's analyst growth sit more
+    // than 15 points apart, neither year is the trend, so take the middle of
+    // the two and revenue growth (2026-12-01 review: a +19% year then a
+    // -24% year on one mega-cap).
+    if (fin(f.growthEstimateCurY) && fin(f.epsGrowthNextY) && Math.abs(f.growthEstimateCurY - f.epsGrowthNextY) > 15) {
+      eg = median([f.growthEstimateCurY, f.epsGrowthNextY, d.g1]);
+      src.epsGrowth = "middle of this year's (" + r1(f.growthEstimateCurY) + "%) and next year's (" + r1(f.epsGrowthNextY) + "%) analyst EPS growth and revenue growth, because the two years differ by more than 15 points (one-off items or a real change in pace; check the reports)";
+    }
+    d.epsGrowth = r1(clamp(eg, -10, 40));
     d.epsShock = 0; src.epsShock = "none";
     // Reported cash flow first (operating cash flow less capital spending over
     // the last four quarters, the same figure the story shows), Yahoo's
@@ -7944,6 +7954,24 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var fm = fin(fmRep) ? fmRep : fin(f.fcf) && fin(f.revenue) && f.revenue > 0 ? f.fcf / f.revenue * 100 : null;
     d.fcfMargin = fin(fm) ? r1(clamp(fm, -40, 65)) : 10; src.fcfMargin = fin(fmRep) ? "reported free cash flow / revenue, last four quarters" : fin(fm) ? "trailing free cash flow / revenue (Yahoo)" : "fallback";
     d.marginDrift = 0; src.marginDrift = "none";
+    // Investment phase (2026-12-01 review): when capital spending has jumped
+    // as a share of revenue, today's free-cash-flow margin is a build-out
+    // trough, not the run rate. Holding it flat for ever valued one
+    // mega-cap's cash flows at a fraction of the business. The default lets
+    // the margin climb back HALF way to cash from operations less last year's
+    // spending rate by the end of the growth years (at most 10 points; the
+    // 2026-12-01 audit: companies guiding spending higher rarely give all of
+    // it back); set it to 0 to test "spending stays this high for good".
+    // Power, data center, energy and telecom names always spend heavily, so
+    // the rule skips them.
+    var ci = f.capexIntensity, ciPrior = f.capexIntensityPrior, om = f.ocfMargin;
+    if (!row.financial && ["Power", "Data center", "Clean energy", "Energy", "Telecom", "Cable"].indexOf(String(row.sector || "")) < 0 && fin(ci) && fin(ciPrior) && fin(om) && ci >= ciPrior + 4 && ci >= ciPrior * 1.25) {
+      var drift = clamp((om - ciPrior - d.fcfMargin) / 2, 0, 10);
+      if (drift >= 1) {
+        d.marginDrift = r1(drift);
+        src.marginDrift = "investment phase: capital spending is " + r1(ci) + "% of revenue vs " + r1(ciPrior) + "% a year earlier, so the cash margin climbs half way back, to " + r1(d.fcfMargin + drift) + "% (full way: cash from operations " + r1(om) + "% less last year's spending rate), by the end of the growth years; set 0 if spending stays this high";
+      }
+    }
     d.roe = fin(f.roe) ? r1(clamp(f.roe, 4, 60)) : 15; src.roe = fin(f.roe) ? "trailing return on equity" : "fallback";
     var pe = fin(p.fpe) ? p.fpe : fin(f.forwardPE) ? f.forwardPE : fin(f.trailingPE) ? f.trailingPE : 18;
     d.exitPE = r1(clamp(pe, 6, 60)); src.exitPE = fin(p.fpe) ? "peer median forward P/E" : fin(f.forwardPE) ? "own forward P/E" : "fallback";
@@ -8059,11 +8087,26 @@ function recoveryEvidence(row, data, now = Date.now()) {
     return parts;
   }
 
+  // A profitable company is valued on the peers' forward P/E alone; the
+  // sales multiples are shown, not counted (2026-12-01 review: in a mixed
+  // group a few very high-growth names lift the median price/sales, which
+  // put two mega-caps near twice their price). Sales multiples count only
+  // where there is no positive EPS (early-stage names).
   function peers(row, d, P) {
     var p = row.peers || {}, prem = 1 + d.peerPremium / 100;
     var parts = multiplesValue(row, { fpe: p.fpe, evs: p.evs, ps: p.ps }, prem * P.all, "");
     if (!parts.length) return { value: null, reason: "Too few covered peers with the same measures.", parts: [] };
-    return { value: median(parts.map(function (x) { return x.value; })), parts: parts, basis: p.label || null, n: p.n || null };
+    var fp = null;
+    for (var i = 0; i < parts.length; i++) if (parts[i].key === "fpe") fp = parts[i];
+    var e = forwardEps(row);
+    if (fp && !row.earlyStage && fin(e.value) && e.value > 0) {
+      for (var j = 0; j < parts.length; j++) parts[j].counted = parts[j].key === "fpe";
+      return { value: fp.value, parts: parts, basis: p.label || null, n: p.n || null, rule: "forward P/E only (a profitable company); sales multiples shown for reference" };
+    }
+    var cnt = [];
+    for (var k = 0; k < parts.length; k++) { parts[k].counted = !(parts[k].key === "fpe" && !(fin(e.value) && e.value > 0)); if (parts[k].counted) cnt.push(parts[k].value); }
+    if (!cnt.length) return { value: null, reason: "No positive EPS and no sales multiple to use.", parts: parts };
+    return { value: median(cnt), parts: parts, basis: p.label || null, n: p.n || null, rule: "median of the peer multiples (no positive EPS)" };
   }
 
   // The stock's own median multiple over the saved daily snapshots (up to a
@@ -8930,6 +8973,57 @@ function recoveryEvidence(row, data, now = Date.now()) {
   // the matching input change (the same chip as "News since the last report"
   // under More environments) with what it does to the model value.
   var VL_PRICED = { yes: 'looks priced in', partly: 'partly priced in', no: 'not priced in yet', against: 'the stock moved the other way', unclear: 'no move to read yet' };
+  // Why it trades here (2026-12-01): the build's breakdown from
+  // lib/price-explain.mjs at the default inputs. The move split into market /
+  // peer group / own, four lenses of factors (up, down or context, with the
+  // numbers and their source), what we could not see for this stock, and the
+  // site-wide list of holes. Display only.
+  var VLX_PULL = { up: ['Holds it up', 'vlx-up'], down: ['Holds it down', 'vlx-down'], mixed: ['Both ways', 'vlx-mixed'], context: ['Context', 'vlx-ctx'] };
+  var VLX_STANCE = { supports: 'Holding the price up', weighs: 'Holding the price down', mixed: 'Pulling both ways', neutral: 'Not pushing either way' };
+  function vlExplainHtml(row){
+    var ex = row && row.explain;
+    if (!ex || !ex.lenses) return '<div class="vl-card vlx"><h3 class="vl-h3">Why it trades here</h3><p class="hint">Not in this build yet: the first full build after this change writes it (VALUATION_EXPLAIN=0 turns it off).</p></div>';
+    var sum = (ex.summary || []).map(function(t){ return '<li>' + escapeHtml(t) + '</li>'; }).join('');
+    var at = ex.attribution, attr = '';
+    if (at && at.windows && at.windows.length){
+      var rows = at.windows.map(function(w){
+        return '<tr><td>' + escapeHtml(w.label) + '</td><td class="' + vlGapCls(w.stock) + '"><b>' + vlPct(w.stock) + '</b></td><td>' + vlPct(w.market) + '</td><td>' + vlPct(w.group) + '</td><td class="' + vlGapCls(w.specific) + '">' + vlPct(w.specific) + '</td><td class="hint">' + vlPct(w.spy) + (vlFin(w.peers) ? ' / ' + vlPct(w.peers) : '') + '</td></tr>';
+      }).join('');
+      var v = at.variance || {};
+      attr = '<div class="vlx-attr"><table class="vu-table vlx-t" data-nosort><thead><tr><th>Window</th><th>Stock</th><th>Market</th><th>' + escapeHtml(at.groupLabel || 'Peer group') + '</th><th>Its own</th><th>S&amp;P / peers</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<p class="hint">Market = beta (' + vlNum(at.beta, 2) + ') x the S&amp;P 500 move; group = the move of its ' + (at.peerCount || 0) + ' peers over the market x the measured load of the stock on them (' + vlNum(at.groupLoad, 2) + '); its own = the rest (news, flows, positioning). Over ' + (at.sessions || 0) + ' sessions, ' + vlNum(v.market, 0) + '% of the daily swings were the market, ' + vlNum(v.group, 0) + '% the group and ' + vlNum(v.specific, 0) + '% its own.</p></div>';
+    }
+    var order = ['fundamental', 'mechanical', 'technical', 'narrative'];
+    var lenses = order.map(function(k){
+      var L = ex.lenses[k]; if (!L) return '';
+      var fs = (L.factors || []).map(function(f){
+        var pl = VLX_PULL[f.pull] || VLX_PULL.context;
+        return '<li class="vlx-f"><div class="vlx-fh"><span class="vlx-pill ' + pl[1] + '">' + pl[0] + '</span> <b>' + escapeHtml(f.label) + '</b></div><div class="vlx-ft">' + escapeHtml(f.text) + '</div>' +
+          ((f.evidence || f.source) ? '<div class="vlx-fe">' + (f.evidence ? escapeHtml(f.evidence) : '') + (f.source ? (f.evidence ? ' · ' : '') + 'Source: ' + escapeHtml(f.source) : '') + '</div>' : '') + '</li>';
+      }).join('');
+      var cov = L.coverage || {};
+      var blind = (L.blind || []).map(function(b){ return '<li>' + escapeHtml(b) + '</li>'; }).join('');
+      var missing = (cov.missing || []).length ? '<p class="vlx-miss">Missing for this stock: ' + escapeHtml(cov.missing.join(', ')) + '.</p>' : '';
+      return '<section class="vlx-lens"><div class="vlx-lh"><h4>' + escapeHtml(L.label) + '</h4><span class="vlx-stance vlx-s-' + escapeHtml(L.stance || 'neutral') + '">' + escapeHtml(VLX_STANCE[L.stance] || '') + '</span><span class="vlx-cov" title="Inputs this lens reads that this stock had">' + (cov.have || 0) + ' of ' + (cov.of || 0) + ' inputs</span></div>' +
+        '<ul class="vlx-fl">' + (fs || '<li class="hint">Nothing to read here for this stock.</li>') + '</ul>' + missing +
+        (blind ? '<details class="vlx-blind"><summary>What we could not see (' + (L.blind || []).length + ')</summary><ul>' + blind + '</ul></details>' : '') + '</section>';
+    }).join('');
+    return '<div class="vl-card vlx" id="vlx-card"><h3 class="vl-h3">Why it trades here</h3>' + (sum ? '<ul class="vlx-sum">' + sum + '</ul>' : '') + attr + '<div class="vlx-grid">' + lenses + '</div>' + vlHolesHtml() +
+      '<p class="hint">From the build at the default inputs (your slider changes do not re-run it). Every reading comes from data the site already holds; nothing here is an AI call. Display only: it changes no pick, grade or engine.</p></div>';
+  }
+  function vlHolesHtml(){
+    var h = vlState.data && vlState.data.explainHoles;
+    if (!h || !h.names) return '';
+    var LBL = { fundamental: 'Fundamental', mechanical: 'Flows and positioning', technical: 'Technical', narrative: 'News and sentiment' };
+    var miss = [];
+    Object.keys(h.missing || {}).forEach(function(k){ Object.keys(h.missing[k] || {}).forEach(function(m){ miss.push({ lens: LBL[k] || k, what: m, n: h.missing[k][m] }); }); });
+    miss.sort(function(a, b){ return b.n - a.n; });
+    var mrows = miss.map(function(x){ return '<tr><td>' + escapeHtml(x.lens) + '</td><td>' + escapeHtml(x.what) + '</td><td><b>' + x.n + '</b> of ' + h.names + '</td></tr>'; }).join('');
+    var nrows = (h.notCollected || []).map(function(x){ return '<tr><td>' + escapeHtml(LBL[x.lens] || x.lens) + '</td><td><b>' + escapeHtml(x.what) + '</b><br><span class="hint">' + escapeHtml(x.why) + '</span></td><td>' + escapeHtml(x.free) + '</td></tr>'; }).join('');
+    return '<details class="vlx-holes"><summary>Where our data is thin, across all ' + h.names + ' names</summary>' +
+      (mrows ? '<h4>Inputs we collect but some names lack</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>Input</th><th>Missing for</th></tr></thead><tbody>' + mrows + '</tbody></table></div>' : '') +
+      (nrows ? '<h4>Data the site does not collect yet</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>What and why</th><th>Free source</th></tr></thead><tbody>' + nrows + '</tbody></table></div>' : '') + '</details>';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -9316,7 +9410,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +
