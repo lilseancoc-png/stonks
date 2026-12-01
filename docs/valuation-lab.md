@@ -210,6 +210,86 @@ or above both).
 - Tests: `node scripts/valuation-umbrella-smoke.mjs`, `node
   scripts/valuation-umbrella-browser.mjs`.
 
+## Why it trades here (2026-12-01)
+
+The Owner asked for one stock's value "and the reasons behind it" and found the
+technical, mechanical and narrative answers too thin to pass at a real desk:
+a site grade number, one P/E percentile, an options range, and no news on a
+day the stock moved 7%. The data for a better answer was already in the build;
+it never reached the valuation. `lib/price-explain.mjs` joins it, once per
+stock per build, after the umbrella.
+
+**The return split.** 250 daily returns are regressed on SPY (beta, R²); what
+is left is regressed on the equal-weight peer group's move beyond each peer's
+own market beta (the group load, clamped -1 to 2.5), so a high-beta group in a
+rising market counts as market, not group. Each window (last week, month,
+three months, since the last report, last year) is then split into market =
+beta x SPY's move, group = load x the peers' move beyond their beta, and the
+rest, which is not explained by the market or the group (company news, flows,
+other factor moves and noise). For a before-the-open report the "since the
+last report" window starts at the close before the report date.
+The same fits split the year's daily variance into market, group and own.
+
+**Four lenses.** Each lens is a list of factors with a reading in plain words,
+`pull` (holds the price up, holds it down, both ways, or context that explains
+the level without pushing it), the numbers behind it and their source. The
+lens stance is "holding the price up" when the weight of up factors is at least
+twice the down weight and one more, the mirror for down, else mixed or
+neutral.
+
+- Fundamental: the EPS growth the price implies against our default, the
+  forward P/E against its own history and peers, estimate revisions, sales
+  growth and our Earnings Forecast, earnings quality (net income above what the
+  operating margin earns, capital spending against cash flow), the beat record,
+  the street's targets, the balance sheet and capital return, the umbrella's
+  single-worry and all-together implied odds against ours, and our value.
+- Mechanical, flows and positioning: how much of the move is the market, what
+  options price (IV against realized, put skew z, term), the open-interest
+  walls, the open-interest gamma proxy (`computeGexSummary`, net sign and flip,
+  with the usual dealer convention stated), seven days of signed unusual flow
+  (a lean only past the grade's 3-contract / $1M floor), short interest (a
+  rise counts only from 3% of float), FINRA short volume
+  and borrow, the tracked funds' 13F moves and insiders' open-market Form 4
+  trades, and the 24-hour perp where one trades.
+- Technical: the moving averages, the 52-week range, support and resistance,
+  RSI and MACD, realized volatility and the last session's volume, relative
+  strength against SPY and peers, and the grade's entry-timing read.
+- Narrative, news and sentiment: the AI news read (the stand-in written when
+  no headline reached the read is never shown), labeled high-impact events
+  with the priced-in check, the last report and how the stock took it, the
+  earnings-call brief, the market stories it is part of (narratives tracker,
+  its Booms & busts role), StockTwits / Reddit / Wikipedia attention, linked
+  prediction markets, rating changes, news volume against the stock's own
+  normal (GDELT where fresh, else our own headline counts), and the
+  umbrella's policy and legal lines.
+
+Readings that only describe a level (open-interest walls, overbought or
+oversold RSI, high realized volatility, 13F moves, gamma) are `context`, not a
+vote: the site cannot see dealers' or funds' real positions. A street target
+filled from the Webull backup is left out of the breakdown (the MCP returns
+it as written).
+
+**Holes.** Each lens counts the inputs it reads that this stock had
+(`coverage`) and lists what it could not see (`blind`). The file carries
+`explainHoles`: how many covered names lacked each input, and
+`NOT_COLLECTED`, the kinds of data a desk would use that the site does not
+collect, each with why it matters and a free source.
+
+The breakdown is from the build at the default inputs; the page's sliders do
+not re-run it. No AI call, no download; display only. `VALUATION_EXPLAIN=0`
+leaves it out. MCP `value_stock` returns it as `why_priced_here` and
+`data_holes`.
+
+**Input fixes the same day** (found checking a dual-class mega-cap): the share count comes from
+market value / price when Yahoo's count differs by more than 20% (one share
+class of a multi-class company); when capital spending jumped (4+ points of
+revenue and 25%+ over a year earlier) the DCF's free-cash-flow margin drifts
+half way back toward the operating cash margin less the old spending level,
+up to 10 points (power, data center, energy and telecom names skipped); a profitable company's peer value is the peers' forward P/E alone
+(sales multiples shown, not counted); and when this year's and next year's
+analyst EPS growth sit more than 15 points apart, the default is the middle of
+the two and revenue growth.
+
 ## Company bonds (2026-12-01)
 
 When a stock has bonds in the iShares USIG / HYG funds, the lab's borrowing

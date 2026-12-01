@@ -21,6 +21,7 @@ import { CHECKS, JUDGMENT, AREAS, PRESETS, selectChecks, judgmentFor } from "../
 import { createContext, loadPrevious, AUDIT_REPORT_KEY } from "../lib/audit/context.mjs";
 import { runChecks, buildReport, publicLines, reportMarkdown } from "../lib/audit/report.mjs";
 import { git } from "../lib/audit/util.mjs";
+import { buildCoverage } from "../lib/audit/coverage.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
@@ -62,7 +63,11 @@ try {
   const judgment = judgmentFor(checks, preset);
   say(`Audit: ${checks.length} checks (${preset || "custom"}); store ${ctx.has.store ? ctx.store.backend || "yes" : "no"}, site ${ctx.has.site ? ctx.origin : "off"}, GitHub ${ctx.has.github ? "yes" : "no"}, bench ${ctx.has.bench ? "yes" : "no"}.`);
   const results = await runChecks(ctx, checks, { onResult: (r) => say(`${r.state.toUpperCase().padEnd(4)} ${r.id}  ${r.finding}  (${Math.round(r.ms / 1000)} s)`) });
-  const report = buildReport(ctx, { checks, results, preset, selection: { ids: list("ids"), areas: list("areas"), changed: changed ? changed.length : null }, judgment, startedAt: started, finishedAt: new Date().toISOString() });
+  const finishedAt = new Date().toISOString();
+  let coverage = null;
+  try { coverage = await buildCoverage({ touches: ctx.touches.list(), results, previous: ctx.previous?.coverage, finishedAt, registry: ctx.registryIds, checks }); }
+  catch (e) { say(`Coverage map not built: ${String(e?.message || e).split("\n")[0].slice(0, 120)}`); }
+  const report = buildReport(ctx, { checks, results, coverage, preset, selection: { ids: list("ids"), areas: list("areas"), changed: changed ? changed.length : null }, judgment, startedAt: started, finishedAt });
   if (publicOnly) publicLines(report).forEach((l) => console.log(l));
   else console.log("\n" + publicLines(report).at(-1));
   if (opt("out")) await writeFile(opt("out"), JSON.stringify(report, null, 1));

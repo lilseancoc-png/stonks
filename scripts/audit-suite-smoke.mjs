@@ -14,6 +14,8 @@ import { runChecks, buildReport, publicLines, compareReports, reportMarkdown } f
 import { PAGE_PROBE_JS } from "../lib/audit/site.mjs";
 import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs";
 import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/threads.mjs";
+import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
+import { buildCoverage, endpointIdOf } from "../lib/audit/coverage.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
@@ -82,6 +84,7 @@ const ctx = await createContext({ store: dirStore(dir), now: NOW, site: false, g
 ctx.tmp = dir;
 const storeChecks = CHECKS.filter((c) => c.where === "store");
 const results = await runChecks(ctx, storeChecks);
+const storeTouches = ctx.touches.list();
 const r = (id) => results[id];
 
 await t("every store check returns a state without throwing", () => {
@@ -167,6 +170,64 @@ await t("rules table reads one PR column per rule", () => {
 
 // --- report -----------------------------------------------------------------
 const report = buildReport(ctx, { checks: storeChecks, results, preset: "custom", selection: {}, judgment: [], startedAt: iso(0.1), finishedAt: iso(0) });
+await t("coverage: reads are booked to the check that made them", async () => {
+  const feeds = storeTouches.find((x) => x.kind === "data" && x.id === "source-health.json");
+  assert.ok(feeds && feeds.checks.includes("data.feeds"), "data.feeds read source-health.json");
+  assert.ok(!storeTouches.some((x) => x.checks.includes("audit")), "no read outside a check");
+  const tt = createTouches();
+  await inCheck("x.one", async () => { await Promise.resolve(); tt.touch("data", "/data/NVDA.json"); tt.touch("endpoint", "/mcp?x=1"); });
+  tt.touch("data", "outside.json");
+  assert.deepEqual(tt.list().map((x) => `${x.kind}:${x.id}:${x.checks}`).sort(), ["data:<SYM>.json:x.one", "endpoint:/mcp:x.one"]);
+  assert.equal(normalizeDataKey("picks-run-2026-11-30.json"), "picks-run-<date>.json");
+  assert.equal(normalizeDataKey("transcript-BRK.B.json"), "transcript-<SYM>.json");
+  assert.equal(endpointIdOf("/.well-known/oauth-authorization-server"), "/api/auth/mcp-meta");
+  assert.equal(endpointIdOf("/api/data/manifest.json"), "/api/data");
+});
+await t("coverage map: inventory, live and test touches, earlier runs, never", async () => {
+  const at = "2026-12-01T02:00:00.000Z", before = "2026-11-28T02:00:00.000Z", stale = "2026-10-01T02:00:00.000Z";
+  const touches = [
+    { kind: "data", id: "picks.json", checks: ["picks.roster"] },
+    { kind: "page", id: "heatmap", checks: ["labels.text"] },
+    { kind: "endpoint", id: "/mcp", checks: ["ops.mcp"] },
+    { kind: "test", id: "scripts/audit-suite-smoke.mjs", checks: ["code.smokes"] },
+    { kind: "lib", id: "lib/webull-client.mjs", checks: ["rules.webull-paper-only"], via: { "rules.webull-paper-only": "source" } },
+  ];
+  const ranCode = { id: "engines.open-count", run: async () => { await import("../engines/config.mjs"); await import("../../scripts/x.mjs"); } };
+  const skipped = { id: "store.only", run: async () => import("../never-trade.mjs") };
+  const previous = { items: [
+    { kind: "page", id: "calendar", by: { "labels.text": { at: before, via: "live" } } },
+    { kind: "page", id: "news", by: { "labels.text": { at: stale, via: "live" } } },
+    { kind: "page", id: "brief", by: { "retired.check": { at: before, via: "live" } } },
+  ] };
+  const cov = await buildCoverage({ touches, results: { "data.freshness": { state: "pass", items: [{ subject: "overnight", state: "pass" }] }, "engines.open-count": { state: "pass" }, "store.only": { state: "skip" } }, previous, finishedAt: at, registry: ["picks.roster", "labels.text", "ops.mcp", "code.smokes", "data.freshness"], checks: [ranCode, skipped] });
+  const item = (kind, id) => cov.items.find((i) => i.kind === kind && i.id === id);
+  for (const k of ["page", "lib", "data", "endpoint", "test"]) assert.ok(cov.totals[k].total > 0, k);
+  assert.ok(cov.totals.page.total >= 60 && cov.totals.lib.total >= 300, "whole inventory");
+  assert.equal(item("data", "picks.json").state, "now");
+  assert.equal(item("page", "heatmap").by["labels.text"].via, "live");
+  assert.equal(item("page", "overnight").by["data.freshness"].via, "result", "reported on by name");
+  assert.equal(item("endpoint", "/api/auth/mcp").state, "now", "/mcp routes to the auth function");
+  assert.equal(item("lib", "lib/audit/report.mjs").by["code.smokes"].via, "test", "the smoke imports it");
+  assert.equal(item("lib", "lib/top-picks-config.mjs").state, "never", "not followed through build.mjs");
+  assert.equal(item("lib", "lib/webull-client.mjs").by["rules.webull-paper-only"].via, "source", "its code was read");
+  assert.equal(item("lib", "lib/engines/config.mjs").by["engines.open-count"].via, "code", "the check ran its code");
+  assert.ok(!item("lib", "lib/never-trade.mjs").by["store.only"], "a skipped check ran nothing");
+  // Inside a check scope a source read is booked, and a live touch wins.
+  const tt = createTouches(); setTouchSink(tt.touch);
+  await inCheck("x", async () => { sourceRead("lib/a.mjs"); sourceRead("scripts/b.mjs"); tt.touch("lib", "lib/a.mjs"); sourceRead("lib/c.mjs"); });
+  setTouchSink(ctx.touches.touch);
+  assert.deepEqual(tt.list().map((r) => `${r.id}:${r.via.x}`).sort(), ["lib/a.mjs:live", "lib/c.mjs:source"]);
+  assert.equal(item("page", "calendar").state, "earlier", "kept from an earlier run");
+  assert.equal(item("page", "news").state, "never", "older than 30 days dropped");
+  assert.equal(item("page", "brief").state, "never", "retired check dropped");
+  assert.ok(cov.untouched.some((u) => u.kind === "page" && u.id === "news"));
+  assert.ok(cov.groups.length < 100, "the page reads every group in one call");
+  assert.equal(cov.perCheck["picks.roster"].data, 1);
+  const rep = buildReport({ ...ctx, registryIds: [] }, { checks: [], results: {}, coverage: cov, preset: "custom", selection: {}, judgment: [], startedAt: at, finishedAt: at });
+  const lines = publicLines(rep).join("\n");
+  assert.ok(/Coverage: page \d+\/\d+/.test(lines));
+  assert.ok(!/heatmap|picks\.json|lib\//.test(lines), "the public log names nothing");
+});
 await t("report comparison: new, still open, fixed", () => {
   const c = compareReports({ a: { state: "fail" }, b: { state: "warn" }, c: { state: "pass" }, d: { state: "fail" } }, { results: { b: { state: "fail" }, c: { state: "warn" }, d: { state: "warn" } } });
   assert.deepEqual(c.new, ["a"]); assert.deepEqual(c.stillOpen.sort(), ["b", "d"]); assert.deepEqual(c.fixed, ["c"]);
