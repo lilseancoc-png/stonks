@@ -41,6 +41,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- The audit coverage map no longer lists per-stock and per-day file families twice ({SYMBOL} and <SYM> spellings), so those families read as touched when they are.
 - The audit's engine-feed check showed only "fail" for a failing feed; it now carries the feed's reason.
 - The audit's AI cost check measured against a $3 budget; it now reads the Owners' budget from Owner Settings ($4 by default).
 - CLAUDE.md now matches the code on three facts the audit flagged: 27 Owner-only pages (plus Sports), eleven engine data feeds, and the Top Picks grade's five-hour stable-swing reuse.
