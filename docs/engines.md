@@ -1639,7 +1639,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_SPLIT_GUARD` | Owner Settings → Data & desks | Unset / on = open trades follow a stock split (levels divided, count multiplied; see "Stock splits"). `0` = old prices marked on the new tape |
 | `ENGINES_RISK_SIZE` | Owner Settings → Data & desks | Unset / on = each trade risks about `ENGINES_RISK_USD`, 1 contract up to `ENGINES_MAX_QTY` and `ENGINES_MAX_PREMIUM_USD`, or up to `ENGINES_SHARES_MAX_USD` of stock ($250,000; $25,000 before 2026-11-23). `0` = the rules 3 sizing |
 | `ENGINES_MAX_QTY` | Owner Settings → Data & desks | The most contracts a risk-sized option trade buys, 1 to 200 (default 200 since 2026-11-23; 25 from 2026-11-20, 10 before). A cap other than 10 is a dated rules step; changing it later is logged as a rule change. The Riskier dial stops there too |
-| `ENGINES_RISK_USD` | Owner Settings → Data & desks | The risk budget a trade, $500 to $10,000 (default $2,000) |
+| `ENGINES_RISK_USD` | Owner Settings → Data & desks | The risk budget a trade, $500 to $10,000 (default $10,000 since 2026-12-01, $2,000 before) |
 | `ENGINES_SIZE_MULTIPLIER` | Owner Settings → Data & desks | Unset / on = the conviction multiplier (0.5x to 2x, parts on each trade). `0` = the flat risk size |
 | `ENGINES_TEC_SHARES_ONLY` | Owner Settings → Data & desks | Unset / on = Technicals buys shares only (squeeze puts and rally fade retired). `0` = its rules 3 setups |
 | `ENGINES_CRASH_STANDASIDE` | Owner Settings → Data & desks | Unset / on = Reversion's washout bounce stands aside after a one-day drop of 7%+ in the prior five sessions. `0` = it buys anyway |
@@ -1653,7 +1653,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_RUNIN_BY_IV` | Owner Settings → Data & desks | Unset / on = the earnings run-in buys shares when options are rich or very rich. `0` = calls, and very rich skips |
 | `ENGINES_CONV_NO_SCORE` | Owner Settings → Data & desks | Unset / on = Reversion's and Macro's size leaves the setup score out. `0` = the score part is back |
 | `ENGINES_FUN_PUTS5` | Owner Settings → Data & desks | Unset / on = Fundamentals holds up to 3 calls and 5 puts (8 slots). `0` = 5 slots, 2 puts. Read only while `ENGINES_FUN_PUTS_DOWN` is off |
-| `ENGINES_FUN_PUTS_DOWN` | Owner Settings → Data & desks | Added 2026-11-28. Unset / on = Fundamentals puts open only in a downtrend (close under the 50-day, the 50-day under the 200-day and lower than 10 sessions ago), 3 calls and 3 puts. `0` = puts in any trend, slots from `ENGINES_FUN_PUTS5` |
+| `ENGINES_FUN_PUTS_DOWN` | Owner Settings → Data & desks | Added 2026-11-28. Unset / on = Fundamentals puts open only in a downtrend (close under the 50-day, the 50-day under the 200-day and lower than 10 sessions ago), 3 calls and 3 puts. `0` = puts in any trend, slots from `ENGINES_FUN_PUTS5`. Since 2026-12-01 on means 10 slots, 5 calls and 5 puts (the bigger budget and more room) |
 | `ENGINES_FUN_SHARES` | Owner Settings → Data & desks | Added 2026-11-28. Unset / on = the top of the Fundamentals rank buys shares (3 ATR stop, no target, 60 sessions, out when it leaves the top third). `0` = calls, +50% / -40% |
 | `ENGINES_FUN_WEIGHTS` | Owner Settings → Data & desks | Added 2026-11-28. Unset / on = the Fundamentals rank weighs earnings power 60%, quality 30%, price 10%. `0` = 40 / 30 / 30. A change re-ranks every stock once |
 | `ENGINES_PUT_MAX_QTY` | Owner Settings → Data & desks | The most contracts a risk-sized engine put buys, 1 to 200 (default 100 since 2026-11-23; 10 from 2026-11-20), never over `ENGINES_MAX_QTY` |
@@ -1982,6 +1982,56 @@ The run log marks management passes. `management` in `engines.json`
 
 Not built: buying more of a winner, hedges, pair trades and the AI review of
 the book from the roadmap; and the theme guard (T6).
+
+## Bigger budget and more room (2026-12-01)
+
+Owner, 2026-12-01: "raise the risk budget to $10,000 / the contract price
+ceiling we can raise to $5,000 / technicals can be raised to 10 max,
+fundamental too". A check the same day had found that the hard caps (200
+contracts, $200,000 of premium, $250,000 of stock) never bound: none of the
+7 option trades in `engines.json` was capped. Size was set by the $2,000
+risk budget, the market tape, the contract price ceiling (twice the budget,
+$4,000) and the slots.
+
+| | Before | Now |
+|---|---|---|
+| Risk budget a trade (`BOOK.riskUsd`, Owner Settings `ENGINES_RISK_USD`, 500 to 10,000) | $2,000 | $10,000 default; a saved Owner Settings value still wins |
+| Most one contract may cost | twice the budget, $4,000 (`riskSkipX`); `BOOK.maxCost` $5,000 never reached | $5,000 (`BOOK.maxCost`; twice the budget is now $20,000, so the ceiling decides) |
+| Technicals open trades | 5 | 10 |
+| Fundamentals open trades | 6 (3 calls, 3 puts) | 10 (5 calls, 5 puts) |
+| Downside puts | half the budget, $1,000 | half the budget, $5,000 |
+| Earnings straddle pair | about $2,000 | about $10,000 (it sizes on the budget) |
+
+What does not move: the conviction multiplier (0.5x to 2x), the market tape
+and credit cuts, the loser brake, the lead step and the risk dial all still
+act on the budget; the contract, premium and share caps, the run limits,
+the open engine stock cap (`ACCOUNT_LIMIT_SHARES_USD`, $1,000,000), the
+Webull stock order range ($10,000 to $250,000) and every other engine's
+slots. Trades already open keep their size.
+
+What will now bind: a share trade risks $10,000 between entry and stop, so a
+stop 4% away or nearer (8% at 2x conviction) buys the $250,000 share cap;
+four such trades fill the $1,000,000 open engine stock cap, and later share
+trades are not opened until one closes. A cheap option (about $0.50 a
+contract at 1x conviction, $1 at 2x, more for a long-dated option sized on
+its stop) reaches 200 contracts. Each option trade is about five times its old count.
+The paper account uses no margin, so an order the cash cannot cover is logged
+"Not enough cash" and skipped.
+
+Top Picks at Webull are unchanged: they read a saved `ENGINES_RISK_USD`, else
+$2,000 (`DEFAULT_RISK_USD` in `webull-mirror.mjs`). Owner Settings drops a
+value equal to its default, so saving $10,000 there does not size Top Picks;
+any other saved value does, as before.
+
+Rules: one dated step on top of every signal engine and Downside puts
+(`roomRules` in `config.mjs`, `ROOM_BEFORE` / `ROOM_NOW`), not a switch. Its
+note names the budget, the contract ceiling and, on Technicals and
+Fundamentals, the slots; the rules key is unchanged, so a running engine
+logs one rules change. The older switches that set Fundamentals' slots
+(`ENGINES_FUN_PUTS_DOWN`, `ENGINES_FUN_PUTS5`) still put back their own
+counts when switched off (8 slots, 3 calls and 5 puts; or 5 slots, 3 and 2).
+Tests: `node scripts/engines-smoke.mjs` ("bigger budget and more room"; the
+older book tests run on the old slots through `oldRoom`).
 
 ## Not in scope
 
