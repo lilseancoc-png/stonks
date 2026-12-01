@@ -914,8 +914,8 @@ ok("shares: learning counts a share result 5x and says so; the page splits them 
 // ---- the money-leak fixes (2026-11-17) ---------------------------------------
 const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd20: 3, z20: -2.3, rsi2: 4, move5Atr: -3, downStreak: 4, rangePos: 0.6, l: 89, ...over });
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
-const DEFAULT_OFF_FIXES = new Set(["hikePause"]);
-ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause", () => {
+const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
+ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
   assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
@@ -1323,7 +1323,7 @@ ok("fixes: live against the history test, setup by setup, from the current rules
   assert.deepEqual(view.fixes.map((f) => [f.id, f.on]), ENGINE_FIX_IDS.map((id) => [id, id !== "bounce" && !DEFAULT_OFF_FIXES.has(id)]));
   assert.equal(view.book.optionUsd, 2000);
   const rev = view.engines.find((e) => e.id === "reversion");
-  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce"], "the hike pause never reaches Reversion");
+  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce", "scaleOut"], "the hike pause never reaches Reversion; scale-out is off by default");
   assert.equal(rev.setups.find((r) => r.key === "oversold-bounce").contract, null, "with the fix off the bounce has the engine's contract");
   assert.equal(rev.setups.find((r) => r.key === "overbought-fade").state, "retired");
   const on = buildEnginesView({ record: { open: [], closed: [] }, state: emptyState(), ctx: CTX, builtAtIso: NOW_AM });
@@ -3814,16 +3814,16 @@ ok("quantamental pack: new rank weights re-rank every stock once; the earnings t
 // ---- management pack and lead engines (2026-12-01) --------------------------
 ok("management pack: switches, Owner Settings and the rules steps", () => {
   const sw = engineSwitches({});
-  assert.deepEqual(sw.leads, ["macro", "reversion"]); assert.equal(sw.manage, true); assert.equal(sw.fixes.scaleOut, true);
+  assert.deepEqual(sw.leads, ["macro", "reversion"]); assert.equal(sw.manage, true); assert.equal(sw.fixes.scaleOut, false);
   assert.deepEqual(engineSwitches({ ENGINES_LEAD: "off" }).leads, []); assert.deepEqual(engineSwitches({ ENGINES_LEAD: "0" }).leads, []);
   assert.deepEqual(engineSwitches({ ENGINES_LEAD: "reversion,technicals" }).leads, ["reversion", "technicals"]);
   assert.deepEqual(parseLeads("flow,earnings"), LEAD_DEFAULT, "only the three lead-able engines; nothing usable reads as the default");
   assert.deepEqual(parseLeads("macro,flow"), ["macro"]);
   assert.deepEqual(parseLeads(""), LEAD_DEFAULT); assert.deepEqual(LEAD_ENGINES, ["macro", "reversion", "technicals"]);
-  assert.equal(engineSwitches({ ENGINES_MANAGE: "0" }).manage, false); assert.equal(engineSwitches({ ENGINES_SCALE_OUT: "0" }).fixes.scaleOut, false);
+  assert.equal(engineSwitches({ ENGINES_MANAGE: "0" }).manage, false); assert.equal(engineSwitches({ ENGINES_SCALE_OUT: "0" }).fixes.scaleOut, false); assert.equal(engineSwitches({ ENGINES_SCALE_OUT: "1" }).fixes.scaleOut, true);
   const ld = ownerSettingDef("ENGINES_LEAD"); assert.ok(ld && ld.kind === "choice" && ld.default === "macro,reversion" && ld.impact === "high");
   assert.deepEqual(ld.options.map((o) => o[0]), LEAD_CHOICES);
-  for (const k of ["ENGINES_MANAGE", "ENGINES_SCALE_OUT"]) { const d = ownerSettingDef(k); assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build", k); assert.match(d.help, /Changes no Top Pick/, k); }
+  for (const k of ["ENGINES_MANAGE", "ENGINES_SCALE_OUT"]) { const d = ownerSettingDef(k); assert.ok(d && d.kind === "switch" && d.default === (k === "ENGINES_MANAGE") && d.group === "Strategy engines" && d.scope === "build", k); assert.match(d.help, /Changes no Top Pick/, k); }
   // Registry: Macro and Reversion lead; every signal engine has the management step.
   assert.equal(ENGINES.macro.lead, true); assert.equal(ENGINES.reversion.lead, true); assert.equal(ENGINES.technicals.lead, undefined);
   assert.match(ENGINES.macro.rules.note, /^New rules \(lead engine:/); assert.match(ENGINES.macro.rules.key, /\|manage:scaleOut\|lead:1$/);

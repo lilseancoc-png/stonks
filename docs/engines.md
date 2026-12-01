@@ -1942,7 +1942,7 @@ effects to know: a run-in trade with `exitEarly` closes at the first pass of
 its exit day (10:00); the straddle's after-report sale happens at 10:00; a
 news close of an engine trade can act at a management pass.
 
-**Scale-out sales (T4, `ENGINES_SCALE_OUT`, on).** Signal engines only (not
+**Scale-out sales (T4, `ENGINES_SCALE_OUT`, off by default).** Signal engines only (not
 Downside puts, core engines, trials, tests or straddles; `scalePlanFor`). An
 option trade on a time-only setup (Reversion and Macro) with 2+ contracts
 sells half the first time it is up 50% at the mid; a call-side share trade
@@ -1957,10 +1957,20 @@ never all of it; "position too small to split" when it would be under one;
 the same price ladder as an exit, six tries at most, an order still working
 shows as "trim order working"). A trim Webull could not fill keeps the record
 trimmed and logs the miss. The mirror's exit gap blends the trim and the
-final fill. Not history-tested first (owner: live with a kill switch); the
-history test runs the book code, so the next re-run includes it. Off: no
-more part sales (a plan already on an open trade waits); part-sold trades
-keep their record.
+final fill. **Off by default since the pre-merge check (2026-12-01):** the
+history test (2007-2026, learning on, the Allocator advising) cut Reversion
+from about $195,000 to $158,000 and Macro from about +$11,000 to -$3,000;
+the win rate rose from 43% to 51% but the winners it cut short were worth
+more. The option part cost about $43,000 and the share part about $11,000.
+`1` turns it on. Off: no part sales (a plan already on an open trade
+waits); part-sold trades keep their record.
+
+**History test of the lead tilt (2026-12-01).** Same run: the tilt added
+about $200 to Reversion and nothing to Macro with the full prior; fitted on
+2007-2016 and tested on 2017-2026 it was about $9,600 (2.4%) worse. The
+tilt is small either way and stays on as the Owners chose. The management
+passes (exits about an hour earlier on the 10:00 and 13:30 builds) cannot
+be tested on daily bars.
 
 The engines page's **Lead engines and position management** section (All
 engines) shows each lead engine (lead or stepped back, its lead trades and
