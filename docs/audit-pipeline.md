@@ -1,22 +1,22 @@
 # Audit pipeline
 
-An on-demand audit of the whole site: one check or a broad sweep, run when the
-Owner asks. It is read-only. It reads the repo, the private store, the public
+An audit of the whole site that runs on its own (a weekday schedule and after
+each merge) and on demand: one check or a broad sweep. It is read-only. It reads the repo, the private store, the public
 site and GitHub, and writes one Owner-only report. It makes no AI call, places
 no order and deploys nothing. Scope (2026-11-29):
 https://claude.ai/artifact/AajX5Fjr2nREqEzwpXmk5g.
 
 ## Two layers
 
-1. **Scripted checks (69, $0).** `lib/audit/*` and `scripts/audit-suite.mjs`.
+1. **Scripted checks (77, $0).** `lib/audit/*` and `scripts/audit-suite.mjs`.
    Each check returns `{ state: pass | warn | fail | skip, finding, counts,
    items: [{ subject, state, detail }] }`. A check that throws or times out is
    a `fail`, never a crash of the run. A unit or browser test that fails while
    others run beside it is run once more on its own; passing then makes it
    `flaky` (the check warns) rather than broken.
 
-The report's `table` holds one flat row per check (`id`, `title`, `group`, `where`, `state`, `finding`, `items` that are fail or warn, `carried`, `openSince`). Read it through the MCP (`get_feature quant`, dataset `audit`, path `table`, `max_items` 100): the MCP caps an object at about 60 keys, so `results` alone shows only part of a full run.
-2. **Judgment checks (19, `review.*`).** Read by Claude in a session through the
+The report's `table` holds one flat row per check (`id`, `title`, `group`, `where`, `state`, `finding`, `items` that are fail or warn, `carried`, `ranAt`, `old`, `openSince`). Read it through the MCP (`get_feature quant`, dataset `audit`, path `table`, `max_items` 100): the MCP caps an object at about 60 keys, so `results` alone shows only part of a full run.
+2. **Judgment checks (20, `review.*`).** Read by Claude in a session through the
    `mingstreet-audit` skill: Owner pages in a real browser, labels, logic,
    math intent, theses, biases, cost against value, improvement ideas and a
    follow-up of earlier findings. The `deep` preset lists them in the report so
@@ -32,18 +32,19 @@ The report's `table` holds one flat row per check (`id`, `title`, `group`, `wher
 | `github` | The GitHub API (`GH_TOKEN`, falling back to `gh api` on a 401) | no token |
 | `bench` | `/mnt/project-files/bench/bench` (the backtest bench) | not in a Claude session |
 
-## The 24 areas
+## The 25 areas
 
 UI, QoL, sorting, cross-platform, labeling, integration, data stack,
 providers, integrity, structure, code, logic, math, forward looking, biases,
 psychology, risk, strategies, testing, cost, bugs, implementation,
-improvements, audits. `node scripts/audit-suite.mjs --list` prints every check
+improvements, audits, standing rules. `node scripts/audit-suite.mjs --list` prints every check
 with its areas; each area has at least one scripted or judgment check.
 
 ## Presets and selection
 
-- `quick` (about 2 minutes): data freshness, engine feeds, open-trade counts,
-  today's Top Picks runs, AI cost, workflows, alert issues.
+- `quick` (about 3 minutes): data freshness, engine feeds, open-trade counts,
+  today's Top Picks runs, AI cost, workflows, alert issues, the merged-PR
+  audit and every standing rule with a check of its own.
 - `full`: every scripted check.
 - `deep`: `full` plus the judgment list for a Claude review.
 - `since-last`: the quick set plus each check whose `touches` globs match a
@@ -55,10 +56,19 @@ with its areas; each area has at least one scripted or judgment check.
 
 ## Running it
 
-- **Button:** Actions → Audit → Run workflow (`.github/workflows/audit.yml`,
-  manual only, no schedule). Inputs: preset, ids, areas. The job has 150
-  minutes and its own queue (`stonks-audit`), so it never waits on or holds the
-  data workflows.
+- **The loop (2026-12-01):** `.github/workflows/audit.yml` runs by itself.
+  Weekdays a `quick` run at 17:40 and 21:50 UTC (after the 11:00 ET Top Picks
+  run and after the close) and a `full` run at 02:30 UTC (Monday to Friday
+  evenings ET); every push to `main` runs `since-last`, except render-only
+  pushes (`app.js`, `index.html`, `styles.css`, `research/`) and commits whose
+  message starts with `chore`. GitHub may start a scheduled run late; that is
+  fine for an audit. Each run's `trigger` (schedule, merge, manual) is in the
+  report's history. Public-repo Actions minutes are free and the audit makes
+  no AI call, so the loop costs $0.
+- **Button:** Actions → Audit → Run workflow. Inputs: preset, ids, areas. The
+  job has 150 minutes and its own queue (`stonks-audit`), so it never waits on
+  or holds the data workflows; a run waiting behind another is replaced by a
+  newer one.
 - **By hand:** `node scripts/audit-suite.mjs --preset quick` (add
   `--data DIR` for a local `data/` copy, `--no-site`, `--no-github`,
   `--out report.json`, `--md report.md`). With the four R2 variables it reads
@@ -77,13 +87,52 @@ finding has been open, and the last 30 runs. A check not run this time keeps
 its last result marked `carried` with the time it ran. Read it through the
 MCP: `get_feature` `quant`, dataset `audit`.
 
+- `summary`: counts for the checks this run ran. `overall`: counts over the
+  newest result of every check in the registry (`carried` from earlier runs,
+  `old` when older than 36 hours). Results of checks no longer in the registry
+  are dropped.
+- `rules`: the standing rules (below), each with the worst state of its checks.
+- `prs`: the merged-PR audit (below), kept from the last run that ran it.
+- `history`: the last 30 runs, each with its own counts, the overall counts
+  and its trigger.
+- The live page https://claude.ai/artifact/8n7gCeZ84j8tije8gfP3iD reads
+  `overall`, `history`, `table`, `rules` and `prs`.
+
+## Standing rules
+
+`lib/audit/rules.mjs` (`STANDING_RULES`) lists the rules the Owners have set,
+each with its words, where it came from, and either a check of its own
+(`rules.*`, quick, $0) or the checks that already test it (`covered`; a
+`prs.merged:<column>` entry reads one column of the PR audit). Rules a script
+cannot test name the skill's judgment check (`review`). Own checks: Top Picks
+at six names at 11:00 and 15:30 ET; the track-record reset epoch unchanged and
+no wipe-history run in 30 days; every call/put, trade and engine file
+Owner-only; no engine, loop, record or chance-of-profit file imports the
+Owners' own trades; the never-trade list holds and no open trade is on it; the
+Webull client reaches only the paper host; no backtest-picks run in 30 days.
+When the Owners state a new rule in any thread, add a row there (and a check
+when a script can test it).
+
+## Threads and PRs
+
+`prs.merged` (`lib/audit/threads.mjs`) reads every PR merged in the last 14
+days (up to 60) with GitHub REST reads: its files, its head commit's checks
+and statuses, and the first Daily build after the merge. Each PR gets `ci`,
+`changelog`, `cost` (the PR states the AI cost when it changes pick, engine or
+AI code), `window` (not merged 11:00 to 11:20 or 15:30 to 15:50 ET on a
+trading day), `tests` (a test changed beside `lib/` or `api/` code) and
+`after` (the next Daily build passed), plus `claims`: the PR's own summary
+lines. `review.threads` in the mingstreet-audit skill matches each project
+thread to its PR and holds the thread's claimed outcome against these rows and
+the later checks.
+
 **The public log** (the repo is public) prints only check ids, states and
 numeric counts: no finding text, no stock, trade, file or person. Findings
 stay in the report. The workflow uploads no artifact.
 
 ## Adding a check
 
-Add one `D(id, title, areas, where, run, touches, { quick, slow })` line in
+Add one `D(id, title, areas, where, run, touches, { quick, slow, light })` line in
 `lib/audit/checks.mjs`, with the check in the module for its `where`. Keep it
 read-only, fail soft (a missing file is `skip` or `warn`, not a throw) and put
 names only in `items`. `node scripts/audit-suite-smoke.mjs` runs every store

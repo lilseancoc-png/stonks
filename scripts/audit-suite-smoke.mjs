@@ -12,14 +12,16 @@ import { CHECKS, JUDGMENT, AREAS, PRESETS, selectChecks, judgmentFor } from "../
 import { createContext, dirStore } from "../lib/audit/context.mjs";
 import { runChecks, buildReport, publicLines, compareReports, reportMarkdown } from "../lib/audit/report.mjs";
 import { PAGE_PROBE_JS } from "../lib/audit/site.mjs";
+import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs";
+import { assessPr, inMergeWindow, claimsOf } from "../lib/audit/threads.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
 
 // --- registry -------------------------------------------------------------
-await t("registry has 69 scripted and 19 judgment checks with unique ids", () => {
-  assert.equal(CHECKS.length, 69);
-  assert.equal(JUDGMENT.length, 19);
+await t("registry has 77 scripted and 20 judgment checks with unique ids", () => {
+  assert.equal(CHECKS.length, 77);
+  assert.equal(JUDGMENT.length, 20);
   const ids = [...CHECKS, ...JUDGMENT].map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const c of CHECKS) {
@@ -33,7 +35,9 @@ await t("every area has a scripted or judgment check", () => {
 });
 await t("selection: presets, groups, areas, since-last", () => {
   assert.deepEqual(selectChecks({ preset: "quick" }).map((c) => c.id).sort(), [...PRESETS.quick].sort());
-  assert.equal(selectChecks({ preset: "full" }).length, 69);
+  assert.equal(selectChecks({ preset: "full" }).length, 77);
+  assert.ok(PRESETS.quick.includes("prs.merged") && RULE_CHECKS.every((r) => PRESETS.quick.includes(r.id)), "rules and PRs ride every quick run");
+  assert.equal(selectChecks({ ids: ["rules"] }).length, RULE_CHECKS.length);
   assert.ok(selectChecks({ ids: ["engines"] }).every((c) => c.id.startsWith("engines.")));
   assert.equal(selectChecks({ ids: ["engines"] }).length, 5);
   assert.ok(selectChecks({ areas: ["risk"] }).some((c) => c.id === "risk.stress"));
@@ -41,7 +45,7 @@ await t("selection: presets, groups, areas, since-last", () => {
   assert.throws(() => selectChecks({ preset: "nope" }));
   const sl = selectChecks({ preset: "since-last", changedFiles: ["lib/greeks.mjs"] }).map((c) => c.id);
   assert.ok(sl.includes("math.known-answers") && sl.includes("data.freshness") && !sl.includes("labels.events"));
-  assert.equal(judgmentFor(selectChecks({ preset: "full" }), "deep").length, 19);
+  assert.equal(judgmentFor(selectChecks({ preset: "full" }), "deep").length, 20);
 });
 
 // --- a made-up store --------------------------------------------------------
@@ -62,9 +66,9 @@ await put("engines-record.json", { builtAtIso: iso(5), open: [
   { tradeId: "E2", engine: "reversion", symbol: "AAPL", side: "put", entryDate: "2026-11-20", contract: { structure: "long", qty: 300 } },
 ], closed: [{ tradeId: "E0", engine: "technicals", symbol: "NVDA", side: "call", entryDate: "2026-11-10", exitDate: "2026-11-05", outcome: "loss", optionPnlPct: -40 }] });
 await put("engines.json", { builtAtIso: iso(5), engines: [{ id: "technicals", open: [{}] }], scorecard: { rows: [{ id: "technicals", n: 40, avg: -9, winRate: 0.3 }] } });
-await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", why: ["coverage 10%"] }] } });
-await put("ai-cost-history.json", { days: [{ d: "2026-11-20", usd: 1.2, calls: 300 }, { d: "2026-11-23", usd: 3.6, calls: 900 }, { d: "2026-11-24", usd: 1.5, calls: 400 }] });
-await put("quant-labs.json", { builtAt: iso(5), calibration: { sources: [{ id: "toppicks-pop", n: 60, verdict: "worse", brier: 0.3 }, { id: "loop", n: 40, verdict: "good" }] }, registry: { rows: [{ id: "book-a", n: 50, verdict: "lucky", t: 2.1, tNeeded: 3 }], summary: { holds: 0, lucky: 1 } } });
+await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", detail: "coverage 10%" }, { id: "crowd", state: "warn", why: ["old shape"] }] } });
+await put("ai-cost-history.json", { days: [{ d: "2026-11-20", usd: 1.2, calls: 300 }, { d: "2026-11-23", usd: 4.6, calls: 900 }, { d: "2026-11-24", usd: 1.5, calls: 400 }] });
+await put("quant-labs.json", { builtAt: iso(5), calibration: { sources: [{ id: "toppicks-pop", n: 60, verdict: "worse", brier: 0.3 }, { id: "picks-pop", n: 47, verdict: "worse" }, { id: "loop", n: 40, verdict: "good" }] }, registry: { rows: [{ id: "book-a", n: 50, verdict: "lucky", t: 2.1, tNeeded: 3 }], summary: { holds: 0, lucky: 1 } } });
 await put("calendar.json", { builtAtIso: iso(5), events: [{ date: "2026-11-26", type: "earnings", symbol: "DE" }, { date: "2026-12-04", type: "macro", title: "Jobs report" }], coverage: {} });
 await put("heatmap.json", { builtAtIso: iso(1), tickers: [{ t: "AAPL", sp: 200 }, { t: "MSFT", sp: 400 }] });
 await put("AAPL.json", { spot: 230, priceSeries: bars(40, 200) });
@@ -92,11 +96,13 @@ await t("planted faults are caught", () => {
   assert.equal(r("picks.roster").state, "fail"); assert.ok(has("picks.roster", /never-trade/));
   assert.equal(r("picks.track-record").state, "fail"); assert.ok(has("picks.track-record", /fell from 40 to 30/)); assert.ok(has("picks.track-record", /2099-unnoted/));
   assert.equal(r("cost.ai").state, "fail");
-  assert.equal(r("data.feeds").state, "fail");
+  assert.equal(r("data.feeds").state, "fail"); assert.ok(has("data.feeds", /coverage 10%/), "the feed reason reaches the item"); assert.ok(has("data.feeds", /old shape/));
   assert.equal(r("data.source-health").state, "fail");
   assert.equal(r("data.bars").state, "fail"); assert.ok(has("data.bars", /MSFT/));
   assert.equal(r("forward.lookahead").state, "fail"); assert.ok(has("forward.lookahead", /E0/));
   assert.equal(r("forward.calibration").state, "fail");
+  assert.equal(r("forward.calibration").items.find((i) => i.subject === "picks-pop").state, "warn", "an expected gap is a warn");
+  assert.ok(/budget \$4/.test(r("cost.ai").finding), r("cost.ai").finding);
   assert.equal(r("bias.model-vs-real").state, "warn");
   assert.equal(r("bias.overfit").state, "warn");
   assert.equal(r("labels.events").state, "fail");
@@ -113,6 +119,43 @@ await t("site, GitHub and bench checks skip cleanly when unavailable", async () 
   for (const c of other) assert.equal(res[c.id].state, c.id === "ops.workflows" ? res[c.id].state : "skip", `${c.id}: ${res[c.id].finding}`);
 });
 
+// --- standing rules and the PR audit ----------------------------------------
+const ruleRes = await runChecks({ ...ctx, has: { ...ctx.has, github: false } }, CHECKS.filter((c) => c.rule));
+await t("standing rules hold on this repo; an open never-trade trade fails", () => {
+  for (const r of RULE_CHECKS) {
+    const got = ruleRes[r.id];
+    if (r.id === "rules.never-trade") { assert.equal(got.state, "fail"); assert.ok(got.items.some((i) => i.subject === "UVXY")); continue; }
+    if (r.where === "github") { assert.equal(got.state, "skip", r.id); continue; }
+    assert.equal(got.state, "pass", `${r.id}: ${got.finding}`);
+  }
+  assert.ok(STANDING_RULES.every((r) => r.text && r.source && (r.run || (r.covered || []).length)), "every rule has words, a source and a check");
+  const known = new Set(CHECKS.map((c) => c.id));
+  for (const r of STANDING_RULES) for (const id of r.covered || []) assert.ok(known.has(id.split(":")[0]), `${r.id} covered by unknown ${id}`);
+});
+await t("PR audit: merge windows, cost check, CHANGELOG, tests, next build", () => {
+  assert.equal(inMergeWindow("2026-11-24T16:05:00Z"), true, "11:05 ET");
+  assert.equal(inMergeWindow("2026-11-24T16:25:00Z"), false, "11:25 ET");
+  assert.equal(inMergeWindow("2026-11-24T20:40:00Z"), true, "15:40 ET");
+  assert.equal(inMergeWindow("2026-11-22T16:05:00Z"), false, "Sunday");
+  const pr = { number: 7, title: "Change the grader", body: "## Summary\n- Grader reads X\n- Adds Y\n\n## Test plan\n- ran", merged_at: "2026-11-24T16:05:00Z", user: { login: "x" } };
+  const a = assessPr(pr, { files: ["lib/top-picks-config.mjs"], checks: { total: 2, bad: 1 }, afterMerge: { conclusion: "failure", status: "completed", id: 1 } });
+  assert.equal(a.state, "warn");
+  for (const k of ["ci", "changelog", "cost", "window", "tests", "after"]) assert.equal(a[k], "warn", k);
+  assert.equal(a.claims, "Grader reads X · Adds Y");
+  const ok = assessPr({ ...pr, body: pr.body + "\nAI cost: $0.", merged_at: "2026-11-24T18:00:00Z" }, { files: ["lib/top-picks-config.mjs", "scripts/picks-smoke.mjs", "CHANGELOG.md"], checks: { total: 2, bad: 0 }, afterMerge: { conclusion: "success" } });
+  assert.equal(ok.state, "pass", ok.problems.join("; "));
+  assert.equal(assessPr({ ...pr, merged_at: "2026-11-24T18:00:00Z" }, { files: ["docs/x.md"], checks: { total: 0, bad: 0 } }).changelog, "pass", "docs only needs no line");
+  assert.equal(claimsOf("Plain first line.\n\n🤖 Generated"), "Plain first line.");
+});
+await t("rules table reads one PR column per rule", () => {
+  const rows = rulesTable({ "prs.merged": { state: "warn", finding: "x" }, "cost.ai": { state: "pass", finding: "" } }, [{ number: 3, cost: "warn", window: "pass", changelog: "pass", ci: "pass", tests: "pass", after: "pass" }]);
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by["rules.cost-check"].state, "warn"); assert.ok(/#3/.test(by["rules.cost-check"].finding));
+  assert.equal(by["rules.merge-windows"].state, "pass");
+  assert.equal(by["rules.ai-budget"].state, "pass");
+  assert.equal(by["rules.data-fresh"].state, "skip");
+});
+
 // --- report -----------------------------------------------------------------
 const report = buildReport(ctx, { checks: storeChecks, results, preset: "custom", selection: {}, judgment: [], startedAt: iso(0.1), finishedAt: iso(0) });
 await t("report comparison: new, still open, fixed", () => {
@@ -126,6 +169,27 @@ await t("report comparison: new, still open, fixed", () => {
   const tr = report.table.find((r) => r.id === "picks.track-record");
   assert.ok(tr && tr.group === "picks" && tr.state === report.results["picks.track-record"].state && typeof tr.finding === "string");
   assert.ok(report.table.every((r) => (r.state === "fail" || r.state === "warn") ? r.openSince : r.openSince === null));
+});
+await t("overall totals, row times, old rows, rules and PRs ride the report", () => {
+  ctx.registryIds = CHECKS.map((c) => c.id);
+  const prev = { finishedAt: iso(72), commit: "abc", results: { "cost.ai": { id: "cost.ai", state: "warn", ranAt: iso(72) }, "gone.check": { id: "gone.check", state: "fail" } }, prs: [{ number: 9, title: "SECRET TITLE", state: "pass", cost: "pass", problems: [], claims: "c" }] };
+  const fresh = { "picks.roster": results["picks.roster"], "prs.merged": { id: "prs.merged", state: "warn", finding: "1 of 1", counts: { prs: 1 }, rows: [{ number: 5, title: "SECRET TITLE", state: "warn", cost: "warn", problems: ["cost: none"], claims: "SECRET CLAIM" }] } };
+  const rep = buildReport({ ...ctx, previous: prev }, { checks: [], results: fresh, preset: "quick", selection: {}, judgment: [], startedAt: iso(0.1), finishedAt: iso(0) });
+  assert.ok(!rep.results["gone.check"], "a retired check is not carried");
+  assert.equal(rep.overall.total, 3); assert.equal(rep.overall.carried, 1); assert.equal(rep.overall.old, 1); assert.equal(rep.overall.ranNow, 2);
+  const row = rep.table.find((x) => x.id === "cost.ai");
+  assert.ok(row.carried && row.old && row.ranAt === iso(72));
+  assert.equal(rep.table.find((x) => x.id === "picks.roster").old, false);
+  assert.equal(rep.prs[0].number, 5); assert.ok(!rep.results["prs.merged"].rows, "rows move to the report's prs list");
+  assert.equal(rep.rules.find((x) => x.id === "rules.cost-check").state, "warn");
+  assert.equal(rep.history[0].overallFail, rep.overall.fail);
+  const pub = publicLines(rep).join("\n");
+  assert.ok(!/SECRET/.test(pub), "PR titles and claims stay out of the public log");
+  assert.ok(/All 3 checks/.test(pub));
+  assert.ok(/## Merged PRs/.test(reportMarkdown(rep)) && /## Standing rules/.test(reportMarkdown(rep)));
+  const keep = buildReport({ ...ctx, previous: rep }, { checks: [], results: { "picks.roster": results["picks.roster"] }, preset: "quick", selection: {}, judgment: [], startedAt: iso(0.1), finishedAt: iso(0) });
+  assert.equal(keep.prs[0].number, 5, "a run without the PR check keeps the last PR list");
+  delete ctx.registryIds;
 });
 await t("public lines carry no subject and no finding text", () => {
   const text = publicLines(report).join("\n");

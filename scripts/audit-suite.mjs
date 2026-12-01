@@ -12,7 +12,8 @@
 // --no-github, --origin URL, --previous FILE, --baseline SHA, --out FILE
 // (private report JSON), --md FILE, --write-report (save audit-report.json to
 // the store; R2 only), --public (print only ids, states and counts),
-// --exit-zero (exit 0 even when a check fails).
+// --exit-zero (exit 0 even when a check fails), --trigger NAME (what started
+// the run: manual, schedule or merge; shown in the report's history).
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,8 +28,8 @@ const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i +
 const list = (n) => (opt(n) || "").split(",").map((s) => s.trim()).filter(Boolean);
 
 if (flag("list")) {
-  for (const c of CHECKS) console.log(`${c.id.padEnd(22)} ${c.where.padEnd(7)} ${c.areas.join(",").padEnd(28)} ${c.title}${c.quick ? "  [quick]" : ""}`);
-  for (const j of JUDGMENT) console.log(`${j.id.padEnd(22)} ${"skill".padEnd(7)} ${j.areas.join(",").padEnd(28)} ${j.title}`);
+  for (const c of CHECKS) console.log(`${c.id.padEnd(27)} ${c.where.padEnd(7)} ${c.areas.join(",").padEnd(28)} ${c.title}${c.quick ? "  [quick]" : ""}`);
+  for (const j of JUDGMENT) console.log(`${j.id.padEnd(27)} ${"skill".padEnd(7)} ${j.areas.join(",").padEnd(28)} ${j.title}`);
   console.log(`\n${CHECKS.length} scripted + ${JUDGMENT.length} judgment checks. Presets: ${Object.keys(PRESETS).join(", ")}. Areas: ${Object.keys(AREAS).join(", ")}.`);
   process.exit(0);
 }
@@ -49,6 +50,8 @@ try {
   ctx.tmp = tmp;
   ctx.filter = opt("filter") ? new RegExp(opt("filter")) : null;
   ctx.previous = await loadPrevious(ctx, opt("previous"));
+  ctx.registryIds = CHECKS.map((c) => c.id);
+  ctx.trigger = /^[a-z_-]{1,24}$/.test(opt("trigger") || "") ? opt("trigger") : null;
   if (!ctx.baseline && ctx.previous?.commit) ctx.baseline = ctx.previous.commit;
   let changed = null;
   if (preset === "since-last" && ctx.previous?.commit && !ctx.shallow) {
