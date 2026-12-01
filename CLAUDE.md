@@ -23,9 +23,21 @@ on drift. The `_stonks/research-lab/` objects still in R2 are orphans that
 nothing reads; delete them by hand. The shared owner page policy in
 `lib/owner-access-policy.mjs` is authoritative for the page list.
 
-**Sports:** `sports-nba`, `sports-nfl` and `sports-pick-builder` are Owner pages
-in their own **Sports** sidebar group (`SPORTS_PAGE_IDS`), for private NBA/NFL
-research and paper pick'em entries. Same signed Owner session, through
+**Sports:** `sports-nba`, `sports-nfl`, `sports-mlb`, `sports-soccer` and
+`sports-pick-builder` are Owner pages in their own **Sports** sidebar group
+(`SPORTS_PAGE_IDS`), for private NBA/NFL/MLB/soccer research and paper pick'em
+entries. **MLB and soccer (2026-12-01)** run on the same stack: MLB from the
+free MLB Stats API (`lib/sports/mlb-statsapi.mjs`; one row per player per game
+with batting and pitching lines, hitters per plate appearance, pitchers per
+batter faced; the expected margin comes from the moneyline, the run line kept
+apart), soccer from ESPN's free site API (`lib/sports/espn-soccer.mjs`; seven
+competitions in one league, every row carries `league`, the routes and MCP
+take a competition filter; match summaries read at most 1,200 a run; a
+substitute's position from his last start or the player he replaced,
+`sub_for`; three-way moneyline with a draw bet, bets settled on 90 minutes,
+an `extra_time` match settles margins on 0 and leaves totals open). No Kalshi
+prices, no soccer injury report, and no book prices for soccer shots or saves.
+Test `node scripts/sports-mlb-soccer-smoke.mjs` (run by `sports-nba-smoke`). Same signed Owner session, through
 `/api/auth/me?sports=...` (`lib/sports/http.mjs`, no new function). Every
 stat the pages, charts, Pick Builder and MCP take comes from one catalog,
 `SPORTS_STATS` in `lib/sports/schema.mjs` (groups Main / Combos / More;

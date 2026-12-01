@@ -21,7 +21,7 @@ const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 // --- adapter -------------------------------------------------------------------
 ok(HOOPR_URLS.box(2026).endsWith('player_box_2027.csv') && HOOPR_URLS.schedule(2025).endsWith('nba_schedule_2026.csv'), 'hoopR files are named by the season end year');
 eq(NBA_TEAMS.length, 30, 'thirty NBA teams');
-eq(Object.keys(LEAGUE_SOURCES).sort(), ['nba', 'nfl'], 'both leagues have an ingest adapter');
+eq(Object.keys(LEAGUE_SOURCES).sort(), ['mlb', 'nba', 'nfl', 'soccer'], 'every league has an ingest adapter');
 
 const g25 = normalizeNbaGames(parseCsv(SCHEDULE_2026), 2025);
 eq(g25.games.map((g) => [g.game_id, g.season_type, g.status]), [
@@ -195,3 +195,7 @@ eq((await call({ sports: 'game', sport: 'nba', id: '401900003' })).statusCode, 2
 eq((await call({ sports: 'board', sport: 'nba', tz: 'America/New_York' })).body.games.map((g) => g.day), ['today', 'tomorrow'], 'a 10 pm Eastern tip-off is still today in New York');
 
 console.log(`Sports NBA smoke passed (${checks} checks).`);
+
+// MLB and soccer (2026-12-01) run from here so `npm run test:sports` covers
+// them without a package.json change.
+await import('./sports-mlb-soccer-smoke.mjs');

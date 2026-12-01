@@ -1,11 +1,83 @@
 # Sports (Owner-only)
 
-Private NBA and NFL research for the two site owners. It collects game and
+Private NBA, NFL, MLB and soccer research for the two site owners (MLB and
+soccer since 2026-12-01, see "MLB and soccer" below). It collects game and
 player history and helps judge pick'em lines (PrizePicks- or Betr-style
 entries of 1 to 6 picks) **on paper only**. Each game also ranks up to two
 player props from current PrizePicks lines supplied by PropLine and ESPN
 injury reports. It never places a bet, signs into a sportsbook or makes AI
 calls. Pick Builder still accepts lines typed by hand or read from a screenshot.
+
+## MLB and soccer (2026-12-01)
+
+Two more leagues on the same stack as the NBA and NFL: the same records,
+pages (`sports-mlb`, `sports-soccer`), player pages, stats views, stat
+models, team game model, props board, prop track record, Pick Builder and
+the nine MCP tools (each takes `sport: mlb` or `soccer`). No AI call, no paid
+feed, no new function.
+
+**MLB** (`lib/sports/mlb-statsapi.mjs`). MLB's own free Stats API, no key:
+one schedule request per season and the game logs in bulk, 100 players a
+request (a season is about 16 requests). Regular season and postseason
+only. One row per player per game holds his batting and his pitching line,
+so a two-way player (Shohei Ohtani) is one row with both, and his page shows
+three hitting and three pitching tiles. 27 stats, 13 modeled: hitters' stats
+per plate appearance, pitchers' per batter faced (`plate_appearances`,
+`batters_faced` are the volume the forecasts scale). A quality start is 18+
+outs and 3 or fewer earned runs in a start. The ingest checks every final:
+the hitters' runs must add up to each team's score (`box_runs_off`). One
+older season is kept for the model (`modelHistory: 1`). Team codes are the
+clubs' own abbreviations fixed by MLB team id (the Athletics are `ath`).
+The model does not know the batting order or whether a pitcher starts.
+
+**Soccer** (`lib/sports/espn-soccer.mjs`). ESPN's free site API, no key.
+One Sports league covers seven competitions: Premier League (`eng.1`),
+LaLiga (`esp.1`), Bundesliga (`ger.1`), Serie A (`ita.1`), Ligue 1 (`fra.1`),
+MLS (`usa.1`) and the Champions League (`uefa.champions`); every game and
+row carries its `league`, and Player stats and Team stats take a Competition
+filter (the team table leaves the Champions League out). A season runs July
+to June. Games come from one scoreboard per competition per calendar year;
+player lines from one match summary per finished match (about 430 KB each),
+read at most 1,200 a run, newest first, so the first runs fill the two
+stored seasons and later runs read only the new finals. Minutes come from
+the line-up, substitution and red-card minutes (120 after extra time). ESPN
+lists substitutes as "Substitute": a substitute takes the position he last
+started in, else the position of the player he replaced (`sub_for`), so a
+substitute keeper keeps his saves. 12 stats, 8 modeled, per 90 minutes;
+ESPN's files have no passes or tackles. Each final's goals per team are
+checked against the score (own goals explain the rest).
+
+**Team bets and lines.** Soccer's moneyline is three-way: a draw loses both
+team moneylines, and `team: draw` is the draw bet. Soccer bets settle on 90
+minutes plus stoppage time: a match that went to extra time was level after
+90, so its margin bets settle on 0 and its totals stay open (`extra_time` on
+the game). With no handicap line, the expected goal difference comes from
+the three-way price. MLB's run line is almost always 1.5 runs either way, so
+the expected margin comes from the moneyline (`margin_from: moneyline`) and
+the run line is kept beside it. The line archive keeps the draw chance as a
+5th field.
+
+**What they do not have.** No Kalshi game prices for either league (NBA and
+NFL only). No free soccer injury report, so soccer availability is not
+checked. The books post no soccer shots, shots on target or saves prices, so
+those PrizePicks lines have no book reference.
+
+**Jobs.** `sports-data.yml` has an `mlb` job (15 minutes) and a `soccer` job
+(30 minutes: the first runs read stored seasons in batches of 1,200), twice a
+day beside the NFL and NBA jobs. The hourly props scan
+(`refresh-sports-props.mjs`) reads MLB only when a game starts in the next 36
+hours (3 PropLine requests a run) and soccer only for the leagues with a match
+in that window (2 requests per league; PropLine has no Champions League key).
+
+**Tested.** The adapters ran in a browser on real data (CORS-open APIs read
+from the owner's machine, since the build sandbox cannot reach them): MLB
+2025 in full (2,477 games, 73,027 player games, 0 rejected, runs check 0 off;
+Judge 53 HR, Skubal 241 K and 21 quality starts) and the soccer 2025-26
+season in all seven competitions (2,412 matches, 0 rejected) plus 71 current
+match summaries (goals over the final: 0). In the MLB off-season the offline
+test (`scripts/sports-mlb-soccer-smoke.mjs`, fixtures in
+`scripts/fixtures/sports-mlb-soccer.mjs`) and the browser test cover it; the
+first live run is the next scheduled data job.
 
 ## Best two props per game
 
@@ -1416,7 +1488,8 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp`, docs/mcp.md) has nine Owner-only Sports tools in
+The Mingstreet MCP (`/mcp`, docs/mcp.md) has nine Owner-only Sports tools (all
+four leagues since 2026-12-01) in
 `lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,
 `sports_evaluate_entry`, `sports_get_model_check`, `sports_get_prop_record`
@@ -1534,6 +1607,9 @@ Update Checker lists the pages as on-demand.
 | NBA | [hoopR](https://hoopr.sportsdataverse.org/) / ESPN box scores (sportsdataverse-data releases), twice-daily scheduled job; NBA.com public box-score files as a count-only cross-check | Private research only | `sports-nba-data`, `sports-data-integrity` |
 | NBA spread, total and moneyline | PropLine `spreads,totals,h2h` (median of the reference books, no-vig chances by Shin's method), its own request beside the player prices since 2026-11-12, archived by Eastern game date | Free key, read-only | `sports-data-integrity`, `sports-team-bets` |
 | Player book prices | PropLine reference books, one request per league: NBA DraftKings, FanDuel, BetMGM, Pinnacle, BetRivers, Fanatics, plus Bovada, Unibet, Novig, ProphetX since 2026-11-13; NFL Bovada, Hard Rock, Kalshi, Polymarket (and the big books when they post), since 2026-11-13, read only for the MCP and the scheduled scan | Free key, read-only | `sports-data-fallbacks` |
+| MLB | [MLB Stats API](https://statsapi.mlb.com/) schedule and bulk game logs, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
+| Soccer | ESPN site API scoreboards and match summaries for seven competitions, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
+| MLB and soccer lines | PropLine PrizePicks lines, reference books (NBA's list) and game spreads, totals and moneylines (soccer three-way), read only for leagues with a game in the next 36 hours | Free key, read-only | `sports-mlb-soccer` |
 | Lines | Typed in, or read from a screenshot by Claude/ChatGPT | — | `sports-pick-builder` |
 
 ### Book-price fallbacks (2026-11-13)
@@ -1580,6 +1656,12 @@ of calls is one read. The 2026-11-20 promo, parlay-check and model changes
 add nothing: the mirror seed is a committed file read from the checkout,
 the factor script runs by hand on local files, and the NFL adapter bump
 re-downloads the free nflverse files once.
+MLB and soccer (2026-12-01) add no AI call and no paid feed: two more data
+jobs twice a day (MLB a few minutes, soccer up to 30 on its first runs, then a
+few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
+new match summaries a run, and, in season, at most about 225 more PropLine
+requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
+game in the next 36 hours), so the worst case is about 350 of the free 1,000.
 
 ## Build plan
 
@@ -1622,7 +1704,8 @@ One branch and pull request each, from `main`:
 
 ```bash
 npm run test:sports           # access, route, time zones, keys, schema, wiring, both adapters, ingest, views, payout math, the journal, the stat models, same-game chances, the MCP tools, the player / team stats and the team game model (sports-team-smoke: pricing, page/server parity, rest, curves)
-npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
+npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, all four leagues, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
+node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, routes, competition filter, 90-minute settlement, game lines (also run by sports-nba-smoke)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390

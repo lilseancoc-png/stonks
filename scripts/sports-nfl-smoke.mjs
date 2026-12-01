@@ -250,7 +250,7 @@ async function call(query, d = deps()) {
 let res = await call({ sports: 'board', sport: 'nfl', tz: 'America/Los_Angeles' });
 ok(res.statusCode === 200 && res.body.games.length === 1 && res.headers['cache-control'] === 'private, no-store', 'board through the route');
 eq((await call({ sports: 'board' })).statusCode, 400, 'a league view needs a sport');
-eq((await call({ sports: 'board', sport: 'mlb' })).statusCode, 400, 'only NBA and NFL');
+eq((await call({ sports: 'board', sport: 'nhl' })).statusCode, 400, 'only the four stored leagues');
 eq((await call({ sports: 'player', sport: 'nfl', id: '../status' })).statusCode, 400, 'ids are checked');
 eq((await call({ sports: 'player', sport: 'nfl', id: '00-9999' })).statusCode, 404, 'unknown player is 404');
 eq((await call({ sports: 'player', sport: 'nfl', id: '00-0006' })).body.total_games, 3, 'player log through the route');

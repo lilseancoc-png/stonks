@@ -8,6 +8,7 @@ import { recommendationsView } from '../lib/sports/props.mjs';
 import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
+import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 let failed = false;
@@ -16,20 +17,35 @@ const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 // NBA research collector; the board falls back to the archived line the
 // hourly props scan wrote, so the request budget stays where it was).
 const gameLines = !process.argv.includes('--no-game-lines');
-if (requested && !['nba', 'nfl'].includes(requested)) throw new Error('sport must be nba or nfl');
+const ALL = ['nba', 'nfl', 'mlb', 'soccer'];
+if (requested && !ALL.includes(requested)) throw new Error('sport must be one of ' + ALL.join(', '));
 // Our own failure reasons, safe for a public log (no lines, names or keys).
 const SAFE_REASONS = new Set(['a current feed is unavailable',
   'a current feed is unavailable; NBA outage evidence retained', 'NBA reference feed unavailable; outage evidence retained', 'recording is unavailable or busy']);
-for (const sport of requested ? [requested] : ['nba', 'nfl']) {
+for (const sport of requested ? [requested] : ALL) {
   let feeds = '';
   try {
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
+    // MLB and soccer (2026-12-01) read PropLine only when a stored game
+    // starts within 36 hours; soccer asks only for the leagues playing then
+    // (one request per league per feed), so the off-season costs nothing.
+    // Soccer skips the sportsbook player prices here (books post few soccer
+    // player prices); the page reads them on demand. Worst case a day: MLB
+    // 3 requests x 15 runs, soccer 6 leagues x 2 x 15, about 225 more.
+    let leagues = null;
+    if (sport === 'mlb' || sport === 'soccer') {
+      const load = recordLoader(store), nowMs = Date.now();
+      const near = await gamesAhead({ load, sport, nowMs, hours: 36 });
+      if (sport === 'soccer') leagues = (await leaguesAhead({ load, sport, nowMs, hours: 36 })) || [];
+      if (!near || (leagues && !leagues.length)) { console.log(`${sport}: no game in the next 36 hours; no line request`); continue; }
+    }
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', ...(sport === 'soccer' ? [] : ['reference']), ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     // Feed states only ("ok", "stale", "rate_limited", "unavailable", ...),
     // plus the provider's HTTP status number for a failed sportsbook read.
     const code = (s) => (s ? ` (http ${s})` : '');
     const kind = (k) => (k ? ` (${k})` : '');
     feeds = `${retried} lines=${sources.lines?.state || '?'}${code(sources.lines?.http_status)} injuries=${sources.injuries?.state || '?'}` + (sport === 'nba'
+      || sport === 'mlb' || sport === 'soccer'
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
       // NFL book prices (2026-11-13): state, priced lines and distinct books
       // (counts only), so the scheduled run shows whether the feed carries them.

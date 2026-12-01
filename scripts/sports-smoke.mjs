@@ -94,7 +94,7 @@ eq(sportsKey('journal'), '_stonks/sports/v1/journal/entries.json');
 for (const kind of ['status', 'players', 'games', 'player-games', 'model', 'observations', 'journal']) {
   ok(sportsKey(kind, { sport: 'nba', season: 2026 }).startsWith(SPORTS_PREFIX), kind + ' stays in the private Sports namespace');
 }
-assert.throws(() => sportsKey('games', { sport: 'mlb', season: 2026 })); checks++;
+assert.throws(() => sportsKey('games', { sport: 'nhl', season: 2026 })); checks++;
 assert.throws(() => sportsKey('games', { sport: 'nfl', season: 26 })); checks++;
 assert.throws(() => sportsKey('secrets')); checks++;
 ok(!isSportsKey('_stonks/sports/v1/../published.json') && !isSportsKey('picks.json'), 'only Sports keys pass');
@@ -164,11 +164,11 @@ ok(marketSeriesKey(obs) !== marketSeriesKey({ ...obs, operator: 'betr' }), 'each
 ok(/^ms_[a-f0-9]{24}$/.test(marketSeriesKey(obs)));
 eq(statIds('nba', { modeledOnly: true }), ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks', 'turnovers', 'pra', 'pts_reb', 'pts_ast', 'reb_ast', 'blk_stl'], 'NBA stats with a forecast');
 eq(statIds('nfl', { modeledOnly: true }), ['passing_yards', 'receptions', 'rushing_yards', 'receiving_yards', 'rush_rec_yards', 'pass_rush_yards', 'completions', 'attempts', 'carries'], 'NFL stats with a forecast');
-ok(Object.keys(SPORTS_STATS).join() === 'nba,nfl');
+ok(Object.keys(SPORTS_STATS).join() === 'nba,nfl,mlb,soccer');
 // The catalog: every stat the pages and Pick Builder take. Forecast flags
 // must match the fitted model list, ids must pass the prefill link check,
 // and every combo part must be a stored stat of the same league.
-for (const sp of ['nba', 'nfl']) {
+for (const sp of ['nba', 'nfl', 'mlb', 'soccer']) {
   eq(statIds(sp, { modeledOnly: true }), Object.keys(MODEL_SPECS[sp]), sp + ': forecast flags match MODEL_SPECS');
   const list = SPORTS_STATS[sp], ids = list.map((s) => s.id);
   eq(new Set(ids).size, ids.length, sp + ': stat ids are unique');

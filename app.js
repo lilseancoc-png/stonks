@@ -261,7 +261,7 @@
   }
 
 
-  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, annual report changes.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA and NFL research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
+  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, annual report changes.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA, NFL, MLB and soccer research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-mlb","MLB","Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks","MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.",0,""],["sports-soccer","Soccer","Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks","Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
   // Merged pages: hub id -> [label, blurb]. A page's hub is item[5].
   var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read and the market themes behind it."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
   var RECENT_KEY = 'stonks-recent-v1';
@@ -12646,7 +12646,7 @@ function validNewsFeedPayload(data) {
     'oi': 'oi',
     'calls': 'calls',
     'ram-prices': 'weekly', 'accelerator-prices': 'weekly', 'search-interest': 'weekly',
-    'sports-nba': null, 'sports-nfl': null, 'sports-pick-builder': null,
+    'sports-nba': null, 'sports-nfl': null, 'sports-mlb': null, 'sports-soccer': null, 'sports-pick-builder': null,
     'glossary': null, 'contact': null, 'cheatsheet': null, 'chart-patterns': null, 'timeline': null, 'privacy': null, 'terms': null, 'update-checker': null
   };
   function jobFor(tab) {
@@ -14780,7 +14780,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // the Owner analysis/idea/record desks and Owner Lab; this UI boundary keeps
   // destinations hidden until the owner session's compatibility claims resolve.
   // Discord mints both only after verifying the existing Top Picks owner role.
-  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-pick-builder":1};
+  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-mlb":1,"sports-soccer":1,"sports-pick-builder":1};
   var GATE_ON = false;
   var HAS_TRACK_RECORD = false;
   var HAS_TOP_PICKS = false;
@@ -18874,7 +18874,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -18883,7 +18883,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     unified: 'unified-signal-engine', signals: 'unified-signal-engine', 'signal-engine': 'unified-signal-engine',
     historical: 'historical-data', history: 'historical-data', 'historical-data': 'historical-data',
     party: 'party-tracker', parties: 'party-tracker', 'party-tracker': 'party-tracker', democrats: 'party-tracker', republicans: 'party-tracker',
-    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
+    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', mlb: 'sports-mlb', baseball: 'sports-mlb', soccer: 'sports-soccer', 'football-soccer': 'sports-soccer', epl: 'sports-soccer', 'premier-league': 'sports-soccer', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
     forecast: 'earnings-forecast', 'earnings-forecast': 'earnings-forecast',
     liquidation: 'forced-liquidation', 'forced-liquidation-tracker': 'forced-liquidation', 'forced-liquidation': 'forced-liquidation',
     unusual: 'flow', 'unusual-flow': 'flow',
@@ -21816,7 +21816,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (name === 'bottom-tracker' && typeof loadBottomTracker === 'function') loadBottomTracker();
         if (name === 'historical-data') historicalData.load();
         if (name === 'party-tracker') partyTracker.load();
-        if (name === 'sports-nba' || name === 'sports-nfl' || name === 'sports-pick-builder') sports.load(name);
+        if (name === 'sports-nba' || name === 'sports-nfl' || name === 'sports-mlb' || name === 'sports-soccer' || name === 'sports-pick-builder') sports.load(name);
         if (name === 'earnings-forecast') earningsForecast.load();
         if (name === 'forced-liquidation') forcedLiquidation.load();
         if (name === 'unified-signal-engine') unifiedSignal.load();
@@ -45498,7 +45498,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     owner: function(){ return HAS_OWNER_ACCESS; },
     url: function(){ return '/api/auth/me?data=party-tracker.json'; }
   });
-  // Owner Sports section (NBA, NFL, Pick Builder): gated /api/auth/me?sports=... only.
+  // Owner Sports section (NBA, NFL, MLB, soccer, Pick Builder): gated /api/auth/me?sports=... only.
   var sports = (function sportsFactory(host, doc, options) {
   const TZ_KEY = 'stonks-sports-tz-v1';
   const DRAFT_KEY = 'stonks-sports-draft-v1';
@@ -45516,7 +45516,19 @@ function scenarioEventPhase(ev, now = Date.now()) {
       board: null, boardErr: null, boardSeq: 0, gameId: null, game: null, gameErr: null, gb: null, gbMsg: null },
   };
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-  const leagueOf = (page) => page === 'sports-nba' ? 'nba' : page === 'sports-nfl' ? 'nfl' : null;
+  const LEAGUE_PAGES = { 'sports-nba': 'nba', 'sports-nfl': 'nfl', 'sports-mlb': 'mlb', 'sports-soccer': 'soccer' };
+  const leagueOf = (page) => LEAGUE_PAGES[page] || null;
+  const LEAGUE_NAMES = { nba: 'NBA', nfl: 'NFL', mlb: 'MLB', soccer: 'soccer' };
+  const leagueName = (lg) => LEAGUE_NAMES[lg] || String(lg || '').toUpperCase();
+  // NBA and soccer seasons cross the new year (2025–26); NFL and MLB are
+  // named by the year they start.
+  const crossYear = (lg) => lg === 'nba' || lg === 'soccer';
+  // Leagues with minutes in the box score (shown as a Min column).
+  const hasMinutes = (lg) => lg === 'nba' || lg === 'soccer';
+  // Soccer competitions (lib/sports/schema.mjs SOCCER_LEAGUES), passed in.
+  const COMPETITIONS = (options && options.soccerLeagues) || [];
+  const compName = (id) => (COMPETITIONS.find((c) => c.id === id) || {}).label || id || '';
+  const compShort = (id) => (COMPETITIONS.find((c) => c.id === id) || {}).short || id || '';
   const root = (page) => doc.getElementById(page + '-root');
   const part = (page, name) => root(page)?.querySelector('[data-sp-part="' + name + '"]') || null;
   // Stat names, short column heads and groups come from the one catalog in
@@ -45538,8 +45550,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {}, nbaStatPicker: 'all',
     view: 'games', gameStat: '', logAll: false, logSet: 'main',
     chart: { stat: null, n: 10, kind: 'bars', line: '' },
-    leaders: { data: null, err: null, key: null, cache: {}, season: null, window: 'season', sort: null, dir: 'desc', team: '', group: '', min: null, all: false, mode: 'table', set: 'main' },
-    teams: { data: null, err: null, key: null, cache: {}, season: null, stat: null, side: 'against', sort: 'win_pct', dir: 'desc', mode: 'table' },
+    leaders: { data: null, err: null, key: null, cache: {}, season: null, window: 'season', sort: null, dir: 'desc', team: '', group: '', min: null, all: false, mode: 'table', set: 'main', comp: '' },
+    teams: { data: null, err: null, key: null, cache: {}, season: null, comp: '', stat: null, side: 'against', sort: 'win_pct', dir: 'desc', mode: 'table' },
   });
 
   function savedZone() {
@@ -45626,7 +45638,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!src) return '';
     const connected = src.state !== 'not_connected';
     const parts = [escape(DATA_STATE_TEXT[src.state] || 'Unknown')];
-    if (src.seasons && src.seasons.length) parts.push(escape(src.seasons.map((y) => (lgOf(src) === 'nba' ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) + ' seasons');
+    if (src.seasons && src.seasons.length) parts.push(escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) + ' seasons');
     if (src.latest_game_date) parts.push('latest game ' + escape(fmtDay(src.latest_game_date)));
     const title = connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet';
     return '<span class="sp-data-chip sp-state-' + escape(src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
@@ -45640,7 +45652,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ['Source', '<a href="' + escape(src.url) + '" target="_blank" rel="noopener noreferrer">' + escape(src.provider) + '</a>'],
       ['Status', '<span class="sp-state sp-state-' + escape(src.state) + '">' + escape(stateText) + '</span>'],
       ['Last good update', connected ? escape(fmtWhen(src.last_success_utc, tz)) : '—'],
-      ['Seasons stored', src.seasons && src.seasons.length ? escape(src.seasons.map((y) => (lgOf(src) === 'nba' ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) : '—'],
+      ['Seasons stored', src.seasons && src.seasons.length ? escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) : '—'],
     ];
     if (src.latest_game_date) rows.push(['Latest game stored', escape(fmtDay(src.latest_game_date))]);
     if (counts && Number.isFinite(counts.player_games)) rows.push(['Stored', escape(Number(counts.games || 0).toLocaleString('en-US') + ' games, ' + Number(counts.player_games).toLocaleString('en-US') + ' player games')]);
@@ -45733,7 +45745,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }).join('') + '</ul></details>' : '';
     return '<div class="sp-source sp-model"><h3>Model check</h3><p class="sp-model-tally">' + passed + ' of ' + total + ' stats passed. Tap a stat for its check; the score is the model’s against the better simple baseline (lower is better).</p><ul class="sp-model-list">' + rows + '</ul>' + linkRows +
       '<p class="sp-note">Each stat is forecast from games before the day it was played, then scored on the later games it never saw. To pass it needs 300+ games, a better score than both simple baselines, and chances off by 3 points or less. The check uses the player’s last-10 average as a stand-in line; since November 11, 2026 every PrizePicks line the props scan sees is also stored, and once 300 held-out games have a real line the model must beat both baselines there too. Fitted on ' +
-      escape((M.seasons || []).map((y) => (lgOf(src) === 'nba' ? y + '–' + String(y + 1).slice(2) : y)).join(', ') || 'stored seasons') + ' · ' + escape(M.model_version) + '.</p></div>';
+      escape((M.seasons || []).map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ') || 'stored seasons') + ' · ' + escape(M.model_version) + '.</p></div>';
   }
 
   function statList(stats) {
@@ -45756,16 +45768,23 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function gameStatus(g, tz) {
     if (g.status === 'final') {
       const homeWon = g.home_score > g.away_score, awayWon = g.away_score > g.home_score;
-      return '<span class="sp-final">Final <b class="' + (awayWon ? 'sp-win' : '') + '">' + num(g.away_score) + '</b>–<b class="' + (homeWon ? 'sp-win' : '') + '">' + num(g.home_score) + '</b></span>';
+      return '<span class="sp-final">Final' + (g.extra_time ? ' <abbr title="After extra time; bets settle on the 90-minute score">AET</abbr>' : '') + ' <b class="' + (awayWon ? 'sp-win' : '') + '">' + num(g.away_score) + '</b>–<b class="' + (homeWon ? 'sp-win' : '') + '">' + num(g.home_score) + '</b></span>';
     }
     if (g.status === 'postponed' || g.status === 'canceled') return '<span class="sp-muted">' + (g.status === 'postponed' ? 'Postponed' : 'Canceled') + '</span>';
     if (Date.parse(g.start_utc) <= Date.now()) return '<span class="sp-muted">Started · result after the next refresh</span>';
     const week = g.week != null ? (g.season_type === 'POST' ? 'Playoffs' : 'Week ' + escape(g.week)) : '';
-    return '<span class="sp-muted">' + [week, boardLines(g.game_lines), teamWinHtml(g)].filter(Boolean).join(' · ') + '</span>';
+    return '<span class="sp-muted">' + [week, boardLines(g.game_lines, g), teamWinHtml(g)].filter(Boolean).join(' · ') + '</span>';
   }
   // "SEA −6.5 · O/U 40.5" on an upcoming game's row.
-  function boardLines(gl) {
+  function boardLines(gl, g) {
     if (!gl || !isFinite(gl.total)) return '';
+    const src = 'sportsbooks’ median';
+    // MLB: the run line (who gives 1.5) and total; the expected margin comes
+    // from the moneyline and is shown in the game's Team bets instead.
+    if (gl.margin_from === 'moneyline') {
+      const rl = isFinite(gl.run_line) && gl.run_line !== 0 ? team(gl.run_line > 0 ? (g || {}).home_team : (g || {}).away_team) + ' −' + escape(Math.abs(gl.run_line)) + ' · ' : '';
+      return '<span class="sp-glines" title="' + escape((rl ? 'Run line and total' : 'Total') + ' (' + src + ')') + '">' + rl + 'O/U ' + escape(gl.total) + '</span>';
+    }
     const m = Math.abs(gl.home_margin);
     return '<span class="sp-glines" title="Spread and total (' + escape(gl.source === 'nflverse' ? 'nflverse' : 'sportsbooks’ median') + ')">' + (gl.favorite ? team(gl.favorite) + ' −' + escape(m) : 'PK') + ' · O/U ' + escape(gl.total) + '</span>';
   }
@@ -45845,8 +45864,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<button type="button" class="sp-btn" data-sp-stat-picker="' + id + '" aria-pressed="' + (L.nbaStatPicker === id) + '">' + title + '</button>').join(' ') + '</div>' : '';
     return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
       (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' Goblin' : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
-      '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a> · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
-      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable') + '</p>' + refresh +
+      '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a>' + (S.injuries.none ? ' · no free injury report for this league, so availability is not checked' : ' · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
+      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
       (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
       (books ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh sportsbook quotes checked. A pick needs its line priced by at least three books.' : S.reference?.message || 'Sportsbook prices are unavailable; NFL picks wait for them.') + '</p>' : '') +
       (selective ? '<p class="sp-note">' + (S.lineups.state === 'ok' ? S.lineups.teams + ' confirmed team lineups' : 'Confirmed lineup feed unavailable') + ' · tracking history from ' + (S.tracking?.games || 0) + ' games.</p>' : '') +
@@ -45949,7 +45968,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function gameRow(g, tz, selected, lg) {
     return '<li><button type="button" class="sp-game' + (selected ? ' is-on' : '') + '" data-sp-game="' + escape(g.game_id) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' +
       '<span class="sp-time">' + (g.time_tbd ? 'Time TBD' : escape(fmtTime(g.start_utc, tz))) + '</span>' +
-      '<span class="sp-match">' + team(g.away_team) + ' <i>at</i> ' + team(g.home_team) + '</span>' +
+      '<span class="sp-match">' + (g.league ? '<span class="sp-comp" title="' + escape(compName(g.league)) + '">' + escape(compShort(g.league)) + '</span> ' : '') + team(g.away_team) + ' <i>at</i> ' + team(g.home_team) + '</span>' +
       '<span class="sp-gstat">' + gameStatus(g, tz) + '</span></button>' + propsForGame(lg, g) + '</li>';
   }
   function boardHtml(lg) {
@@ -45959,7 +45978,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const games = L.board.games || [];
     if (!games.length) {
       const next = L.board.next_game;
-      return emptyBox('No ' + lg.toUpperCase() + ' games today or tomorrow.', next ? 'Next game: ' + team(next.away_team) + ' at ' + team(next.home_team) + ', ' + escape(fmtWhen(next.start_utc, tz)) + '.' : 'No later games are stored yet.');
+      return emptyBox('No ' + leagueName(lg) + ' games today or tomorrow.', next ? 'Next game: ' + team(next.away_team) + ' at ' + team(next.home_team) + ', ' + escape(fmtWhen(next.start_utc, tz)) + '.' : 'No later games are stored yet.');
     }
     const groups = [['today', 'Today'], ['tomorrow', 'Tomorrow']];
     return propsHeader(lg) + groups.map(([day, name]) => {
@@ -46011,8 +46030,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const ord = (n) => { const k = n % 100, e = k >= 11 && k <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'; return n + e; };
   // Default stats when the game panel shows each player's main stat.
   // (NBA points are already in the rows from final scores.)
-  const MATCHUP_STATS = { nba: ['rebounds', 'assists', 'threes'], nfl: ['passing_yards', 'rushing_yards', 'receiving_yards'] };
+  const MATCHUP_STATS = { nba: ['rebounds', 'assists', 'threes'], nfl: ['passing_yards', 'rushing_yards', 'receiving_yards'], mlb: ['hits', 'total_bases', 'pitcher_strikeouts'], soccer: ['shots', 'shots_on_target', 'saves'] };
+  // What a team scores: points, runs or goals.
+  const SCORE_WORD = { mlb: 'Runs', soccer: 'Goals' };
+  const scoreWord = (lg) => SCORE_WORD[lg] || 'Points';
   const GROUP_STAT = { QB: 'passing_yards', RB: 'rushing_yards', WR: 'receiving_yards', TE: 'receiving_yards' };
+  const SOCCER_GROUP_STAT = { G: 'saves', D: 'shots', M: 'shots', F: 'shots' };
   function matchupHtml(lg, pick) {
     const M = L_matchup(lg), g = league(lg).game.game;
     if (!M) return '';
@@ -46031,9 +46054,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // Records break only at the dot on a narrow screen, never inside "2-1".
       ['Home · away', (x) => nw(x.home) + ' · ' + nw(x.away)],
       ['Last 10 · streak', (x) => nw(x.last10) + ' · ' + nw(x.streak || '—')],
-      ['Points per game', (x) => escape(f1(x.points_for)) + rk(x.rank.points_for, 'Points scored per game (1st = most)')],
-      ['Allowed per game', (x) => escape(f1(x.points_against)) + rk(x.rank.points_against, 'Points allowed per game (1st = fewest)')],
-      ['Point difference', (x) => '<span class="' + (x.diff > 0 ? 'sp-pos' : x.diff < 0 ? 'sp-neg' : '') + '">' + signed(x.diff) + '</span>' + rk(x.rank.diff, 'Point difference per game')],
+      [scoreWord(lg) + ' per game', (x) => escape(f1(x.points_for)) + rk(x.rank.points_for, scoreWord(lg) + ' scored per game (1st = most)')],
+      ['Allowed per game', (x) => escape(f1(x.points_against)) + rk(x.rank.points_against, scoreWord(lg) + ' allowed per game (1st = fewest)')],
+      [lg === 'mlb' ? 'Run difference' : lg === 'soccer' ? 'Goal difference' : 'Point difference', (x) => '<span class="' + (x.diff > 0 ? 'sp-pos' : x.diff < 0 ? 'sp-neg' : '') + '">' + signed(x.diff) + '</span>' + rk(x.rank.diff, 'Point difference per game')],
     ].map(([name, fn]) => '<tr><th scope="row">' + escape(name) + '</th>' + pair.map((t) => cell(t, fn)).join('') + '</tr>').join('') +
       stats.map((st) => '<tr><th scope="row">' + escape(label(st)) + (st === 'points' ? ' per game (box scores)' : ' per game') + '</th>' + pair.map((t) => cell(t, () => escape(f1(S(t).for && S(t).for[st])) + rk(S(t).for_rank && S(t).for_rank[st], label(st) + ' per game (1st = most)'))).join('') + '</tr>' +
         '<tr><th scope="row">' + escape(label(st)) + ' allowed</th>' + pair.map((t) => cell(t, () => escape(f1(S(t).allowed && S(t).allowed[st])) + rk(S(t).allowed_rank && S(t).allowed_rank[st], label(st) + ' allowed per game (1st = fewest)'))).join('') + '</tr>').join('');
@@ -46041,13 +46064,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // What each defense allows to each position group, for the chosen stat
     // (or each group's usual stat), with its rank and the league average.
     const groups = Object.keys(M.allowed_by[pair[0]] || M.allowed_by[pair[1]] || {});
-    const gStat = (grp) => pick && pick !== 'minutes' ? pick : lg === 'nfl' ? GROUP_STAT[grp] || 'receiving_yards' : 'points';
+    const gStat = (grp) => pick && pick !== 'minutes' ? pick : lg === 'nfl' ? GROUP_STAT[grp] || 'receiving_yards' : lg === 'soccer' ? SOCCER_GROUP_STAT[grp] || 'shots' : 'points';
     const dvp = groups.length ? '<h6>What each defense allows by position</h6><div class="sp-table-wrap"><table class="sp-table sp-mx-table" data-nosort><thead><tr><th>Position</th>' +
       pair.map((t) => '<th class="sp-n">' + team(t) + ' allows</th>').join('') + '<th class="sp-n">League</th></tr></thead><tbody>' +
       groups.map((grp) => {
         const st = gStat(grp);
-        return '<tr><th scope="row">' + escape(GROUP_NAMES[grp] || grp) + (pick ? '' : ' <small class="sp-muted">' + escape(SHORT[st] || st) + '</small>') + '</th>' +
-          pair.map((t) => { const v = ((M.allowed_by[t] || {})[grp] || {})[st], r = ((M.allowed_by_rank[t] || {})[grp] || {})[st]; return '<td class="sp-n">' + escape(f1(v)) + rk(r, label(st) + ' allowed to ' + (GROUP_NAMES[grp] || grp).toLowerCase() + ' (1st = fewest)') + tag(r) + '</td>'; }).join('') +
+        return '<tr><th scope="row">' + escape(groupName(lg, grp)) + (pick ? '' : ' <small class="sp-muted">' + escape(SHORT[st] || st) + '</small>') + '</th>' +
+          pair.map((t) => { const v = ((M.allowed_by[t] || {})[grp] || {})[st], r = ((M.allowed_by_rank[t] || {})[grp] || {})[st]; return '<td class="sp-n">' + escape(f1(v)) + rk(r, label(st) + ' allowed to ' + groupName(lg, grp).toLowerCase() + ' (1st = fewest)') + tag(r) + '</td>'; }).join('') +
           '<td class="sp-n sp-muted">' + escape(f1(((M.league.allowed_by || {})[grp] || {})[st])) + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '';
     const MS = M.meeting_summary || {}, list = M.meetings || [];
@@ -46062,7 +46085,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // The game's spread and total (NFL: nflverse; NBA: the sportsbooks'
     // median, recorded by the props scan) and each side's implied total.
     const GL = league(lg).game.game_lines;
-    const linesLine = GL ? '<p class="sp-muted">' + (GL.favorite ? team(GL.favorite) + ' favored by ' + escape(f1(Math.abs(GL.home_margin))) : 'Pick’em') + ' · total ' + escape(f1(GL.total)) +
+    const linesLine = GL ? '<p class="sp-muted">' + (GL.margin_from === 'moneyline' ? (GL.favorite ? team(GL.favorite) + ' expected to win by ' + escape(f1(Math.abs(GL.home_margin))) + ' (from the moneyline)' : 'Even') + (isFinite(GL.run_line) && GL.run_line ? ' · run line ' + team(GL.run_line > 0 ? pair[1] : pair[0]) + ' −' + escape(Math.abs(GL.run_line)) : '') : GL.favorite ? team(GL.favorite) + ' favored by ' + escape(f1(Math.abs(GL.home_margin))) : 'Pick’em') + ' · total ' + escape(f1(GL.total)) +
       ' · implied ' + team(pair[0]) + ' ' + escape(f1(GL.away_team_total)) + ', ' + team(pair[1]) + ' ' + escape(f1(GL.home_team_total)) +
       ' <small>(' + escape(GL.source === 'sportsbooks' ? 'sportsbooks’ median' + (GL.books ? ', ' + GL.books + ' books' : '') : GL.source === 'nflverse' ? 'nflverse' : GL.source || 'stored') + ')</small></p>' : '';
     return '<details class="sp-matchup" open><summary>Matchup</summary>' + linesLine +
@@ -46113,7 +46136,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // A game bet's short name, as teamLegLabel in lib/sports/bets.mjs.
   function teamPickLabel(l) {
     const T = String(l.team || '').toUpperCase(), n = (x) => (x < 0 ? '−' : '') + Math.abs(x);
-    if (l.market === 'moneyline') return T + ' to win';
+    if (l.market === 'moneyline') return l.team === 'draw' ? 'Draw' : T + ' to win';
     if (l.market === 'spread') return T + ' ' + (Number(l.line) === 0 ? 'pick’em' : (l.line > 0 ? '+' : '') + n(Number(l.line)));
     if (l.market === 'win_by') return T + (l.side === 'under' ? ' not to win by ' : ' to win by ') + l.line + '+';
     if (l.market === 'total') return 'Game total ' + sideWord(l.side) + ' ' + l.line;
@@ -46125,7 +46148,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // neverBothWin in lib/sports/bets.mjs (sports-pick-smoke compares them).
   function winSpan(l) {
     const L = Number(l.line), INF = Infinity;
-    if (l.market === 'moneyline') return [1, INF];
+    if (l.market === 'moneyline') return l.team === 'draw' ? [0, 0] : [1, INF];
     if (l.market === 'spread') return [Math.floor(-L) + 1, INF];
     if (l.market === 'win_by') return l.side === 'under' ? [-INF, L - 1] : [L, INF];
     if (l.market === 'total' || l.market === 'team_total') return l.side === 'under' ? [-INF, Math.ceil(L) - 1] : [Math.floor(L) + 1, INF];
@@ -46139,7 +46162,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const A = winSpan(a);
     let B = winSpan(b);
     if (!A || !B) return false;
-    if (ma && a.team !== b.team) B = [-B[1], -B[0]];
+    // A draw reads the margin from neither side (0 either way).
+    if (ma && a.team !== b.team && a.team !== 'draw' && b.team !== 'draw') B = [-B[1], -B[0]];
     return Math.max(A[0], B[0]) > Math.min(A[1], B[1]);
   }
   // Kalshi names a player line by the count it needs: over 24.5 is "25+".
@@ -46170,22 +46194,36 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // A median across books can be a quarter point. The entry accepts whole
     // and half lines, so use the nearest half without changing the consensus.
     const marketLine = x => Math.round(x * 2) / 2;
-    if (s.market === 'win_by') return lg === 'nfl' ? 7 : 10;
+    if (s.market === 'win_by') return lg === 'nfl' ? 7 : lg === 'mlb' || lg === 'soccer' ? 2 : 10;
     if (s.market === 'spread') { const m = fc.market ? marketLine(fc.market.home_margin) : halfUp(fc.expected.home_margin); return home ? -m : m; }
     if (s.market === 'total') return fc.market ? marketLine(fc.market.total) : halfUp(fc.expected.total);
     if (s.market === 'team_total') return halfUp(home ? fc.expected.home_points : fc.expected.away_points);
     return null;
   }
+  // Soccer forecasts carry a draw chance; its moneyline then takes 'draw'.
+  function tbDraws(fc) { return !!(fc && fc.win && fc.win.draw != null); }
+  function tbTeamChoices(g, fc, market) {
+    return [[g.away_team, String(g.away_team).toUpperCase()], [g.home_team, String(g.home_team).toUpperCase() + ' (home)']].concat(tbDraws(fc) && market === 'moneyline' ? [['draw', 'Draw']] : []);
+  }
+  function tbLineText(lg, market) {
+    const unit = lg === 'mlb' ? 'runs' : lg === 'soccer' ? 'goals' : 'points';
+    return { win_by: 'By at least (' + unit + ')', spread: lg === 'soccer' ? 'Handicap (−0.5 = favored)' : lg === 'mlb' ? 'Run line (−1.5 = favored)' : 'Spread (−7.5 = favored)', total: 'Total ' + unit, team_total: 'Team ' + unit }[market];
+  }
   function tbPrice(fc, g, b) {
     const P = fc.pmf;
-    const who = b.market === 'total' ? null : b.team === g.home_team ? 'home' : b.team === g.away_team ? 'away' : null;
+    // Soccer's moneyline is three-way: a draw is its own bet and loses the others.
+    const draws = !!(fc.win && fc.win.draw != null);
+    const who = b.market === 'total' ? null : b.team === g.home_team ? 'home' : b.team === g.away_team ? 'away' : draws && b.market === 'moneyline' && b.team === 'draw' ? 'draw' : null;
     if (b.market !== 'total' && !who) return { error: 'Pick a team.' };
     const line = b.line == null || b.line === '' ? null : Number(b.line);
     const T = who ? String(who === 'home' ? g.home_team : g.away_team).toUpperCase() : '';
     let win, push = 0, lose, text;
-    if (b.market === 'moneyline') {
+    if (b.market === 'moneyline' && who === 'draw') {
       const c = tbChances(P.margin, 0);
-      win = who === 'home' ? c.over : c.under; lose = who === 'home' ? c.under : c.over; push = c.push; text = T + ' to win';
+      win = c.push; lose = 1 - c.push; text = 'Draw';
+    } else if (b.market === 'moneyline') {
+      const c = tbChances(P.margin, 0);
+      win = who === 'home' ? c.over : c.under; lose = (who === 'home' ? c.under : c.over) + (draws ? c.push : 0); push = draws ? 0 : c.push; text = T + ' to win';
     } else if (b.market === 'win_by') {
       if (!(line >= 1 && line <= 60)) return { error: 'Type the points, from 1 to 60.' };
       const X = Math.ceil(line), c = tbChances(P.margin, (who === 'home' ? 1 : -1) * (X - 0.5));
@@ -46203,7 +46241,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     const out = { text, line, win, push, lose, chance: win + lose > 0 ? win / (win + lose) : 0 };
     const B = fc.book, M = fc.market;
-    if (B && b.market === 'moneyline' && B.home_win != null) out.book = who === 'home' ? B.home_win : 1 - B.home_win;
+    if (B && b.market === 'moneyline' && who === 'draw') { if (B.draw != null) out.book = B.draw; }
+    else if (B && b.market === 'moneyline' && draws) { const v = who === 'home' ? B.home_win : B.away_win; if (v != null) out.book = v; }
+    else if (B && b.market === 'moneyline' && B.home_win != null) out.book = who === 'home' ? B.home_win : 1 - B.home_win;
     else if (B && M && b.market === 'spread' && B.home_cover != null && Math.abs((who === 'home' ? -line : line) - M.home_margin) < 1e-9) out.book = who === 'home' ? B.home_cover : 1 - B.home_cover;
     else if (B && M && b.market === 'total' && B.over != null && Math.abs(line - M.total) < 1e-9) out.book = b.side === 'under' ? 1 - B.over : B.over;
     // The price as American, decimal or cents (priceOf).
@@ -46242,13 +46282,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function tbFormHtml(lg) {
     const G = league(lg).game, TB = G.team_bets, fc = TB.forecast, g = G.game, s = tbState(lg);
-    if (s.team !== g.home_team && s.team !== g.away_team) s.team = fc.win.home >= fc.win.away ? g.home_team : g.away_team;
+    if (s.team !== g.home_team && s.team !== g.away_team && !(s.team === 'draw' && s.market === 'moneyline' && tbDraws(fc))) s.team = fc.win.home >= fc.win.away ? g.home_team : g.away_team;
     const opt = (v, t, cur) => '<option value="' + escape(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + escape(t) + '</option>';
     const sel = (key, opts, cur, text) => '<label class="sp-field"><span>' + escape(text) + '</span><select data-sp-tb="' + key + '">' + opts.map(([v, t]) => opt(v, t, cur)).join('') + '</select></label>';
-    const lineText = { win_by: 'By at least (points)', spread: 'Spread (−7.5 = favored)', total: 'Total points', team_total: 'Team points' }[s.market];
+    const lineText = tbLineText(lg, s.market);
     const def = tbDefaultLine(fc, g, s, lg);
     return '<div class="sp-tb-form">' + sel('market', TB_MARKETS, s.market, 'Bet') +
-      (s.market !== 'total' ? sel('team', [[g.away_team, String(g.away_team).toUpperCase()], [g.home_team, String(g.home_team).toUpperCase() + ' (home)']], s.team, 'Team') : '') +
+      (s.market !== 'total' ? sel('team', tbTeamChoices(g, fc, s.market), s.team, tbDraws(fc) && s.market === 'moneyline' ? 'Result' : 'Team') : '') +
       (s.market === 'total' || s.market === 'team_total' ? sel('side', [['over', 'Over'], ['under', 'Under']], s.side, 'Side') : '') +
       (lineText ? '<label class="sp-field"><span>' + escape(lineText) + '</span><input type="number" step="0.5"' + (s.market === 'spread' ? '' : ' inputmode="decimal"') + ' data-sp-tb="line" value="' + escape(s.line) + '" placeholder="' + escape(def == null ? '' : fv(def)) + '"></label>' : '') +
       '<label class="sp-field"><span>Odds offered (optional)</span><input type="text" maxlength="12" autocomplete="off" spellcheck="false" data-sp-tb="price" value="' + escape(s.price) + '" placeholder="−110" aria-label="Odds offered: American, decimal or cents"></label>' +
@@ -46258,14 +46298,16 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   // Chance of winning by at least 1..30 points, one line per team, with the
   // books' spread marked.
-  function tbWinBySvg(fc, g, K) {
+  // How far the win-by chart runs: 30 points, MLB 10 runs, soccer 5 goals.
+  const WIN_BY_MAX = { mlb: 10, soccer: 5 };
+  function tbWinBySvg(fc, g, K, lg) {
     // A narrower drawing on phones keeps the labels readable.
-    const nar = narrowScreen(), N = 30, W = nar ? 360 : 640, H = nar ? 200 : 210, L = 40, R = nar ? 10 : 16, T = 12, B = 30;
+    const nar = narrowScreen(), N = WIN_BY_MAX[lg] || 30, W = nar ? 360 : 640, H = nar ? 200 : 210, L = 40, R = nar ? 10 : 16, T = 12, B = 30;
     const P = fc.pmf.margin, iw = W - L - R, ih = H - T - B;
     const atLeast = (sign, x) => { let s = 0, all = 0; for (let i = 0; i < P.p.length; i++) { all += P.p[i]; if (sign * (P.start + i) >= x) s += P.p[i]; } return all > 0 ? s / all : 0; };
     const x = (v) => L + ((v - 1) / (N - 1)) * iw, y = (p) => T + (1 - p) * ih;
     const grid = [0, 0.25, 0.5, 0.75, 1].map((t) => '<line class="sp-ch-grid' + (t === 0 ? ' is-zero' : '') + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/><text class="sp-ch-axis" x="' + (L - 6) + '" y="' + (y(t) + 3.5).toFixed(1) + '" text-anchor="end">' + Math.round(t * 100) + '%</text>').join('');
-    const xt = (nar ? [1, 10, 20, 30] : [1, 5, 10, 15, 20, 25, 30]).map((v) => '<text class="sp-ch-axis" x="' + x(v).toFixed(1) + '" y="' + (H - B + 14) + '" text-anchor="middle">' + v + '+</text>').join('');
+    const xt = (N <= 10 ? Array.from({ length: N }, (_, i) => i + 1).filter((v) => !nar || N <= 5 || v % 3 === 1) : nar ? [1, 10, 20, 30] : [1, 5, 10, 15, 20, 25, 30]).map((v) => '<text class="sp-ch-axis" x="' + x(v).toFixed(1) + '" y="' + (H - B + 14) + '" text-anchor="middle">' + v + '+</text>').join('');
     const hov = [];
     const lines = [[g.away_team, -1, 'is-away'], [g.home_team, 1, 'is-home']].map(([t, sign, cls]) => {
       const pts = [];
@@ -46280,8 +46322,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }).join('');
     let mark = '';
     const m = fc.market ? Math.abs(fc.market.home_margin) : null;
-    if (m != null && m >= 1 && m <= N) mark = '<line class="sp-ch-ref" x1="' + x(m).toFixed(1) + '" x2="' + x(m).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="sp-ch-axis" x="' + (x(m) + 4).toFixed(1) + '" y="' + (T + 10) + '">spread ' + escape(fv(m)) + '</text>';
-    return '<svg class="sp-ch sp-tb-ch" viewBox="0 0 ' + W + ' ' + H + '" style="max-width:' + W + 'px" role="img" aria-label="' + escape('Chance each team wins by at least 1 to 30 points') + '"' + hoverAttr(hov) + '>' + grid + mark + lines + kd + xt +
+    if (m != null && m >= 1 && m <= N) mark = '<line class="sp-ch-ref" x1="' + x(m).toFixed(1) + '" x2="' + x(m).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="sp-ch-axis" x="' + (x(m) + 4).toFixed(1) + '" y="' + (T + 10) + '">' + (fc.market.margin_from === 'moneyline' ? 'books ' : 'spread ') + escape(fv(m)) + '</text>';
+    return '<svg class="sp-ch sp-tb-ch" viewBox="0 0 ' + W + ' ' + H + '" style="max-width:' + W + 'px" role="img" aria-label="' + escape('Chance each team wins by at least 1 to ' + N + ' ' + (lg === 'mlb' ? 'runs' : lg === 'soccer' ? 'goals' : 'points')) + '"' + hoverAttr(hov) + '>' + grid + mark + lines + kd + xt +
       '<text class="sp-ch-axis" x="' + (W - R) + '" y="' + (H - 3) + '" text-anchor="end">wins by at least →</text></svg>' +
       '<p class="sp-ch-legend"><span><i class="sp-key-line sp-tb-key is-away"></i>' + team(g.away_team) + '</span><span><i class="sp-key-line sp-tb-key is-home"></i>' + team(g.home_team) + ' (home)</span>' + (mark ? '<span><i class="sp-key-line sp-key-ref"></i>Books’ spread</span>' : '') + (kd ? '<span><i class="sp-tb-kkey"></i>Kalshi price</span>' : '') + '</p>';
   }
@@ -46345,7 +46387,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const col = (v, good) => (v == null ? '' : (good ? v > 0 : v < 0) ? 'sp-pos' : (good ? v < 0 : v > 0) ? 'sp-neg' : '');
     const rk = (r, n, what) => (r == null || !n ? '' : ' <small class="sp-rank" title="' + escape(what + ': ' + ord(r) + ' of ' + n + ' teams') + '">' + ord(r) + '</small>');
     const nw = (v) => '<span class="sp-nw">' + escape(v == null ? '—' : v) + '</span>';
-    const C = lg === 'nfl' ? 8 : 5, B = lg === 'nfl' ? 14 : 15;
+    const R0 = X(pair[0]).results || X(pair[1]).results || {};
+    const C = R0.close_points || (lg === 'nfl' ? 8 : 5), B = R0.big_points || (lg === 'nfl' ? 14 : 15), U = lg === 'mlb' ? 'runs' : lg === 'soccer' ? 'goals' : 'points';
     const rows = [
       ['Team rating', (t) => { const r = X(t).rating; return r ? '<span class="' + col(r.net, true) + '">' + sg(r.net) + '</span>' + rk(r.net_rank, r.teams, 'Team rating') : '—'; }, 'Points better than an average team, from every game this season and last (older games count less)'],
       ['Scores · allows vs average', (t) => { const r = X(t).rating; return r ? '<span class="' + col(r.offense, true) + '">' + sg(r.offense) + '</span> · <span class="' + col(r.defense, false) + '">' + sg(r.defense) + '</span>' : '—'; }, 'Points scored and allowed per game against an average team'],
@@ -46355,7 +46398,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ['As favorite · underdog', (t) => { const r = X(t).results; return r ? nw(r.as_favorite || '—') + ' · ' + nw(r.as_underdog || '—') : '—'; }, 'Win-loss record when the books favored the team, and when they did not'],
       ['Average margin', (t) => { const r = X(t).results; return r ? '<span class="' + col(r.avg_margin, true) + '">' + sg(r.avg_margin) + '</span>' : '—'; }],
       ['Home · away margin', (t) => { const r = X(t).results; return r ? sg(r.home_margin) + ' · ' + sg(r.away_margin) : '—'; }],
-      ['Close games (' + C + ' or fewer)', (t) => nw(X(t).results && X(t).results.close), 'Won-lost in games decided by ' + C + ' points or fewer'],
+      ['Close games (' + C + ' or fewer)', (t) => nw(X(t).results && X(t).results.close), 'Won-lost in games decided by ' + C + ' ' + (C === 1 ? U.slice(0, -1) : U) + ' or fewer'],
       ['Won · lost by ' + B + '+', (t) => { const r = X(t).results; return r ? r.big_wins + ' · ' + r.big_losses : '—'; }],
       ['Average game total', (t) => escape(f1(X(t).results && X(t).results.avg_total))],
       ['Last 10 margins', (t) => marginSpark(X(t).results && X(t).results.last10), 'Oldest to newest; green won, red lost'],
@@ -46383,11 +46426,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
         settle = ' Against the books: ' + (fav ? team(fav) + ' −' + escape(fv(Math.abs(GL.home_margin))) + ' ' + (cover === 0 ? 'pushed' : (fav === g.home_team ? cover > 0 : cover < 0) ? 'covered' : 'did not cover') : 'pick’em') +
           '; the total went ' + (F.total > GL.total ? 'over' : F.total < GL.total ? 'under' : 'right on') + ' ' + escape(fv(GL.total)) + '.';
       }
-      return open(F ? '<p class="sp-tb-lead">Final: ' + team(g.away_team) + ' ' + num(F.away_score) + ', ' + team(g.home_team) + ' ' + num(F.home_score) + ' (' + (F.margin === 0 ? 'tie' : team(F.margin > 0 ? g.home_team : g.away_team) + ' by ' + Math.abs(F.margin)) + ', total ' + F.total + ').' + settle + '</p>' + teamsBlock : teamsBlock);
+      return open(F ? '<p class="sp-tb-lead">Final: ' + team(g.away_team) + ' ' + num(F.away_score) + ', ' + team(g.home_team) + ' ' + num(F.home_score) + ' (' + (F.margin === 0 ? (lg === 'soccer' ? 'draw' : 'tie') : team(F.margin > 0 ? g.home_team : g.away_team) + ' by ' + Math.abs(F.margin)) + ', total ' + F.total + ').' + settle + '</p>' + teamsBlock : teamsBlock);
     }
     if (TB.status !== 'ok' || !TB.forecast) return open('<p class="sp-muted">No forecast for this game: one of the teams has no rated games yet.</p>' + teamsBlock);
     const fc = TB.forecast, E = fc.expected, BL = fc.blend || {};
-    const pairText = '<p class="sp-tb-lead"><b>' + team(g.away_team) + ' ' + pct0(fc.win.away) + '</b> · <b>' + team(g.home_team) + ' ' + pct0(fc.win.home) + '</b> to win' + (fc.win.tie > 0.001 ? ' · tie ' + pct(fc.win.tie) : '') +
+    const pairText = '<p class="sp-tb-lead"><b>' + team(g.away_team) + ' ' + pct0(fc.win.away) + '</b> · <b>' + team(g.home_team) + ' ' + pct0(fc.win.home) + '</b> to win' + (fc.win.draw != null ? ' · draw ' + pct0(fc.win.draw) : fc.win.tie > 0.001 ? ' · tie ' + pct(fc.win.tie) : '') +
       '. Expected ' + team(g.away_team) + ' ' + escape(f1(E.away_points)) + ', ' + team(g.home_team) + ' ' + escape(f1(E.home_points)) + ' (' + (Math.abs(E.home_margin) < 0.05 ? 'even' : team(E.home_margin > 0 ? g.home_team : g.away_team) + ' by ' + escape(f1(Math.abs(E.home_margin)))) + ', total ' + escape(f1(E.total)) + ').</p>';
     const how = fc.mode === 'market'
       ? 'Starts from the ' + (fc.market && fc.market.source === 'nflverse' ? 'closing' : 'sportsbooks’') + ' spread and total' + (BL.margin > 0 || BL.total > 0
@@ -46399,11 +46442,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       how + ' Team ratings alone say ' + (Math.abs(ro.margin) < 0.05 ? 'even' : team(ro.margin > 0 ? g.home_team : g.away_team) + ' by ' + escape(f1(Math.abs(ro.margin)))) + ', total ' + escape(f1(ro.total)) + '.',
       fc.rest && (fc.rest.home != null || fc.rest.away != null) ? 'Rest: ' + team(g.away_team) + ' ' + (fc.rest.away == null ? 'first game of the season' : fc.rest.away + ' day' + (fc.rest.away === 1 ? '' : 's')) + ', ' + team(g.home_team) + ' ' + (fc.rest.home == null ? 'first game of the season' : fc.rest.home + ' day' + (fc.rest.home === 1 ? '' : 's')) + (fc.rest_edge && check.params && check.params.rest ? '; the rest edge is counted (it helped on earlier games).' : '.') : '',
       fc.early ? '<span class="sp-model-warn">Early in the season: few games this year, so the ranges are widened.</span>' : '',
-      fc.mode === 'market' && check.sd && check.sd.market && check.sd.market.borrowed ? 'How far results land from the books’ lines has not been measured for ' + lg.toUpperCase() + ' yet (the line archive is new), so the ratings’ wider spread is used and chances lean toward 50%.' : '',
+      fc.mode === 'market' && check.sd && check.sd.market && check.sd.market.borrowed ? 'How far results land from the books’ lines has not been measured for ' + leagueName(lg) + ' yet (the line archive is new), so the ratings’ wider spread is used and chances lean toward 50%.' : '',
     ].filter(Boolean).map((t) => '<p class="sp-muted">' + t + '</p>').join('');
     return open(pairText + notes +
       '<h6>Check a bet</h6><div data-sp-part="tb-form">' + tbFormHtml(lg) + '</div>' +
-      '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi) +
+      '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi, lg) +
       (TB.margin_bands ? '<h6>Winning margin</h6>' + tbBandsHtml(TB, g) : '') +
       (TB.kalshi ? '<h6>Kalshi vs the model</h6>' + tbKalshiHtml(TB, g) : '') +
       '<h6>Lines</h6>' + tbLadderHtml(TB, lg) + teamsBlock +
@@ -46414,6 +46457,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const w = g.team_win;
     if (!w || !(w.home >= 0) || !(w.away >= 0)) return '';
     const fav = w.home >= w.away ? g.home_team : g.away_team, p = Math.max(w.home, w.away);
+    // Soccer: the three outcomes, away / draw / home.
+    if (w.draw != null) return '<span class="sp-twin" title="Team model’s chance: away win, draw, home win (90 minutes)">' + team(g.away_team) + ' ' + Math.round(w.away * 100) + '% · Draw ' + Math.round(w.draw * 100) + '% · ' + team(g.home_team) + ' ' + Math.round(w.home * 100) + '%</span>';
     return '<span class="sp-twin" title="Team model’s chance to win">' + team(fav) + ' ' + Math.round(p * 100) + '%</span>';
   }
   // The team model's check in the side card: one folded row per kind of bet.
@@ -46480,11 +46525,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // NFL: offensive snaps and the share of the team's snaps (nflverse).
     const snapsCol = lg === 'nfl' && P.games.some((r) => r.snaps != null);
     const snapText = (r) => r.snaps == null ? '—' : num(r.snaps) + (r.snap_pct != null ? ' <span class="sp-muted">' + Math.round(r.snap_pct * 100) + '%</span>' : '');
-    const log = P.games.length ? '<div class="sp-table-wrap"><table class="sp-table sp-log"><thead><tr><th>Date</th><th>Game</th>' + (lg === 'nba' ? '<th class="sp-n">Min</th>' : '') + (snapsCol ? '<th class="sp-n" title="Offensive snaps and share of the team\'s snaps">Snaps</th>' : '') +
+    const log = P.games.length ? '<div class="sp-table-wrap"><table class="sp-table sp-log"><thead><tr><th>Date</th><th>Game</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') + (snapsCol ? '<th class="sp-n" title="Offensive snaps and share of the team\'s snaps">Snaps</th>' : '') +
       logCols.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' +
       logGames.map((r) => '<tr' + (r.played ? '' : ' class="sp-dnp"') + '><td>' + escape(fmtDay(r.date)) + ' <span class="sp-muted">' + escape(String(r.date).slice(0, 4)) + '</span></td><td>' + (r.home ? 'vs ' : '@ ') + team(r.opponent) +
         (r.week != null ? ' <span class="sp-muted">' + (r.season_type === 'POST' ? 'playoffs' : 'wk ' + escape(r.week)) + '</span>' : '') + (resultHtml(r) ? ' ' + resultHtml(r) : '') + (r.played ? '' : ' <span class="sp-muted">did not play' + (r.dnp_reason ? ': ' + escape(String(r.dnp_reason).toLowerCase()) : '') + '</span>') + '</td>' +
-        (lg === 'nba' ? '<td class="sp-n">' + num(r.minutes) + '</td>' : '') + (snapsCol ? '<td class="sp-n">' + snapText(r) + '</td>' : '') +
+        (hasMinutes(lg) ? '<td class="sp-n">' + num(r.minutes) + '</td>' : '') + (snapsCol ? '<td class="sp-n">' + snapText(r) + '</td>' : '') +
         logCols.map((st) => '<td class="sp-n">' + num(r.stats[st]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
       (P.games.length > logGames.length ? '<button type="button" class="sp-btn sp-more" data-sp-logall>Show all ' + P.games.length + ' games</button>' : '')
       : '<p class="sp-muted">No games stored for this player.</p>';
@@ -46592,10 +46637,24 @@ function scenarioEventPhase(ev, now = Date.now()) {
     RB: ['rushing_yards', 'carries', 'rushing_tds', 'receptions', 'receiving_yards'],
     WR: ['receptions', 'targets', 'receiving_yards', 'receiving_tds', 'rush_rec_yards'],
     TE: ['receptions', 'targets', 'receiving_yards', 'receiving_tds', 'rush_rec_yards'],
+    mlbHit: ['hits', 'total_bases', 'runs', 'rbis', 'home_runs', 'walks', 'batter_strikeouts'],
+    mlbPitch: ['pitcher_strikeouts', 'pitching_outs', 'hits_allowed', 'earned_runs', 'walks_allowed', 'pitches_thrown'],
+    socG: ['saves', 'goals_conceded', 'fouls'],
+    socOut: ['shots', 'shots_on_target', 'goals', 'assists', 'fouls', 'fouls_drawn'],
   };
+  const MLB_PITCHER_POS = { P: 1, SP: 1, RP: 1 };
   const nflGroup = (pos) => { const p = String(pos || '').toUpperCase(); return p === 'QB' ? 'QB' : p === 'RB' || p === 'FB' || p === 'HB' ? 'RB' : p === 'TE' ? 'TE' : 'WR'; };
   function keyStats(P, lg) {
-    const pref = lg === 'nba' ? KEY_BY_GROUP.nba : KEY_BY_GROUP[nflGroup(P.player.position || (P.games[0] || {}).position)];
+    const pos = String(P.player.position || (P.games[0] || {}).position || '').toUpperCase();
+    // A two-way MLB player (pitches and hits) gets both lists, his main role first.
+    // Both roles this log (Shohei Ohtani): three of each first, so the tiles show both.
+    const both = lg === 'mlb' && P.games.some((g) => isNum(gv(g, 'plate_appearances')) && gv(g, 'plate_appearances') > 0) && P.games.some((g) => isNum(gv(g, 'batters_faced')) && gv(g, 'batters_faced') > 0);
+    const H = KEY_BY_GROUP.mlbHit, Pi = KEY_BY_GROUP.mlbPitch;
+    const pref = lg === 'nba' ? KEY_BY_GROUP.nba
+      : both ? (MLB_PITCHER_POS[pos] ? Pi.slice(0, 3).concat(H.slice(0, 3), Pi.slice(3), H.slice(3)) : H.slice(0, 3).concat(Pi.slice(0, 3), H.slice(3), Pi.slice(3)))
+      : lg === 'mlb' ? (MLB_PITCHER_POS[pos] ? Pi.concat(H) : H.concat(Pi))
+      : lg === 'soccer' ? (pos === 'G' ? KEY_BY_GROUP.socG : KEY_BY_GROUP.socOut)
+      : KEY_BY_GROUP[nflGroup(pos)];
     return pref.filter((st) => P.games.some((g) => g.played && isNum(gv(g, st))));
   }
   const playedGames = (P) => P.games.filter((g) => g.played);
@@ -46612,7 +46671,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function playerTilesHtml(P, lg) {
     const season = latestSeason(P), list = playedGames(P).filter((g) => g.season === season);
     if (!list.length) return '';
-    const stats = keyStats(P, lg).slice(0, lg === 'nba' ? 6 : 5).concat(lg === 'nba' && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
+    const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
       const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
       const recent = list.slice(0, 10).map((g) => gv(g, st));
@@ -46661,15 +46720,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<h5>Model forecast for the next game</h5><p class="sp-muted sp-fc-game">' + (F.home ? 'vs ' : '@ ') + team(F.opponent) + ' · ' + escape(fmtWhen(G.start_utc, zone())) + '</p>' + availHtml(P) + fcInputsHtml(P) + table +
       (any ? '<p class="sp-note">Built from ' + escape(any.games) + ' stored games: about ' + escape(any.expected_opportunity) + ' ' + escape(any.unit) + ' expected' + (any.regular_role ? '' : ' (a smaller role than the check covers, so it stays experimental)') +
         ', opponent factor ' + escape(any.opponent_factor) + ', ' + (F.home ? 'home' : 'away') + '. Model fitted on games through ' + escape(any.as_of_date ? fmtDay(any.as_of_date) + ' ' + any.as_of_date.slice(0, 4) : '—') + '. A forecast, not a promise: ' +
-        (lg === 'nba' ? 'rest and role changes are not in the data; regular teammates listed out are counted for the stats where that helped in testing.' : 'the player’s own injury and rest are not in the data; the game’s spread and total and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
+        (lg === 'nba' ? 'rest and role changes are not in the data; regular teammates listed out are counted for the stats where that helped in testing.'
+          : lg === 'mlb' ? 'the batting order, the opposing starter and the ballpark are not in the data; the game’s moneyline and total count only for the stats where that helped in testing.'
+          : lg === 'soccer' ? 'line-ups and injuries are not in the data (there is no free injury report); the game’s odds and a first game back count only for the stats where that helped in testing.'
+          : 'the player’s own injury and rest are not in the data; the game’s spread and total and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
   }
   function recentGamesHtml(P, lg) {
     const list = P.games.slice(0, 6), ks = keyStats(P, lg).slice(0, 5);
     if (!list.length) return '';
-    return '<h5>Last games</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th>Date</th><th>Game</th><th>Result</th>' + (lg === 'nba' ? '<th class="sp-n">Min</th>' : '') +
+    return '<h5>Last games</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th>Date</th><th>Game</th><th>Result</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') +
       ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' +
       list.map((g) => '<tr' + (g.played ? '' : ' class="sp-dnp"') + '><td>' + escape(fmtDay(g.date)) + '</td><td>' + (g.home ? 'vs ' : '@ ') + team(g.opponent) + (g.played ? '' : ' <span class="sp-muted">did not play</span>') + '</td><td>' + resultHtml(g) + '</td>' +
-        (lg === 'nba' ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   }
   function upcomingHtml(P, lg) {
     const U = P.upcoming || [];
@@ -46677,7 +46739,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const ks = keyStats(P, lg).slice(0, 3);
     const first = U.find((u) => u.opponent_team), O0 = first && first.opponent_team;
     const gst = O0 ? Object.keys(O0.allowed) : [];
-    const grp = O0 ? GROUP_NAMES[O0.group] || O0.group : '';
+    const grp = O0 ? groupName(lg, O0.group) : '';
     const head = '<tr><th>Game</th><th class="sp-n" title="Days since each team’s previous game">Rest</th><th class="sp-n" title="The player’s team spread (− = favored) and the game total">Spread · total</th><th class="sp-n" title="Team model’s chance the player’s team wins">Team win</th>' +
       '<th class="sp-n">Opponent</th><th class="sp-n" title="Points the opponent allows per game, rank (1st = fewest)">Allows</th>' +
       gst.map((st) => '<th class="sp-n" title="' + escape(label(st) + ' the opponent allows per game to ' + String(grp).toLowerCase() + ' (1st = fewest)') + '">' + escape(SHORT[st] || st) + ' to ' + escape(O0.group) + '</th>').join('') +
@@ -46719,10 +46781,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const gs = P.games.filter((g) => g.season === y), pl = gs.filter((g) => g.played);
       const home = pl.filter((g) => g.home), away = pl.filter((g) => !g.home), st0 = ks[0];
       return '<tr><td>' + escape(seasonLabel(lg, y)) + '</td><td class="sp-n">' + pl.length + (gs.length > pl.length ? ' <small class="sp-muted">+' + (gs.length - pl.length) + ' missed</small>' : '') + '</td>' +
-        (lg === 'nba' ? '<td class="sp-n">' + escape(f1(avgStat(pl, 'minutes'))) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + escape(f1(avgStat(pl, st))) + '</td>').join('') +
+        (hasMinutes(lg) ? '<td class="sp-n">' + escape(f1(avgStat(pl, 'minutes'))) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + escape(f1(avgStat(pl, st))) + '</td>').join('') +
         (st0 ? '<td class="sp-n">' + escape(f1(avgStat(home, st0))) + ' · ' + escape(f1(avgStat(away, st0))) + '</td>' : '') + '</tr>';
     }).join('');
-    return '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Season</th><th class="sp-n">Games</th>' + (lg === 'nba' ? '<th class="sp-n">Min</th>' : '') + ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') +
+    return '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Season</th><th class="sp-n">Games</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') + ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') +
       (ks[0] ? '<th class="sp-n" title="' + escape(label(ks[0]) + ' at home and away') + '">' + escape(SHORT[ks[0]] || ks[0]) + ' home · away</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="sp-note">Per-game averages in the games stored here' + (P.total_games > P.games.length ? ' (the newest ' + P.games.length + ' of ' + P.total_games + ', so the oldest season may be partial)' : '') + '. Playoff games count in their season.</p>';
   }
@@ -46731,8 +46793,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (tab === 'upcoming') return upcomingHtml(P, lg);
     if (tab === 'charts') return chartStats(P).length ? '<div class="sp-charts" data-sp-part="chart">' + chartHtml(lg) + '</div>' : '<p class="sp-muted">No stored games to chart.</p>';
     if (tab === 'log') return '<h5>Averages over ' + num(P.total_games) + ' stored game' + (P.total_games === 1 ? '' : 's') + '</h5><div data-sp-part="logset">' + playerTablesHtml(lg) + '</div>' +
-      '<p class="sp-note">' + (lg === 'nba'
-        ? 'Games the player missed are listed as did not play and left out of the averages.'
+      '<p class="sp-note">' + (lg === 'nba' || lg === 'soccer'
+        ? 'Games the player missed' + (lg === 'soccer' ? ' or sat on the bench' : '') + ' are listed as did not play and left out of the averages.'
+        : lg === 'mlb' ? 'Only games the player appeared in are listed.'
         : 'Games where the player was on the field but recorded no stat are counted as zero (from the snap counts); games he did not play are not listed.') + '</p>';
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
@@ -46771,7 +46834,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const fv = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1)) : '—');
   const sideCls = (v, ref) => (ref == null ? 'is-at' : v > ref ? 'is-over' : v < ref ? 'is-under' : 'is-at');
   const unitWord = (st) => ({ threes: 'threes', touchdowns: 'TDs', fantasy: 'fantasy points' })[st] || (statGroup(st) === 'combo' ? SHORT[st] : label(st).toLowerCase());
-  const seasonLabel = (lg, y) => (lg === 'nba' ? y + '–' + String(y + 1).slice(2) : String(y));
+  const seasonLabel = (lg, y) => (crossYear(lg) ? y + '–' + String(y + 1).slice(2) : String(y));
   function niceStep(raw, steps) {
     if (!(raw > 0) || !Number.isFinite(raw)) return 1;
     const mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -46924,9 +46987,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
 
   // The stat against the playing time (NBA) or the volume behind it (NFL).
   const OPPORTUNITY = { passing_yards: 'attempts', completions: 'attempts', passing_tds: 'attempts', interceptions: 'attempts', receptions: 'targets', receiving_yards: 'targets', receiving_tds: 'targets', rushing_yards: 'carries', rushing_tds: 'carries' };
-  const UNIT_ONE = { minutes: 'minute', attempts: 'pass attempt', targets: 'target', carries: 'carry' };
-  const UNIT_MANY = { minutes: 'minutes', attempts: 'pass attempts', targets: 'targets', carries: 'carries' };
-  function opportunityStat(lg, stat) { return lg === 'nba' ? (stat === 'minutes' ? null : 'minutes') : OPPORTUNITY[stat] || null; }
+  const UNIT_ONE = { minutes: 'minute', attempts: 'pass attempt', targets: 'target', carries: 'carry', plate_appearances: 'plate appearance', batters_faced: 'batter faced' };
+  const UNIT_MANY = { minutes: 'minutes', attempts: 'pass attempts', targets: 'targets', carries: 'carries', plate_appearances: 'plate appearances', batters_faced: 'batters faced' };
+  // MLB: hitting stats run on plate appearances, pitching stats on batters
+  // faced (as the model does); a yes/no stat such as a pitcher win has none.
+  const MLB_PITCH_STATS = { pitcher_strikeouts: 1, pitching_outs: 1, hits_allowed: 1, earned_runs: 1, walks_allowed: 1, pitches_thrown: 1, home_runs_allowed: 1 };
+  const MLB_NO_VOLUME = { plate_appearances: 1, batters_faced: 1, at_bats: 1, pitcher_wins: 1, quality_starts: 1, pitcher_fantasy: 1 };
+  function opportunityStat(lg, stat) {
+    if (hasMinutes(lg)) return stat === 'minutes' ? null : 'minutes';
+    if (lg === 'mlb') return MLB_NO_VOLUME[stat] ? null : MLB_PITCH_STATS[stat] ? 'batters_faced' : 'plate_appearances';
+    return OPPORTUNITY[stat] || null;
+  }
+  const perMinutes = (lg) => (lg === 'soccer' ? 90 : 36);
   function volumeSvg(D, lg) {
     const os = opportunityStat(lg, D.stat);
     const pts = D.items.map((it) => ({ it, x: gv(it.g, os) })).filter((p) => isNum(p.x));
@@ -46952,7 +47024,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const svg = svgOpen(f, label(D.stat) + ' against ' + label(os).toLowerCase(), ' data-ch-xy' + hoverAttr(hov)) + grid + refLines(f, y, D) + fit + dots + xt +
       '<text class="sp-ch-axis" x="' + (f.W - f.R) + '" y="' + (f.H - 4) + '" text-anchor="end">' + escape(label(os)) + ' →</text></svg>';
     const per = rate != null ? '<p class="sp-note">' + escape(rate < 10 ? rate.toFixed(2) : f1(rate)) + ' ' + escape(unitWord(D.stat)) + ' per ' + escape(UNIT_ONE[os]) +
-      ' over these games (the dotted line). ' + escape(lg === 'nba' ? 'Playing time' : 'Volume') + ' averaged ' + escape(f1(avgOf(xs))) + ' ' + escape(unit) + '. The stat model works the same way: expected ' + escape(unit) + ' times a rate.</p>' : '';
+      ' over these games (the dotted line). ' + escape(hasMinutes(lg) ? 'Playing time' : 'Volume') + ' averaged ' + escape(f1(avgOf(xs))) + ' ' + escape(unit) + '. The stat model works the same way: expected ' + escape(unit) + ' times a rate.</p>' : '';
     return svg + per;
   }
 
@@ -47000,10 +47072,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function splitsHtml(D, lg) {
     const it = D.items;
     const groups = [['Home or away', [['Home', (x) => x.home], ['Away', (x) => !x.home]]]];
-    if (lg === 'nba' && it.some((x) => x.g.starter === true) && it.some((x) => x.g.starter === false)) groups.push(['Role', [['Started', (x) => x.g.starter === true], ['Off the bench', (x) => x.g.starter === false]]]);
+    if (hasMinutes(lg) && it.some((x) => x.g.starter === true) && it.some((x) => x.g.starter === false)) groups.push(['Role', [['Started', (x) => x.g.starter === true], ['Off the bench', (x) => x.g.starter === false]]]);
     const r = (x) => x.g.rest_days;
-    groups.push(['Rest before the game', lg === 'nba'
-      ? [['Back-to-back', (x) => r(x) === 1], ['One day off', (x) => r(x) === 2], ['Two or more days off', (x) => r(x) >= 3]]
+    groups.push(['Rest before the game', lg === 'nba' || lg === 'mlb'
+      ? [[lg === 'mlb' ? 'Played the day before' : 'Back-to-back', (x) => r(x) === 1], ['One day off', (x) => r(x) === 2], ['Two or more days off', (x) => r(x) >= 3]]
+      : lg === 'soccer'
+      ? [['Three days or less', (x) => r(x) != null && r(x) <= 3], ['Four to six days', (x) => r(x) >= 4 && r(x) <= 6], ['A week or more', (x) => r(x) >= 7]]
       : [['Short week (5 days or less)', (x) => r(x) != null && r(x) <= 5], ['Normal week (6–8 days)', (x) => r(x) >= 6 && r(x) <= 8], ['Extra rest (9+ days)', (x) => r(x) >= 9]]]);
     const opps = [...new Set(it.map((x) => x.opp))];
     groups.push(['Opponent', opps.map((o) => ['vs ' + String(o).toUpperCase(), (x) => x.opp === o]), true]);
@@ -47011,7 +47085,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (seasons.length > 1) groups.push(['Season', seasons.sort().map((s) => [seasonLabel(lg, s), (x) => x.g.season === s])]);
     return splitBlocksHtml(D, it, groups) +
       '<p class="sp-note">Average in each group of the games shown; the thin mark is ' + (isNum(D.line) ? 'the line' : 'the average of all of them') + '. Small groups swing a lot.' +
-      (lg === 'nfl' ? ' Rest is days since the team’s previous game.' : ' Rest counts days since the team’s previous game; a back-to-back is the second of two days in a row.') + '</p>';
+      (lg === 'nba' ? ' Rest counts days since the team’s previous game; a back-to-back is the second of two days in a row.' : ' Rest is days since the team’s previous game.') + '</p>';
   }
 
   // Game script: the same games grouped by how the team's game went (final
@@ -47019,24 +47093,24 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function scriptHtml(D, lg) {
     const it = D.items.filter((x) => isNum(x.g.team_score) && isNum(x.g.opp_score));
     if (it.length < 3) return '<p class="sp-muted">Too few games with a stored final score to split.</p>';
-    const C = lg === 'nfl' ? 8 : 5, B = lg === 'nfl' ? 14 : 15;
-    const m = (x) => x.g.team_score - x.g.opp_score;
+    const C = lg === 'nfl' ? 8 : lg === 'mlb' || lg === 'soccer' ? 1 : 5, B = lg === 'nfl' ? 14 : lg === 'mlb' ? 5 : lg === 'soccer' ? 3 : 15;
+    const m = (x) => x.g.team_score - x.g.opp_score, pw = lg === 'mlb' ? 'runs' : lg === 'soccer' ? 'goals' : 'points';
     const ts = medianOf(it.map((x) => x.g.team_score)), tot = medianOf(it.map((x) => x.g.team_score + x.g.opp_score));
     const groups = [
-      ['Result', [['Team won', (x) => m(x) > 0], ['Team lost', (x) => m(x) < 0]]],
+      ['Result', [['Team won', (x) => m(x) > 0], ['Team lost', (x) => m(x) < 0]].concat(lg === 'soccer' ? [['Draw', (x) => m(x) === 0]] : [])],
       ['Final margin', [['Close (' + C + ' or fewer)', (x) => Math.abs(m(x)) <= C], ['In between', (x) => Math.abs(m(x)) > C && Math.abs(m(x)) < B], ['Won by ' + B + '+', (x) => m(x) >= B], ['Lost by ' + B + '+', (x) => m(x) <= -B]]],
-      ['Team points', [['Team scored ' + fv(ts) + '+', (x) => x.g.team_score >= ts], ['Team scored under ' + fv(ts), (x) => x.g.team_score < ts]]],
+      ['Team ' + pw, [['Team scored ' + fv(ts) + '+', (x) => x.g.team_score >= ts], ['Team scored under ' + fv(ts), (x) => x.g.team_score < ts]]],
       ['Game total', [['High-scoring (' + fv(tot) + '+)', (x) => x.g.team_score + x.g.opp_score >= tot], ['Low-scoring (under ' + fv(tot) + ')', (x) => x.g.team_score + x.g.opp_score < tot]]],
     ];
     const lined = it.filter((x) => isNum(x.g.line_margin) && isNum(x.g.line_total));
     if (lined.length >= 3) {
       const lt = medianOf(lined.map((x) => x.g.line_total));
-      groups.push(['Spread before the game', [['Team favored', (x) => isNum(x.g.line_margin) && x.g.line_margin > 0], ['Team underdog', (x) => isNum(x.g.line_margin) && x.g.line_margin < 0]]]);
+      groups.push([lg === 'mlb' || lg === 'soccer' ? 'Favorite before the game' : 'Spread before the game', [['Team favored', (x) => isNum(x.g.line_margin) && x.g.line_margin > 0], ['Team underdog', (x) => isNum(x.g.line_margin) && x.g.line_margin < 0]]]);
       groups.push(['Expected total', [['Total ' + fv(lt) + '+', (x) => isNum(x.g.line_total) && x.g.line_total >= lt], ['Total under ' + fv(lt), (x) => isNum(x.g.line_total) && x.g.line_total < lt]]]);
     }
     return splitBlocksHtml(D, it, groups) +
-      '<p class="sp-note">Average in each group of the ' + it.length + ' games shown with a final score; the thin mark is ' + (isNum(D.line) ? 'the line' : 'the average of all of them') + '. Blowouts often cut starters’ ' + (lg === 'nba' ? 'minutes' : 'snaps') + '; a trailing team throws more. ' +
-      (lined.length >= 3 ? 'The spread and total are the closing numbers from the schedule.' : lg === 'nba' ? 'NBA spreads are stored only since November 2026, so the favored / underdog split appears once enough games have one.' : '') + ' Small groups swing a lot.</p>';
+      '<p class="sp-note">Average in each group of the ' + it.length + ' games shown with a final score; the thin mark is ' + (isNum(D.line) ? 'the line' : 'the average of all of them') + '. ' + (lg === 'nba' ? 'Blowouts often cut starters’ minutes. ' : lg === 'nfl' ? 'Blowouts often cut starters’ snaps; a trailing team throws more. ' : lg === 'soccer' ? 'A team that leads early often sits deeper and substitutes its forwards. ' : 'A lopsided game can bring an early pitching change and late substitutes. ') +
+      (lined.length >= 3 ? (lg === 'nfl' ? 'The spread and total are the closing numbers from the schedule.' : 'The favorite and total are the stored pre-game numbers.') : lg === 'nba' ? 'NBA spreads are stored only since November 2026, so the favored / underdog split appears once enough games have one.' : '') + ' Small groups swing a lot.</p>';
   }
 
   // Two stats: each game as a dot, this stat up the side and a second stat
@@ -47086,10 +47160,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function rateHtml(D, lg) {
     const os = opportunityStat(lg, D.stat);
     if (!os) return '<p class="sp-muted">No volume stat for ' + escape(label(D.stat).toLowerCase()) + '.</p>';
-    const per = lg === 'nba' ? 36 : 1;
+    const per = hasMinutes(lg) ? perMinutes(lg) : 1;
     const raw = D.items.map((it) => { const o = gv(it.g, os); return isNum(o) && o > 0 ? { it, o } : null; }).filter(Boolean);
     if (raw.length < 3) return '<p class="sp-muted">Too few games with ' + escape(label(os).toLowerCase()) + ' to draw this.</p>';
-    const unit = lg === 'nba' ? 'per 36 min' : 'per ' + UNIT_ONE[os];
+    const unit = hasMinutes(lg) ? 'per ' + perMinutes(lg) + ' min' : 'per ' + UNIT_ONE[os];
     const items = raw.map((p, i) => {
       const w = raw.slice(Math.max(0, i - 4), i + 1);
       return { g: p.it.g, v: Math.round((p.it.v / p.o) * per * 100) / 100, home: p.it.home, opp: p.it.opp, date: p.it.date, when: p.it.when + ' · ' + fv(p.it.v) + ' in ' + fv(p.o) + ' ' + UNIT_MANY[os], roll: (sum(w.map((q) => q.it.v)) / sum(w.map((q) => q.o))) * per };
@@ -47134,7 +47208,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const list = chartStats(P);
     if (C.stat && list.indexOf(C.stat) >= 0) return C.stat;
     const pos = String(P.player.position || '').toUpperCase();
-    const pref = lg === 'nfl' ? (pos === 'QB' ? 'passing_yards' : pos === 'RB' ? 'rushing_yards' : 'receptions') : 'points';
+    const pref = lg === 'nfl' ? (pos === 'QB' ? 'passing_yards' : pos === 'RB' ? 'rushing_yards' : 'receptions')
+      : lg === 'mlb' ? (MLB_PITCHER_POS[pos] ? 'pitcher_strikeouts' : 'hits') : lg === 'soccer' ? (pos === 'G' ? 'saves' : 'shots') : 'points';
     return list.indexOf(pref) >= 0 ? pref : list[0] || null;
   }
   function chartData(P, lg) {
@@ -47183,7 +47258,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const stats = chartStats(P);
     if (!stats.length) return '';
     const stat = chartStat(P, C, lg), os = opportunityStat(lg, stat);
-    const kinds = KINDS.map(([k, t]) => [k, k === 'volume' ? (lg === 'nba' ? 'Vs minutes' : os ? 'Vs ' + label(os).toLowerCase() : 'Vs volume') : k === 'rate' ? (lg === 'nba' ? 'Per 36 min' : os ? 'Per ' + UNIT_ONE[os] : 'Rate') : t]);
+    const kinds = KINDS.map(([k, t]) => [k, k === 'volume' ? (hasMinutes(lg) ? 'Vs minutes' : os ? 'Vs ' + label(os).toLowerCase() : 'Vs volume') : k === 'rate' ? (hasMinutes(lg) ? 'Per ' + perMinutes(lg) + ' min' : os ? 'Per ' + UNIT_ONE[os] : 'Rate') : t]);
     return '<div class="sp-ch-controls">' + statSelectHtml('data-sp-chart-stat', 'Stat', stats, stat) +
       '<label class="sp-field sp-line-field"><span>Compare to a line</span><input type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="Average" data-sp-chart-line value="' + escape(C.line) + '"></label></div>' +
       seg('data-sp-chart-n', WINDOWS, C.n, 'Games shown') +
@@ -47238,6 +47313,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return want;
   }
   const GROUP_NAMES = { G: 'Guards', F: 'Forwards', C: 'Centers', QB: 'Quarterbacks', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends' };
+  const SOCCER_GROUP_NAMES = { G: 'Goalkeepers', D: 'Defenders', M: 'Midfielders', F: 'Forwards' };
+  function groupName(lg, g) { return (lg === 'soccer' ? SOCCER_GROUP_NAMES[g] : GROUP_NAMES[g]) || g; }
 
   function leadersView(lg) {
     const Q = league(lg).leaders, D = Q.data;
@@ -47247,8 +47324,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!Q.sort) Q.sort = D.stats.filter((st) => st !== 'minutes')[0];
     const controls = '<div class="sp-ctl">' +
       (D.seasons.length > 1 ? selectHtml('data-sp-lead-season', 'Season', D.seasons.map((y) => [y, seasonLabel(lg, y)]), D.season) : '') +
+      compSelectHtml(lg, 'data-sp-lead-comp', Q.comp, true) +
       selectHtml('data-sp-lead-team', 'Team', [['', 'All teams']].concat(D.teams.map((t) => [t, String(t).toUpperCase()])), Q.team) +
-      selectHtml('data-sp-lead-group', 'Position', [['', 'All positions']].concat(D.groups.map((g) => [g, GROUP_NAMES[g] || g])), Q.group) +
+      selectHtml('data-sp-lead-group', 'Position', [['', 'All positions']].concat(D.groups.map((g) => [g, groupName(lg, g)])), Q.group) +
       selectHtml('data-sp-lead-min', 'Played at least', MIN_GAMES.map((m) => [m, m + ' game' + (m === 1 ? '' : 's')]), Q.min) +
       statSelectHtml('data-sp-lead-sort', 'Rank by', D.stats, D.stats.indexOf(Q.sort) >= 0 ? Q.sort : D.stats[0]) +
       '</div>' + seg('data-sp-lead-window', [['season', 'Whole season'], ['last10', 'Last 10 games'], ['last5', 'Last 5 games']], D.window, 'Games counted') +
@@ -47284,14 +47362,23 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<p class="sp-note">Averages ' + escape(per) + '; missed games are left out (+N). Select a column to sort, a name for charts and the game log.</p>';
   }
 
+  // Soccer: one competition at a time, or every stored one. Team stats list
+  // clubs by their domestic league, so the Champions League is offered only
+  // for player stats.
+  function compSelectHtml(lg, attr, value, cups) {
+    if (lg !== 'soccer' || !COMPETITIONS.length) return '';
+    const list = COMPETITIONS.filter((c) => cups || c.id !== 'uefa.champions');
+    return selectHtml(attr, 'Competition', [['', 'All competitions']].concat(list.map((c) => [c.id, c.label])), value || '');
+  }
   function teamsView(lg) {
     const Q = league(lg).teams, D = Q.data;
     if (Q.err) return errorBox(Q.err, 'teams');
     if (!D) return '<p class="sp-loading">Loading team stats…</p>';
     if (!Q.stat || D.stats.indexOf(Q.stat) < 0) Q.stat = D.stats[0];
-    const sides = [['for', 'Scored by the team'], ['against', 'Allowed to opponents']].concat(D.groups.map((g) => ['to:' + g, 'Allowed to ' + (GROUP_NAMES[g] || g).toLowerCase()]));
+    const sides = [['for', 'Scored by the team'], ['against', 'Allowed to opponents']].concat(D.groups.map((g) => ['to:' + g, 'Allowed to ' + groupName(lg, g).toLowerCase()]));
     const controls = '<div class="sp-ctl">' +
       (D.seasons.length > 1 ? selectHtml('data-sp-team-season', 'Season', D.seasons.map((y) => [y, seasonLabel(lg, y)]), D.season) : '') +
+      compSelectHtml(lg, 'data-sp-team-comp', Q.comp, false) +
       statSelectHtml('data-sp-team-stat', 'Stat', D.stats, Q.stat) +
       (Q.mode === 'chart' ? selectHtml('data-sp-team-side', 'Show', sides, Q.side) : '') +
       '</div>' + seg('data-sp-team-mode', [['table', 'Table'], ['chart', 'Chart']], Q.mode, 'Show as');
@@ -47314,7 +47401,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const side = Q.side, list = sortList(D.teams, (t) => teamValue(t, side, st), 'desc').filter((t) => isNum(teamValue(t, side, st)));
       if (!list.length) return emptyBox('No ' + label(st).toLowerCase() + ' stored for this season.');
       const vals = list.map((t) => teamValue(t, side, st)), a = avgOf(vals), max = Math.max(...vals, a, 0) || 1;
-      const what = side === 'for' ? 'scored per game' : side === 'against' ? 'allowed per game' : 'allowed to ' + (GROUP_NAMES[side.slice(3)] || side.slice(3)).toLowerCase() + ' per game';
+      const what = side === 'for' ? 'scored per game' : side === 'against' ? 'allowed per game' : 'allowed to ' + groupName(lg, side.slice(3)).toLowerCase() + ' per game';
       return '<p class="sp-ch-legend"><span><i class="sp-swatch is-over"></i>Above the league average</span><span><i class="sp-swatch is-under"></i>Below</span><span><i class="sp-key-line sp-key-avg"></i>Average ' + escape(f1(a)) + '</span></p>' +
         '<ol class="sp-hbars">' + list.map((t, i) => '<li><span class="sp-hb-rank">' + (i + 1) + '</span><span class="sp-hb-name"><button type="button" class="sp-link" data-sp-team-pick="' + escape(t.team) + '">' + team(t.team) + '</button> <small>' + escape(t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')) + '</small></span>' +
           '<span class="sp-hb-track"><i class="sp-hb-bar ' + sideCls(teamValue(t, side, st), a) + '" style="width:' + ((Math.max(0, teamValue(t, side, st)) / max) * 100).toFixed(1) + '%"></i><i class="sp-split-ref" style="left:' + Math.max(0, Math.min(100, (a / max) * 100)).toFixed(1) + '%"></i></span>' +
@@ -47326,7 +47413,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<div class="sp-table-wrap"><table class="sp-table sp-teamtable" data-nosort><thead><tr>' + th('team', 'Team', null, 'sp-l') + '<th>Record</th>' + th('win_pct', 'Win %') + '<th>Home</th><th>Away</th><th>Last 10</th><th>Streak</th>' +
       th('points_for', 'Pts/g', 'Points scored per game (final scores)') + th('points_against', 'Opp/g', 'Points allowed per game (final scores)') + th('diff', 'Diff', 'Point difference per game') +
       th('for', s + ' for', label(st) + ' by the team per game') + th('against', s + ' allowed', label(st) + ' allowed per game') +
-      D.groups.map((g) => th('to:' + g, 'to ' + g, label(st) + ' allowed to ' + (GROUP_NAMES[g] || g).toLowerCase() + ' per game')).join('') + '</tr></thead><tbody>' +
+      D.groups.map((g) => th('to:' + g, 'to ' + g, label(st) + ' allowed to ' + groupName(lg, g).toLowerCase() + ' per game')).join('') + '</tr></thead><tbody>' +
       sorted.map((t) => {
         const diff = teamValue(t, 'diff');
         return '<tr><td><button type="button" class="sp-link" data-sp-team-pick="' + escape(t.team) + '">' + team(t.team) + '</button></td><td>' + escape(t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')) + '</td>' +
@@ -47469,19 +47556,21 @@ function scenarioEventPhase(ev, now = Date.now()) {
 
   function leagueHtml(s, lg) {
     const src = s.sources[lg], tz = s.window.time_zone;
-    const name = lg.toUpperCase();
+    const name = leagueName(lg);
     const connected = src.state !== 'not_connected';
     const board = connected
       ? seg('data-sp-view', VIEWS_LIST, league(lg).view, 'View') + '<div data-sp-part="view">' + viewHtml(lg) + '</div>'
       : '<h3>Games</h3>' + emptyBox('No ' + name + ' games loaded yet.', escape(lg === 'nfl'
         ? 'The daily nflverse job has not written its first records yet.'
+        : lg === 'mlb' ? 'The daily MLB Stats API job has not written its first records yet.'
+        : lg === 'soccer' ? 'The daily ESPN soccer job has not written its first records yet.'
         : 'The daily hoopR job has not written its first records yet.'));
     // The open player spans both columns, so the charts and tables use the
     // full width instead of stopping beside the side cards.
     const player = connected ? '<div class="sp-player-row" data-sp-part="player">' + playerPanelHtml(lg) + '</div>' : '';
     return dayStrip(s, dataChip(src, tz)) + '<div class="sp-grid"><div class="sp-board">' + board + '</div>' +
       '<aside class="sp-side">' + sourceCard(src, tz) + modelCard(src) + teamModelCard(src) + statList(s.stats[lg] || []) + '</aside>' + player + '</div>' +
-      '<p class="sp-foot">Private research for the two owners. PrizePicks lines come from PropLine; player availability comes from ESPN. Nothing is placed and no AI model is called by this page.</p>';
+      '<p class="sp-foot">Private research for the two owners. PrizePicks lines come from PropLine; ' + (lg === 'soccer' ? 'there is no free injury report for soccer.' : lg === 'mlb' ? 'player availability comes from ESPN when its injury report answers.' : 'player availability comes from ESPN.') + ' Nothing is placed and no AI model is called by this page.</p>';
   }
 
   // ---- Pick Builder: draft ---------------------------------------------------
@@ -47635,7 +47724,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const A = pb.add;
     const modes = '<div class="sp-seg" role="group" aria-label="Kind of pick">' + [['player', 'Player line'], ['game', 'Game bet']].map(([v, t]) =>
       '<button type="button" class="sp-seg-btn" data-sp-add-mode="' + v + '" aria-pressed="' + (A.mode === v ? 'true' : 'false') + '">' + t + '</button>').join('') + '</div>';
-    const sport = '<label class="sp-field"><span>League</span><select data-sp-add-sport><option value="nba"' + (A.sport === 'nba' ? ' selected' : '') + '>NBA</option><option value="nfl"' + (A.sport === 'nfl' ? ' selected' : '') + '>NFL</option></select></label>';
+    const sport = '<label class="sp-field"><span>League</span><select data-sp-add-sport>' + ['nba', 'nfl', 'mlb', 'soccer'].map((x) => '<option value="' + x + '"' + (A.sport === x ? ' selected' : '') + '>' + (x === 'soccer' ? 'Soccer' : leagueName(x)) + '</option>').join('') + '</select></label>';
     if (A.mode === 'game') {
       return '<div class="sp-add">' + modes + '<div class="sp-add-row">' + sport + '</div>' +
         '<p class="sp-muted sp-add-hint">Who wins, the spread, win by X or more, the game total or one team’s points.</p>' +
@@ -47668,7 +47757,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (A.boardErr) return errorBox(A.boardErr, 'add-board');
     if (!A.board || A.board.sport !== A.sport) return '<p class="sp-loading">Loading games…</p>';
     const games = gameChoices();
-    if (!games.length) return '<p class="sp-muted">No ' + escape(A.sport.toUpperCase()) + ' game that has not started is stored yet.</p>';
+    if (!games.length) return '<p class="sp-muted">No ' + escape(leagueName(A.sport)) + ' game that has not started is stored yet.</p>';
     const opt = (g) => '<option value="' + escape(g.game_id) + '"' + (g.game_id === A.gameId ? ' selected' : '') + '>' + escape(String(g.away_team).toUpperCase() + ' at ' + String(g.home_team).toUpperCase() + ' · ' + (g.time_tbd ? fmtDay(g.local_date) + ', time TBD' : fmtWhen(g.start_utc, zone()))) + '</option>';
     return '<div class="sp-add-row"><label class="sp-field sp-gb-game"><span>Game</span><select data-sp-gb-game><option value="">Choose a game</option>' + games.map(opt).join('') + '</select></label></div>' +
       '<div data-sp-part="gb-form">' + gbFormHtml() + '</div>';
@@ -47679,13 +47768,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (A.gameErr) return errorBox(A.gameErr, 'add-game');
     if (!A.game || A.game.game.game_id !== A.gameId) return '<p class="sp-loading">Loading the game…</p>';
     const g = A.game.game, fc = A.game.team_bets && A.game.team_bets.forecast, s = gbState();
-    if (s.team !== g.home_team && s.team !== g.away_team) s.team = fc && fc.win && fc.win.away > fc.win.home ? g.away_team : g.home_team;
+    if (s.team !== g.home_team && s.team !== g.away_team && !(s.team === 'draw' && s.market === 'moneyline' && tbDraws(fc))) s.team = fc && fc.win && fc.win.away > fc.win.home ? g.away_team : g.home_team;
     const opt = (v, t, cur) => '<option value="' + escape(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + escape(t) + '</option>';
     const sel = (key, opts, cur, text) => '<label class="sp-field"><span>' + escape(text) + '</span><select data-sp-gb="' + key + '">' + opts.map(([v, t]) => opt(v, t, cur)).join('') + '</select></label>';
-    const lineText = { win_by: 'By at least (points)', spread: 'Spread (−7.5 = favored)', total: 'Total points', team_total: 'Team points' }[s.market];
+    const lineText = tbLineText(A.sport, s.market);
     const def = fc ? tbDefaultLine(fc, g, s, A.sport) : null;
     return '<div class="sp-tb-form">' + sel('market', TB_MARKETS, s.market, 'Bet') +
-      (s.market !== 'total' ? sel('team', [[g.away_team, String(g.away_team).toUpperCase()], [g.home_team, String(g.home_team).toUpperCase() + ' (home)']], s.team, 'Team') : '') +
+      (s.market !== 'total' ? sel('team', tbTeamChoices(g, fc, s.market), s.team, tbDraws(fc) && s.market === 'moneyline' ? 'Result' : 'Team') : '') +
       (s.market === 'total' || s.market === 'team_total' ? sel('side', [['over', 'Over'], ['under', 'Under']], s.side, 'Side') : s.market === 'win_by' ? sel('side', [['over', 'Yes'], ['under', 'No']], s.side, 'Wins by that much') : '') +
       (lineText ? '<label class="sp-field"><span>' + escape(lineText) + '</span><input type="number" step="' + (s.market === 'win_by' ? '1' : '0.5') + '"' + (s.market === 'spread' ? '' : ' inputmode="decimal"') + ' data-sp-gb="line" value="' + escape(s.line) + '" placeholder="' + escape(def == null ? '' : fv(def)) + '"></label>' : '') +
       '<button type="button" class="sp-btn" data-sp-gb-add>Add to entry</button></div>' +
@@ -47818,7 +47907,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function modelReason(m, lg) {
     const r = m && m.reason;
     if (r === 'too_few_games') return 'Model: fewer than 5 stored games with this stat.';
-    if (r === 'position') return 'Model: ' + (lg === 'nfl' ? 'passing yards are modeled for quarterbacks, receptions for receivers, tight ends and running backs.' : 'not modeled for this player.');
+    if (r === 'position') return 'Model: ' + (lg === 'nfl' ? 'passing yards are modeled for quarterbacks, receptions for receivers, tight ends and running backs.' : lg === 'soccer' ? 'saves are modeled for goalkeepers, the other stats for outfield players.' : 'not modeled for this player.');
     if (r === 'team') return 'Model: the player is not on either team in this game by the stored logs.';
     if (r === 'no_model') return 'Model: not fitted yet.';
     if (r === 'stat') return 'Model: no forecast for this stat; history only.';
@@ -47963,7 +48052,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<li class="sp-leg" data-sp-leg="' + i + '"><div class="sp-leg-head"><span class="sp-leg-name"><i>' + (i + 1) + '</i>' + escape(nameShown) +
       (l.team ? ' <span>' + team(l.team) + '</span>' : '') + (OFFER_TEXT[l.offer_type] ? ' <span>' + OFFER_TEXT[l.offer_type] + '</span>' : '') + '</span>' +
       '<button type="button" class="sp-close" data-sp-remove="' + i + '" aria-label="Remove pick ' + (i + 1) + '">×</button></div>' +
-      '<p class="sp-leg-game">' + escape(String(l.sport).toUpperCase()) + ' · ' + (l.matchup ? matchupText(l.matchup) : 'game ' + escape(l.game_id)) + (l.game_start_utc ? ' · ' + escape(fmtWhen(l.game_start_utc, zone())) : '') + '</p>' +
+      '<p class="sp-leg-game">' + escape(l.sport === 'soccer' ? 'Soccer' : leagueName(l.sport)) + ' · ' + (l.matchup ? matchupText(l.matchup) : 'game ' + escape(l.game_id)) + (l.game_start_utc ? ' · ' + escape(fmtWhen(l.game_start_utc, zone())) : '') + '</p>' +
       '<div class="sp-leg-line"><span class="sp-leg-stat">' + escape(label(l.stat)) + '</span>' +
       '<select data-sp-leg-side aria-label="Over or under for pick ' + (i + 1) + '"><option value="over"' + (l.side === 'over' ? ' selected' : '') + '>Over</option><option value="under"' + (l.side === 'under' ? ' selected' : '') + (OFFER_TEXT[l.offer_type] ? ' disabled' : '') + '>Under</option></select>' +
       '<input data-sp-leg-line type="number" min="0" max="1000" step="0.5" inputmode="decimal" value="' + escape(l.threshold) + '" aria-label="Line for pick ' + (i + 1) + '">' +
@@ -48004,7 +48093,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const line = m === 'moneyline' ? '' : '<input data-sp-leg-tline type="number" min="' + min + '" max="' + max + '" step="' + step + '"' + (m === 'spread' ? '' : ' inputmode="decimal"') + ' value="' + escape(l.line) + '" aria-label="' + (m === 'spread' ? 'Spread' : m === 'win_by' ? 'Points' : 'Line') + ' for pick ' + (i + 1) + '">';
     return '<li class="sp-leg sp-leg-team" data-sp-leg="' + i + '"><div class="sp-leg-head"><span class="sp-leg-name"><i>' + (i + 1) + '</i><span data-sp-tlabel>' + escape(l.label || teamPickLabel(l)) + '</span>' + (m === 'moneyline' ? '' : ' <span>' + escape(TB_NAME[m] || 'Game bet') + '</span>') + '</span>' +
       '<button type="button" class="sp-close" data-sp-remove="' + i + '" aria-label="Remove pick ' + (i + 1) + '">×</button></div>' +
-      '<p class="sp-leg-game">' + escape(String(l.sport).toUpperCase()) + ' · ' + (l.matchup ? matchupText(l.matchup) : 'game ' + escape(l.game_id)) + (l.game_start_utc ? ' · ' + escape(fmtWhen(l.game_start_utc, zone())) : '') + '</p>' +
+      '<p class="sp-leg-game">' + escape(l.sport === 'soccer' ? 'Soccer' : leagueName(l.sport)) + ' · ' + (l.matchup ? matchupText(l.matchup) : 'game ' + escape(l.game_id)) + (l.game_start_utc ? ' · ' + escape(fmtWhen(l.game_start_utc, zone())) : '') + '</p>' +
       '<div class="sp-leg-line"><span class="sp-leg-stat">' + escape(m === 'spread' ? 'Spread' : m === 'win_by' ? 'Win by' : m === 'moneyline' ? 'Winner' : 'Points') + '</span>' + side + line +
       legChanceHtml(l, i) + '</div>' +
       '<div class="sp-hist" data-sp-hist="' + i + '">' + histHtml(i) + '</div></li>';
@@ -48642,9 +48731,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
 
   // Player and team stats load once per season and window, then sort and
   // filter in the page.
+  const tableKey = (lg, Q, which) => (Q.season || '') + '|' + (which === 'leaders' ? Q.window : '') + '|' + (lg === 'soccer' ? Q.comp || '' : '');
   function loadTable(page, lg, which) {
     const Q = league(lg)[which];
-    const key = (Q.season || '') + '|' + (which === 'leaders' ? Q.window : '');
+    const key = tableKey(lg, Q, which);
     Q.key = key; Q.err = null;
     if (Q.cache[key]) { Q.data = Q.cache[key]; paint(page, 'view', viewHtml(lg)); return; }
     Q.data = null;
@@ -48652,6 +48742,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const params = { sport: lg };
     if (Q.season) params.season = Q.season;
     if (which === 'leaders') params.window = Q.window;
+    if (lg === 'soccer' && Q.comp) params.league = Q.comp;
     api(which, params).then((data) => { Q.cache[key] = data; if (Q.key === key) Q.data = data; }, (err) => { if (Q.key === key) Q.err = err; })
       .then(() => { if (state.page === page && league(lg).view === (which === 'leaders' ? 'players' : 'teams') && Q.key === key) paint(page, 'view', viewHtml(lg)); });
   }
@@ -48685,6 +48776,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (t.matches('[data-sp-game-stat]')) { L.gameStat = t.value; paint(page, 'game', gamePanelHtml(lg)); return true; }
     const Q = L.leaders, T = L.teams;
     if (t.matches('[data-sp-lead-season]')) { Q.season = Number(t.value); Q.all = false; loadTable(page, lg, 'leaders'); return true; }
+    if (t.matches('[data-sp-lead-comp]')) { Q.comp = t.value; Q.team = ''; Q.all = false; loadTable(page, lg, 'leaders'); return true; }
+    if (t.matches('[data-sp-team-comp]')) { T.comp = t.value; loadTable(page, lg, 'teams'); return true; }
     if (t.matches('[data-sp-lead-team]')) { Q.team = t.value; Q.all = false; }
     else if (t.matches('[data-sp-lead-group]')) { Q.group = t.value; Q.all = false; }
     else if (t.matches('[data-sp-lead-min]')) { Q.min = Number(t.value); Q.all = false; }
@@ -48809,7 +48902,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (T.data && T.data.season !== (Q.data && Q.data.season)) Q.season = T.data.season;
       L.view = 'players';
       root(page)?.querySelectorAll('[data-sp-view]').forEach((x) => x.setAttribute('aria-pressed', x.getAttribute('data-sp-view') === 'players' ? 'true' : 'false'));
-      const key = (Q.season || '') + '|' + Q.window;
+      const key = tableKey(lg, Q, 'leaders');
       if (Q.data && Q.key === key) paint(page, 'view', viewHtml(lg)); else loadTable(page, lg, 'leaders');
       const el = part(page, 'view');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -49217,13 +49310,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const legs = [];
   const half = (x) => typeof x === 'number' && Number.isFinite(x) && Math.round(x * 2) === x * 2;
   for (const l of data.legs) {
-    if (!l || (l.sport !== 'nba' && l.sport !== 'nfl')) return null;
+    if (!l || ['nba', 'nfl', 'mlb', 'soccer'].indexOf(l.sport) < 0) return null;
     const price = typeof l.price === 'number' && l.price > 1 && l.price <= 1001 ? { price: Math.round(l.price * 10000) / 10000 } : {};
     if (l.kind === 'team') {
       const game = String(l.game_id || '').toLowerCase(), market = l.market;
       if (!ID.test(game) || ['moneyline', 'spread', 'win_by', 'total', 'team_total'].indexOf(market) < 0) return null;
       const team = market === 'total' ? null : String(l.team || '').toLowerCase();
-      if (market !== 'total' && !/^[a-z0-9]{2,5}$/.test(team)) return null;
+      if (market !== 'total' && !/^[a-z0-9]{2,9}$/.test(team)) return null;
+      if (team === 'draw' && (market !== 'moneyline' || l.sport !== 'soccer')) return null;
       const line = market === 'moneyline' ? null : Number(l.line);
       if (market === 'spread' && !(half(line) && Math.abs(line) <= 60)) return null;
       if (market === 'win_by' && !(Number.isInteger(line) && line >= 1 && line <= 60)) return null;
@@ -49268,7 +49362,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     promo,
   };
 },
-    statCatalog: {"nba":[{"id":"points","label":"Points","short":"Pts","group":"main","model":true},{"id":"rebounds","label":"Rebounds","short":"Reb","group":"main","model":true},{"id":"assists","label":"Assists","short":"Ast","group":"main","model":true},{"id":"threes","label":"3-pointers made","short":"3PM","group":"main","model":true},{"id":"steals","label":"Steals","short":"Stl","group":"main","model":true},{"id":"blocks","label":"Blocks","short":"Blk","group":"main","model":true},{"id":"turnovers","label":"Turnovers","short":"TO","group":"main","model":true},{"id":"pra","label":"Points + rebounds + assists","short":"PRA","group":"combo","model":true},{"id":"pts_reb","label":"Points + rebounds","short":"P+R","group":"combo","model":true},{"id":"pts_ast","label":"Points + assists","short":"P+A","group":"combo","model":true},{"id":"reb_ast","label":"Rebounds + assists","short":"R+A","group":"combo","model":true},{"id":"blk_stl","label":"Blocks + steals","short":"B+S","group":"combo","model":true},{"id":"fantasy","label":"Fantasy score (PrizePicks scoring)","short":"Fan","group":"combo","model":false},{"id":"double_double","label":"Double-double (1 = yes)","short":"DD","group":"combo","model":false},{"id":"triple_double","label":"Triple-double (1 = yes)","short":"TD3","group":"combo","model":false},{"id":"field_goals_made","label":"Field goals made","short":"FGM","group":"more","model":false},{"id":"field_goals_attempted","label":"Field goals attempted","short":"FGA","group":"more","model":false},{"id":"three_attempts","label":"3-pointers attempted","short":"3PA","group":"more","model":false},{"id":"free_throws_made","label":"Free throws made","short":"FTM","group":"more","model":false},{"id":"free_throws_attempted","label":"Free throws attempted","short":"FTA","group":"more","model":false},{"id":"offensive_rebounds","label":"Offensive rebounds","short":"OReb","group":"more","model":false},{"id":"defensive_rebounds","label":"Defensive rebounds","short":"DReb","group":"more","model":false}],"nfl":[{"id":"passing_yards","label":"Passing yards","short":"Pass yds","group":"main","model":true},{"id":"receptions","label":"Receptions","short":"Rec","group":"main","model":true},{"id":"rushing_yards","label":"Rushing yards","short":"Rush yds","group":"main","model":true},{"id":"receiving_yards","label":"Receiving yards","short":"Rec yds","group":"main","model":true},{"id":"touchdowns","label":"Rush + rec TDs","short":"TD","group":"main","model":false},{"id":"rush_rec_yards","label":"Rush + rec yards","short":"R+R yds","group":"combo","model":true},{"id":"pass_rush_yards","label":"Pass + rush yards","short":"P+R yds","group":"combo","model":true},{"id":"completions","label":"Pass completions","short":"Cmp","group":"more","model":true},{"id":"attempts","label":"Pass attempts","short":"Att","group":"more","model":true},{"id":"passing_tds","label":"Passing TDs","short":"Pass TD","group":"more","model":false},{"id":"interceptions","label":"Interceptions thrown","short":"INT","group":"more","model":false},{"id":"carries","label":"Rush attempts","short":"Car","group":"more","model":true},{"id":"targets","label":"Targets","short":"Tgt","group":"more","model":false},{"id":"rushing_tds","label":"Rushing TDs","short":"Rush TD","group":"more","model":false},{"id":"receiving_tds","label":"Receiving TDs","short":"Rec TD","group":"more","model":false}]}
+    statCatalog: {"nba":[{"id":"points","label":"Points","short":"Pts","group":"main","model":true},{"id":"rebounds","label":"Rebounds","short":"Reb","group":"main","model":true},{"id":"assists","label":"Assists","short":"Ast","group":"main","model":true},{"id":"threes","label":"3-pointers made","short":"3PM","group":"main","model":true},{"id":"steals","label":"Steals","short":"Stl","group":"main","model":true},{"id":"blocks","label":"Blocks","short":"Blk","group":"main","model":true},{"id":"turnovers","label":"Turnovers","short":"TO","group":"main","model":true},{"id":"pra","label":"Points + rebounds + assists","short":"PRA","group":"combo","model":true},{"id":"pts_reb","label":"Points + rebounds","short":"P+R","group":"combo","model":true},{"id":"pts_ast","label":"Points + assists","short":"P+A","group":"combo","model":true},{"id":"reb_ast","label":"Rebounds + assists","short":"R+A","group":"combo","model":true},{"id":"blk_stl","label":"Blocks + steals","short":"B+S","group":"combo","model":true},{"id":"fantasy","label":"Fantasy score (PrizePicks scoring)","short":"Fan","group":"combo","model":false},{"id":"double_double","label":"Double-double (1 = yes)","short":"DD","group":"combo","model":false},{"id":"triple_double","label":"Triple-double (1 = yes)","short":"TD3","group":"combo","model":false},{"id":"field_goals_made","label":"Field goals made","short":"FGM","group":"more","model":false},{"id":"field_goals_attempted","label":"Field goals attempted","short":"FGA","group":"more","model":false},{"id":"three_attempts","label":"3-pointers attempted","short":"3PA","group":"more","model":false},{"id":"free_throws_made","label":"Free throws made","short":"FTM","group":"more","model":false},{"id":"free_throws_attempted","label":"Free throws attempted","short":"FTA","group":"more","model":false},{"id":"offensive_rebounds","label":"Offensive rebounds","short":"OReb","group":"more","model":false},{"id":"defensive_rebounds","label":"Defensive rebounds","short":"DReb","group":"more","model":false}],"nfl":[{"id":"passing_yards","label":"Passing yards","short":"Pass yds","group":"main","model":true},{"id":"receptions","label":"Receptions","short":"Rec","group":"main","model":true},{"id":"rushing_yards","label":"Rushing yards","short":"Rush yds","group":"main","model":true},{"id":"receiving_yards","label":"Receiving yards","short":"Rec yds","group":"main","model":true},{"id":"touchdowns","label":"Rush + rec TDs","short":"TD","group":"main","model":false},{"id":"rush_rec_yards","label":"Rush + rec yards","short":"R+R yds","group":"combo","model":true},{"id":"pass_rush_yards","label":"Pass + rush yards","short":"P+R yds","group":"combo","model":true},{"id":"completions","label":"Pass completions","short":"Cmp","group":"more","model":true},{"id":"attempts","label":"Pass attempts","short":"Att","group":"more","model":true},{"id":"passing_tds","label":"Passing TDs","short":"Pass TD","group":"more","model":false},{"id":"interceptions","label":"Interceptions thrown","short":"INT","group":"more","model":false},{"id":"carries","label":"Rush attempts","short":"Car","group":"more","model":true},{"id":"targets","label":"Targets","short":"Tgt","group":"more","model":false},{"id":"rushing_tds","label":"Rushing TDs","short":"Rush TD","group":"more","model":false},{"id":"receiving_tds","label":"Receiving TDs","short":"Rec TD","group":"more","model":false}],"mlb":[{"id":"hits","label":"Hits","short":"H","group":"main","model":true},{"id":"total_bases","label":"Total bases","short":"TB","group":"main","model":true},{"id":"runs","label":"Runs","short":"R","group":"main","model":true},{"id":"rbis","label":"RBIs","short":"RBI","group":"main","model":true},{"id":"batter_strikeouts","label":"Hitter strikeouts","short":"K (bat)","group":"main","model":true},{"id":"walks","label":"Walks","short":"BB","group":"main","model":true},{"id":"pitcher_strikeouts","label":"Pitcher strikeouts","short":"K","group":"main","model":true},{"id":"pitching_outs","label":"Pitching outs","short":"Outs","group":"main","model":true},{"id":"hits_allowed","label":"Hits allowed","short":"HA","group":"main","model":true},{"id":"earned_runs","label":"Earned runs allowed","short":"ER","group":"main","model":true},{"id":"walks_allowed","label":"Walks allowed","short":"BBA","group":"main","model":true},{"id":"hits_runs_rbis","label":"Hits + runs + RBIs","short":"H+R+RBI","group":"combo","model":true},{"id":"singles","label":"Singles","short":"1B","group":"combo","model":false},{"id":"hitter_fantasy","label":"Hitter fantasy score (PrizePicks scoring)","short":"H Fan","group":"combo","model":false},{"id":"pitcher_fantasy","label":"Pitcher fantasy score (PrizePicks scoring)","short":"P Fan","group":"combo","model":false},{"id":"home_runs","label":"Home runs","short":"HR","group":"more","model":false},{"id":"doubles","label":"Doubles","short":"2B","group":"more","model":false},{"id":"triples","label":"Triples","short":"3B","group":"more","model":false},{"id":"stolen_bases","label":"Stolen bases","short":"SB","group":"more","model":false},{"id":"hit_by_pitch","label":"Hit by pitch","short":"HBP","group":"more","model":false},{"id":"at_bats","label":"At bats","short":"AB","group":"more","model":false},{"id":"plate_appearances","label":"Plate appearances","short":"PA","group":"more","model":false},{"id":"pitches_thrown","label":"Pitches thrown","short":"Pitches","group":"more","model":true},{"id":"batters_faced","label":"Batters faced","short":"BF","group":"more","model":false},{"id":"home_runs_allowed","label":"Home runs allowed","short":"HRA","group":"more","model":false},{"id":"pitcher_wins","label":"Pitcher win (1 = yes)","short":"W","group":"more","model":false},{"id":"quality_starts","label":"Quality start (1 = yes)","short":"QS","group":"more","model":false}],"soccer":[{"id":"shots","label":"Shots","short":"Sh","group":"main","model":true},{"id":"shots_on_target","label":"Shots on target","short":"SoT","group":"main","model":true},{"id":"goals","label":"Goals","short":"G","group":"main","model":true},{"id":"assists","label":"Assists","short":"Ast","group":"main","model":true},{"id":"saves","label":"Goalie saves","short":"Sv","group":"main","model":true},{"id":"fouls","label":"Fouls committed","short":"Fls","group":"main","model":true},{"id":"fouls_drawn","label":"Fouls drawn","short":"FD","group":"main","model":true},{"id":"goals_assists","label":"Goals + assists","short":"G+A","group":"combo","model":true},{"id":"yellow_cards","label":"Yellow cards","short":"YC","group":"more","model":false},{"id":"red_cards","label":"Red cards","short":"RC","group":"more","model":false},{"id":"offsides","label":"Offsides","short":"Off","group":"more","model":false},{"id":"goals_conceded","label":"Goals allowed (goalkeepers)","short":"GA","group":"more","model":false}]},
+    soccerLeagues: [{"id":"eng.1","label":"Premier League","short":"EPL"},{"id":"esp.1","label":"LaLiga","short":"LaLiga"},{"id":"ger.1","label":"Bundesliga","short":"BUN"},{"id":"ita.1","label":"Serie A","short":"SA"},{"id":"fra.1","label":"Ligue 1","short":"L1"},{"id":"usa.1","label":"MLS","short":"MLS"},{"id":"uefa.champions","label":"Champions League","short":"UCL"}]
   });
   var earningsForecast = (function earningsForecastFactory(host,doc,options,scenarioFactory,researchFactory,valuationFactory){
   const scenarios=scenarioFactory();
@@ -62257,6 +62352,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Every earlier record trade ran with the grader live, so an unstamped
     // trade reads as live and no divider appears until the mode changes.
     { key:'grader', get:function(e){ return (e && e.graderMode) || 'live'; } },
+    // What the AI grader read beyond the base prompt (crowd, news events,
+    // valuation, market type, engines), stamped from 2026-12-01.
+    { key:'graderctx', get:function(e){ return (e && typeof e.graderContext === 'string' && e.graderContext) || ''; } },
     // Self-improving loop settings version (lib/self-loop/tune.mjs), stamped
     // only on trades opened under live self-tuning, so every live change
     // gets its own dated divider.
@@ -62277,7 +62375,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){
@@ -62325,6 +62423,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -74314,7 +74413,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // accessibility trees. The server separately withholds their data.
   function enforceOwnerUi(root){
     if (HAS_OWNER_ACCESS || !root || !root.querySelectorAll) return;
-    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
+    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-mlb\"],[data-go=\"sports-mlb\"],#page-pane-sports-mlb,[data-page-tab=\"sports-soccer\"],[data-go=\"sports-soccer\"],#page-pane-sports-soccer,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
     if (root.matches && root.matches(selector)) { root.remove(); return; }
     root.querySelectorAll(selector).forEach(function(el){ el.remove(); });
   }

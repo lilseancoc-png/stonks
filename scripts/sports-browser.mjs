@@ -25,6 +25,9 @@ import { packRows, unpackRows } from '../lib/sports/rows.mjs';
 import { nbaModelLeague, MODEL_TEAMS } from './fixtures/sports-model.mjs';
 import { buildTeamModel, teamModelSummary } from '../lib/sports/team-model.mjs';
 import { seededRandom, seededNormals } from '../lib/sports/normal.mjs';
+import { MLB_SOURCE } from '../lib/sports/mlb-statsapi.mjs';
+import { SOCCER_SOURCE } from '../lib/sports/espn-soccer.mjs';
+import { mlbFiles, socFiles } from './fixtures/sports-mlb-soccer.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -96,6 +99,11 @@ await ingestLeague({ adapter: NBA_SOURCE, store: { rawGet: async (k) => (objects
   objects.set(SPORTS_PREFIX + 'nba/team-model.json', JSON.stringify({ schema_version: 1, ...teamModel }));
   const status = JSON.parse(objects.get(SPORTS_PREFIX + 'status/nba.json'));
   objects.set(SPORTS_PREFIX + 'status/nba.json', JSON.stringify({ ...status, model: modelSummary({ ...model, seasons: [2025] }), team_model: teamModelSummary(teamModel) }));
+}
+// MLB and soccer (2026-12-01): the real ingest over the shared fixtures.
+for (const [adapter, files] of [[MLB_SOURCE, mlbFiles], [SOCCER_SOURCE, socFiles]]) {
+  await ingestLeague({ adapter, store: { rawGet: async (k) => (objects.has(k) ? Buffer.from(objects.get(k)) : null), rawPut: async (k, v) => { objects.set(k, String(v)); } },
+    fetchText: async (u) => files.get(u) ?? null, now: Date.parse('2026-11-02T11:15:00Z') });
 }
 store.rawGet = async (key) => (objects.has(key) ? Buffer.from(objects.get(key)) : null);
 for (const m of ['put', 'del', 'rawPut', 'rawDel', 'publishGeneration']) store[m] = async () => { throw new Error('Sports page attempted a store write: ' + m); };
@@ -178,6 +186,56 @@ try {
       const text = await pane.innerText();
       assert(/Today/.test(text) && /Tomorrow/.test(text), id + ' shows the active days');
       assert(/Nov 2/.test(text) && /Nov 3/.test(text), id + ' uses the Los Angeles calendar day');
+      if (id === 'sports-mlb') {
+        const MR = '#sports-mlb-root ';
+        await page.locator(MR + '[data-sp-search]').fill('ohtani');
+        await page.locator(MR + '[data-sp-part="results"] [data-sp-player="660271"]').click();
+        const MP = MR + '[data-sp-panel="player"] ';
+        await page.locator(MP + '.sp-pp-name').filter({ hasText: 'Shohei Ohtani' }).waitFor();
+        const head = await page.locator(MP).innerText();
+        assert(/\bhits\b/i.test(head) && /pitcher strikeouts/i.test(head), 'a two-way player shows hitting and pitching stats: ' + head.slice(0, 400));
+        await page.locator(MP + '[data-sp-ptab="log"]').click();
+        await page.locator(MP + '.sp-log').waitFor();
+        const mHeads = await page.$$eval(MP + '.sp-log thead th', (ths) => ths.map((th) => th.textContent.replace(/[▲▼↕]/g, '').trim()));
+        assert(!mHeads.includes('Min') && (await page.locator(MP + '.sp-log').innerText()).includes('@ TOR'), 'the MLB log has no minutes column and lists the game: ' + mHeads.join(','));
+        if (width > 760) await page.locator(MP).screenshot({ path: resolve(output, `player-page-mlb-${width}-${theme}.png`), animations: 'disabled' });
+        await page.locator(MP + '[data-sp-close="player"]').click();
+        await page.locator(MR + '[data-sp-view="teams"]').click();
+        await page.locator(MR + '.sp-teamtable tbody tr', { hasText: 'LAD' }).waitFor();
+        assert.equal(await page.locator(MR + '[data-sp-team-comp]').count(), 0, 'no competition filter outside soccer');
+        await page.locator(MR + '[data-sp-view="games"]').click().catch(() => {});
+        checks += 4;
+      }
+      if (id === 'sports-soccer') {
+        const SR = '#sports-soccer-root ';
+        const sBoard = await page.locator(SR + '[data-sp-part="board"]').innerText();
+        assert(/ARS/.test(sBoard) && /CHE/.test(sBoard), 'tomorrow’s Premier League match is on the board: ' + sBoard.slice(0, 300));
+        await page.locator(SR + '[data-sp-search]').fill('home sub');
+        await page.locator(SR + '[data-sp-part="results"] [data-sp-player="1003"]').click();
+        const SP = SR + '[data-sp-panel="player"] ';
+        await page.locator(SP + '.sp-pp-name').filter({ hasText: 'Home Sub' }).waitFor();
+        await page.locator(SP + '[data-sp-ptab="log"]').click();
+        await page.locator(SP + '.sp-log').waitFor();
+        const sHeads = await page.$$eval(SP + '.sp-log thead th', (ths) => ths.map((th) => th.textContent.replace(/[▲▼↕]/g, '').trim()));
+        const sLog = await page.locator(SP + '.sp-log').innerText();
+        assert(sHeads.includes('Min') && /\b20\b/.test(sLog) && /\b90\b/.test(sLog), 'the soccer log shows minutes (20 off the bench, 90 as a starter): ' + sHeads.join(',') + ' ' + sLog.slice(0, 300));
+        if (width > 760) await page.locator(SP).screenshot({ path: resolve(output, `player-page-soccer-${width}-${theme}.png`), animations: 'disabled' });
+        await page.locator(SP + '[data-sp-close="player"]').click();
+        await page.locator(SR + '[data-sp-view="teams"]').click();
+        await page.locator(SR + '[data-sp-team-comp]').waitFor();
+        const tComps = await page.$$eval(SR + '[data-sp-team-comp] option', (os) => os.map((o) => o.value));
+        assert(tComps.includes('eng.1') && !tComps.includes('uefa.champions'), 'the team table offers the six leagues, not the Champions League: ' + tComps);
+        await page.locator(SR + '[data-sp-team-comp]').selectOption('eng.1');
+        await page.locator(SR + '.sp-teamtable tbody tr', { hasText: 'ARS' }).waitFor();
+        const tTeams = await page.$$eval(SR + '.sp-teamtable tbody tr td:first-child', (els) => els.map((e) => e.textContent.trim()));
+        assert(tTeams.every((t) => ['ARS', 'CHE'].includes(t)), 'a league table holds that league only: ' + tTeams);
+        await page.locator(SR + '[data-sp-view="players"]').click();
+        await page.locator(SR + '[data-sp-lead-comp]').waitFor();
+        assert((await page.$$eval(SR + '[data-sp-lead-comp] option', (os) => os.map((o) => o.value))).includes('uefa.champions'), 'player stats can show the Champions League');
+        if (width > 760) await page.locator(SR + '[data-sp-part="view"]').screenshot({ path: resolve(output, `soccer-players-${width}-${theme}.png`), animations: 'disabled' });
+        await page.locator(SR + '[data-sp-view="games"]').click().catch(() => {});
+        checks += 5;
+      }
       if (id === 'sports-nfl') {
         assert(/Up to date/.test(text) && /2025, 2026/.test(text), 'NFL shows its job status');
         await page.locator('#sports-nfl-root [data-sp-game="2026_08_chi_sea"]').waitFor();

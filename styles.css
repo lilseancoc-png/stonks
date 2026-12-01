@@ -109,6 +109,10 @@ body:not(.is-owner) [data-page-tab="sports-nba"],
 body:not(.is-owner) #page-pane-sports-nba,
 body:not(.is-owner) [data-page-tab="sports-nfl"],
 body:not(.is-owner) #page-pane-sports-nfl,
+body:not(.is-owner) [data-page-tab="sports-mlb"],
+body:not(.is-owner) #page-pane-sports-mlb,
+body:not(.is-owner) [data-page-tab="sports-soccer"],
+body:not(.is-owner) #page-pane-sports-soccer,
 body:not(.is-owner) [data-page-tab="sports-pick-builder"],
 body:not(.is-owner) #page-pane-sports-pick-builder{display:none!important;}
 body.is-owner [data-public-only]{display:none!important;}

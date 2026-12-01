@@ -175,10 +175,12 @@ export const SITE_SECTIONS = [
   },
   // Private, separate from the market research. Owner-only like the sections above.
   {
-    id: 'sports', label: 'Sports', short: 'Sports', desc: 'Private NBA and NFL research', owner: true,
+    id: 'sports', label: 'Sports', short: 'Sports', desc: 'Private NBA, NFL, MLB and soccer research', owner: true,
     items: [
       { id: 'sports-nba', label: 'NBA', alias: 'Basketball players props points rebounds games win bust track record PrizePicks', blurb: 'NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.' },
       { id: 'sports-nfl', label: 'NFL', alias: 'Football players props passing yards receptions games win bust track record PrizePicks', blurb: 'NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.' },
+      { id: 'sports-mlb', label: 'MLB', alias: 'Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks', blurb: 'MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.' },
+      { id: 'sports-soccer', label: 'Soccer', alias: 'Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks', blurb: 'Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.' },
       { id: 'sports-pick-builder', label: 'Pick Builder', alias: 'Sports picks entry payout paper journal PrizePicks Betr', blurb: 'Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.' },
     ],
   },

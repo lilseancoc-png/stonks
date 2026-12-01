@@ -56,6 +56,8 @@ const SIDE_NAV_ICONS = {
   'owner-settings': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   'sports-nba': '<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5v19"/><path d="M5.3 5.3c2.6 2.4 2.6 11 0 13.4M18.7 5.3c-2.6 2.4-2.6 11 0 13.4"/>',
   'sports-nfl': '<path d="M20.5 3.5c-6-1-12.6.9-15.7 4S2.5 17.5 3.5 20.5c3 1 10-.2 13.2-3.3s4.8-9.7 3.8-13.7z"/><path d="m9 15 6-6M10.5 10.5l3 3M12.5 8.5l3 3M8.5 12.5l3 3"/>',
+  'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
+  'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
   'pending-buyouts': '<rect x="2" y="5" width="8" height="14" rx="2"/><rect x="14" y="5" width="8" height="14" rx="2"/><path d="M7 12h10m-3-3 3 3-3 3"/>',
@@ -2667,6 +2669,20 @@ ${i18nHeadScript()}
       <header class="card-header"><h2 class="card-title">NFL</h2><span class="card-eyebrow">Owner · sports research</span></header>
       <p class="use-intro">One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.</p>
       <div id="sports-nfl-root" aria-live="polite">Open this view to load the NFL board.</div>
+    </section>
+  </div>
+  <div class="page-pane" id="page-pane-sports-mlb" role="tabpanel" aria-labelledby="page-tab-sports-mlb" hidden>
+    <section class="card sp-section" id="sports-mlb-section">
+      <header class="card-header"><h2 class="card-title">MLB</h2><span class="card-eyebrow">Owner · sports research</span></header>
+      <p class="use-intro">The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.</p>
+      <div id="sports-mlb-root" aria-live="polite">Open this view to load the MLB board.</div>
+    </section>
+  </div>
+  <div class="page-pane" id="page-pane-sports-soccer" role="tabpanel" aria-labelledby="page-tab-sports-soccer" hidden>
+    <section class="card sp-section" id="sports-soccer-section">
+      <header class="card-header"><h2 class="card-title">Soccer</h2><span class="card-eyebrow">Owner · sports research</span></header>
+      <p class="use-intro">Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, MLS and the Champions League: player props, team bets with the draw, player analysis and a win/bust track record. Private research and paper picks only.</p>
+      <div id="sports-soccer-root" aria-live="polite">Open this view to load the soccer board.</div>
     </section>
   </div>
   <div class="page-pane" id="page-pane-sports-pick-builder" role="tabpanel" aria-labelledby="page-tab-sports-pick-builder" hidden>
