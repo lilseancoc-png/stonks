@@ -51,7 +51,7 @@ try {
     // gives it the 5% ceiling; anything else is worth a look.
     const pk = body?.summary?.pendingKinds || null, normal = "entry order working inside its price allowance";
     // An entry the Webull call limit held for the next run is a planned wait too (2026-11-23).
-    onlyNormal = !!pk && Object.keys(pk).every((k) => k === normal || k === "exit order working" || k === "entry waiting for the Webull call limit") && !body?.summary?.errors && !body?.summary?.alerts;
+    onlyNormal = !!pk && Object.keys(pk).every((k) => k === normal || k === "exit order working" || k === "trim order working" || k === "entry waiting for the Webull call limit") && !body?.summary?.errors && !body?.summary?.alerts;
     console.log(`Webull mirror: still pending after this build window${describeKinds(pk) ? ` (${describeKinds(pk)})` : ""}. ` +
       (onlyNormal ? (pk["entry waiting for the Webull call limit"] ? "This is a planned wait: Webull's call limit for the minute was used up, so an entry waits for the next run (a working limit order, if any, stays live inside its cap). " : "") +
         (Object.keys(pk).some((k) => k !== "entry waiting for the Webull call limit") ? "This is the normal state of the price ladder: a limit order is still working inside its cap and stays live until it fills or the end-of-day window raises it to the 5% ceiling." : "") : "Check the Owner Webull test view or run the manual reconciliation."));
