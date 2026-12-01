@@ -417,7 +417,7 @@ try {
     await s.page.screenshot({ path: resolve(output, 'experiments-1440.png'), fullPage: true });
 
     await pick(s, 'fundamentals'); await sub(s, 'now');
-    check(/3 share trades and 3 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 3 share trades and 3 puts (downtrend only), the premium cap, puts capped at 100 contracts and $100,000');
+    check(/5 share trades and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-now-1440.png'), fullPage: true });
     await sub(s, 'learn');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-learn-1440.png'), fullPage: true });
