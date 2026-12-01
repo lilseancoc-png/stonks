@@ -236,6 +236,8 @@ export function renderSportsCss() {
 .sp-ev { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-strong); border-left-width: 4px; background: var(--surface); }
 .sp-ev > b { display: block; font-size: 13.5px; }
 .sp-ev p { margin: 4px 0 0; }
+.sp-bem { margin: 0 0 12px; font-size: 13px; }
+.sp-bem p { margin: 0; }
 .sp-ev-negative-ev { border-color: var(--neg); }
 .sp-ev-negative-ev > b { color: var(--neg); }
 .sp-ev-unsure { border-color: var(--warn, var(--border-strong)); }

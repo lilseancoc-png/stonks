@@ -57,10 +57,44 @@ the expected margin comes from the moneyline (`margin_from: moneyline`) and
 the run line is kept beside it. The line archive keeps the draw chance as a
 5th field.
 
+**Game context (2026-12-01, `lib/sports/game-context.mjs`, model
+`sports-model-8`).** What NBA and NFL already had per game, MLB and soccer now
+have too, each a candidate input the refit keeps per stat only where it beats
+leaving it out on later dates (the same `GAME_FACTORS` check):
+- MLB: the **opposing probable starter** (`opp_starter`: what he allowed per
+  batter faced over his last 10 starts, shrunk toward the league with 150
+  batters faced, mapped to each hitter stat by `ALLOWED_FOR`), the **park**
+  (`park`: runs at the venue against both teams' road games, rolling, shrunk
+  with 40 games), the **weather** (`weather`: temperature and wind blowing in
+  or out; a dome or closed roof reads zero) and the **batting order**
+  (`batting_order`: the hitter's spot once the lineup is posted). The schedule
+  request now hydrates `probablePitcher,lineups,weather` (same one request a
+  season; no new call in the data job). Pitcher picks get no opposing-starter
+  input.
+- Soccer: the **posted lineup** (`lineup`, the same starting / bench input as
+  the NBA: started against the share of his last 10 he started) and **rest**
+  (`rest`: 3 days or fewer, or 10 or more, an international break).
+- Live before a game (MCP and player route only): one MLB schedule request
+  (cached 10 minutes) for today's probables, lineups and weather, and for
+  soccer the ESPN match summary of each match starting within three hours (at
+  most four) for the posted XI (`liveGameContext`; a failed read leaves the
+  stored context and says `unavailable`). A soccer player not in the posted
+  squad, or a hitter missing from the posted order, is flagged
+  (`NOT_IN_SQUAD`, `NOT_IN_LINEUP`) and his pick reads "avoid".
+
+**Why a pick is good or bad (`lib/sports/pick-why.mjs`, every league).** Each
+pick in an evaluation carries `why`: a lean (good / thin / bad / avoid /
+unknown), a one-line summary against what the pick needs, and the inputs one
+by one (forecast, recent hits, opponent, home or away, game lines, lineup,
+rest, return, teammates out, and for MLB the starter, park, weather and
+spot), each marked helps / hurts / neutral and whether the forecast already
+counts it. It explains the chances; it never moves one.
+
 **What they do not have.** No Kalshi game prices for either league (NBA and
-NFL only). No free soccer injury report, so soccer availability is not
-checked. The books post no soccer shots, shots on target or saves prices, so
-those PrizePicks lines have no book reference.
+NFL only). No free soccer injury report, so soccer availability is read only
+from the posted lineup about an hour before kickoff. The books post no soccer
+shots, shots on target or saves prices, so those PrizePicks lines have no book
+reference. No batter-vs-pitcher handedness split yet (the logs carry no hand).
 
 **Jobs.** `sports-data.yml` has an `mlb` job (15 minutes) and a `soccer` job
 (30 minutes: the first runs read stored seasons in batches of 1,200), twice a
@@ -745,6 +779,30 @@ sportsbook no-vig chance, set only by the MCP's `use_book_chances`).
   between them (see "Same-game chances" below) once every pick has a chance.
   When a pair has no measured link, or a player's team is not known, the page
   shows the breakeven and the reason, never a combined number.
+
+**The multiplier you need (`breakeven_multiplier`, 2026-12-01).** Every
+evaluation (page, journal check and MCP; not saved with the entry) also
+carries `evaluation.breakeven_multiplier` (`breakevenMultiplier` in
+`journal.mjs`), worked out with or without a typed payout:
+- Each pick's chance: the owner's, else the books' no-vig chance, else the
+  measured promo rate, else the model's, labeled `source`.
+- `chance_all_hit`: the picks priced together the way the entry is priced
+  (independent; same-game picks through their measured links or one shared
+  number). Same-game picks with no measured link use the plain product,
+  labeled `status: if_unrelated`.
+- `breakeven_multiplier` = 1 ÷ `chance_all_hit`. 80% × 80% = 64%, so
+  breakeven is 1.56×, and 2.5× would return about +60% at those chances.
+- `worth_it_multiplier`: the multiplier that still returns 10% at cautious
+  chances (each pick at the lowest of its sources and the model's tested hit
+  rate; one source alone takes 3 points off). 80% × 80% gives 77% × 77% =
+  59.3%, so 1.86×. `multiplier_for_return` gives +10% and +25% at the main
+  chances; `link_range` the breakeven across the same-game range.
+- With a payout typed, `offered_multiplier` and `verdict`: worth_it,
+  thin_edge (above breakeven, under the margin) or below_breakeven. For flex
+  the multipliers are for the all-hit payout alone.
+The MCP repeats the written-out math as a `BREAKEVEN` warning (or
+`BREAKEVEN_UNKNOWN` naming the picks with no chance), and the page shows one
+line under the expected-value read.
 
 **Is it a good bet? (`ev_check`, 2026-11-13).** Every priced entry carries
 `evaluation.ev_check` (`evCheck` in `payout.mjs`, attached in

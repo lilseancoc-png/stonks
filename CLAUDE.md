@@ -37,7 +37,7 @@ substitute's position from his last start or the player he replaced,
 `sub_for`; three-way moneyline with a draw bet, bets settled on 90 minutes,
 an `extra_time` match settles margins on 0 and leaves totals open). No Kalshi
 prices, no soccer injury report, and no book prices for soccer shots or saves.
-Test `node scripts/sports-mlb-soccer-smoke.mjs` (run by `sports-nba-smoke`). Same signed Owner session, through
+Since the same day both have game context (`lib/sports/game-context.mjs`, `sports-model-8`): MLB the opposing probable starter, park, weather and batting order from the hydrated schedule, soccer the posted lineup and rest, each a `GAME_FACTORS` candidate kept per stat only where it tests better; the MCP and player route read today's probables / lineups / weather and the soccer XI (within 3h, at most 4 summaries) live (`liveGameContext`). Every evaluated pick carries `why` (`lib/sports/pick-why.mjs`, helps / hurts per input) and every evaluation `breakeven_multiplier` (`breakevenMultiplier` in `journal.mjs`: chance all hit, 1 / that, a margin-of-safety multiplier at cautious chances, a verdict when a payout is typed; MCP warning `BREAKEVEN`). Test `node scripts/sports-mlb-soccer-smoke.mjs` (run by `sports-nba-smoke`; it runs `sports-context-smoke`). Same signed Owner session, through
 `/api/auth/me?sports=...` (`lib/sports/http.mjs`, no new function). Every
 stat the pages, charts, Pick Builder and MCP take comes from one catalog,
 `SPORTS_STATS` in `lib/sports/schema.mjs` (groups Main / Combos / More;
