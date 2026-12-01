@@ -77,6 +77,27 @@ assert.equal(executionPrice(t, { phase: "exit", emergency: true, quote: { bid: -
 const credit = { ...t, structure: "credit_vertical" };
 assert.equal(executionPrice(credit, { phase: "entry", stage: 0, quote: { bid: 0.9, ask: 1.1 } }).limit, 0.98);
 assert.equal(executionPrice(credit, { phase: "exit", emergency: true, quote: { bid: 0.9, ask: 1.1 } }).limit, 10);
+// The exit chase (2026-12-02, WEBULL_EXIT_CHASE): past the 2% / 4% steps an
+// exit is priced off the live quote, the mid and then the touch; never for
+// an entry, and never without the switch.
+{
+  const fell = { bid: 0.8, ask: 1.0 };
+  assert.equal(executionPrice(t, { phase: "exit", stage: 1, quote: fell, chase: true }).limit, 1.2, "the 4% step is unchanged");
+  const mid = executionPrice(t, { phase: "exit", stage: 2, quote: fell, chase: true });
+  assert.equal(mid.limit, 0.9); assert.equal(mid.stage, "exit-chase-mid"); assert.equal(mid.chase, "mid");
+  const touch = executionPrice(t, { phase: "exit", stage: 3, quote: fell, chase: true });
+  assert.equal(touch.limit, 0.8); assert.equal(touch.stage, "exit-chase-touch"); assert.equal(touch.quoteMarketable, true);
+  assert.equal(executionPrice(t, { phase: "exit", stage: 9, quote: fell, chase: true }).limit, 0.8, "later stages stay at the touch");
+  assert.equal(executionPrice(t, { phase: "exit", stage: 2, quote: { bid: 1.1, ask: 1.4 }, chase: true }).limit, 1.2, "the mid step is never softer than the 4% step");
+  assert.equal(executionPrice(t, { phase: "exit", stage: 2, quote: fell }), null, "no chase without the switch");
+  assert.equal(executionPrice(t, { phase: "entry", stage: 2, quote: fell, chase: true }), null, "entries never chase");
+  const cq = { bid: 1.3, ask: 1.6 };
+  assert.equal(executionPrice(credit, { phase: "exit", stage: 2, quote: cq, chase: true }).limit, 1.45, "a credit buyback's mid");
+  assert.equal(executionPrice(credit, { phase: "exit", stage: 3, quote: cq, chase: true }).limit, 1.6, "a credit buyback at the ask");
+  assert.equal(executionPrice({ ...credit, legs: [{ strike: 100 }, { strike: 101 }] }, { phase: "exit", stage: 3, quote: cq, chase: true }).limit, 1, "never more than the width");
+  const st = { structure: "shares", engineEntryPrice: 150, engineExitPrice: 150, legs: [] };
+  assert.equal(executionPrice(st, { phase: "exit", stage: 3, quote: { bid: 140.07, ask: 140.17 }, chase: true }).limit, 140.07, "shares sell at the bid");
+}
 for (const reference of [0.17, 0.99, 1.01, 9.67, 14.18, 26.42, 50.65]) for (const stage of [0, 1, "eod-entry"]) {
   const p = stage === "eod-entry" ? 5 : stage ? 4 : 2;
   const plan = executionPrice({ ...t, engineEntryPrice: reference, legs: [{ strike: 0 }, { strike: 200 }] }, { phase: "entry", stage, quote: { bid: 0.01, ask: reference * 2 } });

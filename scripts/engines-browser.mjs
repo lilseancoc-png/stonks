@@ -24,7 +24,9 @@ const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engi
 await mkdir(output, { recursive: true });
 const fx = await enginesFixture();
 const view = fx.view;
-assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n >= 15, 'the fixture has open and closed engine trades');
+// Options and shares together: the entry EV gate (2026-12-02) moves some of
+// the fixture's call trades to shares and skips others.
+assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n + (view.total.shares?.n || 0) >= 15, 'the fixture has open and closed engine trades');
 assert.ok(fx.flagship && view.shared.length >= 1, 'the fixture has a contract shared with Top Picks');
 
 // The Top Picks trade carries a stated chance, as a new enrollment would.

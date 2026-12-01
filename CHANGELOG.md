@@ -20,6 +20,14 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-02
+
+### Changed
+
+- Stop the strategy engines buying option trades their own estimate says will lose: a new option trade whose expected gain at entry is under -1% is not bought (the call side buys shares instead when shares rate better; puts are skipped and tracked as shadow trades), except setups whose 2007-2026 history test made +5% a trade over 100+ trades (Reversion's washout bounce). Replayed on the live Webull trades it skips 7, saving $3,453 on closed trades and $1,739 at marks on open ones. Owner Settings `ENGINES_EV_GATE`, on. No AI call; changes no Top Pick (docs/engines.md "Entry EV gate").
+- Chase a missed Webull exit on the live quote: after the 2% and 4% steps, the next orders sell at the mid and then the bid (about 8 minutes) instead of waiting for the end-of-day sweep, which sold four exits at almost any price ($2,296). Owner Settings `WEBULL_EXIT_CHASE`, on.
+- Keep a resting stop order at Webull for each open engine share trade at the engine's own stop (good till cancelled, or for the day when Webull refuses that), so a fall through the stop sells at once instead of at the next build. It comes off before any exit or part sale; refused both ways on two trades, stops are off for a week. Owner Settings `WEBULL_SHARE_GUARD`, on (docs/webull-paper-controls.md "Exit chase and resting stops").
+
 ## 2026-12-01
 
 ### Added

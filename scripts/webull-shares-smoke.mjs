@@ -17,7 +17,7 @@ import {
   runWebullMirror as runActual, mergeEngineTrades, picksRiskQty, picksCapsFor, mirrorQty, buildOrder, newTrade, fillOutcome,
   ledgerToTestTrades, ledgerToFillRows, fillRowsToCsv, makeQuoteFn, isStockTrade, positionText,
   LIVE_SIZING, DEFAULT_SIZING, MIRROR_MAX_QTY, describeKindCounts, CASH_NOTE, parseCashPower, openingCash,
-  STOCK_MIN_USD, STOCK_MAX_USD, stockOrderShares, stockRangeFromSettings, stockSizeNote, picksCapFromSettings,
+  STOCK_MIN_USD, STOCK_MAX_USD, stockOrderShares, stockRangeFromSettings, stockSizeNote, picksCapFromSettings, resolveOrderReview,
 } from "../lib/webull-mirror.mjs";
 import { ownerSettingDef, cleanValue } from "../lib/owner-settings.mjs";
 import { executionPrice } from "../lib/webull-execution-policy.mjs";
@@ -752,6 +752,162 @@ await ok("stock range: a changed range reaches new trades only; options are unto
   assert.equal(ledger.trades[a.tradeId].requestedQty, 34, "a trade already sent keeps its size");
   assert.equal(ledger.trades[a.tradeId].openQty, 34);
   assert.equal(ledger.trades[b.tradeId].requestedQty, 3, "the new trade reads the new range ($500 / $150 = 3)");
+});
+
+
+// --- 9. Exit chase and resting stops (2026-12-02, the Webull loss review) ---------
+const EXEC = { exitChase: true, restingStops: true };
+const fellTo = (px) => async (t) => isStockTrade(t) ? { bid: r2(px - HALF), ask: r2(px + HALF), spot: px } : null;
+const DAY2 = T0 + 24 * H, BUILT2 = "2026-11-20T16:02:00.000Z";
+const boughtShares = async (wb, s, execution = EXEC) => {
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), null, { shares: true }), ledger: null, nowMs: T0, execution });
+  wb.fillOpen();
+  return ledger;
+};
+await ok("exit chase: a missed share exit steps 2%, 4%, the mid, then the bid inside one window", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "CHS", 40);
+  let ledger = await boughtShares(wb, s, { exitChase: true });
+  const er = engOf([], [closedRow(s, { exitMid: STOCK })], BUILT2), acc = () => mergeEngineTrades(accOf([], [], BUILT2), er, ledger, { shares: true });
+  for (let i = 0; i < 4; i++) ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: DAY2 + i * 3 * MIN, quoteFn: fellTo(140), execution: { exitChase: true } }));
+  const t = ledger.trades[s.tradeId];
+  assert.deepEqual(t.exitAttempts.map((a) => a.policyStage), ["exit-2", "exit-4", "exit-chase-mid", "exit-chase-touch"]);
+  assert.equal(t.exitAttempts.at(-1).limit, r2(140 - HALF), "the last step sells at the bid");
+  assert.ok(t.exitAttempts.slice(0, -1).every((a) => a.status === "CANCELLED"));
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: DAY2 + 12 * MIN, quoteFn: fellTo(140), execution: { exitChase: true } }));
+  assert.equal(ledger.trades[s.tradeId].state, "closed"); assert.equal(ledger.trades[s.tradeId].openQty, 0);
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  assert.ok(noShort(wb));
+});
+await ok("exit chase off: the 4% order is the last until the end-of-day sweep (the old rule)", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "OLD", 40);
+  let ledger = await boughtShares(wb, s, null);
+  const er = engOf([], [closedRow(s, { exitMid: STOCK })], BUILT2), acc = () => mergeEngineTrades(accOf([], [], BUILT2), er, ledger, { shares: true });
+  for (let i = 0; i < 4; i++) ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: DAY2 + i * 3 * MIN, quoteFn: fellTo(140) }));
+  assert.deepEqual(ledger.trades[s.tradeId].exitAttempts.map((a) => a.policyStage), ["exit-2", "exit-4"]);
+});
+await ok("resting stop: an open engine share trade gets a GTC STOP_LOSS sell at the engine stop", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "STP", 40, { stopLevel: 140.556, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  const acc = (e = s) => mergeEngineTrades(accOf(), engOf([e]), ledger, { shares: true });
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN, execution: EXEC }));
+  const stop = wb.placed.at(-1);
+  assert.equal(stop.order_type, "STOP_LOSS"); assert.equal(stop.side, "SELL"); assert.equal(stop.stop_price, "140.55");
+  assert.equal(stop.quantity, "40"); assert.equal(stop.time_in_force, "GTC"); assert.equal(stop.instrument_type, "EQUITY");
+  assert.ok(stop.client_order_id.startsWith("mstec"), "an engine-tagged order id");
+  assert.equal(ledger.stopOrders.placed, 1);
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  // Unchanged: nothing new. Moved stop: the old one comes off, a new one goes on.
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, execution: EXEC }));
+  assert.equal(wb.placed.length, 2, "an unchanged stop is left alone");
+  let summary;
+  ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc({ ...s, stopLevel: 145 }), ledger, nowMs: T0 + 9 * MIN, execution: EXEC }));
+  assert.equal(wb.cancelled.at(-1), stop.client_order_id); assert.equal(wb.placed.at(-1).stop_price, "145.00");
+  const t = ledger.trades[s.tradeId];
+  assert.equal(t.stopAttempts.length, 2); assert.equal(t.openQty, 40); assert.equal(t.state, "open");
+  assert.equal(summary.followUpNeeded, false, "a resting stop never holds a follow-up open");
+  assert.ok(noShort(wb));
+});
+await ok("resting stop: a working GTC stop rides through the close and the next morning without an alert", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "SON", 20, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s), summary;
+  const acc = () => mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true });
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN, execution: EXEC }));
+  ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: AFTER_CLOSE, execution: EXEC }));
+  assert.ok(!summary.alerts, JSON.stringify(summary.reviewKinds || summary));
+  assert.equal(ledger.trades[s.tradeId].needsReview, undefined);
+  ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: DAY2, execution: EXEC }));
+  assert.equal(wb.placed.filter((o) => o.order_type === "STOP_LOSS").length, 1, "the GTC stop is still the one working");
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+});
+await ok("resting stop: it comes off before the engine's exit order goes out", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "SXT", 40, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: T0 + 3 * MIN, execution: EXEC }));
+  const stopId = wb.placed.at(-1).client_order_id;
+  const er = engOf([], [closedRow(s, { exitMid: STOCK })], BUILT2);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], BUILT2), er, ledger, { shares: true }), ledger, nowMs: DAY2, execution: EXEC }));
+  assert.deepEqual(wb.cancelled, [stopId]);
+  const exit = wb.placed.at(-1);
+  assert.equal(exit.order_type, "LIMIT"); assert.equal(exit.side, "SELL"); assert.equal(exit.quantity, "40");
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], BUILT2), er, ledger, { shares: true }), ledger, nowMs: DAY2 + 3 * MIN, execution: EXEC }));
+  assert.equal(ledger.trades[s.tradeId].state, "closed"); assert.equal(expectedEquities(ledger).SXT || 0, 0);
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  assert.ok(noShort(wb));
+});
+await ok("resting stop: a stop that fills at Webull closes the trade there; no second sell later", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "SFL", 40, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: T0 + 3 * MIN, execution: EXEC }));
+  wb.fill(wb.placed.at(-1).client_order_id, 139.9);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: T0 + 6 * MIN, execution: EXEC }));
+  const t = ledger.trades[s.tradeId];
+  assert.equal(t.state, "closed"); assert.equal(t.openQty, 0); assert.equal(t.closeFillPrice, 139.9);
+  assert.equal(t.mirrorCloseReason, "resting-stop");
+  assert.ok(t.labels.includes("Stopped out at Webull by its resting stop order"), t.labels.join("; "));
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  const n = wb.placed.length;
+  const er = engOf([], [closedRow(s, { status: "stock-stop", exitMid: 139.5 })], BUILT2);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], BUILT2), er, ledger, { shares: true }), ledger, nowMs: DAY2, execution: EXEC }));
+  assert.equal(wb.placed.length, n, "the engine's later close sends nothing");
+  const tt = ledgerToTestTrades(ledger).find((x) => x.tradeId === s.tradeId);
+  assert.ok(tt.attempts.some((a) => a.phase === "stop" && a.status === "FILLED"));
+  assert.ok(noShort(wb));
+});
+await ok("resting stop: none above the price, none for core holdings, none without the switch", async () => {
+  const wb = fakeWebull();
+  const hi = shr("technicals", "SHI", 10, { stopLevel: 151, lastSpot: STOCK }), core = shr("trend", "SPY", 10, { setup: "core", stopLevel: null }), off = shr("reversion", "SOF", 10, { stopLevel: 140, lastSpot: STOCK });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([hi, core, off]), null, { shares: true }), ledger: null, nowMs: T0, execution: EXEC });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([hi, core]), ledger, { shares: true }), ledger, nowMs: T0 + 3 * MIN, execution: EXEC }));
+  assert.equal(wb.placed.filter((o) => o.order_type === "STOP_LOSS").length, 0);
+  const wb2 = fakeWebull();
+  let l2 = await boughtShares(wb2, off, null);
+  ({ ledger: l2 } = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([off]), l2, { shares: true }), ledger: l2, nowMs: T0 + 3 * MIN }));
+  assert.equal(wb2.placed.filter((o) => o.order_type === "STOP_LOSS").length, 0, "the library default is off");
+});
+await ok("resting stop: GTC refused falls back to DAY; refused both ways on two trades turns stops off for a week", async () => {
+  const refusing = (refuse) => { const wb = fakeWebull(), base = wb.placeOrder;
+    wb.placeOrder = async (a, list) => { if (list[0].order_type === "STOP_LOSS" && refuse(list[0])) throw Object.assign(new Error("order type not supported"), { status: 400 }); return base(a, list); };
+    return wb; };
+  // GTC refused, DAY taken.
+  const wb = refusing((o) => o.time_in_force === "GTC"), s = shr("technicals", "SGD", 10, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  for (let i = 1; i <= 2; i++) ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: T0 + i * 3 * MIN, execution: EXEC }));
+  let t = ledger.trades[s.tradeId];
+  assert.deepEqual(t.stopAttempts.map((a) => [a.tif, a.status]), [["GTC", "REJECTED"], ["DAY", "SENT"]]);
+  assert.equal(ledger.stopOrders.tif, "DAY");
+  // Both refused on two trades: off for every trade for 7 days.
+  const wb2 = refusing(() => true), a = shr("technicals", "SA1", 10, { stopLevel: 140, lastSpot: STOCK }), b = shr("reversion", "SA2", 10, { stopLevel: 140, lastSpot: STOCK });
+  let { ledger: l2 } = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([a, b]), null, { shares: true }), ledger: null, nowMs: T0, execution: EXEC });
+  wb2.fillOpen();
+  for (let i = 1; i <= 3; i++) ({ ledger: l2 } = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([a, b]), l2, { shares: true }), ledger: l2, nowMs: T0 + i * 3 * MIN, execution: EXEC }));
+  assert.deepEqual(l2.trades[a.tradeId].stopAttempts.map((x) => [x.tif, x.status]), [["GTC", "REJECTED"], ["DAY", "REJECTED"]]);
+  assert.ok(l2.trades[a.tradeId].stopOff && l2.trades[b.tradeId].stopOff);
+  assert.ok(Date.parse(l2.stopOrders.unsupportedUntil) > T0 + 6 * 24 * H, "off for 7 days");
+  const c = shr("technicals", "SA3", 10, { stopLevel: 140, lastSpot: STOCK });
+  ({ ledger: l2 } = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([a, b, c]), l2, { shares: true }), ledger: l2, nowMs: T0 + 12 * MIN, execution: EXEC }));
+  wb2.fillOpen();
+  ({ ledger: l2 } = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([a, b, c]), l2, { shares: true }), ledger: l2, nowMs: T0 + 15 * MIN, execution: EXEC }));
+  assert.equal((l2.trades[c.tradeId].stopAttempts || []).length, 0, "no stop sent while off");
+  assert.equal(l2.trades[c.tradeId].openQty, 10, "the trade itself is unaffected");
+  assert.equal(l2.reconciliation.status, "matched", JSON.stringify(l2.reconciliation.alerts));
+});
+
+await ok("resting stop: a live price already at or under the stop sends no stop (the engine exit sells it)", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "SLV", 10, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: T0 + 3 * MIN, quoteFn: fellTo(139.5), execution: EXEC }));
+  const t = ledger.trades[s.tradeId];
+  assert.equal(wb.placed.filter((o) => o.order_type === "STOP_LOSS").length, 0);
+  assert.ok(!t.stopOff && !(ledger.stopOrders?.refused || []).length, "not counted as a refusal");
+  assert.match(t.stopNote, /at or under its stop/);
+});
+await ok("resting stop: an unconfirmed stop cancel clears once the stop reads final", async () => {
+  const t = { entryAttempts: [], exitAttempts: [], stopAttempts: [{ phase: "stop", status: "CANCELLED", cancelFails: 3 }], needsReview: true, reviewCode: "CANCEL_UNCONFIRMED", note: "couldn't confirm the stop order was cancelled; check Webull by hand" };
+  resolveOrderReview(t);
+  assert.equal(t.needsReview, false); assert.equal(t.reviewCode, null);
 });
 
 console.log(`Webull quantities and shares: ${passed} checks passed${failed ? `, ${failed} FAILED` : ""} (risk $${RISK}, option $${PX}, stock $${STOCK}, half-spread $${HALF}).`);
