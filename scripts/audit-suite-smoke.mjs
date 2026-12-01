@@ -13,7 +13,7 @@ import { createContext, dirStore } from "../lib/audit/context.mjs";
 import { runChecks, buildReport, publicLines, compareReports, reportMarkdown } from "../lib/audit/report.mjs";
 import { PAGE_PROBE_JS } from "../lib/audit/site.mjs";
 import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs";
-import { assessPr, inMergeWindow, claimsOf } from "../lib/audit/threads.mjs";
+import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/threads.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
@@ -146,14 +146,23 @@ await t("PR audit: merge windows, cost check, CHANGELOG, tests, next build", () 
   assert.equal(ok.state, "pass", ok.problems.join("; "));
   assert.equal(assessPr({ ...pr, merged_at: "2026-11-24T18:00:00Z" }, { files: ["docs/x.md"], checks: { total: 0, bad: 0 } }).changelog, "pass", "docs only needs no line");
   assert.equal(claimsOf("Plain first line.\n\n🤖 Generated"), "Plain first line.");
+  assert.equal(a.audit, "skip", "merged before the self-audit rule");
+  const late = { ...pr, merged_at: "2026-12-02T18:00:00Z" };
+  assert.equal(assessPr(late, { files: ["docs/x.md"], checks: { total: 1, bad: 0 } }).audit, "warn", "no audit stated");
+  assert.equal(assessPr({ ...late, body: late.body + "\n\n## Audits (two passes)\n- Audit 1 found X" }, { files: ["docs/x.md"], checks: { total: 1, bad: 0 } }).audit, "pass");
+  for (const yes of ["Audited twice: engine isolation", "Audit 2: clean", "Self-audit done", "two audits passed", "## Audit\n- ok"]) assert.ok(statesAudit(yes), yes);
+  for (const no of ["Follow-up to the news labeling audit (#948 shipped the structured events).", "owner-market-brief (+audit), owner-settings, picks-run-archive", "Adds the audit-report.json key"]) assert.ok(!statesAudit(no), no);
 });
 await t("rules table reads one PR column per rule", () => {
-  const rows = rulesTable({ "prs.merged": { state: "warn", finding: "x" }, "cost.ai": { state: "pass", finding: "" } }, [{ number: 3, cost: "warn", window: "pass", changelog: "pass", ci: "pass", tests: "pass", after: "pass" }]);
+  const rows = rulesTable({ "prs.merged": { state: "warn", finding: "x" }, "cost.ai": { state: "pass", finding: "" } }, [{ number: 3, cost: "warn", window: "pass", changelog: "pass", ci: "pass", tests: "pass", after: "pass", audit: "warn" }]);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by["rules.cost-check"].state, "warn"); assert.ok(/#3/.test(by["rules.cost-check"].finding));
   assert.equal(by["rules.merge-windows"].state, "pass");
   assert.equal(by["rules.ai-budget"].state, "pass");
   assert.equal(by["rules.data-fresh"].state, "skip");
+  assert.equal(by["rules.self-audit"].state, "warn"); assert.equal(by["rules.self-audit"].review, "review.threads");
+  const early = rulesTable({ "prs.merged": { state: "pass", finding: "" } }, [{ number: 4, audit: "skip", cost: "pass" }]);
+  assert.equal(early.find((r) => r.id === "rules.self-audit").state, "skip", "no PR held to the rule yet");
 });
 
 // --- report -----------------------------------------------------------------

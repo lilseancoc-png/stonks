@@ -121,10 +121,14 @@ and statuses, and the first Daily build after the merge. Each PR gets `ci`,
 `changelog`, `cost` (the PR states the AI cost when it changes pick, engine or
 AI code), `window` (not merged 11:00 to 11:20 or 15:30 to 15:50 ET on a
 trading day), `tests` (a test changed beside `lib/` or `api/` code) and
-`after` (the next Daily build passed), plus `claims`: the PR's own summary
-lines. `review.threads` in the mingstreet-audit skill matches each project
-thread to its PR and holds the thread's claimed outcome against these rows and
-the later checks.
+`after` (the next Daily build passed) and `audit` (the PR states the thread's
+own audit of its work: an "Audits" heading, "Audit 1 / 2", "audited twice",
+"self-audit"; Owner rule of 2026-12-01, so a PR merged before that date shows
+`skip`), plus `claims`: the PR's own summary lines. `review.threads` in the
+mingstreet-audit skill matches each project thread to its PR and holds the
+thread's claimed outcome against these rows and the later checks; it also
+covers threads with no PR (roadmaps, reviews, research), which must end with
+an audit of their own document or findings (standing rule `rules.self-audit`).
 
 **The public log** (the repo is public) prints only check ids, states and
 numeric counts: no finding text, no stock, trade, file or person. Findings
