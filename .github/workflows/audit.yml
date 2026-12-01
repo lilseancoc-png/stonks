@@ -1,12 +1,25 @@
 name: Audit
 
-# The on-demand audit (docs/audit-pipeline.md): a preset, areas or single
-# checks from lib/audit/checks.mjs, run when the Owner presses Run workflow.
+# The audit loop (docs/audit-pipeline.md): scripted checks from
+# lib/audit/checks.mjs, including the Owners' standing rules and the merged-PR
+# audit, run on a weekday schedule, after each merge to main and whenever the
+# Owner presses Run workflow.
+#   - schedule: quick after the 11:00 ET Top Picks run and after the close,
+#     full every weekday evening (UTC times; GitHub may start them late).
+#   - push to main: since-last (the quick checks plus every check whose files
+#     changed), skipped for render-only and chore commits.
 # Read-only: it reads the repo, the private store, the public site and
 # GitHub, and writes one Owner-only report (audit-report.json). No AI call,
 # no order, no deploy. The log prints only check ids, states and counts
 # (the repo is public); findings and subjects stay in the report.
 on:
+  schedule:
+    - cron: "40 17 * * 1-5"   # quick: 12:40 EST / 13:40 EDT
+    - cron: "50 21 * * 1-5"   # quick: 16:50 EST / 17:50 EDT
+    - cron: "30 2 * * 2-6"    # full: 21:30 EST / 22:30 EDT, Monday to Friday evenings
+  push:
+    branches: [main]
+    paths-ignore: ["app.js", "index.html", "styles.css", "research/**"]
   workflow_dispatch:
     inputs:
       preset:
@@ -32,13 +45,32 @@ permissions:
   actions: read
   issues: read
   pull-requests: read
+  checks: read
+  statuses: read
   deployments: read
 
 jobs:
   audit:
+    # A merge runs the audit; a scheduled refresh commit does not.
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore')
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
+      - name: Pick the checks for this trigger
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_PRESET: ${{ inputs.preset }}
+        run: |
+          case "$EVENT" in
+            schedule) if [ "$SCHEDULE" = "30 2 * * 2-6" ]; then p=full; else p=quick; fi; t=schedule ;;
+            push) p=since-last; t=merge ;;
+            *) p="${INPUT_PRESET:-quick}"; t=manual ;;
+          esac
+          case "$p" in quick|full|deep|since-last) ;; *) echo "::error::unknown preset"; exit 2 ;; esac
+          echo "PRESET=$p" >> "$GITHUB_ENV"
+          echo "TRIGGER=$t" >> "$GITHUB_ENV"
+          echo "Audit preset $p ($t)"
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -49,15 +81,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Install a browser for the page checks
-        env:
-          PRESET: ${{ inputs.preset }}
         run: |
           npm install --prefix "$RUNNER_TEMP/audit-browser" --no-audit --no-fund playwright@1.64.1
           if [ "$PRESET" = "quick" ]; then browsers="chromium"; else browsers="chromium webkit"; fi
           "$RUNNER_TEMP/audit-browser/node_modules/.bin/playwright" install --with-deps $browsers
       - name: Run the audit
         env:
-          PRESET: ${{ inputs.preset }}
           IDS: ${{ inputs.ids }}
           AREAS: ${{ inputs.areas }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/audit-browser/node_modules/playwright/index.mjs
@@ -68,7 +97,7 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           case "$IDS$AREAS" in *[!A-Za-z0-9.,_-]*) echo "::error::ids and areas take letters, digits, dots, dashes and commas only"; exit 2;; esac
-          args="--public --exit-zero --write-report"
+          args="--public --exit-zero --write-report --trigger $TRIGGER"
           if [ -n "$IDS" ]; then args="$args --ids $IDS"; fi
           if [ -n "$AREAS" ]; then args="$args --areas $AREAS"; fi
           if [ -z "$IDS$AREAS" ]; then args="$args --preset $PRESET"; fi
