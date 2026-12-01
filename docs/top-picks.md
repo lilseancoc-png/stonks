@@ -2178,3 +2178,40 @@ uses, no new AI call:
   like, the level and rating news). About 40 tokens a name.
 
 The grade itself and the conviction bars are unchanged.
+
+## The full picture for the AI grader, December 1, 2026
+
+The Owners asked that the site's research desks feed the grader's judgment,
+not only its pages. The final grader's prompt now carries, after the macro
+block, the crowd lines and four new blocks (`lib/grader-context.mjs`, joined by
+`graderFullPictureBuilder` in `build.mjs`). Each is on by default and has its
+own Owner Settings switch on the Engine hooks tab (0 leaves that block out and
+the rest unchanged):
+
+| Switch | Block | Source |
+|---|---|---|
+| `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. | `crowd.json`, the day's shadow row |
+| `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
+| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
+| `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
+| `PICKS_GRADER_ENGINES` | STRATEGY ENGINES: the engines' open trades on the name (same side or opposite), their closes there in the last 30 days and the Fundamentals standing rank. | `engines-record.json`, `engines-state.json` |
+
+Every block says how far its source has been tested (none has shown an edge
+yet), and none adds points, opens a gate or vetoes a trade: the grader reads
+them and decides. A block whose data is missing or throws is left out. The
+blocks ride the per-name context, so the cache signature hashes the same text
+the grader reads; the five-hour stable-swing guard still lets a grade be
+reused while the decision inputs have not moved, so the change does not force
+a re-grade on deploy.
+
+New record trades carry `graderContext` (the date plus the blocks that were
+on) while the grader is live, and the Track Record draws a dated divider
+(`ACC_RULE_DIMS` key `graderctx`). It is measured by the loop scorecard's AI vs
+rules table and the grader's direction IC.
+
+Cost: measured on a busy example, the four new blocks come to about 750 input
+tokens (news 330 with three events, valuation 180, market 130, engines 110) and
+the crowd lines about 120 more; a name with four news events and two earlier
+ones reaches about 1,100, a quiet name about 400. At most about 24 grader calls
+a day, that is at most about 26,000 tokens, under $0.06 a day at the Sonnet
+input rate. No new call, download, function or workflow. Test: `node scripts/grader-context-smoke.mjs`.

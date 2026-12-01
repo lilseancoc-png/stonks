@@ -37740,6 +37740,9 @@ ${renderExportBindings()}
     // Every earlier record trade ran with the grader live, so an unstamped
     // trade reads as live and no divider appears until the mode changes.
     { key:'grader', get:function(e){ return (e && e.graderMode) || 'live'; } },
+    // What the AI grader read beyond the base prompt (crowd, news events,
+    // valuation, market type, engines), stamped from 2026-12-01.
+    { key:'graderctx', get:function(e){ return (e && typeof e.graderContext === 'string' && e.graderContext) || ''; } },
     // Self-improving loop settings version (lib/self-loop/tune.mjs), stamped
     // only on trades opened under live self-tuning, so every live change
     // gets its own dated divider.
@@ -37808,6 +37811,7 @@ ${renderExportBindings()}
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){

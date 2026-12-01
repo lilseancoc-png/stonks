@@ -74,6 +74,7 @@ import { assessOptionEntryEconomics, OPTION_ENTRY_POLICY_VERSION } from "../lib/
 import { entryVolatilityRisk, ENTRY_VOLATILITY_POLICY } from "../lib/entry-volatility-risk.mjs";
 import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/news-feed.mjs";
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
+import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
@@ -18877,6 +18878,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -18899,6 +18901,7 @@ export {
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -29170,7 +29173,7 @@ async function writeTopPicksFile(chains, narratives, builtAtIso, unusualPayload 
   // Keep their original review/cache and source snapshot independent of the
   // new policy. Both passes retain the existing six-candidate and skip gates.
   const legacyAi = baseOpts.marketAssessment
-    ? await generateAiTheses(preScored, macroBackdrop, {...baseOpts,rfr,marketLanes:false}, thesisProsePrior || {})
+    ? await generateAiTheses(preScored, macroBackdrop, {...baseOpts,rfr,marketLanes:false,regimeLab}, thesisProsePrior || {})
     : null;
   const preparedScored = prepareTopPicksScoring(preScored, macroBackdrop, baseOpts.marketAssessment);
   // Self-improving loop, step 4 (lib/self-loop/tune.mjs): the live settings,
@@ -29182,7 +29185,7 @@ async function writeTopPicksFile(chains, narratives, builtAtIso, unusualPayload 
   if (tuning) console.log(`[loop] self-tuning v${loopPlan.version} live: ${settingsSummary(loopPlan.settings)}; ${tuning.moved} total(s) moved, ${tuning.evBlocked.length} below the value gate${loopPlan.frozen ? " (frozen: no new self-changes)" : ""}`);
   // The Owner's market mode applies to the Top Picks decision only; the
   // legacy research pass above and below keeps the plain rules.
-  const aiThesis = await generateAiTheses(topScored, macroBackdrop, { ...baseOpts, rfr, marketMode, ownerControls, loopBar }, baseOpts.marketAssessment ? thesisProsePrior?.__topPicksMarket || {} : thesisProsePrior || {});
+  const aiThesis = await generateAiTheses(topScored, macroBackdrop, { ...baseOpts, rfr, marketMode, ownerControls, loopBar, regimeLab }, baseOpts.marketAssessment ? thesisProsePrior?.__topPicksMarket || {} : thesisProsePrior || {});
   // LEAPS reads the full preScored universe after the short-term grader.
   // It clones pillars, writes leaps-picks.json only, and does not change
   // preScored, the thesis map, or picks.json. A failure here stays off that path.
@@ -29875,7 +29878,7 @@ export function thesisCacheSig(r, side, kind, macroRegime, macroCalendar = null,
   // technical levels, IV momentum, and every scored value all participate even
   // when their coarse material buckets above did not change.
   const basePromptHash = createHash("sha256")
-    .update(buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow, ...context }) + macroGraderBlock(r, side, context?.macroContext || null) + crowdGraderBlock(r, side, context?.crowdGauges || null, context?.crowdShadow || null))
+    .update(buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow, ...context }) + macroGraderBlock(r, side, context?.macroContext || null) + crowdGraderBlock(r, side, context?.crowdGauges || null, context?.crowdShadow || null) + (typeof context?.fullPicture === "function" ? context.fullPicture(r, side) : ""))
     .digest("hex")
     .slice(0, 24);
   const instructionSig = thesisInstructionSignature().slice(0, 24);
@@ -30155,6 +30158,72 @@ export function graderContextBuilder(opts = {}) {
   };
 }
 
+// The full picture for the AI grader (2026-12-01, lib/grader-context.mjs):
+// the news events, valuation, market type and engines blocks for one name and
+// side, each behind its PICKS_GRADER_* switch. `opts.graderInputs` comes from
+// main() (prior valuation-lab.json, the news event log rows, the market-risk
+// stamp, the engine record and state); `opts.regimeLab` is this run's Regime
+// Lab label. A block whose data is missing, or that throws, is left out.
+export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
+  const on = {
+    news: env.news ?? PICKS_GRADER_NEWS, valuation: env.valuation ?? PICKS_GRADER_VALUATION,
+    market: env.market ?? PICKS_GRADER_MARKET, engines: env.engines ?? PICKS_GRADER_ENGINES,
+  };
+  if (!on.news && !on.valuation && !on.market && !on.engines) return () => "";
+  const gi = opts.graderInputs || {};
+  const nowIso = opts.builtAtIso || new Date().toISOString();
+  const nowMs = Date.parse(nowIso) || Date.now();
+  const dataOf = {};
+  for (const r of Array.isArray(scored) ? scored : []) if (r?.sym && r.data) dataOf[r.sym] = r.data;
+  const spy = gi.spy || dataOf.SPY || null;
+  let longBySym = null;
+  const longFor = (sym) => {
+    if (!longBySym) {
+      try {
+        longBySym = Array.isArray(gi.newsLogRows) && gi.newsLogRows.length
+          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => moveSince(ev.at, dataOf[s], spy), volOf: (s) => dailyVolPct(dataOf[s]) })
+          : {};
+      } catch { longBySym = {}; }
+    }
+    return longBySym[sym] || [];
+  };
+  const F = on.valuation ? valuationLabFactory() : null;
+  const calcMemo = {};
+  const calcFor = (sym, row, spot) => {
+    if (sym in calcMemo) return calcMemo[sym];
+    let out = null;
+    try {
+      const now = { ...row, spot: spot > 0 ? spot : row.spot };
+      const def = F.defaults(now);
+      const c = F.compute(now, def.inputs);
+      let imp = {};
+      try { imp = F.implied(now, def.inputs) || {}; } catch { imp = {}; }
+      out = { value: pnum(c?.value), street: pnum(c?.methods?.street?.value), used: Array.isArray(c?.used) ? c.used : [], impliedG1: pnum(imp.g1), inputG1: pnum(c?.inputs?.g1) };
+    } catch { out = null; }
+    calcMemo[sym] = out;
+    return out;
+  };
+  const safe = (fn) => { try { return fn() || []; } catch { return []; } };
+  return (r, side) => {
+    if (!r?.sym) return "";
+    const L = [];
+    if (on.news) L.push(...safe(() => newsGraderLines(r, side, {
+      events: r.data?._newsEvents?.list || [], long: longFor(r.sym),
+      moveOf: (ev) => moveSince(ev.at, r.data, spy), volPct: dailyVolPct(r.data), nowMs,
+    })));
+    if (on.valuation) {
+      const row = gi.valuation?.rows?.[r.sym] || null;
+      if (row) L.push(...safe(() => valuationGraderLines(r, side, { row, calc: calcFor(r.sym, row, pnum(r.data?.spot)), asOf: gi.valuation?.builtAtIso || null, spot: pnum(r.data?.spot) })));
+    }
+    if (on.market) L.push(...safe(() => marketGraderLines(side, { regime: opts.regimeLab?.today || null, risk: gi.marketRisk || null })));
+    if (on.engines && gi.engines) L.push(...safe(() => enginesGraderLines(r, side, {
+      open: gi.engines.open, closed: gi.engines.closed, rank: gi.engines.rank,
+      nameOf: (id) => strategyEngineName(id) || id, isShares: engineIsSharesTrade, nowMs,
+    })));
+    return graderContextBlock(L);
+  };
+}
+
 // AI final grader switch (2026-11-08): AI_THESIS=0 (a repo variable passed by
 // daily.yml) turns the grader off while everything else stays the same, so a
 // grader-off period can be compared with a grader-on period on the record.
@@ -30188,7 +30257,11 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
   // Crowd lines (PICKS_CROWD_GRADER=1 only); the gauges ride the per-name
   // context so the cache signature turns over with them.
   const graderCrowd = PICKS_CROWD_GRADER ? (macroBackdrop?.crowdGauges || null) : null;
-  const contextFor = (sym) => ({ ...graderContext(sym), ...(graderMacroContext ? { macroContext: graderMacroContext } : {}), ...(graderCrowd ? { crowdGauges: graderCrowd, crowdShadow: shadowRowFor(opts.shadow, sym) } : {}) });
+  // The full picture (news events, valuation, market type, engines): one
+  // function per run; it rides the per-name context so the cache signature
+  // hashes the same text the grader reads.
+  const fullPicture = graderFullPictureBuilder(opts, scored);
+  const contextFor = (sym) => ({ ...graderContext(sym), ...(graderMacroContext ? { macroContext: graderMacroContext } : {}), ...(graderCrowd ? { crowdGauges: graderCrowd, crowdShadow: shadowRowFor(opts.shadow, sym) } : {}), fullPicture });
   const edgeGate = opts.priorClosed ? edgeGatedConviction(opts.priorClosed, opts.builtAtIso) : null;
   const strongBar = edgeGate?.strongBar ?? PICKS_TIER_STRONG;
   const cands = aiGraderCandidates(preScored, macroBackdrop, opts);
@@ -30257,6 +30330,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         macroGraderBlock(r, side, graderMacroContext) +
         creditGraderBlock(r) +
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
+        fullPicture(r, side) +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
         (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
       let response = null, model;
@@ -31636,6 +31710,10 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // AI final grader mode at entry (live / off / keyless, since
       // 2026-11-08) so a grader-off period can be compared on the record.
       ...(picksPayload?.rosterMeta?.aiGraderMode ? { graderMode: picksPayload.rosterMeta.aiGraderMode } : {}),
+      // Which full-picture blocks the AI grader read (lib/grader-context.mjs,
+      // since 2026-12-01), only while the grader is live, so the Track Record
+      // draws a dated divider and a block switched off splits the record.
+      ...(PICKS_GRADER_CONTEXT_VERSION && picksPayload?.rosterMeta?.aiGraderMode === "live" ? { graderContext: PICKS_GRADER_CONTEXT_VERSION } : {}),
       // Self-improving loop settings version when the trade opened under
       // live self-tuning (lib/self-loop/tune.mjs), so the Track Record draws
       // a dated divider at every live change. Absent otherwise.
@@ -40811,6 +40889,10 @@ async function main() {
   // News event log (lib/news-events.mjs, Owner-only, accumulates): read
   // before the wipe, written after it in the research block.
   const newsEventLogPrev = await readPriorDataJson(NEWS_EVENT_LOG_KEY);
+  // The prior Valuation lab file, for the AI grader's valuation block
+  // (PICKS_GRADER_VALUATION; the lab itself is rebuilt after Top Picks).
+  // Read before the wipe; missing or bad = no valuation block this run.
+  const valuationLabPrev = PICKS_GRADER_VALUATION ? await readPriorDataJson(VALUATION_LAB_KEY) : null;
   // Valuation umbrella state (SEC legal read + daily log): read before the
   // wipe, written after it with the Valuation lab.
   const valuationUmbrellaPrev = await readPriorDataJson(VALUATION_UMBRELLA_KEY);
@@ -42698,6 +42780,17 @@ async function main() {
     // cross-sectional weights can lean toward signals that have actually predicted.
     // No-op until gate-era outcomes accumulate (today: bySignal carries no IC).
     signalIc: buildSignalIcMap(picksAccuracyPrev?.stats?.bySignal),
+    // The full picture for the AI grader (lib/grader-context.mjs, 2026-12-01):
+    // inputs for the news events, valuation, market-risk and engines blocks.
+    // Each block has its own PICKS_GRADER_* switch; context only.
+    graderInputs: (() => {
+      const gi = { spy: chains.SPY || null };
+      if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = readNewsEventLog(newsEventLogPrev).rows; } catch { gi.newsLogRows = null; } }
+      if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
+      if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
+      if (PICKS_GRADER_ENGINES && enginesLoaded?.record && !enginesLoaded.skip) gi.engines = { open: enginesLoaded.record.open || [], closed: enginesLoaded.record.closed || [], rank: enginesLoaded.state?.engines?.fundamentals?.rank || null };
+      return gi;
+    })(),
   };
   // Regime Lab labels (A1-A10): the market's volatility era x trend character
   // from SPY / QQQ / IWM, VIX and VIX3M, member breadth and correlation, all
