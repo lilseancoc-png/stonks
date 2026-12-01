@@ -53,6 +53,7 @@ const cookieHeader = (obj) => Object.entries(obj).map(([k, v]) => `${k}=${encode
 // ---- fake store -------------------------------------------------------------
 const now = Date.parse("2026-11-02T15:00:00Z");
 const files = {
+  "audit-report.json": { finishedAt: "2026-11-30T08:27:22Z", results: { "psych.reactive": { state: "pass", items: [{ subject: "a" }] } } },
   "briefs.json": { builtAtIso: "2026-11-02T14:00:00Z", current: { headline: "Stocks rise", sections: Array.from({ length: 40 }, (_, i) => ({ symbol: i === 3 ? "NVDA" : "SPY", text: "x".repeat(2000) })) } },
   "market-analysis.json": { builtAtIso: "2026-11-02T14:00:00Z", macroRegime: { band: "risk-on" } },
   "grades.json": { builtAtIso: "2026-11-02T14:00:00Z", gradeModelVersion: 9, regimeBand: "neutral", minConviction: 4, grades: {
@@ -471,6 +472,10 @@ async function tool(name, args, opts) {
   const pathed = await tool("get_feature", { feature_id: "market", path: "macroRegime" });
   assert.equal(pathed.structuredContent.results.band, "risk-on");
   assert.equal(pathed.structuredContent.access, "owner");
+  // Report keys can hold dots ("psych.reactive" in the audit report).
+  const dotted = await tool("get_feature", { feature_id: "quant", dataset: "audit", path: "results.psych.reactive.items.0" });
+  assert.equal(dotted.isError, false, JSON.stringify(dotted.structuredContent?.error));
+  assert.equal(dotted.structuredContent.results.subject, "a");
   for (const id of ["picks-fills", "webull-paper-ledger", "../picks-fills"]) {
     const denied = await tool("get_feature", { feature_id: id });
     assert.equal(denied.isError, true);

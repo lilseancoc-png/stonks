@@ -122,6 +122,10 @@ await t("report comparison: new, still open, fixed", () => {
   assert.ok(report.changes.new.includes("picks.track-record"));
   assert.ok(report.results["ops.switches"]);
   assert.ok(report.history.length === 1 && report.history[0].fail === report.summary.fail);
+  assert.equal(report.table.length, Object.keys(report.results).length, "one table row per check");
+  const tr = report.table.find((r) => r.id === "picks.track-record");
+  assert.ok(tr && tr.group === "picks" && tr.state === report.results["picks.track-record"].state && typeof tr.finding === "string");
+  assert.ok(report.table.every((r) => (r.state === "fail" || r.state === "warn") ? r.openSince : r.openSince === null));
 });
 await t("public lines carry no subject and no finding text", () => {
   const text = publicLines(report).join("\n");
