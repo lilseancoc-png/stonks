@@ -43450,7 +43450,7 @@ async function main() {
       newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY), nowIso: builtAtIso, act: actOk });
       const lv = (l) => newsPositionCheck.rows.filter((r) => r.level === l).length;
       // Counts only: this log is public.
-      console.log(`News against open trades: ${trades.length} trade(s) checked; ${lv("flag")} flag, ${lv("tighten")} tighten, ${lv("close")} close${newsPositionCheck.closes.size ? ` (${newsPositionCheck.closes.size} to close${refreshTopPicks ? " this run" : " at the next decision run"})` : ""}.`);
+      console.log(`News against open trades: ${trades.length} trade(s) checked; ${lv("flag")} flag, ${lv("tighten")} tighten, ${lv("close")} close${newsPositionCheck.closes.size ? ` (${newsPositionCheck.closes.size} to close${refreshTopPicks ? " this run" : " at the next decision run; engine trades at the next engine pass"})` : ""}.`);
     } catch (err) {
       newsPositionCheck = null;
       console.warn(`[news-positions] check skipped — ${String(err?.message || err).split("\n")[0]}`);
@@ -43585,7 +43585,17 @@ async function main() {
   }
   if (enginesLoaded) {
     let enginesRan = false;
-    if (refreshTopPicks && enginesEnabled() && !enginesLoaded.skip) {
+    // The management pack (2026-12-01, lib/engines/index.mjs manageOnly):
+    // the other in-session builds (10:00 and 13:30 ET) also mark the signal
+    // engines' open trades and run their exits and scale-outs; entries stay
+    // on the 11:00 and 15:30 ET Top Picks runs. runEngines skips a build
+    // outside market hours and when ENGINES_MANAGE is off.
+    const enginesManageOnly = !refreshTopPicks;
+    // What this bake's engine step did, for daily.yml (gitignored
+    // ./engines-run.json): a management run that closed or trimmed a trade
+    // sends the Webull paper mirror.
+    let enginesRunMarker = { ran: false, manage: enginesManageOnly, closed: 0, trimmed: 0 };
+    if (enginesEnabled() && enginesLoaded && !enginesLoaded.skip) {
       try {
         let accForEngines = null;
         try { accForEngines = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no flagship record this run */ }
@@ -43625,16 +43635,18 @@ async function main() {
           research: await loadEnginesResearch(ROOT),
           controls: ownerControlsRun,
           newsCloses: newsClosesRun,
+          manageOnly: enginesManageOnly,
           marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {
           // Outside market hours (a forced build): nothing marked or opened.
-          console.log(`[engines] not run: ${enginesRun.skipped}`);
+          console.log(`[engines] not run${enginesManageOnly ? " (management pass)" : ""}: ${enginesRun.skipped}`);
         } else {
           const enginesInfo = await writeEngineFiles(DATA_DIR, enginesRun);
           enginesRan = true;
           const es = enginesRun.summary;
-          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page — ${es.opened} opened, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
+          enginesRunMarker = { ran: true, manage: enginesManageOnly, closed: es.closed || 0, trimmed: es.trimmed || 0 };
+          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page${enginesManageOnly ? " (management pass)" : ""} — ${es.opened} opened, ${es.trimmed || 0} trimmed, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
         }
       } catch (err) {
         console.warn(`[engines] run skipped, stored files carried forward — ${String(err?.message || err).split("\n")[0]}`);
@@ -43643,11 +43655,13 @@ async function main() {
     if (!enginesRan) {
       try {
         const carried = await carryEngineFiles(DATA_DIR, enginesLoaded);
-        if (carried) console.log(`[engines] carried ${carried} engine file(s) forward${refreshTopPicks ? "" : " until the next scheduled Top Picks run"}`);
+        if (carried) console.log(`[engines] carried ${carried} engine file(s) forward${refreshTopPicks ? "" : " until the next engine run"}`);
       } catch (err) {
         console.warn(`[engines] carry-forward skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
     }
+    // Counts only (the repo is public).
+    try { await writeFile(resolve(ROOT, "engines-run.json"), JSON.stringify(enginesRunMarker), "utf8"); } catch { /* the mirror dispatch just does not fire */ }
   }
   // The news-against-open-trades log: this bake's rows, then each flagged
   // trade followed to its close (the P/L at the flag, the lowest since, the

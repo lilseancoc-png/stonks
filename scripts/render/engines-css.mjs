@@ -63,6 +63,10 @@ export function renderEnginesCss() {
 .eng-rules, .eng-notes { margin: 4px 0 8px; padding-left: 18px; max-width: 95ch; color: var(--text); font: 450 13px/1.55 var(--font-sans); }
 .eng-rules li, .eng-notes li { margin: 3px 0; }
 .eng-rules b, .eng-notes b { color: var(--text-strong); }
+.eng-sub-h { margin: 14px 0 4px; font: 600 14px/1.4 var(--font-sans); color: var(--text-strong); }
+.eng-ledger { margin-top: 6px; }
+.eng-ledger p { margin: 6px 0 2px; }
+.eng-ledger .eng-notes { margin: 2px 0 4px; }
 .eng-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 10px; }
 .eng-shared { margin-top: 3px; padding: 1px 7px; display: inline-block; border-radius: 6px; font: 600 11px/1.5 var(--font-sans); color: var(--warn); background: var(--warn-soft, color-mix(in srgb, var(--warn) 14%, transparent)); white-space: normal; }
 .eng-shared-holder { color: var(--accent, var(--text-strong)); background: color-mix(in srgb, var(--accent, var(--muted)) 12%, transparent); }

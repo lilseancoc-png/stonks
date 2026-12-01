@@ -417,6 +417,23 @@ function engEvidenceNote(t){
     return lineSvgHtml({ labels: keys.map(function(k){ return engAxisDay(k, yrs); }), series: shown, h: 240, zero: true, xEvery: engAxisEvery(keys.length),
       yFmt: function(v){ return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US'); }, ariaLabel: 'Running total of each strategy engine in dollars' }) + lineLegendHtml(shown);
   }
+  // The management pack (2026-12-01): each open trade's ledger (what would
+  // end it and the plan for it), the latest review, a part sold and the lead
+  // step. Shown in the row's detail beside the chance read.
+  function engHasMgmt(t){ return !!(t && (t.ledger || t.review || t.scale || t.lead)); }
+  function engLedgerHtml(t){
+    if (!engHasMgmt(t)) return '';
+    var L = t.ledger || {}, rv = t.review, bits = [];
+    function li(x){ return '<li>' + escapeHtml(x.text || '') + '</li>'; }
+    if ((L.inv || []).length) bits.push('<p class="crd-dim"><b>What would end it</b></p><ul class="eng-notes">' + L.inv.map(li).join('') + '</ul>');
+    if ((L.plan || []).length) bits.push('<p class="crd-dim"><b>The plan</b></p><ul class="eng-notes">' + L.plan.map(li).join('') + '</ul>');
+    if (rv) bits.push('<p class="crd-dim"><b>Latest review</b> (' + escapeHtml(rglEt(rv.at)) + ', review ' + (rv.n || 1) + '): ' + escapeHtml(rv.verdict === 'hold' ? 'hold' : String(rv.verdict || 'hold')) + ((rv.near || []).length ? '. Closest: ' + rv.near.map(escapeHtml).join('; ') : '') + '.</p>');
+    if (t.scale) bits.push('<p class="crd-dim"><b>Part sold</b> ' + escapeHtml(rglEt(t.scale.at)) + ': ' + t.scale.qty + ' of ' + t.scale.of + (t.scale.kind === 'shares' ? ' shares' : ' contracts') + ' at ' + engMoney(t.scale.px) + ' (' + slpPts(t.scale.pnlPct, 1) + '%); the rest ' + slpPts(t.restPnlPct, 1) + '% now, the whole trade ' + slpPts(t.optionPnlPct, 1) + '%.</p>');
+    if (t.lead) bits.push('<p class="crd-dim"><b>Lead engine:</b> sized ' + slpNum(t.lead.mult, 2) + 'x (the Allocator rates this setup ' + slpNum(t.lead.w, 2) + 'x).</p>');
+    return '<div class="eng-ledger">' + bits.join('') + '</div>';
+  }
+  function engRowDetail(t){ return (t.pop ? popWhyHtml(t.pop) : '') + engLedgerHtml(t); }
+  function engRowExpand(t){ return !t.pop && engHasMgmt(t) ? VIEWS.expandHtml('The plan and the latest review') : ''; }
   // The open count as Open picks counts it (2026-11-29): every listed row,
   // paper trials included and named.
   function engOpenCountWords(d){
@@ -430,7 +447,7 @@ function engEvidenceNote(t){
     (d.engines || []).forEach(function(e){ (e.open || []).forEach(function(t){ rows.push({ e: e, t: t }); }); });
     var cols = [
       { label: 'Engine', cell: function(r){ return '<button type="button" class="eng-link" data-eng-go="' + escapeHtml(r.e.id) + '">' + escapeHtml(r.e.name) + '</button>'; }, sort: function(r){ return r.e.name; } },
-      { label: 'Trade', cell: function(r){ return '<b>' + escapeHtml(r.t.symbol) + '</b> ' + engSideT(r.t) + '<div class="crd-dim eng-id">' + escapeHtml(r.t.tradeId || '') + '</div>' + engSharedHtml(r.t); }, sort: function(r){ return r.t.symbol; } },
+      { label: 'Trade', cell: function(r){ return engRowExpand(r.t) + '<b>' + escapeHtml(r.t.symbol) + '</b> ' + engSideT(r.t) + '<div class="crd-dim eng-id">' + escapeHtml(r.t.tradeId || '') + '</div>' + engSharedHtml(r.t); }, sort: function(r){ return r.t.symbol; } },
       { label: 'Setup', cell: function(r){ return escapeHtml(engSetup(r.e, r.t.setup)) + '<div class="crd-dim">score ' + slpNum(r.t.score, 0) + '</div>'; }, sort: function(r){ return r.t.setup; } },
       { label: 'Contract', cell: function(r){ return engContract(r.t) + '<div class="crd-dim">opened ' + escapeHtml(rglEt(r.t.entryDate)) + '</div>'; }, sort: function(r){ return Date.parse(r.t.entryDate) || 0; } },
       { label: 'Result', num: true, cell: function(r){ return engPnl(r.t.optionPnlPct) + '<div class="crd-dim">' + engMoney(r.t.contract && r.t.contract.mid) + ' → ' + engMoney(r.t.lastMid) + '</div>'; }, sort: function(r){ return r.t.optionPnlPct; } },
@@ -438,7 +455,7 @@ function engEvidenceNote(t){
       { label: 'Chance', num: true, title: POP_TIP, cell: function(r){ return popCellHtml(r.t, true); }, sort: function(r){ return popSortOf(r.t); } },
       { label: 'Exp. gain', num: true, title: EG_TIP, cell: function(r){ return egCellHtml(r.t); }, sort: function(r){ return egSortOf(r.t); } },
     ];
-    return VIEWS.tableHtml(cols, rows, { key: 'eng-open-all', empty: 'No engine has an open trade. New ones open at the 11:00 and 15:30 ET runs when a setup clears its bar.', detail: function(r){ return r.t.pop ? popWhyHtml(r.t.pop) : ''; } });
+    return VIEWS.tableHtml(cols, rows, { key: 'eng-open-all', empty: 'No engine has an open trade. New ones open at the 11:00 and 15:30 ET runs when a setup clears its bar.', detail: function(r){ return engRowDetail(r.t); } });
   }
   function engStatKpis(s, extra){
     s = s || {};
@@ -507,7 +524,7 @@ function engEvidenceNote(t){
   }
   function engOpenTable(e, d){
     var cols = [
-      { label: 'Trade', cell: function(t){ return '<b>' + escapeHtml(t.symbol) + '</b> ' + engSideT(t) + '<div class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</div>' + engSharedHtml(t); }, sort: function(t){ return t.symbol; } },
+      { label: 'Trade', cell: function(t){ return engRowExpand(t) + '<b>' + escapeHtml(t.symbol) + '</b> ' + engSideT(t) + '<div class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</div>' + engSharedHtml(t); }, sort: function(t){ return t.symbol; } },
       { label: 'Setup', cell: function(t){ return escapeHtml(engSetup(e, t.setup)) + '<div class="crd-dim">' + (e.core ? 'monthly target' : 'score ' + slpNum(t.score, 0)) + (t.trial ? ' · paper trial' : '') + (t.alloc && t.alloc.status !== 'new' ? ' · Allocator ' + (t.alloc.w === 0 ? 'would hold back' : slpNum(t.alloc.w, 2) + 'x') : '') + '</div>' + engFactsHtml(t); }, sort: function(t){ return t.setup; } },
       { label: 'Contract', cell: function(t){ return engContract(t) + '<div class="crd-dim">opened ' + escapeHtml(rglEt(t.entryDate)) + '</div>'; }, sort: function(t){ return Date.parse(t.entryDate) || 0; } },
       { label: 'In / now', num: true, cell: function(t){ return engMoney(t.contract && t.contract.mid) + ' → ' + engMoney(t.lastMid) + (t.fill && t.fill.basis === 'ask-bid' ? '<div class="crd-dim">booked: ask ' + engMoney(t.fill.entry) + (t.lastBid != null ? ' → bid ' + engMoney(t.lastBid) : '') + '</div>' : ''); }, sort: function(t){ return t.lastMid; } },
@@ -518,7 +535,7 @@ function engEvidenceNote(t){
       { label: 'Exp. gain', num: true, title: EG_TIP, cell: egCellHtml, sort: egSortOf },
       { label: 'Exit plan', cell: function(t){ return engExitPlan(t); }, nosort: true },
     ];
-    return VIEWS.tableHtml(cols, e.open || [], { key: 'eng-open-' + e.id, empty: 'No open trades. New ones open at the 11:00 and 15:30 ET runs when a setup clears the bar.', detail: function(t){ return t.pop ? popWhyHtml(t.pop) : ''; } });
+    return VIEWS.tableHtml(cols, e.open || [], { key: 'eng-open-' + e.id, empty: 'No open trades. New ones open at the 11:00 and 15:30 ET runs when a setup clears the bar.', detail: function(t){ return engRowDetail(t); } });
   }
   function engCandTable(e){
     var rows = e.candidates || [];
@@ -1240,6 +1257,24 @@ function engEvidenceNote(t){
       : '<p class="hint">No engine has changed a rule yet.</p>';
     return slpSection('eng-all-changes', 'Rule changes the engines made', log) + engFixesHtml(d);
   }
+  // The management pack (2026-12-01): the lead engines and what the lead
+  // step added, the scale-out sales and the management runs.
+  function engManageHtml(m){
+    if (!m) return '<p class="hint">The management pack has not run yet.</p>';
+    var lead = m.lead || {}, sc = m.scale || {}, rule = sc.rule || {}, mg = m.manage || {};
+    var leadRows = (m.leads || []).map(function(l){
+      var st = l.off ? engPill('Stepped back ' + engDay(l.off.date), 'evb-s-fail') : l.on ? engPill('Lead', 'evb-s-pass') : engPill('Not lead', 'evb-s-collect');
+      return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(l.engine) + '">' + escapeHtml(l.name) + '</button></td><td>' + st + '</td><td class="num">' + (l.open || 0) + '</td><td class="num">' + (l.closed || 0) + '</td><td class="num">' + engPnl(l.avgPct, 1) + '</td><td class="num ' + slpSign(l.usd) + '">' + engUsd(l.usd) + '</td><td class="num ' + slpSign(l.addedUsd) + '">' + engUsd(l.addedUsd) + '</td></tr>';
+    }).join('');
+    var leadTable = leadRows ? slpTable([['Engine', 'l'], ['Status'], ['Open lead trades', 1], ['Closed', 1], ['Average', 1, 'Average result of its closed lead trades, in % of the entry'], ['Dollars', 1], ['Added by the lead step', 1, 'Dollars made by the lead trades less what the same trades made at their size before the lead step: what the bigger size added or cost']], leadRows) : '';
+    var leadNote = '<p class="evb-note">Macro is picked for the market ahead and Reversion for today’s. A lead engine’s share setups are sized ' + slpNum(lead.mult || 1.5, 1) + 'x when the Allocator rates the setup above 1x, with ' + (lead.slots || 2) + ' more slots and ' + (lead.perRun || 1) + ' more new trade a run; the size never goes past ' + slpNum(lead.combinedMax || 2, 0) + 'x with every other step, and the loser brake still cuts it. Options are not tilted. An engine steps back on its own once ' + (lead.offN || 20) + ' or more of its lead trades have closed and together they average a loss with t under ' + slpNum(lead.offT != null ? lead.offT : -1, 0) + '; picking the leads again starts a fresh record. Owner Settings → Data &amp; desks → Strategy engines → Lead engines picks them or turns the tilt off.</p>';
+    var trims = (sc.recent || []).length ? slpTable([['Sold', 'l'], ['Trade', 'l'], ['Part', 1], ['Result at the sale', 1]], sc.recent.map(function(x){
+      return '<tr><td class="l">' + escapeHtml(rglEt(x.iso)) + '</td><td class="l"><b>' + escapeHtml(x.symbol || '') + '</b> ' + escapeHtml(engName(x.engine)) + ' <span class="crd-dim">' + escapeHtml(x.tradeId || '') + '</span></td><td class="num">' + x.qty + ' of ' + x.of + (x.kind === 'shares' ? ' shares' : ' contracts') + '</td><td class="num">' + engPnl(x.pnlPct, 1) + '</td></tr>';
+    }).join('')) : '<p class="hint">No part sold yet.</p>';
+    var scaleNote = '<p class="evb-note">An option trade on a setup that holds to its session limit, with ' + (rule.minQty || 2) + ' or more contracts, sells ' + Math.round((rule.optFrac || 0.5) * 100) + '% the first time it is up ' + (rule.optAtPct || 50) + '% at the mid; a share trade of ' + (rule.minShares || 3) + ' or more shares sells a third at ' + (rule.sharesAtr || 2) + ' ATR over the entry. The rest keeps its own exits, and the record blends the two parts into one result. Webull sells the same part. This was not history-tested first; Owner Settings → Engines scale out of winners turns it off for new sales. ' + (sc.open || 0) + ' open trade' + (sc.open === 1 ? ' has' : 's have') + ' sold part, ' + (sc.waiting || 0) + ' more ' + (sc.waiting === 1 ? 'has' : 'have') + ' a plan to; ' + (sc.closed || 0) + ' closed trade' + (sc.closed === 1 ? '' : 's') + ' sold part, and selling part added ' + engUsd(sc.addedUsd) + ' against holding all of it to the same exit.</p>';
+    var runs = '<p class="evb-note">Management passes: ' + (mg.on ? 'on' : 'switched off (Owner Settings → Engines manage open trades at 10:00 and 13:30 ET)') + '. At the 10:00 and 13:30 ET builds the signal engines mark and review every open trade and close or trim what has hit an exit; nothing new opens and nothing is learned there. The Webull paper account copies those exits right after. ' + (mg.last ? 'Last pass ' + escapeHtml(rglEt(mg.last.iso)) + ': ' + (mg.last.closed || 0) + ' closed, ' + (mg.last.trimmed || 0) + ' trimmed (' + (mg.runs || 0) + ' in the run log).' : 'None has run yet.') + ' ' + (m.reviewed || 0) + ' open trade' + (m.reviewed === 1 ? ' carries' : 's carry') + ' a review; open a row of the open-trades table for its plan and latest review.</p>';
+    return leadNote + leadTable + '<h4 class="eng-sub-h">Scale-out sales</h4>' + scaleNote + trims + '<h4 class="eng-sub-h">Management passes</h4>' + runs;
+  }
   function engAllHtml(d){
     var f = d.flagshipStats;
     var rows = (d.compare || []).map(function(c){
@@ -1274,10 +1309,11 @@ function engEvidenceNote(t){
       '<p class="evb-note">10-year yield ' + slpNum(mac.y10, 2) + '% (' + slpPts(mac.y10Chg, 0) + ' bp in a month) · financial conditions ' + slpNum(mac.nfci, 2) + ' (' + slpPts(mac.nfciChg, 2) + ' in four weeks) · dollar ' + slpPts(mac.usdChgPct, 1) + '% in a month · VIX ' + slpNum(mac.vix, 1) + ' (' + slpNum(mac.vixRatio, 2) + 'x the 3-month) · CPI ' + slpNum(mac.cpiYoy, 1) + '% on the year. Each number is the latest one that was public at the run.</p>';
 
     var lr = d.lastRun, last;
-    if (!lr) last = '<p class="hint">This file was carried forward by a build that was not a Top Picks run. The engines act only at the 11:00 and 15:30 ET runs.</p>';
+    if (!lr) last = '<p class="hint">This file was carried forward by a build that did not run the engines. New trades open only at the 11:00 and 15:30 ET runs; the 10:00 and 13:30 ET builds manage open trades.</p>';
     else last = '<ul class="eng-notes">' +
       '<li><b>Opened ' + (lr.opened || []).length + ':</b> ' + ((lr.opened || []).length ? lr.opened.map(escapeHtml).join(', ') : 'nothing cleared a bar') + '</li>' +
       '<li><b>Closed ' + (lr.closed || []).length + ':</b> ' + ((lr.closed || []).length ? lr.closed.map(function(c){ return escapeHtml(c.tradeId) + ' (' + escapeHtml(engExitLabel(d, c.status)) + ', ' + slpPts(c.optionPnlPct, 1) + '%)'; }).join(', ') : 'none') + '</li>' +
+      ((lr.trimmed || []).length ? '<li><b>Part sold ' + lr.trimmed.length + ':</b> ' + lr.trimmed.map(escapeHtml).join(', ') + '</li>' : '') +
       '<li><b>Shadow trades:</b> ' + (lr.shadowOpened || 0) + ' started, ' + (lr.shadowClosed || 0) + ' finished</li>' +
       '<li><b>Rule changes:</b> ' + ((lr.changes || []).length ? lr.changes.map(function(c){ return escapeHtml(engName(c.engine)) + ': ' + escapeHtml(c.text || ''); }).join(' ') : 'none') + '</li>' +
       ((lr.errors || []).length ? '<li class="sig-neg"><b>Errors:</b> ' + lr.errors.map(escapeHtml).join('; ') + '</li>' : '') + '</ul>';
@@ -1287,7 +1323,7 @@ function engEvidenceNote(t){
     }).join('')) : '<p class="hint">No contract is on more than one engine right now.</p>';
 
 
-    var runs = (d.runs || []).length ? slpTable([['Run'], ['Opened', 1], ['Closed', 1], ['Shadow started', 1], ['Shadow finished', 1], ['Rule changes', 1], ['Names read', 1], ['Went first', 'l', 'The engines take turns opening new trades, one each per pass, and the engine that goes first moves on by one every run'], ['Errors', 'l']], d.runs.map(function(r){ return '<tr><td>' + escapeHtml(rglEt(r.iso)) + (r.mode && r.mode !== 'on' ? ' <span class="crd-dim">(' + escapeHtml(r.mode) + ')</span>' : '') + '</td><td class="num">' + (r.opened || 0) + '</td><td class="num">' + (r.closed || 0) + '</td><td class="num">' + (r.shadowOpened || 0) + '</td><td class="num">' + (r.shadowClosed || 0) + '</td><td class="num">' + (r.changes || 0) + '</td><td class="num">' + (r.views == null ? '—' : r.views) + '</td><td class="l">' + (r.first ? escapeHtml(engName(r.first)) : '—') + '</td><td class="l">' + ((r.errors || []).length ? '<span class="sig-neg">' + r.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No run logged yet.</p>';
+    var runs = (d.runs || []).length ? slpTable([['Run'], ['Opened', 1], ['Closed', 1], ['Shadow started', 1], ['Shadow finished', 1], ['Rule changes', 1], ['Names read', 1], ['Went first', 'l', 'The engines take turns opening new trades, one each per pass, and the engine that goes first moves on by one every run'], ['Errors', 'l']], d.runs.map(function(r){ return '<tr><td>' + escapeHtml(rglEt(r.iso)) + (r.mode && r.mode !== 'on' ? ' <span class="crd-dim">(' + escapeHtml(r.mode) + ')</span>' : '') + (r.manage ? ' <span class="crd-dim">(management' + (r.trimmed ? ', ' + r.trimmed + ' trimmed' : '') + ')</span>' : '') + '</td><td class="num">' + (r.opened || 0) + '</td><td class="num">' + (r.closed || 0) + '</td><td class="num">' + (r.shadowOpened || 0) + '</td><td class="num">' + (r.shadowClosed || 0) + '</td><td class="num">' + (r.changes || 0) + '</td><td class="num">' + (r.views == null ? '—' : r.views) + '</td><td class="l">' + (r.first ? escapeHtml(engName(r.first)) : '—') + '</td><td class="l">' + ((r.errors || []).length ? '<span class="sig-neg">' + r.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No run logged yet.</p>';
 
     var hl = d.health, health = '';
     if (hl){
@@ -1317,6 +1353,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
+      slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
       slpSection('eng-all-market', 'What the market looks like to them', backdrop) +
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
