@@ -135,6 +135,47 @@ export function renderValuationLabJs() {
     return '<div class="vl-card vlx" id="vlx-card"><h3 class="vl-h3">Why it trades here</h3>' + (sum ? '<ul class="vlx-sum">' + sum + '</ul>' : '') + attr + '<div class="vlx-grid">' + lenses + '</div>' + vlHolesHtml() +
       '<p class="hint">From the build at the default inputs (your slider changes do not re-run it). Every reading comes from data the site already holds; nothing here is an AI call. Display only: it changes no pick, grade or engine.</p></div>';
   }
+  // ---- Trends in money and prices (2026-12-01) ----------------------------
+  // Which way rates, credit spreads, bond sales, hyperscaler capex and money
+  // by sector are moving (market), and this stock's trends with what another
+  // year of each would do to the value. Market trends tilt the umbrella's
+  // rates and financing odds; the stock's trends are its seventh factor.
+  var VLT_DIR = { up: ['Helps if it keeps going', 'vlx-up'], down: ['Hurts if it keeps going', 'vlx-down'], context: ['Context', 'vlx-ctx'] };
+  var VLT_WORD = { up: 'Rising', down: 'Falling', flat: 'Flat', widening: 'Widening', tightening: 'Tightening', rising: 'Rising', falling: 'Falling', steady: 'Steady' };
+  var VLT_TILT = { rates: ['higher for longer', 'cuts'], spreads: ['tighter credit', 'easier credit'], issuance: ['tighter credit', 'easier credit'], raising: ['tighter credit', 'easier credit'] };
+  function vltMarketWord(k, m){
+    if (k === 'capex') return m.dir === 'up' ? (m.slowing ? 'Rising, slowing' : 'Rising') : m.dir === 'down' ? 'Shrinking' : 'Holding';
+    return (VLT_WORD[m.dir] || m.dir) + (m.early ? ' (early)' : '');
+  }
+  function vlTrendsHtml(row){
+    var T = vlState.data && vlState.data.trends, tr = row && row.trends;
+    if (!T && !tr) return '<div class="vl-card vlt"><h3 class="vl-h3">Trends: where money and prices are moving</h3><p class="hint">Not in this build yet: the first full build after this change writes it (VALUATION_TRENDS=0 turns it off).</p></div>';
+    var mk = '';
+    if (T){
+      var ms = ['rates', 'spreads', 'issuance', 'raising', 'capex', 'flows'].map(function(k){
+        var m = T[k]; if (!m || !m.read) return '';
+        var tag = m.dir && m.dir !== 'unknown' && k !== 'flows' ? '<span class="vlx-pill vlx-ctx">' + escapeHtml(vltMarketWord(k, m)) + '</span> ' : '';
+        var tw = VLT_TILT[k], sg = function(x){ return (x >= 0 ? '+' : '') + x; };
+        var tilt = tw && m.tilt && (m.tilt.worse || m.tilt.lifted) ? ' Our odds move: chance of ' + tw[0] + ' ' + sg(m.tilt.worse) + ' points, chance of ' + tw[1] + ' ' + sg(m.tilt.lifted) + (k === 'rates' ? '.' : ' (scaled by how much credit bites the stock; credit trends together move these odds by at most 10 points).') : '';
+        return '<li class="vlx-f"><div class="vlx-fh">' + tag + '<b>' + escapeHtml(m.label || k) + '</b></div><div class="vlx-ft">' + escapeHtml(m.read + tilt) + '</div>' + (m.source ? '<div class="vlx-fe">Source: ' + escapeHtml(m.source) + (m.asOf ? ' · as of ' + escapeHtml(String(m.asOf)) : '') + '</div>' : '') + '</li>';
+      }).join('');
+      mk = '<section class="vlx-lens"><div class="vlx-lh"><h4>The market</h4></div><ul class="vlx-fl">' + (ms || '<li class="hint">No market trend read in this build.</li>') + '</ul></section>';
+    }
+    var st = '';
+    if (tr){
+      var its = (tr.items || []).map(function(it){
+        var pl = VLT_DIR[it.dir === 'up' || it.dir === 'down' ? (vlFin(it.effectPct) && it.effectPct < 0 ? 'down' : vlFin(it.effectPct) && it.effectPct > 0 ? 'up' : 'context') : 'context'];
+        var eff = vlFin(it.effectPct) && it.effectPct !== 0 ? ' <b class="' + (it.effectPct > 0 ? 'vl-up' : 'vl-down') + '">' + (it.effectPct > 0 ? '+' : '') + vlNum(it.effectPct) + '%</b>' : '';
+        var mv = it.moves && Object.keys(it.moves).length ? VU.describe({ add: it.moves, cash: 0 }, row) : '';
+        return '<li class="vlx-f"><div class="vlx-fh"><span class="vlx-pill ' + pl[1] + '">' + pl[0] + '</span> <b>' + escapeHtml(it.label) + '</b>' + (it.early ? ' <small>early</small>' : '') + eff + '</div><div class="vlx-ft">' + escapeHtml(it.read) + '</div>' +
+          '<div class="vlx-fe">' + (mv ? 'A year more: ' + escapeHtml(mv) + ' · ' : '') + (it.persistence ? 'we assume a ' + it.persistence + '% chance it keeps going (set by rule, not measured) · ' : '') + 'Source: ' + escapeHtml(it.source || '') + '</div></li>';
+      }).join('');
+      var head = tr.applies ? 'Together, another year of these trends moves the value ' + (tr.effectPct > 0 ? '+' : '') + vlNum(tr.effectPct) + '%. The umbrella below weighs three outcomes: they keep going (' + (tr.odds ? Math.round(tr.orient > 0 ? tr.odds.lifted : tr.odds.worse) : '—') + '%), they turn half back (' + (tr.odds ? Math.round(tr.orient > 0 ? tr.odds.worse : tr.odds.lifted) : '—') + '%; money raising only stops, it never reverses) or they stall (the rest, no change). These chances are set by rule, not measured yet.' : (tr.note || 'No trend with a priced move for this stock.');
+      st = '<section class="vlx-lens"><div class="vlx-lh"><h4>This stock</h4></div><p class="vlx-ft">' + escapeHtml(head) + '</p><ul class="vlx-fl">' + (its || '<li class="hint">No trend read for this stock.</li>') + '</ul></section>';
+    }
+    return '<div class="vl-card vlt" id="vlt-card"><h3 class="vl-h3">Trends: where money and prices are moving</h3><div class="vlx-grid">' + mk + st + '</div>' +
+      '<p class="hint">Rules written before looking at any stock: a trend counts when it holds over one and three months (or 20 and 60 sessions); a fresh turn counts as early and less. Sector strength and the price trend move only the risk premium, as momentum, not cash flow, and together by at most 0.15 points. Capex is priced as a second year beyond the path the analysts already have. From the build at the default inputs; the umbrella below prices them. Display only: it changes no pick, grade or engine.</p></div>';
+  }
   function vlHolesHtml(){
     var h = vlState.data && vlState.data.explainHoles;
     if (!h || !h.names) return '';
@@ -169,7 +210,7 @@ export function renderValuationLabJs() {
   }
   // ---- The umbrella --------------------------------------------------------
   // Clean (the lab at your inputs, no worries), the Mingstreet value (every
-  // combination of the six factors weighted by its odds), lifted (worries
+  // combination of the seven factors weighted by its odds), lifted (worries
   // gone, demand intact) and stress, then why the price sits where it does
   // and where we sit against the analysts, the factors with their odds (you
   // can change them), the bridge from clean to ours, and what would change it.
@@ -196,7 +237,7 @@ export function renderValuationLabJs() {
   function vuHtml(row, a, ev0){
     if (!row.umbrella){
       var off = vlState.data && !vlState.data.umbrella;
-      return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3><p class="hint">' + (off ? 'Not in this build yet (the umbrella is switched off with VALUATION_UMBRELLA=0, or the first build since it shipped has not run).' : 'No umbrella read for this stock.') + '</p></div>';
+      return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3><p class="hint">' + (off ? 'Not in this build yet (the umbrella is switched off with VALUATION_UMBRELLA=0, or the first build since it shipped has not run).' : 'No umbrella read for this stock.') + '</p></div>';
     }
     if (row.umbrella.error) return '<div class="vl-card vu"><h3 class="vl-h3">The umbrella</h3><p class="hint">The build could not read the umbrella for this stock (' + escapeHtml(row.umbrella.error) + ').</p></div>';
     var odds = vuOdds(row.symbol);
@@ -233,7 +274,7 @@ export function renderValuationLabJs() {
         '<td class="num">' + (l ? vlMoney(l.value) + '<small class="vl-up">' + (vlFin(F.moveIfLifted) ? (F.moveIfLifted >= 0 ? '+' : '-') + vlMoney(Math.abs(F.moveIfLifted)) : '') + '</small>' : '—') + '</td>' +
         '<td class="num" title="' + escapeHtml(impTitle) + '">' + escapeHtml(imp) + '<small>we say ' + Math.round(F.odds.worse) + '%</small></td></tr>';
     }).join('');
-    var table = '<h4 class="slp-h4">The six factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+    var table = '<h4 class="slp-h4">The ' + (ev.factors.length === 7 ? 'seven' : ev.factors.length) + ' factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
     // Bridge from clean to ours.
     var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
@@ -256,8 +297,8 @@ export function renderValuationLabJs() {
     var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
     if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
     else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\\'s values are logged and graded against the price 91 days later.';
-    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal and demand</h3>' + kp + verdict + whyBlock + table + bridge + change +
-      '<p class="vl-cap">Odds come from written rules on the build\\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + bridge + change +
+      '<p class="vl-cap">Odds come from written rules on the build\\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings, and which way rates, spreads, bond sales, capex, sector money and the price are moving). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){
     var r = a.result, imp = a.implied;
@@ -534,7 +575,7 @@ export function renderValuationLabJs() {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +
