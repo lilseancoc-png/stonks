@@ -95,8 +95,48 @@ MCP: `get_feature` `quant`, dataset `audit`.
 - `prs`: the merged-PR audit (below), kept from the last run that ran it.
 - `history`: the last 30 runs, each with its own counts, the overall counts
   and its trigger.
+- `coverage`: the coverage map (below). Each `table` row also carries
+  `touched`, how many pages, library files, data files, endpoints and tests
+  that check touched in its newest run.
 - The live page https://claude.ai/artifact/8n7gCeZ84j8tije8gfP3iD reads
-  `overall`, `history`, `table`, `rules` and `prs`.
+  `overall`, `history`, `table`, `rules`, `prs` and `coverage`.
+
+## Coverage map
+
+What each audit touched, so the gaps are in plain sight. Every check runs in
+its own async scope (`inCheck` in `lib/audit/touch.mjs`), so a store read, a
+site request, a page load or a script run anywhere below it is booked to that
+check. `lib/audit/coverage.mjs` (`buildCoverage`) joins those with the
+inventory of five kinds:
+
+- **Pages**: every page id in `scripts/render/site-map.mjs`.
+- **Library files**: every `lib/**/*.mjs` file.
+- **Data files**: every key in `lib/data-ownership.mjs`, per-stock and per-day
+  keys collapsed to one family (`<SYM>.json`, `picks-run-<date>.json`).
+- **Endpoints**: every top-level `api/` function plus each action in
+  `api/auth/[action].js`; `/mcp`, `/.well-known/*` and `/data/*` map to the
+  function that serves them.
+- **Tests**: every `scripts/*-smoke.mjs`, `*-browser.mjs` and selftest.
+
+Each item says which checks touched it, when, and how (strongest first):
+`live` (read or requested: a store key, a page load, a site request, a
+script run), `code` (the check imported that library file and ran it against
+real data; booked only when the check did not skip), `source` (the check read
+that file's code to test it, such as the Webull paper-host rule; bulk scans
+of every file do not count), `test` (a test that ran imports it: its own
+imports and the `scripts/` helpers it loads, not `scripts/build.mjs` or
+`scripts/render/`, and a library file in a subfolder only into its own folder,
+so loading the build does not count as testing its 300 imports) or `result`
+(a check named it in its result items). State is `now` (this run), `earlier` (a run in the
+last 30 days, `COVERAGE_KEEP_DAYS`, by a check still in the registry) or
+`never`. The report keeps `coverage.totals` (per kind: total, touched, now),
+`coverage.groups` (per kind and group: total, touched, now, `direct` (not
+only through a test), the top checks and the names never touched), `coverage.untouched`, `coverage.perCheck` and the full
+`coverage.items` (Claude sessions read that one; the MCP caps lists at 100,
+so the page reads `groups` and `untouched`). A check that names no inventory
+item is not a gap in itself: `review.audit` reads the untouched list and
+proposes checks for what matters. The public log prints only the per-kind
+counts.
 
 ## Standing rules
 
