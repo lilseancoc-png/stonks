@@ -48,6 +48,7 @@ function input(over = {}) {
     vix, vix3m, liveVol: { date: TODAY, vix: 21, vix3m: 22 },
     fred, fearGreed: { score: 30, asOf: `${TODAY}T14:00:00Z`, stale: false }, fearHistory: [{ date: "2026-11-20", score: 28 }, { date: PRIOR, score: 29 }],
     sectorBars: { XLE: bars(90), XLV: bars(140) }, sectorSpot: { XLE: 95.5, XLV: 148 },
+    credit: Object.fromEntries(STOCKS.map((s, i) => [s, { level: i === 0 ? "watch" : "ok", spreadBp: 80 + i * 10, chg5Bp: 2, chg20Bp: -4, asOf: PRIOR }])),
     newsEvents: { coverage: { names: STOCKS.length, read: STOCKS.length, fresh: 4, events: 12, dropped: 1, failed: 0, noNews: 0, at: `${TODAY}T15:00:00Z` }, events: Object.fromEntries(STOCKS.map((s, i) => [s, i % 3 ? [] : [{ type: "guidance", novelty: "new", surprise: 1, confidence: "medium" }]])) },
     barMap,
   };
@@ -303,6 +304,25 @@ test("news events: coverage, unsupported events and an all-negative read fail; t
   assert.ok(guardEngineInputs(input(), c).dataGuard.skipped.some((x) => x.id === "news-events"));
   assert.equal(feed(run(input({ newsEvents: undefined })), "news-events").state, "missing");
   assert.ok(feedsSwitchedOff({ NEWS_EVENTS: "0" }).includes("news-events"));
+});
+
+test("company credit: stale, impossible or all-distress reads fail; the guard drops the credit gate", () => {
+  assert.equal(feed(run(input()), "credit").state, "ok");
+  assert.equal(feed(run(input({ credit: null })), "credit").state, "missing");
+  const stale = Object.fromEntries(STOCKS.map((s) => [s, { level: "ok", spreadBp: 90, asOf: "2026-11-10" }]));
+  const fs = feed(run(input({ credit: stale })), "credit");
+  assert.equal(fs.state, "fail"); assert.match(fs.detail, /sessions behind/);
+  const crazy = Object.fromEntries(STOCKS.map((s, i) => [s, { level: "ok", spreadBp: i < 6 ? 9000 : 90, asOf: PRIOR }]));
+  assert.equal(feed(run(input({ credit: crazy })), "credit").state, "fail");
+  const panic = Object.fromEntries(STOCKS.map((s, i) => [s, { level: i < 10 ? "distress" : "ok", spreadBp: i < 10 ? 1500 : 90, asOf: PRIOR }]));
+  const c = run(input({ credit: panic }));
+  const f = feed(c, "credit");
+  assert.equal(f.state, "fail"); assert.equal(f.guarded, true); assert.match(f.detail, /broken read/);
+  const g = guardEngineInputs(input({ credit: panic }), c);
+  assert.equal(g.credit, null); assert.ok(g.dataGuard.skipped.some((x) => x.id === "credit"));
+  const thin = Object.fromEntries(STOCKS.slice(0, 2).map((s) => [s, { level: "ok", spreadBp: 90, asOf: PRIOR }]));
+  assert.equal(feed(run(input({ credit: thin })), "credit").state, "fail");
+  assert.ok(feedsSwitchedOff({ COMPANY_CREDIT: "0" }).includes("credit"));
 });
 
 console.log(`data-checks-smoke: ${passed} passed`);
