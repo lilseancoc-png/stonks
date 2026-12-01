@@ -2777,7 +2777,7 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
     levEtfEntryInUniverse({ under: "NVDA" }) && levEtfEntryInUniverse({ group: "semis" }) && levEtfEntryInUniverse({ group: "nasdaq" }));
   ok("lev universe: a name outside TICKERS or the single registry is not covered",
     !levEtfEntryInUniverse({ under: "APP" }) && !levEtfEntryInUniverse({ under: "ZZZZ" }));
-  ok("lev universe: a group with no tracked member or proxy is not covered",
+  ok("lev universe: a group with no proxy and under two tracked members (industrials: BA alone) is not covered",
     !levEtfEntryInUniverse({ group: "industrials" }) && !levEtfEntryInUniverse({ group: "no-such-group" }));
   const prior = {
     open: [

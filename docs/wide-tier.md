@@ -19,7 +19,7 @@ no grade, no trades. Code: `lib/wide-tier.mjs`.
   device (`heatmap.source` in `stonks-views-v1`).
 - **Stock page for a wide-only name** (wave-1 integration, 2026-11-19). A
   stock with no per-ticker file (an S&P 500 / Nasdaq-100 member, or a name
-  that left coverage, such as DIS) opens as a short card from its public
+  that left coverage, such as PYPL) opens as a short card from its public
   `wide-tier.json` row, read only on that miss: last close and day move, sector
   and industry, market value, 52-week range and place in it, vs the 50- and
   200-day averages, next report (marked estimated), 1d to 1y returns, and a
@@ -172,6 +172,10 @@ unfetched name; on the wide map it counts as missing until then.
 On 2026-11-22 ANT left `TICKERS` again until its options list (owner
 decision; 79 → 78) and joined `WIDE_EXTRAS`, so the wide map reads it from
 its own chart bars like any other untracked name.
+
+On 2026-12-01 DIS came back to `TICKERS` with BA and HYG (owner decision;
+78 → 81) and left `WIDE_EXTRAS`; as an S&P 500 member it stays on the wide
+map, now read from its chain like any tracked name.
 
 ## Tests
 
