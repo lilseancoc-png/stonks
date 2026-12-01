@@ -180,6 +180,8 @@ await t("coverage: reads are booked to the check that made them", async () => {
   assert.deepEqual(tt.list().map((x) => `${x.kind}:${x.id}:${x.checks}`).sort(), ["data:<SYM>.json:x.one", "endpoint:/mcp:x.one"]);
   assert.equal(normalizeDataKey("picks-run-2026-11-30.json"), "picks-run-<date>.json");
   assert.equal(normalizeDataKey("transcript-BRK.B.json"), "transcript-<SYM>.json");
+  assert.equal(normalizeDataKey("iv-history/{SYMBOL}.json"), "iv-history/<SYM>.json");
+  assert.equal(normalizeDataKey("picks-run-{DATE}.json"), "picks-run-<date>.json");
   assert.equal(endpointIdOf("/.well-known/oauth-authorization-server"), "/api/auth/mcp-meta");
   assert.equal(endpointIdOf("/api/data/manifest.json"), "/api/data");
 });
