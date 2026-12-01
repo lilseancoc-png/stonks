@@ -49,7 +49,14 @@ import { buildValuationLab, valuationLabFactory, valuationLabEnabled, VALUATION_
 // valuation-lab.json rows. Its own Owner file valuation-umbrella.json keeps
 // the weekly SEC loss-contingency read and the daily log for the three-month
 // check. No AI; display only; kill switch VALUATION_UMBRELLA=0.
-import { attachUmbrella, umbrellaContext, valuationUmbrellaEnabled, fetchLegalFrames, legalDue, updateUmbrellaLog, umbrellaCheck, VALUATION_UMBRELLA_KEY } from "../lib/valuation-umbrella.mjs";
+import { attachUmbrella, valuationUmbrellaFactory, umbrellaContext, valuationUmbrellaEnabled, fetchLegalFrames, legalDue, updateUmbrellaLog, umbrellaCheck, VALUATION_UMBRELLA_KEY } from "../lib/valuation-umbrella.mjs";
+// Why it trades here (lib/price-explain.mjs, 2026-12-01, Owner-only): each
+// Valuation lab row gets `explain` (the move split into market / peer group /
+// own, and four lenses of factors from data already in memory: fundamentals,
+// options and positioning, the chart, news and sentiment), and the file a
+// site-wide list of inputs we lacked. No AI, no fetch; display only.
+// VALUATION_EXPLAIN=0 leaves it out.
+import { buildPriceExplain, explainHoles, PRICE_EXPLAIN_VERSION } from "../lib/price-explain.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -42878,6 +42885,45 @@ async function main() {
       } else {
         console.log("[valuation-umbrella] off (VALUATION_UMBRELLA=0)");
         if (valuationUmbrellaPrev) await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(valuationUmbrellaPrev), "utf8").catch(() => {});
+      }
+      if (process.env.VALUATION_EXPLAIN !== "0") {
+        try {
+          const nowMs = Date.parse(builtAtIso) || Date.now();
+          const labF = valuationLabFactory();
+          let U = null;
+          try { U = lab.umbrella ? valuationUmbrellaFactory(labF) : null; } catch { U = null; }
+          let callsIndex = null;
+          try { callsIndex = JSON.parse(await readFile(resolve(DATA_DIR, EARNINGS_CALLS_FILE), "utf8")); } catch { callsIndex = priorEarningsCalls; }
+          const crowdBySym = {};
+          for (const r of crowdPayload?.rollup || []) if (r?.symbol) crowdBySym[r.symbol] = { ...r, shortDate: crowdPayload?.shortVolume?.bySymbol?.[r.symbol]?.date || null };
+          const predPub = predictionRun?.pub || null;
+          let n = 0, failed = 0;
+          for (const row of Object.values(lab.rows || {})) {
+            const sym = row.symbol;
+            try {
+              const peers = (row.peers?.members || []).filter((m) => m !== sym && chains[m]).map((m) => ({ data: chains[m] }));
+              let odds = null;
+              try { odds = predPub ? predictionContextFor(predPub, sym) : null; } catch { odds = null; }
+              const ex = buildPriceExplain({
+                row, lab: labF, U, data: chains[sym], spy: chains.SPY, peers, grade: gradesIndex?.[sym] || null,
+                crowd: crowdBySym[sym] || null, odds, callBrief: callsIndex?.calls?.[sym] || null,
+                f13: priorF13Payload, aiStage: lab.umbrella?.ctx?.aiStage || null, nowMs,
+                // Company credit slot: filled once the per-company bond spread
+                // and rating feed attaches `chains[sym].credit` (shape in
+                // lib/price-explain.mjs, fundamental lens 8b).
+                credit: chains[sym]?.credit || null,
+              });
+              if (ex) { row.explain = ex; n++; }
+            } catch (err) {
+              failed++;
+              if (failed <= 3) console.warn(`  · price explain ${sym}: ${String(err?.message || err).split("\n")[0]}`);
+            }
+          }
+          lab.explainHoles = { v: PRICE_EXPLAIN_VERSION, ...explainHoles(lab.rows) };
+          console.log(`[price-explain] ${n} names explained${failed ? `, ${failed} failed` : ""}`);
+        } catch (err) {
+          console.warn(`[price-explain] skipped — ${String(err?.message || err).split("\n")[0]}`);
+        }
       }
       await writeFile(resolve(DATA_DIR, VALUATION_LAB_KEY), JSON.stringify(lab), "utf8");
       console.log(`wrote data/${VALUATION_LAB_KEY} — ${lab.count} names (${lab.skipped} skipped)`);

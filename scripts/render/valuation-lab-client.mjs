@@ -97,6 +97,57 @@ export function renderValuationLabJs() {
   // the matching input change (the same chip as "News since the last report"
   // under More environments) with what it does to the model value.
   var VL_PRICED = { yes: 'looks priced in', partly: 'partly priced in', no: 'not priced in yet', against: 'the stock moved the other way', unclear: 'no move to read yet' };
+  // Why it trades here (2026-12-01): the build's breakdown from
+  // lib/price-explain.mjs at the default inputs. The move split into market /
+  // peer group / own, four lenses of factors (up, down or context, with the
+  // numbers and their source), what we could not see for this stock, and the
+  // site-wide list of holes. Display only.
+  var VLX_PULL = { up: ['Holds it up', 'vlx-up'], down: ['Holds it down', 'vlx-down'], mixed: ['Both ways', 'vlx-mixed'], context: ['Context', 'vlx-ctx'] };
+  var VLX_STANCE = { supports: 'Holding the price up', weighs: 'Holding the price down', mixed: 'Pulling both ways', neutral: 'Not pushing either way' };
+  function vlExplainHtml(row){
+    var ex = row && row.explain;
+    if (!ex || !ex.lenses) return '<div class="vl-card vlx"><h3 class="vl-h3">Why it trades here</h3><p class="hint">Not in this build yet: the first full build after this change writes it (VALUATION_EXPLAIN=0 turns it off).</p></div>';
+    var sum = (ex.summary || []).map(function(t){ return '<li>' + escapeHtml(t) + '</li>'; }).join('');
+    var at = ex.attribution, attr = '';
+    if (at && at.windows && at.windows.length){
+      var rows = at.windows.map(function(w){
+        return '<tr><td>' + escapeHtml(w.label) + '</td><td class="' + vlGapCls(w.stock) + '"><b>' + vlPct(w.stock) + '</b></td><td>' + vlPct(w.market) + '</td><td>' + vlPct(w.group) + '</td><td class="' + vlGapCls(w.specific) + '">' + vlPct(w.specific) + '</td><td class="hint">' + vlPct(w.spy) + (vlFin(w.peers) ? ' / ' + vlPct(w.peers) : '') + '</td></tr>';
+      }).join('');
+      var v = at.variance || {};
+      attr = '<div class="vlx-attr"><table class="vu-table vlx-t" data-nosort><thead><tr><th>Window</th><th>Stock</th><th>Market</th><th>' + escapeHtml(at.groupLabel || 'Peer group') + '</th><th>Its own</th><th>S&amp;P / peers</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<p class="hint">Market = beta (' + vlNum(at.beta, 2) + ') x the S&amp;P 500 move; group = the move of its ' + (at.peerCount || 0) + ' peers over the market x the measured load of the stock on them (' + vlNum(at.groupLoad, 2) + '); its own = the rest (news, flows, positioning). Over ' + (at.sessions || 0) + ' sessions, ' + vlNum(v.market, 0) + '% of the daily swings were the market, ' + vlNum(v.group, 0) + '% the group and ' + vlNum(v.specific, 0) + '% its own.</p></div>';
+    }
+    var order = ['fundamental', 'mechanical', 'technical', 'narrative'];
+    var lenses = order.map(function(k){
+      var L = ex.lenses[k]; if (!L) return '';
+      var fs = (L.factors || []).map(function(f){
+        var pl = VLX_PULL[f.pull] || VLX_PULL.context;
+        return '<li class="vlx-f"><div class="vlx-fh"><span class="vlx-pill ' + pl[1] + '">' + pl[0] + '</span> <b>' + escapeHtml(f.label) + '</b></div><div class="vlx-ft">' + escapeHtml(f.text) + '</div>' +
+          ((f.evidence || f.source) ? '<div class="vlx-fe">' + (f.evidence ? escapeHtml(f.evidence) : '') + (f.source ? (f.evidence ? ' · ' : '') + 'Source: ' + escapeHtml(f.source) : '') + '</div>' : '') + '</li>';
+      }).join('');
+      var cov = L.coverage || {};
+      var blind = (L.blind || []).map(function(b){ return '<li>' + escapeHtml(b) + '</li>'; }).join('');
+      var missing = (cov.missing || []).length ? '<p class="vlx-miss">Missing for this stock: ' + escapeHtml(cov.missing.join(', ')) + '.</p>' : '';
+      return '<section class="vlx-lens"><div class="vlx-lh"><h4>' + escapeHtml(L.label) + '</h4><span class="vlx-stance vlx-s-' + escapeHtml(L.stance || 'neutral') + '">' + escapeHtml(VLX_STANCE[L.stance] || '') + '</span><span class="vlx-cov" title="Inputs this lens reads that this stock had">' + (cov.have || 0) + ' of ' + (cov.of || 0) + ' inputs</span></div>' +
+        '<ul class="vlx-fl">' + (fs || '<li class="hint">Nothing to read here for this stock.</li>') + '</ul>' + missing +
+        (blind ? '<details class="vlx-blind"><summary>What we could not see (' + (L.blind || []).length + ')</summary><ul>' + blind + '</ul></details>' : '') + '</section>';
+    }).join('');
+    return '<div class="vl-card vlx" id="vlx-card"><h3 class="vl-h3">Why it trades here</h3>' + (sum ? '<ul class="vlx-sum">' + sum + '</ul>' : '') + attr + '<div class="vlx-grid">' + lenses + '</div>' + vlHolesHtml() +
+      '<p class="hint">From the build at the default inputs (your slider changes do not re-run it). Every reading comes from data the site already holds; nothing here is an AI call. Display only: it changes no pick, grade or engine.</p></div>';
+  }
+  function vlHolesHtml(){
+    var h = vlState.data && vlState.data.explainHoles;
+    if (!h || !h.names) return '';
+    var LBL = { fundamental: 'Fundamental', mechanical: 'Flows and positioning', technical: 'Technical', narrative: 'News and sentiment' };
+    var miss = [];
+    Object.keys(h.missing || {}).forEach(function(k){ Object.keys(h.missing[k] || {}).forEach(function(m){ miss.push({ lens: LBL[k] || k, what: m, n: h.missing[k][m] }); }); });
+    miss.sort(function(a, b){ return b.n - a.n; });
+    var mrows = miss.map(function(x){ return '<tr><td>' + escapeHtml(x.lens) + '</td><td>' + escapeHtml(x.what) + '</td><td><b>' + x.n + '</b> of ' + h.names + '</td></tr>'; }).join('');
+    var nrows = (h.notCollected || []).map(function(x){ return '<tr><td>' + escapeHtml(LBL[x.lens] || x.lens) + '</td><td><b>' + escapeHtml(x.what) + '</b><br><span class="hint">' + escapeHtml(x.why) + '</span></td><td>' + escapeHtml(x.free) + '</td></tr>'; }).join('');
+    return '<details class="vlx-holes"><summary>Where our data is thin, across all ' + h.names + ' names</summary>' +
+      (mrows ? '<h4>Inputs we collect but some names lack</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>Input</th><th>Missing for</th></tr></thead><tbody>' + mrows + '</tbody></table></div>' : '') +
+      (nrows ? '<h4>Data the site does not collect yet</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>What and why</th><th>Free source</th></tr></thead><tbody>' + nrows + '</tbody></table></div>' : '') + '</details>';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -483,7 +534,7 @@ export function renderValuationLabJs() {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +

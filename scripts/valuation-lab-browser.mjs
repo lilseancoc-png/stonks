@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
 import { valuationPayload } from './valuation-lab-smoke.mjs';
-import { VALUATION_LAB_KEY } from '../lib/valuation-lab.mjs';
+import { VALUATION_LAB_KEY, valuationLabFactory } from '../lib/valuation-lab.mjs';
+import { buildPriceExplain, explainHoles } from '../lib/price-explain.mjs';
 
 const output = process.env.VALUATION_LAB_BROWSER_OUT || resolve(tmpdir(), 'stonks-valuation-lab-browser');
 await mkdir(output, { recursive: true });
@@ -21,6 +22,20 @@ await mkdir(output, { recursive: true });
 // priced-in line and the button that reprices the model.
 const NEWS_ITEM = { sym: 'MEGA', type: 'regulatory', label: 'Regulator or government', surprise: -2, impact: 'high', review: true, why: ['Major negative surprise'], title: 'Export ban on the main product', detail: 'Sales of the main product to one region stop; about $5B of revenue a year.', horizon: 'quarters', at: '2026-11-16T21:00:00Z', amountUsdM: 5000, hits: 'revenue', src: { publisher: 'Reuters', link: 'https://example.com/a' }, priced: { state: 'partly', afterSpyPct: -4, needPct: 7.5 } };
 const payload = valuationPayload({ newsReview: { MEGA: [NEWS_ITEM] }, newsPreset: () => ({ add: { g1: -5 }, note: 'First-year revenue growth -5 points.' }) });
+// Why it trades here (2026-12-01): a synthetic breakdown on MEGA from a
+// made-up price path, so the card, its four lenses and the holes table draw.
+{
+  let seed = 3; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const days = []; for (let t = Date.parse('2025-09-01'); days.length < 300; t += 86400000) { const d = new Date(t); if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10)); }
+  const mkt = days.map(() => (rnd() - 0.5) * 0.02);
+  const walk = (b, start) => { let c = start; return days.map((t, i) => { c *= 1 + b * mkt[i] + (rnd() - 0.5) * 0.01; return { t, c: Math.round(c * 100) / 100 }; }); };
+  const spy = { _bars: walk(1, 500) };
+  const row = payload.rows.MEGA;
+  const data = { _bars: walk(1.2, row.spot), fundamentals: {}, technicals: { rsi: 61, sma: { sma20: row.spot * 0.97, sma50: row.spot * 1.02, sma200: row.spot * 0.9 }, sr: { s20: row.spot * 0.94, r20: row.spot * 1.04 } },
+    news: { paragraph: 'Shares rose after a large customer order; investors weighed heavier spending.', sentiment: 'bullish', builtAt: '2026-11-16T14:00:00Z', headlines: [{ publisher: 'Yahoo' }] } };
+  row.explain = buildPriceExplain({ row, lab: valuationLabFactory(), data, spy, nowMs: Date.parse('2026-11-17T12:00:00Z') });
+  payload.explainHoles = explainHoles(payload.rows);
+}
 let owner = true, haveFile = true;
 const server = await startSiteServer({ owner: () => owner, data: (key) => (key === VALUATION_LAB_KEY ? (haveFile ? payload : null) : null) });
 const browser = await launchBrowser();
@@ -52,6 +67,14 @@ try {
     check(vp.width > 1100 ? inboxOpen : !inboxOpen, vp.name + (vp.width > 1100 ? ': inputs open beside the results' : ': inputs folded above the results on a phone'));
     check(/at defaults/.test(await s.page.locator('#vl-inbox-n').innerText()), vp.name + ': inputs say they are at defaults');
     check(/Mega Platforms/.test(await s.page.locator('[data-vl-sym]').inputValue().then(() => s.page.locator('[data-vl-sym] option:checked').innerText())), vp.name + ': ?symbol= picks the stock');
+    // Why it trades here: summary, the return split, four lenses, the holes.
+    const exText = await s.page.locator('#vl-out .vlx').innerText();
+    check(/Why it trades here/.test(exText) && /Fundamental/.test(exText) && /Mechanical, flows and positioning/.test(exText) && /Technical/.test(exText) && /Narrative, news and sentiment/.test(exText), vp.name + ': why-it-trades-here card with four lenses');
+    check(/Its own/.test(exText) && (await s.page.locator('#vl-out .vlx-t tbody tr').count()) >= 3, vp.name + ': the return split table');
+    check(/Shares rose after a large customer order/.test(exText) && (await s.page.locator('#vl-out .vlx-pill.vlx-up').count()) >= 1, vp.name + ': the news read as a factor that holds the price up');
+    check(/Where our data is thin/.test(exText) && (await s.page.locator('#vl-out details.vlx-holes').count()) === 1, vp.name + ': the holes table');
+    check(!JUNK.test(exText), vp.name + ': no raw values in the breakdown');
+    await s.page.locator('#vl-out .vlx').screenshot({ path: resolve(output, `${vp.name}-why.png`) });
     // Big news since the last report: shown with its labels, never applied by itself.
     const newsText = await s.page.locator('#vl-out .vl-news').innerText();
     check(/Big news since the last report/.test(newsText) && /High impact/.test(newsText) && /Needs review/.test(newsText) && /partly priced in/.test(newsText) && /about \$5B of revenue/.test(newsText), vp.name + ': big news card with its labels');
