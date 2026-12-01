@@ -31,6 +31,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- Give the Top Picks AI grader the full picture on each stock (`lib/grader-context.mjs`): the crowd and debt-stress lines are now on by default, and four new prompt blocks follow them: labeled news events still in force with the priced-in check, the Valuation lab value, analysts' target, implied growth and umbrella, the market type with the Bottom tracker verdict and market-fall odds, and the strategy engines' open trades, recent closes and Fundamentals rank on the name. Each block is worded as context, not a vote, and has its own Owner Settings switch (`PICKS_CROWD_GRADER`, `PICKS_GRADER_NEWS`, `PICKS_GRADER_VALUATION`, `PICKS_GRADER_MARKET`, `PICKS_GRADER_ENGINES`); new trades carry `graderContext` and the Track Record draws a dated divider. About 400 to 1,100 more input tokens per graded name (no new AI call), under $0.06 a day.
 - The audit report now gives totals over the newest result of every check (`overall`), each table row's last-run time with an "old" mark past 36 hours, what started each run, and drops results of checks no longer in the registry. Run history rows carry the overall counts.
 
 ### Fixed

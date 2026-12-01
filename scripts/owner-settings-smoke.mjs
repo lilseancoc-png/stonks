@@ -60,13 +60,15 @@ eq(ownerSettingDef("PICKS_COUNT").max, 6, "picks per run can't exceed today's 6 
 // lock now. The engine hooks stay off by default, are big impact and each
 // still needs an are-you-sure.
 for (const d of OWNER_SETTINGS) ok(!d.lockedUntil && !d.lockedValues, `${d.key} has no date lock`);
-for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_GRADER", "PICKS_MACRO_PUTCALL_SRC", "SELF_TUNE"]) {
+for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_GRADER", "PICKS_MACRO_PUTCALL_SRC", "SELF_TUNE", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES"]) {
   const d = ownerSettingDef(k);
   ok(d.confirm, `${k} needs confirmation`);
   eq(d.impact, "high", `${k} is big impact`);
   eq(d.tab, "Engine hooks", `${k} sits on the Engine hooks tab`);
 }
-for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_GRADER"]) eq(ownerSettingDef(k).default, false, `${k} is off by default`);
+for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_ODDS_GRADER"]) eq(ownerSettingDef(k).default, false, `${k} is off by default`);
+// The grader context blocks are on by default since 2026-12-01 (context only, no points or gates).
+for (const k of ["PICKS_CROWD_GRADER", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES"]) eq(ownerSettingDef(k).default, true, `${k} is on by default`);
 eq(ownerSettingDef("PICKS_MACRO_PUTCALL_SRC").default, "universe", "the tape's put/call source defaults to covered stocks");
 eq(ownerSettingDef("SELF_TUNE").default, "shadow", "self-tuning defaults to shadow");
 
@@ -105,7 +107,7 @@ ok(applyOwnerSettingsRequest(doc, { act: "set", values: { AI_MODEL: "x" } }, { a
 ok(applyOwnerSettingsRequest(doc, { act: "set", values: {} }, { at }).error, "empty set refused");
 ok(applyOwnerSettingsRequest(doc, { act: "explode" }, { at }).error, "bad act refused");
 const hookAt = "2026-11-16T15:00:00Z";
-for (const [k, v] of [["PICKS_CROWD_GRADER", true], ["PICKS_CROWD_SQUEEZE_VETO", true], ["PICKS_ODDS_GRADER", true], ["PICKS_MACRO_PUTCALL_SRC", "cboe"], ["SELF_TUNE", "on"]]) {
+for (const [k, v] of [["PICKS_CROWD_GRADER", false], ["PICKS_GRADER_NEWS", false], ["PICKS_CROWD_SQUEEZE_VETO", true], ["PICKS_ODDS_GRADER", true], ["PICKS_MACRO_PUTCALL_SRC", "cboe"], ["SELF_TUNE", "on"]]) {
   const bare = applyOwnerSettingsRequest(doc, { act: "set", values: { [k]: v } }, { at: hookAt });
   ok(bare.needsConfirm && bare.error, `${k}: an engine hook still needs an are-you-sure`);
   const sure = applyOwnerSettingsRequest(doc, { act: "set", values: { [k]: v }, confirm: true }, { at: hookAt });
@@ -149,15 +151,15 @@ eq(row("SELF_TUNE").tab, "Engine hooks", "self-tuning is on the Engine hooks tab
 
 // --- build side -------------------------------------------------------------------------
 const env = { AI_THESIS: "", LOOP: "1" };
-const report = applyOwnerSettingsToEnv({ values: { PICKS_COUNT: 4, PICKS_EVENT_AWARE: false, AI_THESIS: false, LOOP: false, CROWD: false, PICKS_CROWD_GRADER: true, MCP_ENABLED: false } }, env, { at: new Date("2026-11-10T15:00:00Z") });
+const report = applyOwnerSettingsToEnv({ values: { PICKS_COUNT: 4, PICKS_EVENT_AWARE: false, AI_THESIS: false, LOOP: false, CROWD: false, PICKS_CROWD_GRADER: false, MCP_ENABLED: false } }, env, { at: new Date("2026-11-10T15:00:00Z") });
 eq(env.PICKS_COUNT, "4", "number to env"); eq(env.PICKS_EVENT_AWARE, "0", "switch off to env");
 eq(env.AI_THESIS, "0", "empty repo variable does not pin"); eq(env.CROWD, "0", "research switch");
 eq(env.LOOP, "1", "a set repo variable wins");
 ok(report.pinned.includes("LOOP") && report.skipped.some((s) => s.key === "LOOP"), "pinned and skipped reported");
-eq(env.PICKS_CROWD_GRADER, "1", "an engine hook saved in the file reaches the build (lock lifted 2026-11-16)");
+eq(env.PICKS_CROWD_GRADER, "0", "an engine hook saved in the file reaches the build (lock lifted 2026-11-16)");
 ok(!report.skipped.some((s) => /locked/.test(s.reason || "")), "the build skips nothing as locked");
 ok(!("MCP_ENABLED" in env), "site switches never reach the build env");
-eq(report.picksTag, "AI_THESIS=off,PICKS_COUNT=4,PICKS_CROWD_GRADER=on,PICKS_EVENT_AWARE=off", "picks tag lists only Top Picks settings (an engine hook counts)");
+eq(report.picksTag, "AI_THESIS=off,PICKS_COUNT=4,PICKS_CROWD_GRADER=off,PICKS_EVENT_AWARE=off", "picks tag lists only Top Picks settings (an engine hook counts)");
 eq(picksTag({ REGIME_LAB: false }), "", "research-only change stamps nothing");
 ok(/Most picks per run 4/.test(describePicksTag(report.picksTag)), "tag in words");
 {
