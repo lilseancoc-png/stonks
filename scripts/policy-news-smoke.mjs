@@ -21,7 +21,7 @@ import { emptyOwnNews, foldOwnNews, ownNewsRead, ownNewsCoverage } from "../lib/
 const buildSrc = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
 const tickBlock = buildSrc.slice(buildSrc.indexOf("export const TICKERS = ["), buildSrc.indexOf("];", buildSrc.indexOf("export const TICKERS = [")));
 const ALL = [...tickBlock.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Z.]+)"/g)].map((m) => m[1]);
-const FUNDS = ["SPY", "QQQ", "IWM", "SMH", "UVXY", "TLT", "USO", "GLD", "SLV", "KWEB", "EWY", "DRAM"];
+const FUNDS = ["SPY", "QQQ", "IWM", "SMH", "UVXY", "TLT", "USO", "GLD", "SLV", "KWEB", "EWY", "HYG", "DRAM"];
 const TICKERS_FOR_TEST = { all: ALL, funds: FUNDS, stocks: ALL.filter((s) => !FUNDS.includes(s)) };
 
 let n = 0;

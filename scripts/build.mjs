@@ -298,6 +298,13 @@ export const TICKERS = [
   // Broad-market / volatility / fixed income / commodities / international ETFs
   "SPY", "QQQ", "IWM", "SMH", "UVXY",
   "TLT", "USO", "GLD", "SLV", "KWEB", "EWY",
+  // Added 2026-12-01 (user decision): HYG, the high-yield corporate bond fund.
+  // It was already read as a credit gauge (macro credit axis, overnight tone,
+  // company bond spreads) without its own chain; tracking it adds the chain,
+  // flow and a Reversion read. Macro still trades only MACRO_ETFS
+  // (lib/engines/config.mjs), so it needs its own setup there before Macro
+  // can trade it.
+  "HYG",
   // Mega-caps
   "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA", "NVDA",
   "TSM", "AVGO", "ORCL", "NFLX",
@@ -326,11 +333,16 @@ export const TICKERS = [
   // Add "ANT" back here once its options list; its SECTORS / industry labels,
   // name maps and the wide heat map (WIDE_EXTRAS) keep it in the meantime.
   "UBER",
+  // Added back 2026-12-01 (user decision, universe add-back list): Disney and
+  // Boeing. Both have deep option markets and widen the list beyond tech
+  // (media and aerospace). DIS left WIDE_EXTRAS the same day.
+  "DIS", "BA",
   // SMCI, ASTS, DIS, CBRS and PYPL moved to the wide tier on 2026-11-19 (user
   // decision, engine roadmap): no chain, grade or AI read; they stay on the
   // wide heat map (lib/wide-tier.mjs WIDE_EXTRAS) and keep their SECTORS
   // labels below for old Track Record rows. Open Top Picks and engine trades
-  // on them close as not-counted "left-coverage" at the next run.
+  // on them close as not-counted "left-coverage" at the next run. (DIS came
+  // back on 2026-12-01, above.)
   // MDB, DDOG and RKLB left on 2026-11-20 the same way (user decision); MDB
   // is not an index member, so it joined WIDE_EXTRAS.
 ];
@@ -349,7 +361,7 @@ export const SECTORS = {
   // Broad / sector / international / crypto / volatility ETFs
   SPY: "ETF", QQQ: "ETF", IWM: "ETF", SMH: "ETF",
   UVXY: "ETF", TLT: "ETF", USO: "ETF", GLD: "ETF", SLV: "ETF",
-  KWEB: "ETF", EWY: "ETF",
+  KWEB: "ETF", EWY: "ETF", HYG: "ETF",
   // Mega-caps
   AAPL: "Mega-cap tech", MSFT: "Mega-cap tech", NVDA: "Mega-cap tech",
   AMZN: "Mega-cap tech", GOOGL: "Mega-cap tech", META: "Mega-cap tech",
@@ -740,6 +752,7 @@ export const INDUSTRY_OF_TICKER = {
   RKLB: "Aerospace & Defense",
   ASTS: "Aerospace & Defense",
   SPCX: "Aerospace & Defense",
+  BA: "Aerospace & Defense",
   VRT: "Electrical Equipment & Parts",
   // --- Healthcare ---
   MRNA: "Biotechnology",
@@ -28436,6 +28449,10 @@ export const LEVERAGED_ETFS_FILE = "leveraged-etfs.json";
 const LEVETF_MIN_CONVICTION = 4;      // single-name/index bar (same bar as the picks actionable tier)
 const LEVETF_GROUP_MIN_SCORE = 2.5;   // aggregated sector bar — breadth carries the rest
 const LEVETF_GROUP_MIN_BREADTH = 0.6; // ≥60% of leaning members must agree with the group mean
+// A sector group with no tracked proxy fund needs at least this many tracked
+// members before it reads at all (2026-12-01, when BA became the only tracked
+// "Industrial" name): one stock is not a read on a whole 3x sector fund.
+const LEVETF_GROUP_MIN_MEMBERS_NO_PROXY = 2;
 const LEVETF_STRONG = 7;              // same absolute strong bar as PICKS_TIER_STRONG
 const LEVETF_MAX_IDEAS = 8;
 const LEVETF_WATCH_BAND = 1.5;        // missed the bar by ≤ this → shipped as a watch row
@@ -28781,6 +28798,7 @@ export function buildLeveragedEtfPicks(chains, gradesIndex, builtAtIso, macroReg
       .map((sym) => ({ sym, score: scoreFor(sym) }))
       .filter((m) => m.score != null);
     if (!members.length) continue;
+    if (!def.proxy && members.length < LEVETF_GROUP_MIN_MEMBERS_NO_PROXY) continue;
     const mean = r1(members.reduce((a, m) => a + m.score, 0) / members.length);
     const sgn = mean >= 0 ? 1 : -1;
     const dir = mean >= 0 ? "bull" : "bear";
@@ -28933,7 +28951,8 @@ export function levEtfEntryInUniverse(e) {
     const def = LEVERAGED_ETF_GROUPS[e.group];
     if (!def) return false;
     if (def.proxy && TICKERS.includes(def.proxy)) return true;
-    return TICKERS.some((sym) => LEVETF_SECTOR_GROUP[SECTORS[sym]] === e.group);
+    const tracked = TICKERS.filter((sym) => LEVETF_SECTOR_GROUP[SECTORS[sym]] === e.group).length;
+    return def.proxy ? tracked > 0 : tracked >= LEVETF_GROUP_MIN_MEMBERS_NO_PROXY;
   }
   const def = e?.under ? LEVERAGED_ETF_SINGLES[e.under] : null;
   if (!def || !TICKERS.includes(e.under)) return false;
