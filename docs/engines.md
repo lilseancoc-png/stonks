@@ -1873,6 +1873,28 @@ news read never holds back a trade; the rules step is the key only. History
 test: no event history, so the gate has no backtest and is judged live on its
 shadow trades.
 
+## Company credit pack (2026-12-01)
+
+`ENGINE_FIXES` step 15 (`CREDIT_PACK`, key `|credit:`), every signal engine and
+Downside, Owner Settings `ENGINES_CREDIT_GATE` (on). The bake hands
+`runEngines` each covered stock's own bond read (`creditFeed` in
+`lib/company-credit.mjs`, spec [`company-credit.md`](company-credit.md)): its
+spread over Treasuries from the iShares USIG / HYG holdings, its 5- and
+20-session change against its rating bucket, and a level. In `consider()`
+after the news and event gates, `creditBlock` holds back a new call or long
+shares when the level is **distress** (1,000bp or more, or 100bp+ wider than
+the market in 5 sessions, or 150bp+ in 20); the skipped trade is a shadow
+trade. A **warning** (500bp or more, or widening hard against the market)
+buys the new long at half size (`creditSizeMult`, `CREDIT_GATE.warnMult`
+0.5, never under one contract or share), after the tape step; paper trials
+keep their lot. Puts, core engines and stocks with no bonds in the funds are
+never held back. New trades carry `credit` (level, spread, 20-session
+change). A failed `credit` data check sets the feed to null for that run. The
+engines page health has `credit` (names with a read, warnings, distress).
+Off: the bond read never holds back or sizes a trade; the rules step is the
+key only. History test: the bond history starts with this feature, so the
+gate has no backtest and is judged live on its shadow trades.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

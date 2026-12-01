@@ -39,6 +39,13 @@ const r4 = parseRatingsText("Expected Ratings: Aa2 (Moody's) / AA+ (S&P)");
 ok(r4 && r4.moodys === "Aa2" && r4.sp === "AA+", "rating before the agency name");
 const r5 = parseRatingsText("Ratings*: Moody's Investors Service, Inc.: A2; S&P Global Ratings: A; Fitch Ratings, Inc.: A+");
 ok(r5 && r5.moodys === "A2" && r5.sp === "A" && r5.fitch === "A+", "long agency names and a bare A next to S&P");
+const r6 = parseRatingsText("Issuer: Intel Corporation Ratings*:\t Baa2 (stable) / BBB (stable), BBB (negative) Security Type: SEC Registered");
+ok(r6 && r6.moodys === "Baa2" && r6.sp === "BBB" && r6.fitch === "BBB" && r6.outlook.fitch === "negative" && r6.order === "listed", "no agency names: the usual Moody's / S&P / Fitch order, marked listed");
+ok(parseRatingsText("Ratings: BBB / Baa2") === null, "listed order only when Moody's scale comes first");
+const r7 = parseRatingsText("Ratings:* Aaa (stable) by Moody's Investors Service, Inc. AA+ (stable) by Standard & Poor's Ratings Services Net Proceeds: x");
+ok(r7 && r7.moodys === "Aaa" && r7.sp === "AA+" && r7.outlook.moodys === "stable" && !r7.order, "rating before 'by <agency>' (Apple's term sheet)");
+const r8 = parseRatingsText("Expected Ratings (Moody's / S&P / Fitch):* Baa2 (negative) / BBB- (stable) / BBB (stable) Global Coordinator: BofA");
+ok(r8 && r8.sp === "BBB-" && r8.fitch === "BBB" && r8.outlook.moodys === "negative", "labels first, ratings in order with outlooks (Oracle's term sheet)");
 ok(parseRatingsText("Note: A securities rating is not a recommendation to buy, sell or hold securities.") === null, "disclaimer alone is no rating");
 ok(parseRatingsText("Underwriters: Morgan Stanley & Co. LLC") === null, "no agency, no rating");
 ok(notchOf("AAA") === 1 && notchOf("Aa2") === 3 && notchOf("BBB-") === 10 && notchOf("Ba1") === 11 && notchOf("junk") === null, "notches on both scales");
@@ -148,6 +155,11 @@ const res2 = await refreshCompanyCredit({ prior: res.state, symbols: ["GOOGL", "
 ok(res2.state.hist.GOOGL?.length === 1 && res2.blocks.GOOGL.status !== "no-bonds" && res2.state.errors.length === 0, "a second run the same day fetches nothing and keeps the read");
 const res3 = await refreshCompanyCredit({ prior: { ...res.state, fetchedDay: "2026-11-30" }, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText: async () => { throw new Error("HTTP 503"); }, backfill: false, sleep: async () => {} });
 ok(res3.state.errors.some((e) => /503/.test(e)) && res3.state.fetchedDay === "2026-11-30" && res3.blocks.GOOGL.spreadBp != null, "a failed download keeps the prior read and tries again next bake");
+
+let tick = 0;
+const res4 = await refreshCompanyCredit({ prior: null, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText, fetchJson, cikOf: () => "0001652044", sleep: async () => {}, maxMs: 1000, clock: () => (tick += 5000) });
+ok(res4.stats.timedOut && res4.state.fetchedDay === "2026-12-01" && res4.stats.backfilled === 0 && res4.stats.ratingsChecked === 0, "time budget: the latest file is read, then no backfill or ratings");
+ok(/maxMs: decisionRun \? 45000 : 150000/.test(src("scripts/build.mjs")), "the bake caps the step at 45 s on Top Picks runs");
 
 // creditFetchers: SEC gets the named agent, iShares a browser agent; non-200 throws.
 const seen = [];

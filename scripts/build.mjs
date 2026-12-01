@@ -41678,12 +41678,16 @@ async function main() {
         prior, symbols: credSyms, today: etDateKey(new Date(builtAtIso)), nowMs: Date.parse(builtAtIso) || Date.now(),
         treasuryRows: treasuryParRows, tenors: TREASURY_TENORS, fredContext: historicalSourcePrev?.context || null,
         fetchText: creditText, fetchJson: creditJson,
-        cikOf: (sym) => cikMap?.get(sym === "GOOGL" ? "GOOGL" : sym) || null,
+        cikOf: (sym) => cikMap?.get(sym) || null,
         headlinesOf: (sym) => chains[sym]?._signalHeadlines || null,
         verifiedOf: (sym) => issuerCreditRatingFor(sym),
         // The Top Picks runs read the latest file only; the past-date
         // backfill waits for the 10:00, 13:30 and 16:10 bakes.
         backfill: !decisionRun,
+        // A time budget: 45 s on the Top Picks runs (three ratings at most),
+        // 150 s on the others. Each download has its own limit too.
+        ratingsPerRun: decisionRun ? 3 : 8,
+        maxMs: decisionRun ? 45000 : 150000,
       });
       companyCreditState = out.state;
       companyCreditBlocks = out.blocks;
@@ -41697,7 +41701,7 @@ async function main() {
       }
       const lv = Object.values(out.blocks).reduce((a, b) => { if (b.level) a[b.level] = (a[b.level] || 0) + 1; return a; }, {});
       // Counts only: this log is public.
-      console.log(`[company-credit] ${out.stats.issuers}/${credSyms.length} companies with bonds or a rating; latest holdings ${out.stats.latest || "not read"}; ${out.stats.backfilled} past date(s) added, ${companyCreditState.dates.length} stored; ratings ${out.stats.ratingsFound}/${out.stats.ratingsChecked} read; levels ${JSON.stringify(lv)}; ${out.stats.calls} call(s)${out.stats.errors.length ? `; ${out.stats.errors.length} error(s)` : ""}`);
+      console.log(`[company-credit] ${out.stats.issuers}/${credSyms.length} companies with bonds or a rating; latest holdings ${out.stats.latest || "not read"}; ${out.stats.backfilled} past date(s) added, ${companyCreditState.dates.length} stored; ratings ${out.stats.ratingsFound}/${out.stats.ratingsChecked} read; levels ${JSON.stringify(lv)}; ${out.stats.calls} call(s)${out.stats.timedOut ? "; time budget reached" : ""}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s)` : ""}`);
     } catch (err) {
       console.warn(`[company-credit] skipped — ${String(err?.message || err).split("\n")[0]}`);
       companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
