@@ -210,6 +210,28 @@ const fc = forecastGame(M, up, { rest: { home: 2, away: 1 } });
     }
   }
   ok(n > 300 && worst < 1e-4, 'page and server agree on ' + n + ' bets (largest gap ' + worst + ')');
+  // Soccer (2026-12-01): a three-way moneyline. A draw loses either team's
+  // bet and is a bet of its own; the books' three chances come through.
+  {
+    const norm = (a) => { const t = a.reduce((x, y) => x + y, 0); return a.map((x) => x / t); };
+    const margin = { start: -4, p: norm([0.02, 0.05, 0.1, 0.18, 0.27, 0.2, 0.11, 0.05, 0.02]) };
+    const sf = { pmf: { margin, total: { start: 0, p: norm([0.08, 0.18, 0.25, 0.22, 0.14, 0.08, 0.05]) }, home: { start: 0, p: norm([0.25, 0.35, 0.24, 0.11, 0.05]) }, away: { start: 0, p: norm([0.33, 0.36, 0.2, 0.08, 0.03]) } },
+      win: { home: 0.38, away: 0.35, tie: 0.27, draw: 0.27 }, book: { home_win: 0.44, draw: 0.27, away_win: 0.29 } };
+    const sg = { sport: 'soccer', game_id: 's1', home_team: 'ars', away_team: 'che', status: 'scheduled', start_utc: '2026-12-06T15:00:00Z' };
+    let m = 0, gap = 0;
+    for (const b0 of [{ market: 'moneyline' }, { market: 'spread', line: -0.5 }, { market: 'spread', line: 1 }, { market: 'win_by', line: 2 }, { market: 'total', line: 2.5, side: 'over' }, { market: 'team_total', line: 1.5, side: 'under' }])
+      for (const team of b0.market === 'total' ? [null] : b0.market === 'moneyline' ? ['ars', 'che', 'draw'] : ['ars', 'che']) for (const price of ['', 120, -150]) {
+        const b = { ...b0, team, price }, srv = priceTeamBet(sf, sg, { ...b, price: price === '' ? null : price }), cli = tbPrice(sf, sg, b);
+        assert.ok(!srv.error && !cli.error, 'both price soccer ' + JSON.stringify(b) + ' ' + (srv.error || cli.error || ''));
+        for (const [x, y] of [[srv.win, cli.win], [srv.push, cli.push], [srv.lose, cli.lose], [srv.chance, cli.chance]]) gap = Math.max(gap, Math.abs(x - y));
+        assert.ok((srv.book_chance == null) === (cli.book == null) && (srv.book_chance == null || Math.abs(srv.book_chance - cli.book) < 1e-4), 'the same soccer books’ chance for ' + srv.label);
+        m++;
+      }
+    ok(gap < 1e-4, 'page and server agree on ' + m + ' soccer bets, draw included (largest gap ' + gap + ')');
+    const home = priceTeamBet(sf, sg, { market: 'moneyline', team: 'ars' }), draw = priceTeamBet(sf, sg, { market: 'moneyline', team: 'draw' }), away = priceTeamBet(sf, sg, { market: 'moneyline', team: 'che' });
+    ok(home.push === 0 && Math.abs(home.win + draw.win + away.win - 1) < 1e-9, 'soccer: home, draw and away chances add to 1 with no push');
+    ok(priceTeamBet({ ...sf }, { ...sg, sport: 'nba' }, { market: 'moneyline', team: 'draw' }).error, 'a draw is refused outside soccer');
+  }
   const am = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '+145' }), dec = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '2.45' }), cents = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '40.8¢' });
   ok(Math.abs(am.breakeven - dec.breakeven) < 1e-9 && Math.abs(am.breakeven - cents.breakeven) < 1e-3 && am.priceText === '+145 · 2.45 · 40.8¢', 'the checker reads American, decimal and cents alike: ' + am.priceText);
   ok(/1\.91 or 62¢/.test(tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: 'abc' }).priceErr), 'and says which forms it reads');

@@ -30,7 +30,7 @@ const key = sportsKey('lines', { sport: 'nba', date: '2026-11-12' });
 eq(key, '_stonks/sports/v1/nba/lines/2026-11-12.json', 'one file per sport and game date (ET)');
 assert.throws(() => sportsKey('lines', { sport: 'nba', date: '2026-11' }), /YYYY-MM-DD/); checks++;
 assert.throws(() => sportsKey('lines', { sport: 'nba', date: '../x' }), /YYYY-MM-DD/); checks++;
-assert.throws(() => sportsKey('lines', { sport: 'nhl', date: '2026-11-12' }), /nba or nfl/); checks++;
+assert.throws(() => sportsKey('lines', { sport: 'nhl', date: '2026-11-12' }), /sport must be/); checks++;
 
 let r = await archiveLines({ store: st, sport: 'nba', now: NOW, lines: [
   line(), line({ observed_utc: '2026-11-12T17:56:00Z' }), // the other side of the same line

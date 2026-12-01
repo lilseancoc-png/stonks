@@ -27,7 +27,7 @@ import { historicalDataFactory } from './historical-data-client.mjs';
 import { partyTrackerFactory } from './party-tracker-client.mjs';
 import { sportsFactory } from './sports-client.mjs';
 import { decodePrefill as sportsDecodePrefill } from '../../lib/sports/prefill.mjs';
-import { SPORTS_STATS } from '../../lib/sports/schema.mjs';
+import { SPORTS_STATS, SOCCER_LEAGUES } from '../../lib/sports/schema.mjs';
 // The Sports pages' stat names and groups (no combo recipes: the server sums those).
 const SPORTS_STAT_CATALOG = Object.fromEntries(Object.entries(SPORTS_STATS).map(([lg, list]) => [lg, list.map((s) => ({ id: s.id, label: s.label, short: s.short, group: s.group, model: !!s.model }))]));
 import { earningsForecastFactory } from './earnings-forecast-client.mjs';
@@ -4371,7 +4371,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4380,7 +4380,7 @@ ${scenarioEventPhase.toString()}
     unified: 'unified-signal-engine', signals: 'unified-signal-engine', 'signal-engine': 'unified-signal-engine',
     historical: 'historical-data', history: 'historical-data', 'historical-data': 'historical-data',
     party: 'party-tracker', parties: 'party-tracker', 'party-tracker': 'party-tracker', democrats: 'party-tracker', republicans: 'party-tracker',
-    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
+    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', mlb: 'sports-mlb', baseball: 'sports-mlb', soccer: 'sports-soccer', 'football-soccer': 'sports-soccer', epl: 'sports-soccer', 'premier-league': 'sports-soccer', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
     forecast: 'earnings-forecast', 'earnings-forecast': 'earnings-forecast',
     liquidation: 'forced-liquidation', 'forced-liquidation-tracker': 'forced-liquidation', 'forced-liquidation': 'forced-liquidation',
     unusual: 'flow', 'unusual-flow': 'flow',
@@ -5009,7 +5009,7 @@ ${renderExportBindings()}
         if (name === 'bottom-tracker' && typeof loadBottomTracker === 'function') loadBottomTracker();
         if (name === 'historical-data') historicalData.load();
         if (name === 'party-tracker') partyTracker.load();
-        if (name === 'sports-nba' || name === 'sports-nfl' || name === 'sports-pick-builder') sports.load(name);
+        if (name === 'sports-nba' || name === 'sports-nfl' || name === 'sports-mlb' || name === 'sports-soccer' || name === 'sports-pick-builder') sports.load(name);
         if (name === 'earnings-forecast') earningsForecast.load();
         if (name === 'forced-liquidation') forcedLiquidation.load();
         if (name === 'unified-signal-engine') unifiedSignal.load();
@@ -25755,13 +25755,14 @@ ${renderExportBindings()}
     owner: function(){ return HAS_OWNER_ACCESS; },
     url: function(){ return '/api/auth/me?data=party-tracker.json'; }
   });
-  // Owner Sports section (NBA, NFL, Pick Builder): gated /api/auth/me?sports=... only.
+  // Owner Sports section (NBA, NFL, MLB, soccer, Pick Builder): gated /api/auth/me?sports=... only.
   var sports = (${sportsFactory.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     go: function(id){ var tab = document.querySelector('[data-page-tab="' + id + '"]'); if (tab) tab.click(); },
     hover: chHoverAttr,
     decodePrefill: ${sportsDecodePrefill.toString()},
-    statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)}
+    statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},
+    soccerLeagues: ${JSON.stringify(SOCCER_LEAGUES.map((l) => ({ id: l.id, label: l.label, short: l.short })))}
   });
   var earningsForecast = (${earningsForecastFactory.toString()})(window, document, { owner: function(){ return HAS_OWNER_ACCESS; } }, ${earningsScenarioFactory.toString()}, ${companyResearchClientFactory.toString()}, ${fullYearValuationFactory.toString()});
   var forcedLiquidation = (${forcedLiquidationFactory.toString()})(window, document, {

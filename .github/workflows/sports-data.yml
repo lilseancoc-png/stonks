@@ -11,7 +11,10 @@ name: Sports data refresh
 # UTC (since 2026-11-11) is late afternoon US time: it picks up provider
 # fixes made during the day, the NFL's Friday final injury report and roster
 # moves before the evening's NBA games. Each league is its own job, so one
-# provider's outage never blocks the other.
+# provider's outage never blocks the other. MLB (MLB Stats API box scores)
+# and soccer (ESPN match summaries; six leagues and the Champions League)
+# joined on 2026-12-01; soccer's first runs read the stored seasons' match
+# files in batches of 1,200, so it gets a longer timeout.
 on:
   schedule:
     - cron: "20 13 * * *"
@@ -88,3 +91,59 @@ jobs:
           # (free public API); set the repo variable SPORTS_KALSHI to 0 to skip.
           SPORTS_KALSHI: ${{ vars.SPORTS_KALSHI }}
         run: node scripts/sports-ingest.mjs --sport=nba
+
+  mlb:
+    if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the Sports code
+        run: npm run test:sports
+
+      - name: Refresh MLB records
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/sports-ingest.mjs --sport=mlb
+
+  soccer:
+    if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the Sports code
+        run: npm run test:sports
+
+      - name: Refresh soccer records
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/sports-ingest.mjs --sport=soccer

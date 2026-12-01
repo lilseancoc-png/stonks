@@ -5,6 +5,7 @@
 //
 //   node scripts/sports-ingest.mjs --sport=nfl              # needs R2_* env
 //   node scripts/sports-ingest.mjs --sport=nba --dry-run    # fetch + check, write nothing
+//   node scripts/sports-ingest.mjs --sport=mlb              # also soccer (2026-12-01)
 //   node scripts/sports-ingest.mjs --sport=nfl --source-dir=DIR --dry-run
 //       reads the provider files (same file names as the release URLs) from
 //       DIR instead of the network (offline checks)
@@ -66,7 +67,7 @@ function localFetcher(dir) {
 async function main() {
   const sport = args.sport;
   const adapter = LEAGUE_SOURCES[sport];
-  if (!adapter) throw new Error('--sport must be nfl or nba');
+  if (!adapter) throw new Error('--sport must be one of ' + Object.keys(LEAGUE_SOURCES).join(', '));
   const dryRun = args['dry-run'] === true;
   let store;
   if (dryRun) {
