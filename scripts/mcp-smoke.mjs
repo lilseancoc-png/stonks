@@ -1192,4 +1192,171 @@ async function tool(name, args, opts) {
   assert.equal(writeAttempts.length, 0, "no store writes");
 }
 
+// ---- stress_book and the stock tools (2026-12-02) ----
+{
+  const sKey = "s".repeat(20) + randomBytes(16).toString("hex");
+  const so = { headers: { authorization: `Bearer ${sKey}` }, extra: { MCP_OWNER_KEY: sKey } };
+  const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
+  const R = async (name, args, opts = so) => { const res = await tool(name, args, opts); return res.structuredContent; };
+  const listed = (await rpc("tools/list", {}, so)).body.result.tools.map((t) => t.name);
+  const STOCK = ["get_house_view", "scan_options", "get_event_risk", "price_strategy", "get_earnings_setup", "compare_stocks", "screen_wide", "whats_changed_for_me", "get_data_health", "get_site_settings", "get_running_costs", "stress_book"];
+  for (const n of STOCK) assert.ok(listed.includes(n), n + " listed for the Owner");
+  const publicListed = (await rpc("tools/list", {}, pub)).body.result.tools.map((t) => t.name);
+  for (const n of ["scan_options", "get_event_risk", "price_strategy", "get_earnings_setup", "compare_stocks", "screen_wide"]) assert.ok(publicListed.includes(n), n + " is public");
+  for (const n of ["get_house_view", "whats_changed_for_me", "get_data_health", "get_site_settings", "get_running_costs", "stress_book"]) assert.ok(!publicListed.includes(n), n + " is Owner only");
+
+  // stress_book: the grid, a scenario and the replays.
+  const st = await R("stress_book", { spy_move_pct: -8, days_forward: 5 });
+  assert.ok(st.results && st.results.grid.length === 6, JSON.stringify(st).slice(0, 400));
+  const down = st.results.grid.find((g) => g.spy_move_pct === -10), up = st.results.grid.find((g) => g.spy_move_pct === 5);
+  assert.ok(Number.isFinite(down.pnl_usd) && Number.isFinite(up.pnl_usd) && down.worst_trades.length >= 1);
+  assert.equal(st.results.your_scenario.days_forward, 5);
+  assert.equal(st.results.your_scenario.iv_change_points, 8, "IV +1 point per 1% fall");
+  assert.ok(st.results.replays.length >= 1 && st.results.replays.every((x) => Number.isFinite(x.pnl_usd)));
+  assert.ok(!/fillPrice|clientOrderId|msmac-secret/.test(JSON.stringify(st)), "no ledger detail");
+
+  // Fixtures for the stock tools.
+  const exp1 = String(Date.parse("2026-11-20T00:00:00Z") / 1000);
+  files["iv-trending.json"] = { builtAtIso: "2026-11-02T14:00:00Z", summary: { text: "x" }, tickers: [
+    { symbol: "NVDA", name: "Nvidia", sector: "Semis", spot: 200, iv: 0.55, mean: 0.45, pctile: 91, z: 1.4, band: "very-rich", chg1dPct: 2, chg5dPct: 12, chg20dPct: 20, risingStreak: 3, tier: "trending", score: 3, earnings: { date: "2026-11-19", session: "PM", inDays: 17, impliedMovePct: 8.2 } },
+    { symbol: "AAPL", name: "Apple", sector: "Hardware", spot: 230, iv: 0.2, mean: 0.25, pctile: 12, z: -1, band: "cheap", chg1dPct: -1, chg5dPct: -6, chg20dPct: -8, risingStreak: 0, tier: null, score: 0.5 },
+  ] };
+  files["wide-tier.json"] = { builtAtIso: "2026-11-02T14:00:00Z", enabled: true, today: { n: 3, up: 2, down: 1 }, worth: { list: [{ t: "XYZ", why: ["volume"], ch: 3, rv: 3 }] }, tickers: [
+    { t: "NVDA", n: "Nvidia", s: "Information Technology", i: "Semiconductors", mc: 4e12, sp: 200, ch: 2, perf: { "1w": 3, "1m": 10, "3m": 5, "1y": 40, ytd: 30 }, ma50: 190, ma200: 170, hi52: 210, lo52: 120, rv: 1.4, er: "2026-11-19", tr: 1 },
+    { t: "AAPL", n: "Apple", s: "Information Technology", i: "Hardware", mc: 3e12, sp: 230, ch: -1, perf: { "1w": -2, "1m": -4, "3m": 1, "1y": 10, ytd: 8 }, ma50: 235, ma200: 220, hi52: 260, lo52: 180, rv: 0.8, er: "2027-01-28", tr: 1 },
+    { t: "XYZ", n: "Block", s: "Financials", i: "Payments", mc: 4.8e10, sp: 70, ch: 3, perf: { "1w": 5, "1m": 15, "3m": -10, "1y": -5, ytd: 1 }, ma50: 65, ma200: 72, hi52: 90, lo52: 50, rv: 3, er: "2026-11-06", tr: 0 },
+  ] };
+  files["earnings-week.json"] = { builtAtIso: "2026-11-02T14:00:00Z", season: { beatRate: 0.75 }, rows: [{ symbol: "NVDA", date: "2026-11-05", session: "PM", sessionsOut: 3, impliedMovePct: 8, avgMovePct: 6, maxMovePct: 12, prints: 8, vsHistory: "rich", runInPct: 2, ivPctile: 90 }] };
+  files["calendar.json"] = { builtAtIso: "2026-11-02T14:00:00Z", companyCalendar: { events: [{ symbol: "NVDA", title: "GTC DC", date: "2026-11-04", category: "conference" }] },
+    events: [{ type: "fed", date: "2026-11-04", time: "14:00 ET", title: "FOMC decision", importance: "high" }, { type: "report", date: "2026-11-06", title: "Jobs report", importance: "high" }, { type: "report", date: "2026-11-30", title: "Far away", importance: "high" }, { type: "report", date: "2026-11-03", title: "Minor", importance: "low" }] };
+  files["prediction-odds.json"] = { builtAtIso: "2026-11-02T14:00:00Z", bySymbol: { NVDA: [{ title: "Export rule by Dec?", yes: 0.3, dir: "down" }] } };
+  files["NVDA.json"].earningsHx = { events: [
+    { date: "2026-02-25", session: "PM", surprisePct: 5, impliedMovePct: 7, movePct: 9, pre10Pct: 3, week1Pct: 1 },
+    { date: "2026-05-27", session: "PM", surprisePct: 3, impliedMovePct: 8, movePct: -4, pre10Pct: 4, week1Pct: -2 },
+    { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 6, movePct: 2, pre10Pct: -1, week1Pct: 3 },
+  ] };
+  files["NVDA.json"].fundamentals = { revenue: 1e11, forwardPE: 30, revenueGrowthYoy: 50, grossMargin: 0.75, nextEarningsDate: "2026-11-05" };
+  files["AAPL.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "AAPL", spot: 230, fundamentals: { forwardPE: 28 }, technicals: { rsi: 45 } };
+  files["rfr-history.json"] = { rate: 0.04 };
+  files["owner-market-brief.json"] = { builtAtIso: "2026-11-02T14:10:00Z", headline: "Market posture · neutral", summary: "s", changesSince: "2026-11-01T20:00:00Z", changes: [{ kind: "new", title: "t", tab: "market" }],
+    priorities: [{ title: "Credit", detail: "d", tab: "valuation-lab" }], findings: [{ title: "F", detail: "d", priority: 0, tab: "market" }],
+    coverage: [{ id: "market", label: "Market analysis", key: "market-analysis.json", status: "available", asOf: "2026-11-02T14:00:00Z", staleAt: "2026-11-06T14:00:00Z" }, { id: "x", label: "Old desk", key: "x.json", status: "available", asOf: "2026-10-01T14:00:00Z", staleAt: "2026-10-05T14:00:00Z" }],
+    desk: { dataChecks: { mode: "guard", counts: { feeds: 12, ok: 11, fail: 1 }, failed: ["news"] } } };
+  files["bottom-tracker.json"] = { builtAtIso: "2026-11-02T14:00:00Z", asOf: "2026-11-02", verdict: "pullback" };
+  files["quant-labs.json"] = { builtAt: "2026-11-02T14:00:00Z", card: { asOf: "2026-10-31", inDecline: false, fall: [{ id: "fall10_6m", label: "10% fall in 6 months", p: 0.22, base: 0.18 }], recovery: [] } };
+  files["history-rhymes.json"] = { builtAtIso: "2026-11-02T14:00:00Z", now: { stage: "late boom", market: { stage: "boom" } } };
+  files["engines-record.json"] = { builtAtIso: "2026-11-02T14:00:00Z", open: [{ tradeId: "MAC-SPY-2", engine: "macro", symbol: "SPY", side: "put", entryDate: "2026-11-02T15:00:00Z" }],
+    closed: [{ tradeId: "REV-AMD-1", engine: "reversion", symbol: "AMD", side: "call", entryDate: "2026-10-20T15:00:00Z", exitDate: "2026-11-02T14:30:00Z", status: "target", optionPnlPct: 40 }] };
+  files["grades-history.json"] = { changes: [{ symbol: "NVDA", date: "2026-11-02T14:00:00Z", prevTotal: 7, total: 8.5, deltaScore: 1.5 }, { symbol: "TSLA", date: "2026-11-02T14:00:00Z", prevTotal: 1, total: -3, deltaScore: -4 }, { symbol: "MSFT", date: "2026-11-02T14:00:00Z", prevTotal: 1, total: 2, deltaScore: 1 }] };
+  files["source-health.json"] = { builtAtIso: "2026-11-02T14:00:00Z", counts: { sources: 2, ok: 1 }, sources: [{ id: "yahoo", label: "Yahoo", state: "ok" }, { id: "gdelt", label: "GDELT", state: "failing", note: "rate limited" }] };
+  files["ai-cost-history.json"] = { v: 2, target: 4, updatedAt: "2026-11-02T14:00:00Z", days: [{ d: "2026-11-01", usd: 1.2, calls: 100 }, { d: "2026-11-02", usd: 0.8, calls: 50 }],
+    etDays: [{ d: "2026-11-01", usd: 1.25, calls: 100, providers: { claude: 1.2 }, models: { m: 1.2 } }, { d: "2026-11-02", usd: 0.75, calls: 50, providers: { claude: 0.7 }, models: { m: 0.7 }, types: { brief: { calls: 3, usd: 0.2 } } }],
+    config: { at: "2026-11-02T14:00:00Z", budgetPerTradingDay: 4, monthlyCredit: 100 } };
+
+  // scan_options: bands, earnings filter, Owner grade.
+  const sc = await R("scan_options", { band: ["very-rich"] });
+  assert.deepEqual(sc.results.rows.map((x) => x.symbol), ["NVDA"]);
+  assert.equal(sc.results.rows[0].grade.side, "call", "the Owner sees the grade");
+  const scPub = await R("scan_options", { no_earnings_within_days: 30 }, pub);
+  assert.deepEqual(scPub.results.rows.map((x) => x.symbol), ["AAPL"]);
+  assert.ok(!JSON.stringify(scPub).includes('"grade"'), "no grade (call/put) in public results");
+  assert.equal((await R("scan_options", { sort: "change_5d", ascending: true }, pub)).results.rows[0].symbol, "AAPL");
+
+  // get_event_risk: the Owner's book by default, macro in the window only.
+  const evr = await R("get_event_risk", { days: 7 });
+  assert.equal(evr.results.symbols_from, "open book");
+  assert.ok(evr.results.macro.some((m) => m.title === "FOMC decision") && !evr.results.macro.some((m) => m.title === "Far away" || m.title === "Minor"));
+  const nv = evr.results.by_symbol.find((x) => x.symbol === "NVDA");
+  assert.ok(nv && nv.earnings.implied_move_pct === 8 && nv.held_by && nv.company_events.length === 1 && nv.odds_lines[0].yes_pct === 30, JSON.stringify(nv));
+  const evPub = await R("get_event_risk", { symbols: ["nvda"] }, pub);
+  assert.ok(evPub.results.by_symbol[0].held_by === null && !("big_news" in evPub.results.by_symbol[0]), "public: no book, no Owner news");
+  assert.equal((await R("get_event_risk", {}, pub)).results.symbols_from, "none (market-wide view)");
+  assert.equal((await R("get_event_risk", { symbols: ["ZZZZ"] }, pub)).error.code, "NOT_COVERED");
+
+  // price_strategy: a call spread from the saved chain.
+  const ps = await R("price_strategy", { symbol: "NVDA", legs: [{ type: "call", side: "buy", strike: 200, expiry: "2026-11-20" }, { type: "call", side: "sell", strike: 210, expiry: "2026-11-20" }] }, pub);
+  assert.ok(ps.results, JSON.stringify(ps).slice(0, 300));
+  assert.equal(ps.results.net.debit_usd, (2.5 - 0.075) * 100 > 0 ? ps.results.net.debit_usd : -1);
+  assert.equal(ps.results.net.debit_usd, Math.round(((2.5) - (0.1 + 0.05) / 2) * 100 * 100) / 100, "mid of 2/3 minus mid of 0.05/0.1");
+  const atx = ps.results.at_first_expiry;
+  assert.ok(atx.max_profit_usd > 0 && atx.max_loss_usd < 0 && atx.breakevens.length === 1 && atx.chance_of_profit_pct > 0 && atx.chance_of_profit_pct < 100, JSON.stringify(atx));
+  assert.ok(Math.abs(atx.max_profit_usd - (1000 - ps.results.net.debit_usd)) <= 2, "max profit = width - debit");
+  const naked = await R("price_strategy", { symbol: "NVDA", legs: [{ type: "call", side: "sell", strike: 210, expiry: "2026-11-20" }], price_at: "natural", days_forward: 5, iv_change_points: 5 }, pub);
+  assert.equal(naked.results.at_first_expiry.max_loss_usd, "unlimited");
+  assert.equal(naked.results.net.credit_usd, 5, "natural: sell at the 0.05 bid");
+  assert.equal(naked.results.after_days.days, 5);
+  assert.equal((await R("price_strategy", { symbol: "NVDA", legs: [{ type: "call", side: "buy", strike: 201, expiry: "2026-11-20" }] }, pub)).error.code, "NOT_FOUND");
+  assert.match((await R("price_strategy", { symbol: "NVDA", legs: [{ type: "call", side: "buy", strike: 200, expiry: "2026-12-18" }] }, pub)).error.message, /2026-11-20/);
+  const cov = await R("price_strategy", { symbol: "NVDA", legs: [{ type: "shares", side: "buy", quantity: 100 }, { type: "call", side: "sell", strike: 210, expiry: "2026-11-20" }] }, pub);
+  assert.ok(cov.results.at_first_expiry.max_profit_usd > 0 && cov.results.at_first_expiry.max_loss_usd < 0, "covered call has a capped profit");
+
+  // get_earnings_setup
+  const es = await R("get_earnings_setup", { symbol: "NVDA" });
+  assert.equal(es.results.next_report.implied_move_pct, 8);
+  assert.equal(es.results.past_reports.count, 3);
+  assert.equal(es.results.past_reports.beat_implied, "1 of 3");
+  assert.equal(es.results.past_reports.eps_beats, "2 of 3 beat by more than 1%");
+  assert.ok("top_picks_event_plan" in es.results, "Owner fields present");
+  const esPub = await R("get_earnings_setup", { symbol: "NVDA" }, pub);
+  assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results), "public: no Owner fields");
+
+  // compare_stocks
+  const cs = await R("compare_stocks", { symbols: ["NVDA", "aapl"] });
+  assert.deepEqual(cs.results.stocks.map((x) => x.symbol), ["NVDA", "AAPL"]);
+  assert.equal(cs.results.stocks[0].fundamentals.forwardPE, 30);
+  assert.equal(cs.results.stocks[0].options.band, "very-rich");
+  assert.ok(cs.results.stocks[0].grade && cs.results.stocks[0].above_200d === true);
+  const csPub = await R("compare_stocks", { symbols: ["NVDA", "AAPL"] }, pub);
+  assert.ok(!JSON.stringify(csPub).includes('"grade"'), "public compare has no grade");
+  assert.equal((await R("compare_stocks", { symbols: ["NVDA", "NVDA"] }, pub)).error.code, "INVALID_INPUT");
+
+  // screen_wide
+  const sw = await R("screen_wide", { trend: "golden", window: "1m" }, pub);
+  assert.deepEqual(sw.results.rows.map((x) => x.symbol), ["NVDA", "AAPL"], "golden cross, by 1-month return");
+  assert.deepEqual((await R("screen_wide", { min_relative_volume: 2 }, pub)).results.rows.map((x) => x.symbol), ["XYZ"]);
+  assert.deepEqual((await R("screen_wide", { earnings_within_days: 10, covered_only: true }, pub)).results.rows.map((x) => x.symbol), []);
+  assert.deepEqual((await R("screen_wide", { within_pct_of_high: 5 }, pub)).results.rows.map((x) => x.symbol), ["NVDA"]);
+
+  // Owner-only reads.
+  const hv = await R("get_house_view", {});
+  assert.equal(hv.results.market_risk.bottom_tracker.verdict, "pullback");
+  assert.equal(hv.results.market_risk.fall_odds[0].chance_pct, 22);
+  assert.equal(hv.results.market_risk.booms_busts.whole_market_stage, "boom");
+  assert.equal(hv.results.book.engine_open, 1);
+  assert.equal(hv.results.top_picks_mode, "auto");
+  assert.match(JSON.stringify(await tool("get_house_view", {}, pub)), /Unknown tool/, "hidden from public");
+
+  const wc = await R("whats_changed_for_me", { since: "2026-11-01" });
+  assert.ok(wc.results.engines.closed.some((t) => t.symbol === "AMD") && wc.results.engines.opened.some((t) => t.symbol === "SPY"));
+  const gm = wc.results.grade_moves.map((x) => x.symbol).sort();
+  assert.deepEqual(gm, ["NVDA", "TSLA"], "held NVDA, plus TSLA's 4-point move; MSFT's 1-point move is left out");
+  assert.equal(wc.results.brief_changes.changes.length, 1);
+
+  const dh = await R("get_data_health", { problems_only: true });
+  assert.deepEqual(dh.results.feeds.rows.map((f) => f.id), ["gdelt"]);
+  assert.deepEqual(dh.results.desks.map((d) => d.status), ["stale"], "a desk past its stale-at time reads stale");
+  assert.ok(dh.results.audit && dh.results.data_checks.failed[0] === "news");
+
+  const ss = await R("get_site_settings", {});
+  assert.ok(Array.isArray(ss.results.settings) && ss.results.changed_count === 0, "no saved settings: nothing changed");
+  assert.ok((await R("get_site_settings", { all: true })).results.settings.length > 20);
+
+  const rc = await R("get_running_costs", {});
+  assert.equal(rc.results.budget_per_trading_day_usd, 4);
+  assert.equal(rc.results.month.so_far_usd, 2, "Eastern-day rows add up");
+  assert.equal(rc.results.today.usd, 0.75);
+  assert.equal(rc.results.month.by, "US Eastern day");
+
+  // Coverage: every site page is reachable through a tool or a reference note.
+  const lf = (await R("list_features", {})).results;
+  const feats = lf.features || lf;
+  for (const id of ["compare", "strategies", "running-costs", "owner-settings", "update-checker", "stock"]) {
+    const f = feats.find((x) => x.id === id);
+    assert.ok(f && f.read_with, id + " has a tool");
+  }
+  assert.match(JSON.stringify(await R("get_feature", { feature_id: "compare" })), /compare_stocks/);
+  for (const n of STOCK) assert.ok(!/NaN|Infinity/.test(JSON.stringify(await R(n, n === "price_strategy" ? { symbol: "NVDA", legs: [{ type: "put", side: "buy", strike: 200, expiry: "2026-11-20" }] } : n === "get_earnings_setup" ? { symbol: "NVDA" } : n === "compare_stocks" ? { symbol: undefined, symbols: ["NVDA", "AAPL"] } : {}))), n + " has no NaN");
+  assert.equal(writeAttempts.length, 0, "no store writes");
+}
+
 console.log("mcp-smoke: ok");
