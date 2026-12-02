@@ -234,7 +234,7 @@ try {
       check(text.includes(e.name) && text.includes(e.idea.slice(0, 40)), id + ': the idea is shown: ' + text.slice(0, 160).replace(/\n/g, ' / '));
       check((await s.page.locator('#eng-open .vt-table tbody tr:not(.vt-detail)').count()) === e.open.length, id + ': one row per open trade');
       check(/The rules/.test(text) && /Never a spread/.test(text), id + ': the rules are shown');
-      const shareSetups = e.setups.filter((x) => x.calls === 'shares' && !x.retired);
+      const shareSetups = e.setups.filter((x) => (x.calls === 'shares' || x.instrument === 'both') && !x.retired);
       check(/never short stock/.test(text) === shareSetups.length > 0, id + ': the rules say which setups buy shares (' + shareSetups.length + ')');
       const shrOpen = e.open.filter((t) => t.instrument === 'shares').length;
       check((await s.page.locator('#eng-open .eng-shr').count()) === shrOpen, id + ': open share trades carry the Shares badge (' + shrOpen + ')');
@@ -252,10 +252,10 @@ try {
         check(rankText.includes('Best ' + rk.top.length) && rankText.includes('Worst ' + rk.bottom.length), 'fundamentals: best and worst ends are headed');
         check(rankText.includes(rk.top[0].symbol) && rankText.includes(rk.bottom[rk.bottom.length - 1].symbol), 'fundamentals: the first and last ranked stocks are listed');
         const heldShown = [...rk.top, ...rk.bottom, ...rk.heldElsewhere].filter((r) => r.held).length;
-        check(heldShown === e.open.length && (await s.page.locator('#eng-rank tr.eng-rank-held').count()) === heldShown, 'fundamentals: every holding is marked in the rank (' + heldShown + ')');
+        check(heldShown === new Set(e.open.filter((t) => !t.twinOf).map((t) => t.symbol)).size && (await s.page.locator('#eng-rank tr.eng-rank-held').count()) === heldShown, 'fundamentals: every holding is marked in the rank (' + heldShown + ')');
         check(/Stocks ranked/.test(text), 'fundamentals: the count of ranked stocks is shown where the entry bar was');
         check(/Swaps/.test(text) && /top or bottom third/.test(text), 'fundamentals: the rules say when a holding is swapped');
-        check(e.open.filter((t) => t.side === 'call').length <= e.sideSlots.call && e.open.filter((t) => t.side === 'put').length <= e.sideSlots.put, 'fundamentals: no more than three calls and two puts');
+        check(e.open.filter((t) => t.side === 'call' && !t.twinOf).length <= e.sideSlots.call && e.open.filter((t) => t.side === 'put' && !t.twinOf).length <= e.sideSlots.put, 'fundamentals: no more than three calls and two puts');
       } else {
         check((await s.page.locator('#eng-rank').count()) === 0, id + ': no rank section');
       }
@@ -417,7 +417,7 @@ try {
     await s.page.screenshot({ path: resolve(output, 'experiments-1440.png'), fullPage: true });
 
     await pick(s, 'fundamentals'); await sub(s, 'now');
-    check(/5 share trades and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
+    check(/5 (share trades|calls \(each with a shares twin\)) and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades (or calls with a shares twin) and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-now-1440.png'), fullPage: true });
     await sub(s, 'learn');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-learn-1440.png'), fullPage: true });
