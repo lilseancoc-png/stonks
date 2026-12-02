@@ -24,6 +24,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Added
 
+- Owner MCP tool `evaluate_position`: P/L, greeks, odds, a price x date grid, an exit plan, expected value against selling now, alternatives (rolls, spreads, covered call) and Mingstreet's signals for one call, put or stock the Owner holds, with a hold / trim / exit read. One live Yahoo call, no AI call; Owner Settings switch `MCP_POSITION_EVAL`.
 - Add nine **Owner Sports MCP tools**: today's prop board with the model's and the books' chance on every line (`sports_get_board`), the best entries for a payout table built from it and priced exactly (`sports_build_entry`), a Kelly stake (`sports_size_entry`), the saved paper entries (`sports_get_entries`), team odds where the model and the market part across the slate (`sports_scan_team_odds`), slate news (injuries, lineups, probable starters, weather), PrizePicks line moves, players side by side, and the payout log. No AI call.
 - Add a **payout log**: every entry the MCP checks with a payout is logged with its platform, format, payout table and shape (pick kinds, stats, offer types, same-game grouping), the books' and the model's all-hit chance and the share of a fair price the platform paid, never players, teams, lines or stakes (`lib/sports/payout-log.mjs`; `log_payout: false` skips one; `SPORTS_PAYOUT_LOG=0` stops it). `sports_get_payout_log` shows how each platform prices each kind of entry and what it keeps.
 
