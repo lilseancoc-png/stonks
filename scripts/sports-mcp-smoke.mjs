@@ -37,6 +37,9 @@ const store = {
   rawGet: async (k) => (objects.has(k) ? Buffer.from(objects.get(k)) : null),
 };
 for (const m of ['put', 'del', 'list', 'withLease', 'publishGeneration', 'gcGenerations', 'rawPut', 'rawDel', 'rawList']) store[m] = async (k) => { writes.push([m, k]); };
+// The payout log is the one write a Sports tool makes (2026-12-02): a real lease and put, recorded.
+store.withLease = async (k, fn) => { writes.push(['withLease', k]); return { busy: false, result: await fn(() => {}) }; };
+store.rawPut = async (k, v) => { writes.push(['rawPut', k]); objects.set(k, String(v)); };
 const put = (kind, opts, value) => objects.set(sportsKey(kind, opts), JSON.stringify(value));
 const next = { sport: 'nba', game_id: 'mnext1', season: 2025, season_type: 'REG', week: null, start_utc: '2026-01-16T03:00:00Z', local_date: '2026-01-15', time_tbd: false, home_team: 'gs', away_team: 'bos', status: 'scheduled', home_score: null, away_score: null, venue: null };
 put('games', { sport: 'nba', season: 2025 }, { schema_version: 1, sport: 'nba', season: 2025, games: [...L.games, next] });
@@ -77,16 +80,20 @@ const QUOTE_AT = new Date(NOW).toISOString();
 const bookQuote = (book, name, threshold, over) => ({ event_id: 'pl-1', home_team: 'Golden State Warriors', away_team: 'Boston Celtics', start_utc: '2026-01-16T03:00:00Z', book, stat: 'points',
   player_name: name, player_key: nbaName(name), threshold, sides: { over: { observed_utc: QUOTE_AT, book_updated_at: null }, under: { observed_utc: QUOTE_AT, book_updated_at: null } },
   over_probability: over, under_probability: 1 - over, vig_method: 'shin', margin: 0.05, observed_utc: QUOTE_AT });
+let feedLines = false;
+const ppLine = (name, side, threshold) => ({ event_id: 'pl-1', home_team: 'Golden State Warriors', away_team: 'Boston Celtics', start_utc: '2026-01-16T03:00:00Z', player_name: name, provider_player_id: null, stat: 'points', side, threshold, observed_utc: QUOTE_AT, projection_id: null });
 async function fakeSources({ sport, parts }) {
   feedCalls.push([sport, parts.join(',')]);
+  const lines = feedLines && parts.includes('lines') ? { lines: { state: 'ok', lines: [ppLine(gsStar.name, 'over', 15.5), ppLine(gsStar.name, 'under', 15.5), ...['BOS Player 1', 'BOS Player 2', 'GS Player 3', 'GS Player 4'].flatMap((n) => [ppLine(n, 'over', 12.5), ppLine(n, 'under', 12.5)])] } } : {};
   if (feedState !== 'ok') return { injuries: { state: 'unavailable', reports: [] }, ...(sport === 'nba' ? { reference: { state: 'unavailable', quotes: [] } } : {}) };
   return {
+    ...lines,
     injuries: { state: 'ok', observed_utc: QUOTE_AT, reports: [
       { name: gsStar.name, espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Questionable', detail: 'Ankle', report_utc: QUOTE_AT },
       { name: 'Some Teammate', espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Out', detail: 'Knee', report_utc: QUOTE_AT },
       { name: gsSecond.name, espn_id: gsSecond.player_id, team: 'gs', team_name: 'Golden State Warriors', status: 'Doubtful', detail: 'Back', report_utc: QUOTE_AT },
     ] },
-    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5)]) } } : {}),
+    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5), ...(feedLines ? [bookQuote(b, 'BOS Player 1', 12.5, 0.62), bookQuote(b, 'GS Player 3', 12.5, 0.58)] : [])]) } } : {}),
   };
 }
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
@@ -96,12 +103,13 @@ async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } =
 }
 const ro0 = sportsReadOnlyStore(store);
 const tool = async (name, args, opts) => (await rpc('tools/call', { name, arguments: args }, opts)).result;
-const SPORTS_TOOLS = ['sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
+const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
 
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
 ok(SPORTS_TOOLS.every((n) => names.includes(n)), 'the Owner sees the Sports tools');
-ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_')).every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only');
+ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_') && t.name !== 'sports_evaluate_entry').every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only but the entry check');
+ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name === 'sports_evaluate_entry').every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'the entry check writes the payout log (not destructive)');
 eq((await rpc('tools/list', {}, { token: guestToken })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'a non-owner token sees none');
 eq((await rpc('tools/list', {}, { env: { SPORTS_ENABLED: '0' } })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'SPORTS_ENABLED=0 hides them');
 ok(/Unknown tool/.test((await rpc('tools/call', { name: 'sports_list_games', arguments: { sport: 'nba' } }, { env: { SPORTS_ENABLED: '0' } })).error.message), 'and they cannot be called');
@@ -469,8 +477,74 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(nflEv.warnings.some((w) => /^TEAM_CHANGED: pick 2 \(Rookie Receiver\)/.test(w)), 'and it is said');
 }
 
+
+// --- the second set of tools (2026-12-02) -----------------------------------------------
+{
+  feedLines = true;
+  const bd = (await tool('sports_get_board', { sport: 'nba' })).structuredContent;
+  const BL = bd.results.lines;
+  ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
+  ok(!BL.some((l) => l.player_id === gsStar.player_id), 'board: a questionable player is left out, as on the props board');
+  ok(BL.every((l) => l.game_id === 'mnext1' && ['over', 'under'].includes(l.side) && (l.model_chance == null || (l.model_chance > 0 && l.model_chance < 1))), 'board: each line with the model chance');
+  const sorted = BL.map((l) => (l.book_chance ?? l.model_chance ?? -1));
+  ok(sorted.every((v, i) => i === 0 || sorted[i - 1] >= v), 'board: sorted by the best chance');
+  eq((await tool('sports_get_board', { sport: 'nba', side: 'under', limit: 3 })).structuredContent.results.lines.map((l) => l.side), ['under', 'under', 'under'], 'board: filters and limit');
+  const be = (await tool('sports_build_entry', { sport: 'nba', picks: 2, format: 'power', payouts: { 2: 3 }, chance_source: 'book', allow_same_game: true })).structuredContent;
+  const BE = be.results.entries;
+  ok(BE.length >= 1 && BE.every((e) => e.picks.length === 2 && new Set(e.picks.map((x) => x.player_id)).size === 2 && /entry=/.test(e.pick_builder_link)), 'build: entries of two different players with a Pick Builder link');
+  ok(BE.every((e) => e.picks.every((x) => x.chance_source === 'book' && x.book_chance === x.chance)), 'build: book chances as asked');
+  ok(BL.some((l) => l.book_chance != null && l.book_count === 3), 'board: the books’ no-vig chance where they price the line');
+  ok(BE.every((e, i) => i === 0 || BE[i - 1].expected_roi_if_unrelated >= e.expected_roi_if_unrelated), 'build: best first');
+  ok(BE.every((e) => { const d = decodePrefill(new URL(e.pick_builder_link).searchParams.get('entry')); return d && !JSON.stringify(d).match(/probab|chance/); }), 'build: the link carries no chances');
+  ok((await tool('sports_build_entry', { sport: 'nba', picks: 2, format: 'power', payouts: { 2: 3 } })).structuredContent.warnings.some((w) => /NOT_ENOUGH_PICKS/.test(w)), 'build: one game only and no same-game picks means no entry');
+  eq(JSON.parse((await tool('sports_build_entry', { sport: 'nba', picks: 3, format: 'power', payouts: { 2: 3 } })).content[0].text).error.code, 'INVALID_INPUT', 'build: the top multiplier is required');
+  feedLines = false;
+}
+{
+  const k0 = await tool('sports_size_entry', { format: 'power', chances: [0.6, 0.6], payouts: { 2: 3 }, bankroll: 1000 });
+  const k = k0.structuredContent.results;
+  near(k.expected_return_per_dollar, 0.08, 'size: EV of a 60/60 power at 3x', 1e-4);
+  near(k.kelly_full, 0.04, 'size: full Kelly (p·b − q)/b = (0.36·2 − 0.64)/2', 2e-3);
+  near(k.stake, Math.round(1000 * k.kelly_full * 0.25 * 100) / 100, 'size: quarter Kelly by default', 0.011);
+  ok(k.cautious.kelly_full < k.kelly_full, 'size: shaded chances stake less');
+  ok((await tool('sports_size_entry', { format: 'power', chances: [0.5, 0.5], payouts: { 2: 3 }, bankroll: 1000 })).structuredContent.warnings.some((w) => /NO_EDGE/.test(w)), 'size: no edge, no stake');
+  const fx = (await tool('sports_size_entry', { format: 'flex', chances: [0.6, 0.6, 0.6], payouts: { 3: 3, 2: 1 }, bankroll: 500 })).structuredContent.results;
+  ok(fx.outcomes.length === 4 && typeof fx.kelly_full === 'number', 'size: flex outcomes by hits');
+  const pa = (await tool('sports_size_entry', { format: 'parlay', chance_all_hit: 0.3, parlay_odds: 4, bankroll: 100 })).structuredContent.results;
+  near(pa.kelly_full, (0.3 * 3 - 0.7) / 3, 'size: parlay Kelly', 2e-3);
+}
+{
+  // The payout log: the evaluate calls above logged their payouts, never a player.
+  const raw = objects.get(SPORTS_PREFIX + 'markets/payout-log.json');
+  ok(raw && JSON.parse(raw).records.length >= 1, 'payout log: evaluate wrote records');
+  const ids = [gsStar.player_id, bosStar.player_id, gsStar.name, bosStar.name, 'mnext1', '15.5'];
+  ok(!ids.some((x) => raw.includes(x)), 'payout log: no player, game or line in it');
+  const pl = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
+  ok(pl.total >= 1 && pl.by_class.some((c) => c.format === 'power' && c.picks === 2 && c.payout_tables.some((t) => t.table['2'] === 3)), 'payout log: read back by platform and shape');
+  const before = JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length;
+  const skipped = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 14.5, chance: 0.5 }], operator: 'betr', format: 'power', stake: 10, payouts: { 1: 1.8 }, log_payout: false })).structuredContent;
+  eq(skipped.results.payout_log.state, 'skipped', 'payout log: log_payout false skips it');
+  const off = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 14.5, chance: 0.5 }], operator: 'betr', format: 'power', stake: 10, payouts: { 1: 1.8 } }, { env: { SPORTS_PAYOUT_LOG: '0' } })).structuredContent;
+  eq(off.results.payout_log.state, 'off', 'payout log: SPORTS_PAYOUT_LOG=0 stops writes');
+  eq(JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length, before, 'and neither added a record');
+}
+{
+  const en = (await tool('sports_get_entries', {})).structuredContent;
+  ok(en.results.total === 0 && en.warnings.some((w) => /NO_ENTRIES/.test(w)) && !en.warnings.some((w) => /NOT_CONNECTED/.test(w)), 'entries: an empty journal says so');
+  const sc = (await tool('sports_scan_team_odds', { sport: 'nba' })).structuredContent;
+  ok(Array.isArray(sc.results.games) && sc.results.games.some((x) => x.game_id === 'mnext1') && Array.isArray(sc.results.gaps), 'scan: every game on the slate with its gaps');
+  const sn = (await tool('sports_get_slate_news', { sport: 'nba', time_zone: 'America/New_York' })).structuredContent;
+  const G0 = sn.results.games.find((x) => x.game_id === 'mnext1');
+  ok(G0 && G0.injuries.gs.some((r) => r.name === gsStar.name && r.status === 'Questionable') && Array.isArray(G0.injuries.bos), 'slate news: the injury report by team');
+  objects.set(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }), JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-01-15', lines: { ['mnext1|' + bosStar.player_id + '|points']: [14.5, '2026-01-15T08:00:00Z', 16.5, '2026-01-15T11:00:00Z'], ['mnext1|' + gsSecond.player_id + '|points']: [12.5, '2026-01-15T08:00:00Z', 12.5, '2026-01-15T08:00:00Z'] } }));
+  const lm = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15' })).structuredContent.results;
+  eq([lm.archived_lines, lm.moved, lm.moves[0]?.player_id, lm.moves[0]?.move, lm.moves[0]?.direction], [2, 1, bosStar.player_id, 2, 'up'], 'line moves: the moved line, up 2');
+  const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;
+  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
+}
+
 // --- the store the tools hold ----------------------------------------------------------
-eq(writes, [], 'no tool wrote anything');
+ok(writes.length > 0 && writes.every(([m, k]) => (m === 'withLease' && k === 'sports-payout-log') || (m === 'rawPut' && k === SPORTS_PREFIX + 'markets/payout-log.json')), 'the only writes are the payout log: ' + JSON.stringify(writes.slice(0, 4)));
 const ro = sportsReadOnlyStore(store);
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'markets/observations.json'), /read-only/, 'captured lines are not readable');
 await assert.rejects(ro.rawGet('_stonks/contact/v1/messages.json'), /read-only/, 'nothing outside Sports is readable');
@@ -483,6 +557,10 @@ ok((await ro.rawGet(sportsKey('nba-research-index', { sport: 'nba', season: 2025
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/2025/games/g1.json'), /read-only/, 'but not the per-game research snapshots');
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/inputs/' + 'a'.repeat(64) + '.json'), /read-only/, 'or their inputs');
 ok((await ro.rawGet(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }))) != null && (await ro.rawGet(sportsKey('injuries', { sport: 'nfl' }))) != null, 'and the line archive and the official injury report');
+for (const k of [sportsKey('status', { sport: 'mlb' }), sportsKey('games', { sport: 'soccer', season: 2026 }), sportsKey('model', { sport: 'mlb' }), sportsKey('lines', { sport: 'soccer', date: '2026-12-02' }), sportsKey('nba-tracking', { sport: 'nba' }), sportsKey('payout-log')]) {
+  ok((await ro.rawGet(k)) !== undefined, 'readable: ' + k);
+}
+await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nhl/model.json'), /read-only/, 'a league we do not cover is not');
 eq(sportsReadOnlyStore({ get: async () => null }), null, 'a store without raw reads gives no Sports access');
 checks += 6;
 
