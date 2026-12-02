@@ -2146,8 +2146,8 @@ puts that part back for new trades, open trades keep their exits, and
 nothing here reads or changes a Top Pick. No AI call, no new fetch.
 
 **Extreme-fear put brake** (`ENGINES_FEAR_PUT_BRAKE`, `fearPutBrake`). While
-CNN fear and greed reads under 20 (`REVIEW.fearPutBelow`), no signal engine
-and not Downside puts opens a new put (`fearWhy` in `consider()`). The read is
+CNN fear and greed reads under 20 (`REVIEW.fearPutBelow`), no signal engine,
+Downside puts included, opens a new put (`fearWhy` in `consider()`). The read is
 `fearRead(ctx)`: a missing reading, a stale one, or one more than 3 days
 older than the run does not count, so Friday's close still counts on
 Monday. The skipped put is a shadow trade (a standing engine such as
@@ -2199,7 +2199,9 @@ there.
 **Learning measure-only** (`ENGINES_LEARN_MEASURE`, `learnMeasure`). The
 learning layer still reads every closed trade and records what it would do
 on a copy (`adaptMeasure`, `learnWould`; "Measure only, not applied: ..."),
-but the engine trades at its base bar with every setup on. On the bench
+but the engine trades at its base bar with no pause, stand-down or learned
+mute (a setup that starts on probation stays on shadow until the copy would
+lift it). On the bench
 learning cost about $78,000 over 20 years; the loser brake and the Allocator
 still hold losing setups back. The Learn tab shows what it would do.
 
@@ -2209,7 +2211,8 @@ still hold losing setups back. The Learn tab shows what it would do.
   premium, a gamma wall 0-4% above the price, short covering) become one
   score from 0 to 100 (`flowScore` in `signals.mjs`, at least two reads); a
   stock above its 50-day average scoring 65 or more buys $5,000 of shares for
-  up to 10 sessions. While it is on, Flow's own setups are shadows and its two
+  up to 10 sessions. While it is on, Flow's own long setups are shadows (bearish
+flow still buys puts) and its two
   older trials open nothing new (`REVIEW.flowScore.folded`). Every other
   signal trade logs the score as `flowVote` (log only). No flow history, so no
   bench.
