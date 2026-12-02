@@ -13,7 +13,7 @@ calls. Pick Builder still accepts lines typed by hand or read from a screenshot.
 Two more leagues on the same stack as the NBA and NFL: the same records,
 pages (`sports-mlb`, `sports-soccer`), player pages, stats views, stat
 models, team game model, props board, prop track record, Pick Builder and
-the nine MCP tools (each takes `sport: mlb` or `soccer`). No AI call, no paid
+the MCP Sports tools (each takes `sport: mlb` or `soccer`; until 2026-12-02 the tools' store reader refused MLB and soccer records, fixed then). No AI call, no paid
 feed, no new function.
 
 **MLB** (`lib/sports/mlb-statsapi.mjs`). MLB's own free Stats API, no key:

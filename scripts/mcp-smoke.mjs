@@ -389,7 +389,9 @@ async function rpc(method, params, { headers = auth, extra = {} } = {}) {
   const list = await rpc("tools/list", {});
   const names = list.body.result.tools.map((t) => t.name);
   assert.deepEqual(names.sort(), TOOLS.map((t) => t.name).sort());
-  assert.ok(list.body.result.tools.every((t) => t.annotations.readOnlyHint === true));
+  // Every tool is read-only except the Sports entry check, which appends to the payout log (2026-12-02).
+  assert.ok(list.body.result.tools.every((t) => t.annotations.readOnlyHint === (t.name !== "sports_evaluate_entry")));
+  assert.ok(list.body.result.tools.every((t) => !t.annotations.destructiveHint));
   // Every advertised tool fits what OpenAI, Anthropic and Gemini accept: a
   // plain name, a description under 1,024 characters and a schema in the
   // common subset (an object, typed properties, no map-only keywords).
