@@ -1454,6 +1454,21 @@ async function webullSizing(store) {
   // $100,000, since 2026-11-23; a Vercel value wins).
   const { stockRangeFromSettings, picksCapFromSettings } = await import("../../lib/webull-mirror.mjs");
   Object.assign(sizing, stockRangeFromSettings(values), picksCapFromSettings(values));
+  // Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs): Owner
+  // Settings ENGINES_NAV_SIZING (on unless off), ENGINES_NAV_RISK_SCALE and
+  // ACCOUNT_NAV_USD, a Vercel value winning, read the way the bake reads them.
+  // Whether the Owner set the stock order range (else the account sets it).
+  const { navSizingOn, navRiskScale, navFallback } = await import("../../lib/engines/nav-sizing.mjs");
+  const pinned = (v) => v != null && String(v).trim() !== "";
+  const val = (env, key) => (pinned(env) ? env : values?.[key] === false ? "0" : values?.[key] === true ? "1" : values?.[key] ?? "");
+  const navEnv = {
+    ENGINES_NAV_SIZING: val(process.env.ENGINES_NAV_SIZING, "ENGINES_NAV_SIZING"),
+    ENGINES_NAV_RISK_SCALE: val(process.env.ENGINES_NAV_RISK_SCALE, "ENGINES_NAV_RISK_SCALE"),
+    ACCOUNT_NAV_USD: val(process.env.ACCOUNT_NAV_USD, "ACCOUNT_NAV_USD"),
+  };
+  sizing.nav = { on: navSizingOn(navEnv), scale: navRiskScale(navEnv), fallback: navFallback(navEnv),
+    stockMinSet: pinned(process.env.WEBULL_STOCK_MIN_USD) || pinned(values?.WEBULL_STOCK_MIN_USD),
+    stockMaxSet: pinned(process.env.WEBULL_STOCK_MAX_USD) || pinned(values?.WEBULL_STOCK_MAX_USD) };
   return sizing;
 }
 
@@ -1606,7 +1621,16 @@ async function webullMirror(req, res) {
         // Kill switch off (OWNER_CONTROLS): no control holds an open; the
         // account limits still apply.
         const active = oc.activeControls(oc.controlsEnabledFromSettings(values) ? oc.readOwnerControlsDoc(ctlBuf) : null, nowMs);
-        openGate = oc.mirrorOpenGate(active, oc.accountLimitsFromSettings(values), { nowMs });
+        // Per-engine sizing: with an account value and no Owner cap, open
+        // engine stock is held to NAV.stockPct of the account in place of
+        // the $1,000,000 default.
+        let limits = oc.accountLimitsFromSettings(values);
+        const navNow = mirror.navForMirror(ledger, sizing.nav, nowMs);
+        if (navNow && !limits.sharesSet) {
+          const { NAV } = await import("../../lib/engines/nav-sizing.mjs");
+          limits = { ...limits, sharesUsd: Math.round((navNow.nav * NAV.stockPct) / 100), any: true };
+        }
+        openGate = oc.mirrorOpenGate(active, limits, { nowMs });
       } catch (err) {
         console.error("owner controls read failed", { message: String(err?.message || err) });
         // The default account limits still hold (the $1,000,000 open engine
@@ -1657,7 +1681,7 @@ async function webullMirror(req, res) {
         try { owner = ot && known ? ot.sleeveForMirror(known, ledger) : null; } catch { owner = null; ownerScan = "failed"; }
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: { ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner });
+        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner });
       if (ownerScan) summary.ownerScan = ownerScan;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
       // Real fees: one order-history read (only when a filled order lacks

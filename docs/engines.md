@@ -2058,6 +2058,83 @@ record splits there). Puts are unchanged. Owner Settings → Data & desks,
 "what its trades buy", takes any engine back to each setup's own (`default`),
 options only or shares only. $0 AI.
 
+## Per-engine NAV sizing (2026-12-02)
+
+Owner, 2026-12-02: "for a 30m webull testing account our sizing is very small
+and all over the place", then "I would want the engine to determine their
+sizing based off their percieved risk and strategy." No size was tied to the
+account: a fixed risk budget, fixed core lots ($50,000 / $3,000 / $10,000), a
+$10,000 to $250,000 Webull order range and a $1,000,000 open stock cap, so the
+paper account (net liquidation $9.99M on the Dec 1 read) was 1.4% invested
+with trades $1,470 to $22,954 apart.
+
+With Owner Settings `ENGINES_NAV_SIZING` on (the default) and an account value
+known (`lib/engines/nav-sizing.mjs`):
+
+| | Risk a trade, % of the account | Why |
+|---|---|---|
+| Reversion | 0.20% | tight, defined stops, short holds; best history record |
+| Macro | 0.20% | index funds, wide diversification, small gap risk |
+| Technicals | 0.12% | single stocks, stop at 3 ATR |
+| Fundamentals | 0.10% | long holds (60 sessions), reports inside the hold |
+| Flow, Earnings | 0.08% | event and gap risk |
+| Downside | 0.05% | a hedge: counts the whole premium of the put (`navWhole`) |
+| Top Picks at Webull | 0.10% | the mirror's risk-sized quantity |
+
+- Each engine still sizes from its own risk unit (shares: entry minus stop;
+  options: the premium at risk; Downside: the whole premium) and its own
+  conviction (0.5x to 2x), tape, credit, loser brake, lead and risk dial
+  steps, unchanged. Only the dollar budget they start from changes
+  (`spec.navBudgetUsd` in `stepBook`; the engine's `budgetX` is not applied on
+  top, since the per-engine share replaces it).
+- A share trade with a report inside its hold counts at least 1.25x the
+  stock's typical report move (median of the last four) as its risk a share
+  (`reportRiskPerShare`, `size.report` on the trade).
+- Record factor: once an engine has 30 closed trades sized by risk, its share
+  moves toward 1 + 0.25 x t (t of the average result over risk, capped at 2,
+  shrunk by n / (n + 30)), between 0.5x and 1.5x, at most 0.1x a week
+  (`stepFactors`, `state.navFactor`, stepped on decision runs only). Every
+  engine starts at 1x.
+- `ENGINES_NAV_RISK_SCALE` (0.25 to 2, default 1) multiplies every engine's
+  share and Top Picks' 0.10%. The caps below do not move.
+- Core sleeves: Trend 10% of the account, Momentum 1% a name, Rotation 3% a
+  fund; Trend and Rotation are cut at each monthly read to a 15% yearly
+  volatility target (Momentum keeps its 35% basket target). New holdings take
+  the new lot at the next monthly read.
+- Per-trade caps: one share position 3% of the account; one option's premium
+  0.5%; at most 10% of the contract's open interest (`sizing.oiPct`, `capBy:
+  "open interest"`). The 200 / 100 contract caps stay.
+- Book caps (`navLimitWhy`, signal engines; engine stock counts core too):
+  one stock 5%, open risk (each open signal trade's risk at entry) 6%, option
+  premium held 10%, engine stock 75% unless the Owner set
+  `ACCOUNT_LIMIT_SHARES_USD` (then that cap applies, as before). Paper trials
+  keep their fixed lots and are not held by these caps.
+- Webull mirror: Top Picks risk 0.10% of the account (option premium at most
+  0.5%); the engine stock order range becomes $1,000 to 11% of the account
+  unless the Owner set one (the engines size each lot); open engine stock is
+  held to 75% unless the Owner set a cap; opening orders keep 15% of the
+  account in cash ("The account's cash floor would be passed.").
+
+The account value is the Webull paper account's net liquidation value
+(`total_net_liquidation_value` in the balance reply, `parseAccountValue`),
+saved in the ledger as `account: { nav, cash, asOf }` by every mirror run
+that reads the balance, plus one read at the end of a run when the saved
+value is over 12 hours old. The engines use it when under 3 days old; a jump
+outside 0.5x to 2x of the last value used waits until it is read again on a
+later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
+else the fixed-dollar sizing exactly as before. The first engine run after
+the deploy has no saved value yet and sizes as before.
+
+Rules: one dated step on every engine it reaches (`navSpecs`, date
+2026-12-02, key unchanged, so a running engine logs one rules change). Trades
+already open keep their size. The history test and the recent replay never
+pass an account value, so they are unchanged. The engines page's All engines
+tab shows the plan ("Trade size from the account", `view.navSizing`).
+Honest note: no per-engine weighting beat flat sizing in past tests; the
+budgets follow each engine's risk shape, not a measured edge. $0 AI. Off:
+Owner Settings → Data & desks → Strategy engines → Size engine trades from
+the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

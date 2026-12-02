@@ -41124,11 +41124,15 @@ async function main() {
   // The chance-of-profit check (lib/trade-pop.mjs) grades each stated chance
   // against the Webull fill too: the closed paper results, by trade ID.
   let webullClosedForPop = null;
+  // Per-engine sizing (lib/engines/nav-sizing.mjs): the account value the
+  // Webull mirror last read and saved in the ledger ({ nav, asOf }).
+  let webullAccountForEngines = null;
   try {
     const ledgerRaw = await readFile(resolve(DATA_DIR, "webull-paper-ledger.json"), "utf8");
     const ledgerParsed = JSON.parse(ledgerRaw);
     ownerDeskForBrief.webull = webullFillSummary(ledgerParsed, { nowMs: Date.now() });
     webullClosedForPop = webullPopOutcomes(ledgerParsed);
+    webullAccountForEngines = ledgerParsed?.account && Number.isFinite(Number(ledgerParsed.account.nav)) ? { nav: Number(ledgerParsed.account.nav), asOf: ledgerParsed.account.asOf || null } : null;
   } catch { /* no ledger yet */ }
   // Read trend history + the latest unusual-flow scan BEFORE writeChainFiles
   // wipes data/. Narrative extraction references yesterday's names for
@@ -43678,6 +43682,7 @@ async function main() {
           controls: ownerControlsRun,
           newsCloses: newsClosesRun,
           manageOnly: enginesManageOnly,
+          webullAccount: webullAccountForEngines,
           marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {
@@ -43688,7 +43693,7 @@ async function main() {
           enginesRan = true;
           const es = enginesRun.summary;
           enginesRunMarker = { ran: true, manage: enginesManageOnly, closed: es.closed || 0, trimmed: es.trimmed || 0 };
-          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page${enginesManageOnly ? " (management pass)" : ""} — ${es.opened} opened, ${es.trimmed || 0} trimmed, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
+          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page${enginesManageOnly ? " (management pass)" : ""} — ${es.opened} opened, ${es.trimmed || 0} trimmed, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}; sizing ${es.nav?.source ? `per engine from the account (${es.nav.source}${es.nav.scale !== 1 ? `, scale ${es.nav.scale}x` : ""})` : es.nav?.missing ? "fixed (no account value)" : "fixed"}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
         }
       } catch (err) {
         console.warn(`[engines] run skipped, stored files carried forward — ${String(err?.message || err).split("\n")[0]}`);
