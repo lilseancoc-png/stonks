@@ -1888,7 +1888,9 @@ await okAsync("hook: a fresh start, a run, the three files, a second run, and a 
     // Paper trials are outside it too (their own slots and run limit).
     assert.ok(res.summary.opened - res.summary.openedCore - res.summary.openedTrial <= BOOK.perRunTotal);
     assert.deepEqual(res.summary.errors, []);
-    for (const id of ENGINE_IDS) assert.ok(res.record.open.filter((t) => t.engine === id && !t.trial).length <= ENGINES[id].slots, id);
+    // A shares twin ("both", the default since 2026-12-02) rides on its
+    // option trade and takes no slot of its own.
+    for (const id of ENGINE_IDS) assert.ok(res.record.open.filter((t) => t.engine === id && !t.trial && !t.twinOf).length <= ENGINES[id].slots, id);
     for (const t of ENGINE_TRIALS) assert.ok(res.record.open.filter((x) => x.trial && x.setup === t.setup).length <= ENGINES[t.engine].setups[t.setup].slots, t.id);
     assert.equal(res.summary.late, hhmm === "20:30");
   }
@@ -1907,8 +1909,9 @@ await okAsync("hook: a fresh start, a run, the three files, a second run, and a 
     if (t.contract.structure === "shares") {
       // A share trade: long stock only, never mirrored, ID marked S.
       assert.equal(t.side, "call"); assert.match(t.tradeId, /-S-/); assert.ok(t.contract.shares >= 1 && t.contract.mid > 0 && !t.contract.expiry);
-      // A shares setup, or a call on a shares-only name (lib/never-trade.mjs).
-      assert.ok(ENGINES[t.engine].setups[t.setup].calls === "shares" || isSharesOnly(t.symbol), t.symbol + " " + t.setup);
+      // A shares setup, a call on a shares-only name (lib/never-trade.mjs),
+      // or the shares twin of an option trade ("both", the default since 2026-12-02).
+      assert.ok(ENGINES[t.engine].setups[t.setup].calls === "shares" || isSharesOnly(t.symbol) || !!t.twinOf, t.symbol + " " + t.setup);
     } else { assert.equal(t.contract.structure, "long"); assert.ok(t.contract.strike > 0 && t.contract.expiry > 0 && t.contract.mid > 0); }
     assert.ok(t.env && "rates" in t.env, "macro backdrop tags are on every trade");
     assert.equal(t.regime.cell, "up-calm");

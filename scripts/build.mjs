@@ -31,6 +31,7 @@ import { buildRatesHistory } from "../lib/rates-history.mjs";
 import { writeFile, readFile, mkdir, rm, readdir, appendFile, rename } from "node:fs/promises";
 import { marketAnalysis } from "../lib/market-analysis.mjs";
 import { topPicksMarket, topPicksMarketSources } from "../lib/top-picks-market.mjs";
+import { callRelief, callReliefEnabled, reliefAssessment, reliefApplies, CALL_RELIEF_VERSION } from "../lib/top-picks-call-relief.mjs";
 import { advanceMarketStudy, marketStudyView, unavailableMarketStudyView, MARKET_STUDY_FILE } from "../lib/top-picks-market-study.mjs";
 import { leveragedEntryPlan, shareEntryPayoff, pickDisplayDecision } from "../lib/research-display.mjs";
 import { buildGradeResearch, emptyGradeResearch, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
@@ -23364,6 +23365,10 @@ export function marketLaneFor(r, side, state, enabled = PICKS_MARKET_SIDE) {
   if (!enabled || !r || (side !== "call" && side !== "put")) return null;
   const mSide = marketSideOfState(state);
   if (!mSide) return null;
+  // Call relief (lib/top-picks-call-relief.mjs, 2026-12-02): a stock call on a
+  // long rates-and-oil risk-off with stocks not selling off has no lane (the
+  // base bar), set by prepareTopPicksScoring.
+  if (side === "call" && r.callRelief) return null;
   if (MARKET_SIDE_SKIP_KINDS.has(macroKindOf(r.sym, r.data))) return null;
   return side === mSide ? "with" : "against";
 }
@@ -23620,7 +23625,11 @@ export function buildTopPicksMarketContext(chains, macroBackdrop, builtAtIso, so
     heatmap:buildHeatmapPayload(chains,builtAtIso),volume:sources.volume?{...sources.volume,tickers:(sources.volume.tickers||[]).map(r=>({...r,sector:sectorGroupOf(r.symbol)||r.sector}))}:null,
     calendar:sources.calendar,overnight:sources.overnight,gamma:gamma?{...gamma,asOf:chains.SPY.quoteAsOf||builtAtIso}:null,earnings});
   const previous = (sources.regimeHistory?.days || []).filter(d=>d.date<etDateKey(new Date(builtAtIso))).at(-1);
-  return topPicksMarket.assess({macroRegime:macroBackdrop?.macroRegime,asOf:builtAtIso,...context,previous,sectorGroups:Object.fromEntries(Object.keys(chains||{}).map(sym=>[sym,sectorGroupOf(sym)])),transition:macroBackdrop?.scenarioEngine?.transition});
+  const assessment = topPicksMarket.assess({macroRegime:macroBackdrop?.macroRegime,asOf:builtAtIso,...context,previous,sectorGroups:Object.fromEntries(Object.keys(chains||{}).map(sym=>[sym,sectorGroupOf(sym)])),transition:macroBackdrop?.scenarioEngine?.transition});
+  // Call relief (2026-12-02): a long rates-and-oil risk-off with stocks not
+  // selling off stops raising the call bar. Null unless the tape is risk-off.
+  const relief = callRelief(macroBackdrop?.macroRegime, sources.regimeHistory?.days || [], builtAtIso);
+  return relief ? {...assessment, callRelief: relief} : assessment;
 }
 
 export function prepareTopPicksScoring(preScored, macroBackdrop, assessment) {
@@ -23633,7 +23642,11 @@ export function prepareTopPicksScoring(preScored, macroBackdrop, assessment) {
     const kind=macroKindOf(r.sym,r.data), exposure=kind==='volLong'?-1:['gold','bondProxy'].includes(kind)?0:1;
     const stockConviction=r.base??Object.values(r.pillars||{}).filter(p=>!p.executionOnly).slice(0,4).reduce((s,p)=>s+(p.score||0),0);
     const pre=r.preRegimeTotal??r.total;
-    const adjustment=topPicksMarket.score(assessment,{conviction:stockConviction,optionAdjusted:pre,side,exposure,tradeFloor:PICKS_MIN_CONVICTION,strongBar:PICKS_TIER_STRONG});
+    // Call relief: a stock call is scored on the neutral anchor (the session
+    // confirmation kept); the real market state stays on the adjustment.
+    const relieved=reliefApplies(assessment.callRelief,side,exposure);
+    const scored=topPicksMarket.score(relieved?reliefAssessment(assessment,topPicksMarket.anchors.neutral):assessment,{conviction:stockConviction,optionAdjusted:pre,side,exposure,tradeFloor:PICKS_MIN_CONVICTION,strongBar:PICKS_TIER_STRONG});
+    const adjustment=relieved?{...scored,marketState:assessment.state||scored.marketState,callRelief:assessment.callRelief.version,reasons:[...(scored.reasons||[]),assessment.callRelief.reason]}:scored;
     // Non-equity instruments follow their own profile, not equity call/put direction.
     const timingRegime=exposure===0?'neutral':exposure<0?(regime==='risk-on'?'risk-off':['risk-off','severe'].includes(regime)?'risk-on':'neutral'):regime;
     const timing=computeEntryTiming(side,r.data,r.data?.spot,{regime:timingRegime,eventRisk:macroBackdrop?.eventRisk,topPicksPolicy:true,earningsSeason:assessment.earnings||null,symbol:r.sym});
@@ -23642,7 +23655,7 @@ export function prepareTopPicksScoring(preScored, macroBackdrop, assessment) {
     if(PICKS_EVENT_AWARE&&shock.active&&side==='put'&&exposure===1&&!timing.eventPlay&&!timing.hardWait){
       timing.eventPlay={kind:'shock',label:'index break',date:etDateKey(),key:shock.key,ok:true,reason:shock.reason,version:EVENT_PLAY_VERSION};
     }
-    return {...r,preRegimeTotal:pre,legacyTotal:r.total,legacyTiming:r.timing,legacyRegimeOverlay:r.regimeOverlay,stockConviction:adjustment.stockConviction,optionAdjustedConviction:pre,
+    return {...r,...(relieved?{callRelief:true}:{}),preRegimeTotal:pre,legacyTotal:r.total,legacyTiming:r.timing,legacyRegimeOverlay:r.regimeOverlay,stockConviction:adjustment.stockConviction,optionAdjustedConviction:pre,
       tradeScore:adjustment.tradeScore,total:adjustment.tradeScore,side,recommendation:tierForScore(adjustment.tradeScore),
       timing,pillars:{...r.pillars,timing:{...r.pillars?.timing,...timing,executionOnly:true}},
       regimeOverlay:{...r.regimeOverlay,method:'market-multiplier',state:assessment.state,asOf:assessment.asOf,
@@ -23721,7 +23734,11 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
   const candidates = [];
   const marketState = laneStateOf(macroBackdrop, opts);
   const marketSide = PICKS_MARKET_SIDE ? marketSideOfState(marketState) : null;
-  meta.marketSide = marketSide ? { version: PICKS_MARKET_SIDE_VERSION, state: marketState, side: marketSide, withBar: marketLaneBar("with", strongBar), againstBar: marketLaneBar("against", strongBar) } : null;
+  // Call relief: on a long rates-and-oil risk-off, calls take the base bar.
+  const reliefRead = opts.marketAssessment?.callRelief || null;
+  const callsRelieved = !!(reliefRead?.active && marketSide === "put");
+  meta.marketSide = marketSide ? { version: PICKS_MARKET_SIDE_VERSION, state: marketState, side: marketSide, withBar: marketLaneBar("with", strongBar), againstBar: marketLaneBar("against", strongBar), ...(callsRelieved ? { callBar: marketLaneBar(null, strongBar), callRelief: true } : {}) } : null;
+  meta.callRelief = reliefRead ? { version: reliefRead.version, active: !!reliefRead.active, run: reliefRead.run, sessions: reliefRead.sessions, against: reliefRead.against, reason: reliefRead.reason } : null;
   meta.marketLaneOpened = [];
   meta.neverTradeHeld = [];
   meta.sharesOnlyHeld = [];
@@ -24056,6 +24073,8 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
     const pg = peerGroupOf(r.sym, r.data);
     const pickObj = buildPickObject(r, side, contract, exitPlan, entryPlan, peerIndex[pg], pg, tactical, stratFinal, macroRegime, { marketRead, works, thesisQuality, classification, group, aiThesis, entry });
     if (marketLane) { pickObj.marketLane = marketLane; pickObj.actionableBar = marketLaneBar(marketLane, strongBar); }
+    // Call relief: the call took the base bar on a long rates-and-oil risk-off.
+    if (side === "call" && r.callRelief && !tactical) pickObj.callRelief = true;
     picks.push(pickObj);
     if (group === "actionable") {
       actN++; traceGate(r, side, "picked");
@@ -24109,7 +24128,7 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
     const selected = new Set(finalPicks.filter(p=>p.group==='actionable').map(p=>p.symbol+':'+p.side));
     meta.marketDecisions = scored.filter(r=>Math.abs(r.preRegimeTotal??0)>=PICKS_MIN_CONVICTION).map(r=>{
       const side=r.side, old={...r,total:r.legacyTotal,timing:r.legacyTiming,regimeOverlay:r.legacyRegimeOverlay,marketAdjustment:null};
-      const labelAdjustment=topPicksMarket.score({...opts.marketAssessment,confirmation:0},{conviction:r.stockConviction,optionAdjusted:r.preRegimeTotal,side,exposure:r.marketAdjustment.exposure,tradeFloor:PICKS_MIN_CONVICTION,strongBar:PICKS_TIER_STRONG});
+      const labelAdjustment=topPicksMarket.score({...(r.callRelief?reliefAssessment(opts.marketAssessment,topPicksMarket.anchors.neutral):opts.marketAssessment),confirmation:0},{conviction:r.stockConviction,optionAdjusted:r.preRegimeTotal,side,exposure:r.marketAdjustment.exposure,tradeFloor:PICKS_MIN_CONVICTION,strongBar:PICKS_TIER_STRONG});
       const label={...r,total:labelAdjustment.tradeScore};
       const excluded=openSym.has(r.sym)||!!structuralVeto(r,side,marketState);
       const laneBar=marketLaneBar(marketLaneFor(r,side,marketState),PICKS_TIER_STRONG);
@@ -31722,6 +31741,10 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Record draws a divider and can split by lane. Unset with PICKS_MARKET_SIDE=0.
       ...(PICKS_MARKET_SIDE_VERSION ? { marketSideVersion: PICKS_MARKET_SIDE_VERSION } : {}),
       ...(PICKS_MARKET_SIDE_VERSION && p.marketLane ? { marketLane: p.marketLane } : {}),
+      // Call relief (since 2026-12-02): the rule version while it is on, and
+      // whether this call opened under it (Track Record divider + split).
+      ...(callReliefEnabled() ? { callReliefVersion: CALL_RELIEF_VERSION } : {}),
+      ...(callReliefEnabled() && p.callRelief ? { callRelief: true } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).

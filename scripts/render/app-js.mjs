@@ -37757,6 +37757,9 @@ ${renderExportBindings()}
     // Market-side lanes (bar 5 with the market, 8 against; the grader runs
     // every run; macro block only against the market), stamped from 2026-11-20.
     { key:'marketside', get:function(e){ return (e && typeof e.marketSideVersion === 'string' && e.marketSideVersion) || ''; } },
+    // Call relief (a long rates-and-oil risk-off with stocks not selling off
+    // stops raising the call bar), stamped from 2026-12-02.
+    { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -37810,6 +37813,8 @@ ${renderExportBindings()}
     },
     // No fixed date: the divider dates from the first trade under the rule.
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
     graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
@@ -46237,7 +46242,7 @@ ${renderBookRiskJs()}
     }
     if (rm && rm.timingGated && rm.timingGated.length) noteBits.push('<b>' + rm.timingGated.length + '</b> deferred for a clean entry (no ‘go’ yet)');
     if (rm && rm.edgeBarDemoted && rm.edgeBarDemoted.length) noteBits.push('<b>' + rm.edgeBarDemoted.length + '</b> strong pick' + (rm.edgeBarDemoted.length === 1 ? '' : 's') + ' held to watch — the record is losing, so opening a pick needs a score of ' + (rm.actionableBar || 8) + '+');
-    if (rm && rm.marketSide && rm.marketSide.side) noteBits.push('Market favors ' + (rm.marketSide.side === 'put' ? 'puts' : 'calls') + ': a ' + (rm.marketSide.side === 'put' ? 'put' : 'call') + ' opens from a score of ' + rm.marketSide.withBar + ', a ' + (rm.marketSide.side === 'put' ? 'call' : 'put') + ' needs ' + rm.marketSide.againstBar + (rm.marketLaneOpened && rm.marketLaneOpened.length ? ' (<b>' + rm.marketLaneOpened.length + '</b> opened under the lower bar)' : ''));
+    if (rm && rm.marketSide && rm.marketSide.side) noteBits.push('Market favors ' + (rm.marketSide.side === 'put' ? 'puts' : 'calls') + ': a ' + (rm.marketSide.side === 'put' ? 'put' : 'call') + ' opens from a score of ' + rm.marketSide.withBar + ', a ' + (rm.marketSide.side === 'put' ? 'call' : 'put') + ' needs ' + (rm.marketSide.callRelief && rm.marketSide.callBar != null ? rm.marketSide.callBar + ' (rates and oil alone have kept the market risk-off for ' + ((rm.callRelief && rm.callRelief.run) || 'several') + ' sessions while stocks are not selling off, so calls are judged on a neutral market)' : rm.marketSide.againstBar) + (rm.marketLaneOpened && rm.marketLaneOpened.length ? ' (<b>' + rm.marketLaneOpened.length + '</b> opened under the lower bar)' : ''));
     if (rm && rm.entryDemoted && rm.entryDemoted.length) noteBits.push('<b>' + rm.entryDemoted.length + '</b> strong pick' + (rm.entryDemoted.length === 1 ? '' : 's') + ' waiting for entry — in Ideas · Watch with the trigger price (not a buy right now)');
     if (rm && rm.safetyGated && rm.safetyGated.length){
       var negEdgeHeld = rm.safetyGated.some(function(x){ return x && x.reasons && x.reasons.indexOf('negative-edge') !== -1; });
