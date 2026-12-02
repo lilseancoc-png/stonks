@@ -175,7 +175,8 @@ quota/access/outage errors get explicit empty states, without stale picks.
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
 full-game, main, standard offers. NBA slate mode also accepts explicitly
-tagged Goblin More offers. Suspended markets, Demons, restricted sides,
+tagged Goblin More offers. Suspended markets, Demons (read apart as
+`demon_lines` since 2026-12-02, for the MCP board only), restricted sides,
 started events and stale lines are excluded. Numeric `+100` prices in a DFS feed are synthetic
 and **never** treated as a market probability or an entry payout. New lines
 replace the prior snapshot; this feature does not buy the provider's paid
@@ -877,9 +878,23 @@ the draft (`lib/sports/prefill.mjs`: `encodePrefill` / `decodePrefill`; the
 page reads the parameter once and removes it). Fields: `v: 1`, `operator`,
 `format`, `stake`, `payouts`, `promo` (type and sizes, never a chance), and
 `legs` of `sport`, `player_id`, `game_id`, `stat`, `side`, `threshold`, plus
-`offer_type` / `normal_line` on Goblin and promo lines. The MCP's `sports_evaluate_entry` hands these
+`offer_type` / `normal_line` on Goblin, Demon and promo lines. The MCP's `sports_evaluate_entry` hands these
 out after Claude or ChatGPT reads a screenshot. The owner still checks and
 saves.
+
+**Line types (2026-12-02, `lib/sports/line-types.mjs`).** A PrizePicks
+player line is normal (standard), a Goblin (green icon 👺: a lower line that
+pays less) or a Demon (red icon 😈: a higher line that pays more); Goblins
+and Demons are More only, in every sport. The Pick Builder's Line menu, the
+saved entries and the NBA pair tool show each with its icon. The MCP's
+`sports_evaluate_entry` returns `line_type`, `line_icon` and the stored normal
+line (`stored_normal_line`, from the props scans' line archive) per player
+pick, and warns `LINE_TYPE_CHECK` when a "normal" line sits 1.5 (or a tenth of
+the line, whichever is more) under or over the stored one, `LINE_TYPE_MISMATCH` when a Goblin is not below it or a Demon
+not above it. The payout log keeps each player with the line and line type;
+`sports_get_payout_log` sets each Goblin / Demon mix's top payout beside the
+all-normal one. The props board and the issued props record still use
+standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app
 shows; nothing reads PrizePicks.
@@ -1588,7 +1603,7 @@ Since 2026-11-12:
 
 Since 2026-11-20 `sports_evaluate_entry` takes `promo` (profit_boost,
 protected) and each player pick's `offer_type` (standard, goblin, discount,
-guarantee) and `normal_line`, returns `promo_line` on promo picks and
+guarantee; demon since 2026-12-02) and `normal_line`, returns `promo_line` on promo picks and
 `evaluation.parlay_check` (see Pick Builder) repriced with the books' chance
 per pick, and warns `PLUS_EV`, `PLUS_EV_UNTESTED`, `BOOKS_DISAGREE`,
 `PLUS_EV_UNCONFIRMED`, `PROMO_LINE_UNPRICED` and `PROMO_CONVERSION_ASSUMED`.

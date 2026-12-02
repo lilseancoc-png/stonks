@@ -731,6 +731,19 @@ try {
       await page.locator(R + '[data-sp-leg="0"] [data-sp-leg-line]').waitFor();
       assert.equal(await page.locator(R + '[data-sp-leg="0"] [data-sp-leg-line]').inputValue(), '24.5', 'leaving the Guarantee restores the normal line');
       checks += 12;
+      // Line types (2026-12-02): a Goblin and a Demon from a link carry their icon badge, More only.
+      const typesLink = encodePrefill({ operator: 'prizepicks', format: 'power', stake: 10, payouts: { 2: 3 }, legs: [
+        { sport: 'nba', player_id: '3975', game_id: '401900003', stat: 'points', side: 'over', threshold: 19.5, offer_type: 'goblin' },
+        { sport: 'nba', player_id: '1966', game_id: '401900004', stat: 'points', side: 'over', threshold: 30.5, offer_type: 'demon' },
+      ] });
+      await page.goto(base + '/?tab=sports-pick-builder&entry=' + typesLink);
+      await page.locator(R + '[data-sp-leg="1"]').filter({ hasText: 'LeBron' }).waitFor();
+      assert.equal(await page.locator(R + '[data-sp-leg="0"] .sp-lt-goblin').textContent(), '👺Goblin', 'a Goblin pick shows its icon');
+      assert.equal(await page.locator(R + '[data-sp-leg="1"] .sp-lt-demon').textContent(), '😈Demon', 'a Demon pick shows its icon');
+      assert.equal(await page.locator(R + '[data-sp-leg="1"] [data-sp-leg-offer]').inputValue(), 'demon', 'the Demon line type arrives from the link');
+      assert(await page.locator(R + '[data-sp-leg="1"] [data-sp-leg-side] option[value="under"]').isDisabled(), 'a Demon pick is More only');
+      if (width > 760) await page.locator(R + '[data-sp-part="legs"]').screenshot({ path: resolve(output, `pick-builder-line-types-${width}-${theme}.png`), animations: 'disabled' });
+      checks += 4;
       // A long-shot parlay price in a link (121× the stake) comes back as
       // +12000, not as +121.
       const big = encodePrefill({ operator: 'sportsbook', format: 'parlay', stake: 5, payouts: { 2: 121 }, legs: [

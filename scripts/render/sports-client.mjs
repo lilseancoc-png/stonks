@@ -368,7 +368,7 @@ export function sportsFactory(host, doc, options) {
       [['all', 'All props'], ['opportunity', 'Rebounds & assists']].map(([id, title]) =>
         '<button type="button" class="sp-btn" data-sp-stat-picker="' + id + '" aria-pressed="' + (L.nbaStatPicker === id) + '">' + title + '</button>').join(' ') + '</div>' : '';
     return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
-      (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' Goblin' : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
+      (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' 👺 Goblin' + (S.lines.demon_count != null ? ' + ' + S.lines.demon_count + ' 😈 Demon' : '') : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
       '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a>' + (S.injuries.none ? ' · no free injury report for this league, so availability is not checked' : ' · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
       (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
       (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
@@ -390,7 +390,7 @@ export function sportsFactory(host, doc, options) {
   }
   function nbaPayoutState(id) { const L = league('nba'); return L.slateChecks[id] || (L.slateChecks[id] = {}); }
   function nbaSlateDraft(day) { const L = league('nba'); return L.slateDrafts[day] || (L.slateDrafts[day] = { ids: ['', ''], search: ['', ''], value: '' }); }
-  function nbaOfferLabel(p) { return p.player_name + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' ' + num(p.threshold) + ' ' + label(p.stat) + ' · ' + (p.offer_type === 'goblin' ? 'Goblin' : 'Standard') + ' · ' + team(p.team) + ' vs ' + team(p.opponent); }
+  function nbaOfferLabel(p) { return p.player_name + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' ' + num(p.threshold) + ' ' + label(p.stat) + ' · ' + (OFFER_TEXT[p.offer_type] ? (LINE_ICON[p.offer_type] ? LINE_ICON[p.offer_type] + ' ' : '') + OFFER_TEXT[p.offer_type] : 'Standard') + ' · ' + team(p.team) + ' vs ' + team(p.opponent); }
   function nbaSlateOptions(day, i) {
     const S = nbaSlateRow(day), d = nbaSlateDraft(day), query = d.search[i].toLowerCase();
     const offers = S?.offers || [], selected = offers.find((p) => p.offer_id === d.ids[i]);
@@ -426,7 +426,7 @@ export function sportsFactory(host, doc, options) {
       (focused ? '<p class="sp-note">Uses rebound chances and potential assists, conversion rates, and confirmed playing roles. The tracking model and sportsbook comparison must favor the same side.</p>' : '') +
       '<p class="sp-note">Compared ' + S.eligible_count + ' supported standard and Goblin selections. ' + (S.payout_checked_count || 0) + ' pairs have current app payouts. Expected value ranks checked pairs; hit probability breaks ties.</p>' +
       (!best && S.picks.length === 2 ? '<p class="sp-note">Check the actual payout to evaluate this research pair.</p>' : '') +
-      (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + escape(p.player_name) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> <span class="sp-muted">' + (p.offer_type === 'goblin' ? 'Goblin' : 'Standard') + '</span><br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p><details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
+      (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + escape(p.player_name) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> ' + (OFFER_TEXT[p.offer_type] ? lineBadge(p.offer_type) : '<span class="sp-muted">Standard</span>') + '<br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p><details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
         (stale ? '<p role="status">Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.</p>' : '') + nbaSlatePayoutHtml(day, primary) +
@@ -2150,7 +2150,7 @@ export function sportsFactory(host, doc, options) {
       legs: d.legs.map((l) => isTeamPick(l)
         ? { kind: 'team', sport: l.sport, game_id: l.game_id, market: l.market, team: l.team, side: l.side, line: l.line, probability: l.probability, probability_source: l.probability_source, price: price(l) }
         : Object.assign({ sport: l.sport, player_id: l.player_id, game_id: l.game_id, stat: l.stat, side: l.side, threshold: l.threshold, probability: l.probability, probability_source: l.probability_source, price: price(l) },
-          l.sport === 'nba' && typeof l.starting === 'boolean' ? { starting: l.starting } : {}, l.offer_type && (l.sport === 'nba' || l.offer_type !== 'goblin') ? { offer_type: l.offer_type } : {},
+          l.sport === 'nba' && typeof l.starting === 'boolean' ? { starting: l.starting } : {}, l.offer_type ? { offer_type: l.offer_type } : {},
           (l.offer_type === 'discount' || l.offer_type === 'guarantee') && l.normal_line != null && l.normal_line !== '' ? { normal_line: Number(l.normal_line) } : {})),
       operator: d.operator, format: d.format, stake: d.stake, payouts, note: d.note, promo: promoBody(d.promo),
     };
@@ -2555,7 +2555,7 @@ export function sportsFactory(host, doc, options) {
     if (isTeamPick(l)) return teamLegHtml(l, i);
     const nameShown = l.player_name || l.player_id, ms = milestone(l.side, l.threshold);
     return '<li class="sp-leg" data-sp-leg="' + i + '"><div class="sp-leg-head"><span class="sp-leg-name"><i>' + (i + 1) + '</i>' + escape(nameShown) +
-      (l.team ? ' <span>' + team(l.team) + '</span>' : '') + (OFFER_TEXT[l.offer_type] ? ' <span>' + OFFER_TEXT[l.offer_type] + '</span>' : '') + '</span>' +
+      (l.team ? ' <span>' + team(l.team) + '</span>' : '') + (OFFER_TEXT[l.offer_type] ? ' ' + lineBadge(l.offer_type) : '') + '</span>' +
       '<button type="button" class="sp-close" data-sp-remove="' + i + '" aria-label="Remove pick ' + (i + 1) + '">×</button></div>' +
       '<p class="sp-leg-game">' + escape(l.sport === 'soccer' ? 'Soccer' : leagueName(l.sport)) + ' · ' + (l.matchup ? matchupText(l.matchup) : 'game ' + escape(l.game_id)) + (l.game_start_utc ? ' · ' + escape(fmtWhen(l.game_start_utc, zone())) : '') + '</p>' +
       '<div class="sp-leg-line"><span class="sp-leg-stat">' + escape(label(l.stat)) + '</span>' +
@@ -2565,16 +2565,25 @@ export function sportsFactory(host, doc, options) {
       legChanceHtml(l, i) + legStartHtml(l, i) + legOfferHtml(l, i) + '</div>' +
       '<div class="sp-hist" data-sp-hist="' + i + '">' + histHtml(i) + '</div></li>';
   }
-  // The pick's line type: normal, a Goblin (NBA), or a promo line (a
-  // discounted Taco / Flash Sale line, or the 0.5 Guarantee) with the
-  // player's normal line, so the measured rate and the comparison can be read.
-  const OFFER_TEXT = { goblin: 'Goblin', discount: 'Discount', guarantee: 'Guarantee' };
+  // The pick's line type: normal, a Goblin (the green icon: a lower line
+  // that pays less) or a Demon (the red icon: a higher line that pays more),
+  // both More only, or a promo line (a discounted Taco / Flash Sale line, or
+  // the 0.5 Guarantee) with the player's normal line, so the measured rate
+  // and the comparison can be read. Same labels and icons as
+  // lib/sports/line-types.mjs.
+  const OFFER_TEXT = { goblin: 'Goblin', demon: 'Demon', discount: 'Discount', guarantee: 'Guarantee' };
+  const LINE_ICON = { goblin: '👺', demon: '😈' };
+  const LINE_TIP = { goblin: 'Goblin: a lower line that pays less (More only)', demon: 'Demon: a higher line that pays more (More only)', discount: 'Discount: a promo line below the normal line', guarantee: 'Guarantee: the 0.5 promo line' };
+  function lineBadge(offer) {
+    if (!OFFER_TEXT[offer]) return '';
+    return '<span class="sp-lt sp-lt-' + offer + '" title="' + LINE_TIP[offer] + '">' + (LINE_ICON[offer] ? '<span class="sp-lt-icon" aria-hidden="true">' + LINE_ICON[offer] + '</span>' : '') + OFFER_TEXT[offer] + '</span>';
+  }
   function legOfferHtml(l, i) {
     const cur = l.offer_type || 'standard';
     const opt = (v, t) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + t + '</option>';
     const promoLine = cur === 'discount' || cur === 'guarantee';
     return '<label class="sp-field sp-start-field"><span>Line</span><select data-sp-leg-offer aria-label="Line type for pick ' + (i + 1) + '">' +
-      opt('standard', 'Normal') + (l.sport === 'nba' || cur === 'goblin' ? opt('goblin', 'Goblin') : '') + opt('discount', 'Discount (Taco, Flash Sale)') + opt('guarantee', 'Guarantee (0.5)') + '</select></label>' +
+      opt('standard', 'Normal') + opt('goblin', '👺 Goblin (lower line)') + opt('demon', '😈 Demon (higher line)') + opt('discount', 'Discount (Taco, Flash Sale)') + opt('guarantee', 'Guarantee (0.5)') + '</select></label>' +
       (promoLine ? '<label class="sp-field sp-start-field"><span>Normal line</span><input data-sp-leg-normal type="number" min="0" max="1000" step="0.5" inputmode="decimal" value="' + escape(l.normal_line == null ? '' : l.normal_line) + '" aria-label="Normal line for pick ' + (i + 1) + '"></label>' : '');
   }
   // NBA: whether the player starts tonight, when known (the model's lineup
@@ -3013,7 +3022,7 @@ export function sportsFactory(host, doc, options) {
   }
   function entryCardHtml(e) {
     const st = e.settlement;
-    const legs = e.legs.map((l) => '<li><span>' + (isTeamPick(l) ? escape(l.label || teamPickLabel(l)) : escape(l.player_name || l.player_id) + ' · ' + escape(label(l.stat)) + ' ' + sideWord(l.side) + ' ' + escape(l.threshold) + (OFFER_TEXT[l.offer_type] ? ' (' + OFFER_TEXT[l.offer_type] + (l.normal_line != null ? ', normally ' + escape(l.normal_line) : '') + ')' : '')) +
+    const legs = e.legs.map((l) => '<li><span>' + (isTeamPick(l) ? escape(l.label || teamPickLabel(l)) : escape(l.player_name || l.player_id) + ' · ' + escape(label(l.stat)) + ' ' + sideWord(l.side) + ' ' + escape(l.threshold) + (OFFER_TEXT[l.offer_type] ? ' ' + lineBadge(l.offer_type) + (l.normal_line != null ? ' <span class="sp-muted">normally ' + escape(l.normal_line) + '</span>' : '') : '')) +
       ' <span class="sp-muted">' + matchupText(l.matchup) + (l.model && l.model.status === 'ok' ? ' · model ' + pct(l.model.probability) : '') + (l.probability != null ? ' · used ' + pct(l.probability) + (l.probability_source ? ' ' + escape(SOURCE_TEXT[l.probability_source] || '') : '') : '') +
       (l.price > 1 ? ' · at ' + escape(oddsText({ decimal: l.price })) : '') + '</span></span>' + legResultHtml(l) + '</li>').join('');
     const money2 = st.state === 'settled' ? '<p class="sp-entry-money">Paid back ' + money(st.gross) + (st.boost_cash ? ' (boost ' + money(st.boost_cash) + ')' : '') + ' · <b class="' + (st.net > 0 ? 'sp-pos' : st.net < 0 ? 'sp-neg' : '') + '">' + signedMoney(st.net) + '</b>' + (st.manual ? ' <span class="sp-muted">entered by hand' + (st.note ? ': ' + escape(st.note) : '') + '</span>' : '') +
@@ -3478,7 +3487,7 @@ export function sportsFactory(host, doc, options) {
         if (l) {
           const was = l.offer_type || 'standard';
           if (t.value === 'standard') delete l.offer_type; else l.offer_type = t.value;
-          // Goblins and promo lines are More only; a Guarantee is the 0.5 line,
+          // Goblins, Demons and promo lines are More only; a Guarantee is the 0.5 line,
           // and the line typed before becomes the normal line.
           if (t.value !== 'standard') l.side = 'over';
           if (t.value === 'guarantee') { if (l.normal_line == null && l.threshold > 0.5) l.normal_line = l.threshold; l.threshold = 0.5; }
