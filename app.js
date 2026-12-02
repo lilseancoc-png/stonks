@@ -10019,6 +10019,14 @@ function engEvidenceNote(t){
     if (f.callPrem != null) bits.push('$' + Math.round(f.callPrem / 1000).toLocaleString('en-US') + 'k flagged calls, ' + Math.round((f.callShare || 0) * 100) + '% of premium');
     if (f.ivBand && t.contract && t.contract.structure === 'shares') bits.push('options ' + String(f.ivBand).replace('-', ' ') + ': shares');
     if (f.news) bits.push(f.news.spike ? 'news spike (' + slpNum(f.news.nvr, 1) + 'x volume' + (f.news.frn ? ', ' + f.news.frn + ' Register doc' + (f.news.frn === 1 ? '' : 's') : '') + ')' : f.news.frn ? f.news.frn + ' Register doc' + (f.news.frn === 1 ? '' : 's') + ', no news spike' : 'no news spike');
+    // The strategy review pack (2026-12-02): the vehicle choice, the other
+    // side held, the dip ladder step, the flow score (log only) and Macro's
+    // high-yield read, each stamped at entry.
+    if (t && t.vehicle) bits.push(t.vehicle);
+    if (t && t.netted) bits.push('half size: the other side is held by ' + engName(t.netted.by));
+    if (t && t.stepOf) bits.push('dip ladder buy ' + (t.step || '?') + ' of 3, adds to ' + t.stepOf);
+    if (t && t.flowVote) bits.push('flow score ' + t.flowVote.score + ' on ' + t.flowVote.n + ' reads (logged only)');
+    if (t && t.hy) bits.push('high-yield spreads ' + slpNum(t.hy.oas, 2) + '% (' + slpPts(t.hy.chg20, 2) + ' in 20 sessions)');
     return bits.length ? '<div class="crd-dim">' + escapeHtml(bits.join(' · ')) + '</div>' : '';
   }
   function engOpenTable(e, d){
@@ -10229,6 +10237,19 @@ function engEvidenceNote(t){
       (qtyRows && (b.byQty || []).some(function(x){ return x.n; }) ? engDetails('Options by contracts bought', slpTable(head, qtyRows)) : '') +
       ((sh.bands || []).some(function(y){ return y.n; }) ? engDetails('Share trades by multiplier', readLine(sh.read, 'Shares') + multTable(sh)) : '');
   }
+  // Measure-only learning (strategy review pack, 2026-12-02): what the
+  // learning rules would have done, run on a copy and never applied.
+  function engLearnWouldHtml(e){
+    var L = e.learning || {}, w = L.would;
+    if (!L.measureOnly || !w) return '';
+    var bits = [];
+    bits.push('entry bar ' + (w.bar != null ? w.bar : '—') + (e.bar ? ' (it trades at ' + e.bar.now + ')' : ''));
+    if (w.paused) bits.push('paused' + (w.paused.until ? ' until ' + engDay(w.paused.until) : ''));
+    if ((w.muted || []).length) bits.push('setups muted: ' + w.muted.join(', '));
+    if ((w.cells || []).length) bits.push('standing down in ' + w.cells.map(engCell).join(', '));
+    var log = (w.log || []).length ? slpTable([['Date'], ['What it would change', 'l']], w.log.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date)) + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">Nothing it would have changed yet' + (w.since ? ' since ' + escapeHtml(engDay(w.since)) : '') + '.</p>';
+    return '<div class="eng-would">' + '<p class="evb-note">' + engPill('Measure only', 'evb-s-collect') + ' Since 2 December 2026 learning only records what it would do: the engine trades at its base bar with every setup on. On the 2007-2026 history test learning cost about $78,000 over 20 years; the loser brake and the Allocator still hold back losing setups. Owner Settings → Engine learning is measure-only puts it back. What it would do now: ' + escapeHtml(bits.join('; ')) + '.</p>' + log + '</div>';
+  }
   function engLearnHtml(e, d){
     var setups = slpTable([['Setup'], ['How it triggers', 'l'], ['State'], ['Real trades', 1], ['Real average', 1], ['Shadow trades', 1], ['Shadow average', 1]], (e.setups || []).map(function(s){
       var st = ENG_STATE[s.state] || ENG_STATE.trading;
@@ -10245,6 +10266,7 @@ function engEvidenceNote(t){
     var shClosed = (sh.closed || []).length ? slpTable([['Closed'], ['Stock'], ['Setup'], ['Result', 1], ['Why it closed', 'l'], ['Why it was a shadow', 'l']], sh.closed.map(function(t){ return '<tr><td>' + escapeHtml(engDay(t.exitDate)) + '</td><td><b>' + escapeHtml(t.symbol) + '</b> ' + engSideT(t) + '</td><td>' + escapeHtml(engSetup(e, t.setup)) + '</td><td class="num">' + engPnl(t.optionPnlPct) + '</td><td class="l">' + escapeHtml(engExitLabel(d, t.status)) + '</td><td class="l">' + escapeHtml(engCap(t.shadowWhy || '')) + '</td></tr>'; }).join('')) : '';
     return '<p class="evb-lead">' + escapeHtml(e.name) + ' checks its own results and tightens itself, inside fixed limits and with no AI. It can pause after a losing streak, mute a setup whose whole record is clearly losing, stand down in a market type that keeps losing, and move its entry bar between ' + (e.bar ? e.bar.min + ' and ' + e.bar.max : 'its limits') + '. Each of those needs a result unlikely to be luck. A muted setup keeps running as shadow trades and comes back when 40 or more of them clearly win. Learning can only restrict the engine: it never adds size, slots, setups or data, and never touches Top Picks.</p>' +
       (e.standing ? '<p class="evb-note">This engine enters by rank, so its entry bar never decides a trade. The pause, the setup mute and the market-type stand-down still apply.</p>' : '') +
+      engLearnWouldHtml(e) +
       (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + '</li>'; }).join('') + '</ul>' : '') +
       slpKpis([
         ['Entry bar now', e.bar ? String(e.bar.now) : '—', e.bar ? 'Started at ' + e.bar.base + '; limits ' + e.bar.min + ' to ' + e.bar.max : ''],
@@ -10729,6 +10751,51 @@ function engEvidenceNote(t){
     var rows = fx.map(function(f){ return li(f.on, f.label, who(f)); }).join('') + tr.map(function(t){ return li(t.on, t.label, engName(t.engine) + ', paper trial'); }).join('');
     return slpSection('eng-all-hedge', 'VIX and rates pack (21 November 2026)', '<p class="evb-note">From the test of rotating out of tech against hedging: buying puts or inverse funds lost money at every VIX level and option length tried, so nothing here hedges. While the VIX is jumping but still under 25, or while rate hikes are priced and QQQ is under its 200-day average, the signal engines open no new call or share trade on tech stocks or index funds (the held-back trades are tracked as shadow trades). Puts, paper trials and other stocks are not paused, and neither is Reversion, whose dip buys are what a VIX jump sets up. When a VIX spike rolls over, Macro buys QQQ shares for 20 sessions as a paper trial. When QQQ breaks below its 10-month average while SPY does not, the Momentum basket holds the three strongest non-tech sector funds instead of tech stocks, and its new monthly lots are cut when the basket swings more than 35% a year. In the engines’ 2007-2026 history test the pack made about $36,000 more on the signal engines, ahead in both halves, almost all from the rollover trial (the pauses alone were about even and trimmed drawdowns a little), and Momentum’s worst drop went from -40.8% to -29.5% for 0.6 points a year less. Each has its own switch in Owner Settings (Data & desks → Strategy engines); each change is logged as new rules, never a reset.</p><ul class="eng-notes eng-fixes">' + rows + '</ul>');
   }
+  // The strategy review pack (2 December 2026): the extreme-fear put brake,
+  // call relief into the engines, netting the book, the theme cap, the dip
+  // ladder, the vehicle by IV, measure-only learning, three paper trials and
+  // the wide-list Momentum shadow, each with its Owner Settings switch.
+  function engReviewPackHtml(d){
+    var fx = (d.fixes || []).filter(function(f){ return f.step === 17; });
+    var tr = (d.trialSwitches || []).filter(function(t){ return t.date === '2026-12-02'; });
+    if (!fx.length && !tr.length) return '';
+    var li = function(on, label, who){ return '<li>' + engPill(on ? 'On' : 'Off', on ? 'evb-s-pass' : 'evb-s-fail') + ' ' + escapeHtml(label) + ' <span class="crd-dim">(' + escapeHtml(who) + ')</span></li>'; };
+    var who = function(f){ var e = f.engines || []; return e.length > 2 ? 'every signal engine' + (e.indexOf('downside') >= 0 ? ' and Downside puts' : '') : e.map(engName).join(', '); };
+    var wm = d.wideMomentum;
+    var rows = fx.map(function(f){ return li(f.on, f.label, who(f)); }).join('') + tr.map(function(t){ return li(t.on, t.label, engName(t.engine) + ', paper trial'); }).join('') +
+      (wm && !wm.error ? li(!!wm.on, 'Wide-list Momentum shadow basket: the Momentum rule on about 520 S&P 500 and Nasdaq-100 names beside the covered list', 'paper only, never traded') : '') +
+      '<li>' + engPill('Done', 'evb-s-pass') + ' Shadow variants: each shows a projected read date. Replayed on the 2007-2026 bench on real implied volatility; the washout-bounce shares and the earnings run-in shares variants are merged into their engines (since 2 December each of those calls is bought with a shares twin on the same signal), and the yields-falling 60-day calls variant ended (about 4 signals a year, too few to reach 30 paired closes) <span class="crd-dim">(Reversion, Earnings &amp; events, Macro)</span></li>';
+    return slpSection('eng-all-review', 'Strategy review pack (2 December 2026)', '<p class="evb-note">From the strategy review of every book. Puts were the biggest leak on the Webull paper account, most of them bought after the 20 November low with fear and greed at 9 to 19, so no engine opens a new put while it reads under 20 (the skipped put is a shadow trade; the earnings straddle trial is not held back). While the Top Picks call relief is on, the engines buy longs at full size and Downside opens no put. A trade against a side another engine or Top Picks holds opens at half size, and no new long goes into a sector group that already holds a quarter of the open engine longs. Reversion buys a held washout again in half-size share steps, 1 ATR deeper each time. With an option plus a shares twin, rich or very rich options buy the shares only (on the 2007-2026 bench on real implied volatility the very rich option trades lost about $342,000, in both halves). Learning records what it would do and applies none of it. Three paper trials start a live record, and a shadow basket shows how much of Momentum’s record comes from the hand-picked covered list. Each has its own switch in Owner Settings (Data &amp; desks → Strategy engines); off puts that part back for new trades. Open trades keep their exits. Nothing here changes a Top Pick.</p><ul class="eng-fixes">' + rows + '</ul>');
+  }
+  // Its live reads on All engines: what each rule sees at the latest run.
+  function engReviewNowHtml(d){
+    var rv = d.review;
+    if (!rv) return '';
+    if (rv.error) return slpSection('eng-all-review-now', 'Strategy review pack: what it reads now', '<p class="hint">Could not be read (' + escapeHtml(rv.error) + ').</p>');
+    var pb = rv.putBrake || {}, rl = rv.relief || {}, th = rv.theme || {}, dl = rv.dipLadder || {}, hy = rv.hy;
+    var off = function(o){ return o && o.on === false ? ' ' + engPill('Switched off', 'evb-s-fail') : ''; };
+    var lis = [];
+    lis.push('<li><b>Put brake:</b> ' + (pb.read ? 'CNN fear and greed ' + pb.read.score + ' (' + escapeHtml(engDay(pb.read.asOf)) + '). ' + (pb.active ? '<span class="sig-neg">No new engine put while it is under ' + pb.below + '.</span>' : 'Not under ' + pb.below + ': puts may open.') : 'No usable reading (' + escapeHtml(pb.why || 'none') + '), so the brake does not hold anything back.') + off(pb) + '</li>');
+    lis.push('<li><b>Call relief:</b> ' + (rl.active ? 'On: engine longs at full size, no new Downside put.' : 'Not active' + (rl.reason ? ' (' + escapeHtml(rl.reason) + ')' : '') + '.') + off(rl) + '</li>');
+    var groups = (th.groups || []).map(function(g){ var at = th.openLongs >= th.minOpen && g.pct != null && g.pct >= th.capPct; return '<tr><td class="l">' + escapeHtml(g.group) + '</td><td class="num">' + engUsd(g.usd).replace('+', '') + '</td><td class="num">' + (g.pct != null ? g.pct + '%' : '—') + '</td><td>' + (at ? engPill('At the cap: no new long', 'evb-s-collect') : engPill('Room', 'evb-s-pass')) + '</td></tr>'; }).join('');
+    lis.push('<li><b>Theme cap:</b> ' + (th.openLongs || 0) + ' open engine long' + (th.openLongs === 1 ? '' : 's') + ' worth ' + engUsd(th.usd).replace('+', '') + (th.openLongs < th.minOpen ? '; the cap reads once ' + th.minOpen + ' are open.' : '; a group at ' + th.capPct + '% or more takes no new long.') + off(th) + '</li>');
+    lis.push('<li><b>Net the book:</b> a trade against a held side opens at ' + slpNum((rv.oppositeHalf && rv.oppositeHalf.mult) || 0.5, 1) + 'x.' + off(rv.oppositeHalf) + '</li>');
+    lis.push('<li><b>Dip ladder:</b> ' + (dl.open || 0) + ' step' + (dl.open === 1 ? '' : 's') + ' open (Reversion washout and capitulation names, ' + (dl.stepAtr || 1) + ' ATR deeper each time, ' + (dl.maxSteps || 3) + ' buys a name at most, ' + Math.round((dl.addBudgetX || 0.5) * 100) + '% of the budget each).' + off(dl) + '</li>');
+    lis.push('<li><b>Vehicle by IV</b> and <b>measure-only learning:</b> ' + (rv.ivVehicle && rv.ivVehicle.on ? 'on' : 'vehicle off') + ', ' + (rv.learnMeasure && rv.learnMeasure.on ? 'on' : 'learning acts') + '.</li>');
+    lis.push('<li><b>High-yield spreads</b> (Macro’s HYG trial): ' + (hy ? slpNum(hy.oas, 2) + '% (' + escapeHtml(engDay(hy.date)) + '), 63-session peak ' + slpNum(hy.peak63, 2) + '%, the year’s 80th percentile ' + slpNum(hy.p80, 2) + '%, ' + slpPts(hy.chg20, 2) + ' in 20 sessions. ' + (hy.ease ? '<b>Easing from a wide peak: the trial may buy HYG.</b>' : 'Not an easing from a wide peak.') : 'no reading at the last run') + '</li>');
+    var themeTable = groups ? slpTable([['Sector group', 'l'], ['Open longs', 1], ['Share', 1], ['New longs']], groups) : '';
+    return slpSection('eng-all-review-now', 'Strategy review pack: what it reads now', '<ul class="eng-notes">' + lis.join('') + '</ul>' + themeTable + engWideMomHtml(d.wideMomentum));
+  }
+  // The wide-list Momentum shadow basket beside the covered-list one.
+  function engWideMomHtml(w){
+    if (!w || w.error) return w && w.error ? '<p class="hint">Wide-list Momentum could not be read (' + escapeHtml(w.error) + ').</p>' : '';
+    if (!w.on && !w.started) return '';
+    if (!w.started) return '<h4 class="eng-sub-h">Wide-list Momentum (shadow)</h4><p class="hint">Starts at the first run with the wide tier’s stored closes.</p>';
+    var row = function(label, b){ return b ? '<tr><td class="l">' + label + '</td><td class="num">' + engPnl(b.retPct, 1) + '</td><td>' + escapeHtml(b.month || '—') + '</td><td class="l">' + (b.hold && b.hold.length ? escapeHtml(b.hold.join(', ')) : '<span class="crd-dim">' + escapeHtml(b.why || 'in cash') + '</span>') + '</td></tr>' : ''; };
+    var rows = row('Wide list' + (w.names ? ' (' + w.names + ' names)' : ''), w.wide) + row('Covered list', w.covered) + (w.spy ? '<tr><td class="l">SPY</td><td class="num">' + engPnl(w.spy.retPct, 1) + '</td><td></td><td></td></tr>' : '');
+    return '<h4 class="eng-sub-h">Wide-list Momentum (shadow)' + (w.on ? '' : ' ' + engPill('Switched off', 'evb-s-fail')) + '</h4><p class="evb-note">' + escapeHtml(w.note || '') + ' Since ' + escapeHtml(engDay(w.since)) + '. The covered list was picked with hindsight: on the bench a hindsight-free list made about 9.9% a year against about 24%.</p>' +
+      slpTable([['Basket', 'l'], ['Since start', 1], ['Month'], ['Holds', 'l']], rows);
+  }
   function engFixesHtml(d){
     var all = d.fixes || [];
     if (!all.length) return '';
@@ -10737,7 +10804,7 @@ function engEvidenceNote(t){
     var rows = list.map(li).join('');
     var z = d.sizing, fg = d.fear;
     var honestHtml = honest.length ? slpSection('eng-all-honest', 'Honest paper trades (19 November 2026)', '<p class="evb-note">These make the paper record count what a real account would pay and hold. They were not picked from the history test. Option trades book the ask going in and the bid coming out, so the spread is a cost in the record (stops and targets still fire on the mid). Each trade is sized to risk about ' + (z && z.budget ? engUsdWord(z.budget) : 'the risk budget') + ', 1 to ' + ((z && z.maxQty) || 200) + ' contracts (1 to 25 until 23 November, 1 to 10 until 20 November), and a conviction multiplier of ' + slpNum((z && z.convMin) || 0.5, 1) + 'x to ' + slpNum((z && z.convMax) || 2, 0) + 'x moves it with how far the score clears the bar, the Allocator’s read, whether the options are cheap or rich, the spread, and what is already open in the name and its sector group; every trade keeps its flat size beside it. Technicals trades shares only. Reversion’s washout bounce stands aside after a 7% one-day drop. The extreme-fear bounce is a labeled test: one call and a shares twin when fear and greed is under ' + ((fg && fg.below) || 25) + ', each with its own fills. Each has its own switch in Owner Settings (Data & desks → Strategy engines), and the record splits at a new rules version, never reset.' + (fg ? ' Fear and greed at the last run: ' + slpNum(fg.score, 0) + ' (' + escapeHtml(fg.source || 'CNN') + (fg.stale ? ', stale' : '') + ')' + (fg.score < fg.below && !fg.stale ? ', under ' + fg.below + ': the test can open.' : '.') : ' No fear and greed reading reached the last run, so the test opened nothing.') + '</p><ul class="eng-notes eng-fixes">' + honest.map(li).join('') + '</ul>' + (z && z.compare ? engSizingHtml(z.compare, d) : '')) : '';
-    return engHedgePackHtml(d) + engDownPackHtml(d) + engLivePackHtml(d) + honestHtml + slpSection('eng-all-fixes', 'Rule fixes from the history replay', '<p class="evb-note">On 17 November 2026 every 2007 to 2026 history-test trade was replayed with other entries, exits and contracts. The ' + (['no', 'one', 'two', 'three', 'four', 'five', 'six'][list.length] || list.length) + ' changes below helped in both halves of the history and still helped when the whole history was run again with each one switched off in turn. A fifth, no take-profit on Macro’s yields-falling TLT calls, looked better trade by trade but made less in that full run (each call held longer and blocked the next TLT signal), so it was not made. Each change has its own switch in Owner Settings (Data & desks → Strategy engines); off puts that part back for new trades. They were picked from the same history they are scored on, so the live record decides: each engine’s Track record tab shows its setups live against the test.</p><ul class="eng-notes eng-fixes">' + rows + '</ul>');
+    return engReviewPackHtml(d) + engHedgePackHtml(d) + engDownPackHtml(d) + engLivePackHtml(d) + honestHtml + slpSection('eng-all-fixes', 'Rule fixes from the history replay', '<p class="evb-note">On 17 November 2026 every 2007 to 2026 history-test trade was replayed with other entries, exits and contracts. The ' + (['no', 'one', 'two', 'three', 'four', 'five', 'six'][list.length] || list.length) + ' changes below helped in both halves of the history and still helped when the whole history was run again with each one switched off in turn. A fifth, no take-profit on Macro’s yields-falling TLT calls, looked better trade by trade but made less in that full run (each call held longer and blocked the next TLT signal), so it was not made. Each change has its own switch in Owner Settings (Data & desks → Strategy engines); off puts that part back for new trades. They were picked from the same history they are scored on, so the live record decides: each engine’s Track record tab shows its setups live against the test.</p><ul class="eng-notes eng-fixes">' + rows + '</ul>');
   }
   // The Changes view (2026-11-29): the dated rule packs, then the change log
   // with the same change on several engines on one row and the Rules version
@@ -10881,6 +10948,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
       slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing)) +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
+      engReviewNowHtml(d) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
       slpSection('eng-all-market', 'What the market looks like to them', backdrop) +
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
@@ -10993,6 +11061,15 @@ function engEvidenceNote(t){
     return '<p class="evb-note">' + (bk.enabled ? engPill('On', 'evb-s-pass') : engPill('Off', 'evb-s-fail')) + ' A setup that keeps losing trades at ' + (R.mult || 0.5) + 'x instead of being retired, so it keeps gathering live data: ' + (R.minN || 30) + ' or more closes and a t value under ' + (R.t != null ? R.t : -1) + ' (its average over its standard error), counting the ' + (bk.priorFrom ? escapeHtml(String(bk.priorFrom.from || '').slice(0, 4)) + ' to ' + escapeHtml(String(bk.priorFrom.to || '').slice(0, 4)) + ' ' : '') + 'history test on real option prices and every live and shadow close since. With the market tape step a trade is never under ' + (R.floor || 0.25) + 'x, and it always keeps at least one contract or one share. A setup back above the line returns to normal size at the next run. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
       (rows ? slpTable([['Engine'], ['Setup', 'l'], ['Closes', 1], ['Average', 1], ['t value', 1], ['Size']], rows) : '<p class="hint">No setup has ' + 10 + ' or more closes yet.</p>');
   }
+  // The projected read date (strategy review pack, 2026-12-02): at the pace
+  // of paired closes so far, the day the variant reaches its paired closes.
+  function engProjectedHtml(r){
+    var p = r.projected;
+    if (!p || r.kind === 'sizing') return '';
+    if (p.done) return '<li><b>Read:</b> it has its paired closes</li>';
+    if (!p.date) return '<li><b>Projected read:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
+    return '<li><b>Projected read:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
+  }
   var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
   function engExperimentsHtml(d){
     var vv = d.variants;
@@ -11009,6 +11086,7 @@ function engEvidenceNote(t){
       var trades = (r.trades || []).length ? '<details class="eng-var-trades"><summary>Its newest trades (' + r.trades.length + ')</summary>' + slpTable([['Stock'], ['Setup', 'l'], ['Opened'], ['Closed'], ['Result', 1], ['Dollars', 1]], r.trades.map(function(t){ return '<tr><td><b>' + escapeHtml(t.symbol) + '</b> ' + escapeHtml(t.side) + ' ' + escapeHtml(t.instrument) + '</td><td class="l">' + escapeHtml(t.setup || '') + '</td><td>' + escapeHtml(engDay(t.entryDate)) + '</td><td>' + (t.exitDate ? escapeHtml(engDay(t.exitDate)) : 'open') + '</td><td class="num">' + engPnl(t.optionPnlPct) + '</td><td class="num ' + slpSign(t.usd) + '">' + engUsd(t.usd) + '</td></tr>'; }).join('')) + '</details>' : '';
       return '<article class="eng-var"><header class="eng-var-head"><b>' + escapeHtml(r.id) + '</b> <span class="crd-dim">' + escapeHtml(r.engineName || engName(r.engine)) + ' · ' + (r.kind === 'sizing' ? 'size' : 'rules') + '</span> ' + engPill(st[0], st[1]) + '</header>' +
         '<ul class="eng-notes"><li><b>Change:</b> ' + escapeHtml(r.change || '') + '</li><li><b>What it tests:</b> ' + escapeHtml(r.hypothesis || '') + '</li><li><b>Worth adopting if:</b> ' + escapeHtml(r.promoteIf || '') + '</li>' + read +
+        engProjectedHtml(r) +
         '<li class="crd-dim">' + escapeHtml(r.label || '') + ' · started ' + escapeHtml(engDay(r.started)) + (r.ends ? ', ends ' + escapeHtml(engDay(r.ends)) : '') + '</li></ul>' + trades + '</article>';
     }).join('');
     var runs = (vv.runs || []).length ? slpTable([['Run'], ['Variants', 1], ['Opened', 1], ['Closed', 1], ['Errors', 'l']], vv.runs.map(function(x){ return '<tr><td>' + escapeHtml(rglEt(x.iso)) + '</td><td class="num">' + (x.ran || 0) + '</td><td class="num">' + (x.opened || 0) + '</td><td class="num">' + (x.closed || 0) + '</td><td class="l">' + ((x.errors || []).length ? '<span class="sig-neg">' + x.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No variant run logged yet.</p>';
