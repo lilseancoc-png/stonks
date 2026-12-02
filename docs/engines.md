@@ -1644,7 +1644,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_TEC_SHARES_ONLY` | Owner Settings → Data & desks | Unset / on = Technicals buys shares only (squeeze puts and rally fade retired). `0` = its rules 3 setups |
 | `ENGINES_CRASH_STANDASIDE` | Owner Settings → Data & desks | Unset / on = Reversion's washout bounce stands aside after a one-day drop of 7%+ in the prior five sessions. `0` = it buys anyway |
 | `ENGINES_FEAR_BOUNCE` | Owner Settings → Data & desks | Unset / on = the extreme-fear bounce test (one call plus a shares twin under fear and greed 25). `0` = not run |
-| `ENGINES_INSTRUMENT_<ENGINE>` | Owner Settings → Data & desks | Per signal engine (`EARNINGS`, `MACRO`, `TECHNICALS`, `FUNDAMENTALS`, `FLOW`, `REVERSION`): default (the registry), `options`, `shares` (call signals buy stock; puts stay options) or `both` |
+| `ENGINES_INSTRUMENT_<ENGINE>` | Owner Settings → Data & desks | Per signal engine (`EARNINGS`, `MACRO`, `TECHNICALS`, `FUNDAMENTALS`, `FLOW`, `REVERSION`): `both` (the default since 2026-12-02, `INSTRUMENT_DEFAULTS`: an option plus a shares twin), `default` (the registry, each setup's own), `options` or `shares` (call signals buy stock; puts stay options) |
 | `ENGINES_TRIAL_RSI2_DIP` | Owner Settings → Data & desks | Unset / on = Reversion's RSI(2) dip paper trial buys shares (own 4 slots, 2 a run, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_FEAR_INDEX` | Owner Settings → Data & desks | Unset / on = Macro's index-fear paper trial buys SPY, QQQ and IWM shares after Fear & Greed first closes under 25 (own 3 slots, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_BIG_ORDER` | Owner Settings → Data & desks | Unset / on = Flow's Webull big-order paper trial buys shares (own 3 slots, one a run, 10 sessions). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
@@ -2032,6 +2032,31 @@ logs one rules change. The older switches that set Fundamentals' slots
 counts when switched off (8 slots, 3 calls and 5 puts; or 5 slots, 3 and 2).
 Tests: `node scripts/engines-smoke.mjs` ("bigger budget and more room"; the
 older book tests run on the old slots through `oldRoom`).
+
+## Calls back: an option plus a shares twin by default (2026-12-02)
+
+The owner asked why the Webull book held no calls while the market rose, and
+then: "I want calls back." Since the money-leak fixes (2026-11-17) and the
+quantamental pack (2026-11-28) most call-side setups bought shares
+(`calls: "shares"`), because their calls lost money in the 2007-2026 history
+test (Technicals -2.3% a trade with every call an option; on real option
+prices the option book went from +$124,398 to -$81,109) while the shares
+made money. So every bullish signal looked like stock and every bearish one
+like a put.
+
+Now each signal engine's instrument choice defaults to `both`
+(`INSTRUMENT_DEFAULTS` in `config.mjs`, read by `engineSwitches` when Owner
+Settings has no choice saved): a call signal buys the option and a shares
+twin (`twinOf`), each scored on its own line. The twin takes no slot and is
+sized on its own, so a bullish signal now puts about twice the money to work.
+The share trades the history test favoured keep running; the calls give live
+results to set beside them. Everything that already applied to "both" still
+does: a paper trial buys shares only, a contract over 2x the risk budget
+keeps only the shares half, the run-in's IV swap is off (the twin is already
+there), and the record logs the change as an Owner Settings rule change (the
+record splits there). Puts are unchanged. Owner Settings → Data & desks,
+"what its trades buy", takes any engine back to each setup's own (`default`),
+options only or shares only. $0 AI.
 
 ## Not in scope
 

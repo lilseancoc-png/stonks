@@ -1592,6 +1592,59 @@ when nothing could open under those rules. As first merged it took the lanes
 too and graded the same names a second time on every run, about $0.15 a run
 (fixed 2026-11-20).
 
+## Call relief on a rates-only risk-off, December 2, 2026
+
+The owner asked why the Webull book held no calls while the market rose for a
+week (Nov 24 to Dec 1). The market tape read risk-off or severe risk-off at
+every run from November 10 to December 1. On December 1 the index vote was
++1 and VIX, credit and breadth were not risk-off, but long yields, the 2-year,
+crude and the standing "hikes priced" Fed vote (-1 every day since November 9)
+kept the tape risk-off. A call was therefore against the market: it needed 8
+(`PICKS_MARKET_AGAINST_BAR`) and its score was multiplied by about 0.7 (DIS
+11.0 became 7.7), so Top Picks opened no call after November 9. Owner: stop
+raising the call bar when only rates and oil keep the market risk-off; "it
+should be risk off for a time but not forever or else we would never get
+trades."
+
+`PICKS_CALL_RELIEF` (on; Owner Settings, Top Picks; `lib/top-picks-call-relief.mjs`)
+judges a stock call on a neutral market when all three hold:
+
+| Condition | Read |
+|---|---|
+| The tape reads risk-off or severe risk-off | `macroRegime.state` |
+| Stocks are not selling off | the indexes vote is present and 0 or more, and none of VIX, credit or breadth votes risk-off (`STOCK_AXES`) |
+| The risk-off has lasted | at least 5 weekday sessions in a row, today included (`PICKS_CALL_RELIEF_SESSIONS`, 1 to 30); a too-little-data day neither counts nor breaks the run, a weekend build row is not a session (`regime-history.json`) |
+
+Under the relief the call has no market lane, so it opens from the base bar
+(7, or the losing-streak bar), and it is scored on the neutral anchor (1.0)
+instead of the risk-off one; the session confirmation still applies. Puts keep
+the risk-off rules (bar 5, the risk-off multiplier). Gold, bond and volatility
+funds are untouched. The macro-conflict veto still stops a rate-sensitive call,
+since a call with no lane is not "with" the market. The AI grader is told why
+(the reason is added to the market policy line of its message), and the
+adjustment keeps the real market state.
+
+Why 5 sessions: replaying the tape from October 7 to December 1 2026, the
+relief fires only on December 1. A rates shock with flat stocks on November
+10 to 13 came just before the November 16 to 20 drop; with a 3-session wait
+the relief would have fired on November 12 and 13, with 5 it stays shut. One
+replayed day is not a test of the rule's value, so the Track Record splits it
+out: every new record trade carries `callReliefVersion`
+(`2026-12-02-call-relief`) while the switch is on (dated divider, `ACC_RULE_DIMS`
+key `callrelief`), and a call opened under it carries `callRelief: true`.
+
+Code: `callRelief` runs in `buildTopPicksMarketContext` (the read sits on
+`marketAssessment.callRelief`), `prepareTopPicksScoring` marks the row
+(`r.callRelief`) and scores it with `reliefAssessment`, `marketLaneFor` returns
+no lane for a relieved call, `rosterMeta.callRelief` holds the read and
+`rosterMeta.marketSide.callBar` the bar calls opened from (the Top Picks page
+note names it). AI cost: no new call site; the grader still reads at most 6
+names a run, so a relief day can swap call names into those slots (re-graded
+once) or run the grader on a day it would have skipped, worst case about
+$0.72 a day (6 names x 2 runs x about $0.06). Off (`PICKS_CALL_RELIEF=0`)
+restores the earlier rule and stops the stamp. Test:
+`node scripts/top-picks-call-relief-smoke.mjs`.
+
 ## Owner controls, November 19, 2026
 
 Beside market mode, the Owner has quick controls that reach Top Picks, the
