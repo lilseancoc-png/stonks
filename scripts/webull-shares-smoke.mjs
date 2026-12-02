@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import {
   runWebullMirror as runActual, mergeEngineTrades, picksRiskQty, picksCapsFor, mirrorQty, buildOrder, newTrade, fillOutcome,
   ledgerToTestTrades, ledgerToFillRows, fillRowsToCsv, makeQuoteFn, isStockTrade, positionText,
-  LIVE_SIZING, DEFAULT_SIZING, MIRROR_MAX_QTY, describeKindCounts, CASH_NOTE, parseCashPower, openingCash,
+  LIVE_SIZING, DEFAULT_SIZING, MIRROR_MAX_QTY, describeKindCounts, CASH_NOTE, CASH_FLOOR_NOTE, parseCashPower, openingCash,
   STOCK_MIN_USD, STOCK_MAX_USD, stockOrderShares, stockRangeFromSettings, stockSizeNote, picksCapFromSettings,
 } from "../lib/webull-mirror.mjs";
 import { ownerSettingDef, cleanValue } from "../lib/owner-settings.mjs";
@@ -624,6 +624,33 @@ await ok("cash: a failed or unreadable balance still sends, with a warning in th
   r = await runCash(odd, [shr("technicals", "CFB", 40)]);
   assert.equal(odd.placed.length, 1); assert.deepEqual(r.summary.warnings, { "no cash field in the balance reply - cash not checked": 1 });
   assert.deepEqual(r.ledger.balanceShape.top, ["total_asset"]);
+});
+// Per-engine sizing (2026-12-02): the balance read saves the account value,
+// and opening orders keep the cash floor.
+await ok("account value: saved from every balance read; one extra read when stale, only with sizing from the account on", async () => {
+  let offReads = 0;
+  const wb = cashWb(async () => { offReads++; return balanceOf(10_000_000)(); });
+  let r = await runCash(wb, [], null);
+  assert.equal(offReads, 0, "sizing from the account off: no extra read");
+  const nav = { on: true, scale: 1, fallback: null };
+  const wb2 = cashWb(balanceOf(10_000_000));
+  r = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([shr("technicals", "NAV2", 40)]), null, { shares: true }), ledger: null, nowMs: T0, sizing: live({ nav }) });
+  assert.equal(r.ledger.account.nav, 10_000_000); assert.equal(r.ledger.account.cash, 10_000_000); assert.ok(r.ledger.account.asOf);
+  // No opening order: one balance read at the end of the run, only when stale.
+  let reads = 0;
+  const wb3 = cashWb(async () => { reads++; return balanceOf(9_000_000)(); });
+  r = await run({ client: wb3, accountId: "PAPER1", acc: accOf(), ledger: null, nowMs: T0, sizing: live({ nav }) });
+  assert.equal(reads, 1); assert.equal(r.ledger.account.nav, 9_000_000);
+  r = await run({ client: wb3, accountId: "PAPER1", acc: accOf(), ledger: r.ledger, nowMs: T0 + 5 * MIN, sizing: live({ nav }) });
+  assert.equal(reads, 1, "fresh value: no second read");
+});
+await ok("cash floor: a buy that fits the cash but not the floor is not bought", async () => {
+  const wb = cashWb(balanceOf(r2(LOT_HI * 1.5)));
+  const s = shr("technicals", "FLR", 40);
+  const { ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), null, { shares: true }), ledger: null, nowMs: T0, sizing: live({ cashFloorUsd: LOT_HI }) });
+  assert.equal(wb.placed.length, 0);
+  assert.equal(ledger.trades[s.tradeId].note, CASH_FLOOR_NOTE); assert.equal(ledger.trades[s.tradeId].cashHold.floorUsd, LOT_HI);
+  assert.deepEqual(summary.warnings, { "opening order held - cash floor": 1 });
 });
 await ok("cash: exits are never held back, even with no cash at all", async () => {
   const wb = cashWb(balanceOf(10_000_000));

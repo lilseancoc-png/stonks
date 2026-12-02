@@ -19,6 +19,7 @@ import { ENGINES, ENGINE_IDS, SIGNAL_IDS, CORE_IDS } from '../lib/engines/config
 import { ENGINES_VIEW_KEY, ENGINES_RECORD_KEY, ENGINES_STATE_KEY } from '../lib/engines/index.mjs';
 import { mirrorTradeId } from '../lib/webull-mirror.mjs';
 import { picksTradePop } from '../lib/trade-pop.mjs';
+import { navPlan, navView, NAV } from '../lib/engines/nav-sizing.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
@@ -39,6 +40,10 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
   { id: 'ERN:NVDA-C-11/12/26-15:30-ST', symbol: 'NVDA', reportDate: '2026-11-13', session: 'AM', sellOn: '2026-11-13', entryDate: '2026-11-12T20:30:00.000Z', exitDate: null, open: true, legs: 2, strike: 190, expiry: stExp, qty: 2, expectedPct: 7.4, impliedPct: 5.9, ratio: 1.25, costUsd: 2240, usd: -310, pct: -13.8, moveAtExitPct: null },
   { id: 'ERN:AMD-C-11/03/26-15:30-ST', symbol: 'AMD', reportDate: '2026-11-03', session: 'PM', sellOn: '2026-11-04', entryDate: '2026-11-03T20:30:00.000Z', exitDate: '2026-11-04T16:00:00.000Z', open: false, legs: 2, strike: 250, expiry: stExp, qty: 1, expectedPct: 9.1, impliedPct: 6.8, ratio: 1.34, costUsd: 1920, usd: 640, pct: 33.3, moveAtExitPct: -10.2 },
 ] };
+// Per-engine sizing (2026-12-02): the fixture runs with no account value, so
+// the page block is the one a $10M account would write.
+assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
+view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
 const acc = { builtAtIso: view.runIso, open: [fx.flagship], closed: [] };
 let owner = true, haveFile = true;
 const mirrorAsks = [];
@@ -168,6 +173,9 @@ try {
     const mgText = await s.page.locator('#eng-all-manage').innerText();
     check(/Macro/.test(mgText) && /Reversion/.test(mgText) && /Scale-out sales/.test(mgText) && /Management passes/.test(mgText), 'the management section names the lead engines, scale-out sales and management passes');
     check((await s.page.locator('#eng-all-manage tbody tr').count()) >= (view.management?.leads || []).length, 'one row per lead engine');
+    const navText = await s.page.locator('#eng-all-nav').innerText();
+    check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$1,000,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
+    check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
     const withLedger = view.engines.reduce((n, e) => n + e.open.filter((t) => t.ledger).length, 0);
     check((await s.page.locator('#eng-all-open .eng-ledger').count()) === withLedger, 'every open trade with a ledger carries its plan in the row detail');
     // The dated packs and the change log moved to their own Changes view (2026-11-29).

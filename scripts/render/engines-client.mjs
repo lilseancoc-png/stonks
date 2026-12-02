@@ -1277,6 +1277,32 @@ function engEvidenceNote(t){
     var runs = '<p class="evb-note">Management passes: ' + (mg.on ? 'on' : 'switched off (Owner Settings → Engines manage open trades at 10:00 and 13:30 ET)') + '. At the 10:00 and 13:30 ET builds the signal engines mark and review every open trade and close or trim what has hit an exit; nothing new opens and nothing is learned there. The Webull paper account copies those exits right after. ' + (mg.last ? 'Last pass ' + escapeHtml(rglEt(mg.last.iso)) + ': ' + (mg.last.closed || 0) + ' closed, ' + (mg.last.trimmed || 0) + ' trimmed (' + (mg.runs || 0) + ' in the run log).' : 'None has run yet.') + ' ' + (m.reviewed || 0) + ' open trade' + (m.reviewed === 1 ? ' carries' : 's carry') + ' a review; open a row of the open-trades table for its plan and latest review.</p>';
     return leadNote + leadTable + '<h4 class="eng-sub-h">Scale-out sales</h4>' + scaleNote + trims + '<h4 class="eng-sub-h">Management passes</h4>' + runs;
   }
+  // ---- Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs) ----------
+  // Each engine's share of the account a trade, its record factor, the core
+  // sleeves and the caps, in dollars at the account value the run used.
+  function engNavHtml(n){
+    if (!n) return '<p class="hint">Per-engine sizing has not run yet.</p>';
+    function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
+    if (!n.on) return '<p class="evb-note">Off: engine trades use the fixed dollar budget (Owner Settings → Data &amp; desks → Strategy engines → Size engine trades from the account’s value).</p>';
+    if (!n.nav) return '<p class="evb-note">On, but no account value yet' + (n.why ? ' (' + escapeHtml(n.why) + ')' : '') + ', so this run used the fixed dollar budget. The Webull mirror saves the paper account’s value at its next run; Owner Settings → Account value when Webull’s is not read stands in meanwhile.</p>';
+    var rows = (n.engines || []).map(function(e){
+      var rec = e.n >= 30 ? e.n + ' closed, t ' + slpNum(e.t, 1) + ', aims at ' + slpNum(e.target, 2) + 'x' : e.n + ' of 30 closed trades';
+      return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(e.id) + '">' + escapeHtml(e.name) + '</button></td><td class="num">' + slpNum(e.pct, 2) + '%</td><td class="num">' + slpNum(e.factor, 2) + 'x</td><td class="num"><b>' + d0(e.budgetUsd) + '</b></td><td class="l crd-dim">' + escapeHtml(rec) + '</td></tr>';
+    }).join('');
+    var core = (n.core || []).map(function(c){
+      return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</button></td><td class="num">' + slpNum(c.pct, 1) + '%</td><td class="num"><b>' + d0(c.lotUsd) + '</b></td><td class="num">' + (c.volTargetPct != null ? c.volTargetPct + '%' : '—') + '</td></tr>';
+    }).join('');
+    var C = n.caps || {}, P = n.pcts || {};
+    var caps = [['One share position', C.sharePosUsd, P.sharePos], ['One option’s premium', C.optionPremUsd, P.optionPrem], ['One stock across the engines', C.nameUsd, P.name], ['Open risk, every signal trade', C.openRiskUsd, P.openRisk], ['Option premium held', C.premiumUsd, P.premium], ['Engine stock, core included', C.stockUsd, P.stock], ['Cash kept at Webull', C.cashFloorUsd, P.cashFloor]].map(function(r){
+      return '<tr><td class="l">' + escapeHtml(r[0]) + '</td><td class="num">' + slpNum(r[2], 1) + '%</td><td class="num">' + d0(r[1]) + '</td></tr>';
+    }).join('');
+    var src = n.source === 'webull' ? 'the Webull paper account’s value read ' + escapeHtml(rglEt(n.asOf)) : 'the Owner Settings account value (Webull’s was not read in the last 3 days)';
+    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
+      slpTable([['Engine', 'l'], ['Risk a trade', 1, 'Share of the account one trade may lose at its stop (the whole premium for a Downside put), before conviction'], ['Record factor', 1], ['In dollars', 1], ['Record', 'l']], rows) +
+      '<h4 class="eng-sub-h">Core holdings</h4>' + slpTable([['Engine', 'l'], ['Each holding', 1], ['In dollars', 1], ['Volatility target', 1, 'At each monthly read a holding is cut to this yearly volatility over its own; the rest stays in T-bills']], core) +
+      '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
+      '<p class="evb-note">An option also buys at most ' + (C.oiPct || 10) + '% of its open interest. A share trade with a report inside its hold counts at least 1.25x the stock’s typical report move as its risk a share.</p>';
+  }
   function engAllHtml(d){
     var f = d.flagshipStats;
     var rows = (d.compare || []).map(function(c){
@@ -1355,6 +1381,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
+      slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing)) +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
       slpSection('eng-all-market', 'What the market looks like to them', backdrop) +
