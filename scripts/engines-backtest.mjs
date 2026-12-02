@@ -39,6 +39,12 @@
 //                               (default 3.5)
 //   --iv-ratio N                modeled implied volatility as N x realized
 //                               (default 1.15)
+//   --cboe DIR                  price options on real 30-day implied volatility
+//                               (2026-12-02): Cboe's own index for the names
+//                               that have one (VIX.csv, VXN.csv, ... in DIR),
+//                               the name's modeled IV scaled to the VIX for the
+//                               rest (scripts/engines-alloc-prior.mjs
+//                               realIvAdj, the Allocator prior's pricing)
 //   --trades-out FILE           also write the learning-on run's closed option
 //                               trades (engine, setup, symbol, side, dates,
 //                               modeled contract, modeled P&L) to FILE as
@@ -144,9 +150,9 @@ export function allocPriorOfRaw(raw) {
   return { from: raw.from, to: raw.to, n: priorTrades.length, rows: allocPriorFrom(priorTrades) };
 }
 
-export function runEnginesResearch(R, { from = "2007-01-03", to = "9999-12-31", engines = null, split = "2016-12-31", settings = {}, keepOnTrades = false } = {}) {
+export function runEnginesResearch(R, { from = "2007-01-03", to = "9999-12-31", engines = null, split = "2016-12-31", settings = {}, keepOnTrades = false, ivAdj = null } = {}) {
   const ids = researchIds(R, engines);
-  const base = researchBase(R, { from, to, engines: ids, settings });
+  const base = { ...researchBase(R, { from, to, engines: ids, settings }), ...(ivAdj ? { ivAdj } : {}) };
   const raw = runBacktest({ ...base, learn: false, raw: true, keepTrades: true });
   const off = runBacktest({ ...base, learn: false });
   const on = runBacktest({ ...base, learn: true, allocator: "advise", ...(keepOnTrades ? { keepTrades: true } : {}) });
@@ -270,7 +276,26 @@ async function main() {
   const t0 = Date.now();
   const tradesOut = typeof flags["trades-out"] === "string" ? path.resolve(flags["trades-out"]) : null;
   if (tradesOut && tradesOut.startsWith(path.resolve(ROOT) + path.sep)) throw new Error("--trades-out writes trade-level rows: point it outside the repo");
-  const { ids, raw, off, on, withAlloc, allocPrior, oos, onTrades } = runEnginesResearch(R, { from: flags.from || "2007-01-03", to: flags.to || "9999-12-31", engines, settings, keepOnTrades: !!tradesOut });
+  // Real implied volatility (--cboe DIR, 2026-12-02): the Allocator prior's
+  // pricing, so the history test and the prior read the same option prices.
+  let ivAdj = null, ivNames = [];
+  if (typeof flags.cboe === "string") {
+    const { realIvAdj, readCboeCsv, CBOE_IV_INDEX } = await import("./engines-alloc-prior.mjs");
+    const real = {};
+    for (const [sym, idx] of Object.entries(CBOE_IV_INDEX)) {
+      const f = path.join(flags.cboe, `${idx}.csv`);
+      if (!R.series[sym] || !fs.existsSync(f)) continue;
+      const m = readCboeCsv(fs.readFileSync(f, "utf8"));
+      if (m.size) { real[sym] = m; ivNames.push(`${sym} (${idx})`); }
+    }
+    const vixBars = R.H.bars["^VIX"];
+    if (!vixBars) throw new Error("--cboe needs ^VIX in the long history");
+    const vix = new Map(); vixBars.t.forEach((t, i) => { const v = vixBars.c[i]; if (Number.isFinite(v) && v > 1) vix.set(t, v / 100); });
+    ivAdj = realIvAdj({ real, vix });
+    log(`real implied volatility: Cboe indexes for ${ivNames.join(", ")}; the rest scaled to the VIX`);
+  }
+  const { ids, raw, off, on, withAlloc, allocPrior, oos, onTrades } = runEnginesResearch(R, { from: flags.from || "2007-01-03", to: flags.to || "9999-12-31", engines, settings, keepOnTrades: !!tradesOut, ivAdj });
+  if (ivAdj) log(`volatility reads: ${JSON.stringify(ivAdj.used)}`);
   if (tradesOut) {
     const rows = (onTrades || []).map(tradeOutRow).filter(Boolean);
     fs.mkdirSync(path.dirname(tradesOut), { recursive: true });
@@ -306,8 +331,13 @@ async function main() {
     // Premium per option trade when sizing by premium (null = one contract),
     // and the sizing these runs used (2026-11-19) with any changed assumption.
     optionUsd: BOOK.optionUsd, sizing: settings.sizing || null, assumptions: changed,
+    // How option prices were set (2026-12-02): modeled, or real implied
+    // volatility (--cboe) with the counts of each kind of read.
+    iv: ivAdj ? { source: "cboe", indexes: ivNames, reads: { ...ivAdj.used } } : { source: "modeled" },
     notes: [
-      "Option prices are modeled (Black-Scholes at 1.15x realized volatility), with 3.5% of premium taken as costs per round trip. Real spreads and real implied volatility are not in the history.",
+      ivAdj
+        ? `Option prices use real 30-day implied volatility: Cboe's own index for ${ivNames.length} covered names and funds (${ivNames.map((x) => x.split(" ")[0]).join(", ")}), and for every other name its modeled volatility scaled to the VIX on the trailing 120 sessions (the Allocator prior's pricing). Black-Scholes on that volatility, with 3.5% of premium taken as costs per round trip. Real spreads are not in the history, and the stand-in for names without an index follows the VIX, not the name's own options.`
+        : "Option prices are modeled (Black-Scholes at 1.15x realized volatility), with 3.5% of premium taken as costs per round trip. Real spreads and real implied volatility are not in the history.",
       "The names are today's coverage list, so companies that failed or were dropped are missing (the results read better than a live list would have).",
       "Four setups that lost more than 3% a trade in both halves of this same history start on shadow. Three more were dropped on 2026-11-17 and are left out of every run, the 'every setup' one included: Macro's VIX-curve-back-to-normal call, Reversion's spike-in-a-downtrend put and Technicals' range-breakdown put. The numbers with those held back or dropped were picked with hindsight, so they flatter the engines; the 'every setup' run is the least picked read.",
       "The other money-leak fixes of 2026-11-17 were also picked from this same history, so this run flatters them too: 0.3-delta calls about 21 days out with a -60% stop for Reversion's washout bounce, and a 3 ATR stop on Technicals' share trades. The live record against this test, setup by setup on each engine's Record tab, is the check.",

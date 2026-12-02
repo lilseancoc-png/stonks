@@ -130,6 +130,8 @@ export function mcpRouteOf(req) {
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
 const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+  // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
+  "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
@@ -1435,7 +1437,7 @@ const envOn = (v) => !["0", "off", "false", "no"].includes(String(v ?? "").trim(
 // snapshot, Yahoo as the check and the backup).
 const mirrorDataSwitches = () => ({ contractCheck: envOn(process.env.WEBULL_CONTRACT_CHECK), realFees: envOn(process.env.WEBULL_REAL_FEES), stockQuotes: envOn(process.env.WEBULL_STOCK_QUOTES) });
 async function webullSizing(store) {
-  const sizing = { shares: envOn(process.env.WEBULL_SHARES), quantities: envOn(process.env.WEBULL_QTY), picksSizing: envOn(process.env.WEBULL_PICKS_SIZING), riskUsd: null };
+  const sizing = { shares: envOn(process.env.WEBULL_SHARES), quantities: envOn(process.env.WEBULL_QTY), picksSizing: envOn(process.env.WEBULL_PICKS_SIZING), coreCatchUp: envOn(process.env.WEBULL_CORE_CATCHUP), riskUsd: null };
   let saved = null, values = {};
   try {
     const { readOwnerSettingsDoc, OWNER_SETTINGS_KEY } = await import("../../lib/owner-settings.mjs");

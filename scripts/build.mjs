@@ -43226,12 +43226,16 @@ async function main() {
     console.log(`  ⚠ Earnings-week step failed (non-fatal): ${err.message}`);
   }
   const refreshSwingDesks = !/^(?:0|false)$/i.test(process.env.REFRESH_SWING_DESKS || "1");
+  // This run's Stock picks list for the engines' quality-dip paper trial
+  // (strategy review pack, 2026-12-02); null on a bake that carries the desk.
+  let stockPicksForEngines = null;
   if (refreshSwingDesks) {
   // Shares-only Stock Picks (premium tab): the deterministic quality-dip
   // screen over the same universe, reusing the grade index just built.
   // Rebuilt at the two swing-decision windows; other bakes carry exact bytes.
   try {
     const spPayload = buildStockPicks(chains, gradesIndex, builtAtIso);
+    stockPicksForEngines = Array.isArray(spPayload?.candidates) ? spPayload.candidates.map((c) => ({ symbol: c.symbol, dipScore: c.dipScore, fired: c.fired })) : null;
     // Daily DCA dial (VOO/QQQ) — QQQ bars from the tracked chains, one direct
     // VOO fetch; carries the prior read forward per-index on a fetch miss and
     // accumulates the per-day call history (priorStockPicks was pre-read
@@ -43583,7 +43587,8 @@ async function main() {
     // each stock's own bond spread read (lib/company-credit.mjs). Distress
     // holds back a new long; a warning halves its size (config.mjs creditBlock).
     credit: companyCreditBlocks ? creditFeed(companyCreditBlocks) : null,
-    fred: Object.fromEntries(["DGS10", "DGS2", "T10Y2Y", "DFF", "NFCI", "DTWEXBGS", "CPIAUCSL", "UNRATE", "USREC"].map((id) => [id, enginesFeedFred(id)])),
+    // BAMLH0A0HYM2 (2026-12-02): high-yield spreads for Macro's HYG credit trial.
+    fred: Object.fromEntries(["DGS10", "DGS2", "T10Y2Y", "DFF", "NFCI", "DTWEXBGS", "CPIAUCSL", "UNRATE", "USREC", "BAMLH0A0HYM2"].map((id) => [id, enginesFeedFred(id)])),
     vix: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
     vix3m: regimeLabVolSeries(historicalSourceCache, null, globalMarkets?.["^VIX3M"]),
     // Live VIX (2026-11-22, Owner Settings ENGINES_LIVE_VIX, on): the
@@ -43683,6 +43688,14 @@ async function main() {
           newsCloses: newsClosesRun,
           manageOnly: enginesManageOnly,
           webullAccount: webullAccountForEngines,
+          // The strategy review pack (2026-12-02): Top Picks' call relief
+          // read the same way the Top Picks run reads it (engine longs back
+          // to full size and no new Downside put while it is active), this
+          // run's Stock picks list (the quality-dip paper trial) and the wide
+          // tier's stored closes and members (the wide-list Momentum shadow).
+          callRelief: callRelief(macroBackdrop?.macroRegime, regimeHistoryPrev?.days || [], builtAtIso),
+          stockPicks: stockPicksForEngines,
+          wideMomentum: priorWideState?.bars?.dates && Array.isArray(priorWideState?.members?.list) ? { bars: priorWideState.bars, members: priorWideState.members.list.map((m) => m?.t).filter(Boolean) } : null,
           marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {

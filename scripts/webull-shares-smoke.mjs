@@ -262,6 +262,35 @@ await ok("go-live: share trades opened before share orders went live are never b
   assert.ok(Date.parse(ledger.sharesGoLiveIso) <= Date.parse(ENTRY));
 });
 
+await ok("catch-up: the Trend follower's lot bought before share orders went live is bought once, at today's price", async () => {
+  const trd = (o = {}) => shr("trend", "SPYX", 80, { tradeId: "TRD:SPYX-S-11/17/26-11:00", entryDate: "2026-11-17T16:00:00.000Z", optionPnlPct: 2, ...o });
+  const ledger0 = () => ({ version: 2, goLiveIso: "2026-11-18T14:00:00.000Z", sharesGoLiveIso: "2026-11-19T15:00:00.000Z", accountId: "PAPER1", trades: {}, runs: [] });
+  const go = (e, { sizing = live(), nowMs = T0, closed = false, ledger = ledger0() } = {}) => run({ client: wb, accountId: "PAPER1", sizing, nowMs, ledger,
+    acc: mergeEngineTrades(accOf(), closed ? engOf([], [closedRow(e)]) : engOf([e]), ledger, { shares: true }) });
+  let wb = fakeWebull();
+  const t = trd();
+  let { ledger } = await go(t);
+  const row = ledger.trades[t.tradeId];
+  assert.ok(row, "caught up even though it opened before the mirror's own go-live");
+  assert.equal(row.engineEntryPrice, 153, "priced at the engine's mark now (150 + 2%), not the old entry");
+  assert.deepEqual(row.catchUp, { recordEntryPrice: 150, recordEntryIso: "2026-11-17T16:00:00.000Z", sinceIso: new Date(T0).toISOString() });
+  assert.equal(row.engineEntryIso, new Date(T0).toISOString());
+  assert.ok(row.labels.some((l) => /^Bought late: the engine bought it on 2026-11-17, before share orders reached Webull/.test(l)));
+  assert.equal(wb.placed.length, 1); assert.equal(wb.placed[0].symbol, "SPYX"); assert.equal(wb.placed[0].side, "BUY"); assert.equal(wb.placed[0].instrument_type, "EQUITY");
+  // Once only: the next run finds it in the ledger and sends no second buy.
+  ({ ledger } = await go(t, { ledger, nowMs: T0 + 3 * MIN }));
+  assert.equal(wb.placed.filter((o) => o.side === "BUY").length, 1);
+  // Not bought: switched off, share orders off, a closed holding, outside a regular session, another core engine, or a holding bought after share orders went live (that is the normal path).
+  for (const [why, args, e = t] of [["switched off", { sizing: live({ coreCatchUp: false }) }], ["share orders off", { sizing: live({ shares: false }) }], ["closed", { closed: true }],
+    ["after the close", { nowMs: Date.parse("2026-11-19T22:00:00Z") }], ["Momentum's older holding", {}, shr("momentum", "MOMX", 20, { tradeId: "MOM:MOMX-S-11/17/26-11:00", entryDate: "2026-11-17T16:00:00.000Z", optionPnlPct: 1 })]]) {
+    wb = fakeWebull();
+    const out = await go(e, args);
+    assert.ok(!out.ledger.trades[e.tradeId] || out.ledger.trades[e.tradeId].state !== "entering" && !out.ledger.trades[e.tradeId].catchUp, why);
+    assert.equal(wb.placed.length, 0, why);
+  }
+  assert.equal(ownerSettingDef("WEBULL_CORE_CATCHUP").default, true);
+});
+
 // --- 4. End to end -----------------------------------------------------------------
 await ok("shares: an engine share trade is bought as stock, held, reconciled and sold whole", async () => {
   const wb = fakeWebull();

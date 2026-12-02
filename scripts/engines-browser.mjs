@@ -44,6 +44,25 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
 // the page block is the one a $10M account would write.
 assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
 view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
+// The strategy review pack (2026-12-02): the fixture's walk has no extreme
+// fear, no sector group over the cap and no wide tier, so the page payload
+// gets an active put brake, a group at the theme cap, a high-yield read and a
+// wide-list basket; one open trade carries the new stamps, one variant a
+// projected read and Fundamentals a measure-only learning read.
+assert.ok(view.review && !view.review.error && view.review.putBrake && view.review.theme, 'the page file carries the review block');
+view.review = { ...view.review, putBrake: { on: true, below: 20, read: { score: 12, asOf: '2026-11-21', source: 'CNN' }, why: null, active: true },
+  theme: { on: true, capPct: 25, minOpen: 4, openLongs: 6, usd: 40000, groups: [{ group: 'Technology', usd: 24000, pct: 60 }, { group: 'Financials', usd: 16000, pct: 40 }] },
+  hy: { oas: 3.6, date: '2026-11-19', peak63: 5, p80: 4.1, sd: 0.6, chg20: -0.4, ease: true } };
+view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-11-20', names: 518, skipped: null,
+  wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
+  covered: { month: '2026-11', navNow: 101.5, retPct: 1.5, openPct: 0.4, hold: ['COV1'], why: null, ranked: 70, months: [] },
+  spy: { from: 600, now: 606, retPct: 1 }, note: 'Paper only: the Momentum rule on the wide list beside the same rule on the covered list.' };
+const stamped = view.engines.find((e) => e.id === 'technicals').open[0];
+assert.ok(stamped, 'the fixture has an open Technicals trade');
+Object.assign(stamped, { netted: { by: 'flagship', mult: 0.5 }, flowVote: { score: 72, n: 3 } });
+assert.ok(view.variants && view.variants.rows.length, 'the fixture has variants');
+view.variants.rows[0].projected = { date: '2027-09-01', done: false, onTime: false, perWeek: 0.4 };
+{ const fe = view.engines.find((e) => e.id === 'fundamentals'); fe.learning = { ...(fe.learning || {}), measureOnly: true, would: { since: '2026-12-02', bar: 64, paused: null, muted: ['Top of the rank'], cells: [], log: [{ date: '2026-12-02', text: 'Measure only, not applied: raised the bar to 64' }] } }; }
 const acc = { builtAtIso: view.runIso, open: [fx.flagship], closed: [] };
 let owner = true, haveFile = true;
 const mirrorAsks = [];
@@ -176,6 +195,12 @@ try {
     const navText = await s.page.locator('#eng-all-nav').innerText();
     check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$1,000,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
     check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
+    // The strategy review pack's live reads (2026-12-02).
+    { const rn = await s.page.locator('#eng-all-review-now').innerText();
+      check(/CNN fear and greed 12/.test(rn) && /No new engine put while it is under 20/.test(rn), 'All engines shows the put brake holding with the reading');
+      check(/6 open engine longs/.test(rn) && /At the cap: no new long/.test(rn) && (await s.page.locator('#eng-all-review-now tbody tr').count()) === 2 + 3, 'the theme cap lists each sector group and marks the one at the cap, then the wide-list basket');
+      check(/Easing from a wide peak/.test(rn) && /Wide-list Momentum \(shadow\)/.test(rn) && /WIDE1, WIDE2/.test(rn) && /518 names/.test(rn) && /hindsight/.test(rn), 'All engines shows the high-yield read and the wide-list basket beside the covered one');
+      await s.page.locator('#eng-all-review-now').screenshot({ path: resolve(output, 'review-now-1440.png') }); }
     const withLedger = view.engines.reduce((n, e) => n + e.open.filter((t) => t.ledger).length, 0);
     check((await s.page.locator('#eng-all-open .eng-ledger').count()) === withLedger, 'every open trade with a ledger carries its plan in the row detail');
     // The dated packs and the change log moved to their own Changes view (2026-11-29).
@@ -203,6 +228,11 @@ try {
     check(fix6.length === 3 && (await s.page.locator('#eng-all-down .eng-fixes li').count()) === fix6.length + 2, 'one line per downtrend pack part (three switches, the put cap, Downside puts)');
     check(/1 to 100 contracts/.test(await s.page.locator('#eng-all-down').innerText()) && /Owner Settings/.test(await s.page.locator('#eng-all-down').innerText()), 'the downtrend pack names the put cap and where to switch it');
     await s.page.locator('#eng-all-down').screenshot({ path: resolve(output, 'downtrend-pack-1440.png') });
+    // The strategy review pack (2026-12-02): one line per switch, trial and the wide-list basket.
+    const fix17 = view.fixes.filter((f) => f.step === 17), revTrials = (view.trialSwitches || []).filter((t) => t.date === '2026-12-02');
+    check(fix17.length === 7 && revTrials.length === 3 && (await s.page.locator('#eng-all-review .eng-fixes li').count()) === fix17.length + revTrials.length + 2, 'one line per review pack part (seven switches, three paper trials, the wide-list basket, the variants)');
+    { const t17 = await s.page.locator('#eng-all-review').innerText(); check(/fear and greed/.test(t17) && /straddle trial is not held back/.test(t17) && /Owner Settings/.test(t17) && /Nothing here changes a Top Pick/.test(t17), 'the review pack names the fear brake, the straddle exemption and where to switch each part'); }
+    await s.page.locator('#eng-all-review').screenshot({ path: resolve(output, 'review-pack-1440.png') });
     check(/Owner Settings/.test(await s.page.locator('#eng-all-fixes').innerText()) && (await s.page.locator('#eng-all-fixes .evb-s-pass').count()) === fix3.filter((f) => f.on).length, 'each fix shows whether it is on and where to switch it');
     // Honest paper trades (2026-11-19): their own section, one line each, and the sizing comparison.
     check((await s.page.locator('#eng-all-honest .eng-fixes li').count()) === fix4.length && fix4.length === 6, 'one line per honest-paper change');
@@ -421,6 +451,7 @@ try {
     check(/engine=experiments/.test(s.page.url()), 'Experiments has its own address');
     check((await s.page.locator('.eng-var').count()) === view.variants.rows.length && view.variants.rows.length >= 8, 'Experiments lists every variant (' + view.variants.rows.length + ')');
     check(/never sent to Webull/.test(text) && /What it tests/.test(text) && /Worth adopting if/.test(text), 'each variant states its change, what it tests and when it is worth adopting');
+    check(/Projected read: about Sep 1, 2027 at 0\.4 paired closes a week \(after its end date: it ends before it can be read\)/.test(await s.page.locator('.eng-var').first().innerText()), 'a variant shows its projected read date and that it ends first');
     await clean(s, 'Experiments');
     await s.page.screenshot({ path: resolve(output, 'experiments-1440.png'), fullPage: true });
 
@@ -428,6 +459,7 @@ try {
     check(/5 (share trades|calls \(each with a shares twin\)) and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades (or calls with a shares twin) and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-now-1440.png'), fullPage: true });
     await sub(s, 'learn');
+    { const lt = await s.page.locator('.eng-would').innerText(); check(/Measure only/.test(lt) && /entry bar 64/.test(lt) && /setups muted: Top of the rank/.test(lt) && /raised the bar to 64/.test(lt), 'the learn tab shows what measure-only learning would do'); }
     await s.page.screenshot({ path: resolve(output, 'fundamentals-learn-1440.png'), fullPage: true });
     // Downside puts (2026-11-20): every tab loads clean, and its learn tab says why it is judged forward.
     await pick(s, 'downside');
@@ -443,6 +475,9 @@ try {
       // The exit pack (2026-11-27): no share price target on Technicals; time-only options on Reversion.
       const rules = await s.page.locator('.eng-rules').first().innerText();
       check(/with no price target \(a paper test since 27 Nov 2026\)/.test(rules) && !/ATR over it/.test(rules), 'Technicals rules read no share price target');
+      // The review pack's stamps under the setup (2026-12-02).
+      const ot = await s.page.locator('#eng-pane').innerText();
+      check(/half size: the other side is held by Top Picks/.test(ot) && /flow score 72 on 3 reads \(logged only\)/.test(ot), 'an open trade shows it was netted and its logged flow score');
     }
     await s.page.screenshot({ path: resolve(output, 'technicals-now-1440.png'), fullPage: true });
     await pick(s, 'reversion'); await sub(s, 'now');
