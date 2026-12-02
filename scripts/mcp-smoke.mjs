@@ -111,7 +111,9 @@ const shockQuotes = async () => ({ legs: { spy: { pctChange1d: -3, asOf: new Dat
 const writeAttempts = [];
 const store = { backend: "memory", async get(k) { return k in files ? Buffer.from(JSON.stringify(files[k])) : null; } };
 for (const m of ["put", "del", "list", "withLease", "publishGeneration", "gcGenerations", "rawPut", "rawDel", "rawList"]) store[m] = async (...a) => { writeAttempts.push([m, a[0]]); return { busy: false, result: null }; };
-const deps = (extra = {}) => ({ env: { ...ENV, ...extra }, store, now: () => now, fetchQuote: async (s) => ({ spot: 101, marketState: "REGULAR" }), topPicksLive: shockQuotes });
+// The live single-contract quote (evaluate_position); null = Yahoo had none.
+let contractFake = null;
+const deps = (extra = {}) => ({ env: { ...ENV, ...extra }, store, now: () => now, fetchQuote: async (s) => ({ spot: 101, marketState: "REGULAR" }), fetchContract: async (...a) => (contractFake ? contractFake(...a) : null), topPicksLive: shockQuotes });
 
 // ---- fake Discord -----------------------------------------------------------
 let discordRoles = ["owner-role"];
@@ -864,7 +866,7 @@ async function tool(name, args, opts) {
   const list = await rpc("tools/list", {}, pub);
   assert.equal(list.statusCode, 200);
   const names = list.body.result.tools.map((t) => t.name);
-  for (const owner of ["get_stock", "get_stock_grades", "get_top_picks", "get_near_misses", "get_track_record", "get_trade_instructions", "get_book_exposure"]) assert.ok(!names.includes(owner), owner + " hidden");
+  for (const owner of ["get_stock", "get_stock_grades", "get_top_picks", "get_near_misses", "get_track_record", "get_trade_instructions", "get_book_exposure", "evaluate_position"]) assert.ok(!names.includes(owner), owner + " hidden");
   assert.ok(!JSON.stringify(list.body).includes("track record"), "owner descriptions hidden");
   const lf = await tool("list_features", {}, pub);
   assert.ok(lf.structuredContent.results.features.every((f) => f.access === "public"));
@@ -1134,6 +1136,58 @@ async function tool(name, args, opts) {
   const noL = (await tool("get_book_exposure", {}, bo)).structuredContent;
   assert.ok(noL.warnings.some((w) => w.startsWith("WEBULL_SIZES_UNAVAILABLE")) && noL.results.by_stock.find((x) => x.symbol === "SPY").trades.find((t) => t.kind === "shares").size === 14, "no ledger: the record's own size");
   files["webull-paper-ledger.json"] = saved;
+}
+
+// ---- evaluate_position (2026-12-02): hold / trim / exit for a held position ----
+{
+  const kKey = "k".repeat(20) + randomBytes(16).toString("hex");
+  const ko = { headers: { authorization: `Bearer ${kKey}` }, extra: { MCP_OWNER_KEY: kKey } };
+  assert.ok((await rpc("tools/list", {}, ko)).body.result.tools.some((t) => t.name === "evaluate_position"), "the Owner sees evaluate_position");
+  const calls = [];
+  contractFake = async (sym, expSec, side, strike) => { calls.push([sym, expSec, side, strike]); return { s: strike, b: 3.9, a: 4.1, l: 4, iv: 0.45, oi: 900, v: 40, spot: 201, marketState: "REGULAR" }; };
+  const args = { symbol: "nvda", kind: "call", strike: 210, expiry: "2026-11-20", quantity: 2, cost: 3, prices: "195, 215", dates: ["2026-11-10"] };
+  const res = await tool("evaluate_position", args, ko);
+  assert.equal(res.isError, false, JSON.stringify(res).slice(0, 600));
+  const sc = res.structuredContent, r = sc.results;
+  assert.equal(sc.access, "owner");
+  assert.equal(sc.ai_calls, 0);
+  assert.deepEqual(calls[0], ["NVDA", Date.parse("2026-11-20T00:00:00Z") / 1000, "call", 210], "one live contract lookup");
+  assert.equal(r.position.spot, 201, "live spot");
+  assert.equal(r.position.option.quote_from, "live Yahoo");
+  assert.equal(r.position.cost_basis_usd, 600);
+  assert.equal(r.position.pnl_mid_usd, 200);
+  assert.equal(r.odds.breakeven_at_expiry_on_your_cost, 213);
+  assert.deepEqual(r.scenarios.stock_prices, [195, 201, 215], "comma-string prices accepted");
+  assert.ok(r.scenarios.rows.some((x) => x.date === "2026-11-10"));
+  assert.ok(["hold", "trim", "exit"].includes(r.verdict.verdict) && Array.isArray(r.verdict.reasons_for));
+  assert.ok(r.signals.grade && r.signals.grade.side === "call", "the grade comes along");
+  assert.ok(r.signals.top_picks && r.signals.top_picks.side === "call", "the Top Pick comes along");
+  assert.ok(r.alternatives.some((a) => a.id === "sell"));
+  assert.equal(r.cost.ai_calls, 0);
+  assert.ok(!/NaN|Infinity/.test(JSON.stringify(sc)));
+  assert.ok(JSON.stringify(sc).length < 48_000, "fits the result budget");
+  // Yahoo down: the saved chain, said so.
+  contractFake = async () => { throw new Error("down"); };
+  const saved = (await tool("evaluate_position", { ...args, strike: 205 }, ko)).structuredContent;
+  assert.ok(saved.warnings.some((w) => w.startsWith("LIVE_QUOTE_UNAVAILABLE")) && saved.results.position.option.quote_from === "saved chain" && saved.results.position.spot === 200);
+  // live: false never calls Yahoo.
+  calls.length = 0; contractFake = async (...a) => { calls.push(a); return null; };
+  const off = (await tool("evaluate_position", { ...args, live: false }, ko)).structuredContent;
+  assert.equal(calls.length, 0);
+  assert.equal(off.results.cost.live_yahoo_calls, 0);
+  // Input checks.
+  assert.equal((await tool("evaluate_position", { symbol: "NVDA", kind: "call", quantity: 1, cost: 3 }, ko)).structuredContent.error.code, "INVALID_INPUT", "options need a strike and expiry");
+  assert.equal((await tool("evaluate_position", { ...args, cost: 300 }, ko)).structuredContent.error.code, "INVALID_INPUT", "cost per contract is caught");
+  assert.equal((await tool("evaluate_position", { ...args, expiry: "2026-10-01" }, ko)).structuredContent.error.code, "INVALID_INPUT", "expired");
+  assert.equal((await tool("evaluate_position", { ...args, prices: ["abc"] }, ko)).structuredContent.error.code, "INVALID_INPUT", "prices must be numbers");
+  // Shares.
+  const sh = (await tool("evaluate_position", { symbol: "NVDA", kind: "shares", quantity: 150, cost: 180 }, ko)).structuredContent;
+  assert.equal(sh.results.position.pnl_usd, Math.round((101 - 180) * 150), "live stock quote");
+  // Switch off: hidden.
+  const offSw = { headers: ko.headers, extra: { MCP_OWNER_KEY: kKey, MCP_POSITION_EVAL: "0" } };
+  assert.ok(!(await rpc("tools/list", {}, offSw)).body.result.tools.some((t) => t.name === "evaluate_position"), "the switch removes the tool");
+  contractFake = null;
+  assert.equal(writeAttempts.length, 0, "no store writes");
 }
 
 console.log("mcp-smoke: ok");

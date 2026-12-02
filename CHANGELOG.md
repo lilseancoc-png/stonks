@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-02
+
+### Added
+
+- Owner MCP tool `evaluate_position`: P/L, greeks, odds, a price x date grid, an exit plan, expected value against selling now, alternatives (rolls, spreads, covered call) and Mingstreet's signals for one call, put or stock the Owner holds, with a hold / trim / exit read. One live Yahoo call, no AI call; Owner Settings switch `MCP_POSITION_EVAL`.
+
 ## 2026-12-01
 
 ### Added
