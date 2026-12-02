@@ -194,7 +194,7 @@ through `sportsReadOnlyStore`, no save tool: evaluate returns a Pick Builder
 `?entry=` link). Since 2026-12-02 nine more (`lib/mcp/sports-more-tools.mjs`: board, build entry, size entry (Kelly),
 saved entries, team-odds scan, slate news, line moves, compare players, payout log) and a **payout log**
 (`lib/sports/payout-log.mjs`, `markets/payout-log.json`): `sports_evaluate_entry` appends each entry with a payout
-(platform, format, payout table, entry shape; never players, teams, games, lines, stakes or typed chances; the books' and model's all-hit chance are kept) through
+(platform, format, payout table, entry shape and, since `payout-log-2`, each player pick's player, line and line type: normal, Goblin 👺 or Demon 😈, checked against the stored normal line, `lib/sports/line-types.mjs`; never game ids, stakes or typed chances; the books' and model's all-hit chance are kept) through
 `sportsPayoutLogWriter`, the MCP's only write; Vercel `SPORTS_PAYOUT_LOG=0` stops it. See
 `docs/sports/README.md`.
 

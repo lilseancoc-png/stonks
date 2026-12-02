@@ -165,6 +165,11 @@ export function renderSportsCss() {
 .sp-leg-name { font-weight: 600; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
 .sp-leg-name i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-strong); font-size: 11px; margin-right: 8px; color: var(--muted-strong); }
 .sp-leg-name span { color: var(--muted-strong); font-weight: 400; font-size: 12px; }
+/* PrizePicks line types: Goblin (green, a lower line) and Demon (red, a higher line). */
+.sp-lt, .sp-leg-name .sp-lt { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border-strong); font-size: 11px; font-weight: 600; line-height: 18px; color: var(--muted-strong); white-space: nowrap; vertical-align: 1px; }
+.sp-lt-goblin, .sp-leg-name .sp-lt-goblin { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 45%, transparent); background: color-mix(in srgb, var(--pos) 9%, transparent); }
+.sp-lt-demon, .sp-leg-name .sp-lt-demon { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 45%, transparent); background: color-mix(in srgb, var(--neg) 9%, transparent); }
+.sp-lt .sp-lt-icon, .sp-leg-name .sp-lt .sp-lt-icon { font-size: 12px; color: inherit; font-weight: 400; }
 .sp-leg-game { margin: 4px 0 10px; font-size: 12px; color: var(--muted-strong); }
 .sp-leg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; }
 .sp-leg-stat { font-weight: 600; }

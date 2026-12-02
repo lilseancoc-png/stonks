@@ -17,6 +17,14 @@ for (const change of [m => m.period = 'h1', m => m.suspended_at = at, m => m.des
   const e = structuredClone(event); change(e.bookmakers[0].markets[0]); assert.equal(normalizeOdds([e], 'nba', now, { goblins: true }).length, 0);
 }
 assert.equal(normalizeOdds([{ ...event, sport_key: 'americanfootball_nfl' }], 'nfl', now, { goblins: true }).length, 0);
+// Demon More lines (2026-12-02): read apart, tagged, never as standard or Goblin lines.
+{
+  const e = structuredClone(event); e.bookmakers[0].markets[0].outcomes.forEach((o) => { o.dfs_odds_type = 'demon'; o.point = 30.5; });
+  const demons = normalizeOdds([e], 'nba', now, { demons: true });
+  assert.equal(demons.length, 1); assert.equal(demons[0].side, 'over'); assert.equal(demons[0].offer_type, 'demon'); assert.equal(demons[0].threshold, 30.5);
+  assert.equal(normalizeOdds([e], 'nba', now).length, 0); assert.equal(normalizeOdds([e], 'nba', now, { goblins: true }).length, 0);
+  assert.equal(normalizeOdds([event], 'nba', now, { demons: true }).length, 0, 'a Goblin is not a Demon');
+}
 const p = (id, probability, goblin = false) => ({ game_id: 'g' + id, player_id: id, player_name: 'Fixture ' + id, team: id, opponent: 'opp',
   stat: 'points', side: 'over', threshold: goblin ? 10.5 : 20.5, start_utc: start, game_start_utc: start, observed_utc: at,
   ...(goblin ? { offer_type: 'goblin' } : {}), role: { risk_flags: [] }, features: { unresolved_teammates: [] },

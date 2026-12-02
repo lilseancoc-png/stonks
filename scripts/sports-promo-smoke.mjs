@@ -217,8 +217,11 @@ const lebron = (extra = {}) => ({ sport: 'nba', player_id: '1966', game_id: '401
   eq([back.legs[1].offer_type, back.legs[1].normal_line], ['discount', 20.5], 'NFL promo lines too');
   eq(decodePrefill(encodePrefill({ legs: [curry({ offer_type: 'discount', side: 'under', normal_line: 30.5 })] })), null, 'a promo line under is refused');
   const raw = (body) => Buffer.from(JSON.stringify({ v: 1, ...body })).toString('base64url');
-  eq(decodePrefill(raw({ legs: [{ ...curry({ offer_type: 'goblin' }), sport: 'nfl' }] })), null, 'an NFL goblin is refused');
-  eq(encodePrefill({ legs: [{ ...curry({ offer_type: 'goblin' }), sport: 'nfl' }] }), encodePrefill({ legs: [{ ...curry(), sport: 'nfl' }] }), 'and never written');
+  // Goblin and Demon lines (2026-12-02): any sport, More only.
+  eq(decodePrefill(encodePrefill({ legs: [{ ...curry({ offer_type: 'goblin' }), sport: 'nfl' }] })).legs[0].offer_type, 'goblin', 'an NFL goblin is kept');
+  eq(decodePrefill(encodePrefill({ legs: [curry({ offer_type: 'demon', threshold: 31.5 })] })).legs[0].offer_type, 'demon', 'a demon line is kept');
+  eq(decodePrefill(raw({ legs: [curry({ offer_type: 'demon', side: 'under' })] })), null, 'a demon under is refused');
+  eq(decodePrefill(raw({ legs: [curry({ offer_type: 'gremlin' })] })), null, 'an unknown line type is refused');
   eq(decodePrefill(raw({ legs: [curry({ offer_type: 'discount', normal_line: 10.5 })] })).legs[0].normal_line, undefined, 'a normal line below the pick is dropped');
   eq(decodePrefill(encodePrefill({ legs: [curry()], promo: { type: 'profit_boost', boost_pct: 30, max_boost: 25 } })).promo, { type: 'profit_boost', boost_pct: 30, max_boost: 25 });
 }
