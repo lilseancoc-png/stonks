@@ -165,6 +165,10 @@ const kg = await readKalshiGames({ fetchText: fakeKalshi(calls), sport: 'nba', g
   eq(soccerEventTeams({ title: 'Arsenal vs Manchester City', markets: [] }, REG, 'eng.1')?.sort(), ['ars', 'mci'], 'or from the event title');
   eq(soccerEventTeams({ title: 'Como vs Bayern Munich', markets: [] }, REG, 'eng.1'), null, 'clubs from another competition are not matched');
   eq(soccerEventTeams(evtS, {}, 'eng.1'), null, 'no registry, no match');
+  const ucl = { event_ticker: 'KXUCLGAME-26DEC09COMBAY', title: 'Como vs Bayern Munich', markets: [mk('KXUCLGAME-26DEC09COMBAY-COM', 'Como', 0.2, 0.22), mk('KXUCLGAME-26DEC09COMBAY-BAY', 'Bayern Munich', 0.6, 0.62)] };
+  eq(soccerEventTeams(ucl, REG, 'uefa.champions')?.sort(), ['bay', 'com'], 'Champions League: clubs registered under their domestic leagues still match');
+  eq(kalshiMarketTeam(ucl.markets[1], { home_team: 'com', away_team: 'bay', league: 'uefa.champions' }, 'soccer', { teams: REG, league: 'uefa.champions' }), 'bay', 'and their markets');
+  eq(kalshiMarketTeam({ yes_sub_title: 'a strong start' }, { home_team: 'ath', away_team: 'sea' }, 'mlb'), null, 'a lone word "a" is not the Athletics');
   const sg = { game_id: 's1', league: 'eng.1', status: 'scheduled', home_team: 'ars', away_team: 'mci', local_date: '2026-12-06', start_utc: '2026-12-06T17:30:00Z' };
   const other = { ...sg, game_id: 's2', league: 'usa.1', home_team: 'ars2' };
   eq(matchKalshiEvent(evtS, [other, sg], 'soccer', { teams: REG, league: 'eng.1' })?.game_id, 's1', 'soccer event matched to its game');

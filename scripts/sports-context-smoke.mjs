@@ -263,6 +263,17 @@ eq(factorInputs('platoon', 'mlb', { stat: 'hits', mlb: { platoon: { bats: 'L', v
   const pr = why.reasons.find((r) => r.factor === 'platoon'), ur = why.reasons.find((r) => r.factor === 'umpire');
   ok(pr && /left against a right-handed starter/.test(pr.read) && pr.effect === 'hurts', 'the platoon reason (fewer strikeouts hurts an over): ' + JSON.stringify(pr));
   ok(ur && /Ump A \(20 stored games\)/.test(ur.read) && ur.effect === 'helps', 'the umpire reason: ' + JSON.stringify(ur));
+  const whyS = pickWhy({ sport: 'mlb', kind: 'player', player_name: 'S', team: 'lad', stat: 'hits', side: 'over', threshold: 0.5,
+    model: { status: 'ok', mean: 1, low: 0, high: 3, probability: 0.6, mlb_context: { platoon: { z: null, factor: 1, applied: false, bats: 'S', vs: 'R', edge: true } } }, mlb_inputs: {} }, { needs: 0.55 });
+  const ps = whyS.reasons.find((r) => r.factor === 'platoon');
+  ok(ps && /Switch hitter/.test(ps.read) && ps.effect === 'neutral', 'a switch hitter is shown, never moved: ' + JSON.stringify(ps));
+}
+
+// Hands survive storage: finished seasons are read back from packed rows.
+{
+  const { packRows, unpackRows } = await import('../lib/sports/rows.mjs');
+  const back = unpackRows({ sport: 'mlb', season: 2025, ...packRows([{ player_id: '1', game_id: 'g', date: '2025-05-01', team: 'lad', opponent: 'sd', home: true, played: true, bats: 'S', throws: 'R', stats: { hits: 1 } }]) });
+  eq([back[0].bats, back[0].throws], ['S', 'R'], 'bats and throws are packed and unpacked');
 }
 
 console.log(`sports-context-smoke: ${checks} checks passed`);
