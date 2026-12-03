@@ -1230,6 +1230,22 @@ export function sportsFactory(host, doc, options) {
           : lg === 'soccer' ? 'line-ups and injuries are not in the data (there is no free injury report); the game’s odds and a first game back count only for the stats where that helped in testing.'
           : 'the player’s own injury and rest are not in the data; the game’s spread and total and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
   }
+  // NFL advanced read-out (nflverse adapter 4): last 4 games and the season,
+  // plus the newest depth chart. Only the figures the player carries.
+  const ADV_ROWS = [['target_share', 'Target share', 'pct'], ['air_yards_share', 'Air-yards share', 'pct'], ['wopr', 'WOPR', 'n'], ['adot', 'Avg depth of target', 'n'],
+    ['racr', 'Receiving yards per air yard (RACR)', 'n'], ['yac_per_catch', 'Yards after catch per catch', 'n'], ['receiving_epa_per_target', 'EPA per target', 'n'],
+    ['rushing_epa_per_carry', 'EPA per carry', 'n'], ['cpoe', 'Completion % over expected', 'n'], ['passing_epa_per_dropback', 'EPA per dropback', 'n'],
+    ['sack_rate', 'Sack rate', 'pct'], ['passing_adot', 'Passing depth per attempt', 'n'], ['first_downs_per_game', 'First downs per game', 'n']];
+  function advancedHtml(P, lg) {
+    if (lg !== 'nfl') return '';
+    const A = P.advanced, D = P.depth_chart;
+    const fmt = (v, k) => (isNum(v) ? (k === 'pct' ? (Math.round(v * 1000) / 10).toFixed(1) + '%' : (Math.round(v * 100) / 100).toFixed(2)) : '—');
+    const rows = A ? ADV_ROWS.filter(([k]) => isNum(A.last && A.last[k]) || isNum(A.season && A.season[k])) : [];
+    const dc = D && typeof D.starter === 'boolean' ? '<p class="sp-note">Depth chart' + (D.as_of ? ' (' + escape(D.as_of) + ')' : '') + ': ' + (D.starter ? 'listed as a starter.' : 'listed behind the starter.') + '</p>' : '';
+    if (!rows.length) return dc;
+    return '<h5>Advanced (nflverse)</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th></th><th class="sp-n">Last ' + num(A.last ? A.last.games : 0) + '</th><th class="sp-n">Season</th></tr></thead><tbody>' +
+      rows.map(([k, t, kind]) => '<tr><td>' + escape(t) + '</td><td class="sp-n">' + fmt(A.last && A.last[k], kind) + '</td><td class="sp-n">' + fmt(A.season && A.season[k], kind) + '</td></tr>').join('') + '</tbody></table></div>' + dc;
+  }
   function recentGamesHtml(P, lg) {
     const list = P.games.slice(0, 6), ks = keyStats(P, lg).slice(0, 5);
     if (!list.length) return '';
@@ -1305,7 +1321,7 @@ export function sportsFactory(host, doc, options) {
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
-    return forecastBlockHtml(P, lg) + recentGamesHtml(P, lg);
+    return forecastBlockHtml(P, lg) + advancedHtml(P, lg) + recentGamesHtml(P, lg);
   }
   function playerPanelHtml(lg) {
     const L = league(lg);

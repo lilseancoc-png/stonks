@@ -1,0 +1,901 @@
+{
+ "sport": "nfl",
+ "generated_utc": "2026-12-03T00:46:13.074Z",
+ "served": [
+  "game_lines",
+  "snap_trend",
+  "return",
+  "vacated",
+  "rest",
+  "air_trend",
+  "qb_epa",
+  "depth_start"
+ ],
+ "rows": 33273,
+ "games": 1411,
+ "seasons": [
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "holdout_before": "2026-03-01",
+ "real_lines": 8096,
+ "all": [
+  {
+   "stat": "passing_yards",
+   "factor": "qb_cpoe",
+   "games": 2248,
+   "gain": 0.00005,
+   "se": 0.0002,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "sack_rate",
+   "games": 2248,
+   "gain": -0.0001,
+   "se": 0.00011,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "opp_blitz",
+   "games": 2248,
+   "gain": -0.00062,
+   "se": 0.00092,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "share_trend",
+   "games": 9761,
+   "gain": 0.00021,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receptions",
+   "factor": "air_trend",
+   "games": 8277,
+   "gain": 0.00039,
+   "se": 0.00021,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receptions",
+   "factor": "wopr_trend",
+   "games": 9767,
+   "gain": 0.00032,
+   "se": 0.00015,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receptions",
+   "factor": "adot_trend",
+   "games": 9037,
+   "gain": 0.00005,
+   "se": 0.00017,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "rec_epa",
+   "games": 10024,
+   "gain": -0.00024,
+   "se": 0.00019,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "ngs_sep",
+   "games": 8316,
+   "gain": -0.00028,
+   "se": 0.00012,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "pfr_drop",
+   "games": 10024,
+   "gain": 0.00002,
+   "se": 0.00005,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "depth_start",
+   "games": 9801,
+   "gain": 0.00052,
+   "se": 0.00028,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "rush_epa",
+   "games": 3802,
+   "gain": -0.00018,
+   "se": 0.00024,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "pfr_btk",
+   "games": 3357,
+   "gain": 0.00001,
+   "se": 0.00007,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "share_trend",
+   "games": 9761,
+   "gain": -0.00001,
+   "se": 0.00003,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "wopr_trend",
+   "games": 9767,
+   "gain": -0.00001,
+   "se": 0.00001,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "adot_trend",
+   "games": 9037,
+   "gain": -0.00002,
+   "se": 0.00018,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "racr_gap",
+   "games": 8609,
+   "gain": 0.00005,
+   "se": 0.00003,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "rec_epa",
+   "games": 10024,
+   "gain": 0.00001,
+   "se": 0.00006,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "ngs_sep",
+   "games": 8316,
+   "gain": -0.00004,
+   "se": 0.00008,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "ngs_yacoe",
+   "games": 8290,
+   "gain": 0,
+   "se": 0.00001,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "pfr_drop",
+   "games": 10024,
+   "gain": -0.00001,
+   "se": 0.00007,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "share_trend",
+   "games": 7154,
+   "gain": -0.00009,
+   "se": 0.00008,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "wopr_trend",
+   "games": 7341,
+   "gain": -0.00008,
+   "se": 0.00011,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "adot_trend",
+   "games": 5631,
+   "gain": 0.00001,
+   "se": 0.00022,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "racr_gap",
+   "games": 3973,
+   "gain": 0,
+   "se": 0.00003,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rec_epa",
+   "games": 6950,
+   "gain": 0.00017,
+   "se": 0.00018,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rush_epa",
+   "games": 3974,
+   "gain": -0.00026,
+   "se": 0.00052,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "ngs_sep",
+   "games": 3697,
+   "gain": -0.00009,
+   "se": 0.00034,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "ngs_yacoe",
+   "games": 3697,
+   "gain": -0.00003,
+   "se": 0.00007,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "pfr_btk",
+   "games": 3648,
+   "gain": -0.00012,
+   "se": 0.00018,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "depth_start",
+   "games": 7527,
+   "gain": 0.00305,
+   "se": 0.00078,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "qb_cpoe",
+   "games": 2342,
+   "gain": -0.00007,
+   "se": 0.00019,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "sack_rate",
+   "games": 2344,
+   "gain": 0.00002,
+   "se": 0.00014,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "opp_blitz",
+   "games": 2344,
+   "gain": -0.00077,
+   "se": 0.00066,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_cpoe",
+   "games": 2248,
+   "gain": -0.00002,
+   "se": 0.00015,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_epa",
+   "games": 2248,
+   "gain": 0.00084,
+   "se": 0.00081,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "completions",
+   "factor": "sack_rate",
+   "games": 2248,
+   "gain": -0.00018,
+   "se": 0.00026,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "opp_blitz",
+   "games": 2248,
+   "gain": -0.00125,
+   "se": 0.00096,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "qb_cpoe",
+   "games": 2248,
+   "gain": 0.00049,
+   "se": 0.00109,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "sack_rate",
+   "games": 2248,
+   "gain": -0.00002,
+   "se": 0.00006,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "opp_blitz",
+   "games": 2248,
+   "gain": -0.00125,
+   "se": 0.0009,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "rush_epa",
+   "games": 3802,
+   "gain": -0.00002,
+   "se": 0.0007,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "depth_start",
+   "games": 3689,
+   "gain": 0.00268,
+   "se": 0.00101,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  }
+ ],
+ "early": [
+  {
+   "stat": "passing_yards",
+   "factor": "qb_cpoe",
+   "games": 1916,
+   "gain": -0.00024,
+   "se": 0.00057,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "sack_rate",
+   "games": 1916,
+   "gain": -0.00003,
+   "se": 0.00019,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "opp_blitz",
+   "games": 1916,
+   "gain": 0.00033,
+   "se": 0.00074,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "share_trend",
+   "games": 8295,
+   "gain": -0.00002,
+   "se": 0.00015,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "air_trend",
+   "games": 7006,
+   "gain": 0.00029,
+   "se": 0.00026,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receptions",
+   "factor": "wopr_trend",
+   "games": 8300,
+   "gain": 0.00017,
+   "se": 0.00017,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "adot_trend",
+   "games": 7626,
+   "gain": 0.00022,
+   "se": 0.00014,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receptions",
+   "factor": "rec_epa",
+   "games": 8539,
+   "gain": 0.00001,
+   "se": 0.00015,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "ngs_sep",
+   "games": 7072,
+   "gain": 0.00001,
+   "se": 0.00005,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "pfr_drop",
+   "games": 8539,
+   "gain": 0.00005,
+   "se": 0.00008,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "depth_start",
+   "games": 8325,
+   "gain": 0.00031,
+   "se": 0.0003,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "rush_epa",
+   "games": 3261,
+   "gain": 0.0002,
+   "se": 0.00012,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "pfr_btk",
+   "games": 2861,
+   "gain": -0.00015,
+   "se": 0.00041,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "share_trend",
+   "games": 8295,
+   "gain": 0.00002,
+   "se": 0.00001,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "wopr_trend",
+   "games": 8300,
+   "gain": 0,
+   "se": 0.00001,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "adot_trend",
+   "games": 7626,
+   "gain": 0.00015,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "racr_gap",
+   "games": 7305,
+   "gain": -0.00002,
+   "se": 0.00001,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "rec_epa",
+   "games": 8539,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "ngs_sep",
+   "games": 7072,
+   "gain": 0.00018,
+   "se": 0.00011,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "ngs_yacoe",
+   "games": 7048,
+   "gain": 0.00001,
+   "se": 0.00002,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "pfr_drop",
+   "games": 8539,
+   "gain": -0.00001,
+   "se": 0.00006,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "share_trend",
+   "games": 6167,
+   "gain": -0.00028,
+   "se": 0.00014,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "wopr_trend",
+   "games": 6324,
+   "gain": -0.00029,
+   "se": 0.00015,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "adot_trend",
+   "games": 4810,
+   "gain": 0.0001,
+   "se": 0.00026,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "racr_gap",
+   "games": 3425,
+   "gain": 0,
+   "se": 0.00004,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rec_epa",
+   "games": 5994,
+   "gain": 0.00027,
+   "se": 0.00023,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rush_epa",
+   "games": 3393,
+   "gain": -0.00023,
+   "se": 0.00047,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "ngs_sep",
+   "games": 3200,
+   "gain": 0.00066,
+   "se": 0.00039,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "ngs_yacoe",
+   "games": 3200,
+   "gain": 0,
+   "se": 0.00005,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "pfr_btk",
+   "games": 3107,
+   "gain": -0.00006,
+   "se": 0.00009,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "depth_start",
+   "games": 6453,
+   "gain": 0.00158,
+   "se": 0.00065,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "qb_cpoe",
+   "games": 1987,
+   "gain": -0.00016,
+   "se": 0.00028,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "sack_rate",
+   "games": 1988,
+   "gain": -0.00001,
+   "se": 0.00061,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "opp_blitz",
+   "games": 1988,
+   "gain": 0.00046,
+   "se": 0.00054,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_cpoe",
+   "games": 1916,
+   "gain": 0.00004,
+   "se": 0.00004,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_epa",
+   "games": 1916,
+   "gain": 0.00097,
+   "se": 0.00068,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "completions",
+   "factor": "sack_rate",
+   "games": 1916,
+   "gain": -0.00009,
+   "se": 0.00057,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "opp_blitz",
+   "games": 1916,
+   "gain": -0.00053,
+   "se": 0.0007,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "qb_cpoe",
+   "games": 1916,
+   "gain": 0.00047,
+   "se": 0.00145,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "sack_rate",
+   "games": 1916,
+   "gain": -0.00018,
+   "se": 0.00038,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "opp_blitz",
+   "games": 1916,
+   "gain": -0.0005,
+   "se": 0.00077,
+   "pass": false,
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "rush_epa",
+   "games": 3261,
+   "gain": 0.00124,
+   "se": 0.00084,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "carries",
+   "factor": "depth_start",
+   "games": 3149,
+   "gain": 0.00387,
+   "se": 0.00188,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  }
+ ],
+ "both": [
+  "receptions|air_trend",
+  "receptions|depth_start",
+  "rush_rec_yards|depth_start",
+  "completions|qb_epa",
+  "carries|depth_start"
+ ],
+ "real": [
+  {
+   "stat": "receptions",
+   "factor": "air_trend",
+   "n": 1006,
+   "with": 0.251,
+   "without": 0.2513,
+   "pass": true
+  },
+  {
+   "stat": "receptions",
+   "factor": "depth_start",
+   "n": 1006,
+   "with": 0.2509,
+   "without": 0.2513,
+   "pass": true
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "depth_start",
+   "n": 21,
+   "with": 0.2732,
+   "without": 0.2789,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_epa",
+   "n": 385,
+   "with": 0.2562,
+   "without": 0.2571,
+   "pass": true
+  },
+  {
+   "stat": "carries",
+   "factor": "depth_start",
+   "n": 570,
+   "with": 0.2738,
+   "without": 0.2773,
+   "pass": true
+  }
+ ],
+ "kept": [
+  "receptions|air_trend",
+  "receptions|depth_start",
+  "rush_rec_yards|depth_start",
+  "completions|qb_epa",
+  "carries|depth_start"
+ ],
+ "referee": {
+  "eras": [
+   {
+    "from": 2006,
+    "to": 2015,
+    "games": 2097,
+    "corr": -0.004,
+    "t": -0.18,
+    "leans": 747,
+    "lean_hit_rate": 0.493
+   },
+   {
+    "from": 2016,
+    "to": 2020,
+    "games": 1157,
+    "corr": 0.017,
+    "t": 0.56,
+    "leans": 277,
+    "lean_hit_rate": 0.484
+   },
+   {
+    "from": 2021,
+    "to": 2100,
+    "games": 1415,
+    "corr": -0.046,
+    "t": -1.72,
+    "leans": 320,
+    "lean_hit_rate": 0.444
+   },
+   {
+    "from": 2006,
+    "to": 2100,
+    "games": 4669,
+    "corr": -0.005,
+    "t": -0.31,
+    "leans": 1344,
+    "lean_hit_rate": 0.479
+   }
+  ],
+  "kept": false,
+  "why": "no era shows the referee's past games predicting points over the closing total; not used"
+ }
+}

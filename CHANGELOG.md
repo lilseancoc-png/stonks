@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-03
+
+### Added
+
+- Keep nflverse's advanced NFL columns (air yards, yards after catch, first downs, EPA, CPOE, RACR, target and air-yards share, WOPR, sacks taken) and the depth chart on every stored game (NFL adapter 4, every season re-downloaded once), with data checks on coverage, target shares and the chart's age. After testing 17 candidates on two holdouts and real lines, the stat model (sports-model-9) uses three: the air-yards share trend for receptions, EPA per dropback for completions, and the depth chart for receptions, carries and rush + rec yards; NGS, PFR, FTN charting, the other trends and referees did not help, and NFL picks stay on the books' prices. The player page, player route and `sports_get_player` show the advanced read-out and depth chart, forecasts carry `depth_chart` / `advanced_inputs`, and the MCP warns `DEPTH_CHART` when a usual starter is listed behind the starter. No AI call.
+
 ## 2026-12-02
 
 ### Added
