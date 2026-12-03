@@ -263,6 +263,65 @@ within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
 trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
 `node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
 
+### Event suggestions (event desk build D, 2026-12-03)
+
+`lib/event-suggest.mjs`, `event-desk.json` `suggest` (Owner-only). Plain
+rules, no AI. Places nothing and changes no pick or engine trade: the Owner
+approves or skips on Open picks (Event desk section) and places an approved
+spread by hand. Every sold leg has a bought leg behind it (no short stock, no
+naked or uncapped sale).
+
+- **Protect** (a held stock's earnings within 3 days): the bake reprices the
+  paper book at Webull held sizes (`computeBookExposure` + `bookEffect`, the
+  MCP's own book math; the raw ledger is read before the wipe for sizes only).
+  When the card's worst scenario loses more than one engine risk budget
+  (`ENGINES_RISK_USD`, else $10,000): a put debit spread (a call spread when
+  the book is net short) from spot to the largest past move, sized to the
+  stock-equivalent position (net delta dollars / spot / 100, 1 to 50).
+  "Or trim before the print" rides along.
+- **Capped premium sale**: implied move 1.3x+ the average past move with 6+
+  prints: an iron condor, short strikes just past the implied move, bought
+  wings at the larger of the largest past move and 1.5x implied.
+- **Cheap** (0.8x or less): shown only; the Earnings engine's straddle trial
+  already trades that side.
+- **Stand aside**: a Top Picks name not held reporting with a 5%+ move priced
+  or typical, and a macro event whose release days moved the S&P 500 10%+ more
+  than other days (Pattern lab). Scored on whether the event day moved at
+  least that size.
+- **Reaction spread**: on the day of a CPI or jobs release that surprised
+  (|z| 1+), only when SPY moved one way on 75%+ of 4+ recent releases that
+  surprised the same way (`prediction-odds.json` `consensus.recent`): a SPY
+  debit spread that way out to twice the typical move. Its price is frozen
+  when first shown. The record is close to close, so it includes the opening
+  move the spread cannot catch; the text says so.
+
+Legs come from the saved chain: the first expiry
+that can be held past the exit (its exit day two sessions before expiry falls
+after the event's exit day) within 45 days, each leg's bid/ask spread under
+25% of its mid and its mid 5 cents or more. Entry pays the ask and sells at
+the bid. The log keeps each
+suggestion once (`id` = kind | event id): the latest pre-event price stands,
+except an approved one keeps the price it was shown at. At the 11:00 ET run
+after the event (from 30 minutes before) it is scored from the saved chain,
+closing at the bid / ask too (`pnlMidUsd` keeps the mid exit beside it), the
+loss capped at the worst loss: P/L in dollars and as a % of the worst loss,
+against doing nothing; a
+leg missing from the chain for 3 days is `unpriced`, never a made-up mark.
+`record` per kind: scored, paid, average, approved and their average, status
+proving (under 20), positive or paused (20+ with a negative average; stand
+aside: under half the days that big). A paused kind is not suggested. Kept
+400 days, 800 entries.
+
+The Owner's choices live in `event-desk-decisions.json` (request-time only,
+`REQUEST_TIME_EXCLUSIVE_KEYS`; `api/auth/[action].js` `event-desk`: GET, and
+same-origin POST `{ id, act: approve | skip | clear }` under the
+`event-desk-decisions` lease). The bake reads its hydrated copy before the
+wipe and never pushes it; with no copy, marks already on the log stay.
+`EVENTS_SUGGEST=0` (Owner Settings, Data & desks) makes no new suggestions
+and keeps scoring the logged ones. MCP `get_event_desk` returns them as
+`suggestions`. Cost $0 (no AI, no network). Test:
+`node scripts/event-suggest-smoke.mjs` (run by event-labels-smoke).
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.

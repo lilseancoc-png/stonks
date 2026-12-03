@@ -79,7 +79,10 @@ import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGrader
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
-import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse } from "../lib/event-desk.mjs";
+import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
+import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
+import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
+import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
@@ -41086,6 +41089,16 @@ async function main() {
   // Event desk cards and journal (lib/event-desk.mjs, Owner-only, the
   // journal accumulates): read before the wipe, written after the odds files.
   const eventDeskPrev = await readPriorDataJson(EVENT_DESK_KEY);
+  // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
+  // skip (request-time, hydrated) and the Webull held sizes for the protect
+  // rule (the ledger and its report reset, both request-time), read before
+  // the wipe. Sizes only; nothing else from the ledger is kept.
+  const eventDecisionsRaw = await readPriorDataJson(EVENT_DECISIONS_KEY);
+  const eventDecisionsPrev = eventDecisionsRaw ? readDecisionsDoc(eventDecisionsRaw) : null;
+  const eventLedgerBuffers = {};
+  for (const key of ["webull-paper-ledger.json", "webull-track-record-reset.json"]) {
+    try { eventLedgerBuffers[key] = await readFile(resolve(DATA_DIR, key)); } catch { /* none yet */ }
+  }
   // The log's rows as every reader sees them this run: labeled again by the
   // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
   // each stock's revenue and market value. The stored log keeps the rows as
@@ -44345,6 +44358,43 @@ async function main() {
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
       const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls });
+      // Build D: defined-risk suggestions for the Owner to approve, every one
+      // logged and scored at its exit. No AI; places nothing. The protect
+      // rule reprices the paper book at Webull held sizes (the MCP's own
+      // book math; market-days.json is written later in the bake, so the
+      // copy read before the wipe stands in); EVENTS_SUGGEST=0 makes no new
+      // ones but keeps scoring.
+      try {
+        const priorSuggest = eventDeskPrev?.suggest || null;
+        let suggestions = [];
+        let bookNote = "";
+        if (suggestOn(process.env)) {
+          let book = null;
+          const heldEarn = cards.filter((c) => c.kind === "earnings" && c.held);
+          if (heldEarn.length) {
+            try {
+              const sizes = bookSizesReader({ get: async (key) => eventLedgerBuffers[key] ?? null });
+              const b = await computeBookExposure({ read: async (key) => { const payload = (await readJson(key)) ?? (key === "market-days.json" ? priorMarketDays : null); if (payload == null) throw new Error(`no ${key}`); return { payload }; }, heldSizes: () => sizes.heldSizes(), nowMs: Date.parse(nowIso) });
+              book = { bySym: {} };
+              for (const c of heldEarn) {
+                const eff = eventBookEffect(c, b.calc) || [];
+                const worst = eff.reduce((w, r) => (w == null || r.pnl_usd < w.pnl_usd ? r : w), null);
+                const row = b.results.by_stock.find((r) => r.symbol === c.sym);
+                if (worst && row) book.bySym[c.sym] = { netDeltaUsd: row.net_delta_usd, worst: { scenario: worst.scenario, pnlUsd: worst.pnl_usd } };
+              }
+              bookNote = `, book read for ${Object.keys(book.bySym).length} held name(s)`;
+            } catch (err) { bookNote = ", book unavailable (no protect suggestions)"; }
+          }
+          const riskUsd = Number(process.env.ENGINES_RISK_USD) > 0 ? Number(process.env.ENGINES_RISK_USD) : 10000;
+          suggestions = buildSuggestions({ cards, chains, book, journal: journal.entries, odds, nowIso, riskUsd, status: suggestStatusOf(priorSuggest?.record) });
+        }
+        const logOut = updateSuggestLog(priorSuggest, { suggestions, chains, journal: journal.entries, nowIso, decisions: eventDecisionsPrev ? eventDecisionsPrev.decisions : null });
+        file.suggest = suggestView(suggestions, logOut);
+        console.log(`  · event desk suggestions: ${suggestions.length} live, ${logOut.added} new, ${logOut.scored} scored this run${suggestOn(process.env) ? "" : " (EVENTS_SUGGEST off: scoring only)"}${bookNote}`);
+      } catch (err) {
+        if (eventDeskPrev?.suggest) file.suggest = eventDeskPrev.suggest;
+        console.warn(`[event-desk] suggestions skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
       // Counts only: this log is public.
       console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s)`);
