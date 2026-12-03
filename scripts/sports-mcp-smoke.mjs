@@ -590,6 +590,16 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const sn = (await tool('sports_get_slate_news', { sport: 'nba', time_zone: 'America/New_York' })).structuredContent;
   const G0 = sn.results.games.find((x) => x.game_id === 'mnext1');
   ok(G0 && G0.injuries.gs.some((r) => r.name === gsStar.name && r.status === 'Questionable') && Array.isArray(G0.injuries.bos), 'slate news: the injury report by team');
+  // Lineups belong to the game (2026-12-03): the feed's latest lineup for a team
+  // can be its previous game's, which must not show as tonight's.
+  const { slateLineups } = await import('../lib/mcp/sports-more-tools.mjs');
+  const lgame = { away_team: 'mem', home_team: 'det', start_utc: '2026-12-03T00:00:00.000Z' };
+  const lu = (team, event_id, updated_utc) => ({ team, event_id, updated_utc, players: [] });
+  const yday = slateLineups([lu('mem', '1', '2026-12-01T23:35:00Z'), lu('det', '2', '2026-12-02T23:37:00Z')], lgame);
+  eq([yday.mem, yday.det?.event_id], [null, '2'], 'slate news: yesterday\'s lineup is not shown for tonight\'s game');
+  const both = slateLineups([lu('mem', '9', '2026-12-02T23:50:00Z'), lu('det', '2', '2026-12-02T23:37:00Z'), lu('mem', '2', '2026-12-02T23:36:00Z')], lgame);
+  eq([both.mem?.event_id, both.det?.event_id], ['2', '2'], 'slate news: both teams from the same PropLine event when there is one');
+  eq(slateLineups(null, lgame), { mem: null, det: null }, 'slate news: no lineup feed, no lineups');
   const lm = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15' })).structuredContent.results;
   eq([lm.archived_lines, lm.moved, lm.moves[0]?.player_id, lm.moves[0]?.move, lm.moves[0]?.direction], [2, 1, bosStar.player_id, 2, 'up'], 'line moves: the moved line, up 2');
   ok(!('paths' in lm), 'line moves: no paths unless asked or filtered');
