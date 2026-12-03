@@ -4296,6 +4296,11 @@ ok("one budget per signal: an option and its shares twin split one risk budget, 
   assert.ok(a.tw.contract.shares <= Math.ceil(b.tw.contract.shares / 2) + 1, `${a.tw.contract.shares} vs ${b.tw.contract.shares}`);
   // Off: no split stamp, the whole budget each.
   assert.equal(b.opt.contract.size.twinShare, undefined); assert.equal(b.tw.contract.size.twinShare, undefined);
+  // Per-engine NAV sizing: the engine's own NAV budget is the one split.
+  const navSpecs = { ...both, reversion: { ...both.reversion, navBudgetUsd: 20000 } };
+  const nv = stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT(), { live: { iv: { band: "normal" } } }) }, { engines: ["reversion"], shares: true, specs: navSpecs, sizing: { ...RISK, nav: 10000000 } })).opened;
+  const n = legs(nv);
+  assert.equal(n.opt.contract.size.budget, 10000); assert.equal(n.tw.contract.size.budget, 10000); assert.equal(n.opt.contract.size.wholeBudget, 20000);
   // A signal that buys only the shares keeps the whole budget.
   const sh = stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT(), { live: { iv: { band: "rich" } } }) }, { engines: ["reversion"], shares: true, specs: both })).opened;
   assert.equal(sh.length, 1); assert.equal(sh[0].contract.size.twinShare, undefined); assert.equal(sh[0].contract.size.budget, b.tw.contract.size.budget);
