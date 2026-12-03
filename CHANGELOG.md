@@ -36,6 +36,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- Valuation lab: a **Mega-cap tech** stock is compared with the other mega-caps before its sub-industry. MSFT was valued on fast-growing software peers at a 62x median forward P/E (its own range is about 21x), which put its modeled value near twice its price and fed that gap to the AI grader's valuation line; NVDA moves from the semiconductor group to the mega-caps too. No AI call. (2026-12-03 audit of #942-#966)
 - Sports: the MCP slate news shows a team's lineup only when it was posted for that game (it could show the team's lineup from its previous game), the hourly props scan reads soccer game lines (it never asked for them, so no soccer game spread or total was archived), the width warning on team bets names the right league, and the NFL sportsbook prices read again (unavailable in every props scan since 2026-12-03 00:00 UTC, most likely the 16 MB response cap; NFL now gets the same 64 MB room as NBA, and the run log names the failure kind), so NFL book-priced picks can be chosen.
 
 ## 2026-12-02
