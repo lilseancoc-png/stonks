@@ -35,7 +35,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
-- Sports: the MCP slate news shows a team's lineup only when it was posted for that game (it could show the team's lineup from its previous game), the hourly props scan reads soccer game lines (it never asked for them, so no soccer game spread or total was archived), and the width warning on team bets names the right league.
+- Sports: the MCP slate news shows a team's lineup only when it was posted for that game (it could show the team's lineup from its previous game), the hourly props scan reads soccer game lines (it never asked for them, so no soccer game spread or total was archived), the width warning on team bets names the right league, and the NFL sportsbook prices read again (unavailable in every props scan since 2026-12-03 00:00 UTC, most likely the 16 MB response cap; NFL now gets the same 64 MB room as NBA, and the run log names the failure kind), so NFL book-priced picks can be chosen.
 
 ## 2026-12-02
 

@@ -113,7 +113,7 @@ for (const sport of requested ? [requested] : ALL) {
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).
     const booked = sport === 'nfl' && view.rank_version?.startsWith('nfl-market-')
-      ? `; ${view.games.filter((g) => g.picks?.length).length} with a book-priced pick (reference=${sources.reference?.state || '?'} book_lines=${sources.reference?.quotes?.length || 0})` : '';
+      ? `; ${view.games.filter((g) => g.picks?.length).length} with a book-priced pick (reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0})` : '';
     console.log(`${sport}: ${view.games.length} games checked; ${result.added} pregame props recorded; ${result.closings || 0} closing lines noted${booked}`);
   } catch (err) {
     failed = true;
