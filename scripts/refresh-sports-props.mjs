@@ -10,15 +10,19 @@ import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
 import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
+import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
-if (process.env.SPORTS_LINE_HISTORY == null) {
-  try { const off = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY)).SPORTS_LINE_HISTORY; if (off) process.env.SPORTS_LINE_HISTORY = off; }
-  catch { console.log('line history: owner settings unreadable; on by default'); }
+// Same for "Kalshi NBA player props" (SPORTS_KALSHI_PROPS).
+if (process.env.SPORTS_LINE_HISTORY == null || process.env.SPORTS_KALSHI_PROPS == null) {
+  try {
+    const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
+    for (const k of ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS']) if (process.env[k] == null && o[k]) process.env[k] = o[k];
+  } catch { console.log('line history / Kalshi props: owner settings unreadable; on by default'); }
 }
 let failed = false;
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
@@ -58,7 +62,9 @@ for (const sport of requested ? [requested] : ALL) {
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
       // NFL book prices (2026-11-13): state, priced lines and distinct books
       // (counts only), so the scheduled run shows whether the feed carries them.
-      : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`);
+      : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`)
+      // Kalshi NBA player ladders (2026-12-03): counts per series only.
+      + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '');
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
