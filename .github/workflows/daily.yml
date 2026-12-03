@@ -293,7 +293,9 @@ jobs:
           AI_BRIEF_MODEL: ${{ vars.AI_BRIEF_MODEL }}
           BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-        run: node scripts/regen-brief.mjs
+        # Owner Settings preload (2026-12-03): the AI budget and the AI
+        # upgrade switches apply here too, as in the Daily build.
+        run: node --import ./scripts/owner-settings-env.mjs scripts/regen-brief.mjs
 
       - name: Ensure source revision is still current
         run: |
@@ -431,7 +433,9 @@ jobs:
           # AI_DAILY_CALL_CAP_OVERRIDE repo variable is set. The old
           # AI_DAILY_CALL_CAP variable is no longer read.
           AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
-        run: node scripts/regen-transcripts.mjs
+        # Owner Settings preload (2026-12-03): the AI budget and the AI
+        # upgrade switches apply here too, as in the Daily build.
+        run: node --import ./scripts/owner-settings-env.mjs scripts/regen-transcripts.mjs
 
       - name: Ensure source revision is still current
         run: |

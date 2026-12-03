@@ -34822,10 +34822,10 @@ export async function writeAiUsageState() {
     let prior = null;
     try { prior = parseAiCostHistory(await readFile(resolve(DATA_DIR, AI_COST_HISTORY_KEY), "utf8")); } catch { /* wiped or first write */ }
     if (!prior) prior = _aiCostHistoryPrior;
-    // Running costs (docs/running-costs.md). Only the bake runs with the
-    // Owner's settings in its environment (owner-settings-env.mjs sets
-    // OWNER_SETTINGS_REPORT), so only the bake saves the budget and payers;
-    // other producers keep the prior ones. Anthropic's own bill is read when
+    // Running costs (docs/running-costs.md). The Daily build, Brief and
+    // transcript runs (since 2026-12-03) carry the Owner's settings in their
+    // environment (owner-settings-env.mjs sets OWNER_SETTINGS_REPORT), so they
+    // save the budget and payers; other producers keep the prior ones. Anthropic's own bill is read when
     // the optional ANTHROPIC_ADMIN_KEY secret is set, at most once an hour.
     const config = process.env.OWNER_SETTINGS_REPORT != null ? runningCostsConfigFromEnv(process.env) : undefined;
     let bill;
