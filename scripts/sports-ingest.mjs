@@ -18,6 +18,10 @@ import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
 const MAX_BYTES = 80 * 1024 * 1024;
+// nflverse's dated depth charts (2025 on) grow all season: 83 MB by
+// 2026-12-02, about 0.2 MB a day. They get their own, higher ceiling.
+const MAX_BYTES_DEPTH = 300 * 1024 * 1024;
+export const maxBytesFor = (url) => (/\/depth_charts\//.test(url) ? MAX_BYTES_DEPTH : MAX_BYTES);
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a);
   if (!m) throw new Error('unknown argument ' + a);
@@ -43,10 +47,10 @@ export async function fetchText(url, { attempts = 3, fetchImpl = fetch } = {}) {
       const res = await fetchImpl(url, { redirect: 'follow', headers: headersFor(url), signal: AbortSignal.timeout(90000) });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${basename(new URL(url).pathname)}`);
-      const len = Number(res.headers.get('content-length') || 0);
-      if (len > MAX_BYTES) throw new Error('download is larger than the size ceiling');
+      const len = Number(res.headers.get('content-length') || 0), ceiling = maxBytesFor(url);
+      if (len > ceiling) throw new Error('download is larger than the size ceiling');
       const text = await res.text();
-      if (text.length > MAX_BYTES) throw new Error('download is larger than the size ceiling');
+      if (text.length > ceiling) throw new Error('download is larger than the size ceiling');
       return text;
     } catch (err) {
       lastErr = err;
