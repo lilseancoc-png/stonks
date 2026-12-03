@@ -235,12 +235,12 @@ assert.equal(aiReserveBlocks(3_750_000, 4_000_000, 300_000, false), true);
 assert.equal(aiReserveBlocks(3_750_000, 4_000_000, 300_000, true), false);
 assert.equal(aiReserveBlocks(3_000_000, 4_000_000, 300_000, false), false);
 assert.equal(aiReserveBlocks(3_999_999, 4_000_000, 0, false), false);
-// Dollar cap (2026-11-30): explicit cap wins, then the Owner budget, then $4.
-assert.equal(aiUsdCapFrom({}), 4);
+// Dollar cap (2026-11-30): explicit cap wins, then the Owner budget, then $4.50 ($4 until 2026-12-03).
+assert.equal(aiUsdCapFrom({}), 4.5);
 assert.equal(aiUsdCapFrom({ COST_BUDGET_DAY_USD: "5.5" }), 5.5);
 assert.equal(aiUsdCapFrom({ AI_DAILY_USD_CAP: "3", COST_BUDGET_DAY_USD: "8" }), 3);
 assert.equal(aiUsdCapFrom({ AI_DAILY_USD_CAP: "0" }), 0, "0 disables the dollar cap");
-assert.equal(aiUsdCapFrom({ AI_DAILY_USD_CAP: "", COST_BUDGET_DAY_USD: "x" }), 4, "blank or bad values fall back to $4");
+assert.equal(aiUsdCapFrom({ AI_DAILY_USD_CAP: "", COST_BUDGET_DAY_USD: "x" }), 4.5, "blank or bad values fall back to $4.50");
 assert.equal(aiReserveBlocks(3.85, 4, 0.2, false), true, "bulk calls stop $0.20 short of the dollar cap");
 assert.equal(aiReserveBlocks(3.85, 4, 0.2, true), false, "narrative and Brief calls may use the dollar reserve");
 assert.equal(aiReserveBlocks(CAP - NARRATIVE_RESERVE, CAP, NARRATIVE_RESERVE, false), true);
