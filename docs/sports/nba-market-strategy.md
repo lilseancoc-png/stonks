@@ -9,7 +9,7 @@ is claimed. New games, recorded before kickoff, test this strategy.
 
 ## Selective issuance and the Rebounds & assists picker
 
-The current `nba-market-2` policy can pass an entire game or issue a single
+The current `nba-market-3` policy (`nba-market-2` plus Kalshi's exact rungs) can pass an entire game or issue a single
 standard leg. It uses the free PropLine lineups feed and requires a confirmed
 starter or reserve, at least five of the last ten played games in that role,
 no unresolved role flags, and a conservative market estimate above 50% from

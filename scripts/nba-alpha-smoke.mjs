@@ -150,7 +150,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
     return Response.json(score ? { ...score, stats: playerStats } : scores);
   };
   const readTracking = () => refreshNBATracking({ store: trackingStore, apiKey: 'fixture', now, fetchImpl, wait: async () => {} });
-  assert.deepEqual(await readTracking(), { state: 'ok', games: 6, completed: 6, errors: 0 });
+  assert.deepEqual(await readTracking(), { state: 'ok', games: 6, recent_games: 6, completed: 6, errors: 0 });
   await readTracking();
   assert.equal(providerReads, 8, 'completed tracking games are not requested again');
   const date = new Date(now).toISOString(), l = sources();
@@ -177,7 +177,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(oneTeam.slates.find((s) => s.day === 'today').picks.length, 0);
   l.lineups = { state: 'ok', observed_utc: date, teams: normalizeNBALineups(rawLineups, teamCode) };
   const populated = await normal();
-  assert.equal(populated.rank_version, 'nba-market-2');
+  assert.equal(populated.rank_version, 'nba-market-3');
   assert.equal(populated.games[0].picks.length, 2);
   assert.deepEqual(populated.games[0].opportunity.picks.map((p) => p.stat).sort(), ['assists', 'rebounds']);
   assert.equal(populated.games[0].opportunity.picks.find((p) => p.stat === 'rebounds').opportunity.mean, 8);

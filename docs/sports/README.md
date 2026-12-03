@@ -115,7 +115,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-2` picker.** The board issues a prop
+**NBA uses the selective `nba-market-3` picker** (`nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose conservative estimate favors that side. A game can have
@@ -408,6 +408,74 @@ player. `lib/sports/line-history.mjs`.
 - **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
+
+## NBA data build (2026-12-03)
+
+Owner ask: "use every data point we can." Five additions on the NBA side; no
+AI call and no paid feed.
+
+- **Shot inputs (`sports-model-10`, `lib/sports/nba-shots.mjs`).** From the
+  field goal, three-point and free throw attempts already stored on every NBA
+  row: `shot_trend` (shots per minute, FGA + 0.44 x FTA, last 5 games against
+  the 35 before), `ts_regress` (points per shot over 40 games against his
+  long-run rate shrunk to the league's 1.15), `three_pct_regress` (three-point
+  percentage the same way, league 36%) and `three_att_trend`. Tested on
+  181,098 rows (2021-2026 seasons) with a 2026-03-01 holdout and 39,084 real
+  PrizePicks lines (`scripts/sports-nba-research.mjs`, aggregates in
+  `research/sports/nba-shots/latest.json`). Kept: `shot_trend` and
+  `ts_regress` for points, PRA, points + rebounds and points + assists, and
+  `three_pct_regress` for threes; threes attempted passed one holdout only and
+  is not used. The daily refit still checks each per stat and drops one that
+  stops beating leaving it out.
+- **Tracking inputs (research only, `nba-tracking.mjs`).** PropLine's
+  rebound chances and potential assists (already read by the props scan) are
+  now kept for 400 days, not 28, and joined to the box-score rows by date,
+  team, opponent and minutes. `track_reb` (rebounds) and `track_ast`
+  (assists) are scored in the model check (`research_only`, `would_apply`)
+  and never served until a later build turns one on after it passes.
+- **Referees (`lib/sports/nba-officials.mjs`, `nba/officials.json`).** The
+  crew of every stored game, read from the NBA.com box-score files the data
+  job already reads, plus a backfill of this season and last (60 files a
+  run). A walk-forward test asks whether a crew's free-throw and points lean
+  says anything about the game total; it needs 400 scored games, t of 2 or
+  more overall and the same sign in both halves. Until then it is context
+  only (`referee_check` on the model check and the MCP), and nothing reads a
+  crew into a forecast.
+- **Stale-line flag (`lib/sports/stale-line.mjs`).** From the line history:
+  a PrizePicks line is **stale** when the books' median line sits a point or
+  more away and moved half a point or more that way since PrizePicks set it
+  (kind `line`), or both sit on one line and the books' no-vig Over chance
+  moved 8 points or more since, to 58% or more one way (kind `price`); it is
+  **apart** when a point or more away with no move. Every board and scan pick
+  carries `stale_line`, the prop record splits by it (`by_stale_line`: with,
+  against, apart, fresh, no read), and the data job grades every flagged line
+  against the box scores (`<sport>/stale-lines.json`, the model check's
+  `stale_line`). It becomes a pick rule only when the picks that went with a
+  stale line have 30+ decided results whose whole 95% range clears the 57.7%
+  break-even; from then a pick against a stale line is dropped. Switch:
+  `SPORTS_STALE_LINE=0`, or the Owner Settings site switch "Sports stale-line
+  flag" (also off when line history is off).
+- **Kalshi player props (`lib/sports/kalshi-props.mjs`).** Kalshi's free
+  public read API lists NBA player ladders ("Jalen Brunson: 25+ points") in
+  `KXNBAPTS`, `KXNBAREB`, `KXNBAAST` and, unconfirmed, `KXNBA3PT` (an unlisted
+  series returns nothing). Each contract is an Over N-0.5: Over = buy yes at
+  the ask, Under = buy no (1 minus the yes bid), margin removed with Shin's
+  method like the books. Only a tight market counts: both sides quoted, a
+  spread of 10 cents or less, prices between 3 and 97 cents, one contract per
+  player and line. Each is tied to PropLine's own event for the game (Eastern
+  date and the two team codes) and joins the quotes as book `kalshi`, so the
+  board, the scan's picks (a line needs three books to be priced; Kalshi can
+  be the third), the line history, the stale-line flag, the prop record's book
+  count split and the MCP (`book_names` on `sports_get_board`) all read it
+  as one more operator. It is never asked of PropLine, so it cannot count
+  twice. At most 8 reads per reference read (4 series, 2 pages), in the same
+  two-minute cache; a failed read never fails the sportsbook read. The scan
+  log prints counts per series only. Switch: `SPORTS_KALSHI_PROPS=0`, or the
+  Owner Settings site switch "Kalshi NBA player props".
+
+Tests: `node scripts/sports-nba-officials-smoke.mjs`,
+`node scripts/sports-stale-line-smoke.mjs` and
+`node scripts/sports-kalshi-props-smoke.mjs` (all run by `sports-nba-smoke`).
 
 ## Pages
 
@@ -1789,6 +1857,7 @@ Update Checker lists the pages as on-demand.
 | NBA | [hoopR](https://hoopr.sportsdataverse.org/) / ESPN box scores (sportsdataverse-data releases), twice-daily scheduled job; NBA.com public box-score files as a count-only cross-check | Private research only | `sports-nba-data`, `sports-data-integrity` |
 | NBA spread, total and moneyline | PropLine `spreads,totals,h2h` (median of the reference books, no-vig chances by Shin's method), its own request beside the player prices since 2026-11-12, archived by Eastern game date | Free key, read-only | `sports-data-integrity`, `sports-team-bets` |
 | Player book prices | PropLine reference books, one request per league: NBA DraftKings, FanDuel, BetMGM, Pinnacle, BetRivers, Fanatics, plus Bovada, Unibet, Novig, ProphetX since 2026-11-13; NFL Bovada, Hard Rock, Kalshi, Polymarket (and the big books when they post), since 2026-11-13, read only for the MCP and the scheduled scan | Free key, read-only | `sports-data-fallbacks` |
+| NBA player props on Kalshi | Kalshi's public read API (`KXNBAPTS`, `KXNBAREB`, `KXNBAAST`, `KXNBA3PT`), read with the NBA reference prices since 2026-12-03, at most 8 reads each | Free, no key, read-only | `sports-nba-data` |
 | MLB | [MLB Stats API](https://statsapi.mlb.com/) schedule and bulk game logs, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | Soccer | ESPN site API scoreboards and match summaries for seven competitions, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | MLB and soccer lines | PropLine PrizePicks lines, reference books (NBA's list) and game spreads, totals and moneylines (soccer three-way), read only for leagues with a game in the next 36 hours | Free key, read-only | `sports-mlb-soccer` |
@@ -1848,6 +1917,11 @@ few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
 new match summaries a run, and, in season, at most about 225 more PropLine
 requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
 game in the next 36 hours), so the worst case is about 350 of the free 1,000.
+The NBA data build (2026-12-03) adds no AI call and no paid feed: at most 8
+free Kalshi reads per NBA reference read (about 120 a day from the hourly
+scan, plus Owner board opens, all in its two-minute cache), up to 60 small
+NBA.com box-score files a data run until the referee backfill is done, and
+the stale-line and tracking records (a few hundred KB in R2).
 Line history (2026-12-03) adds no request and no AI call: about 0.3 to 0.5 MB
 of R2 storage on a busy NBA day and at most one more R2 write per sport per
 scan.
@@ -1895,6 +1969,8 @@ One branch and pull request each, from `main`:
 npm run test:sports           # access, route, time zones, keys, schema, wiring, both adapters, ingest, views, payout math, the journal, the stat models, same-game chances, the MCP tools, the player / team stats and the team game model (sports-team-smoke: pricing, page/server parity, rest, curves)
 npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, all four leagues, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
 node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, routes, competition filter, 90-minute settlement, game lines (also run by sports-nba-smoke)
+node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
+node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
 node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)

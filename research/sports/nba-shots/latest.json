@@ -1,0 +1,303 @@
+{
+ "sport": "nba",
+ "generated_utc": "2026-12-03T01:25:20.006Z",
+ "served": [
+  "game_lines",
+  "lineup",
+  "team_efficiency",
+  "team_pace",
+  "return"
+ ],
+ "rows": 181098,
+ "games": 7854,
+ "seasons": [
+  2021,
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "holdout_before": "2026-03-01",
+ "real_lines": 39084,
+ "all": [
+  {
+   "stat": "points",
+   "factor": "shot_trend",
+   "games": 83769,
+   "gain": 0.00041,
+   "se": 0.00012,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "points",
+   "factor": "ts_regress",
+   "games": 83992,
+   "gain": 0.00035,
+   "se": 0.00012,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "threes",
+   "factor": "three_att_trend",
+   "games": 76771,
+   "gain": 0.00005,
+   "se": 0.00006,
+   "pass": false,
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "three_pct_regress",
+   "games": 78057,
+   "gain": 0.00067,
+   "se": 0.00015,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pra",
+   "factor": "shot_trend",
+   "games": 83769,
+   "gain": 0.00028,
+   "se": 0.00012,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pra",
+   "factor": "ts_regress",
+   "games": 83992,
+   "gain": 0.00024,
+   "se": 0.0001,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "shot_trend",
+   "games": 83769,
+   "gain": 0.0003,
+   "se": 0.00011,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "ts_regress",
+   "games": 83992,
+   "gain": 0.00035,
+   "se": 0.00011,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "shot_trend",
+   "games": 83769,
+   "gain": 0.00049,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "ts_regress",
+   "games": 83992,
+   "gain": 0.00027,
+   "se": 0.0001,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  }
+ ],
+ "early": [
+  {
+   "stat": "points",
+   "factor": "shot_trend",
+   "games": 74267,
+   "gain": 0.00038,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "points",
+   "factor": "ts_regress",
+   "games": 74506,
+   "gain": 0.00058,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "threes",
+   "factor": "three_att_trend",
+   "games": 68041,
+   "gain": 0.00008,
+   "se": 0.00006,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "threes",
+   "factor": "three_pct_regress",
+   "games": 69262,
+   "gain": 0.00086,
+   "se": 0.00017,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pra",
+   "factor": "shot_trend",
+   "games": 74267,
+   "gain": 0.00029,
+   "se": 0.00013,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pra",
+   "factor": "ts_regress",
+   "games": 74506,
+   "gain": 0.00033,
+   "se": 0.0001,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "shot_trend",
+   "games": 74267,
+   "gain": 0.00021,
+   "se": 0.00011,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "ts_regress",
+   "games": 74506,
+   "gain": 0.00042,
+   "se": 0.00011,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "shot_trend",
+   "games": 74267,
+   "gain": 0.00048,
+   "se": 0.00014,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "ts_regress",
+   "games": 74506,
+   "gain": 0.00045,
+   "se": 0.00012,
+   "pass": true,
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  }
+ ],
+ "both": [
+  "points|shot_trend",
+  "points|ts_regress",
+  "threes|three_pct_regress",
+  "pra|shot_trend",
+  "pra|ts_regress",
+  "pts_reb|shot_trend",
+  "pts_reb|ts_regress",
+  "pts_ast|shot_trend",
+  "pts_ast|ts_regress"
+ ],
+ "real": [
+  {
+   "stat": "points",
+   "factor": "shot_trend",
+   "n": 12911,
+   "with": 0.2532,
+   "without": 0.2535,
+   "pass": true
+  },
+  {
+   "stat": "points",
+   "factor": "ts_regress",
+   "n": 12911,
+   "with": 0.2521,
+   "without": 0.2535,
+   "pass": true
+  },
+  {
+   "stat": "threes",
+   "factor": "three_pct_regress",
+   "n": 2202,
+   "with": 0.2481,
+   "without": 0.2492,
+   "pass": true
+  },
+  {
+   "stat": "pra",
+   "factor": "shot_trend",
+   "n": 79,
+   "with": 0.2425,
+   "without": 0.2427,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "pra",
+   "factor": "ts_regress",
+   "n": 79,
+   "with": 0.2442,
+   "without": 0.2427,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "shot_trend",
+   "n": 75,
+   "with": 0.2416,
+   "without": 0.241,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "ts_regress",
+   "n": 75,
+   "with": 0.2437,
+   "without": 0.241,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "shot_trend",
+   "n": 74,
+   "with": 0.2381,
+   "without": 0.2378,
+   "pass": "too_few_real_lines"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "ts_regress",
+   "n": 74,
+   "with": 0.24,
+   "without": 0.2378,
+   "pass": "too_few_real_lines"
+  }
+ ],
+ "kept": [
+  "points|shot_trend",
+  "points|ts_regress",
+  "threes|three_pct_regress",
+  "pra|shot_trend",
+  "pra|ts_regress",
+  "pts_reb|shot_trend",
+  "pts_reb|ts_regress",
+  "pts_ast|shot_trend",
+  "pts_ast|ts_regress"
+ ]
+}
