@@ -735,6 +735,64 @@ Since adapter 2 (2026-11-11):
   `two_way_players`, `two_way_rows` and `other_position_rows_skipped`. The
   version bump re-downloads every NFL season once (free GitHub release
   files).
+- **Advanced columns and depth charts (adapter 4, 2026-12-03).** The weekly
+  file's advanced columns are kept on every row (`NFL_ADVANCED`: sacks taken,
+  passing / receiving air yards and yards after catch, first downs, passing,
+  rushing and receiving EPA, CPOE, PACR, RACR, target share, air-yards share,
+  WOPR; signed where nflverse makes them negative). Each row also carries
+  `depth_starter` (1 / 0) from nflverse's depth charts: the weekly chart to
+  2024, and from 2025 the newest dated snapshot before game day, at most 10
+  days old (never the chart of game day itself). The players record carries
+  the newest chart (`depth: { starter, as_of }`, plus `prior_starter` / `prior_as_of`). `check` adds counts per
+  season (`advanced`: rows with the columns, team games whose target shares
+  do not add up, rows whose share disagrees with the targets, team games with
+  no listed quarterback starter) and the chart's age; it warns under 95%
+  coverage, past 2% bad shares, past 20% team games with no listed
+  quarterback starter (7-9% is normal on the dated charts and 13-14% on the
+  2022-24 weekly ones: a backup starting for an injured or rested starter),
+  under 60% stat rows with a depth flag, and, in season, a chart more than
+  10 days old. The depth chart has its own download ceiling (300 MB, the
+  dated file passed 80 MB in December 2026) and is read and parsed once per
+  run for both the rows and the players record. On game day the newest chart
+  is often that morning's; the players record keeps the one before it too
+  (`prior_starter`, `prior_as_of`), and the live flag reads the newest chart
+  dated before game day, as the model's check does. The version bump re-downloads every NFL season once.
+  What the model does with them is under "NFL advanced inputs" below.
+
+**NFL advanced inputs (sports-model-9, 2026-12-03).** The offline research
+(`scripts/sports-nfl-research.mjs` on a local copy built with
+`scripts/sports-nflverse-local.mjs`; results, aggregates only, in
+`research/sports/nfl-advanced/latest.json`) tested 17 candidates on two
+holdouts (every game, and games before 2026-03-01) and at real PrizePicks
+lines: target share, air-yards share and WOPR trends, aDOT trend, the RACR
+gap, receiving and rushing EPA per play, QB CPOE, EPA per dropback and sack
+rate (`lib/sports/nfl-advanced.mjs`), plus Next Gen Stats separation and
+yards after catch over expected, Pro Football Reference broken tackles and
+drops, FTN charting blitz rate faced (research only; FTN's licence is CC
+BY-SA, so nothing from it ships) and the depth-chart flag. Three passed and
+are served (`GAME_FACTORS.nfl`, only for the stats in `FACTOR_STATS`):
+`air_trend` (air-yards share, last 3 games against the 7 before) for
+receptions, `qb_epa` (EPA per dropback over the last 6 games) for
+completions, and `depth_start` (listed as a starter now against his last 4
+flagged games) for receptions, carries and rush + rec yards; the daily refit
+still checks each one per stat and drops it where it stops beating leaving
+it out. In the 2025-26 games alone (the dated-snapshot era) `air_trend` and
+`qb_epa` did not pass; the refit's own holdout decides. Referees (the
+schedule's `referee`, crew total-points lean against the market total) were
+tested for totals and team bets and do not help (correlation about 0 in
+every era, lean hit rate 48%). Pass-route participation was not usable (its
+route is the targeted receiver's only, and there is no 2026 file). No NFL
+stat beats a coin flip on real lines with these inputs either, so NFL picks
+stay on the books' prices (`nfl-market-1`). Live: the forecast reads the
+players record's chart when it is dated 0-10 days before the game
+(`liveDepthFlag`); forecasts carry `depth_chart` and `advanced_inputs`, the
+player route and MCP carry `advanced` (last 4 games and season: shares, aDOT,
+RACR, YAC per catch, EPA per target / carry / dropback, CPOE, sack rate,
+first downs; a blank column is never shown as zero) and `depth_chart`, each
+game its depth flag and advanced columns, `sports_get_player` warns
+`DEPTH_CHART` when a usual starter is listed behind the starter, and the
+player page's Overview shows the advanced table. Test:
+`node scripts/sports-nfl-advanced-smoke.mjs` (run by `sports-nba-smoke`).
 
 **NBA** (`lib/sports/hoopr.mjs`) reads the hoopR release files from
 `sportsdataverse-data`: `espn_nba_schedules/nba_schedule_<year>.csv` and
@@ -1780,6 +1838,10 @@ of calls is one read. The 2026-11-20 promo, parlay-check and model changes
 add nothing: the mirror seed is a committed file read from the checkout,
 the factor script runs by hand on local files, and the NFL adapter bump
 re-downloads the free nflverse files once.
+The NFL advanced inputs (2026-12-03) add no AI call: the NFL job reads one
+more free nflverse file per season (the depth chart, about 3 MB a season to
+2024 and 50-85 MB for the dated 2025 and 2026 snapshots), adapter 4
+re-downloads every season once, and the research script runs by hand.
 MLB and soccer (2026-12-01) add no AI call and no paid feed: two more data
 jobs twice a day (MLB a few minutes, soccer up to 30 on its first runs, then a
 few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's

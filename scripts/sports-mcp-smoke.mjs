@@ -460,6 +460,8 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   eq([NL?.total, NL?.home_margin, NL?.favorite, NL?.home_team_total, NL?.away_team_total, NL?.source], [44.5, 3.5, 'kc', 24, 20.5, 'nflverse'], 'NFL: the schedule’s spread and total');
   eq(mah.results.data_check?.official_injury_report_week, 9, 'the data check names the report week');
   ok(mah.results.games.every((g) => 'snaps' in g && 'snap_pct' in g), 'NFL logs carry snaps');
+  ok('advanced' in mah.results && 'depth_chart' in mah.results, 'NFL: the advanced read-out and depth chart ride the player read (null without the columns)');
+  ok(!mah.warnings.some((w) => /^DEPTH_CHART/.test(w)), 'no depth-chart warning without a chart');
   const kelce = (await tool('sports_get_player', { sport: 'nfl', player_id: '00-0003' }, at)).structuredContent;
   eq([kelce.results.availability.roster_status?.code, kelce.results.availability.out], ['RES', true], 'NFL: a player on injured reserve is marked out');
   ok(kelce.warnings.some((w) => /^ROSTER: on the injured reserve \(RES\)/.test(w)), 'and it is said');

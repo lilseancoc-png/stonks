@@ -163,7 +163,7 @@ ok(storedReport.week === 9 && storedReport.reports.length === 2 && storedReport.
 ok(run1.status.integrity?.seasons?.[2026]?.zero_stat_games_added === 1 && run1.status.integrity.seasons[2026].snap_rows_unmatched === 1, 'integrity counts in the status');
 eq(run1.status.integrity.injury_report, { week: 9, players: 2 }, 'and the injury report week');
 ok(run1.status.integrity.seasons[2025].snap_counts === false && /snap counts unavailable/.test(run1.status.message), 'a season with no snap file says so');
-eq(run1.status.adapter_version, 3);
+eq(run1.status.adapter_version, 4);
 fetched.length = 0;
 const st2 = st; // second run on the same store
 await ingestLeague({ adapter: NFL_SOURCE,  store: st2, fetchText, now: NOW + 86400000 });
