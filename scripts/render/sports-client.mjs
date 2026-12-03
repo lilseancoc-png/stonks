@@ -526,7 +526,7 @@ export function sportsFactory(host, doc, options) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -1134,7 +1134,7 @@ export function sportsFactory(host, doc, options) {
   // Clicking a player opens the player's page in place of the board (the address
   // carries ?player=, so the browser's Back button and shared links work): a
   // header with this season's numbers and the next game, then tabs.
-  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['lines', 'Line moves'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
   const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
@@ -1318,6 +1318,7 @@ export function sportsFactory(host, doc, options) {
         ? 'Games the player missed' + (lg === 'soccer' ? ' or sat on the bench' : '') + ' are listed as did not play and left out of the averages.'
         : lg === 'mlb' ? 'Only games the player appeared in are listed.'
         : 'Games where the player was on the field but recorded no stat are counted as zero (from the snap counts); games he did not play are not listed.') + '</p>';
+    if (tab === 'lines') return linesTabHtml(lg);
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
@@ -1337,6 +1338,232 @@ export function sportsFactory(host, doc, options) {
       playerTilesHtml(P, lg) +
       '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + PTABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
       '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((PTABS.find(([k]) => k === tab) || PTABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
+  }
+
+  // ---- Line moves (lib/sports/line-history.mjs, 2026-12-03) ----------------
+  // Every step the hourly props scan saw for a player's lines: PrizePicks
+  // (standard, Goblin, Demon) next to each sportsbook's main line and odds,
+  // so the owner can see when the line setters moved a player and how far.
+  const BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', pinnacle: 'Pinnacle', betrivers: 'BetRivers', fanatics: 'Fanatics', bovada: 'Bovada', unibet: 'Unibet',
+    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', kalshi: 'Kalshi', polymarket_us: 'Polymarket', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
+  const bookName = (b) => BOOK_NAMES[b] || String(b || '');
+  const lhOdds = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : 'even') : '—');
+  const lhPct = (v) => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) + '%' : '—');
+  const LH_START = '2026-12-03';
+  function etDateOf(iso) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); } catch (_) { return ''; }
+  }
+  function lhWhen(iso) {
+    try { return new Intl.DateTimeFormat('en-US', { timeZone: zone(), weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)); } catch (_) { return iso; }
+  }
+  const signed1 = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v * 10) / 10) : '—');
+  function moveHtml(v) {
+    if (!(typeof v === 'number' && isFinite(v)) || v === 0) return '<span class="sp-muted">' + (v === 0 ? 'no move' : '—') + '</span>';
+    return '<span class="' + (v > 0 ? 'sp-pos' : 'sp-neg') + '">' + (v > 0 ? '▲ ' : '▼ ') + escape(signed1(v)) + '</span>';
+  }
+  function loadPlayerLines(page, lg) {
+    const L = league(lg), id = L.playerId;
+    // Kept while the player stays open; read again after five minutes (the
+    // props scan runs hourly, the Owner's board more often).
+    if (!id || (L.lh && L.lh.id === id && (L.lh.pending || (L.lh.data && Date.now() - L.lh.at < 300000)))) return;
+    const keep = L.lh && L.lh.id === id ? L.lh : null;
+    L.lh = { id, data: null, err: null, pending: true, at: Date.now(), pick: keep ? keep.pick : null, stat: keep ? keep.stat : null };
+    api('line-history', { sport: lg, player: id, days: 10 }).then((data) => { if (L.lh && L.lh.id === id) L.lh.data = data; }, (err) => { if (L.lh && L.lh.id === id) L.lh.err = err; })
+      .then(() => { if (L.lh && L.lh.id === id) L.lh.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'lines') { fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); } });
+  }
+  function loadGameLines(page, lg, id, startUtc) {
+    const L = league(lg), date = etDateOf(startUtc);
+    if (!date || date < LH_START) { L.glh = { id, data: null, err: null, none: true }; return; }
+    L.glh = { id, data: null, err: null };
+    api('line-history', { sport: lg, game: id, date }).then((data) => { if (L.glh && L.glh.id === id) L.glh.data = data; }, (err) => { if (L.glh && L.glh.id === id) L.glh.err = err; })
+      .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-lines', gameLinesHtml(lg)); });
+  }
+  // Changes in a step list ([{ time_utc, line }]), client copy of changesOf.
+  function lhChanges(pts, at) {
+    const out = [];
+    let prev;
+    (pts || []).forEach((p) => { const v = at(p); if (prev !== undefined && v !== prev) out.push({ p, from: prev, to: v }); prev = v; });
+    return out;
+  }
+  // A step chart: each series holds [{ t (ms), v }]; v null = off the board.
+  function stepChartSvg(series, opts) {
+    const f = frame(), all = [];
+    series.forEach((s) => s.pts.forEach((p) => { if (isNum(p.v)) all.push(p); }));
+    (opts.bands || []).forEach((b) => b.pts.forEach((p) => { if (isNum(p.lo)) all.push({ t: p.t, v: p.lo }, { t: p.t, v: p.hi }); }));
+    if (!all.length) return '';
+    // A pulled step (null) still sets the time range, so the line ends there.
+    const times = all.map((p) => p.t).concat(...series.map((s) => s.pts.map((p) => p.t)));
+    const t0 = Math.min(...times), tLast = Math.max(...times);
+    const t1 = Math.max(tLast + 30 * 60000, Math.min(opts.end || 0, tLast + 18 * 3600000));
+    const [lo, hi] = opts.range || tightRange(all.map((p) => p.v));
+    const { y, grid } = yAxis(f, lo, hi);
+    const x = (t) => f.L + ((t - t0) / Math.max(1, t1 - t0)) * (f.W - f.L - f.R);
+    const path = (pts) => {
+      let d = '', on = false;
+      pts.forEach((p, i) => {
+        const nx = i + 1 < pts.length ? pts[i + 1].t : t1;
+        if (!isNum(p.v)) { on = false; return; }
+        d += (on ? 'V' + y(p.v).toFixed(1) : 'M' + x(p.t).toFixed(1) + ' ' + y(p.v).toFixed(1)) + 'H' + x(nx).toFixed(1);
+        on = true;
+      });
+      return d;
+    };
+    const ticks = [];
+    // Hour ticks, about one per 90 px so the labels never touch.
+    const span = t1 - t0, room = Math.max(2, Math.floor((f.W - f.L - f.R) / 90));
+    const stepH = [1, 2, 3, 4, 6, 12, 24, 48].find((h) => span / (h * 3600000) <= room) || 72;
+    for (let t = Math.ceil(t0 / (stepH * 3600000)) * stepH * 3600000; t <= t1 && ticks.length < 12; t += stepH * 3600000) ticks.push(t);
+    const xl = ticks.map((t) => '<text class="sp-ch-axis" x="' + x(t).toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="middle">' + escape(lhWhen(new Date(t).toISOString()).replace(/:00/, '')) + '</text>').join('');
+    const bands = (opts.bands || []).map((b) => {
+      const pts = b.pts.filter((p) => isNum(p.lo));
+      if (!pts.length) return '';
+      let up = '', dn = '';
+      pts.forEach((p, i) => { const nx = i + 1 < pts.length ? pts[i + 1].t : t1; up += (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.hi).toFixed(1) + 'L' + x(nx).toFixed(1) + ' ' + y(p.hi).toFixed(1); });
+      for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i], nx = i + 1 < pts.length ? pts[i + 1].t : t1; dn += 'L' + x(nx).toFixed(1) + ' ' + y(p.lo).toFixed(1) + 'L' + x(p.t).toFixed(1) + ' ' + y(p.lo).toFixed(1); }
+      return '<path class="' + b.cls + '" d="' + up + dn + 'Z"/>';
+    }).join('');
+    const lines = series.map((s) => '<path class="' + s.cls + '" d="' + path(s.pts) + '"/>').join('');
+    const hov = [];
+    const dots = series.filter((s) => s.dots).map((s) => lhChanges(s.pts, (p) => p.v).map((c) => {
+      const p = c.p;
+      hov.push({ x: x(p.t), y: isNum(p.v) ? y(p.v) : y(c.from), label: s.name + ' · ' + lhWhen(new Date(p.t).toISOString()) + '\n' + (isNum(c.from) ? fv(c.from) : 'off') + ' → ' + (isNum(c.to) ? fv(c.to) : 'pulled') + (p.tip ? '\n' + p.tip : '') });
+      if (!isNum(p.v)) return '<text class="sp-ch-sub" x="' + x(p.t).toFixed(1) + '" y="' + (y(c.from) - 6).toFixed(1) + '" text-anchor="middle">pulled</text>';
+      const mv = isNum(c.from) ? c.to - c.from : null;
+      return '<circle class="' + s.dotCls + '" cx="' + x(p.t).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3.6"/>' +
+        (mv != null && opts.labels ? '<text class="sp-ch-val" x="' + x(p.t).toFixed(1) + '" y="' + (y(p.v) + (mv > 0 ? -7 : 14)).toFixed(1) + '" text-anchor="middle">' + escape(signed1(mv)) + '</text>' : '');
+    }).join('')).join('');
+    series.filter((s) => s.hover).forEach((s) => s.pts.forEach((p) => { if (isNum(p.v)) hov.push({ x: x(p.t), y: y(p.v), label: s.name + ' · ' + lhWhen(new Date(p.t).toISOString()) + '\n' + (opts.fmt ? opts.fmt(p.v) : fv(p.v)) + (p.tip ? '\n' + p.tip : '') }); }));
+    const start = opts.start && opts.start > t0 && opts.start <= t1 ? '<line class="sp-ch-avg" x1="' + x(opts.start).toFixed(1) + '" x2="' + x(opts.start).toFixed(1) + '" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/><text class="sp-ch-sub" x="' + (x(opts.start) - 4).toFixed(1) + '" y="' + (f.T + 10) + '" text-anchor="end">start</text>' : '';
+    const fmtY = !opts.fmt ? grid : axisTicks(lo, hi, f.narrow ? 4 : 6).map((t) => '<line class="sp-ch-grid" x1="' + f.L + '" x2="' + (f.W - f.R) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>' +
+      '<text class="sp-ch-axis" x="' + (f.L - 6) + '" y="' + (y(t) + 3.5).toFixed(1) + '" text-anchor="end">' + escape(opts.fmt(t)) + '</text>').join('');
+    return svgOpen(f, opts.label, hoverAttr(hov.sort((a, b) => a.x - b.x))) + fmtY + bands + lines + start + dots + xl + '</svg>';
+  }
+  const lhMs = (iso) => Date.parse(iso);
+  function lhPlotSeries(S) {
+    const out = [], bookPts = S.books || {}, names = Object.keys(bookPts);
+    // Books' range: after each book step, the lowest and highest latest line.
+    const ev = [];
+    names.forEach((b) => bookPts[b].forEach((p) => ev.push({ b, p })));
+    ev.sort((a, c) => lhMs(a.p.time_utc) - lhMs(c.p.time_utc));
+    const latest = {}, band = [];
+    ev.forEach((e) => { latest[e.b] = e.p.line; const v = Object.keys(latest).map((k) => latest[k]); const row = { t: lhMs(e.p.time_utc), lo: Math.min(...v), hi: Math.max(...v) }; if (band.length && band[band.length - 1].t === row.t) band[band.length - 1] = row; else band.push(row); });
+    if (S.goblin && S.goblin.length) out.push({ name: 'Goblin 👺', cls: 'sp-lh-goblin', dotCls: 'sp-lh-dot-goblin', dots: true, pts: S.goblin.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.max(...p.lines) : null, tip: p.lines.length > 1 ? 'all Goblin lines: ' + p.lines.join(', ') : '' })) });
+    if (S.demon && S.demon.length) out.push({ name: 'Demon 😈', cls: 'sp-lh-demon', dotCls: 'sp-lh-dot-demon', dots: true, pts: S.demon.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.min(...p.lines) : null, tip: p.lines.length > 1 ? 'all Demon lines: ' + p.lines.join(', ') : '' })) });
+    if (S.books_median && S.books_median.length) out.push({ name: 'Books’ median', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, pts: S.books_median.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.books + ' book' + (p.books === 1 ? '' : 's') + ' · Over ' + lhPct(p.over_no_vig) })) });
+    if (S.prizepicks && S.prizepicks.length) out.push({ name: 'PrizePicks', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, pts: S.prizepicks.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.exact ? 'time from PrizePicks' : 'seen by the hourly scan' })) });
+    return { series: out, band: band.length ? [{ cls: 'sp-lh-band', pts: band }] : [] };
+  }
+  function lhOddsSvg(S) {
+    const names = Object.keys(S.books || {});
+    if (!names.length) return '';
+    const series = names.map((b) => ({ name: bookName(b), cls: 'sp-lh-book1', hover: true, pts: S.books[b].map((p) => ({ t: lhMs(p.time_utc), v: p.over_no_vig, tip: 'line ' + fv(p.line) + ' · Over ' + lhOdds(p.over) + ' / Under ' + lhOdds(p.under) })) }));
+    if (S.books_median.length) series.push({ name: 'Books’ median', cls: 'sp-lh-books', hover: true, pts: S.books_median.map((p) => ({ t: lhMs(p.time_utc), v: p.over_no_vig, tip: 'median line ' + fv(p.line) })) });
+    const vals = series.flatMap((s) => s.pts.map((p) => p.v)).filter(isNum);
+    const lo = Math.max(0, Math.min(0.4, Math.min(...vals) - 0.05)), hi = Math.min(1, Math.max(0.6, Math.max(...vals) + 0.05));
+    return stepChartSvg(series, { label: 'Sportsbooks’ no-vig chance of the Over over time', range: [lo, hi], fmt: (v) => Math.round(v * 100) + '%' });
+  }
+  // Every change, newest first, from every source.
+  function lhChangeRows(S) {
+    const rows = [];
+    lhChanges(S.prizepicks, (p) => p.line).forEach((c) => rows.push({ t: c.p.time_utc, src: 'PrizePicks', from: c.from, to: c.to, exact: c.p.exact }));
+    [['goblin', 'Goblin 👺'], ['demon', 'Demon 😈']].forEach(([k, name]) => lhChanges(S[k], (p) => p.lines.join(', ')).forEach((c) => rows.push({ t: c.p.time_utc, src: name, fromTxt: c.from || 'none', toTxt: c.to || 'none' })));
+    Object.keys(S.books || {}).forEach((b) => {
+      const pts = S.books[b];
+      pts.forEach((p, i) => { if (!i) return; const q = pts[i - 1]; rows.push({ t: p.time_utc, src: bookName(b), from: q.line, to: p.line, over: p.over, under: p.under, pFrom: q.over_no_vig, pTo: p.over_no_vig, exact: p.exact }); });
+    });
+    return rows.sort((a, b) => lhMs(b.t) - lhMs(a.t));
+  }
+  function lhChangesTable(S) {
+    const rows = lhChangeRows(S);
+    if (!rows.length) return '<p class="sp-muted">No line has moved yet. The first lines seen are on the chart; every later change will be listed here.</p>';
+    return '<div class="sp-table-wrap"><table class="sp-table sp-lh-table" data-ts-key="sp-line-moves"><thead><tr><th>When</th><th>Source</th><th class="sp-n">Line</th><th class="sp-n">Move</th><th class="sp-n" title="American odds after the change, Over / Under">Odds</th><th class="sp-n" title="The book’s chance of the Over with its margin removed">Over chance</th></tr></thead><tbody>' +
+      rows.slice(0, 200).map((r) => {
+        const moved = isNum(r.from) && isNum(r.to) ? r.to - r.from : null;
+        const line = r.fromTxt != null ? escape(r.fromTxt) + ' → ' + escape(r.toTxt) : (isNum(r.from) ? fv(r.from) : 'off') + ' → ' + (isNum(r.to) ? fv(r.to) : 'pulled');
+        return '<tr><td data-sort="' + lhMs(r.t) + '">' + escape(lhWhen(r.t)) + (r.exact ? '' : ' <small class="sp-muted" title="Seen by the hourly scan; the change happened at or before this time">scan</small>') + '</td><td>' + escape(r.src) + '</td><td class="sp-n">' + line + '</td>' +
+          '<td class="sp-n">' + (moved == null ? (r.to == null && r.fromTxt == null ? '<span class="sp-neg">pulled</span>' : r.from == null && r.fromTxt == null ? '<span class="sp-muted">reposted</span>' : '—') : moved === 0 ? '<span class="sp-muted">price only</span>' : moveHtml(moved)) + '</td>' +
+          '<td class="sp-n">' + (r.over != null ? escape(lhOdds(r.over)) + ' / ' + escape(lhOdds(r.under)) : '<span class="sp-muted">—</span>') + '</td>' +
+          '<td class="sp-n">' + (isNum(r.pTo) ? escape(lhPct(r.pFrom)) + ' → ' + escape(lhPct(r.pTo)) : '<span class="sp-muted">—</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function lhSummaryHtml(S) {
+    const s = S.summary || {}, pp = s.prizepicks, bk = s.books_median, po = s.books_over_no_vig;
+    const cell = (name, a, b, mv, fmt) => '<div><dt>' + escape(name) + '</dt><dd>' + escape(fmt(a)) + ' → ' + escape(fmt(b)) + ' <small class="' + (mv > 0 ? 'sp-pos' : mv < 0 ? 'sp-neg' : '') + '">' + escape(mv ? signed1(mv) : 'no move') + '</small></dd></div>';
+    return '<dl class="sp-facts">' + (pp ? cell(pp.pulled ? 'PrizePicks (now pulled)' : 'PrizePicks', pp.first, pp.pulled ? pp.last_line : pp.latest, pp.move, fv) : '') +
+      (bk ? cell('Books’ median (' + s.books + ')', bk.first, bk.latest, bk.move, fv) : '') +
+      (po ? '<div><dt>Books’ Over chance</dt><dd>' + escape(lhPct(po.first)) + ' → ' + escape(lhPct(po.latest)) + ' <small class="' + (po.move > 0 ? 'sp-pos' : po.move < 0 ? 'sp-neg' : '') + '">' + escape(po.move ? signed1(Math.round(po.move * 100)) + ' pts' : 'no move') + '</small></dd></div>' : '') +
+      '<div><dt>Changes</dt><dd>' + num(s.changes) + '</dd></div></dl>';
+  }
+  function lhSeriesHtml(S, start) {
+    const plot = lhPlotSeries(S);
+    const chart = stepChartSvg(plot.series, { label: 'How the ' + label(S.stat).toLowerCase() + ' line moved over time', bands: plot.band, labels: true, start, end: start });
+    const legend = '<p class="sp-ch-legend"><span><i class="sp-key-line sp-lh-key-pp"></i>PrizePicks</span>' + (S.books_median.length ? '<span><i class="sp-key-line sp-lh-key-books"></i>Books’ median</span><span><i class="sp-swatch sp-lh-key-band"></i>Range across books</span>' : '') +
+      (S.goblin.length ? '<span><i class="sp-key-line sp-lh-key-goblin"></i>Goblin 👺</span>' : '') + (S.demon.length ? '<span><i class="sp-key-line sp-lh-key-demon"></i>Demon 😈</span>' : '') + '</p>';
+    const odds = lhOddsSvg(S);
+    return lhSummaryHtml(S) + '<div class="sp-ch-wrap">' + legend + chart + '</div>' +
+      (odds ? '<h6>Sportsbooks’ chance of the Over (margin removed)</h6><div class="sp-ch-wrap">' + odds + '</div><p class="sp-note">A book can reprice a player without moving his line: the Over chance rising means the books think he is more likely to clear the same number. Thin lines are single books; the bold line is their median.</p>' : '') +
+      '<h6>Every change</h6>' + lhChangesTable(S);
+  }
+  // Draw the line charts at the width of the tab body.
+  function fitLines(page) {
+    const el = part(page, 'ptab'), w = el ? el.clientWidth : 0;
+    if (w > 0) chartW = w;
+  }
+  function linesTabHtml(lg) {
+    const L = league(lg), H = L.lh, P = L.player;
+    if (!H || H.id !== L.playerId || H.pending) return '<p class="sp-loading">Loading the line history…</p>';
+    if (H.err) return errorBox(H.err, 'player-lines');
+    const all = (H.data && H.data.series) || [];
+    const intro = '<p class="sp-note">Every change the hourly props scan (9:37 AM to 11:37 PM ET) saw in this player’s lines, from ' + escape(fmtDay(LH_START)) + ': PrizePicks next to each sportsbook’s main line and odds. A time marked “scan” is when the scan saw the change; it happened at or before then. Unmarked times are the provider’s own change time.</p>';
+    if (!all.length) return intro + '<p class="sp-muted">No lines stored for this player in the last 10 days yet. Lines are recorded when PrizePicks posts him and the props scan matches the name.</p>';
+    const games = [];
+    all.forEach((s) => { if (!games.some((g) => g.game_id === s.game_id)) games.push({ game_id: s.game_id, date: s.date }); });
+    games.sort((a, b) => b.date.localeCompare(a.date));
+    const gsel = games.some((g) => g.game_id === H.pick) ? H.pick : games[0].game_id;
+    const inGame = all.filter((s) => s.game_id === gsel);
+    const main = inGame.slice().sort((a, b) => (b.summary.changes - a.summary.changes) || (STAT_ORDER_OF(lg, a.stat) - STAT_ORDER_OF(lg, b.stat)));
+    const ssel = inGame.some((s) => s.stat === H.stat) ? H.stat : main[0].stat;
+    const S = inGame.find((s) => s.stat === ssel);
+    const gameOf = (g) => { const ng = P && P.next_game && P.next_game.game_id === g.game_id ? P.next_game : null; return ng ? (String(ng.away_team).toUpperCase() + ' @ ' + String(ng.home_team).toUpperCase() + ', ' + fmtDay(g.date)) : fmtDay(g.date); };
+    const gchips = games.length > 1 ? '<div class="sp-seg" role="group" aria-label="Game">' + games.map((g) => '<button type="button" data-sp-lh-game="' + escape(g.game_id) + '" aria-pressed="' + (g.game_id === gsel ? 'true' : 'false') + '">' + escape(gameOf(g)) + '</button>').join('') + '</div>' : '<p class="sp-muted">' + escape(gameOf(games[0])) + '</p>';
+    const schips = '<div class="sp-seg sp-lh-stats" role="group" aria-label="Stat">' + inGame.map((s) => '<button type="button" data-sp-lh-stat="' + escape(s.stat) + '" aria-pressed="' + (s.stat === ssel ? 'true' : 'false') + '">' + escape(SHORT[s.stat] || label(s.stat)) + (s.summary.changes ? ' <small>' + s.summary.changes + '</small>' : '') + '</button>').join('') + '</div>';
+    const start = P && P.next_game && P.next_game.game_id === gsel ? lhMs(P.next_game.start_utc) : null;
+    return intro + gchips + schips + lhSeriesHtml(S, start);
+  }
+  const STAT_ORDER_OF = (lg, st) => { const i = ((CATALOG[lg] || []).map((x) => x.id)).indexOf(st); return i < 0 ? 999 : i; };
+  // The game panel's Line moves: the spread and total path and every player
+  // whose PrizePicks or sportsbook line moved.
+  function gameLinesHtml(lg) {
+    const L = league(lg), G = L.glh;
+    if (!G || G.id !== L.gameId) return '';
+    const open = (body) => '<details class="sp-matchup sp-lh-game" open><summary>Line moves</summary>' + body + '</details>';
+    if (G.none) return '';
+    if (G.err) return open(errorBox(G.err, 'game-lines'));
+    if (!G.data) return open('<p class="sp-loading">Loading the line history…</p>');
+    const D = G.data, g = L.game && L.game.game, gl = (D.games[0] && D.games[0].lines) || [];
+    const names = {};
+    if (L.game && L.game.teams) Object.keys(L.game.teams).forEach((t) => (L.game.teams[t].players || []).forEach((p) => { names[p.player_id] = p.name; }));
+    const start = g ? lhMs(g.start_utc) : null;
+    let charts = '';
+    if (gl.length) {
+      const home = g ? String(g.home_team).toUpperCase() : 'home';
+      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { label: 'Game total over time', labels: true, start, end: start }) + '</div>' +
+        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { label: home + ' expected margin over time', labels: true, start, end: start }) + '</div></div>';
+    }
+    const moved = D.series.filter((s) => s.summary.changes > 0);
+    const rows = moved.slice(0, 40).map((s) => {
+      const pp = s.summary.prizepicks, bk = s.summary.books_median, po = s.summary.books_over_no_vig;
+      const last = lhChangeRows(s)[0];
+      return '<tr><td><button type="button" class="sp-link" data-sp-lh-player="' + escape(s.player_id) + '" data-sp-lh-player-stat="' + escape(s.stat) + '">' + escape(names[s.player_id] || s.player_id) + '</button></td><td>' + escape(SHORT[s.stat] || label(s.stat)) + '</td>' +
+        '<td class="sp-n">' + (pp ? fv(pp.first) + ' → ' + fv(pp.pulled ? pp.last_line : pp.latest) + ' ' + moveHtml(pp.move) + (pp.pulled ? ' <small class="sp-neg">pulled</small>' : '') : '<span class="sp-muted">—</span>') + '</td>' +
+        '<td class="sp-n">' + (bk ? fv(bk.first) + ' → ' + fv(bk.latest) + ' ' + moveHtml(bk.move) : '<span class="sp-muted">—</span>') + '</td>' +
+        '<td class="sp-n">' + (po ? escape(lhPct(po.first)) + ' → ' + escape(lhPct(po.latest)) : '<span class="sp-muted">—</span>') + '</td>' +
+        '<td class="sp-n">' + s.summary.changes + '</td><td data-sort="' + (last ? lhMs(last.t) : 0) + '">' + (last ? escape(lhWhen(last.t)) : '—') + '</td></tr>';
+    }).join('');
+    const table = moved.length ? '<div class="sp-table-wrap"><table class="sp-table sp-lh-table" data-ts-key="sp-game-line-moves"><thead><tr><th>Player</th><th>Stat</th><th class="sp-n">PrizePicks</th><th class="sp-n">Books’ median</th><th class="sp-n">Books’ Over chance</th><th class="sp-n">Changes</th><th>Last change</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      (moved.length > 40 ? '<p class="sp-muted">The 40 biggest movers of ' + moved.length + '.</p>' : '')
+      : '<p class="sp-muted">No player line has moved yet' + (D.series.length ? ' (' + D.series.length + ' lines watched)' : '') + '.</p>';
+    return open(charts + '<h6>Player lines that moved</h6>' + table + '<p class="sp-note">From the hourly props scan, since ' + escape(fmtDay(LH_START)) + '. Select a name to see every change on the player’s Line moves tab.</p>');
   }
 
   // ---- Charts --------------------------------------------------------------
@@ -3179,8 +3406,12 @@ export function sportsFactory(host, doc, options) {
     L.gameId = id; L.game = null; L.gameErr = null;
     if (L.tb) L.tb.line = '';
     paint(page, 'game', gamePanelHtml(lg)); paint(page, 'board', boardHtml(lg));
+    L.glh = null;
     api('game', { sport: lg, id }).then((data) => { if (L.gameId === id) L.game = data; }, (err) => { if (L.gameId === id) L.gameErr = err; })
-      .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game', gamePanelHtml(lg)); });
+      .then(() => {
+        if (L.gameId === id && L.game && L.game.game) loadGameLines(page, lg, id, L.game.game.start_utc);
+        if (state.page === page && L.gameId === id) paint(page, 'game', gamePanelHtml(lg));
+      });
   }
   // The open player lives in the address (?player=) so the browser's Back
   // button closes the player page and a link opens it.
@@ -3221,7 +3452,7 @@ export function sportsFactory(host, doc, options) {
     const L = league(lg), fromUrl = how === 'url', wasOpen = !!L.playerId;
     if (!wasOpen) L.returnY = fromUrl ? null : host.scrollY || 0;
     if (!fromUrl) { const pushed = setPlayerUrl(id, !wasOpen); if (!wasOpen) L.playerPushed = pushed; }
-    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview';
+    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null;
     paint(page, 'player', playerPanelHtml(lg));
     syncPlayerMode(page, lg);
     scrollToPage(page);
@@ -3335,7 +3566,17 @@ export function sportsFactory(host, doc, options) {
       root(page)?.querySelectorAll('[data-sp-ptab]').forEach((x) => { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); x.setAttribute('tabindex', x === b ? '0' : '-1'); });
       const body = part(page, 'ptab');
       if (body) body.setAttribute('aria-label', b.textContent);
+      if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
       if (L.player) { paint(page, 'ptab', playerTabHtml(lg, L.ptab)); fitCharts(page); }
+      return true;
+    }
+    if ((b = t.closest('[data-sp-lh-game]')) && L.lh) { L.lh.pick = b.getAttribute('data-sp-lh-game'); L.lh.stat = null; fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
+    if ((b = t.closest('[data-sp-lh-stat]')) && L.lh) { L.lh.stat = b.getAttribute('data-sp-lh-stat'); fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
+    if ((b = t.closest('[data-sp-lh-player]'))) {
+      const id = b.getAttribute('data-sp-lh-player'), st = b.getAttribute('data-sp-lh-player-stat'), gid = L.gameId;
+      openPlayer(page, lg, id);
+      L.ptab = 'lines'; loadPlayerLines(page, lg);
+      if (L.lh) { L.lh.pick = gid; L.lh.stat = st; }
       return true;
     }
     if ((b = t.closest('[data-sp-pp-game]'))) {
@@ -3627,6 +3868,8 @@ export function sportsFactory(host, doc, options) {
         else if (what === 'props-record' && L) loadPropRecord(page, lg);
         else if (what === 'game' && L) openGame(page, lg, L.gameId);
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
+        else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
+        else if (what === 'game-lines' && L && L.game && L.game.game) { loadGameLines(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-lines', gameLinesHtml(lg)); }
         else if (what === 'search' && L) search(page, lg, L.query);
         else if ((what === 'leaders' || what === 'teams') && L) loadTable(page, lg, what);
         else if (what === 'journal') { paint(BUILDER, 'journal', '<p class="sp-loading">Loading the journal…</p>'); loadJournal(); }
