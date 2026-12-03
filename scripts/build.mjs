@@ -78,7 +78,7 @@ import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
-import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -9930,6 +9930,7 @@ export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras)
     if (ms < startMs || ms > cutoffMs) continue;
     // Lift the bar-chart history off the row into the per-subtype map.
     const { history, histUnit, histSigned, ...row } = ev;
+    if (!row.importance && ECON_REPORT_IMPORTANCE[row.subtype]) row.importance = ECON_REPORT_IMPORTANCE[row.subtype];
     if (Array.isArray(history) && history.length && row.subtype && !reportHistory[row.subtype]) {
       reportHistory[row.subtype] = { unit: histUnit || "%", signed: !!histSigned, points: history };
     }
@@ -9960,6 +9961,9 @@ export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras)
       time: "14:00 ET",
       title: "FOMC rate decision · " + m.label,
       source: "Federal Reserve",
+      // Ranked so readers that keep only high-importance rows (the MCP's
+      // event risk and position checks) see the decision (2026-12-03).
+      importance: "high",
     });
   }
 
@@ -16506,6 +16510,15 @@ function buildReleaseSchedule(asOf) {
 // source of record for every series here (CPI/PPI/payrolls/unemployment/
 // JOLTS), so it's the PRIMARY fetch and FRED's mirror is the fallback.
 // See fetchBlsSeries / fetchMacroReleases.
+// How much each report moves the market (event desk, 2026-12-03). The
+// report rows carried no importance, so every reader that keeps only "high"
+// (the MCP's get_event_risk and evaluate_position) dropped the jobs report,
+// CPI and PCE. High: the prints the Fed and the market trade on; medium:
+// the rest. A row the official calendar already ranked keeps its own value.
+export const ECON_REPORT_IMPORTANCE = Object.freeze({
+  nfp: "high", unrate: "high", "cpi-mom": "high", "cpi-yoy": "high", "core-cpi-mom": "high", "core-cpi-yoy": "high", "core-pce-mom": "high",
+  "ppi-mom": "medium", jolts: "medium", "ism-mfg": "medium", "gdp-final": "medium", "durable-goods-mom": "medium",
+});
 const ECON_REPORTS = [
   { subtype: "nfp",          label: "Non-Farm Payroll",      schedule: "empSit", series: "PAYEMS",   bls: "CES0000000001",     format: "nfp"  },
   { subtype: "unrate",       label: "Unemployment Rate",     schedule: "empSit", series: "UNRATE",   bls: "LNS14000000",       format: "pct"  },
@@ -30237,7 +30250,7 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     if (!longBySym) {
       try {
         longBySym = Array.isArray(gi.newsLogRows) && gi.newsLogRows.length
-          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => moveSince(ev.at, dataOf[s], spy), volOf: (s) => dailyVolPct(dataOf[s]) })
+          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => eventMoveSince(ev, dataOf[s], spy), volOf: (s) => dailyVolPct(dataOf[s]) })
           : {};
       } catch { longBySym = {}; }
     }
@@ -30265,7 +30278,7 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     const L = [];
     if (on.news) L.push(...safe(() => newsGraderLines(r, side, {
       events: r.data?._newsEvents?.list || [], long: longFor(r.sym),
-      moveOf: (ev) => moveSince(ev.at, r.data, spy), volPct: dailyVolPct(r.data), nowMs,
+      moveOf: (ev) => eventMoveSince(ev, r.data, spy), volPct: dailyVolPct(r.data), nowMs,
     })));
     if (on.valuation) {
       const row = gi.valuation?.rows?.[r.sym] || null;
@@ -39280,7 +39293,11 @@ function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}
         try { call = callChangesFor(JSON.parse(await readFile(resolve(DATA_DIR, `transcript-${sym}.json`), "utf8"))); } catch { call = null; }
       }
       const moves = new Map();
-      for (const h of headlines || []) { const m = moveSince(h.publishedAt, data, chains.SPY); if (m) moves.set(h.title, m); }
+      // Event labels v2 (2026-12-03): a headline that reports a move ("Soars
+      // 7%") is read from the close before that move, not from its own
+      // publish time, so the read sees the move as already in the price.
+      const fromPriorOn = eventLabelsV2On(process.env);
+      for (const h of headlines || []) { const m = moveSince(h.publishedAt, data, chains.SPY, { fromPrior: fromPriorOn && reportsMove(h.title) }); if (m) moves.set(h.title, m); }
       // Labeling audit (ne2, 2026-11-29): is a headline about this company
       // (the shared title test, or the article text when there is one)? An
       // event built on one that is not is kept at low confidence and marked
@@ -39408,7 +39425,10 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
             // A reused read keeps its events; a call or filing event's
             // novelty is dated by rule again (ne2), so a call read three
             // days ago no longer reads as new today.
-            data._newsEvents = { list: prior.events.map((e) => (e?.src?.kind === "call" || e?.src?.kind === "filing" ? { ...e, novelty: eventNovelty(e.src.kind, e.at, evCov.at, e.novelty) } : e)), fresh: false };
+            // Event labels v2: a reused read's events are labeled again by
+            // today's rules (no AI; EVENT_LABELS_V2=0: the ne2 labels).
+            const reusedEvents = prior.events.map((e) => (e?.src?.kind === "call" || e?.src?.kind === "filing" ? { ...e, novelty: eventNovelty(e.src.kind, e.at, evCov.at, e.novelty) } : e));
+            data._newsEvents = { list: relabelEvents(reusedEvents, { refs: { revenue: Number(data?.fundamentals?.revenue) || null, marketCap: Number(data?.fundamentals?.marketCap) || null } }), fresh: false };
             evCov.read += 1;
             evCov.events += prior.events.length;
           }
@@ -41040,6 +41060,17 @@ async function main() {
   // News event log (lib/news-events.mjs, Owner-only, accumulates): read
   // before the wipe, written after it in the research block.
   const newsEventLogPrev = await readPriorDataJson(NEWS_EVENT_LOG_KEY);
+  // The log's rows as every reader sees them this run: labeled again by the
+  // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
+  // each stock's revenue and market value. The stored log keeps the rows as
+  // logged. Built on first use, after the chains are in.
+  let newsLogRowsMemo = null;
+  const newsLogRowsNow = () => {
+    if (newsLogRowsMemo) return newsLogRowsMemo;
+    const rows = readNewsEventLog(newsEventLogPrev).rows;
+    newsLogRowsMemo = relabelEvents(rows, { refsOf: (sym) => ({ revenue: Number(chains?.[sym]?.fundamentals?.revenue) || null, marketCap: Number(chains?.[sym]?.fundamentals?.marketCap) || null }) });
+    return newsLogRowsMemo;
+  };
   // The prior Valuation lab file, for the AI grader's valuation block
   // (PICKS_GRADER_VALUATION; the lab itself is rebuilt after Top Picks).
   // Read before the wipe; missing or bad = no valuation block this run.
@@ -42895,7 +42926,7 @@ async function main() {
   const gradeV2LongEvents = () => {
     if (gradeV2Long !== undefined) return gradeV2Long;
     try {
-      gradeV2Long = longEvents({ rows: readNewsEventLog(newsEventLogPrev).rows, nowIso: builtAtIso, moveOf: (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]) });
+      gradeV2Long = longEvents({ rows: newsLogRowsNow(), nowIso: builtAtIso, moveOf: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]) });
     } catch { gradeV2Long = null; }
     return gradeV2Long;
   };
@@ -42940,7 +42971,7 @@ async function main() {
     // Each block has its own PICKS_GRADER_* switch; context only.
     graderInputs: (() => {
       const gi = { spy: chains.SPY || null };
-      if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = readNewsEventLog(newsEventLogPrev).rows; } catch { gi.newsLogRows = null; } }
+      if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = newsLogRowsNow(); } catch { gi.newsLogRows = null; } }
       if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
       if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
       if (PICKS_GRADER_ENGINES && enginesLoaded?.record && !enginesLoaded.skip) gi.engines = { open: enginesLoaded.record.open || [], closed: enginesLoaded.record.closed || [], rank: enginesLoaded.state?.engines?.fundamentals?.rank || null };
@@ -43147,9 +43178,9 @@ async function main() {
   try {
     const current = {};
     for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
-    const priorRows = readNewsEventLog(newsEventLogPrev).rows;
+    const priorRows = newsLogRowsNow();
     const corporate = Object.fromEntries(Object.entries(chains).filter(([, d]) => d?.corporate && !d.corporate.fund).map(([s, d]) => [s, d.corporate]));
-    const moveOf = (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY);
+    const moveOf = (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY);
     const volOf = (sym) => dailyVolPct(chains[sym]);
     newsReviewNow = reviewList({ current, rows: priorRows, nowIso: builtAtIso, corporate, moveOf, volOf });
     engineNewsEvents = engineEvents({ current, rows: priorRows, nowIso: builtAtIso, moveOf, volOf });
@@ -43599,14 +43630,14 @@ async function main() {
         if (!list.some((x) => x.title === ev.title && x.type === ev.type)) list.push(ev);
       };
       for (const [sym, d] of Object.entries(chains)) for (const ev of d?._newsEvents?.list || []) add(sym, ev);
-      for (const r of readNewsEventLog(newsEventLogPrev).rows) if (Date.parse(r.at || r.seenAt || "") >= nowCut) add(r.sym, r);
+      for (const r of newsLogRowsNow()) if (Date.parse(r.at || r.seenAt || "") >= nowCut) add(r.sym, r);
       const trades = [
         ...(picksAccuracyPrev?.open || []).map((e) => topPickTrade(e, pickTradeId)),
         ...(enginesLoaded?.record?.open || []).map((t) => engineTrade(t, engineIsSharesTrade)),
       ].filter(Boolean);
       const actOk = newsPositionActEnabled(process.env) && newsEventsFeed?.state !== "fail";
       if (newsPositionActEnabled(process.env) && !actOk) console.log(`News against open trades: closes held this run (the event read's data check failed: ${newsEventsFeed?.why?.join("; ") || "no detail"}).`);
-      newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: (sym, ev) => moveSince(ev.at, chains[sym], chains.SPY), nowIso: builtAtIso, act: actOk });
+      newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), nowIso: builtAtIso, act: actOk });
       const lv = (l) => newsPositionCheck.rows.filter((r) => r.level === l).length;
       // Counts only: this log is public.
       console.log(`News against open trades: ${trades.length} trade(s) checked; ${lv("flag")} flag, ${lv("tighten")} tighten, ${lv("close")} close${newsPositionCheck.closes.size ? ` (${newsPositionCheck.closes.size} to close${refreshTopPicks ? " this run" : " at the next decision run; engine trades at the next engine pass"})` : ""}.`);

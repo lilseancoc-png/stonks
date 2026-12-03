@@ -247,15 +247,16 @@ test("off-topic headlines, serious 8-K items and dated novelty for calls and fil
   assert.ok(eventInputsBlock({ call }).includes("From the call brief"));
 });
 
-test("priced in: the move after SPY since the event against what a surprise that size usually moves it", () => {
-  const vol = 2.5; // need 1.5 x 2.5 x 2 = 7.5 points for a -2 surprise
-  assert.deepEqual(pricedCheck(chinaBan, { stock: -9, spy: -0.5 }, vol), { state: "yes", afterSpyPct: -8.5, needPct: 7.5 });
-  assert.equal(pricedCheck(chinaBan, { stock: -5, spy: 0 }, vol).state, "partly");
-  assert.equal(pricedCheck(chinaBan, { stock: -1, spy: 0 }, vol).state, "no");
-  assert.equal(pricedCheck(chinaBan, { stock: 4, spy: 0 }, vol).state, "against");
-  assert.equal(pricedCheck({ surprise: 0 }, { stock: -5, spy: 0 }, vol).state, "unclear");
-  assert.equal(pricedCheck(chinaBan, null, vol).state, "unclear");
-  assert.equal(pricedCheck(chinaBan, { stock: -3, spy: 0 }, null).needPct, 4, "no volatility read: 2 points a surprise point");
+test("priced in (ne2 rule): the move after SPY since the event against what a surprise that size usually moves it", () => {
+  const vol = 2.5; // ne2 rule (EVENT_LABELS_V2=0): need 1.5 x 2.5 x 2 = 7.5 points for a -2 surprise
+  const V1 = { v2: false };
+  assert.deepEqual(pricedCheck(chinaBan, { stock: -9, spy: -0.5 }, vol, V1), { state: "yes", afterSpyPct: -8.5, needPct: 7.5 });
+  assert.equal(pricedCheck(chinaBan, { stock: -5, spy: 0 }, vol, V1).state, "partly");
+  assert.equal(pricedCheck(chinaBan, { stock: -1, spy: 0 }, vol, V1).state, "no");
+  assert.equal(pricedCheck(chinaBan, { stock: 4, spy: 0 }, vol, V1).state, "against");
+  assert.equal(pricedCheck({ surprise: 0 }, { stock: -5, spy: 0 }, vol, V1).state, "unclear");
+  assert.equal(pricedCheck(chinaBan, null, vol, V1).state, "unclear");
+  assert.equal(pricedCheck(chinaBan, { stock: -3, spy: 0 }, null, V1).needPct, 4, "no volatility read: 2 points a surprise point");
   const bars = Array.from({ length: 25 }, (_, i) => ({ t: `2026-10-${String(i + 1).padStart(2, "0")}`, c: 100 * (i % 2 ? 1.02 : 1) }));
   assert.ok(dailyVolPct({ _bars: bars }) > 1.5); assert.equal(dailyVolPct({ _bars: bars.slice(0, 3) }), null);
 });
@@ -268,7 +269,7 @@ test("review list: big news in force, needs review first, the priced-in check an
   const r = reviewList({
     current: { NVDA: [withImpact(chinaBan, NVDA_REFS), ceo, minor] }, rows: [old, longAgo], nowIso: NOW,
     corporate: { NVDA: { source: { doc: { filed: "2026-05-12" } } } },
-    moveOf: () => ({ stock: -5, spy: 0 }), volOf: () => 2.5,
+    moveOf: () => ({ stock: -3.5, spy: 0 }), volOf: () => 2.5,
   });
   const titles = r.items.map((x) => x.title);
   assert.ok(titles.includes(chinaBan.title) && titles.includes(ceo.title) && titles.includes(longAgo.title), titles.join("|"));
@@ -307,7 +308,7 @@ test("engines read big news with a direction and its priced-in state; the gate b
 });
 
 test("the Valuation lab shows the big news with its priced-in state and a preset it never applies by itself", () => {
-  const r = reviewList({ current: { NVDA: [withImpact(chinaBan, NVDA_REFS)] }, nowIso: NOW, moveOf: () => ({ stock: -5, spy: 0 }), volOf: () => 2.5 });
+  const r = reviewList({ current: { NVDA: [withImpact(chinaBan, NVDA_REFS)] }, nowIso: NOW, moveOf: () => ({ stock: -3.5, spy: 0 }), volOf: () => 2.5 });
   assert.equal(r.bySym.NVDA[0].priced.state, "partly");
   assert.equal(typeof buildValuationLab, "function");
 });
@@ -421,3 +422,4 @@ test("the two new files are Owner-only and read before the wipe", () => {
 });
 
 console.log(`news-pipeline-smoke: ${passed} passed`);
+await import("./event-labels-smoke.mjs");
