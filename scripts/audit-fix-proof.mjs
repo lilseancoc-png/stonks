@@ -35,8 +35,14 @@ async function probe(dir) {
   const priced = await evaluateEntry({ load: async kind => kind === 'games' ? { games: [modelGame] } : kind === 'team-model' ? model : null,
     body: { ...body, legs: [{ ...body.legs[0], line: Math.round(forecastGame(model, modelGame).expected.total), probability: .9999, price: 1.91 }], format: 'parlay' }, now: Date.parse(at) });
   const source = await readFile(resolve(dir, 'scripts/render/sports-client.mjs'), 'utf8');
-  const fn = source.slice(source.indexOf('function tbDefaultLine('), source.indexOf('function tbPrice(')).trim();
-  const defaultLine = new Function('halfUp', 'return (' + fn + ')')(x => Math.round(x - .5) + .5);
+  // tbDefaultLine alone: up to the next function at the same indent (a
+  // helper added after it, tbDraws in #970, broke a slice up to tbPrice).
+  const from = source.indexOf('function tbDefaultLine(');
+  const nextFn = source.slice(from + 1).search(/\n\s*function \w+\(/);
+  const fn = source.slice(from, nextFn < 0 ? source.indexOf('function tbPrice(') : from + 1 + nextFn).trim();
+  // (a comment line can sit between it and that next function, so the
+  // closing paren goes on its own line)
+  const defaultLine = new Function('halfUp', 'return (' + fn + '\n)')(x => Math.round(x - .5) + .5);
   const line = defaultLine({ market: { total: 221.25, home_margin: -10.25 } }, game, { market: 'total', team: null }, 'nba');
   return { inbox, funding: (signs.find(s => s.id === 'capex-vs-cash') || (signs.find(s => s.id === 'spending')?.parts || []).find(p => p.id === 'capex-vs-cash')).status, missingGrowth: signs.find(s => s.id === 'leaders-crack').status,
     parlay: { profit: parlay.expected_net, range: parlay.expected_net_range },

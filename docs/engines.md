@@ -2118,7 +2118,7 @@ The account value is the Webull paper account's net liquidation value
 (`total_net_liquidation_value` in the balance reply, `parseAccountValue`),
 saved in the ledger as `account: { nav, cash, asOf }` by every mirror run
 that reads the balance, plus one read at the end of a run when the saved
-value is over 12 hours old. The engines use it when under 3 days old; a jump
+value is over 12 hours old. The engines use it when under 5 days old (`NAV.maxAgeDays`; 5 so a Friday read still counts on the Tuesday after a long weekend); a jump
 outside 0.5x to 2x of the last value used waits until it is read again on a
 later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
 else the fixed-dollar sizing exactly as before. The first engine run after

@@ -118,7 +118,7 @@ ok(/q\.book === 'kalshi'/.test(readFileSync(new URL('../lib/sports/line-history.
 eq(runtimeEnvOverrides({ values: { SPORTS_KALSHI_PROPS: false } }), { SPORTS_KALSHI_PROPS: '0' }, 'Owner Settings switch');
 ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_KALSHI_PROPS"/.test(readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8')), 'board reads the site switch');
 ok(/SPORTS_KALSHI_PROPS/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'hourly scan reads it');
-ok(/SITE_KEYS = \['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE'\]/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'data job reads the stale-line switch');
+ok(/SITE_KEYS = \['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE'[,\]]/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'data job reads the stale-line switch');
 
 console.log(`sports-kalshi-props-smoke: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

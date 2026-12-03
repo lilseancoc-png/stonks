@@ -1326,7 +1326,13 @@ async function tool(name, args, opts) {
   assert.equal(hv.results.top_picks_mode, "auto");
   assert.match(JSON.stringify(await tool("get_house_view", {}, pub)), /Unknown tool/, "hidden from public");
 
+  // A news-positions.json row as lib/news-positions.mjs writes it (level,
+  // rule, acted, event {type, title, surprise}).
+  files["news-positions.json"] = { version: 1, rows: [{ tradeId: "FUN:AMD-C", src: "engine", engine: "fundamentals", symbol: "AMD", long: true, option: true, level: "close", rule: "guide-cut", acted: true,
+    event: { type: "guidance", surprise: -2, confidence: "high", title: "AMD cuts its outlook" }, flaggedAt: "2026-11-02T14:00:00Z" }] };
   const wc = await R("whats_changed_for_me", { since: "2026-11-01" });
+  assert.deepEqual(wc.results.news_flags.map((f) => [f.symbol, f.made_by, f.action, f.rule, f.acted, f.label, f.surprise, f.title]),
+    [["AMD", "fundamentals", "close", "guide-cut", true, "guidance", -2, "AMD cuts its outlook"]], "news flags read the rows' own fields");
   assert.ok(wc.results.engines.closed.some((t) => t.symbol === "AMD") && wc.results.engines.opened.some((t) => t.symbol === "SPY"));
   const gm = wc.results.grade_moves.map((x) => x.symbol).sort();
   assert.deepEqual(gm, ["NVDA", "TSLA"], "held NVDA, plus TSLA's 4-point move; MSFT's 1-point move is left out");

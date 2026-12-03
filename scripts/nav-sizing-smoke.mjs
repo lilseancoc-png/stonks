@@ -35,7 +35,12 @@ await ok("account value: fresh read, stale read, fallback, none", () => {
   const fresh = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
   assert.equal(fresh.nav, 9990000); assert.equal(fresh.source, "webull");
   const stale = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - 4 * DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
-  assert.equal(stale.nav, null); assert.match(stale.why, /more than 3 days old/);
+  assert.equal(stale.nav, 9990000, "a Friday read is used at a Tuesday bake after a Monday holiday");
+  const old = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - 6 * DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
+  assert.equal(old.nav, null); assert.match(old.why, new RegExp(`more than ${NAV.maxAgeDays} days old`));
+  // Thursday 2026-12-31 15:30 ET read, Monday 2027-01-04 10:00 ET bake (New Year's Day closed).
+  const ny = chooseNav({ account: { nav: 9990000, asOf: "2026-12-31T20:30:00Z" }, nowMs: Date.parse("2027-01-04T15:00:00Z"), today: "2027-01-04" });
+  assert.equal(ny.nav, 9990000, "Thursday to Monday over a holiday keeps the account value");
   const fb = chooseNav({ account: null, fallback: 30000000, nowMs: NOW, today: "2026-12-02" });
   assert.equal(fb.nav, 30000000); assert.equal(fb.source, "setting");
   assert.equal(chooseNav({ nowMs: NOW }).nav, null);
@@ -94,18 +99,43 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   assert.equal(sp.downside.navWhole, true);
   assert.equal(sp.reversion.rules.n, (base.reversion.rules?.n || 1) + 1);
   assert.equal(sp.reversion.rules.key ?? null, base.reversion.rules?.key ?? null, "the rules key is kept");
-  assert.equal(sp.reversion.rules.date, "2026-12-02");
+  // The sizing step sits at its own date in the chain: a later step (one
+  // budget per signal, 2026-12-03) stays on top of it.
+  const steps = []; for (let x = sp.reversion.rules; x; x = x.before) steps.push(x);
+  const navStep = steps.find((x) => /per-engine sizing/.test(x.note || ""));
+  assert.ok(navStep, "the sizing step is in the chain"); assert.equal(navStep.date, "2026-12-02");
+  const navAt = steps.indexOf(navStep);
+  assert.ok(navAt > 0, "a later step sits above the sizing step");
+  for (const x of steps.slice(0, navAt)) assert.ok(x.date > navStep.date, `only later steps above it (${x.n} ${x.date})`);
+  assert.ok(!(steps[navAt + 1]?.date > navStep.date), "no later step under it");
+  for (let i = 1; i < steps.length; i++) if (steps[i - 1].n !== steps[i].n) assert.equal(steps[i - 1].n, steps[i].n + 1, "numbered one by one");
+  assert.equal(sp.downside.rules.date, "2026-12-02", "Downside: no later step, the sizing step on top");
   assert.equal(sp.trend.lotUsd, 1000000); assert.equal(sp.trend.lotUsdBefore, base.trend.lotUsd);
   assert.equal(sp.trend.volTarget, 0.15, "Trend gets a 15% target (a fraction)");
   assert.equal(sp.momentum.volTarget, base.momentum.volTarget, "Momentum keeps its own");
   assert.equal(navSpecs(base, null), base, "no plan: the registry unchanged");
   // A running engine logs the step once; a later run with no plan (lower n)
-  // and the next run with one log nothing more.
-  const es = { rules: base.reversion.rules?.n || 1, rulesKey: base.reversion.rules?.key ?? null, log: [], v: 1 };
+  // and the next run with one log nothing more. (An engine at the step
+  // before both the sizing step and one budget per signal gets both notes.)
+  const es = { rules: base.reversion.rules.before?.n || 1, rulesKey: base.reversion.rules.before?.key ?? null, log: [], v: 1 };
   assert.equal(adoptRules(es, sp.reversion, "2026-12-02")?.kind, "rules");
-  assert.match(es.log[0].text, /per-engine sizing/);
+  assert.match(es.log[0].text, /per-engine sizing/); assert.match(es.log[0].text, /one budget per signal/);
   assert.equal(adoptRules(es, base.reversion, "2026-12-03"), null);
   assert.equal(adoptRules(es, sp.reversion, "2026-12-04"), null);
+  // Regression (audit 2026-12-03): an engine that ran with the sizing step
+  // on top (before one budget per signal existed) logs the new step's own
+  // note when it arrives, not the sizing note again.
+  const top = base.reversion.rules;
+  assert.match(top.note || "", /one budget per signal/, "the newest base step is one budget per signal");
+  const spY = navSpecs({ reversion: { ...base.reversion, rules: top.before } }, plan).reversion;
+  const esY = { rules: spY.rules.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
+  assert.equal(sp.reversion.rules.n, spY.rules.n + 1, "one step more");
+  assert.equal(adoptRules(esY, sp.reversion, "2026-12-03")?.kind, "rules");
+  assert.match(esY.log[0].text, /one budget per signal/); assert.doesNotMatch(esY.log[0].text, /per-engine sizing/);
+  // An engine already at today's number (the live state after 2026-12-03)
+  // logs nothing more.
+  const esNow = { rules: sp.reversion.rules.n, rulesKey: sp.reversion.rules.key ?? null, log: [], v: 1 };
+  assert.equal(adoptRules(esNow, sp.reversion, "2026-12-04"), null);
 });
 
 await ok("sizing: % caps, contract caps kept, open-interest cap binds", () => {
@@ -166,7 +196,7 @@ await ok("Webull mirror: account value, sizing, Top Picks at 0.10%", () => {
   const nav = { on: true, scale: 1, fallback: null, stockMinSet: false, stockMaxSet: false };
   assert.equal(navForMirror(ledger, nav, NOW).nav, 10000000);
   assert.equal(navForMirror(ledger, { ...nav, on: false }, NOW), null);
-  assert.equal(navForMirror({ account: { nav: 1e7, asOf: new Date(NOW - 5 * DAY).toISOString() } }, { ...nav, fallback: 3e7 }, NOW).nav, 3e7);
+  assert.equal(navForMirror({ account: { nav: 1e7, asOf: new Date(NOW - 6 * DAY).toISOString() } }, { ...nav, fallback: 3e7 }, NOW).nav, 3e7);
   const s = navMirrorSizing({ ...LIVE_SIZING, nav }, ledger, NOW);
   assert.equal(s.riskUsd, 10000); assert.equal(s.stockMinUsd, 1000); assert.equal(s.stockMaxUsd, 1100000); assert.equal(s.cashFloorUsd, 1500000); assert.equal(s.picksMaxPremiumUsd, 50000);
   const kept = navMirrorSizing({ ...LIVE_SIZING, stockMinUsd: 5000, stockMaxUsd: 400000, nav: { ...nav, stockMinSet: true, stockMaxSet: true } }, ledger, NOW);

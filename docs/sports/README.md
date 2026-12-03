@@ -544,7 +544,7 @@ proven by the counts the first live data run writes to `integrity`.
   per league (`unmatched`). Shown as `market_check` on
   `sports_get_model_check` and `closing_odds_check` on `sports_team_odds`
   (MCP warnings `MARKET_BETTER`, `SCORE_MISMATCH`). Context only. Switch
-  `SPORTS_MARKET_CHECK=0` (read by `scripts/sports-ingest.mjs`).
+  `SPORTS_MARKET_CHECK=0`, or the Owner Settings Live site switch "Soccer closing-odds check" (read by `scripts/sports-ingest.mjs` from the store, `marketCheckOn`).
 
 Tests: `node scripts/sports-context-smoke.mjs` (platoon, umpire),
 `node scripts/sports-mlb-statcast-smoke.mjs`,
