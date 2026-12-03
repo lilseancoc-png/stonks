@@ -152,8 +152,16 @@ const FIXED_IDS = SIGNAL_IDS.filter((id) => !ENGINES[id].ownRules);
 // puts) and its paper trials (Flow, Macro, Fundamentals) sit on top of all of
 // them: `preReview` takes both off (their rules steps, or their key parts
 // when switched off), and `preRoom` does that first.
+// One budget per signal (2026-12-03, every signal engine) sits on top of
+// all of them: `preTwin` takes it off (its rules step, or its key part when
+// switched off), and `preReview` does that first.
+const preTwin = (r) => {
+  if (!r) return r;
+  if (r.before && /^New rules \(one budget per signal\)/.test(r.note || "") && r.date === "2026-12-03") return r.before;
+  return /\|twin:[^|]*$/.test(r.key || "") ? { ...r, key: r.key.replace(/\|twin:[^|]*$/, "") } : r;
+};
 const preReview = (r0) => {
-  let r = r0;
+  let r = preTwin(r0);
   if (!r) return r;
   if (/\|trials5:[^|]*$/.test(r.key || "")) r = r.before && /^New rules: (paper trials are|a paper trial is) added/.test(r.note || "") && r.date === "2026-12-02" ? r.before : { ...r, key: r.key.replace(/\|trials5:[^|]*$/, "") };
   if (r.before && /^New rules \(strategy review pack\)/.test(r.note || "")) return r.before;
@@ -949,7 +957,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -1099,8 +1107,8 @@ ok("fixes: the washout bounce buys a ~0.3-delta call about 21 days out with a -6
 ok("fixes: the record splits where a rule changes, including a switch flipped in Owner Settings", () => {
   // The chain as it stood before the downtrend pack (its three switches off and no put cap of its own): that layer adds no rules number then.
   // The scorecard pack, the VIX and rates pack and the logic audit fixes (2026-11-21) are switched off too: they add no rules number then.
-  // So are the strategy review pack's fixes (2026-12-02; Technicals has none of its trials).
-  const OFF3 = { funPuts: false, newsGate: false, tapeSize: false, loserBrake: false, tecNoScore: false, vixPause: false, hikePause: false, allocAdvise: false, heldSameSide: false, slotRetry: false, contractFit: false, liquidAnd: false, shareRisk: false, optTimeExits: false, tecNoTarget: false, eventGate: false, creditGate: false, scaleOut: false, fearPutBrake: false, reliefTape: false, oppositeHalf: false, themeCap: false, dipLadder: false, ivVehicle: false, learnMeasure: false }, EQ = { maxPremiumUsd: 200000, putMaxPremiumUsd: 200000 };
+  // So are the strategy review pack's fixes (2026-12-02; Technicals has none of its trials) and one budget per signal (2026-12-03).
+  const OFF3 = { twinBudget: false, funPuts: false, newsGate: false, tapeSize: false, loserBrake: false, tecNoScore: false, vixPause: false, hikePause: false, allocAdvise: false, heldSameSide: false, slotRetry: false, contractFit: false, liquidAnd: false, shareRisk: false, optTimeExits: false, tecNoTarget: false, eventGate: false, creditGate: false, scaleOut: false, fearPutBrake: false, reliefTape: false, oppositeHalf: false, themeCap: false, dipLadder: false, ivVehicle: false, learnMeasure: false }, EQ = { maxPremiumUsd: 200000, putMaxPremiumUsd: 200000 };
   // ... and without the bigger size limits (2026-11-23), the newest layer.
   const unsize = (sp) => Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, { ...v, rules: preSize(v.rules) }]));
   const PRE = unsize(engineSpecs(OFF3, undefined, null, 25, 25, EQ));
@@ -1158,7 +1166,7 @@ ok("fixes: the record splits where a rule changes, including a switch flipped in
   // Every fix off on an engine: back to rules 2's setups, logged, rules number kept.
   const allOff = Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, false]));
   out = stepBook(state, emptyRecord(), bookInput({}, { engines: ["reversion"], specs: engineSpecs(allOff), fixesOff: ENGINE_FIX_IDS }));
-  assert.match(out.changes[0].text, /switched off in Owner Settings/); assert.equal(state.engines.reversion.rules, 21);
+  assert.match(out.changes[0].text, /switched off in Owner Settings/); assert.equal(state.engines.reversion.rules, 22);
   // A trade opened with a fix off carries the ones that reach its engine.
   const rv = stepBook(emptyState(), emptyRecord(), bookInput({ CCC: V("CCC", WASHOUT()) }, { engines: ["reversion"], specs: engineSpecs({ bounce: false, stockStop: false }), fixesOff: ["bounce", "stockStop"] })).opened[0];
   assert.deepEqual(rv.fixesOff, ["bounce"]);
@@ -1173,7 +1181,7 @@ ok("paper trial: the RSI(2) dip buys shares, sells back above the 5-day average,
   // (The honest paper trades sit on top as rules 5: the trial is rules 4.)
   // (The contract cap of 2026-11-20 is rules 6 on top of those.)
   const revR = peel(ENGINES.reversion.rules);
-  assert.equal(ENGINES.reversion.rules.n, 21, "the strategy review pack is rules 21 on top (the bigger budget and more room 20, the lead layer 19, the management pack 18, the company credit pack 17, the news events pack 16, the exit pack 15, more trades a run 14, the trade audit fixes 13, the bigger size limits 12, the bounce skip rules 11, the logic audit fixes 10, the scorecard pack 9, the downtrend pack 8, the live data pack 7; the VIX and rates pack leaves Reversion out)");
+  assert.equal(ENGINES.reversion.rules.n, 22, "one budget per signal is rules 22 on top (the strategy review pack 21, the bigger budget and more room 20, the lead layer 19, the management pack 18, the company credit pack 17, the news events pack 16, the exit pack 15, more trades a run 14, the trade audit fixes 13, the bigger size limits 12, the bounce skip rules 11, the logic audit fixes 10, the scorecard pack 9, the downtrend pack 8, the live data pack 7; the VIX and rates pack leaves Reversion out)");
   assert.equal(revR.n, 6); assert.equal(revR.before.n, 5); assert.equal(revR.before.before.n, 4); assert.equal(revR.before.before.date, "2026-11-19");
   assert.match(revR.before.before.note, /paper trial/); assert.match(revR.key, /\|trials:rsi2Dip\|cap:200\|prem:200000\|shcap:250000$/);
   assert.equal(ownerSettingDef("ENGINES_TRIAL_RSI2_DIP")?.default, true);
@@ -1252,7 +1260,7 @@ ok("paper trial: index funds after extreme fear buy shares for 20 sessions, deci
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.equal(st.levels, false); assert.equal(st.exits.maxSessions, 20);
   assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   const macR = peel(ENGINES.macro.rules);
-  assert.equal(ENGINES.macro.rules.n, 23, "the strategy review pack's paper trial on top (the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
+  assert.equal(ENGINES.macro.rules.n, 24, "one budget per signal on top (the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
   assert.equal(ownerSettingDef("ENGINES_TRIAL_FEAR_INDEX")?.default, true);
   assert.equal(engineSwitches({}).trials.fearIndex, true);
   assert.equal(engineSwitches({ ENGINES_TRIAL_FEAR_INDEX: "off" }).trials.fearIndex, false);
@@ -1638,17 +1646,17 @@ ok("honest: rules 4 is adopted once on a running engine, and every new trade say
   // Reversion as it runs on main after #870 (rules 4, the paper trial): one change to rules 5.
   const es = newEngineState(ENGINES.reversion); es.rules = 4; es.rulesKey = "fixes:retirePuts,bounce,size|trials:rsi2Dip";
   const made = adoptRules(es, ENGINES.reversion, TODAY);
-  assert.equal(made.kind, "rules"); assert.match(made.text, /^New rules \(honest paper trades\).*New rules \(wider size range\).*New rules \(live data pack\)/); assert.doesNotMatch(made.text, /paper trial is added/); assert.match(made.text, /New rules \(downtrend pack\).*New rules \(scorecard pack\)/); assert.doesNotMatch(made.text, /VIX and rates pack/); assert.match(made.text, /New rules \(scorecard pack\).*New rules \(logic audit fixes\).*New rules \(bounce skip rules\).*New rules \(bigger size limits\).*New rules \(trade audit fixes\).*New rules \(more trades a run\).*New rules \(exit pack\).*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(lead engine:.*New rules \(bigger budget and more room\).*New rules \(strategy review pack\)/); assert.equal(es.rules, 21);
+  assert.equal(made.kind, "rules"); assert.match(made.text, /^New rules \(honest paper trades\).*New rules \(wider size range\).*New rules \(live data pack\)/); assert.doesNotMatch(made.text, /paper trial is added/); assert.match(made.text, /New rules \(downtrend pack\).*New rules \(scorecard pack\)/); assert.doesNotMatch(made.text, /VIX and rates pack/); assert.match(made.text, /New rules \(scorecard pack\).*New rules \(logic audit fixes\).*New rules \(bounce skip rules\).*New rules \(bigger size limits\).*New rules \(trade audit fixes\).*New rules \(more trades a run\).*New rules \(exit pack\).*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(lead engine:.*New rules \(bigger budget and more room\).*New rules \(strategy review pack\).*New rules \(one budget per signal\)/); assert.equal(es.rules, 22);
   assert.equal(adoptRules(es, ENGINES.reversion, TODAY), null);
   // An engine still on rules 3 gets both notes in one change, the trial first.
   const es3b = newEngineState(ENGINES.reversion); es3b.rules = 3; es3b.rulesKey = "fixes:retirePuts,bounce,size";
   const both = adoptRules(es3b, ENGINES.reversion, TODAY);
-  assert.match(both.text, /^New rules: a paper trial is added.*New rules \(honest paper trades\)/); assert.equal(es3b.rules, 21);
+  assert.match(both.text, /^New rules: a paper trial is added.*New rules \(honest paper trades\)/); assert.equal(es3b.rules, 22);
   // Earnings (no trial): rules 3 to 4.
   const ee = newEngineState(ENGINES.earnings); ee.rules = 3; ee.rulesKey = "fixes:size";
   // (The earnings straddle trial of 2026-11-27 is the newest step on Earnings.)
   const eeMade = adoptRules(ee, ENGINES.earnings, TODAY);
-  assert.match(eeMade.text, /^New rules \(honest paper trades\)/); assert.match(eeMade.text, /New rules \(more trades a run\).*New rules: a paper trial is added, labeled unproven: the earnings straddle.*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(bigger budget and more room\).*New rules \(strategy review pack\)/); assert.equal(ee.rules, 19);
+  assert.match(eeMade.text, /^New rules \(honest paper trades\)/); assert.match(eeMade.text, /New rules \(more trades a run\).*New rules: a paper trial is added, labeled unproven: the earnings straddle.*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(bigger budget and more room\).*New rules \(strategy review pack\).*New rules \(one budget per signal\)/); assert.equal(ee.rules, 20);
   // Shares on the conviction size with the flat size kept.
   const sh = stepBook(emptyState(), emptyRecord(), honestInput({ AAA: V("AAA", pullF()) }, { engines: ["technicals"], shares: true })).opened[0];
   assert.ok(isSharesTrade(sh)); assert.ok(Number.isInteger(sh.contract.flatShares)); assert.equal(sh.contract.size.mode, "risk"); assert.match(sh.contract.size.why, /a share/);
@@ -2358,7 +2366,7 @@ ok("live pack: registry, switches and rules steps", () => {
   assert.match(off.reversion.rules.switchNote, /leaves out the setup score.*switched off/);
   const es = newEngineState(ENGINES.flow); es.rules = 5; es.rulesKey = peel(ENGINES.flow.rules).key;
   const made = adoptRules(es, ENGINES.flow, "2026-11-20");
-  assert.equal(made.kind, "rules"); assert.equal(es.rules, 19); assert.match(made.text, /^New rules: paper trials are added.* New rules \(downtrend pack\).* New rules \(scorecard pack\).* New rules \(VIX and rates pack\).* New rules \(logic audit fixes\).* New rules \(bigger size limits\).* New rules \(trade audit fixes\).* New rules \(more trades a run\).* New rules \(news events pack\).* New rules \(company credit pack\).* New rules \(management pack\).* New rules \(bigger budget and more room\).* New rules \(strategy review pack\).* New rules: a paper trial is added, labeled unproven: one flow score/);
+  assert.equal(made.kind, "rules"); assert.equal(es.rules, 20); assert.match(made.text, /^New rules: paper trials are added.* New rules \(downtrend pack\).* New rules \(scorecard pack\).* New rules \(VIX and rates pack\).* New rules \(logic audit fixes\).* New rules \(bigger size limits\).* New rules \(trade audit fixes\).* New rules \(more trades a run\).* New rules \(news events pack\).* New rules \(company credit pack\).* New rules \(management pack\).* New rules \(bigger budget and more room\).* New rules \(strategy review pack\).* New rules: a paper trial is added, labeled unproven: one flow score/);
   assert.equal(adoptRules(es, ENGINES.flow, "2026-11-20"), null, "once");
   assert.match(adoptRules(es, off.flow, "2026-11-21").text, /switched off and opens nothing new/);
 });
@@ -2796,7 +2804,7 @@ ok("news events pack: the event gate holds back a trade against big news the pri
   const fr = preCredit(ENGINES.flow.rules);
   const es = newEngineState(ENGINES.flow); es.rules = fr.n - 1; es.rulesKey = fr.before.key;
   const made = adoptRules(es, ENGINES.flow, "2026-11-29");
-  assert.equal(made.kind, "rules"); assert.equal(made.text, `${fr.note} ${preManage(ENGINES.flow.rules).note} ${preRoom(ENGINES.flow.rules).note} ${preReview(ENGINES.flow.rules).note} ${ENGINES.flow.rules.before.note} ${ENGINES.flow.rules.note}`); assert.equal(adoptRules(es, ENGINES.flow, "2026-11-29"), null, "once");
+  assert.equal(made.kind, "rules"); assert.equal(made.text, `${fr.note} ${preManage(ENGINES.flow.rules).note} ${preRoom(ENGINES.flow.rules).note} ${preReview(ENGINES.flow.rules).note} ${ENGINES.flow.rules.before.before.note} ${ENGINES.flow.rules.before.note} ${ENGINES.flow.rules.note}`); assert.equal(adoptRules(es, ENGINES.flow, "2026-11-29"), null, "once");
 });
 ok("downtrend pack: longs shrink with the market tape, puts and paper trials keep their size", () => {
   assert.deepEqual(tapeRead("severe-risk-off", 0.4), { state: "severe-risk-off", mult: 0.4 });
@@ -3659,7 +3667,7 @@ ok("bounce skip: switch, Owner Settings and the rules step on Reversion only", (
   assert.deepEqual(off.technicals.rules, ENGINES.technicals.rules);
   const es = newEngineState(ENGINES.reversion); es.rules = 10; es.rulesKey = preBounce(r).key;
   const made = adoptRules(es, ENGINES.reversion, TODAY);
-  assert.equal(made.kind, "rules"); assert.match(made.text, /^New rules \(bounce skip rules\).* New rules \(bigger size limits\).* New rules \(trade audit fixes\).* New rules \(more trades a run\).* New rules \(exit pack\).* New rules \(news events pack\).* New rules \(company credit pack\).* New rules \(management pack\).* New rules \(lead engine:.* New rules \(bigger budget and more room\).* New rules \(strategy review pack\)/); assert.equal(es.rules, 21);
+  assert.equal(made.kind, "rules"); assert.match(made.text, /^New rules \(bounce skip rules\).* New rules \(bigger size limits\).* New rules \(trade audit fixes\).* New rules \(more trades a run\).* New rules \(exit pack\).* New rules \(news events pack\).* New rules \(company credit pack\).* New rules \(management pack\).* New rules \(lead engine:.* New rules \(bigger budget and more room\).* New rules \(strategy review pack\).* New rules \(one budget per signal\)/); assert.equal(es.rules, 22);
 });
 ok("bigger size limits (2026-11-23): one dated rules step on every risk-sized signal engine, logged once", () => {
   // The trade audit fixes (2026-11-24) sit on top; this test reads the layer under them.
@@ -3768,7 +3776,7 @@ ok("trade audit fixes (2026-11-24): contract fit, liquidity and the share risk f
   const ft = preRun(ENGINES.flow.rules);
   const es = newEngineState(ENGINES.flow); es.rules = ft.n - 1; es.rulesKey = ft.before.key;
   const made = adoptRules(es, ENGINES.flow, "2026-11-24");
-  assert.equal(made.kind, "rules"); assert.equal(made.text, `${ft.note} ${preNews(ENGINES.flow.rules).note} ${preCredit(ENGINES.flow.rules).note} ${preManage(ENGINES.flow.rules).note} ${preRoom(ENGINES.flow.rules).note} ${preReview(ENGINES.flow.rules).note} ${ENGINES.flow.rules.before.note} ${ENGINES.flow.rules.note}`); assert.equal(es.rules, ENGINES.flow.rules.n);
+  assert.equal(made.kind, "rules"); assert.equal(made.text, `${ft.note} ${preNews(ENGINES.flow.rules).note} ${preCredit(ENGINES.flow.rules).note} ${preManage(ENGINES.flow.rules).note} ${preRoom(ENGINES.flow.rules).note} ${preReview(ENGINES.flow.rules).note} ${ENGINES.flow.rules.before.before.note} ${ENGINES.flow.rules.before.note} ${ENGINES.flow.rules.note}`); assert.equal(es.rules, ENGINES.flow.rules.n);
   assert.equal(adoptRules(es, ENGINES.flow, "2026-11-24"), null, "once");
 });
 // ---- quantamental pack (2026-11-28) ------------------------------------------
@@ -3797,7 +3805,7 @@ ok("quantamental pack: switches, Owner Settings, the rules step and the idea on 
   // A running engine logs the step once.
   const es = newEngineState(ENGINES.fundamentals); es.rules = r.n - 1; es.rulesKey = r.before.key;
   const made = adoptRules(es, ENGINES.fundamentals, "2026-11-28");
-  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${preCredit(ENGINES.fundamentals.rules).note} ${preManage(ENGINES.fundamentals.rules).note} ${preRoom(ENGINES.fundamentals.rules).note} ${preReview(ENGINES.fundamentals.rules).note} ${ENGINES.fundamentals.rules.before.note} ${ENGINES.fundamentals.rules.note}`); assert.equal(es.rules, ENGINES.fundamentals.rules.n);
+  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${preCredit(ENGINES.fundamentals.rules).note} ${preManage(ENGINES.fundamentals.rules).note} ${preRoom(ENGINES.fundamentals.rules).note} ${preReview(ENGINES.fundamentals.rules).note} ${ENGINES.fundamentals.rules.before.before.note} ${ENGINES.fundamentals.rules.before.note} ${ENGINES.fundamentals.rules.note}`); assert.equal(es.rules, ENGINES.fundamentals.rules.n);
   assert.equal(adoptRules(es, ENGINES.fundamentals, "2026-11-28"), null, "once");
   // The idea follows the rules in force.
   assert.match(ENGINES.fundamentals.idea, /\(weighted 60 \/ 30 \/ 10\)\. Buys shares in the five best names it can buy and puts on the five worst that are in a downtrend, in longer-dated options/, "five a side since 2026-12-01");
@@ -4127,17 +4135,17 @@ ok("review pack: switches, Owner Settings, the rules step and the three paper tr
     const st = ENGINES[engine].setups[setup];
     assert.equal(st.trial, true, setup); assert.equal(st.calls, "shares", setup); assert.match(st.how, /paper trial/i, setup);
     // The trial step sits on top of the review pack; off, its key part says so and it opens nothing new.
-    const r = ENGINES[engine].rules;
+    const r = preTwin(ENGINES[engine].rules);
     assert.equal(r.date, "2026-12-02"); assert.match(r.note, /^New rules: a paper trial is added, labeled unproven/); assert.match(r.key, new RegExp(`\\|trials5:${id}$`));
     const off = engineSpecs(undefined, { [id]: false })[engine];
-    assert.equal(off.setups[setup].retired, true, id); assert.equal(off.rules.n, r.n - 1, id); assert.match(off.rules.key, /\|trials5:$/, id);
+    assert.equal(off.setups[setup].retired, true, id); assert.equal(preTwin(off.rules).n, r.n - 1, id); assert.match(preTwin(off.rules).key, /\|trials5:$/, id);
   }
   assert.equal(sw.wideMomentum, true); assert.equal(engineSwitches({ ENGINES_WIDE_MOMENTUM: "0" }).wideMomentum, false);
   assert.equal(ownerSettingDef("ENGINES_WIDE_MOMENTUM")?.default, true);
   // The rules step: on every signal engine and Downside, dated the day, the
   // fixes that reach it in the key. The dip ladder is Reversion's alone.
   for (const id of SIGNAL_IDS) {
-    const r = /\|trials5:/.test(ENGINES[id].rules.key) ? ENGINES[id].rules.before : ENGINES[id].rules;
+    const top = preTwin(ENGINES[id].rules), r = /\|trials5:/.test(top.key) ? top.before : top;
     assert.match(r.note, /^New rules \(strategy review pack\): no new put while CNN fear and greed reads under 20/, id);
     assert.equal(r.date, "2026-12-02", id); assert.equal(r.n, r.before.n + 1, id); assert.match(r.key, /\|review:fearPutBrake,reliefTape,oppositeHalf/, id);
     assert.equal(/dipLadder/.test(r.key), id === "reversion", id);
@@ -4154,7 +4162,7 @@ ok("review pack: switches, Owner Settings, the rules step and the three paper tr
   }
   // All seven off: no review step, only the key part.
   const allOff = engineSpecs(Object.fromEntries(REVIEW_FIXES.map(([id]) => [id, false])));
-  assert.equal(allOff.technicals.rules.n, ENGINES.technicals.rules.n - 1); assert.match(allOff.technicals.rules.key, /\|review:$/);
+  assert.equal(preTwin(allOff.technicals.rules).n, preTwin(ENGINES.technicals.rules).n - 1); assert.match(preTwin(allOff.technicals.rules).key, /\|review:$/);
   // A running engine logs the step once.
   const es = newEngineState(ENGINES.technicals); es.rules = ENGINES.technicals.rules.before.n; es.rulesKey = ENGINES.technicals.rules.before.key;
   const made = adoptRules(es, ENGINES.technicals, "2026-12-02");
@@ -4269,6 +4277,43 @@ ok("review pack: options rich or very rich against their own history buy the sha
   // An engine on options alone keeps its option at any band.
   const opt = run("very-rich", engineSpecs(undefined, undefined, { reversion: "options" }));
   assert.equal(opt.length, 1); assert.ok(!isSharesTrade(opt[0]));
+});
+ok("one budget per signal: an option and its shares twin split one risk budget, half each; off, each takes a whole budget", () => {
+  const both = engineSpecs(undefined, undefined, { reversion: "both" });
+  const run = (specs = both) => stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT(), { live: { iv: { band: "normal" } } }) }, { engines: ["reversion"], shares: true, specs })).opened;
+  const on = run(), off = run(engineSpecs({ twinBudget: false }, undefined, { reversion: "both" }));
+  assert.equal(on.length, 2); assert.equal(off.length, 2);
+  const legs = (o) => ({ opt: o.find((t) => !isSharesTrade(t)), tw: o.find((t) => t.twinOf) });
+  const a = legs(on), b = legs(off);
+  // On: each leg sized on half the whole budget, and says so.
+  assert.equal(a.opt.contract.size.twinShare, 0.5); assert.equal(a.tw.contract.size.twinShare, 0.5);
+  assert.equal(a.opt.contract.size.budget, b.opt.contract.size.budget / 2); assert.equal(a.tw.contract.size.budget, b.tw.contract.size.budget / 2);
+  assert.equal(a.opt.contract.size.wholeBudget, b.opt.contract.size.budget);
+  assert.match(a.opt.contract.size.why, /50% of the signal's \$[\d,]+ budget, the shares twin takes the rest \(one budget per signal\)$/);
+  assert.match(a.tw.contract.size.why, /50% of the signal's \$[\d,]+ budget, the option takes the rest \(one budget per signal\)/);
+  // The pair risks about one budget: each leg about half what it took alone.
+  assert.ok(a.opt.contract.qty <= Math.ceil(b.opt.contract.qty / 2) + 1, `${a.opt.contract.qty} vs ${b.opt.contract.qty}`);
+  assert.ok(a.tw.contract.shares <= Math.ceil(b.tw.contract.shares / 2) + 1, `${a.tw.contract.shares} vs ${b.tw.contract.shares}`);
+  // Off: no split stamp, the whole budget each.
+  assert.equal(b.opt.contract.size.twinShare, undefined); assert.equal(b.tw.contract.size.twinShare, undefined);
+  // Per-engine NAV sizing: the engine's own NAV budget is the one split.
+  const navSpecs = { ...both, reversion: { ...both.reversion, navBudgetUsd: 20000 } };
+  const nv = stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT(), { live: { iv: { band: "normal" } } }) }, { engines: ["reversion"], shares: true, specs: navSpecs, sizing: { ...RISK, nav: 10000000 } })).opened;
+  const n = legs(nv);
+  assert.equal(n.opt.contract.size.budget, 10000); assert.equal(n.tw.contract.size.budget, 10000); assert.equal(n.opt.contract.size.wholeBudget, 20000);
+  // A signal that buys only the shares keeps the whole budget.
+  const sh = stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT(), { live: { iv: { band: "rich" } } }) }, { engines: ["reversion"], shares: true, specs: both })).opened;
+  assert.equal(sh.length, 1); assert.equal(sh[0].contract.size.twinShare, undefined); assert.equal(sh[0].contract.size.budget, b.tw.contract.size.budget);
+  // An option-only engine keeps the whole budget.
+  const opt = run(engineSpecs(undefined, undefined, { reversion: "options" }));
+  assert.equal(opt.length, 1); assert.equal(opt[0].contract.size.twinShare, undefined); assert.equal(opt[0].contract.size.budget, b.opt.contract.size.budget);
+  // The rules step: every signal engine, dated the day, its own switch.
+  for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion"]) { const r = ENGINES[id].rules; assert.equal(r.date, "2026-12-03", id); assert.match(r.note, /^New rules \(one budget per signal\)/, id); assert.match(r.key, /\|twin:twinBudget$/, id); assert.equal(r.n, r.before.n + 1, id); }
+  assert.ok(!/\|twin:/.test(ENGINES.downside.rules.key), "Downside puts have no twin");
+  const offR = engineSpecs({ twinBudget: false }).technicals.rules;
+  assert.equal(offR.n, ENGINES.technicals.rules.n - 1); assert.match(offR.key, /\|twin:$/); assert.match(offR.switchNote, /One budget per signal.*is switched off/);
+  assert.equal(engineSwitches({ ENGINES_TWIN_BUDGET: "0" }).fixes.twinBudget, false); assert.equal(engineSwitches({}).fixes.twinBudget, true);
+  const d = ownerSettingDef("ENGINES_TWIN_BUDGET"); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build"); assert.match(d.help, /Changes no Top Pick/);
 });
 ok("review pack: Reversion buys a held washout again in half-size share steps, 1 ATR deeper each time, three buys a name at most", () => {
   const st = emptyState(), rec = emptyRecord();
