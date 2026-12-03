@@ -33,6 +33,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - Strategy engines size **one budget per signal**: when a call signal buys both the option and its shares twin, the option is sized on half of the engine's risk budget and the shares on the other half, so one signal risks one budget instead of two (on 2026-12-02 the MU call and its twin each risked about $12,400). The too-dear check still reads the whole budget; a one-leg buy, a shadow, a paper trial, a labeled test, a fixed-count setup and Downside keep the whole budget. Each leg's size notes its share. A dated rules step on the six signal engines; Owner Settings switch `ENGINES_TWIN_BUDGET` (on). No AI call; nothing reads or changes a Top Pick.
 
+### Fixed
+
+- Sports: the MCP slate news shows a team's lineup only when it was posted for that game (it could show the team's lineup from its previous game), the hourly props scan reads soccer game lines (it never asked for them, so no soccer game spread or total was archived), the width warning on team bets names the right league, and the NFL sportsbook prices read again (unavailable in every props scan since 2026-12-03 00:00 UTC, most likely the 16 MB response cap; NFL now gets the same 64 MB room as NBA, and the run log names the failure kind), so NFL book-priced picks can be chosen.
+
 ## 2026-12-02
 
 ### Added

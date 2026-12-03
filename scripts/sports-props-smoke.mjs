@@ -198,7 +198,8 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 4, 'NBA us
   const read = (sport, parts, fetcher = fetchLarge) => loadPropSources({ sport, now, parts,
     env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: fetcher });
   assert.equal((await read('nba', ['reference'])).reference.state, 'ok', 'NBA references may exceed the old 16 and 32 MB caps');
-  assert.equal((await read('nfl', ['reference'])).reference.state, 'unavailable', 'NFL keeps its existing cap');
+  assert.equal((await read('nfl', ['reference'])).reference.state, 'ok', 'NFL references get the same 64 MB room since 2026-12-03');
+  assert.equal((await read('mlb', ['reference'])).reference.state, 'unavailable', 'MLB keeps its existing cap');
   assert.equal((await read('nba', ['lines'])).lines.state, 'unavailable', 'PrizePicks keeps its existing cap');
   const hugeHeader = async () => new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
   assert.equal((await read('nba', ['reference'], hugeHeader)).reference.state, 'unavailable', 'oversized declared responses are refused');
