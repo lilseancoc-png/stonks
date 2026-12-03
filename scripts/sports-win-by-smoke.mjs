@@ -9,6 +9,7 @@ import { teamBetsView, winByLadder } from '../lib/sports/team-bets.mjs';
 import {
   marginBands, MARGIN_BANDS, parseKalshiGameTicker, matchKalshiEvent, kalshiAbbrs, kalshiMarketTeam, kalshiWinByX,
   readKalshiGames, kalshiVsModel, updateWinByRecord, winByRecordSummary, WIN_BY_RECORD_VERSION, KALSHI_GAME_SERIES,
+  kalshiSeriesList, soccerEventTeams,
 } from '../lib/sports/win-by.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { seededRandom, seededNormals } from '../lib/sports/normal.mjs';
@@ -119,7 +120,7 @@ const kg = await readKalshiGames({ fetchText: fakeKalshi(calls), sport: 'nba', g
   ok(kg.ok, 'read ok');
   const failed = await readKalshiGames({ fetchText: async () => { throw new Error('HTTP 503'); }, sport: 'nba', games: upGames, now: NOW });
   ok(!failed.ok && failed.series.KXNBAGAME.error === 'HTTP 503' && !Object.keys(failed.games).length, 'a failed read is noted, never throws');
-  eq(Object.keys(KALSHI_GAME_SERIES), ['nfl', 'nba'], 'both leagues');
+  eq(Object.keys(KALSHI_GAME_SERIES), ['nfl', 'nba', 'mlb', 'soccer'], 'four leagues');
   const kv = kalshiVsModel(fc, up, { ...row, as_of: kg.fetched_utc });
   eq(kv.win_by.map((r) => `${r.team}:${r.wins_by}`), ['aaa:3+', 'lll:6+', 'lll:11+'], 'away team first, then by points');
   near(kv.win_by[1].model, winByLadder(fc, up).lll['6+'], 0.002, 'model chance at the same threshold');
@@ -128,6 +129,66 @@ const kg = await readKalshiGames({ fetchText: fakeKalshi(calls), sport: 'nba', g
   const view = teamBetsView({ sport: 'nba', game: up, model: M, allGames: past, kalshi: { ...row, as_of: kg.fetched_utc } });
   ok(view.margin_bands && view.kalshi && view.kalshi.win_by.length === 3, 'Team bets carries the bands and Kalshi');
   ok(!teamBetsView({ sport: 'nba', game: up, model: M, allGames: past }).kalshi, 'no Kalshi row, no Kalshi block');
+}
+
+// --- MLB and soccer on Kalshi (2026-12-03) ----------------------------------------
+{
+  eq(kalshiSeriesList('mlb').map((s) => s.kind + ':' + s.ticker), ['winner:KXMLBGAME', 'spread:KXMLBSPREAD'], 'MLB: moneyline and run line');
+  const soc = kalshiSeriesList('soccer');
+  eq(soc.length, 7, 'soccer: one winner series per competition');
+  ok(soc.every((s) => s.kind === 'winner' && s.league), 'each soccer series names its competition');
+  eq(kalshiSeriesList('nhl'), [], 'an unknown sport reads nothing');
+  // MLB tickers carry the first pitch (ET) and a doubleheader number.
+  eq(parseKalshiGameTicker('KXMLBGAME-26AUG311845SEABOSG2'), { date: '2026-08-31', time: '1845', teams: 'SEABOS', game: 2 }, 'MLB ticker with time and game 2');
+  eq(parseKalshiGameTicker('KXMLBGAME-26AUG311310SEABOS'), { date: '2026-08-31', time: '1310', teams: 'SEABOS' }, 'MLB ticker with time');
+  eq(parseKalshiGameTicker('KXNFLSPREAD-26OCT25KCSEA'), { date: '2026-10-25', teams: 'KCSEA' }, 'NFL ticker unchanged');
+  eq(parseKalshiGameTicker('KXNBASPREAD-26NOV12AAALLL-LLL5'), null, 'a market ticker is not an event ticker');
+  ok(kalshiAbbrs('az', 'mlb').includes('ARI') && kalshiAbbrs('cws', 'mlb').includes('CHW') && kalshiAbbrs('ath', 'mlb').includes('OAK'), 'MLB code aliases');
+  // A doubleheader: two stored games, same teams, same day; the ticker's time picks one.
+  const g1 = { game_id: 'dh1', status: 'scheduled', home_team: 'bos', away_team: 'sea', local_date: '2026-08-31', start_utc: '2026-08-31T17:10:00Z' }; // 13:10 ET
+  const g2 = { ...g1, game_id: 'dh2', start_utc: '2026-08-31T22:45:00Z' }; // 18:45 ET
+  eq(matchKalshiEvent({ event_ticker: 'KXMLBGAME-26AUG311845SEABOSG2' }, [g1, g2], 'mlb')?.game_id, 'dh2', 'doubleheader game 2 by first pitch');
+  eq(matchKalshiEvent({ event_ticker: 'KXMLBGAME-26AUG311310SEABOS' }, [g2, g1], 'mlb')?.game_id, 'dh1', 'doubleheader game 1 by first pitch');
+  eq(matchKalshiEvent({ event_ticker: 'KXMLBGAME-26AUG311310ARIBOS' }, [g1], 'mlb'), null, 'other teams do not match');
+  const azg = { ...g1, game_id: 'az1', away_team: 'az' };
+  eq(matchKalshiEvent({ event_ticker: 'KXMLBGAME-26AUG311310ARIBOS' }, [azg], 'mlb')?.game_id, 'az1', 'ARI is Arizona');
+  eq(kalshiMarketTeam({ yes_sub_title: 'Boston Red Sox' }, g1, 'mlb'), 'bos', 'MLB market by nickname');
+  eq(kalshiMarketTeam({ yes_sub_title: 'Seattle Mariners' }, g1, 'mlb'), 'sea', 'MLB away market by nickname');
+
+  // Soccer: Kalshi's letters are its own, so clubs come from the labels.
+  const REG = { 1: { code: 'ars', name: 'Arsenal', league: 'eng.1' }, 2: { code: 'mci', name: 'Manchester City', league: 'eng.1' },
+    3: { code: 'mun', name: 'Manchester United', league: 'eng.1' }, 4: { code: 'bay', name: 'Bayern Munich', league: 'ger.1' },
+    5: { code: 'com', name: 'Como', league: 'ita.1' }, 6: { code: 'ars2', name: 'Arsenal', league: 'usa.1' } };
+  const evtS = { event_ticker: 'KXEPLGAME-26DEC06ARSMCI', title: 'Arsenal vs Manchester City', markets: [
+    mk('KXEPLGAME-26DEC06ARSMCI-ARS', 'Arsenal', 0.44, 0.46), mk('KXEPLGAME-26DEC06ARSMCI-TIE', 'Tie', 0.27, 0.29), mk('KXEPLGAME-26DEC06ARSMCI-MCI', 'Man City', 0.29, 0.31)] };
+  eq(soccerEventTeams(evtS, REG, 'eng.1')?.sort(), ['ars', 'mci'], 'clubs by name, alias, inside the competition');
+  eq(soccerEventTeams({ title: 'Arsenal vs Manchester City', markets: [] }, REG, 'eng.1')?.sort(), ['ars', 'mci'], 'or from the event title');
+  eq(soccerEventTeams({ title: 'Como vs Bayern Munich', markets: [] }, REG, 'eng.1'), null, 'clubs from another competition are not matched');
+  eq(soccerEventTeams(evtS, {}, 'eng.1'), null, 'no registry, no match');
+  const sg = { game_id: 's1', league: 'eng.1', status: 'scheduled', home_team: 'ars', away_team: 'mci', local_date: '2026-12-06', start_utc: '2026-12-06T17:30:00Z' };
+  const other = { ...sg, game_id: 's2', league: 'usa.1', home_team: 'ars2' };
+  eq(matchKalshiEvent(evtS, [other, sg], 'soccer', { teams: REG, league: 'eng.1' })?.game_id, 's1', 'soccer event matched to its game');
+  eq(matchKalshiEvent(evtS, [{ ...sg, local_date: '2026-12-09' }], 'soccer', { teams: REG, league: 'eng.1' }), null, 'three days off is another match');
+  eq(matchKalshiEvent(evtS, [sg], 'soccer', { teams: REG, league: 'ger.1' }), null, 'wrong competition, no match');
+  const scalls = [];
+  const sfetch = async (url) => {
+    scalls.push(url);
+    return new URL(url).searchParams.get('series_ticker') === 'KXEPLGAME' ? JSON.stringify({ events: [evtS], cursor: '' }) : JSON.stringify({ events: [], cursor: '' });
+  };
+  const sk = await readKalshiGames({ fetchText: sfetch, sport: 'soccer', games: [sg], teams: REG, now: Date.parse('2026-12-05T12:00:00Z') });
+  eq(scalls.length, 7, 'one request per competition series');
+  const srow = sk.games.s1;
+  ok(srow && srow.winner.ars && srow.winner.mci && srow.winner.tie, 'home, away and draw prices');
+  near(srow.winner.ars + srow.winner.mci + srow.winner.tie, 1, 0.002, 'three-way prices scaled to add to 1');
+  eq(Object.keys(srow.win_by), [], 'no spread series for soccer');
+  ok(sk.series.KXBUNDESLIGAGAME.ok && sk.series.KXBUNDESLIGAGAME.matched === 0, 'an empty series costs one request and matches nothing');
+  // Model vs Kalshi carries the draw row; the record grades Kalshi on its home share.
+  const sfc = { win: { home: 0.45, away: 0.27, tie: 0.28 }, margin: { mean: 0.3, sd: 1.6 } };
+  const skv = kalshiVsModel({ ...fc, win: sfc.win }, sg, { ...srow, as_of: sk.fetched_utc });
+  ok(skv && skv.winner.draw && Math.abs(skv.winner.draw.kalshi - srow.winner.tie) < 1e-9 && skv.winner.draw.model === 0.28, 'draw row: Kalshi and model');
+  ok(!kalshiVsModel(fc, up, { ...kg.games.up1 }).winner.draw, 'no draw row without a draw price');
+  const sfail = await readKalshiGames({ fetchText: sfetch, sport: 'soccer', games: [sg], teams: null, now: Date.parse('2026-12-05T12:00:00Z') });
+  eq(Object.keys(sfail.games), [], 'soccer without the club registry matches nothing');
 }
 
 // --- live record: freeze before the game, grade after -----------------------------

@@ -561,6 +561,8 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(mixRow && mixRow.mixes.some((m) => m.mix === 'g1d1' && m.icons === '👺😈' && m.median_top_multiplier === 3.25) && mixRow.normal_top_multiplier === 3 && mixRow.mixes.find((m) => m.mix === 'g1d1').vs_normal === 1.0833, 'payout log: a Goblin + Demon mix against the all-normal payout: ' + JSON.stringify(mixRow));
   eq([all.line_types.gap_from_normal_line.goblin.median_gap, all.line_types.gap_from_normal_line.demon.median_gap], [-4, 3], 'payout log: how far Goblins and Demons sat from the normal line');
   const pl = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
+  const bt = pl.breakeven_tables.find((x) => x.format === 'power' && x.picks === 2 && x.mix === 'normal' && x.payouts['2'] === 3);
+  ok(bt && bt.breakeven_per_pick === 0.5774 && bt.breakeven_top_only === 0.5774 && bt.return_at['0.60'] === 0.08, 'payout log: a 2-pick 3x table needs 57.7% a pick and returns 8% at 60%: ' + JSON.stringify(bt));
   ok(pl.total >= 1 && pl.by_class.some((c) => c.format === 'power' && c.picks === 2 && c.payout_tables.some((t) => t.table['2'] === 3)), 'payout log: read back by platform and shape');
   const before = JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length;
   const skipped = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 14.5, chance: 0.5 }], operator: 'betr', format: 'power', stake: 10, payouts: { 1: 1.8 }, log_payout: false })).structuredContent;
@@ -619,4 +621,11 @@ await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nhl/model.json'), /read-only/, '
 eq(sportsReadOnlyStore({ get: async () => null }), null, 'a store without raw reads gives no Sports access');
 checks += 6;
 
+{
+  // Flex tables: the misses that still pay lower the needed chance.
+  const { breakevenPerPick, tableReturn } = await import('../lib/sports/payout-log.mjs');
+  eq(breakevenPerPick({ 6: 25, 5: 2, 4: 0.4 }, 6), 0.5421, '6-pick flex 25x / 2x / 0.4x needs 54.2% a pick');
+  ok(Math.abs(tableReturn({ 3: 2.25, 2: 1.25 }, 3, breakevenPerPick({ 3: 2.25, 2: 1.25 }, 3)) - 1) < 1e-3, '3-pick flex: the breakeven chance returns exactly the stake');
+  eq(breakevenPerPick({ 2: 0.5 }, 2), null, 'a table that loses even on certain picks has no breakeven');
+}
 console.log(`Sports MCP smoke passed (${checks} checks).`);
