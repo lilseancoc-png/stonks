@@ -22,11 +22,11 @@ export const SCHED = {
 const split = (pk, team, opp, home, stat) => ({ game: { gamePk: pk }, team: { id: team }, opponent: { id: opp }, isHome: home, stat });
 export const PEOPLE = {
   2025: { people: [
-    { id: 592450, fullName: 'Aaron Judge', primaryPosition: { abbreviation: 'RF' }, stats: [{ group: { displayName: 'hitting' }, splits: [split(700001, 147, 111, true, { plateAppearances: 4, atBats: 4, hits: 2, homeRuns: 1, runs: 3, rbi: 2, totalBases: 5, strikeOuts: 1 })] }] },
+    { id: 592450, fullName: 'Aaron Judge', primaryPosition: { abbreviation: 'RF' }, batSide: { code: 'R' }, pitchHand: { code: 'R' }, stats: [{ group: { displayName: 'hitting' }, splits: [split(700001, 147, 111, true, { plateAppearances: 4, atBats: 4, hits: 2, homeRuns: 1, runs: 3, rbi: 2, totalBases: 5, strikeOuts: 1 })] }] },
     { id: 646240, fullName: 'Rafael Devers', primaryPosition: { abbreviation: '3B' }, stats: [{ group: { displayName: 'hitting' }, splits: [split(700001, 111, 147, false, { plateAppearances: 4, atBats: 3, hits: 1, runs: 2, baseOnBalls: 1, totalBases: 1 })] }] },
   ] },
   2026: { people: [
-    { id: 660271, fullName: 'Shohei Ohtani', primaryPosition: { abbreviation: 'TWP' }, stats: [
+    { id: 660271, fullName: 'Shohei Ohtani', primaryPosition: { abbreviation: 'TWP' }, batSide: { code: 'L' }, pitchHand: { code: 'R' }, stats: [
       { group: { displayName: 'hitting' }, splits: [
         split(777001, 119, 141, false, { plateAppearances: 5, atBats: 4, hits: 2, doubles: 1, homeRuns: 1, runs: 5, rbi: 3, baseOnBalls: 1, strikeOuts: 1, totalBases: 7 }),
         split(777002, 119, 141, true, { plateAppearances: 4, atBats: 4, hits: 1, runs: 2, rbi: 1, totalBases: 1 }),
@@ -34,7 +34,7 @@ export const PEOPLE = {
       ] },
       { group: { displayName: 'pitching' }, splits: [split(777001, 119, 141, false, { battersFaced: 24, outs: 18, earnedRuns: 2, hits: 5, baseOnBalls: 1, strikeOuts: 8, homeRuns: 1, numberOfPitches: 95, gamesStarted: 1, wins: 1 })] },
     ] },
-    { id: 554430, fullName: 'Toronto Starter', primaryPosition: { abbreviation: 'P' }, stats: [{ group: { displayName: 'pitching' }, splits: [
+    { id: 554430, fullName: 'Toronto Starter', primaryPosition: { abbreviation: 'P' }, batSide: { code: 'S' }, pitchHand: { code: 'L' }, stats: [{ group: { displayName: 'pitching' }, splits: [
       split(777001, 141, 119, true, { battersFaced: 22, outs: 15, earnedRuns: 5, hits: 7, strikeOuts: 4, numberOfPitches: 88, gamesStarted: 1, wins: 0 }),
       split(777002, 141, 119, false, { battersFaced: 4, outs: 3, earnedRuns: 0, strikeOuts: 2, numberOfPitches: 14, gamesStarted: 0 }),
     ] }] },

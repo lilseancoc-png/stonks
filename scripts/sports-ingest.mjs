@@ -96,7 +96,8 @@ async function main() {
   // Kalshi's game-winner and win-by markets (free public API); SPORTS_KALSHI=0
   // skips them. Never read from an offline source directory.
   const kalshi = process.env.SPORTS_KALSHI !== '0' && !args['source-dir'];
-  const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi });
+  const marketCheck = process.env.SPORTS_MARKET_CHECK !== '0' && !args['source-dir'];
+  const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi, marketCheck });
   if (sport === 'nba' && !args['source-dir'] && !dryRun) {
     try {
       const tracking = await refreshNBATracking({ store, apiKey: process.env.PROPLINE_API_KEY });

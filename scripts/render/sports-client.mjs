@@ -852,12 +852,13 @@ export function sportsFactory(host, doc, options) {
     const age = K.as_of ? Math.round((Date.now() - Date.parse(K.as_of)) / 3600000) : null;
     const rows = [];
     if (K.winner) for (const t of [g.away_team, g.home_team]) { const w = K.winner[t]; if (w && w.kalshi != null) rows.push(['To win', t, w.kalshi, w.model]); }
+    if (K.winner && K.winner.draw && K.winner.draw.kalshi != null) rows.push(['Draw (90 minutes)', '', K.winner.draw.kalshi, K.winner.draw.model]);
     for (const r of K.win_by || []) rows.push(['Wins by ' + r.wins_by, r.team, r.kalshi, r.model]);
     if (!rows.length) return '';
     const gapCell = (k, m) => { const d = m - k; return '<span class="' + (Math.abs(d) >= 0.05 ? 'sp-model-warn' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>'; };
     return '<div class="sp-table-wrap"><table class="sp-table sp-tb-table sp-tb-kalshi" data-nosort><thead><tr><th>Kalshi market</th><th>Team</th><th class="sp-n">Kalshi</th><th class="sp-n">Model</th><th class="sp-n" title="Model minus Kalshi, in points">Gap</th></tr></thead><tbody>' +
       rows.map(([what, t, k, m]) => '<tr><td>' + escape(what) + '</td><td>' + team(t) + '</td><td class="sp-n"><b>' + pct(k) + '</b></td><td class="sp-n">' + pct(m) + '</td><td class="sp-n">' + gapCell(k, m) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner pair is scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
+      '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner prices (and a soccer draw) are scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
   }
   function tbLadderHtml(TB, lg) {
     const fc = TB.forecast, rows = TB.ladder || [];

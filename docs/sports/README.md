@@ -90,11 +90,12 @@ rest, return, teammates out, and for MLB the starter, park, weather and
 spot), each marked helps / hurts / neutral and whether the forecast already
 counts it. It explains the chances; it never moves one.
 
-**What they do not have.** No Kalshi game prices for either league (NBA and
-NFL only). No free soccer injury report, so soccer availability is read only
+**What they do not have.** No free soccer injury report, so soccer availability is read only
 from the posted lineup about an hour before kickoff. The books post no soccer
 shots, shots on target or saves prices, so those PrizePicks lines have no book
-reference. No batter-vs-pitcher handedness split yet (the logs carry no hand).
+reference. Kalshi game prices, the batter-vs-starter hand, the plate umpire,
+Statcast and a closing-odds check came on 2026-12-03 (MLB and soccer data
+build, below).
 
 **Jobs.** `sports-data.yml` has an `mlb` job (15 minutes) and a `soccer` job
 (30 minutes: the first runs read stored seasons in batches of 1,200), twice a
@@ -477,6 +478,81 @@ Tests: `node scripts/sports-nba-officials-smoke.mjs`,
 `node scripts/sports-stale-line-smoke.mjs` and
 `node scripts/sports-kalshi-props-smoke.mjs` (all run by `sports-nba-smoke`).
 
+## MLB and soccer data build (2026-12-03)
+
+Owner ask: "use every data point we can." Six additions for MLB, soccer and
+the payout log; no AI call and no paid feed. The MLB Stats API, Baseball
+Savant, football-data.co.uk and Kalshi cannot be reached from the build
+sandbox, so each is written to its documented format, tested offline, and
+proven by the counts the first live data run writes to `integrity`.
+
+- **Kalshi game prices for MLB and soccer (`lib/sports/win-by.mjs`).** The
+  data job reads Kalshi's MLB winner (`KXMLBGAME`, the moneyline) and spread
+  (`KXMLBSPREAD`, the run line) series and one winner series per soccer
+  competition (`KXEPLGAME`, `KXLALIGAGAME`, `KXBUNDESLIGAGAME`,
+  `KXSERIEAGAME`, `KXLIGUE1GAME`, `KXMLSGAME`, `KXUCLGAME`; soccer with the
+  draw, clubs matched by name since Kalshi's letters are its own). The
+  Bundesliga, Serie A and Ligue 1 tickers follow Kalshi's naming and were not
+  yet seen live: an unlisted series returns nothing and costs one request.
+  Shown beside the model on Team bets and frozen into the win-by record like
+  NBA and NFL. `SPORTS_KALSHI=0` turns the reads off where the workflow
+  passes it.
+- **Payout log breakeven tables (`lib/sports/payout-log.mjs`,
+  `breakevenTables`).** For every payout table seen (platform, format, picks,
+  Goblin / Demon mix), the chance each pick needs to break even with the
+  flex payouts counted (`breakeven_per_pick`) and with the top payout alone
+  (`breakeven_top_only`), and the return per $1 at 50% to 65% a pick
+  (`sports_get_payout_log` `breakeven_tables`).
+- **Platoon (MLB adapter 2, `sports-model-11`).** Every MLB row and player
+  keeps `bats` / `throws` from the schedule and people reads. The game factor
+  `platoon` reads a hitter's side against the opposing starter's hand (a
+  switch hitter always has the edge), scaled by the league's share of
+  right-handed starts (`rhpShare`, from 200+ starts). A `GAME_FACTORS`
+  candidate on the hitter stats, kept per stat only where it beats leaving
+  it out on later dates.
+- **Plate umpire.** The hydrated schedule now carries `officials`; each
+  final keeps its plate umpire, and the factor `umpire` reads his strikeout,
+  walk and run rates over his stored games against the league, shrunk to 30
+  games and clamped at ±0.5 (`umpireZ`), on the strikeout, walk and run
+  stats. Live from today's schedule when posted (`liveGameContext`).
+  `pick-why` names both reasons, and the player route's `mlb_context`
+  carries `platoon` and `plate_umpire`.
+- **Statcast expected stats (`lib/sports/mlb-statcast.mjs`,
+  `mlb/statcast.json`).** Baseball Savant's expected-statistics leaderboard
+  (its own `csv=true` download), batters and pitchers, two requests a
+  finished season, read again only until November 15 after it, three seasons
+  kept. Three research inputs from the prior season's gaps (expected minus
+  actual, shrunk by plate appearances): `xstats_bat` (xwOBA and xSLG),
+  `xstats_opp` (the opposing starter's xwOBA allowed) and `xstats_pitch`
+  (xERA and xwOBA allowed). A row in season S reads S - 1 only. They are
+  scored in the model check as `research_only` with `would_apply` and never
+  served until a holdout passes them; the player route and
+  `sports_get_player` show the player's numbers as context (`statcast`).
+- **Soccer closing-odds check (`lib/sports/soccer-market-check.mjs`,
+  `soccer/market-check.json`).** football-data.co.uk's free league CSVs
+  (Premier League `E0`, LaLiga `SP1`, Bundesliga `D1`, Serie A `I1`, Ligue 1
+  `F1`) carry every finished match's score and closing 1X2 prices (Pinnacle's,
+  else the market average, else Bet365's). The soccer data job reads each at
+  most once per US Eastern day, removes the margin with Shin's method,
+  matches each match to the forecast the win-by record froze before kickoff
+  (same league and clubs, within a day), and grades both on the 90-minute
+  result: paired three-way Brier score and log loss, `collecting` until 30
+  matches, then `market_better`, `model_better` or `no_clear_difference` at a
+  paired t of 2. It also checks football-data's final score against ours; a
+  match whose scores disagree is listed and not graded. Club names football
+  data shortens are mapped in `FD_NAMES`; clubs it cannot place are listed
+  per league (`unmatched`). Shown as `market_check` on
+  `sports_get_model_check` and `closing_odds_check` on `sports_team_odds`
+  (MCP warnings `MARKET_BETTER`, `SCORE_MISMATCH`). Context only. Switch
+  `SPORTS_MARKET_CHECK=0` (read by `scripts/sports-ingest.mjs`).
+
+Tests: `node scripts/sports-context-smoke.mjs` (platoon, umpire),
+`node scripts/sports-mlb-statcast-smoke.mjs`,
+`node scripts/sports-soccer-market-check-smoke.mjs` (all run by
+`sports-mlb-soccer-smoke`), `node scripts/sports-win-by-smoke.mjs` (Kalshi
+MLB and soccer) and `node scripts/sports-mcp-smoke.mjs` (payout tables, MCP
+fields).
+
 ## Pages
 
 | Page | `?tab=` | What it shows |
@@ -693,6 +769,8 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
 | `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
+| `statcast` | `mlb/statcast.json` | MLB data job (Baseball Savant expected stats per finished season, three kept; since 2026-12-03) |
+| `market-check` | `soccer/market-check.json` | soccer data job (football-data.co.uk closing 1X2 prices matched to the frozen forecasts, with the graded summary; since 2026-12-03) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
 | `observations` | `markets/observations.json` | Pick Builder (captured lines, append-only) |
 | `journal` | `journal/entries.json` | Pick Builder (paper entries, append-only revisions) |
@@ -1861,6 +1939,9 @@ Update Checker lists the pages as on-demand.
 | MLB | [MLB Stats API](https://statsapi.mlb.com/) schedule and bulk game logs, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | Soccer | ESPN site API scoreboards and match summaries for seven competitions, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | MLB and soccer lines | PropLine PrizePicks lines, reference books (NBA's list) and game spreads, totals and moneylines (soccer three-way), read only for leagues with a game in the next 36 hours | Free key, read-only | `sports-mlb-soccer` |
+| MLB expected stats | [Baseball Savant](https://baseballsavant.mlb.com/leaderboard/expected_statistics) expected-statistics leaderboard CSV, two reads a finished season (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
+| Soccer closing odds | [football-data.co.uk](https://www.football-data.co.uk/) league result CSVs (five leagues), at most once a day each (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
+| MLB and soccer game prices on Kalshi | Kalshi's public read API (MLB winner and run line, one winner series per soccer competition), read by the data job (since 2026-12-03) | Free, no key, read-only | `sports-mlb-soccer-data` |
 | Lines | Typed in, or read from a screenshot by Claude/ChatGPT | — | `sports-pick-builder` |
 
 ### Book-price fallbacks (2026-11-13)
