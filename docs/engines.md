@@ -2298,6 +2298,49 @@ Tests: `node scripts/engines-smoke.mjs` (the "review pack" checks),
 `node scripts/engines-browser.mjs`, `node scripts/webull-shares-smoke.mjs`
 (the catch-up).
 
+## One budget per signal (2026-12-03)
+
+Owner, 2026-12-03 ("build 2", from the Webull book review of 2026-12-02,
+doc https://claude.ai/artifact/Tpej7Nay2FtS9YFZfWsWEe). Since the calls-back
+change of 2026-12-02 every signal engine buys an option plus a shares twin
+on a call signal, and each leg was risk sized on a whole budget, so one
+signal risked two. On 2026-12-02 Fundamentals' MU 850 call (5 contracts,
+about $12,400 of risk at 1.25x conviction) and its 63-share twin (about
+$12,400) carried about $24,800 on one signal, 2.5x the engine's per-trade
+budget, and nearly all of the paper book's market risk. The per-engine
+sizing plan said the option and its twin share one budget; the code sized
+the twin from the whole budget again.
+
+**The rule** (`ENGINES_TWIN_BUDGET`, fix `twinBudget`, constant `TWIN` in
+`config.mjs`, rules step 18 "one budget per signal" on the six signal
+engines, key `|twin:`). When a trade will buy a shares twin, `stepBook`
+sizes the option on `TWIN.optionShare` (0.5) of the engine's risk budget and
+the twin on the rest (`splitSizing` in `book.mjs`). Everything after the
+budget is unchanged and applies to each leg as before: conviction, the
+market tape, the credit and net-the-book steps, the loser brake, the risk
+dial, the account limits and the NAV caps. Each leg's `size` carries
+`twinShare` and `wholeBudget`, and its `why` ends "50% of the signal's
+$X budget, the shares twin takes the rest (one budget per signal)" (the
+twin: "the option takes the rest").
+
+What keeps the whole budget:
+- a signal that ends up buying one leg: options-only or shares-only
+  engines, the IV vehicle's shares-only buy, an option too dear or not
+  found (the shares then take the whole budget), a stock with no price to
+  buy the twin at;
+- shadow trades (no twin is bought), paper trials and labeled tests (their
+  tested sizes), setups with a fixed contract count, core holdings and
+  Downside puts (no twin).
+
+The too-dear check still reads the whole budget (`dearBudget`), so the
+same contracts qualify as before; only the count changes. Minimums are
+unchanged (one contract, one share), so a contract whose risk is over half
+the budget still buys one, and a twin with no stop to size from buys its usual
+dollar lot as before (only its option is halved). Off: each leg on a whole budget again. Trades
+already open keep their size. The engines page's review block shows the
+switch. No AI call, no new fetch; nothing reads or changes a Top Pick.
+Test: `node scripts/engines-smoke.mjs` ("one budget per signal").
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.
