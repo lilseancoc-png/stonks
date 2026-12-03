@@ -9,6 +9,7 @@ import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
 import { recordLineHistory } from '../lib/sports/line-history.mjs';
+import { attachStaleLines } from '../lib/sports/stale-line.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
@@ -72,6 +73,9 @@ for (const sport of requested ? [requested] : ALL) {
     // Every step of every line (lib/sports/line-history.mjs; counts only).
     const history = await recordLineHistory({ store, sport, view, sources, now });
     console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
+    // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
+    const stale = await attachStaleLines({ store, sport, view, now });
+    console.log(`${sport}: stale lines ${stale.state}; ${stale.flagged ?? 0} flagged (${stale.with ?? 0} with, ${stale.against ?? 0} against), rule ${stale.rule || 'off'}, ${stale.dropped ?? 0} dropped`);
     // How the feed's lines were tied to stored players (counts only).
     const m = view.matching || {};
     console.log(`${sport}: lines matched by id ${m.id || 0}, by name ${m.name || 0}, by name variant ${m.variant || 0}; ${m.unmatched_players || 0} player names not matched`);
