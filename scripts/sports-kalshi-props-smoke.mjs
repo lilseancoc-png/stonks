@@ -83,10 +83,42 @@ eq(nbaMarketForProp(pick, two, NOW).state, 'thin', 'two books are thin');
 const three = nbaMarketForProp(pick, [...two, b], NOW);
 ok(three.state === 'supported' && three.books.some((x) => x.book === 'kalshi'), 'Kalshi is the third book');
 
+// Audit replay: three books exact at 26.5, Kalshi rungs only at 24.5 / 29.5.
+// A rung that is not the slip's line must not lower the chance or drop the pick.
+const pick26 = { ...pick, threshold: 26.5 };
+const at = (name, over) => ({ ...book(name, over, 1 - over), threshold: 26.5 });
+const three26 = [at(NBA_BOOKS[0], 0.57), at(NBA_BOOKS[1], 0.58), at(NBA_BOOKS[2], 0.56)];
+const rung = (t, over) => ({ ...b, threshold: t, over_probability: over, under_probability: 1 - over });
+const before26 = nbaMarketForProp(pick26, three26, NOW), with26 = nbaMarketForProp(pick26, [...three26, rung(24.5, 0.66), rung(29.5, 0.33)], NOW);
+eq([with26.state, with26.low, with26.probability, with26.method, with26.book_count], [before26.state, before26.low, before26.probability, 'exact', 3], 'an off-line Kalshi rung is not a book');
+const exact26 = nbaMarketForProp(pick26, [...three26, rung(26.5, 0.6)], NOW);
+eq([exact26.book_count, exact26.method, exact26.low], [4, 'exact', 0.56], 'an exact Kalshi rung counts');
+
+// Either team order ties a Kalshi event to the PropLine game.
+const flipped = await readKalshiProps({ events, now: NOW, env: {}, fetchJson: async (url) => {
+  const s = new URL(url).searchParams.get('series_ticker');
+  return { events: s === 'KXNBAREB' ? [{ event_ticker: 'KXNBAREB-26DEC03BOSNYK', markets: ladder('Jayson Tatum', 'rebounds', [[8, 46, 49]]) }] : [], cursor: '' };
+} });
+eq(flipped.quotes.length, 1, 'home-first ticker still matches');
+
+// A slow Kalshi does not hold the board past the budget.
+const t0 = Date.now();
+const slow = await readKalshiProps({ events, now: NOW, env: {}, fetchJson: async (url) => {
+  const s = new URL(url).searchParams.get('series_ticker');
+  if (s === 'KXNBAREB') return { events: kalshi.KXNBAREB, cursor: '' };
+  return new Promise(() => {});
+} });
+ok(Date.now() - t0 < KALSHI_PROPS.budgetMs + 1500 && slow.timed_out === true, 'stops at the time budget');
+eq([slow.state, slow.quotes.length, slow.series.KXNBAPTS.error, slow.series.KXNBAREB.error], ['ok', 1, 'timeout', undefined], 'keeps what was read');
+
+// Kalshi's ladder is not a main line in the line history (rungs jump between scans).
+ok(/q\.book === 'kalshi'/.test(readFileSync(new URL('../lib/sports/line-history.mjs', import.meta.url), 'utf8')), 'line history leaves the ladder out');
+
 // The Owner Settings switch reaches the props scan and the board.
 eq(runtimeEnvOverrides({ values: { SPORTS_KALSHI_PROPS: false } }), { SPORTS_KALSHI_PROPS: '0' }, 'Owner Settings switch');
 ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_KALSHI_PROPS"/.test(readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8')), 'board reads the site switch');
 ok(/SPORTS_KALSHI_PROPS/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'hourly scan reads it');
+ok(/SITE_KEYS = \['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE'\]/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'data job reads the stale-line switch');
 
 console.log(`sports-kalshi-props-smoke: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

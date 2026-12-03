@@ -115,7 +115,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-2` picker.** The board issues a prop
+**NBA uses the selective `nba-market-3` picker** (`nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose conservative estimate favors that side. A game can have

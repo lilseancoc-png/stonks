@@ -177,7 +177,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(oneTeam.slates.find((s) => s.day === 'today').picks.length, 0);
   l.lineups = { state: 'ok', observed_utc: date, teams: normalizeNBALineups(rawLineups, teamCode) };
   const populated = await normal();
-  assert.equal(populated.rank_version, 'nba-market-2');
+  assert.equal(populated.rank_version, 'nba-market-3');
   assert.equal(populated.games[0].picks.length, 2);
   assert.deepEqual(populated.games[0].opportunity.picks.map((p) => p.stat).sort(), ['assists', 'rebounds']);
   assert.equal(populated.games[0].opportunity.picks.find((p) => p.stat === 'rebounds').opportunity.mean, 8);
