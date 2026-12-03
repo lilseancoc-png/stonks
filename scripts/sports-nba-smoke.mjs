@@ -200,3 +200,4 @@ console.log(`Sports NBA smoke passed (${checks} checks).`);
 // them without a package.json change.
 await import('./sports-mlb-soccer-smoke.mjs');
 await import('./sports-nfl-advanced-smoke.mjs');
+await import('./sports-nba-officials-smoke.mjs');
