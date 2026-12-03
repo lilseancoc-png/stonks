@@ -10781,6 +10781,8 @@ function engEvidenceNote(t){
     lis.push('<li><b>Theme cap:</b> ' + (th.openLongs || 0) + ' open engine long' + (th.openLongs === 1 ? '' : 's') + ' worth ' + engUsd(th.usd).replace('+', '') + (th.openLongs < th.minOpen ? '; the cap reads once ' + th.minOpen + ' are open.' : '; a group at ' + th.capPct + '% or more takes no new long.') + off(th) + '</li>');
     lis.push('<li><b>Net the book:</b> a trade against a held side opens at ' + slpNum((rv.oppositeHalf && rv.oppositeHalf.mult) || 0.5, 1) + 'x.' + off(rv.oppositeHalf) + '</li>');
     lis.push('<li><b>Dip ladder:</b> ' + (dl.open || 0) + ' step' + (dl.open === 1 ? '' : 's') + ' open (Reversion washout and capitulation names, ' + (dl.stepAtr || 1) + ' ATR deeper each time, ' + (dl.maxSteps || 3) + ' buys a name at most, ' + Math.round((dl.addBudgetX || 0.5) * 100) + '% of the budget each).' + off(dl) + '</li>');
+    var tb = rv.twinBudget;
+    if (tb) lis.push('<li><b>One budget per signal:</b> ' + (tb.on ? 'an option and its shares twin split one risk budget (' + Math.round((tb.optionShare || 0.5) * 100) + '% to the option, the rest to the shares).' : 'each leg takes a whole budget.') + off(tb) + '</li>');
     lis.push('<li><b>Vehicle by IV</b> and <b>measure-only learning:</b> ' + (rv.ivVehicle && rv.ivVehicle.on ? 'on' : 'vehicle off') + ', ' + (rv.learnMeasure && rv.learnMeasure.on ? 'on' : 'learning acts') + '.</li>');
     lis.push('<li><b>High-yield spreads</b> (Macro’s HYG trial): ' + (hy ? slpNum(hy.oas, 2) + '% (' + escapeHtml(engDay(hy.date)) + '), 63-session peak ' + slpNum(hy.peak63, 2) + '%, the year’s 80th percentile ' + slpNum(hy.p80, 2) + '%, ' + slpPts(hy.chg20, 2) + ' in 20 sessions. ' + (hy.ease ? '<b>Easing from a wide peak: the trial may buy HYG.</b>' : 'Not an easing from a wide peak.') : 'no reading at the last run') + '</li>');
     var themeTable = groups ? slpTable([['Sector group', 'l'], ['Open longs', 1], ['Share', 1], ['New longs']], groups) : '';
@@ -14988,7 +14990,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
   // surfaces non-fresh sources so traders know the anchor is degraded.
-  var RFR_META = {"source":"fresh","asOf":"2026-12-02","ageDays":null};
+  var RFR_META = {"source":"cached","asOf":"2026-12-02","ageDays":1};
   var CHAIN_CACHE = Object.create(null);
   var state = { symbol: null, spot: null, expirations: [], chains: {}, currentExp: null, news: null, technicals: null, priceSeries: null, intradaySeries: null, fundamentals: null, social: null, chainRequestSeq: 0 };
   var ownerAutoPicks = { data: null, pending: null };
@@ -46491,12 +46493,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const age = K.as_of ? Math.round((Date.now() - Date.parse(K.as_of)) / 3600000) : null;
     const rows = [];
     if (K.winner) for (const t of [g.away_team, g.home_team]) { const w = K.winner[t]; if (w && w.kalshi != null) rows.push(['To win', t, w.kalshi, w.model]); }
+    if (K.winner && K.winner.draw && K.winner.draw.kalshi != null) rows.push(['Draw (90 minutes)', '', K.winner.draw.kalshi, K.winner.draw.model]);
     for (const r of K.win_by || []) rows.push(['Wins by ' + r.wins_by, r.team, r.kalshi, r.model]);
     if (!rows.length) return '';
     const gapCell = (k, m) => { const d = m - k; return '<span class="' + (Math.abs(d) >= 0.05 ? 'sp-model-warn' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>'; };
     return '<div class="sp-table-wrap"><table class="sp-table sp-tb-table sp-tb-kalshi" data-nosort><thead><tr><th>Kalshi market</th><th>Team</th><th class="sp-n">Kalshi</th><th class="sp-n">Model</th><th class="sp-n" title="Model minus Kalshi, in points">Gap</th></tr></thead><tbody>' +
       rows.map(([what, t, k, m]) => '<tr><td>' + escape(what) + '</td><td>' + team(t) + '</td><td class="sp-n"><b>' + pct(k) + '</b></td><td class="sp-n">' + pct(m) + '</td><td class="sp-n">' + gapCell(k, m) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner pair is scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
+      '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner prices (and a soccer draw) are scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
   }
   function tbLadderHtml(TB, lg) {
     const fc = TB.forecast, rows = TB.ladder || [];
@@ -46869,6 +46872,22 @@ function scenarioEventPhase(ev, now = Date.now()) {
           : lg === 'soccer' ? 'line-ups and injuries are not in the data (there is no free injury report); the game’s odds and a first game back count only for the stats where that helped in testing.'
           : 'the player’s own injury and rest are not in the data; the game’s spread and total and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
   }
+  // NFL advanced read-out (nflverse adapter 4): last 4 games and the season,
+  // plus the newest depth chart. Only the figures the player carries.
+  const ADV_ROWS = [['target_share', 'Target share', 'pct'], ['air_yards_share', 'Air-yards share', 'pct'], ['wopr', 'WOPR', 'n'], ['adot', 'Avg depth of target', 'n'],
+    ['racr', 'Receiving yards per air yard (RACR)', 'n'], ['yac_per_catch', 'Yards after catch per catch', 'n'], ['receiving_epa_per_target', 'EPA per target', 'n'],
+    ['rushing_epa_per_carry', 'EPA per carry', 'n'], ['cpoe', 'Completion % over expected', 'n'], ['passing_epa_per_dropback', 'EPA per dropback', 'n'],
+    ['sack_rate', 'Sack rate', 'pct'], ['passing_adot', 'Passing depth per attempt', 'n'], ['first_downs_per_game', 'First downs per game', 'n']];
+  function advancedHtml(P, lg) {
+    if (lg !== 'nfl') return '';
+    const A = P.advanced, D = P.depth_chart;
+    const fmt = (v, k) => (isNum(v) ? (k === 'pct' ? (Math.round(v * 1000) / 10).toFixed(1) + '%' : (Math.round(v * 100) / 100).toFixed(2)) : '—');
+    const rows = A ? ADV_ROWS.filter(([k]) => isNum(A.last && A.last[k]) || isNum(A.season && A.season[k])) : [];
+    const dc = D && typeof D.starter === 'boolean' ? '<p class="sp-note">Depth chart' + (D.as_of ? ' (' + escape(D.as_of) + ')' : '') + ': ' + (D.starter ? 'listed as a starter.' : 'listed behind the starter.') + '</p>' : '';
+    if (!rows.length) return dc;
+    return '<h5>Advanced (nflverse)</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th></th><th class="sp-n">Last ' + num(A.last ? A.last.games : 0) + '</th><th class="sp-n">Season</th></tr></thead><tbody>' +
+      rows.map(([k, t, kind]) => '<tr><td>' + escape(t) + '</td><td class="sp-n">' + fmt(A.last && A.last[k], kind) + '</td><td class="sp-n">' + fmt(A.season && A.season[k], kind) + '</td></tr>').join('') + '</tbody></table></div>' + dc;
+  }
   function recentGamesHtml(P, lg) {
     const list = P.games.slice(0, 6), ks = keyStats(P, lg).slice(0, 5);
     if (!list.length) return '';
@@ -46945,7 +46964,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
-    return forecastBlockHtml(P, lg) + recentGamesHtml(P, lg);
+    return forecastBlockHtml(P, lg) + advancedHtml(P, lg) + recentGamesHtml(P, lg);
   }
   function playerPanelHtml(lg) {
     const L = league(lg);
@@ -47822,7 +47841,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-2' ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
