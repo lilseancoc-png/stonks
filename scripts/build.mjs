@@ -78,6 +78,7 @@ import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
+import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode } from "../lib/event-second-check.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
@@ -34257,6 +34258,8 @@ const AI_FUNDAMENTALS_MODEL = insightModel(process.env.AI_FUNDAMENTALS_MODEL || 
 // (visible as cachedContentTokenCount > 0 in data/ai-usage.json).
 // AI_COMBINED=0 disables this path and falls back to the two
 // independent attachAiNewsTakes / attachFundamentalsJudgments calls.
+// Event desk build B: the second check on would-be-high news events.
+const EVENT_CHECK_MODEL = insightModel(process.env.AI_EVENT_CHECK_MODEL || "gemini-3.6-flash", "analysis");
 const AI_TICKER_MODEL = insightModel(process.env.AI_TICKER_MODEL || "gemini-3.1-flash-lite");
 const AI_COMBINED = process.env.AI_COMBINED !== "0";
 // Prompt caching for the judgment pass (2026-11-19, lib/ai-prompt-cache.mjs).
@@ -41075,8 +41078,12 @@ async function main() {
     if (newsLogRowsMemo) return newsLogRowsMemo;
     const rows = readNewsEventLog(newsEventLogPrev).rows;
     newsLogRowsMemo = relabelEvents(rows, { refsOf: (sym) => ({ revenue: Number(chains?.[sym]?.fundamentals?.revenue) || null, marketCap: Number(chains?.[sym]?.fundamentals?.marketCap) || null }) });
+    // Event desk build B: the second check's verdicts ride along, and lower
+    // a label only once the check has passed the answer key.
+    if (eventSecondCheckState) newsLogRowsMemo = applySecondChecks(newsLogRowsMemo, eventSecondCheckState, { apply: eventSecondCheckApply });
     return newsLogRowsMemo;
   };
+  let eventSecondCheckState = null, eventSecondCheckApply = false;
   // The prior Valuation lab file, for the AI grader's valuation block
   // (PICKS_GRADER_VALUATION; the lab itself is rebuilt after Top Picks).
   // Read before the wipe; missing or bad = no valuation block this run.
@@ -41118,6 +41125,44 @@ async function main() {
     // first fundamentals request will naturally wait for the news-takes
     // window to drain. Same for the narrative pass that runs next.
     await attachFundamentalsJudgments(chains);
+  }
+  // Event desk build B (lib/event-second-check.mjs, 2026-12-03): the
+  // analysis model reads every event the rules still call high impact (this
+  // bake's reads plus the log) and may lower it, only with a quote code finds
+  // in the text, and only once it has passed the answer key
+  // (research/events/label-answer-key.json, run once per check version).
+  // Verdicts are kept in news-events.json; 40 events and EVENTS_AI_USD_DAY
+  // ($0.60) a day at most. EVENTS_SECOND_CHECK=0 off, =record never applies.
+  if (newsEventsEnabled(process.env) && secondCheckMode(process.env) !== "off") {
+    try {
+      const nowIso = new Date().toISOString();
+      const current = {};
+      for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
+      const answerKey = await readFile(resolve(ROOT, "research/events/label-answer-key.json"), "utf8").then(JSON.parse).catch(() => null);
+      const aiOn = hasInsightKey();
+      const r = await secondCheckPass({
+        current, rows: newsLogRowsNow(), nowIso, today: etDateKey(new Date(nowIso)), prior: newsEventLogPrev?.secondCheck || null,
+        env: process.env, model: EVENT_CHECK_MODEL, answerKey,
+        names: Object.fromEntries(Object.entries(chains).map(([s, d]) => [s, d?.fundamentals?.name || null]).filter(([, n]) => n)),
+        deps: aiOn ? {
+          client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError,
+          costOf: (model, u) => Number.isFinite(u?.estimatedUsd) ? u.estimatedUsd : estimateAiBucketCost(model, { calls: 1, inputTokens: u?.promptTokenCount || 0, outputTokens: u?.candidatesTokenCount || 0, cachedTokens: u?.cachedContentTokenCount || 0, thoughtTokens: u?.thoughtsTokenCount || 0, mode: "inline" }),
+        } : null,
+        log: (line) => console.log(`  · event second check: ${line}`),
+      });
+      eventSecondCheckState = r.state;
+      eventSecondCheckApply = secondCheckGate(r.state).apply;
+      for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) d._newsEvents.list = applySecondChecks(d._newsEvents.list, r.state, { apply: eventSecondCheckApply, sym });
+      newsLogRowsMemo = null;
+      // Counts only: this log is public.
+      console.log(`Event second check: ${r.checked} checked, ${r.lowered} would lower, ${r.unverified} quote(s) not found, ${r.calls} call(s), ~$${r.usd.toFixed(3)}; verdicts ${eventSecondCheckApply ? "apply" : "recorded only"}${r.skipped ? ` (${r.skipped})` : ""}${r.error ? ` (${r.error})` : ""}`);
+    } catch (err) {
+      eventSecondCheckState = newsEventLogPrev?.secondCheck || null;
+      eventSecondCheckApply = false;
+      console.warn(`[event-second-check] skipped: ${String(err?.message || err).slice(0, 200)}`);
+    }
+  } else if (newsEventLogPrev?.secondCheck) {
+    eventSecondCheckState = newsEventLogPrev.secondCheck;
   }
   const freeNewsEvidence = await freeNewsPromise;
   _newsFeedHeadlineRows.push(...evidenceFeedRows(freeNewsEvidence));
@@ -43937,6 +43982,12 @@ async function main() {
       // did not build keeps the prior list.
       if (newsReviewNow) { const { bySym, ...rv } = newsReviewNow; upd.log.review = rv; }
       else if (newsEventLogPrev?.review) upd.log.review = newsEventLogPrev.review;
+      // The second check's verdicts and answer-key result (build B), and a
+      // short summary beside the review list for the MCP.
+      if (eventSecondCheckState) {
+        upd.log.secondCheck = eventSecondCheckState;
+        if (upd.log.review) upd.log.review = { ...upd.log.review, secondCheck: secondCheckSummary(eventSecondCheckState, process.env, etDateKey(new Date(builtAtIso))) };
+      }
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
       newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });

@@ -162,8 +162,56 @@ showed as high on Dec 3 with a written rubric; scored by
 true high kept). The key is small, the truth is a written judgment (Owner
 spot-check pending), and the MCP did not give each item's source tier or
 horizon, so those are filled with the values that made the old rules say
-high. The second check (event desk build B) is measured on a larger key before
-it may act.
+high. The second check (build B, below) must pass this key before it may act.
+
+### Second check on big news (event desk build B, 2026-12-03)
+
+`lib/event-second-check.mjs`. Every event the rules still call high impact
+(this bake's reads plus the log; not a filing fact, not macro, not off topic
+or low confidence; up to 63 days old for quarters-long events, 7 for the rest)
+is read once by the bake's analysis model (Sonnet under Claude,
+`AI_EVENT_CHECK_MODEL` overrides; thinks at medium effort), up to 20 events a
+call. It sees the headline, the first read's detail, type, surprise, horizon,
+confidence, source, stated amount and the rules' reasons, and answers high,
+medium or low under the answer key's rubric, with one reason and a quote of 5
+to 25 words copied from the headline or detail. Unsure means high.
+
+- **Lower only.** A verdict below high changes a label only when code finds
+  the quote in the text the model was shown (`quoteVerified`: case, spaces,
+  curly quotes and end punctuation aside). A verdict of high never changes
+  anything, and nothing is ever raised. Filing facts (`hard`) are never sent.
+- **Answer-key gate.** Once per check version (`SECOND_CHECK_VERSION`), the
+  same model and prompt read the 40 answer-key items (two calls). Verdicts
+  apply only when it gets 80%+ of the scored items right, lowers no true high
+  and answers every item; until then (and always with `EVENTS_SECOND_CHECK=record`)
+  each verdict is only shown. A run that errors or skips items is tried again
+  on the next bake; a run that scores under the bar stays recorded until the
+  check version changes.
+- **Where it acts.** An applied verdict sets the event's impact (with a
+  "Second check: ..." reason first), so it leaves the engine event gate
+  (`engineEvents`), grade v2's long reading (`longEvents`) and the review list
+  unless it is still flagged; one lowered to low never closes a trade
+  (`killerFor`). The grader's news line says "lowered by the second check".
+  The bake applies verdicts to this bake's reads and to the log rows where it
+  reads them, like the v2 labels; stored rows keep their label.
+- **Shown.** The review list items carry `secondCheck` (verdict, reason,
+  quote, quote found, applied); MCP `get_event_risk` shows `second_check` per
+  big-news item and `big_news_second_check` (mode, applies, answer-key score).
+- **State** is `secondCheck` inside `news-events.json` (Owner-only, read
+  before the wipe): verdicts by event (the review list's key, 70 days, 1,500
+  at most), the answer-key result and each ET day's events / calls / spend.
+- **Caps.** 40 events a day; `EVENTS_AI_USD_DAY` ($0.60, Owner Settings, AI &
+  cost) of the event desk's estimated spend a day, the answer-key run
+  included; the bake's own daily AI caps still apply.
+  `EVENTS_SECOND_CHECK` (Owner Settings, Data & desks): on (default), record,
+  off.
+
+Cost: about $0.02 to $0.05 a call on Sonnet (20 events in, a short line
+each out, medium thinking); a busy day is 2 to 6 calls, so about $0.05 to
+$0.30, plus about $0.05 to $0.10 once for the answer-key run. Call types `event-second-check` and
+`event-second-check-key` on Running costs. Test:
+`node scripts/event-second-check-smoke.mjs` (run by event-labels-smoke), a fake
+model, no AI call.
 
 ## 2. News event log (Owner-only)
 
@@ -276,6 +324,9 @@ more output tokens and 400 more input tokens per fresh read, about $0.01 to
 $0.03 a trading day on Haiku); its re-read falls on the same first build as
 #948's. Impact, priced in, the review list, the presets and the event gate are
 rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
+The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
+events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
+plus about $0.05 to $0.10 once per check version for the answer-key run.
 
 ## Tests
 
