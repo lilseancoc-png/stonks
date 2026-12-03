@@ -8,6 +8,8 @@ import { staleLineOf, staleSide, staleRule, attachStaleLines, updateStaleLineRec
 import { sportsKey } from '../lib/sports/store.mjs';
 import { propRecordView } from '../lib/sports/prop-record.mjs';
 import { modelSummary } from '../lib/sports/models.mjs';
+import { readFileSync } from 'node:fs';
+import { runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -108,5 +110,10 @@ eq(Object.keys(s.stale_line).sort(), ['lines', 'rule', 'version'], 'model check 
 eq(Object.keys(s.stale_line.lines).sort(), ['apart', 'stale', 'stale_line_kind', 'stale_price_kind'], 'counts by kind');
 ok(!('stale_line' in modelSummary({ model_version: 'x', evaluation: {} })), 'no record, no block');
 ok(STALE_LINE.ruleMin === 30, 'rule needs 30 decided');
+
+// The Owner Settings site switch reaches the board and the hourly scan.
+eq(runtimeEnvOverrides({ values: { SPORTS_STALE_LINE: false } }), { SPORTS_STALE_LINE: '0' }, 'Owner Settings switch');
+ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_STALE_LINE"/.test(readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8')), 'board reads the site switch');
+ok(/SPORTS_STALE_LINE/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'hourly scan reads it');
 
 console.log(`sports-stale-line-smoke: ${n} checks passed`);

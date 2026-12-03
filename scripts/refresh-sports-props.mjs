@@ -17,12 +17,13 @@ if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
-// Same for "Kalshi NBA player props" (SPORTS_KALSHI_PROPS).
-if (process.env.SPORTS_LINE_HISTORY == null || process.env.SPORTS_KALSHI_PROPS == null) {
+// Same for "Kalshi NBA player props" and "Sports stale-line flag".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE'];
+if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
-    for (const k of ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS']) if (process.env[k] == null && o[k]) process.env[k] = o[k];
-  } catch { console.log('line history / Kalshi props: owner settings unreadable; on by default'); }
+    for (const k of SITE_KEYS) if (process.env[k] == null && o[k]) process.env[k] = o[k];
+  } catch { console.log('sports site switches: owner settings unreadable; on by default'); }
 }
 let failed = false;
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);

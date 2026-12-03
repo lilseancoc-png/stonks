@@ -72,8 +72,9 @@ const store = { backend: 'r2', rawGet: async () => null, rawPut: async () => { w
 const capture = await capturePropPicks({ store, view: timingView, now, clock: () => now + 60000 });
 assert.equal(capture.state, 'ok'); assert.equal(capture.added, 0); assert.equal(writes, 0, 'late acquisition cannot record a post-kickoff line');
 
-const originalFetch = globalThis.fetch; let fetches = 0;
+const originalFetch = globalThis.fetch; let fetches = 0, kalshiReads = 0;
 globalThis.fetch = async (url) => {
+  if (String(url).includes('kalshi.com')) { kalshiReads++; return new Response(JSON.stringify({ events: [] })); }
   fetches++;
   return new Response(JSON.stringify(String(url).endsWith('/lineups') ? { games: [] } : String(url).includes('prop-line') ? [{ id: 'cache-event', home_team: 'Los Angeles Lakers', away_team: 'Golden State Warriors', commence_time: early,
     bookmakers: [{ key: 'prizepicks', markets: [{ key: 'player_points', last_update: at, outcomes: [{ description: players[0].name, name: 'Over', point: 15.5, dfs_odds_type: 'standard' }] }] }] }]
@@ -84,6 +85,8 @@ try {
   assert.equal((await loadPropSources(params)).lines.lines.length, 1);
   assert.equal((await loadPropSources({ ...params, now: now + 60000 })).lines.lines.length, 0);
   assert.equal(fetches, 5, 'NBA reuses its four bulk PropLine reads and injury cache but still closes started events');
+  // Kalshi's NBA ladders ride the cached reference read: one read per series, not per call.
+  assert.equal(kalshiReads, 4, 'Kalshi props share the reference cache');
 } finally { globalThis.fetch = originalFetch; }
 
 // A real-size research dataset exceeds one function response. Every page
