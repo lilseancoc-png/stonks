@@ -579,6 +579,20 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(G0 && G0.injuries.gs.some((r) => r.name === gsStar.name && r.status === 'Questionable') && Array.isArray(G0.injuries.bos), 'slate news: the injury report by team');
   const lm = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15' })).structuredContent.results;
   eq([lm.archived_lines, lm.moved, lm.moves[0]?.player_id, lm.moves[0]?.move, lm.moves[0]?.direction], [2, 1, bosStar.player_id, 2, 'up'], 'line moves: the moved line, up 2');
+  ok(!('paths' in lm), 'line moves: no paths unless asked or filtered');
+  // The full line history (lib/sports/line-history.mjs, from 2026-12-03).
+  const { gzipSync } = await import('node:zlib');
+  objects.set(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-12-05', updated_utc: '2026-12-05T20:37:00.000Z',
+    series: { ['mnext1|' + bosStar.player_id + '|points']: { pp: [['2026-12-05T14:37Z', 24.5], ['2026-12-05T17:12Z', 25.5, 1], ['2026-12-05T19:37Z', null]], gb: [['2026-12-05T14:37Z', [21.5]]],
+      bk: { draftkings: [['2026-12-05T14:37Z', 24.5, -110, -110, 0.5], ['2026-12-05T16:50Z', 25.5, -115, -105, 0.52, 1]], fanduel: [['2026-12-05T14:37Z', 24.5, -112, -108, 0.505]] } } },
+    games: { mnext1: [['2026-12-05T14:37Z', 228.5, 4.5, 0.64], ['2026-12-05T17:37Z', 230.5, 5, 0.66]] } })));
+  const lp = (await tool('sports_line_moves', { sport: 'nba', date: '2026-12-05', player_id: bosStar.player_id })).structuredContent;
+  const P0 = lp.results.paths?.[0];
+  ok(P0 && P0.player_name === bosStar.name && P0.prizepicks.length === 3 && P0.prizepicks_changes.map((c) => c.direction).join() === 'up,pulled' && P0.prizepicks_changes[0].exact === true, 'line paths: every PrizePicks step with its direction and the provider’s time');
+  ok(P0.books.draftkings[1].over === -115 && P0.books.draftkings[1].over_no_vig === 0.52 && P0.books_median.at(-1).line === 25 && P0.goblin[0].lines[0] === 21.5, 'line paths: each book’s line and odds, the books’ median, the Goblin');
+  ok(lp.results.game_paths?.[0]?.lines.length === 2 && lp.results.game_paths[0].lines[1].total === 230.5, 'line paths: the game’s total and spread path');
+  const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
+  ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;
   ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
 }
@@ -597,6 +611,7 @@ ok((await ro.rawGet(sportsKey('nba-research-index', { sport: 'nba', season: 2025
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/2025/games/g1.json'), /read-only/, 'but not the per-game research snapshots');
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/inputs/' + 'a'.repeat(64) + '.json'), /read-only/, 'or their inputs');
 ok((await ro.rawGet(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }))) != null && (await ro.rawGet(sportsKey('injuries', { sport: 'nfl' }))) != null, 'and the line archive and the official injury report');
+ok((await ro.rawGet(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }))) != null, 'and the line history');
 for (const k of [sportsKey('status', { sport: 'mlb' }), sportsKey('games', { sport: 'soccer', season: 2026 }), sportsKey('model', { sport: 'mlb' }), sportsKey('lines', { sport: 'soccer', date: '2026-12-02' }), sportsKey('nba-tracking', { sport: 'nba' }), sportsKey('payout-log')]) {
   ok((await ro.rawGet(k)) !== undefined, 'readable: ' + k);
 }
