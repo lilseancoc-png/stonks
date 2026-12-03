@@ -143,3 +143,4 @@ eq(archivedGameLine({ sport: 'mlb', games: { g2: [8.5, -0.4, at, 0.46] } }, 'g2'
 
 console.log(`sports-mlb-soccer-smoke: ${checks} checks passed`);
 await import('./sports-context-smoke.mjs');
+await import('./sports-mlb-statcast-smoke.mjs');
