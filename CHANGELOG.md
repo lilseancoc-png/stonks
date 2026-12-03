@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-03
+
+### Added
+
+- Sports **line history**: the hourly props scan and the Owner props board now keep every change of every line they read, not just the first and latest: the PrizePicks line (and NBA Goblin and Demon lines), each sportsbook's line with its prices and no-vig Over chance, and each game's total, margin and win chance, with the time each changed (PropLine's own change time when it gives one, else the scan time) and lines pulled from the board. The player page gets a **Line moves** tab (step charts with PrizePicks against the books' median and range, each book's Over chance, a table of every change) and each game panel a chart of the game lines and the players whose lines moved most; the MCP's `sports_line_moves` returns the full path. No new PropLine request and no AI call; about 0.3 to 0.5 MB of storage on a busy NBA day. Switch: `SPORTS_LINE_HISTORY=0` or the Owner Settings site switch "Sports line history".
+
 ## 2026-12-02
 
 ### Added
