@@ -692,14 +692,20 @@ Since adapter 2 (2026-11-11):
   `depth_starter` (1 / 0) from nflverse's depth charts: the weekly chart to
   2024, and from 2025 the newest dated snapshot before game day, at most 10
   days old (never the chart of game day itself). The players record carries
-  the newest chart (`depth: { starter, as_of }`). `check` adds counts per
+  the newest chart (`depth: { starter, as_of }`, plus `prior_starter` / `prior_as_of`). `check` adds counts per
   season (`advanced`: rows with the columns, team games whose target shares
   do not add up, rows whose share disagrees with the targets, team games with
   no listed quarterback starter) and the chart's age; it warns under 95%
-  coverage, past 2% bad shares, past 15% team games with no listed
-  quarterback starter (5-9% is normal: a backup starting for an injured or
-  rested starter), under 60% rows with a depth flag, and, in season, a chart
-  more than 10 days old. The version bump re-downloads every NFL season once.
+  coverage, past 2% bad shares, past 20% team games with no listed
+  quarterback starter (7-9% is normal on the dated charts and 13-14% on the
+  2022-24 weekly ones: a backup starting for an injured or rested starter),
+  under 60% stat rows with a depth flag, and, in season, a chart more than
+  10 days old. The depth chart has its own download ceiling (300 MB, the
+  dated file passed 80 MB in December 2026) and is read and parsed once per
+  run for both the rows and the players record. On game day the newest chart
+  is often that morning's; the players record keeps the one before it too
+  (`prior_starter`, `prior_as_of`), and the live flag reads the newest chart
+  dated before game day, as the model's check does. The version bump re-downloads every NFL season once.
   What the model does with them is under "NFL advanced inputs" below.
 
 **NFL advanced inputs (sports-model-9, 2026-12-03).** The offline research

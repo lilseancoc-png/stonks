@@ -3,10 +3,11 @@
 //
 //   node scripts/sports-nfl-advanced-smoke.mjs
 import assert from 'node:assert/strict';
-import { normalizeNflDepth, depthStarterFor, latestDepth, advancedCheck, NFL_ADVANCED, NFL_ADAPTER_VERSION } from '../lib/sports/nflverse.mjs';
+import { normalizeNflDepth, depthStarterFor, latestDepth, loadNflDepth, normalizeNflPlayers, advancedCheck, NFL_ADVANCED, NFL_ADAPTER_VERSION } from '../lib/sports/nflverse.mjs';
 import { advancedZ, advancedSummary, liveDepthFlag, ADVANCED_FACTORS } from '../lib/sports/nfl-advanced.mjs';
 import { GAME_FACTORS, FACTOR_STATS, depthStartZ, depthStartShare, SPORTS_MODEL_VERSION } from '../lib/sports/models.mjs';
 import { csvColumns } from '../lib/sports/csv.mjs';
+import { maxBytesFor } from './sports-ingest.mjs';
 import { validatePlayerGame } from '../lib/sports/schema.mjs';
 import { packRows, unpackRows } from '../lib/sports/rows.mjs';
 
@@ -45,6 +46,19 @@ eq(latestDepth(d).as_of, '2025-10-08');
 eq(liveDepthFlag({ depth: { starter: false, as_of: '2025-10-08' } }, '2025-10-12'), false);
 eq(liveDepthFlag({ depth: { starter: true, as_of: '2025-10-08' } }, '2025-10-25'), null, 'stale chart: no adjustment');
 eq(liveDepthFlag({ depth: { starter: true, as_of: 'week 3' } }, '2025-10-12'), null, 'a week label is never read as a date');
+eq(liveDepthFlag({ depth: { starter: true, as_of: '2025-10-12', prior_starter: false, prior_as_of: '2025-10-11' } }, '2025-10-12'), false, 'a game-day chart is skipped live too; the one before it is read');
+eq(liveDepthFlag({ depth: { starter: true, as_of: '2025-10-12' } }, '2025-10-12'), null, 'only a game-day chart: no adjustment');
+eq(liveDepthFlag({ depth: { prior_starter: true, prior_as_of: '2025-10-08' } }, '2025-10-12'), true, 'listed only on the chart before');
+const ld = latestDepth(d);
+eq([ld.as_of, ld.prior_as_of, ld.prior_by.get('00-1')], ['2025-10-08', '2025-10-01', 1], 'the players record keeps the chart before the newest');
+const pl = normalizeNflPlayers([{ gsis_id: '00-1', display_name: 'A B', position: 'WR', position_group: 'WR', status: 'ACT', last_season: '2025', latest_team: 'BUF' }], { keepIds: new Set(['00-1']), season: 2025, depth: ld });
+eq([pl[0].depth.starter, pl[0].depth.prior_starter, pl[0].depth.prior_as_of], [false, true, '2025-10-01']);
+ok(maxBytesFor('https://github.com/nflverse/nflverse-data/releases/download/depth_charts/depth_charts_2026.csv') > 200 * 1024 * 1024 && maxBytesFor('https://x/y/stats_player_week_2026.csv') === 80 * 1024 * 1024, 'the depth chart has its own download ceiling');
+let reads = 0;
+const fetchOnce = async () => { reads++; return snaps; };
+const [d1, d2] = await Promise.all([loadNflDepth(fetchOnce, 2025), loadNflDepth(fetchOnce, 2025)]);
+ok(reads === 1 && d1 === d2 && d1.days.length === 2, 'one read and parse of a season\'s chart per run');
+eq(await loadNflDepth(async () => { throw new Error('too big'); }, 2025), null, 'a failed read is no chart, not a crash');
 
 // ---- depth_start input --------------------------------------------------------------------
 const hist = (flags) => flags.map((f) => ({ played: true, depth_starter: f }));
