@@ -8,9 +8,17 @@ import { recommendationsView } from '../lib/sports/props.mjs';
 import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
+import { recordLineHistory } from '../lib/sports/line-history.mjs';
+import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
+// The Owner Settings switch "Sports line history" (a site switch): read
+// once from the store; an env value already set wins. Never blocks the run.
+if (process.env.SPORTS_LINE_HISTORY == null) {
+  try { const off = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY)).SPORTS_LINE_HISTORY; if (off) process.env.SPORTS_LINE_HISTORY = off; }
+  catch { console.log('line history: owner settings unreadable; on by default'); }
+}
 let failed = false;
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 // --no-game-lines: skip the NBA books' game spread/total request (the
@@ -61,6 +69,9 @@ for (const sport of requested ? [requested] : ALL) {
     // (counts only in the log).
     const archived = await archiveLines({ store, sport, lines: view.line_index, gameLines: view.game_line_index || [], now });
     console.log(`${sport}: line archive ${archived.state}; ${archived.added} new lines, ${archived.moved} moved, ${archived.games || 0} game spreads/totals`);
+    // Every step of every line (lib/sports/line-history.mjs; counts only).
+    const history = await recordLineHistory({ store, sport, view, sources, now });
+    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
     // How the feed's lines were tied to stored players (counts only).
     const m = view.matching || {};
     console.log(`${sport}: lines matched by id ${m.id || 0}, by name ${m.name || 0}, by name variant ${m.variant || 0}; ${m.unmatched_players || 0} player names not matched`);

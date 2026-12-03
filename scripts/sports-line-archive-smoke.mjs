@@ -100,3 +100,6 @@ eq(filled.get('501'), { total: 230.5, home_margin: 4.5 }, 'the model check reads
 eq(withGameLines([{ game_id: '501' }, { game_id: '502', lines: { total: 1, home_margin: 0 } }], filled), [{ game_id: '501', lines: { total: 230.5, home_margin: 4.5, source: 'archive' } }, { game_id: '502', lines: { total: 1, home_margin: 0 } }], 'a stored game line is kept; a missing one is filled');
 
 console.log(`Sports line archive smoke passed (${checks} checks).`);
+
+// The full line history (every step, 2026-12-03) rides along.
+await import('./sports-line-history-smoke.mjs');

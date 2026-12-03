@@ -362,6 +362,53 @@ The board and slate cards tag each pick "clears 57.7%" / "below 57.7%" beside
 the books' lowest chance (`playableTag` in `sports-client.mjs`). Tests:
 `node scripts/sports-clv-smoke.mjs`, `node scripts/nba-alpha-smoke.mjs`.
 
+## Line history (2026-12-03)
+
+Owner ask: keep every change of every line, with the time it changed and
+how, and graph it, to see how the line setters and the books price each
+player. `lib/sports/line-history.mjs`.
+
+- **What is kept.** For every player the props scan ties to a stored
+  player: the PrizePicks standard line, and on NBA the 👺 Goblin and 😈
+  Demon lines; each sportsbook's main line for the same player and stat (the
+  pair priced closest to even) with its Over / Under American prices and the
+  no-vig Over chance; and each game's books' median total, home margin and
+  no-vig home win (and draw) chance. A step is saved when a line moves, when a
+  book's Over chance moves 3 points or more without a line move, and when a
+  standard line leaves the board while its game still has other lines
+  ("pulled"; a re-post steps back to a number).
+- **When.** A step's time is PropLine's own change stamp (`last_change_at`)
+  when it falls inside the window since the last step (marked exact), else
+  the time of the scan that first saw it. Scans run hourly from 9:37 AM to
+  11:37 PM ET in winter (GitHub can start one late), and the Owner props
+  board adds one whenever it is opened, so an inexact time is usually good to
+  within the hour; the table marks it "scan".
+- **Nothing new is fetched.** It is written from the lines the hourly props
+  scan (`scripts/refresh-sports-props.mjs`) and the props board already read,
+  under its own lease per sport and day, so PropLine requests are unchanged
+  and no AI is called. A failed or busy write never stops the scan or the
+  board. Pregame only; MLB and soccer are kept the same way on the days their
+  scans read lines.
+- **Storage.** One gzipped file per sport and ET game date, written only when
+  something changed; at most 40,000 player-stat series a day and 96 steps per
+  series and source (120 per game). A busy NBA day is about 0.3 to 0.5 MB
+  (the smoke test's worst case is about 0.42 MB), so a full season stays far
+  inside R2's free tier.
+- **Graphs.** The player page has a **Line moves** tab: a step chart per
+  stat with PrizePicks, the books' median and range, Goblin and Demon lines,
+  a dot and a signed label at each move, each book's Over chance on its own
+  chart, and a table of every change (when, source, line, move, odds, Over
+  chance; "scan" marks a time read from the scan). Each game panel adds the
+  game total and home margin over the day and the players whose lines moved
+  most, each opening that player's Line moves tab.
+- **MCP.** `sports_line_moves` returns the full path (`paths`: PrizePicks,
+  Goblin, Demon, each book and the books' median, with every change) for a
+  player or a game, and `game_paths` for game lines; dates before 2026-12-03
+  carry `NO_LINE_HISTORY` and fall back to the first and latest line.
+- **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
+  switch "Sports line history" (the hourly scan reads it from the store),
+  stops new steps; stored files stay readable.
+
 ## Pages
 
 | Page | `?tab=` | What it shows |
@@ -547,6 +594,9 @@ the project at 12).
     model's forecast of each modeled stat for that game (see Stat models).
   - `journal`: every saved paper entry, newest first, settled from the
     stored finals, with the totals (`lib/sports/journal.mjs`).
+  - `line-history&sport=&player=` or `&game=` (optional `date=YYYY-MM-DD`,
+    `days=1..14`, default 7): every stored step of a player's lines over the
+    last days, or of one game's lines on its day (see Line history).
 - Pick Builder ops are `POST` with a JSON body and must come from the site
   itself (same-origin check). Bodies over 16 KB are refused.
   - `evaluate`: read-only. Checks the picks against stored games and
@@ -574,6 +624,7 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `player-games` | `{sport}/player-games/{season}.json` | data jobs (packed rows, below) |
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
+| `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
 | `observations` | `markets/observations.json` | Pick Builder (captured lines, append-only) |
 | `journal` | `journal/entries.json` | Pick Builder (paper entries, append-only revisions) |
@@ -1735,6 +1786,9 @@ few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
 new match summaries a run, and, in season, at most about 225 more PropLine
 requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
 game in the next 36 hours), so the worst case is about 350 of the free 1,000.
+Line history (2026-12-03) adds no request and no AI call: about 0.3 to 0.5 MB
+of R2 storage on a busy NBA day and at most one more R2 write per sport per
+scan.
 
 ## Build plan
 
@@ -1779,6 +1833,7 @@ One branch and pull request each, from `main`:
 npm run test:sports           # access, route, time zones, keys, schema, wiring, both adapters, ingest, views, payout math, the journal, the stat models, same-game chances, the MCP tools, the player / team stats and the team game model (sports-team-smoke: pricing, page/server parity, rest, curves)
 npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, all four leagues, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
 node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, routes, competition filter, 90-minute settlement, game lines (also run by sports-nba-smoke)
+node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390
