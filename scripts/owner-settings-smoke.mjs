@@ -31,7 +31,7 @@ for (const d of OWNER_SETTINGS) {
 // environment by the build or the site (a dead key would look like it works).
 const codeFiles = [];
 const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) { if (f !== "node_modules") walk(p); } else if (/\.(mjs|js)$/.test(f) && !/smoke|owner-settings/.test(f)) codeFiles.push(p); } };
-walk(resolve("lib")); walk(resolve("api")); codeFiles.push(resolve("scripts/build.mjs"));
+walk(resolve("lib")); walk(resolve("api")); codeFiles.push(resolve("scripts/build.mjs"), resolve("scripts/insight-provider.mjs"));
 const code = codeFiles.map((f) => readFileSync(f, "utf8")).join("\n");
 for (const d of OWNER_SETTINGS) {
   ok(OWNER_SETTINGS_TABS.includes(d.tab), `${d.key} sits on a known tab`);

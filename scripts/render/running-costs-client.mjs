@@ -19,7 +19,7 @@ export function runningCostsSection() {
 export function runningCostsClient(window, document, ctx) {
   var hist = null, settings = null, settingsError = '', error = '', loading = false, generation = 0, editing = false, busy = false, saveMsg = '';
   var SERVICES = ctx.services || [], FREE = ctx.freeServices || [], PAYERS = ctx.payers || [], LABELS = ctx.typeLabels || {};
-  var DEFAULTS = { COST_BUDGET_DAY_USD: 4, COST_CLAUDE_CREDIT_USD: 100 };
+  var DEFAULTS = { COST_BUDGET_DAY_USD: 4.5, COST_CLAUDE_CREDIT_USD: 100 };
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function usd(v, digits){
     if (v == null || !isFinite(Number(v))) return '—';

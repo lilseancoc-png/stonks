@@ -29686,7 +29686,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   if (d.capitalRaise && d.capitalRaise.kind) L.push(`CAPITAL EVENT (headline-flagged): ${d.capitalRaise.kind}${d.capitalRaise.title ? ` — "${String(d.capitalRaise.title).slice(0, 160)}"` : ""}.`);
   if (r.forcedLiquidation?.engineEligible) L.push('SEC COLLATERAL RESEARCH (dated evidence, not proof of a forced sale; all normal entry checks still apply): ' + JSON.stringify(r.forcedLiquidation));
 
-  if (d.news?.paragraph && !d.news.stale && newsDateIsCurrent(d.news.builtAt, Date.now(), 2)) L.push(`NEWS READ (sentiment ${d.news.sentiment || "uncertain"}): ${String(d.news.paragraph).slice(0, 500)}`);
+  if (d.news?.paragraph && !d.news.stale && newsDateIsCurrent(d.news.builtAt, Date.now(), 2)) L.push(`NEWS READ (sentiment ${d.news.sentiment || "uncertain"}): ${String(d.news.paragraph).slice(0, 800)}`);
   const j = f.judgment;
   if (j) {
     L.push(`FUNDAMENTAL JUDGMENT: verdict ${j.verdict}${j.summary ? ` — ${String(j.summary).slice(0, 320)}` : ""}`);
@@ -30071,9 +30071,20 @@ async function fetchThesisWebResearch(ai, r, side) {
   for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
     try {
       await acquireAiSlot({ pickLevel: true });
+      // Deeper research (AI_RESEARCH_DEEPER, 2026-12-03): a Claude attempt may
+      // run up to 5 searches (3 before) and thinks between them, with room for
+      // the thinking on top of the 1,200-token list. Gemini attempts and a day
+      // past the upgrade guard keep the earlier request.
+      const researchModel = aiModelForAttempt(AI_THESIS_SEARCH_MODEL, attempt);
+      const deeper = isClaudeModel(researchModel) && aiUpgradeOn("research");
       response = await ai.generateContent({
-        model: aiModelForAttempt(AI_THESIS_SEARCH_MODEL, attempt),
-        config: { tools: [{ googleSearch: {} }], temperature: 0.2, maxOutputTokens: 1200, thinkingConfig: { thinkingBudget: AI_THESIS_SEARCH_THINK } },
+        model: researchModel,
+        config: {
+          tools: [{ googleSearch: {} }], temperature: 0.2,
+          maxOutputTokens: 1200 + (deeper ? 3000 : 0),
+          thinkingConfig: { thinkingBudget: deeper ? Math.max(1024, AI_THESIS_SEARCH_THINK) : AI_THESIS_SEARCH_THINK },
+        },
+        ...(deeper ? { searchUses: 5 } : {}),
         contents: prompt,
       });
       const webSearchQueries = response?.candidates?.[0]?.groundingMetadata?.webSearchQueries;
@@ -34403,11 +34414,60 @@ const AI_DAILY_TOKEN_CAP = Number(process.env.AI_DAILY_TOKEN_CAP || 10_000_000);
 // Daily DOLLAR ceiling (2026-11-30): today's estimated AI spend (the same
 // per-bucket estimate the usage summary and Running costs page show) may not
 // pass the Owners' budget. AI_DAILY_USD_CAP wins, else the Owner Settings
-// budget COST_BUDGET_DAY_USD, else $4. Bulk calls stop AI_RESERVED_USD short
+// budget COST_BUDGET_DAY_USD, else $4.50 ($4 until 2026-12-03). Bulk calls stop AI_RESERVED_USD short
 // of it so the narrative + Brief calls still run. 0 disables.
 const AI_DAILY_USD_CAP = aiUsdCapFrom(process.env);
 const AI_RESERVED_USD = Math.max(0, Number(process.env.AI_RESERVED_USD ?? 0.2) || 0);
-const AI_DAILY_CALL_CAP = Number(process.env.AI_DAILY_CALL_CAP || 750);
+// 1,000 since 2026-12-03 (750 before): a peak earnings day needs 600-700
+// calls, and at 750 bulk calls stopped at 680. daily.yml passes the repo
+// variable AI_DAILY_CALL_CAP_OVERRIDE (unset = this default); the old
+// AI_DAILY_CALL_CAP repo variable is no longer read.
+const AI_DAILY_CALL_CAP = Number(process.env.AI_DAILY_CALL_CAP || 1000);
+// AI upgrades and their budget guard (2026-12-03). Four upgrades spend more
+// for better answers: thinking on the narratives and Briefs
+// (AI_NARRATIVE_THINKING), thinking plus a fuller paragraph on the per-stock
+// news read (AI_NEWS_DEEPER), and thinking plus up to five searches on the
+// Top Picks research (AI_RESEARCH_DEEPER). Each is an Owner Settings switch
+// (on unless "0"). While today's (UTC) estimated spend is at or past
+// AI_UPGRADE_GUARD_USD ($4.00, Owner Settings; 0 = no guard), every upgrade
+// runs on its earlier, cheaper settings for the rest of the day. The guard
+// sits under the $4.50 dollar cap and its $4.30 bulk stop, which stay the
+// hard limits. The news read's prompt text follows its switch only (never
+// the guard), so the judgment cache is not re-read when the guard trips.
+const AI_UPGRADE_GUARD_USD = aiUpgradeGuardFrom(process.env);
+let _aiUpgradeGuardLogged = false;
+export function aiUpgradeGuardFrom(env = {}) {
+  const raw = env.AI_UPGRADE_GUARD_USD;
+  if (raw == null || String(raw).trim() === "") return 4;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 4;
+}
+// The three upgrade switches by name, each read from the environment as it
+// stands (the Owner Settings preload sets them before the build starts).
+function aiUpgradeSwitchRaw(name, env) {
+  if (name === "narrative") return env.AI_NARRATIVE_THINKING;
+  if (name === "news") return env.AI_NEWS_DEEPER;
+  if (name === "research") return env.AI_RESEARCH_DEEPER;
+  throw new Error("unknown AI upgrade " + name);
+}
+export function aiUpgradeSwitchOn(name, env = process.env) {
+  return !/^(?:0|false|off)$/i.test(String(aiUpgradeSwitchRaw(name, env) ?? "").trim());
+}
+// True when the upgrade `name` (narrative, news, research) should run on this
+// call: its switch is on and today's spend is under the guard. Read at call
+// time, so a long build steps down mid-run once the guard is passed.
+export function aiUpgradeOn(name, env = process.env) {
+  if (!aiUpgradeSwitchOn(name, env)) return false;
+  const guard = env === process.env ? AI_UPGRADE_GUARD_USD : aiUpgradeGuardFrom(env);
+  if (guard > 0 && aiUsdToday() >= guard) {
+    if (!_aiUpgradeGuardLogged) {
+      _aiUpgradeGuardLogged = true;
+      console.log(`  ⚠ AI upgrade guard: today's AI spend reached $${guard.toFixed(2)}; narratives, Briefs, news read and Top Picks research use their earlier settings for the rest of the day.`);
+    }
+    return false;
+  }
+  return true;
+}
 // Headroom held back under both ceilings for the few calls whose output the
 // whole page leans on (market narratives + the Brief). Bulk per-ticker passes
 // stop at cap − reserve, so on a heavy day the afternoon narrative read and the
@@ -34447,7 +34507,7 @@ export function aiUsdCapFrom(env = {}) {
     const n = Number(raw);
     if (Number.isFinite(n) && n >= 0) return n;
   }
-  return 4;
+  return 4.5;
 }
 // Today's estimated spend, summed per model bucket (unpriced models count 0).
 function aiUsdToday() {
@@ -36747,15 +36807,16 @@ export async function generateBrief(ai, kind, dateKey, signals) {
     model = aiModelForAttempt(AI_BRIEF_MODEL, attempt);
     try {
       await acquireAiSlot({ reserved: true });
+      const think = narrativeThinkingOn(model);
       response = await ai.generateContent({
         model,
         config: {
           systemInstruction: system,
           temperature: 0.4,
-          maxOutputTokens: BRIEF_MAX_OUTPUT_TOKENS,
+          maxOutputTokens: BRIEF_MAX_OUTPUT_TOKENS + (think ? BRIEF_THINKING_EXTRA_TOKENS : 0),
           responseMimeType: "application/json",
           responseSchema: BRIEF_SCHEMA,
-          thinkingConfig: { thinkingBudget: 0 },
+          thinkingConfig: { thinkingBudget: think ? 2048 : 0 },
         },
         contents: userMessage,
       });
@@ -38557,11 +38618,22 @@ END EXAMPLES.`;
 // schema exactly as before, so the old cache entries keep matching. The
 // section is the same for every call of a pass (nothing per-ticker in it).
 const NEWS_EVENTS_ON = newsEventsEnabled(process.env);
+// Deeper news read (AI_NEWS_DEEPER, 2026-12-03): a fuller paragraph that ends
+// on what changed since the stock's last read (the user message carries that
+// read as a "Last read" block). The text follows the switch only, never the
+// budget guard, so the judgment cache (keyed on these instructions) is re-read
+// once when the switch flips, not every time the guard trips.
+const NEWS_DEEPER_ON = aiUpgradeSwitchOn("news");
+const NEWS_PARAGRAPH_RULE = "- paragraph: ONE paragraph, 2-4 sentences, plain English, no bullets, no markdown.";
+const NEWS_PARAGRAPH_RULE_DEEPER = "- paragraph: ONE paragraph, 3-5 sentences, plain English, no bullets, no markdown. When the user message has a \"Last read\" block, the final sentence starts \"Since the last read,\" and says what is new or has changed against it (a new fact, a reversal, a date that moved), or that nothing material has changed; never repeat the last read's points as if they were new.";
+const COMBINED_SYSTEM_PROMPT_NEWS = NEWS_DEEPER_ON
+  ? COMBINED_SYSTEM_PROMPT_BASE.replace(NEWS_PARAGRAPH_RULE, NEWS_PARAGRAPH_RULE_DEEPER)
+  : COMBINED_SYSTEM_PROMPT_BASE;
 const COMBINED_SYSTEM_PROMPT = NEWS_EVENTS_ON
-  ? COMBINED_SYSTEM_PROMPT_BASE
+  ? COMBINED_SYSTEM_PROMPT_NEWS
       .replace('The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field).', 'The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field). The "events" field is ALWAYS present too (an array, empty when the material holds no company event); the worked examples below predate it and leave it out, but your output must include it.')
       .replace("WORKED EXAMPLES —", NEWS_EVENTS_PROMPT + "\n\nWORKED EXAMPLES —")
-  : COMBINED_SYSTEM_PROMPT_BASE;
+  : COMBINED_SYSTEM_PROMPT_NEWS;
 
 const CATALYST_CATEGORIES = ["fda", "contract", "launch", "court", "trial", "merger", "investor", "guidance", "other"];
 const TICKER_JUDGMENT_SCHEMA = {
@@ -38615,7 +38687,16 @@ if (NEWS_EVENTS_ON) {
 
 // eventInputs (NEWS_EVENTS on): { filings, call, moves: Map title -> move }
 // from attachTickerJudgments; null sends the message exactly as before.
-async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null) {
+// lastRead (AI_NEWS_DEEPER): the stock's previous news read
+// ({ paragraph, sentiment, builtAt }), sent as a "Last read" block so the
+// paragraph can say what changed.
+export function lastNewsReadBlock(lastRead) {
+  const text = String(lastRead?.paragraph || "").trim();
+  if (!text || lastRead?.stale || lastRead?.fallback) return "";
+  const at = String(lastRead.builtAt || "").slice(0, 16).replace("T", " ");
+  return `\n\nLast read${at ? ` (${at} UTC` : " ("}${lastRead.sentiment ? `, sentiment ${lastRead.sentiment}` : ""}): ${text.slice(0, 900)}`;
+}
+async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null) {
   // Articles arrive from enrichHeadlinesWithBodies. Items with a body got
   // a successful publisher-URL fetch (or a usable RSS description); items
   // without a body are headline-only — the publisher fetch failed (common
@@ -38653,6 +38734,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
     userMessage += `\n\nFundamentals snapshot:\n${formatFundamentalsForPrompt(symbol, spot, fundamentals)}`;
   }
   if (eventInputs) userMessage += eventInputsBlock(eventInputs);
+  if (NEWS_DEEPER_ON) userMessage += lastNewsReadBlock(lastRead);
 
   const judgmentSchema = TICKER_JUDGMENT_SCHEMA;
   // Implicit prompt caching (2026-11-08): the shared ~2,900-token instruction
@@ -38690,6 +38772,8 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
       const model = aiModelForAttempt(AI_TICKER_MODEL, attempt);
       const cacheName = pc ? pc.explicit.nameFor(model) : null;
       const claudeCall = isClaudeModel(model);
+      // Thinking on the deeper read: Claude attempts only, while under the guard.
+      const think = claudeCall && aiUpgradeOn("news");
       try {
         await acquireAiSlot({ judgment: true });
         response = await ai.generateContent(buildCachedRequest({
@@ -38705,10 +38789,11 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
             // fundamentals + catalysts in one response; still well under
             // the 8192 default.
             // +600 for the events array (at most six short items).
-            maxOutputTokens: eventInputs ? 2400 : 1800,
+            // Thinking counts against the ceiling: +4,000 when it is on.
+            maxOutputTokens: (eventInputs ? 2400 : 1800) + (think ? 4000 : 0),
             responseMimeType: "application/json",
             responseSchema: judgmentSchema,
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: { thinkingBudget: think ? 1024 : 0 },
           },
         }));
         recordAiUsage({ model, callType: "ticker-judgment", symbol, usage: response?.usageMetadata });
@@ -39365,7 +39450,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
         // publisher + date — the AI prompt knows how to ground a take in that.
         const headlines = await enrichHeadlinesWithBodies(rawHeadlines);
         const withBody = headlines.filter((h) => h.body).length;
-        const { news, judgment, catalysts, events } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs);
+        const { news, judgment, catalysts, events } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null);
         // Preserve the independent signal extraction across a broader
         // judgment-cache rollover. Its exact signature + age guard decide
         // whether attachAiContractGuidance may reuse it.
@@ -39862,6 +39947,19 @@ const NARRATIVE_MAX_ATTEMPTS = 7;
 const NARRATIVE_RETRY_BACKOFF_MS = [3000, 6000, 10000, 15000, 15000, 15000];
 // Output ceiling for one narrative response. Same role as BRIEF_MAX_OUTPUT_TOKENS.
 const NARRATIVE_MAX_OUTPUT_TOKENS = 32768;
+// Thinking on the narratives and Briefs (AI_NARRATIVE_THINKING, 2026-12-03):
+// a Claude attempt runs Sonnet's adaptive thinking at medium effort instead of
+// answering cold at low effort. Thinking counts against max_tokens, so the
+// request gets extra room on top of the answer's own ceiling (the reserve
+// estimates keep the answer ceilings above). A narratives answer took ~100 s
+// cold on 2026-12-03, so its client waits up to six minutes. Gemini fallback
+// attempts keep the earlier settings.
+const NARRATIVE_THINKING_EXTRA_TOKENS = 16_000;
+const BRIEF_THINKING_EXTRA_TOKENS = 6_000;
+const NARRATIVE_THINKING_TIMEOUT_MS = 360_000;
+function narrativeThinkingOn(model) {
+  return isClaudeModel(model) && aiUpgradeOn("narrative");
+}
 
 async function generateMarketNarratives(ai, chains, previousNames, macroHeadlines, preparedUserMessage = null, { maxAttempts = NARRATIVE_MAX_ATTEMPTS } = {}) {
   const attemptLimit = Math.min(
@@ -39878,8 +39976,10 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   for (let attempt = 0; attempt < attemptLimit; attempt++) {
     try {
       await acquireAiSlot({ reserved: true });
+      const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
+      const think = narrativeThinkingOn(narrativeModel);
       response = await ai.generateContent({
-        model: aiModelForAttempt(NARRATIVES_MODEL, attempt),
+        model: narrativeModel,
         // System prompt goes in config.systemInstruction (NOT inlined into
         // contents) so it forms the implicit-cache key prefix — matching the
         // ticker-judgment / signals / chart calls. @google/genai drops a
@@ -39905,8 +40005,8 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
           // trigger) — roughly 3-4× the payload. Prod NARRATIVES_MODEL
           // is Flash (handles 32k fine); a free-tier Gemma fork may still drop
           // some fields, which the parser + renderer tolerate (graceful degrade).
-          maxOutputTokens: NARRATIVE_MAX_OUTPUT_TOKENS,
-          thinkingConfig: { thinkingBudget: 0 },
+          maxOutputTokens: NARRATIVE_MAX_OUTPUT_TOKENS + (think ? NARRATIVE_THINKING_EXTRA_TOKENS : 0),
+          thinkingConfig: { thinkingBudget: think ? 4096 : 0 },
           // Constrained-decoder JSON mode — narratives is the call that
           // most reliably hits malformed-JSON failures because its output
           // is the longest and most structured.
@@ -40508,7 +40608,9 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     try { keylessHeadlines = await fetchMacroHeadlines(); } catch (_) { /* degrade to empty */ }
     return { narratives: [], sectorOverviews: {}, recentlyEnded: [], history: previousHistory, macroHeadlines: keylessHeadlines };
   }
-  const ai = createInsightClient(AI_HTTP_TIMEOUT_MS);
+  const ai = createInsightClient(aiUpgradeSwitchOn("narrative")
+    ? Math.max(AI_HTTP_TIMEOUT_MS, NARRATIVE_THINKING_TIMEOUT_MS)
+    : AI_HTTP_TIMEOUT_MS);
   // Real names only, unioned across the last few newest-first snapshots.
   // The latest snapshot by itself is the one written during a collapse, so a
   // one-snapshot list anchors the model on a single story. Filler stays out.

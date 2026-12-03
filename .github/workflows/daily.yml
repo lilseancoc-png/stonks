@@ -286,7 +286,10 @@ jobs:
           # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
           # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
-          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
+          # Call cap: the code default (1,000 since 2026-12-03) unless the
+          # AI_DAILY_CALL_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_CALL_CAP variable is no longer read.
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
           AI_BRIEF_MODEL: ${{ vars.AI_BRIEF_MODEL }}
           BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
@@ -306,6 +309,7 @@ jobs:
         run: node scripts/verify-data-freshness.mjs --owner=brief
 
       - name: Flush verified brief to private store
+        id: brief_flush
         if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -313,6 +317,27 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: node scripts/sync-data.mjs push --owner=brief
+
+      - name: Keep the AI cost ledger after a failed brief
+        # 2026-12-03: a run that spent AI money but failed before its flush
+        # (main moved mid-run, a freshness check failed) used to drop that
+        # spend from ai-usage.json, so the day's caps under-counted (the
+        # 10:00 ET build on 2026-12-03 lost $0.31). Push only the two ledger
+        # files (owner "ledger", overlay only); a file the run never wrote is
+        # skipped, and a failed push here changes nothing else.
+        if: ${{ failure() && vars.PRIVATE_DATA_ENABLED == '1' && steps.brief_flush.outcome != 'success' }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ -f data/ai-usage.json ]; then
+            node scripts/sync-data.mjs push --owner=ledger
+          else
+            echo "No local AI ledger to keep."
+          fi
 
       - name: Commit verified brief (legacy public data)
         if: ${{ vars.PRIVATE_DATA_ENABLED != '1' }}
@@ -402,7 +427,10 @@ jobs:
           # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
           # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
-          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
+          # Call cap: the code default (1,000 since 2026-12-03) unless the
+          # AI_DAILY_CALL_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_CALL_CAP variable is no longer read.
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
         run: node scripts/regen-transcripts.mjs
 
       - name: Ensure source revision is still current
@@ -419,6 +447,7 @@ jobs:
         run: node scripts/verify-data-freshness.mjs --owner=transcripts
 
       - name: Flush verified transcripts to private store
+        id: transcripts_flush
         if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -426,6 +455,27 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: node scripts/sync-data.mjs push --owner=transcripts
+
+      - name: Keep the AI cost ledger after a failed transcript run
+        # 2026-12-03: a run that spent AI money but failed before its flush
+        # (main moved mid-run, a freshness check failed) used to drop that
+        # spend from ai-usage.json, so the day's caps under-counted (the
+        # 10:00 ET build on 2026-12-03 lost $0.31). Push only the two ledger
+        # files (owner "ledger", overlay only); a file the run never wrote is
+        # skipped, and a failed push here changes nothing else.
+        if: ${{ failure() && vars.PRIVATE_DATA_ENABLED == '1' && steps.transcripts_flush.outcome != 'success' }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ -f data/ai-usage.json ]; then
+            node scripts/sync-data.mjs push --owner=ledger
+          else
+            echo "No local AI ledger to keep."
+          fi
 
       - name: Commit verified transcripts (legacy public data)
         if: ${{ vars.PRIVATE_DATA_ENABLED != '1' }}
@@ -594,7 +644,10 @@ jobs:
           # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
           # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
           AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
-          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP }}
+          # Call cap: the code default (1,000 since 2026-12-03) unless the
+          # AI_DAILY_CALL_CAP_OVERRIDE repo variable is set. The old
+          # AI_DAILY_CALL_CAP variable is no longer read.
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
           # Model selection is plumbed through Actions Variables so we can
           # swap models (Gemma free tier → Gemini 2.5 Flash-Lite on paid
           # Tier 1, etc.) without touching code. Unset = build.mjs falls
@@ -823,6 +876,27 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: node scripts/sync-data.mjs push --owner=bake
+
+      - name: Keep the AI cost ledger after a failed build
+        # 2026-12-03: a run that spent AI money but failed before its flush
+        # (main moved mid-run, a freshness check failed) used to drop that
+        # spend from ai-usage.json, so the day's caps under-counted (the
+        # 10:00 ET build on 2026-12-03 lost $0.31). Push only the two ledger
+        # files (owner "ledger", overlay only); a file the run never wrote is
+        # skipped, and a failed push here changes nothing else.
+        if: ${{ failure() && vars.PRIVATE_DATA_ENABLED == '1' && steps.flush.outcome != 'success' }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ -f data/ai-usage.json ]; then
+            node scripts/sync-data.mjs push --owner=ledger
+          else
+            echo "No local AI ledger to keep."
+          fi
 
       - name: Mirror published Top Picks to Webull paper
         id: webull_mirror

@@ -81,7 +81,9 @@ function claudeUsage(model, usage, batch) {
 // `cacheSystem` (a request field, not a Gemini config field) marks the system
 // prompt for Anthropic's prompt cache, for a pass that sends the same long
 // instructions many times within five minutes. The Gemini wrapper drops it.
-function claudeRequest({ model, contents, config, cacheSystem = false }) {
+// `searchUses` (a request field, like cacheSystem) caps the web searches one
+// grounded call may run; unset keeps 3. The Gemini wrapper drops it.
+function claudeRequest({ model, contents, config, cacheSystem = false, searchUses }) {
   if (model !== HAIKU && model !== SONNET) throw new Error("Unsupported Claude insight model: " + model);
   const search = Boolean(config.tools?.some(tool => tool.googleSearch));
   const useThinking = config.thinkingConfig?.thinkingBudget > 0;
@@ -106,7 +108,8 @@ function claudeRequest({ model, contents, config, cacheSystem = false }) {
       ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
       : system;
   }
-  if (search) request.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+  const maxUses = Number.isInteger(searchUses) && searchUses > 0 ? Math.min(searchUses, 10) : 3;
+  if (search) request.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: maxUses }];
   return request;
 }
 
@@ -139,6 +142,7 @@ async function claudeFetch(path, { apiKey, workspaceId, timeout }, request) {
     const tag = accountLimit ? ", account limit" : "";
     const error = new Error(`Claude HTTP ${response.status} (${type}${code ? "/" + code : ""}${tag})${model}${hint}${reference}`);
     error.status = response.status;
+    error.retryAfterS = retry && /^\d+(\.\d+)?$/.test(retry) ? Number(retry) : null;
     error.accountLimit = accountLimit;
     error.schemaRejected = response.status === 400 && /schema|grammar/i.test(detail.error?.message || code || "");
     throw error;
@@ -217,6 +221,22 @@ function claudeBatches(options) {
   };
 }
 
+// One Claude retry on a plain rate limit (2026-12-03). With the Gemini
+// fallback on, build.mjs sends a Claude 429 straight to Gemini, so a short
+// burst limit used to hand the call to the weaker model. Wait out the
+// retry-after (5 s when the header is missing) and try Claude once more; a
+// wait over 30 s, an account or spend limit, or a second 429 still goes to
+// Gemini as before. Without the fallback, build.mjs's own backoff retries.
+// AI_CLAUDE_429_RETRY=0 turns it off.
+export const CLAUDE_429_MAX_WAIT_S = 30;
+export function claudeRateLimitWaitMs(error, { fallback = true, env = process.env } = {}) {
+  if (!fallback || error?.status !== 429 || error?.accountLimit) return null;
+  if (/^(?:0|false|off)$/i.test(String(env.AI_CLAUDE_429_RETRY ?? "").trim())) return null;
+  const s = Number.isFinite(error.retryAfterS) ? error.retryAfterS : 5;
+  if (s > CLAUDE_429_MAX_WAIT_S) return null;
+  return Math.max(1, s) * 1000;
+}
+
 export function createInsightClient(timeout, provider) {
   const fallback = !provider && INSIGHT_PROVIDER === "claude" && geminiFallbackEnabled();
   provider ||= INSIGHT_PROVIDER;
@@ -226,7 +246,7 @@ export function createInsightClient(timeout, provider) {
   if (provider === "gemini") {
     const { models, caches, batches } = new GoogleGenAI({ apiKey, httpOptions: { timeout } });
     return {
-      generateContent: ({ cacheSystem, ...request }) => models.generateContent(request),
+      generateContent: ({ cacheSystem, searchUses, ...request }) => models.generateContent(request),
       caches,
       batches: {
         create: request => batches.create(request),
@@ -240,7 +260,16 @@ export function createInsightClient(timeout, provider) {
     async generateContent(request) {
       if (gemini && !isClaudeModel(request.model)) return gemini.generateContent(request);
       const params = claudeRequest(request);
-      const response = await claudeFetch("", options, params);
+      let response;
+      try {
+        response = await claudeFetch("", options, params);
+      } catch (error) {
+        const wait = claudeRateLimitWaitMs(error, { fallback: Boolean(gemini) });
+        if (wait == null) throw error;
+        console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(wait / 1000)}s and trying Claude once more before Gemini`);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        response = await claudeFetch("", options, params);
+      }
       return claudeResult(await response.json(), { model: params.model, search: Boolean(params.tools) });
     },
     batches: claudeBatches(options),
