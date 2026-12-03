@@ -392,6 +392,17 @@ eq([G2.game_lines?.favorite, G2.game_lines?.total], ['gs', 228.5], 'the game vie
 const mc = (await tool('sports_get_model_check', { sport: 'nba' })).structuredContent.results;
 ok(mc.model.stats.points.status && mc.model.links.length > 0 && /stand-in|last-10/.test(mc.model.line_proxy), 'stat checks and same-game links');
 eq(mc.journal.summary.entries, 0, 'paper journal totals');
+{
+  // Soccer: the closing-odds check rides the model check and the team odds.
+  const none = (await tool('sports_get_model_check', { sport: 'soccer' })).structuredContent.results;
+  eq(none.market_check?.state, 'not_run', 'soccer without a market check says so');
+  put('market-check', {}, { version: 'soccer-market-check-1', summary: { state: 'market_better', graded: 41, all: { brier_gap: 0.031, t: 2.6, model: { brier: 0.62 }, market: { brier: 0.589 } }, score_check: { checked: 41, mismatched: 1 } } });
+  const sc = await tool('sports_get_model_check', { sport: 'soccer' });
+  eq([sc.structuredContent.results.market_check.state, sc.structuredContent.results.market_check.graded], ['market_better', 41], 'soccer model check returns the closing-odds check');
+  ok(sc.structuredContent.warnings.some((w) => w.startsWith('MARKET_BETTER')) && sc.structuredContent.warnings.some((w) => w.startsWith('SCORE_MISMATCH')), 'and warns when the market scored better or a score disagrees');
+  ok(!('market_check' in mc), 'other leagues carry no soccer check');
+  objects.delete(sportsKey('market-check', {}));
+}
 const nfl = await tool('sports_get_model_check', { sport: 'nfl' });
 ok(nfl.structuredContent.results.model === null && nfl.structuredContent.warnings.some((w) => /NO_MODEL|NOT_CONNECTED/.test(w)), 'a league without data says so');
 
@@ -614,7 +625,7 @@ await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/2025/games/g1.json'
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/inputs/' + 'a'.repeat(64) + '.json'), /read-only/, 'or their inputs');
 ok((await ro.rawGet(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }))) != null && (await ro.rawGet(sportsKey('injuries', { sport: 'nfl' }))) != null, 'and the line archive and the official injury report');
 ok((await ro.rawGet(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }))) != null, 'and the line history');
-for (const k of [sportsKey('status', { sport: 'mlb' }), sportsKey('games', { sport: 'soccer', season: 2026 }), sportsKey('model', { sport: 'mlb' }), sportsKey('lines', { sport: 'soccer', date: '2026-12-02' }), sportsKey('nba-tracking', { sport: 'nba' }), sportsKey('payout-log')]) {
+for (const k of [sportsKey('status', { sport: 'mlb' }), sportsKey('games', { sport: 'soccer', season: 2026 }), sportsKey('model', { sport: 'mlb' }), sportsKey('lines', { sport: 'soccer', date: '2026-12-02' }), sportsKey('nba-tracking', { sport: 'nba' }), sportsKey('payout-log'), sportsKey('statcast', { sport: 'mlb' }), sportsKey('market-check', { sport: 'soccer' })]) {
   ok((await ro.rawGet(k)) !== undefined, 'readable: ' + k);
 }
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nhl/model.json'), /read-only/, 'a league we do not cover is not');
