@@ -16,6 +16,7 @@ import { resolve, basename } from 'node:path';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
+import { marketCheckOn } from '../lib/sports/soccer-market-check.mjs';
 
 const MAX_BYTES = 80 * 1024 * 1024;
 // nflverse's dated depth charts (2025 on) grow all season: 83 MB by
@@ -81,9 +82,9 @@ async function main() {
     store = (await import('../lib/datastore.mjs')).store;
     if (store.backend !== 'r2') throw new Error('Sports records need the R2 store (set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
     // The Owner Settings site switches that reach this job ("Sports line
-    // history", "Sports stale-line flag"): read once; an env value already
-    // set wins; an unreadable file leaves them on.
-    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE'];
+    // history", "Sports stale-line flag", "Soccer closing-odds check"): read
+    // once; an env value already set wins; an unreadable file leaves them on.
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK'];
     if (SITE_KEYS.some((k) => process.env[k] == null)) {
       try {
         const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
@@ -96,7 +97,7 @@ async function main() {
   // Kalshi's game-winner and win-by markets (free public API); SPORTS_KALSHI=0
   // skips them. Never read from an offline source directory.
   const kalshi = process.env.SPORTS_KALSHI !== '0' && !args['source-dir'];
-  const marketCheck = process.env.SPORTS_MARKET_CHECK !== '0' && !args['source-dir'];
+  const marketCheck = marketCheckOn(process.env) && !args['source-dir'];
   const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi, marketCheck });
   if (sport === 'nba' && !args['source-dir'] && !dryRun) {
     try {

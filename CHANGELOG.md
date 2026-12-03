@@ -37,6 +37,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Fixed
 
 - Sports: the MCP slate news shows a team's lineup only when it was posted for that game (it could show the team's lineup from its previous game), the hourly props scan reads soccer game lines (it never asked for them, so no soccer game spread or total was archived), the width warning on team bets names the right league, and the NFL sportsbook prices read again (unavailable in every props scan since 2026-12-03 00:00 UTC, most likely the 16 MB response cap; NFL now gets the same 64 MB room as NBA, and the run log names the failure kind), so NFL book-priced picks can be chosen.
+- Strategy engines' rules log: the 2026-12-03 rules change logged "per-engine sizing" again instead of "one budget per signal", because the account-sizing step was always stacked on top of every newer step. It now sits at its own date in each engine's rules list, so a later step is logged once with its own note. Trades and sizes are unchanged (the entry already in the log keeps its old wording).
+- Engine account sizing keeps using the Webull account value for 5 days (was 3), so a Friday read still counts on the Tuesday after a Monday holiday and over the Christmas and New Year weekends instead of falling back to the fixed sizes.
+- MCP `whats_changed_for_me`: news flags on open trades showed an empty action, rule and label; they now read the stored level, rule, acted flag and event (type, surprise, title).
+- MCP `sports_get_payout_log` warns that the log is off for every off value (`0`, `off`, `false`, `no`), the same rule the writer uses.
+- The soccer closing-odds check's documented switch `SPORTS_MARKET_CHECK=0` could not be set anywhere the sports job reads; it is now an Owner Settings Live site switch (Soccer closing-odds check), read by the sports data job like the line-history and stale-line switches.
+- The audit's fix-proof script failed after the Sports page's checker gained a helper; it now slices only the function it tests.
 
 ## 2026-12-02
 
@@ -83,6 +89,9 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - Give the Top Picks AI grader the full picture on each stock (`lib/grader-context.mjs`): the crowd and debt-stress lines are now on by default, and four new prompt blocks follow them: labeled news events still in force with the priced-in check, the Valuation lab value, analysts' target, implied growth and umbrella, the market type with the Bottom tracker verdict and market-fall odds, and the strategy engines' open trades, recent closes and Fundamentals rank on the name. Each block is worded as context, not a vote, and has its own Owner Settings switch (`PICKS_CROWD_GRADER`, `PICKS_GRADER_NEWS`, `PICKS_GRADER_VALUATION`, `PICKS_GRADER_MARKET`, `PICKS_GRADER_ENGINES`); new trades carry `graderContext` and the Track Record draws a dated divider. About 400 to 1,100 more input tokens per graded name (no new AI call), under $0.06 a day.
 - The audit report now gives totals over the newest result of every check (`overall`), each table row's last-run time with an "old" mark past 36 hours, what started each run, and drops results of checks no longer in the registry. Run history rows carry the overall counts.
+
+- Strategy engines get a bigger default risk budget: $10,000 a trade ($2,000 before; a saved Owner Settings value still wins), one contract may cost up to $5,000, Technicals holds 10 trades and Fundamentals 10 (five calls, five puts). Top Picks at Webull keep $2,000 (#976).
+- `daily.yml` reads the AI daily token cap from the repo variable `AI_DAILY_TOKEN_CAP_OVERRIDE` (unset = 10,000,000); the old `AI_DAILY_TOKEN_CAP` variable, still 4,000,000, had kept the 10M cap from #964 from taking effect (#974).
 
 ### Fixed
 
