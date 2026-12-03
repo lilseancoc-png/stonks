@@ -338,6 +338,11 @@ export const TICKERS = [
   // Boeing. Both have deep option markets and widen the list beyond tech
   // (media and aerospace). DIS left WIDE_EXTRAS the same day.
   "DIS", "BA",
+  // Added back 2026-12-03 (user decision): Zscaler and Cisco. Both left in
+  // the 39-name cut of 2026-10-18 (#659) and come back with chains, grades,
+  // AI reads and the stock engines. The same ask named PANW, CRWD and IBM,
+  // which never left coverage.
+  "ZS", "CSCO",
   // SMCI, ASTS, DIS, CBRS and PYPL moved to the wide tier on 2026-11-19 (user
   // decision, engine roadmap): no chain, grade or AI read; they stay on the
   // wide heat map (lib/wide-tier.mjs WIDE_EXTRAS) and keep their SECTORS
@@ -696,6 +701,7 @@ export const INDUSTRY_OF_TICKER = {
   MDB: "Software Infrastructure",
   OKTA: "Software Infrastructure",
   PANW: "Software Infrastructure",
+  ZS: "Software Infrastructure",
   FTNT: "Software Infrastructure",
   PLTR: "Software Infrastructure",
   CRWV: "Software Infrastructure",
@@ -729,6 +735,7 @@ export const INDUSTRY_OF_TICKER = {
   ASML: "Semiconductor Equipment & Materials",
   // --- Technology · Communication Equipment ---
   ANET: "Communication Equipment",
+  CSCO: "Communication Equipment",
   // --- Technology · Computer Hardware ---
   DELL: "Computer Hardware",
   WDC: "Computer Hardware",
