@@ -92,6 +92,13 @@ const near = (a, b, eps = 1e-9) => Number.isFinite(a) && Number.isFinite(b) && M
   ok("F7: a thin sub-industry falls back to the sector, ETFs excluded", pB.basis === "sector" && pB.members.length === 5 && !pB.members.includes("E1") && !pB.members.includes("B1"));
   const pG = peerGroupFor("B1", { symbols, industries, sectors: { ...sectors, B1: "Lonely" }, groupOf, isEtf });
   ok("F7: a lone sector falls back to the broad group", pG.basis === "group" && pG.members.length === 5);
+  const megaSyms = ["M1", "M2", "M3", "M4", "S1", "S2", "S3", "S4"];
+  const megaInd = { M1: "Software Infrastructure", S1: "Software Infrastructure", S2: "Software Infrastructure", S3: "Software Infrastructure", S4: "Software Infrastructure", M2: "Consumer Electronics", M3: "Internet Retail", M4: "Auto Manufacturers" };
+  const megaSec = { M1: "Mega-cap tech", M2: "Mega-cap tech", M3: "Mega-cap tech", M4: "Mega-cap tech", S1: "Software", S2: "Software", S3: "Software", S4: "Software" };
+  const pM = peerGroupFor("M1", { symbols: megaSyms, industries: megaInd, sectors: megaSec, groupOf, isEtf: () => false });
+  ok("F7: a mega-cap is compared with the other mega-caps before its sub-industry", pM.basis === "sector" && pM.label === "Mega-cap tech" && pM.members.join(",") === "M2,M3,M4");
+  const pS = peerGroupFor("S1", { symbols: megaSyms, industries: megaInd, sectors: megaSec, groupOf, isEtf: () => false });
+  ok("F7: other names keep their sub-industry first", pS.basis === "industry" && pS.label === "Software Infrastructure");
   const chains = {};
   symbols.forEach((s, i) => { chains[s] = { fundamentals: { trailingPE: 20 + i * 5, forwardPE: 18 + i * 4, priceToSales: 5 + i, marketCap: 1e11 * (i + 1), totalDebt: 1e10, totalCash: 5e9, revenue: 2e10 * (i + 1) } }; });
   chains.E1 = { fundamentals: { trailingPE: 22 } };
