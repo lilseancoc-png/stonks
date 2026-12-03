@@ -20,6 +20,7 @@ import { ENGINES_VIEW_KEY, ENGINES_RECORD_KEY, ENGINES_STATE_KEY } from '../lib/
 import { mirrorTradeId } from '../lib/webull-mirror.mjs';
 import { picksTradePop } from '../lib/trade-pop.mjs';
 import { navPlan, navView, NAV } from '../lib/engines/nav-sizing.mjs';
+import { gateScoreboard } from '../lib/engines/gate-shadow.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
@@ -57,6 +58,16 @@ view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-
   wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
   covered: { month: '2026-11', navNow: 101.5, retPct: 1.5, openPct: 0.4, hold: ['COV1'], why: null, ranked: 70, months: [] },
   spy: { from: 600, now: 606, retPct: 1 }, note: 'Paper only: the Momentum rule on the wide list beside the same rule on the covered list.' };
+// Gate shadows (2026-12-03): the page file carries the scoreboard; the
+// fixture's walk has no news, event or credit read, so the page payload gets
+// a hand-made one in the shape gateScoreboard() writes.
+assert.ok(view.gates && !view.gates.error && view.gates.enabled === true, 'the page file carries the gate scoreboard');
+const gsh = (sym, why, pnl, extra = {}) => ({ symbol: sym, side: 'put', setup: 'rank-bottom', entryDate: '2026-11-17T16:00:00.000Z', exitDate: '2026-11-19T16:00:00.000Z', status: 'time', outcome: pnl > 0 ? 'win' : 'loss', optionPnlPct: pnl, shadowWhy: why, contract: { strike: 100 }, ...extra });
+view.gates = gateScoreboard({ engines: {
+  fundamentals: { shadow: { open: [gsh('NVDA', 'news gate: a news spike with a brightening tone (4x its usual news volume, tone +1.5) blocks new puts', -4, { exitDate: null, status: null })],
+    closed: [gsh('AMD', 'event gate: guidance cut (surprise -2, high impact) not priced in yet blocks new longs', 12, { side: 'call', status: 'gate-cleared', clearedBy: 'FUN:AMD-C-11/19/26-11:00', gateHold: true })] } },
+  reversion: { shadow: { open: [], closed: [gsh('MU', 'credit gate: its bonds read as distress (1250bp over Treasuries) blocks new longs', -20, { side: 'call', contract: { structure: 'shares', shares: 10, mid: 100 } })] } },
+} }, { enabled: true });
 const stamped = view.engines.find((e) => e.id === 'technicals').open[0];
 assert.ok(stamped, 'the fixture has an open Technicals trade');
 Object.assign(stamped, { netted: { by: 'flagship', mult: 0.5 }, flowVote: { score: 72, n: 3 } });
@@ -151,7 +162,12 @@ try {
       check(/Opposite sides of one stock/.test(opp) && /Pairs tagged/.test(opp), 'the opposite-sides scoreboard renders');
       check((await s.page.locator('#eng-all-opposite details:last-of-type tbody tr').count()) === Math.min(view.opposites.rows.length, 30), 'one row per tagged pair');
     } else check((await s.page.locator('#eng-all-opposite').count()) <= 1, 'no opposite pair: the section is empty or absent');
-    if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
+    // Gate shadows (2026-12-03, measure only).
+    const gatesText = await s.page.locator('#eng-all-gates').innerText();
+    check(/What the news, event and credit gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
+    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
+        if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
     check(/Market type/.test(text) && /10-year yield/.test(text), 'the market backdrop rendered');
     check((await s.page.locator('#eng-all-hist tbody tr').count()) === ENGINE_IDS.length, 'the history test summary has every engine');
     check(/a year against SPY/.test(await s.page.locator('#eng-all-hist').innerText()), 'the core engines are summed up as a portfolio against SPY');
@@ -676,6 +692,11 @@ try {
       await s.page.locator('#eng-all-opposite').screenshot({ path: resolve(output, 'opposite-sides-390-dark.png') });
       const wide = await s.page.locator('#eng-all-opposite').evaluate((el) => el.scrollWidth - el.clientWidth);
       check(wide <= 1, 'phone: the opposite-sides section fits its width (' + wide + 'px)');
+    }
+    {
+      await s.page.locator('#eng-all-gates').screenshot({ path: resolve(output, 'gate-shadows-390-dark.png') });
+      const wideG = await s.page.locator('#eng-all-gates').evaluate((el) => el.scrollWidth - el.clientWidth);
+      check(wideG <= 1, 'phone: the gate scoreboard fits its width (' + wideG + 'px)');
     }
     await s.page.locator('#eng-all-webull .eng-wb-head + .acc-tscroll').screenshot({ path: resolve(output, 'webull-by-engine-390-dark.png') });
     for (const id of ['technicals', 'macro', 'flow', 'trend', 'momentum']) {

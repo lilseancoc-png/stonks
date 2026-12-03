@@ -2341,6 +2341,46 @@ already open keep their size. The engines page's review block shows the
 switch. No AI call, no new fetch; nothing reads or changes a Top Pick.
 Test: `node scripts/engines-smoke.mjs` ("one budget per signal").
 
+## Gate shadows (2026-12-03)
+
+Owner, 2026-12-03 ("yeah we can have the engine news gate tracked"), from
+the audit of PRs #942-#966. The news gate (a GDELT news spike with a souring
+or brightening tone, `newsBlock`), the event gate (#950, `eventBlock`) and
+the credit gate (`creditBlock`) hold back new signal-engine trades. On every
+engine but Fundamentals the held-back trade already runs as a shadow trade
+with the same exits, so the gate can be scored. Fundamentals is a standing
+engine: it reads its rank again every run, and its rank keeps the same
+signal key until the month changes or the stock reports, so a shadow trade
+used to be skipped there (it would have marked the signal as used and kept
+the name from opening for real once the gate cleared). Its gate skips were
+never measured.
+
+**The change** (`ENGINES_GATE_SHADOW`, Owner Settings, Data & desks →
+Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
+`stepBook`; `lib/engines/gate-shadow.mjs`):
+- a Fundamentals name a gate holds back opens a shadow trade once, marked
+  `gateHold`, and its signal is marked `w` (waiting), so the name still opens
+  for real when the gate clears, exactly as before;
+- while it stays gated it is not shadowed again ("already tracked as a
+  shadow trade");
+- when the engine opens the name for real, the shadow closes at that run's
+  mark as `gate-cleared` (`clearGateShadows`, `clearedBy` = the real trade's
+  ID): its result is what waiting for the gate did;
+- a `gateHold` shadow is measure only: its close never reaches learning, the
+  Allocator or the loser brake, so tracking it cannot change a real trade.
+
+**The scoreboard** (`gateScoreboard`, `gates` in `engines.json`, All engines
+tab "What the news, event and credit gates skipped"): every engine's shadow
+trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
+still open / cleared later, by engine, and options and shares apart (closed,
+won, average %, and a read once 20 of a kind have closed: the skipped trades
+lost on average = the gate helped; made money = it cost the engine those
+trades). Off: Fundamentals is looked at again next run with no shadow trade,
+as before; the scoreboard still reads the other engines. No rules step (no
+real trade changes), no AI call, no new fetch; nothing reads or changes a Top
+Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
+`node scripts/engines-browser.mjs`.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.
