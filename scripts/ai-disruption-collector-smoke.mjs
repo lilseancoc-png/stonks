@@ -88,6 +88,21 @@ const cards = parseCards(CARDS, "https://www.anthropic.com/news", "/news/");
 eq(cards.map((c) => c.date), ["2026-11-10", "2026-11-09"], "cards inside the news path with a date");
 eq(cards[0].url, "https://www.anthropic.com/news/claude-for-chrome-ga", "card link made absolute");
 ok(!cards.some((c) => /Announcements/.test(c.title)), "category links skipped");
+// The Claude release notes moved to claude.com/changelog (2026-12-04; the old
+// support page redirects there and its date headings are gone): one card per
+// note, the date in a caption, the summary after the link, tag links that are
+// not posts.
+const CHANGELOG = `<section data-day=""><div data-when=""><i></i><span>Nov 12, 2026</span></div><div>
+<article data-post=""><div><span class="postDate text-caption">Nov 12, 2026</span><h2 class="text-headline-6"><a href="/changelog/claude-meetings">Claude Meetings is rolling out in beta</a></h2><div class="text-rich-text"><p class="text-body-3">Claude Meetings is rolling out in beta on Team and Enterprise plans. Claude joins a Google Meet call and takes meeting notes.</p></div><div><a href="/changelog?stage=beta">Beta</a><a href="/changelog?product=claude">Claude</a><button type="button" aria-label="Show 4 more tags">+4</button></div></div></article>
+</div></section><section data-day=""><div data-when=""><i></i><span>Nov 6, 2026</span></div><div>
+<article data-post=""><div><span class="postDate text-caption">Nov 6, 2026</span><h2 class="text-headline-6"><a href="/changelog/spreadsheet-agent">Spreadsheet agent (beta)</a></h2><div class="text-rich-text"><p class="text-body-3">Pro and Max users can now ask Claude to build spreadsheets and financial models.</p></div></div></article>
+<article data-post=""><div><span class="postDate text-caption">Nov 6, 2026</span><h2 class="text-headline-6"><a href="/changelog/faster-uploads">Faster uploads for every file</a></h2><div class="text-rich-text"><p class="text-body-3">Files upload faster.</p></div></div></article>
+</div></section>`;
+const changelog = parseCards(CHANGELOG, "https://claude.com/changelog", "/changelog/");
+eq(changelog.map((c) => c.date), ["2026-11-12", "2026-11-06", "2026-11-06"], "changelog cards dated by their caption");
+eq(changelog[0].url, "https://claude.com/changelog/claude-meetings", "changelog card link made absolute");
+ok(/Google Meet/.test(changelog[0].text) && /financial models/.test(changelog[1].text), "changelog summary read from after the link");
+ok(!changelog.some((c) => /\?/.test(c.url)), "tag filter links skipped");
 
 // --- Sources -------------------------------------------------------------------
 const sources = readableSources(LABS);
@@ -168,7 +183,7 @@ const posts = [
 const fold1 = foldPosts(emptyState(), { posts, health: [{ lab: "anthropic", source: "Claude release notes", ok: true }], today: "2026-11-17" });
 eq(fold1.counts, { posts: 5, fresh: 5, logged: 2, queued: 1, skipped: 1, duplicates: 1 }, "logged / queued / skipped / duplicate");
 ok(fold1.state.rows.every((r) => !rowProblems(r).length), "logged rows are complete");
-ok(fold1.state.rows.every((r) => r.status === "auto" && r.collected && r.source === "https://support.claude.com/en/articles/12138966-release-notes"), "auto rows cite the lab's listed page");
+ok(fold1.state.rows.every((r) => r.status === "auto" && r.collected && r.source === "https://claude.com/changelog"), "auto rows cite the lab's listed page");
 eq(fold1.state.queue[0].reasons, ["no capability named", "no plan named"], "queue item says why");
 const fold2 = foldPosts(fold1.state, { posts, today: "2026-11-18" });
 eq(fold2.counts.fresh, 0, "a post is read once");
@@ -176,7 +191,7 @@ eq(fold2.state.health, fold1.state.health, "health kept when a run brings none")
 
 // --- The bake step with a stand-in fetch ------------------------------------------------
 const PAGES = {
-  "https://support.claude.com/en/articles/12138966-release-notes": NOTES,
+  "https://claude.com/changelog": CHANGELOG,
   "https://www.anthropic.com/news": CARDS,
   "https://www.microsoft.com/en-us/microsoft-365/blog/feed/": RSS,
   "https://workspaceupdates.googleblog.com/feeds/posts/default": ATOM,

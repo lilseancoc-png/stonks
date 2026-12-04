@@ -494,6 +494,27 @@ okAsync("Kalshi fetch keeps per-series carry-forward", async () => {
   assert.equal(out.series.KXCPI.ok, false);
   assert.equal(out.series.KXINX.history.length, 1);
 });
+okAsync("Kalshi series between releases is not a failure, and a long gap is", async () => {
+  const def = { ticker: "KXU3", label: "Unemployment rate", kind: "threshold", group: "macro", maxEvents: 2 };
+  const settled = new Date(Date.parse(NOW) - 3 * 3600000).toISOString();
+  const prior = { series: { KXU3: { ...def, ok: true, events: [{ eventTicker: "KXU3-26NOV", closeTime: settled, markets: [] }], history: [["2026-11-30", 4.05, 10]] } } };
+  const out = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => ({ events: [] }), series: [def] });
+  const s = out.series.KXU3;
+  assert.equal(out.ok, true);
+  assert.equal(out.error, null);
+  assert.ok(s.ok === true && s.between === true && s.stale === false && !s.carriedForward);
+  assert.deepEqual(s.events, [], "a settled event's odds are not carried as current");
+  assert.equal(s.history.length, 1);
+  assert.equal(s.lastCloseTime, settled);
+  // Next run: still between, measured from the same settled close.
+  const again = await fetchKalshi({ prior: out, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => ({ events: [] }), series: [def] });
+  assert.equal(again.series.KXU3.between, true);
+  const late = new Date(Date.parse(settled) + 41 * 86400000).toISOString();
+  const stuck = await fetchKalshi({ prior: out, todayEt: TODAY, nowIso: late, fetchImpl: async () => ({ events: [] }), series: [def] });
+  assert.equal(stuck.ok, false, "40+ days with no open event fails again");
+  const broken = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => ({}), series: [def] });
+  assert.equal(broken.ok, false, "a body with no event list is a failure");
+});
 
 // ---- P1 perps
 const meta = { universe: [{ name: "xyz:TSLA", szDecimals: 2, maxLeverage: 10 }, { name: "xyz:NVDA", szDecimals: 2, maxLeverage: 10 }, { name: "xyz:SP500", szDecimals: 1, maxLeverage: 20 }, { name: "xyz:OLD", isDelisted: true }] };

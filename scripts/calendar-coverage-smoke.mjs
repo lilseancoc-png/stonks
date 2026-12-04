@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype } from './build.mjs';
+import { buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype, parseFomcCalendarHtml, FOMC_MEETINGS_BASELINE } from './build.mjs';
 import { parseCensusCalendar, parseIsmCalendar, supplementalWeeklyReports, marketSessionCalendarEvents } from '../lib/calendar-sources.mjs';
 import { calendarHealth } from '../lib/calendar-policy.mjs';
 import { renderAppJs } from './render/app-js.mjs';
@@ -122,5 +122,27 @@ try {
   assert(priorPreferred.events.some(e => e.subtype === 'ism-services' && e.date === '2026-11-05' && e.stale));
 
 } finally { globalThis.fetch = originalFetch; }
+// The Fed's FOMC page moved to div rows (2026-12-04); the live read had found 0 meetings.
+{
+  const div = (cls, txt) => `<div class="${cls} col-xs-5 col-sm-3">${txt}</div>`;
+  const year = (y, rows) => `<h4><a id="4${y}">${y} FOMC Meetings</a></h4><div class="row">` + rows.map(([m, d]) => div('fomc-meeting__month', `<strong>${m}</strong>`) + '<div class="col-xs-12">' + div('fomc-meeting__date', d) + '</div>').join('') + '</div>';
+  const html = '<p>intro</p>' + year(2026, [['January', '27-28'], ['March', '17-18*'], ['April', '28-29'], ['June', '16-17*'], ['July', '28-29'], ['September', '15-16*'], ['October', '27-28'], ['December', '8-9*']])
+    + year(2025, [['January', '28-29'], ['August', '22 (notation vote)'], ['October', '9 (unscheduled)'], ['December', '9-10*']])
+    + '<h4>2024 FOMC Meetings</h4><table><tr><td>January</td><td>30-31</td></tr></table>'
+    + year(2027, [['Apr/May', '30-1'], ['Dec/Jan', '31-1'], ['July', '31-1']]) + '<footer>x</footer>';
+  const rows = parseFomcCalendarHtml(html);
+  const base2026 = FOMC_MEETINGS_BASELINE.filter(m => m.date.startsWith('2026'));
+  for (const m of base2026) assert.deepEqual(rows.find(r => r.date === m.date), m, 'live 2026 row matches the baseline: ' + m.date);
+  assert(rows.some(r => r.date === '2025-12-10' && r.label === 'Dec 9–10, 2025'));
+  assert(!rows.some(r => r.date === '2025-08-22' || r.date === '2025-10-09'), 'notation votes and unscheduled meetings are skipped');
+  assert(!rows.some(r => r.date < FOMC_MEETINGS_BASELINE[0].date), 'years before the baseline are dropped');
+  assert.deepEqual(rows.find(r => r.date === '2027-05-01'), { date: '2027-05-01', label: 'Apr 30–May 1, 2027' });
+  assert.deepEqual(rows.find(r => r.date === '2028-01-01'), { date: '2028-01-01', label: 'Dec 31–Jan 1, 2028' });
+  assert(rows.some(r => r.date === '2027-08-01'), 'one month with wrapping days ends next month');
+  assert.equal(rows.length, base2026.length + 2 + 3);
+  const legacy = '<h4>2026 FOMC Meetings</h4><table><tr><td><strong>January</strong></td><td>27-28</td></tr></table><footer></footer>';
+  assert.deepEqual(parseFomcCalendarHtml(legacy), [{ date: '2026-01-28', label: 'Jan 27–28, 2026' }], 'the old table layout still reads');
+  assert.deepEqual(parseFomcCalendarHtml(''), []);
+}
 new vm.Script(renderAppJs()); // Check the generated program, not just its template.
 console.log('Calendar coverage smoke passed: universe, dates, citations, missing feeds, report matching, market sessions and generated browser program.');

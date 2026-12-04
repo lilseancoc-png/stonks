@@ -15258,49 +15258,69 @@ export async function fetchFomcSchedule() {
       },
     );
     if (!res.ok) return [];
-    const html = await res.text();
-    const months = {
-      january:0,february:1,march:2,april:3,may:4,june:5,
-      july:6,august:7,september:8,october:9,november:10,december:11,
-    };
-    const out = [];
-    const yearMatches = [...html.matchAll(/<h4[^>]*>\s*(\d{4})\s+FOMC\s+Meetings?\s*<\/h4>([\s\S]*?)(?=<h4|<footer)/gi)];
-    for (const [, year, body] of yearMatches) {
-      const rowMatches = [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)];
-      for (const [, rowHtml] of rowMatches) {
-        const monthMatch = rowHtml.match(/>\s*(January|February|March|April|May|June|July|August|September|October|November|December)\s*</i);
-        const daysMatch = rowHtml.match(/>\s*(\d{1,2})(?:[–\-/](\d{1,2}))?\*?\s*</);
-        if (!monthMatch || !daysMatch) continue;
-        const monthIdx = months[monthMatch[1].toLowerCase()];
-        const startDay = Number(daysMatch[1]);
-        const endDay = daysMatch[2] ? Number(daysMatch[2]) : startDay;
-        const yr = Number(year);
-        if (!Number.isFinite(yr) || !Number.isFinite(endDay)) continue;
-        // Month-spanning meetings (e.g. Jan 31 – Feb 1) show endDay < startDay.
-        // The decision day is the second day, so advance the month / year
-        // accordingly. Without this, the constructed date would land on
-        // Jan 1 instead of Feb 1, and the label would lack the second month.
-        let endMonthIdx = monthIdx;
-        let endYear = yr;
-        if (endDay < startDay) {
-          endMonthIdx = (monthIdx + 1) % 12;
-          if (endMonthIdx === 0) endYear = yr + 1;
-        }
-        const date = `${endYear}-${String(endMonthIdx + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
-        const monthShort = monthMatch[1].slice(0, 3);
-        const endMonthShort = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][endMonthIdx];
-        const label = startDay === endDay
-          ? `${endMonthShort} ${endDay}, ${endYear}`
-          : (endMonthIdx === monthIdx
-            ? `${monthShort} ${startDay}–${endDay}, ${yr}`
-            : `${monthShort} ${startDay}–${endMonthShort} ${endDay}, ${endYear}`);
-        out.push({ date, label });
-      }
-    }
-    return out;
+    return parseFomcCalendarHtml(await res.text());
   } catch (_) {
     return [];
   }
+}
+
+// Parses the Fed's FOMC calendar page into baseline-shaped rows. Since late
+// 2026 (found 2026-12-04, the live read had returned 0 rows for weeks) the
+// page lists each year under <h4><a id=..>YYYY FOMC Meetings</a></h4> with
+// div rows (fomc-meeting__month / fomc-meeting__date: "January" / "27-28",
+// "Apr/May" / "30-1", "17-18*"); the older <tr> table layout is still read.
+// Notation votes and unscheduled meetings (a date with parentheses) are not
+// scheduled decisions and are skipped, and rows before the baseline's first
+// meeting are dropped so old years never reach the vote-history fetches.
+const FOMC_MONTHS = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+const FOMC_MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function fomcMonthIndex(word) {
+  const w = String(word || "").trim().toLowerCase();
+  if (!w) return -1;
+  return FOMC_MONTHS.findIndex((m) => m === w || (w.length >= 3 && m.startsWith(w)));
+}
+function fomcRow(year, monthText, dateText) {
+  const strip = (t) => String(t || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  const mt = strip(monthText), dt = strip(dateText);
+  if (!mt || !dt || /[()]/.test(dt)) return null;
+  const parts = mt.split(/\s*[\/–-]\s*/).filter(Boolean);
+  const m1 = fomcMonthIndex(parts[0]);
+  const m2 = parts.length > 1 ? fomcMonthIndex(parts[parts.length - 1]) : m1;
+  const days = dt.match(/^(\d{1,2})(?:\s*[–\-\/]\s*(\d{1,2}))?\*?$/);
+  if (m1 < 0 || m2 < 0 || !days) return null;
+  const startDay = Number(days[1]);
+  const endDay = days[2] ? Number(days[2]) : startDay;
+  const yr = Number(year);
+  let endMonthIdx = m2, endYear = yr;
+  // A one-month label whose days wrap (Jan "31-1") ends in the next month.
+  if (m2 === m1 && endDay < startDay) endMonthIdx = (m1 + 1) % 12;
+  if (endMonthIdx < m1) endYear = yr + 1;
+  if (!Number.isFinite(yr) || endDay < 1 || endDay > 31 || startDay < 1 || startDay > 31) return null;
+  const date = `${endYear}-${String(endMonthIdx + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
+  const check = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(check.getTime()) || check.getUTCDate() !== endDay) return null;
+  const label = startDay === endDay && endMonthIdx === m1
+    ? `${FOMC_MONTH_SHORT[endMonthIdx]} ${endDay}, ${endYear}`
+    : (endMonthIdx === m1
+      ? `${FOMC_MONTH_SHORT[m1]} ${startDay}–${endDay}, ${yr}`
+      : `${FOMC_MONTH_SHORT[m1]} ${startDay}–${FOMC_MONTH_SHORT[endMonthIdx]} ${endDay}, ${endYear}`);
+  return { date, label };
+}
+export function parseFomcCalendarHtml(html, minDate = FOMC_MEETINGS_BASELINE[0]?.date || "") {
+  const out = [];
+  const seen = new Set();
+  const add = (row) => { if (row && row.date >= minDate && !seen.has(row.date)) { seen.add(row.date); out.push(row); } };
+  const years = [...String(html || "").matchAll(/<h4[^>]*>\s*(?:<a[^>]*>\s*)?(\d{4})\s+FOMC\s+Meetings?\s*(?:<\/a>\s*)?<\/h4>([\s\S]*?)(?=<h4|<footer|$)/gi)];
+  for (const [, year, body] of years) {
+    const divs = [...body.matchAll(/class="[^"]*fomc-meeting__month[^"]*"[^>]*>([\s\S]*?)<\/div>[\s\S]*?class="[^"]*fomc-meeting__date[^"]*"[^>]*>([\s\S]*?)<\/div>/gi)];
+    for (const [, monthText, dateText] of divs) add(fomcRow(year, monthText, dateText));
+    if (divs.length) continue;
+    for (const [, rowHtml] of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+      const cells = [...rowHtml.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((c) => c[1]);
+      if (cells.length >= 2) add(fomcRow(year, cells[0], cells[1]));
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function mergeFomcMeetings(live, baseline) {
@@ -15816,6 +15836,16 @@ export async function fetchOfficialCalendarEvents(startMs, cutoffMs, {nowMs=Date
         status[key] = true;
       } catch (err) {
         status[key] = false;
+        // The Fed posts a month's calendar page shortly before the month
+        // starts; until then the page is a 404 (January 2027 on 2026-12-04).
+        // That month is not yet published, not a failed source.
+        const monthStart = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+        const todayEt = new Date(nowMs).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+        if (/\bHTTP 404\b/.test(String(err?.message || "")) && monthStart > todayEt) {
+          fallbacks[key] = { kind: "not-yet-published", monthStart };
+          console.log(`    · official Fed calendar ${year}-${String(month + 1).padStart(2, "0")} not posted yet (HTTP 404 before the month starts)`);
+          return;
+        }
         console.log(`    ⚠ official Fed calendar ${year}-${String(month + 1).padStart(2, "0")} failed: ${err.message}`);
       }
     }),
@@ -17354,6 +17384,19 @@ export async function fetchEffectiveFedFundsRate() {
 // The dates are fetched with bounded concurrency, building a
 // Map<"SYM|YYYY-MM-DD", "AM"|"PM"|"TBD">.
 export const NASDAQ_EARNINGS_SWEEP_DAYS = 21;
+// Nasdaq's two answers for a date with no announced earnings: data:null with
+// code 1002 "No record found", or data { asOf, rows: null } with rCode 200 and
+// no message. Anything else without a rows array is a failed lookup.
+export function nasdaqEarningsNoRecords(json) {
+  if (json?.status?.rCode !== 200) return false;
+  if (json.data === null) {
+    return !!json.status.bCodeMessage?.some(m => m?.code === 1002 && m.errorMessage === "Earnings Calendar: No record found.");
+  }
+  const d = json.data;
+  return !!d && typeof d === "object" && d.rows === null && typeof d.asOf === "string" && d.asOf.trim() !== ""
+    && !(Array.isArray(json.status.bCodeMessage) && json.status.bCodeMessage.length);
+}
+
 export async function fetchNasdaqEarningsSessions(startMs, windowDays, explicitDates) {
   const headers = {
     "user-agent":
@@ -17395,8 +17438,10 @@ export async function fetchNasdaqEarningsSessions(startMs, windowDays, explicitD
       const json = await res.json();
       // Nasdaq explicitly returns data:null/code 1002 for a successful lookup
       // with no announced records. Other missing/null bodies remain failures.
-      const noRecords = json?.data === null && json?.status?.rCode === 200
-        && json.status.bCodeMessage?.some(m => m?.code === 1002 && m.errorMessage === "Earnings Calendar: No record found.");
+      // A date with nothing posted yet (two to three weeks out) answers
+      // data.rows:null with the day's asOf and no message; seen 2026-12-04
+      // for Dec 23-24, which kept the calendar "degraded".
+      const noRecords = nasdaqEarningsNoRecords(json);
       const rows = noRecords ? [] : json?.data?.rows;
       if (!Array.isArray(rows)) throw new Error("missing earnings rows");
       coverage.succeeded++;
