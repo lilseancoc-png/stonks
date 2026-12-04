@@ -142,3 +142,6 @@ eq(arch.book, { home_win: 0.45, draw: 0.27, away_win: 0.28 }, 'the archived thre
 eq(archivedGameLine({ sport: 'mlb', games: { g2: [8.5, -0.4, at, 0.46] } }, 'g2').margin_from, 'moneyline', 'an archived MLB margin is marked as the moneyline');
 
 console.log(`sports-mlb-soccer-smoke: ${checks} checks passed`);
+await import('./sports-context-smoke.mjs');
+await import('./sports-mlb-statcast-smoke.mjs');
+await import('./sports-soccer-market-check-smoke.mjs');

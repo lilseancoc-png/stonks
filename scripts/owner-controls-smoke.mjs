@@ -192,7 +192,7 @@ await ok("stamps, closes and sizes", () => {
 
 await ok("account limits: off until set, a Vercel value wins over the saved setting", () => {
   // The open engine stock cap (2026-11-23) is on at $1,000,000 unless set; 0 turns it off.
-  assert.deepEqual(accountLimits({}), { openUsd: null, dayLossUsd: null, nameUsd: null, newPerDay: null, sharesUsd: 1000000, any: true });
+  assert.deepEqual(accountLimits({}), { openUsd: null, dayLossUsd: null, nameUsd: null, newPerDay: null, sharesUsd: 1000000, any: true, sharesSet: false });
   assert.equal(accountLimits({ ACCOUNT_LIMIT_SHARES_USD: "0" }).any, false, "0 = off");
   assert.equal(accountLimits({ ACCOUNT_LIMIT_SHARES_USD: "0" }).sharesUsd, null);
   assert.equal(accountLimits({ ACCOUNT_LIMIT_SHARES_USD: " 500000 " }).sharesUsd, 500000);

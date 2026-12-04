@@ -165,6 +165,11 @@ export function renderSportsCss() {
 .sp-leg-name { font-weight: 600; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
 .sp-leg-name i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-strong); font-size: 11px; margin-right: 8px; color: var(--muted-strong); }
 .sp-leg-name span { color: var(--muted-strong); font-weight: 400; font-size: 12px; }
+/* PrizePicks line types: Goblin (green, a lower line) and Demon (red, a higher line). */
+.sp-lt, .sp-leg-name .sp-lt { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border-strong); font-size: 11px; font-weight: 600; line-height: 18px; color: var(--muted-strong); white-space: nowrap; vertical-align: 1px; }
+.sp-lt-goblin, .sp-leg-name .sp-lt-goblin { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 45%, transparent); background: color-mix(in srgb, var(--pos) 9%, transparent); }
+.sp-lt-demon, .sp-leg-name .sp-lt-demon { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 45%, transparent); background: color-mix(in srgb, var(--neg) 9%, transparent); }
+.sp-lt .sp-lt-icon, .sp-leg-name .sp-lt .sp-lt-icon { font-size: 12px; color: inherit; font-weight: 400; }
 .sp-leg-game { margin: 4px 0 10px; font-size: 12px; color: var(--muted-strong); }
 .sp-leg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; }
 .sp-leg-stat { font-weight: 600; }
@@ -236,6 +241,8 @@ export function renderSportsCss() {
 .sp-ev { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-strong); border-left-width: 4px; background: var(--surface); }
 .sp-ev > b { display: block; font-size: 13.5px; }
 .sp-ev p { margin: 4px 0 0; }
+.sp-bem { margin: 0 0 12px; font-size: 13px; }
+.sp-bem p { margin: 0; }
 .sp-ev-negative-ev { border-color: var(--neg); }
 .sp-ev-negative-ev > b { color: var(--neg); }
 .sp-ev-unsure { border-color: var(--warn, var(--border-strong)); }
@@ -328,6 +335,26 @@ export function renderSportsCss() {
 .sp-key-roll, .sp-key-fit { border-top: 2px dotted var(--accent); opacity: 1; }
 .sp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 6px; margin: 10px 0 4px; }
 .sp-ch-controls .sp-line-field input { width: 112px; }
+/* Line moves (2026-12-03): PrizePicks against the sportsbooks over time. */
+.sp-lh-pp { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.sp-lh-books { fill: none; stroke: var(--info); stroke-width: 2; }
+.sp-lh-book1 { fill: none; stroke: var(--info); stroke-width: 1; opacity: .35; }
+.sp-lh-goblin { fill: none; stroke: var(--pos); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.sp-lh-demon { fill: none; stroke: var(--neg); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.sp-lh-band { fill: var(--info); opacity: .12; stroke: none; }
+.sp-lh-dot-pp { fill: var(--accent); stroke: var(--surface-2); stroke-width: 1.5; }
+.sp-lh-dot-books { fill: var(--info); stroke: var(--surface-2); stroke-width: 1.5; }
+.sp-lh-dot-goblin { fill: var(--pos); stroke: var(--surface-2); stroke-width: 1.2; }
+.sp-lh-dot-demon { fill: var(--neg); stroke: var(--surface-2); stroke-width: 1.2; }
+.sp-lh-key-pp { border-top: 2.4px solid var(--accent); opacity: 1; }
+.sp-lh-key-books { border-top: 2px solid var(--info); opacity: 1; }
+.sp-lh-key-goblin { border-top: 2px dashed var(--pos); opacity: 1; }
+.sp-lh-key-demon { border-top: 2px dashed var(--neg); opacity: 1; }
+.sp-swatch.sp-lh-key-band { background: color-mix(in srgb, var(--info) 22%, transparent); }
+.sp-lh-stats { margin: 8px 0 4px; flex-wrap: wrap; }
+.sp-lh-stats small { font-size: 10.5px; color: var(--muted-strong); margin-left: 2px; }
+.sp-lh-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; }
+.sp-lh-table td:first-child { white-space: nowrap; }
 .sp-facts > div { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; }
 .sp-facts dt { font-size: 11px; color: var(--muted-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -7,10 +7,26 @@ import { loadPropSourcesWithRetry } from '../lib/sports/prop-sources.mjs';
 import { recommendationsView } from '../lib/sports/props.mjs';
 import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
+import { nbaPassSummary } from '../lib/sports/nba-selection.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
+import { recordLineHistory } from '../lib/sports/line-history.mjs';
+import { attachStaleLines } from '../lib/sports/stale-line.mjs';
+import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
+import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
+// The Owner Settings switch "Sports line history" (a site switch): read
+// once from the store; an env value already set wins. Never blocks the run.
+// Same for "Kalshi NBA player props", "Sports stale-line flag" and
+// "Looser NBA price check".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR'];
+if (SITE_KEYS.some((k) => process.env[k] == null)) {
+  try {
+    const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
+    for (const k of SITE_KEYS) if (process.env[k] == null && o[k]) process.env[k] = o[k];
+  } catch { console.log('sports site switches: owner settings unreadable; on by default'); }
+}
 let failed = false;
 const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 // --no-game-lines: skip the NBA books' game spread/total request (the
@@ -38,7 +54,11 @@ for (const sport of requested ? [requested] : ALL) {
       if (sport === 'soccer') leagues = (await leaguesAhead({ load, sport, nowMs, hours: 36 })) || [];
       if (!near || (leagues && !leagues.length)) { console.log(`${sport}: no game in the next 36 hours; no line request`); continue; }
     }
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', ...(sport === 'soccer' ? [] : ['reference']), ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
+    // 'reference' is asked for soccer too (2026-12-03): soccer has no player
+    // price read, so it costs no request, but the game spreads / totals /
+    // moneylines read only rides with it (loadPropSources' gameLinesJob).
+    // Leaving it out meant no soccer game line was ever archived.
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     // Feed states only ("ok", "stale", "rate_limited", "unavailable", ...),
     // plus the provider's HTTP status number for a failed sportsbook read.
@@ -49,7 +69,9 @@ for (const sport of requested ? [requested] : ALL) {
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
       // NFL book prices (2026-11-13): state, priced lines and distinct books
       // (counts only), so the scheduled run shows whether the feed carries them.
-      : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`);
+      : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`)
+      // Kalshi NBA player ladders (2026-12-03): counts per series only.
+      + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '');
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
@@ -61,6 +83,12 @@ for (const sport of requested ? [requested] : ALL) {
     // (counts only in the log).
     const archived = await archiveLines({ store, sport, lines: view.line_index, gameLines: view.game_line_index || [], now });
     console.log(`${sport}: line archive ${archived.state}; ${archived.added} new lines, ${archived.moved} moved, ${archived.games || 0} game spreads/totals`);
+    // Every step of every line (lib/sports/line-history.mjs; counts only).
+    const history = await recordLineHistory({ store, sport, view, sources, now });
+    console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
+    // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
+    const stale = await attachStaleLines({ store, sport, view, now });
+    console.log(`${sport}: stale lines ${stale.state}; ${stale.flagged ?? 0} flagged (${stale.with ?? 0} with, ${stale.against ?? 0} against), rule ${stale.rule || 'off'}, ${stale.dropped ?? 0} dropped`);
     // How the feed's lines were tied to stored players (counts only).
     const m = view.matching || {};
     console.log(`${sport}: lines matched by id ${m.id || 0}, by name ${m.name || 0}, by name variant ${m.variant || 0}; ${m.unmatched_players || 0} player names not matched`);
@@ -84,10 +112,17 @@ for (const sport of requested ? [requested] : ALL) {
     if (result.state === 'busy') { console.log(`${sport}: another scan is recording picks; existing records preserved`); continue; }
     if (result.state !== 'ok') throw new Error('recording is unavailable or busy');
     if (sport === 'nba') console.log(`nba: ${view.games.filter((g) => g.state === 'pass').length} games passed; tracking history covers ${view.sources.tracking.games} games`);
+    // Why games got no pick (2026-12-04): the furthest check any standard
+    // line reached per game, plus every line's failed check (counts only).
+    if (sport === 'nba' && view.sources.lineups) {
+      const w = nbaPassSummary(view.games), L = view.sources.lineups;
+      const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
+      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed); rules ${view.rank_version}; games with no pair but a priced line for both teams: above 50% ${w.both_teams['50']}, above 45% ${w.both_teams['45']}`);
+    }
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).
     const booked = sport === 'nfl' && view.rank_version?.startsWith('nfl-market-')
-      ? `; ${view.games.filter((g) => g.picks?.length).length} with a book-priced pick (reference=${sources.reference?.state || '?'} book_lines=${sources.reference?.quotes?.length || 0})` : '';
+      ? `; ${view.games.filter((g) => g.picks?.length).length} with a book-priced pick (reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0})` : '';
     console.log(`${sport}: ${view.games.length} games checked; ${result.added} pregame props recorded; ${result.closings || 0} closing lines noted${booked}`);
   } catch (err) {
     failed = true;

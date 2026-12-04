@@ -31,7 +31,7 @@ for (const d of OWNER_SETTINGS) {
 // environment by the build or the site (a dead key would look like it works).
 const codeFiles = [];
 const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) { if (f !== "node_modules") walk(p); } else if (/\.(mjs|js)$/.test(f) && !/smoke|owner-settings/.test(f)) codeFiles.push(p); } };
-walk(resolve("lib")); walk(resolve("api")); codeFiles.push(resolve("scripts/build.mjs"));
+walk(resolve("lib")); walk(resolve("api")); codeFiles.push(resolve("scripts/build.mjs"), resolve("scripts/insight-provider.mjs"));
 const code = codeFiles.map((f) => readFileSync(f, "utf8")).join("\n");
 for (const d of OWNER_SETTINGS) {
   ok(OWNER_SETTINGS_TABS.includes(d.tab), `${d.key} sits on a known tab`);
@@ -60,7 +60,7 @@ eq(ownerSettingDef("PICKS_COUNT").max, 6, "picks per run can't exceed today's 6 
 // lock now. The engine hooks stay off by default, are big impact and each
 // still needs an are-you-sure.
 for (const d of OWNER_SETTINGS) ok(!d.lockedUntil && !d.lockedValues, `${d.key} has no date lock`);
-for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_GRADER", "PICKS_MACRO_PUTCALL_SRC", "SELF_TUNE", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES"]) {
+for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_GRADER", "PICKS_MACRO_PUTCALL_SRC", "SELF_TUNE", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES", "PICKS_GRADER_CHART"]) {
   const d = ownerSettingDef(k);
   ok(d.confirm, `${k} needs confirmation`);
   eq(d.impact, "high", `${k} is big impact`);
@@ -68,7 +68,7 @@ for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_CROWD_GRADER", "PICKS_ODDS_G
 }
 for (const k of ["PICKS_CROWD_SQUEEZE_VETO", "PICKS_ODDS_GRADER"]) eq(ownerSettingDef(k).default, false, `${k} is off by default`);
 // The grader context blocks are on by default since 2026-12-01 (context only, no points or gates).
-for (const k of ["PICKS_CROWD_GRADER", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES"]) eq(ownerSettingDef(k).default, true, `${k} is on by default`);
+for (const k of ["PICKS_CROWD_GRADER", "PICKS_GRADER_NEWS", "PICKS_GRADER_VALUATION", "PICKS_GRADER_MARKET", "PICKS_GRADER_ENGINES", "PICKS_GRADER_CHART"]) eq(ownerSettingDef(k).default, true, `${k} is on by default`);
 eq(ownerSettingDef("PICKS_MACRO_PUTCALL_SRC").default, "universe", "the tape's put/call source defaults to covered stocks");
 eq(ownerSettingDef("SELF_TUNE").default, "shadow", "self-tuning defaults to shadow");
 

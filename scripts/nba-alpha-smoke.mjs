@@ -13,6 +13,7 @@ import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary,
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeNBALineups } from '../lib/sports/nba-lineups.mjs';
+import { nbaPassSummary, nbaPickPassReason, nbaSelectiveVersion, nbaMarketFloor } from '../lib/sports/nba-selection.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
 let now = Date.parse('2026-11-05T18:00Z');
@@ -150,7 +151,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
     return Response.json(score ? { ...score, stats: playerStats } : scores);
   };
   const readTracking = () => refreshNBATracking({ store: trackingStore, apiKey: 'fixture', now, fetchImpl, wait: async () => {} });
-  assert.deepEqual(await readTracking(), { state: 'ok', games: 6, completed: 6, errors: 0 });
+  assert.deepEqual(await readTracking(), { state: 'ok', games: 6, recent_games: 6, completed: 6, errors: 0 });
   await readTracking();
   assert.equal(providerReads, 8, 'completed tracking games are not requested again');
   const date = new Date(now).toISOString(), l = sources();
@@ -170,6 +171,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(absent.games[0].state, 'pass');
   assert.equal(absent.games[0].picks.length, 0);
   assert.equal(absent.slates.find((s) => s.day === 'today').picks.length, 0);
+  assert.equal(nbaPassSummary(absent.games).games.lineup_unconfirmed, 1, 'the log names the missing lineup');
   const projected = structuredClone(rawLineups);
   projected.games[0].teams[0].status = 'expected';
   const oneTeam = await normal({ ...l, lineups: { state: 'ok', observed_utc: date, teams: normalizeNBALineups(projected, teamCode) } });
@@ -177,8 +179,20 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(oneTeam.slates.find((s) => s.day === 'today').picks.length, 0);
   l.lineups = { state: 'ok', observed_utc: date, teams: normalizeNBALineups(rawLineups, teamCode) };
   const populated = await normal();
-  assert.equal(populated.rank_version, 'nba-market-2');
+  assert.equal(populated.rank_version, 'nba-market-4');
+  // Looser price check (2026-12-04): the switch off puts the 50% rules back.
+  const strict = await recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: l, nbaVersion: nbaSelectiveVersion({ SPORTS_NBA_LOOSE_FLOOR: '0' }) });
+  assert.equal(strict.rank_version, 'nba-market-3', 'the switch off goes back to nba-market-3');
+  assert.equal(nbaSelectiveVersion({}), 'nba-market-4');
+  assert.equal(nbaMarketFloor('nba-market-3'), 0.5); assert.equal(nbaMarketFloor('nba-market-4'), 0.45);
+  {
+    const near = { lineup: { role: 'starter' }, role: { risk_flags: [] }, features: {}, market: { state: 'supported', low: 0.47 } };
+    assert.equal(nbaPickPassReason(near, nbaMarketFloor('nba-market-4')), null, 'a 47% lowest book clears the 45% check');
+    assert.equal(nbaPickPassReason(near, nbaMarketFloor('nba-market-3')), 'market_neutral', 'and fails the 50% check');
+    assert.equal(nbaPickPassReason({ ...near, market: { state: 'supported', low: 0.45 } }), 'market_neutral', '45% itself does not clear');
+  }
   assert.equal(populated.games[0].picks.length, 2);
+  assert.equal(nbaPassSummary(populated.games).picked, 1);
   assert.deepEqual(populated.games[0].opportunity.picks.map((p) => p.stat).sort(), ['assists', 'rebounds']);
   assert.equal(populated.games[0].opportunity.picks.find((p) => p.stat === 'rebounds').opportunity.mean, 8);
   assert.equal(populated.slates.find((s) => s.day === 'opportunity_today').picks.length, 2);
@@ -186,6 +200,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(stale.games[0].picks.length, 0);
   const thin = await normal({ ...l, reference: { ...l.reference, quotes: l.reference.quotes.filter((q) => q.book !== 'betmgm') } });
   assert.equal(thin.games[0].state, 'pass');
+  assert.equal(nbaPassSummary(thin.games).games.insufficient_books, 1, 'the log names the thin book set');
   const opposed = await normal({ ...l, lines: { ...l.lines, lines: l.lines.lines.map((p) => ({ ...p, threshold: 12.5 })) },
     reference: { ...l.reference, quotes: l.reference.quotes.map((q) => ({ ...q, threshold: 12.5 })) } });
   assert.equal(opposed.games[0].picks.length, 2, 'market can still supply a broad-board pick');

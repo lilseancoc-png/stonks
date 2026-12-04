@@ -704,8 +704,7 @@ no new download. The rules part is one dated step on every signal engine
   as $0 for the other; a pair waits while either side is open). A variant
   that changes how a trade is made, not which trades are made (options or
   shares, the contract window, the stop; `match: "same"` on `TEC-stop2.5`,
-  `REV-bounce-shares`, `MAC-fall60`, `FUN-top-calls`, `ERN-runin-shares`,
-  `FLO-fade-puts`),
+  `FUN-top-calls` and `FLO-fade-puts`),
   is read only on signals both books took, so a free slot in the variant's
   younger book or an expiry the run did not load is not read as the change;
   `side: "call"` keeps a shares variant's comparison to calls (its puts stay
@@ -725,13 +724,13 @@ no new download. The rules part is one dated step on every signal engine
 |---|---|---|
 | `TEC-bar65` | Technicals | Entry bar at least 65 |
 | `TEC-stop2.5` | Technicals | Share stop 2.5 ATR instead of 3 |
-| `REV-bounce-shares` | Reversion | Washout bounce buys shares instead of calls |
+| ~~`REV-bounce-shares`~~ | Reversion | Ended 2026-12-02 (strategy review pack): merged into the parent, which buys a shares twin beside every washout-bounce call since #982 |
 | `REV-rsi2-7500` | Reversion | RSI(2) dip trial sized 1.5x (sizing, from the record) |
 | `MAC-riskoff-aside` | Macro | No new trade while the tape reads risk-off |
-| `MAC-fall60` | Macro | Yields-falling TLT calls about 60 days out (50 to 80) |
+| ~~`MAC-fall60`~~ | Macro | Ended 2026-12-02 (strategy review pack): about 4 signals a year, so it could not reach 30 paired closes |
 | ~~`FUN-top-shares`~~ | Fundamentals | Retired 2026-11-28: the live engine buys shares since the quantamental pack; `FUN-top-calls` shadows the old calls instead |
 | `FUN-top-calls` | Fundamentals | From 2026-11-28: top-of-rank trades bought as calls (the old rule) beside the live shares |
-| `ERN-runin-shares` | Earnings & events | Earnings run-in bought as shares |
+| ~~`ERN-runin-shares`~~ | Earnings & events | Ended 2026-12-02 (strategy review pack): merged into the parent, which buys a shares twin beside every run-in call since #982 |
 | `DWN-budget75` | Downside puts | 0.75x the risk budget |
 
 The shadow pack (from 2026-11-25; the Owner asked for shadow tests of each
@@ -1644,7 +1643,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_TEC_SHARES_ONLY` | Owner Settings → Data & desks | Unset / on = Technicals buys shares only (squeeze puts and rally fade retired). `0` = its rules 3 setups |
 | `ENGINES_CRASH_STANDASIDE` | Owner Settings → Data & desks | Unset / on = Reversion's washout bounce stands aside after a one-day drop of 7%+ in the prior five sessions. `0` = it buys anyway |
 | `ENGINES_FEAR_BOUNCE` | Owner Settings → Data & desks | Unset / on = the extreme-fear bounce test (one call plus a shares twin under fear and greed 25). `0` = not run |
-| `ENGINES_INSTRUMENT_<ENGINE>` | Owner Settings → Data & desks | Per signal engine (`EARNINGS`, `MACRO`, `TECHNICALS`, `FUNDAMENTALS`, `FLOW`, `REVERSION`): default (the registry), `options`, `shares` (call signals buy stock; puts stay options) or `both` |
+| `ENGINES_INSTRUMENT_<ENGINE>` | Owner Settings → Data & desks | Per signal engine (`EARNINGS`, `MACRO`, `TECHNICALS`, `FUNDAMENTALS`, `FLOW`, `REVERSION`): `both` (the default since 2026-12-02, `INSTRUMENT_DEFAULTS`: an option plus a shares twin), `default` (the registry, each setup's own), `options` or `shares` (call signals buy stock; puts stay options) |
 | `ENGINES_TRIAL_RSI2_DIP` | Owner Settings → Data & desks | Unset / on = Reversion's RSI(2) dip paper trial buys shares (own 4 slots, 2 a run, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_FEAR_INDEX` | Owner Settings → Data & desks | Unset / on = Macro's index-fear paper trial buys SPY, QQQ and IWM shares after Fear & Greed first closes under 25 (own 3 slots, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_BIG_ORDER` | Owner Settings → Data & desks | Unset / on = Flow's Webull big-order paper trial buys shares (own 3 slots, one a run, 10 sessions). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
@@ -2033,12 +2032,501 @@ counts when switched off (8 slots, 3 calls and 5 puts; or 5 slots, 3 and 2).
 Tests: `node scripts/engines-smoke.mjs` ("bigger budget and more room"; the
 older book tests run on the old slots through `oldRoom`).
 
-## Entry EV gate (2026-12-02)
+## Calls back: an option plus a shares twin by default (2026-12-02)
+
+The owner asked why the Webull book held no calls while the market rose, and
+then: "I want calls back." Since the money-leak fixes (2026-11-17) and the
+quantamental pack (2026-11-28) most call-side setups bought shares
+(`calls: "shares"`), because their calls lost money in the 2007-2026 history
+test (Technicals -2.3% a trade with every call an option; on real option
+prices the option book went from +$124,398 to -$81,109) while the shares
+made money. So every bullish signal looked like stock and every bearish one
+like a put.
+
+Now each signal engine's instrument choice defaults to `both`
+(`INSTRUMENT_DEFAULTS` in `config.mjs`, read by `engineSwitches` when Owner
+Settings has no choice saved): a call signal buys the option and a shares
+twin (`twinOf`), each scored on its own line. The twin takes no slot and is
+sized on its own, so a bullish signal now puts about twice the money to work.
+The share trades the history test favoured keep running; the calls give live
+results to set beside them. Everything that already applied to "both" still
+does: a paper trial buys shares only, a contract over 2x the risk budget
+keeps only the shares half, the run-in's IV swap is off (the twin is already
+there), and the record logs the change as an Owner Settings rule change (the
+record splits there). Puts are unchanged. Owner Settings → Data & desks,
+"what its trades buy", takes any engine back to each setup's own (`default`),
+options only or shares only. $0 AI.
+
+## Per-engine NAV sizing (2026-12-02)
+
+Owner, 2026-12-02: "for a 30m webull testing account our sizing is very small
+and all over the place", then "I would want the engine to determine their
+sizing based off their percieved risk and strategy." No size was tied to the
+account: a fixed risk budget, fixed core lots ($50,000 / $3,000 / $10,000), a
+$10,000 to $250,000 Webull order range and a $1,000,000 open stock cap, so the
+paper account (net liquidation $9.99M on the Dec 1 read) was 1.4% invested
+with trades $1,470 to $22,954 apart.
+
+With Owner Settings `ENGINES_NAV_SIZING` on (the default) and an account value
+known (`lib/engines/nav-sizing.mjs`):
+
+| | Risk a trade, % of the account | Why |
+|---|---|---|
+| Reversion | 0.20% | tight, defined stops, short holds; best history record |
+| Macro | 0.20% | index funds, wide diversification, small gap risk |
+| Technicals | 0.12% | single stocks, stop at 3 ATR |
+| Fundamentals | 0.10% | long holds (60 sessions), reports inside the hold |
+| Flow, Earnings | 0.08% | event and gap risk |
+| Downside | 0.05% | a hedge: counts the whole premium of the put (`navWhole`) |
+| Top Picks at Webull | 0.10% | the mirror's risk-sized quantity |
+
+- Each engine still sizes from its own risk unit (shares: entry minus stop;
+  options: the premium at risk; Downside: the whole premium) and its own
+  conviction (0.5x to 2x), tape, credit, loser brake, lead and risk dial
+  steps, unchanged. Only the dollar budget they start from changes
+  (`spec.navBudgetUsd` in `stepBook`; the engine's `budgetX` is not applied on
+  top, since the per-engine share replaces it).
+- A share trade with a report inside its hold counts at least 1.25x the
+  stock's typical report move (median of the last four) as its risk a share
+  (`reportRiskPerShare`, `size.report` on the trade).
+- Record factor: once an engine has 30 closed trades sized by risk, its share
+  moves toward 1 + 0.25 x t (t of the average result over risk, capped at 2,
+  shrunk by n / (n + 30)), between 0.5x and 1.5x, at most 0.1x a week
+  (`stepFactors`, `state.navFactor`, stepped on decision runs only). Every
+  engine starts at 1x.
+- `ENGINES_NAV_RISK_SCALE` (0.25 to 2, default 1) multiplies every engine's
+  share and Top Picks' 0.10%. The caps below do not move.
+- Core sleeves: Trend 10% of the account, Momentum 1% a name, Rotation 3% a
+  fund; Trend and Rotation are cut at each monthly read to a 15% yearly
+  volatility target (Momentum keeps its 35% basket target). New holdings take
+  the new lot at the next monthly read.
+- Per-trade caps: one share position 3% of the account; one option's premium
+  0.5%; at most 10% of the contract's open interest (`sizing.oiPct`, `capBy:
+  "open interest"`). The 200 / 100 contract caps stay.
+- Book caps (`navLimitWhy`, signal engines; engine stock counts core too):
+  one stock 5%, open risk (each open signal trade's risk at entry) 6%, option
+  premium held 10%, engine stock 75% unless the Owner set
+  `ACCOUNT_LIMIT_SHARES_USD` (then that cap applies, as before). Paper trials
+  keep their fixed lots and are not held by these caps.
+- Webull mirror: Top Picks risk 0.10% of the account (option premium at most
+  0.5%); the engine stock order range becomes $1,000 to 11% of the account
+  unless the Owner set one (the engines size each lot); open engine stock is
+  held to 75% unless the Owner set a cap; opening orders keep 15% of the
+  account in cash ("The account's cash floor would be passed.").
+
+The account value is the Webull paper account's net liquidation value
+(`total_net_liquidation_value` in the balance reply, `parseAccountValue`),
+saved in the ledger as `account: { nav, cash, asOf }` by every mirror run
+that reads the balance, plus one read at the end of a run when the saved
+value is over 12 hours old. The engines use it when under 5 days old (`NAV.maxAgeDays`; 5 so a Friday read still counts on the Tuesday after a long weekend); a jump
+outside 0.5x to 2x of the last value used waits until it is read again on a
+later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
+else the fixed-dollar sizing exactly as before. The first engine run after
+the deploy has no saved value yet and sizes as before.
+
+Rules: one dated step on every engine it reaches (`navSpecs`, date
+2026-12-02, key unchanged, so a running engine logs one rules change). Trades
+already open keep their size. The history test and the recent replay never
+pass an account value, so they are unchanged. The engines page's All engines
+tab shows the plan ("Trade size from the account", `view.navSizing`).
+Honest note: no per-engine weighting beat flat sizing in past tests; the
+budgets follow each engine's risk shape, not a measured edge. $0 AI. Off:
+Owner Settings → Data & desks → Strategy engines → Size engine trades from
+the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
+
+## Strategy review pack (2026-12-02)
+
+From the strategy review of every book (owner: "should be no new puts while
+fear and greed is under 20", then items 4 to 14 of the review's list). One
+dated rules step on every signal engine and Downside puts (`REVIEW_PACK`,
+step 17, key `|review:<fixes on>`; paper trials on the `trials5` layer,
+`|trials5:<ids>`), constants in `REVIEW` (`config.mjs`). Every part is an
+Owner Settings switch (Data & desks → Strategy engines), on by default; off
+puts that part back for new trades, open trades keep their exits, and
+nothing here reads or changes a Top Pick. No AI call, no new fetch.
+
+**Extreme-fear put brake** (`ENGINES_FEAR_PUT_BRAKE`, `fearPutBrake`). While
+CNN fear and greed reads under 20 (`REVIEW.fearPutBelow`), no signal engine,
+Downside puts included, opens a new put (`fearWhy` in `consider()`). The read is
+`fearRead(ctx)`: a missing reading, a stale one, or one more than 3 days
+older than the run does not count, so Friday's close still counts on
+Monday. The skipped put is a shadow trade (a standing engine such as
+Fundamentals reads its rank again at the next run instead). The earnings
+straddle trial buys a call and a put together and is not held back. In the
+November 2026 loss review 6 of 8 losing engine puts were bought after the
+20 November low with fear and greed at 9 to 19. Top Picks has its own "No
+new puts" market mode and does not read this switch.
+
+**Call relief reaches the engines** (`ENGINES_RELIEF_TAPE`, `reliefTape`).
+The bake passes Top Picks' call relief (`callRelief`, #982) as
+`callRelief`. While it is active, `tapeRead` sizes new longs at 1x instead
+of the risk-off cut, and Downside opens no new put (`reliefWhy`, shadowed).
+
+**Net the book** (`ENGINES_OPPOSITE_HALF`, `oppositeHalf`). A trade against
+a side another engine or an open Top Pick already holds on the same stock
+opens at `REVIEW.oppositeMult` (0.5x) after every other size step, stamped
+`netted: { by, mult }` and named in the size note. Paper trials keep their
+fixed lot. **Theme cap** (`ENGINES_THEME_CAP`, `themeCap`): once 4 or more
+signal-engine longs are open, a broad sector group (`sectorGroupOf`) that
+holds 25% or more of their dollars takes no new long (`themeWhyFor`,
+shadowed; Fundamentals reads its rank again instead). Core engines, puts and
+index funds are not counted; puts, index funds and paper trials are never
+held back. The covered list is mostly tech on purpose, so this cap can bind
+often in a tech run.
+
+**Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:
+stepped buying on deeper dips). When Reversion holds a washout or
+capitulation call and the stock is at least 1 ATR (at entry) under the
+lowest buy so far, within 10 weekdays of the first buy, it buys again in
+shares at half the risk budget (`dipAdds`, run after the main pass). Three
+buys a name at most; no step under the 200-day average or on a day the stock
+fell 7% or more. Each step has its own 2 ATR stop, sells at the first buy's
+target (else the 20-day average), lasts 10 sessions at most, takes no slot,
+and is stamped `stepOf` / `step` (trade ID suffix `L2`, `L3`).
+
+**Vehicle by IV** (`ENGINES_IV_VEHICLE`, `ivVehicle`). For an engine set to
+an option plus a shares twin, a call signal whose options read rich or very
+rich on the site's one IV rule (`lib/iv-richness.mjs`) buys the shares only,
+stamped `vehicle`. On the 2007-2026 bench priced on real implied volatility
+(every signal engine on "both"), the very rich option trades lost about
+$342,000 over 309 trades (-6.3% a trade, a loss in both halves) and the rich
+ones made about $23,000 over 355 (mixed: a loss before 2017, a gain after),
+so the rule adds about $318,000. The bench's band is partly a VIX-scaled
+stand-in for names without their own Cboe index. Puts and paper trials are
+untouched; the history test has no live IV band, so the rule never fires
+there.
+
+**Learning measure-only** (`ENGINES_LEARN_MEASURE`, `learnMeasure`). The
+learning layer still reads every closed trade and records what it would do
+on a copy (`adaptMeasure`, `learnWould`; "Measure only, not applied: ..."),
+but the engine trades at its base bar with no pause, stand-down or learned
+mute (a setup that starts on probation stays on shadow until the copy would
+lift it). On the bench
+learning cost about $78,000 over 20 years; the loser brake and the Allocator
+still hold losing setups back. The Learn tab shows what it would do.
+
+**Three paper trials**, shares, scored apart:
+- Flow score (`ENGINES_TRIAL_FLOW_SCORE`, setup `flow-score`): Flow's five
+  reads (signed delta flow, Webull big-order buying, a call surge of $100,000+
+  premium, a gamma wall 0-4% above the price, short covering) become one
+  score from 0 to 100 (`flowScore` in `signals.mjs`, at least two reads); a
+  stock above its 50-day average scoring 65 or more buys $5,000 of shares for
+  up to 10 sessions. While it is on, Flow's own long setups are shadows (bearish
+flow still buys puts) and its two
+  older trials open nothing new (`REVIEW.flowScore.folded`). Every other
+  signal trade logs the score as `flowVote` (log only). No flow history, so no
+  bench.
+- HYG credit ease (`ENGINES_TRIAL_HYG_CREDIT`, Macro setup `credit-ease`):
+  FRED `BAMLH0A0HYM2` (read with a 2-day lag, `buildMacro` `hy*`) peaked at its
+  year's 80th percentile or wider within 63 sessions, has since come in by a
+  year's standard deviation, did not widen over 20 sessions, and HYG is above
+  its 50-day average: $25,000 of HYG for 20 sessions, no stop or target;
+  Macro trades carry `hy`. On the 2007-2026 bench on a HYG-to-IEF stand-in, 63
+  trades made +0.35% a trade against +0.30% for HYG on any day (t 1.08).
+- Quality dips (`ENGINES_TRIAL_QUALITY_DIP`, Fundamentals setup
+  `quality-dip`): the top three names on this run's Stock picks quality-dip
+  list it does not already hold (`stockPicks` passed by the bake, `qdip` on
+  each view), $5,000 each, 20 sessions, a 2 ATR stop and no target. On the
+  2011-2026 bench (3,221 trades) it made +1.37% a trade but trailed buying
+  every covered stock on the same days (+1.48%).
+
+**Wide-list Momentum shadow** (`ENGINES_WIDE_MOMENTUM`,
+`lib/engines/wide-momentum.mjs`). Paper only, never traded or mirrored: the
+Momentum basket's monthly rule on the wide tier's stored closes (about 520
+S&P 500 and Nasdaq-100 names) beside the same rule on the covered list, in
+`state.wideMom`, shown on All engines. On the bench a hindsight-free list
+made about 9.9% a year against about 24% on the covered list.
+
+**Variant read dates and bench replays.** Each variant shows the day it
+should reach its 30 paired closes at its pace so far (`projectRead` in
+`variants.mjs`) and whether that comes before its end date. The variants
+whose engine opens trades on the bench were replayed over 2007-2026 on real
+implied volatility against today's rules (Technicals opens none there, and
+the Fundamentals, Earnings, Flow and Downside variants have no bench
+history):
+
+| Variant | Paired signals (a year) | Variant minus parent | First half / second half |
+|---|---|---|---|
+| `REV-bounce-shares` | 408 (20.5) | +$300,458, t 1.76 | +$138,534 / +$161,924 |
+| `REV-fixed-exits` | 577 (29.0) | -$130,286, t -1.10 | -$19,554 / -$110,732 |
+| `MAC-fixed-exits` | 403 (20.3) | -$27,798, t -0.30 | -$22,984 / -$4,814 |
+| `MAC-fall60` | 71 (3.6) | +$7,641, t 0.68 | +$3,589 / +$4,052 |
+
+Three ended on 2026-12-02. `REV-bounce-shares` and `ERN-runin-shares` are
+merged into their parents: since #982 every washout-bounce and run-in call
+is bought with a shares twin on the same signal, so the parent's own call
+and twin pairs answer the same question about twice as fast. `MAC-fall60`
+ended because about four signals a year cannot reach 30 paired closes in its
+12 months. The rest keep running; at the bench's pace `REV-fixed-exits`
+(about 24 by its end date) and `MAC-fixed-exits` (about 20) will end short
+of 30; on the same signals the bench favors the live time-only exits for
+Reversion (t -1.10) and shows no difference for Macro (t -0.30).
+
+**Dip ladder on the bench.** Reversion over 2007-2026 on real implied
+volatility, signal trades only: $233,591 with the ladder against $145,250
+without. The 96 adds made $95,368 (t 1.91), but $90,039 of it came in
+2017-2026 (65 adds) and $5,329 in 2007-2016 (31 adds); a third buy happened
+once.
+
+**History test on real IV.** The committed history test
+(`research/engines/results/latest.json`, 2007 to 2026-11-20, $10,000 risk
+budget) now prices options on real implied volatility. Every setup,
+learning off, Reversion falls from +$766,013 (modeled, profit factor 1.71)
+to +$120,445 (profit factor 1.04) and Macro from -$21,525 to -$64,284: real
+IV on washout days is well above the model's 1.15x realized volatility,
+which is what the IV vehicle rule acts on. Technicals opens no trade on the
+bench, as before.
+
+**Webull: the Trend follower's lot caught up** (Owner Settings
+`WEBULL_CORE_CATCHUP`, live site). The Trend follower bought its lot on 17
+November 2026, two days before share orders reached the paper account, so it
+was never bought there. While it is still held, the mirror buys it once in a
+regular session at the engine's mark now (`coreCatchUpOk`,
+`applyCoreCatchUp`, `CORE_CATCH_UP = ["trend"]`); the ledger trade keeps
+`catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label. A
+missed catch-up stays missed. One combined SPY order for Trend and the
+Multi-asset rotation was not built: Webull already holds the shares as one
+SPY position, separate stock orders cost the same, and one order would mix
+the two engines' fills and exits.
+
+**History test on real implied volatility.** `scripts/engines-backtest.mjs
+--cboe DIR` prices options on Cboe's own 30-day index for the names that
+have one and the name's modeled volatility scaled to the VIX for the rest
+(`realIvAdj`, the Allocator prior's pricing); the result carries `iv`.
+
+Tests: `node scripts/engines-smoke.mjs` (the "review pack" checks),
+`node scripts/engines-browser.mjs`, `node scripts/webull-shares-smoke.mjs`
+(the catch-up).
+
+## One budget per signal (2026-12-03)
+
+Owner, 2026-12-03 ("build 2", from the Webull book review of 2026-12-02,
+doc https://claude.ai/artifact/Tpej7Nay2FtS9YFZfWsWEe). Since the calls-back
+change of 2026-12-02 every signal engine buys an option plus a shares twin
+on a call signal, and each leg was risk sized on a whole budget, so one
+signal risked two. On 2026-12-02 Fundamentals' MU 850 call (5 contracts,
+about $12,400 of risk at 1.25x conviction) and its 63-share twin (about
+$12,400) carried about $24,800 on one signal, 2.5x the engine's per-trade
+budget, and nearly all of the paper book's market risk. The per-engine
+sizing plan said the option and its twin share one budget; the code sized
+the twin from the whole budget again.
+
+**The rule** (`ENGINES_TWIN_BUDGET`, fix `twinBudget`, constant `TWIN` in
+`config.mjs`, rules step 18 "one budget per signal" on the six signal
+engines, key `|twin:`). When a trade will buy a shares twin, `stepBook`
+sizes the option on `TWIN.optionShare` (0.5) of the engine's risk budget and
+the twin on the rest (`splitSizing` in `book.mjs`). Everything after the
+budget is unchanged and applies to each leg as before: conviction, the
+market tape, the credit and net-the-book steps, the loser brake, the risk
+dial, the account limits and the NAV caps. Each leg's `size` carries
+`twinShare` and `wholeBudget`, and its `why` ends "50% of the signal's
+$X budget, the shares twin takes the rest (one budget per signal)" (the
+twin: "the option takes the rest").
+
+What keeps the whole budget:
+- a signal that ends up buying one leg: options-only or shares-only
+  engines, the IV vehicle's shares-only buy, an option too dear or not
+  found (the shares then take the whole budget), a stock with no price to
+  buy the twin at;
+- shadow trades (no twin is bought), paper trials and labeled tests (their
+  tested sizes), setups with a fixed contract count, core holdings and
+  Downside puts (no twin).
+
+The too-dear check still reads the whole budget (`dearBudget`), so the
+same contracts qualify as before; only the count changes. Minimums are
+unchanged (one contract, one share), so a contract whose risk is over half
+the budget still buys one, and a twin with no stop to size from buys its usual
+dollar lot as before (only its option is halved). Off: each leg on a whole budget again. Trades
+already open keep their size. The engines page's review block shows the
+switch. No AI call, no new fetch; nothing reads or changes a Top Pick.
+Test: `node scripts/engines-smoke.mjs` ("one budget per signal").
+
+## Gate shadows (2026-12-03)
+
+Owner, 2026-12-03 ("yeah we can have the engine news gate tracked"), from
+the audit of PRs #942-#966. The news gate (a GDELT news spike with a souring
+or brightening tone, `newsBlock`), the event gate (#950, `eventBlock`) and
+the credit gate (`creditBlock`) hold back new signal-engine trades. On every
+engine but Fundamentals the held-back trade already runs as a shadow trade
+with the same exits, so the gate can be scored. Fundamentals is a standing
+engine: it reads its rank again every run, and its rank keeps the same
+signal key until the month changes or the stock reports, so a shadow trade
+used to be skipped there (it would have marked the signal as used and kept
+the name from opening for real once the gate cleared). Its gate skips were
+never measured.
+
+**The change** (`ENGINES_GATE_SHADOW`, Owner Settings, Data & desks →
+Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
+`stepBook`; `lib/engines/gate-shadow.mjs`):
+- a Fundamentals name a gate holds back opens a shadow trade once, marked
+  `gateHold`, and its signal is marked `w` (waiting), so the name still opens
+  for real when the gate clears, exactly as before;
+- while it stays gated it is not shadowed again ("already tracked as a
+  shadow trade");
+- when the engine opens the name for real, the shadow closes at that run's
+  mark as `gate-cleared` (`clearGateShadows`, `clearedBy` = the real trade's
+  ID): its result is what waiting for the gate did;
+- a `gateHold` shadow is measure only: its close never reaches learning, the
+  Allocator or the loser brake, so tracking it cannot change a real trade.
+
+**The scoreboard** (`gateScoreboard`, `gates` in `engines.json`, All engines
+tab "What the news, event and credit gates skipped"): every engine's shadow
+trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
+still open / cleared later, by engine, and options and shares apart (closed,
+won, average %, and a read once 20 of a kind have closed: the skipped trades
+lost on average = the gate helped; made money = it cost the engine those
+trades). Off: Fundamentals is looked at again next run with no shadow trade,
+as before; the scoreboard still reads the other engines. No rules step (no
+real trade changes), no AI call, no new fetch; nothing reads or changes a Top
+Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
+`node scripts/engines-browser.mjs`.
+
+## Technical analysis pack (2026-12-04)
+
+Owner, 2026-12-04: "Improve technical analysis and chart vision. Make sure we
+cover more types of technical analysis and can use them in our engines that
+are based on technical analysis. Like regressions, SMA, retracements, volume."
+AI chart vision was offered and declined (owner: it was tried before), so all
+of this is code: no AI call, no new fetch.
+
+**The library** (`lib/technical-analysis.mjs`). One O(n) pass per symbol over
+the daily bars builds every rolling array, and `features.mjs` merges them into
+`featAt`, so the live bake and the history test read the same numbers:
+EMA 8/21/50; linear regression channels on log price (50 and 100 sessions:
+slope, R², distance from the line in residual standard deviations); ADX / +DI
+/ -DI; Supertrend (10, 3); Ichimoku (9/26/52); Aroon; stochastic, Williams %R,
+CCI, rate of change; on-balance volume (with its 20-day EMA and 55-day high),
+Chaikin money flow, money flow index, up / down volume, 20-day VWAP and VWAP
+anchored at the last swing low and high; an ATR zigzag of swings (a swing is
+confirmed only once price turns 3 ATR from it, so nothing reads ahead), swing
+structure (higher highs and lows), and the share of the latest up leg given
+back (Fibonacci). `taSnapshot` turns the last bar into the **chart read**:
+seven trend votes, a volume read, the Fibonacci levels of the leg the price is
+working in, daily and monthly floor pivots, Keltner and Donchian channels,
+support / resistance zones where several levels agree (within half an ATR,
+each side of the price grouped on its own), six candle patterns and a
+squeeze flag, plus a one-line `read`. The bake stores it as
+`technicals.ta` in each public `data/<SYM>.json` (`TECHNICALS_TA=0` leaves it
+out). The stock page's Overview shows it as **Technical read**, the MCP's
+`get_stock` returns it as `chart_read`, and the Top Picks AI grader gets the
+one line (`PICKS_GRADER_CHART`, see docs/top-picks.md).
+
+**Five ideas, fixed before the test.** Each was run alone against the same
+baseline on the 2007-2026 bench (options on real IV, measured cost):
+
+| Idea | What it did | Result |
+|---|---|---|
+| ADX gate on the trend pullback (stand aside under ADX 18, +4 from 25) | removed 436 pullbacks | **Dropped.** The pullbacks under ADX 18 made +1.56% a trade against +1.03% for the rest; those at 25+ did worse, not better |
+| Volume check on the breakout and squeeze (stand aside on distribution, +4 on an OBV 55-day high) | the stand-aside hit 2 trades in 20 years | **Dropped.** Breakouts with an OBV 55-day high made +1.17% against +2.31% for the rest |
+| Regression-channel score on the washout bounce (+5 in a rising channel, -5 in a falling one) | reordered candidates | **Dropped.** Calls in a rising channel did better in 2007-2016 (+28.4% vs +19.5%) and worse after (+20.0% vs +35.4%) |
+| Fibonacci pullback (new setup) | +1.47% a trade over 498 | Held up, but in Technicals' own slots it pushed out breakouts that did better; the engine's total was flat |
+| Regression channel low (new setup) | +0.68% a trade over 336 | -0.06% a trade in 2007-2016, +1.36% after, in Reversion's own slots |
+
+**What ships: two paper trials** (config.mjs `ENGINE_TRIALS` layer `ta`,
+rules key `|trials6:`, the newest rules number on Technicals and Reversion,
+dated 2026-12-04). As trials they buy $5,000 of shares in their own 4 slots
+(2 a run) and never take a slot, a run place or a name from the engines' own
+setups; they are marked `apart`, so their lots are also left out of the
+conviction sizing's positioning read (name held, group crowding) and never
+shrink the engines' own trades. They still count toward the account caps
+(open risk, a name across the engines, engine stock), as every open trade
+does. Their trade IDs end `-FP` and `-CL` (`idSuffix`), so a trial and the
+engine's own share trade on the same name in the same run never share an ID.
+
+- **Fibonacci pullback** (Technicals, `ENGINES_TRIAL_FIB_PULLBACK`): an
+  uptrend (price, 50-day and 200-day in order, 50-day rising) whose latest up
+  leg of 4+ ATR gave back 38.2% to 65% (the lowest low of the last three
+  sessions), then a close at least 5% of the leg back up from that low, up
+  on the day and in the top half of its range; it stands aside while money flows
+  out (Chaikin money flow under zero and OBV under its 20-day EMA). Stop under
+  the 78.6% level, target the leg's top. Bench: +1.36% a trade over 1,000
+  trades (t 4.3; +0.98% in 2007-2016, +1.71% after; losing years 2008, 2015,
+  2018, 2022).
+- **Regression channel low** (Reversion, `ENGINES_TRIAL_CHANNEL_LOW`): above
+  the 200-day, a rising 100-session regression line with R² 0.5+, a close 2+
+  residual standard deviations under it, then a close back up in the top half
+  of the day; target the line, 2 ATR stop, none after a crash day. Bench:
+  +0.95% a trade over 590 trades (t 3.1; +0.88% / +1.02% by half).
+
+With both on, the engines' own trades made about $172,000 less over the 20
+years on the bench ($5.01M against $5.19M, about 3%): about $32,000 from NAV
+sizing and the rest from the trials' positions taking room under the account
+caps, which changed about 750 of 4,200 engine trades. Before the `apart` mark
+the trials' lots also sized down 518 engine trades (about $144,000). The live
+paper account runs far under its caps, so the live cost should be smaller;
+the switches turn either trial off. Lines (`TA` in config.mjs) were fixed
+before the test and not tuned to it.
+
+Tests: `node scripts/technical-analysis-smoke.mjs` (known answers, no
+look-ahead, the chart read, the trials and their switches).
+
+## Event desk trades (2026-12-04)
+
+Owner, 2026-12-04: "We can let the engines execute the trades whatever
+engines fits this or create a new engine for this", "It could be options or
+stocks just depends" and "Doesn't have to be every event just any event we
+have visibility on". No new engine: each idea goes to the engine whose
+subject it is, as a paper-trial layer like the earnings straddle
+(`lib/engines/event-desk-trades.mjs`, called last in `stepBook` when the
+live run passes `input.eventDesk`; never in the history test or a variant).
+
+- **Protect -> Earnings & events**, setup `event-protect` (trial
+  `eventProtect`, 3 slots): the event desk's protect idea (docs/news-pipeline.md
+  "Event suggestions"): bought at-the-money puts on a held stock before its
+  report (calls when the book is short it through puts), as many as it takes
+  to offset the position at a 0.5 delta each but at most one risk budget of
+  premium.
+- **Reaction -> Macro**, setup `event-after` (trial `eventAfter`, 1 slot):
+  after a CPI or jobs surprise with a 75%+ one-way SPY record, SPY shares
+  (way up with SPY's options rich: about one risk budget to a stop two typical
+  release-day moves down, at most $250,000), else one SPY call (up) or put
+  (down) sized to about one risk budget.
+- The iron condor (four legs) stays place-by-hand: the engines and the Webull
+  mirror send one- and two-leg orders only. Cheap and stand-aside are not
+  trades. Nothing sells stock short or sells an option.
+
+**Which ideas trade.** The bake reads the previous build's `event-desk.json`
+before the wipe (at most 6 hours old) and the Owner's
+`event-desk-decisions.json`; `runEngines` runs before this build's desk, so a
+CPI idea from the 10:00 ET build trades at 11:00, and a protect idea from
+the 13:30 ET build at 15:30. Only ideas with `visibility.ok` trade (the
+report time known, 6+ past prints, a largest past move and an implied move;
+a reaction idea's own measured rule). Owner Settings `ENGINES_EVENT_DESK`:
+`auto` (default: every such idea unless the Owner skipped it), `approved`
+(only ideas the Owner approved), `off` (both setups retired for new trades;
+open ones still close on time). Skip always stops an idea; a protect never
+opens once its report has started, and no idea opens within 30 minutes of
+its exit. At most 3 event trades a day across both engines.
+
+**What still applies.** Engines paused or frozen, an engine switched off,
+the Owner's Stop and Avoid, the risk dial, the account limits and NAV caps
+(`limitWhy`), the never-trade and shares-only lists, engine share trades
+switched off, the same-contract rule (a contract another trade holds is not
+bought again), the engines' liquidity bar and the $5,000 contract ceiling.
+The idea is re-priced from this run's chain; fill basis (ask in, bid out)
+as for every engine option. Sizing: the engine's own budget (its NAV budget
+when NAV sizing is on, else the risk budget); a protect is capped at what
+the hedge needs. No learning, no Allocator, no conviction multiplier, no
+chance-of-profit stamp; scored apart (`trial: true`).
+
+**Exit.** Sold at the 11:00 ET run after the event (from 30 minutes
+before), status `after-event`, whatever it shows; a share trade's stock stop
+closes it first. With no quote it waits up to a day past its exit, then
+closes at its last mark. Each trade carries `eventDesk` (idea id, kind,
+event, vehicle, exit time, the Owner's choice, mode); trade IDs end `-EV`.
+The desk's view names the trade each idea became (`deskTradesById` ->
+`engineTrade`), shown on Open picks' Event desk section and the MCP's
+`get_event_desk`. Both engines get one dated rules step (`trials7` layer, on top of the technical analysis trials).
+
+No AI call, no new fetch, no new order code. Test:
+`node scripts/engines-event-desk-smoke.mjs` (run by engines-smoke).
+
+## Entry EV gate (built 2026-12-02, live 2026-12-04)
 
 From the Webull loss review of 2026-12-01: the engines' own expected-gain
 estimate (`pop.eg`, lib/trade-pop.mjs, "Chance of profit on Webull trades")
 had flagged most of the losing puts of the late-November sell-off as bad
-buys, but it was only displayed. Rules step 17 (`EV_PACK`, key `|ev:`, every
+buys, but it was only displayed. Rules step 19 (`EV_PACK`, dated 2026-12-04, the newest layer, key `|ev:`, every
 signal engine and Downside puts), Owner Settings `ENGINES_EV_GATE` (on):
 
 - At entry the live run works out the expected gain of each new option trade

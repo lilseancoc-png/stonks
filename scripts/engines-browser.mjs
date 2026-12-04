@@ -19,6 +19,8 @@ import { ENGINES, ENGINE_IDS, SIGNAL_IDS, CORE_IDS } from '../lib/engines/config
 import { ENGINES_VIEW_KEY, ENGINES_RECORD_KEY, ENGINES_STATE_KEY } from '../lib/engines/index.mjs';
 import { mirrorTradeId } from '../lib/webull-mirror.mjs';
 import { picksTradePop } from '../lib/trade-pop.mjs';
+import { navPlan, navView, NAV } from '../lib/engines/nav-sizing.mjs';
+import { gateScoreboard } from '../lib/engines/gate-shadow.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
@@ -41,6 +43,39 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
   { id: 'ERN:NVDA-C-11/12/26-15:30-ST', symbol: 'NVDA', reportDate: '2026-11-13', session: 'AM', sellOn: '2026-11-13', entryDate: '2026-11-12T20:30:00.000Z', exitDate: null, open: true, legs: 2, strike: 190, expiry: stExp, qty: 2, expectedPct: 7.4, impliedPct: 5.9, ratio: 1.25, costUsd: 2240, usd: -310, pct: -13.8, moveAtExitPct: null },
   { id: 'ERN:AMD-C-11/03/26-15:30-ST', symbol: 'AMD', reportDate: '2026-11-03', session: 'PM', sellOn: '2026-11-04', entryDate: '2026-11-03T20:30:00.000Z', exitDate: '2026-11-04T16:00:00.000Z', open: false, legs: 2, strike: 250, expiry: stExp, qty: 1, expectedPct: 9.1, impliedPct: 6.8, ratio: 1.34, costUsd: 1920, usd: 640, pct: 33.3, moveAtExitPct: -10.2 },
 ] };
+// Per-engine sizing (2026-12-02): the fixture runs with no account value, so
+// the page block is the one a $10M account would write.
+assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
+view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
+// The strategy review pack (2026-12-02): the fixture's walk has no extreme
+// fear, no sector group over the cap and no wide tier, so the page payload
+// gets an active put brake, a group at the theme cap, a high-yield read and a
+// wide-list basket; one open trade carries the new stamps, one variant a
+// projected read and Fundamentals a measure-only learning read.
+assert.ok(view.review && !view.review.error && view.review.putBrake && view.review.theme, 'the page file carries the review block');
+view.review = { ...view.review, putBrake: { on: true, below: 20, read: { score: 12, asOf: '2026-11-21', source: 'CNN' }, why: null, active: true },
+  theme: { on: true, capPct: 25, minOpen: 4, openLongs: 6, usd: 40000, groups: [{ group: 'Technology', usd: 24000, pct: 60 }, { group: 'Financials', usd: 16000, pct: 40 }] },
+  hy: { oas: 3.6, date: '2026-11-19', peak63: 5, p80: 4.1, sd: 0.6, chg20: -0.4, ease: true } };
+view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-11-20', names: 518, skipped: null,
+  wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
+  covered: { month: '2026-11', navNow: 101.5, retPct: 1.5, openPct: 0.4, hold: ['COV1'], why: null, ranked: 70, months: [] },
+  spy: { from: 600, now: 606, retPct: 1 }, note: 'Paper only: the Momentum rule on the wide list beside the same rule on the covered list.' };
+// Gate shadows (2026-12-03): the page file carries the scoreboard; the
+// fixture's walk has no news, event or credit read, so the page payload gets
+// a hand-made one in the shape gateScoreboard() writes.
+assert.ok(view.gates && !view.gates.error && view.gates.enabled === true, 'the page file carries the gate scoreboard');
+const gsh = (sym, why, pnl, extra = {}) => ({ symbol: sym, side: 'put', setup: 'rank-bottom', entryDate: '2026-11-17T16:00:00.000Z', exitDate: '2026-11-19T16:00:00.000Z', status: 'time', outcome: pnl > 0 ? 'win' : 'loss', optionPnlPct: pnl, shadowWhy: why, contract: { strike: 100 }, ...extra });
+view.gates = gateScoreboard({ engines: {
+  fundamentals: { shadow: { open: [gsh('NVDA', 'news gate: a news spike with a brightening tone (4x its usual news volume, tone +1.5) blocks new puts', -4, { exitDate: null, status: null })],
+    closed: [gsh('AMD', 'event gate: guidance cut (surprise -2, high impact) not priced in yet blocks new longs', 12, { side: 'call', status: 'gate-cleared', clearedBy: 'FUN:AMD-C-11/19/26-11:00', gateHold: true })] } },
+  reversion: { shadow: { open: [], closed: [gsh('MU', 'credit gate: its bonds read as distress (1250bp over Treasuries) blocks new longs', -20, { side: 'call', contract: { structure: 'shares', shares: 10, mid: 100 } })] } },
+} }, { enabled: true });
+const stamped = view.engines.find((e) => e.id === 'technicals').open[0];
+assert.ok(stamped, 'the fixture has an open Technicals trade');
+Object.assign(stamped, { netted: { by: 'flagship', mult: 0.5 }, flowVote: { score: 72, n: 3 } });
+assert.ok(view.variants && view.variants.rows.length, 'the fixture has variants');
+view.variants.rows[0].projected = { date: '2027-09-01', done: false, onTime: false, perWeek: 0.4 };
+{ const fe = view.engines.find((e) => e.id === 'fundamentals'); fe.learning = { ...(fe.learning || {}), measureOnly: true, would: { since: '2026-12-02', bar: 64, paused: null, muted: ['Top of the rank'], cells: [], log: [{ date: '2026-12-02', text: 'Measure only, not applied: raised the bar to 64' }] } }; }
 const acc = { builtAtIso: view.runIso, open: [fx.flagship], closed: [] };
 let owner = true, haveFile = true;
 const mirrorAsks = [];
@@ -129,7 +164,12 @@ try {
       check(/Opposite sides of one stock/.test(opp) && /Pairs tagged/.test(opp), 'the opposite-sides scoreboard renders');
       check((await s.page.locator('#eng-all-opposite details:last-of-type tbody tr').count()) === Math.min(view.opposites.rows.length, 30), 'one row per tagged pair');
     } else check((await s.page.locator('#eng-all-opposite').count()) <= 1, 'no opposite pair: the section is empty or absent');
-    if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
+    // Gate shadows (2026-12-03, measure only).
+    const gatesText = await s.page.locator('#eng-all-gates').innerText();
+    check(/What the news, event and credit gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
+    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
+        if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
     check(/Market type/.test(text) && /10-year yield/.test(text), 'the market backdrop rendered');
     check((await s.page.locator('#eng-all-hist tbody tr').count()) === ENGINE_IDS.length, 'the history test summary has every engine');
     check(/a year against SPY/.test(await s.page.locator('#eng-all-hist').innerText()), 'the core engines are summed up as a portfolio against SPY');
@@ -170,6 +210,15 @@ try {
     const mgText = await s.page.locator('#eng-all-manage').innerText();
     check(/Macro/.test(mgText) && /Reversion/.test(mgText) && /Scale-out sales/.test(mgText) && /Management passes/.test(mgText), 'the management section names the lead engines, scale-out sales and management passes');
     check((await s.page.locator('#eng-all-manage tbody tr').count()) >= (view.management?.leads || []).length, 'one row per lead engine');
+    const navText = await s.page.locator('#eng-all-nav').innerText();
+    check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$1,000,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
+    check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
+    // The strategy review pack's live reads (2026-12-02).
+    { const rn = await s.page.locator('#eng-all-review-now').innerText();
+      check(/CNN fear and greed 12/.test(rn) && /No new engine put while it is under 20/.test(rn), 'All engines shows the put brake holding with the reading');
+      check(/6 open engine longs/.test(rn) && /At the cap: no new long/.test(rn) && (await s.page.locator('#eng-all-review-now tbody tr').count()) === 2 + 3, 'the theme cap lists each sector group and marks the one at the cap, then the wide-list basket');
+      check(/Easing from a wide peak/.test(rn) && /Wide-list Momentum \(shadow\)/.test(rn) && /WIDE1, WIDE2/.test(rn) && /518 names/.test(rn) && /hindsight/.test(rn), 'All engines shows the high-yield read and the wide-list basket beside the covered one');
+      await s.page.locator('#eng-all-review-now').screenshot({ path: resolve(output, 'review-now-1440.png') }); }
     const withLedger = view.engines.reduce((n, e) => n + e.open.filter((t) => t.ledger).length, 0);
     check((await s.page.locator('#eng-all-open .eng-ledger').count()) === withLedger, 'every open trade with a ledger carries its plan in the row detail');
     // The dated packs and the change log moved to their own Changes view (2026-11-29).
@@ -197,6 +246,11 @@ try {
     check(fix6.length === 3 && (await s.page.locator('#eng-all-down .eng-fixes li').count()) === fix6.length + 2, 'one line per downtrend pack part (three switches, the put cap, Downside puts)');
     check(/1 to 100 contracts/.test(await s.page.locator('#eng-all-down').innerText()) && /Owner Settings/.test(await s.page.locator('#eng-all-down').innerText()), 'the downtrend pack names the put cap and where to switch it');
     await s.page.locator('#eng-all-down').screenshot({ path: resolve(output, 'downtrend-pack-1440.png') });
+    // The strategy review pack (2026-12-02): one line per switch, trial and the wide-list basket.
+    const fix17 = view.fixes.filter((f) => f.step === 17), revTrials = (view.trialSwitches || []).filter((t) => t.date === '2026-12-02');
+    check(fix17.length === 7 && revTrials.length === 3 && (await s.page.locator('#eng-all-review .eng-fixes li').count()) === fix17.length + revTrials.length + 2, 'one line per review pack part (seven switches, three paper trials, the wide-list basket, the variants)');
+    { const t17 = await s.page.locator('#eng-all-review').innerText(); check(/fear and greed/.test(t17) && /straddle trial is not held back/.test(t17) && /Owner Settings/.test(t17) && /Nothing here changes a Top Pick/.test(t17), 'the review pack names the fear brake, the straddle exemption and where to switch each part'); }
+    await s.page.locator('#eng-all-review').screenshot({ path: resolve(output, 'review-pack-1440.png') });
     check(/Owner Settings/.test(await s.page.locator('#eng-all-fixes').innerText()) && (await s.page.locator('#eng-all-fixes .evb-s-pass').count()) === fix3.filter((f) => f.on).length, 'each fix shows whether it is on and where to switch it');
     // Honest paper trades (2026-11-19): their own section, one line each, and the sizing comparison.
     check((await s.page.locator('#eng-all-honest .eng-fixes li').count()) === fix4.length && fix4.length === 6, 'one line per honest-paper change');
@@ -236,7 +290,7 @@ try {
       check(text.includes(e.name) && text.includes(e.idea.slice(0, 40)), id + ': the idea is shown: ' + text.slice(0, 160).replace(/\n/g, ' / '));
       check((await s.page.locator('#eng-open .vt-table tbody tr:not(.vt-detail)').count()) === e.open.length, id + ': one row per open trade');
       check(/The rules/.test(text) && /Never a spread/.test(text), id + ': the rules are shown');
-      const shareSetups = e.setups.filter((x) => x.calls === 'shares' && !x.retired);
+      const shareSetups = e.setups.filter((x) => (x.calls === 'shares' || x.instrument === 'both') && !x.retired);
       check(/never short stock/.test(text) === shareSetups.length > 0, id + ': the rules say which setups buy shares (' + shareSetups.length + ')');
       const shrOpen = e.open.filter((t) => t.instrument === 'shares').length;
       check((await s.page.locator('#eng-open .eng-shr').count()) === shrOpen, id + ': open share trades carry the Shares badge (' + shrOpen + ')');
@@ -254,10 +308,10 @@ try {
         check(rankText.includes('Best ' + rk.top.length) && rankText.includes('Worst ' + rk.bottom.length), 'fundamentals: best and worst ends are headed');
         check(rankText.includes(rk.top[0].symbol) && rankText.includes(rk.bottom[rk.bottom.length - 1].symbol), 'fundamentals: the first and last ranked stocks are listed');
         const heldShown = [...rk.top, ...rk.bottom, ...rk.heldElsewhere].filter((r) => r.held).length;
-        check(heldShown === e.open.length && (await s.page.locator('#eng-rank tr.eng-rank-held').count()) === heldShown, 'fundamentals: every holding is marked in the rank (' + heldShown + ')');
+        check(heldShown === new Set(e.open.filter((t) => !t.twinOf).map((t) => t.symbol)).size && (await s.page.locator('#eng-rank tr.eng-rank-held').count()) === heldShown, 'fundamentals: every holding is marked in the rank (' + heldShown + ')');
         check(/Stocks ranked/.test(text), 'fundamentals: the count of ranked stocks is shown where the entry bar was');
         check(/Swaps/.test(text) && /top or bottom third/.test(text), 'fundamentals: the rules say when a holding is swapped');
-        check(e.open.filter((t) => t.side === 'call').length <= e.sideSlots.call && e.open.filter((t) => t.side === 'put').length <= e.sideSlots.put, 'fundamentals: no more than three calls and two puts');
+        check(e.open.filter((t) => t.side === 'call' && !t.twinOf).length <= e.sideSlots.call && e.open.filter((t) => t.side === 'put' && !t.twinOf).length <= e.sideSlots.put, 'fundamentals: no more than three calls and two puts');
       } else {
         check((await s.page.locator('#eng-rank').count()) === 0, id + ': no rank section');
       }
@@ -415,13 +469,15 @@ try {
     check(/engine=experiments/.test(s.page.url()), 'Experiments has its own address');
     check((await s.page.locator('.eng-var').count()) === view.variants.rows.length && view.variants.rows.length >= 8, 'Experiments lists every variant (' + view.variants.rows.length + ')');
     check(/never sent to Webull/.test(text) && /What it tests/.test(text) && /Worth adopting if/.test(text), 'each variant states its change, what it tests and when it is worth adopting');
+    check(/Projected read: about Sep 1, 2027 at 0\.4 paired closes a week \(after its end date: it ends before it can be read\)/.test(await s.page.locator('.eng-var').first().innerText()), 'a variant shows its projected read date and that it ends first');
     await clean(s, 'Experiments');
     await s.page.screenshot({ path: resolve(output, 'experiments-1440.png'), fullPage: true });
 
     await pick(s, 'fundamentals'); await sub(s, 'now');
-    check(/5 share trades and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
+    check(/5 (share trades|calls \(each with a shares twin\)) and 5 puts at most/.test(await s.page.locator('.eng-rules').first().innerText()) && /put in a downtrend|in a downtrend/.test(await s.page.locator('.eng-rules').first().innerText()) && /at most \$200,000 of premium, whichever comes first \(puts 1 to 100 and \$100,000\)/.test(await s.page.locator('.eng-rules').first().innerText()), 'Fundamentals rules read 5 share trades (or calls with a shares twin) and 5 puts (downtrend only, 2026-12-01), the premium cap, puts capped at 100 contracts and $100,000');
     await s.page.screenshot({ path: resolve(output, 'fundamentals-now-1440.png'), fullPage: true });
     await sub(s, 'learn');
+    { const lt = await s.page.locator('.eng-would').innerText(); check(/Measure only/.test(lt) && /entry bar 64/.test(lt) && /setups muted: Top of the rank/.test(lt) && /raised the bar to 64/.test(lt), 'the learn tab shows what measure-only learning would do'); }
     await s.page.screenshot({ path: resolve(output, 'fundamentals-learn-1440.png'), fullPage: true });
     // Downside puts (2026-11-20): every tab loads clean, and its learn tab says why it is judged forward.
     await pick(s, 'downside');
@@ -437,6 +493,9 @@ try {
       // The exit pack (2026-11-27): no share price target on Technicals; time-only options on Reversion.
       const rules = await s.page.locator('.eng-rules').first().innerText();
       check(/with no price target \(a paper test since 27 Nov 2026\)/.test(rules) && !/ATR over it/.test(rules), 'Technicals rules read no share price target');
+      // The review pack's stamps under the setup (2026-12-02).
+      const ot = await s.page.locator('#eng-pane').innerText();
+      check(/half size: the other side is held by Top Picks/.test(ot) && /flow score 72 on 3 reads \(logged only\)/.test(ot), 'an open trade shows it was netted and its logged flow score');
     }
     await s.page.screenshot({ path: resolve(output, 'technicals-now-1440.png'), fullPage: true });
     await pick(s, 'reversion'); await sub(s, 'now');
@@ -635,6 +694,11 @@ try {
       await s.page.locator('#eng-all-opposite').screenshot({ path: resolve(output, 'opposite-sides-390-dark.png') });
       const wide = await s.page.locator('#eng-all-opposite').evaluate((el) => el.scrollWidth - el.clientWidth);
       check(wide <= 1, 'phone: the opposite-sides section fits its width (' + wide + 'px)');
+    }
+    {
+      await s.page.locator('#eng-all-gates').screenshot({ path: resolve(output, 'gate-shadows-390-dark.png') });
+      const wideG = await s.page.locator('#eng-all-gates').evaluate((el) => el.scrollWidth - el.clientWidth);
+      check(wideG <= 1, 'phone: the gate scoreboard fits its width (' + wideG + 'px)');
     }
     await s.page.locator('#eng-all-webull .eng-wb-head + .acc-tscroll').screenshot({ path: resolve(output, 'webull-by-engine-390-dark.png') });
     for (const id of ['technicals', 'macro', 'flow', 'trend', 'momentum']) {

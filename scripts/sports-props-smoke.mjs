@@ -6,6 +6,7 @@ import { rankGameProps, lineMatchesGame, playerFor, currentTeam } from '../lib/s
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { capturePropPicks, propRecordView, breakevenCheck, RECORD_BREAKEVEN } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
+import { nbaPassSummary } from '../lib/sports/nba-selection.mjs';
 
 const now = Date.parse('2026-11-05T18:00:00Z'), at = new Date(now).toISOString();
 const game = { game_id: 'g1', status: 'scheduled', start_utc: '2026-11-05T23:00:00Z', local_date: '2026-11-05', home_team: 'lal', away_team: 'gs', season: 2026 };
@@ -198,7 +199,8 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 4, 'NBA us
   const read = (sport, parts, fetcher = fetchLarge) => loadPropSources({ sport, now, parts,
     env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: fetcher });
   assert.equal((await read('nba', ['reference'])).reference.state, 'ok', 'NBA references may exceed the old 16 and 32 MB caps');
-  assert.equal((await read('nfl', ['reference'])).reference.state, 'unavailable', 'NFL keeps its existing cap');
+  assert.equal((await read('nfl', ['reference'])).reference.state, 'ok', 'NFL references get the same 64 MB room since 2026-12-03');
+  assert.equal((await read('mlb', ['reference'])).reference.state, 'unavailable', 'MLB keeps its existing cap');
   assert.equal((await read('nba', ['lines'])).lines.state, 'unavailable', 'PrizePicks keeps its existing cap');
   const hugeHeader = async () => new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
   assert.equal((await read('nba', ['reference'], hugeHeader)).reference.state, 'unavailable', 'oversized declared responses are refused');
@@ -296,6 +298,32 @@ const legacy = { ...filled, picks: filled.picks.map((p) => ({ ...p, team: 'lal',
 fillObjects.set(recordKey, JSON.stringify(legacy));
 assert.equal((await capturePropPicks({ store: fillStore, view, now })).added, 0);
 assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule never rewrites legacy issues');
+// Why NBA games get no pick (2026-12-04, log only): the furthest check per game.
+{
+  const game = (state, picks, reasons) => { const g = { state, picks }; Object.defineProperty(g, 'research', { value: { candidates: reasons.map((r, i) => ({ pass_reason: r, offer_type: i === 9 ? 'goblin' : 'standard' })) } }); return g; };
+  const w = nbaPassSummary([
+    game('pass', [], ['lineup_unconfirmed', 'lineup_unconfirmed']),
+    game('pass', [], ['lineup_unconfirmed', 'market_neutral', 'insufficient_books']),
+    game('limited', [{}], ['market_neutral']),
+    game('ready', [{}, {}], [null, null]),
+    game('waiting', [], ['lineup_unconfirmed']),
+    game('closed', [], ['lineup_unconfirmed']),
+    game('pass', [], []),
+  ]);
+  assert.deepEqual(w.games, { lineup_unconfirmed: 1, role_uncertain: 0, insufficient_books: 0, market_neutral: 1 });
+  assert.deepEqual(w.lines, { lineup_unconfirmed: 3, role_uncertain: 0, insufficient_books: 1, market_neutral: 2 });
+  assert.deepEqual([w.checked, w.picked, w.limited, w.waiting, w.no_lines], [5, 1, 1, 1, 1]);
+  assert.deepEqual(w.both_teams, { '50': 0, '45': 0 });
+  // Games with a priced line for both teams above each floor (2026-12-04).
+  const priced = (lows) => { const g = { state: 'pass', picks: [] }; Object.defineProperty(g, 'research', { value: { candidates: lows.map(([team, low, r]) => ({ team, pass_reason: r, offer_type: 'standard', market: { state: 'supported', low } })) } }); return g; };
+  const b = nbaPassSummary([
+    priced([['lal', 0.52, null], ['gsw', 0.51, null]]),
+    priced([['lal', 0.52, null], ['gsw', 0.47, 'market_neutral']]),
+    priced([['lal', 0.46, 'market_neutral'], ['gsw', 0.47, 'market_neutral'], ['gsw', 0.6, 'lineup_unconfirmed']]),
+    priced([['lal', 0.44, 'market_neutral'], ['gsw', 0.49, 'market_neutral']]),
+  ]);
+  assert.deepEqual(b.both_teams, { '50': 1, '45': 3 }, 'both-team counts at 50% and 45%');
+}
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
 // NFL picks from the books' prices and the No edge label (2026-11-30).
 await import('./sports-nfl-book-picks-smoke.mjs');

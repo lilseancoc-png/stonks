@@ -13,7 +13,7 @@ calls. Pick Builder still accepts lines typed by hand or read from a screenshot.
 Two more leagues on the same stack as the NBA and NFL: the same records,
 pages (`sports-mlb`, `sports-soccer`), player pages, stats views, stat
 models, team game model, props board, prop track record, Pick Builder and
-the nine MCP tools (each takes `sport: mlb` or `soccer`). No AI call, no paid
+the MCP Sports tools (each takes `sport: mlb` or `soccer`; until 2026-12-02 the tools' store reader refused MLB and soccer records, fixed then). No AI call, no paid
 feed, no new function.
 
 **MLB** (`lib/sports/mlb-statsapi.mjs`). MLB's own free Stats API, no key:
@@ -57,10 +57,45 @@ the expected margin comes from the moneyline (`margin_from: moneyline`) and
 the run line is kept beside it. The line archive keeps the draw chance as a
 5th field.
 
-**What they do not have.** No Kalshi game prices for either league (NBA and
-NFL only). No free soccer injury report, so soccer availability is not
-checked. The books post no soccer shots, shots on target or saves prices, so
-those PrizePicks lines have no book reference.
+**Game context (2026-12-01, `lib/sports/game-context.mjs`, model
+`sports-model-8`).** What NBA and NFL already had per game, MLB and soccer now
+have too, each a candidate input the refit keeps per stat only where it beats
+leaving it out on later dates (the same `GAME_FACTORS` check):
+- MLB: the **opposing probable starter** (`opp_starter`: what he allowed per
+  batter faced over his last 10 starts, shrunk toward the league with 150
+  batters faced, mapped to each hitter stat by `ALLOWED_FOR`), the **park**
+  (`park`: runs at the venue against both teams' road games, rolling, shrunk
+  with 40 games), the **weather** (`weather`: temperature and wind blowing in
+  or out; a dome or closed roof reads zero) and the **batting order**
+  (`batting_order`: the hitter's spot once the lineup is posted). The schedule
+  request now hydrates `probablePitcher,lineups,weather` (same one request a
+  season; no new call in the data job). Pitcher picks get no opposing-starter
+  input.
+- Soccer: the **posted lineup** (`lineup`, the same starting / bench input as
+  the NBA: started against the share of his last 10 he started) and **rest**
+  (`rest`: 3 days or fewer, or 10 or more, an international break).
+- Live before a game (MCP and player route only): one MLB schedule request
+  (cached 10 minutes) for today's probables, lineups and weather, and for
+  soccer the ESPN match summary of each match starting within three hours (at
+  most four) for the posted XI (`liveGameContext`; a failed read leaves the
+  stored context and says `unavailable`). A soccer player not in the posted
+  squad, or a hitter missing from the posted order, is flagged
+  (`NOT_IN_SQUAD`, `NOT_IN_LINEUP`) and his pick reads "avoid".
+
+**Why a pick is good or bad (`lib/sports/pick-why.mjs`, every league).** Each
+pick in an evaluation carries `why`: a lean (good / thin / bad / avoid /
+unknown), a one-line summary against what the pick needs, and the inputs one
+by one (forecast, recent hits, opponent, home or away, game lines, lineup,
+rest, return, teammates out, and for MLB the starter, park, weather and
+spot), each marked helps / hurts / neutral and whether the forecast already
+counts it. It explains the chances; it never moves one.
+
+**What they do not have.** No free soccer injury report, so soccer availability is read only
+from the posted lineup about an hour before kickoff. The books post no soccer
+shots, shots on target or saves prices, so those PrizePicks lines have no book
+reference. Kalshi game prices, the batter-vs-starter hand, the plate umpire,
+Statcast and a closing-odds check came on 2026-12-03 (MLB and soccer data
+build, below).
 
 **Jobs.** `sports-data.yml` has an `mlb` job (15 minutes) and a `soccer` job
 (30 minutes: the first runs read stored seasons in batches of 1,200), twice a
@@ -81,10 +116,17 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-2` picker.** The board issues a prop
+**NBA uses the selective `nba-market-4` picker** (`nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
-comparisons whose conservative estimate favors that side. A game can have
+comparisons whose lowest conservative estimate is above 45% (above 50% under
+`nba-market-3`; no game cleared that from 2026-11-30 to 2026-12-03). The
+Owner Settings switch "Looser NBA price check" (`SPORTS_NBA_LOOSE_FLOOR=0`)
+goes back to `nba-market-3`. A 45% to 50% pick is one the books price near a
+coin flip, well under the 57.7% a 2-pick power play needs, so the prop record
+keeps the rule sets apart (`by_rules`). The hourly scan's log line
+`nba: pick checks:` names the check each game stopped at and how many games
+had a priced line for both teams above 50% and above 45%. A game can have
 zero or one standard leg. The daily slate includes qualifying standard and
 Goblin More offers across different teams and can pass entirely.
 
@@ -141,7 +183,8 @@ quota/access/outage errors get explicit empty states, without stale picks.
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
 full-game, main, standard offers. NBA slate mode also accepts explicitly
-tagged Goblin More offers. Suspended markets, Demons, restricted sides,
+tagged Goblin More offers. Suspended markets, Demons (read apart as
+`demon_lines` since 2026-12-02, for the MCP board only), restricted sides,
 started events and stale lines are excluded. Numeric `+100` prices in a DFS feed are synthetic
 and **never** treated as a market probability or an entry payout. New lines
 replace the prior snapshot; this feature does not buy the provider's paid
@@ -326,6 +369,196 @@ the books without changing which picks issue:
 The board and slate cards tag each pick "clears 57.7%" / "below 57.7%" beside
 the books' lowest chance (`playableTag` in `sports-client.mjs`). Tests:
 `node scripts/sports-clv-smoke.mjs`, `node scripts/nba-alpha-smoke.mjs`.
+
+## Line history (2026-12-03)
+
+Owner ask: keep every change of every line, with the time it changed and
+how, and graph it, to see how the line setters and the books price each
+player. `lib/sports/line-history.mjs`.
+
+- **What is kept.** For every player the props scan ties to a stored
+  player: the PrizePicks standard line, and on NBA the 👺 Goblin and 😈
+  Demon lines; each sportsbook's main line for the same player and stat (the
+  pair priced closest to even) with its Over / Under American prices and the
+  no-vig Over chance; and each game's books' median total, home margin and
+  no-vig home win (and draw) chance. A step is saved when a line moves, when a
+  book's Over chance moves 3 points or more without a line move, and when a
+  standard line leaves the board while its game still has other lines
+  ("pulled"; a re-post steps back to a number).
+- **When.** A step's time is PropLine's own change stamp (`last_change_at`)
+  when it falls inside the window since the last step (marked exact), else
+  the time of the scan that first saw it. Scans run hourly from 9:37 AM to
+  11:37 PM ET in winter (GitHub can start one late), and the Owner props
+  board adds one whenever it is opened, so an inexact time is usually good to
+  within the hour; the table marks it "scan".
+- **Nothing new is fetched.** It is written from the lines the hourly props
+  scan (`scripts/refresh-sports-props.mjs`) and the props board already read,
+  under its own lease per sport and day, so PropLine requests are unchanged
+  and no AI is called. A failed or busy write never stops the scan or the
+  board. Pregame only; MLB and soccer are kept the same way on the days their
+  scans read lines.
+- **Storage.** One gzipped file per sport and ET game date, written only when
+  something changed; at most 40,000 player-stat series a day and 96 steps per
+  series and source (120 per game). A busy NBA day is about 0.3 to 0.5 MB
+  (the smoke test's worst case is about 0.42 MB), so a full season stays far
+  inside R2's free tier.
+- **Graphs.** The player page has a **Line moves** tab: a step chart per
+  stat with PrizePicks, the books' median and range, Goblin and Demon lines,
+  a dot and a signed label at each move, each book's Over chance on its own
+  chart, and a table of every change (when, source, line, move, odds, Over
+  chance; "scan" marks a time read from the scan). Each game panel adds the
+  game total and home margin over the day and the players whose lines moved
+  most, each opening that player's Line moves tab.
+- **MCP.** `sports_line_moves` returns the full path (`paths`: PrizePicks,
+  Goblin, Demon, each book and the books' median, with every change) for a
+  player or a game, and `game_paths` for game lines; dates before 2026-12-03
+  carry `NO_LINE_HISTORY` and fall back to the first and latest line.
+- **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
+  switch "Sports line history" (the hourly scan reads it from the store),
+  stops new steps; stored files stay readable.
+
+## NBA data build (2026-12-03)
+
+Owner ask: "use every data point we can." Five additions on the NBA side; no
+AI call and no paid feed.
+
+- **Shot inputs (`sports-model-10`, `lib/sports/nba-shots.mjs`).** From the
+  field goal, three-point and free throw attempts already stored on every NBA
+  row: `shot_trend` (shots per minute, FGA + 0.44 x FTA, last 5 games against
+  the 35 before), `ts_regress` (points per shot over 40 games against his
+  long-run rate shrunk to the league's 1.15), `three_pct_regress` (three-point
+  percentage the same way, league 36%) and `three_att_trend`. Tested on
+  181,098 rows (2021-2026 seasons) with a 2026-03-01 holdout and 39,084 real
+  PrizePicks lines (`scripts/sports-nba-research.mjs`, aggregates in
+  `research/sports/nba-shots/latest.json`). Kept: `shot_trend` and
+  `ts_regress` for points, PRA, points + rebounds and points + assists, and
+  `three_pct_regress` for threes; threes attempted passed one holdout only and
+  is not used. The daily refit still checks each per stat and drops one that
+  stops beating leaving it out.
+- **Tracking inputs (research only, `nba-tracking.mjs`).** PropLine's
+  rebound chances and potential assists (already read by the props scan) are
+  now kept for 400 days, not 28, and joined to the box-score rows by date,
+  team, opponent and minutes. `track_reb` (rebounds) and `track_ast`
+  (assists) are scored in the model check (`research_only`, `would_apply`)
+  and never served until a later build turns one on after it passes.
+- **Referees (`lib/sports/nba-officials.mjs`, `nba/officials.json`).** The
+  crew of every stored game, read from the NBA.com box-score files the data
+  job already reads, plus a backfill of this season and last (60 files a
+  run). A walk-forward test asks whether a crew's free-throw and points lean
+  says anything about the game total; it needs 400 scored games, t of 2 or
+  more overall and the same sign in both halves. Until then it is context
+  only (`referee_check` on the model check and the MCP), and nothing reads a
+  crew into a forecast.
+- **Stale-line flag (`lib/sports/stale-line.mjs`).** From the line history:
+  a PrizePicks line is **stale** when the books' median line sits a point or
+  more away and moved half a point or more that way since PrizePicks set it
+  (kind `line`), or both sit on one line and the books' no-vig Over chance
+  moved 8 points or more since, to 58% or more one way (kind `price`); it is
+  **apart** when a point or more away with no move. Every board and scan pick
+  carries `stale_line`, the prop record splits by it (`by_stale_line`: with,
+  against, apart, fresh, no read), and the data job grades every flagged line
+  against the box scores (`<sport>/stale-lines.json`, the model check's
+  `stale_line`). It becomes a pick rule only when the picks that went with a
+  stale line have 30+ decided results whose whole 95% range clears the 57.7%
+  break-even; from then a pick against a stale line is dropped. Switch:
+  `SPORTS_STALE_LINE=0`, or the Owner Settings site switch "Sports stale-line
+  flag" (also off when line history is off).
+- **Kalshi player props (`lib/sports/kalshi-props.mjs`).** Kalshi's free
+  public read API lists NBA player ladders ("Jalen Brunson: 25+ points") in
+  `KXNBAPTS`, `KXNBAREB`, `KXNBAAST` and, unconfirmed, `KXNBA3PT` (an unlisted
+  series returns nothing). Each contract is an Over N-0.5: Over = buy yes at
+  the ask, Under = buy no (1 minus the yes bid), margin removed with Shin's
+  method like the books. Only a tight market counts: both sides quoted, a
+  spread of 10 cents or less, prices between 3 and 97 cents, one contract per
+  player and line. Each is tied to PropLine's own event for the game (Eastern
+  date and the two team codes) and joins the quotes as book `kalshi`, so the
+  board, the scan's picks (a line needs three books to be priced; Kalshi can
+  be the third), the line history, the stale-line flag, the prop record's book
+  count split and the MCP (`book_names` on `sports_get_board`) all read it
+  as one more operator. It is never asked of PropLine, so it cannot count
+  twice. At most 8 reads per reference read (4 series, 2 pages), in the same
+  two-minute cache; a failed read never fails the sportsbook read. The scan
+  log prints counts per series only. Switch: `SPORTS_KALSHI_PROPS=0`, or the
+  Owner Settings site switch "Kalshi NBA player props".
+
+Tests: `node scripts/sports-nba-officials-smoke.mjs`,
+`node scripts/sports-stale-line-smoke.mjs` and
+`node scripts/sports-kalshi-props-smoke.mjs` (all run by `sports-nba-smoke`).
+
+## MLB and soccer data build (2026-12-03)
+
+Owner ask: "use every data point we can." Six additions for MLB, soccer and
+the payout log; no AI call and no paid feed. The MLB Stats API, Baseball
+Savant, football-data.co.uk and Kalshi cannot be reached from the build
+sandbox, so each is written to its documented format, tested offline, and
+proven by the counts the first live data run writes to `integrity`.
+
+- **Kalshi game prices for MLB and soccer (`lib/sports/win-by.mjs`).** The
+  data job reads Kalshi's MLB winner (`KXMLBGAME`, the moneyline) and spread
+  (`KXMLBSPREAD`, the run line) series and one winner series per soccer
+  competition (`KXEPLGAME`, `KXLALIGAGAME`, `KXBUNDESLIGAGAME`,
+  `KXSERIEAGAME`, `KXLIGUE1GAME`, `KXMLSGAME`, `KXUCLGAME`; soccer with the
+  draw, clubs matched by name since Kalshi's letters are its own). The
+  Bundesliga, Serie A and Ligue 1 tickers follow Kalshi's naming and were not
+  yet seen live: an unlisted series returns nothing and costs one request.
+  Shown beside the model on Team bets and frozen into the win-by record like
+  NBA and NFL. `SPORTS_KALSHI=0` turns the reads off where the workflow
+  passes it.
+- **Payout log breakeven tables (`lib/sports/payout-log.mjs`,
+  `breakevenTables`).** For every payout table seen (platform, format, picks,
+  Goblin / Demon mix), the chance each pick needs to break even with the
+  flex payouts counted (`breakeven_per_pick`) and with the top payout alone
+  (`breakeven_top_only`), and the return per $1 at 50% to 65% a pick
+  (`sports_get_payout_log` `breakeven_tables`).
+- **Platoon (MLB adapter 2, `sports-model-11`).** Every MLB row and player
+  keeps `bats` / `throws` from the schedule and people reads. The game factor
+  `platoon` reads a hitter's side against the opposing starter's hand (a
+  switch hitter always has the edge), scaled by the league's share of
+  right-handed starts (`rhpShare`, from 200+ starts). A `GAME_FACTORS`
+  candidate on the hitter stats, kept per stat only where it beats leaving
+  it out on later dates.
+- **Plate umpire.** The hydrated schedule now carries `officials`; each
+  final keeps its plate umpire, and the factor `umpire` reads his strikeout,
+  walk and run rates over his stored games against the league, shrunk to 30
+  games and clamped at ±0.5 (`umpireZ`), on the strikeout, walk and run
+  stats. Live from today's schedule when posted (`liveGameContext`).
+  `pick-why` names both reasons, and the player route's `mlb_context`
+  carries `platoon` and `plate_umpire`.
+- **Statcast expected stats (`lib/sports/mlb-statcast.mjs`,
+  `mlb/statcast.json`).** Baseball Savant's expected-statistics leaderboard
+  (its own `csv=true` download), batters and pitchers, two requests a
+  finished season, read again only until November 15 after it, three seasons
+  kept. Three research inputs from the prior season's gaps (expected minus
+  actual, shrunk by plate appearances): `xstats_bat` (xwOBA and xSLG),
+  `xstats_opp` (the opposing starter's xwOBA allowed) and `xstats_pitch`
+  (xERA and xwOBA allowed). A row in season S reads S - 1 only. They are
+  scored in the model check as `research_only` with `would_apply` and never
+  served until a holdout passes them; the player route and
+  `sports_get_player` show the player's numbers as context (`statcast`).
+- **Soccer closing-odds check (`lib/sports/soccer-market-check.mjs`,
+  `soccer/market-check.json`).** football-data.co.uk's free league CSVs
+  (Premier League `E0`, LaLiga `SP1`, Bundesliga `D1`, Serie A `I1`, Ligue 1
+  `F1`) carry every finished match's score and closing 1X2 prices (Pinnacle's,
+  else the market average, else Bet365's). The soccer data job reads each at
+  most once per US Eastern day, removes the margin with Shin's method,
+  matches each match to the forecast the win-by record froze before kickoff
+  (same league and clubs, within a day), and grades both on the 90-minute
+  result: paired three-way Brier score and log loss, `collecting` until 30
+  matches, then `market_better`, `model_better` or `no_clear_difference` at a
+  paired t of 2. It also checks football-data's final score against ours; a
+  match whose scores disagree is listed and not graded. Club names football
+  data shortens are mapped in `FD_NAMES`; clubs it cannot place are listed
+  per league (`unmatched`). Shown as `market_check` on
+  `sports_get_model_check` and `closing_odds_check` on `sports_team_odds`
+  (MCP warnings `MARKET_BETTER`, `SCORE_MISMATCH`). Context only. Switch
+  `SPORTS_MARKET_CHECK=0`, or the Owner Settings Live site switch "Soccer closing-odds check" (read by `scripts/sports-ingest.mjs` from the store, `marketCheckOn`).
+
+Tests: `node scripts/sports-context-smoke.mjs` (platoon, umpire),
+`node scripts/sports-mlb-statcast-smoke.mjs`,
+`node scripts/sports-soccer-market-check-smoke.mjs` (all run by
+`sports-mlb-soccer-smoke`), `node scripts/sports-win-by-smoke.mjs` (Kalshi
+MLB and soccer) and `node scripts/sports-mcp-smoke.mjs` (payout tables, MCP
+fields).
 
 ## Pages
 
@@ -512,6 +745,9 @@ the project at 12).
     model's forecast of each modeled stat for that game (see Stat models).
   - `journal`: every saved paper entry, newest first, settled from the
     stored finals, with the totals (`lib/sports/journal.mjs`).
+  - `line-history&sport=&player=` or `&game=` (optional `date=YYYY-MM-DD`,
+    `days=1..14`, default 7): every stored step of a player's lines over the
+    last days, or of one game's lines on its day (see Line history).
 - Pick Builder ops are `POST` with a JSON body and must come from the site
   itself (same-origin check). Bodies over 16 KB are refused.
   - `evaluate`: read-only. Checks the picks against stored games and
@@ -539,6 +775,9 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `player-games` | `{sport}/player-games/{season}.json` | data jobs (packed rows, below) |
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
+| `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
+| `statcast` | `mlb/statcast.json` | MLB data job (Baseball Savant expected stats per finished season, three kept; since 2026-12-03) |
+| `market-check` | `soccer/market-check.json` | soccer data job (football-data.co.uk closing 1X2 prices matched to the frozen forecasts, with the graded summary; since 2026-12-03) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
 | `observations` | `markets/observations.json` | Pick Builder (captured lines, append-only) |
 | `journal` | `journal/entries.json` | Pick Builder (paper entries, append-only revisions) |
@@ -649,6 +888,64 @@ Since adapter 2 (2026-11-11):
   `two_way_players`, `two_way_rows` and `other_position_rows_skipped`. The
   version bump re-downloads every NFL season once (free GitHub release
   files).
+- **Advanced columns and depth charts (adapter 4, 2026-12-03).** The weekly
+  file's advanced columns are kept on every row (`NFL_ADVANCED`: sacks taken,
+  passing / receiving air yards and yards after catch, first downs, passing,
+  rushing and receiving EPA, CPOE, PACR, RACR, target share, air-yards share,
+  WOPR; signed where nflverse makes them negative). Each row also carries
+  `depth_starter` (1 / 0) from nflverse's depth charts: the weekly chart to
+  2024, and from 2025 the newest dated snapshot before game day, at most 10
+  days old (never the chart of game day itself). The players record carries
+  the newest chart (`depth: { starter, as_of }`, plus `prior_starter` / `prior_as_of`). `check` adds counts per
+  season (`advanced`: rows with the columns, team games whose target shares
+  do not add up, rows whose share disagrees with the targets, team games with
+  no listed quarterback starter) and the chart's age; it warns under 95%
+  coverage, past 2% bad shares, past 20% team games with no listed
+  quarterback starter (7-9% is normal on the dated charts and 13-14% on the
+  2022-24 weekly ones: a backup starting for an injured or rested starter),
+  under 60% stat rows with a depth flag, and, in season, a chart more than
+  10 days old. The depth chart has its own download ceiling (300 MB, the
+  dated file passed 80 MB in December 2026) and is read and parsed once per
+  run for both the rows and the players record. On game day the newest chart
+  is often that morning's; the players record keeps the one before it too
+  (`prior_starter`, `prior_as_of`), and the live flag reads the newest chart
+  dated before game day, as the model's check does. The version bump re-downloads every NFL season once.
+  What the model does with them is under "NFL advanced inputs" below.
+
+**NFL advanced inputs (sports-model-9, 2026-12-03).** The offline research
+(`scripts/sports-nfl-research.mjs` on a local copy built with
+`scripts/sports-nflverse-local.mjs`; results, aggregates only, in
+`research/sports/nfl-advanced/latest.json`) tested 17 candidates on two
+holdouts (every game, and games before 2026-03-01) and at real PrizePicks
+lines: target share, air-yards share and WOPR trends, aDOT trend, the RACR
+gap, receiving and rushing EPA per play, QB CPOE, EPA per dropback and sack
+rate (`lib/sports/nfl-advanced.mjs`), plus Next Gen Stats separation and
+yards after catch over expected, Pro Football Reference broken tackles and
+drops, FTN charting blitz rate faced (research only; FTN's licence is CC
+BY-SA, so nothing from it ships) and the depth-chart flag. Three passed and
+are served (`GAME_FACTORS.nfl`, only for the stats in `FACTOR_STATS`):
+`air_trend` (air-yards share, last 3 games against the 7 before) for
+receptions, `qb_epa` (EPA per dropback over the last 6 games) for
+completions, and `depth_start` (listed as a starter now against his last 4
+flagged games) for receptions, carries and rush + rec yards; the daily refit
+still checks each one per stat and drops it where it stops beating leaving
+it out. In the 2025-26 games alone (the dated-snapshot era) `air_trend` and
+`qb_epa` did not pass; the refit's own holdout decides. Referees (the
+schedule's `referee`, crew total-points lean against the market total) were
+tested for totals and team bets and do not help (correlation about 0 in
+every era, lean hit rate 48%). Pass-route participation was not usable (its
+route is the targeted receiver's only, and there is no 2026 file). No NFL
+stat beats a coin flip on real lines with these inputs either, so NFL picks
+stay on the books' prices (`nfl-market-1`). Live: the forecast reads the
+players record's chart when it is dated 0-10 days before the game
+(`liveDepthFlag`); forecasts carry `depth_chart` and `advanced_inputs`, the
+player route and MCP carry `advanced` (last 4 games and season: shares, aDOT,
+RACR, YAC per catch, EPA per target / carry / dropback, CPOE, sack rate,
+first downs; a blank column is never shown as zero) and `depth_chart`, each
+game its depth flag and advanced columns, `sports_get_player` warns
+`DEPTH_CHART` when a usual starter is listed behind the starter, and the
+player page's Overview shows the advanced table. Test:
+`node scripts/sports-nfl-advanced-smoke.mjs` (run by `sports-nba-smoke`).
 
 **NBA** (`lib/sports/hoopr.mjs`) reads the hoopR release files from
 `sportsdataverse-data`: `espn_nba_schedules/nba_schedule_<year>.csv` and
@@ -746,6 +1043,30 @@ sportsbook no-vig chance, set only by the MCP's `use_book_chances`).
   When a pair has no measured link, or a player's team is not known, the page
   shows the breakeven and the reason, never a combined number.
 
+**The multiplier you need (`breakeven_multiplier`, 2026-12-01).** Every
+evaluation (page, journal check and MCP; not saved with the entry) also
+carries `evaluation.breakeven_multiplier` (`breakevenMultiplier` in
+`journal.mjs`), worked out with or without a typed payout:
+- Each pick's chance: the owner's, else the books' no-vig chance, else the
+  measured promo rate, else the model's, labeled `source`.
+- `chance_all_hit`: the picks priced together the way the entry is priced
+  (independent; same-game picks through their measured links or one shared
+  number). Same-game picks with no measured link use the plain product,
+  labeled `status: if_unrelated`.
+- `breakeven_multiplier` = 1 ÷ `chance_all_hit`. 80% × 80% = 64%, so
+  breakeven is 1.56×, and 2.5× would return about +60% at those chances.
+- `worth_it_multiplier`: the multiplier that still returns 10% at cautious
+  chances (each pick at the lowest of its sources and the model's tested hit
+  rate; one source alone takes 3 points off). 80% × 80% gives 77% × 77% =
+  59.3%, so 1.86×. `multiplier_for_return` gives +10% and +25% at the main
+  chances; `link_range` the breakeven across the same-game range.
+- With a payout typed, `offered_multiplier` and `verdict`: worth_it,
+  thin_edge (above breakeven, under the margin) or below_breakeven. For flex
+  the multipliers are for the all-hit payout alone.
+The MCP repeats the written-out math as a `BREAKEVEN` warning (or
+`BREAKEVEN_UNKNOWN` naming the picks with no chance), and the page shows one
+line under the expected-value read.
+
 **Is it a good bet? (`ev_check`, 2026-11-13).** Every priced entry carries
 `evaluation.ev_check` (`evCheck` in `payout.mjs`, attached in
 `evaluateEntry`), so the page, the saved journal and the MCP give one answer.
@@ -819,9 +1140,23 @@ the draft (`lib/sports/prefill.mjs`: `encodePrefill` / `decodePrefill`; the
 page reads the parameter once and removes it). Fields: `v: 1`, `operator`,
 `format`, `stake`, `payouts`, `promo` (type and sizes, never a chance), and
 `legs` of `sport`, `player_id`, `game_id`, `stat`, `side`, `threshold`, plus
-`offer_type` / `normal_line` on Goblin and promo lines. The MCP's `sports_evaluate_entry` hands these
+`offer_type` / `normal_line` on Goblin, Demon and promo lines. The MCP's `sports_evaluate_entry` hands these
 out after Claude or ChatGPT reads a screenshot. The owner still checks and
 saves.
+
+**Line types (2026-12-02, `lib/sports/line-types.mjs`).** A PrizePicks
+player line is normal (standard), a Goblin (green icon 👺: a lower line that
+pays less) or a Demon (red icon 😈: a higher line that pays more); Goblins
+and Demons are More only, in every sport. The Pick Builder's Line menu, the
+saved entries and the NBA pair tool show each with its icon. The MCP's
+`sports_evaluate_entry` returns `line_type`, `line_icon` and the stored normal
+line (`stored_normal_line`, from the props scans' line archive) per player
+pick, and warns `LINE_TYPE_CHECK` when a "normal" line sits 1.5 (or a tenth of
+the line, whichever is more) under or over the stored one, `LINE_TYPE_MISMATCH` when a Goblin is not below it or a Demon
+not above it. The payout log keeps each player with the line and line type;
+`sports_get_payout_log` sets each Goblin / Demon mix's top payout beside the
+all-normal one. The props board and the issued props record still use
+standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app
 shows; nothing reads PrizePicks.
@@ -1530,7 +1865,7 @@ Since 2026-11-12:
 
 Since 2026-11-20 `sports_evaluate_entry` takes `promo` (profit_boost,
 protected) and each player pick's `offer_type` (standard, goblin, discount,
-guarantee) and `normal_line`, returns `promo_line` on promo picks and
+guarantee; demon since 2026-12-02) and `normal_line`, returns `promo_line` on promo picks and
 `evaluation.parlay_check` (see Pick Builder) repriced with the books' chance
 per pick, and warns `PLUS_EV`, `PLUS_EV_UNTESTED`, `BOOKS_DISAGREE`,
 `PLUS_EV_UNCONFIRMED`, `PROMO_LINE_UNPRICED` and `PROMO_CONVERSION_ASSUMED`.
@@ -1607,9 +1942,13 @@ Update Checker lists the pages as on-demand.
 | NBA | [hoopR](https://hoopr.sportsdataverse.org/) / ESPN box scores (sportsdataverse-data releases), twice-daily scheduled job; NBA.com public box-score files as a count-only cross-check | Private research only | `sports-nba-data`, `sports-data-integrity` |
 | NBA spread, total and moneyline | PropLine `spreads,totals,h2h` (median of the reference books, no-vig chances by Shin's method), its own request beside the player prices since 2026-11-12, archived by Eastern game date | Free key, read-only | `sports-data-integrity`, `sports-team-bets` |
 | Player book prices | PropLine reference books, one request per league: NBA DraftKings, FanDuel, BetMGM, Pinnacle, BetRivers, Fanatics, plus Bovada, Unibet, Novig, ProphetX since 2026-11-13; NFL Bovada, Hard Rock, Kalshi, Polymarket (and the big books when they post), since 2026-11-13, read only for the MCP and the scheduled scan | Free key, read-only | `sports-data-fallbacks` |
+| NBA player props on Kalshi | Kalshi's public read API (`KXNBAPTS`, `KXNBAREB`, `KXNBAAST`, `KXNBA3PT`), read with the NBA reference prices since 2026-12-03, at most 8 reads each | Free, no key, read-only | `sports-nba-data` |
 | MLB | [MLB Stats API](https://statsapi.mlb.com/) schedule and bulk game logs, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | Soccer | ESPN site API scoreboards and match summaries for seven competitions, twice-daily scheduled job (since 2026-12-01) | Free, no key; private research only | `sports-mlb-soccer` |
 | MLB and soccer lines | PropLine PrizePicks lines, reference books (NBA's list) and game spreads, totals and moneylines (soccer three-way), read only for leagues with a game in the next 36 hours | Free key, read-only | `sports-mlb-soccer` |
+| MLB expected stats | [Baseball Savant](https://baseballsavant.mlb.com/leaderboard/expected_statistics) expected-statistics leaderboard CSV, two reads a finished season (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
+| Soccer closing odds | [football-data.co.uk](https://www.football-data.co.uk/) league result CSVs (five leagues), at most once a day each (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
+| MLB and soccer game prices on Kalshi | Kalshi's public read API (MLB winner and run line, one winner series per soccer competition), read by the data job (since 2026-12-03) | Free, no key, read-only | `sports-mlb-soccer-data` |
 | Lines | Typed in, or read from a screenshot by Claude/ChatGPT | — | `sports-pick-builder` |
 
 ### Book-price fallbacks (2026-11-13)
@@ -1656,12 +1995,24 @@ of calls is one read. The 2026-11-20 promo, parlay-check and model changes
 add nothing: the mirror seed is a committed file read from the checkout,
 the factor script runs by hand on local files, and the NFL adapter bump
 re-downloads the free nflverse files once.
+The NFL advanced inputs (2026-12-03) add no AI call: the NFL job reads one
+more free nflverse file per season (the depth chart, about 3 MB a season to
+2024 and 50-85 MB for the dated 2025 and 2026 snapshots), adapter 4
+re-downloads every season once, and the research script runs by hand.
 MLB and soccer (2026-12-01) add no AI call and no paid feed: two more data
 jobs twice a day (MLB a few minutes, soccer up to 30 on its first runs, then a
 few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
 new match summaries a run, and, in season, at most about 225 more PropLine
 requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
 game in the next 36 hours), so the worst case is about 350 of the free 1,000.
+The NBA data build (2026-12-03) adds no AI call and no paid feed: at most 8
+free Kalshi reads per NBA reference read (about 120 a day from the hourly
+scan, plus Owner board opens, all in its two-minute cache), up to 60 small
+NBA.com box-score files a data run until the referee backfill is done, and
+the stale-line and tracking records (a few hundred KB in R2).
+Line history (2026-12-03) adds no request and no AI call: about 0.3 to 0.5 MB
+of R2 storage on a busy NBA day and at most one more R2 write per sport per
+scan.
 
 ## Build plan
 
@@ -1706,6 +2057,9 @@ One branch and pull request each, from `main`:
 npm run test:sports           # access, route, time zones, keys, schema, wiring, both adapters, ingest, views, payout math, the journal, the stat models, same-game chances, the MCP tools, the player / team stats and the team game model (sports-team-smoke: pricing, page/server parity, rest, curves)
 npm run test:sports-browser   # Owner / member / signed-out at 1440 and 390, all four leagues, boards, games, logs, forecasts, every chart, the stats views, the model check, the Pick Builder flow, a same-game estimate, game bets and a sportsbook parlay, Team bets and the player page (tabs, keys, focus, Back, deep links)
 node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, routes, competition filter, 90-minute settlement, game lines (also run by sports-nba-smoke)
+node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
+node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
+node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390

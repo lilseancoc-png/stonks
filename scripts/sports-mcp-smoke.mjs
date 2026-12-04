@@ -37,6 +37,9 @@ const store = {
   rawGet: async (k) => (objects.has(k) ? Buffer.from(objects.get(k)) : null),
 };
 for (const m of ['put', 'del', 'list', 'withLease', 'publishGeneration', 'gcGenerations', 'rawPut', 'rawDel', 'rawList']) store[m] = async (k) => { writes.push([m, k]); };
+// The payout log is the one write a Sports tool makes (2026-12-02): a real lease and put, recorded.
+store.withLease = async (k, fn) => { writes.push(['withLease', k]); return { busy: false, result: await fn(() => {}) }; };
+store.rawPut = async (k, v) => { writes.push(['rawPut', k]); objects.set(k, String(v)); };
 const put = (kind, opts, value) => objects.set(sportsKey(kind, opts), JSON.stringify(value));
 const next = { sport: 'nba', game_id: 'mnext1', season: 2025, season_type: 'REG', week: null, start_utc: '2026-01-16T03:00:00Z', local_date: '2026-01-15', time_tbd: false, home_team: 'gs', away_team: 'bos', status: 'scheduled', home_score: null, away_score: null, venue: null };
 put('games', { sport: 'nba', season: 2025 }, { schema_version: 1, sport: 'nba', season: 2025, games: [...L.games, next] });
@@ -77,16 +80,21 @@ const QUOTE_AT = new Date(NOW).toISOString();
 const bookQuote = (book, name, threshold, over) => ({ event_id: 'pl-1', home_team: 'Golden State Warriors', away_team: 'Boston Celtics', start_utc: '2026-01-16T03:00:00Z', book, stat: 'points',
   player_name: name, player_key: nbaName(name), threshold, sides: { over: { observed_utc: QUOTE_AT, book_updated_at: null }, under: { observed_utc: QUOTE_AT, book_updated_at: null } },
   over_probability: over, under_probability: 1 - over, vig_method: 'shin', margin: 0.05, observed_utc: QUOTE_AT });
+let feedLines = false;
+const ppLine = (name, side, threshold) => ({ event_id: 'pl-1', home_team: 'Golden State Warriors', away_team: 'Boston Celtics', start_utc: '2026-01-16T03:00:00Z', player_name: name, provider_player_id: null, stat: 'points', side, threshold, observed_utc: QUOTE_AT, projection_id: null });
 async function fakeSources({ sport, parts }) {
   feedCalls.push([sport, parts.join(',')]);
+  const lines = feedLines && parts.includes('lines') ? { lines: { state: 'ok', lines: [ppLine(gsStar.name, 'over', 15.5), ppLine(gsStar.name, 'under', 15.5), ...['BOS Player 1', 'BOS Player 2', 'GS Player 3', 'GS Player 4'].flatMap((n) => [ppLine(n, 'over', 12.5), ppLine(n, 'under', 12.5)])],
+    goblin_lines: [{ ...ppLine('BOS Player 2', 'over', 9.5), offer_type: 'goblin' }], demon_lines: [{ ...ppLine('GS Player 4', 'over', 17.5), offer_type: 'demon' }] } } : {};
   if (feedState !== 'ok') return { injuries: { state: 'unavailable', reports: [] }, ...(sport === 'nba' ? { reference: { state: 'unavailable', quotes: [] } } : {}) };
   return {
+    ...lines,
     injuries: { state: 'ok', observed_utc: QUOTE_AT, reports: [
       { name: gsStar.name, espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Questionable', detail: 'Ankle', report_utc: QUOTE_AT },
       { name: 'Some Teammate', espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Out', detail: 'Knee', report_utc: QUOTE_AT },
       { name: gsSecond.name, espn_id: gsSecond.player_id, team: 'gs', team_name: 'Golden State Warriors', status: 'Doubtful', detail: 'Back', report_utc: QUOTE_AT },
     ] },
-    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5)]) } } : {}),
+    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5), ...(feedLines ? [bookQuote(b, 'BOS Player 1', 12.5, 0.62), bookQuote(b, 'GS Player 3', 12.5, 0.58)] : [])]) } } : {}),
   };
 }
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
@@ -96,12 +104,13 @@ async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } =
 }
 const ro0 = sportsReadOnlyStore(store);
 const tool = async (name, args, opts) => (await rpc('tools/call', { name, arguments: args }, opts)).result;
-const SPORTS_TOOLS = ['sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
+const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
 
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
 ok(SPORTS_TOOLS.every((n) => names.includes(n)), 'the Owner sees the Sports tools');
-ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_')).every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only');
+ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_') && t.name !== 'sports_evaluate_entry').every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only but the entry check');
+ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name === 'sports_evaluate_entry').every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'the entry check writes the payout log (not destructive)');
 eq((await rpc('tools/list', {}, { token: guestToken })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'a non-owner token sees none');
 eq((await rpc('tools/list', {}, { env: { SPORTS_ENABLED: '0' } })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'SPORTS_ENABLED=0 hides them');
 ok(/Unknown tool/.test((await rpc('tools/call', { name: 'sports_list_games', arguments: { sport: 'nba' } }, { env: { SPORTS_ENABLED: '0' } })).error.message), 'and they cannot be called');
@@ -214,6 +223,17 @@ eq(E.legs[1].availability.status, 'not listed');
 ok(Math.abs(E.evaluation.breakeven_per_pick - Math.sqrt(1 / 3)) < 1e-6, 'each pick needs the square root of 1/3 on a 2-pick 3x power play');
 ok(E.legs[0].hit_history.all.range && E.legs[0].hit_history.all.range.low <= E.legs[0].hit_history.all.range.high, 'hit counts carry a 95% range');
 ok(feedCalls.some(([sport, parts]) => sport === 'nba' && parts === 'injuries,reference'), 'the PrizePicks board is not read for this');
+// The breakeven multiplier and the per-pick why (owner ask 2026-12-01).
+{
+  const BM = E.evaluation.breakeven_multiplier;
+  ok(BM && BM.status === 'linked' && Math.abs(BM.chance_all_hit - E.evaluation.joint_probability) < 1e-3, 'the breakeven reads the same-game number: ' + JSON.stringify(BM && [BM.status, BM.chance_all_hit]));
+  eq(BM.breakeven_multiplier, Math.round(100 / BM.chance_all_hit) / 100, 'breakeven = 1 / chance all hit');
+  ok(BM.if_unrelated && BM.if_unrelated.chance_all_hit === 0.275 && BM.worth_it_multiplier > BM.breakeven_multiplier, 'with the unrelated product beside it (55% x 50% = 27.5%) and a margin of safety above');
+  eq([BM.offered_multiplier, BM.verdict], [3, BM.breakeven_multiplier > 3 ? 'below_breakeven' : BM.worth_it_multiplier > 3 ? 'thin_edge' : 'worth_it'], 'the 3x payout is judged against both');
+  ok(ev.structuredContent.warnings.some((w) => w.startsWith('BREAKEVEN: ') && /Breakeven multiplier: 1 ÷/.test(w)), 'and the warning writes the math out');
+  for (const l of E.legs) ok(l.why && ['good', 'thin', 'bad', 'avoid', 'unknown'].includes(l.why.lean) && Array.isArray(l.why.reasons) && l.why.reasons.length >= 1 && typeof l.why.summary === 'string', 'every pick says why it is good or bad: ' + (l.why && l.why.summary));
+  ok(E.legs[0].why.reasons.some((r) => r.factor === 'availability') && E.legs[0].why.reasons.some((r) => r.factor === 'books'), 'the injury listing and the books are among the reasons');
+}
 // Book chances only on request, labeled.
 const withBook = (await tool('sports_evaluate_entry', { legs: legs.map(({ chance, ...l }) => l), operator: 'betr', format: 'power', stake: 5, payouts: { 2: 3 }, use_book_chances: true })).structuredContent;
 eq(withBook.results.legs.map((l) => [l.chance, l.chance_source]), [[0.7, 'book'], [null, null]], 'use_book_chances copies the exact book price, labeled');
@@ -230,6 +250,17 @@ const bare = await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player
 const BR = bare.structuredContent;
 eq([BR.results.legs[0].game_id, BR.results.legs[0].chance, BR.results.evaluation.status], ['mnext1', null, 'needs_probabilities'], 'no chance is filled in by itself; the next game is used');
 ok(BR.warnings.some((w) => /GAME_FROM_SCHEDULE/.test(w)), 'and the fallback game is flagged');
+{
+  const BB = BR.results.evaluation.breakeven_multiplier;
+  const m0 = BR.results.legs[0].model;
+  const bk = BR.results.legs[0].book?.chance;
+  if (bk > 0 || m0.status === 'ok') {
+    const want = bk > 0 ? ['book', bk] : ['model', m0.probability];
+    eq([BB.picks[0].source, BB.picks[0].chance, BB.breakeven_multiplier], [...want, Math.round(100 / want[1]) / 100], 'no chance typed: the breakeven still works, from the books’ no-vig chance first, then the model, labeled');
+    if (bk > 0 && m0.status === 'ok') eq(BB.picks[0].cautious, Math.round(Math.min(bk, m0.probability, ...(Number.isFinite(m0.tested?.shift) && m0.tested.games >= 30 ? [m0.probability + m0.tested.shift] : [])) * 10000) / 10000, 'the cautious chance is the lowest of the books and the model');
+    eq([BB.offered_multiplier, BB.verdict === 'no_payout_given'], [1.8, false], 'and the typed 1.8x is judged');
+  } else eq(BB.status, 'needs_chances', 'no chance anywhere: it says what is missing');
+}
 const withModel = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: gsStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 15.5 }], operator: 'betr', format: 'power', stake: 5, payouts: { 1: 1.8 }, use_model_chances: true })).structuredContent.results;
 eq([withModel.legs[0].chance, withModel.legs[0].chance_source, withModel.evaluation.status], [withModel.legs[0].model.probability, 'model', 'independence_baseline'], 'use_model_chances copies the model’s chance, labeled');
 // A model chance is also priced at how often the model's past calls near it hit.
@@ -361,6 +392,17 @@ eq([G2.game_lines?.favorite, G2.game_lines?.total], ['gs', 228.5], 'the game vie
 const mc = (await tool('sports_get_model_check', { sport: 'nba' })).structuredContent.results;
 ok(mc.model.stats.points.status && mc.model.links.length > 0 && /stand-in|last-10/.test(mc.model.line_proxy), 'stat checks and same-game links');
 eq(mc.journal.summary.entries, 0, 'paper journal totals');
+{
+  // Soccer: the closing-odds check rides the model check and the team odds.
+  const none = (await tool('sports_get_model_check', { sport: 'soccer' })).structuredContent.results;
+  eq(none.market_check?.state, 'not_run', 'soccer without a market check says so');
+  put('market-check', {}, { version: 'soccer-market-check-1', summary: { state: 'market_better', graded: 41, all: { brier_gap: 0.031, t: 2.6, model: { brier: 0.62 }, market: { brier: 0.589 } }, score_check: { checked: 41, mismatched: 1 } } });
+  const sc = await tool('sports_get_model_check', { sport: 'soccer' });
+  eq([sc.structuredContent.results.market_check.state, sc.structuredContent.results.market_check.graded], ['market_better', 41], 'soccer model check returns the closing-odds check');
+  ok(sc.structuredContent.warnings.some((w) => w.startsWith('MARKET_BETTER')) && sc.structuredContent.warnings.some((w) => w.startsWith('SCORE_MISMATCH')), 'and warns when the market scored better or a score disagrees');
+  ok(!('market_check' in mc), 'other leagues carry no soccer check');
+  objects.delete(sportsKey('market-check', {}));
+}
 const nfl = await tool('sports_get_model_check', { sport: 'nfl' });
 ok(nfl.structuredContent.results.model === null && nfl.structuredContent.warnings.some((w) => /NO_MODEL|NOT_CONNECTED/.test(w)), 'a league without data says so');
 
@@ -429,6 +471,8 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   eq([NL?.total, NL?.home_margin, NL?.favorite, NL?.home_team_total, NL?.away_team_total, NL?.source], [44.5, 3.5, 'kc', 24, 20.5, 'nflverse'], 'NFL: the schedule’s spread and total');
   eq(mah.results.data_check?.official_injury_report_week, 9, 'the data check names the report week');
   ok(mah.results.games.every((g) => 'snaps' in g && 'snap_pct' in g), 'NFL logs carry snaps');
+  ok('advanced' in mah.results && 'depth_chart' in mah.results, 'NFL: the advanced read-out and depth chart ride the player read (null without the columns)');
+  ok(!mah.warnings.some((w) => /^DEPTH_CHART/.test(w)), 'no depth-chart warning without a chart');
   const kelce = (await tool('sports_get_player', { sport: 'nfl', player_id: '00-0003' }, at)).structuredContent;
   eq([kelce.results.availability.roster_status?.code, kelce.results.availability.out], ['RES', true], 'NFL: a player on injured reserve is marked out');
   ok(kelce.warnings.some((w) => /^ROSTER: on the injured reserve \(RES\)/.test(w)), 'and it is said');
@@ -447,8 +491,137 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(nflEv.warnings.some((w) => /^TEAM_CHANGED: pick 2 \(Rookie Receiver\)/.test(w)), 'and it is said');
 }
 
+
+// --- the second set of tools (2026-12-02) -----------------------------------------------
+{
+  feedLines = true;
+  const bd = (await tool('sports_get_board', { sport: 'nba' })).structuredContent;
+  const BL = bd.results.lines;
+  ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
+  ok(!BL.some((l) => l.player_id === gsStar.player_id), 'board: a questionable player is left out, as on the props board');
+  ok(BL.every((l) => l.game_id === 'mnext1' && ['over', 'under'].includes(l.side) && (l.model_chance == null || (l.model_chance > 0 && l.model_chance < 1))), 'board: each line with the model chance');
+  const sorted = BL.map((l) => (l.book_chance ?? l.model_chance ?? -1));
+  ok(sorted.every((v, i) => i === 0 || sorted[i - 1] >= v), 'board: sorted by the best chance');
+  eq((await tool('sports_get_board', { sport: 'nba', side: 'under', limit: 3 })).structuredContent.results.lines.map((l) => l.side), ['under', 'under', 'under'], 'board: filters and limit');
+  const be = (await tool('sports_build_entry', { sport: 'nba', picks: 2, format: 'power', payouts: { 2: 3 }, chance_source: 'book', allow_same_game: true })).structuredContent;
+  const BE = be.results.entries;
+  ok(BE.length >= 1 && BE.every((e) => e.picks.length === 2 && new Set(e.picks.map((x) => x.player_id)).size === 2 && /entry=/.test(e.pick_builder_link)), 'build: entries of two different players with a Pick Builder link');
+  ok(BE.every((e) => e.picks.every((x) => x.chance_source === 'book' && x.book_chance === x.chance)), 'build: book chances as asked');
+  ok(BL.some((l) => l.book_chance != null && l.book_count === 3), 'board: the books’ no-vig chance where they price the line');
+  ok(BE.every((e, i) => i === 0 || BE[i - 1].expected_roi_if_unrelated >= e.expected_roi_if_unrelated), 'build: best first');
+  ok(BE.every((e) => { const d = decodePrefill(new URL(e.pick_builder_link).searchParams.get('entry')); return d && !JSON.stringify(d).match(/probab|chance/); }), 'build: the link carries no chances');
+  ok((await tool('sports_build_entry', { sport: 'nba', picks: 2, format: 'power', payouts: { 2: 3 } })).structuredContent.warnings.some((w) => /NOT_ENOUGH_PICKS/.test(w)), 'build: one game only and no same-game picks means no entry');
+  eq(JSON.parse((await tool('sports_build_entry', { sport: 'nba', picks: 3, format: 'power', payouts: { 2: 3 } })).content[0].text).error.code, 'INVALID_INPUT', 'build: the top multiplier is required');
+  // Line types: Goblin and Demon lines stay off the board unless asked, and carry their icon.
+  ok(!BL.some((l) => l.offer_type !== 'standard'), 'board: Goblins and Demons are left out by default');
+  const withTypes = (await tool('sports_get_board', { sport: 'nba', include_goblins: true, include_demons: true, limit: 150 })).structuredContent.results.lines;
+  const dem = withTypes.find((l) => l.offer_type === 'demon'), gob = withTypes.find((l) => l.offer_type === 'goblin');
+  ok(dem && dem.threshold === 17.5 && dem.line_icon === '😈' && gob && gob.threshold === 9.5 && gob.line_icon === '👺', 'board: a Demon and a Goblin line with their icons: ' + JSON.stringify(withTypes.filter((l) => l.offer_type !== 'standard')));
+  ok(!(await tool('sports_get_board', { sport: 'nba', include_goblins: true, limit: 150 })).structuredContent.results.lines.some((l) => l.offer_type === 'demon'), 'board: include_goblins alone keeps Demons out');
+  feedLines = false;
+}
+{
+  const k0 = await tool('sports_size_entry', { format: 'power', chances: [0.6, 0.6], payouts: { 2: 3 }, bankroll: 1000 });
+  const k = k0.structuredContent.results;
+  near(k.expected_return_per_dollar, 0.08, 'size: EV of a 60/60 power at 3x', 1e-4);
+  near(k.kelly_full, 0.04, 'size: full Kelly (p·b − q)/b = (0.36·2 − 0.64)/2', 2e-3);
+  near(k.stake, Math.round(1000 * k.kelly_full * 0.25 * 100) / 100, 'size: quarter Kelly by default', 0.011);
+  ok(k.cautious.kelly_full < k.kelly_full, 'size: shaded chances stake less');
+  ok((await tool('sports_size_entry', { format: 'power', chances: [0.5, 0.5], payouts: { 2: 3 }, bankroll: 1000 })).structuredContent.warnings.some((w) => /NO_EDGE/.test(w)), 'size: no edge, no stake');
+  const fx = (await tool('sports_size_entry', { format: 'flex', chances: [0.6, 0.6, 0.6], payouts: { 3: 3, 2: 1 }, bankroll: 500 })).structuredContent.results;
+  ok(fx.outcomes.length === 4 && typeof fx.kelly_full === 'number', 'size: flex outcomes by hits');
+  const pa = (await tool('sports_size_entry', { format: 'parlay', chance_all_hit: 0.3, parlay_odds: 4, bankroll: 100 })).structuredContent.results;
+  near(pa.kelly_full, (0.3 * 3 - 0.7) / 3, 'size: parlay Kelly', 2e-3);
+}
+{
+  // The payout log: the evaluate calls above logged their payouts, with the
+  // players and their lines (Owner, 2026-12-02), never a stake, a typed chance or a game id.
+  const raw = objects.get(SPORTS_PREFIX + 'markets/payout-log.json');
+  ok(raw && JSON.parse(raw).records.length >= 1, 'payout log: evaluate wrote records');
+  const recs = JSON.parse(raw).records;
+  ok(recs.every((r) => r.v === 'payout-log-2') && recs.some((r) => r.structure.legs.some((l) => l.kind === 'player' && l.player_id && l.player_name && typeof l.line === 'number' && l.line_type)), 'payout log: player picks keep the player, the line and its line type');
+  ok(!/"stake"|"probability"|"chance"|mnext1|"game_id"/.test(raw), 'payout log: no stake, typed chance or game id in it');
+  // Line types against the stored normal line (the props scans' line archive).
+  objects.set(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }), JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-01-15', lines: { ['mnext1|' + bosStar.player_id + '|points']: [14.5, '2026-01-15T08:00:00Z', 16.5, '2026-01-15T11:00:00Z'], ['mnext1|' + gsSecond.player_id + '|points']: [12.5, '2026-01-15T08:00:00Z', 12.5, '2026-01-15T08:00:00Z'] } }));
+  const typed = (await tool('sports_evaluate_entry', { legs: [
+    { sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 12.5, offer_type: 'goblin', chance: 0.6 },
+    { sport: 'nba', player_id: gsSecond.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 18.5, offer_type: 'demon', chance: 0.3 },
+  ], operator: 'prizepicks', format: 'power', stake: 10, payouts: { 2: 3.25 } })).structuredContent;
+  const TL = typed.results.legs;
+  eq([TL[0].line_type, TL[0].line_icon, TL[0].stored_normal_line, TL[1].line_type, TL[1].line_icon, TL[1].stored_normal_line], ['goblin', '👺', 16.5, 'demon', '😈', 12.5], 'evaluate: each pick’s line type, icon and stored normal line');
+  ok(!typed.warnings.some((w) => /LINE_TYPE/.test(w)), 'evaluate: a Goblin below and a Demon above the normal line raise nothing');
+  eq(typed.results.payout_log.line_icons, '👺😈', 'evaluate: the logged entry’s icons');
+  const logged = JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.find((r) => r.id === typed.results.payout_log.id);
+  eq(logged.structure.legs.map((l) => [l.player_id, l.line, l.line_type, l.line_icon, l.standard_line, l.line_gap, l.line_type_check]),
+    [[bosStar.player_id, 12.5, 'goblin', '👺', 16.5, -4, 'matches'], [gsSecond.player_id, 18.5, 'demon', '😈', 12.5, 6, 'matches']], 'payout log: each player with the line, its type and its gap from the normal line');
+  eq([logged.structure.goblins, logged.structure.demons, logged.structure.standard_lines, logged.structure.promo_lines], [1, 1, 0, 0], 'payout log: Goblin and Demon counts (not promo lines)');
+  ok(/\|demon\+goblin\|/.test(logged.shape_key), 'payout log: the line-type mix is its own pricing class: ' + logged.shape_key);
+  const looks = (await tool('sports_evaluate_entry', { legs: [
+    { sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 12.5, chance: 0.6 },
+    { sport: 'nba', player_id: gsSecond.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 12.5, offer_type: 'demon', chance: 0.4 },
+  ], operator: 'prizepicks', format: 'power', stake: 10, payouts: { 2: 3 } })).structuredContent;
+  ok(looks.warnings.some((w) => /^LINE_TYPE_CHECK: pick 1 .*below the normal line 16\.5.*offer_type goblin/.test(w)), 'evaluate: a normal pick far under the stored line may be a Goblin: ' + looks.warnings.join(' | '));
+  ok(looks.warnings.some((w) => /^LINE_TYPE_MISMATCH: pick 2 .*marked Demon/.test(w)), 'evaluate: a Demon not above the normal line is flagged');
+  eq(JSON.parse((await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: gsSecond.player_id, game_id: 'mnext1', stat: 'points', side: 'under', threshold: 18.5, offer_type: 'demon' }], operator: 'prizepicks', format: 'power', stake: 10, payouts: { 1: 2 } })).content[0].text).error.code, 'INVALID_INPUT', 'evaluate: a Demon is More only');
+  const pv = (await tool('sports_get_payout_log', { line_type: 'demon' })).structuredContent.results;
+  ok(pv.total >= 1 && pv.recent.every((r) => r.structure.legs.some((l) => l.line_type === 'demon')), 'payout log: filter by line type');
+  ok(pv.recent.some((r) => r.picks_text.some((t) => t.startsWith('😈 ') && /Demon, normal 12\.5/.test(t)) && r.picks_text.some((t) => t.startsWith('👺 '))), 'payout log: each pick as text with its icon: ' + JSON.stringify(pv.recent[0]?.picks_text));
+  ok((await tool('sports_get_payout_log', { player_id: gsSecond.player_id })).structuredContent.results.total >= 1 && (await tool('sports_get_payout_log', { player_id: 'nobody' })).structuredContent.results.total === 0, 'payout log: filter by player');
+  const all = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
+  const mixRow = all.line_types.by_entry.find((x) => x.format === 'power' && x.picks === 2);
+  ok(mixRow && mixRow.mixes.some((m) => m.mix === 'g1d1' && m.icons === '👺😈' && m.median_top_multiplier === 3.25) && mixRow.normal_top_multiplier === 3 && mixRow.mixes.find((m) => m.mix === 'g1d1').vs_normal === 1.0833, 'payout log: a Goblin + Demon mix against the all-normal payout: ' + JSON.stringify(mixRow));
+  eq([all.line_types.gap_from_normal_line.goblin.median_gap, all.line_types.gap_from_normal_line.demon.median_gap], [-4, 3], 'payout log: how far Goblins and Demons sat from the normal line');
+  const pl = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
+  const bt = pl.breakeven_tables.find((x) => x.format === 'power' && x.picks === 2 && x.mix === 'normal' && x.payouts['2'] === 3);
+  ok(bt && bt.breakeven_per_pick === 0.5774 && bt.breakeven_top_only === 0.5774 && bt.return_at['0.60'] === 0.08, 'payout log: a 2-pick 3x table needs 57.7% a pick and returns 8% at 60%: ' + JSON.stringify(bt));
+  ok(pl.total >= 1 && pl.by_class.some((c) => c.format === 'power' && c.picks === 2 && c.payout_tables.some((t) => t.table['2'] === 3)), 'payout log: read back by platform and shape');
+  const before = JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length;
+  const skipped = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 14.5, chance: 0.5 }], operator: 'betr', format: 'power', stake: 10, payouts: { 1: 1.8 }, log_payout: false })).structuredContent;
+  eq(skipped.results.payout_log.state, 'skipped', 'payout log: log_payout false skips it');
+  const off = (await tool('sports_evaluate_entry', { legs: [{ sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points', side: 'over', threshold: 14.5, chance: 0.5 }], operator: 'betr', format: 'power', stake: 10, payouts: { 1: 1.8 } }, { env: { SPORTS_PAYOUT_LOG: '0' } })).structuredContent;
+  eq(off.results.payout_log.state, 'off', 'payout log: SPORTS_PAYOUT_LOG=0 stops writes');
+  eq(JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length, before, 'and neither added a record');
+}
+{
+  const en = (await tool('sports_get_entries', {})).structuredContent;
+  ok(en.results.total === 0 && en.warnings.some((w) => /NO_ENTRIES/.test(w)) && !en.warnings.some((w) => /NOT_CONNECTED/.test(w)), 'entries: an empty journal says so');
+  const sc = (await tool('sports_scan_team_odds', { sport: 'nba' })).structuredContent;
+  ok(Array.isArray(sc.results.games) && sc.results.games.some((x) => x.game_id === 'mnext1') && Array.isArray(sc.results.gaps), 'scan: every game on the slate with its gaps');
+  const sn = (await tool('sports_get_slate_news', { sport: 'nba', time_zone: 'America/New_York' })).structuredContent;
+  const G0 = sn.results.games.find((x) => x.game_id === 'mnext1');
+  ok(G0 && G0.injuries.gs.some((r) => r.name === gsStar.name && r.status === 'Questionable') && Array.isArray(G0.injuries.bos), 'slate news: the injury report by team');
+  // Lineups belong to the game (2026-12-03): the feed's latest lineup for a team
+  // can be its previous game's, which must not show as tonight's.
+  const { slateLineups } = await import('../lib/mcp/sports-more-tools.mjs');
+  const lgame = { away_team: 'mem', home_team: 'det', start_utc: '2026-12-03T00:00:00.000Z' };
+  const lu = (team, event_id, updated_utc) => ({ team, event_id, updated_utc, players: [] });
+  const yday = slateLineups([lu('mem', '1', '2026-12-01T23:35:00Z'), lu('det', '2', '2026-12-02T23:37:00Z')], lgame);
+  eq([yday.mem, yday.det?.event_id], [null, '2'], 'slate news: yesterday\'s lineup is not shown for tonight\'s game');
+  const both = slateLineups([lu('mem', '9', '2026-12-02T23:50:00Z'), lu('det', '2', '2026-12-02T23:37:00Z'), lu('mem', '2', '2026-12-02T23:36:00Z')], lgame);
+  eq([both.mem?.event_id, both.det?.event_id], ['2', '2'], 'slate news: both teams from the same PropLine event when there is one');
+  eq(slateLineups(null, lgame), { mem: null, det: null }, 'slate news: no lineup feed, no lineups');
+  const lm = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15' })).structuredContent.results;
+  eq([lm.archived_lines, lm.moved, lm.moves[0]?.player_id, lm.moves[0]?.move, lm.moves[0]?.direction], [2, 1, bosStar.player_id, 2, 'up'], 'line moves: the moved line, up 2');
+  ok(!('paths' in lm), 'line moves: no paths unless asked or filtered');
+  // The full line history (lib/sports/line-history.mjs, from 2026-12-03).
+  const { gzipSync } = await import('node:zlib');
+  objects.set(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-12-05', updated_utc: '2026-12-05T20:37:00.000Z',
+    series: { ['mnext1|' + bosStar.player_id + '|points']: { pp: [['2026-12-05T14:37Z', 24.5], ['2026-12-05T17:12Z', 25.5, 1], ['2026-12-05T19:37Z', null]], gb: [['2026-12-05T14:37Z', [21.5]]],
+      bk: { draftkings: [['2026-12-05T14:37Z', 24.5, -110, -110, 0.5], ['2026-12-05T16:50Z', 25.5, -115, -105, 0.52, 1]], fanduel: [['2026-12-05T14:37Z', 24.5, -112, -108, 0.505]] } } },
+    games: { mnext1: [['2026-12-05T14:37Z', 228.5, 4.5, 0.64], ['2026-12-05T17:37Z', 230.5, 5, 0.66]] } })));
+  const lp = (await tool('sports_line_moves', { sport: 'nba', date: '2026-12-05', player_id: bosStar.player_id })).structuredContent;
+  const P0 = lp.results.paths?.[0];
+  ok(P0 && P0.player_name === bosStar.name && P0.prizepicks.length === 3 && P0.prizepicks_changes.map((c) => c.direction).join() === 'up,pulled' && P0.prizepicks_changes[0].exact === true, 'line paths: every PrizePicks step with its direction and the provider’s time');
+  ok(P0.books.draftkings[1].over === -115 && P0.books.draftkings[1].over_no_vig === 0.52 && P0.books_median.at(-1).line === 25 && P0.goblin[0].lines[0] === 21.5, 'line paths: each book’s line and odds, the books’ median, the Goblin');
+  ok(lp.results.game_paths?.[0]?.lines.length === 2 && lp.results.game_paths[0].lines[1].total === 230.5, 'line paths: the game’s total and spread path');
+  const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
+  ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
+  const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;
+  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
+}
+
 // --- the store the tools hold ----------------------------------------------------------
-eq(writes, [], 'no tool wrote anything');
+ok(writes.length > 0 && writes.every(([m, k]) => (m === 'withLease' && k === 'sports-payout-log') || (m === 'rawPut' && k === SPORTS_PREFIX + 'markets/payout-log.json')), 'the only writes are the payout log: ' + JSON.stringify(writes.slice(0, 4)));
 const ro = sportsReadOnlyStore(store);
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'markets/observations.json'), /read-only/, 'captured lines are not readable');
 await assert.rejects(ro.rawGet('_stonks/contact/v1/messages.json'), /read-only/, 'nothing outside Sports is readable');
@@ -461,7 +634,19 @@ ok((await ro.rawGet(sportsKey('nba-research-index', { sport: 'nba', season: 2025
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/2025/games/g1.json'), /read-only/, 'but not the per-game research snapshots');
 await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nba/research/inputs/' + 'a'.repeat(64) + '.json'), /read-only/, 'or their inputs');
 ok((await ro.rawGet(sportsKey('lines', { sport: 'nba', date: '2026-01-15' }))) != null && (await ro.rawGet(sportsKey('injuries', { sport: 'nfl' }))) != null, 'and the line archive and the official injury report');
+ok((await ro.rawGet(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }))) != null, 'and the line history');
+for (const k of [sportsKey('status', { sport: 'mlb' }), sportsKey('games', { sport: 'soccer', season: 2026 }), sportsKey('model', { sport: 'mlb' }), sportsKey('lines', { sport: 'soccer', date: '2026-12-02' }), sportsKey('nba-tracking', { sport: 'nba' }), sportsKey('payout-log'), sportsKey('statcast', { sport: 'mlb' }), sportsKey('market-check', { sport: 'soccer' })]) {
+  ok((await ro.rawGet(k)) !== undefined, 'readable: ' + k);
+}
+await assert.rejects(ro.rawGet(SPORTS_PREFIX + 'nhl/model.json'), /read-only/, 'a league we do not cover is not');
 eq(sportsReadOnlyStore({ get: async () => null }), null, 'a store without raw reads gives no Sports access');
 checks += 6;
 
+{
+  // Flex tables: the misses that still pay lower the needed chance.
+  const { breakevenPerPick, tableReturn } = await import('../lib/sports/payout-log.mjs');
+  eq(breakevenPerPick({ 6: 25, 5: 2, 4: 0.4 }, 6), 0.5421, '6-pick flex 25x / 2x / 0.4x needs 54.2% a pick');
+  ok(Math.abs(tableReturn({ 3: 2.25, 2: 1.25 }, 3, breakevenPerPick({ 3: 2.25, 2: 1.25 }, 3)) - 1) < 1e-3, '3-pick flex: the breakeven chance returns exactly the stake');
+  eq(breakevenPerPick({ 2: 0.5 }, 2), null, 'a table that loses even on certain picks has no breakeven');
+}
 console.log(`Sports MCP smoke passed (${checks} checks).`);

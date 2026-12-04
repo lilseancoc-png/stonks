@@ -29,6 +29,9 @@
 //   picks-loop       -> the Owner's self-tuning clicks on the Owner Lab Loop
 //                       tab: approve / decline / undo / restore (GET /
 //                       same-origin POST; lib/self-loop/tune.mjs)
+//   event-desk       -> the Owner's approve / skip / clear on event desk
+//                       suggestions (GET / same-origin POST;
+//                       lib/event-suggest.mjs); nothing is placed
 //   owner-settings   -> the Owner Settings page: switches and numbers saved
 //                       on the site (GET / same-origin POST;
 //                       lib/owner-settings.mjs)
@@ -129,7 +132,9 @@ export function mcpRouteOf(req) {
 // Owner Settings "Live site" switches (lib/owner-settings.mjs) can only turn
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
-const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+  // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
+  "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
   // Exit chase and resting stops (2026-12-02, the Webull loss review).
   "WEBULL_EXIT_CHASE", "WEBULL_SHARE_GUARD",
@@ -142,7 +147,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "MCP_ENABLED", "M
   // The Owner intuition journal (2026-11-22, lib/intuition-journal.mjs).
   "JOURNAL_ENABLED",
   // The Owner MCP book exposure tool (2026-11-25, lib/mcp/book-tools.mjs).
-  "MCP_BOOK_EXPOSURE"];
+  "MCP_BOOK_EXPOSURE",
+  // The Owner MCP position check (2026-12-02, lib/mcp/position-tools.mjs).
+  "MCP_POSITION_EVAL"];
 // Keys this module forced off, with the value they had before. The forced
 // values stay in place between requests and change only when the saved
 // settings change, so two requests running at once on one warm instance can
@@ -215,6 +222,8 @@ export default async function handler(req, res) {
       return aiDisruptionReview(req, res);
     case "picks-loop":
       return picksLoopControl(req, res);
+    case "event-desk":
+      return eventDeskDecision(req, res);
     case "owner-settings":
       return ownerSettingsRoute(req, res);
     case "calendar-ics":
@@ -1077,6 +1086,54 @@ async function picksLoopControl(req, res) {
   }
 }
 
+// --- Event desk suggestions: the Owner's approve / skip ----------------------
+// GET  /api/auth/event-desk  -> { seq, updatedAt, decisions }
+// POST /api/auth/event-desk  { id, act: approve|skip|clear } (same-origin only)
+// Writes event-desk-decisions.json (Owner-only, request-time: no workflow
+// pushes or deletes it). The next build shows the choice and scores the
+// suggestion either way. Nothing is placed: the Owner places an approved
+// spread by hand.
+async function eventDeskDecision(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
+  const session = await getSession(req).catch(() => null);
+  if (!session) return res.status(401).json({ error: "auth required" });
+  if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ error: "method not allowed" });
+  }
+  if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+  const { DECISIONS_KEY, readDecisionsDoc, applyDecisionRequest } = await import("../../lib/event-suggest.mjs");
+  if (req.method === "POST") { const check = applyDecisionRequest(null, req.body); if (check.error) return res.status(400).json({ error: check.error }); }
+  const view = (doc) => ({ seq: doc.seq, updatedAt: doc.updatedAt || null, decisions: doc.decisions });
+  try {
+    const { store } = await import("../../lib/datastore.mjs");
+    if (req.method === "GET") return res.status(200).json(view(readDecisionsDoc(await store.get(DECISIONS_KEY))));
+    const save = async (guard) => {
+      const current = readDecisionsDoc(await store.get(DECISIONS_KEY));
+      const out = applyDecisionRequest(current, req.body, { at: new Date().toISOString(), by: session.name || null });
+      if (out.error) return out;
+      if (guard) guard();
+      await store.put(DECISIONS_KEY, JSON.stringify(out.doc));
+      return view(out.doc);
+    };
+    let out;
+    if (store.backend === "r2" && typeof store.withLease === "function") {
+      let leased;
+      try { leased = await store.withLease("event-desk-decisions", save); }
+      catch (err) { if (err?.code === "LEASE_CONFLICT") return res.status(409).json({ error: "busy, try again" }); throw err; }
+      if (leased?.busy) return res.status(409).json({ error: "busy, try again" });
+      out = leased.result;
+    } else out = await save(null);
+    if (out.error) return res.status(400).json({ error: out.error });
+    return res.status(200).json(out);
+  } catch (err) {
+    console.error("event desk decision failed", { message: String(err?.message || err) });
+    return res.status(502).json({ error: "event desk unavailable" });
+  }
+}
+
 // --- Contact messages ("Send us a message", Learn & help) ---------------------
 // GET  /api/auth/contact            -> { ticket } (signed form ticket, public)
 // POST /api/auth/contact { ticket, title, message, name?, contacts?, website }
@@ -1435,7 +1492,7 @@ const envOn = (v) => !["0", "off", "false", "no"].includes(String(v ?? "").trim(
 // snapshot, Yahoo as the check and the backup).
 const mirrorDataSwitches = () => ({ contractCheck: envOn(process.env.WEBULL_CONTRACT_CHECK), realFees: envOn(process.env.WEBULL_REAL_FEES), stockQuotes: envOn(process.env.WEBULL_STOCK_QUOTES) });
 async function webullSizing(store) {
-  const sizing = { shares: envOn(process.env.WEBULL_SHARES), quantities: envOn(process.env.WEBULL_QTY), picksSizing: envOn(process.env.WEBULL_PICKS_SIZING), riskUsd: null };
+  const sizing = { shares: envOn(process.env.WEBULL_SHARES), quantities: envOn(process.env.WEBULL_QTY), picksSizing: envOn(process.env.WEBULL_PICKS_SIZING), coreCatchUp: envOn(process.env.WEBULL_CORE_CATCHUP), riskUsd: null };
   let saved = null, values = {};
   try {
     const { readOwnerSettingsDoc, OWNER_SETTINGS_KEY } = await import("../../lib/owner-settings.mjs");
@@ -1454,6 +1511,21 @@ async function webullSizing(store) {
   // $100,000, since 2026-11-23; a Vercel value wins).
   const { stockRangeFromSettings, picksCapFromSettings } = await import("../../lib/webull-mirror.mjs");
   Object.assign(sizing, stockRangeFromSettings(values), picksCapFromSettings(values));
+  // Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs): Owner
+  // Settings ENGINES_NAV_SIZING (on unless off), ENGINES_NAV_RISK_SCALE and
+  // ACCOUNT_NAV_USD, a Vercel value winning, read the way the bake reads them.
+  // Whether the Owner set the stock order range (else the account sets it).
+  const { navSizingOn, navRiskScale, navFallback } = await import("../../lib/engines/nav-sizing.mjs");
+  const pinned = (v) => v != null && String(v).trim() !== "";
+  const val = (env, key) => (pinned(env) ? env : values?.[key] === false ? "0" : values?.[key] === true ? "1" : values?.[key] ?? "");
+  const navEnv = {
+    ENGINES_NAV_SIZING: val(process.env.ENGINES_NAV_SIZING, "ENGINES_NAV_SIZING"),
+    ENGINES_NAV_RISK_SCALE: val(process.env.ENGINES_NAV_RISK_SCALE, "ENGINES_NAV_RISK_SCALE"),
+    ACCOUNT_NAV_USD: val(process.env.ACCOUNT_NAV_USD, "ACCOUNT_NAV_USD"),
+  };
+  sizing.nav = { on: navSizingOn(navEnv), scale: navRiskScale(navEnv), fallback: navFallback(navEnv),
+    stockMinSet: pinned(process.env.WEBULL_STOCK_MIN_USD) || pinned(values?.WEBULL_STOCK_MIN_USD),
+    stockMaxSet: pinned(process.env.WEBULL_STOCK_MAX_USD) || pinned(values?.WEBULL_STOCK_MAX_USD) };
   return sizing;
 }
 
@@ -1606,7 +1678,16 @@ async function webullMirror(req, res) {
         // Kill switch off (OWNER_CONTROLS): no control holds an open; the
         // account limits still apply.
         const active = oc.activeControls(oc.controlsEnabledFromSettings(values) ? oc.readOwnerControlsDoc(ctlBuf) : null, nowMs);
-        openGate = oc.mirrorOpenGate(active, oc.accountLimitsFromSettings(values), { nowMs });
+        // Per-engine sizing: with an account value and no Owner cap, open
+        // engine stock is held to NAV.stockPct of the account in place of
+        // the $1,000,000 default.
+        let limits = oc.accountLimitsFromSettings(values);
+        const navNow = mirror.navForMirror(ledger, sizing.nav, nowMs);
+        if (navNow && !limits.sharesSet) {
+          const { NAV } = await import("../../lib/engines/nav-sizing.mjs");
+          limits = { ...limits, sharesUsd: Math.round((navNow.nav * NAV.stockPct) / 100), any: true };
+        }
+        openGate = oc.mirrorOpenGate(active, limits, { nowMs });
       } catch (err) {
         console.error("owner controls read failed", { message: String(err?.message || err) });
         // The default account limits still hold (the $1,000,000 open engine
@@ -1657,9 +1738,9 @@ async function webullMirror(req, res) {
         try { owner = ot && known ? ot.sleeveForMirror(known, ledger) : null; } catch { owner = null; ownerScan = "failed"; }
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: { ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
-        // Exit chase and resting stops (2026-12-02): on unless Vercel or the
-        // Owner Settings "Live site" tab turns them off.
+        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
+        // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
+        // unless Vercel or the Owner Settings "Live site" tab turns them off.
         execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD) } });
       if (ownerScan) summary.ownerScan = ownerScan;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };

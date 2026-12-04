@@ -199,3 +199,7 @@ console.log(`Sports NBA smoke passed (${checks} checks).`);
 // MLB and soccer (2026-12-01) run from here so `npm run test:sports` covers
 // them without a package.json change.
 await import('./sports-mlb-soccer-smoke.mjs');
+await import('./sports-nfl-advanced-smoke.mjs');
+await import('./sports-nba-officials-smoke.mjs');
+await import('./sports-stale-line-smoke.mjs');
+await import('./sports-kalshi-props-smoke.mjs');

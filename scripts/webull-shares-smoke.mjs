@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import {
   runWebullMirror as runActual, mergeEngineTrades, picksRiskQty, picksCapsFor, mirrorQty, buildOrder, newTrade, fillOutcome,
   ledgerToTestTrades, ledgerToFillRows, fillRowsToCsv, makeQuoteFn, isStockTrade, positionText,
-  LIVE_SIZING, DEFAULT_SIZING, MIRROR_MAX_QTY, describeKindCounts, CASH_NOTE, parseCashPower, openingCash,
+  LIVE_SIZING, DEFAULT_SIZING, MIRROR_MAX_QTY, describeKindCounts, CASH_NOTE, CASH_FLOOR_NOTE, parseCashPower, openingCash,
   STOCK_MIN_USD, STOCK_MAX_USD, stockOrderShares, stockRangeFromSettings, stockSizeNote, picksCapFromSettings, resolveOrderReview,
 } from "../lib/webull-mirror.mjs";
 import { ownerSettingDef, cleanValue } from "../lib/owner-settings.mjs";
@@ -260,6 +260,35 @@ await ok("go-live: share trades opened before share orders went live are never b
   assert.ok(!ledger.trades[old.tradeId], "pre-cutoff holding stays on the engine record only");
   assert.ok(ledger.trades[now.tradeId]); assert.equal(wb.placed.length, 1); assert.equal(wb.placed[0].symbol, "NEW");
   assert.ok(Date.parse(ledger.sharesGoLiveIso) <= Date.parse(ENTRY));
+});
+
+await ok("catch-up: the Trend follower's lot bought before share orders went live is bought once, at today's price", async () => {
+  const trd = (o = {}) => shr("trend", "SPYX", 80, { tradeId: "TRD:SPYX-S-11/17/26-11:00", entryDate: "2026-11-17T16:00:00.000Z", optionPnlPct: 2, ...o });
+  const ledger0 = () => ({ version: 2, goLiveIso: "2026-11-18T14:00:00.000Z", sharesGoLiveIso: "2026-11-19T15:00:00.000Z", accountId: "PAPER1", trades: {}, runs: [] });
+  const go = (e, { sizing = live(), nowMs = T0, closed = false, ledger = ledger0() } = {}) => run({ client: wb, accountId: "PAPER1", sizing, nowMs, ledger,
+    acc: mergeEngineTrades(accOf(), closed ? engOf([], [closedRow(e)]) : engOf([e]), ledger, { shares: true }) });
+  let wb = fakeWebull();
+  const t = trd();
+  let { ledger } = await go(t);
+  const row = ledger.trades[t.tradeId];
+  assert.ok(row, "caught up even though it opened before the mirror's own go-live");
+  assert.equal(row.engineEntryPrice, 153, "priced at the engine's mark now (150 + 2%), not the old entry");
+  assert.deepEqual(row.catchUp, { recordEntryPrice: 150, recordEntryIso: "2026-11-17T16:00:00.000Z", sinceIso: new Date(T0).toISOString() });
+  assert.equal(row.engineEntryIso, new Date(T0).toISOString());
+  assert.ok(row.labels.some((l) => /^Bought late: the engine bought it on 2026-11-17, before share orders reached Webull/.test(l)));
+  assert.equal(wb.placed.length, 1); assert.equal(wb.placed[0].symbol, "SPYX"); assert.equal(wb.placed[0].side, "BUY"); assert.equal(wb.placed[0].instrument_type, "EQUITY");
+  // Once only: the next run finds it in the ledger and sends no second buy.
+  ({ ledger } = await go(t, { ledger, nowMs: T0 + 3 * MIN }));
+  assert.equal(wb.placed.filter((o) => o.side === "BUY").length, 1);
+  // Not bought: switched off, share orders off, a closed holding, outside a regular session, another core engine, or a holding bought after share orders went live (that is the normal path).
+  for (const [why, args, e = t] of [["switched off", { sizing: live({ coreCatchUp: false }) }], ["share orders off", { sizing: live({ shares: false }) }], ["closed", { closed: true }],
+    ["after the close", { nowMs: Date.parse("2026-11-19T22:00:00Z") }], ["Momentum's older holding", {}, shr("momentum", "MOMX", 20, { tradeId: "MOM:MOMX-S-11/17/26-11:00", entryDate: "2026-11-17T16:00:00.000Z", optionPnlPct: 1 })]]) {
+    wb = fakeWebull();
+    const out = await go(e, args);
+    assert.ok(!out.ledger.trades[e.tradeId] || out.ledger.trades[e.tradeId].state !== "entering" && !out.ledger.trades[e.tradeId].catchUp, why);
+    assert.equal(wb.placed.length, 0, why);
+  }
+  assert.equal(ownerSettingDef("WEBULL_CORE_CATCHUP").default, true);
 });
 
 // --- 4. End to end -----------------------------------------------------------------
@@ -624,6 +653,33 @@ await ok("cash: a failed or unreadable balance still sends, with a warning in th
   r = await runCash(odd, [shr("technicals", "CFB", 40)]);
   assert.equal(odd.placed.length, 1); assert.deepEqual(r.summary.warnings, { "no cash field in the balance reply - cash not checked": 1 });
   assert.deepEqual(r.ledger.balanceShape.top, ["total_asset"]);
+});
+// Per-engine sizing (2026-12-02): the balance read saves the account value,
+// and opening orders keep the cash floor.
+await ok("account value: saved from every balance read; one extra read when stale, only with sizing from the account on", async () => {
+  let offReads = 0;
+  const wb = cashWb(async () => { offReads++; return balanceOf(10_000_000)(); });
+  let r = await runCash(wb, [], null);
+  assert.equal(offReads, 0, "sizing from the account off: no extra read");
+  const nav = { on: true, scale: 1, fallback: null };
+  const wb2 = cashWb(balanceOf(10_000_000));
+  r = await run({ client: wb2, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([shr("technicals", "NAV2", 40)]), null, { shares: true }), ledger: null, nowMs: T0, sizing: live({ nav }) });
+  assert.equal(r.ledger.account.nav, 10_000_000); assert.equal(r.ledger.account.cash, 10_000_000); assert.ok(r.ledger.account.asOf);
+  // No opening order: one balance read at the end of the run, only when stale.
+  let reads = 0;
+  const wb3 = cashWb(async () => { reads++; return balanceOf(9_000_000)(); });
+  r = await run({ client: wb3, accountId: "PAPER1", acc: accOf(), ledger: null, nowMs: T0, sizing: live({ nav }) });
+  assert.equal(reads, 1); assert.equal(r.ledger.account.nav, 9_000_000);
+  r = await run({ client: wb3, accountId: "PAPER1", acc: accOf(), ledger: r.ledger, nowMs: T0 + 5 * MIN, sizing: live({ nav }) });
+  assert.equal(reads, 1, "fresh value: no second read");
+});
+await ok("cash floor: a buy that fits the cash but not the floor is not bought", async () => {
+  const wb = cashWb(balanceOf(r2(LOT_HI * 1.5)));
+  const s = shr("technicals", "FLR", 40);
+  const { ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), null, { shares: true }), ledger: null, nowMs: T0, sizing: live({ cashFloorUsd: LOT_HI }) });
+  assert.equal(wb.placed.length, 0);
+  assert.equal(ledger.trades[s.tradeId].note, CASH_FLOOR_NOTE); assert.equal(ledger.trades[s.tradeId].cashHold.floorUsd, LOT_HI);
+  assert.deepEqual(summary.warnings, { "opening order held - cash floor": 1 });
 });
 await ok("cash: exits are never held back, even with no cash at all", async () => {
   const wb = cashWb(balanceOf(10_000_000));

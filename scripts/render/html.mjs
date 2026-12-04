@@ -17,6 +17,7 @@ import { contactSection } from './contact-client.mjs';
 import { ownerSettingsSection } from './owner-settings-client.mjs';
 import { ownerTradesSection } from './owner-trades-client.mjs';
 import { runningCostsSection } from './running-costs-client.mjs';
+import { eventDeskSection } from './event-desk-client.mjs';
 import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } from './site-map.mjs';
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
@@ -1069,6 +1070,17 @@ function quantLabsSection() {
     <div class="owner-lab-intro"><div><h3>How likely, how honest, and would it survive a recount?</h3><p>The chance of a 10% or 20% market fall and of a recovery, fitted on S&amp;P 500 history since 1962; a check of every chance, score and range the site states against what happened; what the grade and the trades lean on; each stock's volatility forecast against its option prices; what changed in the annual reports; and a registry that counts every attempt behind a result. No AI. Nothing here changes a pick, a grade or the Track Record.</p></div><button type="button" class="book-more" data-owner-labs-refresh>Refresh labs</button></div>
     <p class="hint" id="owner-labs-status" role="status" aria-live="polite">The labs load on first open.</p>
     <div id="quant-labs-root" class="evb-root rgl-root slp-root ql-root"></div>
+  </section>`;
+}
+
+// Irregularity radar (2026-12-04, Owner · Quant labs page): stock-only shocks,
+// unusual volume and decoupled pairs linked to the news beside them. Rendered
+// by scripts/render/irregularity-radar-client.mjs from irregularity-radar.json.
+function irregularityRadarSection() {
+  return `<section class="card" id="irregularity-radar-section">
+    <header class="card-header"><h2 class="card-title">Irregularity radar</h2><span class="card-eyebrow" id="irregularity-radar-eyebrow" aria-live="polite">Owner · last five sessions</span></header>
+    <p class="hint">What moved oddly in the covered stocks this week, and whether a news event, a filing or earnings sits next to it. Rules only, no AI. A look-at-this list, not a signal: nothing here changes a pick, a grade or an engine.</p>
+    <div id="irregularity-radar-root" class="irr-root" aria-live="polite"></div>
   </section>`;
 }
 
@@ -2503,6 +2515,7 @@ ${i18nHeadScript()}
   </div>
   <div class="page-pane" id="page-pane-open-picks" role="tabpanel" aria-labelledby="page-tab-open-picks" hidden>
   ${openPicksSection()}
+  ${eventDeskSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="position" aria-labelledby="owner-tool-position-title">
       <header class="owner-suite-head">
         <div><span>Private tool</span><h3 id="owner-tool-position-title">Check a position you hold</h3></div>
@@ -2656,6 +2669,7 @@ ${i18nHeadScript()}
   </div>
   <div class="page-pane" id="page-pane-quant-labs" role="tabpanel" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
+  ${irregularityRadarSection()}
   </div>
   <div class="page-pane" id="page-pane-sports-nba" role="tabpanel" aria-labelledby="page-tab-sports-nba" hidden>
     <section class="card sp-section" id="sports-nba-section">

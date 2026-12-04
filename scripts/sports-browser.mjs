@@ -163,6 +163,17 @@ const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM
 const output = process.env.QA_OUTPUT || resolve(tmpdir(), 'stonks-sports');
 await mkdir(output, { recursive: true });
 let checks = 0;
+// A stored day of line steps for Kelce, read through the real reader.
+const LINE_HISTORY_FIXTURE = await (async () => {
+  const { gzipSync } = await import('node:zlib');
+  const { lineHistoryView } = await import('../lib/sports/line-history.mjs');
+  const file = { schema_version: 1, sport: 'nfl', date: '2026-12-06', updated_utc: '2026-12-06T22:37:00.000Z', games: { '2026_14_kc_den': [['2026-12-06T14:37Z', 44.5, -3.5, 0.38], ['2026-12-06T19:37Z', 45.5, -3, 0.4]] },
+    series: { '2026_14_kc_den|00-0003|receiving_yards': { pp: [['2026-12-06T14:37Z', 52.5], ['2026-12-06T17:12Z', 57.5, 1], ['2026-12-06T21:37Z', null]],
+      bk: { draftkings: [['2026-12-06T14:37Z', 53.5, -110, -110, 0.5], ['2026-12-06T16:50Z', 56.5, -125, 102, 0.54, 1]], fanduel: [['2026-12-06T14:37Z', 52.5, -114, -106, 0.51], ['2026-12-06T18:37Z', 55.5, -110, -110, 0.5]] } },
+      '2026_14_kc_den|00-0003|receptions': { pp: [['2026-12-06T14:37Z', 5.5]], bk: { draftkings: [['2026-12-06T14:37Z', 5.5, -130, 105, 0.55]] } } } };
+  const fake = { rawGet: async () => gzipSync(JSON.stringify(file)) };
+  return { schema_version: 1, ...(await lineHistoryView({ store: fake, sport: 'nfl', playerId: '00-0003', date: '2026-12-06' })) };
+})();
 try {
   for (const role of ['anonymous', 'member', 'owner']) for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
@@ -249,6 +260,26 @@ try {
         assert(/Geno Smíth/.test(panel) && /Jaxon Smith-Njigba/.test(panel) && /No player games stored for this team/.test(panel), 'the game lists each team’s recent players');
         assert(/SEA favored by 3\.5 · total 44\.5 · implied CHI 20\.5, SEA 24\.0/.test(panel), 'the matchup shows the schedule’s spread and total: ' + panel.slice(0, 300));
         assert.equal(await page.locator('#sports-nfl-root [data-sp-panel="game"] .sp-tb').count(), 1, 'the game has a Team bets section');
+        // Line moves in the game panel: the total and margin path and the movers.
+        {
+          const gameUrl = '**/api/auth/me?sports=game&sport=nfl&id=2026_08_chi_sea*', lhUrl = '**/api/auth/me?sports=line-history*';
+          const moved = async (route) => { const r = await route.fetch(); const j = await r.json(); j.game.start_utc = '2026-12-07T01:15:00Z'; await route.fulfill({ response: r, body: JSON.stringify(j) }); };
+          const fixture = { ...LINE_HISTORY_FIXTURE, games: [{ date: '2026-12-06', game_id: '2026_08_chi_sea', lines: LINE_HISTORY_FIXTURE.games[0].lines }],
+            series: LINE_HISTORY_FIXTURE.series.map((x) => ({ ...x, game_id: '2026_08_chi_sea', player_id: '00-0001' })) };
+          let asked = '';
+          await page.route(gameUrl, moved);
+          await page.route(lhUrl, (route) => { asked = route.request().url(); return route.fulfill({ contentType: 'application/json', body: JSON.stringify(fixture) }); });
+          await page.locator('#sports-nfl-root [data-sp-close="game"]').click();
+          await page.locator('#sports-nfl-root [data-sp-game="2026_08_chi_sea"]').click();
+          const GL = '#sports-nfl-root [data-sp-panel="game"] .sp-lh-game ';
+          await page.locator(GL + '.sp-lh-table').waitFor();
+          const gt = await page.locator(GL).innerText();
+          assert(/game=2026_08_chi_sea/.test(asked) && /date=2026-12-06/.test(asked), 'the game asks for its ET game day: ' + asked);
+          assert(/Game total/.test(gt) && /SEA expected margin/.test(gt) && /Geno Smíth/.test(gt) && /52\.5 → 57\.5/.test(gt), 'the game panel draws its lines and lists the movers: ' + gt.slice(-700));
+          assert.equal(await page.locator(GL + 'svg.sp-ch').count(), 2, 'two game-line charts');
+          await page.unroute(gameUrl, moved); await page.unroute(lhUrl);
+          checks += 3;
+        }
         // A player opens a full page in place of the board, with its own address.
         await page.locator('#sports-nfl-root [data-sp-search]').fill('kelce');
         await page.locator('#sports-nfl-root [data-sp-part="results"] [data-sp-player="00-0003"]').click();
@@ -257,7 +288,7 @@ try {
         assert.equal(new URL(page.url()).searchParams.get('player'), '00-0003', 'the player page has its own address');
         assert(!(await page.locator('#sports-nfl-root .sp-board').isVisible()) && !(await page.locator('#sports-nfl-root .sp-side').isVisible()), 'the player page takes the place of the board');
         assert(/Back to games/.test(await page.locator(FP + '[data-sp-close="player"]').innerText()), 'the back button names where it returns');
-        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 7, 'seven player tabs');
+        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 8, 'eight player tabs');
         assert(await page.locator(FP + '.sp-pp-tile').count() >= 3, 'season tiles for the key stats');
         const ppHead = await page.locator(FP + '.sp-pp-head').innerText();
         assert(/Next game/i.test(ppHead) && /DEN/.test(ppHead), 'the head shows the next game: ' + ppHead);
@@ -268,6 +299,31 @@ try {
         await page.keyboard.press('End');
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-sp-ptab')), 'pick', 'End goes to the last tab');
         await page.keyboard.press('Home');
+        // Line moves (lib/sports/line-history.mjs): the stored steps drawn
+        // PrizePicks against the books, and every change listed.
+        {
+          const lhReq = page.waitForRequest((r) => /sports=line-history/.test(r.url()) && /player=00-0003/.test(r.url()));
+          await page.locator(FP + '[data-sp-ptab="lines"]').click();
+          await lhReq;
+          await page.locator(FP + '[data-sp-part="ptab"]').filter({ hasText: /No lines stored for this player/ }).waitFor();
+          checks++;
+          await page.route('**/api/auth/me?sports=line-history*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(LINE_HISTORY_FIXTURE) }));
+          await page.locator(FP + '[data-sp-ptab="overview"]').click();
+          await page.clock.runFor(301000);
+          await page.locator(FP + '[data-sp-ptab="lines"]').click();
+          await page.locator(FP + 'path.sp-lh-pp').first().waitFor();
+          const lt = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
+          assert(/PrizePicks/.test(lt) && /DraftKings/.test(lt) && /▲ \+5/.test(lt) && /−110 \/ −110/.test(lt) && /pulled/.test(lt) && /50% → 54%/.test(lt), 'the Line moves tab draws and lists every change: ' + lt.slice(-1500));
+          assert(await page.locator(FP + 'path.sp-lh-books').count() >= 1 && await page.locator(FP + 'path.sp-lh-band').count() === 1 && await page.locator(FP + '.sp-lh-table tbody tr').count() >= 4, 'PrizePicks, the books’ median, their range and the change table');
+          assert(await page.locator(FP + '[data-sp-lh-stat]').count() === 2, 'one chip per stat with history');
+          await page.locator(FP + '[data-sp-part="ptab"]').screenshot({ path: resolve(output, 'sports-line-moves-' + width + '-' + theme + '.png') });
+          const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(over <= 1, 'no sideways scroll on the Line moves tab: ' + over);
+          await page.locator(FP + '[data-sp-lh-stat="receptions"]').click();
+          await page.locator(FP + '[data-sp-lh-stat="receptions"][aria-pressed="true"]').waitFor();
+          checks += 5;
+          await page.unroute('**/api/auth/me?sports=line-history*');
+        }
         await page.locator(FP + '[data-sp-ptab="log"]').click();
         await page.locator(FP + '.sp-log').waitFor();
         const log = await page.locator('#sports-nfl-root [data-sp-panel="player"]').innerText();
@@ -731,6 +787,19 @@ try {
       await page.locator(R + '[data-sp-leg="0"] [data-sp-leg-line]').waitFor();
       assert.equal(await page.locator(R + '[data-sp-leg="0"] [data-sp-leg-line]').inputValue(), '24.5', 'leaving the Guarantee restores the normal line');
       checks += 12;
+      // Line types (2026-12-02): a Goblin and a Demon from a link carry their icon badge, More only.
+      const typesLink = encodePrefill({ operator: 'prizepicks', format: 'power', stake: 10, payouts: { 2: 3 }, legs: [
+        { sport: 'nba', player_id: '3975', game_id: '401900003', stat: 'points', side: 'over', threshold: 19.5, offer_type: 'goblin' },
+        { sport: 'nba', player_id: '1966', game_id: '401900004', stat: 'points', side: 'over', threshold: 30.5, offer_type: 'demon' },
+      ] });
+      await page.goto(base + '/?tab=sports-pick-builder&entry=' + typesLink);
+      await page.locator(R + '[data-sp-leg="1"]').filter({ hasText: 'LeBron' }).waitFor();
+      assert.equal(await page.locator(R + '[data-sp-leg="0"] .sp-lt-goblin').textContent(), '👺Goblin', 'a Goblin pick shows its icon');
+      assert.equal(await page.locator(R + '[data-sp-leg="1"] .sp-lt-demon').textContent(), '😈Demon', 'a Demon pick shows its icon');
+      assert.equal(await page.locator(R + '[data-sp-leg="1"] [data-sp-leg-offer]').inputValue(), 'demon', 'the Demon line type arrives from the link');
+      assert(await page.locator(R + '[data-sp-leg="1"] [data-sp-leg-side] option[value="under"]').isDisabled(), 'a Demon pick is More only');
+      if (width > 760) await page.locator(R + '[data-sp-part="legs"]').screenshot({ path: resolve(output, `pick-builder-line-types-${width}-${theme}.png`), animations: 'disabled' });
+      checks += 4;
       // A long-shot parlay price in a link (121× the stake) comes back as
       // +12000, not as +121.
       const big = encodePrefill({ operator: 'sportsbook', format: 'parlay', stake: 5, payouts: { 2: 121 }, legs: [

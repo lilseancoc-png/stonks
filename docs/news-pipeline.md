@@ -113,6 +113,241 @@ from is marked needs review with "Leadership tab roles are from filings as of
 
 Nothing here changes a Top Pick, a grade or the Track Record.
 
+### Event labels v2 (event desk build A, 2026-12-03)
+
+The Dec 3 build marked every big-news item on the Owner's held names high, and
+most of them were opinion pieces ("Can Target Stock Fall 30%?" as a regulator
+acting, "Worst CEOs Of 2026: Nike's Elliott Hill" as a leadership change), an
+analyst's long-range target sized as money ("AWS could hit $1 trillion by
+2032"), or speeches and hearings read as lasting regulatory events. v2 is
+rules only (`lib/news-events.mjs`: `headlineStyle`, `reportsMove`,
+`relabelEvent`, `impactOf` v2, `PRICED_RULE_V2`), and every rule only lowers a
+label:
+
+- **Opinion headlines** (a question, a list such as "3 Reasons", best / worst
+  lists, a first-person pick, "the case to buy", analysis, takeaways, preview)
+  keep their surprise at -1..+1 (`surpriseRead` keeps the read's value) and are
+  at most medium; their dollar figure is not counted; they never reach the
+  review list, the engine gate or grade v2's long news, and never close a trade
+  (`killerFor`). **Speculative headlines** (could, might, may as a verb,
+  market chatter, rumor, potential) are at most medium. Filings and the
+  earnings call are never styled.
+- **Dollar figures** count only for company event types (contract, deal,
+  legal, regulatory, earnings, guidance, product), never for a year two or more
+  years out; the share of revenue only when the event hits revenue, guidance,
+  EPS or margin (or is a contract or a quarter); money the company chose to
+  spend or raise (hits cash with good news: a buyback, a build-out, a loan) is
+  sized for medium at most. A fine or charge is sized as before.
+- **No direction** (surprise 0): at most medium unless a hard 8-K item.
+- **Quarters-long stories with surprise 1**: guidance and leadership changes
+  stay high (the company is the source); a regulator, court or deal story needs
+  a filing, the call, an official or wire source, or a second outlet, read at
+  high confidence.
+- **Moves the article reports** ("Soars 7%", "shares fall 6%", "edge lower"):
+  the move is read from the close before the session that moved
+  (`moveSince(..., { fromPrior })`, `eventMoveSince`), for the priced-in check
+  and for the "stock since" line the read sees.
+- **Priced in** needs one daily move per surprise point (floor 1.5%) instead
+  of 1.5 (floor 2%).
+
+Stored events are not rewritten: the bake labels the log's rows and reused
+reads again where it reads them (`relabelEvents`, with each stock's revenue
+and market value), so old rows get the new labels on the first build.
+`EVENT_LABELS_V2=0` (Owner Settings, Data & desks) goes back to the ne2 rules.
+No AI call and no prompt change (no re-read).
+
+Answer key: `research/events/label-answer-key.json`, the 40 items the site
+showed as high on Dec 3 with a written rubric; scored by
+`scripts/event-labels-smoke.mjs` (ne2 rules: 4 of 36 right; v2: 36 of 36, every
+true high kept). The key is small, the truth is a written judgment (Owner
+spot-check pending), and the MCP did not give each item's source tier or
+horizon, so those are filled with the values that made the old rules say
+high. The second check (build B, below) must pass this key before it may act.
+
+### Second check on big news (event desk build B, 2026-12-03)
+
+`lib/event-second-check.mjs`. Every event the rules still call high impact
+(this bake's reads plus the log; not a filing fact, not macro, not off topic
+or low confidence; up to 63 days old for quarters-long events, 7 for the rest)
+is read once by the bake's analysis model (Sonnet under Claude,
+`AI_EVENT_CHECK_MODEL` overrides; thinks at medium effort), up to 20 events a
+call. It sees the headline, the first read's detail, type, surprise, horizon,
+confidence, source, stated amount and the rules' reasons, and answers high,
+medium or low under the answer key's rubric, with one reason and a quote of 5
+to 25 words copied from the headline or detail. Unsure means high.
+
+- **Lower only.** A verdict below high changes a label only when code finds
+  the quote in the text the model was shown (`quoteVerified`: case, spaces,
+  curly quotes and end punctuation aside). A verdict of high never changes
+  anything, and nothing is ever raised. Filing facts (`hard`) are never sent.
+- **Answer-key gate.** Once per check version (`SECOND_CHECK_VERSION`), the
+  same model and prompt read the 40 answer-key items (two calls). Verdicts
+  apply only when it gets 80%+ of the scored items right, lowers no true high
+  and answers every item; until then (and always with `EVENTS_SECOND_CHECK=record`)
+  each verdict is only shown. A run that errors or skips items is tried again
+  on the next bake; a run that scores under the bar stays recorded until the
+  check version changes.
+- **Where it acts.** An applied verdict sets the event's impact (with a
+  "Second check: ..." reason first), so it leaves the engine event gate
+  (`engineEvents`), grade v2's long reading (`longEvents`) and the review list
+  unless it is still flagged; one lowered to low never closes a trade
+  (`killerFor`). The grader's news line says "lowered by the second check".
+  The bake applies verdicts to this bake's reads and to the log rows where it
+  reads them, like the v2 labels; stored rows keep their label.
+- **Shown.** The review list items carry `secondCheck` (verdict, reason,
+  quote, quote found, applied); MCP `get_event_risk` shows `second_check` per
+  big-news item and `big_news_second_check` (mode, applies, answer-key score).
+- **State** is `secondCheck` inside `news-events.json` (Owner-only, read
+  before the wipe): verdicts by event (the review list's key, 70 days, 1,500
+  at most), the answer-key result and each ET day's events / calls / spend.
+- **Caps.** 40 events a day; `EVENTS_AI_USD_DAY` ($0.60, Owner Settings, AI &
+  cost) of the event desk's estimated spend a day, the answer-key run
+  included; the bake's own daily AI caps still apply.
+  `EVENTS_SECOND_CHECK` (Owner Settings, Data & desks): on (default), record,
+  off.
+
+Cost: about $0.02 to $0.05 a call on Sonnet (20 events in, a short line
+each out, medium thinking); a busy day is 2 to 6 calls, so about $0.05 to
+$0.30, plus about $0.05 to $0.10 once for the answer-key run. Call types `event-second-check` and
+`event-second-check-key` on Running costs. Test:
+`node scripts/event-second-check-smoke.mjs` (run by event-labels-smoke), a fake
+model, no AI call.
+
+### Event cards and journal (event desk build C, 2026-12-03)
+
+`lib/event-desk.mjs`, Owner-only `event-desk.json` (read before the wipe,
+written after the prediction odds files). Changes no trade.
+
+- **Cards.** One for each Fed decision, CPI (m/m), jobs report and core PCE
+  in `calendar.json` within 14 days, and one for the next earnings of every
+  stock an open Top Picks or engine trade holds or `picks.json` names
+  (`earningsHx.next`), 24 at most. A macro card holds the market's guess
+  (`prediction-odds.json` `consensus.upcoming`: Kalshi's middle and central
+  80% range, or the Fed cut / hike odds), the S&P 500's past release-day
+  moves (`historical-data.json` econ study: average absolute move, count,
+  since) and the last 8 releases with surprise, z and the SPY / QQQ / TLT
+  moves (`consensus.recent`). An earnings card holds the straddle-implied
+  move, the average and largest past moves, implied vs past (rich at 1.3x,
+  cheap at 0.8x), the beat and miss reactions, the median IV drop after a
+  print (two prints at least), the run-up so far and the last four prints.
+- **Scenarios** are sizes, never a direction the data does not show: macro
+  typical down / up, a big down day (twice typical or the largest recent
+  release-day move), and above / below the guess when 3+ recent releases did
+  each; earnings up / down by the implied move (else the average) and by the
+  largest move.
+- **Dollars on the book** are worked out at read time by MCP
+  `get_event_desk` (`bookEffect`, the Book risk `pnlOf` on
+  `computeBookExposure`'s positions, Webull held sizes): macro moves each
+  stock by its beta with stress_book's IV rule; earnings moves only that
+  stock and drops its IV by the median past drop (10 points when unknown).
+- **Written read.** Sonnet (`AI_EVENT_CHECK_MODEL`, medium thinking) writes
+  90 words at most per card within 4 days, one call a bake for up to 5
+  cards, once per ET day per card; again the same day only when the odds
+  moved a number in the read off the card (the read shows `stale` until then). `numbersCheck` drops any read with a number the card does
+  not hold (a date gives only its year and day). Never a trade suggestion.
+  Shares `EVENTS_AI_USD_DAY` with the second check (each side counts the
+  other's spend). `EVENTS_DESK_READ=0` skips it.
+- **Journal.** Every bake before an event freezes what the desk said
+  (`predicted`: the market's guess, typical / implied move, scenarios, the
+  read). After it, `outcome` (macro: actual, expected, surprise, z, inside
+  the 80% range; earnings: EPS surprise, move, beyond the implied move) and
+  `moves` (run-up over 5 sessions, the event session, the next day and the
+  next 5 sessions; macro SPY / QQQ / TLT, earnings the stock and SPY;
+  confirmed closes only, a PM print counted from the next session) are filled
+  as the data arrives. Kept 400 days, 600 entries; `summary` per kind.
+  Nothing is filled that the data does not hold.
+- `EVENTS_DESK=0` (Owner Settings, Data & desks) carries the prior file.
+
+Cost: the read is one Sonnet call a bake at most, on the bakes where a card
+within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
+trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
+`node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
+
+### Event suggestions (event desk build D, 2026-12-03; engines trade them, 2026-12-04)
+
+`lib/event-suggest.mjs`, `event-desk.json` `suggest` (Owner-only). Plain
+rules, no AI. Each idea uses options or shares, whichever fits the event
+(owner, 2026-12-04: "It could be options or stocks just depends"); nothing
+sells stock short or sells an option uncovered. Since 2026-12-04 the
+protect and reaction ideas are traded on paper by the strategy engines (see
+docs/engines.md "Event desk trades"), only on events with enough visibility
+(owner: "just any event we have visibility on"); the capped premium sale is
+placed by hand. The Owner approves or skips on Open picks (Event desk
+section). Nothing here changes a Top Pick.
+
+- **Protect** (a held stock's earnings within 3 days): the bake reprices the
+  paper book at Webull held sizes (`computeBookExposure` + `bookEffect`, the
+  MCP's own book math; the raw ledger is read before the wipe for sizes only).
+  When the card's worst scenario loses more than one engine risk budget
+  (`ENGINES_RISK_USD`, else $10,000): bought at-the-money puts (calls when
+  the book is net short through puts) in the first expiry held past the
+  exit, as many as offset the position at a 0.5 delta (net delta dollars /
+  spot / 100 / 0.5) but at most one risk budget of premium (1 to 50). The
+  loss is the premium. When the book holds the shares, "or trim before the
+  print by hand" rides along (an engine never sells another engine's
+  shares). Visibility: the report time known (before the open or after the
+  close), 6+ past prints, the largest past move and an implied move on file;
+  otherwise `visibility.ok` is false and no engine trades it.
+- **Capped premium sale**: implied move 1.3x+ the average past move with 6+
+  prints: an iron condor, short strikes just past the implied move, bought
+  wings at the larger of the largest past move and 1.5x implied. Four legs,
+  so placed by hand (`placedBy: null`).
+- **Cheap** (0.8x or less): shown only; the Earnings engine's straddle trial
+  already trades that side.
+- **Stand aside**: a Top Picks name not held reporting with a 5%+ move priced
+  or typical, and a macro event whose release days moved the S&P 500 10%+ more
+  than other days (Pattern lab). Scored on whether the event day moved at
+  least that size.
+- **Reaction trade**: on the day of a CPI or jobs release that surprised
+  (|z| 1+), only when SPY moved one way on 75%+ of 4+ recent releases that
+  surprised the same way (`prediction-odds.json` `consensus.recent`; this
+  measured rule is its visibility). Up with SPY's options rich or very rich
+  (the shared IV rule): SPY shares, about one risk budget to a stop two
+  typical release-day moves down (at least 1%), at most $250,000. Up
+  otherwise: one at-the-money SPY call; down: one at-the-money SPY put (never
+  short stock), each about one risk budget of premium. Held to the next
+  session's 11:00 ET run. Its price is frozen when first shown. The record is
+  close to close, so it includes the opening move the trade cannot catch;
+  the text says so.
+
+Each idea carries `vehicle` (option / shares / spread), `vehicleWhy`,
+`placedBy` (`earnings`, `macro` or null), `visibility` (`ok`, `why`) and
+`trade` (what an engine buys). The view adds `engineMode` and, once traded,
+`engineTrade` (trade ID, engine, count, open or closed).
+
+Legs come from the saved chain: the first expiry
+that can be held past the exit (its exit day two sessions before expiry falls
+after the event's exit day) within 45 days; a bought single option meets the
+engines' own liquidity bar (mid 30 cents or more, bid/ask spread under 18% of
+the mid), so what is shown is what an engine can buy; a condor leg's spread
+under 25% of its mid and its mid 5 cents or more. Entry pays the ask and sells at
+the bid. The log keeps each
+suggestion once (`id` = kind | event id): the latest pre-event price stands,
+except an approved one keeps the price it was shown at. At the 11:00 ET run
+after the event (from 30 minutes before) it is scored from the saved chain,
+closing at the bid / ask too (`pnlMidUsd` keeps the mid exit beside it), the
+loss capped at the worst loss: P/L in dollars and as a % of the worst loss,
+against doing nothing; a
+leg missing from the chain for 3 days is `unpriced`, never a made-up mark.
+`record` per kind: scored, paid, average, approved and their average, status
+proving (under 20), positive or paused (20+ with a negative average; stand
+aside: under half the days that big), and `byVehicle` the same per vehicle. A
+paused kind is not suggested, nor a paused vehicle of a kind (`kind:vehicle`).
+A share idea is scored at the stock price less 0.05% each way, as a % of its
+risk to the stop. Kept
+400 days, 800 entries.
+
+The Owner's choices live in `event-desk-decisions.json` (request-time only,
+`REQUEST_TIME_EXCLUSIVE_KEYS`; `api/auth/[action].js` `event-desk`: GET, and
+same-origin POST `{ id, act: approve | skip | clear }` under the
+`event-desk-decisions` lease). The bake reads its hydrated copy before the
+wipe and never pushes it; with no copy, marks already on the log stay.
+`EVENTS_SUGGEST=0` (Owner Settings, Data & desks) makes no new suggestions
+and keeps scoring the logged ones. `ENGINES_EVENT_DESK` (auto / approved /
+off) decides whether the engines trade them. MCP `get_event_desk` returns them as
+`suggestions`. Cost $0 (no AI, no network). Test:
+`node scripts/event-suggest-smoke.mjs` (run by event-labels-smoke).
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.
@@ -223,10 +458,13 @@ ne2 adds four short fields per event and up to 14 call-brief lines (about 150
 more output tokens and 400 more input tokens per fresh read, about $0.01 to
 $0.03 a trading day on Haiku); its re-read falls on the same first build as
 #948's. Impact, priced in, the review list, the presets and the event gate are
-rules only.
+rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
+The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
+events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
+plus about $0.05 to $0.10 once per check version for the answer-key run.
 
 ## Tests
 
-`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
+`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
 `picks-smoke`, `engines-smoke` and `shadow-research-smoke`.

@@ -2,6 +2,7 @@ import { updateCheckerClient } from './update-checker-client.mjs';
 import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.mjs';
 import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
+import { eventDeskClient } from './event-desk-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
@@ -14,6 +15,7 @@ import { ownershipBookClientFactory } from '../../lib/ownership-books.mjs';
 import { ownershipExplorerFactory } from '../../lib/ownership-explorer.mjs';
 import { mountOwnershipExplorer } from './ownership-explorer-client.mjs';
 import { patternLabFactory } from './pattern-lab-client.mjs';
+import { irregularityRadarFactory } from './irregularity-radar-client.mjs';
 import { marketAnalysisFactory } from '../../lib/market-analysis.mjs';
 import { riskStackFactory } from '../../lib/risk-stack.mjs';
 import { scenarioImpactFactory } from '../../lib/scenario-engine.mjs';
@@ -299,6 +301,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
+    if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -4943,6 +4946,7 @@ ${renderExportBindings()}
         if (name === 'open-picks' && HAS_TRACK_RECORD && typeof loadOpenPicks === 'function') loadOpenPicks();
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -5017,6 +5021,7 @@ ${renderExportBindings()}
         if (name === 'spillover' && typeof loadSpillover === 'function') loadSpillover();
         if (name === 'quant' && typeof loadQuant === 'function') loadQuant();
         if (name === 'quant-labs' && typeof loadQuantLabs === 'function') loadQuantLabs();
+        if (name === 'quant-labs' && typeof loadIrregularityRadar === 'function') loadIrregularityRadar();
         if (name === 'valuation-lab' && typeof loadValuationLab === 'function') loadValuationLab();
       if (name === 'levetf' && typeof loadLevEtf === 'function') loadLevEtf();
       // The sidebar scrolls vertically when the tab list outgrows the
@@ -21834,6 +21839,9 @@ ${renderExportBindings()}
 
   var patternLab = (${patternLabFactory.toString()})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
   function loadPatternLab(){ patternLab.load(); }
+  // Irregularity radar (Owner Quant labs page, lib/irregularity-radar.mjs).
+  var irregularityRadar = (${irregularityRadarFactory.toString()})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
+  function loadIrregularityRadar(){ irregularityRadar.load(); }
 
 
   // --- AI CapEx (Alt data section) ----------------------------------------
@@ -25713,6 +25721,13 @@ ${renderExportBindings()}
     payers: ${JSON.stringify(COST_PAYERS)},
     typeLabels: ${JSON.stringify(AI_CALL_TYPE_LABELS)},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
+  });
+  // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
+  // suggestions with Approve / Skip (records the choice only), record, journal.
+  var eventDesk = (${eventDeskClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (${contactClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
@@ -37757,6 +37772,9 @@ ${renderExportBindings()}
     // Market-side lanes (bar 5 with the market, 8 against; the grader runs
     // every run; macro block only against the market), stamped from 2026-11-20.
     { key:'marketside', get:function(e){ return (e && typeof e.marketSideVersion === 'string' && e.marketSideVersion) || ''; } },
+    // Call relief (a long rates-and-oil risk-off with stocks not selling off
+    // stops raising the call bar), stamped from 2026-12-02.
+    { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -37810,9 +37828,11 @@ ${renderExportBindings()}
     },
     // No fixed date: the divider dates from the first trade under the rule.
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -46237,7 +46257,7 @@ ${renderBookRiskJs()}
     }
     if (rm && rm.timingGated && rm.timingGated.length) noteBits.push('<b>' + rm.timingGated.length + '</b> deferred for a clean entry (no ‘go’ yet)');
     if (rm && rm.edgeBarDemoted && rm.edgeBarDemoted.length) noteBits.push('<b>' + rm.edgeBarDemoted.length + '</b> strong pick' + (rm.edgeBarDemoted.length === 1 ? '' : 's') + ' held to watch — the record is losing, so opening a pick needs a score of ' + (rm.actionableBar || 8) + '+');
-    if (rm && rm.marketSide && rm.marketSide.side) noteBits.push('Market favors ' + (rm.marketSide.side === 'put' ? 'puts' : 'calls') + ': a ' + (rm.marketSide.side === 'put' ? 'put' : 'call') + ' opens from a score of ' + rm.marketSide.withBar + ', a ' + (rm.marketSide.side === 'put' ? 'call' : 'put') + ' needs ' + rm.marketSide.againstBar + (rm.marketLaneOpened && rm.marketLaneOpened.length ? ' (<b>' + rm.marketLaneOpened.length + '</b> opened under the lower bar)' : ''));
+    if (rm && rm.marketSide && rm.marketSide.side) noteBits.push('Market favors ' + (rm.marketSide.side === 'put' ? 'puts' : 'calls') + ': a ' + (rm.marketSide.side === 'put' ? 'put' : 'call') + ' opens from a score of ' + rm.marketSide.withBar + ', a ' + (rm.marketSide.side === 'put' ? 'call' : 'put') + ' needs ' + (rm.marketSide.callRelief && rm.marketSide.callBar != null ? rm.marketSide.callBar + ' (rates and oil alone have kept the market risk-off for ' + ((rm.callRelief && rm.callRelief.run) || 'several') + ' sessions while stocks are not selling off, so calls are judged on a neutral market)' : rm.marketSide.againstBar) + (rm.marketLaneOpened && rm.marketLaneOpened.length ? ' (<b>' + rm.marketLaneOpened.length + '</b> opened under the lower bar)' : ''));
     if (rm && rm.entryDemoted && rm.entryDemoted.length) noteBits.push('<b>' + rm.entryDemoted.length + '</b> strong pick' + (rm.entryDemoted.length === 1 ? '' : 's') + ' waiting for entry — in Ideas · Watch with the trigger price (not a buy right now)');
     if (rm && rm.safetyGated && rm.safetyGated.length){
       var negEdgeHeld = rm.safetyGated.some(function(x){ return x && x.reasons && x.reasons.indexOf('negative-edge') !== -1; });

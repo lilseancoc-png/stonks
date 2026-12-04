@@ -502,14 +502,14 @@ ok("earnings tracker: recently reported contains today's resolved WDC print",
 const prunedEarnings = await buildEarningsTrackerPayload(
   { tickers: {
     WDC: { events: [{ date: recentDate, epsActual: 1.6, epsEstimate: 1.5, surprisePct: 6.67, movePct: 0.04 }] },
-    ZS: { events: [{ date: recentDate, epsActual: 0.9, epsEstimate: 0.8, surprisePct: 12.5, movePct: -0.05 }] },
+    NET: { events: [{ date: recentDate, epsActual: 0.9, epsEstimate: 0.8, surprisePct: 12.5, movePct: -0.05 }] },
   } },
   { WDC: { fundamentals: { name: "Western Digital", financialCurrency: "USD" } } },
   new Date().toISOString(),
 );
 ok("earnings tracker: names that left TICKERS stay out of the scoreboard",
-  !TICKERS.includes("ZS") && prunedEarnings.recentlyReported.every((r) => r.sym !== "ZS")
-  && prunedEarnings.seasons.every((season) => season.rows.every((r) => r.sym !== "ZS")));
+  !TICKERS.includes("NET") && prunedEarnings.recentlyReported.every((r) => r.sym !== "NET")
+  && prunedEarnings.seasons.every((season) => season.rows.every((r) => r.sym !== "NET")));
 const cachedEarningsAi = {
   seasonKey: earningsSeason.key,
   inputSig: earningsSummaryInputSignature(

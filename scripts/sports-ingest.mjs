@@ -16,8 +16,13 @@ import { resolve, basename } from 'node:path';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
+import { marketCheckOn } from '../lib/sports/soccer-market-check.mjs';
 
 const MAX_BYTES = 80 * 1024 * 1024;
+// nflverse's dated depth charts (2025 on) grow all season: 83 MB by
+// 2026-12-02, about 0.2 MB a day. They get their own, higher ceiling.
+const MAX_BYTES_DEPTH = 300 * 1024 * 1024;
+export const maxBytesFor = (url) => (/\/depth_charts\//.test(url) ? MAX_BYTES_DEPTH : MAX_BYTES);
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a);
   if (!m) throw new Error('unknown argument ' + a);
@@ -43,10 +48,10 @@ export async function fetchText(url, { attempts = 3, fetchImpl = fetch } = {}) {
       const res = await fetchImpl(url, { redirect: 'follow', headers: headersFor(url), signal: AbortSignal.timeout(90000) });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${basename(new URL(url).pathname)}`);
-      const len = Number(res.headers.get('content-length') || 0);
-      if (len > MAX_BYTES) throw new Error('download is larger than the size ceiling');
+      const len = Number(res.headers.get('content-length') || 0), ceiling = maxBytesFor(url);
+      if (len > ceiling) throw new Error('download is larger than the size ceiling');
       const text = await res.text();
-      if (text.length > MAX_BYTES) throw new Error('download is larger than the size ceiling');
+      if (text.length > ceiling) throw new Error('download is larger than the size ceiling');
       return text;
     } catch (err) {
       lastErr = err;
@@ -76,12 +81,24 @@ async function main() {
   } else {
     store = (await import('../lib/datastore.mjs')).store;
     if (store.backend !== 'r2') throw new Error('Sports records need the R2 store (set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
+    // The Owner Settings site switches that reach this job ("Sports line
+    // history", "Sports stale-line flag", "Soccer closing-odds check"): read
+    // once; an env value already set wins; an unreadable file leaves them on.
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK'];
+    if (SITE_KEYS.some((k) => process.env[k] == null)) {
+      try {
+        const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
+        const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
+        for (const k of SITE_KEYS) if (process.env[k] == null && o[k]) process.env[k] = o[k];
+      } catch { console.log('sports site switches: owner settings unreadable; on by default'); }
+    }
   }
   const fetcher = args['source-dir'] ? localFetcher(String(args['source-dir'])) : (url) => fetchText(url);
   // Kalshi's game-winner and win-by markets (free public API); SPORTS_KALSHI=0
   // skips them. Never read from an offline source directory.
   const kalshi = process.env.SPORTS_KALSHI !== '0' && !args['source-dir'];
-  const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi });
+  const marketCheck = marketCheckOn(process.env) && !args['source-dir'];
+  const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi, marketCheck });
   if (sport === 'nba' && !args['source-dir'] && !dryRun) {
     try {
       const tracking = await refreshNBATracking({ store, apiKey: process.env.PROPLINE_API_KEY });

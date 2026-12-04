@@ -1,5 +1,7 @@
 import {buildPatternRecognition} from '../../lib/pattern-recognition.mjs';
 import {isHistoricalTradingDate} from '../../lib/historical-market-calendar.mjs';
+import {buildPatternOdds} from '../../lib/pattern-trend-age.mjs';
+import {readFileSync} from 'node:fs';
 export function patternLabFixture() {
   const series=(start,end,phase=0)=>{
     const rows=[];let c=100;
@@ -13,7 +15,10 @@ export function patternLabFixture() {
   const long=series('2012-01-03','2026-10-27'),spy=series('2024-10-28','2026-10-27');
   const stockNames=['ALFA','BETA','GAMMA'];
   const stocks=stockNames.map((symbol,i)=>{const bars=series('2024-10-28','2026-10-27',i);return {symbol,closes:bars.map(b=>b.c),dates:bars.map(b=>b.t)};});
-  const payload=buildPatternRecognition({builtAtIso:'2026-10-28T00:00:00Z',asOf:'2026-10-27',indexBars:{'^GSPC':long,SPY:long,QQQ:long,IWM:long},spyBars:spy,divergences:stocks,
+  // Trend age reads the committed research table; big days run on the synthetic long series.
+  const research=JSON.parse(readFileSync(new URL('../../research/pattern-lab/trend-age.json',import.meta.url),'utf8'));
+  const odds=buildPatternOdds({research,indexBars:{SPY:long,QQQ:long},barsBySym:Object.fromEntries(stockNames.map((symbol,i)=>[symbol,series('2024-10-28','2026-10-27',i)]))});
+  const payload=buildPatternRecognition({odds,builtAtIso:'2026-10-28T00:00:00Z',asOf:'2026-10-27',indexBars:{'^GSPC':long,SPY:long,QQQ:long,IWM:long},spyBars:spy,divergences:stocks,
     fearGreed:spy.map((b,i)=>({date:b.t,score:i%60<30?10:90})),regimeDays:spy.map((b,i)=>({date:b.t,axisScores:{indexes:i%3===0?1:-1,breadth:-1}}))});
   payload.pieces.divergences.rows=[
     {symbol:'ALFA',indicator:'rsi',direction:'bullish',olderDate:'2026-10-01',newerDate:'2026-10-20',priceChangePct:-3},

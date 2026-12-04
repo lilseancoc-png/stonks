@@ -9,10 +9,10 @@ is claimed. New games, recorded before kickoff, test this strategy.
 
 ## Selective issuance and the Rebounds & assists picker
 
-The current `nba-market-2` policy can pass an entire game or issue a single
+The current `nba-market-4` policy (`nba-market-3` with the market floor lowered from 50% to 45%, 2026-12-04, Owner Settings switch `SPORTS_NBA_LOOSE_FLOOR`; `nba-market-3` was `nba-market-2` plus Kalshi's exact rungs) can pass an entire game or issue a single
 standard leg. It uses the free PropLine lineups feed and requires a confirmed
 starter or reserve, at least five of the last ten played games in that role,
-no unresolved role flags, and a conservative market estimate above 50% from
+no unresolved role flags, and a lowest conservative market estimate above 45% (50% under `nba-market-3`) from
 at least three fresh operators. Expected lineups and inactive players do not
 qualify. The daily slate takes the same qualifying pool and retains Goblin
 More, cross-game and exact-payout checks.
