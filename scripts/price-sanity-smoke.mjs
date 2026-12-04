@@ -257,7 +257,10 @@ await test("the engine data checks carry one warning-only row, never guarded, of
   // Without Webull closes the row says the cross-check is not running.
   const noWb = checkEngineFeeds({ ...input, webullCloses: null }, opts).feeds.find((f) => f.id === "price-sanity");
   assert.match(noWb.detail, /no Webull closes saved yet/);
-  // The switch: off = no row at all.
+  // A crash in the learned check is a warning, never a fail.
+  const boom = checkEngineFeeds({ ...input, barsOf: (sym) => { if (sym === "A1") return [{ get t() { throw new Error("bad bar"); } }]; return barMap[sym]; } }, opts);
+  assert.equal(boom.feeds.find((f) => f.id === "price-sanity").state, "warn");
+    // The switch: off = no row at all.
   assert.ok(!checkEngineFeeds(input, { ...opts, learned: false }).feeds.some((f) => f.id === "price-sanity"));
   assert.equal(dataChecksLearnedOn({}), true);
   assert.equal(dataChecksLearnedOn({ DATA_CHECKS_LEARNED: "0" }), false);
