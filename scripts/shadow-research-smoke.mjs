@@ -2,7 +2,7 @@
 // universe and after the grade, a grade-copy reads near zero after the grade,
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
-import { buildShadowResearch, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
+import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
 import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { buildPicksRunRecord } from "../lib/picks-run-archive.mjs";
@@ -175,6 +175,21 @@ const row = board.tests.find((t) => t.id === "shadow-signals");
 ok("evidence board: the shadow test reads the research and the table rides the board", row.read.keys === 4 && row.read.passing.join() === "plant" && row.verdict === "pass" && board.shadow.keys.length === 4);
 const boardEmpty = buildEvidenceBoard({ closed: [], shadowDays: 12, builtAtIso: "2026-11-09T16:10:00Z", today: "2026-11-09" });
 ok("evidence board without research keeps collecting", boardEmpty.tests.find((t) => t.id === "shadow-signals").status === "collecting" && boardEmpty.shadow === null);
+
+// Event read for a sparse key (2026-12-04): two names fire, SPY flat.
+{
+  const dates = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10));
+  const ser = (step) => ({ dates, closes: dates.map((_, i) => 100 * (1 + step) ** i) });
+  const series = { AAA: ser(0.01), BBB: ser(-0.01), SPY: ser(0) };
+  const days = dates.slice(0, 25).map((date, i) => ({ date, totals: {}, shadow: { v: 6, keys: ["ufb"], rows: { AAA: [i % 2 === 0 ? 1 : null], BBB: [i === 0 ? -2 : null] } } }));
+  const res = buildShadowResearch({ days, series, closed: [] });
+  const k = res.keys.find((x) => x.key === "ufb");
+  ok("sparse key: the daily rank read finds no days", k.read["10"].days === 0 && k.sparse === true);
+  ok("sparse key: one event per name per 10 sessions", k.events.n === 3 + 1 && k.events.up === 3 && k.events.down === 1);
+  ok("sparse key: both names went the key's way", k.events.hit === 1 && k.events.signedMean > 9 && k.events.enough === false);
+  const flat = eventRead([], "ufb", {}, null);
+  ok("no rows: an empty event read", flat.n === 0 && flat.signedMean === null);
+}
 
 if (failed) { console.error(`${failed} shadow research check(s) failed`); process.exit(1); }
 console.log("shadow research smoke: ok");

@@ -173,6 +173,14 @@ export function renderEvidenceJs() {
   // fixed, and the same key on decided trades.
   var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'] };
   function evbIcCell(v){ return '<td class="num ' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3)) + '</td>'; }
+  // Event read (2026-12-04): name-days the key fired, the forward 10-session
+  // return beyond SPY's signed by the key, and the share that went its way.
+  function evbEventCell(ev, sparse){
+    if (!ev || !ev.n) return '—';
+    var m = ev.signedMean == null ? '—' : (ev.signedMean > 0 ? '+' : '') + Number(ev.signedMean).toFixed(2) + '%';
+    var cls = ev.enough && ev.signedMean != null ? (ev.signedMean > 0 ? ' class="pos"' : ev.signedMean < 0 ? ' class="neg"' : '') : '';
+    return ev.n + ' · <span' + cls + '>' + m + '</span><div class="evb-q">' + (ev.hit == null ? '' : Math.round(ev.hit * 100) + '% its way') + (ev.t == null ? '' : ' · t ' + Number(ev.t).toFixed(2)) + (sparse ? ' · sparse' : '') + (ev.enough ? '' : ' · under ' + 30) + '</div>';
+  }
   function evbShadowHtml(sh){
     if (!sh || !sh.keys || !sh.keys.length) return '<p class="hint">The shadow table fills from the first full build after this deploys; rows need a close 5 and 10 sessions later before they count.</p>';
     var p = sh.pass || {};
@@ -188,10 +196,11 @@ export function renderEvidenceJs() {
         '<td class="num">' + halves + '</td>' +
         evbIcCell(r10.partial) +
         '<td class="num">' + (k.trades && k.trades.n ? k.trades.n + (k.trades.ic == null ? '' : ' · ' + (k.trades.ic > 0 ? '+' : '') + Number(k.trades.ic).toFixed(3)) : '—') + '</td>' +
+        '<td class="num">' + evbEventCell(k.events, k.sparse) + '</td>' +
         '<td class="num">' + (k.eventTrades && k.eventTrades.n ? k.eventTrades.n + '<div class="evb-q">won ' + (k.eventTrades.winMean == null ? '—' : Number(k.eventTrades.winMean).toFixed(2)) + ' · lost ' + (k.eventTrades.lossMean == null ? '—' : Number(k.eventTrades.lossMean).toFixed(2)) + '</div>' : '—') + '</td>' +
         '<td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td></tr>';
     }).join('');
-    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num">t</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
+    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num">t</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Every name-day the key fired (set and not 0), one per name per 10 sessions: the count, the forward 10-session return beyond SPY signed by the key, the share that went the key’s way and its t statistic. The read for sparse keys the daily rank read cannot measure.">Event days</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
     var gauges = '';
     if (sh.gauges && sh.gauges.length){
       var gRows = sh.gauges.map(function(g){
@@ -200,7 +209,7 @@ export function renderEvidenceJs() {
       gauges = '<div class="evb-sub"><h4>Market gauges vs SPY, next 10 sessions</h4><p class="evb-note">One value per day for the whole market (Cboe put/call, CFTC positioning, margin debt, leveraged-ETF flows, Kalshi, market short volume, GPU and DRAM prices, AI capex, Resembles now) against SPY\\'s forward 10-session return over non-overlapping days. Slow gauges; ' + (sh.days || 0) + ' days cannot judge them, so there is no pass bar here.</p>' +
         '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th scope="col">Gauge</th><th scope="col" class="num">Latest</th><th scope="col" class="num">Days</th><th scope="col" class="num">Rank corr.</th></tr></thead><tbody>' + gRows + '</tbody></table></div></div>';
     }
-    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and each name\\'s forward return on that day, averaged over every shadow day (the t statistic uses non-overlapping days only); <em>after grade</em> holds the grade total fixed. A key clears the bar at ' + (p.days || 40) + '+ days and ' + (p.trades || 30) + '+ trades with a 10-day IC of ' + (p.ic || 0.03) + '+ in both halves and ' + (p.partial || 0.02) + '+ after the grade. Measurement only: nothing is promoted here.</p>' +
+    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and each name\\'s forward return on that day, averaged over every shadow day (the t statistic uses non-overlapping days only); <em>after grade</em> holds the grade total fixed. <em>Event days</em> pools every day a key fired on a name (for sparse keys, marked <em>sparse</em>, that fire on too few names a day for a daily rank). A key clears the bar at ' + (p.days || 40) + '+ days and ' + (p.trades || 30) + '+ trades with a 10-day IC of ' + (p.ic || 0.03) + '+ in both halves and ' + (p.partial || 0.02) + '+ after the grade. Measurement only: nothing is promoted here.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable evb-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' + gauges;
   }
   function renderEvidenceBoard(){

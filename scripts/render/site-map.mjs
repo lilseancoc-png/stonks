@@ -170,6 +170,7 @@ export const SITE_SECTIONS = [
     items: [
       { id: 'owner-settings', hub: 'admin', label: 'Settings', alias: 'Owner settings switches kill switch toggles config controls', blurb: 'Change Top Picks, research and live site switches on the site, with history and undo.' },
       { id: 'running-costs', hub: 'admin', label: 'Running costs', alias: 'Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions', blurb: 'What the site costs to run each day against your budget, and who pays for each service.' },
+      { id: 'data-archive', hub: 'admin', label: 'Data archive', alias: 'Archive storage backup history saved data Mac drive copy R2 dated files missing days', blurb: 'Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.' },
       { id: 'update-checker', hub: 'admin', label: 'Update Checker', alias: 'Build status failures feature health stale missing updates', blurb: 'Build failures and checks of published feature outputs.' },
     ],
   },

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { legResult, poissonBinomial, jointBounds, payoutProblems, evaluatePayout, sameGameGroups, settleFromLegs, perPickBreakeven, wilsonRange, evCheck } from '../lib/sports/payout.mjs';
 import { unpackRows } from '../lib/sports/rows.mjs';
-import { evaluateEntry, saveEntry, reviseEntry, journalView, hitHistory, ownerTag } from '../lib/sports/journal.mjs';
+import { evaluateEntry, saveEntry, reviseEntry, journalView, hitHistory, ownerTag, backfillPayoutLog, entryRef, rollOver, allJournalEvents } from '../lib/sports/journal.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { NBA_SOURCE, HOOPR_URLS } from '../lib/sports/hoopr.mjs';
 import { NFL_SOURCE, NFLVERSE_URLS } from '../lib/sports/nflverse.mjs';
@@ -234,6 +234,31 @@ eq(journalRec.events.length, 6, 'six entries appended');
 const obs = JSON.parse(st.objects.get(SPORTS_PREFIX + 'markets/observations.json')).observations;
 eq(obs.length, 9, 'every pick is captured as a line observation');
 ok(obs.every((o) => /^ms_[a-f0-9]{24}$/.test(o.market_series) && o.source === 'manual' && o.entry_id), 'observations carry a market series and the entry');
+// Saved entries fill the payout log (2026-12-04), tagged by a hash of the entry id.
+{
+  const plog = JSON.parse(st.objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records;
+  ok(plog.length >= 4 && plog.every((r) => r.source === 'pick-builder' && /^je_[a-f0-9]{12}$/.test(r.entry_ref)), 'saved entries are logged with an entry ref');
+  ok(!JSON.stringify(plog).includes(A.entry_id), 'the log never holds the entry id itself');
+  const before = plog.length;
+  const again = await backfillPayoutLog({ store: st, load: load(), env: {} });
+  eq(again.logged, 0, 'the backfill skips entries already logged');
+  st.objects.set(SPORTS_PREFIX + 'markets/payout-log.json', JSON.stringify({ schema_version: 'payout-log-2', records: plog.filter((r) => r.entry_ref !== entryRef(C.entry_id)) }));
+  const fill = await backfillPayoutLog({ store: st, load: load(), env: {} });
+  eq(fill.logged, 1, 'the backfill logs a saved entry the log lacks');
+  eq(JSON.parse(st.objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.length, before, 'and the log is whole again');
+}
+// The journal rolls its oldest events into an archive instead of failing (2026-12-04).
+eq(rollOver([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11], 10, 0, 100), { keep: [3, 4, 5, 6, 7, 8, 9, 10, 11], move: [1, 2] }, 'a full record moves its oldest tenth plus one');
+eq(rollOver([1, 2], [3], 10, 0, 100), { keep: [1, 2, 3], move: [] }, 'room left: nothing moves');
+eq(rollOver([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11], 10, 99, 100), null, 'a full archive refuses');
+{
+  const live = JSON.parse(st.objects.get(SPORTS_PREFIX + 'journal/entries.json'));
+  st.objects.set(SPORTS_PREFIX + 'journal/archive.json', JSON.stringify({ events: live.events.slice(0, 2) }));
+  st.objects.set(SPORTS_PREFIX + 'journal/entries.json', JSON.stringify({ ...live, events: live.events.slice(1) }));
+  const all = await allJournalEvents(load());
+  eq(all.length, live.events.length, 'archive + live read as one list; an event in both counts once');
+  eq(all.map((e) => e.entry.entry_id), live.events.map((e) => e.entry.entry_id), 'oldest first');
+}
 
 // --- journal ------------------------------------------------------------------------
 let view = await journalView({ load: load(), now: NOW, sub: OWNER });
