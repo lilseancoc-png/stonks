@@ -9,7 +9,7 @@ import { PUBLISHED_COMPANY_EVENTS, COMPANY_EVENTS_VERSION, companyEventsInWindow
 import { calendarCoverage, calendarEventsForUniverse, calendarScheduleFallbackUsable } from "../lib/calendar-policy.mjs";
 import { producerReportsFailure } from "../lib/producer-health.mjs";
 import { backfillEarningsRevenue,earningsWeek1DueDate } from "../lib/earnings-data.mjs";
-import { ISM_CALENDAR_URL, ISM_SCHEDULE_VERIFIED_AT, censusCalendarUrl, parseCensusCalendar, parseIsmCalendar, ismBaselineEvents, ismRuleEvents, supplementalWeeklyReports, marketSessionCalendarEvents, scheduledPolicyCalendarEvents } from "../lib/calendar-sources.mjs";
+import { BLS_PUBLISHED_SCHEDULE, BLS_SCHEDULE_URL, BLS_SCHEDULE_VALID_THROUGH, BLS_SCHEDULE_VERIFIED_AT, ISM_CALENDAR_URL, ISM_SCHEDULE_VERIFIED_AT, censusCalendarUrl, parseCensusCalendar, parseIsmCalendar, ismBaselineEvents, ismRuleEvents, supplementalWeeklyReports, marketSessionCalendarEvents, scheduledPolicyCalendarEvents } from "../lib/calendar-sources.mjs";
 import { computeStreakForTicker, streakTrendRead } from "../lib/streaks.mjs";
 export { computeStreakForTicker } from "../lib/streaks.mjs";
 import { PATTERN_HISTORY_DAYS, splitPatternHistory } from "../lib/pattern-history.mjs";
@@ -10010,6 +10010,8 @@ export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras)
     // Rule-estimated ISM rows are rebuilt every run; a carried copy would
     // only come back marked stale.
     if (ev.scheduleEstimated && /^ism-\d{4}$/.test(ev.sourceKey)) continue;
+    // BLS's checked schedule table already supplies today's BLS rows.
+    if (ev.sourceKey === "bls" && officialCalendar.fallbacks?.bls?.kind === "published-schedule") continue;
     if (ev?.source === "Federal Reserve Board" && ev?.type === "report" && isExcludedFedCalendarReport(ev.title)) continue;
     const ms = Date.parse(ev.date + "T00:00:00Z");
     const endMs = Date.parse((ev.endDate || ev.date) + "T00:00:00Z");
@@ -15228,7 +15230,8 @@ export const FOMC_MEETINGS_BASELINE = [
   { date: "2026-09-16", label: "Sep 15–16, 2026" },
   { date: "2026-10-28", label: "Oct 27–28, 2026" },
   { date: "2026-12-09", label: "Dec 8–9, 2026" },
-  // 2027 (tentative schedule, Fed press release of 2025-09-05)
+  // 2027 (tentative schedule, Fed press release of 2025-09-05, checked
+  // against the Fed calendar page 2026-12-04)
   { date: "2027-01-27", label: "Jan 26–27, 2027" },
   { date: "2027-03-17", label: "Mar 16–17, 2027" },
   { date: "2027-04-28", label: "Apr 27–28, 2027" },
@@ -15236,7 +15239,9 @@ export const FOMC_MEETINGS_BASELINE = [
   { date: "2027-07-28", label: "Jul 27–28, 2027" },
   { date: "2027-09-15", label: "Sep 14–15, 2027" },
   { date: "2027-10-27", label: "Oct 26–27, 2027" },
-  { date: "2027-12-08", label: "Dec 7–8, 2027" },
+  // The Fed moved the last 2027 meeting to November 16-17 (its calendar page,
+  // checked 2026-12-04); the 2025 release had December 7-8.
+  { date: "2027-11-17", label: "Nov 16–17, 2027" },
 ];
 
 // Best-effort live fetch of the Fed's FOMC calendar HTML. Parses the
@@ -15282,11 +15287,15 @@ function fomcMonthIndex(word) {
 function fomcRow(year, monthText, dateText) {
   const strip = (t) => String(t || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
   const mt = strip(monthText), dt = strip(dateText);
-  if (!mt || !dt || /[()]/.test(dt)) return null;
+  // Notation votes, unscheduled meetings and conference calls are not
+  // scheduled decisions; any other note, such as 2027's "(Monetary Policy
+  // Strategy Meeting)", is dropped and the meeting kept.
+  if (!mt || !dt || /\((?:[^)]*\b(?:notation|unscheduled|conference call)\b[^)]*)\)/i.test(dt)) return null;
+  const dtCore = dt.replace(/\([^)]*\)/g, " ").trim();
   const parts = mt.split(/\s*[\/–-]\s*/).filter(Boolean);
   const m1 = fomcMonthIndex(parts[0]);
   const m2 = parts.length > 1 ? fomcMonthIndex(parts[parts.length - 1]) : m1;
-  const days = dt.match(/^(\d{1,2})(?:\s*[–\-\/]\s*(\d{1,2}))?\*?$/);
+  const days = dtCore.match(/^(\d{1,2})(?:\s*[–\-\/]\s*(\d{1,2}))?\*?$/);
   if (m1 < 0 || m2 < 0 || !days) return null;
   const startDay = Number(days[1]);
   const endDay = days[2] ? Number(days[2]) : startDay;
@@ -15325,7 +15334,12 @@ export function parseFomcCalendarHtml(html, minDate = FOMC_MEETINGS_BASELINE[0]?
 
 export function mergeFomcMeetings(live, baseline) {
   const byDate = new Map();
-  for (const m of baseline) byDate.set(m.date, m);
+  // A year the live page lists in full (6+ meetings) replaces the baseline's
+  // rows for that year, so a meeting the Fed moved (2027's December 7-8 to
+  // November 16-17) does not stay as a second, stale date.
+  const liveYears = new Map();
+  for (const m of live) liveYears.set(m.date.slice(0, 4), (liveYears.get(m.date.slice(0, 4)) || 0) + 1);
+  for (const m of baseline) if ((liveYears.get(m.date.slice(0, 4)) || 0) < 6) byDate.set(m.date, m);
   for (const m of live) byDate.set(m.date, m); // live wins on conflicts
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -15497,6 +15511,16 @@ function blsOfficialScheduleEvent(title, date, time, sourceUrl) {
     official: true,
     importance: officialReleaseImportance(name, "bls"),
   };
+}
+
+// BLS_PUBLISHED_SCHEDULE (lib/calendar-sources.mjs) as calendar rows, shaped
+// like a live BLS read plus the schedule-fallback marks.
+export function blsPublishedScheduleEvents(nowMs = Date.now()) {
+  const stale = !calendarScheduleFallbackUsable(BLS_SCHEDULE_VERIFIED_AT, nowMs, BLS_SCHEDULE_VALID_THROUGH);
+  return BLS_PUBLISHED_SCHEDULE.map(([date, time, title]) => {
+    const ev = blsOfficialScheduleEvent(title, date, normalizeBlsScheduleTime(time), BLS_SCHEDULE_URL(date.slice(0, 4)));
+    return ev && { ...ev, baseline: true, scheduleFallback: true, stale, scheduleVerifiedAt: BLS_SCHEDULE_VERIFIED_AT };
+  }).filter(Boolean);
 }
 
 // Annual / list-view tables (`home.htm`, `MM_sched_list.htm`): Date / Time / Release.
@@ -15767,6 +15791,15 @@ export async function fetchOfficialCalendarEvents(startMs, cutoffMs, {nowMs=Date
       } catch (err) {
         status.bls = false;
         console.log(`    ⚠ official BLS calendar failed: ${err.message}`);
+        // BLS refuses GitHub runners (403 on every host since at least
+        // 2026-11-30): its dated schedule, checked by hand, stands in while
+        // it is under 30 days old. Every row says when it was checked.
+        const rows = blsPublishedScheduleEvents(nowMs);
+        if (rows.length && rows.every((e) => !e.stale)) {
+          addInWindow(rows);
+          fallbacks.bls = { kind: "published-schedule", verifiedAt: BLS_SCHEDULE_VERIFIED_AT, validThrough: BLS_SCHEDULE_VALID_THROUGH };
+          console.log(`    · BLS dates from its schedule checked ${BLS_SCHEDULE_VERIFIED_AT}`);
+        }
       }
     })(),
     (async () => {
