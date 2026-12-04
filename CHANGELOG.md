@@ -36,6 +36,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The NBA props scan's log now says why each game got no pick: the furthest check any of its standard lines reached (confirmed lineup, clear role, 3+ sportsbooks, the lowest book above 50%), every line's failed check, and how many teams the lineup feed confirmed (counts only, `nbaPassSummary` in `lib/sports/nba-selection.mjs`). Picks are unchanged; since the selective rules began on 2026-11-30, 15 games have produced no pick.
 - Event desk ideas use options or shares, whichever fits the event: a protect is bought at-the-money puts (calls on a short book), as many as the hedge needs up to one risk budget of premium, instead of a debit spread; the SPY reaction is shares or a single bought option instead of a spread; each idea says why it picked its vehicle and what visibility it has, and the record splits by vehicle (#999).
 
+- The engines' theme cap is measured on the account (Owner): no new stock long goes into a sector group whose open signal-engine longs already cost 10% of the account value ($1.0M at $10M), in place of 25% of the open engine longs; with no account value read the old rule stays. A dated rules step on the six signal engines; the Strategy engines page shows each group's share of the account. No AI call.
+
 ### Fixed
 
 - Audit of PRs #990 to #997: a headline about a company number that rose or fell ("revenue jumps 62%") no longer counts as a report of a stock move, so its priced-in check is measured from the headline's own time again; only "shares/stock jump" or a move verb not right after a company-metric word counts.
