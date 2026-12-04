@@ -1814,6 +1814,43 @@ skipped this run and why). The bake log prints one `[data-checks]` line.
 No AI call, no new download, function or workflow. Test:
 `node scripts/data-checks-smoke.mjs` (no npm script).
 
+### Learned price checks per stock (2026-12-04)
+
+R3 of the ML and pattern-mining roadmap. The fixed bar checks above catch only
+the impossible; `lib/price-sanity.mjs` learns each name's own normal from its
+last year of confirmed bars (250 before the 5 checked) and adds one feed row,
+`price-sanity` ("Price data, learned per stock"), that warns about:
+
+- **frozen**: the same close on 3+ sessions in a row and more than the name's
+  longest run in its baseline year;
+- **copy**: a bar whose open, high, low and close equal the day before (any
+  name when the volume is equal too; otherwise only a name that repeated no
+  bar in its baseline, so T-bill and dollar funds stay quiet);
+- **zero-volume**: no volume on a session for a name that traded every
+  baseline session;
+- **spike**: a close 6+ of the name's own daily standard deviations away
+  (1.4826 x the median absolute log return) and 6%+, under the 50% the fixed
+  check owns, that the next close (today's quote for the newest bar) undoes to
+  within a quarter, while the universe's median move that day was under 1% or a
+  quarter of it and no two other names moved half as far the same way;
+- **source-gap**: Yahoo's close and Webull's close for the same session
+  (`webull-closes.json`, docs/webull-data.md "F") differ by more than the
+  name's usual gap.
+
+Calibrated on the bench bars (2006-2026, 151 covered names, replayed one bake
+a session): spike 10 in 20 years (thin funds, a SPAC shell, UNG and UVXY
+days; none since 2022 after the peers rule removed the 2023-03-13 regional
+banks), frozen about once a year since 2022, copy 3 since 2019, zero volume 5
+(2015-17). Intraday high/low spikes were tried and dropped: on this data they
+are real flash-crash prints (2010-05-06, 2015-08-24).
+
+Warnings only: the row never fails, is never guarded and takes no name away
+from the engines (the fixed check still does). Webull's prices never appear in
+the text, only the % gap. Switch Owner Settings `DATA_CHECKS_LEARNED` (Data &
+desks → Strategy engines, on by default; off = no row). Guard mode for these
+rules is a later step once a few weeks of warnings have been read. Test:
+`node scripts/price-sanity-smoke.mjs` (run by `data-checks-smoke`).
+
 ## Opposite-side tags and market-risk stamps (2026-11-26)
 
 Two measure-only stamps written by `runEngines` after the book step, so the

@@ -56,7 +56,7 @@ export function waitMinutes(nowMs = Date.now()) {
 // jobs, so a new job's counts show in the log). Labels only, never a ticker.
 export const LABELS = ["calls", "chain-contracts", "spot-missing", "snapshot-names", "snapshot-contracts", "snapshot-wide", "snapshot-stale", "snapshot-missing", "snapshot-empty",
   "expired-due", "expired-saved", "expired-already", "expired-gone", "backfill-none", "registry-writes",
-  "flow-names", "flow-misses", "breadth-records", "backup-records", "rate-limited", "errors", "misses", "bytes"];
+  "flow-names", "flow-misses", "breadth-records", "backup-records", "closes-names", "closes-skipped", "closes-misses", "rate-limited", "errors", "misses", "bytes"];
 const fmtCounts = (c = {}) => LABELS.filter((k) => c[k]).map((k) => `${k} ${Number(c[k]) || 0}`).join(", ") || "none";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
