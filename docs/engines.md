@@ -2210,7 +2210,13 @@ holds 25% or more of their dollars takes no new long (`themeWhyFor`,
 shadowed; Fundamentals reads its rank again instead). Core engines, puts and
 index funds are not counted; puts, index funds and paper trials are never
 held back. The covered list is mostly tech on purpose, so this cap can bind
-often in a tech run.
+often in a tech run. **On the account since 2026-12-04 (Owner):** with an
+account value (per-engine NAV sizing on, `navPlan`) the cap is a group's open
+signal-engine long cost against the account, `NAV.themePct` (10%, so $1.0M at
+a $10M account; `caps.themeUsd`), with no minimum count; a dated rules step on
+the six signal engines (`NAV.themeDate`, added in `navSpecs`). With no account
+value the share-of-longs rule above still applies. `reviewView` shows both
+(`basis`, `navCapUsd`, each group's `pctNav`).
 
 **Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:
 stepped buying on deeper dips). When Reversion holds a washout or

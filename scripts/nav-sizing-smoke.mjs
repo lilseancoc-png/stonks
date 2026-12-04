@@ -97,8 +97,19 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   const sp = navSpecs(base, plan);
   assert.equal(sp.reversion.navBudgetUsd, 20000);
   assert.equal(sp.downside.navWhole, true);
-  assert.equal(sp.reversion.rules.n, (base.reversion.rules?.n || 1) + 1);
+  assert.equal(sp.reversion.rules.n, (base.reversion.rules?.n || 1) + 2, "the sizing step and the theme-cap-on-the-account step");
   assert.equal(sp.reversion.rules.key ?? null, base.reversion.rules?.key ?? null, "the rules key is kept");
+  // The theme cap on the account (2026-12-04): 10% of the account, a dated
+  // step on the six signal engines only, none with the switch off.
+  assert.equal(plan.caps.themeUsd, Math.round(plan.nav * 0.1));
+  assert.match(sp.reversion.rules.note, /theme cap on the account/, "the newest step (dated 2026-12-04, after the base's 2026-12-04 trial)");
+  assert.equal(sp.reversion.rules.date, "2026-12-04");
+  const themeIn = (r) => { for (let x = r; x; x = x.before) if (/theme cap on the account/.test(x.note || "")) return true; return false; };
+  for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion"]) assert.ok(themeIn(sp[id].rules), `${id} gets the theme step`);
+  assert.ok(!themeIn(sp.downside.rules), "Downside (puts) no theme step");
+  assert.ok(!themeIn(sp.trend.rules), "core engines no theme step");
+  const offBase = engineSpecs({ ...fixes, themeCap: false }, trials, inst, maxQty, putMaxQty, caps, leads);
+  assert.ok(!themeIn(navSpecs(offBase, plan).reversion.rules), "switch off: no theme step");
   // The sizing step sits at its own date in the chain: a later step (one
   // budget per signal, 2026-12-03) stays on top of it.
   const steps = []; for (let x = sp.reversion.rules; x; x = x.before) steps.push(x);
@@ -117,12 +128,14 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // A running engine logs the step once; a later run with no plan (lower n)
   // and the next run with one log nothing more. (An engine at the step
   // before both the sizing step and one budget per signal gets both notes.)
-  // Later steps (the technical analysis trials, 2026-12-04) may sit above
-  // one budget per signal, so find it by its note, not by position.
+  // Steps are found by note and date, not by position: later dated steps
+  // (a paper trial on 2026-12-04) may sit on top of one budget per signal.
   const baseSteps = []; for (let x = base.reversion.rules; x; x = x.before) baseSteps.push(x);
-  const twinStep = baseSteps.find((x) => /one budget per signal/.test(x.note || ""));
-  assert.ok(twinStep, "one budget per signal is in the base chain");
-  const es = { rules: twinStep.before?.n || 1, rulesKey: twinStep.before?.key ?? null, log: [], v: 1 };
+  const oneBudget = baseSteps.find((x) => /one budget per signal/.test(x.note || ""));
+  assert.ok(oneBudget, "one budget per signal is in the base chain");
+  const preNav = baseSteps.find((x) => x.date <= "2026-12-02");
+  assert.ok(preNav && oneBudget.before === preNav, "one budget per signal sits right on the last step the sizing step goes above");
+  const es = { rules: preNav.n, rulesKey: preNav.key ?? null, log: [], v: 1 };
   assert.equal(adoptRules(es, sp.reversion, "2026-12-02")?.kind, "rules");
   assert.match(es.log[0].text, /per-engine sizing/); assert.match(es.log[0].text, /one budget per signal/);
   assert.equal(adoptRules(es, base.reversion, "2026-12-03"), null);
@@ -130,11 +143,12 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // Regression (audit 2026-12-03): an engine that ran with the sizing step
   // on top (before one budget per signal existed) logs the new step's own
   // note when it arrives, not the sizing note again.
-  const spTwin = navSpecs({ reversion: { ...base.reversion, rules: twinStep } }, plan).reversion;
-  const spY = navSpecs({ reversion: { ...base.reversion, rules: twinStep.before } }, plan).reversion;
+  // (That engine ran before the theme cap moved to the account, so its chain
+  // has no theme step: built with the switch off.)
+  const spY = navSpecs({ reversion: { ...base.reversion, themeCap: false, rules: preNav } }, plan).reversion;
   const esY = { rules: spY.rules.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
-  assert.equal(spTwin.rules.n, spY.rules.n + 1, "one step more");
-  assert.equal(adoptRules(esY, spTwin, "2026-12-03")?.kind, "rules");
+  assert.equal(sp.reversion.rules.n, spY.rules.n + baseSteps.indexOf(preNav) + 1, "one step more for each later base step, and the theme step");
+  assert.equal(adoptRules(esY, sp.reversion, "2026-12-03")?.kind, "rules");
   assert.match(esY.log[0].text, /one budget per signal/); assert.doesNotMatch(esY.log[0].text, /per-engine sizing/);
   // An engine already at today's number (the live state after 2026-12-03)
   // logs nothing more.

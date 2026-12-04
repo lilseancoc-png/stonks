@@ -48,6 +48,7 @@ import { flowScore } from "../lib/engines/signals.mjs";
 import { adaptMeasure } from "../lib/engines/learn.mjs";
 import { projectRead } from "../lib/engines/variants.mjs";
 import { reviewView } from "../lib/engines/index.mjs";
+import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 
@@ -4373,6 +4374,34 @@ ok("review pack: the theme cap holds back a new long once one sector group has a
   // The page's block: dollars by group among the open longs.
   const rv = reviewView({ record: rec, views: v2 });
   assert.equal(rv.theme.groups[0].group, "Semis"); assert.ok(rv.theme.groups[0].pct >= 25); assert.equal(rv.theme.capPct, 25); assert.equal(rv.theme.minOpen, 4);
+});
+ok("theme cap on the account (Owner 2026-12-04): with an account value a group's open long cost against the account decides, no minimum count", () => {
+  const G = (sym, group, f = pullF()) => V(sym, f, { group });
+  const v1 = { S1: G("S1", "Semis"), S2: G("S2", "Semis"), S3: G("S3", "Semis"), B1: G("B1", "Banks") };
+  const big = navPlanOf({ nav: 10000000 });
+  assert.equal(big.caps.themeUsd, 1000000, "10% of a $10M account");
+  // A $10M account: a few lots never reach $1M, so nothing is held back.
+  const r1 = stepBook(emptyState(), emptyRecord(), honestInput(v1, { engines: ["technicals"], navPlan: big }));
+  assert.ok(!r1.candidates.technicals.some((c) => /theme cap/.test(c.why || "")), JSON.stringify(r1.candidates.technicals.map((c) => [c.symbol, c.why])));
+  assert.ok(r1.opened.length >= 3, "the run limit, not the cap, decides");
+  // A cap the first lot passes: the next Semis long is held back at once
+  // (no four-longs wait), Banks still opens.
+  const tiny = { ...big, caps: { ...big.caps, themeUsd: 1 } };
+  const st = emptyState(), rec = emptyRecord();
+  stepBook(st, rec, honestInput({ S1: v1.S1 }, { engines: ["technicals"], navPlan: tiny }));
+  assert.equal(rec.open.length, 1);
+  const r2 = stepBook(st, rec, honestInput(v1, { engines: ["technicals"], navPlan: tiny, nowIso: NOW_PM, late: true }));
+  const opened = r2.opened.map((t) => t.symbol);
+  assert.ok(opened.includes("B1") && !opened.some((x) => /^S/.test(x)), JSON.stringify(opened));
+  assert.ok(r2.candidates.technicals.some((c) => /^theme cap: Semis already holds \$[\d,]+ of open engine longs, [\d.]+% of the account \(cap \$1, 0%\)/.test(c.why || "")), JSON.stringify(r2.candidates.technicals.map((c) => c.why)));
+  // Switched off: no cap on the account either.
+  const offR = stepBook(emptyState(), emptyRecord(), honestInput(v1, { engines: ["technicals"], navPlan: tiny, specs: engineSpecs({ themeCap: false }) }));
+  assert.ok(!offR.candidates.technicals.some((c) => /theme cap/.test(c.why || "")));
+  // The page block reads the account basis.
+  const rv = reviewView({ record: rec, views: v1, navPlan: big });
+  assert.equal(rv.theme.basis, "account"); assert.equal(rv.theme.navCapUsd, 1000000); assert.equal(rv.theme.navCapPct, 10);
+  assert.equal(rv.theme.groups[0].atCap, false); assert.ok(rv.theme.groups[0].pctNav < 10);
+  assert.equal(reviewView({ record: rec, views: v1 }).theme.basis, "engine-longs");
 });
 ok("review pack: options rich or very rich against their own history buy the shares only on a call-plus-twin engine", () => {
   const both = engineSpecs(undefined, undefined, { reversion: "both" });

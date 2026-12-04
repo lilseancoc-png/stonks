@@ -38,6 +38,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The NBA props scan's log now says why each game got no pick: the furthest check any of its standard lines reached (confirmed lineup, clear role, 3+ sportsbooks, the lowest book above 50%), every line's failed check, and how many teams the lineup feed confirmed (counts only, `nbaPassSummary` in `lib/sports/nba-selection.mjs`). Picks are unchanged; since the selective rules began on 2026-11-30, 15 games have produced no pick.
 - Event desk ideas use options or shares, whichever fits the event: a protect is bought at-the-money puts (calls on a short book), as many as the hedge needs up to one risk budget of premium, instead of a debit spread; the SPY reaction is shares or a single bought option instead of a spread; each idea says why it picked its vehicle and what visibility it has, and the record splits by vehicle (#999).
 
+- The engines' theme cap is measured on the account (Owner): no new stock long goes into a sector group whose open signal-engine longs already cost 10% of the account value ($1.0M at $10M), in place of 25% of the open engine longs; with no account value read the old rule stays. A dated rules step on the six signal engines; the Strategy engines page shows each group's share of the account. No AI call.
+
 ### Fixed
 
 - Audit of #998-#1005: an event desk protect hedge (puts bought before a report on a stock the book holds) or an earnings straddle leg no longer halves a new engine trade on that stock through "net the book", and a protect hedge is no longer tagged as an opposite bet; both event desk setups stay out of the conviction positioning read like the other paper trials. A CPI or jobs release Kalshi has not settled by the first bake after it is read again at the next bake (it waited until the next day), so the event desk's reaction idea and journal get the actual the same day; at most a few more free Kalshi reads on a release day. The Event desk suggestions setting now says the engines trade the ideas (bought options or SPY shares), not hand-placed spreads. The event desk's protective puts are judged as a hedge (Owner): each also shows what the held stock did and the two together, and the idea stops only when its puts lose more than half their price on average over 20+ reports, not whenever the average is below zero. No AI call.
@@ -46,6 +48,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The nav sizing smoke test no longer assumes "one budget per signal" is Reversion's newest rules step (the technical analysis trials added a later one), so the Update checker's smoke check passes again.
 - The audit's news-label check (`labels.events`) and its row count (`data.population`) read the news event log's `rows` and `sym` fields; they read `events` / `symbol`, so they always saw 0 events and passed without checking the labels #996 changed.
 - Book risk's past sell-offs table now carries real moves for DIS and HYG (rebuilt from the 2026-11-20 bench bars); ZS, CSCO and BA stay on the market-beta estimate until a newer bars snapshot holds them.
+- Top Picks call relief no longer fires when the market tape has no SPY/QQQ read: the tape's placeholder 0 ("no index data", "index axis off") counts as a missing index vote, not a calm one. Audit of #982-#989.
+- The soccer closing-odds check now matches football-data's "FC Koln" and "Rennes" to their clubs (by ESPN code or ESPN's own name), the two names the live check left unmatched.
 
 ### Perf
 
