@@ -38958,8 +38958,9 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
             // fundamentals + catalysts in one response; still well under
             // the 8192 default.
             // +600 for the events array (at most six short items).
-            // Thinking counts against the ceiling: +4,000 when it is on.
-            maxOutputTokens: (eventInputs ? 2400 : 1800) + (think ? 4000 : 0),
+            // Thinking counts against the ceiling, so it gets its own room
+            // when it is on (NEWS_THINKING_EXTRA_TOKENS).
+            maxOutputTokens: (eventInputs ? 2400 : 1800) + (think ? NEWS_THINKING_EXTRA_TOKENS : 0),
             responseMimeType: "application/json",
             responseSchema: judgmentSchema,
             thinkingConfig: { thinkingBudget: think ? 1024 : 0 },
@@ -40131,6 +40132,11 @@ const NARRATIVE_MAX_OUTPUT_TOKENS = 32768;
 // cold on 2026-12-03, so its client waits up to six minutes. Gemini fallback
 // attempts keep the earlier settings.
 const NARRATIVE_THINKING_EXTRA_TOKENS = 16_000;
+// The stock news read's thinking room. 4,000 until 2026-12-04, when NVDA's read
+// spent all 6,400 tokens thinking and returned nothing (the day's reads thought
+// about 2,800 tokens on average, at most about 5,100). Only tokens used are
+// billed, so the larger ceiling costs nothing on a normal read.
+const NEWS_THINKING_EXTRA_TOKENS = 10_000;
 const BRIEF_THINKING_EXTRA_TOKENS = 6_000;
 const NARRATIVE_THINKING_TIMEOUT_MS = 360_000;
 function narrativeThinkingOn(model) {
