@@ -2269,3 +2269,45 @@ the crowd lines about 120 more; a name with four news events and two earlier
 ones reaches about 1,100, a quiet name about 400. At most about 24 grader calls
 a day, that is at most about 26,000 tokens, under $0.06 a day at the Sonnet
 input rate. No new call, download, function or workflow. Test: `node scripts/grader-context-smoke.mjs`.
+
+## ML ranker shadow key, December 4, 2026
+
+Owner decision (ML roadmap R2): build the ML ranker as a shadow signal only.
+`lib/ml-ranker.mjs` scores every covered stock (funds left out) with a
+150-tree gradient-boosted model, `lib/ml-ranker-model.json`, and appends the
+score to the day's shadow block as `mlr` (block field `ml`), before the Top
+Picks run, so grades-daily, the run archive and new trades' `entrySnapshot`
+carry it and `lib/shadow-research.mjs` measures it on the Evidence board like
+every other shadow key. It changes no grade, pick, gate, contract, engine
+trade or track record row.
+
+- **Inputs:** 39 numbers per stock from its own daily bars (returns over 1 to
+  252 sessions, 12-1 momentum, volatility, distance from its 10/20/50/200-day
+  averages, RSI(2) and RSI(14), volume ratios, place in its 20/60/252-day
+  range, drop from the 52-week high, trendiness, the opening gap, up days,
+  the biggest daily gain, skew, return vs SPY, dollar volume, daily range)
+  and four SPY gauges (5- and 21-day return, 20-day volatility, distance
+  from the 200-day average). Each stock number is ranked among the names
+  scored that day; the SPY gauges stay raw. Bars come from the two-year
+  `_patternBars` with a bar still forming dropped, so the score reads the
+  last completed session; a name needs 253 bars and SPY's last session.
+- **Target and data:** the rank of the stock's return from the next open to
+  the close five sessions later, on the backtest bench's S&P 500 members
+  (point in time, 2006-2026, weekly samples, ~391,000 rows; delisted members
+  mostly lack bars, so the set leans toward survivors).
+- **Walk-forward (train on earlier years, test each year 2011-2026):** rank
+  IC 0.0235 (t 3.9), above zero in 14 of 16 years, 0.022 / 0.024 in the two
+  halves; on Mingstreet's own stocks ranked among themselves 0.018 (t 2.2,
+  12 of 16 years). 2025 and 2026 were below zero. Weak, so it stays a shadow
+  key until the Evidence board's usual test passes on live data.
+- **Score:** `mlr` is the model's output x 100; 0 is the middle of the day's
+  names, +5 about five rank points above it.
+- **Parity:** the bench trains on a copy of this exact file
+  (`bench/search/ml-ranker.mjs`); the model file carries golden days and
+  raw-bar cases, and `node scripts/ml-ranker-smoke.mjs` re-scores them here.
+  Retraining: `node bench/search/ml-dataset.mjs`, then
+  `python3 bench/search/ml-train.py --cfg small` (walk-forward) and
+  `--final --out lib/ml-ranker-model.json`, then
+  `node bench/search/ml-golden-bars.mjs lib/ml-ranker-model.json`.
+- **Cost and switch:** no AI call, no network call, about 30 ms per bake.
+  `ML_RANKER=0` (Owner Settings → Research → Measurement) appends nothing.
