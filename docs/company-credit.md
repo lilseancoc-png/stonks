@@ -26,7 +26,7 @@ Code: `lib/company-credit.mjs`. Test: `node scripts/company-credit-smoke.mjs`.
 | Data | Source | How often |
 | --- | --- | --- |
 | Bond prices and yields | iShares USIG (investment grade, portfolio 239460) and HYG (high yield, 239565) daily holdings files | the latest file once per ET day; past dates backfilled six a bake on the 10:00, 13:30 and 16:10 bakes until 65 sessions are stored |
-| Treasury par curve | US Treasury daily par yield curve (already read by the bake) | every bake |
+| Treasury par curve | US Treasury daily par yield curve (already read by the bake); when that feed has no row from the last week, FRED's constant-maturity series (DGS1MO to DGS30, the same Treasury par yields a business day later; `treasuryRowsFromFred` in `lib/rates-history.mjs`) | every bake |
 | Ratings | SEC EDGAR full-text search for FWP term sheets, then the term sheet itself (`SEC_USER_AGENT`) | each issuer once a week, eight a bake (three on Top Picks runs) |
 | Market buckets | ICE BofA OAS by rating (AAA, AA, A, BBB, BB, B, CCC) on FRED, in the shared long-history cache | with that cache |
 
@@ -62,6 +62,12 @@ file, 20 s for a search).
   - `ok`: none of these.
 - **Stale.** A read more than six days old is `status: "stale"` and the page
   says "last good read".
+- **No curve, no read (audit 2026-12-04).** A holdings file whose date has no
+  Treasury curve within five days is not stored and does not mark the day
+  done (`fetchedDay`), so the next bake reads it again; the bake log counts
+  these as "date(s) with no Treasury curve" (`stats.noCurve`). Treasury's feed
+  answered 404 from 2026-12-01 13:30 ET, which kept every spread at its
+  2026-11-30 read with no 5/20/60-session change until the FRED stand-in.
 
 ## Where it is used
 

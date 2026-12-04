@@ -156,6 +156,15 @@ ok(res2.state.hist.GOOGL?.length === 1 && res2.blocks.GOOGL.status !== "no-bonds
 const res3 = await refreshCompanyCredit({ prior: { ...res.state, fetchedDay: "2026-11-30" }, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText: async () => { throw new Error("HTTP 503"); }, backfill: false, sleep: async () => {} });
 ok(res3.state.errors.some((e) => /503/.test(e)) && res3.state.fetchedDay === "2026-11-30" && res3.blocks.GOOGL.spreadBp != null, "a failed download keeps the prior read and tries again next bake");
 
+// Audit 2026-12-04: Treasury's feed went down, so the latest holdings file
+// was read with no curve to price it and the day was marked done anyway. Now
+// a file with no curve is not stored, the day stays open, and it is counted.
+const resNC = await refreshCompanyCredit({ prior: null, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows: [], tenors: TREASURY_TENORS, fredContext: fred, fetchText, fetchJson: null, backfill: true, sleep: async () => {} });
+ok(resNC.state.fetchedDay === null && resNC.stats.latest === null && resNC.stats.noCurve >= 1 && !resNC.state.dates.length && resNC.stats.backfilled === 0, "no Treasury curve: the latest file is not stored or marked done, and the miss is counted");
+const resNC2 = await refreshCompanyCredit({ prior: resNC.state, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText, fetchJson: null, backfill: false, sleep: async () => {} });
+ok(resNC2.state.fetchedDay === "2026-12-01" && resNC2.state.dates.includes("2026-11-27") && resNC2.stats.noCurve === 0, "the next bake with a curve reads and stores it the same day");
+ok(/date\(s\) with no Treasury curve/.test(src("scripts/build.mjs")), "the bake log names dates with no curve");
+
 let tick = 0;
 const res4 = await refreshCompanyCredit({ prior: null, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText, fetchJson, cikOf: () => "0001652044", sleep: async () => {}, maxMs: 1000, clock: () => (tick += 5000) });
 ok(res4.stats.timedOut && res4.state.fetchedDay === "2026-12-01" && res4.stats.backfilled === 0 && res4.stats.ratingsChecked === 0, "time budget: the latest file is read, then no backfill or ratings");

@@ -5,7 +5,7 @@
 // Synthetic numbers only; no network and no AI.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildRatesHistory } from '../lib/rates-history.mjs';
+import { buildRatesHistory, treasuryRowsFromFred, newestRowDate, FRED_CMT_SERIES } from '../lib/rates-history.mjs';
 import { eventPathBand } from '../lib/historical-events.mjs';
 import { parseTreasuryParXml, TREASURY_TENORS } from './build.mjs';
 
@@ -67,6 +67,20 @@ assert.equal(buildRatesHistory({ treasury: [], tenors: TREASURY_TENORS }), null)
 // Fewer than four tenors is not a curve.
 const thin = buildRatesHistory({ treasury: [{ date: '2026-11-04', curve: { '2Y': 4, '10Y': 4.2 } }], tenors: TREASURY_TENORS });
 assert.equal(thin, null);
+
+// FRED stand-in for the Treasury feed (audit 2026-12-04): the DGS series
+// rebuilt into parser-shaped rows, 2Y required, four tenors at least.
+const fredSeries = Object.fromEntries(FRED_CMT_SERIES.map(([label], i) => [label, [
+  { date: '2025-12-31', value: 3 + i * 0.1 }, { date: '2026-12-01', value: 4 + i * 0.1 }, { date: '2026-12-02', value: 4.1 + i * 0.1 },
+]]));
+fredSeries['2Y'] = fredSeries['2Y'].filter(r => r.date !== '2026-12-02').concat([{ date: '2026-12-03', value: 9 }]);
+const fr = treasuryRowsFromFred(fredSeries, { from: '2026-01-01' });
+assert.deepEqual(fr.map(r => r.date), ['2026-12-01'], 'before `from` dropped; a day without 2Y dropped; a 2Y-only day is not a curve');
+assert.equal(fr[0].src, 'fred'); assert.equal(fr[0].value, fr[0].curve['2Y']); assert.equal(Object.keys(fr[0].curve).length, 11);
+assert.equal(newestRowDate(fr), '2026-12-01'); assert.equal(newestRowDate([]), null);
+const fredBuilt = buildRatesHistory({ treasury: treasuryRows(30).concat(fr), tenors: TREASURY_TENORS });
+assert.match(fredBuilt.curve.source, /via FRED/, 'the curve names FRED when its newest row came from there');
+assert.equal(fredBuilt.curve.tenors.length, 11, 'FRED has no 2M or 4M tenor');
 
 // --- Event path band ------------------------------------------------------
 const paths = [0, 1, 2, 3, 4].map(k => ({ path: Array.from({ length: 61 }, (_, d) => d * (k - 2) * 0.1) }));

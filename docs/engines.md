@@ -1919,7 +1919,13 @@ closed and together average a loss with t under -1 (`leadObserve`,
 starts a fresh record (`state.leadKey`). Choices: Macro and Reversion,
 Reversion and Technicals, Macro and Technicals, one of them, or off. A lead
 engine's rules gain a step (`leadRules`, key `|lead:1` / `|lead:0`), so the
-record splits there and is never reset.
+record splits there and is never reset. **Call plus shares twin (audit
+2026-12-04):** since 2026-12-02 every signal engine buys an option plus a
+shares twin by default (`INSTRUMENT_DEFAULTS` "both"), which left the tilt
+firing only on shares-only trades (rich options). The twin is the setup's
+share trade, so it now takes the lead size step on its own Allocator row
+(`leadTwinOn`, `adS.w > 1`); the option is never tilted and the pair gets no
+extra slots or run room (those would open more options too).
 
 **Position ledger and review (T1).** Every new signal-engine trade carries a
 `ledger`: what would end it (stock stop, premium stop, thesis, event, time
