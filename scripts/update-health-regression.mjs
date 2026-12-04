@@ -39,6 +39,15 @@ try {
     globalThis.fetch = async () => new Response(JSON.stringify(payload));
     assert.equal((await fetchNasdaqEarningsSessions(Date.parse('2026-12-23'),0,['2026-12-23'])).coverage.status,'unavailable', 'unknown null response cannot masquerade as empty');
   }
+  // Nothing posted yet for a date weeks out: rows null with the day's asOf (2026-12-04).
+  const notYet = {data:{asOf:'Wed, Dec 23, 2026',headers:null,rows:null},message:null,status:{rCode:200,bCodeMessage:null,developerMessage:null}};
+  globalThis.fetch = async () => new Response(JSON.stringify(notYet));
+  const later = await fetchNasdaqEarningsSessions(Date.parse('2026-12-23'),0,['2026-12-23']);
+  assert.equal(later.coverage.status,'ok','a date with nothing posted yet is an answered lookup'); assert.equal(later.size,0);
+  for (const payload of [{data:{rows:null}},{...notYet,status:{rCode:500}},{...notYet,status:{rCode:200,bCodeMessage:[{code:999,errorMessage:'Unavailable'}]}}]) {
+    globalThis.fetch = async () => new Response(JSON.stringify(payload));
+    assert.equal((await fetchNasdaqEarningsSessions(Date.parse('2026-12-23'),0,['2026-12-23'])).coverage.status,'unavailable','rows null without the day or with an error is still a failure');
+  }
   const asked=[];
   globalThis.fetch = async url => {asked.push(String(url));return new Response(JSON.stringify({data:{rows:[]}}));};
   const holiday = await fetchNasdaqEarningsSessions(Date.parse('2026-11-26T12:00:00Z'),2,['2026-12-25']);
@@ -113,6 +122,17 @@ for (const [at,status] of [['2026-11-06T20:30:00Z','available'],['2026-11-06T23:
   assert.equal(cal({status:'partial',failedDates:['2026-12-23']}).warnings.length,0);assert.equal(cal({status:'partial',failedDates:['2026-12-23']}).notices.length,1);
   assert.equal(cal({status:'partial',failedDates:['2026-11-20','2026-12-23']}).warnings.length,1,'a near-term gap still warns');
   assert.equal(cal({status:'unavailable',failedDates:['2026-12-23']}).warnings.length,1,'a total outage still warns');
+}
+// A Fed month page that is a 404 before the month starts is not yet posted (2026-12-04).
+{
+  const t=Date.parse('2026-12-04T16:00:00Z');
+  const cal=(fallback,now=t)=>calendarHealth({builtAtIso:new Date(now).toISOString(),events:[],coverage:{officialSources:{'fed-board-2027-01':false},officialFallbacks:fallback?{'fed-board-2027-01':fallback}:{}}},now);
+  const pending=cal({kind:'not-yet-published',monthStart:'2027-01-01'});
+  assert.equal(pending.warnings.length,0,'a month not posted yet does not degrade the calendar');
+  assert.match(pending.notices.join(' '),/January 2027: the Fed has not posted/);
+  assert.equal(cal(null).warnings.length,1,'a failed Fed month with no reason still warns');
+  assert.equal(cal({kind:'not-yet-published',monthStart:'2027-01-01'},Date.parse('2027-01-02T16:00:00Z')).warnings.length,1,'once the month starts a missing page warns');
+  assert.equal(cal({kind:'not-yet-published',monthStart:'2026-12-01'}).warnings.length,1,'a fallback for another month cannot cover this one');
 }
 const failedOwnerInput=ownerBriefFixture();
 failedOwnerInput.payloads['grades.json'].error='PRIVATE_SENTINEL';

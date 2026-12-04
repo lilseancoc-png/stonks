@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SOURCES, SOURCE_HEALTH_KEEP_DAYS, scanPayload, assessSource, buildSourceHealth, parseSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
+import { SOURCES, SOURCE_HEALTH_KEEP_DAYS, OWN_NEWS_MIN_BASE_DAYS, ownNewsReady, scanPayload, assessSource, buildSourceHealth, parseSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
+import { OWN_MIN_BASE_DAYS, ownNewsCoverage } from "../lib/policy-news/own-news.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
 import { handleUpdateChecker } from "../lib/update-checker-http.mjs";
 
@@ -166,6 +167,33 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   assert.equal(assessSource(def("gdelt-news"), g({ coverage: { fresh: 60, of: 64, status: "ok" } }), now).state, "ok", "a full read is ok");
   const old = assessSource(def("gdelt-news"), g({ lastOkDate: "2026-11-02", health: { ranAt: "2026-11-09T18:31:00Z", calls: 31, read: 0 }, coverage: { fresh: 40, of: 64, status: "ok" } }), now);
   assert.equal(old.state, "aged", "the last good read dates the block, not the attempt");
+}
+
+// GDELT refuses GitHub's runners (2026-12-04): once our own headline counts
+// have their base days, low GDELT coverage is covered, not a source to look at.
+{
+  const g = (own) => ({ gdelt: { lastOkDate: "2026-11-09", stale: false, coverage: { fresh: 1, of: 70, status: "low" } }, ...(own ? { own } : {}) });
+  const s = (h) => Math.floor((now - h * 3600000) / 1000);
+  const ready = { runs: [s(30), s(54), s(78), s(102), s(126), s(2)], seen: { AAA: [], BBB: [] } };
+  const thin = { runs: [s(30), s(54), s(2)], seen: { AAA: [] } };
+  assert.equal(assessSource(def("gdelt-news"), g(null), now).state, "partial", "no own counts: still partial");
+  assert.equal(assessSource(def("gdelt-news"), g(thin), now).state, "partial", "own counts without their base days: still partial");
+  const covered = assessSource(def("gdelt-news"), g(ready), now);
+  assert.equal(covered.state, "ok", "own counts ready: covered");
+  assert.equal(covered.standIn, "own-news");
+  assert.match(covered.detail, /1 of 70 names.*own headline counts/);
+  assert.equal(ownNewsReady(ready, now).days, 5);
+  // Same readiness rule as the engines' own read (own-news.mjs).
+  assert.equal(OWN_NEWS_MIN_BASE_DAYS, OWN_MIN_BASE_DAYS);
+  for (const own of [ready, thin]) assert.equal(ownNewsReady(own, now).ready, ownNewsCoverage(own, Object.keys(own.seen), now).ready);
+}
+
+// A carried block marks both `stale` and `carriedForward`: one part, counted
+// once ("2 of 10 parts carried" for one Kalshi series, 2026-12-04).
+{
+  const both = scanPayload({ ok: true, stale: false, series: { A: { stale: false }, B: { stale: true, carriedForward: true } } }, now);
+  assert.equal(both.carried, 1);
+  assert.equal(both.flagged, 3);
 }
 
 // Generic value checks (2026-11-26): every number zero, a field that went to
