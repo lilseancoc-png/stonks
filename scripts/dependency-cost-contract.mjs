@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 const REVIEWED = {
   'node_modules/undici': { from: '6.28.0', to: '6.29.1' },
   'node_modules/zod': { from: '4.1.11', to: '4.6.7' },
+  // 2026-12-04 audit: npm audit critical / high advisories (Windows spawn
+  // injection; unbounded pong DoS). Same dependencies and metadata.
+  'node_modules/cross-spawn': { from: '7.0.6', to: '7.1.2' },
+  'node_modules/ws': { from: '8.21.1', to: '8.23.1' },
 };
 
 export function checkDependencyRefresh(beforePackage, afterPackage, beforeLock, afterLock) {

@@ -230,6 +230,9 @@ try {
         let s = await open(width, theme, 'market-map');
         await s.page.locator('#mm-root svg').first().waitFor({ state: 'visible', timeout: 15000 });
         ok(/Fear map|fear/i.test(await text(s.page, '#mm-root')), 'fear map opens first');
+        // Every clickable scatter dot carries a name (screen readers, the audit's named-controls check).
+        const dots = await s.page.locator('#mm-root svg.sc-svg a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label') || ''));
+        ok(dots.length > 0 && dots.every((n) => n.trim().length > 0), 'every clickable scatter dot has a name');
         await finish(s, 'mm-fear-' + t, '#mm-root');
         for (const tab of ['scatter', 'wall', 'crowd', 'breadth', 'shorts']) {
           s = await open(width, theme, 'market-map');

@@ -26,7 +26,7 @@ export function renderOwnershipExplorerCss() {
 .own-table { min-width:980px; }
 .own-table td { vertical-align:top; }
 .own-table small { display:block; font-size:11px; color:var(--muted-strong); margin-top:5px; white-space:normal; max-width:230px; }
-.own-link { border:0; padding:0; font:inherit; font-weight:600; color:var(--accent); background:none; cursor:pointer; text-align:left; }
+.own-link { border:0; padding:0; font:inherit; font-weight:600; color:var(--accent); background:none; cursor:pointer; text-align:left; min-width:24px; min-height:24px; }
 .own-row-details { margin-top:10px; min-width:160px; max-width:300px; }
 .own-row-details summary,.own-insiders summary { cursor:pointer; font-size:12px; color:var(--accent); }
 .own-disclosure { margin:10px 0; padding:10px; background:var(--surface-2); font-size:11px; white-space:normal; }

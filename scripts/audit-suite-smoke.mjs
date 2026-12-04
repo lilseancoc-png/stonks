@@ -149,12 +149,15 @@ await t("PR audit: merge windows, cost check, CHANGELOG, tests, next build", () 
   assert.equal(inMergeWindow("2026-11-24T20:40:00Z"), true, "15:40 ET");
   assert.equal(inMergeWindow("2026-11-22T16:05:00Z"), false, "Sunday");
   // Widened 2026-12-04: every build, not only the Top Picks runs.
-  assert.equal(inMergeWindow("2026-12-03T15:05:00Z"), true, "10:05 ET build");
-  assert.equal(inMergeWindow("2026-12-03T15:20:00Z"), false, "10:20 ET");
-  assert.equal(inMergeWindow("2026-12-03T18:40:00Z"), true, "13:40 ET build");
-  assert.equal(inMergeWindow("2026-12-03T21:15:00Z"), true, "16:15 ET build");
-  assert.equal(inMergeWindow("2026-12-04T00:10:00Z"), true, "19:10 ET transcripts");
-  assert.equal(inMergeWindow("2026-12-03T17:00:00Z"), false, "12:00 ET");
+  assert.equal(inMergeWindow("2026-12-07T15:05:00Z"), true, "10:05 ET build");
+  assert.equal(inMergeWindow("2026-12-07T15:20:00Z"), false, "10:20 ET");
+  assert.equal(inMergeWindow("2026-12-07T18:40:00Z"), true, "13:40 ET build");
+  assert.equal(inMergeWindow("2026-12-07T21:15:00Z"), true, "16:15 ET build");
+  assert.equal(inMergeWindow("2026-12-08T00:10:00Z"), true, "19:10 ET transcripts");
+  assert.equal(inMergeWindow("2026-12-07T17:00:00Z"), false, "12:00 ET");
+  // A merge before the widening is held to the rule of its own day.
+  assert.equal(inMergeWindow("2026-12-03T15:05:00Z"), false, "10:05 ET on 12-03: no window yet");
+  assert.equal(inMergeWindow("2026-12-03T16:05:00Z"), true, "11:05 ET on 12-03");
   const pr = { number: 7, title: "Change the grader", body: "## Summary\n- Grader reads X\n- Adds Y\n\n## Test plan\n- ran", merged_at: "2026-11-24T16:05:00Z", user: { login: "x" } };
   const a = assessPr(pr, { files: ["lib/top-picks-config.mjs"], checks: { total: 2, bad: 1 }, afterMerge: { conclusion: "failure", status: "completed", id: 1 } });
   assert.equal(a.state, "warn");
@@ -163,6 +166,9 @@ await t("PR audit: merge windows, cost check, CHANGELOG, tests, next build", () 
   const ok = assessPr({ ...pr, body: pr.body + "\nAI cost: $0.", merged_at: "2026-11-24T18:00:00Z" }, { files: ["lib/top-picks-config.mjs", "scripts/picks-smoke.mjs", "CHANGELOG.md"], checks: { total: 2, bad: 0 }, afterMerge: { conclusion: "success" } });
   assert.equal(ok.state, "pass", ok.problems.join("; "));
   assert.equal(assessPr({ ...pr, merged_at: "2026-11-24T18:00:00Z" }, { files: ["docs/x.md"], checks: { total: 0, bad: 0 } }).changelog, "pass", "docs only needs no line");
+  // A line a later PR wrote counts; #70 is not #7.
+  assert.equal(assessPr(pr, { files: ["lib/x.mjs"], changelogText: "- Fix (#7, $0 AI)" }).changelog, "pass", "later line");
+  assert.equal(assessPr(pr, { files: ["lib/x.mjs"], changelogText: "- Fix (#70)" }).changelog, "warn", "#70 is not #7");
   assert.equal(claimsOf("Plain first line.\n\n🤖 Generated"), "Plain first line.");
   assert.equal(a.audit, "skip", "merged before the self-audit rule");
   const late = { ...pr, merged_at: "2026-12-02T18:00:00Z" };
