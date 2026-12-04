@@ -7,6 +7,7 @@ import { loadPropSourcesWithRetry } from '../lib/sports/prop-sources.mjs';
 import { recommendationsView } from '../lib/sports/props.mjs';
 import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
+import { nbaPassSummary } from '../lib/sports/nba-selection.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
 import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
@@ -110,6 +111,13 @@ for (const sport of requested ? [requested] : ALL) {
     if (result.state === 'busy') { console.log(`${sport}: another scan is recording picks; existing records preserved`); continue; }
     if (result.state !== 'ok') throw new Error('recording is unavailable or busy');
     if (sport === 'nba') console.log(`nba: ${view.games.filter((g) => g.state === 'pass').length} games passed; tracking history covers ${view.sources.tracking.games} games`);
+    // Why games got no pick (2026-12-04): the furthest check any standard
+    // line reached per game, plus every line's failed check (counts only).
+    if (sport === 'nba' && view.sources.lineups) {
+      const w = nbaPassSummary(view.games), L = view.sources.lineups;
+      const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
+      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed)`);
+    }
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).
     const booked = sport === 'nfl' && view.rank_version?.startsWith('nfl-market-')

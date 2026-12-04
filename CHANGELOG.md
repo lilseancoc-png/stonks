@@ -26,6 +26,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - The audit's merge-rule check (`prs.merged`, rule `rules.merge-windows`) now flags a merge during any build, not only the two Top Picks runs: 15 minutes from 08:30, 09:00, 10:00, 13:30, 16:10 and 19:00 ET and 20 from 11:00 and 15:30 (`MERGE_WINDOWS`). A merge while a job runs makes it refuse to publish and throws away its AI spend (the Dec 3 10:00 build, $0.31). No AI call.
 
+- The NBA props scan's log now says why each game got no pick: the furthest check any of its standard lines reached (confirmed lineup, clear role, 3+ sportsbooks, the lowest book above 50%), every line's failed check, and how many teams the lineup feed confirmed (counts only, `nbaPassSummary` in `lib/sports/nba-selection.mjs`). Picks are unchanged; since the selective rules began on 2026-11-30, 15 games have produced no pick.
+
 ### Perf
 
 - The Top Picks final grader marks its instructions for Claude's prompt cache, as the news read already does, so the second and later names in a run read the ~3,500-token instructions at a tenth of the price. The request text is unchanged, so grades are unchanged. About $0.03 to $0.06 a trading day less; `AI_CLAUDE_PROMPT_CACHE=0` drops the mark.
