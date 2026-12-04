@@ -53,6 +53,16 @@ const again = stampOpposites(r, { flagshipOpen, nowIso: NOW });
 ok(again === 0 && by("MOM-NVDA").opposedBy.length === 1, "stamping again adds nothing");
 ok(stampOpposites({ open: [{ tradeId: "x", symbol: "Z", side: "call", entryDate: EARLIER }] }, { nowIso: NOW }) === 0, "an older trade alone is not tagged");
 ok(!JSON.stringify(flagshipOpen).includes("opposedBy"), "the Top Picks rows are never written to");
+// An event desk protect hedge is bought against the book's own holding on
+// purpose (audit 2026-12-04): never tagged as an opposite bet.
+{
+  const h = { open: [
+    { tradeId: "TEC-MU", engine: "technicals", symbol: "MU", side: "call", entryDate: EARLIER },
+    { tradeId: "ERN-MU-EV", engine: "earnings", setup: "event-protect", eventDesk: { id: "x", kind: "protect" }, symbol: "MU", side: "put", entryDate: NOW },
+  ], closed: [] };
+  const n = stampOpposites(h, { flagshipOpen: [{ tradeId: "tp-mu", symbol: "MU", side: "call" }], nowIso: NOW });
+  ok(n === 0 && !h.open[1].opposes && !h.open[0].opposedBy, "an event desk protect hedge is not an opposite bet");
+}
 
 // --- scoreboard -------------------------------------------------------------
 const pos = { structure: "long", mid: 2, qty: 10 };
