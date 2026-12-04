@@ -163,6 +163,12 @@ await test("Yahoo vs Webull: learned gap, a 1% line before 5 matches, only the %
   // A split ratio is named.
   const sp = new Map([[b[n - 1].t, { close: b[n - 1].c * 4 }]]);
   assert.match(priceSanityIssues(b, { webull: sp })[0].why, /looks like a 4-for-1 stock split/);
+  // Stored closes from before a split stay out of the learned usual gap.
+  const after = new Map();
+  for (let i = n - 30; i < n; i++) after.set(b[i].t, { close: i < n - 15 ? b[i].c * 4 : b[i].c * (1 + (i % 2 ? 0.0004 : -0.0003)) });
+  assert.deepEqual(priceSanityIssues(b, { webull: after }), [], "small gaps after the split");
+  after.set(b[n - 1].t, { close: b[n - 1].c * 1.008 });
+  assert.equal(priceSanityIssues(b, { webull: after }).length, 1, "the learned line still holds after a split");
   assert.equal(splitLike(0.5), "2-for-1");
   assert.equal(splitLike(10.05), "1-for-10");
   assert.equal(splitLike(1.03), null);
