@@ -209,3 +209,5 @@ test("answer key: v2 keeps every true high and is right on 80%+ of what it marks
 console.log(`event-labels-smoke: ${passed} passed`);
 // Event desk build B rides the same run.
 await import("./event-second-check-smoke.mjs");
+// Event desk build C too.
+await import("./event-desk-smoke.mjs");

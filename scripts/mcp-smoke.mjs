@@ -1215,6 +1215,38 @@ async function tool(name, args, opts) {
   assert.ok(st.results.replays.length >= 1 && st.results.replays.every((x) => Number.isFinite(x.pnl_usd)));
   assert.ok(!/fillPrice|clientOrderId|msmac-secret/.test(JSON.stringify(st)), "no ledger detail");
 
+  // get_event_desk (event desk build C): cards with the book's dollars.
+  {
+    const { buildEventCards, buildEventDeskFile, updateEventJournal } = await import("../lib/event-desk.mjs");
+    const nowIso = new Date(now).toISOString();
+    const cards = buildEventCards({
+      calendar: { events: [{ type: "report", subtype: "cpi-mom", date: "2026-11-05", time: "08:30 ET", title: "CPI" }] },
+      odds: { consensus: { upcoming: [{ series: "KXCPI", release: "2026-11-05", expected: 0.3, lo: 0.2, hi: 0.4 }], recent: [] } },
+      history: { events: { studies: { econ: { rows: [{ id: "cpi", n: 200, since: "2003", meanAbsPct: 0.8 }] } } } },
+      chains: { NVDA: { earningsHx: { next: { date: "2026-11-04", session: "PM", impliedMovePct: 0.08 }, events: [{ date: "2026-08-27", movePct: 0.06, ivPre: 0.7, ivPost: 0.5 }] } } },
+      held: new Set(["NVDA"]), nowIso,
+    });
+    const journal = updateEventJournal(null, { cards, nowIso });
+    files["event-desk.json"] = buildEventDeskFile({ cards, reads: { "cpi-mom|2026-11-05": { on: "2026-11-02", text: "The market expects 0.3." } }, journal, nowIso, today: "2026-11-02" });
+    assert.ok(listed.includes("get_event_desk"), "get_event_desk listed for the Owner");
+    assert.ok(!publicListed.includes("get_event_desk"), "get_event_desk is Owner only");
+    const ed = await R("get_event_desk", {});
+    assert.equal(ed.results.cards.length, 2, JSON.stringify(ed).slice(0, 400));
+    const nv = ed.results.cards.find((c) => c.sym === "NVDA");
+    assert.ok(nv.book.length === 4 && nv.book.every((b) => b.trades === 1 && Number.isFinite(b.pnl_usd)), "only NVDA trades, in dollars");
+    const up = nv.book.find((b) => b.scenario === "up-implied"), dn = nv.book.find((b) => b.scenario === "down-implied");
+    assert.ok(up.pnl_usd > dn.pnl_usd, "a held call gains on the up move");
+    const cpi = ed.results.cards.find((c) => c.kind === "cpi-mom");
+    assert.equal(cpi.read.text, "The market expects 0.3.");
+    assert.ok(cpi.starts_at && !("startMs" in cpi));
+    assert.equal(ed.results.journal.length, 2);
+    const only = await R("get_event_desk", { kind: "earnings", book: false });
+    assert.ok(only.results.cards.length === 1 && !only.results.cards[0].book);
+    const off = await R("get_event_desk", {}, { ...so, extra: { ...so.extra, MCP_BOOK_EXPOSURE: "0" } });
+    assert.ok(off.results.cards.length === 2 && !off.results.cards[0].book && off.warnings.some((w) => /BOOK_OFF/.test(w)), "book off: cards without dollars");
+    assert.ok(!/fillPrice|clientOrderId|msmac-secret/.test(JSON.stringify(ed)), "no ledger detail");
+  }
+
   // Fixtures for the stock tools.
   const exp1 = String(Date.parse("2026-11-20T00:00:00Z") / 1000);
   files["iv-trending.json"] = { builtAtIso: "2026-11-02T14:00:00Z", summary: { text: "x" }, tickers: [

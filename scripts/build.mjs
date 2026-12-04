@@ -78,7 +78,8 @@ import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
-import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode } from "../lib/event-second-check.mjs";
+import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
+import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse } from "../lib/event-desk.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
@@ -34260,6 +34261,8 @@ const AI_FUNDAMENTALS_MODEL = insightModel(process.env.AI_FUNDAMENTALS_MODEL || 
 // independent attachAiNewsTakes / attachFundamentalsJudgments calls.
 // Event desk build B: the second check on would-be-high news events.
 const EVENT_CHECK_MODEL = insightModel(process.env.AI_EVENT_CHECK_MODEL || "gemini-3.6-flash", "analysis");
+// Spend of one event desk call (second check, answer-key run, written read).
+const eventAiCostOf = (model, u) => Number.isFinite(u?.estimatedUsd) ? u.estimatedUsd : estimateAiBucketCost(model, { calls: 1, inputTokens: u?.promptTokenCount || 0, outputTokens: u?.candidatesTokenCount || 0, cachedTokens: u?.cachedContentTokenCount || 0, thoughtTokens: u?.thoughtsTokenCount || 0, mode: "inline" });
 const AI_TICKER_MODEL = insightModel(process.env.AI_TICKER_MODEL || "gemini-3.1-flash-lite");
 const AI_COMBINED = process.env.AI_COMBINED !== "0";
 // Prompt caching for the judgment pass (2026-11-19, lib/ai-prompt-cache.mjs).
@@ -41069,6 +41072,9 @@ async function main() {
   // News event log (lib/news-events.mjs, Owner-only, accumulates): read
   // before the wipe, written after it in the research block.
   const newsEventLogPrev = await readPriorDataJson(NEWS_EVENT_LOG_KEY);
+  // Event desk cards and journal (lib/event-desk.mjs, Owner-only, the
+  // journal accumulates): read before the wipe, written after the odds files.
+  const eventDeskPrev = await readPriorDataJson(EVENT_DESK_KEY);
   // The log's rows as every reader sees them this run: labeled again by the
   // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
   // each stock's revenue and market value. The stored log keeps the rows as
@@ -41146,7 +41152,9 @@ async function main() {
         names: Object.fromEntries(Object.entries(chains).map(([s, d]) => [s, d?.fundamentals?.name || null]).filter(([, n]) => n)),
         deps: aiOn ? {
           client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError,
-          costOf: (model, u) => Number.isFinite(u?.estimatedUsd) ? u.estimatedUsd : estimateAiBucketCost(model, { calls: 1, inputTokens: u?.promptTokenCount || 0, outputTokens: u?.candidatesTokenCount || 0, cachedTokens: u?.cachedContentTokenCount || 0, thoughtTokens: u?.thoughtsTokenCount || 0, mode: "inline" }),
+          costOf: eventAiCostOf,
+          // The event desk's written reads share the same daily cap.
+          otherUsdToday: () => eventDeskDayUse(eventDeskPrev, etDateKey(new Date(nowIso))).usd,
         } : null,
         log: (line) => console.log(`  · event second check: ${line}`),
       });
@@ -44287,6 +44295,54 @@ async function main() {
     }
   } catch (err) {
     console.warn(`[prediction] write skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
+  // Event desk build C (lib/event-desk.mjs, 2026-12-03, Owner-only
+  // event-desk.json): a card for each Fed decision, CPI, jobs report and core
+  // PCE in the next two weeks, and for the earnings of every stock Top Picks
+  // or an engine holds or Top Picks names; every number from the calendar,
+  // the odds file, Pattern lab and the stored prints. An optional Sonnet read
+  // per card within 4 days (once a day, numbers checked by code) shares the
+  // event desk's EVENTS_AI_USD_DAY with the second check. The journal keeps
+  // what the desk said before each event and fills what happened (run-up,
+  // the day, the day and week after). Changes no trade. EVENTS_DESK=0 carries
+  // the prior file; EVENTS_DESK_READ=0 skips the read only.
+  try {
+    if (eventDeskOn(process.env)) {
+      const readJson = async (key) => { try { return JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8")); } catch { return null; } };
+      const nowIso = new Date().toISOString();
+      const today = etDateKey(new Date(nowIso));
+      const held = new Set(), picksNamed = new Set();
+      for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) for (const t of (await readJson(key))?.open || []) if (t?.symbol) held.add(t.symbol);
+      for (const p of (await readJson(PICKS_FILE))?.picks || []) if (p?.symbol) picksNamed.add(p.symbol);
+      const odds = await readJson(PREDICTION_KEY);
+      const cards = buildEventCards({ calendar: await readJson(CALENDAR_FILE), odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, nowIso });
+      const cap = eventsUsdCap(process.env);
+      const spent = eventDeskDayUse(eventDeskPrev, today).usd + secondCheckDayUse(eventSecondCheckState, today).usd;
+      const aiOn = hasInsightKey();
+      const read = await eventReadPass({
+        cards, prior: eventDeskPrev?.reads || {}, today, nowIso, env: process.env, model: EVENT_CHECK_MODEL, usdLeft: cap - spent,
+        deps: aiOn ? { client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError, costOf: eventAiCostOf } : null,
+      });
+      // Confirmed daily closes only: a session still trading is left out.
+      const barsOf = (sym) => {
+        const d = chains[sym];
+        if (!Array.isArray(d?._bars)) return [];
+        const live = liveDailyBarDate(d._bars, d.marketState);
+        return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, c: b.c }));
+      };
+      const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.filter((c) => c.sym).map((c) => c.sym), ...(eventDeskPrev?.journal || []).filter((e) => e?.sym).map((e) => e.sym)]);
+      const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
+      const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
+      const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls });
+      await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
+      // Counts only: this log is public.
+      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s)`);
+    } else if (eventDeskPrev) {
+      await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8");
+    }
+  } catch (err) {
+    console.warn(`[event-desk] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    if (eventDeskPrev) { try { await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8"); } catch { /* the prior copy stays in the store */ } }
   }
   // AI disruption tracker files (see the read above). The public log, the
   // Owner queue and the internal state; decisions re-applied every bake.

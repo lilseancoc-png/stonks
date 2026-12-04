@@ -213,6 +213,56 @@ $0.30, plus about $0.05 to $0.10 once for the answer-key run. Call types `event-
 `node scripts/event-second-check-smoke.mjs` (run by event-labels-smoke), a fake
 model, no AI call.
 
+### Event cards and journal (event desk build C, 2026-12-03)
+
+`lib/event-desk.mjs`, Owner-only `event-desk.json` (read before the wipe,
+written after the prediction odds files). Changes no trade.
+
+- **Cards.** One for each Fed decision, CPI (m/m), jobs report and core PCE
+  in `calendar.json` within 14 days, and one for the next earnings of every
+  stock an open Top Picks or engine trade holds or `picks.json` names
+  (`earningsHx.next`), 24 at most. A macro card holds the market's guess
+  (`prediction-odds.json` `consensus.upcoming`: Kalshi's middle and central
+  80% range, or the Fed cut / hike odds), the S&P 500's past release-day
+  moves (`historical-data.json` econ study: average absolute move, count,
+  since) and the last 8 releases with surprise, z and the SPY / QQQ / TLT
+  moves (`consensus.recent`). An earnings card holds the straddle-implied
+  move, the average and largest past moves, implied vs past (rich at 1.3x,
+  cheap at 0.8x), the beat and miss reactions, the median IV drop after a
+  print (two prints at least), the run-up so far and the last four prints.
+- **Scenarios** are sizes, never a direction the data does not show: macro
+  typical down / up, a big down day (twice typical or the largest recent
+  release-day move), and above / below the guess when 3+ recent releases did
+  each; earnings up / down by the implied move (else the average) and by the
+  largest move.
+- **Dollars on the book** are worked out at read time by MCP
+  `get_event_desk` (`bookEffect`, the Book risk `pnlOf` on
+  `computeBookExposure`'s positions, Webull held sizes): macro moves each
+  stock by its beta with stress_book's IV rule; earnings moves only that
+  stock and drops its IV by the median past drop (10 points when unknown).
+- **Written read.** Sonnet (`AI_EVENT_CHECK_MODEL`, medium thinking) writes
+  90 words at most per card within 4 days, one call a bake for up to 5
+  cards, once per ET day per card; again the same day only when the odds
+  moved a number in the read off the card (the read shows `stale` until then). `numbersCheck` drops any read with a number the card does
+  not hold (a date gives only its year and day). Never a trade suggestion.
+  Shares `EVENTS_AI_USD_DAY` with the second check (each side counts the
+  other's spend). `EVENTS_DESK_READ=0` skips it.
+- **Journal.** Every bake before an event freezes what the desk said
+  (`predicted`: the market's guess, typical / implied move, scenarios, the
+  read). After it, `outcome` (macro: actual, expected, surprise, z, inside
+  the 80% range; earnings: EPS surprise, move, beyond the implied move) and
+  `moves` (run-up over 5 sessions, the event session, the next day and the
+  next 5 sessions; macro SPY / QQQ / TLT, earnings the stock and SPY;
+  confirmed closes only, a PM print counted from the next session) are filled
+  as the data arrives. Kept 400 days, 600 entries; `summary` per kind.
+  Nothing is filled that the data does not hold.
+- `EVENTS_DESK=0` (Owner Settings, Data & desks) carries the prior file.
+
+Cost: the read is one Sonnet call a bake at most, on the bakes where a card
+within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
+trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
+`node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.
