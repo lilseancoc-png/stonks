@@ -46,11 +46,17 @@ try {
   const calculators=['gradeSpread','gradeLiquidity','gradeVolRegime','gradeDelta','gradeTheta','shouldBuy','findAlternative','reconcileVerdict','buildResultHtml','computeMaxPain','computeTermStructure','computeLiveMacroRegime','computeGexFlip','computeGex','maTrackerScore','heatmapSquarify','heatmapColorParts'];
   function fn(text,name){const start=text.indexOf('  function '+name+'(');assert(start>=0);const lineEnd=text.indexOf('\n',start),end=text.slice(start,lineEnd).trimEnd().endsWith('}')?lineEnd:text.indexOf('\n  }',start)+4;return text.slice(start,end).trim();}
   for(const name of calculators)assert.equal(fn(app,name),fn(priorApp,name),'Unchanged browser calculator: '+name);
-  for(const name of ['RFR','RFR_META'])assert.equal(app.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],priorApp.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],name+' provenance changed');
+  // Scheduled refresh commits (chore: daily / hourly refresh) rewrite the
+  // rate and the manifest's build stamps between any audit baseline and main.
+  // Those are data, not code, so skip the rate and drop the build-stamped
+  // manifest fields when a refresh commit sits between the two.
+  const refreshed=execFileSync('git',['log','--format=%s',ref+'..HEAD','--','app.js','index.html'],{cwd:root,encoding:'utf8'}).split('\n').some(s=>/^chore:/.test(s));
+  if(!refreshed)for(const name of ['RFR','RFR_META'])assert.equal(app.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],priorApp.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],name+' provenance changed');
   const html=await readFile(join(root,'index.html'),'utf8'),priorHtml=execFileSync('git',['show',ref+':index.html'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
-  const manifest=doc=>doc.match(/window\.STONKS_MANIFEST=(\{.*\});<\/script>/)?.[1];
+  const BUILD_STAMPED=['builtAt','builtAtIso','volumeFlagsMeta','oiMeta','nextFomcDates'];
+  const manifest=doc=>{const raw=doc.match(/window\.STONKS_MANIFEST=(\{.*\});<\/script>/)?.[1];if(!raw||!refreshed)return raw;const m=JSON.parse(raw);for(const k of BUILD_STAMPED)delete m[k];return JSON.stringify(m);};
   assert(manifest(html));assert.equal(manifest(html),manifest(priorHtml),'Published research manifest changed');
-  const evidence={base:ref,checkedAt:new Date().toISOString(),equal:Object.keys(baseline),browserCalculators:calculators,preserved:['RFR','RFR_META','STONKS_MANIFEST']};
+  const evidence={base:ref,checkedAt:new Date().toISOString(),equal:Object.keys(baseline),browserCalculators:calculators,preserved:refreshed?['STONKS_MANIFEST (code fields)']:['RFR','RFR_META','STONKS_MANIFEST'],refreshCommits:refreshed};
   await writeFile(join(tmpdir(),'top-picks-isolation-result.json'),JSON.stringify(evidence,null,2));
   console.log('Unchanged against '+ref.slice(0,9)+': '+Object.keys(baseline).join(', '));
 }finally{await rm(temp,{recursive:true,force:true});}
