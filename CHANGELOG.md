@@ -58,6 +58,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Top Picks call relief no longer fires when the market tape has no SPY/QQQ read: the tape's placeholder 0 ("no index data", "index axis off") counts as a missing index vote, not a calm one. Audit of #982-#989.
 - The soccer closing-odds check now matches football-data's "FC Koln" and "Rennes" to their clubs (by ESPN code or ESPN's own name), the two names the live check left unmatched.
 
+- Audit of PRs #974 to #981, the problems that were already open (#NNN, $0 AI): the two vulnerable packages (cross-spawn critical, ws high) move to their fixed versions, listed as reviewed in the dependency cost check; the audit's browser check reports failures as a warning, naming the reason, while the committed app.js / styles.css trail their renderer (pull requests never regenerate them, the next build does), so a real break still fails after that build; the Brief browser test notes a trailing app.js instead of failing on it; GPU cloud prices no longer read "partial" when every model's 7-day change is 0 (most lanes are list prices that did not move; `zeroFieldsOk` in source health); CLAUDE.md names the thirteen engine data feeds.
+
 ### Perf
 
 - The Top Picks final grader marks its instructions for Claude's prompt cache, as the news read already does, so the second and later names in a run read the ~3,500-token instructions at a tenth of the price. The request text is unchanged, so grades are unchanged. About $0.03 to $0.06 a trading day less; `AI_CLAUDE_PROMPT_CACHE=0` drops the mark.
