@@ -12047,8 +12047,15 @@ function calendarHealth(data, nowMs = Date.now()) {
   const failedSources = Object.entries(coverage.officialSources || {}).filter(([, ok]) => ok === false).map(([key]) => key);
   const warnings = [], notices = [];
   if (ageHours === null || ageHours > 96 || ageHours < -1) warnings.push('Calendar snapshot needs a refresh.');
+  const todayEt=new Date(nowMs).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
   const uncovered=failedSources.filter(key=>{
     const fallback=coverage.officialFallbacks?.[key];
+    // A Fed month page answers 404 until the Fed posts it, shortly before the
+    // month starts. Before that day it is not yet published, not a failure.
+    if(/^fed-board-\d{4}-\d{2}$/.test(key) && fallback?.kind==='not-yet-published' && fallback.monthStart===key.slice(10)+'-01' && fallback.monthStart>todayEt){
+      notices.push(calendarSourceLabel(key)+': the Fed has not posted that month\'s calendar yet.');
+      return false;
+    }
     if(/^ism-\d{4}$/.test(key) && fallback?.kind==='published-rule' && calendarScheduleFallbackUsable(new Date(nowMs).toISOString().slice(0,10),nowMs,fallback.validThrough) && !(data?.events || []).some(e=>e?.sourceKey===key && e.stale===true)){
       notices.push(calendarSourceLabel(key)+': ISM\'s dated calendar needs a login; dates follow ISM\'s published rule ('+(fallback.rule || 'first and third business day')+') and are marked estimated.');
       return false;
