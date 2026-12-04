@@ -30415,6 +30415,12 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
             // (thinking tokens count against it). AI_THESIS_THINK overrides.
             config: { systemInstruction: THESIS_SYSTEM, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
             contents: userMsg,
+            // The ~3,500-token instructions are the same for every name in a
+            // run, so Claude reads them from its prompt cache after the first
+            // call (cost review 2026-12-04; same mark as the news read). The
+            // request text is unchanged, so the grade is too. Gemini ignores
+            // it; AI_CLAUDE_PROMPT_CACHE=0 drops the mark.
+            cacheSystem: isClaudeModel(model) && AI_CLAUDE_PROMPT_CACHE,
           });
           recordAiUsage({ model, callType: "pick-thesis", symbol: r.sym, usage: response?.usageMetadata });
           break;

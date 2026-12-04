@@ -140,6 +140,13 @@ await t("PR audit: merge windows, cost check, CHANGELOG, tests, next build", () 
   assert.equal(inMergeWindow("2026-11-24T16:25:00Z"), false, "11:25 ET");
   assert.equal(inMergeWindow("2026-11-24T20:40:00Z"), true, "15:40 ET");
   assert.equal(inMergeWindow("2026-11-22T16:05:00Z"), false, "Sunday");
+  // Widened 2026-12-04: every build, not only the Top Picks runs.
+  assert.equal(inMergeWindow("2026-12-03T15:05:00Z"), true, "10:05 ET build");
+  assert.equal(inMergeWindow("2026-12-03T15:20:00Z"), false, "10:20 ET");
+  assert.equal(inMergeWindow("2026-12-03T18:40:00Z"), true, "13:40 ET build");
+  assert.equal(inMergeWindow("2026-12-03T21:15:00Z"), true, "16:15 ET build");
+  assert.equal(inMergeWindow("2026-12-04T00:10:00Z"), true, "19:10 ET transcripts");
+  assert.equal(inMergeWindow("2026-12-03T17:00:00Z"), false, "12:00 ET");
   const pr = { number: 7, title: "Change the grader", body: "## Summary\n- Grader reads X\n- Adds Y\n\n## Test plan\n- ran", merged_at: "2026-11-24T16:05:00Z", user: { login: "x" } };
   const a = assessPr(pr, { files: ["lib/top-picks-config.mjs"], checks: { total: 2, bad: 1 }, afterMerge: { conclusion: "failure", status: "completed", id: 1 } });
   assert.equal(a.state, "warn");
