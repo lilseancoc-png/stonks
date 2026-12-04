@@ -1229,12 +1229,17 @@ async function tool(name, args, opts) {
   files["earnings-week.json"] = { builtAtIso: "2026-11-02T14:00:00Z", season: { beatRate: 0.75 }, rows: [{ symbol: "NVDA", date: "2026-11-05", session: "PM", sessionsOut: 3, impliedMovePct: 8, avgMovePct: 6, maxMovePct: 12, prints: 8, vsHistory: "rich", runInPct: 2, ivPctile: 90 }] };
   files["calendar.json"] = { builtAtIso: "2026-11-02T14:00:00Z", companyCalendar: { events: [{ symbol: "NVDA", title: "GTC DC", date: "2026-11-04", category: "conference" }] },
     events: [{ type: "fed", date: "2026-11-04", time: "14:00 ET", title: "FOMC decision", importance: "high" }, { type: "report", date: "2026-11-06", title: "Jobs report", importance: "high" }, { type: "report", date: "2026-11-30", title: "Far away", importance: "high" }, { type: "report", date: "2026-11-03", title: "Minor", importance: "low" }] };
-  files["prediction-odds.json"] = { builtAtIso: "2026-11-02T14:00:00Z", bySymbol: { NVDA: [{ title: "Export rule by Dec?", yes: 0.3, dir: "down" }] } };
+  // bySymbol holds links only; the contract lives in the themes (the shape
+  // lib/prediction publishes). The AAPL row is an older inline shape.
+  files["prediction-odds.json"] = { builtAtIso: "2026-11-02T14:00:00Z",
+    themes: [{ key: "chips", contracts: [{ id: "K-EXP", title: "Export rule by Dec?", p: 30, ch7: 6, daysLeft: 20, venue: "Kalshi" }, { id: "K-OTHER", title: "Other", p: 50, ch7: 1, daysLeft: 5, venue: "Kalshi" }] }],
+    bySymbol: { NVDA: [{ id: "K-EXP", sign: -1, rule: "export" }, { id: "K-MISSING", sign: 1 }], AAPL: [{ title: "Old inline line", yes: 0.4, dir: "up" }] } };
   files["NVDA.json"].earningsHx = { events: [
-    { date: "2026-02-25", session: "PM", surprisePct: 5, impliedMovePct: 7, movePct: 9, pre10Pct: 3, week1Pct: 1 },
-    { date: "2026-05-27", session: "PM", surprisePct: 3, impliedMovePct: 8, movePct: -4, pre10Pct: 4, week1Pct: -2 },
-    { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 6, movePct: 2, pre10Pct: -1, week1Pct: 3 },
-  ] };
+    // As the bake stores them: moves as fractions, the EPS surprise in percent.
+    { date: "2026-02-25", session: "PM", surprisePct: 5, impliedMovePct: 0.07, movePct: 0.09, pre10Pct: 0.03, week1Pct: 0.01 },
+    { date: "2026-05-27", session: "PM", surprisePct: 3, impliedMovePct: 0.08, movePct: -0.04, pre10Pct: 0.04, week1Pct: -0.02 },
+    { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 0.06, movePct: 0.02, pre10Pct: -0.01, week1Pct: 0.03 },
+  ], longRun: { n: 30, since: "2018-01-01", avgAbsMovePct: 0.0662, maxAbsMovePct: 0.1618 } };
   files["NVDA.json"].fundamentals = { revenue: 1e11, forwardPE: 30, revenueGrowthYoy: 50, grossMargin: 0.75, nextEarningsDate: "2026-11-05" };
   files["AAPL.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "AAPL", spot: 230, fundamentals: { forwardPE: 28 }, technicals: { rsi: 45 } };
   files["rfr-history.json"] = { rate: 0.04 };
@@ -1268,6 +1273,10 @@ async function tool(name, args, opts) {
   assert.ok(evr.results.macro.some((m) => m.title === "FOMC decision") && !evr.results.macro.some((m) => m.title === "Far away" || m.title === "Minor"));
   const nv = evr.results.by_symbol.find((x) => x.symbol === "NVDA");
   assert.ok(nv && nv.earnings.implied_move_pct === 8 && nv.held_by && nv.company_events.length === 1 && nv.odds_lines[0].yes_pct === 30, JSON.stringify(nv));
+  assert.equal(nv.odds_lines.length, 1, "a link with no contract is left out");
+  assert.deepEqual({ t: nv.odds_lines[0].title, c: nv.odds_lines[0].change_7d_pts, m: nv.odds_lines[0].moves_stock, d: nv.odds_lines[0].days_left, v: nv.odds_lines[0].venue }, { t: "Export rule by Dec?", c: 6, m: "down if yes", d: 20, v: "Kalshi" });
+  const evAapl = (await R("get_event_risk", { symbols: ["AAPL"] }, pub)).results.by_symbol[0];
+  assert.equal(evAapl.odds_lines[0].title, "Old inline line"); assert.equal(evAapl.odds_lines[0].yes_pct, 40);
   const evPub = await R("get_event_risk", { symbols: ["nvda"] }, pub);
   assert.ok(evPub.results.by_symbol[0].held_by === null && !("big_news" in evPub.results.by_symbol[0]), "public: no book, no Owner news");
   assert.equal((await R("get_event_risk", {}, pub)).results.symbols_from, "none (market-wide view)");
@@ -1295,6 +1304,11 @@ async function tool(name, args, opts) {
   assert.equal(es.results.next_report.implied_move_pct, 8);
   assert.equal(es.results.past_reports.count, 3);
   assert.equal(es.results.past_reports.beat_implied, "1 of 3");
+  assert.equal(es.results.past_reports.avg_abs_move_pct, 5, "moves in percent (stored as fractions)");
+  assert.equal(es.results.past_reports.largest_move_pct, 9);
+  assert.equal(es.results.past_reports.prints[0].implied_move_pct, 7);
+  assert.equal(es.results.past_reports.prints[2].implied_estimated, true);
+  assert.equal(es.results.past_reports.long_run.avgAbsMovePct, 6.6); assert.equal(es.results.past_reports.long_run.n, 30);
   assert.equal(es.results.past_reports.eps_beats, "2 of 3 beat by more than 1%");
   assert.ok("top_picks_event_plan" in es.results, "Owner fields present");
   const esPub = await R("get_earnings_setup", { symbol: "NVDA" }, pub);

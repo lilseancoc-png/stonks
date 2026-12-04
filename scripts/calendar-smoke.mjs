@@ -301,6 +301,32 @@ ok("live helper parses the BLS jobs headline", liveJobsParse(jobsHeadline).nfp =
   ok("FedWatch widget draws the 50 bps line", js.includes("Of which a 50 bps "));
 }
 
+// Importance on the report and FOMC rows (event desk, 2026-12-03): readers
+// that keep only high rows (the MCP's event risk and position checks) used
+// to lose the jobs report, CPI, PCE and the FOMC decision.
+{
+  const iso = "2026-12-03T15:00:00Z";
+  const reportEvents = [
+    { type: "report", subtype: "nfp", date: "2026-12-04", time: "08:30 ET", title: "Non-Farm Payroll" },
+    { type: "report", subtype: "core-cpi-mom", date: "2026-12-10", time: "08:30 ET", title: "Core Inflation Rate MoM" },
+    { type: "report", subtype: "jolts", date: "2026-12-08", time: "10:00 ET", title: "JOLTS Job Openings" },
+    { type: "report", subtype: "nfp", date: "2026-12-05", time: "08:30 ET", title: "Ranked elsewhere", importance: "low" },
+  ];
+  const fomcMeetings = [{ date: "2026-12-09", label: "Dec 8–9, 2026" }];
+  const rows = buildCalendarPayload({}, [], iso, { reportEvents, fomcMeetings }).events || [];
+  const imp = (t) => rows.find((r) => r.title === t || String(r.title).startsWith(t))?.importance;
+  ok("jobs report row is high", imp("Non-Farm Payroll") === "high");
+  ok("core CPI row is high", imp("Core Inflation Rate MoM") === "high");
+  ok("JOLTS row is medium", imp("JOLTS Job Openings") === "medium");
+  ok("a row that already has an importance keeps it", imp("Ranked elsewhere") === "low");
+  ok("FOMC decision row is high", imp("FOMC rate decision") === "high");
+}
+{
+  const { censusImportance } = await import("../lib/calendar-sources.mjs");
+  ok("Census: the quarterly financial report on retail trade is not high", censusImportance("Quarterly Financial Report--Retail Trade") === "medium");
+  ok("Census: monthly retail sales, housing, durables and trade stay high", ["Advance Monthly Retail Trade", "New Residential Construction", "Advance Report on Durable Goods", "U.S. International Trade in Goods and Services"].every((t) => censusImportance(t) === "high"));
+}
+
 if (failures) {
   console.error(`\n${failures} calendar smoke assertion${failures === 1 ? "" : "s"} failed.`);
   process.exit(1);

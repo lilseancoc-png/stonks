@@ -113,6 +113,58 @@ from is marked needs review with "Leadership tab roles are from filings as of
 
 Nothing here changes a Top Pick, a grade or the Track Record.
 
+### Event labels v2 (event desk build A, 2026-12-03)
+
+The Dec 3 build marked every big-news item on the Owner's held names high, and
+most of them were opinion pieces ("Can Target Stock Fall 30%?" as a regulator
+acting, "Worst CEOs Of 2026: Nike's Elliott Hill" as a leadership change), an
+analyst's long-range target sized as money ("AWS could hit $1 trillion by
+2032"), or speeches and hearings read as lasting regulatory events. v2 is
+rules only (`lib/news-events.mjs`: `headlineStyle`, `reportsMove`,
+`relabelEvent`, `impactOf` v2, `PRICED_RULE_V2`), and every rule only lowers a
+label:
+
+- **Opinion headlines** (a question, a list such as "3 Reasons", best / worst
+  lists, a first-person pick, "the case to buy", analysis, takeaways, preview)
+  keep their surprise at -1..+1 (`surpriseRead` keeps the read's value) and are
+  at most medium; their dollar figure is not counted; they never reach the
+  review list, the engine gate or grade v2's long news, and never close a trade
+  (`killerFor`). **Speculative headlines** (could, might, may as a verb,
+  market chatter, rumor, potential) are at most medium. Filings and the
+  earnings call are never styled.
+- **Dollar figures** count only for company event types (contract, deal,
+  legal, regulatory, earnings, guidance, product), never for a year two or more
+  years out; the share of revenue only when the event hits revenue, guidance,
+  EPS or margin (or is a contract or a quarter); money the company chose to
+  spend or raise (hits cash with good news: a buyback, a build-out, a loan) is
+  sized for medium at most. A fine or charge is sized as before.
+- **No direction** (surprise 0): at most medium unless a hard 8-K item.
+- **Quarters-long stories with surprise 1**: guidance and leadership changes
+  stay high (the company is the source); a regulator, court or deal story needs
+  a filing, the call, an official or wire source, or a second outlet, read at
+  high confidence.
+- **Moves the article reports** ("Soars 7%", "shares fall 6%", "edge lower"):
+  the move is read from the close before the session that moved
+  (`moveSince(..., { fromPrior })`, `eventMoveSince`), for the priced-in check
+  and for the "stock since" line the read sees.
+- **Priced in** needs one daily move per surprise point (floor 1.5%) instead
+  of 1.5 (floor 2%).
+
+Stored events are not rewritten: the bake labels the log's rows and reused
+reads again where it reads them (`relabelEvents`, with each stock's revenue
+and market value), so old rows get the new labels on the first build.
+`EVENT_LABELS_V2=0` (Owner Settings, Data & desks) goes back to the ne2 rules.
+No AI call and no prompt change (no re-read).
+
+Answer key: `research/events/label-answer-key.json`, the 40 items the site
+showed as high on Dec 3 with a written rubric; scored by
+`scripts/event-labels-smoke.mjs` (ne2 rules: 4 of 36 right; v2: 36 of 36, every
+true high kept). The key is small, the truth is a written judgment (Owner
+spot-check pending), and the MCP did not give each item's source tier or
+horizon, so those are filled with the values that made the old rules say
+high. The second check (event desk build B) is measured on a larger key before
+it may act.
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.
@@ -223,10 +275,10 @@ ne2 adds four short fields per event and up to 14 call-brief lines (about 150
 more output tokens and 400 more input tokens per fresh read, about $0.01 to
 $0.03 a trading day on Haiku); its re-read falls on the same first build as
 #948's. Impact, priced in, the review list, the presets and the event gate are
-rules only.
+rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
 
 ## Tests
 
-`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
+`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
 `picks-smoke`, `engines-smoke` and `shadow-research-smoke`.
