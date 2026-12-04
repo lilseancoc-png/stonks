@@ -174,6 +174,11 @@ test("log: latest pre-event price, approval freezes it, scored at exit", () => {
   assert.ok(ic.score.pnlMidUsd > ic.score.pnlUsd, "the exit pays the bid/ask too: below the mid exit");
   const pr = l3.log.find((r) => r.kind === "protect");
   assert.ok(pr.score.pnlUsd > 0, "NVDA fell 15%: the put spread paid");
+  // Scored as a hedge too (owner, 2026-12-04): the held position lost, the
+  // puts covered part of it.
+  assert.ok(pr.score.hedge && pr.score.hedge.against && pr.score.hedge.stockPnlUsd < 0, JSON.stringify(pr.score.hedge));
+  assert.ok(Math.abs(pr.score.hedge.hedgedPnlUsd - (pr.score.hedge.stockPnlUsd + pr.score.pnlUsd)) < 0.02);
+  assert.ok(l3.record.protect.hedge.against === 1 && l3.record.protect.hedge.coveredPct > 0);
   const sa = l3.log.find((r) => r.id === "stand-aside|earnings|2026-12-09|ADBE");
   assert.deepEqual([sa.score.movePct, sa.score.positive], [-3, false], "a 3% move against 9.6% priced");
   const cpiSa = l3.log.find((r) => r.id === "stand-aside|cpi-mom|2026-12-10");
@@ -194,6 +199,11 @@ test("record: proving under 20, paused when the average is negative", () => {
   assert.equal(rec.after.status, "positive");
   assert.equal(rec.cheap.status, "shown");
   assert.deepEqual(statusOf(rec)["rich-sale"], "paused");
+  // A protect is a hedge: a small average loss (insurance) keeps it on; it
+  // pauses only when its puts lose more than half their price on average.
+  assert.equal(suggestRecord(Array.from({ length: 20 }, (_, i) => mk("protect", i % 4 ? -40 : 60, i))).protect.status, "positive", "costs about a quarter of its price: kept");
+  assert.equal(suggestRecord(Array.from({ length: 20 }, (_, i) => mk("protect", -70, i))).protect.status, "paused", "loses 70% of its price: paused");
+  assert.equal(SUGGEST_LIMITS.protectMaxCostPct, 50);
   const v = suggestView(sugg, { log: [], record: rec });
   assert.equal(v.live.length, sugg.length);
   assert.ok(SUGGEST_LIMITS.proveN === 20);

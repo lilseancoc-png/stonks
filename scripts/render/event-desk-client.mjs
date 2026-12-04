@@ -88,10 +88,11 @@ export function eventDeskClient(window, document, ctx) {
     var recRows = Object.keys(KINDS).map(function(k){
       var r = rec[k] || {};
       var bv = r.byVehicle ? ' <span class="os-muted">(' + Object.keys(r.byVehicle).map(function(v){ var x = r.byVehicle[v]; return esc(v) + ' ' + esc(x.n) + (n(x.avgPctRisk) ? ', ' + pct(x.avgPctRisk) : '') + (x.status === 'paused' ? ', paused' : ''); }).join('; ') + ')</span>' : '';
-      return '<tr><td>' + esc(KINDS[k]) + '</td><td>' + esc(r.n || 0) + '</td><td>' + esc(r.positive || 0) + '</td><td>' + (n(r.avgPctRisk) ? pct(r.avgPctRisk) : '—') + '</td><td>' + esc(r.approved || 0) + '</td><td>' + esc(r.status || 'proving') + bv + '</td></tr>';
+      var h = r.hedge, hv = h ? '<br><span class="os-muted">As a hedge: the held stock ' + usd(h.stockPnlUsd) + ', the puts ' + usd(h.putPnlUsd) + ', together ' + usd(h.hedgedPnlUsd) + (h.against ? '; on ' + esc(h.against) + ' report' + (h.against === 1 ? '' : 's') + ' that went against the book the puts covered ' + (n(h.coveredPct) ? esc(h.coveredPct) + '%' : '—') + ' of the loss' : '') + '</span>' : '';
+      return '<tr><td>' + esc(KINDS[k]) + hv + '</td><td>' + esc(r.n || 0) + '</td><td>' + esc(r.positive || 0) + '</td><td>' + (n(r.avgPctRisk) ? pct(r.avgPctRisk) : '—') + '</td><td>' + esc(r.approved || 0) + '</td><td>' + esc(r.status || 'proving') + bv + '</td></tr>';
     }).join('');
     return out + (msg ? '<p class="hint">' + esc(msg) + '</p>' : '') + '<h4 class="ed-h4">Record by kind</h4><table class="ed-table" data-nosort><thead><tr><th>Kind</th><th>Scored</th><th>Paid</th><th>Average, % of worst loss</th><th>You approved</th><th>Status</th></tr></thead><tbody>' + recRows + '</tbody></table>' +
-      '<p class="hint">A kind is scored against doing nothing at its exit (the 11:00 ET run after the event), paying the ask and selling at the bid going in and coming out (shares: the stock price less 0.05% each way). After 20 scored, a kind with a negative average stops being suggested, and so does one vehicle of a kind on its own record.</p>';
+      '<p class="hint">A kind is scored against doing nothing at its exit (the 11:00 ET run after the event), paying the ask and selling at the bid going in and coming out (shares: the stock price less 0.05% each way). After 20 scored, a kind with a negative average stops being suggested, and so does one vehicle of a kind on its own record. Protect is insurance and is judged as a hedge: it stops only when its puts lose more than half their price on average.</p>';
   }
   function journalHtml(){
     var j = (desk.journal || []).filter(function(e){ return e.outcome || e.moves; }).slice(-10).reverse();

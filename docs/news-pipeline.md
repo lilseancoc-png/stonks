@@ -331,7 +331,13 @@ against doing nothing; a
 leg missing from the chain for 3 days is `unpriced`, never a made-up mark.
 `record` per kind: scored, paid, average, approved and their average, status
 proving (under 20), positive or paused (20+ with a negative average; stand
-aside: under half the days that big), and `byVehicle` the same per vehicle. A
+aside: under half the days that big; protect, a hedge: its puts losing more
+than `protectMaxCostPct`, 50%, of their price on average, owner 2026-12-04),
+and `byVehicle` the same per vehicle. A protect row also carries
+`score.hedge` (the held position's P/L over the same window from its net
+delta dollars, and the two together) and its record `hedge` (totals, worst
+report with and without the puts, and the share of the loss covered on
+reports that went against the book). A
 paused kind is not suggested, nor a paused vehicle of a kind (`kind:vehicle`).
 A share idea is scored at the stock price less 0.05% each way, as a % of its
 risk to the stop. Kept
