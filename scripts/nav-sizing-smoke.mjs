@@ -109,7 +109,11 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   for (const x of steps.slice(0, navAt)) assert.ok(x.date > navStep.date, `only later steps above it (${x.n} ${x.date})`);
   assert.ok(!(steps[navAt + 1]?.date > navStep.date), "no later step under it");
   for (let i = 1; i < steps.length; i++) if (steps[i - 1].n !== steps[i].n) assert.equal(steps[i - 1].n, steps[i].n + 1, "numbered one by one");
-  assert.equal(sp.downside.rules.date, "2026-12-02", "Downside: no later step, the sizing step on top");
+  // Downside: the sizing step at its date, only later-dated steps above it.
+  const dSteps = []; for (let x = sp.downside.rules; x; x = x.before) dSteps.push(x);
+  const dNav = dSteps.find((x) => /per-engine sizing/.test(x.note || ""));
+  assert.ok(dNav && dNav.date === "2026-12-02", "Downside: the sizing step is in the chain");
+  for (const x of dSteps.slice(0, dSteps.indexOf(dNav))) assert.ok(x.date > dNav.date, `Downside: only later steps above it (${x.n} ${x.date})`);
   assert.equal(sp.trend.lotUsd, 1000000); assert.equal(sp.trend.lotUsdBefore, base.trend.lotUsd);
   assert.equal(sp.trend.volTarget, 0.15, "Trend gets a 15% target (a fraction)");
   assert.equal(sp.momentum.volTarget, base.momentum.volTarget, "Momentum keeps its own");
@@ -117,7 +121,9 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // A running engine logs the step once; a later run with no plan (lower n)
   // and the next run with one log nothing more. (An engine at the step
   // before both the sizing step and one budget per signal gets both notes.)
-  const es = { rules: base.reversion.rules.before?.n || 1, rulesKey: base.reversion.rules.before?.key ?? null, log: [], v: 1 };
+  // (Started from the step under the sizing step, so the steps dated after it
+  // (one budget per signal and anything newer) come in the same change.)
+  const es = { rules: navStep.before?.n || 1, rulesKey: navStep.before?.key ?? null, log: [], v: 1 };
   assert.equal(adoptRules(es, sp.reversion, "2026-12-02")?.kind, "rules");
   assert.match(es.log[0].text, /per-engine sizing/); assert.match(es.log[0].text, /one budget per signal/);
   assert.equal(adoptRules(es, base.reversion, "2026-12-03"), null);
@@ -125,11 +131,13 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // Regression (audit 2026-12-03): an engine that ran with the sizing step
   // on top (before one budget per signal existed) logs the new step's own
   // note when it arrives, not the sizing note again.
-  const top = base.reversion.rules;
-  assert.match(top.note || "", /one budget per signal/, "the newest base step is one budget per signal");
+  // (Later steps, such as the 2026-12-04 trials, sit above one budget per
+  // signal; the regression is read from the chain under one budget per signal.)
+  let top = base.reversion.rules; while (top && !/one budget per signal/.test(top.note || "")) top = top.before;
+  assert.ok(top, "one budget per signal is in the base chain");
   const spY = navSpecs({ reversion: { ...base.reversion, rules: top.before } }, plan).reversion;
   const esY = { rules: spY.rules.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
-  assert.equal(sp.reversion.rules.n, spY.rules.n + 1, "one step more");
+  assert.equal(sp.reversion.rules.n, spY.rules.n + navAt, "one step more for each step dated after the sizing step");
   assert.equal(adoptRules(esY, sp.reversion, "2026-12-03")?.kind, "rules");
   assert.match(esY.log[0].text, /one budget per signal/); assert.doesNotMatch(esY.log[0].text, /per-engine sizing/);
   // An engine already at today's number (the live state after 2026-12-03)
