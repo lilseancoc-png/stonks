@@ -16,7 +16,16 @@ try {
   await page.route('**/*',r=>new URL(r.request().url()).origin===preview.base?r.continue():r.fulfill({body:''}));
   await page.goto(preview.base+'/?tab=pattern-lab');const root=page.locator('#pattern-lab-root');
   await root.locator('[data-pat-view="overview"]').waitFor();
-  assert.equal(await root.locator('[data-pat-study-section]').count(),6);
+  assert.equal(await root.locator('[data-pat-study-section]').count(),7);
+  // Trend age and big days (lib/pattern-trend-age.mjs): both halves with counts.
+  const odds=root.locator('[data-pat-study-section="odds"]');
+  assert.match(await odds.innerText(),/SPY on 2026-10-27/);
+  assert.match(await odds.innerText(),/QQQ day/);
+  assert.equal(await odds.locator('table.pat-odds-table').count(),3,'SPY, QQQ and the trend-age table');
+  assert.match(await odds.innerText(),/Up · 2006-2016/);
+  assert.match(await odds.innerText(),/Down · 2017-2026/);
+  assert.match(await odds.innerText(),/n=\d/);
+  assert.equal(await odds.locator('[data-ts-key="pattern-trend-age"] tbody tr').count(),3,'three covered stocks read a trend');
   assert.equal(await root.locator('[data-pat-symbol]').inputValue(),'^GSPC','new S&P 500 index seasonality remains the default');
   await root.locator('.pat-coverage summary').click();
   assert.match(await root.locator('.pat-coverage').innerText(),/2024-10-28/);

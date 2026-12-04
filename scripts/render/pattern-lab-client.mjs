@@ -7,7 +7,7 @@ export function patternLabFactory(host, doc, views, symbolHref, dataUrl, openSym
   const pct = value => finite(value) ? (value > 0 ? '+' : '') + number(value) + '%' : '—';
   const store = (key, fallback) => views.get('pattern-lab.' + key, fallback);
   const valid = (value, values, fallback) => values.includes(value) ? value : fallback;
-  const names = {seasonality:'Index seasonality', volatility:'Volatility clustering', leadLag:'Cross-asset relationships', divergences:'Price divergences', breadth:'Breadth disagreement', sentiment:'Sentiment disagreement'};
+  const names = {odds:'Trend age and big days', seasonality:'Index seasonality', volatility:'Volatility clustering', leadLag:'Cross-asset relationships', divergences:'Price divergences', breadth:'Breadth disagreement', sentiment:'Sentiment disagreement'};
   const state = {data:null, pending:false, error:null, bound:false,
     view:valid(store('view','overview'), ['overview','charts','tables'], 'overview'),
     study:valid(store('study','all'), ['all',...Object.keys(names)], 'all'),
@@ -135,10 +135,54 @@ export function patternLabFactory(host, doc, views, symbolHref, dataUrl, openSym
       (state.view === 'charts' ? bars('Weekday returns',(season.weekdays || []).map(row=>({label:row.name,n:row.n,value:row.avgPct,provisional:row.provisional})),'Mean daily return (%)', note) +
         bars('Recurring windows', ['turnOfMonth','opexWeek','santa','midterm'].map(key=>({label:{turnOfMonth:'Turn of month',opexWeek:'Expiration week',santa:'Santa window',midterm:'Midterm year'}[key],n:season[key]?.n,value:season[key]?.avgPct,provisional:season[key]?.provisional})),'Mean full-window return (%)','Window lengths differ; compare each with its own history, rather than ranking them as interchangeable signals.') : '');
   }
+  // Trend age and big days (lib/pattern-trend-age.mjs, 2026-12-04): each half
+  // of the history is shown apart with its count, so a pattern that holds in
+  // one half only is visible.
+  const oddsCell = row => row && finite(row.pct ?? row.upPct) ? number(row.pct ?? row.upPct, 1) + '%<small> n=' + escape(row.n) + '</small>' : '—';
+  function bigDayBlock(sym, b) {
+    if (!b || b.unavailable || !Array.isArray(b.halves)) return '<p class="pat-note">' + escape(sym) + ' history is too short for this study.</p>';
+    const [h1, h2] = b.halves, t = b.today || {};
+    const head = '<tr><th scope="col">' + escape(sym) + ' day</th>' + b.halves.map(h => '<th scope="col">Next day up · ' + escape(String(h.from).slice(0,4) + '-' + String(h.to).slice(0,4)) + '</th><th scope="col">Avg next day</th>').join('') + '</tr>';
+    const line = (label, a, c, now) => '<tr' + (now ? ' class="is-now"' : '') + '><th scope="row">' + escape(label) + (now ? ' <small>(today)</small>' : '') + '</th><td>' + oddsCell(a) + '</td><td>' + pct(a?.avgPct) + '</td><td>' + oddsCell(c) + '</td><td>' + pct(c?.avgPct) + '</td></tr>';
+    const body = h1.states.map((st, i) => line(st.label, st, h2.states[i], st.key === t.state)).join('') + line('All days (baseline)', h1.all, h2.all, false);
+    const nowRow = t.state ? h2.states.find(st => st.key === t.state) : null;
+    return '<p class="pat-takeaway">' + escape(sym) + ' on ' + escape(t.date || '—') + ': ' + pct(t.retPct) + ' (' + number(t.z) + ' times its 20-session daily move), a ' + escape(String(t.label || 'unrated').toLowerCase()) + '.' + (nowRow && finite(nowRow.upPct) ? ' In the newer half the next session closed up ' + number(nowRow.upPct, 1) + '% of the time after such days, against ' + number(h2.all?.upPct, 1) + '% on all days.' : '') + '</p>' +
+      '<div class="pat-heat-scroll"><table class="pat-odds-table" data-nosort><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function oddsSection(o) {
+    if (!o) return '<p class="pat-note">This snapshot predates the trend-age and big-day study. The next data build adds it.</p>';
+    if (o.off) return '<p class="pat-note">' + escape(o.note || 'Switched off.') + '</p>';
+    if (o.error) return '<p class="pat-note">The study did not build this time: ' + escape(o.error) + '</p>';
+    let html = '<h4>SPY and QQQ: the next session after a big day</h4><p class="pat-note">' + escape(o.bigDays?.rule || '') + '</p>';
+    for (const sym of Object.keys(o.bigDays?.symbols || {})) html += bigDayBlock(sym, o.bigDays.symbols[sym]);
+    const ta = o.trendAge || {};
+    html += '<h4>Trend age: does a trend of this age last 20 more sessions?</h4>';
+    if (ta.unavailable) return html + '<p class="pat-note">' + escape(ta.note || 'Trend-age table unavailable.') + '</p>';
+    html += '<p class="pat-note">' + escape(ta.rule || '') + ' ' + escape(ta.source || '') + '.</p>';
+    const halves = ta.halves || [];
+    const ages = halves[0]?.table?.up?.ages || [];
+    const head = '<tr><th scope="col">Trend age (sessions)</th>' + ['up','down'].map(d => halves.map(h => '<th scope="col">' + (d === 'up' ? 'Up' : 'Down') + ' · ' + escape(h.label) + '</th>').join('')).join('') + '</tr>';
+    const body = ages.map((a, i) => '<tr><th scope="row">' + escape(a.age) + '+</th>' + ['up','down'].map(d => halves.map(h => '<td>' + oddsCell(h.table?.[d]?.ages?.[i]) + '</td>').join('')).join('') + '</tr>').join('') +
+      '<tr class="pat-heat-foot"><th scope="row">Median length</th>' + ['up','down'].map(d => halves.map(h => '<td>' + escape(h.table?.[d]?.medianLen ?? '—') + ' <small>of ' + escape(h.table?.[d]?.runs ?? 0) + '</small></td>').join('')).join('') + '</tr>';
+    html += '<div class="pat-heat-scroll"><table class="pat-odds-table" data-nosort><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    const cur = (ta.current || []).filter(row => matches(row.symbol));
+    const shown = state.view === 'overview' ? cur.slice(0, 8) : cur;
+    html += '<h4>Covered stocks now</h4><p class="pat-note">' + cur.length + ' stocks match. Each reads the table row for the age its trend has reached. "At least" means the trend was already running when the two-year history starts.</p>' + table([
+      {label:'Ticker', cell:row=>link(row.symbol), sort:row=>row.symbol},
+      {label:'Trend', cell:row=>escape(row.dir === 'up' ? 'Above 50-day' : 'Below 50-day') + (row.pending ? '<small> · ' + escape(row.pending) + ' of 5 sessions on the other side</small>' : ''), sort:row=>row.dir},
+      column('Since','start'),
+      {label:'Age (sessions)', num:true, cell:row=>(row.ageAtLeast ? 'at least ' : '') + escape(row.age), sort:row=>row.age},
+      ...halves.map((h, i) => ({label:'Lasts 20 more · ' + h.label, num:true, cell:row=>oddsCell(row.odds?.[i]), sort:row=>row.odds?.[i]?.pct ?? null})),
+    ], shown, 'trend-age', 'No covered stock matches this filter.') + (state.view === 'overview' && cur.length > shown.length ? '<p class="pat-note">Showing the 8 oldest up-trends first. Open Tables for all ' + cur.length + '.</p>' : '');
+    return html + '<p class="pat-note">' + escape(ta.caveat || '') + '</p>';
+  }
   function section(key, pieces) {
     const s = pieces[key] || {}, rows = summaryRows(pieces).filter(row=>row.study === key);
     let takeaway = '', body = '';
-    if (key === 'volatility') {
+    if (key === 'odds') {
+      takeaway = 'Two counting studies: how long trends last by age, and what SPY and QQQ did the session after a big day. Context only; nothing here is a signal the site trades.';
+      body = oddsSection(pieces.odds);
+    } else if (key === 'volatility') {
       takeaway = s.state && s.state !== 'unavailable' ? 'SPY volatility is ' + s.state + '. This describes move size, rather than market direction.' : 'SPY volatility coverage is unavailable.';
       body = state.view === 'tables' ? evidenceTable(rows,key) : bars('Move size after each volatility state', rows.map(row=>({label:row.label,n:row.n,value:row.mean,provisional:row.sample==='Limited sample'})), 'Mean next-session absolute move (%)', s.advisory || 'Historical comparison only.');
       body += '<p class="pat-note">5-session realized volatility: ' + pct(s.rv5Pct) + ' annualized · 20-session: ' + pct(s.rv20Pct) + ' annualized.</p>';
@@ -195,6 +239,11 @@ export function patternLabFactory(host, doc, views, symbolHref, dataUrl, openSym
   function exportSummary() {
     const pieces = state.data?.pieces || {}, rows = summaryRows(pieces);
     if (state.study === 'all' || state.study === 'leadLag') for (const row of pieces.leadLag?.rows || []) if (matches(row.us)) rows.push({study:'leadLag',label:row.us+' / '+row.peer,unit:'Association coefficients',n:peerRead(row).n,beta:peerRead(row).beta,t:peerRead(row).t,corr60:row.corr60,corr120:row.corr120,timing:peerRead(row).timing});
+    const o = pieces.odds;
+    if (o && (state.study === 'all' || state.study === 'odds')) {
+      for (const [sym, b] of Object.entries(o.bigDays?.symbols || {})) for (const h of b.halves || []) for (const st of [...(h.states || []), {label:'All days', ...(h.all || {})}]) rows.push({study:'odds', label:sym + ' after ' + st.label + ' · ' + String(h.from).slice(0,4) + '-' + String(h.to).slice(0,4), unit:'Next session up (%)', n:st.n, positive:st.upPct, mean:st.avgPct});
+      for (const h of o.trendAge?.halves || []) for (const d of ['up','down']) for (const a of h.table?.[d]?.ages || []) rows.push({study:'odds', label:(d === 'up' ? 'Up' : 'Down') + ' trend age ' + a.age + '+ · ' + h.label, unit:'Lasts 20 more sessions (%)', n:a.n, positive:a.pct});
+    }
     const fields = ['study','label','unit','n','mean','median','positive','baseline','gap','worst','best','beta','t','corr60','corr120','timing'];
     const body = [fields,...rows.map(row=>fields.map(key=>row[key]))].map(row=>row.map(value=>'"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\r\n');
     const url = host.URL.createObjectURL(new host.Blob([body],{type:'text/csv;charset=utf-8'}));

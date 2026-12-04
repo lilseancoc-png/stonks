@@ -15,6 +15,7 @@ import { ownershipBookClientFactory } from '../../lib/ownership-books.mjs';
 import { ownershipExplorerFactory } from '../../lib/ownership-explorer.mjs';
 import { mountOwnershipExplorer } from './ownership-explorer-client.mjs';
 import { patternLabFactory } from './pattern-lab-client.mjs';
+import { irregularityRadarFactory } from './irregularity-radar-client.mjs';
 import { marketAnalysisFactory } from '../../lib/market-analysis.mjs';
 import { riskStackFactory } from '../../lib/risk-stack.mjs';
 import { scenarioImpactFactory } from '../../lib/scenario-engine.mjs';
@@ -5020,6 +5021,7 @@ ${renderExportBindings()}
         if (name === 'spillover' && typeof loadSpillover === 'function') loadSpillover();
         if (name === 'quant' && typeof loadQuant === 'function') loadQuant();
         if (name === 'quant-labs' && typeof loadQuantLabs === 'function') loadQuantLabs();
+        if (name === 'quant-labs' && typeof loadIrregularityRadar === 'function') loadIrregularityRadar();
         if (name === 'valuation-lab' && typeof loadValuationLab === 'function') loadValuationLab();
       if (name === 'levetf' && typeof loadLevEtf === 'function') loadLevEtf();
       // The sidebar scrolls vertically when the tab list outgrows the
@@ -21837,6 +21839,9 @@ ${renderExportBindings()}
 
   var patternLab = (${patternLabFactory.toString()})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
   function loadPatternLab(){ patternLab.load(); }
+  // Irregularity radar (Owner Quant labs page, lib/irregularity-radar.mjs).
+  var irregularityRadar = (${irregularityRadarFactory.toString()})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
+  function loadIrregularityRadar(){ irregularityRadar.load(); }
 
 
   // --- AI CapEx (Alt data section) ----------------------------------------

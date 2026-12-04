@@ -204,6 +204,8 @@ import {
   buildPatternRecognition,
   mergeDailyCloses,
 } from "../lib/pattern-recognition.mjs";
+import { buildPatternOdds, patternOddsEnabled } from "../lib/pattern-trend-age.mjs";
+import { buildIrregularityRadar, irregularityRadarEnabled, IRREGULARITY_RADAR_KEY } from "../lib/irregularity-radar.mjs";
 import { taSnapshot } from "../lib/technical-analysis.mjs";
 import { toColumns as taColumns } from "../lib/engines/features.mjs";
 import { buildBottomTracker } from "../lib/bottom-tracker.mjs";
@@ -32312,7 +32314,27 @@ async function writePatternRecognitionFiles({
     divergences.push({ symbol, dates: series.map((row) => row.t), closes: series.map((row) => row.c) });
   }
   const regimeDays = appendRegimeHistory(regimeHistoryPrev, macroRegime || null, null, builtAtIso).days;
+  // Pattern lab odds (lib/pattern-trend-age.mjs, R4 2026-12-04): trend age
+  // from the committed S&P 500 table, big-day odds for SPY / QQQ from the
+  // long-history cache. No AI, no new fetch. PATTERN_LAB_ODDS=0 = off.
+  let odds = null;
+  try {
+    const research = await readFile(resolve(ROOT, "research/pattern-lab/trend-age.json"), "utf8").then(JSON.parse).catch(() => null);
+    const barsBySym = {};
+    for (const sym of TICKERS) {
+      if (!chains?.[sym]) continue;
+      const series = patternCloseSeries(chains[sym], builtAtIso);
+      if (series.length) barsBySym[sym] = series;
+    }
+    odds = buildPatternOdds({
+      research, indexBars: symbols, barsBySym, enabled: patternOddsEnabled(process.env),
+      isFund: (sym) => SECTORS[sym] === "ETF" || SEC_NEWS_FUND_SYMS.has(sym),
+    });
+  } catch (err) {
+    odds = { error: String(err?.message || err).split("\n")[0] };
+  }
   const payload = buildPatternRecognition({
+    odds,
     asOf: etDateKey(new Date(builtAtIso)),
     builtAtIso,
     indexBars: symbols,
@@ -42297,6 +42319,39 @@ async function main() {
       cost: { gemini: false, serpApi: false, newVendor: false, extraYahooCharts: 0 },
       pieces: {},
     }), "utf8");
+  }
+  // Irregularity radar (lib/irregularity-radar.mjs, R6 2026-12-04, Owner
+  // only): stock-only shocks, unusual volume and decoupled pairs over the
+  // last five sessions, each linked to the Owner news events and earnings
+  // dates beside it. Rules only, no AI, no fetch. IRREGULARITY_RADAR=0 (Owner
+  // Settings) writes nothing, so the stored copy stays.
+  if (irregularityRadarEnabled(process.env)) {
+    try {
+      const barsBySym = {};
+      const earningsBySym = {};
+      for (const sym of TICKERS) {
+        const d = chains?.[sym];
+        if (!d) continue;
+        const bars = confirmedDailyBars(d._patternBars || d._bars, d.marketState, new Date(builtAtIso));
+        if (Array.isArray(bars) && bars.length) barsBySym[sym] = bars;
+        const ed = (d.earningsHx?.events || []).map((ev) => ev?.date).filter(Boolean);
+        if (ed.length) earningsBySym[sym] = ed;
+      }
+      let news = [];
+      try { news = newsLogRowsNow().map((r) => ({ sym: r.sym, at: r.at, seen: r.seen, type: r.type, title: r.title, impact: r.impact, surprise: r.surprise, src: r.src })); } catch { news = []; }
+      for (const [sym, d] of Object.entries(chains || {})) for (const ev of d?._newsEvents?.list || []) news.push({ sym, at: ev.at, type: ev.type, title: ev.title, impact: ev.impact, surprise: ev.surprise, src: ev.src });
+      const radar = buildIrregularityRadar({
+        barsBySym, earningsBySym, news, builtAtIso,
+        groupOf: (sym) => sectorGroupOf(sym),
+        isFund: (sym) => SECTORS[sym] === "ETF" || SEC_NEWS_FUND_SYMS.has(sym),
+      });
+      await writeFile(resolve(DATA_DIR, IRREGULARITY_RADAR_KEY), JSON.stringify(radar), "utf8");
+      console.log(`wrote data/${IRREGULARITY_RADAR_KEY} — ${radar.counts.shocks} shocks (${radar.counts.unexplainedShocks} with no news), ${radar.counts.volume} volume days, ${radar.counts.pairs} decoupled pairs of ${radar.counts.pairsTested}`);
+    } catch (err) {
+      console.log(`  ⚠ irregularity radar failed (non-fatal, stored copy kept): ${err?.message || err}`);
+    }
+  } else {
+    console.log("Irregularity radar switched off (IRREGULARITY_RADAR=0): stored copy kept.");
   }
   try {
     const bottomInfo = await writeBottomTrackerFile({
