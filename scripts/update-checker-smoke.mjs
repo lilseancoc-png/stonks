@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { readFile,readdir } from 'node:fs/promises';
 import vm from 'node:vm';
 import { UPDATE_FEATURES,UPDATE_STATUS_KEY,MONITORED_WORKFLOWS,inspectFeature,summarizeWorkflowRun,mergeWorkflowReports,assessWorkflows,expectedBuildSlot,heartbeatLimitMinutes,inspectPublishedFeatures,checkFeatureCadence } from '../lib/update-checker.mjs';
-import { inspectWorkflowLog,scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
+import { inspectWorkflowLog,scanPublishedArtifacts,DIAGNOSTICS_VERSION } from '../lib/update-checker-diagnostics.mjs';
 import { handleUpdateChecker } from '../lib/update-checker-http.mjs';
-import { collectUpdateStatus } from './collect-update-status.mjs';
+import { collectUpdateStatus,RESCAN_PER_PASS } from './collect-update-status.mjs';
 import { signSession,SESSION_COOKIE } from '../lib/session.mjs';
 import handler from '../api/auth/[action].js';
 import { serveDataKey } from '../lib/data-response.mjs';
@@ -106,6 +106,17 @@ assert.equal(missing.runs[0].logsChecked,false,'other log failures stay unverifi
 let calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:502};},store,dryRun:true,retryDelayMs:1}),/502/);assert.equal(calls,2,'a second 502 fails: one retry only');
 calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:404};},store,dryRun:true,retryDelayMs:1}),/404/);assert.equal(calls,1,'a 4xx is not retried');}
 await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>({ok:false,status:403}),store}),/403/);assert.equal(writes,1);
+// A run kept from before a log-rule change is read again with the current rule
+// (2026-12-04: an audit.yml run kept a "publication" match on "fail=0").
+{const prev=JSON.parse(JSON.stringify(saved));const oldRun=fixtureRun({id:4242,path:'audit.yml',conclusion:'success',jobs:[{id:4243,name:'audit',status:'completed',conclusion:'success',steps:[]}],created:'2026-10-30T19:00:00Z'});
+prev.runs.push({...summarizeWorkflowRun(oldRun.run,oldRun.jobs,repo),logsChecked:true,diagnosticsVersion:DIAGNOSTICS_VERSION-1,diagnostics:{findings:[{code:'publication',detail:'old rule',count:1}],unavailableJobs:0,expiredJobs:0}});
+saved=prev;const asked=[];
+const rescanFetch=async url=>{asked.push(url);if(url.endsWith('/actions/runs/4242'))return {ok:true,json:async()=>oldRun.run};if(url.includes('/runs/4242/jobs'))return {ok:true,json:async()=>({jobs:oldRun.jobs,total_count:1})};if(url.endsWith('/jobs/4243/logs'))return {ok:true,text:async()=>'WARN data.freshness pages=63 fail=0 warn=2'};return fakeFetch(url);};
+const again=await collectUpdateStatus({repo,token:'fixture',fetchImpl:rescanFetch,store,now:()=>clock});
+const row=again.runs.find(r=>r.id===4242);assert(row,'the kept older run stays in the report');assert.equal(row.diagnosticsVersion,DIAGNOSTICS_VERSION);assert.deepEqual(row.diagnostics.findings,[],'the old-rule finding is gone after a re-read');
+assert(asked.some(u=>u.endsWith('/actions/runs/4242')));
+asked.length=0;await collectUpdateStatus({repo,token:'fixture',fetchImpl:rescanFetch,store,now:()=>clock});assert(!asked.some(u=>u.endsWith('/actions/runs/4242')),'a run read under the current rule is not read again');
+assert(RESCAN_PER_PASS>0 && RESCAN_PER_PASS<=20);}
 assert.throws(()=>describeUpdateFeature({id:'new-unmapped-feature',label:'New'}),/explicit source/,'future features cannot silently become reference pages');
 // Guard coverage against future additions instead of relying on a remembered count.
 assert.deepEqual(UPDATE_FEATURES.map(f=>f.id).sort(),SITE_SECTIONS.flatMap(s=>s.items.map(i=>i.id)).sort());

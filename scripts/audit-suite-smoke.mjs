@@ -73,7 +73,7 @@ await put("engines-record.json", { builtAtIso: iso(5), open: [
   { tradeId: "E6", engine: "fundamentals", symbol: "AMD", side: "put", entryDate: "2026-11-21", netted: { by: "flow", mult: 0.5 }, contract: { structure: "long", qty: 1 } },
 ], closed: [{ tradeId: "E0", engine: "technicals", symbol: "NVDA", side: "call", entryDate: "2026-11-10", exitDate: "2026-11-05", outcome: "loss", optionPnlPct: -40 }] });
 await put("engines.json", { builtAtIso: iso(5), engines: [{ id: "technicals", open: [{}] }], scorecard: { rows: [{ id: "technicals", n: 40, avg: -9, winRate: 0.3 }] } });
-await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", detail: "coverage 10%" }, { id: "crowd", state: "warn", why: ["old shape"] }] } });
+await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }, { id: "accelerator-prices", state: "ok", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", detail: "coverage 10%" }, { id: "crowd", state: "warn", why: ["old shape"] }] } });
 await put("ai-cost-history.json", { days: [{ d: "2026-11-20", usd: 1.2, calls: 300 }, { d: "2026-11-23", usd: 4.6, calls: 900 }, { d: "2026-11-24", usd: 1.5, calls: 400 }] });
 await put("quant-labs.json", { builtAt: iso(5), calibration: { sources: [{ id: "toppicks-pop", n: 60, verdict: "worse", brier: 0.3 }, { id: "picks-pop", n: 47, verdict: "worse" }, { id: "loop", n: 40, verdict: "good" }] }, registry: { rows: [{ id: "book-a", n: 50, verdict: "lucky", t: 2.1, tNeeded: 3 }], summary: { holds: 0, lucky: 1 } } });
 await put("calendar.json", { builtAtIso: iso(5), events: [{ date: "2026-11-26", type: "earnings", symbol: "DE" }, { date: "2026-12-04", type: "macro", title: "Jobs report" }], coverage: {} });
@@ -83,6 +83,12 @@ await put("MSFT.json", { spot: 400, priceSeries: { ...bars(40, 400), c: [...bars
 await put("grades.json", { builtAtIso: iso(5), grades: { AAPL: { total: 3 } } });
 await put("news-events.json", { v: 1, rows: [{ id: "a", sym: "AAPL", type: "guidance", surprise: 3, confidence: 0.9 }, { id: "b", sym: "MSFT", type: "deal", surprise: 1, impact: "high", confidence: 0.2 }], review: [] });
 await put("owner-controls.json", { version: 1, log: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: iso(24 * (i % 20)), act: "avoid", text: "x" })) });
+// The Update Checker's record: one run read under today's log rule, one kept from an older rule.
+const { DIAGNOSTICS_VERSION } = await import("../lib/update-checker-diagnostics.mjs");
+await put("_stonks/update-checker/status.json", { version: 1, checkedAt: iso(1), runs: [
+  { id: 1, workflow: "daily.yml", runNumber: 1, createdAt: iso(2), diagnosticsVersion: DIAGNOSTICS_VERSION, logsChecked: true, diagnostics: { findings: [{ code: "ai-health" }] } },
+  { id: 2, workflow: "audit.yml", runNumber: 2, createdAt: iso(3), diagnosticsVersion: DIAGNOSTICS_VERSION - 1, logsChecked: true, diagnostics: { findings: [{ code: "publication" }] } },
+] });
 await put("_stonks/journal/v1/entries.json", { version: 1, entries: ["j0000001aaaaaaaa", "j0000002aaaaaaaa", "j0000003aaaaaaaa"].map((id) => ({ id, text: "call", call: { by: "2026-11-01" } })) });
 
 const ctx = await createContext({ store: dirStore(dir), now: NOW, site: false, github: null, githubOk: false, previous: { finishedAt: iso(48), commit: "abc", results: { "picks.track-record": { state: "pass", counts: { closed: 40 } }, "cost.ai": { state: "fail" }, "ops.switches": { state: "warn" } } } });
@@ -92,6 +98,16 @@ const results = await runChecks(ctx, storeChecks);
 const storeTouches = ctx.touches.list();
 const r = (id) => results[id];
 
+await t("providers: a source ok now is not counted as bad three days running", () => {
+  const items = r("providers.health").items;
+  assert.equal(items.find((x) => x.subject === "Vast / CoreWeave / Runpod / Lambda").state, "pass");
+  assert.equal(items.find((x) => x.subject === "GDELT Project").state, "fail");
+});
+await t("bugs.logs counts only findings made under the current log rule", () => {
+  const b = r("bugs.logs");
+  assert.equal(b.state, "warn");
+  assert.deepEqual(b.items.map((x) => x.detail), ["ai-health"]);
+});
 await t("every store check returns a state without throwing", () => {
   for (const c of storeChecks) {
     assert.ok(["pass", "warn", "fail", "skip"].includes(r(c.id).state), c.id);
