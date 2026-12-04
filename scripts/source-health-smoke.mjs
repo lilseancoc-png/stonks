@@ -236,6 +236,13 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   // has been zero for a week.
   const day2 = applyValueChecks(okRow("crowd-short-volume"), d("crowd-short-volume"), { profile: after, priorRow: zeroed, today: "2026-11-10" });
   assert.equal(day2.state, "partial"); assert.equal(day2.zeroSince.flowUsd, "2026-11-09");
+  // GPU list prices: a week-over-week change of 0 in every row is a quiet
+  // market (zeroFieldsOk), never a zeroed feed, on any build.
+  const gpuBefore = numericProfile({ benchmarks: rows("change7dPct", [1, 0, 2, 0, 3, 1]) });
+  const gpuAfter = numericProfile({ benchmarks: rows("change7dPct", [0, 0, 0, 0, 0, 0]) });
+  const gpu1 = applyValueChecks(okRow("accelerator-prices"), d("accelerator-prices"), { profile: gpuAfter, priorRow: { fp: gpuBefore.hash, fpSince: "2026-11-20", live: gpuBefore.live }, today: "2026-11-29" });
+  const gpu2 = applyValueChecks(okRow("accelerator-prices"), d("accelerator-prices"), { profile: gpuAfter, priorRow: gpu1, today: "2026-11-30" });
+  assert.equal(gpu2.state, "ok", "GPU price changes of 0 are healthy"); assert.equal(gpu2.zeroSince, undefined);
   // A by-name map counts as rows.
   assert.ok(numericProfile({ funds: { A: { flow: 1 }, B: { flow: 2 }, C: { flow: 0 }, D: { flow: 3 }, E: { flow: 4 } } }).live.includes("flow"));
   const after2 = numericProfile({ funds: rows("flowUsd", [0, 0, 0, 0, 0, 0]).map((r) => ({ ...r, price: r.price + 1 })) });

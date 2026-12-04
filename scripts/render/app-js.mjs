@@ -793,8 +793,12 @@ ${scenarioEventPhase.toString()}
       if (q.p.text) c += q.p.anchor === 'end'
         ? '<text class="sc-lbl" x="' + (cx - 6).toFixed(1) + '" y="' + (cy - 5).toFixed(1) + '" text-anchor="end">' + escapeHtml(q.p.text) + '</text>'
         : '<text class="sc-lbl" x="' + (cx + 6).toFixed(1) + '" y="' + (cy - 5).toFixed(1) + '">' + escapeHtml(q.p.text) + '</text>';
-      dots += q.p.href ? '<a href="' + escapeHtml(q.p.href) + '">' + c + '</a>'
-        : q.p.attr ? '<g class="sc-hit" role="button" tabindex="0" ' + q.p.attr + '>' + c + '</g>' : c;
+      // Every clickable dot gets a name (screen readers, the audit's named-
+      // controls check): its hover label on one line, else its text label.
+      var nm = String(q.p.label || q.p.text || '').replace(/\\s*\\n\\s*/g, ', ').trim();
+      var aria = nm ? ' aria-label="' + escapeHtml(nm) + '"' : '';
+      dots += q.p.href ? '<a href="' + escapeHtml(q.p.href) + '"' + aria + '>' + c + '</a>'
+        : q.p.attr ? '<g class="sc-hit" role="button" tabindex="0"' + aria + ' ' + q.p.attr + '>' + c + '</g>' : c;
       hov.push({ x: cx, y: cy, label: q.p.label || '' });
     }
     return '<svg class="sc-svg' + (opts.cls ? ' ' + opts.cls : '') + '" style="max-width:' + W + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeHtml(opts.ariaLabel || 'Scatter chart') + '" data-ch-xy' + chHoverAttr(hov) + '>' + g + dots + '</svg>';

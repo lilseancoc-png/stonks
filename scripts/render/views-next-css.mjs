@@ -24,6 +24,7 @@ export function renderViewsNextCss() {
 .mm-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; font: 500 12.5px/1.3 var(--font-sans); color: var(--muted-strong); }
 .mm-tools label { display: inline-flex; align-items: center; gap: 6px; }
 .mm-tools select { max-width: 240px; }
+.mm-check { min-height: 24px; }
 .mm-check input { margin: 0; }
 .mm-chart { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 6px; min-width: 0; }
 .mm-src { display: inline-flex; gap: 2px; margin: 0 0 10px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); max-width: 100%; }
