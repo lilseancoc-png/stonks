@@ -24,9 +24,13 @@ import { gateScoreboard } from '../lib/engines/gate-shadow.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
-const fx = await enginesFixture();
+// The fixture's made-up chains rate every option under the entry EV gate's
+// -1% bar (2026-12-02), so with the gate on every call becomes shares and no
+// option stays open. The page checks need option trades and a contract shared
+// with Top Picks, so this run turns the gate off; engines-smoke covers it.
+const fx = await enginesFixture({ env: { ENGINES_EV_GATE: '0' } });
 const view = fx.view;
-assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n >= 15, 'the fixture has open and closed engine trades');
+assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n + (view.total.shares?.n || 0) >= 15, 'the fixture has open and closed engine trades');
 assert.ok(fx.flagship && view.shared.length >= 1, 'the fixture has a contract shared with Top Picks');
 
 // The Top Picks trade carries a stated chance, as a new enrollment would.
@@ -52,7 +56,7 @@ view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view
 // projected read and Fundamentals a measure-only learning read.
 assert.ok(view.review && !view.review.error && view.review.putBrake && view.review.theme, 'the page file carries the review block');
 view.review = { ...view.review, putBrake: { on: true, below: 20, read: { score: 12, asOf: '2026-11-21', source: 'CNN' }, why: null, active: true },
-  theme: { on: true, capPct: 25, minOpen: 4, openLongs: 6, usd: 40000, groups: [{ group: 'Technology', usd: 24000, pct: 60 }, { group: 'Financials', usd: 16000, pct: 40 }] },
+  theme: { on: true, capPct: 25, minOpen: 4, openLongs: 6, usd: 1400000, basis: 'account', nav: 10000000, navCapUsd: 1000000, navCapPct: 10, groups: [{ group: 'Technology', usd: 1200000, pct: 86, pctNav: 12, atCap: true }, { group: 'Financials', usd: 200000, pct: 14, pctNav: 2, atCap: false }] },
   hy: { oas: 3.6, date: '2026-11-19', peak63: 5, p80: 4.1, sd: 0.6, chg20: -0.4, ease: true } };
 view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-11-20', names: 518, skipped: null,
   wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
@@ -215,6 +219,7 @@ try {
     { const rn = await s.page.locator('#eng-all-review-now').innerText();
       check(/CNN fear and greed 12/.test(rn) && /No new engine put while it is under 20/.test(rn), 'All engines shows the put brake holding with the reading');
       check(/6 open engine longs/.test(rn) && /At the cap: no new long/.test(rn) && (await s.page.locator('#eng-all-review-now tbody tr').count()) === 2 + 3, 'the theme cap lists each sector group and marks the one at the cap, then the wide-list basket');
+      check(/10% of the account \(\$1,000,000\)/.test(rn) && /of the account/i.test(rn) && /12%/.test(rn) && (rn.match(/At the cap: no new long/g) || []).length === 1, 'the theme cap reads on the account (Owner 2026-12-04): the cap in % and dollars, each group\'s share of the account, one group at the cap');
       check(/Easing from a wide peak/.test(rn) && /Wide-list Momentum \(shadow\)/.test(rn) && /WIDE1, WIDE2/.test(rn) && /518 names/.test(rn) && /hindsight/.test(rn), 'All engines shows the high-yield read and the wide-list basket beside the covered one');
       await s.page.locator('#eng-all-review-now').screenshot({ path: resolve(output, 'review-now-1440.png') }); }
     const withLedger = view.engines.reduce((n, e) => n + e.open.filter((t) => t.ledger).length, 0);

@@ -2293,6 +2293,48 @@ function recoveryEvidence(row, data, now = Date.now()) {
       return head + '<div class="stp-table-wrap"><table class="stp-grid" data-nosort><thead><tr><th scope="col" class="num">Strike</th>' + exps.map(function(e){ return '<th scope="col" class="num">' + escapeHtml(lbl(e)) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="stp-src">Stronger color means more contracts. The line between two rows marks the price (' + money(spot) + '). Strikes within 15% of the price, the nearest ' + exps.length + ' expirations, from the last build.</p>';
     }
+    // The chart read (lib/technical-analysis.mjs taSnapshot, technicals.ta):
+    // trend votes, volume, the Fibonacci leg and the support / resistance
+    // zones where several levels agree. Code only, no AI.
+    function taReadHtml(ta){
+      if (!ta || !ta.trend) return '';
+      var tr = ta.trend, vo = ta.volume || {}, lv = ta.levels || {};
+      function lean(v){ return v > 0 ? '<span class="stp-chg is-up">▲ up</span>' : v < 0 ? '<span class="stp-chg is-down">▼ down</span>' : '<span class="stp-chg is-flat">flat</span>'; }
+      var NAMES = { 'ema-stack': 'EMA 8 / 21 / 50', 'sma-stack': '50-day / 200-day', 'regression': '100-day regression', 'adx': 'ADX ' + (tr.adx != null ? num(tr.adx, 0) : ''), 'supertrend': 'Supertrend', 'ichimoku': 'Ichimoku cloud', 'structure': 'Swing highs / lows' };
+      var votes = (tr.votes || []).map(function(v){ return '<div class="stp-ret"><span>' + escapeHtml(NAMES[v.key] || v.key) + '</span><b>' + lean(v.vote) + '</b></div>'; }).join('');
+      var reg = (tr.regression || {}).d100 || {};
+      var html = '<section class="stp-sec"><h3 class="stp-h3">Technical read</h3>' +
+        '<p class="stp-lede">' + escapeHtml(String(ta.read || '')) + '</p>' +
+        '<p class="stp-src">Trend: ' + escapeHtml(tr.label || '') + ' (' + (tr.score > 0 ? '+' : '') + escapeHtml(String(tr.score)) + ' of ' + escapeHtml(String(tr.of)) + ' reads)</p>' +
+        '<div class="stp-returns">' + votes + '</div>';
+      var vrows = [
+        ['On-balance volume', vo.obvRising == null ? '—' : vo.obvRising ? 'rising' + (vo.obvNewHigh ? ', 55-day high' : '') : 'falling'],
+        ['Chaikin money flow (20)', vo.cmf20 != null ? num(vo.cmf20, 2) : '—'],
+        ['Money flow index (14)', vo.mfi14 != null ? num(vo.mfi14, 0) : '—'],
+        ['Up / down volume (20)', vo.upDownVol20 != null ? num(vo.upDownVol20, 2) + 'x' : '—'],
+        ['20-day VWAP', vo.vwap20 != null ? money(vo.vwap20) : '—'],
+        ['VWAP from the swing low', vo.avwapFromLow != null ? money(vo.avwapFromLow) : '—'],
+      ];
+      if (reg.slopePctDay != null) vrows.push(['100-day regression', 'about ' + num((Math.exp(reg.slopePctDay / 100 * 252) - 1) * 100, 0) + '% a year pace, fit ' + num(reg.r2, 2) + ', ' + (reg.z >= 0 ? '+' : '') + num(reg.z, 1) + ' sd from the line']);
+      html += '<details class="stp-more"><summary>Volume and trend detail (' + escapeHtml(vo.label || '') + ')</summary><table class="stp-table" data-nosort><tbody>' +
+        vrows.map(function(r){ return '<tr><td>' + escapeHtml(r[0]) + '</td><td class="num">' + escapeHtml(String(r[1])) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+      var fib = lv.fib;
+      if (fib && fib.levels && fib.levels.length){
+        html += '<details class="stp-more"><summary>Fibonacci levels of the last ' + (fib.leg === 'up' ? 'up' : 'down') + ' leg (' + money(fib.from) + ' to ' + money(fib.to) + ', ' + escapeHtml(fib.zone || '') + ')</summary><table class="stp-table" data-nosort><thead><tr><th scope="col">Level</th><th scope="col" class="num">Price</th></tr></thead><tbody>' +
+          fib.levels.map(function(x){ return '<tr><td>' + escapeHtml(x.pct) + '%</td><td class="num">' + money(x.price) + '</td></tr>'; }).join('') +
+          (fib.extensions || []).map(function(x){ return '<tr><td>' + escapeHtml(x.pct) + '% extension</td><td class="num">' + money(x.price) + '</td></tr>'; }).join('') +
+          '</tbody></table></details>';
+      }
+      var sup = lv.support || [], res = lv.resistance || [];
+      if (sup.length || res.length){
+        var zrow = function(z, kind){ return '<tr><td>' + kind + '</td><td class="num">' + money(z.price) + '</td><td class="num">' + (z.distAtr != null ? (z.distAtr > 0 ? '+' : '') + num(z.distAtr, 1) + ' ATR' : '—') + '</td><td>' + escapeHtml((z.sources || []).join(', ')) + '</td></tr>'; };
+        html += '<div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr><th scope="col">Zone</th><th scope="col" class="num">Price</th><th scope="col" class="num">Away</th><th scope="col">Levels that agree</th></tr></thead><tbody>' +
+          res.slice().reverse().map(function(z){ return zrow(z, 'Resistance'); }).join('') + sup.map(function(z){ return zrow(z, 'Support'); }).join('') + '</tbody></table></div>';
+      }
+      if (ta.patterns && ta.patterns.length) html += '<p class="stp-src">Last session: ' + escapeHtml(ta.patterns.map(function(p){ return p.label; }).join(', ')) + '</p>';
+      html += '<p class="stp-src">From daily bars at the last build' + (ta.asOf ? ' (' + escapeHtml(dateLabel(ta.asOf)) + ')' : '') + '. Not advice.</p></section>';
+      return html;
+    }
     function tabOverview(){
       var d = state.data || {};
       var f = d.fundamentals || {};
@@ -2323,6 +2365,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
           smaRows.map(function(r){ return '<tr><td>' + r[0] + '</td><td class="num">' + money(r[1]) + '</td><td class="num">' + chg((last / r[1] - 1) * 100, 1) + '</td></tr>'; }).join('') +
           '</tbody></table>' + (tech.rsi != null ? '<p class="stp-src">RSI (14 days): ' + num(tech.rsi, 0) + (tech.rsi >= 70 ? ', stretched after a strong run' : tech.rsi <= 30 ? ', stretched after a sharp drop' : '') + '</p>' : '') + '</section>';
       }
+      html += taReadHtml(tech.ta);
       if (f.targetMeanPrice != null && last){
         html += '<section class="stp-sec"><h3 class="stp-h3">Analyst price targets</h3><div class="stp-returns">' +
           '<div class="stp-ret"><span>Average target</span><b>' + money(f.targetMeanPrice) + '</b> ' + chg((f.targetMeanPrice / last - 1) * 100, 1) + '</div>' +
@@ -10765,7 +10808,7 @@ function engEvidenceNote(t){
     var rows = fx.map(function(f){ return li(f.on, f.label, who(f)); }).join('') + tr.map(function(t){ return li(t.on, t.label, engName(t.engine) + ', paper trial'); }).join('') +
       (wm && !wm.error ? li(!!wm.on, 'Wide-list Momentum shadow basket: the Momentum rule on about 520 S&P 500 and Nasdaq-100 names beside the covered list', 'paper only, never traded') : '') +
       '<li>' + engPill('Done', 'evb-s-pass') + ' Shadow variants: each shows a projected read date. Replayed on the 2007-2026 bench on real implied volatility; the washout-bounce shares and the earnings run-in shares variants are merged into their engines (since 2 December each of those calls is bought with a shares twin on the same signal), and the yields-falling 60-day calls variant ended (about 4 signals a year, too few to reach 30 paired closes) <span class="crd-dim">(Reversion, Earnings &amp; events, Macro)</span></li>';
-    return slpSection('eng-all-review', 'Strategy review pack (2 December 2026)', '<p class="evb-note">From the strategy review of every book. Puts were the biggest leak on the Webull paper account, most of them bought after the 20 November low with fear and greed at 9 to 19, so no engine opens a new put while it reads under 20 (the skipped put is a shadow trade; the earnings straddle trial is not held back). While the Top Picks call relief is on, the engines buy longs at full size and Downside opens no put. A trade against a side another engine or Top Picks holds opens at half size, and no new long goes into a sector group that already holds a quarter of the open engine longs. Reversion buys a held washout again in half-size share steps, 1 ATR deeper each time. With an option plus a shares twin, rich or very rich options buy the shares only (on the 2007-2026 bench on real implied volatility the very rich option trades lost about $342,000, in both halves). Learning records what it would do and applies none of it. Three paper trials start a live record, and a shadow basket shows how much of Momentum’s record comes from the hand-picked covered list. Each has its own switch in Owner Settings (Data &amp; desks → Strategy engines); off puts that part back for new trades. Open trades keep their exits. Nothing here changes a Top Pick.</p><ul class="eng-fixes">' + rows + '</ul>');
+    return slpSection('eng-all-review', 'Strategy review pack (2 December 2026)', '<p class="evb-note">From the strategy review of every book. Puts were the biggest leak on the Webull paper account, most of them bought after the 20 November low with fear and greed at 9 to 19, so no engine opens a new put while it reads under 20 (the skipped put is a shadow trade; the earnings straddle trial is not held back). While the Top Picks call relief is on, the engines buy longs at full size and Downside opens no put. A trade against a side another engine or Top Picks holds opens at half size, and no new long goes into a sector group that already holds 10% of the account in open engine longs (a quarter of the open engine longs when no account value is read; on the account since 4 December 2026). Reversion buys a held washout again in half-size share steps, 1 ATR deeper each time. With an option plus a shares twin, rich or very rich options buy the shares only (on the 2007-2026 bench on real implied volatility the very rich option trades lost about $342,000, in both halves). Learning records what it would do and applies none of it. Three paper trials start a live record, and a shadow basket shows how much of Momentum’s record comes from the hand-picked covered list. Each has its own switch in Owner Settings (Data &amp; desks → Strategy engines); off puts that part back for new trades. Open trades keep their exits. Nothing here changes a Top Pick.</p><ul class="eng-fixes">' + rows + '</ul>');
   }
   // Its live reads on All engines: what each rule sees at the latest run.
   function engReviewNowHtml(d){
@@ -10777,15 +10820,16 @@ function engEvidenceNote(t){
     var lis = [];
     lis.push('<li><b>Put brake:</b> ' + (pb.read ? 'CNN fear and greed ' + pb.read.score + ' (' + escapeHtml(engDay(pb.read.asOf)) + '). ' + (pb.active ? '<span class="sig-neg">No new engine put while it is under ' + pb.below + '.</span>' : 'Not under ' + pb.below + ': puts may open.') : 'No usable reading (' + escapeHtml(pb.why || 'none') + '), so the brake does not hold anything back.') + off(pb) + '</li>');
     lis.push('<li><b>Call relief:</b> ' + (rl.active ? 'On: engine longs at full size, no new Downside put.' : 'Not active' + (rl.reason ? ' (' + escapeHtml(rl.reason) + ')' : '') + '.') + off(rl) + '</li>');
-    var groups = (th.groups || []).map(function(g){ var at = th.openLongs >= th.minOpen && g.pct != null && g.pct >= th.capPct; return '<tr><td class="l">' + escapeHtml(g.group) + '</td><td class="num">' + engUsd(g.usd).replace('+', '') + '</td><td class="num">' + (g.pct != null ? g.pct + '%' : '—') + '</td><td>' + (at ? engPill('At the cap: no new long', 'evb-s-collect') : engPill('Room', 'evb-s-pass')) + '</td></tr>'; }).join('');
-    lis.push('<li><b>Theme cap:</b> ' + (th.openLongs || 0) + ' open engine long' + (th.openLongs === 1 ? '' : 's') + ' worth ' + engUsd(th.usd).replace('+', '') + (th.openLongs < th.minOpen ? '; the cap reads once ' + th.minOpen + ' are open.' : '; a group at ' + th.capPct + '% or more takes no new long.') + off(th) + '</li>');
+    var onNav = th.basis === 'account';
+    var groups = (th.groups || []).map(function(g){ var at = g.atCap != null ? g.atCap : (th.openLongs >= th.minOpen && g.pct != null && g.pct >= th.capPct); return '<tr><td class="l">' + escapeHtml(g.group) + '</td><td class="num">' + engUsd(g.usd).replace('+', '') + '</td><td class="num">' + (g.pct != null ? g.pct + '%' : '—') + '</td>' + (onNav ? '<td class="num">' + (g.pctNav != null ? g.pctNav + '%' : '—') + '</td>' : '') + '<td>' + (at ? engPill('At the cap: no new long', 'evb-s-collect') : engPill('Room', 'evb-s-pass')) + '</td></tr>'; }).join('');
+    lis.push('<li><b>Theme cap:</b> ' + (th.openLongs || 0) + ' open engine long' + (th.openLongs === 1 ? '' : 's') + ' worth ' + engUsd(th.usd).replace('+', '') + (onNav ? '; a group holding ' + th.navCapPct + '% of the account (' + engUsd(th.navCapUsd).replace('+', '') + ') or more takes no new long.' : th.openLongs < th.minOpen ? '; the cap reads once ' + th.minOpen + ' are open.' : '; a group at ' + th.capPct + '% or more of the engine longs takes no new long (no account value read, so the cap is not on the account).') + off(th) + '</li>');
     lis.push('<li><b>Net the book:</b> a trade against a held side opens at ' + slpNum((rv.oppositeHalf && rv.oppositeHalf.mult) || 0.5, 1) + 'x.' + off(rv.oppositeHalf) + '</li>');
     lis.push('<li><b>Dip ladder:</b> ' + (dl.open || 0) + ' step' + (dl.open === 1 ? '' : 's') + ' open (Reversion washout and capitulation names, ' + (dl.stepAtr || 1) + ' ATR deeper each time, ' + (dl.maxSteps || 3) + ' buys a name at most, ' + Math.round((dl.addBudgetX || 0.5) * 100) + '% of the budget each).' + off(dl) + '</li>');
     var tb = rv.twinBudget;
     if (tb) lis.push('<li><b>One budget per signal:</b> ' + (tb.on ? 'an option and its shares twin split one risk budget (' + Math.round((tb.optionShare || 0.5) * 100) + '% to the option, the rest to the shares).' : 'each leg takes a whole budget.') + off(tb) + '</li>');
     lis.push('<li><b>Vehicle by IV</b> and <b>measure-only learning:</b> ' + (rv.ivVehicle && rv.ivVehicle.on ? 'on' : 'vehicle off') + ', ' + (rv.learnMeasure && rv.learnMeasure.on ? 'on' : 'learning acts') + '.</li>');
     lis.push('<li><b>High-yield spreads</b> (Macro’s HYG trial): ' + (hy ? slpNum(hy.oas, 2) + '% (' + escapeHtml(engDay(hy.date)) + '), 63-session peak ' + slpNum(hy.peak63, 2) + '%, the year’s 80th percentile ' + slpNum(hy.p80, 2) + '%, ' + slpPts(hy.chg20, 2) + ' in 20 sessions. ' + (hy.ease ? '<b>Easing from a wide peak: the trial may buy HYG.</b>' : 'Not an easing from a wide peak.') : 'no reading at the last run') + '</li>');
-    var themeTable = groups ? slpTable([['Sector group', 'l'], ['Open longs', 1], ['Share', 1], ['New longs']], groups) : '';
+    var themeTable = groups ? slpTable(onNav ? [['Sector group', 'l'], ['Open longs', 1], ['Share of longs', 1], ['Of the account', 1], ['New longs']] : [['Sector group', 'l'], ['Open longs', 1], ['Share', 1], ['New longs']], groups) : '';
     return slpSection('eng-all-review-now', 'Strategy review pack: what it reads now', '<ul class="eng-notes">' + lis.join('') + '</ul>' + themeTable + engWideMomHtml(d.wideMomentum));
   }
   // The wide-list Momentum shadow basket beside the covered-list one.
@@ -14970,6 +15014,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
+    if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -19870,7 +19915,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var exportShot = null; // last picture made: { key, blob }
     // Learn & help pages are guides and legal text, not data.
     var EXPORT_SKIP_SECTIONS = { learn: 1 };
-    var EXPORT_SOURCES = {"home":["heatmap.json"],"brief":["briefs.json"],"news":["news-feed.json"],"heatmap":["heatmap.json"],"calendar":["calendar.json"],"overnight":["correlations.json"],"tickers":["heatmap.json","grades.json"],"compare":["grades.json"],"earnings":["earnings-tracker.json"],"calls":["earnings-calls.json"],"f13":["13f.json"],"pending-buyouts":["pending-buyouts.json"],"bonds-usd":["macro-history.json"],"commodities":["commodities.json"],"central-bank-gold":["central-bank-gold.json"],"capital-raises":["capital-raises.json","ipo-credit.json"],"flow":["unusual.json"],"volume":["volume-flags.json"],"oi":["oi-tracker.json"],"iv-trend":["iv-trending.json"],"ma-tracker":["ma-tracker.json"],"streaks":["streaks.json"],"pattern-lab":["pattern-recognition.json"],"spillover":["spillover-pairs.json"],"index-cal":["index-calendar.json"],"ai-capex":["ai-capex.json"],"ram-prices":["ram-prices.json"],"accelerator-prices":["accelerator-prices.json"],"search-interest":["search-interest.json"],"unified-signal-engine":["market-analysis.json","sector-rotation.json"],"market":["regime-history.json","correlations.json"],"risk":["market-analysis.json"],"bottom-tracker":["bottom-tracker.json"],"party-tracker":["party-tracker.json"],"history-rhymes":["history-rhymes.json","history-rhymes-owner.json"],"prediction-markets":["prediction-odds.json","prediction-odds-owner.json"],"ai-disruption":["ai-disruption.json","ai-disruption-owner.json"],"picks":["picks.json","picks-open.json"],"engines":["engines.json","engines-record.json"],"leaps":["leaps-picks.json"],"stocks":["stock-picks.json"],"rotation":["sector-rotation.json"],"levetf":["leveraged-etfs.json"],"open-picks":["picks-open.json","picks-accuracy.json"],"track":["picks-accuracy.json","picks-changes.json","picks-roster.json","grades-history.json"],"quant":["quant.json"],"quant-labs":["quant-labs.json"],"valuation-lab":["valuation-lab.json"],"earnings-forecast":["earnings-forecast.json"]};
+    var EXPORT_SOURCES = {"home":["heatmap.json"],"brief":["briefs.json"],"news":["news-feed.json"],"heatmap":["heatmap.json"],"calendar":["calendar.json"],"overnight":["correlations.json"],"tickers":["heatmap.json","grades.json"],"compare":["grades.json"],"earnings":["earnings-tracker.json"],"calls":["earnings-calls.json"],"f13":["13f.json"],"pending-buyouts":["pending-buyouts.json"],"bonds-usd":["macro-history.json"],"commodities":["commodities.json"],"central-bank-gold":["central-bank-gold.json"],"capital-raises":["capital-raises.json","ipo-credit.json"],"flow":["unusual.json"],"volume":["volume-flags.json"],"oi":["oi-tracker.json"],"iv-trend":["iv-trending.json"],"ma-tracker":["ma-tracker.json"],"streaks":["streaks.json"],"pattern-lab":["pattern-recognition.json"],"spillover":["spillover-pairs.json"],"index-cal":["index-calendar.json"],"ai-capex":["ai-capex.json"],"ram-prices":["ram-prices.json"],"accelerator-prices":["accelerator-prices.json"],"search-interest":["search-interest.json"],"unified-signal-engine":["market-analysis.json","sector-rotation.json"],"market":["regime-history.json","correlations.json"],"risk":["market-analysis.json"],"bottom-tracker":["bottom-tracker.json"],"party-tracker":["party-tracker.json"],"history-rhymes":["history-rhymes.json","history-rhymes-owner.json"],"prediction-markets":["prediction-odds.json","prediction-odds-owner.json"],"ai-disruption":["ai-disruption.json","ai-disruption-owner.json"],"picks":["picks.json","picks-open.json"],"engines":["engines.json","engines-record.json"],"leaps":["leaps-picks.json"],"stocks":["stock-picks.json"],"rotation":["sector-rotation.json"],"levetf":["leveraged-etfs.json"],"open-picks":["picks-open.json","picks-accuracy.json"],"track":["picks-accuracy.json","picks-changes.json","picks-roster.json","grades-history.json"],"quant":["quant.json"],"quant-labs":["quant-labs.json","irregularity-radar.json"],"valuation-lab":["valuation-lab.json"],"earnings-forecast":["earnings-forecast.json"]};
     function exportOwner(){ return HAS_OWNER_ACCESS && !IS_EMBED; }
     function exportTabNow(){
       var a = document.querySelector('[data-page-tab][aria-controls][aria-selected="true"]');
@@ -21918,6 +21963,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (name === 'open-picks' && HAS_TRACK_RECORD && typeof loadOpenPicks === 'function') loadOpenPicks();
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -21992,6 +22038,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (name === 'spillover' && typeof loadSpillover === 'function') loadSpillover();
         if (name === 'quant' && typeof loadQuant === 'function') loadQuant();
         if (name === 'quant-labs' && typeof loadQuantLabs === 'function') loadQuantLabs();
+        if (name === 'quant-labs' && typeof loadIrregularityRadar === 'function') loadIrregularityRadar();
         if (name === 'valuation-lab' && typeof loadValuationLab === 'function') loadValuationLab();
       if (name === 'levetf' && typeof loadLevEtf === 'function') loadLevEtf();
       // The sidebar scrolls vertically when the tab list outgrows the
@@ -38918,7 +38965,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const pct = value => finite(value) ? (value > 0 ? '+' : '') + number(value) + '%' : '—';
   const store = (key, fallback) => views.get('pattern-lab.' + key, fallback);
   const valid = (value, values, fallback) => values.includes(value) ? value : fallback;
-  const names = {seasonality:'Index seasonality', volatility:'Volatility clustering', leadLag:'Cross-asset relationships', divergences:'Price divergences', breadth:'Breadth disagreement', sentiment:'Sentiment disagreement'};
+  const names = {odds:'Trend age and big days', seasonality:'Index seasonality', volatility:'Volatility clustering', leadLag:'Cross-asset relationships', divergences:'Price divergences', breadth:'Breadth disagreement', sentiment:'Sentiment disagreement'};
   const state = {data:null, pending:false, error:null, bound:false,
     view:valid(store('view','overview'), ['overview','charts','tables'], 'overview'),
     study:valid(store('study','all'), ['all',...Object.keys(names)], 'all'),
@@ -39046,10 +39093,54 @@ function scenarioEventPhase(ev, now = Date.now()) {
       (state.view === 'charts' ? bars('Weekday returns',(season.weekdays || []).map(row=>({label:row.name,n:row.n,value:row.avgPct,provisional:row.provisional})),'Mean daily return (%)', note) +
         bars('Recurring windows', ['turnOfMonth','opexWeek','santa','midterm'].map(key=>({label:{turnOfMonth:'Turn of month',opexWeek:'Expiration week',santa:'Santa window',midterm:'Midterm year'}[key],n:season[key]?.n,value:season[key]?.avgPct,provisional:season[key]?.provisional})),'Mean full-window return (%)','Window lengths differ; compare each with its own history, rather than ranking them as interchangeable signals.') : '');
   }
+  // Trend age and big days (lib/pattern-trend-age.mjs, 2026-12-04): each half
+  // of the history is shown apart with its count, so a pattern that holds in
+  // one half only is visible.
+  const oddsCell = row => row && finite(row.pct ?? row.upPct) ? number(row.pct ?? row.upPct, 1) + '%<small> n=' + escape(row.n) + '</small>' : '—';
+  function bigDayBlock(sym, b) {
+    if (!b || b.unavailable || !Array.isArray(b.halves)) return '<p class="pat-note">' + escape(sym) + ' history is too short for this study.</p>';
+    const [h1, h2] = b.halves, t = b.today || {};
+    const head = '<tr><th scope="col">' + escape(sym) + ' day</th>' + b.halves.map(h => '<th scope="col">Next day up · ' + escape(String(h.from).slice(0,4) + '-' + String(h.to).slice(0,4)) + '</th><th scope="col">Avg next day</th>').join('') + '</tr>';
+    const line = (label, a, c, now) => '<tr' + (now ? ' class="is-now"' : '') + '><th scope="row">' + escape(label) + (now ? ' <small>(today)</small>' : '') + '</th><td>' + oddsCell(a) + '</td><td>' + pct(a?.avgPct) + '</td><td>' + oddsCell(c) + '</td><td>' + pct(c?.avgPct) + '</td></tr>';
+    const body = h1.states.map((st, i) => line(st.label, st, h2.states[i], st.key === t.state)).join('') + line('All days (baseline)', h1.all, h2.all, false);
+    const nowRow = t.state ? h2.states.find(st => st.key === t.state) : null;
+    return '<p class="pat-takeaway">' + escape(sym) + ' on ' + escape(t.date || '—') + ': ' + pct(t.retPct) + ' (' + number(t.z) + ' times its 20-session daily move), a ' + escape(String(t.label || 'unrated').toLowerCase()) + '.' + (nowRow && finite(nowRow.upPct) ? ' In the newer half the next session closed up ' + number(nowRow.upPct, 1) + '% of the time after such days, against ' + number(h2.all?.upPct, 1) + '% on all days.' : '') + '</p>' +
+      '<div class="pat-heat-scroll"><table class="pat-odds-table" data-nosort><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function oddsSection(o) {
+    if (!o) return '<p class="pat-note">This snapshot predates the trend-age and big-day study. The next data build adds it.</p>';
+    if (o.off) return '<p class="pat-note">' + escape(o.note || 'Switched off.') + '</p>';
+    if (o.error) return '<p class="pat-note">The study did not build this time: ' + escape(o.error) + '</p>';
+    let html = '<h4>SPY and QQQ: the next session after a big day</h4><p class="pat-note">' + escape(o.bigDays?.rule || '') + '</p>';
+    for (const sym of Object.keys(o.bigDays?.symbols || {})) html += bigDayBlock(sym, o.bigDays.symbols[sym]);
+    const ta = o.trendAge || {};
+    html += '<h4>Trend age: does a trend of this age last 20 more sessions?</h4>';
+    if (ta.unavailable) return html + '<p class="pat-note">' + escape(ta.note || 'Trend-age table unavailable.') + '</p>';
+    html += '<p class="pat-note">' + escape(ta.rule || '') + ' ' + escape(ta.source || '') + '.</p>';
+    const halves = ta.halves || [];
+    const ages = halves[0]?.table?.up?.ages || [];
+    const head = '<tr><th scope="col">Trend age (sessions)</th>' + ['up','down'].map(d => halves.map(h => '<th scope="col">' + (d === 'up' ? 'Up' : 'Down') + ' · ' + escape(h.label) + '</th>').join('')).join('') + '</tr>';
+    const body = ages.map((a, i) => '<tr><th scope="row">' + escape(a.age) + '+</th>' + ['up','down'].map(d => halves.map(h => '<td>' + oddsCell(h.table?.[d]?.ages?.[i]) + '</td>').join('')).join('') + '</tr>').join('') +
+      '<tr class="pat-heat-foot"><th scope="row">Median length</th>' + ['up','down'].map(d => halves.map(h => '<td>' + escape(h.table?.[d]?.medianLen ?? '—') + ' <small>of ' + escape(h.table?.[d]?.runs ?? 0) + '</small></td>').join('')).join('') + '</tr>';
+    html += '<div class="pat-heat-scroll"><table class="pat-odds-table" data-nosort><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    const cur = (ta.current || []).filter(row => matches(row.symbol));
+    const shown = state.view === 'overview' ? cur.slice(0, 8) : cur;
+    html += '<h4>Covered stocks now</h4><p class="pat-note">' + cur.length + ' stocks match. Each reads the table row for the age its trend has reached. "At least" means the trend was already running when the two-year history starts.</p>' + table([
+      {label:'Ticker', cell:row=>link(row.symbol), sort:row=>row.symbol},
+      {label:'Trend', cell:row=>escape(row.dir === 'up' ? 'Above 50-day' : 'Below 50-day') + (row.pending ? '<small> · ' + escape(row.pending) + ' of 5 sessions on the other side</small>' : ''), sort:row=>row.dir},
+      column('Since','start'),
+      {label:'Age (sessions)', num:true, cell:row=>(row.ageAtLeast ? 'at least ' : '') + escape(row.age), sort:row=>row.age},
+      ...halves.map((h, i) => ({label:'Lasts 20 more · ' + h.label, num:true, cell:row=>oddsCell(row.odds?.[i]), sort:row=>row.odds?.[i]?.pct ?? null})),
+    ], shown, 'trend-age', 'No covered stock matches this filter.') + (state.view === 'overview' && cur.length > shown.length ? '<p class="pat-note">Showing the 8 oldest up-trends first. Open Tables for all ' + cur.length + '.</p>' : '');
+    return html + '<p class="pat-note">' + escape(ta.caveat || '') + '</p>';
+  }
   function section(key, pieces) {
     const s = pieces[key] || {}, rows = summaryRows(pieces).filter(row=>row.study === key);
     let takeaway = '', body = '';
-    if (key === 'volatility') {
+    if (key === 'odds') {
+      takeaway = 'Two counting studies: how long trends last by age, and what SPY and QQQ did the session after a big day. Context only; nothing here is a signal the site trades.';
+      body = oddsSection(pieces.odds);
+    } else if (key === 'volatility') {
       takeaway = s.state && s.state !== 'unavailable' ? 'SPY volatility is ' + s.state + '. This describes move size, rather than market direction.' : 'SPY volatility coverage is unavailable.';
       body = state.view === 'tables' ? evidenceTable(rows,key) : bars('Move size after each volatility state', rows.map(row=>({label:row.label,n:row.n,value:row.mean,provisional:row.sample==='Limited sample'})), 'Mean next-session absolute move (%)', s.advisory || 'Historical comparison only.');
       body += '<p class="pat-note">5-session realized volatility: ' + pct(s.rv5Pct) + ' annualized · 20-session: ' + pct(s.rv20Pct) + ' annualized.</p>';
@@ -39106,6 +39197,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function exportSummary() {
     const pieces = state.data?.pieces || {}, rows = summaryRows(pieces);
     if (state.study === 'all' || state.study === 'leadLag') for (const row of pieces.leadLag?.rows || []) if (matches(row.us)) rows.push({study:'leadLag',label:row.us+' / '+row.peer,unit:'Association coefficients',n:peerRead(row).n,beta:peerRead(row).beta,t:peerRead(row).t,corr60:row.corr60,corr120:row.corr120,timing:peerRead(row).timing});
+    const o = pieces.odds;
+    if (o && (state.study === 'all' || state.study === 'odds')) {
+      for (const [sym, b] of Object.entries(o.bigDays?.symbols || {})) for (const h of b.halves || []) for (const st of [...(h.states || []), {label:'All days', ...(h.all || {})}]) rows.push({study:'odds', label:sym + ' after ' + st.label + ' · ' + String(h.from).slice(0,4) + '-' + String(h.to).slice(0,4), unit:'Next session up (%)', n:st.n, positive:st.upPct, mean:st.avgPct});
+      for (const h of o.trendAge?.halves || []) for (const d of ['up','down']) for (const a of h.table?.[d]?.ages || []) rows.push({study:'odds', label:(d === 'up' ? 'Up' : 'Down') + ' trend age ' + a.age + '+ · ' + h.label, unit:'Lasts 20 more sessions (%)', n:a.n, positive:a.pct});
+    }
     const fields = ['study','label','unit','n','mean','median','positive','baseline','gap','worst','best','beta','t','corr60','corr120','timing'];
     const body = [fields,...rows.map(row=>fields.map(key=>row[key]))].map(row=>row.map(value=>'"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\r\n');
     const url = host.URL.createObjectURL(new host.Blob([body],{type:'text/csv;charset=utf-8'}));
@@ -39149,6 +39245,98 @@ function scenarioEventPhase(ev, now = Date.now()) {
   return {load,render};
 })(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
   function loadPatternLab(){ patternLab.load(); }
+  // Irregularity radar (Owner Quant labs page, lib/irregularity-radar.mjs).
+  var irregularityRadar = (function irregularityRadarFactory(host, doc, views, symbolHref, dataUrl, openSymbol) {
+  const $ = id => doc.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  const num = (value, digits = 2) => finite(value) ? value.toFixed(digits) : '—';
+  const pct = value => finite(value) ? (value > 0 ? '+' : '') + value.toFixed(2) + '%' : '—';
+  const state = {data:null, pending:false, error:null, bound:false, onlyUnexplained:views.get('irr-radar.unexplained', false)};
+  const link = symbol => '<a class="pat-sym" href="' + esc(symbolHref(symbol)) + '" data-irr-open="' + esc(symbol) + '">' + esc(symbol) + '</a>';
+  function newsHtml(row) {
+    const bits = [];
+    if (row.earnings) bits.push('<span class="irr-tag irr-earn">Earnings ' + esc(row.earnings) + '</span>');
+    for (const n of row.news || []) bits.push('<span class="irr-news"><b>' + esc(n.date) + '</b> ' + esc(n.title) + (n.source ? ' <small>' + esc(n.source) + (n.impact ? ' · ' + esc(n.impact) + ' impact' : '') + '</small>' : '') + '</span>');
+    return bits.length ? bits.join('') : '<span class="irr-tag irr-none">No news found</span>';
+  }
+  function table(cols, rows, key, empty) {
+    return views.tableHtml(cols, rows, {key:'irr-' + key, empty});
+  }
+  function render() {
+    const root = $('irregularity-radar-root'), eye = $('irregularity-radar-eyebrow');
+    if (!root) return;
+    if (!state.data) { root.innerHTML = '<p class="hint">' + (state.error ? 'The radar could not load (' + esc(state.error.message || state.error) + '). <button type="button" class="book-more" data-irr-retry>Retry</button>' : 'Loading the radar…') + '</p>'; return; }
+    const d = state.data, c = d.counts || {}, rt = d.ruleText || {};
+    if (eye) eye.textContent = 'Owner · ' + (d.window?.from || '—') + ' to ' + (d.window?.to || '—');
+    const keep = row => !state.onlyUnexplained || !row.explained;
+    const shocks = (d.shocks || []).filter(keep), volume = (d.volume || []).filter(keep);
+    const pairs = (d.pairs || []).filter(p => !state.onlyUnexplained || !(p.aLink?.explained || p.bLink?.explained));
+    const stale = Date.parse(d.builtAtIso);
+    root.innerHTML =
+      '<div class="irr-kpis"><div><b>' + esc(c.shocks ?? 0) + '</b><span>stock-only shocks</span></div><div><b>' + esc(c.unexplainedShocks ?? 0) + '</b><span>with no news found</span></div><div><b>' + esc(c.volume ?? 0) + '</b><span>3x volume days</span></div><div><b>' + esc(c.pairs ?? 0) + '</b><span>pairs broke apart (of ' + esc(c.pairsTested ?? 0) + ' linked)</span></div></div>' +
+      '<label class="irr-toggle"><input type="checkbox" data-irr-unexplained' + (state.onlyUnexplained ? ' checked' : '') + '> Only rows with no news found</label>' +
+      ((!finite(stale) || Date.now() - stale > 72 * 3600000) ? '<p class="pat-flag" role="status">This radar is more than three days old.</p>' : '') +
+      '<h3 class="irr-h">Stock-only shocks</h3><p class="hint">' + esc(rt.shocks || '') + '</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
+        {label:'Day', cell:r => esc(r.date), sort:r => r.date},
+        {label:'Move', num:true, cell:r => pct(r.retPct), sort:r => r.retPct},
+        {label:'vs market (sd)', num:true, cell:r => num(r.zMarket), sort:r => Math.abs(r.zMarket)},
+        {label:'vs sector (sd)', num:true, cell:r => num(r.zSector) + (r.sectorUsed ? '' : '<small> market</small>'), sort:r => Math.abs(r.zSector)},
+        {label:'Volume', num:true, cell:r => finite(r.volRatio) ? num(r.volRatio, 1) + 'x' : '—', sort:r => r.volRatio},
+        {label:'News beside it', cell:r => newsHtml(r), sort:r => r.explained ? 1 : 0},
+      ], shocks, 'shocks', 'No stock-only shock in the last five sessions.') +
+      '<h3 class="irr-h">Unusual volume</h3><p class="hint">' + esc(rt.volume || '') + '</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol) + (r.fund ? '<small> fund</small>' : ''), sort:r => r.symbol},
+        {label:'Day', cell:r => esc(r.date), sort:r => r.date},
+        {label:'Volume', num:true, cell:r => num(r.volRatio, 1) + 'x', sort:r => r.volRatio},
+        {label:'Move', num:true, cell:r => pct(r.retPct), sort:r => r.retPct},
+        {label:'vs sector (sd)', num:true, cell:r => num(r.zSector), sort:r => finite(r.zSector) ? Math.abs(r.zSector) : null},
+        {label:'News beside it', cell:r => newsHtml(r), sort:r => r.explained ? 1 : 0},
+      ], volume, 'volume', 'No 3x volume day in the last five sessions.') +
+      '<h3 class="irr-h">Pairs that broke apart</h3><p class="hint">' + esc(rt.pairs || '') + '</p>' +
+      table([
+        {label:'Pair', cell:r => link(r.a) + ' / ' + link(r.b), sort:r => r.a + r.b},
+        {label:'Link beyond market (120 sessions)', num:true, cell:r => num(r.corr) + '<small> beta ' + num(r.beta) + '</small>', sort:r => r.corr},
+        {label:'Last 20 sessions', num:true, cell:r => num(r.corr20), sort:r => r.corr20},
+        {label:'5-session moves', cell:r => esc(r.a) + ' ' + pct(r.aPct) + ' · ' + esc(r.b) + ' ' + pct(r.bPct), sort:r => r.gapPct},
+        {label:'Gap (sd)', num:true, cell:r => num(r.z) + '<small> ' + esc(r.read || '') + '</small>', sort:r => Math.abs(r.z)},
+        {label:'News beside it', cell:r => '<div><b>' + esc(r.a) + '</b> ' + newsHtml(r.aLink || {}) + '</div><div><b>' + esc(r.b) + '</b> ' + newsHtml(r.bLink || {}) + '</div>', sort:r => (r.aLink?.explained ? 1 : 0) + (r.bLink?.explained ? 1 : 0)},
+      ], pairs, 'pairs', 'No linked pair broke apart in the last five sessions.') +
+      '<p class="hint">' + esc(rt.news || '') + ' ' + esc(d.note || '') + '</p>';
+  }
+  function bind() {
+    const root = $('irregularity-radar-root');
+    if (!root || state.bound) return;
+    state.bound = true;
+    root.addEventListener('click', event => {
+      const open = event.target.closest('a[data-irr-open]');
+      if (open && typeof openSymbol === 'function' && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openSymbol(open.dataset.irrOpen); return; }
+      if (event.target.closest('[data-irr-retry]')) load(true);
+    });
+    root.addEventListener('change', event => {
+      if (!event.target.hasAttribute('data-irr-unexplained')) return;
+      state.onlyUnexplained = !!event.target.checked; views.set('irr-radar.unexplained', state.onlyUnexplained); render();
+    });
+  }
+  async function load(force = false) {
+    bind();
+    if (state.pending) return;
+    if (state.data && !force) { render(); return; }
+    state.pending = true; state.error = null; render();
+    try {
+      const response = await host.fetch(dataUrl('irregularity-radar.json'), {cache:'no-store', credentials:'same-origin'});
+      if (response.status === 404) throw Error('not built yet; the next data build creates it');
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      state.data = await response.json();
+    } catch (error) { state.error = error; }
+    finally { state.pending = false; render(); }
+  }
+  return {load, render};
+})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
+  function loadIrregularityRadar(){ irregularityRadar.load(); }
 
 
   // --- AI CapEx (Alt data section) ----------------------------------------
@@ -44188,8 +44376,140 @@ function scenarioEventPhase(ev, now = Date.now()) {
     services: [{"id":"claude","label":"Claude API","kind":"metered","payerKey":"COST_PAYER_CLAUDE","payerDefault":"minime","what":"Every scheduled AI call: the news read, the Top Picks grader, market themes, briefs and earnings-call summaries.","tracked":"Priced per call from the token counts Anthropic returns, at Anthropic's list prices. With an admin key, Anthropic's own bill is shown beside it."},{"id":"gemini","label":"Gemini API (backup)","kind":"metered","payerKey":"COST_PAYER_GEMINI","payerDefault":"unset","what":"Only used when a Claude call fails and the Gemini fallback is on.","tracked":"Priced per call from Google's token counts at the paid rates. Google's own bill needs a billing export and is not read."},{"id":"vercel","label":"Vercel","kind":"plan","plan":"Hobby (free)","payerKey":"COST_PAYER_VERCEL","payerDefault":"free","usdKey":"COST_VERCEL_USD","per":"month","what":"Hosts the site and its server functions."},{"id":"r2","label":"Cloudflare R2","kind":"plan","plan":"Free tier (10 GB)","payerKey":"COST_PAYER_R2","payerDefault":"free","usdKey":"COST_R2_USD","per":"month","what":"The private data store every build reads and writes."},{"id":"github","label":"GitHub","kind":"plan","plan":"Free (public repo, Actions included)","payerKey":"COST_PAYER_GITHUB","payerDefault":"free","usdKey":"COST_GITHUB_USD","per":"month","what":"The code and the scheduled builds (GitHub Actions)."},{"id":"domain","label":"Domain (mingstreet.app)","kind":"plan","plan":"Yearly renewal","payerKey":"COST_PAYER_DOMAIN","payerDefault":"unset","usdKey":"COST_DOMAIN_USD","per":"year","what":"The site's web address."},{"id":"other","label":"Other subscriptions","kind":"plan","plan":"Anything else (a data feed, a Vercel Pro upgrade…)","payerKey":"COST_PAYER_OTHER","payerDefault":"unset","usdKey":"COST_OTHER_USD","per":"month","what":"Add any paid plan the site uses that is not listed here."}],
     freeServices: [["cron-job.org","Starts the on-time builds"],["PropLine odds API","Sports lines, free key"],["Webull OpenAPI","Paper trading account"],["Market data","Yahoo, SEC, FRED, BLS, Treasury, OpenFIGI, GDELT, CBOE"],["Discord","Owner sign-in and alerts"]],
     payers: [["unset","Not set"],["minime","MiniMe"],["lilsean","LilSean"],["shared","Shared"],["free","Free plan, nobody pays"]],
-    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read"},
+    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read","event-second-check":"Event desk: second check","event-second-check-key":"Event desk: answer-key run","event-desk-read":"Event desk: card reads"},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
+  });
+  // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
+  // suggestions with Approve / Skip (records the choice only), record, journal.
+  var eventDesk = (function eventDeskClient(window, document, ctx) {
+  var desk = null, decisions = null, error = '', loading = false, generation = 0, busy = '', msg = '';
+  var KINDS = { protect: 'Protect a held stock', 'rich-sale': 'Capped premium sale', cheap: 'Implied move cheap (shown only)', 'stand-aside': 'Stand aside', after: 'Reaction trade' };
+  var ENGINES = { earnings: 'Earnings engine', macro: 'Macro engine' };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function n(v){ return typeof v === 'number' && isFinite(v); }
+  function pct(v, d){ return n(v) ? (v > 0 ? '+' : '') + v.toFixed(d == null ? 1 : d) + '%' : '—'; }
+  function usd(v){ return n(v) ? (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US') : '—'; }
+  function when(ms){
+    if (!n(ms)) return '—';
+    try { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
+    catch (e) { return new Date(ms).toISOString(); }
+  }
+  function expiry(sec){ try { return new Date(sec * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return String(sec); } }
+  function guess(c){
+    var m = c.market;
+    if (m && m.kind === 'fed') return 'Cut ' + (n(m.cutPct) ? m.cutPct + '%' : '—') + ', hike ' + (n(m.hikePct) ? m.hikePct + '%' : '—');
+    if (m && m.kind === 'ladder' && n(m.expected)) return esc(m.expected) + esc(m.unit || '') + (n(m.lo) && n(m.hi) ? ' (80%: ' + esc(m.lo) + ' to ' + esc(m.hi) + ')' : '');
+    if (c.kind === 'earnings') return n(c.impliedPct) ? '±' + c.impliedPct + '% implied' + (c.priced ? ' · ' + esc(c.priced) : '') : 'No implied move yet';
+    return c.consensus != null ? 'Consensus ' + esc(c.consensus) : '—';
+  }
+  function past(c){
+    if (c.kind === 'earnings') return n(c.avgAbsPct) ? esc(c.avgAbsPct) + '% average, ' + esc(c.maxAbsPct) + '% largest (' + esc(c.n) + ' prints)' : '—';
+    return c.typical && n(c.typical.meanAbsPct) ? 'S&amp;P 500 ' + esc(c.typical.meanAbsPct) + '% on ' + esc(c.typical.n) + ' releases' : '—';
+  }
+  function cardsHtml(){
+    var cards = (desk.cards || []).filter(function(c){ return !n(c.startMs) || c.startMs > Date.now() - 6 * 3600000; });
+    cards.sort(function(a, b){ return (n(a.startMs) ? a.startMs : 9e15) - (n(b.startMs) ? b.startMs : 9e15); });
+    if (!cards.length) return '<p class="hint">No desk events in the next two weeks.</p>';
+    var reads = desk.reads || {};
+    var rows = cards.map(function(c){
+      var r = reads[c.id];
+      var tag = c.kind === 'earnings' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') : '';
+      var read = r && r.text ? '<div class="ed-read">' + esc(r.text) + (r.stale ? ' <span class="ed-tag">stale</span>' : '') + '</div>' : '';
+      return '<tr><td>' + when(c.startMs) + '</td><td><b>' + esc(c.label) + '</b>' + tag + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
+    }).join('');
+    return '<table class="ed-table" data-nosort><thead><tr><th>When</th><th>Event</th><th>Market’s guess</th><th>Past moves</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+  function legsHtml(sp){
+    if (!sp || !sp.legs) return '';
+    return '<ul class="ed-legs">' + sp.legs.map(function(l){
+      return '<li>' + (l.qty > 0 ? 'Buy' : 'Sell') + ' ' + esc(expiry(l.expiry)) + ' ' + esc(l.strike) + ' ' + esc(l.type) + ' <span class="os-muted">(bid ' + esc(l.bid) + ' / ask ' + esc(l.ask) + ')</span></li>';
+    }).join('') + '</ul>';
+  }
+  function decisionOf(s){ var d = decisions && decisions[s.id]; return d ? d.act : (s.decision ? s.decision.act : null); }
+  function suggestHtml(){
+    var sg = desk.suggest;
+    if (!sg) return '<p class="hint">No suggestions yet.</p>';
+    var live = sg.live || [];
+    var rec = sg.record || {};
+    var out = live.length ? live.map(function(s){
+      var sp = s.spread, sh = s.shares, act = decisionOf(s), q = s.qty || 1, single = sp && sp.legs && sp.legs.length === 1;
+      var money = sh ? 'Buy ' + esc(sh.qty) + ' shares at about ' + usd(sh.entry) + ' (' + usd(sh.usd) + ') · stop ' + usd(sh.stop) + ' (−' + esc(sh.stopPct) + '%) · about ' + usd(sh.riskUsd) + ' at risk'
+        : sp ? (n(sp.debit) ? 'Cost ' + usd(sp.debit * 100 * q) : 'Credit ' + usd(sp.credit * 100 * q)) + ' · worst loss ' + usd(sp.maxLoss * q) + (single ? ' (the premium)' : n(sp.maxGain) ? ' · best ' + usd(sp.maxGain * q) : '') + (q > 1 ? ' · ' + q + (single ? ' contracts' : ' spreads') : '') : '';
+      var r = rec[s.kind];
+      var status = r ? (r.status === 'proving' ? 'proving, ' + r.n + ' of 20 scored' : r.status === 'positive' ? 'positive record over ' + r.n : r.status === 'paused' ? 'paused' : 'shown only') : '';
+      var mode = sg.engineMode || 'auto', et = s.engineTrade;
+      var who = s.placedBy ? (et ? 'Traded on paper by the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ': ' + esc(et.tradeId) + ' (' + esc(et.qty) + ' ' + esc(et.unit) + (et.open ? ', open; Skip now does not close it' : ', closed') + ')'
+          : mode === 'off' ? 'Engine trading of event ideas is off.' : s.visibility && !s.visibility.ok ? 'Not traded: not enough visibility (' + esc(s.visibility.why) + ').' : act === 'skip' ? 'Skipped: the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' will not trade it.'
+          : mode === 'approved' && act !== 'approve' ? 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper once you approve.' : 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper at its next run (11:00 or 15:30 ET).')
+        : (sp ? 'Placed by hand.' : '');
+      var btns = (sp || sh) ? '<div class="ed-act">' + (act ? '<span class="ed-tag ed-' + esc(act) + '">' + (act === 'approve' ? (s.placedBy ? 'Approved' : 'Approved: place it yourself') : 'Skipped') + '</span>' : '') +
+        (act !== 'approve' ? '<button type="button" class="btn" data-ed-act="approve" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Approve</button>' : '') +
+        (act !== 'skip' ? '<button type="button" class="btn btn-ghost" data-ed-act="skip" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Skip</button>' : '') +
+        (act ? '<button type="button" class="btn btn-ghost" data-ed-act="clear" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Undo</button>' : '') + '</div>' : '';
+      return '<article class="ed-sug"><header><b>' + esc(KINDS[s.kind] || s.kind) + '</b> · ' + esc(s.sym || '') + ' · ' + esc(s.eventLabel || '') + (status ? ' <span class="os-muted">(' + esc(status) + ')</span>' : '') + '</header>' +
+        '<p>' + esc(s.why || '') + (s.alt ? ' ' + esc(s.alt) + '' : '') + '</p>' + (s.vehicleWhy ? '<p class="os-muted">' + esc(s.vehicleWhy) + '</p>' : '') +
+        (sp || sh ? '<div class="ed-struct">' + esc(sh ? (s.sym || '') + ' shares' : sp.structure) + ' · ' + money + ' · exit ' + when(s.exitMs) + '</div>' : '') + legsHtml(sp) + (who ? '<p class="ed-who">' + who + '</p>' : '') + btns + '</article>';
+    }).join('') : '<p class="hint">No suggestions for events in the next three days.</p>';
+    var recRows = Object.keys(KINDS).map(function(k){
+      var r = rec[k] || {};
+      var bv = r.byVehicle ? ' <span class="os-muted">(' + Object.keys(r.byVehicle).map(function(v){ var x = r.byVehicle[v]; return esc(v) + ' ' + esc(x.n) + (n(x.avgPctRisk) ? ', ' + pct(x.avgPctRisk) : '') + (x.status === 'paused' ? ', paused' : ''); }).join('; ') + ')</span>' : '';
+      return '<tr><td>' + esc(KINDS[k]) + '</td><td>' + esc(r.n || 0) + '</td><td>' + esc(r.positive || 0) + '</td><td>' + (n(r.avgPctRisk) ? pct(r.avgPctRisk) : '—') + '</td><td>' + esc(r.approved || 0) + '</td><td>' + esc(r.status || 'proving') + bv + '</td></tr>';
+    }).join('');
+    return out + (msg ? '<p class="hint">' + esc(msg) + '</p>' : '') + '<h4 class="ed-h4">Record by kind</h4><table class="ed-table" data-nosort><thead><tr><th>Kind</th><th>Scored</th><th>Paid</th><th>Average, % of worst loss</th><th>You approved</th><th>Status</th></tr></thead><tbody>' + recRows + '</tbody></table>' +
+      '<p class="hint">A kind is scored against doing nothing at its exit (the 11:00 ET run after the event), paying the ask and selling at the bid going in and coming out (shares: the stock price less 0.05% each way). After 20 scored, a kind with a negative average stops being suggested, and so does one vehicle of a kind on its own record.</p>';
+  }
+  function journalHtml(){
+    var j = (desk.journal || []).filter(function(e){ return e.outcome || e.moves; }).slice(-10).reverse();
+    if (!j.length) return '<p class="hint">The journal fills as events pass.</p>';
+    return '<table class="ed-table" data-nosort><thead><tr><th>Event</th><th>We said</th><th>What happened</th><th>Run-up</th><th>Day</th><th>Week after</th></tr></thead><tbody>' + j.map(function(e){
+      var s = e.kind === 'earnings' ? e.sym : 'SPY', mv = e.moves && e.moves[s] || {};
+      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : '—') : '—';
+      var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : '—');
+      return '<tr><td>' + esc(e.label) + ' <span class="os-muted">' + esc(e.date) + '</span></td><td>' + said + '</td><td>' + got + '</td><td>' + pct(mv.runUpPct) + '</td><td>' + pct(mv.duringPct) + '</td><td>' + pct(mv.after5Pct) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+  function render(){
+    var root = document.getElementById('event-desk-root');
+    if (!root) return;
+    if (!ctx.owner()) { root.innerHTML = ''; return; }
+    if (error) { root.innerHTML = '<p class="hint">' + esc(error) + '</p>'; return; }
+    if (!desk) { root.innerHTML = '<p class="hint">' + (loading ? 'Loading the event desk…' : '') + '</p>'; return; }
+    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
+      '<p class="os-muted ed-foot">Built ' + esc(desk.builtAtIso || '—') + '.</p>';
+  }
+  function post(id, act){
+    if (busy) return;
+    busy = id; msg = ''; render();
+    fetch('/api/auth/event-desk', { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, act: act }) })
+      .then(function(r){ return r.json().catch(function(){ return null; }).then(function(j){ return { r: r, j: j }; }); })
+      .then(function(x){
+        if (x.r.status === 401) { ctx.revoke(); return; }
+        if (!x.r.ok || !x.j) throw new Error(x.j && x.j.error ? x.j.error : 'The choice was not saved.');
+        decisions = x.j.decisions || {}; msg = act === 'approve' ? 'Approved. An engine idea trades on paper at the engine’s next run; a hand-placed one is yours to place.' : act === 'skip' ? 'Skipped. No engine trades it; it is still scored.' : 'Choice cleared.';
+      })
+      .catch(function(e){ msg = e.message || 'The choice was not saved.'; })
+      .then(function(){ busy = ''; render(); });
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-ed-act]') : null;
+    if (!b || !ctx.owner()) return;
+    post(b.getAttribute('data-ed-id'), b.getAttribute('data-ed-act'));
+  });
+  function load(){
+    if (!ctx.owner()) { render(); return; }
+    if (loading) return;
+    var gen = ++generation;
+    loading = true; error = ''; render();
+    var a = ctx.fetchData('event-desk.json').then(function(d){ if (gen === generation) desk = d || null; }).catch(function(){ if (gen === generation) error = 'The event desk has no data yet. It appears after the next site build.'; });
+    var b = fetch('/api/auth/event-desk', { cache: 'no-store', credentials: 'same-origin' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ if (gen === generation && j && j.decisions) decisions = j.decisions; }).catch(function(){});
+    Promise.all([a, b]).then(function(){ if (gen !== generation) return; loading = false; render(); });
+  }
+  function reset(){ generation++; desk = null; decisions = null; error = ''; loading = false; busy = ''; msg = ''; var root = document.getElementById('event-desk-root'); if (root) root.innerHTML = ''; }
+  return { load: load, reset: reset };
+})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (function contactClient(window, document, ctx) {
   var ticket = null, ticketAt = 0, sending = false, inbox = null, inboxBusy = false, bound = false;
@@ -47863,7 +48183,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
@@ -62823,7 +63143,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){
@@ -62873,7 +63193,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -68071,7 +68391,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
 
   return { analyze: analyze, replay: replay, whatIf: whatIf, greeksOf: greeksOf, bySymbol: bySymbol, sizeOf: sizeOf, positionOf: positionOf, fillIv: fillIv, decayOver: decayOver, valueAt: valueAt, pnlOf: pnlOf, seriesFrom: seriesFrom, lwShrink: lwShrink, crisisCov: crisisCov, betaOf: betaOf, NON_EQUITY: NON_EQUITY, MIN_DAYS: MIN_DAYS };
 })({ price: stratBsPrice, greeks: greeks, r: RFR });
-  var BOOK_CRASHES = {"version":1,"builtFrom":"2026-11-20/bars.json.gz","windows":[{"id":"covid-2020","label":"Covid crash, 2020","from":"2020-02-19","to":"2020-03-23","note":"The S&P 500's close from its February 19 peak to its March 23 low.","sessions":23,"spy":-0.3372,"vix":{"from":14.38,"to":61.59},"corr":0.72,"corrStocks":59,"moves":{"AAPL":-0.3067,"ACN":-0.3345,"ADBE":-0.1983,"AMAT":-0.4041,"AMD":-0.293,"AMZN":-0.1232,"ANET":-0.2806,"ASML":-0.2654,"AVGO":-0.3767,"AXP":-0.4964,"BABA":-0.2062,"BAC":-0.4759,"BE":-0.7239,"C":-0.5466,"COST":-0.1161,"CRM":-0.2714,"CRWD":-0.2208,"DELL":-0.3637,"EWY":-0.3619,"FTNT":-0.2794,"GLD":-0.0362,"GOOGL":-0.3087,"GS":-0.4278,"HD":-0.329,"IBM":-0.3718,"INTC":-0.2612,"INTU":-0.3628,"IWM":-0.4068,"JPM":-0.4252,"KWEB":-0.2033,"LLY":-0.1547,"MA":-0.41,"META":-0.319,"MRK":-0.1836,"MRNA":0.4043,"MRVL":-0.2479,"MS":-0.5061,"MSFT":-0.2739,"MU":-0.3624,"NFLX":-0.0671,"NKE":-0.3854,"NOW":-0.2863,"NVDA":-0.3237,"NVO":-0.2141,"OKTA":-0.1513,"ORCL":-0.2029,"PANW":-0.4123,"QCOM":-0.304,"QQQ":-0.2792,"SBUX":-0.3726,"SCHW":-0.3992,"SHOP":-0.3089,"SLV":-0.2855,"SMH":-0.3116,"SPY":-0.3372,"TEAM":-0.1576,"TGT":-0.1763,"TLT":0.1423,"TSLA":-0.5266,"TSM":-0.2073,"TXN":-0.2606,"UBER":-0.4543,"UNH":-0.359,"USO":-0.5635,"UVXY":5.5233,"V":-0.3636,"VRT":-0.4978,"VST":-0.4256,"WDC":-0.5059,"WMT":-0.0246,"XLB":-0.3621,"XLE":-0.5607,"XLF":-0.4279,"XLI":-0.4158,"XLP":-0.2416,"XLRE":-0.3782,"XLU":-0.3537,"XLV":-0.2793,"XLY":-0.335}},{"id":"bear-2022","label":"Rate-hike bear market, 2022","from":"2022-01-03","to":"2022-10-12","note":"The S&P 500's close from its January 3 peak to its October 12 low, as the Fed raised rates.","sessions":195,"spy":-0.245,"vix":{"from":16.6,"to":33.57},"corr":0.5,"corrStocks":62,"moves":{"AAPL":-0.2368,"ACN":-0.3775,"ADBE":-0.493,"AMAT":-0.5215,"AMD":-0.6149,"AMZN":-0.3375,"ANET":-0.2713,"ASML":-0.4959,"AVGO":-0.3356,"AXP":-0.1797,"BABA":-0.3709,"BAC":-0.3422,"BE":-0.2475,"C":-0.3345,"COST":-0.173,"CRM":-0.443,"CRWD":-0.2286,"DELL":-0.3986,"EWY":-0.3691,"FTNT":-0.2764,"GLD":-0.0733,"GOOGL":-0.3271,"GS":-0.2383,"HD":-0.3005,"HOOD":-0.4219,"IBM":-0.1036,"INTC":-0.5117,"INTU":-0.3817,"IWM":-0.2504,"JPM":-0.339,"KWEB":-0.3778,"LLY":0.2074,"MA":-0.2316,"META":-0.6234,"MRK":0.2061,"MRNA":-0.4439,"MRVL":-0.5735,"MS":-0.2162,"MSFT":-0.3212,"MU":-0.4461,"NFLX":-0.6303,"NKE":-0.4584,"NOW":-0.4142,"NVDA":-0.6179,"NVO":-0.0298,"OKTA":-0.772,"ORCL":-0.2618,"PANW":-0.1438,"PLTR":-0.5645,"QCOM":-0.4078,"QQQ":-0.3429,"SBUX":-0.2421,"SCHW":-0.1547,"SHOP":-0.8093,"SLV":-0.1695,"SMH":-0.4439,"SNOW":-0.5225,"SPY":-0.245,"TEAM":-0.4196,"TGT":-0.3255,"TLT":-0.2933,"TSLA":-0.4568,"TSM":-0.4944,"TXN":-0.1889,"UBER":-0.4089,"UNH":0.005,"USO":0.2936,"UVXY":0.1219,"V":-0.1908,"VRT":-0.5525,"VST":-0.0355,"WDC":-0.4801,"WMT":-0.0824,"XLB":-0.2209,"XLE":0.445,"XLF":-0.2226,"XLI":-0.1821,"XLP":-0.1062,"XLRE":-0.3224,"XLU":-0.1132,"XLV":-0.1159,"XLY":-0.3351}},{"id":"unwind-2024","label":"August 2024 carry unwind","from":"2024-07-16","to":"2024-08-05","note":"The S&P 500's close from its July 16 peak to the August 5 yen carry-trade unwind.","sessions":14,"spy":-0.0841,"vix":{"from":13.19,"to":38.57},"corr":0.4,"corrStocks":63,"moves":{"AAPL":-0.1088,"ACN":-0.0346,"ADBE":-0.101,"AMAT":-0.2601,"AMD":-0.2407,"AMZN":-0.1658,"ANET":-0.1209,"ARM":-0.3822,"ASML":-0.2306,"AVGO":-0.1612,"AXP":-0.095,"BABA":-0.0179,"BAC":-0.1695,"BE":-0.2772,"C":-0.1564,"COST":-0.0562,"CRM":-0.0665,"CRWD":-0.3983,"DELL":-0.2662,"EWY":-0.119,"FTNT":-0.0688,"GLD":-0.0255,"GOOGL":-0.1341,"GS":-0.0875,"HD":-0.0518,"HOOD":-0.3333,"IBM":-0.0135,"INTC":-0.4144,"INTU":-0.0948,"IWM":-0.0997,"JPM":-0.0876,"KWEB":-0.0714,"LLY":-0.1767,"MA":-0.0034,"META":-0.0287,"MRK":-0.1047,"MRNA":-0.3307,"MRVL":-0.2372,"MS":-0.1254,"MSFT":-0.121,"MU":-0.2908,"NFLX":-0.088,"NKE":-0.0191,"NOW":0.0269,"NVDA":-0.205,"NVO":-0.1056,"OKTA":-0.1747,"ORCL":-0.1034,"PANW":-0.1309,"PLTR":-0.1597,"QCOM":-0.2466,"QQQ":-0.1228,"SBUX":-0.0219,"SCHW":-0.0762,"SHOP":-0.2504,"SLV":-0.1311,"SMH":-0.2207,"SNOW":-0.1731,"SPY":-0.0841,"TEAM":-0.2201,"TGT":-0.1364,"TLT":0.0527,"TSLA":-0.2248,"TSM":-0.2047,"TXN":-0.1174,"UBER":-0.2129,"UNH":0.0384,"USO":-0.0739,"UVXY":1.8348,"V":-0.0476,"VRT":-0.2451,"VST":-0.1825,"WDC":-0.2604,"WMT":-0.0343,"XLB":-0.0434,"XLE":-0.0634,"XLF":-0.0609,"XLI":-0.0592,"XLP":-0.0005,"XLRE":0.0027,"XLU":0.0313,"XLV":-0.0202,"XLY":-0.1208}},{"id":"tariff-2025","label":"April 2025 tariff shock","from":"2025-04-02","to":"2025-04-08","note":"The S&P 500's close from the April 2 tariff announcement to the April 8 low.","sessions":4,"spy":-0.1205,"vix":{"from":21.51,"to":52.33},"corr":0.65,"corrStocks":65,"moves":{"AAPL":-0.2299,"ACN":-0.1105,"ADBE":-0.1187,"AMAT":-0.1272,"AMD":-0.2404,"AMZN":-0.1293,"ANET":-0.133,"ARM":-0.2064,"ASML":-0.1101,"AVGO":-0.0933,"AXP":-0.1566,"BABA":-0.2344,"BAC":-0.163,"BE":-0.1941,"C":-0.181,"COST":-0.0584,"CRM":-0.1015,"CRWD":-0.125,"CRWV":-0.2893,"DELL":-0.2385,"EWY":-0.1045,"FTNT":-0.1012,"GLD":-0.045,"GOOGL":-0.0786,"GS":-0.1792,"HD":-0.0961,"HOOD":-0.1994,"IBM":-0.1158,"INTC":-0.1752,"INTU":-0.1238,"IWM":-0.1374,"JPM":-0.1123,"KWEB":-0.1911,"LLY":-0.1124,"MA":-0.1232,"META":-0.1258,"MRK":-0.0883,"MRNA":-0.1111,"MRVL":-0.2088,"MS":-0.159,"MSFT":-0.0722,"MU":-0.2603,"NFLX":-0.0696,"NKE":-0.18,"NOW":-0.117,"NVDA":-0.1279,"NVO":-0.0973,"OKTA":-0.1328,"ORCL":-0.1464,"PANW":-0.1192,"PLTR":-0.1158,"QCOM":-0.1909,"QQQ":-0.1262,"SBUX":-0.1984,"SCHW":-0.1102,"SHOP":-0.2341,"SLV":-0.1177,"SMH":-0.1595,"SNDK":-0.3214,"SNOW":-0.1325,"SPY":-0.1205,"TEAM":-0.1791,"TGT":-0.1608,"TLT":-0.0337,"TSLA":-0.2154,"TSM":-0.1703,"TXN":-0.1806,"UBER":-0.1266,"UNH":0.0571,"USO":-0.1852,"UVXY":1.1149,"V":-0.1099,"VRT":-0.1843,"VST":-0.1966,"WDC":-0.2449,"WMT":-0.0888,"XLB":-0.1464,"XLE":-0.1879,"XLF":-0.1244,"XLI":-0.125,"XLP":-0.0638,"XLRE":-0.1188,"XLU":-0.0797,"XLV":-0.0784,"XLY":-0.1327}}]};
+  var BOOK_CRASHES = {"version":1,"builtFrom":"2026-11-20/bars.json.gz","windows":[{"id":"covid-2020","label":"Covid crash, 2020","from":"2020-02-19","to":"2020-03-23","note":"The S&P 500's close from its February 19 peak to its March 23 low.","sessions":23,"spy":-0.3372,"vix":{"from":14.38,"to":61.59},"corr":0.72,"corrStocks":60,"moves":{"AAPL":-0.3067,"ACN":-0.3345,"ADBE":-0.1983,"AMAT":-0.4041,"AMD":-0.293,"AMZN":-0.1232,"ANET":-0.2806,"ASML":-0.2654,"AVGO":-0.3767,"AXP":-0.4964,"BABA":-0.2062,"BAC":-0.4759,"BE":-0.7239,"C":-0.5466,"COST":-0.1161,"CRM":-0.2714,"CRWD":-0.2208,"DELL":-0.3637,"DIS":-0.3931,"EWY":-0.3619,"FTNT":-0.2794,"GLD":-0.0362,"GOOGL":-0.3087,"GS":-0.4278,"HD":-0.329,"HYG":-0.219,"IBM":-0.3718,"INTC":-0.2612,"INTU":-0.3628,"IWM":-0.4068,"JPM":-0.4252,"KWEB":-0.2033,"LLY":-0.1547,"MA":-0.41,"META":-0.319,"MRK":-0.1836,"MRNA":0.4043,"MRVL":-0.2479,"MS":-0.5061,"MSFT":-0.2739,"MU":-0.3624,"NFLX":-0.0671,"NKE":-0.3854,"NOW":-0.2863,"NVDA":-0.3237,"NVO":-0.2141,"OKTA":-0.1513,"ORCL":-0.2029,"PANW":-0.4123,"QCOM":-0.304,"QQQ":-0.2792,"SBUX":-0.3726,"SCHW":-0.3992,"SHOP":-0.3089,"SLV":-0.2855,"SMH":-0.3116,"SPY":-0.3372,"TEAM":-0.1576,"TGT":-0.1763,"TLT":0.1423,"TSLA":-0.5266,"TSM":-0.2073,"TXN":-0.2606,"UBER":-0.4543,"UNH":-0.359,"USO":-0.5635,"UVXY":5.5233,"V":-0.3636,"VRT":-0.4978,"VST":-0.4256,"WDC":-0.5059,"WMT":-0.0246,"XLB":-0.3621,"XLE":-0.5607,"XLF":-0.4279,"XLI":-0.4158,"XLP":-0.2416,"XLRE":-0.3782,"XLU":-0.3537,"XLV":-0.2793,"XLY":-0.335}},{"id":"bear-2022","label":"Rate-hike bear market, 2022","from":"2022-01-03","to":"2022-10-12","note":"The S&P 500's close from its January 3 peak to its October 12 low, as the Fed raised rates.","sessions":195,"spy":-0.245,"vix":{"from":16.6,"to":33.57},"corr":0.5,"corrStocks":63,"moves":{"AAPL":-0.2368,"ACN":-0.3775,"ADBE":-0.493,"AMAT":-0.5215,"AMD":-0.6149,"AMZN":-0.3375,"ANET":-0.2713,"ASML":-0.4959,"AVGO":-0.3356,"AXP":-0.1797,"BABA":-0.3709,"BAC":-0.3422,"BE":-0.2475,"C":-0.3345,"COST":-0.173,"CRM":-0.443,"CRWD":-0.2286,"DELL":-0.3986,"DIS":-0.4041,"EWY":-0.3691,"FTNT":-0.2764,"GLD":-0.0733,"GOOGL":-0.3271,"GS":-0.2383,"HD":-0.3005,"HOOD":-0.4219,"HYG":-0.1456,"IBM":-0.1036,"INTC":-0.5117,"INTU":-0.3817,"IWM":-0.2504,"JPM":-0.339,"KWEB":-0.3778,"LLY":0.2074,"MA":-0.2316,"META":-0.6234,"MRK":0.2061,"MRNA":-0.4439,"MRVL":-0.5735,"MS":-0.2162,"MSFT":-0.3212,"MU":-0.4461,"NFLX":-0.6303,"NKE":-0.4584,"NOW":-0.4142,"NVDA":-0.6179,"NVO":-0.0298,"OKTA":-0.772,"ORCL":-0.2618,"PANW":-0.1438,"PLTR":-0.5645,"QCOM":-0.4078,"QQQ":-0.3429,"SBUX":-0.2421,"SCHW":-0.1547,"SHOP":-0.8093,"SLV":-0.1695,"SMH":-0.4439,"SNOW":-0.5225,"SPY":-0.245,"TEAM":-0.4196,"TGT":-0.3255,"TLT":-0.2933,"TSLA":-0.4568,"TSM":-0.4944,"TXN":-0.1889,"UBER":-0.4089,"UNH":0.005,"USO":0.2936,"UVXY":0.1219,"V":-0.1908,"VRT":-0.5525,"VST":-0.0355,"WDC":-0.4801,"WMT":-0.0824,"XLB":-0.2209,"XLE":0.445,"XLF":-0.2226,"XLI":-0.1821,"XLP":-0.1062,"XLRE":-0.3224,"XLU":-0.1132,"XLV":-0.1159,"XLY":-0.3351}},{"id":"unwind-2024","label":"August 2024 carry unwind","from":"2024-07-16","to":"2024-08-05","note":"The S&P 500's close from its July 16 peak to the August 5 yen carry-trade unwind.","sessions":14,"spy":-0.0841,"vix":{"from":13.19,"to":38.57},"corr":0.39,"corrStocks":64,"moves":{"AAPL":-0.1088,"ACN":-0.0346,"ADBE":-0.101,"AMAT":-0.2601,"AMD":-0.2407,"AMZN":-0.1658,"ANET":-0.1209,"ARM":-0.3822,"ASML":-0.2306,"AVGO":-0.1612,"AXP":-0.095,"BABA":-0.0179,"BAC":-0.1695,"BE":-0.2772,"C":-0.1564,"COST":-0.0562,"CRM":-0.0665,"CRWD":-0.3983,"DELL":-0.2662,"DIS":-0.1086,"EWY":-0.119,"FTNT":-0.0688,"GLD":-0.0255,"GOOGL":-0.1341,"GS":-0.0875,"HD":-0.0518,"HOOD":-0.3333,"HYG":-0.0085,"IBM":-0.0135,"INTC":-0.4144,"INTU":-0.0948,"IWM":-0.0997,"JPM":-0.0876,"KWEB":-0.0714,"LLY":-0.1767,"MA":-0.0034,"META":-0.0287,"MRK":-0.1047,"MRNA":-0.3307,"MRVL":-0.2372,"MS":-0.1254,"MSFT":-0.121,"MU":-0.2908,"NFLX":-0.088,"NKE":-0.0191,"NOW":0.0269,"NVDA":-0.205,"NVO":-0.1056,"OKTA":-0.1747,"ORCL":-0.1034,"PANW":-0.1309,"PLTR":-0.1597,"QCOM":-0.2466,"QQQ":-0.1228,"SBUX":-0.0219,"SCHW":-0.0762,"SHOP":-0.2504,"SLV":-0.1311,"SMH":-0.2207,"SNOW":-0.1731,"SPY":-0.0841,"TEAM":-0.2201,"TGT":-0.1364,"TLT":0.0527,"TSLA":-0.2248,"TSM":-0.2047,"TXN":-0.1174,"UBER":-0.2129,"UNH":0.0384,"USO":-0.0739,"UVXY":1.8348,"V":-0.0476,"VRT":-0.2451,"VST":-0.1825,"WDC":-0.2604,"WMT":-0.0343,"XLB":-0.0434,"XLE":-0.0634,"XLF":-0.0609,"XLI":-0.0592,"XLP":-0.0005,"XLRE":0.0027,"XLU":0.0313,"XLV":-0.0202,"XLY":-0.1208}},{"id":"tariff-2025","label":"April 2025 tariff shock","from":"2025-04-02","to":"2025-04-08","note":"The S&P 500's close from the April 2 tariff announcement to the April 8 low.","sessions":4,"spy":-0.1205,"vix":{"from":21.51,"to":52.33},"corr":0.66,"corrStocks":66,"moves":{"AAPL":-0.2299,"ACN":-0.1105,"ADBE":-0.1187,"AMAT":-0.1272,"AMD":-0.2404,"AMZN":-0.1293,"ANET":-0.133,"ARM":-0.2064,"ASML":-0.1101,"AVGO":-0.0933,"AXP":-0.1566,"BABA":-0.2344,"BAC":-0.163,"BE":-0.1941,"C":-0.181,"COST":-0.0584,"CRM":-0.1015,"CRWD":-0.125,"CRWV":-0.2893,"DELL":-0.2385,"DIS":-0.1651,"EWY":-0.1045,"FTNT":-0.1012,"GLD":-0.045,"GOOGL":-0.0786,"GS":-0.1792,"HD":-0.0961,"HOOD":-0.1994,"HYG":-0.0393,"IBM":-0.1158,"INTC":-0.1752,"INTU":-0.1238,"IWM":-0.1374,"JPM":-0.1123,"KWEB":-0.1911,"LLY":-0.1124,"MA":-0.1232,"META":-0.1258,"MRK":-0.0883,"MRNA":-0.1111,"MRVL":-0.2088,"MS":-0.159,"MSFT":-0.0722,"MU":-0.2603,"NFLX":-0.0696,"NKE":-0.18,"NOW":-0.117,"NVDA":-0.1279,"NVO":-0.0973,"OKTA":-0.1328,"ORCL":-0.1464,"PANW":-0.1192,"PLTR":-0.1158,"QCOM":-0.1909,"QQQ":-0.1262,"SBUX":-0.1984,"SCHW":-0.1102,"SHOP":-0.2341,"SLV":-0.1177,"SMH":-0.1595,"SNDK":-0.3214,"SNOW":-0.1325,"SPY":-0.1205,"TEAM":-0.1791,"TGT":-0.1608,"TLT":-0.0337,"TSLA":-0.2154,"TSM":-0.1703,"TXN":-0.1806,"UBER":-0.1266,"UNH":0.0571,"USO":-0.1852,"UVXY":1.1149,"V":-0.1099,"VRT":-0.1843,"VST":-0.1966,"WDC":-0.2449,"WMT":-0.0888,"XLB":-0.1464,"XLE":-0.1879,"XLF":-0.1244,"XLI":-0.125,"XLP":-0.0638,"XLRE":-0.1188,"XLU":-0.0797,"XLV":-0.0784,"XLY":-0.1327}}]};
   var bookData = { days: null, daysAt: null, daysLoading: false, daysError: null, sens: null, sensLoading: false, sensTried: false, memo: null, memoKey: '' };
   // Open or folded this visit. Kept here as well as in the saved views, so the
   // panel still opens when the browser blocks site storage.

@@ -2216,7 +2216,13 @@ holds 25% or more of their dollars takes no new long (`themeWhyFor`,
 shadowed; Fundamentals reads its rank again instead). Core engines, puts and
 index funds are not counted; puts, index funds and paper trials are never
 held back. The covered list is mostly tech on purpose, so this cap can bind
-often in a tech run.
+often in a tech run. **On the account since 2026-12-04 (Owner):** with an
+account value (per-engine NAV sizing on, `navPlan`) the cap is a group's open
+signal-engine long cost against the account, `NAV.themePct` (10%, so $1.0M at
+a $10M account; `caps.themeUsd`), with no minimum count; a dated rules step on
+the six signal engines (`NAV.themeDate`, added in `navSpecs`). With no account
+value the share-of-longs rule above still applies. `reviewView` shows both
+(`basis`, `navCapUsd`, each group's `pctNav`).
 
 **Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:
 stepped buying on deeper dips). When Reversion holds a washout or
@@ -2568,6 +2574,40 @@ The desk's view names the trade each idea became (`deskTradesById` ->
 
 No AI call, no new fetch, no new order code. Test:
 `node scripts/engines-event-desk-smoke.mjs` (run by engines-smoke).
+
+## Entry EV gate (built 2026-12-02, live 2026-12-04)
+
+From the Webull loss review of 2026-12-01: the engines' own expected-gain
+estimate (`pop.eg`, lib/trade-pop.mjs, "Chance of profit on Webull trades")
+had flagged most of the losing puts of the late-November sell-off as bad
+buys, but it was only displayed. Rules step 19 (`EV_PACK`, dated 2026-12-04, the newest layer, key `|ev:`, every
+signal engine and Downside puts), Owner Settings `ENGINES_EV_GATE` (on):
+
+- At entry the live run works out the expected gain of each new option trade
+  the same way the stamp does (the same simulation at the option's own IV
+  through its real exits, ask in and bid out, with the setup's forecast move;
+  `entryCheck` in `stepInput`, cached per contract so the stamp reuses it).
+- Under -1% of the premium (`EV_GATE.minEv`), the option is not bought. On
+  the call side, when the shares twin rates better (`better: "shares"`), the
+  trade buys shares instead; otherwise (and always for a put) it is skipped
+  and tracked as a shadow trade (`shadowWhy: "entry EV gate"`), so the gate
+  can be scored.
+- A setup whose 2007-2026 history test made +5% a trade or more over 100 or
+  more option trades is exempt (`exemptAvg`, `exemptN`): with no live record
+  its forecast move is zero, so the estimate sees only the spread and the
+  decay, not the setup's own edge. Today that is Reversion's washout bounce
+  (+8.2% over 898 trades), whose winning calls a plain -1% gate would have
+  blocked (+$1,608 live).
+- No estimate (no chain, no IV) = no gate. Every new option trade carries
+  `evGate` (its EV, the bar, the twin's EV, and why it was exempt). The
+  history test has no entry estimate and runs without the gate.
+
+Replay of the built rule on every live engine option trade the Webull
+account took (stamped EVs from 2026-11-22, recomputed before): it skips 7
+trades (6 puts and the Technicals NKE put that made +$150), saving $3,453 on
+the closed ones and $1,739 at marks on the open ones. It does not stop the
+TSLA put (-$2,425; its EV read about 0) or trades opened with no estimate.
+Tests: `node scripts/engines-smoke.mjs` ("entry EV gate").
 
 ## Not in scope
 

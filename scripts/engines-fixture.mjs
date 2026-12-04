@@ -69,7 +69,8 @@ function chainFor(spot, nowMs, iv) {
 // runs ending on `end` (an ET date). `sessions` 0 gives the first-morning view.
 // `account` (optional): a Webull account value handed to every run, for the
 // per-engine sizing check (scripts/nav-sizing-smoke.mjs).
-export async function enginesFixture({ end = "2026-11-13", sessions = 70, account = null } = {}) {
+// `env` (optional): engine switches for every run, e.g. { ENGINES_EV_GATE: "0" }.
+export async function enginesFixture({ end = "2026-11-13", sessions = 70, account = null, env = {} } = {}) {
   const stepDays = weekdays(end, Math.max(1, sessions) + 20).filter((d) => sessionForDate(d)?.open !== false && sessionForDate(d)).slice(-Math.max(1, sessions));
   const DATES = weekdays(end, 620);
   const SERIES = {};
@@ -116,7 +117,7 @@ export async function enginesFixture({ end = "2026-11-13", sessions = 70, accoun
       macroEvents: [{ date: stepDays.at(-2) || end, kind: "cpi" }, { date: stepDays.at(-12) || end, kind: "fomc" }],
       regime: { cell: "up-calm", era: "normal" }, labelRows: DATES.map((date, i) => ({ date, cell: ["up-calm", "chop-calm", "up-calm", "down-stressed"][Math.floor(i / 60) % 4], era: "normal" })), macroState: "neutral",
       ...(account ? { webullAccount: { nav: account, asOf: nowIso } } : {}),
-      flagshipOpen: flagshipOpen || [], flagshipStats: { id: "flagship", name: "Top Picks", open: 2, n: 46, winRate: 0.63, avg: 3.4 }, env: {}, research,
+      flagshipOpen: flagshipOpen || [], flagshipStats: { id: "flagship", name: "Top Picks", open: 2, n: 46, winRate: 0.63, avg: 3.4 }, env: { ...env }, research,
       // The market-risk read stamped on each new trade (lib/market-risk-stamp.mjs).
       marketRisk: { v: 1, bt: "pullback", f10_3: 0.12, f10_6: 0.21, f10_12: 0.3, f20_12: 0.09, low6: 0.44, hi12: 0.58, oa: end, dec: 0 },
     };
