@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype, parseFomcCalendarHtml, FOMC_MEETINGS_BASELINE } from './build.mjs';
+import { buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype, parseFomcCalendarHtml, FOMC_MEETINGS_BASELINE, mergeFomcMeetings, blsPublishedScheduleEvents } from './build.mjs';
 import { parseCensusCalendar, parseIsmCalendar, supplementalWeeklyReports, marketSessionCalendarEvents } from '../lib/calendar-sources.mjs';
 import { calendarHealth } from '../lib/calendar-policy.mjs';
 import { renderAppJs } from './render/app-js.mjs';
@@ -129,7 +129,7 @@ try {
   const html = '<p>intro</p>' + year(2026, [['January', '27-28'], ['March', '17-18*'], ['April', '28-29'], ['June', '16-17*'], ['July', '28-29'], ['September', '15-16*'], ['October', '27-28'], ['December', '8-9*']])
     + year(2025, [['January', '28-29'], ['August', '22 (notation vote)'], ['October', '9 (unscheduled)'], ['December', '9-10*']])
     + '<h4>2024 FOMC Meetings</h4><table><tr><td>January</td><td>30-31</td></tr></table>'
-    + year(2027, [['Apr/May', '30-1'], ['Dec/Jan', '31-1'], ['July', '31-1']]) + '<footer>x</footer>';
+    + year(2027, [['Apr/May', '30-1'], ['Dec/Jan', '31-1'], ['July', '31-1'], ['October', '26-27 (Monetary Policy Strategy Meeting)'], ['March', '3 (conference call)']]) + '<footer>x</footer>';
   const rows = parseFomcCalendarHtml(html);
   const base2026 = FOMC_MEETINGS_BASELINE.filter(m => m.date.startsWith('2026'));
   for (const m of base2026) assert.deepEqual(rows.find(r => r.date === m.date), m, 'live 2026 row matches the baseline: ' + m.date);
@@ -139,10 +139,34 @@ try {
   assert.deepEqual(rows.find(r => r.date === '2027-05-01'), { date: '2027-05-01', label: 'Apr 30–May 1, 2027' });
   assert.deepEqual(rows.find(r => r.date === '2028-01-01'), { date: '2028-01-01', label: 'Dec 31–Jan 1, 2028' });
   assert(rows.some(r => r.date === '2027-08-01'), 'one month with wrapping days ends next month');
-  assert.equal(rows.length, base2026.length + 2 + 3);
+  assert(rows.some(r => r.date === '2027-10-27' && r.label === 'Oct 26–27, 2027'), 'a meeting with a note is kept');
+  assert(!rows.some(r => r.date === '2027-03-03'), 'a conference call is skipped');
+  assert.equal(rows.length, base2026.length + 2 + 4);
+  // A year listed in full replaces the baseline's year: a moved meeting leaves no stale twin.
+  const live2027 = ['01-27','03-17','04-28','06-09','07-28','09-15','10-27','11-17'].map(d => ({ date: '2027-' + d, label: 'x' }));
+  const merged = mergeFomcMeetings(live2027, FOMC_MEETINGS_BASELINE);
+  assert(!merged.some(m => m.date === '2027-12-08') && merged.some(m => m.date === '2027-11-17'));
+  assert.equal(merged.filter(m => m.date.startsWith('2026')).length, 8, 'years the page does not list keep the baseline');
+  const partial = mergeFomcMeetings(live2027.slice(0, 3), FOMC_MEETINGS_BASELINE);
+  assert.equal(partial.filter(m => m.date.startsWith('2027')).length, 8, 'a partial live year keeps the baseline rows');
+  assert(FOMC_MEETINGS_BASELINE.some(m => m.date === '2027-11-17') && !FOMC_MEETINGS_BASELINE.some(m => m.date === '2027-12-08'), 'baseline carries the moved 2027 meeting');
   const legacy = '<h4>2026 FOMC Meetings</h4><table><tr><td><strong>January</strong></td><td>27-28</td></tr></table><footer></footer>';
   assert.deepEqual(parseFomcCalendarHtml(legacy), [{ date: '2026-01-28', label: 'Jan 27–28, 2026' }], 'the old table layout still reads');
   assert.deepEqual(parseFomcCalendarHtml(''), []);
+}
+// BLS refuses GitHub runners: its checked schedule stands in for 30 days (2026-12-04).
+{
+  const rows = blsPublishedScheduleEvents(Date.parse('2026-12-04T18:00:00Z'));
+  assert(rows.length >= 30 && rows.every(e => e.sourceKey === 'bls' && e.official && e.scheduleFallback && !e.stale && e.scheduleVerifiedAt));
+  const cpi = rows.find(e => e.date === '2026-12-10' && /Consumer Price Index/.test(e.title));
+  assert.equal(cpi?.time, '08:30 ET'); assert.equal(cpi?.importance, 'high'); assert.equal(cpi?.title, 'Consumer Price Index');
+  assert(rows.some(e => e.date === '2027-01-08' && e.title === 'Employment Situation'));
+  assert(blsPublishedScheduleEvents(Date.parse('2027-01-04T18:00:00Z')).every(e => e.stale), 'past 30 days the table is stale');
+  const healthAt = (fallback, now) => calendarHealth({ builtAtIso: new Date(now).toISOString(), events: [], coverage: { officialSources: { bls: false }, officialFallbacks: fallback ? { bls: fallback } : {} } }, now);
+  const fb = { kind: 'published-schedule', verifiedAt: '2026-12-04', validThrough: '2027-02-19' };
+  assert.equal(healthAt(fb, Date.parse('2026-12-04T18:00:00Z')).warnings.length, 0, 'a checked BLS schedule covers the blocked feed');
+  assert.equal(healthAt(fb, Date.parse('2027-01-04T18:00:00Z')).warnings.length, 1, 'an old check warns again');
+  assert.equal(healthAt(null, Date.parse('2026-12-04T18:00:00Z')).warnings.length, 1, 'no fallback still warns');
 }
 new vm.Script(renderAppJs()); // Check the generated program, not just its template.
 console.log('Calendar coverage smoke passed: universe, dates, citations, missing feeds, report matching, market sessions and generated browser program.');
