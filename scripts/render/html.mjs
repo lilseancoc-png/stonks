@@ -1073,6 +1073,17 @@ function quantLabsSection() {
   </section>`;
 }
 
+// Irregularity radar (2026-12-04, Owner · Quant labs page): stock-only shocks,
+// unusual volume and decoupled pairs linked to the news beside them. Rendered
+// by scripts/render/irregularity-radar-client.mjs from irregularity-radar.json.
+function irregularityRadarSection() {
+  return `<section class="card" id="irregularity-radar-section">
+    <header class="card-header"><h2 class="card-title">Irregularity radar</h2><span class="card-eyebrow" id="irregularity-radar-eyebrow" aria-live="polite">Owner · last five sessions</span></header>
+    <p class="hint">What moved oddly in the covered stocks this week, and whether a news event, a filing or earnings sits next to it. Rules only, no AI. A look-at-this list, not a signal: nothing here changes a pick, a grade or an engine.</p>
+    <div id="irregularity-radar-root" class="irr-root" aria-live="polite"></div>
+  </section>`;
+}
+
 // Valuation lab (2026-11-17, Owner · Research): eight valuation methods on
 // inputs the Owner can change, in 28 market and political environments,
 // compared with the market price, last year and the analysts. Rendered by
@@ -2658,6 +2669,7 @@ ${i18nHeadScript()}
   </div>
   <div class="page-pane" id="page-pane-quant-labs" role="tabpanel" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
+  ${irregularityRadarSection()}
   </div>
   <div class="page-pane" id="page-pane-sports-nba" role="tabpanel" aria-labelledby="page-tab-sports-nba" hidden>
     <section class="card sp-section" id="sports-nba-section">

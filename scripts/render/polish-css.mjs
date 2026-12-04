@@ -385,6 +385,23 @@ export function renderPolishCss() {
 .pat-heat { margin: 12px 0 4px; }
 .pat-heat figcaption { font: 650 14px/1.3 var(--font-sans); color: var(--text-strong); }
 .pat-heat-scroll { margin-top: 8px; max-height: 460px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.irr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+.irr-kpis > div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.irr-kpis b { font: 700 20px/1.1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.irr-kpis span { color: var(--muted); font-size: 12px; }
+.irr-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin-bottom: 6px; }
+.irr-h { margin: 16px 0 4px; font-size: 15px; }
+.irr-news { display: block; font-size: 12px; line-height: 1.35; margin: 2px 0; }
+.irr-news small { color: var(--muted); }
+.irr-tag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; margin: 1px 4px 1px 0; border: 1px solid var(--border); }
+.irr-none { color: var(--muted); }
+.irr-earn { color: var(--accent); }
+.pat-odds-table { width: 100%; border-collapse: collapse; font: 500 12.5px/1.3 var(--font-sans); font-variant-numeric: tabular-nums; min-width: 560px; margin: 6px 0 10px; }
+.pat-odds-table th, .pat-odds-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+.pat-odds-table th[scope="row"], .pat-odds-table thead th:first-child { text-align: left; }
+.pat-odds-table thead th { color: var(--muted); font-weight: 600; }
+.pat-odds-table small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.pat-odds-table tr.is-now th, .pat-odds-table tr.is-now td { background: color-mix(in srgb, var(--accent, #4f7cff) 12%, transparent); font-weight: 700; }
 .pat-heat-table { width: 100%; border-collapse: separate; border-spacing: 2px; font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; min-width: 640px; }
 .pat-heat-table th { font-weight: 600; color: var(--muted); padding: 6px 4px; text-align: center; background: var(--surface); }
 .pat-heat-table thead th { position: sticky; top: 0; z-index: 1; }
