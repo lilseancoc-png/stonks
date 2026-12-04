@@ -10,14 +10,15 @@
 export function eventDeskSection() {
   return `<section class="card" id="event-desk-section" data-owner-only>
     <header class="card-header"><h2 class="card-title">Event desk</h2></header>
-    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE and the earnings of held and Top Picks names in the next two weeks: the market's guess, how markets moved before, and the desk's defined-risk ideas. Approving records your choice; nothing is placed, so place an approved spread yourself. Every idea is scored at its exit whether you take it or not. Nothing here changes a pick or an engine trade. Dollars on the book: MCP get_event_desk.</p>
+    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE and the earnings of held and Top Picks names in the next two weeks: the market's guess, how markets moved before, and the desk's ideas, options or shares, whichever fits the event, never short stock or an uncapped sale. The Earnings and Macro engines trade the protect and reaction ideas on paper when the event is one we can see clearly (a known time and enough past data; Owner Settings, Strategy engines: every such idea unless you skip it, only approved ones, or off); the iron condor is placed by hand. Every idea is scored at its exit whether it trades or not. Nothing here changes a Top Pick. Dollars on the book: MCP get_event_desk.</p>
     <div id="event-desk-root" aria-live="polite"></div>
   </section>`;
 }
 
 export function eventDeskClient(window, document, ctx) {
   var desk = null, decisions = null, error = '', loading = false, generation = 0, busy = '', msg = '';
-  var KINDS = { protect: 'Protect a held stock', 'rich-sale': 'Capped premium sale', cheap: 'Implied move cheap (shown only)', 'stand-aside': 'Stand aside', after: 'Reaction spread' };
+  var KINDS = { protect: 'Protect a held stock', 'rich-sale': 'Capped premium sale', cheap: 'Implied move cheap (shown only)', 'stand-aside': 'Stand aside', after: 'Reaction trade' };
+  var ENGINES = { earnings: 'Earnings engine', macro: 'Macro engine' };
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function n(v){ return typeof v === 'number' && isFinite(v); }
   function pct(v, d){ return n(v) ? (v > 0 ? '+' : '') + v.toFixed(d == null ? 1 : d) + '%' : '—'; }
@@ -65,23 +66,31 @@ export function eventDeskClient(window, document, ctx) {
     var live = sg.live || [];
     var rec = sg.record || {};
     var out = live.length ? live.map(function(s){
-      var sp = s.spread, act = decisionOf(s), q = s.qty || 1;
-      var money = sp ? (n(sp.debit) ? 'Cost ' + usd(sp.debit * 100 * q) : 'Credit ' + usd(sp.credit * 100 * q)) + ' · worst loss ' + usd(sp.maxLoss * q) + ' · best ' + usd(sp.maxGain * q) + (q > 1 ? ' · ' + q + ' spreads' : '') : '';
+      var sp = s.spread, sh = s.shares, act = decisionOf(s), q = s.qty || 1, single = sp && sp.legs && sp.legs.length === 1;
+      var money = sh ? 'Buy ' + esc(sh.qty) + ' shares at about ' + usd(sh.entry) + ' (' + usd(sh.usd) + ') · stop ' + usd(sh.stop) + ' (−' + esc(sh.stopPct) + '%) · about ' + usd(sh.riskUsd) + ' at risk'
+        : sp ? (n(sp.debit) ? 'Cost ' + usd(sp.debit * 100 * q) : 'Credit ' + usd(sp.credit * 100 * q)) + ' · worst loss ' + usd(sp.maxLoss * q) + (single ? ' (the premium)' : n(sp.maxGain) ? ' · best ' + usd(sp.maxGain * q) : '') + (q > 1 ? ' · ' + q + (single ? ' contracts' : ' spreads') : '') : '';
       var r = rec[s.kind];
       var status = r ? (r.status === 'proving' ? 'proving, ' + r.n + ' of 20 scored' : r.status === 'positive' ? 'positive record over ' + r.n : r.status === 'paused' ? 'paused' : 'shown only') : '';
-      var btns = sp ? '<div class="ed-act">' + (act ? '<span class="ed-tag ed-' + esc(act) + '">' + (act === 'approve' ? 'Approved: place it yourself' : 'Skipped') + '</span>' : '') +
+      var mode = sg.engineMode || 'auto', et = s.engineTrade;
+      var who = s.placedBy ? (et ? 'Traded on paper by the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ': ' + esc(et.tradeId) + ' (' + esc(et.qty) + ' ' + esc(et.unit) + (et.open ? ', open; Skip now does not close it' : ', closed') + ')'
+          : mode === 'off' ? 'Engine trading of event ideas is off.' : s.visibility && !s.visibility.ok ? 'Not traded: not enough visibility (' + esc(s.visibility.why) + ').' : act === 'skip' ? 'Skipped: the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' will not trade it.'
+          : mode === 'approved' && act !== 'approve' ? 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper once you approve.' : 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper at its next run (11:00 or 15:30 ET).')
+        : (sp ? 'Placed by hand.' : '');
+      var btns = (sp || sh) ? '<div class="ed-act">' + (act ? '<span class="ed-tag ed-' + esc(act) + '">' + (act === 'approve' ? (s.placedBy ? 'Approved' : 'Approved: place it yourself') : 'Skipped') + '</span>' : '') +
         (act !== 'approve' ? '<button type="button" class="btn" data-ed-act="approve" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Approve</button>' : '') +
         (act !== 'skip' ? '<button type="button" class="btn btn-ghost" data-ed-act="skip" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Skip</button>' : '') +
         (act ? '<button type="button" class="btn btn-ghost" data-ed-act="clear" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Undo</button>' : '') + '</div>' : '';
-      return '<article class="ed-sug"><header><b>' + esc(KINDS[s.kind] || s.kind) + '</b> · ' + esc(s.sym || '') + ' · ' + esc(s.eventLabel || '') + ' <span class="os-muted">(' + esc(status) + ')</span></header>' +
-        '<p>' + esc(s.why || '') + (s.alt ? ' ' + esc(s.alt) + '' : '') + '</p>' + (sp ? '<div class="ed-struct">' + esc(sp.structure) + ' · ' + money + ' · exit ' + when(s.exitMs) + '</div>' : '') + legsHtml(sp) + btns + '</article>';
+      return '<article class="ed-sug"><header><b>' + esc(KINDS[s.kind] || s.kind) + '</b> · ' + esc(s.sym || '') + ' · ' + esc(s.eventLabel || '') + (status ? ' <span class="os-muted">(' + esc(status) + ')</span>' : '') + '</header>' +
+        '<p>' + esc(s.why || '') + (s.alt ? ' ' + esc(s.alt) + '' : '') + '</p>' + (s.vehicleWhy ? '<p class="os-muted">' + esc(s.vehicleWhy) + '</p>' : '') +
+        (sp || sh ? '<div class="ed-struct">' + esc(sh ? (s.sym || '') + ' shares' : sp.structure) + ' · ' + money + ' · exit ' + when(s.exitMs) + '</div>' : '') + legsHtml(sp) + (who ? '<p class="ed-who">' + who + '</p>' : '') + btns + '</article>';
     }).join('') : '<p class="hint">No suggestions for events in the next three days.</p>';
     var recRows = Object.keys(KINDS).map(function(k){
       var r = rec[k] || {};
-      return '<tr><td>' + esc(KINDS[k]) + '</td><td>' + esc(r.n || 0) + '</td><td>' + esc(r.positive || 0) + '</td><td>' + (n(r.avgPctRisk) ? pct(r.avgPctRisk) : '—') + '</td><td>' + esc(r.approved || 0) + '</td><td>' + esc(r.status || 'proving') + '</td></tr>';
+      var bv = r.byVehicle ? ' <span class="os-muted">(' + Object.keys(r.byVehicle).map(function(v){ var x = r.byVehicle[v]; return esc(v) + ' ' + esc(x.n) + (n(x.avgPctRisk) ? ', ' + pct(x.avgPctRisk) : '') + (x.status === 'paused' ? ', paused' : ''); }).join('; ') + ')</span>' : '';
+      return '<tr><td>' + esc(KINDS[k]) + '</td><td>' + esc(r.n || 0) + '</td><td>' + esc(r.positive || 0) + '</td><td>' + (n(r.avgPctRisk) ? pct(r.avgPctRisk) : '—') + '</td><td>' + esc(r.approved || 0) + '</td><td>' + esc(r.status || 'proving') + bv + '</td></tr>';
     }).join('');
     return out + (msg ? '<p class="hint">' + esc(msg) + '</p>' : '') + '<h4 class="ed-h4">Record by kind</h4><table class="ed-table" data-nosort><thead><tr><th>Kind</th><th>Scored</th><th>Paid</th><th>Average, % of worst loss</th><th>You approved</th><th>Status</th></tr></thead><tbody>' + recRows + '</tbody></table>' +
-      '<p class="hint">A kind is scored against doing nothing at its exit (the 11:00 ET run after the event), paying the ask and selling at the bid going in and coming out. After 20 scored, a kind with a negative average stops being suggested.</p>';
+      '<p class="hint">A kind is scored against doing nothing at its exit (the 11:00 ET run after the event), paying the ask and selling at the bid going in and coming out (shares: the stock price less 0.05% each way). After 20 scored, a kind with a negative average stops being suggested, and so does one vehicle of a kind on its own record.</p>';
   }
   function journalHtml(){
     var j = (desk.journal || []).filter(function(e){ return e.outcome || e.moves; }).slice(-10).reverse();
@@ -110,7 +119,7 @@ export function eventDeskClient(window, document, ctx) {
       .then(function(x){
         if (x.r.status === 401) { ctx.revoke(); return; }
         if (!x.r.ok || !x.j) throw new Error(x.j && x.j.error ? x.j.error : 'The choice was not saved.');
-        decisions = x.j.decisions || {}; msg = act === 'approve' ? 'Approved. Nothing is placed; place the spread yourself if you take it.' : act === 'skip' ? 'Skipped. It is still scored.' : 'Choice cleared.';
+        decisions = x.j.decisions || {}; msg = act === 'approve' ? 'Approved. An engine idea trades on paper at the engine’s next run; a hand-placed one is yours to place.' : act === 'skip' ? 'Skipped. No engine trades it; it is still scored.' : 'Choice cleared.';
       })
       .catch(function(e){ msg = e.message || 'The choice was not saved.'; })
       .then(function(){ busy = ''; render(); });
@@ -147,6 +156,7 @@ export const eventDeskCss = `
 .ed-sug p { margin: 6px 0; font-size: 13px; line-height: 1.45; }
 .ed-struct { font-size: 13px; font-variant-numeric: tabular-nums; }
 .ed-legs { margin: 6px 0 8px 18px; font-size: 13px; }
+.ed-who { margin: 4px 0; font-size: 13px; }
 .ed-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ed-foot { font-size: 12px; margin-top: 10px; }
 @media (max-width: 640px) { .ed-table { display: block; overflow-x: auto; } }

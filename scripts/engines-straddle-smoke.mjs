@@ -202,10 +202,13 @@ ok("switch: on by default, off retires it (open legs are still sold), Owner Sett
   // more room of the same day on top of that, and the strategy review pack
   // of 2026-12-02 on top of all of them, and one budget per signal of
   // 2026-12-03 on top of that.)
-  assert.match(ENGINES.earnings.rules.note, /^New rules \(one budget per signal\)/);
-  assert.match(ENGINES.earnings.rules.before.note, /^New rules \(strategy review pack\)/);
-  assert.match(ENGINES.earnings.rules.before.before.note, /^New rules \(bigger budget and more room\)/);
-  const top = ENGINES.earnings.rules.before.before.before;
+  // (The event desk trades of 2026-12-04 sit on top of all of those.)
+  assert.match(ENGINES.earnings.rules.note, /^New rules: a paper trial is added, labeled unproven: the event desk's protect idea/);
+  const R = ENGINES.earnings.rules.before;
+  assert.match(R.note, /^New rules \(one budget per signal\)/);
+  assert.match(R.before.note, /^New rules \(strategy review pack\)/);
+  assert.match(R.before.before.note, /^New rules \(bigger budget and more room\)/);
+  const top = R.before.before.before;
   const er = top.before.before.before;
   assert.match(top.note, /^New rules \(management pack\)/);
   assert.match(top.before.note, /^New rules \(company credit pack\)/);

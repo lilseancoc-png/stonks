@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { expiryExitDate as expiryExitDateOf } from "../lib/engines/contracts.mjs";
 import { ENGINES, ENGINE_IDS, SIGNAL_IDS, CORE_IDS, BOOK, MACRO_ETFS, FLAGSHIP, CLOSE_LABEL, ENGINE_FIXES, ENGINE_FIX_IDS, ENGINE_TRIALS, ENGINE_TRIAL_IDS, engineSwitches, engineSpecs, newsBlock, eventBlock, creditBlock, creditSizeMult, CREDIT_GATE, EVENT_GATE_STATES, tapeRead, NEWS_GATE, engineByTag, engineName, instrumentFor, isSharesTrade, contractFor, exitsFor, RUN_LIMIT_BEFORE, ROOM_BEFORE, ROOM_NOW } from "../lib/engines/config.mjs";
 import { precompute, featAt, toColumns, barDate, monthEnds } from "../lib/engines/features.mjs";
 import { trendRead, momentumRead, rotationRead, standCore, evalCore, ret12, ret12skip1, avg10 } from "../lib/engines/core.mjs";
@@ -157,10 +158,17 @@ const FIXED_IDS = SIGNAL_IDS.filter((id) => !ENGINES[id].ownRules);
 // all of them: `preTwin` takes it off (its rules step, or its key part when
 // switched off), and `preReview` does that first.
 // The technical analysis pack's paper trials (2026-12-04, Technicals and
-// Reversion, key |trials6:) sit on top of everything: `preTa` takes them off
+// Reversion, key |trials6:) sit under the event desk trades: `preTa` takes them off
 // (their rules step, or their key part when switched off), and `preTwin`
-// does that first.
-const preTa = (r) => {
+// does that first. The event desk trades (2026-12-04, Earnings and Macro
+// paper trials, key |trials7:) sit on top of those: `preDesk` takes them
+// off, and `preTa` does that first.
+const preDesk = (r) => {
+  if (!r || !/\|trials7:[^|]*$/.test(r.key || "")) return r;
+  return r.before && /^New rules: (paper trials are|a paper trial is) added/.test(r.note || "") && r.date === "2026-12-04" ? r.before : { ...r, key: r.key.replace(/\|trials7:[^|]*$/, "") };
+};
+const preTa = (r0) => {
+  const r = preDesk(r0);
   if (!r || !/\|trials6:[^|]*$/.test(r.key || "")) return r;
   return r.before && /^New rules: (paper trials are|a paper trial is) added/.test(r.note || "") && r.date === "2026-12-04" ? r.before : { ...r, key: r.key.replace(/\|trials6:[^|]*$/, "") };
 };
@@ -1068,8 +1076,9 @@ ok("fixes: each one changes only its own setups, and off puts them back", () => 
   // (The earnings straddle trial, 2026-11-27, is a rules step of its own on top of Earnings.)
   // (The bigger budget and more room, 2026-12-01, is not a switch either: one more on top.)
   // (The strategy review pack's paper trials, 2026-12-02, are a rules step of their own on Flow, Macro and Fundamentals.)
-  // (The technical analysis paper trials, 2026-12-04, are a rules step of their own on Technicals and Reversion.)
-  for (const id of FIXED_IDS) assert.equal(allOff[id].rules.n, (hasTrial(id) ? 3 : 2) + (id === "flow" || id === "macro" || id === "earnings" ? 1 : 0) + 1 + (id === "macro" || id === "reversion" ? 1 : 0) + 1 + (id === "flow" || id === "macro" || id === "fundamentals" ? 1 : 0) + (id === "technicals" || id === "reversion" ? 1 : 0), id);
+  // (The technical analysis paper trials, 2026-12-04, are a rules step of their own on Technicals and Reversion,
+  // and the event desk trades, the same day, one on Earnings and Macro.)
+  for (const id of FIXED_IDS) assert.equal(allOff[id].rules.n, (hasTrial(id) ? 3 : 2) + (id === "flow" || id === "macro" || id === "earnings" ? 1 : 0) + 1 + (id === "macro" || id === "reversion" ? 1 : 0) + 1 + (id === "flow" || id === "macro" || id === "fundamentals" ? 1 : 0) + (id === "technicals" || id === "reversion" ? 1 : 0) + (id === "earnings" || id === "macro" ? 1 : 0), id);
   for (const id of FIXED_IDS) assert.match(preReview(allOff[id].rules).note, /^New rules \(bigger budget and more room\)/, id);
   for (const id of FIXED_IDS) assert.match(preEvent(allOff[id].rules).note, /^New rules \(more trades a run\)/, id);
   assert.equal(preRun(allOff.downside.rules).n, 1, "Downside puts goes back to its own first rules"); assert.equal(preRun(allOff.downside.rules).note, ENGINES.downside.firstRules.note); assert.equal(preTrade(ENGINES.downside.rules).before, ENGINES.downside.firstRules, "the logic audit fixes sit on its first rules"); assert.equal(allOff.downside.newsGate, false, "but the news gate switch still reaches it");
@@ -1186,7 +1195,7 @@ ok("fixes: the record splits where a rule changes, including a switch flipped in
 });
 ok("paper trial: the RSI(2) dip buys shares, sells back above the 5-day average, and has its own switch", () => {
   // Registry: the RSI(2) trial on Reversion, shares only, labeled unproven, rules 4 on top of the fixes.
-  assert.deepEqual(ENGINE_TRIAL_IDS, ["rsi2Dip", "fearIndex", "bigOrder", "optionSurge", "vixRollover", "straddle", "flowScore", "hygCredit", "qualityDip", "fibPullback", "channelLow"]);
+  assert.deepEqual(ENGINE_TRIAL_IDS, ["rsi2Dip", "fearIndex", "bigOrder", "optionSurge", "vixRollover", "straddle", "flowScore", "hygCredit", "qualityDip", "fibPullback", "channelLow", "eventProtect", "eventAfter"]);
   const st = ENGINES.reversion.setups["rsi2-dip"];
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   // (The honest paper trades sit on top as rules 5: the trial is rules 4.)
@@ -1271,7 +1280,7 @@ ok("paper trial: index funds after extreme fear buy shares for 20 sessions, deci
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.equal(st.levels, false); assert.equal(st.exits.maxSessions, 20);
   assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   const macR = peel(ENGINES.macro.rules);
-  assert.equal(ENGINES.macro.rules.n, 24, "one budget per signal on top (the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
+  assert.equal(ENGINES.macro.rules.n, 25, "the event desk trades on top (one budget per signal 24, the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
   assert.equal(ownerSettingDef("ENGINES_TRIAL_FEAR_INDEX")?.default, true);
   assert.equal(engineSwitches({}).trials.fearIndex, true);
   assert.equal(engineSwitches({ ENGINES_TRIAL_FEAR_INDEX: "off" }).trials.fearIndex, false);
@@ -1667,7 +1676,7 @@ ok("honest: rules 4 is adopted once on a running engine, and every new trade say
   const ee = newEngineState(ENGINES.earnings); ee.rules = 3; ee.rulesKey = "fixes:size";
   // (The earnings straddle trial of 2026-11-27 is the newest step on Earnings.)
   const eeMade = adoptRules(ee, ENGINES.earnings, TODAY);
-  assert.match(eeMade.text, /^New rules \(honest paper trades\)/); assert.match(eeMade.text, /New rules \(more trades a run\).*New rules: a paper trial is added, labeled unproven: the earnings straddle.*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(bigger budget and more room\).*New rules \(strategy review pack\).*New rules \(one budget per signal\)/); assert.equal(ee.rules, 20);
+  assert.match(eeMade.text, /^New rules \(honest paper trades\)/); assert.match(eeMade.text, /New rules \(more trades a run\).*New rules: a paper trial is added, labeled unproven: the earnings straddle.*New rules \(news events pack\).*New rules \(company credit pack\).*New rules \(management pack\).*New rules \(bigger budget and more room\).*New rules \(strategy review pack\).*New rules \(one budget per signal\).*New rules: a paper trial is added, labeled unproven: the event desk/); assert.equal(ee.rules, 21);
   // Shares on the conviction size with the flat size kept.
   const sh = stepBook(emptyState(), emptyRecord(), honestInput({ AAA: V("AAA", pullF()) }, { engines: ["technicals"], shares: true })).opened[0];
   assert.ok(isSharesTrade(sh)); assert.ok(Number.isInteger(sh.contract.flatShares)); assert.equal(sh.contract.size.mode, "risk"); assert.match(sh.contract.size.why, /a share/);
@@ -2025,6 +2034,23 @@ ok("hook: Top Picks' open contract is seen; pause opens nothing; a name with no 
   const off = runEngines({ loaded: { record: emptyRecord(), state: emptyState() }, ...fixture(NOW_AM, { tweak: (x) => { x.env = { ENGINES_OFF: ENGINE_IDS.join(",") }; } }) });
   assert.equal(off.summary.opened, 0);
   assert.ok(off.view.engines.every((e) => e.switchedOff));
+});
+ok("hook: the event desk's ideas reach the Macro engine through runEngines, and ENGINES_EVENT_DESK=off stops them", () => {
+  const mk = (env = {}) => {
+    const fx = fixture(NOW_AM, { tweak: (x) => { x.env = env; } }), ms = Date.parse(NOW_AM), spy = fx.chains.SPY;
+    const exitMs = Date.parse("2026-11-17T16:00:00.000Z");
+    const e = Object.keys(spy.chains).map(Number).sort((a, b) => a - b).find((x) => (expiryExitDateOf(x) || "") > "2026-11-17");
+    const row = spy.chains[e].p.reduce((b, r) => (!b || Math.abs(r.s - spy.spot) < Math.abs(b.s - spy.spot) ? r : b), null);
+    fx.eventDesk = { builtAtIso: new Date(ms - 3600000).toISOString(), decisions: null, live: [{ id: "after|cpi:2026-11-16", kind: "after", sym: "SPY", event: "cpi:2026-11-16", eventLabel: "CPI",
+      startMs: ms - 9000000, exitMs, exitDay: "2026-11-17", visibility: { ok: true, why: "measured" }, trade: { vehicle: "option", side: "put", optionType: "put", strike: row.s, expiry: e } }] };
+    return runEngines({ loaded: { record: emptyRecord(), state: emptyState() }, ...fx });
+  };
+  const res = mk();
+  const t = res.record.open.find((x) => x.setup === "event-after");
+  assert.ok(t, JSON.stringify(res.view?.engines?.find((x) => x.id === "macro")?.candidates || res.summary.errors));
+  assert.equal(t.engine, "macro"); assert.equal(t.side, "put"); assert.equal(t.trial, true); assert.equal(t.pop, undefined, "no chance-of-profit stamp");
+  assert.ok(res.summary.openedTrial >= 1);
+  assert.equal(mk({ ENGINES_EVENT_DESK: "off" }).record.open.filter((x) => x.setup === "event-after").length, 0);
 });
 ok("hook: stale bars are not traded", () => {
   const res = runEngines({ loaded: { record: emptyRecord(), state: emptyState() }, ...fixture("2026-12-09T16:00:00.000Z") });
@@ -3361,6 +3387,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The earnings straddle trial (2026-11-27) the same way.
   const st = spawnSync(process.execPath, [new URL("./engines-straddle-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (st.status !== 0) { console.log("FAIL engines straddle smoke"); process.exitCode = 1; }
+  // The event desk trades (2026-12-04) the same way.
+  const ed = spawnSync(process.execPath, [new URL("./engines-event-desk-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (ed.status !== 0) { console.log("FAIL engines event desk smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------

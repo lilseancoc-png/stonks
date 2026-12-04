@@ -80,6 +80,7 @@ import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, t
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
+import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
@@ -43877,6 +43878,11 @@ async function main() {
         const yearNow = Number(etDateKey(new Date(builtAtIso)).slice(0, 4));
         const enginesRun = runEngines({
           loaded: enginesLoaded,
+          // The event desk's ideas from the previous bake (read before the
+          // wipe) and the Owner's approve / skip choices: the Earnings and
+          // Macro engines trade them on paper (lib/engines/event-desk-trades.mjs,
+          // Owner Settings ENGINES_EVENT_DESK).
+          eventDesk: eventDeskPrev?.suggest?.live?.length ? { live: eventDeskPrev.suggest.live, decisions: eventDecisionsPrev ? eventDecisionsPrev.decisions : null, builtAtIso: eventDeskPrev.builtAtIso || null } : null,
           // The feeds above, with any that failed a data check taken away
           // (guard mode); dataGuard tells the engines page what was skipped.
           ...guardEngineInputs(enginesFeeds || buildEnginesFeeds(), engineDataChecks),
@@ -44380,7 +44386,9 @@ async function main() {
                 const eff = eventBookEffect(c, b.calc) || [];
                 const worst = eff.reduce((w, r) => (w == null || r.pnl_usd < w.pnl_usd ? r : w), null);
                 const row = b.results.by_stock.find((r) => r.symbol === c.sym);
-                if (worst && row) book.bySym[c.sym] = { netDeltaUsd: row.net_delta_usd, worst: { scenario: worst.scenario, pnlUsd: worst.pnl_usd } };
+                // Long shares the book holds (a trim shown beside the hedge).
+                const sharesHeld = (row?.trades || []).filter((t) => t.kind === "shares" && (t.delta_usd || 0) > 0).reduce((a, t) => a + (Number(t.size) || 0), 0);
+                if (worst && row) book.bySym[c.sym] = { netDeltaUsd: row.net_delta_usd, sharesHeld, worst: { scenario: worst.scenario, pnlUsd: worst.pnl_usd } };
               }
               bookNote = `, book read for ${Object.keys(book.bySym).length} held name(s)`;
             } catch (err) { bookNote = ", book unavailable (no protect suggestions)"; }
@@ -44389,7 +44397,10 @@ async function main() {
           suggestions = buildSuggestions({ cards, chains, book, journal: journal.entries, odds, nowIso, riskUsd, status: suggestStatusOf(priorSuggest?.record) });
         }
         const logOut = updateSuggestLog(priorSuggest, { suggestions, chains, journal: journal.entries, nowIso, decisions: eventDecisionsPrev ? eventDecisionsPrev.decisions : null });
-        file.suggest = suggestView(suggestions, logOut);
+        // Which engine trade each idea became (the engines ran earlier in this bake).
+        let deskTrades = null;
+        try { const rec = JSON.parse(await readFile(resolve(DATA_DIR, "engines-record.json"), "utf8")); deskTrades = deskTradesById(rec); } catch { deskTrades = null; }
+        file.suggest = suggestView(suggestions, logOut, { trades: deskTrades, mode: eventDeskMode(process.env) });
         console.log(`  · event desk suggestions: ${suggestions.length} live, ${logOut.added} new, ${logOut.scored} scored this run${suggestOn(process.env) ? "" : " (EVENTS_SUGGEST off: scoring only)"}${bookNote}`);
       } catch (err) {
         if (eventDeskPrev?.suggest) file.suggest = eventDeskPrev.suggest;

@@ -59,20 +59,32 @@ const book = { bySym: { NVDA: { netDeltaUsd: 60000, worst: { scenario: "down-lar
 const sugg = buildSuggestions({ cards, chains, book, nowIso: NOW, riskUsd: 10000 });
 const byId = Object.fromEntries(sugg.map((s) => [s.id, s]));
 
-test("protect: a put spread sized to the position", () => {
+test("protect: bought puts the Earnings engine trades, sized to the position and one budget", () => {
   const p = byId["protect|earnings|2026-12-09|NVDA"];
   assert.ok(p, Object.keys(byId).join(", "));
-  assert.equal(p.spread.structure, "put debit spread");
-  assert.equal(p.qty, 3, "$60K of NVDA at $200 = 300 shares = 3 spreads");
-  const [buy, sell] = p.spread.legs;
-  assert.equal(buy.strike, 200); assert.equal(sell.strike, 165, "sold strike: the nearest quoted strike under the largest past move (16% down = 168)");
-  assert.ok(buy.qty === 1 && sell.qty === -1);
-  assert.equal(p.spread.debit, Math.round((buy.ask - sell.bid) * 100) / 100, "pay the ask, take the bid");
-  assert.equal(p.spread.maxLoss, Math.round(p.spread.debit * 100 * 100) / 100);
+  assert.equal(p.spread.structure, "long put");
+  assert.equal(p.vehicle, "option"); assert.equal(p.placedBy, "earnings");
+  const [buy] = p.spread.legs;
+  assert.equal(p.spread.legs.length, 1, "one bought leg: nothing sold");
+  assert.equal(buy.strike, 200); assert.equal(buy.qty, 1);
+  assert.equal(p.spread.debit, buy.ask, "pay the ask");
+  assert.equal(p.spread.maxLoss, Math.round(buy.ask * 100 * 100) / 100);
+  assert.equal(p.trade.hedgeQty, 6, "$60K of NVDA at $200 = 300 shares = 6 puts at a 0.5 delta");
+  assert.equal(p.qty, Math.min(6, Math.floor(10000 / (buy.ask * 100))), "at most one budget of premium");
+  assert.deepEqual([p.trade.vehicle, p.trade.optionType, p.trade.strike, p.trade.expiry], ["option", "put", 200, EXP]);
+  assert.equal(p.visibility.ok, true, p.visibility.why);
   assert.equal(p.exitDay, "2026-12-10");
+  // A held name with shares: the trim is shown as a hand alternative.
+  const withShares = buildSuggestions({ cards, chains, book: { bySym: { NVDA: { ...book.bySym.NVDA, sharesHeld: 250 } } }, nowIso: NOW }).find((s) => s.kind === "protect");
+  assert.match(withShares.alt, /trim NVDA shares .*250/);
+  // Too little on file: shown, but no visibility, so no engine trades it.
+  const thin = { ...chains, NVDA: { ...chains.NVDA, earningsHx: hx(0.08, 0.06, 0.16, 4) } };
+  const thinCards = buildEventCards({ calendar, history, chains: thin, held: new Set(["NVDA"]), picks: new Set(), nowIso: NOW });
+  const tp = buildSuggestions({ cards: thinCards, chains: thin, book, nowIso: NOW }).find((s) => s.kind === "protect");
+  assert.equal(tp?.visibility.ok, false, JSON.stringify(tp?.visibility));
   assert.ok(!buildSuggestions({ cards, chains, book: { bySym: { NVDA: { netDeltaUsd: 60000, worst: { pnlUsd: -5000 } } } }, nowIso: NOW }).some((s) => s.kind === "protect"), "a loss under one budget: nothing");
   const short = buildSuggestions({ cards, chains, book: { bySym: { NVDA: { netDeltaUsd: -40000, worst: { scenario: "up-largest", pnlUsd: -20000 } } } }, nowIso: NOW }).find((s) => s.kind === "protect");
-  assert.equal(short.spread.structure, "call debit spread", "a short book is protected with calls");
+  assert.equal(short.spread.structure, "long call", "a short book is protected with bought calls");
 });
 
 test("rich-sale: an iron condor with bought wings, never uncapped", () => {
@@ -100,14 +112,34 @@ test("cheap shown, stand-aside, never-trade", () => {
   assert.equal(far.length, 0, "nothing more than 3 days out");
 });
 
-test("after: a SPY reaction spread only when past surprises went one way", () => {
+test("after: a SPY reaction trade (shares or a bought option) only when past surprises went one way", () => {
   const relNow = "2026-12-10T15:00:00Z";
   const journal = [{ id: "cpi-mom|2026-12-10", kind: "cpi-mom", label: "CPI", date: "2026-12-10", time: "08:30 ET", outcome: { z: 1.8 }, predicted: { typicalAbsPct: 0.8 } }];
   const recent = (moves) => ({ consensus: { recent: moves.map((m, i) => ({ series: "KXCPI", release: `2026-0${i + 1}-12`, z: 1.5, moves: { SPY: m } })) } });
   const s = buildSuggestions({ journal, odds: recent([-1, -0.5, -0.8, 0.2, -1.1]), chains, nowIso: relNow });
   const a = s.find((x) => x.kind === "after");
   assert.ok(a, JSON.stringify(s).slice(0, 300));
-  assert.equal(a.dir, "down"); assert.equal(a.spread.structure, "put debit spread");
+  assert.equal(a.dir, "down"); assert.equal(a.spread.structure, "long put", "down: a bought put, never short stock");
+  assert.equal(a.vehicle, "option"); assert.equal(a.placedBy, "macro"); assert.equal(a.visibility.ok, true);
+  // Up: a call while SPY's options are normal, shares when they are rich.
+  const upOdds = { consensus: { recent: [1, 0.5, 0.8, 0.9].map((m, i) => ({ series: "KXCPI", release: `2026-0${i + 1}-12`, z: 1.5, moves: { SPY: m } })) } };
+  const callUp = buildSuggestions({ journal, odds: upOdds, chains, nowIso: relNow }).find((x) => x.kind === "after");
+  assert.equal(callUp.dir, "up"); assert.equal(callUp.spread.structure, "long call");
+  const rich = { ...chains, SPY: { ...chains.SPY, ivRank: { pctile: 92, iv: 0.22 }, technicals: { volRegime: { rv30: 0.15 } } } };
+  const sharesUp = buildSuggestions({ journal, odds: upOdds, chains: rich, nowIso: relNow, riskUsd: 10000 }).find((x) => x.kind === "after");
+  assert.equal(sharesUp.vehicle, "shares"); assert.equal(sharesUp.spread, undefined);
+  assert.equal(sharesUp.shares.stopPct, 1.6, "two typical 0.8% release-day moves");
+  assert.equal(sharesUp.shares.qty, Math.floor(Math.min(250000, 10000 / 0.016) / 600), "one budget to the stop, under the $250,000 cap");
+  assert.equal(sharesUp.trade.vehicle, "shares");
+  const richDown = buildSuggestions({ journal, odds: recent([-1, -0.5, -0.8, 0.2, -1.1]), chains: rich, nowIso: relNow }).find((x) => x.kind === "after");
+  assert.equal(richDown.spread.structure, "long put", "rich options never make a short-stock trade");
+  // Shares scored at the stock price less 0.05% each way.
+  const sl = updateSuggestLog(null, { suggestions: [sharesUp], chains: rich, nowIso: relNow });
+  const scoredS = updateSuggestLog({ log: sl.log }, { chains: { SPY: { ...rich.SPY, spot: 606 } }, nowIso: "2026-12-11T16:05:00Z" });
+  const xs = scoredS.log[0].score;
+  const n = sharesUp.shares.qty;
+  assert.equal(xs.pnlUsd, Math.round((606 * 0.9995 - 600 * 1.0005) * n * 100) / 100);
+  assert.ok(xs.positive && xs.pnlMidUsd > xs.pnlUsd);
   assert.ok(!buildSuggestions({ journal, odds: recent([-1, 0.5, -0.8, 0.2, -1.1]), chains, nowIso: relNow }).some((x) => x.kind === "after"), "3 of 5 is not mostly");
   assert.ok(!buildSuggestions({ journal, odds: recent([-1, -0.5, -0.8]), chains, nowIso: relNow }).some((x) => x.kind === "after"), "fewer than 4");
   assert.ok(!buildSuggestions({ journal, odds: recent([-1, -0.5, -0.8, -0.2]), chains, nowIso: "2026-12-11T15:00:00Z" }).some((x) => x.kind === "after"), "release day only");
@@ -165,6 +197,12 @@ test("record: proving under 20, paused when the average is negative", () => {
   const v = suggestView(sugg, { log: [], record: rec });
   assert.equal(v.live.length, sugg.length);
   assert.ok(SUGGEST_LIMITS.proveN === 20);
+  // A vehicle pauses on its own record.
+  const mixed = [...Array.from({ length: 20 }, (_, i) => ({ ...mk("after", -10, `s${i}`), vehicle: "shares" })), ...Array.from({ length: 20 }, (_, i) => ({ ...mk("after", 30, `o${i}`), vehicle: "option" }))];
+  const st = statusOf(suggestRecord(mixed));
+  assert.equal(st.after, "positive"); assert.equal(st["after:shares"], "paused"); assert.equal(st["after:option"], "positive");
+  const v2 = suggestView(sugg, { log: [], record: rec }, { trades: { [sugg[0].id]: { tradeId: "ERN:X" } }, mode: "auto" });
+  assert.equal(v2.live[0].engineTrade.tradeId, "ERN:X"); assert.equal(v2.engineMode, "auto");
 });
 
 for (const [name, fn] of tests) {
