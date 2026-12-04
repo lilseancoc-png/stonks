@@ -926,7 +926,7 @@ export function renderStockPageJs() {
       }
       var sup = lv.support || [], res = lv.resistance || [];
       if (sup.length || res.length){
-        function zrow(z, kind){ return '<tr><td>' + kind + '</td><td class="num">' + money(z.price) + '</td><td class="num">' + (z.distAtr != null ? (z.distAtr > 0 ? '+' : '') + num(z.distAtr, 1) + ' ATR' : '—') + '</td><td>' + escapeHtml((z.sources || []).join(', ')) + '</td></tr>'; }
+        var zrow = function(z, kind){ return '<tr><td>' + kind + '</td><td class="num">' + money(z.price) + '</td><td class="num">' + (z.distAtr != null ? (z.distAtr > 0 ? '+' : '') + num(z.distAtr, 1) + ' ATR' : '—') + '</td><td>' + escapeHtml((z.sources || []).join(', ')) + '</td></tr>'; };
         html += '<div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr><th scope="col">Zone</th><th scope="col" class="num">Price</th><th scope="col" class="num">Away</th><th scope="col">Levels that agree</th></tr></thead><tbody>' +
           res.slice().reverse().map(function(z){ return zrow(z, 'Resistance'); }).join('') + sup.map(function(z){ return zrow(z, 'Support'); }).join('') + '</tbody></table></div>';
       }
