@@ -40,6 +40,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Audit of PRs #990 to #997: a headline about a company number that rose or fell ("revenue jumps 62%") no longer counts as a report of a stock move, so its priced-in check is measured from the headline's own time again; only "shares/stock jump" or a move verb not right after a company-metric word counts.
 - Audit of PRs #990 to #997: the big-news second check lowers a label only on a verdict from the model that passed its answer key. A verdict from the backup model (a retry under Claude goes to Gemini first) rides along as shown-only and is not kept, so the event is checked again by the right model; an answer key answered by two models is not recorded and runs again next bake. No added AI calls; it stays within the event desk's 40 checks and $0.60 a day.
 - The nav sizing smoke test no longer assumes "one budget per signal" is Reversion's newest rules step (the technical analysis trials added a later one), so the Update checker's smoke check passes again.
+- The audit's news-label check (`labels.events`) and its row count (`data.population`) read the news event log's `rows` and `sym` fields; they read `events` / `symbol`, so they always saw 0 events and passed without checking the labels #996 changed.
 - Book risk's past sell-offs table now carries real moves for DIS and HYG (rebuilt from the 2026-11-20 bench bars); ZS, CSCO and BA stay on the market-beta estimate until a newer bars snapshot holds them.
 
 ### Perf
