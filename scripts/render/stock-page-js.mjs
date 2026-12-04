@@ -892,6 +892,48 @@ export function renderStockPageJs() {
       return head + '<div class="stp-table-wrap"><table class="stp-grid" data-nosort><thead><tr><th scope="col" class="num">Strike</th>' + exps.map(function(e){ return '<th scope="col" class="num">' + escapeHtml(lbl(e)) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="stp-src">Stronger color means more contracts. The line between two rows marks the price (' + money(spot) + '). Strikes within 15% of the price, the nearest ' + exps.length + ' expirations, from the last build.</p>';
     }
+    // The chart read (lib/technical-analysis.mjs taSnapshot, technicals.ta):
+    // trend votes, volume, the Fibonacci leg and the support / resistance
+    // zones where several levels agree. Code only, no AI.
+    function taReadHtml(ta){
+      if (!ta || !ta.trend) return '';
+      var tr = ta.trend, vo = ta.volume || {}, lv = ta.levels || {};
+      function lean(v){ return v > 0 ? '<span class="stp-chg is-up">▲ up</span>' : v < 0 ? '<span class="stp-chg is-down">▼ down</span>' : '<span class="stp-chg is-flat">flat</span>'; }
+      var NAMES = { 'ema-stack': 'EMA 8 / 21 / 50', 'sma-stack': '50-day / 200-day', 'regression': '100-day regression', 'adx': 'ADX ' + (tr.adx != null ? num(tr.adx, 0) : ''), 'supertrend': 'Supertrend', 'ichimoku': 'Ichimoku cloud', 'structure': 'Swing highs / lows' };
+      var votes = (tr.votes || []).map(function(v){ return '<div class="stp-ret"><span>' + escapeHtml(NAMES[v.key] || v.key) + '</span><b>' + lean(v.vote) + '</b></div>'; }).join('');
+      var reg = (tr.regression || {}).d100 || {};
+      var html = '<section class="stp-sec"><h3 class="stp-h3">Technical read</h3>' +
+        '<p class="stp-lede">' + escapeHtml(String(ta.read || '')) + '</p>' +
+        '<p class="stp-src">Trend: ' + escapeHtml(tr.label || '') + ' (' + (tr.score > 0 ? '+' : '') + escapeHtml(String(tr.score)) + ' of ' + escapeHtml(String(tr.of)) + ' reads)</p>' +
+        '<div class="stp-returns">' + votes + '</div>';
+      var vrows = [
+        ['On-balance volume', vo.obvRising == null ? '—' : vo.obvRising ? 'rising' + (vo.obvNewHigh ? ', 55-day high' : '') : 'falling'],
+        ['Chaikin money flow (20)', vo.cmf20 != null ? num(vo.cmf20, 2) : '—'],
+        ['Money flow index (14)', vo.mfi14 != null ? num(vo.mfi14, 0) : '—'],
+        ['Up / down volume (20)', vo.upDownVol20 != null ? num(vo.upDownVol20, 2) + 'x' : '—'],
+        ['20-day VWAP', vo.vwap20 != null ? money(vo.vwap20) : '—'],
+        ['VWAP from the swing low', vo.avwapFromLow != null ? money(vo.avwapFromLow) : '—'],
+      ];
+      if (reg.slopePctDay != null) vrows.push(['100-day regression', 'about ' + num((Math.exp(reg.slopePctDay / 100 * 252) - 1) * 100, 0) + '% a year pace, fit ' + num(reg.r2, 2) + ', ' + (reg.z >= 0 ? '+' : '') + num(reg.z, 1) + ' sd from the line']);
+      html += '<details class="stp-more"><summary>Volume and trend detail (' + escapeHtml(vo.label || '') + ')</summary><table class="stp-table" data-nosort><tbody>' +
+        vrows.map(function(r){ return '<tr><td>' + escapeHtml(r[0]) + '</td><td class="num">' + escapeHtml(String(r[1])) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+      var fib = lv.fib;
+      if (fib && fib.levels && fib.levels.length){
+        html += '<details class="stp-more"><summary>Fibonacci levels of the last ' + (fib.leg === 'up' ? 'up' : 'down') + ' leg (' + money(fib.from) + ' to ' + money(fib.to) + ', ' + escapeHtml(fib.zone || '') + ')</summary><table class="stp-table" data-nosort><thead><tr><th scope="col">Level</th><th scope="col" class="num">Price</th></tr></thead><tbody>' +
+          fib.levels.map(function(x){ return '<tr><td>' + escapeHtml(x.pct) + '%</td><td class="num">' + money(x.price) + '</td></tr>'; }).join('') +
+          (fib.extensions || []).map(function(x){ return '<tr><td>' + escapeHtml(x.pct) + '% extension</td><td class="num">' + money(x.price) + '</td></tr>'; }).join('') +
+          '</tbody></table></details>';
+      }
+      var sup = lv.support || [], res = lv.resistance || [];
+      if (sup.length || res.length){
+        function zrow(z, kind){ return '<tr><td>' + kind + '</td><td class="num">' + money(z.price) + '</td><td class="num">' + (z.distAtr != null ? (z.distAtr > 0 ? '+' : '') + num(z.distAtr, 1) + ' ATR' : '—') + '</td><td>' + escapeHtml((z.sources || []).join(', ')) + '</td></tr>'; }
+        html += '<div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr><th scope="col">Zone</th><th scope="col" class="num">Price</th><th scope="col" class="num">Away</th><th scope="col">Levels that agree</th></tr></thead><tbody>' +
+          res.slice().reverse().map(function(z){ return zrow(z, 'Resistance'); }).join('') + sup.map(function(z){ return zrow(z, 'Support'); }).join('') + '</tbody></table></div>';
+      }
+      if (ta.patterns && ta.patterns.length) html += '<p class="stp-src">Last session: ' + escapeHtml(ta.patterns.map(function(p){ return p.label; }).join(', ')) + '</p>';
+      html += '<p class="stp-src">From daily bars at the last build' + (ta.asOf ? ' (' + escapeHtml(dateLabel(ta.asOf)) + ')' : '') + '. Not advice.</p></section>';
+      return html;
+    }
     function tabOverview(){
       var d = state.data || {};
       var f = d.fundamentals || {};
@@ -922,6 +964,7 @@ export function renderStockPageJs() {
           smaRows.map(function(r){ return '<tr><td>' + r[0] + '</td><td class="num">' + money(r[1]) + '</td><td class="num">' + chg((last / r[1] - 1) * 100, 1) + '</td></tr>'; }).join('') +
           '</tbody></table>' + (tech.rsi != null ? '<p class="stp-src">RSI (14 days): ' + num(tech.rsi, 0) + (tech.rsi >= 70 ? ', stretched after a strong run' : tech.rsi <= 30 ? ', stretched after a sharp drop' : '') + '</p>' : '') + '</section>';
       }
+      html += taReadHtml(tech.ta);
       if (f.targetMeanPrice != null && last){
         html += '<section class="stp-sec"><h3 class="stp-h3">Analyst price targets</h3><div class="stp-returns">' +
           '<div class="stp-ret"><span>Average target</span><b>' + money(f.targetMeanPrice) + '</b> ' + chg((f.targetMeanPrice / last - 1) * 100, 1) + '</div>' +
