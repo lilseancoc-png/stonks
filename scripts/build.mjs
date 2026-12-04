@@ -75,6 +75,7 @@ import { assessOptionEntryEconomics, OPTION_ENTRY_POLICY_VERSION } from "../lib/
 import { entryVolatilityRisk, ENTRY_VOLATILITY_POLICY } from "../lib/entry-volatility-risk.mjs";
 import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/news-feed.mjs";
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
+import { mlRankerEnabled, mlRankRows, addMlRankToShadow, loadMlModel } from "../lib/ml-ranker.mjs";
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
@@ -43060,6 +43061,25 @@ async function main() {
   } catch (err) {
     console.warn(`[grades] shadow signals skipped — ${String(err?.message || err).split("\n")[0]}`);
   }
+  // ML ranker (lib/ml-ranker.mjs, ML roadmap R2, logged only): a bench-trained
+  // tree model's 5-session rank score per stock, appended to the shadow block
+  // as `mlr` before the Top Picks run so the run archive, grades-daily and new
+  // trades' entrySnapshot carry it. Measured by lib/shadow-research.mjs like
+  // every shadow key; it changes no grade, pick or trade. No AI or network
+  // call. ML_RANKER=0 appends nothing.
+  const mlRankApply = () => {
+    if (!shadowSignalsToday || !mlRankerEnabled()) return 0;
+    try {
+      const spy = chains.SPY;
+      const rows = mlRankRows(chains, { isEtf: (s) => SECTORS[s] === "ETF", liveDate: liveDailyBarDate(spy?._patternBars || spy?._bars, spy?.marketState) });
+      addMlRankToShadow(shadowSignalsToday, rows, loadMlModel()?.version);
+      return Object.keys(rows).length;
+    } catch (err) {
+      console.warn(`[ml-ranker] rows skipped — ${String(err?.message || err).split("\n")[0]}`);
+      return 0;
+    }
+  };
+  { const nMl = mlRankApply(); if (mlRankerEnabled()) console.log(`[ml-ranker] scored ${nMl} stock(s) (shadow key mlr, logged only)`); }
   // Grade v2 challenger (lib/grade-v2.mjs, logged only): the model for
   // today's two chances is the bench prior, refitted walk-forward on the
   // stored grades-daily rows whose 10-session outcome is in. The keys are
@@ -43617,6 +43637,7 @@ async function main() {
     if (!shadowSignalsToday) {
       try {
         shadowSignalsToday = buildShadowSignals(chains, shadowOpts);
+        mlRankApply();
         gradeV2Apply(gradesIndex);
       } catch (err) {
         console.warn(`[grades] shadow signals skipped — ${String(err?.message || err).split("\n")[0]}`);
