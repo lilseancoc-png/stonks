@@ -34,6 +34,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The NBA props scan's log now says why each game got no pick: the furthest check any of its standard lines reached (confirmed lineup, clear role, 3+ sportsbooks, the lowest book above 50%), every line's failed check, and how many teams the lineup feed confirmed (counts only, `nbaPassSummary` in `lib/sports/nba-selection.mjs`). Picks are unchanged; since the selective rules began on 2026-11-30, 15 games have produced no pick.
 - Event desk ideas use options or shares, whichever fits the event: a protect is bought at-the-money puts (calls on a short book), as many as the hedge needs up to one risk budget of premium, instead of a debit spread; the SPY reaction is shares or a single bought option instead of a spread; each idea says why it picked its vehicle and what visibility it has, and the record splits by vehicle (#999).
 
+### Fixed
+
+- Audit of PRs #990 to #997: a headline about a company number that rose or fell ("revenue jumps 62%") no longer counts as a report of a stock move, so its priced-in check is measured from the headline's own time again; only "shares/stock jump" or a move verb not right after a company-metric word counts.
+- Audit of PRs #990 to #997: the big-news second check lowers a label only on a verdict from the model that passed its answer key. A verdict from the backup model (a retry under Claude goes to Gemini first) rides along as shown-only and is not kept, so the event is checked again by the right model; an answer key answered by two models is not recorded and runs again next bake. No added AI calls; it stays within the event desk's 40 checks and $0.60 a day.
+- The nav sizing smoke test no longer assumes "one budget per signal" is Reversion's newest rules step (the technical analysis trials added a later one), so the Update checker's smoke check passes again.
+- Book risk's past sell-offs table now carries real moves for DIS and HYG (rebuilt from the 2026-11-20 bench bars); ZS, CSCO and BA stay on the market-beta estimate until a newer bars snapshot holds them.
+
 ### Perf
 
 - The Top Picks final grader marks its instructions for Claude's prompt cache, as the news read already does, so the second and later names in a run read the ~3,500-token instructions at a tenth of the price. The request text is unchanged, so grades are unchanged. About $0.03 to $0.06 a trading day less; `AI_CLAUDE_PROMPT_CACHE=0` drops the mark.
