@@ -144,6 +144,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   "WEBULL_DATA", "WEBULL_OPTION_SAVER",
   // W3 Webull data logs: order flow, market breadth, backups.
   "WEBULL_FLOW_LOG", "WEBULL_BREADTH_LOG", "WEBULL_BACKUPS",
+  // Webull's daily closes for the learned price checks (2026-12-04).
+  "WEBULL_CLOSES_LOG",
   // The Owner intuition journal (2026-11-22, lib/intuition-journal.mjs).
   "JOURNAL_ENABLED",
   // The Owner MCP book exposure tool (2026-11-25, lib/mcp/book-tools.mjs).

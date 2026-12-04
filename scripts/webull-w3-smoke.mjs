@@ -156,8 +156,8 @@ const check = buildBackupCheck({ w3: { on: { WEBULL_BACKUPS: true }, backup: bk 
 eq([check.key, check.earnings.filled.length, check.earnings.disagree.length], [BACKUP_CHECK_KEY, 1, 1], "the Owner backup report");
 
 // --- switches and bake reads ----------------------------------------------
-eq(w3Switches({}, null), { WEBULL_FLOW_LOG: true, WEBULL_BREADTH_LOG: true, WEBULL_BACKUPS: true }, "on by default");
-eq(w3Switches({ WEBULL_FLOW_LOG: "0", WEBULL_BACKUPS: "off" }, { values: { WEBULL_BREADTH_LOG: false } }), { WEBULL_FLOW_LOG: false, WEBULL_BREADTH_LOG: false, WEBULL_BACKUPS: false }, "env 0/off and a saved false each turn one off");
+eq(w3Switches({}, null), { WEBULL_FLOW_LOG: true, WEBULL_BREADTH_LOG: true, WEBULL_BACKUPS: true, WEBULL_CLOSES_LOG: true }, "on by default");
+eq(w3Switches({ WEBULL_FLOW_LOG: "0", WEBULL_BACKUPS: "off" }, { values: { WEBULL_BREADTH_LOG: false, WEBULL_CLOSES_LOG: false } }), { WEBULL_FLOW_LOG: false, WEBULL_BREADTH_LOG: false, WEBULL_BACKUPS: false, WEBULL_CLOSES_LOG: false }, "env 0/off and a saved false each turn one off");
 const dir = mkdtempSync(join(tmpdir(), "w3-"));
 writeFileSync(join(dir, FLOW_KEY), JSON.stringify(ff));
 writeFileSync(join(dir, BREADTH_KEY), JSON.stringify(bf));
@@ -245,9 +245,9 @@ eq(new Set(FUND_SYMBOLS.filter((s) => TICKERS.includes(s))), new Set(etfs), "FUN
 for (const k of [FLOW_KEY, BREADTH_KEY, BACKUP_KEY, BACKUP_CHECK_KEY]) {
   ok(isPremiumKey(k) && roleClaimForKey(k).join() === "tr,tp", `${k} is Owner-only`);
 }
-for (const k of [FLOW_KEY, BREADTH_KEY, BACKUP_KEY]) ok(REQUEST_TIME_EXCLUSIVE_KEYS.has(k), `${k} is request-time-owned (no workflow pushes it)`);
+for (const k of [FLOW_KEY, BREADTH_KEY, BACKUP_KEY, "webull-closes.json"]) ok(REQUEST_TIME_EXCLUSIVE_KEYS.has(k), `${k} is request-time-owned (no workflow pushes it)`);
 ok(OPTIONAL_BAKE_KEYS.includes(BACKUP_CHECK_KEY) && !REQUEST_TIME_EXCLUSIVE_KEYS.has(BACKUP_CHECK_KEY), "the backup report is bake-owned");
-for (const k of ["WEBULL_FLOW_LOG", "WEBULL_BREADTH_LOG", "WEBULL_BACKUPS"]) ok(ownerSettingDef(k)?.scope === "site" && ownerSettingDef(k).group === "Webull data", `${k} is an Owner Settings live switch`);
+for (const k of ["WEBULL_FLOW_LOG", "WEBULL_BREADTH_LOG", "WEBULL_BACKUPS", "WEBULL_CLOSES_LOG"]) ok(ownerSettingDef(k)?.scope === "site" && ownerSettingDef(k).group === "Webull data", `${k} is an Owner Settings live switch`);
 ok(ownerSettingDef("WEBULL_BACKUPS").impact === "high", "the backups switch can change Top Picks, so it is marked big impact");
 const dirty = {
   days: [{ date: "d", shadow: { keys: ["r21", "wfl", "wfl5"], rows: { AAA: [1, 2, 3] }, mkt: { pc: 1, wbAdv: 50 } } }],

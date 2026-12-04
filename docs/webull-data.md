@@ -188,6 +188,26 @@ tracker row, a backup street target) before any MCP tool sees them.
   bake-written) and shown in the Market analysis block's "Backup sources"
   panel.
 
+### F: daily closes (`webull-closes.json`, switch `WEBULL_CLOSES_LOG`, 2026-12-04)
+
+- After the close, Webull's stock snapshot for every covered name
+  (`/market-data/stocks/snapshots/list`, 100 symbols a call, `US_STOCK`, funds
+  `US_ETF`; a name missing from one category is asked once in the other),
+  group `stock-snapshot`. About two calls a day (`jobs/webull-closes.mjs`).
+- Kept: `[date, close, preClose, volume]` per name per session, about 60
+  sessions (`lib/webull-data/closes.mjs`, ~70 KB). Only a read on the
+  session's own ET date is planned (a run GitHub starts after midnight skips
+  that day), and a row is kept only when its last trade is on that date, so a
+  halted name's old close is never logged as today's.
+- Read by the bake before the wipe (`readWebullW3`) for the learned price
+  checks (`lib/price-sanity.mjs`, feed `price-sanity` in
+  `lib/data-checks.mjs`): Yahoo's close and Webull's close for the same
+  session are compared, and a gap above the name's usual gap (4x its median,
+  at least 0.5%, at most 2%; 1% until 5 sessions are matched) is a warning on
+  the Update Checker. Only the % gap is shown, never a Webull price. Owner
+  key, request-time-exclusive, denied to the MCP. Counts `closes-names`,
+  `closes-skipped`, `closes-misses`.
+
 ### W3 budget (estimates until the first live run)
 
 About 80 flow calls, 9 list calls plus 2+ sector-list pages and one detail page
