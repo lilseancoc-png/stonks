@@ -66,6 +66,11 @@ await put("picks-open.json", { open: [{ tradeId: "O1", symbol: "AAPL", side: "ca
 await put("engines-record.json", { builtAtIso: iso(5), open: [
   { tradeId: "E1", engine: "technicals", symbol: "UVXY", side: "call", entryDate: "2026-11-20", contract: { structure: "long", qty: 3 } },
   { tradeId: "E2", engine: "reversion", symbol: "AAPL", side: "put", entryDate: "2026-11-20", contract: { structure: "long", qty: 300 } },
+  // An event desk protect hedge is not an opposite bet; a pair the book netted is by design.
+  { tradeId: "E3", engine: "flow", symbol: "ORCL", side: "call", entryDate: "2026-11-20", contract: { structure: "shares", shares: 10 } },
+  { tradeId: "E4", engine: "earnings", symbol: "ORCL", side: "put", setup: "event-protect", eventDesk: { id: "x" }, entryDate: "2026-11-21", contract: { structure: "long", qty: 2 } },
+  { tradeId: "E5", engine: "flow", symbol: "AMD", side: "call", entryDate: "2026-11-20", contract: { structure: "shares", shares: 10 } },
+  { tradeId: "E6", engine: "fundamentals", symbol: "AMD", side: "put", entryDate: "2026-11-21", netted: { by: "flow", mult: 0.5 }, contract: { structure: "long", qty: 1 } },
 ], closed: [{ tradeId: "E0", engine: "technicals", symbol: "NVDA", side: "call", entryDate: "2026-11-10", exitDate: "2026-11-05", outcome: "loss", optionPnlPct: -40 }] });
 await put("engines.json", { builtAtIso: iso(5), engines: [{ id: "technicals", open: [{}] }], scorecard: { rows: [{ id: "technicals", n: 40, avg: -9, winRate: 0.3 }] } });
 await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", detail: "coverage 10%" }, { id: "crowd", state: "warn", why: ["old shape"] }] } });
@@ -110,6 +115,9 @@ await t("planted faults are caught", () => {
   assert.equal(r("bias.overfit").state, "warn");
   assert.equal(r("labels.events").state, "fail");
   assert.equal(r("engines.opposite-bets").state, "warn"); assert.ok(has("engines.opposite-bets", /AAPL/));
+  assert.ok(!has("engines.opposite-bets", /ORCL/), "a protect hedge is not an opposite bet");
+  assert.equal(r("engines.opposite-bets").items.find((i) => i.subject === "AMD")?.state, "pass", "a netted pair is by design");
+  assert.equal(r("engines.opposite-bets").counts.netted, 1);
   assert.equal(r("engines.open-count").state, "fail");
   assert.equal(r("strategy.scorecard").state, "warn");
   assert.equal(r("psych.overrides").state, "warn");

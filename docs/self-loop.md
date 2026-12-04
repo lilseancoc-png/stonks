@@ -122,14 +122,33 @@ Every stated chance comes from a count table, not a fitted curve
 (`lib/self-loop/calibrate.mjs`). Resolved rows are counted into four nested
 groups: all, grade band (whole points of |total|, 9 = 9 and up), band x side,
 band x side x market type. An estimate starts at the coin-flip and is pulled
-toward each finer group with 20 pseudo-rows (`SHRINK_K`), so a group with 5
-rows says almost what its parent says and a group with 300 mostly speaks for
-itself.
+toward each finer group with 20 pseudo-samples (`SHRINK_K`; 400 for the
+stock-direction chances since v3, below), so a group with 5 samples says almost
+what its parent says and a group with 300 mostly speaks for itself.
 
 Walk-forward: the model used at a run is fitted only on rows whose run date is
 before that day, and it counts rows by their untuned total (`tot0`), so a live
 weight change in step 4 cannot grade itself. Until the model holds 200 graded
-rows (`MIN_ROWS_FOR_ESTIMATE`) every chance is labeled "learning".
+rows (`MIN_ROWS_FOR_ESTIMATE`) and, since calibration v3, 40 run days with a
+resolved outcome (`MIN_DAYS_FOR_ESTIMATE`, `modelLearning`), every chance is
+labeled "learning", and the expected-value gate is neither offered nor applied.
+
+**Calibration v3 (2026-12-04 audit).** One market move drives every name on a
+run day, so the ~170 rows of a day are not 170 independent tries. Each cell now
+also counts its distinct run days per outcome (`d5`, `d10`, `d20`, `dno`), and
+the pull toward a cell's own rate weighs those days, never its rows (`effN`).
+The stock-direction chances (`p5`, `p10`, `p20`, and `em10`) shrink with
+`SHRINK_K_DIR` = 400 day-samples; the option outcome keeps `SHRINK_K` = 20. Why:
+the live 5-session chances, built on 18 run days of one falling tape, chased
+the last fortnight (stated 15% where 50% happened, 64% where 31% happened;
+Brier 0.299 against 0.242 for the base rate). A walk-forward replay on the
+bench's 2007-2026 price grades (one run a day, a 90-day ledger, these cells)
+showed the same flaw: against the base rate, k 20 by rows lost in 15 of 20
+years (5 sessions) and k 20 by days in 10; k 60 in 3, k 200 and k 400 in 0;
+a flat 50% in 0. Band, side and market type carry almost no 5 to 20 session
+direction, so these chances stay near 50% until months of run days say
+otherwise. They are graded only from 2026-12-07 (`DIR_GRADED_FROM`,
+`dirGradable`), in the scorecard and the Calibration lab alike.
 
 The option outcome (`pTp`, `ev`) counts a row only once its whole 20-session
 window is over by the day the model is used (`optionWindowOver`,
@@ -284,7 +303,7 @@ for:
 
 The diagnosis picks what to try, in this order: inputs pointing the wrong way
 (mute), rules that cost the book (rule-off), the worst side x market setup
-(skip), the expected-value gate once the count model is past 200 rows, shadow
+(skip), the expected-value gate once the count model is past 200 rows and 40 run days, shadow
 inputs whose 10-session rank IC is 0.03 or more over 20+ days with the same
 sign in both halves (add, strongest first), inputs that work (up), fading inputs (mute), then the bar one point up and half a
 point down. At most **three** run at once and at most **one** new one starts a
@@ -386,7 +405,7 @@ part of a code change.
 | S1 | Stated odds on each pick card | the count model's 10-session chance, the option reaching +25% first, and the stated value after costs ("Loop odds" line) | automatic, live only |
 | S3 | Input weights | once a week, after the weekly report: an input whose per-run rank correlation over the newest 60 sessions is 0.03+ with the same sign in both halves (40+ sessions) drifts toward `1 + 5 x average x n / (n + 60)`, inside 0.5x-1.5x, at most 0.1 a week; one no longer proven eases back 0.1 a week | automatic |
 | S4 | Auto-mute | an input whose correlation is -0.03 or worse with both halves negative goes to weight 0; it comes back at 0.5x once both halves are at or above zero with 40+ sessions | automatic |
-| S2 | Expected-value gate | a name whose stated option value after costs is below zero does not open (gate `loop-ev`); offered once the count model has 200 graded rows, never while it is learning | the Owner |
+| S2 | Expected-value gate | a name whose stated option value after costs is below zero does not open (gate `loop-ev`); offered once the count model has 200 graded rows over 40 run days, never while it is learning | the Owner |
 | C3 | A challenger that passed step 3's check | `mute` (weight 0), `up` (weight 1.5), `bar` (trade bar 3.5-6) or `ev-gate` | the Owner |
 
 A weight works on the vote it already casts: the change to a name's total is
