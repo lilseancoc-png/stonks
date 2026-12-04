@@ -169,7 +169,7 @@ export function runEnginesResearch(R, { from = "2007-01-03", to = "9999-12-31", 
   // or before it (the bench look-ahead check cuts at 2016-12-30) has none, and
   // an empty run has no engine state to summarize (it crashed every
   // look-ahead check from 2026-11-30 on).
-  const calBars = R.series?.SPY || [];
+  const calBars = R.series?.SPY || R.auxSeries?.SPY || [];
   const lastBar = calBars.length ? calBars[calBars.length - 1]?.t : null;
   if (sig.length && split > from && split < to && lastBar && lastBar > split) {
     const sb = { ...base, engines: sig, control: 0 };

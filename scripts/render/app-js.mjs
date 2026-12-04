@@ -796,7 +796,7 @@ ${scenarioEventPhase.toString()}
       // Every clickable dot gets a name (screen readers, the audit's named-
       // controls check): its hover label on one line, else its text label.
       var nm = String(q.p.label || q.p.text || '').replace(/\\s*\\n\\s*/g, ', ').trim();
-      var aria = nm ? ' aria-label="' + escapeHtml(nm) + '"' : '';
+      var aria = nm && !/aria-label=/.test(q.p.attr || '') ? ' aria-label="' + escapeHtml(nm) + '"' : '';
       dots += q.p.href ? '<a href="' + escapeHtml(q.p.href) + '"' + aria + '>' + c + '</a>'
         : q.p.attr ? '<g class="sc-hit" role="button" tabindex="0"' + aria + ' ' + q.p.attr + '>' + c + '</g>' : c;
       hov.push({ x: cx, y: cy, label: q.p.label || '' });

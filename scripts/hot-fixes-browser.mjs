@@ -43,6 +43,16 @@ const fixtures = {
   // Trending IV postdates the archived data commit, so the page needs its own rows.
   'iv-trending.json': { asOf: now.slice(0, 10), tickers: symbols.map((symbol, k) => ({ symbol, iv: 0.3 + k * 0.03, mean: 0.28 + k * 0.02, pctile: 40 + k * 9, z: 0.4 + k * 0.2, score: 1 + k, chg5dPct: k - 2, chg20dPct: 2 * k - 3 })) },
 };
+// Pages without a fixture read the archived data commit. Shallow clones (the
+// Audit workflow, Claude sessions) do not have it, which left Compare's grade
+// pillars and the grade history empty (the ".cmp-pl-bar" time-out the
+// 2026-11-30 audit reported): fetch that one commit when it is missing.
+const ARCHIVE_SHA = '5b856b32a98e50e4cc6f12ea367d1d900009b373';
+try { execFileSync('git', ['cat-file', '-e', ARCHIVE_SHA + '^{commit}'], { cwd: root, stdio: 'ignore' }); }
+catch {
+  try { execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', ARCHIVE_SHA], { cwd: root, stdio: 'ignore', timeout: 120000 }); }
+  catch { console.log('NOTE could not fetch the archived data commit; pages without a fixture will be empty'); }
+}
 const archive = new Map();
 async function data(name) {
   if (name in fixtures) return fixtures[name];
@@ -51,7 +61,7 @@ async function data(name) {
     return name === 'manifest.json' || name === 'manifest-free.json' ? { ...value, unusual: fixtures['unusual.json'] } : value;
   } catch {}
   if (!archive.has(name)) {
-    try { archive.set(name, JSON.parse(execFileSync('git', ['show', '5b856b32a:data/' + name], { cwd: root, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }))); }
+    try { archive.set(name, JSON.parse(execFileSync('git', ['show', ARCHIVE_SHA + ':data/' + name], { cwd: root, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }))); }
     catch { archive.set(name, {}); }
   }
   const value = archive.get(name);

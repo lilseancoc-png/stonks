@@ -158,11 +158,11 @@ when a script can test it).
 `prs.merged` (`lib/audit/threads.mjs`) reads every PR merged in the last 14
 days (up to 60) with GitHub REST reads: its files, its head commit's checks
 and statuses, and the first Daily build after the merge. Each PR gets `ci`,
-`changelog`, `cost` (the PR states the AI cost when it changes pick, engine or
+`changelog` (a `#NNN` line in the CHANGELOG or its monthly archives counts, also when a later PR wrote it), `cost` (the PR states the AI cost when it changes pick, engine or
 AI code), `window` (not merged while a build runs on a trading day: 15
 minutes from 08:30, 09:00, 10:00, 13:30, 16:10 and 19:00 ET, 20 from 11:00
 and 15:30; `MERGE_WINDOWS`, widened from the two Top Picks windows on
-2026-12-04 because a merge mid-run throws the run and its AI spend away), `tests` (a test changed beside `lib/` or `api/` code) and
+2026-12-04 because a merge mid-run throws the run and its AI spend away; a PR merged before that day is held to the two Top Picks windows only, `MERGE_WINDOWS_BEFORE`), `tests` (a test changed beside `lib/` or `api/` code) and
 `after` (the next Daily build passed) and `audit` (the PR states the thread's
 own audit of its work: an "Audits" heading, "Audit 1 / 2", "audited twice",
 "self-audit"; Owner rule of 2026-12-01, so a PR merged before that date shows
