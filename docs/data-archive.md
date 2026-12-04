@@ -31,7 +31,7 @@ Code: `lib/data-archive.mjs` (pure helpers), `scripts/data-archive.mjs`
 | `news` | every bake | every distinct AI news read per name, with its headlines |
 | `chains` | the 16:10 ET bake | each name's post-close option chain, one row per contract |
 | `unified-signal` | every bake | each decision run's Unified Signal rows, slim (a run already kept is not added again) |
-| `backups` | every bake (the day's last copy wins) | one bundle of the one-copy records (request-time Owner files, Sports journal and records, the accumulating track records) |
+| `backups` | every bake (the day's last copy wins) | one bundle of the one-copy records (request-time Owner files and the Webull runner logs such as `webull-closes.json`, Sports journal and records, the accumulating track records) |
 
 Each object has a fixed header (`v`, `kind`, `date`, `updatedAtIso`, `count`).
 A rerun on the same day merges into that day's object (the newer copy of the
