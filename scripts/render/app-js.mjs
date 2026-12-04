@@ -37817,7 +37817,7 @@ ${renderExportBindings()}
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){

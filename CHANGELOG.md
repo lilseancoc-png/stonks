@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-04
 
+### Added
+
+- Technical analysis pack (owner: "cover more types of technical analysis and use them in our engines"; code only, no AI vision, $0 AI for the engines). A new indicator library (`lib/technical-analysis.mjs`): EMA stack, 50/100-session regression channels, ADX, Supertrend, Ichimoku, Aroon, stochastic, CCI, on-balance volume, Chaikin money flow, money flow index, up/down volume, 20-day and swing-anchored VWAP, swings with Fibonacci retracements, floor pivots, Keltner and Donchian channels, support / resistance zones and candle patterns, shared by the live engines and the history test. Every stock page's Overview gets a **Technical read** (trend votes, volume, Fibonacci levels, support and resistance zones); the MCP's `get_stock` returns it as `chart_read`; the Top Picks AI grader reads its one line (`PICKS_GRADER_CHART`, on, under $0.01 a day). Two new engine **paper trials** in their own slots: Technicals' Fibonacci pullback (`ENGINES_TRIAL_FIB_PULLBACK`, +1.36% a trade over 1,000 bench trades) and Reversion's regression channel low (`ENGINES_TRIAL_CHANNEL_LOW`, +0.95% over 590). Three other ideas (an ADX gate, a volume check, a regression-channel score) did not hold up on the bench and were left out.
+
 ### Changed
 
 - NBA props picks loosen the price check (Owner): a pick may be issued when the lowest of its 3+ sportsbooks puts it above 45%, not above 50% as before (rules `nba-market-4`, `nbaSelectiveVersion` / `nbaMarketFloor` in `lib/sports/nba-selection.mjs`). No game cleared the 50% check from 2026-11-30 to 2026-12-03. The 2-pick power play still needs 57.7% a pick, so the prop record keeps the rule sets apart. The scan log adds how many games had a priced line for both teams above 50% and above 45%. Owner Settings switch "Looser NBA price check" (`SPORTS_NBA_LOOSE_FLOOR=0`) goes back to `nba-market-3`. No AI call.

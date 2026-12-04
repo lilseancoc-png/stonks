@@ -200,6 +200,8 @@ import {
   buildPatternRecognition,
   mergeDailyCloses,
 } from "../lib/pattern-recognition.mjs";
+import { taSnapshot } from "../lib/technical-analysis.mjs";
+import { toColumns as taColumns } from "../lib/engines/features.mjs";
 import { buildBottomTracker } from "../lib/bottom-tracker.mjs";
 import { writeHistoricalDataFile } from "./refresh-historical-data.mjs";
 import { readHistoricalSourceCache, refreshHistoricalSourceCache, loadFreeFredHistory, loadFreeMarketHistory, loadFredReleaseDates } from "./collect-historical-sources.mjs";
@@ -1895,6 +1897,11 @@ export function computeTechnicals(bars) {
     },
     volRegime,
     volume,
+    // The broader chart read (2026-12-04, lib/technical-analysis.mjs):
+    // regression channels, EMA stack, ADX, Supertrend, Ichimoku, OBV and
+    // money flow, VWAP, Fibonacci levels of the latest swing, pivots,
+    // support / resistance zones, candles. No AI. TECHNICALS_TA=0 drops it.
+    ta: process.env.TECHNICALS_TA === "0" ? null : (() => { try { return taSnapshot(bars, { toColumns: taColumns, sr }); } catch { return null; } })(),
   };
 }
 
@@ -18914,7 +18921,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -29669,6 +29676,10 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
     struct.push(`${cs.sameDays}-day ${cs.color} streak (${pct(cs.cumulativePct)} cumulative) — ${kind.label.toLowerCase()}${dist20 != null ? `, ${pct(dist20)} vs the 20-day average` : ""}${cs.volumeTrend ? `, volume ${cs.volumeTrend}` : ""}`);
   }
   if (struct.length) L.push(`TECHNICAL STRUCTURE: ${struct.join("; ")}.`);
+  // The code chart read (lib/technical-analysis.mjs, PICKS_GRADER_CHART):
+  // trend votes, volume, the Fibonacci leg and the nearest support /
+  // resistance zones, one line (about 60 tokens). Context only.
+  if (PICKS_GRADER_CHART && typeof t.ta?.read === "string" && t.ta.read) L.push(`CHART READ (code, daily bars): ${t.ta.read.slice(0, 420)}.`);
 
   // Near-term open-interest map (scanner-owned, front two expirations — exactly
   // the 1–2 week trade window): the strike-level positioning the price-history

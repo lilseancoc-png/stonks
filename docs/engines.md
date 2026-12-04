@@ -2381,6 +2381,85 @@ real trade changes), no AI call, no new fetch; nothing reads or changes a Top
 Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
 `node scripts/engines-browser.mjs`.
 
+## Technical analysis pack (2026-12-04)
+
+Owner, 2026-12-04: "Improve technical analysis and chart vision. Make sure we
+cover more types of technical analysis and can use them in our engines that
+are based on technical analysis. Like regressions, SMA, retracements, volume."
+AI chart vision was offered and declined (owner: it was tried before), so all
+of this is code: no AI call, no new fetch.
+
+**The library** (`lib/technical-analysis.mjs`). One O(n) pass per symbol over
+the daily bars builds every rolling array, and `features.mjs` merges them into
+`featAt`, so the live bake and the history test read the same numbers:
+EMA 8/21/50; linear regression channels on log price (50 and 100 sessions:
+slope, R², distance from the line in residual standard deviations); ADX / +DI
+/ -DI; Supertrend (10, 3); Ichimoku (9/26/52); Aroon; stochastic, Williams %R,
+CCI, rate of change; on-balance volume (with its 20-day EMA and 55-day high),
+Chaikin money flow, money flow index, up / down volume, 20-day VWAP and VWAP
+anchored at the last swing low and high; an ATR zigzag of swings (a swing is
+confirmed only once price turns 3 ATR from it, so nothing reads ahead), swing
+structure (higher highs and lows), and the share of the latest up leg given
+back (Fibonacci). `taSnapshot` turns the last bar into the **chart read**:
+seven trend votes, a volume read, the Fibonacci levels of the leg the price is
+working in, daily and monthly floor pivots, Keltner and Donchian channels,
+support / resistance zones where several levels agree (within half an ATR,
+each side of the price grouped on its own), six candle patterns and a
+squeeze flag, plus a one-line `read`. The bake stores it as
+`technicals.ta` in each public `data/<SYM>.json` (`TECHNICALS_TA=0` leaves it
+out). The stock page's Overview shows it as **Technical read**, the MCP's
+`get_stock` returns it as `chart_read`, and the Top Picks AI grader gets the
+one line (`PICKS_GRADER_CHART`, see docs/top-picks.md).
+
+**Five ideas, fixed before the test.** Each was run alone against the same
+baseline on the 2007-2026 bench (options on real IV, measured cost):
+
+| Idea | What it did | Result |
+|---|---|---|
+| ADX gate on the trend pullback (stand aside under ADX 18, +4 from 25) | removed 436 pullbacks | **Dropped.** The pullbacks under ADX 18 made +1.56% a trade against +1.03% for the rest; those at 25+ did worse, not better |
+| Volume check on the breakout and squeeze (stand aside on distribution, +4 on an OBV 55-day high) | the stand-aside hit 2 trades in 20 years | **Dropped.** Breakouts with an OBV 55-day high made +1.17% against +2.31% for the rest |
+| Regression-channel score on the washout bounce (+5 in a rising channel, -5 in a falling one) | reordered candidates | **Dropped.** Calls in a rising channel did better in 2007-2016 (+28.4% vs +19.5%) and worse after (+20.0% vs +35.4%) |
+| Fibonacci pullback (new setup) | +1.47% a trade over 498 | Held up, but in Technicals' own slots it pushed out breakouts that did better; the engine's total was flat |
+| Regression channel low (new setup) | +0.68% a trade over 336 | -0.06% a trade in 2007-2016, +1.36% after, in Reversion's own slots |
+
+**What ships: two paper trials** (config.mjs `ENGINE_TRIALS` layer `ta`,
+rules key `|trials6:`, the newest rules number on Technicals and Reversion,
+dated 2026-12-04). As trials they buy $5,000 of shares in their own 4 slots
+(2 a run) and never take a slot, a run place or a name from the engines' own
+setups; they are marked `apart`, so their lots are also left out of the
+conviction sizing's positioning read (name held, group crowding) and never
+shrink the engines' own trades. They still count toward the account caps
+(open risk, a name across the engines, engine stock), as every open trade
+does. Their trade IDs end `-FP` and `-CL` (`idSuffix`), so a trial and the
+engine's own share trade on the same name in the same run never share an ID.
+
+- **Fibonacci pullback** (Technicals, `ENGINES_TRIAL_FIB_PULLBACK`): an
+  uptrend (price, 50-day and 200-day in order, 50-day rising) whose latest up
+  leg of 4+ ATR gave back 38.2% to 65% (the lowest low of the last three
+  sessions), then a close at least 5% of the leg back up from that low, up
+  on the day and in the top half of its range; it stands aside while money flows
+  out (Chaikin money flow under zero and OBV under its 20-day EMA). Stop under
+  the 78.6% level, target the leg's top. Bench: +1.36% a trade over 1,000
+  trades (t 4.3; +0.98% in 2007-2016, +1.71% after; losing years 2008, 2015,
+  2018, 2022).
+- **Regression channel low** (Reversion, `ENGINES_TRIAL_CHANNEL_LOW`): above
+  the 200-day, a rising 100-session regression line with R² 0.5+, a close 2+
+  residual standard deviations under it, then a close back up in the top half
+  of the day; target the line, 2 ATR stop, none after a crash day. Bench:
+  +0.95% a trade over 590 trades (t 3.1; +0.88% / +1.02% by half).
+
+With both on, the engines' own trades made about $172,000 less over the 20
+years on the bench ($5.01M against $5.19M, about 3%): about $32,000 from NAV
+sizing and the rest from the trials' positions taking room under the account
+caps, which changed about 750 of 4,200 engine trades. Before the `apart` mark
+the trials' lots also sized down 518 engine trades (about $144,000). The live
+paper account runs far under its caps, so the live cost should be smaller;
+the switches turn either trial off. Lines (`TA` in config.mjs) were fixed
+before the test and not tuned to it.
+
+Tests: `node scripts/technical-analysis-smoke.mjs` (known answers, no
+look-ahead, the chart read, the trials and their switches).
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.
