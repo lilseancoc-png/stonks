@@ -45,6 +45,80 @@ legs. Each attempt records the source and fetch time. Fetch time does not prove
 the exchange quote was current; exchange quote timestamps remain unknown.
 Negative synthetic bids are not converted into executable zero-price quotes.
 
+## Exit chase and resting stops (2026-12-02)
+
+From the Webull loss review of 2026-12-01: on four trades the end-of-day
+sweep sold an exit the 2% and 4% steps had missed at almost any price
+($2,296), and a share trade that fell through its stop between builds sold
+at the next build ($630 on Broadcom). Two Owner Settings "Live site"
+switches, both on by default and only able to turn their part off:
+
+**Exit chase (`WEBULL_EXIT_CHASE`).** After the 2% and 4% steps, an exit that
+still has not filled keeps stepping on the live quote instead of waiting for
+the end-of-day sweep: the next order sells at the quote's mid (never softer
+than the 4% step it follows, never past the bid), and the one after at the
+bid (the ask when buying a credit spread back, never more than the spread's
+width), re-placed at the touch while the quote moves. With the two-minute
+dwell that is about 8 minutes from the first exit order to a limit at the
+touch, inside one build window's follow-ups. Entries are unchanged; the
+emergency end-of-day sweep and the expiry control stay as the last resort.
+Stages are logged as `exit-chase-mid` / `exit-chase-touch`
+(`executionPrice(..., { chase: true })` in `lib/webull-execution-policy.mjs`,
+`EXIT_CHASE_STAGES`, `EXIT_CHASE_LAST`). Off = the old rule: the 4% order is
+the last until the sweep. It applies to every Webull exit, Top Picks
+included (the Track Record is unchanged). The chase stops re-placing one
+order short of the 12-exits-a-day review and keeps that order working, and a
+step with no positive price (a zero bid) leaves the working order in place
+instead of cancelling it.
+
+**Resting stops (`WEBULL_SHARE_GUARD`).** Each open engine share trade with
+an engine stop under its last price keeps a broker STOP_LOSS sell order at
+Webull for its whole open count at that stop (`buildStopOrder`: EQUITY,
+SELL, `stop_price`, CORE session, GTC; DAY when Webull refuses GTC). A fall
+through the stop sells at once instead of at the next build. Rules
+(`stopStep` in `lib/webull-mirror.mjs`):
+
+- Only while nothing else sells the trade. An exit order (engine close,
+  expiry control, the end-of-day sweep) and a scale-out cancel the stop
+  first, so the two can never both sell; a stop that fills while being
+  cancelled closes the trade, and the exit sends nothing.
+- A moved stop or changed count is cancelled and re-placed; at most four
+  stop orders a trade a session. Core holdings (no stop), paper trials with
+  no stop, and option trades get none. Long only: a stop only sells shares
+  the trade holds.
+- Kept apart from the exit ladder (`stopAttempts`, phase `stop`), so a
+  working stop is never a pending exit: it holds no follow-up open and is not
+  an end-of-day "exit unfilled" alert. Its fill is booked as the trade's
+  close ("Stopped out at Webull by its resting stop order",
+  `mirrorCloseReason: "resting-stop"`); reconciliation counts a working stop
+  as shares that may leave; a working stop is read at most every 10 minutes
+  (`STOP_READ_EVERY_MS`, Webull's call limit), so a stop fill can show as an
+  in-flight gap on that one symbol until the read.
+- The engine mark can be hours old, so the live quote is read right before a
+  stop is placed: a stock already at or under its stop gets no stop
+  (`stopNote`), and the engine's own exit sells it. That is not counted as a
+  refusal.
+- GTC refused, then DAY for that trade; once a DAY stop is taken, new stops
+  start as DAY for a week, then GTC is tried again. Refused both ways, that
+  trade stops trying
+  (`stopOff`). Refused both ways on two trades in a week, stops are off for
+  every trade for 7 days (`ledger.stopOrders.unsupportedUntil`), with a
+  warning in the run log. An order Webull never received is closed out, not
+  counted as a refusal, and never replayed under the same ID.
+- Stops come after entries and exits for Webull's call limit.
+
+Known gap: a stop that fills at Webull closes the paper position before the
+engine's own record does. The engine closes its record at its next mark when
+the price is still under the stop (status `stock-stop`); when the price is
+back above it by then, the record stays open while Webull is flat, and the
+record and the account differ on that trade until the engine closes it.
+
+Tests: `node scripts/webull-execution-smoke.mjs` (the chase prices) and
+`node scripts/webull-shares-smoke.mjs` section 9 (the chase ladder, the stop
+order, re-placing, cancel before an exit, a stop fill, overnight, the
+GTC/DAY fallback and the week off, no stop under the live price, a stop
+cancel review that clears).
+
 ## Quantities and order recovery
 
 **Size of a new trade (2026-11-19).** `mirrorQty` in `lib/webull-mirror.mjs`

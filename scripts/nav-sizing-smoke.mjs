@@ -120,7 +120,11 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   for (const x of steps.slice(0, navAt)) assert.ok(x.date > navStep.date, `only later steps above it (${x.n} ${x.date})`);
   assert.ok(!(steps[navAt + 1]?.date > navStep.date), "no later step under it");
   for (let i = 1; i < steps.length; i++) if (steps[i - 1].n !== steps[i].n) assert.equal(steps[i - 1].n, steps[i].n + 1, "numbered one by one");
-  assert.equal(sp.downside.rules.date, "2026-12-02", "Downside: no later step, the sizing step on top");
+  // Downside: the sizing step at its date, only later-dated steps above it.
+  const dSteps = []; for (let x = sp.downside.rules; x; x = x.before) dSteps.push(x);
+  const dNav = dSteps.find((x) => /per-engine sizing/.test(x.note || ""));
+  assert.ok(dNav && dNav.date === "2026-12-02", "Downside: the sizing step is in the chain");
+  for (const x of dSteps.slice(0, dSteps.indexOf(dNav))) assert.ok(x.date > dNav.date, `Downside: only later steps above it (${x.n} ${x.date})`);
   assert.equal(sp.trend.lotUsd, 1000000); assert.equal(sp.trend.lotUsdBefore, base.trend.lotUsd);
   assert.equal(sp.trend.volTarget, 0.15, "Trend gets a 15% target (a fraction)");
   assert.equal(sp.momentum.volTarget, base.momentum.volTarget, "Momentum keeps its own");

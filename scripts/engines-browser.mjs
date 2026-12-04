@@ -24,9 +24,13 @@ import { gateScoreboard } from '../lib/engines/gate-shadow.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
-const fx = await enginesFixture();
+// The fixture's made-up chains rate every option under the entry EV gate's
+// -1% bar (2026-12-02), so with the gate on every call becomes shares and no
+// option stays open. The page checks need option trades and a contract shared
+// with Top Picks, so this run turns the gate off; engines-smoke covers it.
+const fx = await enginesFixture({ env: { ENGINES_EV_GATE: '0' } });
 const view = fx.view;
-assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n >= 15, 'the fixture has open and closed engine trades');
+assert.ok(view.engines.length === ENGINE_IDS.length && view.total.open > 0 && view.total.n + (view.total.shares?.n || 0) >= 15, 'the fixture has open and closed engine trades');
 assert.ok(fx.flagship && view.shared.length >= 1, 'the fixture has a contract shared with Top Picks');
 
 // The Top Picks trade carries a stated chance, as a new enrollment would.

@@ -136,6 +136,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
+  // Exit chase and resting stops (2026-12-02, the Webull loss review).
+  "WEBULL_EXIT_CHASE", "WEBULL_SHARE_GUARD",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
   // The daily Webull data runner and its jobs (2026-11-19, lib/webull-data/).
@@ -1739,7 +1741,10 @@ async function webullMirror(req, res) {
         try { owner = ot && known ? ot.sleeveForMirror(known, ledger) : null; } catch { owner = null; ownerScan = "failed"; }
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner });
+        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
+        // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
+        // unless Vercel or the Owner Settings "Live site" tab turns them off.
+        execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD) } });
       if (ownerScan) summary.ownerScan = ownerScan;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
       // Real fees: one order-history read (only when a filled order lacks
