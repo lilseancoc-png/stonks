@@ -2,6 +2,7 @@ import { updateCheckerClient } from './update-checker-client.mjs';
 import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.mjs';
 import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
+import { eventDeskClient } from './event-desk-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
@@ -299,6 +300,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
+    if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -4943,6 +4945,7 @@ ${renderExportBindings()}
         if (name === 'open-picks' && HAS_TRACK_RECORD && typeof loadOpenPicks === 'function') loadOpenPicks();
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -25713,6 +25716,13 @@ ${renderExportBindings()}
     payers: ${JSON.stringify(COST_PAYERS)},
     typeLabels: ${JSON.stringify(AI_CALL_TYPE_LABELS)},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
+  });
+  // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
+  // suggestions with Approve / Skip (records the choice only), record, journal.
+  var eventDesk = (${eventDeskClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (${contactClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },

@@ -1228,6 +1228,10 @@ async function tool(name, args, opts) {
     });
     const journal = updateEventJournal(null, { cards, nowIso });
     files["event-desk.json"] = buildEventDeskFile({ cards, reads: { "cpi-mom|2026-11-05": { on: "2026-11-02", text: "The market expects 0.3." } }, journal, nowIso, today: "2026-11-02" });
+    files["event-desk.json"].suggest = { live: [
+      { id: "rich-sale|earnings|2026-11-04|NVDA", kind: "rich-sale", event: "earnings|2026-11-04|NVDA", sym: "NVDA", startMs: now + 86400000, exitMs: now + 2 * 86400000, spread: { structure: "iron condor", credit: 2, maxLoss: 300 }, decision: { act: "approve" } },
+      { id: "stand-aside|cpi-mom|2026-11-05", kind: "stand-aside", event: "cpi-mom|2026-11-05", sym: "SPY", startMs: now + 2 * 86400000, exitMs: now + 2 * 86400000 } ],
+      scored: [], record: { "rich-sale": { n: 0, status: "proving" } } };
     assert.ok(listed.includes("get_event_desk"), "get_event_desk listed for the Owner");
     assert.ok(!publicListed.includes("get_event_desk"), "get_event_desk is Owner only");
     const ed = await R("get_event_desk", {});
@@ -1240,8 +1244,12 @@ async function tool(name, args, opts) {
     assert.equal(cpi.read.text, "The market expects 0.3.");
     assert.ok(cpi.starts_at && !("startMs" in cpi));
     assert.equal(ed.results.journal.length, 2);
+    assert.equal(ed.results.suggestions.live.length, 2);
+    assert.ok(ed.results.suggestions.live[0].exit_at && !("exitMs" in ed.results.suggestions.live[0]));
+    assert.equal(ed.results.suggestions.live[0].decision.act, "approve");
     const only = await R("get_event_desk", { kind: "earnings", book: false });
     assert.ok(only.results.cards.length === 1 && !only.results.cards[0].book);
+    assert.deepEqual(only.results.suggestions.live.map((x) => x.kind), ["rich-sale"], "kind filter on suggestions");
     const off = await R("get_event_desk", {}, { ...so, extra: { ...so.extra, MCP_BOOK_EXPOSURE: "0" } });
     assert.ok(off.results.cards.length === 2 && !off.results.cards[0].book && off.warnings.some((w) => /BOOK_OFF/.test(w)), "book off: cards without dollars");
     assert.ok(!/fillPrice|clientOrderId|msmac-secret/.test(JSON.stringify(ed)), "no ledger detail");

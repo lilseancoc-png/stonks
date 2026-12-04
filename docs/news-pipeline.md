@@ -263,6 +263,91 @@ within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
 trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
 `node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
 
+### Event suggestions (event desk build D, 2026-12-03; engines trade them, 2026-12-04)
+
+`lib/event-suggest.mjs`, `event-desk.json` `suggest` (Owner-only). Plain
+rules, no AI. Each idea uses options or shares, whichever fits the event
+(owner, 2026-12-04: "It could be options or stocks just depends"); nothing
+sells stock short or sells an option uncovered. Since 2026-12-04 the
+protect and reaction ideas are traded on paper by the strategy engines (see
+docs/engines.md "Event desk trades"), only on events with enough visibility
+(owner: "just any event we have visibility on"); the capped premium sale is
+placed by hand. The Owner approves or skips on Open picks (Event desk
+section). Nothing here changes a Top Pick.
+
+- **Protect** (a held stock's earnings within 3 days): the bake reprices the
+  paper book at Webull held sizes (`computeBookExposure` + `bookEffect`, the
+  MCP's own book math; the raw ledger is read before the wipe for sizes only).
+  When the card's worst scenario loses more than one engine risk budget
+  (`ENGINES_RISK_USD`, else $10,000): bought at-the-money puts (calls when
+  the book is net short through puts) in the first expiry held past the
+  exit, as many as offset the position at a 0.5 delta (net delta dollars /
+  spot / 100 / 0.5) but at most one risk budget of premium (1 to 50). The
+  loss is the premium. When the book holds the shares, "or trim before the
+  print by hand" rides along (an engine never sells another engine's
+  shares). Visibility: the report time known (before the open or after the
+  close), 6+ past prints, the largest past move and an implied move on file;
+  otherwise `visibility.ok` is false and no engine trades it.
+- **Capped premium sale**: implied move 1.3x+ the average past move with 6+
+  prints: an iron condor, short strikes just past the implied move, bought
+  wings at the larger of the largest past move and 1.5x implied. Four legs,
+  so placed by hand (`placedBy: null`).
+- **Cheap** (0.8x or less): shown only; the Earnings engine's straddle trial
+  already trades that side.
+- **Stand aside**: a Top Picks name not held reporting with a 5%+ move priced
+  or typical, and a macro event whose release days moved the S&P 500 10%+ more
+  than other days (Pattern lab). Scored on whether the event day moved at
+  least that size.
+- **Reaction trade**: on the day of a CPI or jobs release that surprised
+  (|z| 1+), only when SPY moved one way on 75%+ of 4+ recent releases that
+  surprised the same way (`prediction-odds.json` `consensus.recent`; this
+  measured rule is its visibility). Up with SPY's options rich or very rich
+  (the shared IV rule): SPY shares, about one risk budget to a stop two
+  typical release-day moves down (at least 1%), at most $250,000. Up
+  otherwise: one at-the-money SPY call; down: one at-the-money SPY put (never
+  short stock), each about one risk budget of premium. Held to the next
+  session's 11:00 ET run. Its price is frozen when first shown. The record is
+  close to close, so it includes the opening move the trade cannot catch;
+  the text says so.
+
+Each idea carries `vehicle` (option / shares / spread), `vehicleWhy`,
+`placedBy` (`earnings`, `macro` or null), `visibility` (`ok`, `why`) and
+`trade` (what an engine buys). The view adds `engineMode` and, once traded,
+`engineTrade` (trade ID, engine, count, open or closed).
+
+Legs come from the saved chain: the first expiry
+that can be held past the exit (its exit day two sessions before expiry falls
+after the event's exit day) within 45 days; a bought single option meets the
+engines' own liquidity bar (mid 30 cents or more, bid/ask spread under 18% of
+the mid), so what is shown is what an engine can buy; a condor leg's spread
+under 25% of its mid and its mid 5 cents or more. Entry pays the ask and sells at
+the bid. The log keeps each
+suggestion once (`id` = kind | event id): the latest pre-event price stands,
+except an approved one keeps the price it was shown at. At the 11:00 ET run
+after the event (from 30 minutes before) it is scored from the saved chain,
+closing at the bid / ask too (`pnlMidUsd` keeps the mid exit beside it), the
+loss capped at the worst loss: P/L in dollars and as a % of the worst loss,
+against doing nothing; a
+leg missing from the chain for 3 days is `unpriced`, never a made-up mark.
+`record` per kind: scored, paid, average, approved and their average, status
+proving (under 20), positive or paused (20+ with a negative average; stand
+aside: under half the days that big), and `byVehicle` the same per vehicle. A
+paused kind is not suggested, nor a paused vehicle of a kind (`kind:vehicle`).
+A share idea is scored at the stock price less 0.05% each way, as a % of its
+risk to the stop. Kept
+400 days, 800 entries.
+
+The Owner's choices live in `event-desk-decisions.json` (request-time only,
+`REQUEST_TIME_EXCLUSIVE_KEYS`; `api/auth/[action].js` `event-desk`: GET, and
+same-origin POST `{ id, act: approve | skip | clear }` under the
+`event-desk-decisions` lease). The bake reads its hydrated copy before the
+wipe and never pushes it; with no copy, marks already on the log stay.
+`EVENTS_SUGGEST=0` (Owner Settings, Data & desks) makes no new suggestions
+and keeps scoring the logged ones. `ENGINES_EVENT_DESK` (auto / approved /
+off) decides whether the engines trade them. MCP `get_event_desk` returns them as
+`suggestions`. Cost $0 (no AI, no network). Test:
+`node scripts/event-suggest-smoke.mjs` (run by event-labels-smoke).
+
 ## 2. News event log (Owner-only)
 
 `news-events.json` is read before the wipe and written after the grade index.

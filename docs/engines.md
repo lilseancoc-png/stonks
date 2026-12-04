@@ -2460,6 +2460,67 @@ before the test and not tuned to it.
 Tests: `node scripts/technical-analysis-smoke.mjs` (known answers, no
 look-ahead, the chart read, the trials and their switches).
 
+## Event desk trades (2026-12-04)
+
+Owner, 2026-12-04: "We can let the engines execute the trades whatever
+engines fits this or create a new engine for this", "It could be options or
+stocks just depends" and "Doesn't have to be every event just any event we
+have visibility on". No new engine: each idea goes to the engine whose
+subject it is, as a paper-trial layer like the earnings straddle
+(`lib/engines/event-desk-trades.mjs`, called last in `stepBook` when the
+live run passes `input.eventDesk`; never in the history test or a variant).
+
+- **Protect -> Earnings & events**, setup `event-protect` (trial
+  `eventProtect`, 3 slots): the event desk's protect idea (docs/news-pipeline.md
+  "Event suggestions"): bought at-the-money puts on a held stock before its
+  report (calls when the book is short it through puts), as many as it takes
+  to offset the position at a 0.5 delta each but at most one risk budget of
+  premium.
+- **Reaction -> Macro**, setup `event-after` (trial `eventAfter`, 1 slot):
+  after a CPI or jobs surprise with a 75%+ one-way SPY record, SPY shares
+  (way up with SPY's options rich: about one risk budget to a stop two typical
+  release-day moves down, at most $250,000), else one SPY call (up) or put
+  (down) sized to about one risk budget.
+- The iron condor (four legs) stays place-by-hand: the engines and the Webull
+  mirror send one- and two-leg orders only. Cheap and stand-aside are not
+  trades. Nothing sells stock short or sells an option.
+
+**Which ideas trade.** The bake reads the previous build's `event-desk.json`
+before the wipe (at most 6 hours old) and the Owner's
+`event-desk-decisions.json`; `runEngines` runs before this build's desk, so a
+CPI idea from the 10:00 ET build trades at 11:00, and a protect idea from
+the 13:30 ET build at 15:30. Only ideas with `visibility.ok` trade (the
+report time known, 6+ past prints, a largest past move and an implied move;
+a reaction idea's own measured rule). Owner Settings `ENGINES_EVENT_DESK`:
+`auto` (default: every such idea unless the Owner skipped it), `approved`
+(only ideas the Owner approved), `off` (both setups retired for new trades;
+open ones still close on time). Skip always stops an idea; a protect never
+opens once its report has started, and no idea opens within 30 minutes of
+its exit. At most 3 event trades a day across both engines.
+
+**What still applies.** Engines paused or frozen, an engine switched off,
+the Owner's Stop and Avoid, the risk dial, the account limits and NAV caps
+(`limitWhy`), the never-trade and shares-only lists, engine share trades
+switched off, the same-contract rule (a contract another trade holds is not
+bought again), the engines' liquidity bar and the $5,000 contract ceiling.
+The idea is re-priced from this run's chain; fill basis (ask in, bid out)
+as for every engine option. Sizing: the engine's own budget (its NAV budget
+when NAV sizing is on, else the risk budget); a protect is capped at what
+the hedge needs. No learning, no Allocator, no conviction multiplier, no
+chance-of-profit stamp; scored apart (`trial: true`).
+
+**Exit.** Sold at the 11:00 ET run after the event (from 30 minutes
+before), status `after-event`, whatever it shows; a share trade's stock stop
+closes it first. With no quote it waits up to a day past its exit, then
+closes at its last mark. Each trade carries `eventDesk` (idea id, kind,
+event, vehicle, exit time, the Owner's choice, mode); trade IDs end `-EV`.
+The desk's view names the trade each idea became (`deskTradesById` ->
+`engineTrade`), shown on Open picks' Event desk section and the MCP's
+`get_event_desk`. Both engines get one dated rules step (`trials7` layer, on top of the technical analysis trials).
+
+No AI call, no new fetch, no new order code. Test:
+`node scripts/engines-event-desk-smoke.mjs` (run by engines-smoke).
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

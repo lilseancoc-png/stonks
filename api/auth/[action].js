@@ -29,6 +29,9 @@
 //   picks-loop       -> the Owner's self-tuning clicks on the Owner Lab Loop
 //                       tab: approve / decline / undo / restore (GET /
 //                       same-origin POST; lib/self-loop/tune.mjs)
+//   event-desk       -> the Owner's approve / skip / clear on event desk
+//                       suggestions (GET / same-origin POST;
+//                       lib/event-suggest.mjs); nothing is placed
 //   owner-settings   -> the Owner Settings page: switches and numbers saved
 //                       on the site (GET / same-origin POST;
 //                       lib/owner-settings.mjs)
@@ -217,6 +220,8 @@ export default async function handler(req, res) {
       return aiDisruptionReview(req, res);
     case "picks-loop":
       return picksLoopControl(req, res);
+    case "event-desk":
+      return eventDeskDecision(req, res);
     case "owner-settings":
       return ownerSettingsRoute(req, res);
     case "calendar-ics":
@@ -1076,6 +1081,54 @@ async function picksLoopControl(req, res) {
   } catch (err) {
     console.error("picks loop control failed", { message: String(err?.message || err) });
     return res.status(502).json({ error: "loop control unavailable" });
+  }
+}
+
+// --- Event desk suggestions: the Owner's approve / skip ----------------------
+// GET  /api/auth/event-desk  -> { seq, updatedAt, decisions }
+// POST /api/auth/event-desk  { id, act: approve|skip|clear } (same-origin only)
+// Writes event-desk-decisions.json (Owner-only, request-time: no workflow
+// pushes or deletes it). The next build shows the choice and scores the
+// suggestion either way. Nothing is placed: the Owner places an approved
+// spread by hand.
+async function eventDeskDecision(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
+  const session = await getSession(req).catch(() => null);
+  if (!session) return res.status(401).json({ error: "auth required" });
+  if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ error: "method not allowed" });
+  }
+  if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+  const { DECISIONS_KEY, readDecisionsDoc, applyDecisionRequest } = await import("../../lib/event-suggest.mjs");
+  if (req.method === "POST") { const check = applyDecisionRequest(null, req.body); if (check.error) return res.status(400).json({ error: check.error }); }
+  const view = (doc) => ({ seq: doc.seq, updatedAt: doc.updatedAt || null, decisions: doc.decisions });
+  try {
+    const { store } = await import("../../lib/datastore.mjs");
+    if (req.method === "GET") return res.status(200).json(view(readDecisionsDoc(await store.get(DECISIONS_KEY))));
+    const save = async (guard) => {
+      const current = readDecisionsDoc(await store.get(DECISIONS_KEY));
+      const out = applyDecisionRequest(current, req.body, { at: new Date().toISOString(), by: session.name || null });
+      if (out.error) return out;
+      if (guard) guard();
+      await store.put(DECISIONS_KEY, JSON.stringify(out.doc));
+      return view(out.doc);
+    };
+    let out;
+    if (store.backend === "r2" && typeof store.withLease === "function") {
+      let leased;
+      try { leased = await store.withLease("event-desk-decisions", save); }
+      catch (err) { if (err?.code === "LEASE_CONFLICT") return res.status(409).json({ error: "busy, try again" }); throw err; }
+      if (leased?.busy) return res.status(409).json({ error: "busy, try again" });
+      out = leased.result;
+    } else out = await save(null);
+    if (out.error) return res.status(400).json({ error: out.error });
+    return res.status(200).json(out);
+  } catch (err) {
+    console.error("event desk decision failed", { message: String(err?.message || err) });
+    return res.status(502).json({ error: "event desk unavailable" });
   }
 }
 

@@ -211,3 +211,5 @@ console.log(`event-labels-smoke: ${passed} passed`);
 await import("./event-second-check-smoke.mjs");
 // Event desk build C too.
 await import("./event-desk-smoke.mjs");
+// Event desk build D: defined-risk suggestions, the log and its scoring.
+await import("./event-suggest-smoke.mjs");
