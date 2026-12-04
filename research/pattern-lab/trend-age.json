@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "builtAt": "2026-12-04",
+  "source": "S&P 500 bench panel: 595 names with 300+ daily closes (of 891 past and present members), 62360 finished trends",
+  "rule": {
+    "ma": 50,
+    "confirm": 5,
+    "ahead": 20,
+    "ages": [
+      5,
+      10,
+      20,
+      40,
+      60,
+      100,
+      150
+    ],
+    "leftCensored": "dropped"
+  },
+  "caveat": "Names that left the index without bars in the panel are missing (survivor-heavy), and the table counts finished trends only. Counts are of trends, not independent trades: many stocks trend together in one market.",
+  "halves": [
+    {
+      "label": "2006-2016",
+      "from": "2006-03-16",
+      "to": "2018-03-27",
+      "table": {
+        "up": {
+          "runs": 15281,
+          "medianLen": 43,
+          "ages": [
+            {
+              "age": 5,
+              "n": 15281,
+              "lasted": 10558,
+              "pct": 69.1
+            },
+            {
+              "age": 10,
+              "n": 13757,
+              "lasted": 9670,
+              "pct": 70.3
+            },
+            {
+              "age": 20,
+              "n": 11475,
+              "lasted": 8088,
+              "pct": 70.5
+            },
+            {
+              "age": 40,
+              "n": 8088,
+              "lasted": 5150,
+              "pct": 63.7
+            },
+            {
+              "age": 60,
+              "n": 5150,
+              "lasted": 3402,
+              "pct": 66.1
+            },
+            {
+              "age": 100,
+              "n": 2244,
+              "lasted": 1540,
+              "pct": 68.6
+            },
+            {
+              "age": 150,
+              "n": 787,
+              "lasted": 504,
+              "pct": 64
+            }
+          ]
+        },
+        "down": {
+          "runs": 15265,
+          "medianLen": 28,
+          "ages": [
+            {
+              "age": 5,
+              "n": 15265,
+              "lasted": 8525,
+              "pct": 55.8
+            },
+            {
+              "age": 10,
+              "n": 13208,
+              "lasted": 7417,
+              "pct": 56.2
+            },
+            {
+              "age": 20,
+              "n": 9825,
+              "lasted": 5502,
+              "pct": 56
+            },
+            {
+              "age": 40,
+              "n": 5502,
+              "lasted": 2547,
+              "pct": 46.3
+            },
+            {
+              "age": 60,
+              "n": 2547,
+              "lasted": 1218,
+              "pct": 47.8
+            },
+            {
+              "age": 100,
+              "n": 613,
+              "lasted": 332,
+              "pct": 54.2
+            },
+            {
+              "age": 150,
+              "n": 104,
+              "lasted": 42,
+              "pct": 40.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "2017-2026",
+      "from": "2017-01-03",
+      "to": "2026-11-16",
+      "table": {
+        "up": {
+          "runs": 15798,
+          "medianLen": 40,
+          "ages": [
+            {
+              "age": 5,
+              "n": 15798,
+              "lasted": 10724,
+              "pct": 67.9
+            },
+            {
+              "age": 10,
+              "n": 14271,
+              "lasted": 9734,
+              "pct": 68.2
+            },
+            {
+              "age": 20,
+              "n": 11687,
+              "lasted": 7905,
+              "pct": 67.6
+            },
+            {
+              "age": 40,
+              "n": 7905,
+              "lasted": 4807,
+              "pct": 60.8
+            },
+            {
+              "age": 60,
+              "n": 4807,
+              "lasted": 3033,
+              "pct": 63.1
+            },
+            {
+              "age": 100,
+              "n": 1881,
+              "lasted": 1081,
+              "pct": 57.5
+            },
+            {
+              "age": 150,
+              "n": 535,
+              "lasted": 342,
+              "pct": 63.9
+            }
+          ]
+        },
+        "down": {
+          "runs": 16016,
+          "medianLen": 31,
+          "ages": [
+            {
+              "age": 5,
+              "n": 16016,
+              "lasted": 9439,
+              "pct": 58.9
+            },
+            {
+              "age": 10,
+              "n": 14008,
+              "lasted": 8259,
+              "pct": 59
+            },
+            {
+              "age": 20,
+              "n": 10780,
+              "lasted": 6170,
+              "pct": 57.2
+            },
+            {
+              "age": 40,
+              "n": 6170,
+              "lasted": 3022,
+              "pct": 49
+            },
+            {
+              "age": 60,
+              "n": 3022,
+              "lasted": 1378,
+              "pct": 45.6
+            },
+            {
+              "age": 100,
+              "n": 660,
+              "lasted": 328,
+              "pct": 49.7
+            },
+            {
+              "age": 150,
+              "n": 120,
+              "lasted": 70,
+              "pct": 58.3
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
