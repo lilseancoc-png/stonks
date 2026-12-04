@@ -4159,6 +4159,24 @@ ok("lead tilt: a lead engine's share trade on a setup rated above 1x gets 1.5x a
   const offState = rated(); offState.lead = { technicals: { n: 20, sum: -100, sumSq: 5000, off: { date: TODAY } } };
   assert.equal(run(engineSpecs(undefined, undefined, null, undefined, undefined, null, ["technicals"]), offState).opened.find((x) => isSharesTrade(x)).lead, undefined);
 });
+ok("lead tilt on a call-plus-twin engine: the shares twin gets the lead step on its own Allocator row; the option and the room do not (audit 2026-12-04)", () => {
+  const both = (leads) => engineSpecs(undefined, undefined, { reversion: "both" }, undefined, undefined, null, leads);
+  const views = { CCC: V("CCC", WASHOUT(), { live: { iv: { band: "normal" } } }) };
+  const run = (specs, state = emptyState()) => stepBook(state, emptyRecord(), honestInput(views, { engines: ["reversion"], shares: true, specs, allocator: { mode: "advise", prior: null } })).opened;
+  const plain = run(both(["reversion"]));
+  const tw0 = plain.find((t) => t.twinOf), op0 = plain.find((t) => !isSharesTrade(t));
+  assert.ok(tw0 && op0, "a call and its shares twin"); assert.equal(tw0.lead, undefined, "no rated record: no lead step");
+  // The shares row rated above 1x in every market type.
+  const rated = () => { const s = emptyState(); s.alloc = emptyAlloc("2026-11-01"); s.alloc.table[allocKey("reversion", tw0.setup, "call", "shares")] = { "*": [40, 280], "up-calm": [40, 280], "down-stressed": [40, 280], "chop-stressed": [40, 280] }; return s; };
+  const lead = run(both(["reversion"]), rated()), none = run(both([]), rated());
+  const tw = lead.find((t) => t.twinOf), op = lead.find((t) => !isSharesTrade(t)), twN = none.find((t) => t.twinOf), opN = none.find((t) => !isSharesTrade(t));
+  assert.ok(tw && op && twN && opN);
+  assert.ok(tw.lead && tw.lead.mult > 1 && tw.lead.mult <= BOOK.lead.mult, JSON.stringify(tw.lead));
+  assert.ok(tw.contract.shares > twN.contract.shares, `${twN.contract.shares} -> ${tw.contract.shares}`);
+  assert.ok((tw.contract.size.mult || 1) * tw.lead.mult <= BOOK.lead.combinedMax + 1e-9);
+  assert.equal(op.lead, undefined, "the option is never tilted"); assert.equal(op.contract.qty, opN.contract.qty);
+  assert.equal(twN.lead, undefined, "not a lead engine: no step");
+});
 ok("lead tilt switches itself off after 20 tilted closes averaging a loss with t under -1", () => {
   // Drive leadObserve through closes: a lead trade closing at a loss each time.
   const state = emptyState(); state.lead = { reversion: { n: 19, sum: -190, sumSq: 1900 + 19 * 25, off: null } };

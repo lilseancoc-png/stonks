@@ -14,7 +14,7 @@ import { computeStreakForTicker, streakTrendRead } from "../lib/streaks.mjs";
 export { computeStreakForTicker } from "../lib/streaks.mjs";
 import { PATTERN_HISTORY_DAYS, splitPatternHistory } from "../lib/pattern-history.mjs";
 import { fillDailyGaps, trimEarlyClose } from "../lib/daily-bar-gaps.mjs";
-import { buildRatesHistory } from "../lib/rates-history.mjs";
+import { buildRatesHistory, treasuryRowsFromFred, newestRowDate, FRED_CMT_SERIES } from "../lib/rates-history.mjs";
 // Renders index.html — a single-purpose Option Contract Rater.
 //
 // Build-time: fetches Yahoo's option chain for a curated ticker list
@@ -16595,13 +16595,15 @@ const FRED_CASCADE_THRESHOLD = 2;
 let _fredApiFailures = 0;
 const FRED_API_CASCADE_THRESHOLD = 3;
 
-async function fetchFredSeries(seriesId) {
-  // Primary path: official JSON API when FRED_API_KEY is set.
+async function fetchFredSeries(seriesId, { start = null } = {}) {
+  // Primary path: official JSON API when FRED_API_KEY is set. `start`
+  // (YYYY-MM-DD) asks for observations from that day on only.
   const apiKey = process.env.FRED_API_KEY;
+  const startOk = typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(start);
   if (apiKey && _fredApiFailures < FRED_API_CASCADE_THRESHOLD) {
     try {
       const apiRes = await fetch(
-        `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}&api_key=${encodeURIComponent(apiKey)}&file_type=json`,
+        `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}&api_key=${encodeURIComponent(apiKey)}&file_type=json${startOk ? `&observation_start=${start}` : ""}`,
         { signal: AbortSignal.timeout(15000) },
       );
       if (apiRes.ok) {
@@ -16642,7 +16644,7 @@ async function fetchFredSeries(seriesId) {
   // and intermittently flaky under load — up to 4 attempts with
   // exponential backoff (1s, 2s, 4s) and a generous 25s per-attempt
   // timeout; callers still tolerate an empty result on permanent failure.
-  const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
+  const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}${startOk ? `&cosd=${start}` : ""}`;
   const MAX_ATTEMPTS = 4;
   const BACKOFFS_MS = [1000, 2000, 4000];
   let lastErr = null;
@@ -41111,7 +41113,23 @@ async function main() {
   // last good copy.
   try {
     const ratesYear = new Date().getUTCFullYear();
-    const treasuryRows = [...(await fetchTreasuryParYear(ratesYear - 1)), ...(await fetchTreasuryParYear(ratesYear))];
+    let treasuryRows = [...(await fetchTreasuryParYear(ratesYear - 1)), ...(await fetchTreasuryParYear(ratesYear))];
+    // Treasury's XML feed answered 404 from 2026-12-01 13:30 ET, which froze
+    // the company bond spreads (no curve to price against) and the Rates
+    // page's 2Y line. When it has no row from the last week, rebuild the
+    // curve from FRED's constant-maturity series (the same Treasury par
+    // yields, a business day later): one small read per tenor.
+    const newestTsy = newestRowDate(treasuryRows);
+    if (!newestTsy || Date.parse(newestTsy + "T00:00:00Z") < Date.now() - 7 * 86400000) {
+      const from = `${ratesYear - 1}-01-01`;
+      const series = {};
+      for (const [label, id] of FRED_CMT_SERIES) series[label] = await fetchFredSeries(id, { start: from }).catch(() => []);
+      const fredRows = treasuryRowsFromFred(series, { from });
+      if (fredRows.length && (!newestTsy || newestRowDate(fredRows) > newestTsy)) {
+        treasuryRows = fredRows;
+        console.log(`Treasury par curve: the Treasury feed ${newestTsy ? `stops at ${newestTsy}` : "returned nothing"}; using FRED constant-maturity yields (${fredRows.length} days, newest ${newestRowDate(fredRows)}).`);
+      } else console.log(`Treasury par curve: the Treasury feed ${newestTsy ? `stops at ${newestTsy}` : "returned nothing"} and FRED gave no newer curve.`);
+    }
     treasuryParRows = treasuryRows;
     const rates = buildRatesHistory({
       treasury: treasuryRows,
@@ -42115,7 +42133,7 @@ async function main() {
       }
       const lv = Object.values(out.blocks).reduce((a, b) => { if (b.level) a[b.level] = (a[b.level] || 0) + 1; return a; }, {});
       // Counts only: this log is public.
-      console.log(`[company-credit] ${out.stats.issuers}/${credSyms.length} companies with bonds or a rating; latest holdings ${out.stats.latest || "not read"}; ${out.stats.backfilled} past date(s) added, ${companyCreditState.dates.length} stored; ratings ${out.stats.ratingsFound}/${out.stats.ratingsChecked} read; levels ${JSON.stringify(lv)}; ${out.stats.calls} call(s)${out.stats.timedOut ? "; time budget reached" : ""}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s)` : ""}`);
+      console.log(`[company-credit] ${out.stats.issuers}/${credSyms.length} companies with bonds or a rating; latest holdings ${out.stats.latest || "not read"}; ${out.stats.backfilled} past date(s) added, ${companyCreditState.dates.length} stored; ratings ${out.stats.ratingsFound}/${out.stats.ratingsChecked} read; levels ${JSON.stringify(lv)}; ${out.stats.calls} call(s)${out.stats.timedOut ? "; time budget reached" : ""}${out.stats.noCurve ? `; ${out.stats.noCurve} date(s) with no Treasury curve` : ""}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s)` : ""}`);
     } catch (err) {
       console.warn(`[company-credit] skipped — ${String(err?.message || err).split("\n")[0]}`);
       companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
