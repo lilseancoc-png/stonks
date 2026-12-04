@@ -60,6 +60,8 @@ const desks=await checkFeatureCadence([inspectFeature(desk,deskPayload,now)],new
 const sensitive='secret-token-123';const diagnostic=inspectWorkflowLog('AI health: DOWN '+sensitive+'\nReferenceError: '+sensitive+'\n##[error]bad');
 assert.equal(diagnostic.findings.length,3);assert(!JSON.stringify(diagnostic).includes(sensitive),'raw logs and secrets never persisted');
 assert.equal(inspectWorkflowLog('AI health: OK\nno matches (normal empty result)').findings.length,0);
+for (const line of ['Data freshness: FAIL (owner)','Pre-AI freshness gate failed; skipping paid AI','refusing to publish stale data']) assert.deepEqual(inspectWorkflowLog(line).findings.map(f=>f.kind),['publication'],'a real publication failure is flagged: '+line);
+for (const line of ['WARN data.freshness pages=62 fail=0 warn=1','PASS data.freshness pages=63 fail: 0','Data freshness: PASS (bake)']) assert.equal(inspectWorkflowLog(line).findings.length,0,'a count or a pass is not a publication failure: '+line);
 assert.deepEqual(inspectWorkflowLog('Left out 1 ticker(s) whose input cannot publish; 79 / 80 remain.').findings.map(f=>f.kind),['ticker-left-out'],'a covered stock left out of a build is flagged');
 const entries=fixtureArtifacts();let reads=0,writes=0,saved=report;
 const store={backend:'r2',async rawGet(key){reads++;return key===UPDATE_STATUS_KEY?Buffer.from(JSON.stringify(saved)):null;},async list(){return [...entries.keys()].map(key=>({key}));},async get(key){reads++;return entries.get(key) || null;},async rawPut(key,bytes){assert.equal(key,UPDATE_STATUS_KEY);writes++;saved=JSON.parse(bytes);},async withLease(_name,fn){return {result:await fn(()=>{})};}};
@@ -100,6 +102,9 @@ const expired=await collectUpdateStatus({repo,token:'fixture',fetchImpl:expiredF
 assert.equal(expired.runs[0].logsChecked,true);assert(expired.runs[0].diagnostics.expiredJobs>0);assert.equal(expired.runs[0].diagnostics.unavailableJobs,0);
 const missing=await collectUpdateStatus({repo,token:'fixture',fetchImpl:async url=>url.endsWith('/logs')?{ok:false,status:500}:fakeFetch(url),store,now:()=>clock,dryRun:true});
 assert.equal(missing.runs[0].logsChecked,false,'other log failures stay unverified');
+{let flaky=0;const once=await collectUpdateStatus({repo,token:'fixture',fetchImpl:async url=>!url.endsWith('/logs') && flaky++===0?{ok:false,status:502}:fakeFetch(url),store,now:()=>clock,dryRun:true,retryDelayMs:1});assert.equal(flaky>1,true);assert(once,'one GitHub 502 on a metadata read is retried');
+let calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:502};},store,dryRun:true,retryDelayMs:1}),/502/);assert.equal(calls,2,'a second 502 fails: one retry only');
+calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:404};},store,dryRun:true,retryDelayMs:1}),/404/);assert.equal(calls,1,'a 4xx is not retried');}
 await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>({ok:false,status:403}),store}),/403/);assert.equal(writes,1);
 assert.throws(()=>describeUpdateFeature({id:'new-unmapped-feature',label:'New'}),/explicit source/,'future features cannot silently become reference pages');
 // Guard coverage against future additions instead of relying on a remembered count.

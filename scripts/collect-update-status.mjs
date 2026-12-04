@@ -5,11 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
-export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false}) {
+export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,retryDelayMs=3000}) {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '') || !token)throw new Error('GitHub repository and token required');
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
-  async function response(path){const res=await fetchImpl('https://api.github.com/repos/'+repo+path,{headers,signal:AbortSignal.timeout(25000)});if(!res.ok)throw Object.assign(new Error('GitHub metadata request failed: '+res.status),{status:res.status});return res;}
-  async function get(path){return (await response(path)).json();}
+  // A GitHub 5xx on a metadata read is retried once after a short wait (a 502
+  // failed the 2026-12-04 Update checker run); a log read is not retried.
+  async function response(path,tries=1){for(let left=tries;;left--){const res=await fetchImpl('https://api.github.com/repos/'+repo+path,{headers,signal:AbortSignal.timeout(25000)});if(res.ok)return res;if(left>1 && res.status>=500){await new Promise(r=>setTimeout(r,retryDelayMs));continue;}throw Object.assign(new Error('GitHub metadata request failed: '+res.status),{status:res.status});}}
+  async function get(path){return (await response(path,2)).json();}
   let previous=null;
   if(!dryRun){if(store.backend!=='r2')throw new Error('Checker requires existing R2 storage');const bytes=await store.rawGet(UPDATE_STATUS_KEY);if(bytes)previous=JSON.parse(bytes.toString('utf8'));}
   const chosen=new Map();

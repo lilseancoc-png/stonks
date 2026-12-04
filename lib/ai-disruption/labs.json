@@ -51,12 +51,19 @@
    "sources": [
     {
      "name": "Claude release notes",
-     "url": "https://support.claude.com/en/articles/12138966-release-notes",
+     "url": "https://claude.com/changelog",
      "role": "primary",
      "read": {
-      "parser": "dated",
+      "parser": "cards",
+      "match": "/changelog/",
+      "kind": "notes",
       "product": "Claude"
      }
+    },
+    {
+     "name": "Claude release notes (old page; it now redirects to the changelog and earlier launches cite it)",
+     "url": "https://support.claude.com/en/articles/12138966-release-notes",
+     "role": "secondary"
     },
     {
      "name": "Anthropic news",
