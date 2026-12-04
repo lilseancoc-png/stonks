@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   archiveKey, parseArchiveKey, packArchive, unpackArchive, flowDays, mergeFlowDay, gradeRun, mergeGradesDay, newsReadOf, mergeNewsDay,
-  chainSnapshot, chainsDay, isPostCloseBuild, signalRun, mergeSignalDay, backupsToPrune, tradingDaysBetween, archiveStatus, isBackupLocalKey, ARCHIVE_PREFIX,
+  chainSnapshot, chainsDay, isPostCloseBuild, signalRun, mergeSignalDay, backupsToPrune, tradingDaysBetween, archiveStatus, isBackupLocalKey, BACKUP_LOCAL_EXTRA, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { runDataArchive } from "./data-archive.mjs";
 import { foldClosed, allTimeSummary } from "../lib/closed-archive.mjs";
@@ -76,6 +76,12 @@ eq(sd.runs[0].rows[0].slice(0, 5), ["AAA", "eligible", "bullish", 6.5, 101.5], "
 const bdays = []; for (let d = new Date("2026-09-01T12:00:00Z"); d <= new Date("2026-12-04T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) bdays.push(d.toISOString().slice(0, 10));
 const pruned = backupsToPrune(bdays, "2026-12-04");
 ok(!pruned.includes("2026-09-30") && !pruned.includes("2026-10-31") && pruned.includes("2026-09-15") && !pruned.includes("2026-11-20"), "month ends and the last 30 days stay");
+{
+  // Every named backup file must be one the site really writes (a typo backs up nothing).
+  const { execFileSync } = await import("node:child_process");
+  const named = (n) => { try { return execFileSync("grep", ["-rlF", '"' + n + '"', "lib", "scripts"], { encoding: "utf8" }).split("\n").some((f) => f && !/data-archive(-smoke)?\.mjs$/.test(f)); } catch { return false; } };
+  eq(BACKUP_LOCAL_EXTRA.filter((n) => !named(n)), [], "every extra backup name is a key the site writes");
+}
 ok(isBackupLocalKey("picks-accuracy.json") && isBackupLocalKey("engines-state.json") && !isBackupLocalKey("day-trades-log.json") && !isBackupLocalKey("AAPL.json"), "which local files are backed up");
 
 // --- status: missing trading days ---------------------------------------------------
@@ -85,6 +91,17 @@ const gs = st.kinds.find((k) => k.kind === "grades");
 eq([gs.objects, gs.bytes, gs.days, gs.missing, gs.missingDates], [2, 30, 2, 2, ["2026-11-27", "2026-11-30"]], "two missing trading days between the first and last");
 eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
 
+// --- the Owner page script starts with the site's holiday map ------------------------
+{
+  const { dataArchiveClient } = await import("./render/data-archive-client.mjs");
+  const doc = { getElementById: () => null };
+  for (const holidays of [{ "2026-12-25": "Christmas" }, ["2026-12-25"], undefined]) {
+    let threw = null;
+    try { dataArchiveClient({}, doc, { owner: () => true, fetchData: async () => null, holidays }); } catch (e) { threw = e.message; }
+    eq(threw, null, "the page script starts with holidays as " + (Array.isArray(holidays) ? "a list" : typeof holidays));
+  }
+}
+
 // --- the whole run against a fake store ----------------------------------------------
 {
   const objs = new Map();
@@ -93,6 +110,7 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
     rawList: async (p) => [...objs].filter(([k]) => k.startsWith(p)).map(([k, v]) => ({ key: k, size: v.length, uploadedAt: "t" })),
   };
   objs.set("_stonks/sports/v1/journal/entries.json", Buffer.from('{"events":[1]}'));
+  objs.set("webull-closes.json", Buffer.from('{"rows":[7]}')); // a request-time key, never in data/ after the wipe
   const dir = await mkdtemp(join(tmpdir(), "da-"));
   const closeGrades = { ...gradesPayload, builtAtIso: "2026-12-03T21:10:00Z" }; // the 16:10 ET build
   await writeFile(join(dir, "grades.json"), JSON.stringify(closeGrades));
@@ -107,6 +125,7 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
   eq(res.filter((r) => r.state === "failed"), [], "no step failed");
   const backup = unpackArchive(objs.get(archiveKey("backups", "2026-12-03")));
   eq([backup.files["picks-accuracy.json"], backup.files["_stonks/sports/v1/journal/entries.json"]], [{ closed: [1, 2, 3] }, { events: [1] }], "the backup holds the local file and the raw record as they were");
+  eq(backup.files["webull-closes.json"], { rows: [7] }, "the Webull closes log is read from the store root");
   ok(objs.has(archiveKey("chains", "2026-12-03")) && objs.has(archiveKey("flow", "2026-12-04")), "chains after the close; every flow day in the log");
   const again = await runDataArchive({ store, dataDir: dir, owner: "unusual", nowIso: "2026-12-03T22:00:00Z", log: quiet });
   ok(again.every((r) => r.state === "unchanged"), "an unchanged day is not written again");

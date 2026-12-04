@@ -17,7 +17,10 @@ export function dataArchiveSection() {
 
 export function dataArchiveClient(window, document, ctx) {
   var status = null, error = '', loading = false, generation = 0;
-  var HOL = {}; (ctx.holidays || []).forEach(function(d){ HOL[d] = 1; });
+  // MARKET_HOLIDAYS is a { date: name } map; a list of dates also works.
+  var HOL = {}, hs = ctx.holidays || {};
+  if (Object.prototype.toString.call(hs) === '[object Array]') { for (var hi = 0; hi < hs.length; hi++) HOL[hs[hi]] = 1; }
+  else { for (var hk in hs) if (Object.prototype.hasOwnProperty.call(hs, hk)) HOL[hk] = 1; }
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function bytes(n){ n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; }
   function int(n){ return Number(n || 0).toLocaleString('en-US'); }
