@@ -135,6 +135,13 @@ assert.ok(V.reasons_for.some((x) => x.startsWith("Valuation lab")));
   assert.ok(v.verdict.reasons_for.some((x) => x.startsWith("Price trend")), "a downtrend helps a put");
   for (const r2 of v.scenarios.rows) for (let i = 1; i < r2.option.length; i++) assert.ok(r2.option[i] <= r2.option[i - 1], "put value falls as the stock rises");
 }
+// A put bought at or over its strike can never finish past its breakeven.
+{
+  const row = rowOf("put", 280, "2027-01-15");
+  const v = evaluatePosition({ ...base, kind: "put", strike: 280, cost: 280, quote: { ...base.quote, row } });
+  assert.equal(v.odds.chance_past_your_breakeven_at_expiry_pct, 0);
+  assert.ok(!/NaN|Infinity/.test(JSON.stringify(v)));
+}
 // --- shares ----------------------------------------------------------------------------------------------
 {
   const v = evaluatePosition({ ...base, kind: "shares", strike: null, expiry: null, qty: 200, cost: 280, quote: { spot, spotFrom: "test", bid: 299.9 } });
@@ -143,6 +150,10 @@ assert.ok(V.reasons_for.some((x) => x.startsWith("Valuation lab")));
   const ids2 = v.alternatives.map((a) => a.id);
   for (const id of ["sell", "trim", "covered_call", "protective_put", "collar"]) assert.ok(ids2.includes(id), `shares alternative ${id}`);
   assert.ok(v.exit_plan.stop.stock_price < spot && v.exit_plan.profit_target.stock_price > spot);
+  assert.ok(!v.verdict.reasons_against.some((x) => /^Stop/.test(x)) && !v.warnings.some((w) => /STOP_HIT/.test(w)), "a gain is not at its stop");
+  // 10% under cost is past the 8% shares stop: the stop counts.
+  const down = evaluatePosition({ ...base, kind: "shares", strike: null, expiry: null, qty: 200, cost: spot / 0.9, quote: { spot, spotFrom: "test", bid: spot - 0.1 } });
+  assert.ok(down.warnings.some((w) => /STOP_HIT/.test(w)) && down.verdict.reasons_against.some((x) => /^Stop/.test(x)), "shares past the stop on cost warn and count");
 }
 // --- loop helpers -----------------------------------------------------------------------------------------
 {
