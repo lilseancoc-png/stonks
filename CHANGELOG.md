@@ -42,6 +42,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Audit of PRs #990 to #997: the big-news second check lowers a label only on a verdict from the model that passed its answer key. A verdict from the backup model (a retry under Claude goes to Gemini first) rides along as shown-only and is not kept, so the event is checked again by the right model; an answer key answered by two models is not recorded and runs again next bake. No added AI calls; it stays within the event desk's 40 checks and $0.60 a day.
 - The nav sizing smoke test no longer assumes "one budget per signal" is Reversion's newest rules step (the technical analysis trials added a later one), so the Update checker's smoke check passes again.
 - Book risk's past sell-offs table now carries real moves for DIS and HYG (rebuilt from the 2026-11-20 bench bars); ZS, CSCO and BA stay on the market-beta estimate until a newer bars snapshot holds them.
+- Top Picks call relief no longer fires when the market tape has no SPY/QQQ read: the tape's placeholder 0 ("no index data", "index axis off") counts as a missing index vote, not a calm one. Audit of #982-#989.
+- The soccer closing-odds check now matches football-data's "FC Koln" and "Rennes" to their clubs (by ESPN code or ESPN's own name), the two names the live check left unmatched.
 
 ### Perf
 

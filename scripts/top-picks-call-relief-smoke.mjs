@@ -53,6 +53,13 @@ assert.deepEqual(three, ["2026-11-12", "2026-11-13", "2026-12-01"]);
 // 2. Pieces.
 assert.equal(stockAxesAgainst({ vix: 0 }), null, "no index read, no relief");
 assert.deepEqual(stockAxesAgainst({ indexes: 1, vix: -1, credit: 0 }), ["vix"]);
+// The tape's placeholder 0 with no SPY/QQQ read is not a calm stock vote
+// (audit 2026-12-04): the relief must not fire on it.
+for (const label of ["no index data", "index axis off"]) {
+  const blind = { state: "risk-off", axes: { indexes: { score: 0, label }, vix: { score: 0 }, credit: { score: 0 }, breadth: { score: 0 } } };
+  const r = callRelief(blind, DAYS.slice(0, -1), at("2026-12-01"), opts);
+  assert.equal(r.active, false, `${label}: no relief`); assert.ok(/no index read/.test(r.reason), r.reason);
+}
 assert.equal(riskOffRun([], "2026-12-01", true), 1);
 assert.equal(riskOffRun([{ date: "2026-12-01", state: "risk-off" }], "2026-12-01", true), 1, "today's own history row is not counted twice");
 assert.equal(callRelief(regimeOf(DAYS.at(-1)), DAYS.slice(0, -1), at("2026-12-01"), { enabled: false, sessions: 5 }), null, "switch off");

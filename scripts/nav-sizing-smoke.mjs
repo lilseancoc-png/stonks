@@ -117,12 +117,14 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // A running engine logs the step once; a later run with no plan (lower n)
   // and the next run with one log nothing more. (An engine at the step
   // before both the sizing step and one budget per signal gets both notes.)
-  // Later steps (the technical analysis trials, 2026-12-04) may sit above
-  // one budget per signal, so find it by its note, not by position.
+  // Steps are found by note and date, not by position: later dated steps
+  // (a paper trial on 2026-12-04) may sit on top of one budget per signal.
   const baseSteps = []; for (let x = base.reversion.rules; x; x = x.before) baseSteps.push(x);
-  const twinStep = baseSteps.find((x) => /one budget per signal/.test(x.note || ""));
-  assert.ok(twinStep, "one budget per signal is in the base chain");
-  const es = { rules: twinStep.before?.n || 1, rulesKey: twinStep.before?.key ?? null, log: [], v: 1 };
+  const oneBudget = baseSteps.find((x) => /one budget per signal/.test(x.note || ""));
+  assert.ok(oneBudget, "one budget per signal is in the base chain");
+  const preNav = baseSteps.find((x) => x.date <= "2026-12-02");
+  assert.ok(preNav && oneBudget.before === preNav, "one budget per signal sits right on the last step the sizing step goes above");
+  const es = { rules: preNav.n, rulesKey: preNav.key ?? null, log: [], v: 1 };
   assert.equal(adoptRules(es, sp.reversion, "2026-12-02")?.kind, "rules");
   assert.match(es.log[0].text, /per-engine sizing/); assert.match(es.log[0].text, /one budget per signal/);
   assert.equal(adoptRules(es, base.reversion, "2026-12-03"), null);
@@ -130,11 +132,10 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // Regression (audit 2026-12-03): an engine that ran with the sizing step
   // on top (before one budget per signal existed) logs the new step's own
   // note when it arrives, not the sizing note again.
-  const spTwin = navSpecs({ reversion: { ...base.reversion, rules: twinStep } }, plan).reversion;
-  const spY = navSpecs({ reversion: { ...base.reversion, rules: twinStep.before } }, plan).reversion;
+  const spY = navSpecs({ reversion: { ...base.reversion, rules: preNav } }, plan).reversion;
   const esY = { rules: spY.rules.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
-  assert.equal(spTwin.rules.n, spY.rules.n + 1, "one step more");
-  assert.equal(adoptRules(esY, spTwin, "2026-12-03")?.kind, "rules");
+  assert.equal(sp.reversion.rules.n, spY.rules.n + baseSteps.indexOf(preNav), "one step more for each later base step");
+  assert.equal(adoptRules(esY, sp.reversion, "2026-12-03")?.kind, "rules");
   assert.match(esY.log[0].text, /one budget per signal/); assert.doesNotMatch(esY.log[0].text, /per-engine sizing/);
   // An engine already at today's number (the live state after 2026-12-03)
   // logs nothing more.

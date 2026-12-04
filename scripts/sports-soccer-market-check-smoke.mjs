@@ -54,6 +54,13 @@ eq(['Arsenal', 'Man City', "Nott'm Forest", 'Wolves', 'Tottenham'].map((n) => fd
 eq([fdTeamCode(teams, 'Ath Madrid', 'esp.1'), fdTeamCode(teams, 'Ath Bilbao', 'esp.1'), fdTeamCode(teams, 'Real Madrid', 'esp.1')], ['atm', 'ath', 'rma'], 'Spanish short names');
 eq([fdTeamCode(teams, "M'gladbach", 'ger.1'), fdTeamCode(teams, 'FC Koln', 'ger.1'), fdTeamCode(teams, 'Paris SG', 'fra.1')], ['bmg', 'koe', 'psg'], 'German and French short names');
 eq(fdTeamCode(teams, 'Arsenal', 'esp.1'), null, 'the league narrows the search');
+// Audit 2026-12-04: the live check left 'FC Koln' and 'Rennes' unmatched; ESPN
+// names them otherwise. The code or any of ESPN's names now reaches them.
+const espnNames = { koe: { code: 'koe', name: 'FC Cologne', league: 'ger.1' }, ren: { code: 'ren', name: 'Stade Rennais', league: 'fra.1' } };
+eq([fdTeamCode(espnNames, 'FC Koln', 'ger.1'), fdTeamCode(espnNames, 'Rennes', 'fra.1')], ['koe', 'ren'], 'Koln and Rennes by code');
+const otherCodes = { k: { code: 'kol', name: 'FC Cologne', league: 'ger.1' }, r: { code: 'srfc', name: 'Stade Rennais', league: 'fra.1' } };
+eq([fdTeamCode(otherCodes, 'FC Koln', 'ger.1'), fdTeamCode(otherCodes, 'Rennes', 'fra.1')], ['kol', 'srfc'], 'Koln and Rennes by name');
+eq(fdTeamCode(espnNames, 'Rennes', 'ger.1'), null, 'the league still narrows the search');
 
 // ---- the read and the match --------------------------------------------------------------
 const NOW = Date.parse('2026-10-25T14:00:00Z');
