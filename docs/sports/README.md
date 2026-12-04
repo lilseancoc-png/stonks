@@ -116,10 +116,17 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-3` picker** (`nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-4` picker** (`nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
-comparisons whose conservative estimate favors that side. A game can have
+comparisons whose lowest conservative estimate is above 45% (above 50% under
+`nba-market-3`; no game cleared that from 2026-11-30 to 2026-12-03). The
+Owner Settings switch "Looser NBA price check" (`SPORTS_NBA_LOOSE_FLOOR=0`)
+goes back to `nba-market-3`. A 45% to 50% pick is one the books price near a
+coin flip, well under the 57.7% a 2-pick power play needs, so the prop record
+keeps the rule sets apart (`by_rules`). The hourly scan's log line
+`nba: pick checks:` names the check each game stopped at and how many games
+had a priced line for both teams above 50% and above 45%. A game can have
 zero or one standard leg. The daily slate includes qualifying standard and
 Goblin More offers across different teams and can pass entirely.
 

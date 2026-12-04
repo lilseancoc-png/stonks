@@ -18,8 +18,9 @@ if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
-// Same for "Kalshi NBA player props" and "Sports stale-line flag".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE'];
+// Same for "Kalshi NBA player props", "Sports stale-line flag" and
+// "Looser NBA price check".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -116,7 +117,7 @@ for (const sport of requested ? [requested] : ALL) {
     if (sport === 'nba' && view.sources.lineups) {
       const w = nbaPassSummary(view.games), L = view.sources.lineups;
       const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
-      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed)`);
+      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed); rules ${view.rank_version}; games with no pair but a priced line for both teams: above 50% ${w.both_teams['50']}, above 45% ${w.both_teams['45']}`);
     }
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).

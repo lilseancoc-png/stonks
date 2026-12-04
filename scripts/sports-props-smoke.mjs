@@ -313,6 +313,16 @@ assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule n
   assert.deepEqual(w.games, { lineup_unconfirmed: 1, role_uncertain: 0, insufficient_books: 0, market_neutral: 1 });
   assert.deepEqual(w.lines, { lineup_unconfirmed: 3, role_uncertain: 0, insufficient_books: 1, market_neutral: 2 });
   assert.deepEqual([w.checked, w.picked, w.limited, w.waiting, w.no_lines], [5, 1, 1, 1, 1]);
+  assert.deepEqual(w.both_teams, { '50': 0, '45': 0 });
+  // Games with a priced line for both teams above each floor (2026-12-04).
+  const priced = (lows) => { const g = { state: 'pass', picks: [] }; Object.defineProperty(g, 'research', { value: { candidates: lows.map(([team, low, r]) => ({ team, pass_reason: r, offer_type: 'standard', market: { state: 'supported', low } })) } }); return g; };
+  const b = nbaPassSummary([
+    priced([['lal', 0.52, null], ['gsw', 0.51, null]]),
+    priced([['lal', 0.52, null], ['gsw', 0.47, 'market_neutral']]),
+    priced([['lal', 0.46, 'market_neutral'], ['gsw', 0.47, 'market_neutral'], ['gsw', 0.6, 'lineup_unconfirmed']]),
+    priced([['lal', 0.44, 'market_neutral'], ['gsw', 0.49, 'market_neutral']]),
+  ]);
+  assert.deepEqual(b.both_teams, { '50': 1, '45': 3 }, 'both-team counts at 50% and 45%');
 }
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
 // NFL picks from the books' prices and the No edge label (2026-11-30).
