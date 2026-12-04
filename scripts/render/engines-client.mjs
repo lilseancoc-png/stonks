@@ -1458,6 +1458,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
+      (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
@@ -1491,6 +1492,27 @@ function engEvidenceNote(t){
     }).join(''));
     return lead + kp + splits + (eng ? engDetails('By engine', eng) : '') + engDetails('Pairs, newest first', rows, true);
   }
+  // Gate shadows (2026-12-03, measure only): every trade the news, event and
+  // credit gates held back runs as a shadow trade (Fundamentals too, with
+  // ENGINES_GATE_SHADOW on), and this scores them by gate
+  // (lib/engines/gate-shadow.mjs gateScoreboard).
+  function engGatesHtml(g){
+    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet) and the credit gate (bonds in distress) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
+    if (!g.held) return lead + '<p class="hint">No trade held back by a gate is tracked yet.</p>';
+    var readWord = function(x){ if (!x || !x.closed) return '<span class="crd-dim">none closed</span>'; var r = x.read === 'helped' ? 'Helped: the skipped trades lost' : x.read === 'cost' ? 'Cost: the skipped trades made money' : x.read === 'flat' ? 'About even' : 'Too few to judge'; return escapeHtml(r); };
+    var cell = function(x){ return x && x.closed ? '<td class="num">' + x.closed + '</td><td class="num">' + x.wins + '</td><td class="num">' + engPnl(x.avgPct) + '</td><td>' + readWord(x) + '</td>' : '<td class="num">0</td><td class="num">—</td><td class="num">—</td><td>' + readWord(x) + '</td>'; };
+    var rows = (g.kinds || []).filter(function(k){ return k.held; }).map(function(k){
+      var eng = (k.byEngine || []).map(function(e){ return escapeHtml(e.name) + ' ' + e.n; }).join(', ');
+      return '<tr><td rowspan="2"><b>' + escapeHtml(k.label) + '</b><div class="crd-dim">' + k.held + ' held back, ' + k.open + ' still open' + (k.cleared ? ', ' + k.cleared + ' cleared later' : '') + '</div><div class="crd-dim">' + eng + '</div></td><td>Options</td>' + cell(k.options) + '</tr><tr><td>Shares</td>' + cell(k.shares) + '</tr>';
+    }).join('');
+    var table = slpTable([['Gate'], ['Kind'], ['Closed', 1], ['Won', 1], ['Average', 1], ['Read']], rows);
+    var openRows = (g.open || []).map(function(t){ return '<tr><td>' + escapeHtml(engDay(t.entryDate)) + '</td><td><b>' + escapeHtml(t.symbol) + '</b> ' + engSideT({ side: t.side, contract: t.shares ? { structure: 'shares' } : null }) + '</td><td>' + escapeHtml((g.kinds.filter(function(k){ return k.kind === t.kind; })[0] || {}).label || t.kind) + '</td><td>' + escapeHtml(engFindName(t.engine)) + '</td><td class="num">' + engPnl(t.optionPnlPct) + '</td></tr>'; }).join('');
+    var closedRows = (g.closed || []).map(function(t){ return '<tr><td>' + escapeHtml(engDay(t.exitDate)) + '</td><td><b>' + escapeHtml(t.symbol) + '</b> ' + engSideT({ side: t.side, contract: t.shares ? { structure: 'shares' } : null }) + '</td><td>' + escapeHtml(t.name || t.engine) + '</td><td class="num">' + engPnl(t.optionPnlPct) + '</td><td class="l">' + escapeHtml(engExitLabel(engState.data, t.status)) + '</td><td class="l">' + escapeHtml(engCap(t.why || '')) + '</td></tr>'; }).join('');
+    return lead + table +
+      (openRows ? engDetails('Still open', slpTable([['Held back'], ['Stock'], ['Gate'], ['Engine'], ['Now', 1]], openRows)) : '') +
+      (closedRows ? engDetails('Closed, newest first', slpTable([['Closed'], ['Stock'], ['Engine'], ['Result', 1], ['Why it closed', 'l'], ['Why it was held back', 'l']], closedRows)) : '');
+  }
+  function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the
   // Bottom tracker verdict and the market-fall odds from their entry.
   function engRiskTagsHtml(m){

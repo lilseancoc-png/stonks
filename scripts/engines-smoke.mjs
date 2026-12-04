@@ -48,6 +48,7 @@ import { adaptMeasure } from "../lib/engines/learn.mjs";
 import { projectRead } from "../lib/engines/variants.mjs";
 import { reviewView } from "../lib/engines/index.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
+import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 
 let passed = 0;
 const ok = (name, fn) => { try { fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
@@ -2739,6 +2740,65 @@ ok("downtrend pack: the news gate holds back a long on a souring news spike and 
   // newsBlock itself: a missing tone (no spike read) never blocks.
   assert.equal(newsBlock({ nvr: 5, ntn: null }, "call"), null); assert.equal(newsBlock(null, "put"), null);
   assert.equal(NEWS_GATE.ratio, 2); assert.equal(NEWS_GATE.tone, 1);
+});
+// ---- gate shadows (2026-12-03) -------------------------------------------------
+ok("gate shadows: a Fundamentals name the news gate holds back runs as a shadow trade once, still opens for real when the gate clears, and closes as gate-cleared", () => {
+  const gated = () => { const v = fundViews(); v.F30 = { ...v.F30, live: { news: { nvr: 4, ntn: 1.5 } } }; return v; };
+  const st = emptyState(), rec = emptyRecord(), on = { engines: ["fundamentals"], gateShadow: true };
+  const am = stepBook(st, rec, bookInput(gated(), on));
+  assert.ok(!am.opened.some((t) => t.symbol === "F30"), "the gated name opens nothing");
+  assert.equal(am.shadowOpened, 1);
+  assert.match(am.candidates.fundamentals.find((x) => x.symbol === "F30").why, /^news gate: .*brightening.*blocks new puts \(tracked as a shadow trade\)$/);
+  const pm = stepBook(st, rec, bookInput(gated(), { ...on, nowIso: NOW_PM, late: true }));
+  assert.ok(!pm.opened.some((t) => t.symbol === "F30")); assert.equal(pm.shadowOpened, 0, "once per name");
+  const sh = st.engines.fundamentals.shadow.open.find((t) => t.symbol === "F30");
+  assert.ok(sh && sh.gateHold, "marked measure only");
+  assert.equal(st.engines.fundamentals.seen[sh.signalKey], "w", "the rank's signal key stays open for a real trade");
+  // Still gated the next morning: no second shadow trade.
+  const am2 = stepBook(st, rec, bookInput(gated(), { ...on, nowIso: "2026-11-17T16:00:00.000Z" }));
+  assert.equal(am2.shadowOpened, 0);
+  assert.match(am2.candidates.fundamentals.find((x) => x.symbol === "F30").why, /already tracked as a shadow trade/);
+  assert.equal(st.engines.fundamentals.shadow.open.filter((t) => t.symbol === "F30").length, 1);
+  // The gate clears: the name opens for real at a later run and the shadow closes as gate-cleared.
+  let real = null;
+  for (const iso of ["2026-11-17T20:30:00.000Z", "2026-11-18T16:00:00.000Z", "2026-11-18T20:30:00.000Z", "2026-11-19T16:00:00.000Z", "2026-11-19T20:30:00.000Z"]) {
+    const o = stepBook(st, rec, bookInput(fundViews(), { ...on, nowIso: iso, late: iso.endsWith("20:30:00.000Z") }));
+    real = o.opened.find((t) => t.symbol === "F30") || null;
+    if (real) break;
+  }
+  assert.ok(real, "the cleared name opens for real");
+  assert.equal(st.engines.fundamentals.shadow.open.filter((t) => t.symbol === "F30").length, 0);
+  const done = st.engines.fundamentals.shadow.closed.find((t) => t.symbol === "F30");
+  assert.equal(done.status, "gate-cleared"); assert.equal(done.clearedBy, real.tradeId); assert.ok(done.gateHold);
+  assert.equal(CLOSE_LABEL["gate-cleared"], "gate cleared: the engine opened it for real");
+  // Measure only: the Allocator and the brake never saw it.
+  assert.ok(!JSON.stringify(st.alloc || {}).includes("F30"));
+  // The scoreboard.
+  const g = gateScoreboard(st);
+  const news = g.kinds.find((k) => k.kind === "news");
+  assert.equal(news.held, 1); assert.equal(news.open, 0); assert.equal(news.cleared, 1);
+  assert.equal(news.options.closed + news.shares.closed, 1); assert.equal(g.closed[0].symbol, "F30"); assert.equal(g.closed[0].clearedBy, real.tradeId);
+  assert.equal(news.options.read, "too-few");
+  // Switched off (the default for any caller that does not pass it): no shadow, as before.
+  const st2 = emptyState(), rec2 = emptyRecord();
+  assert.equal(stepBook(st2, rec2, bookInput(gated(), { engines: ["fundamentals"] })).shadowOpened, 0);
+  assert.equal(stepBook(st2, rec2, bookInput(gated(), { engines: ["fundamentals"], nowIso: NOW_PM, late: true })).shadowOpened, 0);
+  assert.equal(engineSwitches({}).gateShadow, true); assert.equal(engineSwitches({ ENGINES_GATE_SHADOW: "0" }).gateShadow, false);
+  const d = ownerSettingDef("ENGINES_GATE_SHADOW"); assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build");
+  assert.equal(gateKindOf("event gate: x"), "event"); assert.equal(gateKindOf("credit gate: x"), "credit"); assert.equal(gateKindOf("no free put slot"), null);
+});
+ok("gate shadows: the scoreboard reads each gate's skipped trades, options and shares apart, from 20 closes", () => {
+  const sh = (why, pnl, shares = false, extra = {}) => ({ symbol: "X", side: "call", setup: "s", entryDate: "2026-11-01", exitDate: "2026-11-10", status: "time", outcome: pnl > 0 ? "win" : "loss", optionPnlPct: pnl, shadowWhy: why, contract: shares ? { structure: "shares" } : { strike: 1 }, ...extra });
+  const st = { engines: { reversion: { shadow: { open: [sh("event gate: e", 3)], closed: [...Array(20)].map((_, i) => sh("news gate: n", i % 2 ? -10 : -2)) } },
+    technicals: { shadow: { open: [], closed: [sh("credit gate: c", 4, true), sh("no free slot", 50)] } } } };
+  const g = gateScoreboard(st, { enabled: false });
+  const k = Object.fromEntries(g.kinds.map((x) => [x.kind, x]));
+  assert.equal(g.enabled, false); assert.equal(g.held, 22, "the slot shadow is not a gate's");
+  assert.equal(k.news.options.closed, 20); assert.equal(k.news.options.avgPct, -6); assert.equal(k.news.options.read, "helped");
+  assert.equal(k.event.open, 1); assert.equal(k.event.options.closed, 0);
+  assert.equal(k.credit.shares.closed, 1); assert.equal(k.credit.shares.read, "too-few"); assert.equal(k.credit.byEngine[0].engine, "technicals");
+  assert.equal(GATE_READ_MIN, 20);
+  assert.deepEqual(gateScoreboard({}).kinds.map((x) => x.held), [0, 0, 0]);
 });
 // ---- company credit pack (2026-12-01) ----------------------------------------
 ok("company credit pack: distress holds back a long, a warning halves it, puts and no-bond names untouched", () => {
