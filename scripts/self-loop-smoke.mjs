@@ -15,7 +15,7 @@ import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import * as Lg from "../lib/self-loop/ledger.mjs";
-import { cellKeys, estimateFor, fitCalibration, modelTable, optionWindowOver, reliability, sessionsBetween, MIN_ROWS_FOR_ESTIMATE, SHRINK_K } from "../lib/self-loop/calibrate.mjs";
+import { cellKeys, estimateFor, fitCalibration, modelTable, optionWindowOver, reliability, sessionsBetween, effN, dirGradable, DIR_GRADED_FROM, CALIBRATION_VERSION, MIN_ROWS_FOR_ESTIMATE, MIN_DAYS_FOR_ESTIMATE, SHRINK_K, SHRINK_K_DIR } from "../lib/self-loop/calibrate.mjs";
 import { buildScorecard, directionRead, gateAudit, historyRows, optionRead, rankSkill, tStat } from "../lib/self-loop/scorecard.mjs";
 import * as Loop from "../lib/self-loop/index.mjs";
 import * as Dg from "../lib/self-loop/diagnose.mjs";
@@ -259,8 +259,20 @@ async function main() {
   eq(model.rows, 400);
   const strongEst = estimateFor(model, { band: 7, side: "call", mk: "neutral" });
   const weakEst = estimateFor(model, { band: 1, side: "call", mk: "neutral" });
-  ok(strongEst.p10 > 76 && strongEst.p10 < 81, `strong calls read near 80% (${strongEst.p10})`);
-  ok(weakEst.p10 > 39 && weakEst.p10 < 44, `weak calls near 40% (${weakEst.p10})`);
+  // Calibration v3: each run day is one sample and the stock-direction chances
+  // shrink with SHRINK_K_DIR, so 40 days of 80% / 40% hits read only a little
+  // off 50%, in the right order (the 2026-12-04 audit's replay).
+  ok(strongEst.p10 > 52 && strongEst.p10 < 60, `strong calls lean up from 50% (${strongEst.p10})`);
+  ok(weakEst.p10 > 46 && weakEst.p10 < 50, `weak calls lean down from 50% (${weakEst.p10})`);
+  eq(model.days, 40, "the model counts its run days");
+  eq(model.cells.all.d10, 40, "each cell counts the run days behind each outcome");
+  eq([effN(400, 40), effN(5, 40), effN(5, undefined), effN(0, 3)], [40, 5, 5, 0], "effective samples: run days, never more than rows");
+  // Rows from one run day are one sample: 300 rows of one day cannot move a
+  // stock-direction chance much.
+  const oneDay = Array.from({ length: 300 }, () => ({ d: days[0], side: "call", tot: 7.5, tot0: 7.5, mk: "neutral", y10: 2, y5: 2, y20: 2, opt: null }));
+  const oneDayEst = estimateFor(fitCalibration(oneDay, { before: days[5] }), { band: 7, side: "call", mk: "neutral" });
+  ok(oneDayEst.p10 > 50 && oneDayEst.p10 < 51, `300 rows of one day read as one sample (${oneDayEst.p10})`);
+  eq(oneDayEst.learning, true, "one run day is still learning, whatever the rows");
   eq(strongEst.learning, false, "400 rows is past the learning bar");
   eq(strongEst.cell, "b7|call|neutral", "the finest cell with rows");
   ok(strongEst.ev > 0 && weakEst.ev < 0, "expected option value follows the hit rate");
@@ -272,7 +284,7 @@ async function main() {
   const tm = fitCalibration(tiny);
   const putEst = estimateFor(tm, { band: 7, side: "put", mk: "neutral" });
   ok(putEst.p10 < 90, `5 straight wins do not read as a sure thing (${putEst.p10})`);
-  ok(putEst.p10 > estimateFor(tm, { band: 7, side: "call", mk: "neutral" }).p10, "but they do pull it up");
+  ok(putEst.p10 > estimateFor(tm, { band: 7 }).p10, "but they do pull it up from the band above");
   eq(estimateFor(null, { band: 5, side: "call" }).p10, 50, "no model reads the coin-flip prior");
   eq(estimateFor(null, { band: 5, side: "call" }).n, 0);
   eq(estimateFor(null, {}).learning, true, "and says it is learning");
@@ -289,13 +301,21 @@ async function main() {
   const youngRows = Array.from({ length: 300 }, () => ({ d: "2026-11-18", side: "call", tot: 2, tot0: 2, mk: "neutral", y5: 1, opt: { res: "tp", net: 21.5 } }));
   const youngEst = estimateFor(fitCalibration(youngRows, { before: "2026-12-01", useBase: true }), { band: 2, side: "call", mk: "neutral" });
   eq([youngEst.pTp, youngEst.ev], [50, 0], "fast take-profits inside an open window leave the option odds at the prior");
-  eq(youngEst.learning, false, "the stock moves still count the rows");
+  eq(youngEst.learning, true, "one run day is learning (v3 counts run days)");
   const oldEst = estimateFor(fitCalibration(youngRows, { before: "2026-12-18", useBase: true }), { band: 2, side: "call", mk: "neutral" });
-  ok(oldEst.pTp > 90 && oldEst.ev > 0, "once the window is over they count");
+  ok(oldEst.pTp > 50 && oldEst.pTp < 62 && oldEst.ev > 0, `once the window is over they count, as one run day (${oldEst.pTp})`);
+  const spreadRows = Array.from({ length: 300 }, (_, i) => ({ d: days[i % 30], side: "call", tot: 2, tot0: 2, mk: "neutral", y5: 1, opt: { res: "tp", net: 21.5 } }));
+  const spreadEst = estimateFor(fitCalibration(spreadRows, { before: days[60], useBase: true }), { band: 2, side: "call", mk: "neutral" });
+  ok(spreadEst.pTp > 85, `the option odds still learn at SHRINK_K over 30 run days (${spreadEst.pTp})`);
   ok(optionWindowOver({ d: "2026-11-18" }, null), "an offline fit with no cut-off counts every row");
   eq(modelTable(model).length, 20, "ten bands by two sides");
   eq(MIN_ROWS_FOR_ESTIMATE, 200);
+  eq(MIN_DAYS_FOR_ESTIMATE, 40);
   eq(SHRINK_K, 20);
+  eq(SHRINK_K_DIR, 400);
+  eq(CALIBRATION_VERSION, 3);
+  // Grading: direction chances count only from calibration v3's start.
+  eq([dirGradable({ d: "2026-12-04" }), dirGradable({ d: DIR_GRADED_FROM }), dirGradable({ d: DIR_GRADED_FROM }, DIR_GRADED_FROM)], [false, true, false], "graded from v3's start, and only once the run day is past");
 
   // ---- reliability -----------------------------------------------------------------------
   const perfect = reliability([{ p: 100, y: true }, { p: 0, y: false }]);
@@ -872,9 +892,12 @@ async function main() {
   const same = B.applyLoopTuning(prepared, null);
   ok(same.prepared === prepared && same.baseTotals === null, "no plan: the rows are the same object (rollback drill)");
   // Band 5 calls lost after costs; band 6 puts made money.
+  // Spread over 45 run days: since calibration v3 the model is learning until
+  // it holds 40 run days, whatever its rows.
+  const runDay = (i) => new Date(Date.UTC(2026, 9, 1 + (i % 45))).toISOString().slice(0, 10);
   const negRows = [
-    ...Array.from({ length: 260 }, () => ({ d: "2026-11-20", tot: 5, tot0: 5, side: "call", mk: "neutral", y5: 1, opt: { res: "stop", net: -20 } })),
-    ...Array.from({ length: 100 }, () => ({ d: "2026-11-20", tot: -6, tot0: -6, side: "put", mk: "neutral", y5: 1, opt: { res: "tp", net: 30 } })),
+    ...Array.from({ length: 260 }, (_, i) => ({ d: runDay(i), tot: 5, tot0: 5, side: "call", mk: "neutral", y5: 1, opt: { res: "stop", net: -20 } })),
+    ...Array.from({ length: 100 }, (_, i) => ({ d: runDay(i), tot: -6, tot0: -6, side: "put", mk: "neutral", y5: 1, opt: { res: "tp", net: 30 } })),
   ];
   const evModel = fitCalibration(negRows, { before: "2026-12-23", useBase: true });
   const plan = { version: 3, settings: Tn.cleanSettings({ weights: { rsiMomentum: 0 }, evGate: true }), model: evModel, tuned: true, frozen: false };

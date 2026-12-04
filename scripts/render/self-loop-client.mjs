@@ -38,8 +38,9 @@ export function renderSelfLoopJs() {
   // model has enough resolved rows to speak for itself yet.
   function slpStatusHtml(d){
     var s = d.status || {};
-    var need = s.needRows || 200;
-    var learn = s.learning ? '<span class="evb-pill evb-s-collect">Learning: ' + (s.modelRows || 0) + ' of ' + need + ' rows</span>' : '<span class="evb-pill evb-s-ready">Fitted on ' + (s.modelRows || 0) + ' rows</span>';
+    var need = s.needRows || 200, needD = s.needDays || 40;
+    var dayTxt = s.modelDays != null ? ', ' + s.modelDays + ' of ' + needD + ' run days' : '';
+    var learn = s.learning ? '<span class="evb-pill evb-s-collect">Learning: ' + (s.modelRows || 0) + ' of ' + need + ' rows' + dayTxt + '</span>' : '<span class="evb-pill evb-s-ready">Fitted on ' + (s.modelRows || 0) + ' rows' + (s.modelDays != null ? ' over ' + s.modelDays + ' run days' : '') + '</span>';
     var r = s.resolved || {};
     return '<p class="evb-lead">' + learn + ' Started ' + escapeHtml(evbDate(String(d.startedAt || '').slice(0, 10))) + '. Every 11:00 and 15:30 ET Top Picks run writes a stated chance for every scored name before the move happens; this page grades those chances once the move is in.</p>' +
       slpKpis([
@@ -50,7 +51,8 @@ export function renderSelfLoopJs() {
         ['Option outcomes modeled', String(r.opt || 0), 'Planned contracts replayed on daily closes: +25% take-profit, -50% stop, 20 sessions, 3.5 points of costs'],
         ['This build', (s.filledThisBake || 0) + ' filled, ' + (s.prunedThisBake || 0) + ' pruned'],
       ]) +
-      (s.learning ? '<p class="evb-note">Until the model holds ' + need + ' graded rows, every stated chance is mostly the 50% starting point, and is labeled as learning. That is on purpose: a chance built on a handful of trades would read more sure than it is.</p>' : '');
+      (s.learning ? '<p class="evb-note">Until the model holds ' + need + ' graded rows over ' + needD + ' run days, every stated chance is mostly the 50% starting point, and is labeled as learning. That is on purpose: a chance built on a handful of trades would read more sure than it is.</p>' : '') +
+      '<p class="evb-note">Each run day counts as one sample, because one market move drives every name that day. The chances that a stock moves its way stay near 50% until months of run days say otherwise: on 20 years of price grades nothing finer than 50% beat the base rate. Graded from 7 Dec 2026 (the model before it chased the last fortnight&rsquo;s market).</p>';
   }
 
   // Today's run: the names with the strongest grades and the odds written for them.
@@ -330,7 +332,7 @@ export function renderSelfLoopJs() {
   function loopOddsHtml(p){
     var o = p && p.loopOdds;
     if (!o || o.p10 == null) return '';
-    var tip = 'From the self-improving loop count model (Owner Lab, Loop tab): past scored names in the same grade band, side and market type, shrunk toward the wider groups. Settings v' + o.v + '.' + (o.learning ? ' Still learning: fewer than 200 graded rows, so this is mostly the starting point.' : '');
+    var tip = 'From the self-improving loop count model (Owner Lab, Loop tab): past scored names in the same grade band, side and market type, shrunk toward the wider groups. Settings v' + o.v + '.' + (o.learning ? ' Still learning: fewer than 200 graded rows or 40 run days, so this is mostly the starting point.' : '');
     return '<div class="odds-line slp-odds' + (o.learning ? ' is-few' : '') + '" title="' + escapeHtml(tip) + '"><span class="odds-lbl">Loop odds</span> <b>' + slpPct(o.p10) + ' its way in 10 sessions</b> · option +25% first ' + slpPct(o.pTp) + ' · stated value <span class="' + slpSign(o.ev) + '">' + slpPts(o.ev) + ' pts</span>' + (o.learning ? ' <span class="acc-few">learning</span>' : '') + '</div>';
   }
   function renderSelfLoop(){

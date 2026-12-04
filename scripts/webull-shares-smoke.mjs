@@ -864,6 +864,18 @@ await ok("resting stop: an open engine share trade gets a GTC STOP_LOSS sell at 
   assert.equal(summary.followUpNeeded, false, "a resting stop never holds a follow-up open");
   assert.ok(noShort(wb));
 });
+await ok("resting stop: a busy run's opening pass leaves room for the stop (16 order reads left)", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "BSY", 40, { stopLevel: 140, lastSpot: STOCK });
+  let ledger = await boughtShares(wb, s);
+  // 11 order reads in the last minute: the opening pass stops at 16 left
+  // (1 + READ_RESERVE), which the old stop bar (17) could never clear.
+  const at = T0 + 3 * MIN;
+  ledger.webullCalls ||= {}; ledger.webullCalls.orderDetail = Array.from({ length: 11 }, (_, i) => at - 20000 + i * 100);
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf(), engOf([s]), ledger, { shares: true }), ledger, nowMs: at, execution: EXEC }));
+  const stop = wb.placed.at(-1);
+  assert.equal(stop.order_type, "STOP_LOSS", "the stop goes out with 16 order reads left");
+  assert.equal(ledger.stopOrders.placed, 1);
+});
 await ok("resting stop: a working GTC stop rides through the close and the next morning without an alert", async () => {
   const wb = fakeWebull(), s = shr("technicals", "SON", 20, { stopLevel: 140, lastSpot: STOCK });
   let ledger = await boughtShares(wb, s), summary;

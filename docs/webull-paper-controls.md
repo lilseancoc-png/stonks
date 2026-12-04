@@ -98,6 +98,11 @@ through the stop sells at once instead of at the next build. Rules
   stop is placed: a stock already at or under its stop gets no stop
   (`stopNote`), and the engine's own exit sells it. That is not counted as a
   refusal.
+- Stops come after entries and exits for the call limit: a stop goes out
+  while 8 order reads (its own cancel and order reads plus one later exit's
+  room, `repriceReads`) and the exit order reserve are left. Before
+  2026-12-04 it asked for 17, one more than a busy run's opening pass leaves,
+  so no stop went out on a busy run.
 - GTC refused, then DAY for that trade; once a DAY stop is taken, new stops
   start as DAY for a week, then GTC is tried again. Refused both ways, that
   trade stops trying
