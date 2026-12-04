@@ -326,3 +326,6 @@ test("company credit: stale, impossible or all-distress reads fail; the guard dr
 });
 
 console.log(`data-checks-smoke: ${passed} passed`);
+
+// The learned per-stock price checks (R3, 2026-12-04) ride the same CI step.
+await import("./price-sanity-smoke.mjs");
