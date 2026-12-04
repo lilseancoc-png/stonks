@@ -157,6 +157,14 @@ test("applying: lowers only with a verified quote and an open gate; never raises
   assert.equal(applySecondChecks([e], state, { apply: true, sym: "ACME" })[0].impact, "low");
   assert.equal(applySecondChecks([{ ...e, sym: "ACME" }], state, { apply: true })[0].impact, "low", "rows carry sym");
   assert.equal(applySecondChecks([e], state, { apply: true, sym: "OTHER" })[0].impact, "high", "keyed by stock");
+  // Audit 2026-12-04: only the model that passed the answer key lowers a label.
+  const other = { ...low, model: "backup-model" };
+  const keyed = applySecondCheck(e, other, { apply: true, model: "key-model" });
+  assert.equal(keyed.impact, "high", "another model's verdict rides along only");
+  assert.equal(keyed.secondCheck.otherModel, true);
+  assert.equal(applySecondCheck(e, { ...low, model: "key-model" }, { apply: true, model: "key-model" }).impact, "low", "the key's own model applies");
+  const st2 = { verdicts: { [eventKey("ACME", e)]: other }, eval: { v: SECOND_CHECK_VERSION, model: "key-model", passed: true } };
+  assert.equal(applySecondChecks([e], st2, { apply: true, sym: "ACME" })[0].impact, "high", "the state's key model gates the readers");
 });
 
 test("answer key: a checker that follows the rubric passes; lowering one true high fails it", () => {

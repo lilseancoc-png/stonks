@@ -142,7 +142,7 @@ import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } fr
 import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
 import { collectStaleTickerCopies } from "../lib/stale-ticker-copy.mjs";
 import { buildDataHealthAlert, DATA_HEALTH_REPORT_FILE } from "../lib/data-health-alert.mjs";
-import { checkEngineFeeds, guardEngineInputs, dataChecksMode, compactChecks, feedsSwitchedOff, checkNewsEvents } from "../lib/data-checks.mjs";
+import { checkEngineFeeds, guardEngineInputs, dataChecksMode, dataChecksLearnedOn, compactChecks, feedsSwitchedOff, checkNewsEvents } from "../lib/data-checks.mjs";
 import { OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
 // The Owner Settings report from scripts/owner-settings-env.mjs (null when the
 // build ran without the preload). picksTag is stamped on new record trades.
@@ -41346,7 +41346,7 @@ async function main() {
   // The Owner controls (Stop new trades, Avoid, Watch, the risk dial) and the
   // account limits, read before the wipe like the market mode.
   const ownerControlsRun = await readOwnerControlsForRun(new Date().toISOString());
-  // The Webull data logs (W3: order flow, market breadth, backups) are
+  // The Webull data logs (W3: order flow, market breadth, backups, closes) are
   // request-time-owned (written by the Vercel webull-data runner, hydrated by
   // the pull): read BEFORE writeChainFiles wipes data/. Owner-only consumers.
   let webullW3 = null;
@@ -43921,8 +43921,10 @@ async function main() {
   try {
     const checksToday = etDateKey(new Date(builtAtIso));
     if (!enginesFeeds) throw new Error("engine feeds were not built");
-    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, ownNews: ownNewsNow, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent } }, {
-      today: checksToday, builtAtIso, mode: dataChecksMode(), switchedOff: feedsSwitchedOff(),
+    // webullCloses: Webull's daily closes (W3 log, read before the wipe), the
+    // learned price checks' cross-check of Yahoo's bars (warning only).
+    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, ownNews: ownNewsNow, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent }, webullCloses: webullW3?.closes || null }, {
+      today: checksToday, builtAtIso, mode: dataChecksMode(), switchedOff: feedsSwitchedOff(), learned: dataChecksLearnedOn(),
       universe: [...new Set([...TICKERS, ...ENGINES_MACRO_ETFS])],
       stocks: TICKERS.filter((s) => SECTORS[s] !== "ETF" && !ENGINES_MACRO_ETFS.includes(s)),
     });

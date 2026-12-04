@@ -56,6 +56,11 @@ test("reports a move: 'Soars 7%', 'shares fall 6%', 'edge lower'; a question or 
   for (const t of ["Can Target Stock Fall 30%?", "Nvidia to stop all China sales, a $10 billion hit", "CoreWeave speeds up $4.3 billion loan sale as orders top $8 billion - Bloomberg"]) assert.equal(reportsMove(t), false, t);
 });
 
+test("a company number that rose or fell is not a price move, unless the shares move too (audit 2026-12-04)", () => {
+  for (const t of ["Nvidia revenue jumps 62% on data center demand", "Tesla profit falls 40% in third quarter", "Oracle backlog rises 30% to $500 billion", "Nvidia Q3 revenue jumps 62%", "Tesla deliveries drop 10%"]) assert.equal(reportsMove(t), false, t);
+  for (const t of ["Oracle backlog rises 30%; shares jump 9%", "Tesla deliveries fall 10%, stock slides", "Nvidia shares jump 6% after earnings"]) assert.equal(reportsMove(t), true, t);
+});
+
 // Bars: Mon Nov 30 .. Thu Dec 3 2026. The stock jumps 7% on Wed Dec 2.
 const bars = [
   { t: "2026-11-27", c: 100 }, { t: "2026-11-30", c: 100 }, { t: "2026-12-01", c: 100 }, { t: "2026-12-02", c: 107 }, { t: "2026-12-03", c: 107 },
