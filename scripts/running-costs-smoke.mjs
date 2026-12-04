@@ -24,7 +24,7 @@ ok("settings: payer rows offer exactly the payer list, with the service defaults
   const row = costRows.find((r) => r.key === s.payerKey);
   return JSON.stringify(row.options) === JSON.stringify(COST_PAYERS) && row.default === s.payerDefault;
 }));
-ok("settings: budget default $4 a trading day", costRows.find((r) => r.key === "COST_BUDGET_DAY_USD").default === COST_BUDGET_DEFAULT && COST_BUDGET_DEFAULT === 4);
+ok("settings: budget default $4.50 a trading day", costRows.find((r) => r.key === "COST_BUDGET_DAY_USD").default === COST_BUDGET_DEFAULT && COST_BUDGET_DEFAULT === 4.5);
 {
   const doc = readOwnerSettingsDoc(null);
   ok("settings: a blank document normalizes", doc && typeof doc === "object");
@@ -32,11 +32,11 @@ ok("settings: budget default $4 a trading day", costRows.find((r) => r.key === "
 
 // --- the bake's copy ------------------------------------------------------------
 const dflt = runningCostsConfigFromEnv({}, { at: "2026-11-30T15:00:00.000Z" });
-ok("config: defaults", dflt.budgetPerTradingDay === 4 && dflt.monthlyCredit === 100 && dflt.services.claude.payer === "minime" && dflt.services.vercel.payer === "free" && dflt.services.domain.payer === "unset" && dflt.services.vercel.monthlyUsd === 0 && dflt.at === "2026-11-30T15:00:00.000Z");
+ok("config: defaults", dflt.budgetPerTradingDay === 4.5 && dflt.monthlyCredit === 100 && dflt.services.claude.payer === "minime" && dflt.services.vercel.payer === "free" && dflt.services.domain.payer === "unset" && dflt.services.vercel.monthlyUsd === 0 && dflt.at === "2026-11-30T15:00:00.000Z");
 const env = runningCostsConfigFromEnv({ COST_BUDGET_DAY_USD: "2.5", COST_CLAUDE_CREDIT_USD: "50", COST_PAYER_CLAUDE: "shared", COST_PAYER_DOMAIN: "lilsean", COST_DOMAIN_USD: "24", COST_VERCEL_USD: "20", COST_PAYER_VERCEL: "nobody" });
 ok("config: env values, yearly price as a twelfth, unknown payer falls back", env.budgetPerTradingDay === 2.5 && env.monthlyCredit === 50 && env.services.claude.payer === "shared" && env.services.domain.payer === "lilsean" && env.services.domain.monthlyUsd === 2 && env.services.domain.per === "year" && env.services.vercel.monthlyUsd === 20 && env.services.vercel.payer === "free");
 const bad = runningCostsConfigFromEnv({ COST_BUDGET_DAY_USD: "-1", COST_CLAUDE_CREDIT_USD: "x", COST_R2_USD: "99999" });
-ok("config: out-of-range numbers keep the defaults", bad.budgetPerTradingDay === 4 && bad.monthlyCredit === 100 && bad.services.r2.price === 0);
+ok("config: out-of-range numbers keep the defaults", bad.budgetPerTradingDay === 4.5 && bad.monthlyCredit === 100 && bad.services.r2.price === 0);
 ok("provider: by model id", providerOfModel("claude-sonnet-5-5") === "claude" && providerOfModel("gemini-3.6-flash") === "gemini" && providerOfModel("x") === "other");
 
 // --- US Eastern day ledger ------------------------------------------------------
@@ -57,7 +57,7 @@ ok("history: Eastern rows written, config and bill saved, target is the budget",
 const h2 = upsertAiCostHistory(parseAiCostHistory(JSON.stringify(h1)), { dates: {} }, () => 0, { now: "2026-11-30T16:00:00.000Z" });
 ok("history: a producer without settings keeps the prior config, bill and Eastern rows", h2.config.budgetPerTradingDay === 2.5 && h2.bill.monthUsd === 1.2 && h2.etDays.length === 1 && h2.target === 2.5);
 const old = upsertAiCostHistory({ v: 1, target: 1, days: [{ d: "2026-11-01", usd: 1 }] }, { dates: {} }, () => 0);
-ok("history: a version 1 file upgrades and takes the $4 default", old.v === 2 && old.target === 4 && old.etDays.length === 0 && old.days.length === 1);
+ok("history: a version 1 file upgrades and takes the $4.50 default", old.v === 2 && old.target === 4.5 && old.etDays.length === 0 && old.days.length === 1);
 
 // --- Anthropic bill reader --------------------------------------------------------
 const rows = [

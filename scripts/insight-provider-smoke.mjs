@@ -29,13 +29,13 @@ process.env.AI_BRIEF_MODEL = "gemini-fixture";
 process.env.AI_TRANSCRIPT_THINK = "512";
 process.env.ANTHROPIC_WORKSPACE_ID = " workspace-fixture ";
 delete process.env.ANTHROPIC_API_KEY;
-const { createInsightClient, hasInsightKey, insightModel } = await import("./insight-provider.mjs");
+const { claudeRateLimitWaitMs, createInsightClient, hasInsightKey, insightModel } = await import("./insight-provider.mjs");
 assert.equal(hasInsightKey(), false, "Google credentials cannot activate Claude");
 assert.throws(() => createInsightClient(5000), /ANTHROPIC_API_KEY/);
 process.env.ANTHROPIC_API_KEY = " fixture-claude ";
 const client = createInsightClient(5000);
 const {
-  aiGraderMode, aiModelForAttempt, computeAiHealthReport, estimateAiBucketCost, generateBrief,
+  aiGraderMode, aiModelForAttempt, aiUpgradeGuardFrom, aiUpgradeOn, computeAiHealthReport, estimateAiBucketCost, generateBrief, lastNewsReadBlock,
   transcriptSummaryGenerateConfig, updateEarningsCallsData,
 } = await import("./build.mjs");
 const { extractProxyFacts } = await import("../lib/corporate-structure/proxy.mjs");
@@ -65,11 +65,38 @@ assert.equal(request.url, "https://api.anthropic.com/v1/messages");
 assert.equal(request.headers.get("authorization"), "Bearer fixture-claude");
 assert.equal(request.headers.get("anthropic-workspace-id"), "workspace-fixture");
 assert.equal(request.body.model, analysis);
-assert.deepEqual(request.body.thinking, { type: "between_tools" });
+// AI_NARRATIVE_THINKING (2026-12-03, on by default): the Brief thinks at
+// medium effort with room for the thinking on top of its 3,072-token answer.
+assert.equal(request.body.thinking, undefined);
+assert.equal(request.body.output_config.effort, "medium");
+assert.equal(request.body.max_tokens, 3072 + 6000);
 assert.match(request.body.messages[0].content, /2026-11-02/);
 assert.deepEqual(request.body.output_config.format.schema.required, ["headline", "summary", "highlights"]);
 assert.equal(request.body.output_config.format.schema.properties.highlights.items.additionalProperties, false);
 assert.equal(request.body.temperature, undefined);
+
+// Switch off: the earlier cold, low-effort Brief.
+process.env.AI_NARRATIVE_THINKING = "0";
+answer([{ type: "text", text: JSON.stringify(brief) }]);
+await generateBrief(client, "morning", "2026-11-02", {});
+assert.deepEqual(request.body.thinking, { type: "between_tools" });
+assert.equal(request.body.output_config.effort, "low");
+assert.equal(request.body.max_tokens, 3072);
+delete process.env.AI_NARRATIVE_THINKING;
+// The upgrade guard: on under the guard, off at or past it, 0 = no guard.
+assert.equal(aiUpgradeGuardFrom({}), 4);
+assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "" }), 4);
+assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "2.5" }), 2.5);
+assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "x" }), 4);
+assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "4" }), true, "today's fixture spend is far under $4");
+assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "0.0000001" }), false, "at or past the guard the upgrade steps down");
+assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "0" }), true, "0 turns the guard off");
+assert.equal(aiUpgradeOn("news", { AI_NEWS_DEEPER: "0", AI_UPGRADE_GUARD_USD: "0" }), false, "a switch off is off");
+assert.equal(aiUpgradeOn("research", { AI_RESEARCH_DEEPER: "1" }), true);
+assert.throws(() => aiUpgradeOn("other", {}), /unknown AI upgrade/);
+assert.equal(lastNewsReadBlock(null), "");
+assert.equal(lastNewsReadBlock({ paragraph: "Old take.", fallback: true }), "");
+assert.match(lastNewsReadBlock({ paragraph: "Old take.", sentiment: "bullish", builtAt: "2026-12-03T15:04:00Z" }), /^\n\nLast read \(2026-12-03 15:04 UTC, sentiment bullish\): Old take\.$/);
 
 const base = { model: analysis, contents: "fixture", config: transcriptSummaryGenerateConfig() };
 answer([{ type: "text", text: '{"headline":"partial",' }], { stop_reason: "max_tokens" });
@@ -94,6 +121,16 @@ answer(searchBlocks, { usage: { ...usage, server_tool_use: { web_search_requests
 const research = await client.generateContent(search);
 assert.equal(request.body.tools[0].max_uses, 3);
 assert.deepEqual(request.body.thinking, { type: "disabled" });
+// AI_RESEARCH_DEEPER asks for up to five searches; the cap never passes 10.
+answer(searchBlocks, { usage: { ...usage, server_tool_use: { web_search_requests: 2 } } });
+await client.generateContent({ ...search, searchUses: 5, config: { ...search.config, thinkingConfig: { thinkingBudget: 1024 } } });
+assert.equal(request.body.tools[0].max_uses, 5);
+assert.equal(request.body.thinking, undefined);
+assert.equal(request.body.output_config.effort, "medium");
+assert.equal(request.body.searchUses, undefined, "searchUses is a request option, never sent");
+answer(searchBlocks, { usage: { ...usage, server_tool_use: { web_search_requests: 2 } } });
+await client.generateContent({ ...search, searchUses: 50 });
+assert.equal(request.body.tools[0].max_uses, 10);
 assert.equal(research.text, "Cited fact.");
 assert.deepEqual(research.candidates[0].groundingMetadata.groundingChunks[0].web, { uri: citation.url, title: "Report" });
 assert.equal(research.usageMetadata.searchQueries, 2);
@@ -250,6 +287,34 @@ globalThis.fetch = async (url) => {
 firstResponse = Response.json({ content: [{ type: "text", text: JSON.stringify(brief) }], usage, stop_reason: "end_turn" });
 assert.equal((await generateBrief(routed, "morning", "2026-11-02", {})).model, analysis);
 assert.deepEqual(hosts, ["api.anthropic.com"]);
+// A short Claude rate limit (2026-12-03): wait out the retry-after and try
+// Claude once more before Gemini. Over 30 s, or a second 429, goes on to Gemini.
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2 }, { env: {} }), 2000);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: null }, { env: {} }), 5000);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 0 }, { env: {} }), 1000);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 31 }, { env: {} }), null);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2, accountLimit: true }, { env: {} }), null);
+assert.equal(claudeRateLimitWaitMs({ status: 503, retryAfterS: 2 }, { env: {} }), null);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2 }, { fallback: false, env: {} }), null);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2 }, { env: { AI_CLAUDE_429_RETRY: "0" } }), null);
+{
+  const claudeReplies = [
+    Response.json({ error: { type: "rate_limit_error" } }, { status: 429, headers: { "retry-after": "1" } }),
+    Response.json({ content: [{ type: "text", text: JSON.stringify(brief) }], usage, stop_reason: "end_turn" }),
+  ];
+  hosts.length = 0;
+  firstResponse = { next: true };
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    hosts.push(target.hostname);
+    if (target.hostname === "api.anthropic.com") return claudeReplies.shift();
+    return saved(url);
+  };
+  assert.equal((await generateBrief(routed, "morning", "2026-11-02", {})).model, analysis, "the retry stays on Claude");
+  assert.deepEqual(hosts, ["api.anthropic.com", "api.anthropic.com"]);
+  globalThis.fetch = saved;
+}
 // 402 is an account limit, which sticks for the rest of the run: tested last.
 const unavailableReplies = [401, 403, 404, 408, 429, 503, 529].map(status =>
   Response.json({ error: { type: "test_error" } }, { status, headers: { "retry-after": "300" } }));
