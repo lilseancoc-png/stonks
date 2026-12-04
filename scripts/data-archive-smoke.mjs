@@ -91,6 +91,17 @@ const gs = st.kinds.find((k) => k.kind === "grades");
 eq([gs.objects, gs.bytes, gs.days, gs.missing, gs.missingDates], [2, 30, 2, 2, ["2026-11-27", "2026-11-30"]], "two missing trading days between the first and last");
 eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
 
+// --- the Owner page script starts with the site's holiday map ------------------------
+{
+  const { dataArchiveClient } = await import("./render/data-archive-client.mjs");
+  const doc = { getElementById: () => null };
+  for (const holidays of [{ "2026-12-25": "Christmas" }, ["2026-12-25"], undefined]) {
+    let threw = null;
+    try { dataArchiveClient({}, doc, { owner: () => true, fetchData: async () => null, holidays }); } catch (e) { threw = e.message; }
+    eq(threw, null, "the page script starts with holidays as " + (Array.isArray(holidays) ? "a list" : typeof holidays));
+  }
+}
+
 // --- the whole run against a fake store ----------------------------------------------
 {
   const objs = new Map();
