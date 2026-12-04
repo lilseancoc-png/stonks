@@ -548,8 +548,12 @@ await ok("isolation: no engine, record or metric code reads the Owner's trades",
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
   // lib/mcp/read-only-store.mjs: the Owner-only get_book_exposure reader,
   // which hands the Owner's open trades to their own `owner` block only.
+  // lib/data-archive.mjs (2026-12-04): copies the record's bytes into the
+  // private daily backup bundle and nothing else (checked below).
   const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/render/owner-trades-client.mjs",
-    "lib/mcp/read-only-store.mjs"]);
+    "lib/mcp/read-only-store.mjs", "lib/data-archive.mjs"]);
+  const archiveSrc = fs.readFileSync(path.join(ROOT, "lib/data-archive.mjs"), "utf8");
+  assert.ok(!/owner-trades\.mjs|\/engines\/|engines-|picks-accuracy\.mjs/.test(archiveSrc.split("\n").filter((l) => /^\s*import\b/.test(l)).join("\n")), "the archive imports no Owner-trades, engine or record code");
   const readers = [...walk(path.join(ROOT, "lib")), ...walk(path.join(ROOT, "api")), ...walk(path.join(ROOT, "scripts"))]
     .filter((f) => /\.(m?js)$/.test(f) && /(from\s+|import\()\s*["'][^"']*owner-trades\.mjs["']|_stonks\/owner-trades\//.test(fs.readFileSync(f, "utf8")))
     .map((f) => path.relative(ROOT, f));

@@ -609,6 +609,11 @@ jobs:
           npm run test:unified-signal
           npm run audit:unified-perspectives
 
+      - name: Verify data archive
+        # Offline, about a second: archive keys and merges, CSV numbers read
+        # back exactly, the Mac copy and drive copy checksums and clearing.
+        run: node scripts/data-archive-smoke.mjs
+
       - name: Build site
         # A hung build must not hold the shared data queue for GitHub's
         # 6-hour default (review 2026-11-22; the longest recent build ran 17
@@ -868,6 +873,25 @@ jobs:
 
       - name: Verify fresh, coherent build data
         run: node scripts/verify-data-freshness.mjs --owner=bake
+
+      - name: Archive this run's data
+        # The dated data archive (scripts/data-archive.mjs, 2026-12-04):
+        # unusual-flow flags, every build's grades, each stock's news read and
+        # headlines, the post-close option chains, the Unified Signal rows and
+        # a daily backup of the one-copy records, under _stonks/archive/v1/
+        # (never published). Also writes the Owner-only
+        # data/data-archive-status.json that the flush below publishes. No AI,
+        # no market-data call; a failure here never blocks the flush.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          DATA_ARCHIVE: ${{ vars.DATA_ARCHIVE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/data-archive.mjs --owner=bake
 
       - name: Flush verified data to private store
         id: flush

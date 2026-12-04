@@ -2,6 +2,7 @@ import { updateCheckerClient } from './update-checker-client.mjs';
 import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.mjs';
 import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
+import { dataArchiveClient } from './data-archive-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
@@ -301,6 +302,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof ownerSettings !== 'undefined') ownerSettings.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
+    if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
@@ -4374,7 +4376,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4920,6 +4922,7 @@ ${renderExportBindings()}
       if (name === 'owner-settings') ownerSettings.load();
       if (name === 'my-trades') ownerTrades.load();
       if (name === 'running-costs') runningCosts.load();
+      if (name === 'data-archive') dataArchive.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -25722,6 +25725,13 @@ ${renderExportBindings()}
     typeLabels: ${JSON.stringify(AI_CALL_TYPE_LABELS)},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
   });
+  // Data archive page (lib/data-archive.mjs, docs/data-archive.md): the dated
+  // archive's days, sizes and gaps, and the Mac / drive copy steps. Display only.
+  var dataArchive = (${dataArchiveClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    holidays: MARKET_HOLIDAYS
+  });
   // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
   // suggestions with Approve / Skip (records the choice only), record, journal.
   var eventDesk = (${eventDeskClient.toString()})(window, document, {
@@ -25744,6 +25754,7 @@ ${renderExportBindings()}
     investment: (${investmentPerspectiveFactory.toString()})((${fullYearValuationFactory.toString()})()),
     owner: function(){ return HAS_OWNER_ACCESS; },
     url: function(){ return '/api/auth/me?data=unified-signal.json'; },
+    trackUrl: function(){ return '/api/auth/me?data=unified-signal-record.json'; },
     // Company record view: the grade breakdown (same panel as the Top Picks
     // card) followed by the stored evidence record, relationships and AI
     // grader log for one ticker (js/book-views.js companyRecord).
@@ -28712,6 +28723,9 @@ ${renderExportBindings()}
       rotRecordStat('Avg outcome', avgR == null ? '-' : (avgR >= 0 ? '+' : '') + fmt(avgR, 2) + 'R', avgR == null ? '' : avgR >= 0 ? 'rot-up' : 'rot-down'),
       rotRecordStat('Avg vs SPY', alpha == null ? '-' : (alpha >= 0 ? '+' : '') + fmt(alpha, 2) + 'pp', alpha == null ? '' : alpha >= 0 ? 'rot-up' : 'rot-down')
     ];
+    // All-time line (2026-12-04): resolved trades past the log's 250 are archived, not deleted.
+    var allTime = rec.allTime;
+    if (allTime && allTime.archived > 0) stats.push(rotRecordStat('All time', rotRecordCount(allTime.closedCount), '', (allTime.avg == null ? '' : (allTime.avg >= 0 ? '+' : '') + fmt(allTime.avg, 2) + 'R avg') + (allTime.first ? ' since ' + allTime.first : '')));
     var open = Array.isArray(rec.open) ? rec.open : [];
     var recent = Array.isArray(rec.closedRecent) ? rec.closedRecent : [];
     var ledger = '';
@@ -29573,6 +29587,9 @@ ${renderExportBindings()}
     var chips = [stat('Open ideas', s.openCount), stat('Closed', s.closedCount)];
     if (s.winRatePct != null) chips.push(stat('Win rate', fmt(s.winRatePct, 0) + '% <span class="lev-stat-n">of ' + s.scoredCount + '</span>'));
     if (s.avgRetPct != null) chips.push(stat('Avg closed move', (s.avgRetPct >= 0 ? '+' : '') + fmt(s.avgRetPct, 1) + '%', s.avgRetPct >= 0 ? 'pos' : 'neg'));
+    // All-time line (2026-12-04): trades past the log's 200 are archived, not deleted.
+    var at = rec.allTime;
+    if (at && at.archived > 0) chips.push(stat('All time', at.closedCount + ' closed' + (at.winRatePct != null ? ' · ' + fmt(at.winRatePct, 0) + '% won' : '') + (at.avg != null ? ' · ' + (at.avg >= 0 ? '+' : '') + fmt(at.avg, 1) + '% avg' : '') + (at.first ? ' <span class="lev-stat-n">since ' + escapeHtml(at.first) + '</span>' : '')));
     var closedChips = '';
     var rc = Array.isArray(rec.closedRecent) ? rec.closedRecent.slice(0, 6) : [];
     if (rc.length){
