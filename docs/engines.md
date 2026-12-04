@@ -1837,12 +1837,13 @@ last year of confirmed bars (250 before the 5 checked) and adds one feed row,
   (`webull-closes.json`, docs/webull-data.md "F") differ by more than the
   name's usual gap.
 
-Calibrated on the bench bars (2006-2026, 151 covered names, replayed one bake
-a session): spike 10 in 20 years (thin funds, a SPAC shell, UNG and UVXY
-days; none since 2022 after the peers rule removed the 2023-03-13 regional
-banks), frozen about once a year since 2022, copy 3 since 2019, zero volume 5
-(2015-17). Intraday high/low spikes were tried and dropped: on this data they
-are real flash-crash prints (2010-05-06, 2015-08-24).
+Calibrated on the bench bars (2006-2026, the 151 names in the 2026-11-20
+snapshot, replayed one bake a session): spike 10 times in 20 years, none since
+2022 (thin funds, a SPAC shell, UNG and UVXY days; the peers rule removed the
+2023-03-13 regional banks), frozen 6 times since 2023, copy 5 times since
+2019, zero volume 5 times (2015-17). Intraday high/low spikes were tried and
+dropped: on this data they are real flash-crash prints (2010-05-06,
+2015-08-24).
 
 Warnings only: the row never fails, is never guarded and takes no name away
 from the engines (the fixed check still does). Webull's prices never appear in
