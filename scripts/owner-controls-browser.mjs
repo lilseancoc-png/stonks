@@ -23,7 +23,9 @@ import { ownerSettingsView } from '../lib/owner-settings.mjs';
 
 const output = process.env.OWNER_CONTROLS_BROWSER_OUT || resolve(tmpdir(), 'stonks-owner-controls-browser');
 await mkdir(output, { recursive: true });
-const fx = await enginesFixture();
+// The entry EV gate off, as in engines-browser: the fixture needs an open
+// option trade shared with Top Picks (fx.flagship).
+const fx = await enginesFixture({ env: { ENGINES_EV_GATE: '0' } });
 const view = fx.view;
 // A name the engines scored at their last run, for Check this stock.
 const checkSym = Object.keys(view.checks?.rows || {}).sort()[0];
