@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
+export const RESCAN_PER_PASS=10;
 export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,retryDelayMs=3000}) {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '') || !token)throw new Error('GitHub repository and token required');
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
@@ -18,6 +19,13 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   for(const path of MONITORED_WORKFLOWS){
     const data=await get('/actions/workflows/'+path+'/runs?branch=main&per_page='+(path==='daily.yml'?20:3));
     for(const run of data.workflow_runs){if(String(run.id)!==String(currentRunId))chosen.set(run.id,run);}
+  }
+  // A rule change (DIAGNOSTICS_VERSION) re-reads the older runs the report
+  // still keeps, not only the newest few listed above, a few a pass, so a
+  // finding the old rule made does not linger on the page and in the audit
+  // (an audit.yml run kept a "publication" match on "fail=0" on 2026-12-04).
+  for(const r of (previous?.runs || []).filter(r=>!chosen.has(r.id) && completed(r) && r.diagnosticsVersion!==DIAGNOSTICS_VERSION).slice(0,RESCAN_PER_PASS)){
+    try{const run=await get('/actions/runs/'+r.id);if(run && run.id===r.id)chosen.set(run.id,run);}catch{}
   }
   const incoming=[];
   for(const run of chosen.values()){
