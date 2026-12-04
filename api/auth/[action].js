@@ -1089,8 +1089,9 @@ async function picksLoopControl(req, res) {
 // POST /api/auth/event-desk  { id, act: approve|skip|clear } (same-origin only)
 // Writes event-desk-decisions.json (Owner-only, request-time: no workflow
 // pushes or deletes it). The next build shows the choice and scores the
-// suggestion either way. Nothing is placed: the Owner places an approved
-// spread by hand.
+// suggestion either way. Nothing is placed from here: the Earnings and
+// Macro engines trade protect / reaction ideas on paper at their next run
+// (ENGINES_EVENT_DESK), and an approved iron condor is placed by hand.
 async function eventDeskDecision(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });

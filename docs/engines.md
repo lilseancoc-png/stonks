@@ -2508,6 +2508,10 @@ as for every engine option. Sizing: the engine's own budget (its NAV budget
 when NAV sizing is on, else the risk budget); a protect is capped at what
 the hedge needs. No learning, no Allocator, no conviction multiplier, no
 chance-of-profit stamp; scored apart (`trial: true`).
+Both setups are marked `apart`, and since the 2026-12-04 audit a protect
+hedge (like an earnings straddle leg) never halves a new trade on the same
+stock through "net the book" and is never tagged as an opposite bet: it is
+bought against the book's own holding on purpose.
 
 **Exit.** Sold at the 11:00 ET run after the event (from 30 minutes
 before), status `after-event`, whatever it shows; a share trade's stock stop

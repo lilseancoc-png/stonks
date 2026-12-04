@@ -3,8 +3,9 @@
 // weeks' big events with the market's guess and past moves, the desk's
 // defined-risk suggestions with Approve / Skip, each kind's scored record,
 // and the event journal. Reads event-desk.json (Owner-only) and the live
-// choices from /api/auth/event-desk. Approving records the choice only:
-// nothing is placed, and nothing here changes a pick or an engine trade.
+// choices from /api/auth/event-desk. Approve / Skip are read by the
+// engines' event desk trades (ENGINES_EVENT_DESK); nothing here places an
+// order or changes a pick.
 // Serialized into app.js with toString(): ES5 only, self-contained.
 
 export function eventDeskSection() {
