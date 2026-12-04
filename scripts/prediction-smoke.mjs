@@ -8,7 +8,7 @@ import { kalshiProb, polyQuote, kalshiCandleProb, createClient } from '../lib/pr
 import { kalshiCandidates, polyCandidates, pickFromEvent, selectContracts } from '../lib/prediction/select.mjs';
 import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries } from '../lib/prediction/history.mjs';
 import { analyzeReactions, bhAdjust, signFlipP, findJumps, mergeJumps, familyCut, corrP, tTwoSidedP } from '../lib/prediction/reactions.mjs';
-import { ladderRead, actualFromSettled, consensusRows, consensusTest, expectedFromSnaps } from '../lib/prediction/consensus.mjs';
+import { ladderRead, actualFromSettled, settleConsensus, consensusRows, consensusTest, expectedFromSnaps } from '../lib/prediction/consensus.mjs';
 import { updatePredictionState, bakeMaxMs, BAKE_MAX_MS, BAKE_MAX_MS_DECISION, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, fedNextDecision, provenSign, predictionContextFor, predictionGraderLines, pricesFromChains, PREDICTION_KEY, PREDICTION_OWNER_KEY, PREDICTION_STATE_KEY } from '../lib/prediction/index.mjs';
 import { isPremiumKey } from '../lib/premium-keys.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
@@ -519,6 +519,21 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const fo = fedNextDecision(kOver, NOW2);
   ok('Fed odds over 100% are scaled to 100', fo && Math.abs(fo.hike + fo.hold + fo.cut - 100) < 0.2 && fo.hike > 89 && fo.hike < 91);
   ok('Fed meeting label drops the question mark', fo && fo.meeting === 'Dec 2026');
+}
+
+// audit 2026-12-04: a release that closed today and is not settled yet is
+// read again at the next bake (the event desk's reaction idea needs it the
+// same day); a settled one is not read again until tomorrow.
+{
+  const at = Date.parse('2026-12-10T15:00:00Z'); // 10:00 ET
+  const st = { consensus: { events: { 'KXCPI-26NOV': { series: 'KXCPI', kind: 'macro', closeTime: '2026-12-10T13:29:00Z', snaps: [] } }, settledCheck: {} } };
+  let settled = false, calls = 0;
+  const client = { left: () => 100, noteError() {}, kalshi: async (path) => { calls += 1; return { events: settled && /KXCPI&/.test(path) ? [{ event_ticker: 'KXCPI-26NOV', title: 'CPI', markets: [{ close_time: '2026-12-10T13:29:00Z', expiration_value: '0.4', result: 'yes' }] }] : [] }; } };
+  await settleConsensus(st, client, { nowMs: at });
+  ok('an unsettled release closed today is read again later', st.consensus.settledCheck.KXCPI == null && st.consensus.settledCheck.KXPAYROLLS === '2026-12-10');
+  const first = calls; settled = true;
+  await settleConsensus(st, client, { nowMs: at + 3.5 * 3600000 });
+  ok('the next bake reads only the waiting series and gets the actual', calls === first + 1 && st.consensus.events['KXCPI-26NOV'].actual === 0.4 && st.consensus.settledCheck.KXCPI === '2026-12-10');
 }
 
 console.log(`prediction-smoke: ${passed} checks passed`);

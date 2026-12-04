@@ -133,7 +133,9 @@ real check. `lib/source-health.mjs` lists both as sources.
 - **Release guesses** (`consensus.mjs`): for CPI (month over month), core CPI
   (year over year), payrolls, unemployment, jobless claims and the Fed decision, the middle of Kalshi's level ladder (the level priced
   at 50%) and its 80% band, kept each bake; the guess used for a release is the
-  last one at least 30 minutes before it. Settled ladders backfill past
+  last one at least 30 minutes before it. Settled ladders fill in the actual
+  (one read per series a day; a release that closed today and is not settled
+  yet is read again at the next bake, since 2026-12-04) and backfill past
   releases.
 
 ## The tests (Owner)

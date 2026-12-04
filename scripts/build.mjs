@@ -184,6 +184,7 @@ import { fetchOvernightSeries } from "../lib/overnight-fetch.mjs";
 import { mergeOvernightLog, overnightLogSummary, OVERNIGHT_LOG_KEY, OVERNIGHT_PREOPEN_KEY } from "../lib/overnight-log.mjs";
 import { sectorGroupOfLabel, SECTOR_GROUP_ORDER } from "../lib/sector-groups.mjs";
 import { outcomeFromPnl, realFillMark, exitDetailFor, mergeArchive } from "../lib/track-record-fills.mjs";
+import { foldClosed, allTimeSummary } from "../lib/closed-archive.mjs";
 import { assessDecisionInputsBeforeAi, pruneUnpublishableTickers } from "../lib/freshness-policy.mjs";
 import { assembleBakeLinkMap, LINK_MAP_SKIPPED_SOURCES } from "../lib/link-map.mjs";
 import {
@@ -239,6 +240,7 @@ import { withYahooTimeout, withYahooCallTimeouts } from "../lib/yahoo.mjs";
 import { yahooQuoteProvenance } from "../lib/quote-provenance.mjs";
 import { prepareTranscriptInput, transcriptListOverruns, transcriptCharacterBudget, salvageTruncatedJson } from "../lib/transcript-input.mjs";
 import { UNIFIED_SIGNAL_KEY } from "../lib/unified-signal.mjs";
+import { UNIFIED_SIGNAL_RECORD_KEY, updateUnifiedRecord } from "../lib/unified-signal-record.mjs";
 import { createPrimeGate, createExplicitPromptCache, createCacheTally, isCacheRequestError, buildCachedRequest } from "../lib/ai-prompt-cache.mjs";
 import { publishUnifiedSignal } from "./publish-unified-signal.mjs";
 import { attachLeapsExpirations, leapsExtraFetchEnabled } from "../lib/leaps-expirations.mjs";
@@ -26080,6 +26082,8 @@ const SECTOR_ROTATION_MIGRATABLE_RESET_EPOCH = `rotation-v${SECTOR_ROTATION_MIGR
 const SECTOR_ROTATION_MAX_HOLD_SESSIONS = 20;
 const SECTOR_ROTATION_ENTRY_QUOTE_MAX_AGE_MS = 10 * 60 * 1000;
 const SECTOR_ROTATION_LOG_CLOSED_MAX = 250;
+const SECTOR_ROTATION_LOG_ARCHIVE_MAX = 5000;
+export const sectorRotationTradeKey = (e) => [e?.signalKey || e?.symbol, e?.openedIso || e?.openedDate, e?.closedIso || e?.closedDate].join("|");
 const SECTOR_ROTATION_LOG_PENDING_MAX = 200;
 const SECTOR_ROTATION_RECORD_RECENT = 10;
 const SECTOR_ROTATION_ENTRY_LESSON_MIN = 12;
@@ -27673,6 +27677,13 @@ export function sectorRotationRecordFromLog(log) {
       avgAlphaVsSpyPct: avgAlpha == null ? null : r2(avgAlpha),
       medianSessionsHeld: sectorRotationMedianField(scored, "sessionsHeld"),
     },
+    // Every closed trade of this model, the archived ones included
+    // (2026-12-04): the scored R multiple, coverage closes left out.
+    allTime: (() => {
+      const archived = compatible && Array.isArray(log?.archive) ? log.archive.filter(currentModelRow).map((entry) => ({ ...entry, ...sectorRotationOutcomeRow(entry) })) : [];
+      const valueOf = (e) => (e.outcome !== "left-universe" && Number.isFinite(e.rMultiple) ? e.rMultiple : null);
+      return allTimeSummary(closed, archived, { valueOf, dateOf: (e) => e?.closedDate || null });
+    })(),
     entryLab: {
       sampleSize: scored.length,
       minimumSample: SECTOR_ROTATION_ENTRY_LESSON_MIN,
@@ -28223,7 +28234,12 @@ export function reconcileSectorRotationLog(payload, priorLog, chains, builtAtIso
     maxHoldSessions: SECTOR_ROTATION_MAX_HOLD_SESSIONS,
     pending,
     open: nextOpen,
-    closed: closed.slice(-SECTOR_ROTATION_LOG_CLOSED_MAX),
+    // Closed trades past the cap move to the archive (2026-12-04) instead
+    // of being deleted. A reset epoch starts a new archive with the log.
+    ...(() => {
+      const folded = foldClosed(closed, currentCompatible ? priorLog?.archive : [], { keep: SECTOR_ROTATION_LOG_CLOSED_MAX, archiveMax: SECTOR_ROTATION_LOG_ARCHIVE_MAX, keyOf: sectorRotationTradeKey });
+      return { closed: folded.closed, archive: folded.archive };
+    })(),
   };
   return { log, record: sectorRotationRecordFromLog(log) };
 }
@@ -28995,7 +29011,11 @@ export async function writeLeveragedEtfsFile(payload) {
 // unchanged, so an algo-regen can't pollute the record with unpriced churn.
 // ---------------------------------------------------------------------------
 export const LEVERAGED_ETFS_LOG_FILE = "leveraged-etfs-log.json";
-const LEVETF_LOG_CLOSED_MAX = 200;   // full closed history kept in the log file
+const LEVETF_LOG_CLOSED_MAX = 200;   // newest closed trades kept in the log's main list
+// Older closed trades move to the log's `archive` (2026-12-04); before that
+// they were deleted once the 200 cap was reached.
+const LEVETF_LOG_ARCHIVE_MAX = 5000;
+export const levEtfTradeKey = (e) => [e?.etf, e?.openedIso || e?.openedDate, e?.closedIso || e?.closedDate].join("|");
 const LEVETF_RECORD_RECENT = 12;     // closed rows shipped in the tab payload
 
 // Whether a log entry's underlying (single) or group can still be graded at
@@ -29067,6 +29087,8 @@ export function levRecordFromLog(log) {
       winRatePct: scored.length ? r1((wins / scored.length) * 100) : null,
       avgRetPct: avg,
     },
+    // Every closed trade, the archived ones included (2026-12-04).
+    allTime: allTimeSummary(closed, log?.archive, { valueOf: (e) => (Number.isFinite(e?.retPct) ? e.retPct : null), dateOf: (e) => e?.closedDate || null }),
   };
 }
 
@@ -29172,10 +29194,14 @@ export function reconcileLevEtfLog(payload, priorLog, quotes, builtAtIso) {
     openBy.set(entry.etf, entry);
   }
 
+  // Closed trades past the cap move to the log's archive instead of being
+  // deleted (2026-12-04; the record shows them as its all-time line).
+  const folded = foldClosed(closed, priorLog?.archive, { keep: LEVETF_LOG_CLOSED_MAX, archiveMax: LEVETF_LOG_ARCHIVE_MAX, keyOf: levEtfTradeKey });
   const log = {
     updatedAtIso: builtAtIso,
     open,
-    closed: closed.slice(-LEVETF_LOG_CLOSED_MAX),
+    closed: folded.closed,
+    archive: folded.archive,
   };
   return { log, record: levRecordFromLog(log) };
 }
@@ -41587,6 +41613,8 @@ async function main() {
   // bake, so a missing prior file is not a failed carry.
   const leapsScoreCarry = await readFile(resolve(DATA_DIR, LEAPS_PICKS_KEY), "utf8").catch(() => null);
   const unifiedSignalCarry = await readFile(resolve(DATA_DIR, UNIFIED_SIGNAL_KEY), "utf8").catch(() => null);
+  // The Unified Signal forward record accumulates (read before the wipe).
+  const unifiedRecordPrior = await readFile(resolve(DATA_DIR, UNIFIED_SIGNAL_RECORD_KEY), "utf8").then((t) => JSON.parse(t)).catch(() => null);
   // The slower swing desks are decision products, not live tape widgets.
   // Recompute them only in the same 11:00 / 15:30 ET windows as Top Picks;
   // every other full build restores the exact prior payload + ledger bytes.
@@ -44762,11 +44790,13 @@ async function main() {
   } catch (err) {
     console.log(`  ⚠ Evidence record step failed (non-fatal): ${err.message}`);
   }
+  let unifiedForRecord = null;
   if (refreshTopPicks) {
     try {
       let previous = null;
       try { previous = JSON.parse(unifiedSignalCarry || "null"); } catch { /* no usable prior decision */ }
       const unified = await publishUnifiedSignal({ dataDir: DATA_DIR, builtAtIso, assessmentAtIso: new Date().toISOString(), chains, grades: gradesIndex, previous });
+      unifiedForRecord = unified;
       console.log(`wrote data/${UNIFIED_SIGNAL_KEY} — ${unified.decisions.length} decisions, snapshot ${unified.snapshotId}`);
     } catch (err) {
       // A failed research view must never alter the existing trade pipeline.
@@ -44775,6 +44805,17 @@ async function main() {
     }
   } else if (unifiedSignalCarry) {
     await writeFile(resolve(DATA_DIR, UNIFIED_SIGNAL_KEY), unifiedSignalCarry, "utf8");
+  }
+  // Unified Signal forward record (2026-12-04): today's first decision per
+  // name, scored 10 sessions later against SPY. Every build re-scores; only a
+  // decision build adds rows. Measurement only, never fatal.
+  try {
+    const rec = updateUnifiedRecord(unifiedRecordPrior, { payload: unifiedForRecord, series: seriesFromChains(chains, { asOf: builtAtIso }), nowIso: builtAtIso });
+    await writeFile(resolve(DATA_DIR, UNIFIED_SIGNAL_RECORD_KEY), JSON.stringify(rec), "utf8");
+    console.log(`wrote data/${UNIFIED_SIGNAL_RECORD_KEY} — ${rec.summary.rows} rows, ${rec.summary.scored} scored (+${rec.lastRun.added} new, ${rec.lastRun.scored} scored now)`);
+  } catch (err) {
+    console.warn(`[unified-signal] forward record skipped — ${String(err?.message || err).split("\n")[0]}`);
+    if (unifiedRecordPrior) await writeFile(resolve(DATA_DIR, UNIFIED_SIGNAL_RECORD_KEY), JSON.stringify(unifiedRecordPrior), "utf8").catch(() => {});
   }
   // Owner synthesis is isolated from the public prompt and runs only after all
   // research publishers. It consumes local snapshots; no paid/provider calls.

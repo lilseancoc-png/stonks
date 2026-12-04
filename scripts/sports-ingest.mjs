@@ -107,6 +107,15 @@ async function main() {
       console.log('::warning::NBA player tracking refresh unavailable' + (Number.isInteger(err?.status) ? ' (HTTP ' + err.status + ')' : ''));
     }
   }
+  // Saved Pick Builder entries the payout log does not hold yet (2026-12-04).
+  if (!dryRun && sport === 'nba') {
+    try {
+      const { backfillPayoutLog } = await import('../lib/sports/journal.mjs');
+      const { sportsKey, readSportsJson } = await import('../lib/sports/store.mjs');
+      const load = (kind, opts) => readSportsJson(store, sportsKey(kind, opts));
+      console.log('payout log from saved entries:', JSON.stringify(await backfillPayoutLog({ store, load })));
+    } catch (err) { console.log('payout log backfill skipped: ' + String(err?.message || err).split('\n')[0]); }
+  }
   for (const w of result.writes) console.log(`${dryRun ? 'would write' : 'wrote'} ${w.key.replace(/^_stonks\/sports\/v1\//, '')} (${Math.round(w.bytes / 1024)} KB)`);
 }
 

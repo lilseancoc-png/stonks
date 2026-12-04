@@ -76,7 +76,7 @@ await put("heatmap.json", { builtAtIso: iso(1), tickers: [{ t: "AAPL", sp: 200 }
 await put("AAPL.json", { spot: 230, priceSeries: bars(40, 200) });
 await put("MSFT.json", { spot: 400, priceSeries: { ...bars(40, 400), c: [...bars(39, 400).c, -5] } });
 await put("grades.json", { builtAtIso: iso(5), grades: { AAPL: { total: 3 } } });
-await put("news-events.json", { events: [{ symbol: "AAPL", type: "guidance", surprise: 3, confidence: 0.9 }, { symbol: "MSFT", type: "deal", surprise: 1, impact: "high", confidence: 0.2 }], review: [] });
+await put("news-events.json", { v: 1, rows: [{ id: "a", sym: "AAPL", type: "guidance", surprise: 3, confidence: 0.9 }, { id: "b", sym: "MSFT", type: "deal", surprise: 1, impact: "high", confidence: 0.2 }], review: [] });
 await put("owner-controls.json", { version: 1, log: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: iso(24 * (i % 20)), act: "avoid", text: "x" })) });
 await put("_stonks/journal/v1/entries.json", { version: 1, entries: ["j0000001aaaaaaaa", "j0000002aaaaaaaa", "j0000003aaaaaaaa"].map((id) => ({ id, text: "call", call: { by: "2026-11-01" } })) });
 
