@@ -155,6 +155,21 @@ eq([csvField(1.5), csvField(null), csvField('say "hi", ok'), csvField(-0)], ["1.
   ok(!browseIndexHtml({ days: [{ kind: "news", date: "<x>", csv: [], gz: "g" }] }).includes("<x>"), "escaped");
 }
 
+// --- engine gate shadows: running totals of trimmed trades --------------------------------
+{
+  const { foldGatePast, gateScoreboard } = await import("../lib/engines/gate-shadow.mjs");
+  const t = (why, pnl, extra = {}) => ({ shadowWhy: why, optionPnlPct: pnl, status: "closed", exitDate: "2026-11-01", ...extra });
+  const dropped = [t("news gate: x", 10), t("news gate: x", -4), t("news gate: x", 2, { contract: { structure: "shares" } }),
+    t("news gate: x", 50, { status: "left-coverage" }), t("event gate: y", -6, { status: "gate-cleared" }), t("not a gate", 99)];
+  const past = foldGatePast({ news: { held: 1, cleared: 0, options: { n: 1, wins: 1, sum: 3 }, shares: { n: 0, wins: 0, sum: 0 } } }, dropped);
+  eq(past.news, { held: 5, cleared: 0, options: { n: 3, wins: 2, sum: 9 }, shares: { n: 1, wins: 1, sum: 2 } }, "news: 4 more held, the coverage close not scored, shares apart");
+  eq(past.event, { held: 1, cleared: 1, options: { n: 1, wins: 0, sum: -6 }, shares: { n: 0, wins: 0, sum: 0 } }, "event: a cleared trade counts as cleared and scored");
+  ok(!("undefined" in past) && Object.keys(past).length === 2, "a non-gate shadow is ignored");
+  const sb = gateScoreboard({ engines: { technicals: { shadow: { open: [], closed: [t("news gate: x", -1)], gatePast: past } } } });
+  const news = (sb.kinds || sb).news || (Array.isArray(sb.kinds) ? sb.kinds.find((k) => k.kind === "news") : null);
+  eq([news.held, news.options.closed, news.options.wins, news.options.avgPct, news.options.archived], [6, 4, 2, 2, 3], "scoreboard adds the kept trade to the totals: (10-4+3-1)/4 = 2.0");
+}
+
 // --- Unified Signal record: t over days, not rows ------------------------------------------
 {
   const { summarizeUnifiedRecord } = await import("../lib/unified-signal-record.mjs");
