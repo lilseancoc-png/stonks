@@ -6,6 +6,7 @@ import { rankGameProps, lineMatchesGame, playerFor, currentTeam } from '../lib/s
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { capturePropPicks, propRecordView, breakevenCheck, RECORD_BREAKEVEN } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
+import { nbaPassSummary } from '../lib/sports/nba-selection.mjs';
 
 const now = Date.parse('2026-11-05T18:00:00Z'), at = new Date(now).toISOString();
 const game = { game_id: 'g1', status: 'scheduled', start_utc: '2026-11-05T23:00:00Z', local_date: '2026-11-05', home_team: 'lal', away_team: 'gs', season: 2026 };
@@ -297,6 +298,22 @@ const legacy = { ...filled, picks: filled.picks.map((p) => ({ ...p, team: 'lal',
 fillObjects.set(recordKey, JSON.stringify(legacy));
 assert.equal((await capturePropPicks({ store: fillStore, view, now })).added, 0);
 assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule never rewrites legacy issues');
+// Why NBA games get no pick (2026-12-04, log only): the furthest check per game.
+{
+  const game = (state, picks, reasons) => { const g = { state, picks }; Object.defineProperty(g, 'research', { value: { candidates: reasons.map((r, i) => ({ pass_reason: r, offer_type: i === 9 ? 'goblin' : 'standard' })) } }); return g; };
+  const w = nbaPassSummary([
+    game('pass', [], ['lineup_unconfirmed', 'lineup_unconfirmed']),
+    game('pass', [], ['lineup_unconfirmed', 'market_neutral', 'insufficient_books']),
+    game('limited', [{}], ['market_neutral']),
+    game('ready', [{}, {}], [null, null]),
+    game('waiting', [], ['lineup_unconfirmed']),
+    game('closed', [], ['lineup_unconfirmed']),
+    game('pass', [], []),
+  ]);
+  assert.deepEqual(w.games, { lineup_unconfirmed: 1, role_uncertain: 0, insufficient_books: 0, market_neutral: 1 });
+  assert.deepEqual(w.lines, { lineup_unconfirmed: 3, role_uncertain: 0, insufficient_books: 1, market_neutral: 2 });
+  assert.deepEqual([w.checked, w.picked, w.limited, w.waiting, w.no_lines], [5, 1, 1, 1, 1]);
+}
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
 // NFL picks from the books' prices and the No edge label (2026-11-30).
 await import('./sports-nfl-book-picks-smoke.mjs');
