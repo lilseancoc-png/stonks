@@ -150,6 +150,21 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: node scripts/sync-data.mjs push --owner=unusual
 
+      - name: Archive the flow flags
+        # Copies every flag in the 7-day log into its dated archive object
+        # (scripts/data-archive.mjs, 2026-12-04), so flags are kept for good.
+        # Writes only under _stonks/archive/v1/; a failure never fails the scan.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          DATA_ARCHIVE: ${{ vars.DATA_ARCHIVE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/data-archive.mjs --owner=unusual
+
       - name: Commit verified private-store scan
         if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
         run: |

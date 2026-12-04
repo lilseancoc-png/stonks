@@ -103,6 +103,13 @@ export function renderUnifiedSignalCss() {
 .use-mx tbody td.is-opp { background:color-mix(in srgb, var(--neg) 18%, var(--surface)); color:var(--neg); }
 .use-mx tbody td.is-mixed { background:color-mix(in srgb, var(--warn, #b7791f) 14%, var(--surface)); color:var(--text); }
 .use-mx tbody td.is-none { color:var(--muted); font-weight:400; }
+.use-track { margin:18px 0 6px; border:1px solid var(--border); border-radius:10px; padding:10px 14px; background:var(--surface, transparent); }
+.use-track > summary { cursor:pointer; font-weight:600; }
+.use-track > summary .use-muted { font-weight:400; margin-left:6px; }
+.use-track-scroll { overflow-x:auto; }
+.use-track-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.use-track-table th, .use-track-table td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+.use-track-table .num { text-align:right; }
 @media (max-width:700px) { .use-toolbar .use-layout-switch { flex:1 1 100%; } .use-toolbar .use-layout-switch button { flex:1 1 0; } .use-toolbar label:first-of-type { flex:1 1 100%; max-width:none; } }
 `;
 }

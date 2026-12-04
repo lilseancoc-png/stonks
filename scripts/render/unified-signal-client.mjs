@@ -1,6 +1,6 @@
 // Owner-only lazy view. Stores display preferences, never decision payloads.
 export function unifiedSignalClientFactory(host, doc, options, policy) {
-  const state = { data: null, loading: false, error: '', symbol: '', query: '', filter: 'all', view: 'decision', layout: 'detail', bound: false, timer: null, records: {}, investments: {} };
+  const state = { data: null, loading: false, error: '', symbol: '', query: '', filter: 'all', view: 'decision', layout: 'detail', bound: false, timer: null, records: {}, investments: {}, track: null };
   const VIEWS = ['decision','investment','trading','evidence','prices','vehicles','record'];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
   const num = (value, digits = 2) => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : 'Unavailable';
@@ -146,6 +146,22 @@ export function unifiedSignalClientFactory(host, doc, options, policy) {
       rows.map(row => '<tr data-use-row="' + esc(row.symbol) + '"' + (row.symbol === state.symbol ? ' class="is-selected"' : '') + '><th scope="row" class="use-mx-sym"><button type="button" data-use-symbol="' + esc(row.symbol) + '" data-use-view="record" data-use-open-record><b>' + esc(row.symbol) + '</b><small>' + esc(row.direction) + '</small></button></th><td>' + pill(policy.label(currentStatus(row)), currentStatus(row)) + '</td><td class="num">' + (typeof row.grade === 'number' ? (row.grade > 0 ? '+' : '') + row.grade.toFixed(1) : '—') + '</td>' + cols.map(f => cell(row, f)).join('') + '</tr>').join('') +
       '</tbody></table></div>';
   }
+  // Forward record (2026-12-04, unified-signal-record.json): each day's first
+  // call per name, scored 10 sessions later against SPY, signed by direction.
+  const TRACK_READ = { 'too-few': ['Collecting', 'context'], beats: ['Beats SPY', 'eligible'], lags: ['Lags SPY', 'avoid'], 'no-edge': ['No edge yet', 'watch'] };
+  function trackHtml() {
+    const t = state.track?.summary;
+    if (!t) return '';
+    const sp = v => typeof v === 'number' && Number.isFinite(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—';
+    const rows = (t.byState || []).map(g => { const rd = TRACK_READ[g.read] || TRACK_READ['too-few'];
+      return '<tr><td>' + esc(policy.label(g.status)) + '</td><td>' + esc(g.direction) + '</td><td class="num">' + g.n + '</td><td class="num">' + (g.days || 0) + '</td><td class="num">' + esc(sp(g.mean)) + '</td><td class="num">' + (g.hit == null ? '—' : Math.round(g.hit * 100) + '%') + '</td><td class="num">' + (g.t == null ? '—' : g.t.toFixed(2)) + '</td><td>' + pill(rd[0], rd[1]) + '</td></tr>'; }).join('');
+    const all = t.all || {}, rd = TRACK_READ[all.read] || TRACK_READ['too-few'];
+    return '<details class="use-track" data-use-details="track"><summary>Forward record: did these calls beat SPY? <span class="use-muted">' + t.scored + ' scored · ' + t.pending + ' waiting for 10 sessions</span></summary>' +
+      '<p class="use-muted">' + esc(t.note) + (t.first ? ' Calls from ' + esc(t.first) + ' to ' + esc(t.last) + '.' : '') + ' A state reads only after 30 scored calls; beats or lags needs a t of 2 or more.</p>' +
+      (t.scored ? '<p>All directional calls: <b>' + esc(sp(all.mean)) + '</b> beyond SPY over 10 sessions, ' + (all.hit == null ? '—' : Math.round(all.hit * 100) + '%') + ' went the call\'s way (' + (all.n || 0) + ' calls) ' + pill(rd[0], rd[1]) + '</p>' +
+        '<div class="use-track-scroll"><table class="use-track-table"><thead><tr><th scope="col">Policy state</th><th scope="col">Direction</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Days</th><th scope="col" class="num">Avg vs SPY</th><th scope="col" class="num">Its way</th><th scope="col" class="num">t</th><th scope="col">Read</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="use-muted">No call has had its 10 sessions yet. The first scores arrive two weeks after the first recorded decision.</p>') + '</details>';
+  }
   function render() {
     const target = root();
     if (!target) return;
@@ -168,6 +184,7 @@ export function unifiedSignalClientFactory(host, doc, options, policy) {
     target.innerHTML = '<div class="use-toolbar">' + layoutSwitch + '<label>Find ticker or sector<input type="search" data-use-search value="' + esc(state.query) + '" placeholder="Search symbols" autocomplete="off"></label><label>Show<select data-use-filter>' + [['all','All research'],['eligible','Entry qualified'],['wait','Waiting'],['watch','Research watch'],['avoid','Avoid'],['insufficient-data','Missing data']].map(([value,label]) => '<option value="' + value + '"' + (state.filter === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label><button type="button" class="use-button" data-use-refresh' + (state.loading ? ' disabled' : '') + '>' + (state.loading ? 'Checking…' : 'Refresh snapshot') + '</button></div>' +
       '<p class="use-snapshot-meta" role="status">' + visible.length + ' of ' + all.length + ' tickers · ' + esc(time(state.data.builtAtIso)) + ' · ' + esc(state.data.cadence) + '</p>' + notices +
       (selected && state.layout === 'matrix' ? matrixHtml(visible) : selected ? '<div class="use-layout"><aside class="use-library" aria-label="Unified Signal Engine research list">' + visible.map(row => '<button type="button" data-use-symbol="' + esc(row.symbol) + '" class="use-candidate' + (row.symbol === selected.symbol ? ' is-selected' : '') + '" aria-pressed="' + (row.symbol === selected.symbol) + '"><span><b>' + esc(row.symbol) + '</b><small>' + esc(row.direction) + '</small></span><small>' + esc(policy.label(currentStatus(row))) + '</small></button>').join('') + '</aside><section class="use-detail" aria-label="Ticker assessment"><header class="use-decision-head"><div><span class="use-kicker">Existing decision · ' + esc(state.data.horizon.label) + '</span><h3>' + esc(selected.symbol) + ' <span>' + esc(selected.direction) + '</span></h3><p>' + esc(selected.sector || 'Sector unverified') + '</p></div><div>' + pill(policy.label(currentStatus(selected)), currentStatus(selected)) + '<p class="use-price">' + esc(money(selected.quote.value,selected.quote.currency)) + '</p></div></header><nav class="use-view-tabs" aria-label="Assessment views">' + [['decision','Decision'],['investment','Investment outlook'],['trading','Trading outlook'],['evidence','Evidence'],['prices','Price explanations'],['vehicles','Trade comparison'],['record','Company record']].map(([view,label]) => '<button type="button" data-use-view="' + view + '" aria-pressed="' + (state.view === view) + '">' + label + '</button>').join('') + '</nav><div class="use-view">' + (state.view === 'investment' ? investmentView(selected) : state.view === 'trading' ? tradingView(selected) : state.view === 'evidence' ? evidenceView(selected) : state.view === 'prices' ? pricesView(selected) : state.view === 'vehicles' ? vehiclesView(selected) : state.view === 'record' ? recordView(selected) : decisionView(selected)) + '</div></section></div>' : '<div class="use-empty"><h3>No matching research</h3><p>Change the ticker search or policy filter to inspect other assessments.</p></div>') +
+      trackHtml() +
       '<footer class="use-footer"><p>' + esc(state.data.validation) + ' No live account sizing or order execution is connected.</p><details><summary>Method and saved decision</summary><p>' + esc(state.data.ranking) + '</p><p>Shared evidence is shown once in the rubric. Measurements and related desks remain context. Policy eligibility comes from a matching current owner trade and cannot override its entry or risk gates.</p><p>Snapshot ' + esc(state.data.snapshotId) + '</p><p>Engine ' + esc(state.data.engineVersion) + ' · entry policy ' + esc(state.data.entryPolicyVersion) + '</p></details></footer>';
     if (selected && state.layout !== 'matrix' && state.view === 'record') fillRecord(selected.symbol);
     const library = target.querySelector('.use-library');
@@ -254,6 +271,10 @@ export function unifiedSignalClientFactory(host, doc, options, policy) {
       try { payload = await response.json(); } catch { throw new Error('The published snapshot could not be read. Try again.'); }
       if (!policy.valid(payload)) throw new Error('The decision snapshot is incomplete or uses an unsupported version.');
       state.data = payload;
+      // The forward record is optional: a miss leaves the page as it was.
+      if (options.trackUrl) {
+        try { const tr = await host.fetch(options.trackUrl(), { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }); state.track = tr.ok ? await tr.json() : null; } catch { state.track = null; }
+      }
     } catch (error) { state.error = controller.signal.aborted ? 'The snapshot request timed out. Try again.' : error.message || 'The snapshot could not be loaded.'; }
     finally {
       host.clearTimeout(requestTimer);

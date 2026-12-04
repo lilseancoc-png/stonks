@@ -4357,6 +4357,19 @@ ok("review pack: a trade against a side another engine or Top Picks holds opens 
   assert.ok(put, "the put still opens");
   assert.deepEqual(put.netted, { by: "technicals", mult: 0.5 }); assert.equal(contractsOf(put.contract), Math.max(1, Math.round(contractsOf(putAlone.contract) * 0.5)));
 });
+ok("review pack: an event desk protect hedge or a straddle leg never halves a new trade (audit 2026-12-04)", () => {
+  const dv = { DDD: V("DDD", lostF()) };
+  for (const tag of ["protect", "straddle"]) {
+    const st = emptyState(), rec = emptyRecord();
+    const put = stepBook(st, rec, honestInput(dv, { engines: ["downside"], ctx: { ...DCTX(), byId: dv }, sizing: { ...RISK, maxQty: 25, putMaxQty: 10 } })).opened.find((t) => t.engine === "downside");
+    assert.ok(put && put.side === "put");
+    if (tag === "protect") Object.assign(put, { engine: "earnings", setup: "event-protect", trial: true, eventDesk: { id: "x", kind: "protect", exitMs: Date.parse(NOW_PM) + 10 * 86400000 } });
+    else put.straddle = { id: "s1" };
+    const tec = stepBook(st, rec, honestInput({ DDD: V("DDD", pullF()) }, { engines: ["technicals"], nowIso: NOW_PM, late: true })).opened.find((t) => t.engine === "technicals");
+    assert.ok(tec && tec.side === "call", `${tag}: the call opens`);
+    assert.equal(tec.netted, undefined, `${tag}: not netted`);
+  }
+});
 ok("review pack: the theme cap holds back a new long once one sector group has a quarter of the open engine longs", () => {
   const G = (sym, group, f = pullF()) => V(sym, f, { group });
   const st = emptyState(), rec = emptyRecord();
