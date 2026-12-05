@@ -12,7 +12,7 @@ import { recommendationsView } from '../lib/sports/props.mjs';
 import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary, exportNBAResearch, decodeNBAResearch, encodeNBAResearch } from '../lib/sports/nba-research.mjs';
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
-import { normalizeNBALineups } from '../lib/sports/nba-lineups.mjs';
+import { normalizeNBALineups, nbaLineupMiss } from '../lib/sports/nba-lineups.mjs';
 import { nbaPassSummary, nbaPickPassReason, nbaSelectiveVersion, nbaMarketFloor } from '../lib/sports/nba-selection.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
@@ -198,6 +198,20 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   assert.equal(populated.slates.find((s) => s.day === 'opportunity_today').picks.length, 2);
   const stale = await normal({ ...l, lineups: { ...l.lineups, observed_utc: new Date(now - 300001).toISOString() } });
   assert.equal(stale.games[0].picks.length, 0);
+  // Lineup miss counts (2026-12-05, log only).
+  assert.ok(absent.sources.lineups.miss.feed_down > 0 || absent.sources.lineups.miss.not_posted > 0, 'a line with no lineup is counted');
+  assert.ok(stale.sources.lineups.miss.feed_stale > 0, 'a stale lineup feed is named');
+  assert.deepEqual(populated.sources.lineups.miss, {}, 'confirmed lineups leave no miss');
+  {
+    const feed = l.lineups, line0 = l.lines.lines.find((p) => p.player_name === people[0].name);
+    assert.equal(nbaLineupMiss(feed, line0, 'lal', now, people[0].name, 'nba:10'), null);
+    assert.equal(nbaLineupMiss(feed, line0, 'lal', now, people[0].name, 'pp:999'), 'id_mismatch', 'same name, another id space');
+    assert.equal(nbaLineupMiss(feed, line0, 'lal', now, 'Nobody Here', 'pp:999'), 'player_missing');
+    assert.equal(nbaLineupMiss(feed, line0, 'lakers', now, people[0].name, 'nba:10'), 'team_code');
+    assert.equal(nbaLineupMiss(feed, { ...line0, event_id: '4000' }, 'lal', now, people[0].name, 'nba:10'), 'not_posted');
+    assert.equal(nbaLineupMiss({ ...feed, teams: feed.teams.map((t) => ({ ...t, updated_utc: new Date(Date.parse(line0.start_utc) + 60000).toISOString() })) }, line0, 'lal', now, people[0].name, 'nba:10'), 'posted_after_start');
+    assert.equal(nbaLineupMiss({ ...feed, state: 'unavailable' }, line0, 'lal', now, people[0].name, 'nba:10'), 'feed_down');
+  }
   const thin = await normal({ ...l, reference: { ...l.reference, quotes: l.reference.quotes.filter((q) => q.book !== 'betmgm') } });
   assert.equal(thin.games[0].state, 'pass');
   assert.equal(nbaPassSummary(thin.games).games.insufficient_books, 1, 'the log names the thin book set');

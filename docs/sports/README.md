@@ -126,7 +126,11 @@ goes back to `nba-market-3`. A 45% to 50% pick is one the books price near a
 coin flip, well under the 57.7% a 2-pick power play needs, so the prop record
 keeps the rule sets apart (`by_rules`). The hourly scan's log line
 `nba: pick checks:` names the check each game stopped at and how many games
-had a priced line for both teams above 50% and above 45%. A game can have
+had a priced line for both teams above 50% and above 45%; since 2026-12-05
+it also counts why lines had no confirmed lineup role (`nbaLineupMiss` in
+`lib/sports/nba-lineups.mjs`: feed down or stale, `not_posted` while the feed
+still lists the team's previous game, a team code or player id mismatch, two
+lineups, posted after tip). A game can have
 zero or one standard leg. The daily slate includes qualifying standard and
 Goblin More offers across different teams and can pass entirely.
 
