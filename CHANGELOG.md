@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-05
 
+### Added
+
+- The data archive now keeps every form of site data: three more daily kinds, `site` (every page's data file at the day's last build plus the undated private records such as the Sports models), `stocks` (each stock's files without the option chains, which the `chains` kind keeps) and `runs` (Top Picks, the engines and the desks at each build), each storing a file only on a day it changed and naming the rest with the day that holds them (`lib/data-archive-site.mjs`). The weekly Mac copy prints a receipt; pasted on the Data archive page it lets the next build clear the days the Mac holds once they are a week old, exact copies only, month-end backups kept, never without a receipt (`lib/data-archive-receipt.mjs`, `POST /api/auth/data-archive`). `scripts/archive-open.mjs` rebuilds any whole day on the Mac. Backups no longer leave the store by age alone. About 18 to 25 MB of storage a trading day before clearing; no AI call.
+
 ### Fixed
 
 - NBA box scores stopped at Dec 1: the free hoopR files the Sports data job reads have not updated since Dec 2, so 14 finished games (and every stat, forecast and pick input from them) were missing while each run said "ok". A game hoopR still lists as not final 4 hours after tip now takes its final score and box score from NBA.com's public files (players matched to their ESPN ids by name and team; a box that does not add up to the final is not stored), and hoopR's own rows replace them once it catches up. Every league's data check now also counts finished games with no final score: the MCP reads `stale` with a `SOURCE_BEHIND` warning, and the Sports page's data chip says how many are missing. No AI call; switch `SPORTS_NBA_BACKFILL=0`.

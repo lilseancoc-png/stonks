@@ -11,13 +11,18 @@ as one copy. The archive keeps all of it, in three places:
 
 | Where | What | How long |
 |---|---|---|
-| Private R2 store, `_stonks/archive/v1/` | One gzipped JSON object per kind per ET trading day | For good (backups: 30 days plus each month's last day) |
+| Private R2 store, `_stonks/archive/v1/` | One gzipped JSON object per kind per ET trading day | Until the Mac copy has a day and it is a week old (see "Clearing the store"); month-end backups always |
 | The Owner's Mac, `~/Mingstreet-archive/` | Every private record, byte for byte, plus CSVs and an index page | 90 days of dated files, then only once a drive has them |
 | External drive, `<drive>/Mingstreet-archive/` | Every file the Mac ever copied, checked | For good (nothing is ever deleted there) |
 
-No AI call anywhere. The archive step adds a few R2 reads and writes per
-build and about 1 to 2 MB of storage a trading day (chains are ~1 MB a day
-gzipped).
+No AI call anywhere. Storage: see "Storage" below.
+
+**Since 2026-12-05** (owner: "make sure the site saves every form of data,
+graphs, options, engine picks, anything and everything"; "after my mac
+downloads the data we can remove that site data next week"; "no information
+is missing"; "we don't want to overload Mingstreet storages"), three more
+kinds keep every page's data, every stock's data and each build's decisions,
+and the store clears a day only after the Mac holds it.
 
 ## Kinds
 
@@ -32,6 +37,9 @@ Code: `lib/data-archive.mjs` (pure helpers), `scripts/data-archive.mjs`
 | `chains` | the 16:10 ET bake | each name's post-close option chain, one row per contract |
 | `unified-signal` | every bake | each decision run's Unified Signal rows, slim (a run already kept is not added again) |
 | `backups` | every bake (the day's last copy wins) | one bundle of the one-copy records (request-time Owner files and the Webull runner logs such as `webull-closes.json`, Sports journal and records, the accumulating track records) |
+| `site` | every bake (the day's last copy wins) | every published data file not in another kind (the data behind every page and chart: Top Picks, engines, briefs, heatmap, calendar, Valuation lab, macro, crowd, odds, 13F book parts...), plus the undated private records (Sports models and players, Webull registry, status files). A file is stored only on a day it changed; the rest are named under `same` with the day that holds the copy, and files that disappeared under `removed` |
+| `stocks` | every bake | each stock's own files the same way: `<SYM>.json` without its option chains (the `chains` kind keeps the close; `chainsIn` says so), IV history, fundamentals history, the call transcript brief |
+| `runs` | every bake | the decision files at each build of the day (`RUN_KEYS`: picks, picks-open, auto-picks, engines, market analysis, Owner brief, briefs, event desk, trends, narratives, the idea desks, heatmap, macro, crowd, odds, Bottom tracker, Valuation lab, news feed); a file unchanged since the day's previous build points to it |
 
 Each object has a fixed header (`v`, `kind`, `date`, `updatedAtIso`, `count`).
 A rerun on the same day merges into that day's object (the newer copy of the
@@ -48,6 +56,96 @@ shows it, with the last 30 trading days as a strip per kind and the Mac and
 drive steps.
 
 Switch: repo variable `DATA_ARCHIVE=0` turns the archive step off.
+
+### What each piece of site data is kept by (inventory, 2026-12-05)
+
+| Data | Overwritten or capped where it lives? | Kept by |
+|---|---|---|
+| Every page's data file (picks, engines, briefs, heatmap, calendar, Market analysis, Valuation lab, crowd, odds, macro...) | Overwritten every build | `site` (end of day), `runs` (each build for the decision files) |
+| Each stock page (`<SYM>.json`), IV history, fundamentals history, call briefs | Overwritten every build | `stocks`; the option chains at the close in `chains` |
+| Grades | Overwritten every build | `grades` (every build) and `site` |
+| News reads and headlines | Newest copy only | `news` |
+| Unusual-options flags | 7-day log | `flow` |
+| Unified Signal decisions | Dated snapshots in the store | written once; the Mac copy keeps each under `site/current/`; slim rows in `unified-signal` |
+| Top Picks run archive (`picks-run-<date>`), evidence and AI rejection logs, Earnings Forecast sources and runs | Dated or id-named, never rewritten | written once; the Mac copy keeps each under `site/current/` |
+| SEC 13F book parts | Dropped about a day after a newer part replaces them | `site` |
+| Track records, engine state, ledgers, histories (`*-log`, `*-history`, `*-state`, `*-record`...) | Accumulate, some capped | `backups` |
+| Owner request-time files (settings, controls, fills, watchlists, Webull ledger and runner logs) | One copy | `backups` |
+| Sports journal, payout log, prop and win-by records | One copy | `backups` |
+| Sports models, players, team model, Webull option registry and other undated private records | Rewritten in place | `site` |
+| Sports dated captures (line archive, line history, research cases), Webull option snapshots and expired bars | Dated, never rewritten | the Mac copy (`raw/`) |
+| Option chains during the day | Overwritten every build | not kept (the close in `chains`, each Top Picks contract in the run archive) |
+
+Gaps, said plainly: intraday option chains are not kept (only the close); a
+private record over 24 MB is not put in `site` (the weekly Mac copy keeps its
+latest copy in `raw/`, so only its in-between days are missed); a
+Sports record rewritten on a weekend is kept as of the next weekday bake; a
+dated record removed from the store before a weekly Mac copy runs is lost
+(none is removed today).
+
+## Clearing the store after the Mac copy
+
+`lib/data-archive-receipt.mjs`. The Mac copy holds only a read-only key, so
+it cannot tell the store what it has. It prints a **receipt** instead (also
+`receipt.txt` in the folder, on the clipboard, and on the index page):
+
+```
+MINGSTREET ARCHIVE RECEIPT v1 2026-12-12T15:00:00.000Z
+2026-12-04 grades:1a2b3c4d5e6f7a8b news:... site:... stocks:... runs:...
+```
+
+one line per archive day, the first 16 hex characters of the SHA-256 of each
+daily file it downloaded and checked. Paste it on the Data archive page
+(`POST /api/auth/data-archive`, Owner session, same origin; saved to
+`_stonks/archive/v1/index/receipt.json`). The next Daily build reads each named
+file, hashes it, and deletes it only when the hash equals the receipt's, the
+day is at least 7 days old (flow days 10, because the flow scan still
+rewrites the last 7), and it is not the last backup of its month. Each
+cleared day is written to `index/pruned.json` first, then deleted, and is
+never written again (a late rewrite would replace the Mac's full copy with a
+partial one). A file that changed after the Mac copy stays until a newer
+receipt. **Nothing is cleared without a receipt**, and the backups' old
+30-day prune is off: a backup leaves the store only once the Mac has it.
+
+The page shows days cleared after the Mac copy in green ("on your Mac"),
+counts them as kept (not missing), and shows the last clear: files cleared,
+waiting, month ends kept, and any that changed.
+
+## Opening a whole day
+
+`scripts/archive-open.mjs` rebuilds one day from the Mac copy (and the
+drive for older days), following the `same` pointers, so the folder it writes
+holds every file in full:
+
+```
+node scripts/archive-open.mjs --date=2026-12-05
+node scripts/archive-open.mjs --date=2026-12-05 --kind=runs --key=picks.json
+node scripts/archive-open.mjs --date=2026-08-03 --drive="/Volumes/YOUR DRIVE/Mingstreet-archive"
+```
+
+Output: `~/Mingstreet-archive/open/<date>/site/<file>`, `stocks/<file>`,
+`runs/<HH-MM ET>/<file>`; private records under `private/`. Local files
+only.
+
+## Storage
+
+Estimated from the 2026-11-29 storage inventory and the first week of the
+archive (gzipped, per trading day): `backups` ~7.5 MB, `chains` ~2 MB,
+`site` ~5 to 12 MB (the first day ~15 to 25 MB, since every file is new), `runs` ~2
+MB, `stocks` ~1 MB, the rest under 0.3 MB. About **18 to 25 MB a trading day**,
+~400 to 500 MB a month.
+
+- With the weekly Mac copy and its receipt, the store holds about two to
+  three weeks of archive: ~300 to 450 MB, steady.
+- With no receipt, nothing is cleared: the archive reaches the page's 2 GB
+  budget warning (`ARCHIVE_BUDGET_BYTES`) in about four months, and the R2
+  free tier (10 GB, ~1.3 GB used before the archive) in about a year and a
+  half.
+
+The archive step reads each changed private record once per build (unchanged
+ones are known by size and upload time, unchanged published files by the
+manifest's SHA-256), so R2 operations stay a few hundred per build, far under
+the free tier's million a month.
 
 ## Other storage fixes in the same change
 
@@ -122,10 +220,15 @@ What lands in the folder:
 
 ```
 raw/<store path>                          every private record, byte for byte
-site/current/<key>                        the site's current data files
-browse/<kind>/<YYYY>/<date>-<name>.csv    the dated archive as CSV
+site/current/<key>                        the site's current data files (written-once
+                                          files stay even after the store drops them)
+browse/<kind>/<YYYY>/<date>-<name>.csv    the dated archive as CSV (site / stocks:
+                                          every file and its state; runs: every
+                                          build's files, its Top Picks and engine checks)
 index.html                                open this: every day of every kind
 manifest.json                             every file with its size and SHA-256
+receipt.txt                               paste it on the Data archive page
+open/<date>/                              a whole day, from archive-open.mjs
 ```
 
 Only new or changed objects are downloaded (same size and upload time =
@@ -163,5 +266,11 @@ extra calibration points, on dates inside the bench snapshot.
 `node scripts/data-archive-smoke.mjs` (also a step in `daily.yml`): keys and
 merges, CSV and index escaping, missing-day status, the store step on a fake
 store, and the Mac copy and drive copy end to end (checksums, reruns, a bad
-`.gz`, clearing only after the drive has a file). Sports parts:
+`.gz`, clearing only after the drive has a file). It runs
+`scripts/data-archive-site-smoke.mjs` too: which file goes to which kind,
+same / removed pointers across days and builds, a failed listing that keeps
+records, the runs kind, the receipt, clearing (exact copies a week old,
+month-end backups kept, tombstones, no receipt = nothing cleared), and two
+days of builds end to end through the Mac copy, the receipt and a whole day
+rebuilt byte for byte. Sports parts:
 `scripts/sports-pick-smoke.mjs`; the event read: `scripts/shadow-research-smoke.mjs`.
