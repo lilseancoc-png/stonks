@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-05
 
+### Fixed
+
+- NBA box scores stopped at Dec 1: the free hoopR files the Sports data job reads have not updated since Dec 2, so 14 finished games (and every stat, forecast and pick input from them) were missing while each run said "ok". A game hoopR still lists as not final 4 hours after tip now takes its final score and box score from NBA.com's public files (players matched to their ESPN ids by name and team; a box that does not add up to the final is not stored), and hoopR's own rows replace them once it catches up. Every league's data check now also counts finished games with no final score: the MCP reads `stale` with a `SOURCE_BEHIND` warning, and the Sports page's data chip says how many are missing. No AI call; switch `SPORTS_NBA_BACKFILL=0`.
+
 ### Changed
 
 - The hourly NBA props scan's `nba: pick checks:` log line now also counts why lines found no confirmed lineup role: lineup feed down or stale, tonight's lineup not posted yet (the feed keeps each team's last confirmed lineup, so earlier in the day it lists the team's previous game), a team code or player id that does not match, two lineups, or a lineup posted after tip. Counts only, log only; no pick changes, no AI call.

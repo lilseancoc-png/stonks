@@ -977,7 +977,32 @@ did-not-play. Each run also checks up to
 points, rebounds and assists, and players NBA.com has but the store does not.
 Only counts and a few examples are kept in the status record; nothing from
 NBA.com is stored as data, and when the files cannot be reached the check
-says `unavailable` and the run goes on.
+says `unavailable` and the run goes on. The check compares hoopR's own finals
+only (games filled from NBA.com, below, are skipped).
+
+**NBA.com backfill (2026-12-05).** hoopR's release files are rebuilt by a
+volunteer job; from 2026-12-02 they stopped, and every final after
+2026-12-01 was missing while each run still finished "ok". Now a game hoopR
+still lists as not final 4 hours after its start (within 30 days, at most 40
+a run) takes its final score from NBA.com's schedule when NBA.com has it
+final (`nbaComFinals`), and a final game with no hoopR rows takes its box
+score from `boxscore_<id>.json` (`nbaComFillRows`): the same stat columns,
+starters, minutes and did-not-play rows. Players map to their ESPN ids by
+name and team (this season's box scores, then the stored players); a player
+with no ESPN id yet is stored as `nbacom:<personId>`. A box score whose
+points do not add up to the final score is not stored. The game carries
+`box_source: 'nba.com'`, and its season stays open (`complete: false`), so
+hoopR's own rows replace these as soon as it publishes the game. The log
+prints `NBA.com fill: X of Y overdue finals ...`. `SPORTS_NBA_BACKFILL=0`
+(job environment) reads hoopR alone.
+
+**Finals behind (2026-12-05, every league).** Each run counts current-season
+games that started over 6 hours ago and are still not final in what it read
+(`integrity.finals_behind`: games and the oldest date), with a warning. The
+MCP's `data_check` reads `stale` when the oldest is over a day and a half
+old even after a run that finished ok, and adds `SOURCE_BEHIND`; the Sports
+page's data chip shows "N finished games missing" and the data card a
+"Finished games without a final score" row.
 
 **Accuracy check (2026-11-20).** The stored stats were compared with outside
 copies. NFL: every stored QB / RB / WR / TE row matched nflverse's weekly
@@ -1926,7 +1951,9 @@ and for NBA the PropLine sportsbook prices (`lib/sports/book-price.mjs`).
 - `data_check`: when the league's data last updated, the latest stored game,
   the job's state, the NBA.com cross-check summary, the official report week
   and the job's own warnings. `STALE_DATA` fires when the data job has not
-  finished for a day and a half.
+  finished for a day and a half; `SOURCE_BEHIND` (since 2026-12-05) when a
+  finished game over a day and a half old still has no final score
+  (`finals_behind`).
 
 Their store handle reads only the Sports game, player, model, status,
 journal, issued-props, line-archive and NFL injury-report records; captured lines and anything outside `_stonks/sports/v1/` are

@@ -4,7 +4,8 @@
 //   node scripts/sports-nba-smoke.mjs
 import assert from 'node:assert/strict';
 import { parseCsv } from '../lib/sports/csv.mjs';
-import { normalizeNbaGames, normalizeNbaPlayerGames, HOOPR_URLS, NBA_SOURCE, NBA_TEAMS, NBA_COM_URLS, boxScoreCheck, parseNbaComSchedule, parseNbaComBox, nbaComCheck, nbaComTricode } from '../lib/sports/hoopr.mjs';
+import { normalizeNbaGames, normalizeNbaPlayerGames, HOOPR_URLS, NBA_SOURCE, NBA_TEAMS, NBA_COM_URLS, boxScoreCheck, parseNbaComSchedule, parseNbaComBox, nbaComCheck, nbaComTricode, nbaComFinals, nbaComFillRows, nbaComBoxRows } from '../lib/sports/hoopr.mjs';
+import { sourceBehind, dataCheck } from '../lib/mcp/sports-tools.mjs';
 import { integrityLine } from '../lib/sports/ingest.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
@@ -193,6 +194,64 @@ async function call(query) {
 }
 eq((await call({ sports: 'game', sport: 'nba', id: '401900003' })).statusCode, 200, 'NBA game through the route');
 eq((await call({ sports: 'board', sport: 'nba', tz: 'America/New_York' })).body.games.map((g) => g.day), ['today', 'tomorrow'], 'a 10 pm Eastern tip-off is still today in New York');
+
+// --- NBA.com backfill when hoopR stops updating (2026-12-05) ----------------------
+{
+  const LATER = Date.parse('2026-11-03T12:00:00Z'); // 401900003 (PHX @ GS) started 9 hours ago
+  const SCHED2 = { leagueSchedule: { gameDates: [{ games: [
+    ...NBA_SCHED.leagueSchedule.gameDates[0].games.filter((g) => g.gameId !== '0022600012'),
+    { gameId: '0022600012', gameStatus: 3, gameCode: '20261102/PHXGSW', homeTeam: { teamTricode: 'GSW', score: 30 }, awayTeam: { teamTricode: 'PHX', score: 12 } },
+  ] }] } };
+  const pl = (personId, name, pts, extra = {}) => ({ personId, name, played: '1', starter: '1', position: 'G',
+    statistics: { points: pts, reboundsTotal: 5, reboundsOffensive: 1, assists: 3, steals: 1, blocks: 0, turnovers: 2, threePointersMade: 1, threePointersAttempted: 4,
+      fieldGoalsMade: 4, fieldGoalsAttempted: 9, freeThrowsMade: 2, freeThrowsAttempted: 2, minutes: 'PT30M30.00S' }, ...extra });
+  const BOX2 = { game: { gameStatus: 3,
+    homeTeam: { teamTricode: 'GSW', players: [pl(201939, 'Stephen Curry', 18), pl(1641764, 'Brandin Podziemski', 8), pl(1642999, 'New Rookie', 4, { starter: '0' }),
+      { personId: 1, name: 'Hurt Guy', played: '0', status: 'INACTIVE', notPlayingReason: 'INACTIVE_INJURY', statistics: { points: 0 } }] },
+    awayTeam: { teamTricode: 'PHX', players: [pl(1626164, 'Devin Booker', 12)] } } };
+  const files2 = (sched, boxJson) => async (u) => (u === NBA_COM_URLS.schedule ? JSON.stringify(sched) : u === NBA_COM_URLS.box('0022600012') ? JSON.stringify(boxJson) : null);
+  const f = await nbaComFinals(files2(SCHED2, BOX2), g26.games, LATER);
+  const filled = f.games.find((g) => g.game_id === '401900003');
+  eq([f.counts.due, f.counts.filled, filled.status, filled.home_score, filled.away_score, filled.box_source, filled.provider_ids.nba], [1, 1, 'final', 30, 12, 'nba.com', '0022600012'],
+    'a game hoopR still lists as scheduled 9 hours after tip takes its final score from NBA.com');
+  ok(f.games.find((g) => g.game_id === '401900004').status === 'scheduled', 'a game not started yet is left alone');
+  eq((await nbaComFinals(async () => null, g26.games, LATER)).counts.schedule, 'unavailable', 'NBA.com down leaves the schedule as it was');
+  eq((await nbaComFinals(files2(NBA_SCHED, BOX2), g26.games, LATER)).counts, { due: 1, filled: 0, not_final: 1, schedule: 'ok' }, 'not final on NBA.com either: still waiting');
+  const fill = await nbaComFillRows(files2(SCHED2, BOX2), { games: f.games, rows: pg.rows, people: pg.people, now: LATER });
+  eq([fill.counts.games, fill.counts.rows, fill.counts.new_ids, fill.counts.failed], [1, 5, 3, 0], 'one box score, five rows, three players with no ESPN id yet');
+  const byName = (n) => fill.rows.find((r) => r.player_id === (pg.people.find((p) => p.name === n)?.player_id));
+  eq([byName('Stephen Curry')?.stats.points, byName('Stephen Curry')?.team, byName('Stephen Curry')?.home, byName('Stephen Curry')?.minutes], [18, 'gs', true, 30.5], 'known players keep their ESPN ids');
+  ok(fill.rows.some((r) => r.player_id === 'nbacom:1642999' && r.stats.pra === 12 && r.starter === false), 'a debut is stored under an NBA.com id');
+  ok(fill.rows.some((r) => r.player_id === 'nbacom:1626164' && r.team === 'phx' && r.opponent === 'gs' && r.home === false), 'the away side reads as away');
+  ok(fill.rows.some((r) => !r.played && r.dnp_reason === 'INACTIVE_INJURY' && r.stats.points === null), 'inactive players are kept as did-not-play');
+  eq(fill.people.map((p) => p.name).sort(), ['Devin Booker', 'Hurt Guy', 'New Rookie']);
+  const bad = structuredClone(BOX2); bad.game.homeTeam.players[0].statistics.points = 17;
+  eq((await nbaComFillRows(files2(SCHED2, bad), { games: f.games, rows: pg.rows, people: pg.people, now: LATER })).counts, { games: 0, rows: 0, new_ids: 0, failed: 1 },
+    'a box score that does not add up to the final is not stored');
+  eq(nbaComBoxRows({ game: { ...BOX2.game, gameStatus: 2 } }, filled, () => ({ id: 'x' })), null, 'an unfinished box is not read');
+  eq((await nbaComFillRows(files2(SCHED2, BOX2), { games: f.games, rows: [...pg.rows, ...fill.rows], people: pg.people, now: LATER })).counts.games, 0, 'a game with rows is never filled again');
+
+  // Through the ingest: filled, counted, and the cross-check skips the filled game.
+  const ingestFiles = async (u) => files.get(u) ?? (await files2(SCHED2, BOX2)(u));
+  const run2 = await ingestLeague({ adapter: NBA_SOURCE, store: memStore(), fetchText: ingestFiles, now: LATER });
+  eq(run2.status.latest_game_date, '2026-11-02', 'the filled game is stored');
+  eq(run2.status.integrity.finals_behind, { games: 0, oldest_date: null });
+  eq([run2.status.integrity.seasons[2026].nba_com_fill.finals, run2.status.integrity.seasons[2026].nba_com_fill.games], [1, 1]);
+  eq(run2.status.integrity.second_source.date, '2026-11-01', 'NBA.com is compared with hoopR\'s own finals, not with itself');
+  ok(/NBA\.com fill: 1 of 1 overdue finals/.test(integrityLine(run2.status.integrity)), 'the log counts the fill');
+  // No NBA.com either: the status says the source is behind.
+  const st3 = memStore();
+  const run3 = await ingestLeague({ adapter: NBA_SOURCE, store: st3, fetchText, now: LATER });
+  const page3 = await sportsStatus({ store: st3, now: LATER });
+  eq(page3.sources.nba.finals_behind, { games: 1, oldest_date: '2026-11-02' }, 'the Sports page status carries the count');
+  eq(run3.status.integrity.finals_behind, { games: 1, oldest_date: '2026-11-02' }, 'a finished game with no final score is counted');
+  ok(run3.status.integrity.warnings.some((w) => /1 finished games have no final score/.test(w)));
+  eq([sourceBehind(run3.status.integrity, LATER), dataCheck(run3.status, LATER).stale], [false, false], 'under a day and a half behind is not stale yet');
+  const DAYS = LATER + 2 * 864e5;
+  const ranOk = { ...run3.status, last_success_utc: new Date(DAYS - 3600e3).toISOString() };
+  eq([sourceBehind(ranOk.integrity, DAYS), dataCheck(ranOk, DAYS).stale, dataCheck(ranOk, DAYS).finals_behind.games], [true, true, 1],
+    'the data check reads stale when the source is behind, even after a run that finished ok');
+}
 
 console.log(`Sports NBA smoke passed (${checks} checks).`);
 
