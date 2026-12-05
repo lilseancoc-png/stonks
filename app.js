@@ -44437,7 +44437,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   var WHEN = { flow: 'Each hourly flow scan', grades: 'Every Daily build', news: 'Every Daily build', chains: 'The 16:10 ET build', 'unified-signal': '11:00 and 15:30 ET builds', backups: 'Every Daily build; kept until your Mac has it, month ends always', site: 'Every Daily build; the day\'s last copy of each file, changed files only', stocks: 'Every Daily build; each stock\'s file without the option chain', runs: 'Every Daily build; picks, engines, briefs and desks at each build' };
   var receipt = null, receiptMsg = '', receiptBusy = false;
   function clearHtml(c){
-    if (!c) return '<p class="os-muted">No receipt yet. After the weekly Mac copy, paste the receipt it prints below. Until then nothing is ever cleared from the store.</p>';
+    if (!c) return '<p class="os-muted">No receipt yet. The weekly Mac copy sends it to the site by itself; if it could not, paste the receipt it printed below. Until a receipt arrives nothing is ever cleared from the store.</p>';
     var r = c.receipt || {};
     var parts = [int(c.cleared) + ' day files cleared (' + esc(bytes(c.clearedBytes)) + ')', int(c.waiting) + ' waiting to be a week old'];
     if (c.monthEnds) parts.push(int(c.monthEnds) + ' month-end backups kept');
@@ -44446,8 +44446,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<p>Last check ' + esc(when(c.checkedAtIso)) + ', against the Mac copy of ' + esc(when(r.atIso)) + ' (' + int(r.files) + ' files, ' + esc(sday(r.first)) + ' – ' + esc(sday(r.last)) + '): ' + parts.join('; ') + '.</p>';
   }
   function receiptHtml(){
-    var rs = receipt ? '<p class="os-muted">Saved receipt: Mac copy of ' + esc(when(receipt.atIso)) + ', ' + int(receipt.files) + ' files, ' + esc(sday(receipt.first)) + ' – ' + esc(sday(receipt.last)) + (receipt.receivedAtIso ? ', pasted ' + esc(when(receipt.receivedAtIso)) : '') + '. The next Daily build uses it.</p>' : '';
-    return rs + '<label class="da-rlabel" for="da-receipt">Paste the receipt from the Mac copy</label>' +
+    var rs = receipt ? '<p class="os-muted">Saved receipt: Mac copy of ' + esc(when(receipt.atIso)) + ', ' + int(receipt.files) + ' files, ' + esc(sday(receipt.first)) + ' – ' + esc(sday(receipt.last)) + (receipt.receivedAtIso ? (receipt.by === 'Mac copy' ? ', sent by the Mac ' : ', pasted ') + esc(when(receipt.receivedAtIso)) : '') + '. The next Daily build uses it.</p>' : '';
+    return rs + '<label class="da-rlabel" for="da-receipt">Paste a receipt by hand (only when the Mac copy says it could not send it)</label>' +
       '<textarea id="da-receipt" class="da-receipt" rows="5" spellcheck="false" placeholder="MINGSTREET ARCHIVE RECEIPT v1 …"></textarea>' +
       '<p class="os-toolbar"><button type="button" class="book-more" data-da-receipt' + (receiptBusy ? ' disabled' : '') + '>' + (receiptBusy ? 'Saving…' : 'Save receipt') + '</button></p>' +
       (receiptMsg ? '<p class="' + (receiptMsg.charAt(0) === '!' ? 'os-warn' : 'os-muted') + '">' + esc(receiptMsg.replace(/^!/, '')) + '</p>' : '');
@@ -44503,8 +44503,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<div class="acc-tscroll"><table class="acc-qtable da-table" data-nosort><thead><tr><th scope="col">Kind</th><th scope="col" class="num">Days</th><th scope="col">From – to</th><th scope="col" class="num da-size">Size</th><th scope="col" class="num">Missing</th><th scope="col" class="da-strip-col">Last 30 trading days</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<h3 class="ot-h">Copy it to your Mac and a drive</h3>' +
       '<ol class="da-steps"><li>Once: put the read-only key in <code>~/.mingstreet/r2-read.env</code> (four lines: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET).</li>' +
-      '<li>Weekly, from the repo folder: <code>node --env-file=$HOME/.mingstreet/r2-read.env scripts/archive-export.mjs</code>. New files only; each is checked; open <code>~/Mingstreet-archive/index.html</code>. At the end it prints a receipt and copies it to the clipboard.</li>' +
-      '<li>Paste that receipt in the box below. The next Daily build clears from the store only the day files that match the Mac copy exactly and are a week old (flow 10 days; month-end backups stay). Without a receipt nothing is cleared.</li>' +
+      '<li>Weekly, from the repo folder: <code>node --env-file=$HOME/.mingstreet/r2-read.env scripts/archive-export.mjs</code>. New files only; each is checked; open <code>~/Mingstreet-archive/index.html</code>. At the end it sends its receipt to the site by itself (it prints it instead, and copies it to the clipboard, when it cannot).</li>' +
+      '<li>With the receipt in, the next Daily build clears from the store only the day files that match the Mac copy exactly and are a week old (flow 10 days; month-end backups stay). Without a receipt nothing is cleared.</li>' +
       '<li>To see one whole day as it was, every file in full: <code>node scripts/archive-open.mjs --date=2026-12-05</code> (writes <code>~/Mingstreet-archive/open/&lt;date&gt;/</code>).</li>' +
       '<li>Now and then, with the drive plugged in: <code>node scripts/archive-to-drive.mjs --to="/Volumes/YOUR DRIVE/Mingstreet-archive"</code>. Every copy is read back and checked. The Mac keeps 90 days; older files leave the Mac only after the drive has them.</li></ol>' +
       '<h3 class="ot-h">Clearing the store after the Mac copy</h3>' + clearHtml(status.clear) + receiptHtml() +

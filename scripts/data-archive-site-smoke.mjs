@@ -17,6 +17,7 @@ import {
 } from "../lib/data-archive-site.mjs";
 import {
   buildReceipt, parseReceipt, planClear, clearWithReceipt, guardCleared, readPruned, hash16, RECEIPT_KEY, PRUNED_KEY, RECEIPT_HEAD,
+  RECEIPT_TOKEN_KEY, ensureReceiptToken, readReceiptToken, receiptTokenOk,
 } from "../lib/data-archive-receipt.mjs";
 import { archiveDayCsv } from "../lib/archive-browse.mjs";
 import { runDataArchive } from "./data-archive.mjs";
@@ -229,8 +230,32 @@ eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-
   ok(await exists(join(mac, "open", "2026-12-07", "runs", "16-10 ET", "picks.json")), "each build's decisions in a folder named for its time");
   const siteCsv = (await readFile(join(mac, "browse", "site", "2026", "2026-12-07-site-files.csv"), "utf8").catch(() => ""));
   ok(siteCsv.includes("heatmap.json,same,2026-12-04") && siteCsv.includes("ram-prices.json,removed"), "the site CSV lists each file: saved, same (with the day that holds it) or removed");
-  // The receipt pasted on the site clears the Mac's days a week later, and the next build does not rewrite them.
-  await store.rawPut(RECEIPT_KEY, Buffer.from(JSON.stringify({ v: 1, ...parsed })));
+  // The Mac sends the receipt itself with the token the build left in the store
+  // (the site side below does what api/auth/[action].js data-archive does).
+  const tok = readReceiptToken(store.objs.get(RECEIPT_TOKEN_KEY));
+  ok(tok && /^[0-9a-f]{64}$/.test(tok.token), "the build made the receipt token");
+  eq((await ensureReceiptToken(store)).token, tok.token, "the token is made once, then only read");
+  ok(!receiptTokenOk(tok, "") && !receiptTokenOk(tok, tok.token.slice(0, 63) + "0") && !receiptTokenOk(null, tok.token) && receiptTokenOk(tok, " " + tok.token + " "), "only the exact token passes");
+  const { sendReceipt } = await import("./archive-export.mjs");
+  const sent = [];
+  const site = async (url, init) => {
+    sent.push(url);
+    const bearer = /^Bearer (\S+)$/.exec(init.headers.authorization)?.[1];
+    if (!receiptTokenOk(readReceiptToken(store.objs.get(RECEIPT_TOKEN_KEY)), bearer)) return { ok: false, status: 401, json: async () => ({ error: "auth required" }) };
+    const p = parseReceipt(JSON.parse(init.body).receipt);
+    if (p.error) return { ok: false, status: 400, json: async () => ({ error: p.error }) };
+    await store.rawPut(RECEIPT_KEY, Buffer.from(JSON.stringify({ v: 1, by: "Mac copy", ...p })));
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const noTok = fakeStore();
+  eq((await sendReceipt({ store: noTok, receipt: ex.receipt, fetchImpl: site })).sent, false, "no token in the store: nothing sent, the receipt is printed instead");
+  const wrong = await sendReceipt({ store: { rawGet: async () => Buffer.from(JSON.stringify({ token: "f".repeat(64) })) }, receipt: ex.receipt, fetchImpl: site });
+  ok(!wrong.sent && /401/.test(wrong.why) && !store.objs.has(RECEIPT_KEY), "a wrong token is refused and saves nothing");
+  const down = await sendReceipt({ store, receipt: ex.receipt, fetchImpl: async () => { throw new Error("offline"); } });
+  ok(!down.sent && /could not reach/.test(down.why), "the site unreachable: not sent, never throws");
+  const good = await sendReceipt({ store, receipt: ex.receipt, url: "https://example.test/", fetchImpl: site });
+  ok(good.sent && sent.at(-1) === "https://example.test/api/auth/data-archive", "the right token sends the receipt to the site");
+  // The receipt on the site clears the Mac's days a week later, and the next build does not rewrite them.
   await build("2026-12-15T21:10:00Z", { picks: [{ symbol: "AAA", side: "put", total: -5 }] }, true);
   ok(!store.objs.has(archiveKey("site", "2026-12-04")) && !store.objs.has(archiveKey("runs", "2026-12-07")) && store.objs.has(archiveKey("site", "2026-12-15")), "days the Mac holds leave the store; today stays");
   const status = JSON.parse(await readFile(join(dir, "data-archive-status.json"), "utf8"));

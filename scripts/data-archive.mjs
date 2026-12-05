@@ -19,7 +19,7 @@ import {
   isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { archiveSiteAndStocks, archiveRuns } from "../lib/data-archive-site.mjs";
-import { readPruned, guardCleared, clearWithReceipt, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
+import { readPruned, guardCleared, clearWithReceipt, ensureReceiptToken, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
 import { etClock } from "../lib/us-equity-calendar.mjs";
 
 export const DATA_ARCHIVE_STATUS_KEY = "data-archive-status.json";
@@ -84,6 +84,8 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
     let clear = null;
     if (write) {
       await step("clear", async () => {
+        // The token the weekly Mac copy sends its receipt with (made once).
+        await ensureReceiptToken(store, nowIso).catch(() => null);
         const listing = await store.rawList(ARCHIVE_PREFIX);
         const r = await clearWithReceipt(store, log, { nowIso, today: etClock(Date.parse(nowIso)).date, listing });
         pruned = r.pruned; clear = r.summary;

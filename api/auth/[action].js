@@ -1152,15 +1152,30 @@ async function eventDeskDecision(req, res) {
 async function dataArchiveReceipt(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
-  const session = await getSession(req).catch(() => null);
-  if (!session) return res.status(401).json({ error: "auth required" });
-  if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
-  if (req.method !== "GET" && req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ error: "method not allowed" });
+  const { RECEIPT_KEY, PRUNED_KEY, RECEIPT_TOKEN_KEY, parseReceipt, receiptSummary, readPruned, readReceiptToken, receiptTokenOk, ensureReceiptToken } = await import("../../lib/data-archive-receipt.mjs");
+  // The weekly Mac copy posts its receipt itself with the token it read from
+  // the private store (readable only with a store key); no session, no cookie.
+  const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers?.authorization || ""))?.[1] || null;
+  let by = null;
+  if (bearer) {
+    if (req.method !== "POST") return res.status(405).json({ error: "method not allowed" });
+    try {
+      const { store } = await import("../../lib/datastore.mjs");
+      const b = typeof store.rawGet === "function" ? await store.rawGet(RECEIPT_TOKEN_KEY) : null;
+      if (!receiptTokenOk(b == null ? null : readReceiptToken(b), bearer)) return res.status(401).json({ error: "auth required" });
+    } catch { return res.status(502).json({ error: "archive receipt unavailable" }); }
+    by = "Mac copy";
+  } else {
+    const session = await getSession(req).catch(() => null);
+    if (!session) return res.status(401).json({ error: "auth required" });
+    if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.setHeader("Allow", "GET, POST");
+      return res.status(405).json({ error: "method not allowed" });
+    }
+    if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+    by = session.name || null;
   }
-  if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
-  const { RECEIPT_KEY, PRUNED_KEY, parseReceipt, receiptSummary, readPruned } = await import("../../lib/data-archive-receipt.mjs");
   let parsed = null;
   if (req.method === "POST") {
     parsed = parseReceipt(req.body?.receipt);
@@ -1171,11 +1186,13 @@ async function dataArchiveReceipt(req, res) {
     if (typeof store.rawGet !== "function" || typeof store.rawPut !== "function") return res.status(404).json({ error: "not found" });
     const readJson = async (key) => { try { const b = await store.rawGet(key); return b == null ? null : JSON.parse(Buffer.from(b).toString("utf8")); } catch { return null; } };
     if (parsed) {
-      const doc = { v: 1, receivedAtIso: new Date().toISOString(), by: session.name || null, atIso: parsed.atIso, entries: parsed.entries };
+      const doc = { v: 1, receivedAtIso: new Date().toISOString(), by, atIso: parsed.atIso, entries: parsed.entries };
       await store.rawPut(RECEIPT_KEY, Buffer.from(JSON.stringify(doc)));
       return res.status(200).json({ receipt: receiptSummary(doc), clear: readPruned(await readJson(PRUNED_KEY)).last });
     }
     const rec = await readJson(RECEIPT_KEY);
+    // Opening the page makes the Mac copy's token if no build has yet.
+    await ensureReceiptToken(store).catch(() => null);
     return res.status(200).json({ receipt: rec ? receiptSummary(rec) : null, clear: readPruned(await readJson(PRUNED_KEY)).last });
   } catch (err) {
     console.error("data archive receipt failed", { message: String(err?.message || err) });

@@ -86,8 +86,14 @@ dated record removed from the store before a weekly Mac copy runs is lost
 ## Clearing the store after the Mac copy
 
 `lib/data-archive-receipt.mjs`. The Mac copy holds only a read-only key, so
-it cannot tell the store what it has. It prints a **receipt** instead (also
-`receipt.txt` in the folder, on the clipboard, and on the index page):
+it cannot write to the store. It makes a **receipt** of what it holds (also
+`receipt.txt` in the folder and on the index page). Since 2026-12-05 it sends
+the receipt to the site by itself: the bake keeps a random token at
+`_stonks/archive/v1/index/receipt-token.json` (made once; never published or
+served), the read-only key can read it, and the Mac posts the receipt to
+`/api/auth/data-archive` with it as a bearer. If that fails (no token yet, the
+site unreachable) the copy prints the receipt and puts it on the clipboard to
+paste. `--no-send` prints only. The receipt:
 
 ```
 MINGSTREET ARCHIVE RECEIPT v1 2026-12-12T15:00:00.000Z
@@ -137,10 +143,35 @@ MB, `stocks` ~1 MB, the rest under 0.3 MB. About **18 to 25 MB a trading day**,
 
 - With the weekly Mac copy and its receipt, the store holds about two to
   three weeks of archive: ~300 to 450 MB, steady.
-- With no receipt, nothing is cleared: the archive reaches the page's 2 GB
-  budget warning (`ARCHIVE_BUDGET_BYTES`) in about four months, and the R2
-  free tier (10 GB, ~1.3 GB used before the archive) in about a year and a
-  half.
+- With no receipt, nothing is cleared: the archive alone reaches the page's
+  2 GB budget warning (`ARCHIVE_BUDGET_BYTES`) in about four months.
+
+### What else grows the store (inventory of 2026-12-05)
+
+The storage inventory of 2026-12-05 04:34 UTC read 1.55 GB and "66 MB a day"
+since 2026-11-29. Most of that is not lasting growth:
+
+| Area | Per day | Lasting? |
+|---|---|---|
+| Old publication copies waiting for cleanup (`_stonks/generations/`, kept 26 hours after the next publish) | ~23 MB (327 MB on 11-29, 447 MB now) | No: a window that rises and falls with build count and file size |
+| Sports MLB and soccer seasons stored for the first time (12-02 to 12-05) | ~12 MB over those days | No: one time, ~65 MB |
+| NBA research captures (`_stonks/sports/v1/nba/research/`, games + inputs) | ~12 MB | Yes |
+| Earnings Forecast source copies (`earnings-forecast/sources/`) | ~6 MB | Yes |
+| Unified Signal snapshots (`signal-decisions/`) | ~5 MB | Yes |
+| Webull option data | ~1.6 MB | Yes |
+| This archive before 2026-12-05 | ~2 MB | Yes |
+
+Lasting growth before this change was about 27 MB a day. This change adds
+18 to 25 MB a trading day of archive that the receipt clears weekly. So the
+store grows about **27 MB a day with the weekly receipt** (10 GB in about ten
+months from 1.55 GB) and about 47 MB a day without it (about six months). The
+three big growers are dated records the archive does not clear, because the
+site's own pages read them; the Mac copy already holds every one:
+
+- `SPORTS_NBA_SLIM=1` (repo variable, LilSean) trims new NBA research
+  captures now that the first Mac copy has the full versions.
+- Clearing old `signal-decisions/` and `earnings-forecast/sources/` copies the
+  Mac holds would need its own check of what reads them; not done here.
 
 The archive step reads each changed private record once per build (unchanged
 ones are known by size and upload time, unchanged published files by the
