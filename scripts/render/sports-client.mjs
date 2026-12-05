@@ -145,8 +145,10 @@ export function sportsFactory(host, doc, options) {
     const parts = [escape(DATA_STATE_TEXT[src.state] || 'Unknown')];
     if (src.seasons && src.seasons.length) parts.push(escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) + ' seasons');
     if (src.latest_game_date) parts.push('latest game ' + escape(fmtDay(src.latest_game_date)));
+    const behind = src.finals_behind && src.finals_behind.games > 0 && src.finals_behind.oldest_date && Date.parse(src.finals_behind.oldest_date + 'T12:00:00Z') < Date.now() - 1.5 * 864e5;
+    if (behind) parts.push(escape(src.finals_behind.games + ' finished games missing'));
     const title = connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet';
-    return '<span class="sp-data-chip sp-state-' + escape(src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
+    return '<span class="sp-data-chip sp-state-' + escape(behind && src.state === 'ok' ? 'degraded' : src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
   }
 
   function sourceCard(src, tz) {
@@ -160,6 +162,7 @@ export function sportsFactory(host, doc, options) {
       ['Seasons stored', src.seasons && src.seasons.length ? escape(src.seasons.map((y) => (crossYear(lgOf(src)) ? y + '–' + String(y + 1).slice(2) : y)).join(', ')) : '—'],
     ];
     if (src.latest_game_date) rows.push(['Latest game stored', escape(fmtDay(src.latest_game_date))]);
+    if (src.finals_behind && src.finals_behind.games > 0) rows.push(['Finished games without a final score', escape(src.finals_behind.games + (src.finals_behind.oldest_date ? ' (oldest ' + fmtDay(src.finals_behind.oldest_date) + ')' : ''))]);
     if (counts && Number.isFinite(counts.player_games)) rows.push(['Stored', escape(Number(counts.games || 0).toLocaleString('en-US') + ' games, ' + Number(counts.player_games).toLocaleString('en-US') + ' player games')]);
     rows.push(['Refresh', escape(src.refresh)], ['Terms', escape(src.license)]);
     return '<details class="sp-source sp-source-fold"' + (src.state === 'ok' ? '' : ' open') + '><summary><h3>Data source</h3></summary><dl>' + rows.map((r) => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl>' +
