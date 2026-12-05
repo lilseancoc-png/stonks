@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-05
+
+### Changed
+
+- The hourly NBA props scan's `nba: pick checks:` log line now also counts why lines found no confirmed lineup role: lineup feed down or stale, tonight's lineup not posted yet (the feed keeps each team's last confirmed lineup, so earlier in the day it lists the team's previous game), a team code or player id that does not match, two lineups, or a lineup posted after tip. Counts only, log only; no pick changes, no AI call.
+
 ## 2026-12-04
 
 ### Changed

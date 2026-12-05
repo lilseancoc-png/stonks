@@ -117,7 +117,7 @@ for (const sport of requested ? [requested] : ALL) {
     if (sport === 'nba' && view.sources.lineups) {
       const w = nbaPassSummary(view.games), L = view.sources.lineups;
       const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
-      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed); rules ${view.rank_version}; games with no pair but a priced line for both teams: above 50% ${w.both_teams['50']}, above 45% ${w.both_teams['45']}`);
+      console.log(`nba: pick checks: ${w.checked} games checked, ${w.picked} with a pair, ${w.limited} with one pick, ${w.waiting} waiting, ${w.no_lines} with no checked line; games stopped at: ${fmt(w.games)}; lines failing: ${fmt(w.lines)}; lineup feed ${L.state} (${L.teams} teams confirmed; lines with no lineup role: ${fmt(L.miss || {}) || 'none'}); rules ${view.rank_version}; games with no pair but a priced line for both teams: above 50% ${w.both_teams['50']}, above 45% ${w.both_teams['45']}`);
     }
     // NFL book picks (2026-11-30): how many games have a line priced by 3+
     // books, and how many book lines the feed carried (counts only).
