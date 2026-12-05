@@ -18,6 +18,9 @@ import {
   archiveOn, archiveFlow, archiveGrades, archiveNews, archiveChains, archiveSignal, archiveBackups, archiveStatus,
   isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
+import { archiveSiteAndStocks, archiveRuns } from "../lib/data-archive-site.mjs";
+import { readPruned, guardCleared, clearWithReceipt, ensureReceiptToken, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
+import { etClock } from "../lib/us-equity-calendar.mjs";
 
 export const DATA_ARCHIVE_STATUS_KEY = "data-archive-status.json";
 const TICKER_FILE = /^[A-Z][A-Z0-9.]{0,9}\.json$/;
@@ -32,7 +35,10 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
     try { const r = await fn(); if (Array.isArray(r)) results.push(...r); }
     catch (err) { log(`archive ${name}: skipped (${String(err?.message || err).split("\n")[0]})`); results.push({ kind: name, state: "failed" }); }
   };
-  const target = write ? store : dryStore(store, log);
+  // Days the Mac already holds and the store cleared are never written again.
+  let pruned = readPruned(null);
+  try { const b = await store.rawGet(PRUNED_KEY); if (b != null) pruned = readPruned(Buffer.from(b).toString("utf8")); } catch { /* none yet */ }
+  const target = guardCleared(write ? store : dryStore(store, log), pruned, log);
   const flowLog = await readJson(dataDir, "unusual-log.json");
   if (flowLog) await step("flow", () => archiveFlow(target, log, { nowIso, flowLog }));
   if (owner === "bake") {
@@ -43,7 +49,12 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
     for (const n of names) { const j = await readJson(dataDir, n); if (j) perTicker[n.slice(0, -5)] = j; }
     const builtAtIso = grades?.builtAtIso || nowIso;
     await step("news", () => archiveNews(target, log, { nowIso, builtAtIso, perTicker }));
-    await step("chains", () => archiveChains(target, log, { nowIso, builtAtIso, perTicker }));
+    let chainsToday = false;
+    await step("chains", async () => {
+      const r = await archiveChains(target, log, { nowIso, builtAtIso, perTicker });
+      chainsToday = r.some((x) => x.state === "written" || x.state === "unchanged");
+      return r;
+    });
     const unified = await readJson(dataDir, "unified-signal.json");
     if (unified) await step("unified-signal", () => archiveSignal(target, log, { nowIso, unified }));
     await step("backups", async () => {
@@ -56,11 +67,34 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
         try { for (const o of await store.rawList(prefix)) rawKeys.push(o.key); } catch { /* prefix unreadable */ }
       }
       try { for (const o of await store.rawList("_stonks/sports/v1/")) if (BACKUP_RAW_PATTERN.test(o.key)) rawKeys.push(o.key); } catch { /* sports unreadable */ }
-      return archiveBackups(target, log, { nowIso, localFiles, rawKeys, prune: write });
+      // Since 2026-12-05 a backup leaves the store only once the Mac holds it
+      // (the receipt step below), never by age alone (owner: "after my mac
+      // downloads the data we can remove that site data next week").
+      return archiveBackups(target, log, { nowIso, localFiles, rawKeys, prune: false });
     });
+    // Every page's data at the end of the day, every stock's files, and the
+    // decision files of this build (lib/data-archive-site.mjs). The stock
+    // payloads drop their option chains only when the close's chains were
+    // just archived from this same build.
+    for (const k of Object.keys(perTicker)) delete perTicker[k];
+    await step("site", () => archiveSiteAndStocks(target, log, { dataDir, nowIso, builtAtIso, dropChains: chainsToday }));
+    await step("runs", () => archiveRuns(target, log, { dataDir, nowIso, builtAtIso }));
+    // Clear what the Owner's Mac copy holds (its pasted receipt), once a day
+    // is a week old (lib/data-archive-receipt.mjs). Never without a receipt.
+    let clear = null;
+    if (write) {
+      await step("clear", async () => {
+        // The token the weekly Mac copy sends its receipt with (made once).
+        await ensureReceiptToken(store, nowIso).catch(() => null);
+        const listing = await store.rawList(ARCHIVE_PREFIX);
+        const r = await clearWithReceipt(store, log, { nowIso, today: etClock(Date.parse(nowIso)).date, listing });
+        pruned = r.pruned; clear = r.summary;
+        return [];
+      });
+    }
     await step("status", async () => {
       const listing = await store.rawList(ARCHIVE_PREFIX);
-      const status = archiveStatus(listing, { nowIso });
+      const status = archiveStatus(listing, { nowIso, pruned, clear });
       status.builtAtIso = builtAtIso; // the bake this run belongs to (Update Checker freshness)
       status.lastRun = { owner, atIso: nowIso, results: results.map((x) => ({ kind: x.kind, date: x.date || null, state: x.state, count: x.count ?? null, bytes: x.bytes ?? null })) };
       if (write) await writeFile(resolve(dataDir, DATA_ARCHIVE_STATUS_KEY), JSON.stringify(status), "utf8");

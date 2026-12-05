@@ -4,6 +4,7 @@
 //   node --env-file=$HOME/.mingstreet/r2-read.env scripts/archive-export.mjs
 //   options: --to=DIR (default ~/Mingstreet-archive)  --keep-days=90
 //            --no-site (skip the current site data)  --dry (list, write nothing)
+//            --no-send (print the receipt only; do not send it to the site)
 //
 // Needs only a READ-ONLY R2 key (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 // R2_SECRET_ACCESS_KEY, R2_BUCKET). It lists and reads; it never writes,
@@ -17,6 +18,9 @@
 //   browse/<kind>/<YYYY>/<date>-<name>.csv   the dated archive as CSV
 //   index.html                  open this: every day of every kind, with links
 //   manifest.json               every file with its size and SHA-256
+//   receipt.txt                 what this Mac now holds, for the site's Data
+//                               archive page: paste it there and the site
+//                               clears its copy of those days a week later
 //
 // Each download is checked: the file on disk must hash to the bytes received,
 // and a .gz must open. A file that fails is removed and retried next run.
@@ -30,6 +34,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { parseArchiveKey, unpackArchive, ARCHIVE_PREFIX } from "../lib/data-archive.mjs";
 import { archiveDayCsv, browseIndexHtml } from "../lib/archive-browse.mjs";
+import { buildReceipt, RECEIPT_TOKEN_KEY, readReceiptToken } from "../lib/data-archive-receipt.mjs";
 
 export const MANIFEST = "manifest.json";
 const SKIP_RAW = [/^_stonks\/generations\//, /^_stonks\/published\.json$/, /^_stonks\/leases?\//];
@@ -99,13 +104,44 @@ export async function runExport({ store, dir, keepDays = 90, site = true, dry = 
     }
   }
   if (dry) return { copied, same, failed, bytes, pruned, listed: todo.length };
+  // The receipt: every dated archive file the store listed this run that this
+  // Mac downloaded and checked (lib/data-archive-receipt.mjs).
+  const held = rawList.filter((o) => parseArchiveKey(o.key)).map((o) => ({ o, mine: m.objects["raw:" + o.key] }))
+    .filter(({ o, mine }) => mine?.sha256 && Number(mine.size) === Number(o.size)).map(({ mine }) => mine);
+  const receipt = held.length ? buildReceipt(held.map((o) => ({ key: o.key, sha256: o.sha256 })), { atIso: nowIso }) : null;
+  m.receipt = receipt ? { atIso: nowIso, files: held.length, text: receipt } : null;
   const rawObjs = Object.entries(m.objects).filter(([id, o]) => id.startsWith("raw:") && !o.key.startsWith(ARCHIVE_PREFIX) && !o.pruned);
   m.raw = { objects: rawObjs.length, bytes: rawObjs.reduce((a, [, o]) => a + (o.size || 0), 0) };
   m.updatedAtIso = nowIso;
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, MANIFEST), JSON.stringify(m, null, 1));
   await writeFile(join(dir, "index.html"), browseIndexHtml({ ...m, days: m.days.filter((d) => !m.objects["raw:" + d.key]?.pruned) }));
-  return { copied, same, failed, bytes, pruned, listed: todo.length };
+  if (receipt) await writeFile(join(dir, "receipt.txt"), receipt);
+  return { copied, same, failed, bytes, pruned, listed: todo.length, receipt };
+}
+
+// Send the receipt to the site (2026-12-05): the token is a private-store
+// object this read-only key can read; the site checks it against its copy.
+// Never throws; returns { sent, why }.
+export async function sendReceipt({ store, receipt, url = process.env.MINGSTREET_URL || "https://mingstreet.app", fetchImpl = globalThis.fetch }) {
+  if (!receipt) return { sent: false, why: "no receipt" };
+  let tok = null;
+  try { const b = await store.rawGet(RECEIPT_TOKEN_KEY); tok = b == null ? null : readReceiptToken(b); } catch { tok = null; }
+  if (!tok) return { sent: false, why: "the site has not made its receipt token yet (the next Daily build, or opening the Data archive page, makes it)" };
+  try {
+    const r = await fetchImpl(`${String(url).replace(/\/+$/, "")}/api/auth/data-archive`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok.token}` },
+      body: JSON.stringify({ receipt }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (r.ok) return { sent: true, why: null };
+    let msg = "";
+    try { msg = (await r.json())?.error || ""; } catch { /* no body */ }
+    return { sent: false, why: `the site answered ${r.status}${msg ? `: ${msg}` : ""}` };
+  } catch (err) {
+    return { sent: false, why: `could not reach the site (${String(err?.message || err).split("\n")[0]})` };
+  }
 }
 
 async function writeDayCsv(dir, m, p, buf, gzPath) {
@@ -139,5 +175,24 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const res = await runExport({ store, dir, keepDays, site: !args.includes("--no-site"), dry: args.includes("--dry") });
   console.log(`Copied ${res.copied} new or changed files (${(res.bytes / 1048576).toFixed(1)} MB), ${res.same} already here, ${res.failed} failed, ${res.pruned} old files cleared (already on a drive). ${((Date.now() - started) / 1000).toFixed(0)} s.`);
   console.log(`Open ${join(dir, "index.html")}`);
+  if (res.receipt && !args.includes("--no-send")) {
+    const r = await sendReceipt({ store, receipt: res.receipt });
+    if (r.sent) {
+      const files = res.receipt.trim().split("\n").length - 1;
+      console.log(`\nReceipt sent to the site (${files} days). The site clears its copy of these days once they are a week old; month-end backups stay.${res.failed ? " Files that failed this run are left out and stay on the site." : ""}`);
+      res.receipt = null;
+    } else {
+      console.log(`\nThe receipt was not sent: ${r.why}.`);
+    }
+  }
+  if (res.receipt) {
+    // On a Mac, put the receipt on the clipboard too.
+    let copiedToClipboard = false;
+    if (process.platform === "darwin") {
+      try { const { spawnSync } = await import("node:child_process"); copiedToClipboard = spawnSync("pbcopy", { input: res.receipt }).status === 0; } catch { /* no clipboard */ }
+    }
+    console.log(`\nReceipt${copiedToClipboard ? " (copied to the clipboard)" : ""}: paste it on the site's Data archive page (Owner · Admin) so the site can clear its copy of these days once they are a week old.${res.failed ? " Some files failed this run; those are left out and stay on the site." : ""}\n`);
+    console.log(res.receipt);
+  }
   if (res.failed) process.exitCode = 1;
 }

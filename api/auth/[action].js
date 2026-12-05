@@ -32,6 +32,9 @@
 //   event-desk       -> the Owner's approve / skip / clear on event desk
 //                       suggestions (GET / same-origin POST;
 //                       lib/event-suggest.mjs); nothing is placed
+//   data-archive     -> the Mac copy's receipt for the Data archive page
+//                       (GET / same-origin POST; lib/data-archive-receipt.mjs);
+//                       the next Daily build clears what the Mac holds
 //   owner-settings   -> the Owner Settings page: switches and numbers saved
 //                       on the site (GET / same-origin POST;
 //                       lib/owner-settings.mjs)
@@ -226,6 +229,8 @@ export default async function handler(req, res) {
       return picksLoopControl(req, res);
     case "event-desk":
       return eventDeskDecision(req, res);
+    case "data-archive":
+      return dataArchiveReceipt(req, res);
     case "owner-settings":
       return ownerSettingsRoute(req, res);
     case "calendar-ics":
@@ -1134,6 +1139,64 @@ async function eventDeskDecision(req, res) {
   } catch (err) {
     console.error("event desk decision failed", { message: String(err?.message || err) });
     return res.status(502).json({ error: "event desk unavailable" });
+  }
+}
+
+// --- Data archive: the Mac copy's receipt ------------------------------------
+// GET  /api/auth/data-archive           -> { receipt, clear }
+// POST /api/auth/data-archive { receipt } (same-origin only)
+// Saves the pasted receipt (scripts/archive-export.mjs prints it) under the
+// raw key _stonks/archive/v1/index/receipt.json, outside published data. It
+// deletes nothing itself: the next Daily build hashes each named archive file
+// and clears only exact matches that are a week old (lib/data-archive-receipt.mjs).
+async function dataArchiveReceipt(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (process.env.PRIVATE_DATA_ENABLED !== "1") return res.status(404).json({ error: "not found" });
+  const { RECEIPT_KEY, PRUNED_KEY, RECEIPT_TOKEN_KEY, parseReceipt, receiptSummary, readPruned, readReceiptToken, receiptTokenOk, ensureReceiptToken } = await import("../../lib/data-archive-receipt.mjs");
+  // The weekly Mac copy posts its receipt itself with the token it read from
+  // the private store (readable only with a store key); no session, no cookie.
+  const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers?.authorization || ""))?.[1] || null;
+  let by = null;
+  if (bearer) {
+    if (req.method !== "POST") return res.status(405).json({ error: "method not allowed" });
+    try {
+      const { store } = await import("../../lib/datastore.mjs");
+      const b = typeof store.rawGet === "function" ? await store.rawGet(RECEIPT_TOKEN_KEY) : null;
+      if (!receiptTokenOk(b == null ? null : readReceiptToken(b), bearer)) return res.status(401).json({ error: "auth required" });
+    } catch { return res.status(502).json({ error: "archive receipt unavailable" }); }
+    by = "Mac copy";
+  } else {
+    const session = await getSession(req).catch(() => null);
+    if (!session) return res.status(401).json({ error: "auth required" });
+    if (session.tr !== true || session.tp !== true) return res.status(401).json({ error: "role required" });
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.setHeader("Allow", "GET, POST");
+      return res.status(405).json({ error: "method not allowed" });
+    }
+    if (req.method === "POST" && !isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+    by = session.name || null;
+  }
+  let parsed = null;
+  if (req.method === "POST") {
+    parsed = parseReceipt(req.body?.receipt);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+  }
+  try {
+    const { store } = await import("../../lib/datastore.mjs");
+    if (typeof store.rawGet !== "function" || typeof store.rawPut !== "function") return res.status(404).json({ error: "not found" });
+    const readJson = async (key) => { try { const b = await store.rawGet(key); return b == null ? null : JSON.parse(Buffer.from(b).toString("utf8")); } catch { return null; } };
+    if (parsed) {
+      const doc = { v: 1, receivedAtIso: new Date().toISOString(), by, atIso: parsed.atIso, entries: parsed.entries };
+      await store.rawPut(RECEIPT_KEY, Buffer.from(JSON.stringify(doc)));
+      return res.status(200).json({ receipt: receiptSummary(doc), clear: readPruned(await readJson(PRUNED_KEY)).last });
+    }
+    const rec = await readJson(RECEIPT_KEY);
+    // Opening the page makes the Mac copy's token if no build has yet.
+    await ensureReceiptToken(store).catch(() => null);
+    return res.status(200).json({ receipt: rec ? receiptSummary(rec) : null, clear: readPruned(await readJson(PRUNED_KEY)).last });
+  } catch (err) {
+    console.error("data archive receipt failed", { message: String(err?.message || err) });
+    return res.status(502).json({ error: "archive receipt unavailable" });
   }
 }
 

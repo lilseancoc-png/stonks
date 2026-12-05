@@ -89,7 +89,7 @@ eq(tradingDaysBetween("2026-11-25", "2026-12-01"), ["2026-11-25", "2026-11-27", 
 const st = archiveStatus([{ key: archiveKey("grades", "2026-11-25"), size: 10 }, { key: archiveKey("grades", "2026-12-01"), size: 20 }, { key: "_stonks/other.json", size: 99 }], { nowIso: "n" });
 const gs = st.kinds.find((k) => k.kind === "grades");
 eq([gs.objects, gs.bytes, gs.days, gs.missing, gs.missingDates], [2, 30, 2, 2, ["2026-11-27", "2026-11-30"]], "two missing trading days between the first and last");
-eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
+eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }, "totals add the kinds");
 
 // --- the Owner page script starts with the site's holiday map ------------------------
 {
@@ -130,7 +130,7 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2 }, "totals add the kinds");
   const again = await runDataArchive({ store, dataDir: dir, owner: "unusual", nowIso: "2026-12-03T22:00:00Z", log: quiet });
   ok(again.every((r) => r.state === "unchanged"), "an unchanged day is not written again");
   const status = JSON.parse(await (await import("node:fs/promises")).readFile(join(dir, "data-archive-status.json"), "utf8"));
-  ok(status.kinds.length === 6 && status.lastRun.owner === "bake" && status.builtAtIso === closeGrades.builtAtIso, "the status file for the Owner page");
+  ok(status.kinds.length === 9 && status.lastRun.owner === "bake" && status.builtAtIso === closeGrades.builtAtIso, "the status file for the Owner page");
   await rm(dir, { recursive: true, force: true });
 }
 
@@ -263,3 +263,4 @@ eq([csvField(1.5), csvField(null), csvField('say "hi", ok'), csvField(-0)], ["1.
 }
 
 console.log(`data archive smoke: ${n} checks passed`);
+await import("./data-archive-site-smoke.mjs");
