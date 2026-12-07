@@ -562,7 +562,10 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const pts = [star.best, ...star.other_lines].find((l) => l.stat === 'points');
   ok(pts && pts.prizepicks_line === 15.5 && /^\d+\/10$/.test(pts.cleared_prizepicks_line), 'safe overs: the posted PrizePicks line is shown beside it: ' + JSON.stringify(pts));
   ok(star.also.length === star.other_lines.length && star.also.every((t) => /^over [\d.]+ .+ \(\d+\/\d+, \d+\/\d+, \d+\/\d+, \d+\/\d+/.test(t)), 'safe overs: every other stat in one string');
-  ok(so.warnings.some((w) => /^NOT_A_PRICE/.test(w)) && so.ai_calls === 0, 'safe overs: says a safe line is not a price; no AI');
+  ok(so.warnings.some((w) => /^NOT_A_PRICE/.test(w)) && !so.warnings.some((w) => /TRIMMED/.test(w)) && so.ai_calls === 0, 'safe overs: says a safe line is not a price; not trimmed; no AI');
+  const page = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', limit: 2 })).structuredContent;
+  const page2 = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', limit: 2, offset: page.results.next_offset })).structuredContent.results;
+  ok(page.results.players.length === 2 && page.results.next_offset === 2 && page.warnings.some((w) => /^MORE_PLAYERS/.test(w)) && page2.players[0].player_id === SO.players[2].player_id, 'safe overs: pages with offset');
   const eight = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', min_hits: 8, stat: 'points' })).structuredContent.results;
   const e1 = eight.players.find((x) => x.player_id === star.player_id);
   ok(e1 && e1.best.stat === 'points' && e1.best.line >= pts.line && +e1.best.cleared.last10.split('/')[0] >= 8, 'safe overs: 8 of 10 gives a line as high or higher');
