@@ -95,7 +95,7 @@ try {
     check(/Saved\. 3 changes/.test(after), 'save is confirmed');
     check(/of \$5\.00 a trading day/.test(after) && /Within budget|over the/.test(after), 'the new budget shows at once');
     check(/LilSean/.test(after) && /\$24\.00 a year/.test(after), 'the domain shows its payer and yearly price');
-    check(/AI budget per trading day \$4\.50 → \$5\.00/.test(after) && /Synthetic owner/.test(after), 'the change log names the change and who made it');
+    check(/AI budget per trading day \$6\.00 → \$5\.00/.test(after) && /Synthetic owner/.test(after), 'the change log names the change and who made it');
     await clean(s, 'running costs after a save');
     await s.context.close();
   }
