@@ -16,7 +16,7 @@ import {
   classifySiteKey, classifyRawKey, stockText, buildSnapshotDay, mergeRunsDay, runFile, rollIndex, textSha, rawBodyText, SITE_INDEX_KEY, RAW_MAX_BYTES,
 } from "../lib/data-archive-site.mjs";
 import {
-  buildReceipt, parseReceipt, planClear, clearWithReceipt, guardCleared, readPruned, hash16, RECEIPT_KEY, PRUNED_KEY, RECEIPT_HEAD,
+  buildReceipt, parseReceipt, planClear, clearWithReceipt, guardCleared, readPruned, hash16, RECEIPT_KEY, PRUNED_KEY, RECEIPT_HEAD, CLEAR_START_DATE,
   RECEIPT_TOKEN_KEY, ensureReceiptToken, readReceiptToken, receiptTokenOk,
 } from "../lib/data-archive-receipt.mjs";
 import { archiveDayCsv } from "../lib/archive-browse.mjs";
@@ -143,14 +143,21 @@ eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-
   ] };
   await store.rawPut(RECEIPT_KEY, Buffer.from(JSON.stringify(receipt)));
   const listing = await store.rawList(ARCHIVE_PREFIX);
-  const plan = planClear({ receipt, listing, pruned: readPruned(null), today: "2026-12-08" });
+  // Before the first clearing date (CLEAR_START_DATE, owner 2026-12-07: wait
+  // for the drive) nothing is cleared, however old.
+  const early = planClear({ receipt, listing, pruned: readPruned(null), today: "2026-12-16" });
+  ok(CLEAR_START_DATE === "2026-12-17" && early.every((x) => x.act === "wait" && x.until === CLEAR_START_DATE), "nothing clears before the start date");
+  const r00 = await clearWithReceipt(store, quiet, { nowIso: "2026-12-16T21:30:00Z", today: "2026-12-16", listing });
+  ok(r00.summary.cleared === 0 && r00.summary.waiting === 6 && r00.summary.startsOn === CLEAR_START_DATE && store.objs.has(archiveKey("site", "2026-11-20")), "the build before it keeps every file and says when clearing starts");
+  ok(planClear({ receipt, listing, pruned: readPruned(null), today: "2026-12-17" })[0].act === "check", "from the start date on, the week-old rule applies");
+  const plan = planClear({ receipt, listing, pruned: readPruned(null), today: "2026-12-08", startDate: "2026-12-08" });
   eq(plan.map((x) => x.act), ["check", "wait", "wait", "check", "keep-month-end", "check"], "a week old to clear; flow waits 10 days; the month's last backup stays");
-  const r1 = await clearWithReceipt(store, quiet, { nowIso: "2026-12-08T21:30:00Z", today: "2026-12-08", listing });
+  const r1 = await clearWithReceipt(store, quiet, { nowIso: "2026-12-08T21:30:00Z", today: "2026-12-08", listing, startDate: "2026-12-08" });
   eq([r1.summary.cleared, r1.summary.waiting, r1.summary.monthEnds, r1.summary.changed], [2, 2, 1, 1], "two cleared, two waiting, one month end kept, one that differs from the Mac kept");
   ok(!store.objs.has(archiveKey("site", "2026-11-20")) && !store.objs.has(archiveKey("backups", "2026-11-27")) && store.objs.has(archiveKey("grades", "2026-11-21")), "only the exact copies left the store");
   const pruned = readPruned(store.objs.get(PRUNED_KEY).toString("utf8"));
   ok(pruned.days.site["2026-11-20"] && pruned.days.backups["2026-11-27"] && pruned.checked[archiveKey("grades", "2026-11-21")], "each cleared day is written down; the mismatch is remembered");
-  const r2 = await clearWithReceipt(store, quiet, { nowIso: "2026-12-08T22:30:00Z", today: "2026-12-08", listing: await store.rawList(ARCHIVE_PREFIX) });
+  const r2 = await clearWithReceipt(store, quiet, { nowIso: "2026-12-08T22:30:00Z", today: "2026-12-08", listing: await store.rawList(ARCHIVE_PREFIX), startDate: "2026-12-08" });
   eq([r2.summary.cleared, r2.summary.done, r2.summary.changed], [0, 2, 1], "the next build reads nothing again");
   // A cleared day is never written again.
   const guarded = guardCleared(store, pruned, quiet);
@@ -190,7 +197,9 @@ eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-
     await write("heatmap.json", { tiles: [1, 2, 3] });
     await write("AAA.json", { spot: 100.25, chains: { 1798761600: { c: [{ s: 100, b: 1, a: 1.1 }], p: [] } }, news: { builtAt: at, sentiment: "bullish", headlines: [] } });
     await write("iv-history/AAA.json", { iv: [0.31, 0.32] });
-    const res = await runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: at, log: quiet });
+    // The run-through clears on Dec 15, so it starts clearing earlier than
+    // the real first clearing date (CLEAR_START_DATE, checked above).
+    const res = await runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: at, log: quiet, clearStartDate: "2026-12-14" });
     eq(res.filter((r) => r.state === "failed"), [], "no step failed at " + at + (close ? " (close)" : ""));
     return res;
   };
@@ -225,7 +234,7 @@ eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-
   eq(opened.missing, [], "every file of the day is found");
   const back = async (rel) => JSON.parse(await readFile(join(mac, "open", "2026-12-07", rel), "utf8"));
   eq([await back("site/heatmap.json"), await back("site/picks.json"), await back("site/private/sports/v1/nba/model.json"), await back("stocks/AAA.json")].map((x) => JSON.stringify(x)),
-    [JSON.stringify({ tiles: [1, 2, 3] }), JSON.stringify({ picks: [] }), JSON.stringify({ fit: 0.25 }), JSON.stringify({ ...stocks1.files["AAA.json"], news: { ...stocks1.files["AAA.json"].news, builtAt: "2026-12-07T21:10:00Z" } })], "the rebuilt day: unchanged files from the day that holds them, changed ones from this day");
+    [JSON.stringify({ tiles: [1, 2, 3] }), JSON.stringify({ picks: [] }), JSON.stringify({ fit: 0.25 }), JSON.stringify((({ chainsIn, ...x }) => ({ ...x, news: { ...x.news, builtAt: "2026-12-07T21:10:00Z" }, chains: { 1798761600: { c: [{ s: 100, b: 1, a: 1.1 }], p: [] } }, chainsFrom: { kind: "chains", date: "2026-12-07", at: "2026-12-07T21:10:00Z" } }))(stocks1.files["AAA.json"]))], "the rebuilt day: unchanged files from the day that holds them, changed ones from this day, the stock's option chains put back from the close");
   ok(!(await exists(join(mac, "open", "2026-12-07", "site", "ram-prices.json"))), "a file gone that day is not brought back");
   ok(await exists(join(mac, "open", "2026-12-07", "runs", "16-10 ET", "picks.json")), "each build's decisions in a folder named for its time");
   const siteCsv = (await readFile(join(mac, "browse", "site", "2026", "2026-12-07-site-files.csv"), "utf8").catch(() => ""));
@@ -235,7 +244,7 @@ eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-
   const tok = readReceiptToken(store.objs.get(RECEIPT_TOKEN_KEY));
   ok(tok && /^[0-9a-f]{64}$/.test(tok.token), "the build made the receipt token");
   eq((await ensureReceiptToken(store)).token, tok.token, "the token is made once, then only read");
-  ok(!receiptTokenOk(tok, "") && !receiptTokenOk(tok, tok.token.slice(0, 63) + "0") && !receiptTokenOk(null, tok.token) && receiptTokenOk(tok, " " + tok.token + " "), "only the exact token passes");
+  ok(!receiptTokenOk(tok, "") && !receiptTokenOk(tok, tok.token.slice(0, 63) + (tok.token.endsWith("0") ? "1" : "0")) && !receiptTokenOk(null, tok.token) && receiptTokenOk(tok, " " + tok.token + " "), "only the exact token passes");
   const { sendReceipt } = await import("./archive-export.mjs");
   const sent = [];
   const site = async (url, init) => {

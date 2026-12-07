@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   archiveKey, parseArchiveKey, packArchive, unpackArchive, flowDays, mergeFlowDay, gradeRun, mergeGradesDay, newsReadOf, mergeNewsDay,
-  chainSnapshot, chainsDay, isPostCloseBuild, signalRun, mergeSignalDay, backupsToPrune, tradingDaysBetween, archiveStatus, isBackupLocalKey, BACKUP_LOCAL_EXTRA, ARCHIVE_PREFIX,
+  chainSnapshot, chainsDay, isPostCloseBuild, isInSessionBuild, intradayRun, mergeIntradayDay, ARCHIVE_KINDS, signalRun, mergeSignalDay, backupsToPrune, tradingDaysBetween, archiveStatus, isBackupLocalKey, BACKUP_LOCAL_EXTRA, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { runDataArchive } from "./data-archive.mjs";
 import { foldClosed, allTimeSummary } from "../lib/closed-archive.mjs";
@@ -66,6 +66,20 @@ const cd = chainsDay([snap], { date: "2026-12-03", at: "x", nowIso: "y" });
 const ccsv = archiveDayCsv(cd)[0];
 eq(ccsv.rows, cd.contracts, "one CSV row per contract");
 ok(ccsv.csv.includes("AAA,100,q,2027-01-01,call,100,1.1,1.2,1.15,0.31,10,3"), "contract fields in order, expiry as a date");
+
+// --- chains at every build during the session (2026-12-07) ------------------------
+ok(isInSessionBuild("2026-12-03T15:00:00Z") && isInSessionBuild("2026-12-03T20:30:00Z") && !isInSessionBuild("2026-12-03T14:00:00Z") && !isInSessionBuild("2026-12-03T21:10:00Z") && !isInSessionBuild("2026-12-05T15:00:00Z"), "10:00-15:59 ET on a trading day only (pre-open and the close excluded)");
+ok(!isInSessionBuild("2026-11-27T18:30:00Z") && isPostCloseBuild("2026-11-27T18:30:00Z"), "a half day's 13:30 build counts as after its 13:00 close");
+ok(ARCHIVE_KINDS.includes("chains-intraday"), "a kind of its own");
+const snap2 = { ...snap, spot: 101 };
+let idd = mergeIntradayDay(null, intradayRun([snap], { at: "2026-12-03T15:00:00Z" }), { date: "2026-12-03", nowIso: "a" });
+idd = mergeIntradayDay(idd, intradayRun([snap2], { at: "2026-12-03T20:30:00Z" }), { date: "2026-12-03", nowIso: "b" });
+idd = mergeIntradayDay(idd, intradayRun([snap2], { at: "2026-12-03T15:00:00Z" }), { date: "2026-12-03", nowIso: "c" });
+eq([idd.count, idd.contracts, idd.runs.map((x) => x.at), idd.runs[0].symbols.AAA.spot], [2, 4, ["2026-12-03T15:00:00Z", "2026-12-03T20:30:00Z"], 101], "one run per build, a rerun replaces its own run");
+eq(intradayRun([], { at: "x" }), null, "no chains, no run");
+const icsv = archiveDayCsv(idd);
+eq(icsv.map((p) => [p.name, p.rows]), [["chains-1000", 2], ["chains-1530", 2]], "one CSV per build, named by its ET time");
+ok(icsv[1].csv.split("\n")[1].startsWith("2026-12-03T20:30:00Z,AAA,101,q,2027-01-01,call,100,1.1,1.2"), "each row carries its build time; numbers unchanged");
 
 // --- unified signal day ----------------------------------------------------------
 const uni = { builtAtIso: "2026-12-03T16:00:00Z", snapshotId: "s", decisions: [{ symbol: "AAA", status: "eligible", direction: "bullish", grade: 6.5, quote: { value: 101.5 }, supporting: [1, 2], opposing: [], blocks: [] }] };
@@ -130,7 +144,35 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }
   const again = await runDataArchive({ store, dataDir: dir, owner: "unusual", nowIso: "2026-12-03T22:00:00Z", log: quiet });
   ok(again.every((r) => r.state === "unchanged"), "an unchanged day is not written again");
   const status = JSON.parse(await (await import("node:fs/promises")).readFile(join(dir, "data-archive-status.json"), "utf8"));
-  ok(status.kinds.length === 9 && status.lastRun.owner === "bake" && status.builtAtIso === closeGrades.builtAtIso, "the status file for the Owner page");
+  ok(status.kinds.length === ARCHIVE_KINDS.length && ARCHIVE_KINDS.length === 10 && status.lastRun.owner === "bake" && status.builtAtIso === closeGrades.builtAtIso, "the status file for the Owner page");
+  ok(!objs.has(archiveKey("chains-intraday", "2026-12-03")), "the close does not go to the intraday kind");
+  // A build during the session: its chains go to chains-intraday, and the
+  // stock copy leaves them out, naming where they are.
+  const midGrades = { ...gradesPayload, builtAtIso: "2026-12-04T16:00:00Z" }; // 11:00 ET
+  await writeFile(join(dir, "grades.json"), JSON.stringify(midGrades));
+  await writeFile(join(dir, "BBB.json"), JSON.stringify({ spot: 50, staleCopy: true, chains: { 1798761600: { c: [{ s: 50, b: 2, a: 2.2 }], p: [] } } }));
+  const mid = await runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: "2026-12-04T16:05:00Z", log: quiet });
+  eq(mid.filter((r) => r.state === "failed"), [], "no step failed during the session");
+  const iday = unpackArchive(objs.get(archiveKey("chains-intraday", "2026-12-04")));
+  eq([iday.count, iday.runs[0].at, iday.runs[0].symbols.AAA.contracts], [1, "2026-12-04T16:00:00Z", 1], "this build's run is kept");
+  ok(!objs.has(archiveKey("chains", "2026-12-04")), "no close copy before the close");
+  const sday = unpackArchive(objs.get(archiveKey("stocks", "2026-12-04")));
+  const aaa = sday?.files?.["AAA.json"];
+  ok(aaa && !aaa.chains && aaa.chainsIn === "chains-intraday archive", "the stock copy points to the intraday chains");
+  ok(sday.files["BBB.json"]?.chains && !sday.files["BBB.json"].chainsIn && !iday.runs[0].symbols.BBB, "a stale copy (chains not archived this build) keeps its chains in the stock copy");
+  // Opening that day on the Mac puts the chains back from the intraday run.
+  const mac = await mkdtemp(join(tmpdir(), "da-mac-"));
+  const { mkdir: mk, readFile: rf } = await import("node:fs/promises");
+  for (const kind of ["stocks", "chains-intraday"]) {
+    const key = archiveKey(kind, "2026-12-04");
+    await mk(join(mac, "raw", key, ".."), { recursive: true });
+    await writeFile(join(mac, "raw", key), objs.get(key));
+  }
+  const { openDay } = await import("./archive-open.mjs");
+  const opened = await openDay({ date: "2026-12-04", kinds: ["stocks"], roots: [mac], to: join(mac, "open"), log: quiet });
+  const back = JSON.parse(await rf(join(mac, "open", "2026-12-04", "stocks", "AAA.json"), "utf8"));
+  eq([opened.missing, back.chains?.["1798761600"]?.c?.[0]?.a, back.chainsFrom, "chainsIn" in back], [[], 1.1, { kind: "chains-intraday", date: "2026-12-04", at: "2026-12-04T16:00:00Z" }, false], "the opened stock file has its chains again, saying which build they came from");
+  await rm(mac, { recursive: true, force: true });
   await rm(dir, { recursive: true, force: true });
 }
 
