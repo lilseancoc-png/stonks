@@ -84,10 +84,10 @@ assert.equal(request.body.output_config.effort, "low");
 assert.equal(request.body.max_tokens, 3072);
 delete process.env.AI_NARRATIVE_THINKING;
 // The upgrade guard: on under the guard, off at or past it, 0 = no guard.
-assert.equal(aiUpgradeGuardFrom({}), 4);
-assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "" }), 4);
+assert.equal(aiUpgradeGuardFrom({}), 5.5);
+assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "" }), 5.5);
 assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "2.5" }), 2.5);
-assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "x" }), 4);
+assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "x" }), 5.5);
 assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "4" }), true, "today's fixture spend is far under $4");
 assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "0.0000001" }), false, "at or past the guard the upgrade steps down");
 assert.equal(aiUpgradeOn("narrative", { AI_UPGRADE_GUARD_USD: "0" }), true, "0 turns the guard off");

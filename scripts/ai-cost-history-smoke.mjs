@@ -24,7 +24,7 @@ ok("row: batch buckets price at the batch rate, unknown models are listed as unp
 const prev = { v: 1, days: Array.from({ length: 420 }, (_, i) => ({ d: new Date(Date.UTC(2025, 8, 1 + i)).toISOString().slice(0, 10), calls: 1, usd: 0.5 })) };
 const hist = upsertAiCostHistory(prev, usage, estimateAiBucketCost, { now: "2026-11-08T00:00:00.000Z" });
 ok("upsert: old days kept, ledger days replaced, trimmed to the newest N", hist.days.length === AI_COST_HISTORY_DAYS && hist.days[hist.days.length - 1].d === "2026-11-07" && hist.days.find((d) => d.d === "2026-11-05").calls === 86 && hist.days.find((d) => d.d === "2026-11-07").calls === 0 && hist.days[0].d > prev.days[0].d);
-ok("upsert: sorted, stamped, target is the $4.50 default budget", hist.days.every((d, i) => !i || d.d > hist.days[i - 1].d) && hist.updatedAt === "2026-11-08T00:00:00.000Z" && hist.target === 4.5);
+ok("upsert: sorted, stamped, target is the $6 default budget", hist.days.every((d, i) => !i || d.d > hist.days[i - 1].d) && hist.updatedAt === "2026-11-08T00:00:00.000Z" && hist.target === 6);
 const fresh = upsertAiCostHistory(null, usage, estimateAiBucketCost);
 ok("upsert: a first write starts from the ledger alone", fresh.days.length === 3);
 const sum = summarizeAiCost(hist, { today: "2026-11-07" });

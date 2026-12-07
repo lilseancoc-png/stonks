@@ -51,6 +51,11 @@ on:
         required: false
         default: false
         type: boolean
+      engine_slot:
+        description: "An engines-clock slot (12:00 / 14:30 ET): full build, engines only - no Top Picks, swing desks, Brief or fresh narratives"
+        required: false
+        default: false
+        type: boolean
       reason:
         description: "Run title. The Top Picks watchdog sets it on a retry; leave blank otherwise"
         required: false
@@ -104,6 +109,7 @@ jobs:
           MANUAL_SWING_DESKS: ${{ inputs.refresh_swing_desks }}
           MANUAL_BRIEF: ${{ inputs.refresh_brief }}
           TRANSCRIPTS_ONLY: ${{ inputs.transcripts_only }}
+          ENGINE_SLOT: ${{ inputs.engine_slot }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -178,6 +184,16 @@ jobs:
           if [ "$ET_DAY" -le 5 ] && { [ "$ET_MIN" -eq 660 ] || [ "$ET_MIN" -eq 810 ] || [ "$ET_MIN" -eq 970 ]; }; then
             REFRESH_BRIEF=true
           fi
+          # An engines-clock slot (12:00 / 14:30 ET, 2026-12-07): the engines
+          # manage and may open, and nothing else is refreshed - no Top Picks,
+          # no swing desks, no Brief and no fresh narratives (the 11:00 or
+          # 13:30 read carries), so the build adds almost no AI spend.
+          if [ "${ENGINE_SLOT:-false}" = "true" ]; then
+            REFRESH_TOP_PICKS=false
+            REFRESH_SWING_DESKS=false
+            REFRESH_BRIEF=false
+            REFRESH_NARRATIVES=false
+          fi
           echo "refresh_top_picks=$REFRESH_TOP_PICKS" >> "$GITHUB_OUTPUT"
           echo "refresh_swing_desks=$REFRESH_SWING_DESKS" >> "$GITHUB_OUTPUT"
           # The post-close 16:10 bake carries a fresh 15:30 narrative read
@@ -203,6 +219,17 @@ jobs:
           elif [ "$ET_DAY" -le 5 ] && { [ "$ET_MIN" -eq 540 ] || [ "$ET_MIN" -eq 1140 ]; }; then
             echo "mode=transcripts" >> "$GITHUB_OUTPUT"
             echo "Dispatch at $LABEL routes to the earnings-call transcript pass."
+          elif [ "${ENGINE_SLOT:-false}" = "true" ]; then
+            # Engines only, and only inside the regular session: a slot that
+            # arrives late (after the bell, or on a half day) is a no-op, and
+            # the extended-hours passes cover what follows the close.
+            if [ "$ET_DAY" -gt 5 ] || [ "$ET_MIN" -lt 600 ] || [ "$ET_MIN" -ge "$CLOSE_MIN" ]; then
+              echo "mode=skip" >> "$GITHUB_OUTPUT"
+              echo "Engine slot at $LABEL is outside the regular session; no-op."
+            else
+              echo "mode=build" >> "$GITHUB_OUTPUT"
+              echo "Engine slot at $LABEL routes to an engines-only full build (no Top Picks, swing desks, Brief or fresh narratives)."
+            fi
           elif [ "$ET_DAY" -le 5 ] && { [ "$ET_MIN" -eq 600 ] || [ "$ET_MIN" -eq 660 ] || [ "$ET_MIN" -eq 810 ] || [ "$ET_MIN" -eq 930 ] || [ "$ET_MIN" -eq 970 ]; }; then
             echo "mode=build" >> "$GITHUB_OUTPUT"
             echo "Dispatch at $LABEL routes to the full market-data build (Top Picks=$REFRESH_TOP_PICKS, swing desks=$REFRESH_SWING_DESKS, Brief=$REFRESH_BRIEF)."
@@ -945,24 +972,44 @@ jobs:
           gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
           echo "Webull mirror: dispatched (Webull paper reconciliation workflow)."
 
-      - name: Mirror engine exits from a management pass to Webull paper
+      - name: Mirror engine trades from a non-Top-Picks run to Webull paper
         # The management pack (2026-12-01): the 10:00 and 13:30 ET builds
         # also run the strategy engines' exits and scale-outs (no entries).
-        # When that pass closed or trimmed a trade (./engines-run.json,
-        # gitignored, counts only), send the same mirror workflow so the
-        # Webull paper account sells it now rather than at the next Top Picks
-        # run. Owner Settings ENGINES_MANAGE off: the pass does not run.
+        # Since 2026-12-07 the engines also open on every in-session build
+        # (ENGINES_EVERY_RUN) and sell shares after the close at 16:10 ET
+        # (ENGINES_EXTENDED), so this dispatch follows any run that opened,
+        # closed or trimmed a trade (./engines-run.json, gitignored, counts
+        # only) and the Webull paper account acts on it now rather than at
+        # the next Top Picks run. Owner Settings ENGINES_MANAGE off: the
+        # 10:00 / 13:30 pass does not run.
         if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && needs.route.outputs.refresh_top_picks != 'true' && steps.flush.outcome == 'success' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -f engines-run.json ] && node -e 'const r = JSON.parse(require("fs").readFileSync("engines-run.json", "utf8")); process.exit(r.ran && r.manage && (r.closed > 0 || r.trimmed > 0) ? 0 : 1);'; then
+          if [ -f engines-run.json ] && node -e 'const r = JSON.parse(require("fs").readFileSync("engines-run.json", "utf8")); process.exit(r.ran && ((r.opened || 0) > 0 || (r.closed || 0) > 0 || (r.trimmed || 0) > 0) ? 0 : 1);'; then
             gh workflow run webull-mirror.yml --ref "${GITHUB_REF_NAME:-main}" -f follow_ups=4
-            echo "Webull mirror: dispatched after the engines' management pass."
+            echo "Webull mirror: dispatched after an engines run."
           else
-            echo "Webull mirror: nothing closed or trimmed by a management pass."
+            echo "Webull mirror: the engines opened, closed and trimmed nothing."
           fi
+
+      - name: Keep the engines clock running
+        # The 23/5 schedule (2026-12-07): engines-clock.yml walks a table of
+        # slots (lib/engines-clock.mjs) and dispatches the next one - the
+        # 12:00 / 14:30 ET engine builds and the extended-hours price passes
+        # from 16:30 ET through 09:15 ET. GitHub's own cron runs it only as a
+        # five-times-a-day backup, so every build re-seeds the chain: the
+        # clock recomputes the next slot from the clock, and its concurrency
+        # group cancels a sleeping run, so a doubled or dead chain heals
+        # itself at the next build. Repo variable ENGINES_CLOCK=off stops it.
+        if: ${{ always() && vars.PRIVATE_DATA_ENABLED == '1' && vars.ENGINES_CLOCK != 'off' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run engines-clock.yml --ref "${GITHUB_REF_NAME:-main}"
+          echo "Engines clock: re-seeded."
 
       - name: Start the Webull end-of-day window
         # GitHub's cron for webull-eod.yml has fired hours late (after the
