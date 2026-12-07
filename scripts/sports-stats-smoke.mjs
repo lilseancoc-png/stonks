@@ -175,8 +175,17 @@ ok(npRows.some((r) => r.season === 2025), 'and some of them are from last season
   const deepLog = await buildPlayerLog({ load: load2, sport: 'nba', playerId: pid, seasons: [2026], history: [2025], nowMs, limit: CHART_LIMIT });
   const all = L.rows.concat(N.rows).filter((r) => r.player_id === pid);
   eq([deepLog.total_games, deepLog.games.some((x) => x.season === 2025), plain.games.some((x) => x.season === 2025)], [all.length, true, false], 'history seasons add to the game log');
-  ok(deepLog.summaries.points.games > plain.summaries.points.games, 'and to the averages');
+  eq([deepLog.summaries.points.average, deepLog.summaries.points.games], [plain.summaries.points.average, plain.summaries.points.games], 'the average, median and range stay on the current seasons');
+  const vals = all.filter((r) => r.played).sort((a, b) => b.date.localeCompare(a.date) || b.game_id.localeCompare(a.game_id)).map((r) => r.stats.points);
+  eq([deepLog.summaries.points.last20, deepLog.summaries.points.last50], [r1(avg(vals.slice(0, 20))), r1(avg(vals.slice(0, 50)))], 'the 20- and 50-game windows reach into the older season');
   eq(JSON.stringify(deepLog.forecast), JSON.stringify(plain.forecast), 'the forecast reads only the stored seasons');
+}
+// A history season names its own retired players (players file: current only).
+{
+  const rec = { schema_version: 1, sport: 'nba', season: 2019, history_only: true, names: { ghost1: 'Old Timer' }, ...packRows([{ ...L.rows.find((r) => r.played), player_id: 'ghost1', season: 2019 }]) };
+  const loadH = async (kind, opts = {}) => (kind === 'player-games' && opts.season === 2019 ? rec : load(kind, opts));
+  const lh = await buildLeaders({ load: loadH, sport: 'nba', seasons: [2025, 2019], season: 2019 });
+  eq([lh.season, lh.players.map((p) => p.name)], [2019, ['Old Timer']], 'leaders of a history season read its own names');
 }
 // `history` seasons only add meetings: with last season passed as history
 // (not a stored season) the player averages stay on this season.

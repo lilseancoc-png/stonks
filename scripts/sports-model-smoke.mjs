@@ -482,6 +482,7 @@ ok(!asked.includes(NFLVERSE_URLS.weekly(2023)));
   ok(run1.status.integrity.archive?.['2025']?.player_games > 0, 'the history season carries its own integrity counts');
   const hist = JSON.parse(arch.objects.get(SPORTS_PREFIX + 'nfl/player-games/2025.json'));
   ok(hist.history_only === true && hist.complete === true, 'history season stored complete and marked history_only');
+  ok(hist.names && Object.keys(hist.names).length > 0 && Object.values(hist.names).every((n) => typeof n === 'string' && n), 'it carries its own players\' names (retired players are not in the players file)');
   const histGames = JSON.parse(arch.objects.get(SPORTS_PREFIX + 'nfl/games/2025.json'));
   ok(histGames.history_only === true, 'its games record too');
   const seen2 = [];
