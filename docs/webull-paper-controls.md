@@ -609,6 +609,53 @@ Primary references: [Webull options orders](https://developer.webull.com/apis/do
 [NYSE calendar](https://www.nyse.com/trade/hours-calendars), and
 [R2 conditional writes](https://developers.cloudflare.com/r2/api/s3/extensions/).
 
+## Extended hours (2026-12-07)
+
+Webull's 23/5 window is live, so the mirror places engine **share** orders
+outside 09:30-16:00 ET. Nothing else changes: options are core-only, and
+nothing is ever sold short.
+
+**The session goes on the order.** `buildOrder` takes a `tradingSession` and
+sets `support_trading_session` on a stock order: `CORE` (09:30-16:00), `ALL`
+(04:00-20:00, pre-market and after-hours) or `NIGHT` (20:00-04:00). Time in
+force stays `DAY`, the quantity stays whole shares, and an option order is
+always `CORE`. `orderSession(trade, phase, atMs)` in `lib/webull-mirror.mjs`
+decides: the current session from `tradingSessionAt` (`lib/extended-hours.mjs`),
+then `null` for anything that may not go now - any option, a short sale, a
+phase the mode does not allow, or a session with no Webull name. A `null`
+session means the order is not placed, not that it is placed at CORE.
+`ENGINES_EXTENDED` sets the mode: `entries` (buy and sell), `exits` (sell
+only) or `off` (regular hours only); overnight is sell-only in every mode,
+because the paper account's overnight prices read about 15 minutes late.
+
+**Prices.** Outside regular hours `makeWebullStockFetcher` reads the stock
+snapshot with `extend_hour_required` and `overnight_required` and prices from
+`extendedQuote`: the night book from the `ovn_*` fields, pre-market and
+after-hours from the top-level bid and ask with `extend_hour_last_price` as
+the fallback. A quote more than 20 minutes old, or a spread wider than 2.5%,
+is refused and the order waits. Yahoo is not used as a cross-check outside
+regular hours (it has no extended book for most names).
+
+**Entries stay valid past their day.** An entry opened after the close would
+otherwise die with its ET date, so `extendedEntryOpen` keeps it fillable
+until the next regular close, and the session-ended finish does not retire a
+trade while that holds.
+
+**Unchanged:** resting stop orders are CORE-only (a stop order outside
+regular hours is refused), every exit still walks the same price ladder, and
+the trim step, the cash check, the quota counter and the holdings
+reconciliation all behave as they do in the regular session. Each run's log
+line carries the session name when it is not `CORE`; no price, ticker or
+balance is logged.
+
+**Error to expect from a mistake here:** an option order outside 09:30-16:00
+returns HTTP 417 `OPENAPI_OPTION_ONLY_SUPPORT_MARKET_IN_CORE_TIME`, and a
+stock order outside its declared session returns 417
+`OPENAPI_NO_NIGHT_TRADING_TIME`.
+
+Primary reference: [Webull stock orders](https://developer.webull.com/apis/docs/trade-api/stock/)
+("support_trading_session", added in the 2026-11-28 changelog).
+
 ## Call limits (2026-11-23)
 
 Webull counts calls per app key and per endpoint. On the sandbox host, the

@@ -20,8 +20,14 @@ const T = closureTables();
 eq(R.nextLabel("oi", { dateKey: "2026-11-25", minutes: 18 * 60 }, T.holidays, T.halfDays), "Fri ~08:30 ET", "OI scans skip Thanksgiving");
 const halfDayBuild = R.nextRun("build", { dateKey: "2026-11-27", minutes: 14 * 60 }, T.holidays, T.halfDays);
 eq(halfDayBuild && halfDayBuild.minutes, 16 * 60 + 10, "a half day skips the 15:30 build");
-const normalBuild = R.nextRun("build", { dateKey: "2026-11-25", minutes: 14 * 60 }, T.holidays, T.halfDays);
+const normalBuild = R.nextRun("build", { dateKey: "2026-11-25", minutes: 15 * 60 }, T.holidays, T.halfDays);
 eq(normalBuild && normalBuild.minutes, 15 * 60 + 30, "a normal day keeps the 15:30 build");
+// The engines-clock slots (2026-12-07): both run on a normal day, and the
+// 14:30 one is past a 1:00 p.m. close, so an early close skips it.
+const engineSlot = R.nextRun("build", { dateKey: "2026-11-25", minutes: 14 * 60 }, T.holidays, T.halfDays);
+eq(engineSlot && engineSlot.minutes, 14 * 60 + 30, "a normal day runs the 14:30 engine slot");
+const noonSlot = R.nextRun("build", { dateKey: "2026-11-27", minutes: 11 * 60 + 30 }, T.holidays, T.halfDays);
+eq(noonSlot && noonSlot.minutes, 12 * 60, "the 12:00 engine slot runs on a half day too (the market is open)");
 eq(R.nextLabel("build", { dateKey: "2026-11-25", minutes: 18 * 60 }, T.holidays, T.halfDays), "Fri 10:00 ET", "full builds still skip Thanksgiving");
 const goodFriday = R.nextRun("weekly", { dateKey: "2026-04-02", minutes: 12 * 60 }, T.holidays, T.halfDays);
 eq(goodFriday && goodFriday.dateKey, "2026-04-03", "the weekly job runs on Good Friday (GitHub cron, no holiday check)");

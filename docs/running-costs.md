@@ -60,7 +60,7 @@ change has a name, a time and an undo on Settings):
 
 | Key | Default | What |
 |---|---|---|
-| `COST_BUDGET_DAY_USD` | 4.5 | AI budget per trading day ($0.50 to $50; $4.50 since 2026-12-03, $4 before). Also the build's hard daily dollar cap (`aiUsdCapFrom`) |
+| `COST_BUDGET_DAY_USD` | 6 | AI budget per trading day ($0.50 to $50; $6 since 2026-12-07, $4.50 from 2026-12-03, $4 before). Also the build's hard daily dollar cap (`aiUsdCapFrom`) |
 | `COST_CLAUDE_CREDIT_USD` | 100 | Monthly Claude credit (0 hides the line) |
 | `COST_PAYER_<CLAUDE, GEMINI, VERCEL, R2, GITHUB, DOMAIN, OTHER>` | Claude MiniMe; Vercel, R2, GitHub free plan; others not set | Who pays: MiniMe, LilSean, Shared, Free plan, Not set |
 | `COST_<VERCEL, R2, GITHUB, OTHER>_USD` | 0 | Price per month |
