@@ -74,7 +74,7 @@ await put("engines-record.json", { builtAtIso: iso(5), open: [
 ], closed: [{ tradeId: "E0", engine: "technicals", symbol: "NVDA", side: "call", entryDate: "2026-11-10", exitDate: "2026-11-05", outcome: "loss", optionPnlPct: -40 }] });
 await put("engines.json", { builtAtIso: iso(5), engines: [{ id: "technicals", open: [{}] }], scorecard: { rows: [{ id: "technicals", n: 40, avg: -9, winRate: 0.3 }] } });
 await put("source-health.json", { builtAtIso: iso(5), sources: [{ id: "yahoo-chains", state: "ok" }, { id: "gdelt-news", state: "partial", streak: 3, review: true }, { id: "accelerator-prices", state: "ok", streak: 3, review: true }], engineFeeds: { feeds: [{ id: "bars", state: "ok" }, { id: "news", state: "fail", detail: "coverage 10%" }, { id: "crowd", state: "warn", why: ["old shape"] }] } });
-await put("ai-cost-history.json", { days: [{ d: "2026-11-20", usd: 1.2, calls: 300 }, { d: "2026-11-23", usd: 4.6, calls: 900 }, { d: "2026-11-24", usd: 1.5, calls: 400 }] });
+await put("ai-cost-history.json", { days: [{ d: "2026-11-20", usd: 1.2, calls: 300 }, { d: "2026-11-23", usd: 6.6, calls: 900 }, { d: "2026-11-24", usd: 1.5, calls: 400 }] });
 await put("quant-labs.json", { builtAt: iso(5), calibration: { sources: [{ id: "toppicks-pop", n: 60, verdict: "worse", brier: 0.3 }, { id: "picks-pop", n: 47, verdict: "worse" }, { id: "loop", n: 40, verdict: "good" }] }, registry: { rows: [{ id: "book-a", n: 50, verdict: "lucky", t: 2.1, tNeeded: 3 }], summary: { holds: 0, lucky: 1 } } });
 await put("calendar.json", { builtAtIso: iso(5), events: [{ date: "2026-11-26", type: "earnings", symbol: "DE" }, { date: "2026-12-04", type: "macro", title: "Jobs report" }], coverage: {} });
 await put("heatmap.json", { builtAtIso: iso(1), tickers: [{ t: "AAPL", sp: 200 }, { t: "MSFT", sp: 400 }] });
@@ -126,7 +126,7 @@ await t("planted faults are caught", () => {
   assert.equal(r("forward.lookahead").state, "fail"); assert.ok(has("forward.lookahead", /E0/));
   assert.equal(r("forward.calibration").state, "fail");
   assert.equal(r("forward.calibration").items.find((i) => i.subject === "picks-pop").state, "warn", "an expected gap is a warn");
-  assert.ok(/budget \$4/.test(r("cost.ai").finding), r("cost.ai").finding);
+  assert.ok(/budget \$6/.test(r("cost.ai").finding), r("cost.ai").finding);
   assert.equal(r("bias.model-vs-real").state, "warn");
   assert.equal(r("bias.overfit").state, "warn");
   assert.equal(r("labels.events").state, "fail");

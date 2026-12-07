@@ -1,0 +1,61 @@
+name: Engines clock
+
+# Walks the engine slots that sit outside the five cron-job.org build times
+# (2026-12-07, 23/5 trading; lib/engines-clock.mjs, docs/engines.md
+# "Extended hours"):
+#   12:00 and 14:30 ET  a full in-session build whose engine step manages open
+#                       trades and may open new ones (no Top Picks, no swing
+#                       desks, no Brief, no fresh narratives)
+#   16:30-19:30 ET      after-hours Webull paper mirror passes
+#   20:30, 22:30, 00:30, 02:30 ET   overnight passes (share exits only)
+#   04:30, 06:30, 08:00, 09:15 ET   pre-market passes
+#
+# Each run works out the next slot from the table, waits for it, dispatches
+# the work and starts the next run, so GitHub's late cron never shifts a slot.
+# The crons below only restart a lost chain; a late start takes the next slot
+# instead of the one it missed. The 10:00, 13:30 and 16:10 ET builds also
+# start a run, which seeds the chain each trading day.
+#
+# Its own queue, and a newer run cancels an older one, so the chain can never
+# double up or hold the shared stonks-data-commit queue.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Restarts only (UTC; GitHub's cron is late, which this workflow absorbs).
+    # 01:05 covers the evening and the Sunday-night start of the week, 05:05
+    # and 09:05 the overnight and pre-market stretches, 13:05 the last
+    # pre-market slot.
+    - cron: "5 1,5,9,13 * * *"
+
+concurrency:
+  group: stonks-engines-clock
+  cancel-in-progress: true
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  clock:
+    if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && vars.ENGINES_CLOCK != 'off' }}
+    runs-on: ubuntu-latest
+    # The longest wait is the 150-minute window in lib/engines-clock.mjs plus
+    # the dispatches.
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            scripts/engines-clock.mjs
+            lib/engines-clock.mjs
+            lib/extended-hours.mjs
+            lib/us-equity-calendar.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Wait for the next engine slot, dispatch it, start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/engines-clock.mjs

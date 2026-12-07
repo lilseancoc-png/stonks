@@ -19,7 +19,7 @@ const output = process.env.RUNNING_COSTS_BROWSER_OUT || resolve(tmpdir(), 'stonk
 await mkdir(output, { recursive: true });
 
 // Thirty Eastern days ending today: $1.50 a trading day, $0.20 on weekends,
-// and the last trading day before today at $4.80, over the $4.50 budget.
+// and the last trading day before today at $6.80, over the $6 budget.
 const etToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const weekend = (d) => [0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay());
@@ -28,13 +28,13 @@ while (weekend(lastTrading)) lastTrading = addDays(lastTrading, -1);
 const etDays = [];
 for (let i = 29; i >= 0; i--) {
   const d = addDays(etToday, -i);
-  const usd = d === lastTrading ? 4.8 : (weekend(d) ? 0.2 : 1.5);
+  const usd = d === lastTrading ? 6.8 : (weekend(d) ? 0.2 : 1.5);
   etDays.push({ d, calls: Math.round(usd * 60), usd, providers: { claude: usd * 0.9, gemini: usd * 0.1 },
     models: { 'claude-sonnet-5-5': usd * 0.6, 'claude-haiku-5-5': usd * 0.3, 'gemini-3.6-flash': usd * 0.1 },
     types: { 'pick-thesis': { calls: 6, usd: usd * 0.5 }, 'ticker-judgment': { calls: 50, usd: usd * 0.3 }, 'brief-hourly': { calls: 4, usd: usd * 0.2 } } });
 }
 const days = etDays.map((r) => ({ d: r.d, calls: r.calls, usd: r.usd, models: r.models, types: r.types }));
-const baseHist = { v: 2, target: 4.5, updatedAt: new Date().toISOString(), days, etDays, config: runningCostsConfigFromEnv({}), bill: null };
+const baseHist = { v: 2, target: 6, updatedAt: new Date().toISOString(), days, etDays, config: runningCostsConfigFromEnv({}), bill: null };
 const billHist = { ...baseHist, bill: { ok: true, fetchedAt: new Date().toISOString(), refreshedAt: new Date().toISOString(), monthUsd: 21.37, keyNames: { k1: 'Mingstreet' },
   days: etDays.slice(-5).map((r) => ({ d: r.d, usd: r.usd * 0.95, models: {}, keys: { k1: r.usd * 0.95 } })) } };
 
@@ -68,8 +68,8 @@ try {
     await s.page.locator('#running-costs-root .rc-tiles').first().waitFor({ timeout: 15000 });
     await settle(s.page, 500);
     const txt = await s.page.locator('#running-costs-root').innerText();
-    check(/Today \((trading day|market closed)\)/.test(txt) && /of \$4\.50 a trading day/.test(txt), 'today shows against the $4.50 budget');
-    check(/cost \$4\.80, over the \$4\.50 budget/.test(txt), 'the last trading day over the budget gives a warning');
+    check(/Today \((trading day|market closed)\)/.test(txt) && /of \$6\.00 a trading day/.test(txt), 'today shows against the $6 budget');
+    check(/cost \$6\.80, over the \$6\.00 budget/.test(txt), 'the last trading day over the budget gives a warning');
     check(/Warnings only\. No AI call is stopped/.test(txt), 'the warning says nothing is stopped');
     check(/This month so far/.test(txt) && /trading days ×/.test(txt), 'the month budget is trading days times the daily budget');
     check(/Claude credit used/.test(txt) && /of \$100 this month/.test(txt), 'the Claude credit tile');

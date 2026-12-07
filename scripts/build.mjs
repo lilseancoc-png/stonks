@@ -148,7 +148,8 @@ import { OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
 // build ran without the preload). picksTag is stamped on new record trades.
 const OWNER_SETTINGS_REPORT = (() => { try { const r = JSON.parse(process.env.OWNER_SETTINGS_REPORT || "null"); return r && typeof r === "object" ? r : null; } catch { return null; } })();
 import { buildCrowdPayload, buildCrowdOwner, readCrowdPrior, writeCrowdFiles, marketGauges, crowdScoresForRow, CROWD_KEY, CROWD_OWNER_KEY } from "../lib/crowd/index.mjs";
-import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, loadEnginesResearch, flagshipCompare, enginesEnabled, ENGINES_RECORD_KEY, ENGINES_STATE_KEY } from "../lib/engines/index.mjs";
+import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, sessionPatchView, loadEnginesResearch, flagshipCompare, enginesEnabled, ENGINES_RECORD_KEY, ENGINES_STATE_KEY, ENGINES_VIEW_KEY } from "../lib/engines/index.mjs";
+import { engineSwitches } from "../lib/engines/config.mjs";
 import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
@@ -160,7 +161,7 @@ import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPubli
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
 import { buildEnginesHistory, ENGINES_HISTORY_KEY, ENGINES_HISTORY_RESULTS } from "../lib/engines-history.mjs";
 import { AI_COST_HISTORY_KEY, AI_COST_ET_LEDGER_DAYS, addEtCost, etDayOf, parseAiCostHistory, pruneEtCost, upsertAiCostHistory } from "../lib/ai-cost-history.mjs";
-import { runningCostsConfigFromEnv } from "../lib/running-costs.mjs";
+import { runningCostsConfigFromEnv, COST_BUDGET_DEFAULT } from "../lib/running-costs.mjs";
 import { anthropicBillDue, fetchAnthropicBill } from "../lib/anthropic-cost.mjs";
 import { refreshCorporateStructure, CORPORATE_STATE_VERSION } from "../lib/corporate-structure/collector.mjs";
 import { buildCorporateViews } from "../lib/corporate-structure/assemble.mjs";
@@ -34579,37 +34580,41 @@ const AI_SLOT_POLL_BUFFER_MS = 120;
 // (owner): under Claude the ledger counts cache-read input tokens too (60% of
 // the day's input on 2026-11-30), so 4M ran out by 15:30 ET at only ~$1.70.
 // The dollar cap below now holds spend to the daily budget.
-const AI_DAILY_TOKEN_CAP = Number(process.env.AI_DAILY_TOKEN_CAP || 10_000_000);
+// 14,000,000 since 2026-12-07 (owner: $6 budget for 23/5 engine management).
+const AI_DAILY_TOKEN_CAP = Number(process.env.AI_DAILY_TOKEN_CAP || 14_000_000);
 // Daily DOLLAR ceiling (2026-11-30): today's estimated AI spend (the same
 // per-bucket estimate the usage summary and Running costs page show) may not
 // pass the Owners' budget. AI_DAILY_USD_CAP wins, else the Owner Settings
-// budget COST_BUDGET_DAY_USD, else $4.50 ($4 until 2026-12-03). Bulk calls stop AI_RESERVED_USD short
+// budget COST_BUDGET_DAY_USD, else $6 ($4.50 until 2026-12-07, $4 until 2026-12-03). Bulk calls stop AI_RESERVED_USD short
 // of it so the narrative + Brief calls still run. 0 disables.
 const AI_DAILY_USD_CAP = aiUsdCapFrom(process.env);
 const AI_RESERVED_USD = Math.max(0, Number(process.env.AI_RESERVED_USD ?? 0.2) || 0);
-// 1,000 since 2026-12-03 (750 before): a peak earnings day needs 600-700
-// calls, and at 750 bulk calls stopped at 680. daily.yml passes the repo
+// 1,400 since 2026-12-07 (owner: $6 budget, 23/5 engine runs; 1,000 from
+// 2026-12-03, 750 before): a peak earnings day needs 600-700 calls, and the
+// extra engine refreshes add news re-reads. daily.yml passes the repo
 // variable AI_DAILY_CALL_CAP_OVERRIDE (unset = this default); the old
 // AI_DAILY_CALL_CAP repo variable is no longer read.
-const AI_DAILY_CALL_CAP = Number(process.env.AI_DAILY_CALL_CAP || 1000);
+const AI_DAILY_CALL_CAP = Number(process.env.AI_DAILY_CALL_CAP || 1400);
 // AI upgrades and their budget guard (2026-12-03). Four upgrades spend more
 // for better answers: thinking on the narratives and Briefs
 // (AI_NARRATIVE_THINKING), thinking plus a fuller paragraph on the per-stock
 // news read (AI_NEWS_DEEPER), and thinking plus up to five searches on the
 // Top Picks research (AI_RESEARCH_DEEPER). Each is an Owner Settings switch
 // (on unless "0"). While today's (UTC) estimated spend is at or past
-// AI_UPGRADE_GUARD_USD ($4.00, Owner Settings; 0 = no guard), every upgrade
+// AI_UPGRADE_GUARD_USD ($5.50 since 2026-12-07, $4.00 before; Owner
+// Settings; 0 = no guard), every upgrade
 // runs on its earlier, cheaper settings for the rest of the day. The guard
-// sits under the $4.50 dollar cap and its $4.30 bulk stop, which stay the
+// sits under the $6 dollar cap and its $5.80 bulk stop, which stay the
 // hard limits. The news read's prompt text follows its switch only (never
 // the guard), so the judgment cache is not re-read when the guard trips.
+export const AI_UPGRADE_GUARD_DEFAULT = 5.5;
 const AI_UPGRADE_GUARD_USD = aiUpgradeGuardFrom(process.env);
 let _aiUpgradeGuardLogged = false;
 export function aiUpgradeGuardFrom(env = {}) {
   const raw = env.AI_UPGRADE_GUARD_USD;
-  if (raw == null || String(raw).trim() === "") return 4;
+  if (raw == null || String(raw).trim() === "") return AI_UPGRADE_GUARD_DEFAULT;
   const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : 4;
+  return Number.isFinite(n) && n >= 0 ? n : AI_UPGRADE_GUARD_DEFAULT;
 }
 // The three upgrade switches by name, each read from the environment as it
 // stands (the Owner Settings preload sets them before the build starts).
@@ -34676,7 +34681,7 @@ export function aiUsdCapFrom(env = {}) {
     const n = Number(raw);
     if (Number.isFinite(n) && n >= 0) return n;
   }
-  return 4.5;
+  return COST_BUDGET_DEFAULT;
 }
 // Today's estimated spend, summed per model bucket (unpriced models count 0).
 function aiUsdToday() {
@@ -42096,7 +42101,7 @@ async function main() {
     quantLabsLoaded = null;
     console.warn(`[quant-labs] prior files unavailable (${String(err?.message || err).split("\n")[0]})`);
   }
-  let enginesLoaded = null;
+  let enginesLoaded = null, enginesSessionQueue = null, enginesSessionApplied = null;
   try {
     enginesLoaded = await loadEngineFiles(DATA_DIR);
     if (enginesLoaded.skip) console.warn(`[engines] ${enginesLoaded.error}; engines skipped this build, stored copies kept`);
@@ -42105,6 +42110,22 @@ async function main() {
     enginesLoaded = null;
     console.warn(`[engines] prior files unavailable (${String(err?.message || err).split("\n")[0]})`);
   }
+  // The engines' extended-hours price passes (2026-12-07, 23/5 trading;
+  // lib/webull-session.mjs): each pre-market, after-hours or overnight pass
+  // of the Webull mirror queued the prices it read for open engine share
+  // trades in the request-time-exclusive engines-session.json. The queue is
+  // read here, before the wipe, and replayed into the record in the engines
+  // step below. The mirror clears what a bake has applied.
+  if (enginesLoaded && !enginesLoaded.skip) {
+    try {
+      const ses = await import("../lib/webull-session.mjs");
+      enginesSessionQueue = ses.readSessionQueue(await readFile(resolve(DATA_DIR, ses.SESSION_QUEUE_KEY)).catch(() => null));
+    } catch (err) {
+      enginesSessionQueue = null;
+      console.warn(`[engines] extended-hours queue unreadable — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
+
   // Data source health (lib/source-health.mjs): the 60-day state history is
   // read BEFORE the wipe; the table itself is rebuilt at the end of the bake.
   let priorSourceHealth = null;
@@ -44068,16 +44089,46 @@ async function main() {
   }
   if (enginesLoaded) {
     let enginesRan = false;
-    // The management pack (2026-12-01, lib/engines/index.mjs manageOnly):
-    // the other in-session builds (10:00 and 13:30 ET) also mark the signal
-    // engines' open trades and run their exits and scale-outs; entries stay
-    // on the 11:00 and 15:30 ET Top Picks runs. runEngines skips a build
-    // outside market hours and when ENGINES_MANAGE is off.
-    const enginesManageOnly = !refreshTopPicks;
+    // Every in-session run (2026-12-07, 23/5 trading; Owner Settings
+    // ENGINES_EVERY_RUN): every in-session build opens new trades too, not
+    // only the 11:00 and 15:30 ET Top Picks runs. With it off, the other
+    // in-session builds fall back to the management pack (2026-12-01,
+    // lib/engines/index.mjs manageOnly): they mark the signal engines' open
+    // trades and run their exits and scale-outs but open nothing.
+    // runEngines skips a build outside market hours (the 16:10 ET bake is
+    // the exception: `afterClose` lets it manage and open SHARE trades,
+    // which Webull takes until 20:00 ET) and when ENGINES_MANAGE is off.
+    const enginesSwitches = engineSwitches(process.env);
+    const enginesAfterClose = !refreshTopPicks && (etMinutesOf(new Date(builtAtIso)) ?? 0) >= 16 * 60;
+    const enginesManageOnly = !refreshTopPicks && !enginesAfterClose && !enginesSwitches.everyRun;
     // What this bake's engine step did, for daily.yml (gitignored
-    // ./engines-run.json): a management run that closed or trimmed a trade
+    // ./engines-run.json): a run that opened, closed or trimmed a trade
     // sends the Webull paper mirror.
-    let enginesRunMarker = { ran: false, manage: enginesManageOnly, closed: 0, trimmed: 0 };
+    let enginesRunMarker = { ran: false, manage: enginesManageOnly, opened: 0, closed: 0, trimmed: 0 };
+    // Replay the extended-hours price passes (read before the wipe) into the
+    // record and state with the same book code the live run uses, so a trade
+    // that hit its stop or target outside market hours closes at the price
+    // and time it was read (the paper account sold it in that session).
+    // Oldest batch first; a trade already closed is skipped.
+    if (enginesSessionQueue?.batches?.length && enginesEnabled() && !enginesLoaded.skip) {
+      try {
+        const { stepSessionBook } = await import("../lib/engines/book.mjs");
+        const batches = enginesSessionQueue.batches.filter((b) => Date.parse(b.at) <= Date.parse(builtAtIso)).sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
+        const closedRows = [];
+        for (const b of batches) {
+          const out = stepSessionBook(enginesLoaded.state, enginesLoaded.record, { nowIso: b.at, today: etDateKey(new Date(Date.parse(b.at))), quotes: b.quotes, session: b.session });
+          closedRows.push(...out.closed);
+          if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.slice(0, 3).join(" | ")}`);
+        }
+        if (batches.length) {
+          enginesSessionApplied = { batches: batches.length, closed: closedRows.length, through: batches[batches.length - 1].at, rows: closedRows };
+          console.log(`[engines] replayed ${batches.length} extended-hours price pass(es) — ${closedRows.length} trade(s) closed outside market hours`);
+        }
+      } catch (err) {
+        enginesSessionApplied = null;
+        console.warn(`[engines] extended-hours replay skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
+    }
     if (enginesEnabled() && enginesLoaded && !enginesLoaded.skip) {
       try {
         let accForEngines = null;
@@ -44124,6 +44175,9 @@ async function main() {
           controls: ownerControlsRun,
           newsCloses: newsClosesRun,
           manageOnly: enginesManageOnly,
+          // The after-close run (2026-12-07): the 16:10 ET bake manages the
+          // book and may open share trades (ENGINES_EXTENDED).
+          afterClose: enginesAfterClose,
           webullAccount: webullAccountForEngines,
           // The strategy review pack (2026-12-02): Top Picks' call relief
           // read the same way the Top Picks run reads it (engine longs back
@@ -44137,13 +44191,13 @@ async function main() {
         });
         if (enginesRun.skipped) {
           // Outside market hours (a forced build): nothing marked or opened.
-          console.log(`[engines] not run${enginesManageOnly ? " (management pass)" : ""}: ${enginesRun.skipped}`);
+          console.log(`[engines] not run${enginesManageOnly ? " (management pass)" : enginesAfterClose ? " (after-close pass)" : ""}: ${enginesRun.skipped}`);
         } else {
           const enginesInfo = await writeEngineFiles(DATA_DIR, enginesRun);
           enginesRan = true;
           const es = enginesRun.summary;
-          enginesRunMarker = { ran: true, manage: enginesManageOnly, closed: es.closed || 0, trimmed: es.trimmed || 0 };
-          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page${enginesManageOnly ? " (management pass)" : ""} — ${es.opened} opened, ${es.trimmed || 0} trimmed, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}; sizing ${es.nav?.source ? `per engine from the account (${es.nav.source}${es.nav.scale !== 1 ? `, scale ${es.nav.scale}x` : ""})` : es.nav?.missing ? "fixed (no account value)" : "fixed"}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
+          enginesRunMarker = { ran: true, manage: enginesManageOnly, opened: es.opened || 0, closed: es.closed || 0, trimmed: es.trimmed || 0 };
+          console.log(`wrote data/${ENGINES_RECORD_KEY} + state + page${enginesManageOnly ? " (management pass)" : es.afterClose ? " (after-close pass, shares only)" : ""} — ${es.opened} opened, ${es.trimmed || 0} trimmed, ${es.closed} closed, ${es.open} open, ${es.closedTotal} closed in all; shadow ${es.shadowOpened} opened / ${es.shadowClosed} closed; ${es.changes} rule change(s); ${es.views} name(s) read${es.mode !== "on" ? `; mode ${es.mode}` : ""}; sizing ${es.nav?.source ? `per engine from the account (${es.nav.source}${es.nav.scale !== 1 ? `, scale ${es.nav.scale}x` : ""})` : es.nav?.missing ? "fixed (no account value)" : "fixed"}${es.errors.length ? `; errors: ${es.errors.join(" | ")}` : ""}; ${enginesInfo.recordBytes} + ${enginesInfo.stateBytes} + ${enginesInfo.viewBytes} bytes`);
         }
       } catch (err) {
         console.warn(`[engines] run skipped, stored files carried forward — ${String(err?.message || err).split("\n")[0]}`);
@@ -44151,13 +44205,24 @@ async function main() {
     }
     if (!enginesRan) {
       try {
-        const carried = await carryEngineFiles(DATA_DIR, enginesLoaded);
-        if (carried) console.log(`[engines] carried ${carried} engine file(s) forward${refreshTopPicks ? "" : " until the next engine run"}`);
+        // An extended-hours close that was replayed above must not be thrown
+        // away by the carry-forward: the record and state are written with it
+        // in, and the page file keeps the closes the next engine run folds in.
+        if (enginesSessionApplied?.closed) {
+          const view = sessionPatchView(enginesLoaded.raw?.[ENGINES_VIEW_KEY] ? JSON.parse(enginesLoaded.raw[ENGINES_VIEW_KEY]) : null,
+            { out: { closed: enginesSessionApplied.rows || [], marked: 0 }, builtAtIso, session: null });
+          const info = await writeEngineFiles(DATA_DIR, { record: enginesLoaded.record, state: enginesLoaded.state, view });
+          console.log(`[engines] wrote the record and state with ${enginesSessionApplied.closed} extended-hours close(s) (no engine run this build); ${info.recordBytes} + ${info.stateBytes} bytes`);
+        } else {
+          const carried = await carryEngineFiles(DATA_DIR, enginesLoaded);
+          if (carried) console.log(`[engines] carried ${carried} engine file(s) forward${refreshTopPicks ? "" : " until the next engine run"}`);
+        }
       } catch (err) {
         console.warn(`[engines] carry-forward skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
     }
     // Counts only (the repo is public).
+    if (enginesSessionApplied) enginesRunMarker.session = { batches: enginesSessionApplied.batches, closed: enginesSessionApplied.closed, through: enginesSessionApplied.through };
     try { await writeFile(resolve(ROOT, "engines-run.json"), JSON.stringify(enginesRunMarker), "utf8"); } catch { /* the mirror dispatch just does not fire */ }
   }
   // The news-against-open-trades log: this bake's rows, then each flagged

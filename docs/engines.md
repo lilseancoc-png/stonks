@@ -1679,6 +1679,9 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_OPT_TIME_EXITS` | Owner Settings → Data & desks | Unset / on = Reversion and Macro option trades open with no premium target, stop or stock levels, held for their sessions and sized on the whole premium; `0` / off = the fixed exits. A dated rules change (exit pack, 2026-11-27). |
 | `ENGINES_TEC_NO_TARGET` | Owner Settings → Data & desks | Unset / on = Technicals share trades have no price target (the 3 ATR stop and the session limit stay); `0` / off = the 3 ATR target. Same rules step. |
 | `ENGINES_LIVE_VIX` | Owner Settings → Data & desks | Unset / on = on the run day the engines' market read (`buildMacro`) uses the day's VIX and VIX3M quote from the bake's macro backdrop, only when that quote is stamped today; `0` / off = the prior close, as before. The history test always reads the prior close. A plain switch, not a rules step (2026-11-22). |
+| `ENGINES_EVERY_RUN` | Owner Settings → Data & desks | Added 2026-12-07. Unset / on = every in-session build (10:00, 11:00, 12:00, 13:30, 14:30, 15:30 ET) is a full engine run: marks, exits, learning and new trades. `0` / off = new trades at 11:00 and 15:30 only, the other builds manage open trades (as before 2026-12-07) |
+| `ENGINES_EXTENDED` | Owner Settings → Data & desks | Added 2026-12-07. `entries` (default) = the 16:10 build and the pre-market passes open and close share trades, after-hours and pre-market passes sell. `exits` = the extended passes sell only. `off` = regular hours only. Overnight (20:00-04:00 ET) is always sell-only; options, puts and core engines never trade outside 09:30-16:00 |
+| `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
 | `ACCOUNT_LIMIT_OPEN_USD`, `_DAY_LOSS_USD`, `_NAME_USD`, `_NEW_PER_DAY` | Owner Settings → Account limits | All 0 = off. Caps on open option premium, a daily loss stop, money per stock across engines and new trades a day; a trade a limit holds back is not opened and not shadowed. A limit never closes a trade |
@@ -2608,6 +2611,103 @@ trades (6 puts and the Technicals NKE put that made +$150), saving $3,453 on
 the closed ones and $1,739 at marks on the open ones. It does not stop the
 TSLA put (-$2,425; its EV read about 0) or trades opened with no estimate.
 Tests: `node scripts/engines-smoke.mjs` ("entry EV gate").
+
+## Extended hours: the 23/5 schedule (2026-12-07)
+
+Webull turned on 23/5 trading, and the owner asked for the engines to trade
+and manage positions over more of the day ("23/5 trading is live now. So we
+need to now expand when our engines can trade, when we do our refresh
+scans"). Nothing here changes a Top Pick, a grade or the Track Record.
+
+**What Webull allows.** `support_trading_session` on a stock order is `CORE`
+(09:30-16:00 ET), `ALL` (04:00-20:00, pre-market and after-hours), `NIGHT`
+(20:00-04:00, overnight) or `ALL_DAY`. Options are core-only: an option order
+outside 09:30-16:00 is refused with HTTP 417
+`OPENAPI_OPTION_ONLY_SUPPORT_MARKET_IN_CORE_TIME`. Outside regular hours
+Webull takes limit orders only, whole shares only, and no short sale, with
+time in force DAY. A night stock order was placed and cancelled on the paper
+account on 2026-12-07 to prove the path. Overnight prices on the paper
+account read about 15 minutes late, and the night book arrives in the
+snapshot's `ovn_*` fields rather than the top-level bid and ask
+(`lib/extended-hours.mjs`, `extendedQuote`).
+
+**One rule for sessions and allowances.** `lib/extended-hours.mjs` is the
+single source: `tradingSessionAt(ms)` returns `core`, `pre`, `post`, `night`
+or `closed` with the Webull session name and the ET date (early closes read
+from `lib/us-equity-calendar.mjs`, so a 13:00 ET half day's after-hours ends
+at 17:00); `extendedAllows(mode, session, phase)` answers whether an entry or
+an exit may go now; `extendedQuote(row, session, nowMs)` turns a Webull
+snapshot into a mid with its age and a source label, and refuses a quote more
+than 20 minutes old or a spread wider than 2.5%. Overnight is always
+exit-only. Options, puts, core-engine holdings and short sales are refused in
+every extended session.
+
+**The new schedule (ET).** Entries and full engine runs stay inside the
+regular session, where the engines' own prices and option chains are real:
+
+| Time | What runs |
+|---|---|
+| 10:00, 11:00, 12:00, 13:30, 14:30, 15:30 | Full engine run: mark, exits, learning, new trades. 11:00 and 15:30 also refresh Top Picks. 12:00 and 14:30 are engines-only builds (no Top Picks, no swing desks, no Brief, no fresh narratives). |
+| 16:10 | After-close run: shares only. Opens and closes share trades in the after-hours session; option trades are only marked, never opened or closed. |
+| 16:30, 17:30, 18:30, 19:30 | After-hours price passes: mark open share trades, sell the ones that hit a stop, target or trail. |
+| 20:30, 22:30, 00:30, 02:30 | Overnight price passes: sell only. |
+| 04:30, 06:30, 08:00, 09:15 | Pre-market price passes: sell, and (in `entries` mode) open share trades. |
+
+`ENGINES_EVERY_RUN` (on) makes every in-session build a full run; off puts new
+trades back on 11:00 and 15:30 only. `ENGINES_EXTENDED` is `entries` (buy and
+sell outside the open), `exits` (sell only) or `off` (regular hours only).
+
+**The after-close run.** `runEngines({ afterClose: true })` runs at the 16:10
+ET build when the session reads `post`. It steps the book with
+`sharesOnly: true`: the mark loop skips options, a call signal whose vehicle
+would be an option buys the shares twin instead, and an option-only setup
+logs "after the close: options trade 09:30-16:00 ET only" rather than
+opening. Straddles, the event desk, the EV gate, variants and the wide
+momentum basket stay on the entry runs. An entry opened after the close stays
+fillable until the next regular close (`extendedEntryOpen`), instead of
+expiring with its ET date.
+
+**The price passes, and why they are a queue.** Webull's keys live only in
+Vercel, so an extended-hours pass has to run inside the mirror's own request
+(`api/auth/[action].js`, action `webull-mirror`). The pass reads one batched
+snapshot per 50 symbols with `extend_hour_required` and `overnight_required`
+(`lib/webull-session.mjs`, `fetchSessionQuotes`), steps a deep copy of the
+engine record through `stepSessionBook` in `lib/engines/book.mjs` (price-only
+marks: take-profit, stop, trail, stock stop and target, and no session is
+counted, because no session has passed), and lets the mirror place the exit
+share orders in the same request. The closes cannot be written straight to
+`engines-record.json`, because `scripts/sync-data.mjs` re-stages every
+bake-owned key and the next bake would overwrite them. So each pass appends
+its quote batch to `engines-session.json` - a request-time-exclusive,
+Owner-only key - and the next bake replays the queued batches through the
+same book code at the recorded prices and times, skipping anything already
+closed. The mirror clears batches at or before `record.builtAtIso`, so a
+batch is applied exactly once. Every trade closed this way carries
+`extendedExit` (session, time, quote source).
+
+**The timer.** GitHub's own cron runs hours late, so the slots are walked by a
+chain: `lib/engines-clock.mjs` holds the slot table and `nextEngineSlot(now)`
+picks the next one that fits the current session (a build slot only in the
+regular session, a price pass only in pre, post or night), `scripts/engines-clock.mjs`
+waits for it (150 minutes at most), dispatches `daily.yml` with
+`engine_slot=true` or `webull-mirror.yml` with two follow-ups, and then
+dispatches `engines-clock.yml` again for the slot after that.
+`.github/workflows/engines-clock.yml` runs in its own concurrency group with
+`cancel-in-progress: true`, so a new run takes over a sleeping one and a
+doubled or dead chain heals itself; every Daily build re-seeds it, and a
+four-times-a-day GitHub cron is the backup. Repo variable `ENGINES_CLOCK=off`
+stops it. An engine slot that arrives outside the regular session no-ops in
+the router.
+
+**Costs.** The two new builds (12:00 and 14:30) run with Top Picks, the swing
+desks, the Brief and fresh narratives all off, so their only AI is the
+per-ticker news read, which mostly hits its cache: about $0.10-0.25 a build.
+The extended-hours price passes make no AI call at all (they are a Webull
+snapshot read and arithmetic). The daily caps were raised the same day to $6,
+a $5.50 upgrade guard, 14,000,000 tokens and 1,400 calls.
+
+Tests: `node scripts/extended-hours-smoke.mjs`, `node scripts/engines-smoke.mjs`,
+`node scripts/engines-mirror-smoke.mjs`, `npm run test:webull-mirror`.
 
 ## Not in scope
 

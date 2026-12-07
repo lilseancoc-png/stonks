@@ -1589,6 +1589,11 @@ async function webullSizing(store) {
     ENGINES_NAV_RISK_SCALE: val(process.env.ENGINES_NAV_RISK_SCALE, "ENGINES_NAV_RISK_SCALE"),
     ACCOUNT_NAV_USD: val(process.env.ACCOUNT_NAV_USD, "ACCOUNT_NAV_USD"),
   };
+  // Extended hours (2026-12-07, 23/5 trading): Owner Settings
+  // ENGINES_EXTENDED (entries / exits / off), a Vercel value winning, read
+  // the way the bake reads it. Share orders only; options stay 09:30-16:00.
+  const { extendedMode } = await import("../../lib/extended-hours.mjs");
+  sizing.extended = extendedMode({ ENGINES_EXTENDED: val(process.env.ENGINES_EXTENDED, "ENGINES_EXTENDED") });
   sizing.nav = { on: navSizingOn(navEnv), scale: navRiskScale(navEnv), fallback: navFallback(navEnv),
     stockMinSet: pinned(process.env.WEBULL_STOCK_MIN_USD) || pinned(values?.WEBULL_STOCK_MIN_USD),
     stockMaxSet: pinned(process.env.WEBULL_STOCK_MAX_USD) || pinned(values?.WEBULL_STOCK_MAX_USD) };
@@ -1699,10 +1704,11 @@ async function webullMirror(req, res) {
     return res.status(200).json({ ran: false, reason: "webull paper keys not configured" });
   }
   try {
-    const [{ store }, { createWebullClient }, { fetchContract, fetchQuote }] = await Promise.all([
+    const [{ store }, { createWebullClient }, { fetchContract, fetchQuote }, { tradingSessionAt }] = await Promise.all([
       import("../../lib/datastore.mjs"),
       import("../../lib/webull-client.mjs"),
       import("../../lib/yahoo.mjs"),
+      import("../../lib/extended-hours.mjs"),
     ]);
     const lease = await store.withLease("webull-paper", async (guard) => {
       const [accBuf, ledgerBuf] = await Promise.all([store.get("picks-accuracy.json"), store.get(mirror.LEDGER_KEY)]);
@@ -1731,6 +1737,51 @@ async function webullMirror(req, res) {
       }
       if (enginesRecord == null) enginesUnavailable = true;
       const sizing = await webullSizing(store);
+      const client = createWebullClient({ appKey: WEBULL_APP_KEY, appSecret: WEBULL_APP_SECRET, accessToken: WEBULL_ACCESS_TOKEN || null, timeoutMs: 5000 });
+      // The engines' extended-hours price pass (2026-12-07, 23/5 trading;
+      // lib/webull-session.mjs, docs/engines.md "Extended hours"). Outside
+      // the regular session every open engine SHARE trade is priced off
+      // Webull's extended-hours or overnight book and the ones that hit a
+      // price exit are closed, so the mirror sells them in this session. The
+      // prices are queued in engines-session.json (request-time-exclusive);
+      // the next bake replays them into the real record and state, because
+      // the bake owns engines-record.json and its push would overwrite a
+      // write from here. Nothing opens and nothing is learned here.
+      let sessionPass = null;
+      if (enginesRecord && sizing.extended !== "off") {
+        try {
+          const [ses, book, cfg] = await Promise.all([
+            import("../../lib/webull-session.mjs"), import("../../lib/engines/book.mjs"), import("../../lib/engines/config.mjs")]);
+          const nowMs = Date.now(), sessionId = tradingSessionAt(nowMs).id;
+          if (["pre", "post", "night"].includes(sessionId)) {
+            // Batches the last bake already folded into the record are
+            // cleared here: this key is the mirror's to write, and the bake
+            // cannot clear it (no workflow pushes a request-time key).
+            const read0 = ses.readSessionQueue(await store.get(ses.SESSION_QUEUE_KEY));
+            let queue = enginesRecord.builtAtIso ? ses.clearAppliedBatches(read0, enginesRecord.builtAtIso) : read0;
+            const symbols = ses.sessionSymbols(enginesRecord, { isShares: cfg.isSharesTrade, isCore: (id) => !!cfg.ENGINES[id]?.core });
+            const read = symbols.length ? await ses.fetchSessionQuotes(client, symbols, { nowMs, sessionId }) : { quotes: {}, calls: 0 };
+            const nowIso = new Date(nowMs).toISOString();
+            const got = Object.keys(read.quotes).length;
+            sessionPass = { session: sessionId, names: symbols.length, read: got, calls: read.calls, closed: 0 };
+            if (got) {
+              // A copy: engines-record.json is the bake's to change.
+              const copy = JSON.parse(JSON.stringify(enginesRecord));
+              const out = book.stepSessionBook({ engines: {} }, copy, { nowIso, today: tradingSessionAt(nowMs).date, quotes: read.quotes, session: sessionId });
+              sessionPass.closed = out.closed.length;
+              if (out.closed.length) {
+                enginesRecord = copy;
+                queue = ses.addSessionBatch(queue, { at: nowIso, session: sessionId, quotes: read.quotes });
+              }
+            } else if (symbols.length) sessionPass.why = "no extended-hours quote";
+            if (JSON.stringify(queue) !== JSON.stringify(read0)) { guard(); await store.put(ses.SESSION_QUEUE_KEY, JSON.stringify(queue)); }
+          }
+        } catch (err) {
+          if (["RUN_BUDGET", "LEASE_EXPIRED"].includes(err?.code)) throw err;
+          console.error("engines session pass failed", { message: String(err?.message || err) });
+          sessionPass = { failed: true };
+        }
+      }
       acc = mirror.mergeEngineTrades(acc, enginesRecord, ledger, { mirrorNew: enginesMirrorOn(), shares: sizing.shares });
       // The Owner controls and account limits (lib/owner-controls.mjs), read
       // fresh every run. An unreadable file holds nothing back except the
@@ -1760,7 +1811,6 @@ async function webullMirror(req, res) {
         // stock cap, 2026-11-23) when the saved files cannot be read.
         try { const oc = await import("../../lib/owner-controls.mjs"); openGate = oc.mirrorOpenGate(null, oc.accountLimits({}), { nowMs: Date.now() }); } catch { openGate = null; }
       }
-      const client = createWebullClient({ appKey: WEBULL_APP_KEY, appSecret: WEBULL_APP_SECRET, accessToken: WEBULL_ACCESS_TOKEN || null, timeoutMs: 5000 });
       const data = mirrorDataSwitches();
       const [{ makeContractCheck }, { makeWebullStockFetcher }, { backfillFees }] = await Promise.all([
         import("../../lib/webull-contracts.mjs"), import("../../lib/webull-quotes.mjs"), import("../../lib/webull-fees.mjs")]);
@@ -1768,7 +1818,12 @@ async function webullMirror(req, res) {
       // the backup. Option orders keep Yahoo (Webull's free option quotes are
       // 15 minutes late).
       const stockEvents = {};
-      const stockFetch = data.stockQuotes ? makeWebullStockFetcher(client, fetchQuote, { onEvent: (k) => { stockEvents[k] = (stockEvents[k] || 0) + 1; } }) : fetchQuote;
+      // Outside the regular session a share order prices off Webull's
+      // extended-hours or overnight book alone (2026-12-07; Yahoo has no
+      // overnight book and its regular-session book would be hours old).
+      const sessionNow = () => tradingSessionAt(Date.now()).id;
+      const stockFetch = data.stockQuotes ? makeWebullStockFetcher(client, fetchQuote, { onEvent: (k) => { stockEvents[k] = (stockEvents[k] || 0) + 1; }, session: sessionNow })
+        : (symbol) => (sessionNow() === "core" ? fetchQuote(symbol) : null);
       const quoteFn = mirror.makeQuoteFn(fetchContract, stockFetch);
       const checkpoint = async (next) => { guard(); await store.put(mirror.LEDGER_KEY, JSON.stringify(next)); };
       // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs,
@@ -1807,8 +1862,13 @@ async function webullMirror(req, res) {
         sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.
-        execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD) } });
+        execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD) },
+        // Extended hours (2026-12-07): share orders in the pre-market,
+        // after-hours and overnight sessions (Owner Settings ENGINES_EXTENDED).
+        extended: { mode: sizing.extended } });
       if (ownerScan) summary.ownerScan = ownerScan;
+      // Counts and the session name only (this reply reaches a public log).
+      if (sessionPass) summary.enginesSession = sessionPass;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
       // Real fees: one order-history read (only when a filled order lacks
       // its real fee), never blocking the run. Counts only in the reply.
