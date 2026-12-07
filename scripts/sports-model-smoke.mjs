@@ -467,6 +467,30 @@ eq(withHistory.status.model.seasons, [2024, 2025, 2026], 'the model also reads t
 ok(!asked.includes(NFLVERSE_URLS.weekly(2024)), 'a stored finished season is not downloaded again');
 ok(/older seasons for the model are unavailable: 2022, 2023(;|$)/.test(withHistory.status.message), 'only the missing ones are noted (no 2023 schedule in the fixture, so its stats are not even asked for)');
 ok(!asked.includes(NFLVERSE_URLS.weekly(2023)));
+// History-only seasons (2026-12-07): fetched once each (one a run), checked
+// like any season, listed for the pages, never read by the model.
+{
+  const arch = fakeR2(), seen = [];
+  const archFiles = new Map([...files, [NFLVERSE_URLS.weekly(2024), WEEK_2025]]);
+  const adapter = { ...NFL_SOURCE, modelHistory: 0, archiveHistory: 2 };
+  const ARCH_NOW = Date.parse('2027-11-02T18:00:00Z');
+  const run1 = await ingestLeague({ adapter, store: arch, fetchText: async (url) => { seen.push(url); return archFiles.get(url) ?? null; }, now: ARCH_NOW });
+  eq(run1.status.seasons, [2026, 2027], 'pages still read the two current seasons');
+  eq(run1.status.history_seasons, [2025], 'one history season stored this run');
+  eq(run1.status.model.seasons, [2026, 2027], 'the model never reads a history-only season');
+  ok(/older history seasons still to read: 2024/.test(run1.status.message), 'the next season waits for the next run');
+  ok(run1.status.integrity.archive?.['2025']?.player_games > 0, 'the history season carries its own integrity counts');
+  const hist = JSON.parse(arch.objects.get(SPORTS_PREFIX + 'nfl/player-games/2025.json'));
+  ok(hist.history_only === true && hist.complete === true, 'history season stored complete and marked history_only');
+  const histGames = JSON.parse(arch.objects.get(SPORTS_PREFIX + 'nfl/games/2025.json'));
+  ok(histGames.history_only === true, 'its games record too');
+  const seen2 = [];
+  const run2 = await ingestLeague({ adapter, store: arch, fetchText: async (url) => { seen2.push(url); return archFiles.get(url) ?? null; }, now: ARCH_NOW });
+  ok(seen.includes(NFLVERSE_URLS.weekly(2025)) && !seen2.includes(NFLVERSE_URLS.weekly(2025)), 'a stored history season is not downloaded again for history');
+  ok(run2.status.history_seasons.includes(2025), 'the stored season stays listed');
+  ok(/older history seasons still to read: 2024/.test(run2.status.message) && !run2.status.history_seasons.includes(2024), 'the next older season is tried (the fixture has no 2024 schedule, so it waits, unlisted)');
+  eq(run2.status.model.seasons, [2026, 2027], 'still not in the model');
+}
 
 // The tested-rate miss read off the reliability curve (the Pick Builder's
 // ev_check, 2026-11-13). NBA blocks bins from the 2026-11-11 holdout.
