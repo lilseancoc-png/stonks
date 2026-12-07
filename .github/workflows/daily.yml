@@ -999,7 +999,7 @@ jobs:
         # slots (lib/engines-clock.mjs) and dispatches the next one - the
         # 12:00 / 14:30 ET engine builds and the extended-hours price passes
         # from 16:30 ET through 09:15 ET. GitHub's own cron runs it only as a
-        # four-times-a-day backup, so every build re-seeds the chain: the
+        # five-times-a-day backup, so every build re-seeds the chain: the
         # clock recomputes the next slot from the clock, and its concurrency
         # group cancels a sleeping run, so a doubled or dead chain heals
         # itself at the next build. Repo variable ENGINES_CLOCK=off stops it.

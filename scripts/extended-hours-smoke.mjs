@@ -11,8 +11,11 @@ import {
 import { ENGINE_SLOTS, MAX_WAIT_MIN, slotFitsSession, nextEngineSlot, slotTimeEt } from "../lib/engines-clock.mjs";
 import {
   SESSION_QUEUE_KEY, SESSION_BATCHES_KEPT, emptySessionQueue, readSessionQueue,
-  validBatch, addSessionBatch, clearAppliedBatches, fetchSessionQuotes, sessionSymbols,
+  validBatch, addSessionBatch, clearAppliedBatches, fetchSessionQuotes, sessionSymbols, sessionPassRecord,
 } from "../lib/webull-session.mjs";
+import { stepSessionBook } from "../lib/engines/book.mjs";
+import { sessionStepOptions } from "../lib/engines/index.mjs";
+import { ENGINES } from "../lib/engines/config.mjs";
 
 let checks = 0, failed = 0;
 function ok(cond, what) {
@@ -227,6 +230,36 @@ ok(threw, "a run-budget stop is passed up");
 const perCall = fakeClient(Object.fromEntries(["A", "B", "C"].map((s) => [s, { category: "US_STOCK", row }])));
 await fetchSessionQuotes(perCall, ["A", "B", "C"], { nowMs: now, sessionId: "post", perCall: 2 });
 ok(perCall.calls.filter((c) => c.category === "US_STOCK").every((c) => c.symbols.length <= 2), "names are read in batches of the given size");
+
+// ---------------------------------------------------- one mirror run's record
+// Audit 2026-12-07: a trade an earlier pass sold (queued, not yet folded in by
+// a bake) must read as closed at the next pass even if its price came back,
+// or the mirror would see it open again after selling it.
+{
+  const share = (sym, entry) => ({ engine: "reversion", tag: "REV", tradeId: `REV:${sym}-S`, symbol: sym, side: "call", setup: "capitulation",
+    entryDate: "2026-12-07T15:30:00.000Z", contract: { structure: "shares", mid: entry, costPct: 0 }, exits: { stop: -5 }, optionPnlPct: 0 });
+  const rec = { version: 1, builtAtIso: "2026-12-07T21:10:00.000Z", open: [share("AAA", 100), share("BBB", 50)], closed: [] };
+  const before = JSON.stringify(rec);
+  const t1 = "2026-12-07T21:30:00.000Z", t2 = "2026-12-07T22:30:00.000Z";
+  const first = sessionPassRecord({ record: rec, queue: emptySessionQueue(), quotes: { AAA: { mid: 94, spot: 94 }, BBB: { mid: 50, spot: 50 } }, sessionId: "post", nowIso: t1, step: stepSessionBook });
+  eq(first.closed, 1, "the first pass closes the trade past its stop");
+  eq(first.queue.batches.length, 1, "and queues its prices for the bake");
+  ok(first.record !== rec && first.record.closed.some((t) => t.symbol === "AAA" && t.status === "stop"), "on a copy of the record");
+  eq(JSON.stringify(rec), before, "the stored record object is never changed");
+  const second = sessionPassRecord({ record: rec, queue: first.queue, quotes: { AAA: { mid: 101, spot: 101 }, BBB: { mid: 50.5, spot: 50.5 } }, sessionId: "post", nowIso: t2, step: stepSessionBook });
+  eq(second.pending, 1, "the next pass replays the queued close first");
+  ok(second.record.closed.some((t) => t.symbol === "AAA") && !second.record.open.some((t) => t.symbol === "AAA"), "so a sold trade stays closed when its price comes back");
+  eq(second.closed, 0, "nothing new closes");
+  eq(second.queue, first.queue, "and the queue is left as it was");
+  ok(second.record.open.some((t) => t.symbol === "BBB"), "an untouched trade stays open");
+  const core = sessionPassRecord({ record: rec, queue: first.queue, step: stepSessionBook });
+  ok(!core.record.open.some((t) => t.symbol === "AAA"), "a regular-session mirror run before the next bake also sees the close");
+  const none = sessionPassRecord({ record: rec, queue: emptySessionQueue(), step: stepSessionBook });
+  eq(none.record, rec, "with nothing queued and no quotes the record is passed through");
+  const opts = sessionStepOptions({});
+  eq(opts.specs.trend?.core, ENGINES.trend.core, "the bake replays with the live engine specs");
+  ok(opts.allocator.mode && typeof opts.brake.enabled === "boolean", "and the run's Allocator mode and loser brake, so their records count these closes");
+}
 
 if (failed) { console.error(`extended hours smoke FAILED (${failed} of ${checks} checks)`); process.exit(1); }
 console.log(`extended hours smoke passed (${checks} checks)`);

@@ -1753,29 +1753,27 @@ async function webullMirror(req, res) {
           const [ses, book, cfg] = await Promise.all([
             import("../../lib/webull-session.mjs"), import("../../lib/engines/book.mjs"), import("../../lib/engines/config.mjs")]);
           const nowMs = Date.now(), sessionId = tradingSessionAt(nowMs).id;
-          if (["pre", "post", "night"].includes(sessionId)) {
-            // Batches the last bake already folded into the record are
-            // cleared here: this key is the mirror's to write, and the bake
-            // cannot clear it (no workflow pushes a request-time key).
-            const read0 = ses.readSessionQueue(await store.get(ses.SESSION_QUEUE_KEY));
-            let queue = enginesRecord.builtAtIso ? ses.clearAppliedBatches(read0, enginesRecord.builtAtIso) : read0;
-            const symbols = ses.sessionSymbols(enginesRecord, { isShares: cfg.isSharesTrade, isCore: (id) => !!cfg.ENGINES[id]?.core });
-            const read = symbols.length ? await ses.fetchSessionQuotes(client, symbols, { nowMs, sessionId }) : { quotes: {}, calls: 0 };
-            const nowIso = new Date(nowMs).toISOString();
+          // Batches the last bake already folded into the record are
+          // cleared here: this key is the mirror's to write, and the bake
+          // cannot clear it (no workflow pushes a request-time key).
+          const read0 = ses.readSessionQueue(await store.get(ses.SESSION_QUEUE_KEY));
+          let queue = enginesRecord.builtAtIso ? ses.clearAppliedBatches(read0, enginesRecord.builtAtIso) : read0;
+          // Closes an earlier pass queued that no bake has folded in yet are
+          // applied first (lib/webull-session.mjs sessionPassRecord), so a
+          // trade this account already sold never reads as open again here.
+          const extended = ["pre", "post", "night"].includes(sessionId);
+          const base = ses.sessionPassRecord({ record: enginesRecord, queue, step: book.stepSessionBook });
+          const symbols = extended ? ses.sessionSymbols(base.record, { isShares: cfg.isSharesTrade, isCore: (id) => !!cfg.ENGINES[id]?.core }) : [];
+          const read = symbols.length ? await ses.fetchSessionQuotes(client, symbols, { nowMs, sessionId }) : { quotes: {}, calls: 0 };
+          const pass = ses.sessionPassRecord({ record: enginesRecord, queue, quotes: read.quotes, sessionId, nowIso: new Date(nowMs).toISOString(), step: book.stepSessionBook });
+          enginesRecord = pass.record;
+          queue = pass.queue;
+          if (extended) {
             const got = Object.keys(read.quotes).length;
-            sessionPass = { session: sessionId, names: symbols.length, read: got, calls: read.calls, closed: 0 };
-            if (got) {
-              // A copy: engines-record.json is the bake's to change.
-              const copy = JSON.parse(JSON.stringify(enginesRecord));
-              const out = book.stepSessionBook({ engines: {} }, copy, { nowIso, today: tradingSessionAt(nowMs).date, quotes: read.quotes, session: sessionId });
-              sessionPass.closed = out.closed.length;
-              if (out.closed.length) {
-                enginesRecord = copy;
-                queue = ses.addSessionBatch(queue, { at: nowIso, session: sessionId, quotes: read.quotes });
-              }
-            } else if (symbols.length) sessionPass.why = "no extended-hours quote";
-            if (JSON.stringify(queue) !== JSON.stringify(read0)) { guard(); await store.put(ses.SESSION_QUEUE_KEY, JSON.stringify(queue)); }
+            sessionPass = { session: sessionId, names: symbols.length, read: got, calls: read.calls, closed: pass.closed, pending: pass.pending };
+            if (!got && symbols.length) sessionPass.why = "no extended-hours quote";
           }
+          if (JSON.stringify(queue) !== JSON.stringify(read0)) { guard(); await store.put(ses.SESSION_QUEUE_KEY, JSON.stringify(queue)); }
         } catch (err) {
           if (["RUN_BUDGET", "LEASE_EXPIRED"].includes(err?.code)) throw err;
           console.error("engines session pass failed", { message: String(err?.message || err) });

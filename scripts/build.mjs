@@ -44113,10 +44113,12 @@ async function main() {
     if (enginesSessionQueue?.batches?.length && enginesEnabled() && !enginesLoaded.skip) {
       try {
         const { stepSessionBook } = await import("../lib/engines/book.mjs");
+        const { sessionStepOptions } = await import("../lib/engines/index.mjs");
+        const stepOpts = sessionStepOptions(process.env, await loadEnginesResearch(ROOT));
         const batches = enginesSessionQueue.batches.filter((b) => Date.parse(b.at) <= Date.parse(builtAtIso)).sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
         const closedRows = [];
         for (const b of batches) {
-          const out = stepSessionBook(enginesLoaded.state, enginesLoaded.record, { nowIso: b.at, today: etDateKey(new Date(Date.parse(b.at))), quotes: b.quotes, session: b.session });
+          const out = stepSessionBook(enginesLoaded.state, enginesLoaded.record, { nowIso: b.at, today: etDateKey(new Date(Date.parse(b.at))), quotes: b.quotes, session: b.session, ...stepOpts });
           closedRows.push(...out.closed);
           if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.slice(0, 3).join(" | ")}`);
         }

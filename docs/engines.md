@@ -2681,9 +2681,15 @@ bake-owned key and the next bake would overwrite them. So each pass appends
 its quote batch to `engines-session.json` - a request-time-exclusive,
 Owner-only key - and the next bake replays the queued batches through the
 same book code at the recorded prices and times, skipping anything already
-closed. The mirror clears batches at or before `record.builtAtIso`, so a
-batch is applied exactly once. Every trade closed this way carries
-`extendedExit` (session, time, quote source).
+closed, with the run's own specs, Allocator mode and loser brake
+(`sessionStepOptions` in `lib/engines/index.mjs`), so those records count
+an extended-hours close like any other. The mirror clears batches at or
+before `record.builtAtIso`, so a batch is applied exactly once. Until a bake
+has folded a batch in, every mirror run (any session) applies the queued
+batches to its copy first (`sessionPassRecord` in `lib/webull-session.mjs`),
+so a trade the account already sold never reads as open again when its
+price comes back. Every trade closed this way carries `extendedExit`
+(session, time, quote source).
 
 **The timer.** GitHub's own cron runs hours late, so the slots are walked by a
 chain: `lib/engines-clock.mjs` holds the slot table and `nextEngineSlot(now)`
@@ -2695,7 +2701,7 @@ dispatches `engines-clock.yml` again for the slot after that.
 `.github/workflows/engines-clock.yml` runs in its own concurrency group with
 `cancel-in-progress: true`, so a new run takes over a sleeping one and a
 doubled or dead chain heals itself; every Daily build re-seeds it, and a
-four-times-a-day GitHub cron is the backup. Repo variable `ENGINES_CLOCK=off`
+five-times-a-day GitHub cron is the backup. Repo variable `ENGINES_CLOCK=off`
 stops it. An engine slot that arrives outside the regular session no-ops in
 the router.
 
