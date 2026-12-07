@@ -1178,7 +1178,7 @@ function refreshDayTimelineHtml() {
   return `<figure class="rdt" aria-label="Scheduled refresh times on a trading day, Eastern Time">
       <div class="rdt-row rdt-axis"><span class="rdt-label"></span><span class="rdt-track"><span class="rdt-session" style="left:${pct(9.5)};width:calc(${pct(16)} - ${pct(9.5)})"></span>${ticks.join('')}</span></div>
       ${rows}
-      <figcaption>Each dot is a scheduled start, Eastern Time. The shaded band is the regular session (9:30 a.m. to 4:00 p.m.). Hover a dot for its time. On a weekday market holiday only the two earnings-call runs and a Friday&rsquo;s weekly job go ahead; on a 1:00 p.m. early close there is no 15:30 Top Picks run or 15:30 build. The weekly Alt Data job is set for Friday 11:30 a.m., but GitHub&rsquo;s scheduler has started it between about 2:30 and 5:00 p.m. every week since September, so that data lands in the afternoon.</figcaption>
+      <figcaption>Each dot is a scheduled start, Eastern Time. The shaded band is the regular session (9:30 a.m. to 4:00 p.m.). Hover a dot for its time. On a weekday market holiday only the two earnings-call runs and a Friday&rsquo;s weekly job go ahead; on a 1:00 p.m. early close there is no 15:30 Top Picks run and no 14:30 or 15:30 build. The weekly Alt Data job is set for Friday 11:30 a.m., but GitHub&rsquo;s scheduler has started it between about 2:30 and 5:00 p.m. every week since September, so that data lands in the afternoon.</figcaption>
     </figure>`;
 }
 
