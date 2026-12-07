@@ -1,0 +1,1052 @@
+{
+ "sport": "nfl",
+ "generated_utc": "2026-12-07T08:56:16.324Z",
+ "rows": 54102,
+ "games": 2232,
+ "summary": {
+  "game_lines": [
+   "passing_yards",
+   "receptions",
+   "rushing_yards",
+   "receiving_yards",
+   "rush_rec_yards",
+   "pass_rush_yards",
+   "completions",
+   "attempts"
+  ],
+  "snap_trend": [
+   "passing_yards",
+   "receptions",
+   "rushing_yards",
+   "receiving_yards",
+   "rush_rec_yards",
+   "pass_rush_yards",
+   "completions",
+   "attempts",
+   "carries"
+  ],
+  "return": [
+   "passing_yards",
+   "carries"
+  ],
+  "vacated": [
+   "rushing_yards",
+   "receiving_yards",
+   "rush_rec_yards",
+   "carries"
+  ],
+  "rest": [],
+  "air_trend": [
+   "receptions"
+  ],
+  "qb_epa": [
+   "completions"
+  ],
+  "depth_start": [
+   "receptions",
+   "rush_rec_yards",
+   "carries"
+  ],
+  "rest_edge": [],
+  "travel": []
+ },
+ "table": [
+  {
+   "stat": "passing_yards",
+   "factor": "game_lines",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00143,
+   "se": 0.00069,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.262,
+    -0.0312
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "snap_trend",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00197,
+   "se": 0.0013,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3944
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "return",
+   "games": 3525,
+   "test": 1389,
+   "gain": 0.00145,
+   "se": 0.00115,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.273
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "vacated",
+   "games": 3829,
+   "test": 1519,
+   "gain": -0.00001,
+   "se": 0.00042,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1413,
+    0.0656
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "rest",
+   "games": 3629,
+   "test": 1437,
+   "gain": -0.00106,
+   "se": 0.00047,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.0044,
+    -0.0673
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "rest_edge",
+   "games": 3629,
+   "test": 1437,
+   "gain": -0.0007,
+   "se": 0.00041,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.1342,
+    -0.0438
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "passing_yards",
+   "factor": "travel",
+   "games": 3468,
+   "test": 1357,
+   "gain": -0.00075,
+   "se": 0.00033,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0103,
+    -0.0246
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "game_lines",
+   "games": 17256,
+   "test": 6583,
+   "gain": 0.00029,
+   "se": 0.00016,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1907,
+    -0.0146
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receptions",
+   "factor": "snap_trend",
+   "games": 17249,
+   "test": 6583,
+   "gain": 0.00133,
+   "se": 0.00045,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3746
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receptions",
+   "factor": "return",
+   "games": 16079,
+   "test": 6200,
+   "gain": -0.00003,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0784
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "vacated",
+   "games": 17256,
+   "test": 6583,
+   "gain": 0.00015,
+   "se": 0.00021,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.2108,
+    0.0173
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "rest",
+   "games": 16270,
+   "test": 6276,
+   "gain": 0.00011,
+   "se": 0.00012,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.031,
+    -0.0534
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "air_trend",
+   "games": 14346,
+   "test": 5546,
+   "gain": 0.00023,
+   "se": 0.00009,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0245
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receptions",
+   "factor": "depth_start",
+   "games": 16746,
+   "test": 6440,
+   "gain": 0.00038,
+   "se": 0.0002,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1026
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receptions",
+   "factor": "rest_edge",
+   "games": 16270,
+   "test": 6276,
+   "gain": 0.00002,
+   "se": 0.0001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.1415,
+    -0.039
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "receptions",
+   "factor": "travel",
+   "games": 15533,
+   "test": 5923,
+   "gain": 0.00001,
+   "se": 0.00009,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0076,
+    -0.0247
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "game_lines",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.00085,
+   "se": 0.00032,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0347,
+    0.0344
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "snap_trend",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.0038,
+   "se": 0.0012,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.4454
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "return",
+   "games": 5977,
+   "test": 2365,
+   "gain": 0.00002,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0137
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "vacated",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.00123,
+   "se": 0.00064,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.0258,
+    0.4582
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "rest",
+   "games": 6085,
+   "test": 2400,
+   "gain": -0.00006,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.018,
+    0.0031
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "rest_edge",
+   "games": 6085,
+   "test": 2400,
+   "gain": 0.00002,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.1521,
+    0.0114
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rushing_yards",
+   "factor": "travel",
+   "games": 5809,
+   "test": 2275,
+   "gain": -0.00063,
+   "se": 0.00028,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0397,
+    -0.0211
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "game_lines",
+   "games": 17256,
+   "test": 6583,
+   "gain": 0.00043,
+   "se": 0.00019,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1637,
+    0.0056
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "snap_trend",
+   "games": 17249,
+   "test": 6583,
+   "gain": 0.00061,
+   "se": 0.00044,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3821
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "return",
+   "games": 16079,
+   "test": 6200,
+   "gain": -0.00008,
+   "se": 0.00009,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1046
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "vacated",
+   "games": 17256,
+   "test": 6583,
+   "gain": 0.00052,
+   "se": 0.00019,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2395,
+    -0.0179
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "rest",
+   "games": 16270,
+   "test": 6276,
+   "gain": -0.00023,
+   "se": 0.00015,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.0027,
+    -0.0851
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "rest_edge",
+   "games": 16270,
+   "test": 6276,
+   "gain": -0.00003,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0939,
+    -0.0259
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "receiving_yards",
+   "factor": "travel",
+   "games": 15533,
+   "test": 5923,
+   "gain": -0.00024,
+   "se": 0.00011,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0226,
+    -0.0215
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "game_lines",
+   "games": 13489,
+   "test": 5048,
+   "gain": 0.00059,
+   "se": 0.00026,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1263,
+    0.0121
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "snap_trend",
+   "games": 13489,
+   "test": 5048,
+   "gain": 0.00129,
+   "se": 0.00071,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.4066
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "return",
+   "games": 12541,
+   "test": 4755,
+   "gain": -0.00002,
+   "se": 0.00004,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0307
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "vacated",
+   "games": 13489,
+   "test": 5048,
+   "gain": 0.00096,
+   "se": 0.00027,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.0935,
+    0.1667
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rest",
+   "games": 12733,
+   "test": 4821,
+   "gain": -0.00009,
+   "se": 0.0001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0004,
+    -0.042
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "depth_start",
+   "games": 13028,
+   "test": 4934,
+   "gain": 0.00082,
+   "se": 0.00027,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1232
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "rest_edge",
+   "games": 12733,
+   "test": 4821,
+   "gain": 0.00003,
+   "se": 0.00004,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0552,
+    -0.013
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rush_rec_yards",
+   "factor": "travel",
+   "games": 12148,
+   "test": 4560,
+   "gain": -0.00038,
+   "se": 0.00015,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0342,
+    -0.0077
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "game_lines",
+   "games": 3973,
+   "test": 1603,
+   "gain": 0.00112,
+   "se": 0.00066,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2564,
+    -0.0415
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "snap_trend",
+   "games": 3973,
+   "test": 1603,
+   "gain": 0.0027,
+   "se": 0.00164,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.462
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "return",
+   "games": 3649,
+   "test": 1476,
+   "gain": 0.00106,
+   "se": 0.00111,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.2543
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "vacated",
+   "games": 3973,
+   "test": 1603,
+   "gain": 0.00009,
+   "se": 0.0005,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.179,
+    0.0695
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "rest",
+   "games": 3770,
+   "test": 1537,
+   "gain": -0.00082,
+   "se": 0.0004,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.0072,
+    -0.0584
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "rest_edge",
+   "games": 3770,
+   "test": 1537,
+   "gain": -0.00068,
+   "se": 0.00036,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.1612,
+    -0.0354
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pass_rush_yards",
+   "factor": "travel",
+   "games": 3600,
+   "test": 1450,
+   "gain": -0.00098,
+   "se": 0.00038,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0241,
+    -0.0233
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "game_lines",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00107,
+   "se": 0.00072,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2892,
+    -0.0472
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "completions",
+   "factor": "snap_trend",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00262,
+   "se": 0.00107,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3345
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "completions",
+   "factor": "return",
+   "games": 3525,
+   "test": 1389,
+   "gain": -0.00013,
+   "se": 0.00128,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.2909
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "vacated",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00007,
+   "se": 0.00051,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1681,
+    0.0672
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "rest",
+   "games": 3629,
+   "test": 1437,
+   "gain": -0.00059,
+   "se": 0.00041,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0059,
+    -0.0565
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "qb_epa",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00069,
+   "se": 0.00043,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1044
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "completions",
+   "factor": "rest_edge",
+   "games": 3629,
+   "test": 1437,
+   "gain": -0.00035,
+   "se": 0.00042,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.177,
+    -0.0398
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "completions",
+   "factor": "travel",
+   "games": 3468,
+   "test": 1357,
+   "gain": -0.00059,
+   "se": 0.00051,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0231,
+    -0.0318
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "game_lines",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00143,
+   "se": 0.00067,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2476,
+    -0.0467
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "attempts",
+   "factor": "snap_trend",
+   "games": 3829,
+   "test": 1519,
+   "gain": 0.00262,
+   "se": 0.00122,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3312
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "attempts",
+   "factor": "return",
+   "games": 3525,
+   "test": 1389,
+   "gain": 0.00042,
+   "se": 0.00124,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.2624
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "vacated",
+   "games": 3829,
+   "test": 1519,
+   "gain": -0.00014,
+   "se": 0.00045,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.145,
+    0.0714
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "rest",
+   "games": 3629,
+   "test": 1437,
+   "gain": -0.00073,
+   "se": 0.0003,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0233,
+    -0.0287
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "rest_edge",
+   "games": 3629,
+   "test": 1437,
+   "gain": 0,
+   "se": 0.00027,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.1045,
+    -0.0276
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "attempts",
+   "factor": "travel",
+   "games": 3468,
+   "test": 1357,
+   "gain": -0.00059,
+   "se": 0.00042,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0139,
+    -0.0297
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "game_lines",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.00006,
+   "se": 0.00025,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1586,
+    0.0311
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "snap_trend",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.00518,
+   "se": 0.00166,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.4608
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "carries",
+   "factor": "return",
+   "games": 5977,
+   "test": 2365,
+   "gain": 0.00007,
+   "se": 0.00004,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0165
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "carries",
+   "factor": "vacated",
+   "games": 6447,
+   "test": 2518,
+   "gain": 0.00304,
+   "se": 0.00096,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0813,
+    0.4855
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "carries",
+   "factor": "rest",
+   "games": 6085,
+   "test": 2400,
+   "gain": -0.00014,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0042,
+    -0.0213
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "depth_start",
+   "games": 6182,
+   "test": 2465,
+   "gain": 0.00201,
+   "se": 0.00071,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1707
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "carries",
+   "factor": "rest_edge",
+   "games": 6085,
+   "test": 2400,
+   "gain": -0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0673,
+    0.0024
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "carries",
+   "factor": "travel",
+   "games": 5809,
+   "test": 2275,
+   "gain": -0.00077,
+   "se": 0.00032,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0389,
+    0.002
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  }
+ ]
+}

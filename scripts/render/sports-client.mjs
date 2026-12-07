@@ -1023,7 +1023,7 @@ export function sportsFactory(host, doc, options) {
     const L = league(lg), P = L.player;
     if (!P) return '';
     const cols = P.stats.concat(P.context_stats).filter((st) => inSet(st, L.logSet));
-    const summary = seg('data-sp-logset', SET_CHOICES, L.logSet, 'Stats shown in the averages and game log') + '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Stat</th><th class="sp-n">Last 5</th><th class="sp-n">Last 10</th><th class="sp-n">All stored</th><th class="sp-n">Median</th><th class="sp-n">Low – high</th><th class="sp-n">Games</th></tr></thead><tbody>' +
+    const summary = seg('data-sp-logset', SET_CHOICES, L.logSet, 'Stats shown in the averages and game log') + '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Stat</th><th class="sp-n">Last 5</th><th class="sp-n">Last 10</th><th class="sp-n">Last 20</th><th class="sp-n">Last 50</th><th class="sp-n">All stored</th><th class="sp-n">Median</th><th class="sp-n">Low – high</th><th class="sp-n">Games</th></tr></thead><tbody>' +
       cols.map((st) => {
         const s = P.summaries[st] || {};
         return '<tr' + (P.stats.indexOf(st) >= 0 ? ' class="sp-key"' : '') + '><td>' + escape(label(st)) + '</td><td class="sp-n">' + num(s.last5) + '</td><td class="sp-n">' + num(s.last10) + '</td><td class="sp-n">' + num(s.average) +
@@ -2081,7 +2081,7 @@ export function sportsFactory(host, doc, options) {
       selectHtml('data-sp-lead-group', 'Position', [['', 'All positions']].concat(D.groups.map((g) => [g, groupName(lg, g)])), Q.group) +
       selectHtml('data-sp-lead-min', 'Played at least', MIN_GAMES.map((m) => [m, m + ' game' + (m === 1 ? '' : 's')]), Q.min) +
       statSelectHtml('data-sp-lead-sort', 'Rank by', D.stats, D.stats.indexOf(Q.sort) >= 0 ? Q.sort : D.stats[0]) +
-      '</div>' + seg('data-sp-lead-window', [['season', 'Whole season'], ['last10', 'Last 10 games'], ['last5', 'Last 5 games']], D.window, 'Games counted') +
+      '</div>' + seg('data-sp-lead-window', [['season', 'Whole season'], ['last50', 'Last 50'], ['last20', 'Last 20'], ['last10', 'Last 10'], ['last5', 'Last 5']], D.window, 'Games counted') +
       seg('data-sp-lead-mode', [['table', 'Table'], ['chart', 'Chart']], Q.mode, 'Show as') +
       (Q.mode === 'table' ? seg('data-sp-lead-set', SET_CHOICES, Q.set, 'Stat columns') : '');
     return '<h3>Player stats <span class="sp-muted">' + escape(seasonLabel(lg, D.season)) + '</span></h3>' + controls + '<div data-sp-part="lead-body">' + leadersBody(lg) + '</div>';
@@ -2091,7 +2091,7 @@ export function sportsFactory(host, doc, options) {
     if (!D) return '';
     const rows = D.players.filter((p) => (!Q.team || p.team === Q.team) && (!Q.group || p.group === Q.group) && p.games >= Q.min);
     if (!rows.length) return emptyBox('No players match.', escape(D.players.length ? 'Lower the games played or clear a filter.' : 'No games are stored for this season yet.'));
-    const per = D.window === 'season' ? 'per game this season' : 'per game over each player’s ' + (D.window === 'last10' ? 'last 10' : 'last 5') + ' games';
+    const per = D.window === 'season' ? 'per game this season' : 'per game over each player’s last ' + String(D.window).replace('last', '') + ' games this season';
     if (Q.mode === 'chart') {
       const st = Q.sort, list = sortList(rows, (p) => p.values[st], 'desc').filter((p) => isNum(p.values[st])).slice(0, 20);
       if (!list.length) return emptyBox('No ' + label(st).toLowerCase() + ' stored for these players.');
@@ -2713,6 +2713,12 @@ export function sportsFactory(host, doc, options) {
       '<line class="sp-ch-ref" x1="0" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/></svg>' +
       '<small>' + (what ? escape(what) + ': ' : 'Last ' + n + ' against ' + escape(sideWord(e.side)) + ' ' + escape(fv(t)) + ': ') + '<b>' + won + ' of ' + n + '</b> would have won (green).</small></span>';
   }
+  // Last 20 / last 50 only when there are more games than the smaller window
+  // (an older saved entry has neither).
+  function deeper(h) {
+    const c = (name, x) => name + ' <b>' + x.hits + '/' + x.games + '</b>';
+    return (h.last20 && h.last20.games > 10 ? ' · ' + c('last 20', h.last20) : '') + (h.last50 && h.last50.games > 20 ? ' · ' + c('last 50', h.last50) : '');
+  }
   function histHtml(i) {
     const e = evalLeg(i);
     if (!e) return pb.evalErr ? '' : '<span class="sp-muted">Checking history…</span>';
@@ -2725,7 +2731,7 @@ export function sportsFactory(host, doc, options) {
     const pushes = h.all.pushes ? ' <span class="sp-muted">(' + h.all.pushes + ' push' + (h.all.pushes === 1 ? '' : 'es') + ')</span>' : '';
     const use = (key, name) => { const r = rateOf(h[key]); return r == null ? '' : '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r + '">Use ' + r + '% (' + name + ')</button>'; };
     const uses = use('last10', 'last 10') + use('all', 'all stored');
-    return legChartHtml(e) + '<span class="sp-hist-line">Cleared ' + sideWord(e.side) + ' ' + escape(e.threshold) + ' before this game: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + ' · ' + c('all stored', h.all) + pushes + '</span>' + rangeAll +
+    return legChartHtml(e) + '<span class="sp-hist-line">Cleared ' + sideWord(e.side) + ' ' + escape(e.threshold) + ' before this game: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all stored', h.all) + pushes + '</span>' + rangeAll +
       (uses ? '<span class="sp-hist-use">' + uses + '</span>' : h.all.games < MIN_RATE_GAMES ? '<span class="sp-muted">Too few games to copy a rate.</span>' : '') + promoLineHtml(i, e) + modelLineHtml(i, e) + legAvailHtml(e);
   }
   // A promo line's measured hit rate (lib/sports/promo.mjs): how often real
@@ -2865,7 +2871,7 @@ export function sportsFactory(host, doc, options) {
     const subject = l.market === 'total' ? 'Both teams’ last ' + (e.recent || []).length + ' game totals' : l.market === 'team_total' ? T + '’s last ' + (e.recent || []).length + ' scores' : T + '’s last ' + (e.recent || []).length + ' margins';
     const chart = e.chart ? legChartHtml({ recent: e.recent, threshold: e.chart.threshold, side: e.chart.side }, subject) : '';
     const c = (name, x) => name + ' <b>' + x.hits + '/' + x.games + '</b>';
-    const hist = h && h.all.games ? '<span class="sp-hist-line">This bet in ' + (l.market === 'total' ? 'their' : T + '’s') + ' games this season: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + ' · ' + c('all', h.all) +
+    const hist = h && h.all.games ? '<span class="sp-hist-line">This bet in ' + (l.market === 'total' ? 'their' : T + '’s') + ' games this season: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all', h.all) +
       (h.all.pushes ? ' <span class="sp-muted">(' + h.all.pushes + ' push' + (h.all.pushes === 1 ? '' : 'es') + ')</span>' : '') + '</span>' : '<span class="sp-muted">No finished games this season yet.</span>';
     const r10 = h ? rateOf(h.last10) : null, rAll = h ? rateOf(h.all) : null;
     const uses = (r10 != null ? '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r10 + '">Use ' + r10 + '% (last 10)</button>' : '') +

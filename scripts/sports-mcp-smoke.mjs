@@ -97,14 +97,17 @@ async function fakeSources({ sport, parts }) {
     ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5), ...(feedLines ? [bookQuote(b, 'BOS Player 1', 12.5, 0.62), bookQuote(b, 'GS Player 3', 12.5, 0.58)] : [])]) } } : {}),
   };
 }
+// The kickoff forecast for outdoor NFL games is faked too (sports_game_day).
+let weatherCalls = 0;
+const fakeWeather = async (games) => { weatherCalls++; return { state: 'ok', source: 'open-meteo', games: Object.fromEntries(games.filter((g) => g.roof === 'outdoors').map((g) => [g.game_id, { temp_f: 28, feels_f: 18, wind_mph: 17, gust_mph: 30, precip_chance: 70, precip_in: 0.2, snow_in: 1.2, condition: 'snow' }])) }; };
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
   const res = mkRes();
-  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources });
+  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
   return res.body;
 }
 const ro0 = sportsReadOnlyStore(store);
 const tool = async (name, args, opts) => (await rpc('tools/call', { name, arguments: args }, opts)).result;
-const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
+const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_safe_overs', 'sports_game_day', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
 
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
@@ -152,6 +155,18 @@ const player = await tool('sports_get_player', { sport: 'nba', player_id: gsStar
 const P = player.structuredContent.results;
 eq([P.next_game.game_id, P.games.length, P.forecast.forecasts.points.status], ['mnext1', 5, 'ok'], 'log, next game and its forecast');
 ok(!/\[omitted|object with|more keys/.test(JSON.stringify(P)), 'the player view is not cut by the size limit');
+{
+  // 20 / 50-game windows (2026-12-07): the averages carry them, and a log
+  // longer than the 40-game default comes back in one call.
+  ok(['last5', 'last10', 'last20', 'last50'].every((k) => k in P.summaries.points), 'the averages carry last 20 and last 50');
+  const deepLog = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 100 })).structuredContent.results;
+  const played = deepLog.games.filter((x) => x.played && typeof x.stats.points === 'number').map((x) => x.stats.points);
+  ok(deepLog.games.length > 5 && played.length === P.summaries.points.games, 'games: 100 returns every stored game here: ' + deepLog.games.length);
+  ok(deepLog.games.every((x) => !('season_type' in x) && Object.values(x.stats).every((v) => v != null)), 'a long log leaves out empty fields');
+  const two = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 60, stats: ['points'] })).structuredContent;
+  ok(two.results.games.length === 60 && two.results.games.every((x) => Object.keys(x.stats).join() === 'points' || (!x.played && !Object.keys(x.stats).length)) && !two.warnings.some((w) => /TRIMMED|LONG_LOG/.test(w)), 'stats: keeps only the named stats in each game, 60 games, not trimmed');
+  eq(P.summaries.points.last20, Math.round(played.slice(0, 20).reduce((a, b) => a + b, 0) / Math.min(20, played.length) * 10) / 10, 'last20 is the mean of the 20 latest played games');
+}
 ok(typeof P.games[0].stats.pts_reb === 'number' && typeof P.summaries.pts_reb.average === 'number' && P.summaries.fantasy.average === null, 'the log carries combos (fantasy needs assists, which this made-up league has none of)');
 // Live context on the player: the injury report and every book line with the model beside it.
 eq([P.availability.status, P.availability.unsure, P.availability.teammates_out], ['Questionable', true, ['Some Teammate', gsSecond.name]], 'the player carries the injury report');
@@ -353,6 +368,11 @@ eq([G2.game_lines?.favorite, G2.game_lines?.total], ['gs', 228.5], 'the game vie
   eq(JSON.parse((await tool('sports_team_odds', { sport: 'nba' })).content[0].text).error.code, 'INVALID_INPUT', 'needs a game or a team');
   const G3 = (await tool('sports_get_game', { sport: 'nba', game_id: 'mnext1' })).structuredContent.results;
   ok(G3.team_bets.status === 'ok' && G3.team_bets.see === 'sports_team_odds' && !G3.team_bets.forecast, 'the game view carries a short team-odds line');
+  // The team-bet pricer reads the sport off the game (the soccer draw, the
+  // away win chance), so the game view must carry it (found 2026-12-07).
+  eq(G3.game.sport, 'nba', 'the game view names its sport');
+  const TD = await tool('sports_team_odds', { sport: 'nba', game_id: 'mnext1', bets: [{ market: 'moneyline', team: 'draw' }] });
+  ok(TD.structuredContent.results.bets[0].error, 'a draw is still refused outside soccer: ' + JSON.stringify(TD.structuredContent.results.bets[0]).slice(0, 160));
   ok((await ro0.rawGet(sportsKey('team-model', { sport: 'nba' }))) != null, 'the read-only store reads the team model');
   const B2 = (await tool('sports_list_games', { sport: 'nba', time_zone: 'America/New_York' })).structuredContent.results;
   const row = B2.games.find((x) => x.game_id === 'mnext1');
@@ -489,6 +509,18 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(nflEv.warnings.some((w) => /^OFFICIAL_REPORT: Pick 1 \(Patrick Mahomes over 240.5 passing_yards\): Questionable/.test(w)), 'evaluate: the official report is a warning per pick: ' + nflEv.warnings.join(' | '));
   eq(nflEv.results.legs[1].model?.reason, 'team_changed', 'a moved player gets no forecast from his old role');
   ok(nflEv.warnings.some((w) => /^TEAM_CHANGED: pick 2 \(Rookie Receiver\)/.test(w)), 'and it is said');
+  // Game day (2026-12-07): the schedule's odds, the official report, the kickoff weather with the measured table.
+  const gd = (await tool('sports_game_day', { sport: 'nfl', date: '2026-11-05' }, at)).structuredContent;
+  const GD = gd.results.report?.[0];
+  ok(GD && GD.matchup === 'DEN @ KC' && GD.start_et && /ET$/.test(GD.start_et), 'game day: the NFL game, start time in ET: ' + JSON.stringify(gd.results.games));
+  eq([GD.odds.moneyline.kc.american, GD.odds.moneyline.den.american, GD.odds.spread.line, GD.odds.total.line], ['+130', '-150', 'KC -3.5', 44.5], 'game day: posted moneylines, spread and total');
+  ok(GD.odds.moneyline.den.books_no_vig > 0.55 && GD.odds.moneyline.den.books_fair === '-140' && GD.odds.moneyline.kc.model == null && GD.odds.model_status !== 'ok' && GD.reasons.odds.some((x) => x === 'DEN favored: books 58.3% to win (-150).') && GD.odds.spread.books_home_cover === 0.5, 'game day: the books\u2019 no-vig chances from the posted prices when the team model has no forecast: ' + GD.reasons.odds.join(' | '));
+  ok(!GD.reasons.odds.some((x) => /model \?/.test(x)), 'game day: no "model ?" placeholder');
+  ok(GD.odds.lean === null && GD.reasons.odds.some((x) => /^No lean: the team model has no forecast/.test(x)), 'game day: no lean without a model forecast');
+  ok(GD.availability.kc.questionable.some((r) => r.name === 'Patrick Mahomes' && r.source === 'NFL official report') && GD.reasons.availability.some((x) => /KC questionable: .*Patrick Mahomes/.test(x)), 'game day: the official report names who is in doubt');
+  ok(GD.weather.where === 'outdoors' && GD.weather.wind_mph === 17 && GD.reasons.weather.some((x) => /15 to 20 mph wind finished [\d.]+ points (under|over)/.test(x)) && GD.reasons.weather.some((x) => /snow/.test(x)) && weatherCalls >= 1, 'game day: kickoff weather with the measured wind table: ' + GD.reasons.weather.join(' | '));
+  ok(GD.reasons.teams.some((x) => /^Rest: DEN \d+ days/.test(x)), 'game day: rest');
+  ok(gd.results.share_text.startsWith('NFL game day, 2026-11-05') && gd.results.share_text.includes('DEN @ KC') && /only bet what you can afford to lose/.test(gd.results.share_text) && gd.ai_calls === 0, 'game day: a plain report to paste, no AI');
 }
 
 
@@ -499,6 +531,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const BL = bd.results.lines;
   ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
   ok(!BL.some((l) => l.player_id === gsStar.player_id), 'board: a questionable player is left out, as on the props board');
+  ok(BL.every((l) => ['hit_last5', 'hit_last10', 'hit_last20', 'hit_last50'].every((k) => k in l) && /^\d+\/\d+$/.test(l.hit_last50) && +l.hit_last50.split('/')[1] >= +l.hit_last20.split('/')[1]), 'board: hit counts over 5, 10, 20 and 50 games');
   ok(BL.every((l) => l.game_id === 'mnext1' && ['over', 'under'].includes(l.side) && (l.model_chance == null || (l.model_chance > 0 && l.model_chance < 1))), 'board: each line with the model chance');
   const sorted = BL.map((l) => (l.book_chance ?? l.model_chance ?? -1));
   ok(sorted.every((v, i) => i === 0 || sorted[i - 1] >= v), 'board: sorted by the best chance');
@@ -519,6 +552,87 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(dem && dem.threshold === 17.5 && dem.line_icon === '😈' && gob && gob.threshold === 9.5 && gob.line_icon === '👺', 'board: a Demon and a Goblin line with their icons: ' + JSON.stringify(withTypes.filter((l) => l.offer_type !== 'standard')));
   ok(!(await tool('sports_get_board', { sport: 'nba', include_goblins: true, limit: 150 })).structuredContent.results.lines.some((l) => l.offer_type === 'demon'), 'board: include_goblins alone keeps Demons out');
   feedLines = false;
+}
+// --- safe overs (2026-12-07): the over line each player cleared in his last N games --------
+{
+  const { safeLineFor, lowerRate } = await import('../lib/sports/safe-overs.mjs');
+  eq([safeLineFor([4, 5, 6, 4, 7], 5), safeLineFor([4, 5, 6, 4, 7], 3), safeLineFor([23.7, 30], 2), safeLineFor([0, 1], 2), safeLineFor([3], 2), safeLineFor([1, 1], 2)],
+    [{ floor: 4, line: 3.5 }, { floor: 5, line: 4.5 }, { floor: 23.7, line: 23.5 }, null, null, { floor: 1, line: 0.5 }], 'safe line: the value N games reached, the .5 line under it');
+  ok(lowerRate(10, 10) < 1 && lowerRate(10, 10) > lowerRate(5, 5), 'safe line: a longer clean run counts more');
+  feedLines = true;
+  const so = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', all_lines: true })).structuredContent;
+  const SO = so.results;
+  ok(SO.games.some((x) => x.game_id === 'mnext1') && SO.players.length >= 6, 'safe overs: every player of the day’s game: ' + SO.players.length + ' ' + JSON.stringify(SO.skipped));
+  ok(!SO.players.some((x) => x.player_id === gsSecond.player_id) && SO.skipped.out_or_doubtful >= 1, 'safe overs: a doubtful player is left out');
+  const star = SO.players.find((x) => x.player_id === gsStar.player_id);
+  ok(star && star.status === 'Questionable' && /Ankle/.test(star.availability_risk), 'safe overs: a questionable player stays, flagged');
+  ok(SO.players.every((x) => x.best.cleared.last10 === '10/10' && /^over \d+(\.5) /.test(x.take) && x.say.startsWith(x.player + ' (')), 'safe overs: by default every best line was cleared in all 10');
+  ok(SO.players.every((x, i) => i === 0 || SO.players[i - 1].best.score >= x.best.score), 'safe overs: best first');
+  // Hand check: the best stat's line is the lowest of the last 10 values less 0.5.
+  const log = (await tool('sports_get_player', { sport: 'nba', player_id: star.player_id, games: 100 })).structuredContent.results;
+  const vals = log.games.filter((x) => x.played && typeof x.stats[star.best.stat] === 'number').map((x) => x.stats[star.best.stat]);
+  const low = Math.min(...vals.slice(0, 10));
+  eq(star.best.line, Math.ceil(low - 0.5) - 0.5, 'safe overs: the line sits under the lowest of his last 10 (' + star.best.stat + ')');
+  eq(star.best.cleared.last50, vals.slice(0, 50).filter((v) => v > star.best.line).length + '/' + Math.min(50, vals.length), 'safe overs: the last-50 count matches his log');
+  const pts = [star.best, ...star.other_lines].find((l) => l.stat === 'points');
+  ok(pts && pts.prizepicks_line === 15.5 && /^\d+\/10$/.test(pts.cleared_prizepicks_line), 'safe overs: the posted PrizePicks line is shown beside it: ' + JSON.stringify(pts));
+  ok(star.also.length === star.other_lines.length && star.also.every((t) => /^over [\d.]+ .+ \(\d+\/\d+, \d+\/\d+, \d+\/\d+, \d+\/\d+/.test(t)), 'safe overs: every other stat in one string');
+  ok(so.warnings.some((w) => /^NOT_A_PRICE/.test(w)) && !so.warnings.some((w) => /TRIMMED/.test(w)) && so.ai_calls === 0, 'safe overs: says a safe line is not a price; not trimmed; no AI');
+  const page = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', limit: 2 })).structuredContent;
+  const page2 = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', limit: 2, offset: page.results.next_offset })).structuredContent.results;
+  ok(page.results.players.length === 2 && page.results.next_offset === 2 && page.warnings.some((w) => /^MORE_PLAYERS/.test(w)) && page2.players[0].player_id === SO.players[2].player_id, 'safe overs: pages with offset');
+  const eight = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', min_hits: 8, stat: 'points' })).structuredContent.results;
+  const e1 = eight.players.find((x) => x.player_id === star.player_id);
+  ok(e1 && e1.best.stat === 'points' && e1.best.line >= pts.line && +e1.best.cleared.last10.split('/')[0] >= 8, 'safe overs: 8 of 10 gives a line as high or higher');
+  ok((await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', team: 'bos' })).structuredContent.results.players.every((x) => x.team === 'bos'), 'safe overs: team filter');
+  eq(JSON.parse((await tool('sports_safe_overs', { sport: 'nba', window: 5, min_hits: 6 })).content[0].text).error.code, 'INVALID_INPUT', 'safe overs: min_hits over the window is refused');
+  eq(JSON.parse((await tool('sports_safe_overs', { sport: 'nba', stat: 'double_double' })).content[0].text).error.code, 'INVALID_INPUT', 'safe overs: a yes / no milestone has no over line');
+  ok((await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15' })).structuredContent.warnings.some((w) => /^NO_GAMES/.test(w)) === false, 'safe overs: the day has games');
+  ok((await tool('sports_safe_overs', { sport: 'nba', date: '2026-03-01' })).structuredContent.warnings.some((w) => /^NO_GAMES/.test(w)), 'safe overs: a day with no games says so');
+  // Game day (2026-12-07): the whole report for one game, with reasons.
+  const gdn = (await tool('sports_game_day', { sport: 'nba', date: '2026-01-15', overs: 3 })).structuredContent;
+  const C = gdn.results.report.find((x) => x.game_id === 'mnext1');
+  ok(C && C.player_overs.length === 3 && C.player_overs.every((p) => /^over [\d.]+ /.test(p.take) && p.why.length >= 1 && /^Cleared [\d.]+ in \d+ of his last \d+/.test(p.why[0])), 'game day: the top overs with their reasons: ' + JSON.stringify(C?.player_overs?.[0]));
+  ok(!C.player_overs.some((p) => p.player_id === gsSecond.player_id) && C.availability.gs.out.some((r) => r.name === 'Some Teammate') && C.availability.gs.out.some((r) => r.name === gsSecond.name && /doubtful/i.test(r.status)), 'game day: who is out, and out players get no over');
+  const flagged = C.player_overs.find((p) => p.player_id === gsStar.player_id);
+  ok(!flagged || flagged.why.some((x) => /^Risk: listed Questionable/.test(x)), 'game day: a questionable player carries the risk');
+  ok(C.weather.where === 'indoors' && C.odds.moneyline.gs.model > 0 && C.odds.moneyline.gs.american == null, 'game day: NBA indoors; the model\u2019s chance with no posted moneyline');
+  ok(gdn.warnings.some((w) => /^NO_BOOK_LINES/.test(w)) && gdn.warnings.some((w) => /^NOT_A_PRICE/.test(w)) && gdn.ai_calls === 0, 'game day: says when the book feed is missing; no AI');
+  ok(C.player_overs.some((p) => p.why.some((x) => /allows [\d.]+ .+ a game to (guards|forwards|centers) \(\d+\w\w-most of \d+; league average [\d.]+\)/.test(x))), 'game day: the opponent\u2019s defense by position when stored');
+  ok(typeof gdn.results.share_text === 'string' && gdn.results.share_text.includes(C.matchup) && gdn.results.share_text.includes('Player overs'), 'game day: share text');
+  ok(gdn.results.share_text.length > 1200 && !gdn.results.share_text.includes('\u2026') && /afford to lose/.test(gdn.results.share_text) && !gdn.warnings.some((w) => /^TRIMMED/.test(w)), 'game day: the share text comes back whole (' + gdn.results.share_text.length + ' characters)');
+  const tonly = (await tool('sports_game_day', { sport: 'nba', date: '2026-01-15', text_only: true })).structuredContent.results;
+  ok(!('report' in tonly) && tonly.share_text && tonly.games.length >= 1, 'game day: text_only');
+  ok((await tool('sports_game_day', { sport: 'nba', date: '2026-03-01' })).structuredContent.warnings.some((w) => /^NO_GAMES/.test(w)), 'game day: a day with no games says so');
+  feedLines = false;
+}
+// Weather and odds helpers (pure).
+{
+  const W = await import('../lib/sports/weather.mjs');
+  const { americanOf } = await import('../lib/sports/prop-sources.mjs');
+  const T = (await import('../lib/sports/weather-nfl-totals.mjs')).default;
+  eq([americanOf(0.75), americanOf(0.25), americanOf(0.5), americanOf(0.6), americanOf(0)], [-300, 300, -100, -150, null], 'americanOf: chance to American odds');
+  eq([W.nflSite({ roof: 'dome', home_team: 'det' }), W.nflSite({ roof: 'outdoors', home_team: 'gb' })?.lat, W.nflSite({ roof: 'outdoors', home_team: 'kc', neutral: true, venue: 'Allianz Arena' })?.lon], [null, 44.5013, 11.6247], 'weather: stadiums, domes and neutral sites');
+  const hours = Array.from({ length: 8 }, (_, i) => '2026-12-08T0' + i + ':00');
+  const blk = { hourly: { time: hours, temperature_2m: hours.map(() => 30), apparent_temperature: hours.map(() => 20), precipitation_probability: [10, 20, 80, 90, 40, 0, 0, 0], precipitation: [0, 0, 0.1, 0.2, 0.05, 0, 0, 0], snowfall: [0, 0, 1, 2, 0, 0, 0, 0], wind_speed_10m: [5, 9, 12, 16, 11, 3, 3, 3], wind_gusts_10m: [9, 15, 20, 28, 20, 5, 5, 5], weather_code: [3, 3, 71, 75, 61, 0, 0, 0] } };
+  const w = W.windowOf(blk, '2026-12-08T02:00:00Z');
+  eq([w.temp_f, w.wind_mph, w.gust_mph, w.precip_chance, w.snow_in, w.condition], [30, 16, 28, 90, 3, 'snow'], 'weather: the kickoff window takes the worst hour');
+  ok(T.wind.length === 4 && T.wind.every((b) => b.games > 50) && T.outdoors.games > 3000 && T.from === 2010, 'weather: the measured NFL totals table');
+  const read = W.weatherRead('nfl', { roof: 'outdoors' }, w, T).read;
+  ok(/15 to 20 mph wind/.test(read[1]) && read.some((x) => /did not help/.test(x)), 'weather: the read cites the measured row and says player stats ignore it: ' + read.join(' | '));
+  eq(W.weatherRead('nfl', { roof: 'dome' }, null, T).where, 'indoors', 'weather: a dome has no read');
+  const mlb = W.weatherRead('mlb', {}, { temp_f: 80, wind_mph: 14, wind: 'out', condition: 'Sunny', dome: false });
+  ok(/blowing out/.test(mlb.read[0]) && /not measured here/.test(mlb.read[1]), 'weather: MLB wind read, labeled as not measured');
+  const { oddsBlock } = await import('../lib/sports/game-day.mjs');
+  const game = { home_team: 'aa', away_team: 'bb' };
+  const fc = (exp) => ({ win: { home: 0.62, away: 0.38 }, book: { home_win: 0.55, home_cover: 0.5, over: 0.5 }, market: { home_margin: 3, total: 220 }, expected: { home_margin: exp, total: 220, home_points: 111, away_points: 109 } });
+  const ladder = [{ market: 'spread', team: 'aa', line: -3, chance: 0.5 }, { market: 'total', line: 220, side: 'over', chance: 0.5 }];
+  const own = oddsBlock({ sport: 'nba', game, fc: fc(5), ladder, check: { moneyline: 'validated' } });
+  const copy = oddsBlock({ sport: 'nba', game, fc: fc(3), ladder, check: { moneyline: 'validated' } });
+  const untested = oddsBlock({ sport: 'nba', game, fc: fc(5), ladder, check: { moneyline: 'not_validated' } });
+  ok(own.lean?.bet === 'AA to win' && own.lean.gap_pts === 7, 'odds: a lean where the model holds its own view on a validated market');
+  ok(copy.lean === null && copy.read.some((x) => /width of its curve/.test(x)), 'odds: no lean when the model only copies the books\u2019 line');
+  ok(untested.lean === null && untested.read.some((x) => /has not passed its check/.test(x)), 'odds: no lean on an untested market');
 }
 {
   const k0 = await tool('sports_size_entry', { format: 'power', chances: [0.6, 0.6], payouts: { 2: 3 }, bankroll: 1000 });
@@ -617,7 +731,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
   ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;
-  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
+  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && /^\d+\/\d+$/.test(x.line.over_last50) && typeof x.stats.points.last50 === 'number' && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
 }
 
 // --- the store the tools hold ----------------------------------------------------------

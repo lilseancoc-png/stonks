@@ -4,7 +4,7 @@
 //   node scripts/sports-nfl-smoke.mjs
 import assert from 'node:assert/strict';
 import { parseCsv } from '../lib/sports/csv.mjs';
-import { normalizeNflGames, normalizeNflPlayerGames, normalizeNflPlayers, normalizeNflSnaps, normalizeNflInjuries, pfrIndex, NFLVERSE_URLS, NFL_SOURCE, nflGameId, twoWayPlayers } from '../lib/sports/nflverse.mjs';
+import { normalizeNflGames, normalizeNflPlayerGames, normalizeNflPlayers, normalizeNflSnaps, normalizeNflInjuries, pfrIndex, NFLVERSE_URLS, NFL_SOURCE, nflGameId, twoWayPlayers, nflTeam } from '../lib/sports/nflverse.mjs';
 import { availabilityFor, officialNflReport, nflRosterStatus } from '../lib/sports/book-price.mjs';
 import { gameEnvironment, gameLinesView } from '../lib/sports/models.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
@@ -56,6 +56,11 @@ eq(games.find((g) => g.game_id === '2025_22_kc_phi').venue, 'Caesars, Superdome'
 const tbd = games.find((g) => g.game_id === '2026_10_sea_la');
 ok(tbd.time_tbd && tbd.status === 'scheduled', 'a game without a time is flagged as TBD');
 eq(nflGameId('2026_08_KC_DEN'), '2026_08_kc_den');
+eq(['OAK', 'SD', 'STL', 'LV', 'kc'].map(nflTeam), ['lv', 'lac', 'la', 'lv', 'kc'], 'moved franchises read as today\'s code (2019 schedule says OAK, its stats say LV)');
+{
+  const g = normalizeNflGames([{ game_id: '2019_01_DEN_OAK', season: '2019', game_type: 'REG', week: '1', gameday: '2019-09-09', gametime: '22:20', away_team: 'DEN', away_score: '16', home_team: 'OAK', home_score: '24' }]).games[0];
+  eq([g?.home_team, g?.away_team], ['lv', 'den'], 'a 2019 Raiders home game is on lv');
+}
 
 const byId = new Map(games.filter((g) => g.season === 2026).map((g) => [g.game_id, g]));
 const pg = normalizeNflPlayerGames(parseCsv(WEEK_2026), byId);
@@ -217,7 +222,7 @@ ok(rookieLog.games[0].zero_stat_game === true && rookieLog.games[0].snaps === 12
 eq(rookieLog.summaries.receiving_yards.games, 1, 'a zero-stat game counts as a played game with 0');
 const log = await buildPlayerLog({ load, sport: 'nfl', playerId: '00-0006', seasons: [2025, 2026] });
 eq(log.games.map((g) => g.date), ['2026-11-01', '2026-02-08', '2025-09-07'], 'game log is newest first across seasons');
-eq(log.summaries.passing_yards, { games: 3, last5: 246.7, last10: 246.7, average: 246.7, median: 240, low: 199, high: 301 }, 'plain averages, median, low and high');
+eq(log.summaries.passing_yards, { games: 3, last5: 246.7, last10: 246.7, last20: 246.7, last50: 246.7, average: 246.7, median: 240, low: 199, high: 301 }, 'plain averages, median, low and high');
 eq(log.games[1].season_type, 'POST');
 eq(log.games.map((g) => [g.team_score, g.opp_score, g.line_margin, g.line_total]), [[28, 24, -3.5, 44.5], [20, 27, -3.5, 44.5], [17, 24, -3.5, 44.5]], 'each log row carries the team’s final score and its side of the spread (game script splits)');
 {

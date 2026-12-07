@@ -1,0 +1,1761 @@
+{
+ "sport": "nba",
+ "generated_utc": "2026-12-07T08:58:02.726Z",
+ "rows": 212994,
+ "games": 9061,
+ "summary": {
+  "game_lines": [],
+  "lineup": [
+   "points",
+   "rebounds",
+   "assists",
+   "threes",
+   "steals",
+   "blocks",
+   "turnovers",
+   "pra",
+   "pts_reb",
+   "pts_ast",
+   "reb_ast",
+   "blk_stl"
+  ],
+  "team_efficiency": [
+   "points",
+   "assists",
+   "pra",
+   "pts_ast"
+  ],
+  "team_pace": [
+   "assists",
+   "pra",
+   "pts_ast",
+   "blk_stl"
+  ],
+  "return": [
+   "points",
+   "rebounds",
+   "assists",
+   "threes",
+   "steals",
+   "turnovers",
+   "pra",
+   "pts_reb",
+   "pts_ast",
+   "reb_ast",
+   "blk_stl"
+  ],
+  "shot_trend": [
+   "points",
+   "pra",
+   "pts_reb",
+   "pts_ast"
+  ],
+  "ts_regress": [
+   "points",
+   "pra",
+   "pts_reb",
+   "pts_ast"
+  ],
+  "three_pct_regress": [
+   "threes"
+  ],
+  "rest": [
+   "blocks",
+   "turnovers",
+   "reb_ast"
+  ],
+  "rest_edge": [],
+  "travel": [
+   "turnovers"
+  ],
+  "pos_out": []
+ },
+ "table": [
+  {
+   "stat": "points",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "points",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00348,
+   "se": 0.00036,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2728
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "points",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00009,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.3719,
+    0.2602,
+    0.1582,
+    -0.0836
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "points",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.2631
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "points",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00007,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0916
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "points",
+   "factor": "shot_trend",
+   "games": 98934,
+   "test": 38613,
+   "gain": 0.00047,
+   "se": 0.00012,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1542
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "points",
+   "factor": "ts_regress",
+   "games": 99020,
+   "test": 38770,
+   "gain": 0.00044,
+   "se": 0.00011,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.5879
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "points",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.00011,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.022,
+    -0.0247
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "points",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0036,
+    -0.0022
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "points",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00004,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0432,
+    0.0074
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "points",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00002,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0214
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00224,
+   "se": 0.0003,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.25
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00003,
+   "se": 0.00004,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.1642,
+    0.1696,
+    0.4417,
+    0.0128
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00001,
+   "se": 0,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0723
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00013,
+   "se": 0.00005,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0782
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00002,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0294,
+    -0.0084
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": -0.00001,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0109,
+    -0.0026
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00002,
+   "se": 0.00003,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0267,
+    -0.0095
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "rebounds",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0,
+   "se": 0,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0038
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "assists",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "assists",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00287,
+   "se": 0.00034,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.3265
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "assists",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00028,
+   "se": 0.00009,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.8567,
+    0.306,
+    0.3422,
+    -0.1724
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "assists",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2843
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "assists",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00004,
+   "se": 0.00003,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0506
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "assists",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.00002,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0137,
+    -0.004
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "assists",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0042,
+    -0.0002
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "assists",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00002,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0161,
+    -0.0009
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "assists",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00011,
+   "se": 0.00012,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.3936
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "threes",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00155,
+   "se": 0.00022,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.3012
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "threes",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00004,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.5129,
+    0.0403,
+    0.0645,
+    -0.2786
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00001,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.6034
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00003,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0473
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "threes",
+   "factor": "three_pct_regress",
+   "games": 91455,
+   "test": 35891,
+   "gain": 0.00069,
+   "se": 0.00014,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.6308
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "threes",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0154,
+    -0.0054
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0061,
+    -0.0061
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00002,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0177,
+    0.0083
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "threes",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00002,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.2398
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "steals",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00081,
+   "se": 0.00014,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2668
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "steals",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00004,
+   "se": 0.00005,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1177,
+    0.817,
+    0.1335,
+    -0.5116
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00001,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    1.0349
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00004,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0578
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "steals",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00002,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0185,
+    0.0187
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0014,
+    0.0101
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00007,
+   "se": 0.00003,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0468,
+    -0.0015
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "steals",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00006,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.2298
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "blocks",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00029,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2207
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "blocks",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00005,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.6081,
+    0.8049,
+    -0.1445,
+    -0.8702
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.7013
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0451
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00003,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": true,
+   "betas": [
+    -0.0177,
+    0.0268
+   ],
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "blocks",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0224,
+    0.0016
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.008,
+    0.0239
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blocks",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00004,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.1443
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00102,
+   "se": 0.00018,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2489
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00001,
+   "se": 0.00004,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.0192,
+    -0.1613,
+    0.6297,
+    0.0358
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00002,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.6111
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00004,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0307
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00009,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": true,
+   "betas": [
+    -0.0416,
+    -0.0346
+   ],
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0086,
+    -0.0063
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00011,
+   "se": 0.00004,
+   "served": false,
+   "would_apply": true,
+   "betas": [
+    -0.0521,
+    0.0197
+   ],
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "turnovers",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00001,
+   "se": 0,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0061
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pra",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "pra",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00475,
+   "se": 0.00048,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2709
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00009,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.3034,
+    0.2509,
+    0.2516,
+    -0.0655
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1856
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00018,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0886
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "shot_trend",
+   "games": 98934,
+   "test": 38613,
+   "gain": 0.00032,
+   "se": 0.00011,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1154
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "ts_regress",
+   "games": 99020,
+   "test": 38770,
+   "gain": 0.00021,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.3696
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pra",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.00005,
+   "se": 0.00008,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0246,
+    -0.022
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pra",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0057,
+    -0.0017
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pra",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00004,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.04,
+    0.0023
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pra",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0,
+   "se": 0,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0057
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00433,
+   "se": 0.00043,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2664
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.2302,
+    0.2439,
+    0.2405,
+    -0.0498
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.1626
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00011,
+   "se": 0.00007,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0874
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "shot_trend",
+   "games": 98934,
+   "test": 38613,
+   "gain": 0.00033,
+   "se": 0.0001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1179
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "ts_regress",
+   "games": 99020,
+   "test": 38770,
+   "gain": 0.00038,
+   "se": 0.0001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.4868
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.0001,
+   "se": 0.00007,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.024,
+    -0.0215
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": -0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0056,
+    -0.0024
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00001,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0402,
+    0.0032
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pts_reb",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0,
+   "se": 0,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0039
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00427,
+   "se": 0.00043,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2774
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00019,
+   "se": 0.00008,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.4388,
+    0.2655,
+    0.186,
+    -0.0979
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00001,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.2494
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00012,
+   "se": 0.00007,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.092
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "shot_trend",
+   "games": 98934,
+   "test": 38613,
+   "gain": 0.00056,
+   "se": 0.00013,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.1468
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "ts_regress",
+   "games": 99020,
+   "test": 38770,
+   "gain": 0.00032,
+   "se": 0.00009,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.4457
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": -0.00002,
+   "se": 0.00008,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0233,
+    -0.0265
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0041,
+    -0.0015
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00003,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0442,
+    0.0057
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "pts_ast",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0157
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00341,
+   "se": 0.00038,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.267
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": -0.00002,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.1634,
+    0.2338,
+    0.3988,
+    -0.0468
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0,
+   "se": 0,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    -0.0159
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00018,
+   "se": 0.00006,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0828
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00019,
+   "se": 0.00006,
+   "served": false,
+   "would_apply": true,
+   "betas": [
+    -0.0284,
+    -0.0186
+   ],
+   "why": "beat leaving it out on the later games by more than the noise (research only, not served)"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0094,
+    -0.001
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": 0.00005,
+   "se": 0.00005,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.035,
+    -0.0064
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "reb_ast",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.00004,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0296
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "game_lines",
+   "games": 0,
+   "test": null,
+   "gain": null,
+   "se": null,
+   "served": true,
+   "would_apply": false,
+   "betas": null,
+   "why": "fewer than 200 games with this input on each side of the check yet"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "lineup",
+   "games": 103652,
+   "test": 39760,
+   "gain": 0.00105,
+   "se": 0.00017,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.2514
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "team_efficiency",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00002,
+   "se": 0.00007,
+   "served": true,
+   "would_apply": false,
+   "betas": [
+    0.1624,
+    0.8052,
+    0.0889,
+    -0.6224
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "team_pace",
+   "games": 97203,
+   "test": 36974,
+   "gain": 0.00003,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    0.8634
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "return",
+   "games": 101913,
+   "test": 38975,
+   "gain": 0.00005,
+   "se": 0.00002,
+   "served": true,
+   "would_apply": true,
+   "betas": [
+    -0.0548
+   ],
+   "why": "beat leaving it out on the later games by more than the noise"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "rest",
+   "games": 102383,
+   "test": 39181,
+   "gain": 0.00002,
+   "se": 0.00003,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0176,
+    0.0227
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "rest_edge",
+   "games": 102320,
+   "test": 39199,
+   "gain": 0.00001,
+   "se": 0.00001,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    -0.0071,
+    0.0073
+   ],
+   "why": "gain on the later games was within the noise; not used"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "travel",
+   "games": 101964,
+   "test": 38961,
+   "gain": -0.00004,
+   "se": 0.00002,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.0258,
+    0.0091
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  },
+  {
+   "stat": "blk_stl",
+   "factor": "pos_out",
+   "games": 103652,
+   "test": 39760,
+   "gain": -0.0001,
+   "se": 0.00004,
+   "served": false,
+   "would_apply": false,
+   "betas": [
+    0.1877
+   ],
+   "why": "did not beat leaving it out on the later games; not used"
+  }
+ ]
+}

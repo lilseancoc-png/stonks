@@ -53,7 +53,7 @@ eq(settleFromLegs({ stake: 10, format: 'flex', payouts: { 3: 2.25, 2: 0.5 }, res
 eq(settleFromLegs({ stake: 10, format: 'power', payouts: { 2: 3 }, results: ['win', 'push'] }).state, 'review', 'a push is left for the owner');
 eq(settleFromLegs({ stake: 10, format: 'power', payouts: { 2: 3 }, results: ['win', null] }).state, 'pending');
 eq(hitHistory([{ date: '2026-01-02', played: true, stats: { points: 25 } }, { date: '2026-01-01', played: false, stats: { points: null } }, { date: '2025-12-30', played: true, stats: { points: 24 } }], 'points', 'over', 24),
-  { last5: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last10: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, all: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } } }, 'history counts skip missed games and count pushes (the range leaves the push out: 1 of 1 decided)');
+  { last5: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last10: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last20: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last50: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, all: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } } }, 'history counts skip missed games and count pushes (the range leaves the push out: 1 of 1 decided)');
 // Wilson 95% ranges: 7 of 10 is roughly 40-89%; none decided has no range.
 eq(wilsonRange(7, 10), { low: 0.3968, high: 0.8922 }, 'Wilson range for 7 of 10');
 eq(wilsonRange(0, 0), null);
@@ -104,6 +104,18 @@ const leg = draft.legs[0];
 eq([leg.player_name, leg.matchup, leg.team, leg.opponent, leg.team_in_game], ['Stephen Curry', 'phx@gs', 'gs', 'phx', true], 'the pick is filled from stored records');
 eq(leg.history.all, { hits: 3, pushes: 0, games: 4, range: { low: 0.3006, high: 0.9544 } }, 'history: 31, 22, 28 and 27 against 24.5; the missed game is left out');
 eq(leg.recent.map((r) => r.value).slice().sort((a, b) => a - b), [22, 27, 28, 31], 'the small chart gets the same four played games');
+{
+  // The hit history reads the model's older stored seasons too (2026-12-07):
+  // a season two back adds to last 20 / 50 / all, never to the model's read.
+  const seasons = [...st.objects.keys()].map((k) => (k.match(/nba\/player-games\/(\d{4})\.json$/) || [])[1]).filter(Boolean).map(Number);
+  const older = Math.min(...seasons) - (seasons.length > 1 ? 1 : 2);
+  const key = SPORTS_PREFIX + 'nba/player-games/' + older + '.json';
+  st.objects.set(key, JSON.stringify({ rows: [30, 20, 26].map((v, i) => ({ player_id: '3975', game_id: 'old' + i, date: (older - 1) + '-12-0' + (i + 1), season: older, team: 'gs', opponent: 'lal', home: true, played: true, stats: { points: v } })) }));
+  const deep = (await evaluateEntry({ load: load(), body: { legs: [curry('401900003')] }, now: NOW })).legs[0];
+  st.objects.delete(key);
+  eq([deep.history.all.games, deep.history.all.hits, deep.history.last50.games], [7, 5, 7], 'older stored seasons add to the hit history: ' + older);
+  eq(JSON.stringify(deep.model), JSON.stringify(leg.model), 'and never to the model read');
+}
 ok(leg.recent.every((r, i) => i === 0 || r.date <= leg.recent[i - 1].date) && leg.recent.every((r) => r.opponent && typeof r.home === 'boolean'), 'newest first, with the opponent');
 eq(draft.locked, false);
 { // NBA lineup (sports-model-5): starting tonight is carried, and only for NBA.
