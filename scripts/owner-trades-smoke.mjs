@@ -11,9 +11,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  runWebullMirror as runActual, mergeEngineTrades, LIVE_SIZING, isStockTrade, clientOrderId, mirrorLegs,
+  runWebullMirror as runActual, mergeEngineTrades, LIVE_SIZING, isStockTrade, clientOrderId, mirrorLegs, navForMirror, navMirrorSizing,
 } from "../lib/webull-mirror.mjs";
-import { reconcilePositions, parsePositions } from "../lib/webull-reconciliation.mjs";
+import { reconcilePositions, parsePositions, positionMarks } from "../lib/webull-reconciliation.mjs";
 import { brokerLegKey } from "../lib/webull-position-groups.mjs";
 import * as OT from "../lib/owner-trades.mjs";
 import { ownerSettingDef, runtimeEnvOverrides } from "../lib/owner-settings.mjs";
@@ -560,10 +560,90 @@ await ok("isolation: no engine, record or metric code reads the Owner's trades",
   for (const f of readers) assert.ok(allowed.has(f), `${f} reads the Owner's trades`);
   // The mirror uses it only to read Owner groups (no record, no store).
   const mirrorSrc = fs.readFileSync(path.join(ROOT, "lib/webull-mirror.mjs"), "utf8");
-  assert.match(mirrorSrc, /import \{ ownerGroupBindings \} from "\.\/owner-trades\.mjs";/);
+  assert.match(mirrorSrc, /import \{ ownerGroupBindings, ownerPnlAtMarks \} from "\.\/owner-trades\.mjs";/);
   assert.ok(!/OWNER_TRADES_KEY|scanOwnerOrders|ownerTradesView/.test(mirrorSrc));
   const libSrc = fs.readFileSync(path.join(ROOT, "lib/owner-trades.mjs"), "utf8");
   assert.ok(!/^import /m.test(libSrc), "lib/owner-trades.mjs imports nothing");
+});
+// --- The Owner's P/L kept out of the engines' account value (2026-12-07) ---
+const pnlRecord = () => OT.ingestOrderHistory(OT.emptyOwnerRecord("2026-11-30T00:00:00.000Z"), [[
+  appStock(1, "OWN", "BUY", 100, 50, "2026-12-07T15:00:00.000Z"),
+  appStock(2, "SLD", "BUY", 10, 20, "2026-12-07T15:01:00.000Z"), appStock(3, "SLD", "SELL", 10, 25, "2026-12-07T15:30:00.000Z"),
+  appOption(4, "PUT1", "BUY", [leg("PUT1", "BUY", "PUT", 100, 2)], 2, 4, "2026-12-07T15:02:00.000Z"),
+  appOption(5, "SPR", "BUY", [leg("SPR", "BUY", "PUT", 50, 1), leg("SPR", "SELL", "PUT", 40, 1)], 1, 3, "2026-12-07T15:03:00.000Z"),
+]]).record;
+await ok("owner P/L: closed trades, open trades at Webull's prices, fees in; a missing price counts at cost", () => {
+  const parts = OT.ownerPnlParts(pnlRecord());
+  // Closed SLD: +50. Open cash: OWN -5,000; PUT1 -800 - 0.06 fee; SPR -300 - 0.06.
+  assert.equal(parts.cashUsd, r2(50 - 5000 - 800.06 - 300.06)); assert.equal(parts.open.length, 3);
+  const marks = { equities: { OWN: 60 }, options: { [`PUT1|${EXP_YMD}|PUT|100`]: 5, [`SPR|${EXP_YMD}|PUT|50`]: 6, [`SPR|${EXP_YMD}|PUT|40`]: 2 } };
+  const at = OT.ownerPnlAtMarks(parts, marks);
+  // 50 + 1,000 (OWN) + 199.94 (PUT1) + 99.94 (SPR worth 4 x 100).
+  assert.deepEqual(at, { pnlUsd: r2(50 + 1000 + 199.94 + 99.94), priced: 3, unpriced: 0 });
+  // A leg without a price: that trade counts at its cost (P/L 0), never a guess.
+  const missing = OT.ownerPnlAtMarks(parts, { ...marks, options: { [`PUT1|${EXP_YMD}|PUT|100`]: 5 } });
+  assert.deepEqual(missing, { pnlUsd: r2(50 + 1000 + 199.94), priced: 2, unpriced: 1 });
+  // A put that expired worthless is priced at 0, a real loss.
+  assert.equal(OT.ownerPnlAtMarks(parts, { ...marks, options: { ...marks.options, [`PUT1|${EXP_YMD}|PUT|100`]: 0 } }).pnlUsd, r2(50 + 1000 - 800.06 + 99.94));
+  assert.equal(OT.ownerPnlAtMarks(parts, null).pnlUsd, 50, "no prices at all: realized only");
+  assert.equal(OT.ownerPnlParts({ unreadable: true }), null); assert.equal(OT.ownerPnlAtMarks(null, marks), null);
+});
+await ok("owner P/L: Webull's positions reply gives the prices (single legs, OCC groups, stock); never throws", () => {
+  const reply = [
+    { instrument_type: "EQUITY", symbol: "OWN", quantity: "100", last_price: "60.00" },
+    // As the 2026-12-07 account pull: the leg's symbol is the stock.
+    { instrument_type: "OPTION", symbol: "PUT1", quantity: "6", last_price: "5.10", legs: [{ symbol: "PUT1", instrument_type: "OPTION", last_price: "5.10", option_type: "PUT", option_expire_date: EXP_YMD, option_exercise_price: "100" }] },
+    { instrument_type: "OPTION", symbol: "SPR", position_id: "G1", quantity: "1", legs: [{ symbol: "SPR270115P00050000", last_price: "6" }, { symbol: "SPR270115P00040000", last_price: "2" }] },
+    { instrument_type: "OPTION", symbol: "BAD", legs: [{ symbol: "BAD", last_price: "1" }] },
+  ];
+  assert.deepEqual(positionMarks(reply), { equities: { OWN: 60 }, options: { [`PUT1|${EXP_YMD}|PUT|100`]: 5.1, [`SPR|${EXP_YMD}|PUT|50`]: 6, [`SPR|${EXP_YMD}|PUT|40`]: 2 } });
+  assert.deepEqual(positionMarks({ data: reply.slice(0, 1) }).equities, { OWN: 60 });
+  assert.equal(positionMarks({}), null); assert.equal(positionMarks(null), null);
+});
+await ok("owner P/L: the engines and Top Picks size from the account value less the Owner's P/L; the switch puts it back", async () => {
+  const wb = fakeWebull(), s = shr("technicals", "AAPL", 20);
+  let { acc, ledger } = await placeStock(wb, s);
+  wb.ownerStock = { OWN: 100 }; wb.history = [appStock(1, "OWN", "BUY", 100, 50, new Date(T0 + 4 * MIN).toISOString())];
+  const base = wb.positions;
+  wb.positions = async function () { return (await base.call(this)).map((r) => (r.symbol === "OWN" ? { ...r, last_price: "60" } : r)); };
+  wb.balance = async () => ({ total_asset_currency: "USD", total_net_liquidation_value: "10001000", account_currency_assets: [{ currency: "USD", cash_balance: "9000000" }] });
+  const { owner, record } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  const sizing = { ...SIZING, nav: { on: true, scale: 1 } };
+  const parts = OT.ownerPnlParts(record);
+  const placedBefore = wb.placed.length;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner, sizing, ownerNav: { on: true, parts } }));
+  assert.equal(ledger.account.nav, 10001000);
+  assert.equal(ledger.account.ownerPnlUsd, 1000); assert.equal(ledger.account.ownerPnlFrom, "marks");
+  assert.equal(ledger.account.engineNav, 10000000, "the Owner's +$1,000 is taken out"); assert.equal(ledger.account.navLessOwner, true);
+  assert.equal(wb.placed.length, placedBefore, "no order from it"); assert.equal(ledger.trades[s.tradeId].openQty, 20);
+  const n = navForMirror(ledger, { on: true }, T0 + 7 * MIN);
+  assert.equal(n.nav, 10000000);
+  // Same engine sizing whether the Owner is up $1,000 or down $500,000.
+  const loser = structuredClone(ledger); loser.account = { ...loser.account, nav: 9500000, ownerPnlUsd: -500000, engineNav: 10000000 };
+  assert.deepEqual(navMirrorSizing({ ...sizing, riskUsd: 2000 }, ledger, T0 + 7 * MIN), navMirrorSizing({ ...sizing, riskUsd: 2000 }, loser, T0 + 7 * MIN));
+  // Switch off: back to the whole account at the next run, before any balance read.
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 8 * MIN, owner, sizing, ownerNav: { on: false, parts } }));
+  assert.equal(ledger.account.engineNav, ledger.account.nav); assert.equal(ledger.account.navLessOwner, false);
+  // An Owner loss bigger than the account floor allows is not used.
+  for (const [i, cashUsd] of [20000000, -20000000].entries()) {
+  const huge = { cashUsd, open: [] };
+  const L2 = structuredClone(ledger); delete L2.account;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: L2, nowMs: T0 + (9 + 30 * i) * MIN, owner, sizing, ownerNav: { on: true, parts: huge } }));
+  assert.equal(ledger.account.engineNav, ledger.account.nav, "out of range: the whole account");
+  }
+  // No Owner record: the whole account, as before.
+  const L3 = structuredClone(ledger); delete L3.account;
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: L3, nowMs: T0 + 90 * MIN, owner, sizing, ownerNav: { on: true, parts: null } }));
+  assert.equal(ledger.account.engineNav, ledger.account.nav); assert.equal(ledger.account.navLessOwner, false);
+});
+await ok("switch: NAV_WITHOUT_OWNER is a Live site switch (on by default) and the bake reads engineNav", () => {
+  const def = ownerSettingDef("NAV_WITHOUT_OWNER");
+  assert.ok(def); assert.equal(def.tab, "Live site"); assert.equal(def.default, true);
+  assert.deepEqual(runtimeEnvOverrides({ values: { NAV_WITHOUT_OWNER: false } }), { NAV_WITHOUT_OWNER: "0" });
+  const api = fs.readFileSync(path.join(ROOT, "api/auth/[action].js"), "utf8");
+  assert.match(api, /"NAV_WITHOUT_OWNER",/); assert.match(api, /ownerNav: \{ on: envOn\(process\.env\.NAV_WITHOUT_OWNER\), parts: ownerParts \}/);
+  const build = fs.readFileSync(path.join(ROOT, "scripts/build.mjs"), "utf8");
+  assert.match(build, /a\.engineNav != null/, "the per-engine sizing reads the engine value");
 });
 await ok("switch: OWNER_TRADES is a Live site switch that can only turn it off", () => {
   const def = ownerSettingDef("OWNER_TRADES");

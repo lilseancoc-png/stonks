@@ -143,6 +143,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   "WEBULL_EXIT_CHASE", "WEBULL_SHARE_GUARD",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
+  // The Owner's P/L kept out of the engines' account value (2026-12-07).
+  "NAV_WITHOUT_OWNER",
   // The daily Webull data runner and its jobs (2026-11-19, lib/webull-data/).
   "WEBULL_DATA", "WEBULL_OPTION_SAVER",
   // W3 Webull data logs: order flow, market breadth, backups.
@@ -1833,7 +1835,7 @@ async function webullMirror(req, res) {
       // leaves `owner` null: the mirror then runs exactly as before.
       // If this run's read or save fails, the last saved record still
       // explains what the Owner was already known to hold.
-      let owner = null, ownerScan = null;
+      let owner = null, ownerScan = null, ownerParts = null;
       if (envOn(process.env.OWNER_TRADES)) {
         let ot = null, known = null;
         try {
@@ -1855,6 +1857,9 @@ async function webullMirror(req, res) {
           ownerScan = "failed";
         }
         try { owner = ot && known ? ot.sleeveForMirror(known, ledger) : null; } catch { owner = null; ownerScan = "failed"; }
+        // The Owner's P/L, so the engines' account value leaves it out
+        // (2026-12-07, Owner Settings NAV_WITHOUT_OWNER). No record: none.
+        try { ownerParts = ot && known ? ot.ownerPnlParts(known) : null; } catch { ownerParts = null; }
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
         sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
@@ -1863,7 +1868,10 @@ async function webullMirror(req, res) {
         execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD) },
         // Extended hours (2026-12-07): share orders in the pre-market,
         // after-hours and overnight sessions (Owner Settings ENGINES_EXTENDED).
-        extended: { mode: sizing.extended } });
+        extended: { mode: sizing.extended },
+        // The engines and Top Picks size from the account value less the
+        // Owner's own P/L (2026-12-07; lib/owner-trades.mjs ownerPnlAtMarks).
+        ownerNav: { on: envOn(process.env.NAV_WITHOUT_OWNER), parts: ownerParts } });
       if (ownerScan) summary.ownerScan = ownerScan;
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;
