@@ -63,6 +63,12 @@ const nflEvent = ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
   assert.ok(Math.abs(a.chance - (a.anchor.book_over - 0.06)) < 1e-4, 'book price at 69.5 plus the model step to 72.5');
   const vs = bookVsModel(a, overAt(72.5));
   assert.ok(vs && Math.abs(vs.gap - (overAt(69.5) - a.anchor.book_over)) < 1e-3, 'the gap equals the gap at the nearest book line');
+  // A stat with no forecast must read as no comparison, never as 0%: before
+  // 2026-12-07 `null >= 0 && null <= 1` let a missing chance through and the
+  // board reported a 50-point disagreement with the books.
+  for (const bad of [null, undefined, Number.NaN, '0.5', -0.1, 1.1, Infinity]) {
+    assert.equal(bookVsModel(a, bad), null, 'no model chance (' + String(bad) + ') means no book comparison');
+  }
   assert.equal(bookPriceForLine({ ...leg, threshold: 120.5 }, game, reference, now, { overAt }).state, 'unavailable', 'too far from any book line: no anchor');
   // Whole-number slip lines: More 72 is Over 72.5; Less 72 is Under 71.5.
   const more = anchoredPrice({ side: 'over', threshold: 72 }, b.lines, overAt), less = anchoredPrice({ side: 'under', threshold: 72 }, b.lines, overAt);

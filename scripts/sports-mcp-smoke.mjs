@@ -353,6 +353,11 @@ eq([G2.game_lines?.favorite, G2.game_lines?.total], ['gs', 228.5], 'the game vie
   eq(JSON.parse((await tool('sports_team_odds', { sport: 'nba' })).content[0].text).error.code, 'INVALID_INPUT', 'needs a game or a team');
   const G3 = (await tool('sports_get_game', { sport: 'nba', game_id: 'mnext1' })).structuredContent.results;
   ok(G3.team_bets.status === 'ok' && G3.team_bets.see === 'sports_team_odds' && !G3.team_bets.forecast, 'the game view carries a short team-odds line');
+  // The team-bet pricer reads the sport off the game (the soccer draw, the
+  // away win chance), so the game view must carry it (found 2026-12-07).
+  eq(G3.game.sport, 'nba', 'the game view names its sport');
+  const TD = await tool('sports_team_odds', { sport: 'nba', game_id: 'mnext1', bets: [{ market: 'moneyline', team: 'draw' }] });
+  ok(TD.structuredContent.results.bets[0].error, 'a draw is still refused outside soccer: ' + JSON.stringify(TD.structuredContent.results.bets[0]).slice(0, 160));
   ok((await ro0.rawGet(sportsKey('team-model', { sport: 'nba' }))) != null, 'the read-only store reads the team model');
   const B2 = (await tool('sports_list_games', { sport: 'nba', time_zone: 'America/New_York' })).structuredContent.results;
   const row = B2.games.find((x) => x.game_id === 'mnext1');

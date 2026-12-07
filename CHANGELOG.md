@@ -30,6 +30,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - The store clears nothing before 2026-12-17 (`CLEAR_START_DATE` in `lib/data-archive-receipt.mjs`), 3 days later than the first clearing would have run, because the external drive has not arrived yet (Owner request). The Data archive page and the build log say when clearing starts.
 
+### Fixed
+
+- Sports MCP: a prop whose stat has no forecast read as a 0% model chance against the sportsbooks, not as "no forecast". `null` passed the model-chance range check (`null >= 0 && null <= 1` is true in JavaScript), so the props board reported a ~50-point model-minus-book gap on every such line, `sports_get_board`'s disagreement count and `sort: "gap"` order were wrong, and `sports_evaluate_entry` warned "the model says ?, the sportsbooks' no-vig price says 52.2%". The comparison now needs a real number (`bookVsModel` in `lib/sports/book-price.mjs`). No pick, grade or stored record changes; no AI call.
+- Sports MCP: `sports_team_odds` priced the bets you type with no sport attached, because the game view the read route returns leaves `sport` out. On soccer that made a draw a push instead of a loss on a home or away moneyline (a 150 favourite read 86% and +36% expected return instead of about +18%), refused `team: "draw"` even though the tool documents it, and took an away win chance from 1 minus the home one rather than the books' own away price. The game view now carries its sport (`gameView` in `lib/sports/read.mjs`) and the tool passes it as well. The win-by ladder, `sports_evaluate_entry` and the saved journal were never affected — each already had the sport. No AI call.
+
 ## 2026-12-05
 
 ### Added
