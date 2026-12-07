@@ -41505,14 +41505,21 @@ async function main() {
   // against the Webull fill too: the closed paper results, by trade ID.
   let webullClosedForPop = null;
   // Per-engine sizing (lib/engines/nav-sizing.mjs): the account value the
-  // Webull mirror last read and saved in the ledger ({ nav, asOf }).
+  // Webull mirror last read and saved in the ledger ({ nav, asOf }). Since
+  // 2026-12-07 that is `engineNav` when saved: the account value less the
+  // Owner's own hand-trade P/L (lib/owner-trades.mjs ownerPnlAtMarks), so the
+  // Owner's gains and losses never resize an engine trade.
   let webullAccountForEngines = null;
   try {
     const ledgerRaw = await readFile(resolve(DATA_DIR, "webull-paper-ledger.json"), "utf8");
     const ledgerParsed = JSON.parse(ledgerRaw);
     ownerDeskForBrief.webull = webullFillSummary(ledgerParsed, { nowMs: Date.now() });
     webullClosedForPop = webullPopOutcomes(ledgerParsed);
-    webullAccountForEngines = ledgerParsed?.account && Number.isFinite(Number(ledgerParsed.account.nav)) ? { nav: Number(ledgerParsed.account.nav), asOf: ledgerParsed.account.asOf || null } : null;
+    {
+      const a = ledgerParsed?.account, en = a && a.engineNav != null && a.engineNav !== "" ? Number(a.engineNav) : NaN;
+      const v = Number.isFinite(en) ? en : Number(a?.nav);
+      webullAccountForEngines = a && Number.isFinite(v) ? { nav: v, asOf: a.asOf || null } : null;
+    }
   } catch { /* no ledger yet */ }
   // Read trend history + the latest unusual-flow scan BEFORE writeChainFiles
   // wipes data/. Narrative extraction references yesterday's names for

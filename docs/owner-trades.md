@@ -77,6 +77,34 @@ if there is no readable record the mirror runs exactly as before this feature
 the summary reaches a public workflow log, so it never says what the Owner
 holds).
 
+## The engines' account value leaves out the Owner's P/L
+
+Since 2026-12-07 (Owner: "make sure whatever I do doesn't affect the
+engines"). The engines (`lib/engines/nav-sizing.mjs`) and Top Picks at Webull
+(`navMirrorSizing`) size each trade as a % of the account value, and Webull's
+net liquidation value moves with the Owner's own gains and losses. So every
+balance read the mirror saves also keeps, in the ledger's `account`:
+
+- `ownerPnlUsd`: the Owner's P/L from the record (`ownerPnlParts`: every
+  closed hand trade's P/L, plus the cash each open one has moved, fees in)
+  with each open trade priced at Webull's own last price from the same run's
+  positions read (`positionMarks` in `lib/webull-reconciliation.mjs`,
+  `ownerPnlAtMarks`). A hand trade with no Webull price on every leg counts at
+  its cost (P/L 0, `ownerUnpriced`); a run with no positions read keeps the
+  last run's P/L (`ownerPnlFrom: "last"`).
+- `engineNav` = `nav` - `ownerPnlUsd`. `navForMirror` and the bake's
+  per-engine sizing read it (the bake falls back to `nav` when it is
+  missing). A value under the sizing floor or over twice the account is not
+  used (warning "engine account value out of range").
+
+Every non-mirror order counts, a Top Pick the Owner's own agent placed too.
+Hand trades from before the record started (the October TSLA put trades,
+a few hundred dollars) stay in the account value. No Webull call and no AI
+call is added. Switch: `NAV_WITHOUT_OWNER` (Owner Settings → Live site →
+"Engines size without my trades' P/L", or `0` in Vercel); off puts
+`engineNav` back to the whole account at the next mirror run. It needs
+`OWNER_TRADES` on.
+
 ## The page
 
 Owner · Trades → My trades (`scripts/render/owner-trades-client.mjs`,
@@ -141,7 +169,9 @@ a mirrored stock pauses the engines as it did before.
 ## Limits
 
 - Cash is shared. Owner buys use the same Webull paper cash the engines' cash
-  check sees. Software can't split one account's cash.
+  check sees (and its 15% cash floor). Software can't split one account's
+  cash. The account value the engines size from does leave the Owner's P/L
+  out (above).
 - A good-till-cancelled Owner order that fills more than a day after it was
   placed may be missed.
 - Webull's history can lag its holdings by a few minutes: a hand trade filled
