@@ -12,7 +12,10 @@
 // names every other file with the day that holds its copy (lib/data-archive-site.mjs).
 // This script follows those pointers, from the Mac copy first and then the
 // drive, so the folder it writes is the complete day. Runs are written per
-// build: open/<date>/runs/<HH-MM ET>/<file>. Reads local files only: no
+// build: open/<date>/runs/<HH-MM ET>/<file>. A stock file stored without its
+// option chains (`chainsIn`) gets them back from the chains kind that holds
+// them (the close, or the day's last intraday build that has the stock), with
+// `chainsFrom` naming where they came from. Reads local files only: no
 // network, no store access, nothing deleted.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -37,6 +40,20 @@ export async function openDay({ date, kinds = ["site", "stocks", "runs"], key = 
     return day;
   };
   const out = { written: 0, missing: [], kinds: {} };
+  // Put a stock file's option chains back (see the header).
+  const withChains = async (value, k, d) => {
+    if (!value || typeof value !== "object" || typeof value.chainsIn !== "string") return value;
+    const sym = String(k).replace(/\.json$/, "");
+    const intraday = value.chainsIn.startsWith("chains-intraday");
+    const src = await load(intraday ? "chains-intraday" : "chains", d);
+    let snap = null, at = null;
+    if (intraday) {
+      for (const r of src?.runs || []) if (r?.symbols?.[sym]) { snap = r.symbols[sym]; at = r.at; }
+    } else if (src?.symbols?.[sym]) { snap = src.symbols[sym]; at = src.at || null; }
+    if (!snap?.chains) { out.missing.push(`stocks ${k} option chains (${intraday ? "chains-intraday" : "chains"} ${d})`); return value; }
+    const { chainsIn, ...rest } = value;
+    return { ...rest, chains: snap.chains, chainsFrom: { kind: intraday ? "chains-intraday" : "chains", date: d, at } };
+  };
   const write = async (rel, value, isText) => {
     const file = join(to, date, rel);
     await mkdir(dirname(file), { recursive: true });
@@ -69,7 +86,9 @@ export async function openDay({ date, kinds = ["site", "stocks", "runs"], key = 
       const ref = day.files && Object.prototype.hasOwnProperty.call(day.files, k) ? null : day.same?.[k];
       if (ref) holder = await load(kind, ref);
       if (!holder?.files || !Object.prototype.hasOwnProperty.call(holder.files, k)) { out.missing.push(`${kind} ${k} (copy kept on ${ref || date})`); continue; }
-      await write(`${kind}/${safe(k)}`, holder.files[k], (holder.text || []).includes(k));
+      const isText = (holder.text || []).includes(k);
+      const value = kind === "stocks" && !isText ? await withChains(holder.files[k], k, ref || date) : holder.files[k];
+      await write(`${kind}/${safe(k)}`, value, isText);
       n++;
     }
     out.kinds[kind] = `${n} files`;

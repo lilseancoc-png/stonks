@@ -35,10 +35,11 @@ Code: `lib/data-archive.mjs` (pure helpers), `scripts/data-archive.mjs`
 | `grades` | every bake | every build's grade for every name (`columns` + one row per name per run) |
 | `news` | every bake | every distinct AI news read per name, with its headlines |
 | `chains` | the 16:10 ET bake | each name's post-close option chain, one row per contract |
+| `chains-intraday` | every bake during the session (10:00, 11:00, 13:30, 15:30 ET; since 2026-12-07) | each build's option chain of every name, one `run` per build (`at`, `count`, `contracts`, `symbols` shaped as in `chains`); a rerun of a build replaces only its own run; pre-open builds (the prior close) are skipped; the Mac copy writes one CSV per build (`<date>-chains-HHMM.csv`) |
 | `unified-signal` | every bake | each decision run's Unified Signal rows, slim (a run already kept is not added again) |
 | `backups` | every bake (the day's last copy wins) | one bundle of the one-copy records (request-time Owner files and the Webull runner logs such as `webull-closes.json`, Sports journal and records, the accumulating track records) |
 | `site` | every bake (the day's last copy wins) | every published data file not in another kind (the data behind every page and chart: Top Picks, engines, briefs, heatmap, calendar, Valuation lab, macro, crowd, odds, 13F book parts...), plus the undated private records (Sports models and players, Webull registry, status files). A file is stored only on a day it changed; the rest are named under `same` with the day that holds the copy, and files that disappeared under `removed` |
-| `stocks` | every bake | each stock's own files the same way: `<SYM>.json` without its option chains (the `chains` kind keeps the close; `chainsIn` says so), IV history, fundamentals history, the call transcript brief |
+| `stocks` | every bake | each stock's own files the same way: `<SYM>.json` without its option chains when this build's chains were archived (the `chains` kind at the close, `chains-intraday` during the session; `chainsIn` says which; `archive-open.mjs` puts them back), IV history, fundamentals history, the call transcript brief |
 | `runs` | every bake | the decision files at each build of the day (`RUN_KEYS`: picks, picks-open, auto-picks, engines, market analysis, Owner brief, briefs, event desk, trends, narratives, the idea desks, heatmap, macro, crowd, odds, Bottom tracker, Valuation lab, news feed); a file unchanged since the day's previous build points to it |
 
 Each object has a fixed header (`v`, `kind`, `date`, `updatedAtIso`, `count`).
@@ -62,7 +63,7 @@ Switch: repo variable `DATA_ARCHIVE=0` turns the archive step off.
 | Data | Overwritten or capped where it lives? | Kept by |
 |---|---|---|
 | Every page's data file (picks, engines, briefs, heatmap, calendar, Market analysis, Valuation lab, crowd, odds, macro...) | Overwritten every build | `site` (end of day), `runs` (each build for the decision files) |
-| Each stock page (`<SYM>.json`), IV history, fundamentals history, call briefs | Overwritten every build | `stocks`; the option chains at the close in `chains` |
+| Each stock page (`<SYM>.json`), IV history, fundamentals history, call briefs | Overwritten every build | `stocks`; the option chains at the close in `chains`, during the day in `chains-intraday` |
 | Grades | Overwritten every build | `grades` (every build) and `site` |
 | News reads and headlines | Newest copy only | `news` |
 | Unusual-options flags | 7-day log | `flow` |
@@ -74,9 +75,10 @@ Switch: repo variable `DATA_ARCHIVE=0` turns the archive step off.
 | Sports journal, payout log, prop and win-by records | One copy | `backups` |
 | Sports models, players, team model, Webull option registry and other undated private records | Rewritten in place | `site` |
 | Sports dated captures (line archive, line history, research cases), Webull option snapshots and expired bars | Dated, never rewritten | the Mac copy (`raw/`) |
-| Option chains during the day | Overwritten every build | not kept (the close in `chains`, each Top Picks contract in the run archive) |
+| Option chains during the day | Overwritten every build | `chains-intraday` (each build during the session, since 2026-12-07); the close in `chains` |
 
-Gaps, said plainly: intraday option chains are not kept (only the close); a
+Gaps, said plainly: option chains between builds are not kept (each build's
+chains are, since 2026-12-07; the hourly flow scan's chain reads are not); a
 private record over 24 MB is not put in `site` (the weekly Mac copy keeps its
 latest copy in `raw/`, so only its in-between days are missed); a
 Sports record rewritten on a weekend is kept as of the next weekday bake; a
@@ -106,7 +108,11 @@ daily file it downloaded and checked. Paste it on the Data archive page
 `_stonks/archive/v1/index/receipt.json`). The next Daily build reads each named
 file, hashes it, and deletes it only when the hash equals the receipt's, the
 day is at least 7 days old (flow days 10, because the flow scan still
-rewrites the last 7), and it is not the last backup of its month. Each
+rewrites the last 7), it is not the last backup of its month, and today is on
+or after `CLEAR_START_DATE` (2026-12-17: the Owners moved the first clearing
+from Dec 14 by 3 days on 2026-12-07 because the drive had not arrived; move
+the constant later to wait longer). Before that date every build reports
+"nothing cleared before ..." and the page says so. Each
 cleared day is written to `index/pruned.json` first, then deleted, and is
 never written again (a late rewrite would replace the Mac's full copy with a
 partial one). A file that changed after the Mac copy stays until a newer
@@ -137,9 +143,10 @@ only.
 
 Estimated from the 2026-11-29 storage inventory and the first week of the
 archive (gzipped, per trading day): `backups` ~7.5 MB, `chains` ~2 MB,
+`chains-intraday` ~8 MB (four builds at ~2 MB each; ~37 MB of CSV a day on the Mac),
 `site` ~5 to 12 MB (the first day ~15 to 25 MB, since every file is new), `runs` ~2
-MB, `stocks` ~1 MB, the rest under 0.3 MB. About **18 to 25 MB a trading day**,
-~400 to 500 MB a month.
+MB, `stocks` ~1 MB, the rest under 0.3 MB. About **26 to 33 MB a trading day**,
+~550 to 700 MB a month (18 to 25 MB before `chains-intraday`).
 
 - With the weekly Mac copy and its receipt, the store holds about two to
   three weeks of archive: ~300 to 450 MB, steady.

@@ -20,6 +20,16 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-07
+
+### Added
+
+- The data archive keeps every build's option chains, not just the close: a new daily kind, `chains-intraday`, holds each name's full chain at every build during the session (10:00, 11:00, 13:30 and 15:30 ET), one run per build, and the Mac copy writes one CSV per build. A stock file stored without its chains now names the kind that holds them, and `scripts/archive-open.mjs` puts them back when it rebuilds a day. About 8 MB more storage a trading day, cleared by the weekly receipt like the other kinds; no AI call.
+
+### Changed
+
+- The store clears nothing before 2026-12-17 (`CLEAR_START_DATE` in `lib/data-archive-receipt.mjs`), 3 days later than the first clearing would have run, because the external drive has not arrived yet (Owner request). The Data archive page and the build log say when clearing starts.
+
 ## 2026-12-05
 
 ### Added

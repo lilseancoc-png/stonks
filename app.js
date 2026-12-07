@@ -44434,12 +44434,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function tile(k, v, sub){ return '<div class="rc-tile"><div class="rc-k">' + esc(k) + '</div><div class="rc-v">' + v + '</div>' + (sub ? '<div class="rc-s">' + sub + '</div>' : '') + '</div>'; }
   var CADENCE = { trading: 'Every trading day', daily: 'Every build day' };
-  var WHEN = { flow: 'Each hourly flow scan', grades: 'Every Daily build', news: 'Every Daily build', chains: 'The 16:10 ET build', 'unified-signal': '11:00 and 15:30 ET builds', backups: 'Every Daily build; kept until your Mac has it, month ends always', site: 'Every Daily build; the day\'s last copy of each file, changed files only', stocks: 'Every Daily build; each stock\'s file without the option chain', runs: 'Every Daily build; picks, engines, briefs and desks at each build' };
+  var WHEN = { flow: 'Each hourly flow scan', grades: 'Every Daily build', news: 'Every Daily build', chains: 'The 16:10 ET build', 'chains-intraday': 'Every Daily build during the session (10:00, 11:00, 13:30, 15:30 ET), one copy per build', 'unified-signal': '11:00 and 15:30 ET builds', backups: 'Every Daily build; kept until your Mac has it, month ends always', site: 'Every Daily build; the day\'s last copy of each file, changed files only', stocks: 'Every Daily build; each stock\'s file without the option chain', runs: 'Every Daily build; picks, engines, briefs and desks at each build' };
   var receipt = null, receiptMsg = '', receiptBusy = false;
   function clearHtml(c){
     if (!c) return '<p class="os-muted">No receipt yet. The weekly Mac copy sends it to the site by itself; if it could not, paste the receipt it printed below. Until a receipt arrives nothing is ever cleared from the store.</p>';
     var r = c.receipt || {};
-    var parts = [int(c.cleared) + ' day files cleared (' + esc(bytes(c.clearedBytes)) + ')', int(c.waiting) + ' waiting to be a week old'];
+    var parts = [int(c.cleared) + ' day files cleared (' + esc(bytes(c.clearedBytes)) + ')', c.startsOn ? int(c.waiting) + ' waiting: nothing is cleared before ' + esc(sday(c.startsOn)) : int(c.waiting) + ' waiting to be a week old'];
     if (c.monthEnds) parts.push(int(c.monthEnds) + ' month-end backups kept');
     if (c.changed) parts.push('<span class="neg">' + int(c.changed) + ' changed since the Mac copy (kept; the next copy picks them up)</span>');
     if (c.failed) parts.push('<span class="neg">' + int(c.failed) + ' could not be checked</span>');

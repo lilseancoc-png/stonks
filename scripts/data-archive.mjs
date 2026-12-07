@@ -29,7 +29,7 @@ async function readJson(dir, name) {
   try { return JSON.parse(await readFile(resolve(dir, name), "utf8")); } catch { return null; }
 }
 
-export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true }) {
+export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true, clearStartDate }) {
   const results = [];
   const step = async (name, fn) => {
     try { const r = await fn(); if (Array.isArray(r)) results.push(...r); }
@@ -49,10 +49,15 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
     for (const n of names) { const j = await readJson(dataDir, n); if (j) perTicker[n.slice(0, -5)] = j; }
     const builtAtIso = grades?.builtAtIso || nowIso;
     await step("news", () => archiveNews(target, log, { nowIso, builtAtIso, perTicker }));
-    let chainsToday = false;
+    // The kind that holds this build's chains (the close, or this build's
+    // run in chains-intraday), so the stock copies can leave them out.
+    let chainsIn = null;
+    // The stocks whose chains this build archives (a stale copy is skipped).
+    const chainSyms = new Set(Object.entries(perTicker).filter(([, d]) => d?.chains && !d?.staleCopy).map(([sym]) => sym));
     await step("chains", async () => {
       const r = await archiveChains(target, log, { nowIso, builtAtIso, perTicker });
-      chainsToday = r.some((x) => x.state === "written" || x.state === "unchanged");
+      const hit = r.find((x) => x.state === "written" || x.state === "unchanged");
+      chainsIn = hit ? hit.kind : null;
       return r;
     });
     const unified = await readJson(dataDir, "unified-signal.json");
@@ -74,10 +79,10 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
     });
     // Every page's data at the end of the day, every stock's files, and the
     // decision files of this build (lib/data-archive-site.mjs). The stock
-    // payloads drop their option chains only when the close's chains were
-    // just archived from this same build.
+    // payloads drop their option chains only when this same build's chains
+    // were just archived (the close, or this build's intraday run).
     for (const k of Object.keys(perTicker)) delete perTicker[k];
-    await step("site", () => archiveSiteAndStocks(target, log, { dataDir, nowIso, builtAtIso, dropChains: chainsToday }));
+    await step("site", () => archiveSiteAndStocks(target, log, { dataDir, nowIso, builtAtIso, dropChains: chainsIn ? chainSyms : false, chainsIn }));
     await step("runs", () => archiveRuns(target, log, { dataDir, nowIso, builtAtIso }));
     // Clear what the Owner's Mac copy holds (its pasted receipt), once a day
     // is a week old (lib/data-archive-receipt.mjs). Never without a receipt.
@@ -87,7 +92,7 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
         // The token the weekly Mac copy sends its receipt with (made once).
         await ensureReceiptToken(store, nowIso).catch(() => null);
         const listing = await store.rawList(ARCHIVE_PREFIX);
-        const r = await clearWithReceipt(store, log, { nowIso, today: etClock(Date.parse(nowIso)).date, listing });
+        const r = await clearWithReceipt(store, log, { nowIso, today: etClock(Date.parse(nowIso)).date, listing, ...(clearStartDate !== undefined ? { startDate: clearStartDate } : {}) });
         pruned = r.pruned; clear = r.summary;
         return [];
       });
