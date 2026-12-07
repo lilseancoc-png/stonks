@@ -167,6 +167,17 @@ ok(npRows.some((r) => r.season === 2025), 'and some of them are from last season
   ok(thisSeason.length < 20 && deepVals.length > 20, 'early season: under 20 games this season, more with last season');
   eq([np.summaries.points.average, np.summaries.points.last20, np.summaries.points.last50], [r1(avg(thisSeason)), r1(avg(deepVals.slice(0, 20))), r1(avg(deepVals.slice(0, 50)))], 'last20 / last50 reach into last season; the average stays this season');
 }
+// The player log reads the model's older seasons too (2026-12-07): more games
+// and averages, the forecast unchanged.
+{
+  const pid = np.player_id, nowMs = Date.parse(ng.start_utc) - 3600e3;
+  const plain = await buildPlayerLog({ load: load2, sport: 'nba', playerId: pid, seasons: [2026], nowMs, limit: CHART_LIMIT });
+  const deepLog = await buildPlayerLog({ load: load2, sport: 'nba', playerId: pid, seasons: [2026], history: [2025], nowMs, limit: CHART_LIMIT });
+  const all = L.rows.concat(N.rows).filter((r) => r.player_id === pid);
+  eq([deepLog.total_games, deepLog.games.some((x) => x.season === 2025), plain.games.some((x) => x.season === 2025)], [all.length, true, false], 'history seasons add to the game log');
+  ok(deepLog.summaries.points.games > plain.summaries.points.games, 'and to the averages');
+  eq(JSON.stringify(deepLog.forecast), JSON.stringify(plain.forecast), 'the forecast reads only the stored seasons');
+}
 // `history` seasons only add meetings: with last season passed as history
 // (not a stored season) the player averages stay on this season.
 const hv = await buildGame({ load: load2, sport: 'nba', gameId: ng.game_id, seasons: [2026], history: [2025] });
