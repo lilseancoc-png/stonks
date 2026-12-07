@@ -421,6 +421,44 @@ player. `lib/sports/line-history.mjs`.
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
 
+## Game day report (2026-12-07)
+
+Owner ask: "make sure when the MCP is called it's very comprehensive. Telling
+who is out, money lines, odds, player lines, variables like rain, snow and etc,
+depending on the sport, it has sound reasoning for everything." `sports_game_day`
+(MCP, `lib/sports/game-day.mjs`) returns one card per game:
+
+- **Odds.** The posted moneyline for each team (NBA / soccer from the
+  sportsbook game-line feed's median price, NFL from the schedule's consensus
+  line), the books' no-vig chance (Shin) and fair price, the team model's
+  chance, the spread and total with both chances, and Kalshi's winner price.
+  With no team-model forecast the posted lines still show (`bookChances`).
+- **Lean.** Only when the model beats the books by 3+ points on a market whose
+  chances passed the held-out check and the model holds its own view (expected
+  margin 1+ point from the books' spread, 1.5+ from the total). A model that
+  starts from the books' line and keeps it differs only by the width of its
+  curve, so that gap is shown and called "No lean".
+- **Who plays.** Out and questionable from ESPN's report, the NFL official
+  report for NFL, NBA starting lineups when posted, MLB probable starters.
+- **Weather.** NFL: the kickoff forecast (Open-Meteo, free and keyless; one
+  request for all outdoor and open-roof stadiums, cached 30 minutes, 6 s
+  limit; `lib/sports/weather.mjs`) over kickoff to three hours after, with how
+  outdoor games since 2010 finished against the closing total in that wind
+  band (`research/sports/weather/nfl-totals.json`, built from nflverse by
+  `scripts/sports-weather-research.mjs`: 15-20 mph ran about 1.6 points under,
+  56% unders, 274 games, not strong enough to bet alone; temperature showed
+  nothing). Player stats ignore weather (it did not help the model). MLB reads
+  the ballpark weather already in the game context; NBA is indoors.
+- **Teams.** Record, last 10, average margin, net / offense / defense ranks,
+  rest, against the spread and over / under records, line moves.
+- **Player overs.** The top `overs` safe overs (see below) with why: clear
+  counts, the model's chance, the PrizePicks line, what the opponent allows
+  to his position (rank and league average), teammates out, and an injury
+  risk line. Fantasy score is used only when PrizePicks posts it (no book has it).
+- **Share text.** `share_text` is the whole report as plain text, returned
+  whole, ending with a responsible-betting line. Research only; nothing is
+  saved or placed. No AI.
+
 ## Safe overs (2026-12-07)
 
 Owner ask: "go through every player that is playing that day. Determine what
