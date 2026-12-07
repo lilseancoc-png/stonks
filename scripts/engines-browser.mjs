@@ -313,7 +313,8 @@ try {
         const heldShown = [...rk.top, ...rk.bottom, ...rk.heldElsewhere].filter((r) => r.held).length;
         check(heldShown === new Set(e.open.filter((t) => !t.twinOf).map((t) => t.symbol)).size && (await s.page.locator('#eng-rank tr.eng-rank-held').count()) === heldShown, 'fundamentals: every holding is marked in the rank (' + heldShown + ')');
         check(/Stocks ranked/.test(text), 'fundamentals: the count of ranked stocks is shown where the entry bar was');
-        check(/Swaps/.test(text) && /top or bottom third/.test(text), 'fundamentals: the rules say when a holding is swapped');
+        // Shares only since 2026-12-07: no puts, so only the top third is named.
+        check(/Swaps/.test(text) && /top (or bottom )?third/.test(text), 'fundamentals: the rules say when a holding is swapped');
         check(e.open.filter((t) => t.side === 'call' && !t.twinOf).length <= e.sideSlots.call && e.open.filter((t) => t.side === 'put' && !t.twinOf).length <= e.sideSlots.put, 'fundamentals: no more than three calls and two puts');
       } else {
         check((await s.page.locator('#eng-rank').count()) === 0, id + ': no rank section');
