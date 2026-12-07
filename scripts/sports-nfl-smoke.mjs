@@ -4,7 +4,7 @@
 //   node scripts/sports-nfl-smoke.mjs
 import assert from 'node:assert/strict';
 import { parseCsv } from '../lib/sports/csv.mjs';
-import { normalizeNflGames, normalizeNflPlayerGames, normalizeNflPlayers, normalizeNflSnaps, normalizeNflInjuries, pfrIndex, NFLVERSE_URLS, NFL_SOURCE, nflGameId, twoWayPlayers } from '../lib/sports/nflverse.mjs';
+import { normalizeNflGames, normalizeNflPlayerGames, normalizeNflPlayers, normalizeNflSnaps, normalizeNflInjuries, pfrIndex, NFLVERSE_URLS, NFL_SOURCE, nflGameId, twoWayPlayers, nflTeam } from '../lib/sports/nflverse.mjs';
 import { availabilityFor, officialNflReport, nflRosterStatus } from '../lib/sports/book-price.mjs';
 import { gameEnvironment, gameLinesView } from '../lib/sports/models.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
@@ -56,6 +56,11 @@ eq(games.find((g) => g.game_id === '2025_22_kc_phi').venue, 'Caesars, Superdome'
 const tbd = games.find((g) => g.game_id === '2026_10_sea_la');
 ok(tbd.time_tbd && tbd.status === 'scheduled', 'a game without a time is flagged as TBD');
 eq(nflGameId('2026_08_KC_DEN'), '2026_08_kc_den');
+eq(['OAK', 'SD', 'STL', 'LV', 'kc'].map(nflTeam), ['lv', 'lac', 'la', 'lv', 'kc'], 'moved franchises read as today\'s code (2019 schedule says OAK, its stats say LV)');
+{
+  const g = normalizeNflGames([{ game_id: '2019_01_DEN_OAK', season: '2019', game_type: 'REG', week: '1', gameday: '2019-09-09', gametime: '22:20', away_team: 'DEN', away_score: '16', home_team: 'OAK', home_score: '24' }]).games[0];
+  eq([g?.home_team, g?.away_team], ['lv', 'den'], 'a 2019 Raiders home game is on lv');
+}
 
 const byId = new Map(games.filter((g) => g.season === 2026).map((g) => [g.game_id, g]));
 const pg = normalizeNflPlayerGames(parseCsv(WEEK_2026), byId);
