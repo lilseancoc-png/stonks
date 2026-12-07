@@ -421,6 +421,35 @@ player. `lib/sports/line-history.mjs`.
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
 
+## Safe overs (2026-12-07)
+
+Owner ask: "go through every player that is playing that day. Determine what
+is their best line and say they should go over this expected line ... and
+then I'll check my book/app." `sports_safe_overs` (MCP, `lib/sports/safe-overs.mjs`):
+
+- **The line.** For each player on a team playing that ET day (games not yet
+  started) and each main or combo stat, the value he reached in at least
+  `min_hits` of his last `window` played games with his current team (default
+  every one of the last 10), and the .5 line under it: 4+ threes in each of
+  the last 10 gives over 3.5 threes. No posted line is needed.
+- **Beside it.** How often he cleared that line in his last 5, 10, 20 and 50
+  games (current team), his typical (median) game, the model's chance of the
+  over at that line, and the PrizePicks line and lowest Goblin when posted
+  (with how many of the 10 cleared the posted line).
+- **Best line.** One per player: the last-50 clear rate as a one-standard-error
+  Wilson lower bound, times floor / median (how close the line sits to his
+  typical game), times line / (line + 1) (an over 0.5 counts a third). A line
+  far under his typical game, or a one-steal over, is safe but ranks low.
+- **Who.** Players listed out or doubtful on the injury report are skipped;
+  questionable ones stay, flagged. NFL players off the active roster and
+  anyone without a game in the role window (10 days NBA / MLB, 21 NFL, 24
+  soccer) or with fewer games than the window are skipped (counts in `skipped`).
+- **Honesty.** A line he cleared every game is usually posted, if at all, as a
+  low-paying alt or Goblin line; `NOT_A_PRICE` says to check the price's
+  breakeven. Model chances for stats that trail a coin flip on real lines are
+  marked. Research only; nothing is saved or placed. No AI, one cached
+  PrizePicks and injury read.
+
 ## NBA data build (2026-12-03)
 
 Owner ask: "use every data point we can." Five additions on the NBA side; no

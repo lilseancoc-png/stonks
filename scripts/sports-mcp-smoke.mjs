@@ -104,7 +104,7 @@ async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } =
 }
 const ro0 = sportsReadOnlyStore(store);
 const tool = async (name, args, opts) => (await rpc('tools/call', { name, arguments: args }, opts)).result;
-const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
+const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_safe_overs', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
 
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
@@ -536,6 +536,40 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const dem = withTypes.find((l) => l.offer_type === 'demon'), gob = withTypes.find((l) => l.offer_type === 'goblin');
   ok(dem && dem.threshold === 17.5 && dem.line_icon === '😈' && gob && gob.threshold === 9.5 && gob.line_icon === '👺', 'board: a Demon and a Goblin line with their icons: ' + JSON.stringify(withTypes.filter((l) => l.offer_type !== 'standard')));
   ok(!(await tool('sports_get_board', { sport: 'nba', include_goblins: true, limit: 150 })).structuredContent.results.lines.some((l) => l.offer_type === 'demon'), 'board: include_goblins alone keeps Demons out');
+  feedLines = false;
+}
+// --- safe overs (2026-12-07): the over line each player cleared in his last N games --------
+{
+  const { safeLineFor, lowerRate } = await import('../lib/sports/safe-overs.mjs');
+  eq([safeLineFor([4, 5, 6, 4, 7], 5), safeLineFor([4, 5, 6, 4, 7], 3), safeLineFor([23.7, 30], 2), safeLineFor([0, 1], 2), safeLineFor([3], 2), safeLineFor([1, 1], 2)],
+    [{ floor: 4, line: 3.5 }, { floor: 5, line: 4.5 }, { floor: 23.7, line: 23.5 }, null, null, { floor: 1, line: 0.5 }], 'safe line: the value N games reached, the .5 line under it');
+  ok(lowerRate(10, 10) < 1 && lowerRate(10, 10) > lowerRate(5, 5), 'safe line: a longer clean run counts more');
+  feedLines = true;
+  const so = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', all_lines: true })).structuredContent;
+  const SO = so.results;
+  ok(SO.games.some((x) => x.game_id === 'mnext1') && SO.players.length >= 6, 'safe overs: every player of the day’s game: ' + SO.players.length + ' ' + JSON.stringify(SO.skipped));
+  ok(!SO.players.some((x) => x.player_id === gsSecond.player_id) && SO.skipped.out_or_doubtful >= 1, 'safe overs: a doubtful player is left out');
+  const star = SO.players.find((x) => x.player_id === gsStar.player_id);
+  ok(star && star.status === 'Questionable' && /Ankle/.test(star.availability_risk), 'safe overs: a questionable player stays, flagged');
+  ok(SO.players.every((x) => x.best.cleared.last10 === '10/10' && /^over \d+(\.5) /.test(x.take) && x.say.startsWith(x.player + ' (')), 'safe overs: by default every best line was cleared in all 10');
+  ok(SO.players.every((x, i) => i === 0 || SO.players[i - 1].best.score >= x.best.score), 'safe overs: best first');
+  // Hand check: the best stat's line is the lowest of the last 10 values less 0.5.
+  const log = (await tool('sports_get_player', { sport: 'nba', player_id: star.player_id, games: 100 })).structuredContent.results;
+  const vals = log.games.filter((x) => x.played && typeof x.stats[star.best.stat] === 'number').map((x) => x.stats[star.best.stat]);
+  const low = Math.min(...vals.slice(0, 10));
+  eq(star.best.line, Math.ceil(low - 0.5) - 0.5, 'safe overs: the line sits under the lowest of his last 10 (' + star.best.stat + ')');
+  eq(star.best.cleared.last50, vals.slice(0, 50).filter((v) => v > star.best.line).length + '/' + Math.min(50, vals.length), 'safe overs: the last-50 count matches his log');
+  const pts = [star.best, ...star.other_lines].find((l) => l.stat === 'points');
+  ok(pts && pts.prizepicks_line === 15.5 && /^\d+\/10$/.test(pts.cleared_prizepicks_line), 'safe overs: the posted PrizePicks line is shown beside it: ' + JSON.stringify(pts));
+  ok(star.also.length === star.other_lines.length && star.also.every((t) => /^over [\d.]+ .+ \(\d+\/\d+, \d+\/\d+, \d+\/\d+, \d+\/\d+/.test(t)), 'safe overs: every other stat in one string');
+  ok(so.warnings.some((w) => /^NOT_A_PRICE/.test(w)) && so.ai_calls === 0, 'safe overs: says a safe line is not a price; no AI');
+  const eight = (await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', min_hits: 8, stat: 'points' })).structuredContent.results;
+  const e1 = eight.players.find((x) => x.player_id === star.player_id);
+  ok(e1 && e1.best.stat === 'points' && e1.best.line >= pts.line && +e1.best.cleared.last10.split('/')[0] >= 8, 'safe overs: 8 of 10 gives a line as high or higher');
+  ok((await tool('sports_safe_overs', { sport: 'nba', date: '2026-01-15', team: 'bos' })).structuredContent.results.players.every((x) => x.team === 'bos'), 'safe overs: team filter');
+  eq(JSON.parse((await tool('sports_safe_overs', { sport: 'nba', window: 5, min_hits: 6 })).content[0].text).error.code, 'INVALID_INPUT', 'safe overs: min_hits over the window is refused');
+  eq(JSON.parse((await tool('sports_safe_overs', { sport: 'nba', stat: 'double_double' })).content[0].text).error.code, 'INVALID_INPUT', 'safe overs: a yes / no milestone has no over line');
+  ok((await tool('sports_safe_overs', { sport: 'nba', date: '2026-03-01' })).structuredContent.warnings.some((w) => /^NO_GAMES/.test(w)), 'safe overs: a day with no games says so');
   feedLines = false;
 }
 {
