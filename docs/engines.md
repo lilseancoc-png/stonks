@@ -748,7 +748,7 @@ engines trade exactly as before:
 | `FLO-loose` | Flow | Aggressive flow from 3 flagged trades and $100k (was 5 and $250k); score bar unchanged | `minPrints`, `minPrem` |
 | `FLO-fade-puts` | Flow | Bearish aggressive flow on a stock above its 200-day buys the stock for up to 7 sessions (the put's own limit) instead of a put (only those signals) | `fadeBear: "only"` |
 | ~~`FUN-put-downtrend`~~ | Fundamentals | Retired 2026-11-28: the live engine needs the downtrend since the quantamental pack; `FUN-put-anytrend` shadows the old rule instead | |
-| `FUN-put-anytrend` | Fundamentals | From 2026-11-28: bottom-of-rank puts in any trend (the old rule) beside the live downtrend-only puts | `needDowntrend: false` |
+| ~~`FUN-put-anytrend`~~ | Fundamentals | 2026-11-28 to 2026-12-07: bottom-of-rank puts in any trend (the old rule) beside the live downtrend-only puts; ended when Fundamentals shares only retired the puts | `needDowntrend: false` |
 | `ERN-gap-drift` | Earnings & events | Drift on any 5%+ gap that held, whatever the EPS number (a gap against the number scores with no EPS points) | `gapOnly` |
 | `MAC-fixed-exits` | Macro | From 2026-11-27: option trades with the old exits (+30% / -40%, the event drift +25% / -35%, stock levels) beside the live time-only ones | `optTimeExits: false` |
 | `REV-fixed-exits` | Reversion (washout bounce calls) | From 2026-11-27: the old -60% stop, +30% take-profit and 20-day close beside the live time-only bounce | `optTimeExits: false` |
@@ -2611,6 +2611,42 @@ trades (6 puts and the Technicals NKE put that made +$150), saving $3,453 on
 the closed ones and $1,739 at marks on the open ones. It does not stop the
 TSLA put (-$2,425; its EV read about 0) or trades opened with no estimate.
 Tests: `node scripts/engines-smoke.mjs` ("entry EV gate").
+
+## Fundamentals shares only (2026-12-07)
+
+From the engine exits review of 2026-12-07 (Owner picked "Fundamentals shares
+only, no puts"). The open book went from about +$13,600 at the Dec 3 close to
+about -$8,100 on Dec 7, and about $20,900 of that swing was one Fundamentals
+signal: five MU 850 calls (Feb 19) and their 63-share twin. Rules step 20
+(`FUN_PACK`, dated 2026-12-07, the newest layer, key `|funshares:`,
+Fundamentals only), Owner Settings `ENGINES_FUN_SHARES_ONLY` (on):
+
+- The top of the rank (`rank-top`) buys shares only: the setup carries
+  `instrument: "shares"`, which wins over the Owner Settings instrument
+  choice (`ENGINES_INSTRUMENT_FUNDAMENTALS`, default "both"), so no call and
+  no shares twin. Exits are the quantamental pack's share exits (3 ATR stop,
+  no target, 60 sessions, `rank-out` when the stock leaves the top third).
+- The bottom-of-rank puts (`rank-bottom`) are retired. The standing rank
+  still reads the bottom third, so an open put still closes as `rank-out`.
+- With `ENGINES_FUN_SHARES` or `ENGINES_FUN_PUTS_DOWN` off, their undo
+  replaces the setups whole; `engineSpecs` puts shares only and the
+  retirement back on top while this switch is on.
+- Slots are unchanged (five calls / five puts), so the engine holds at most
+  five share trades; the put slots sit empty.
+- The variant shadow `FUN-put-anytrend` ended (its parent opens no puts);
+  `FUN-top-calls` keeps reading calls against the share trades.
+- Off: calls (per the instrument choice) and downtrend puts come back.
+- `ENGINES_SHARES=0` (every share setup back on options) still wins: the
+  top of the rank then buys calls, as before (`instrumentFor`).
+
+Bench (2011-2026, `fund-live`, survivor-biased list of today's names):
+share trades about +$261,000 (t 4.5, 293 trades); calls about +$25,000 at
+0.62 delta (t 0.2) and -$60,000 to -$80,000 at 0.36-0.45 delta, which is
+what the $5,000 contract ceiling buys on a high-priced stock (MU was
+0.36-0.38); puts -$19,000 to -$85,000 at every delta (t -2.2 to -3.7).
+Moving the option stop to 0% or +5% once up 40% did not help (the exits
+review, Claude Doc "Engine exits and fills review (Dec 2026)").
+Tests: `node scripts/engines-smoke.mjs` ("Fundamentals shares only").
 
 ## Extended hours: the 23/5 schedule (2026-12-07)
 
