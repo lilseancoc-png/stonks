@@ -174,7 +174,7 @@ eq(gs.find((p) => p.player_id === '3975').summaries.points.last5, 27, 'averages 
 eq(game.teams.phx.players, [], 'no stored games for the other team yet');
 const log = await buildPlayerLog({ load, sport: 'nba', playerId: '3975', seasons: [2025, 2026] });
 eq(log.games.map((g) => [g.date, g.played, g.dnp_reason]), [['2026-11-01', false, 'LEFT ANKLE SPRAIN'], ['2026-10-30', true, null], ['2026-04-19', true, null], ['2026-04-15', true, null], ['2026-04-09', true, null]], 'log across seasons with the missed game');
-eq(log.summaries.points, { games: 4, last5: 27, last10: 27, average: 27, median: 27.5, low: 22, high: 31 }, 'points summary skips the missed game');
+eq(log.summaries.points, { games: 4, last5: 27, last10: 27, last20: 27, last50: 27, average: 27, median: 27.5, low: 22, high: 31 }, 'points summary skips the missed game');
 eq(log.summaries.minutes.games, 4, 'minutes are summarized from played games');
 eq(log.games[2].season_type, 'POST');
 eq((await searchPlayers({ load, sport: 'nba', query: 'curry' })).players[0].player_id, '3975');

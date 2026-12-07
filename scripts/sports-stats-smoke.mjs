@@ -35,7 +35,7 @@ const load = async (kind, opts = {}) => {
 };
 
 // --- leaderboard ----------------------------------------------------------------
-eq(LEADER_WINDOWS, ['season', 'last10', 'last5']);
+eq(LEADER_WINDOWS, ['season', 'last50', 'last20', 'last10', 'last5']);
 const season = await buildLeaders({ load, sport: 'nba', seasons: [2025, 2026] });
 eq(season.season, 2025, 'an empty newer season falls back to the newest one with games');
 eq(season.seasons, [2026, 2025], 'every stored season is offered');
@@ -64,6 +64,12 @@ const last5 = await buildLeaders({ load, sport: 'nba', seasons: [2025], window: 
 const q0 = last5.players.find((p) => p.player_id === 'matl0');
 eq(q0.values.points, r1(avg(played0.slice(0, 5).map((r) => r.stats.points))), 'last 5 uses each player’s five latest played games');
 ok(q0.window_games === 5 && q0.games === p0.games, 'the window does not change games played');
+for (const [win, n] of [['last20', 20], ['last50', 50]]) {
+  const L = await buildLeaders({ load, sport: 'nba', seasons: [2025], window: win });
+  const q = L.players.find((p) => p.player_id === 'matl0');
+  eq([L.window, q.window_games, q.values.points], [win, Math.min(n, played0.length), r1(avg(played0.slice(0, n).map((r) => r.stats.points)))], win + ' uses each player’s ' + n + ' latest played games');
+}
+ok(LEADER_WINDOWS.includes('last20') && LEADER_WINDOWS.includes('last50'), 'the leader windows include 20 and 50');
 eq((await buildLeaders({ load, sport: 'nba', seasons: [2025], window: 'nonsense' })).window, 'season', 'an unknown window reads as the season');
 eq((await buildLeaders({ load, sport: 'nba', seasons: [2025, 2026], season: 2026 })).players.length, 0, 'a season can be asked for even when empty');
 eq((await buildLeaders({ load, sport: 'nba', seasons: [2025], season: 1999 })).season, 2025, 'a season that is not stored is ignored');
@@ -97,6 +103,7 @@ ok(teams.teams.every((t) => Math.abs(t.for.pts_reb - (t.for.points + t.for.rebou
 const log = await buildPlayerLog({ load, sport: 'nba', playerId: 'matl0', seasons: [2025], nowMs: Date.parse('2026-01-01T00:00:00Z'), limit: CHART_LIMIT });
 eq(log.games.length, rows0.length, 'the page gets every stored game');
 eq((await buildPlayerLog({ load, sport: 'nba', playerId: 'matl0', seasons: [2025], nowMs: Date.parse('2026-01-01T00:00:00Z') })).games.length, LOG_LIMIT, 'the default stays at the log limit');
+eq((await buildPlayerLog({ load, sport: 'nba', playerId: 'matl0', seasons: [2025], nowMs: Date.parse('2026-01-01T00:00:00Z'), limit: 100 })).games.length, Math.min(100, rows0.length), 'a 100-game log goes past the 40-game default (the MCP passes it since 2026-12-07): ' + rows0.length);
 ok(log.games.slice(0, -1).every((g) => g.rest_days === 1), 'a team that plays every day is always on the second night of a back-to-back');
 eq(log.games[log.games.length - 1].rest_days, null, 'the first stored game has no rest count');
 ok(log.games.every((g) => typeof g.starter === 'boolean' || g.starter === null), 'starter is carried for the role split');
@@ -153,6 +160,13 @@ const np = nv.teams[ng.home_team].players[0];
 const npRows = L.rows.concat(N.rows).filter((r) => r.player_id === np.player_id && r.played && r.opponent === ng.away_team && r.date < ng.local_date);
 eq(np.vs_opp.games, npRows.length, 'a player’s games against this opponent include last season');
 ok(npRows.some((r) => r.season === 2025), 'and some of them are from last season');
+// last20 / last50 reach into last season too (2026-12-07); the average stays this season's.
+{
+  const mine = (rs) => rs.filter((r) => r.player_id === np.player_id && r.played && r.date < ng.local_date).sort((a, b) => b.date.localeCompare(a.date) || b.game_id.localeCompare(a.game_id)).map((r) => r.stats.points);
+  const thisSeason = mine(N.rows), deepVals = mine(N.rows).concat(mine(L.rows));
+  ok(thisSeason.length < 20 && deepVals.length > 20, 'early season: under 20 games this season, more with last season');
+  eq([np.summaries.points.average, np.summaries.points.last20, np.summaries.points.last50], [r1(avg(thisSeason)), r1(avg(deepVals.slice(0, 20))), r1(avg(deepVals.slice(0, 50)))], 'last20 / last50 reach into last season; the average stays this season');
+}
 // `history` seasons only add meetings: with last season passed as history
 // (not a stored season) the player averages stay on this season.
 const hv = await buildGame({ load: load2, sport: 'nba', gameId: ng.game_id, seasons: [2026], history: [2025] });

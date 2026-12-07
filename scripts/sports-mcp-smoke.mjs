@@ -152,6 +152,18 @@ const player = await tool('sports_get_player', { sport: 'nba', player_id: gsStar
 const P = player.structuredContent.results;
 eq([P.next_game.game_id, P.games.length, P.forecast.forecasts.points.status], ['mnext1', 5, 'ok'], 'log, next game and its forecast');
 ok(!/\[omitted|object with|more keys/.test(JSON.stringify(P)), 'the player view is not cut by the size limit');
+{
+  // 20 / 50-game windows (2026-12-07): the averages carry them, and a log
+  // longer than the 40-game default comes back in one call.
+  ok(['last5', 'last10', 'last20', 'last50'].every((k) => k in P.summaries.points), 'the averages carry last 20 and last 50');
+  const deepLog = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 100 })).structuredContent.results;
+  const played = deepLog.games.filter((x) => x.played && typeof x.stats.points === 'number').map((x) => x.stats.points);
+  ok(deepLog.games.length > 5 && played.length === P.summaries.points.games, 'games: 100 returns every stored game here: ' + deepLog.games.length);
+  ok(deepLog.games.every((x) => !('season_type' in x) && Object.values(x.stats).every((v) => v != null)), 'a long log leaves out empty fields');
+  const two = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 60, stats: ['points'] })).structuredContent;
+  ok(two.results.games.length === 60 && two.results.games.every((x) => Object.keys(x.stats).join() === 'points' || (!x.played && !Object.keys(x.stats).length)) && !two.warnings.some((w) => /TRIMMED|LONG_LOG/.test(w)), 'stats: keeps only the named stats in each game, 60 games, not trimmed');
+  eq(P.summaries.points.last20, Math.round(played.slice(0, 20).reduce((a, b) => a + b, 0) / Math.min(20, played.length) * 10) / 10, 'last20 is the mean of the 20 latest played games');
+}
 ok(typeof P.games[0].stats.pts_reb === 'number' && typeof P.summaries.pts_reb.average === 'number' && P.summaries.fantasy.average === null, 'the log carries combos (fantasy needs assists, which this made-up league has none of)');
 // Live context on the player: the injury report and every book line with the model beside it.
 eq([P.availability.status, P.availability.unsure, P.availability.teammates_out], ['Questionable', true, ['Some Teammate', gsSecond.name]], 'the player carries the injury report');
@@ -504,6 +516,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const BL = bd.results.lines;
   ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
   ok(!BL.some((l) => l.player_id === gsStar.player_id), 'board: a questionable player is left out, as on the props board');
+  ok(BL.every((l) => ['hit_last5', 'hit_last10', 'hit_last20', 'hit_last50'].every((k) => k in l) && /^\d+\/\d+$/.test(l.hit_last50) && +l.hit_last50.split('/')[1] >= +l.hit_last20.split('/')[1]), 'board: hit counts over 5, 10, 20 and 50 games');
   ok(BL.every((l) => l.game_id === 'mnext1' && ['over', 'under'].includes(l.side) && (l.model_chance == null || (l.model_chance > 0 && l.model_chance < 1))), 'board: each line with the model chance');
   const sorted = BL.map((l) => (l.book_chance ?? l.model_chance ?? -1));
   ok(sorted.every((v, i) => i === 0 || sorted[i - 1] >= v), 'board: sorted by the best chance');
@@ -622,7 +635,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
   ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;
-  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
+  ok(cp.players.length === 2 && cp.players.every((x) => typeof x.stats.points.average === 'number' && /^\d+\/\d+$/.test(x.line.over_last10) && /^\d+\/\d+$/.test(x.line.over_last50) && typeof x.stats.points.last50 === 'number' && (x.line.model_over == null || (x.line.model_over > 0 && x.line.model_over < 1))), 'compare: side by side with the line');
 }
 
 // --- the store the tools hold ----------------------------------------------------------

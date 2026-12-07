@@ -53,7 +53,7 @@ eq(settleFromLegs({ stake: 10, format: 'flex', payouts: { 3: 2.25, 2: 0.5 }, res
 eq(settleFromLegs({ stake: 10, format: 'power', payouts: { 2: 3 }, results: ['win', 'push'] }).state, 'review', 'a push is left for the owner');
 eq(settleFromLegs({ stake: 10, format: 'power', payouts: { 2: 3 }, results: ['win', null] }).state, 'pending');
 eq(hitHistory([{ date: '2026-01-02', played: true, stats: { points: 25 } }, { date: '2026-01-01', played: false, stats: { points: null } }, { date: '2025-12-30', played: true, stats: { points: 24 } }], 'points', 'over', 24),
-  { last5: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last10: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, all: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } } }, 'history counts skip missed games and count pushes (the range leaves the push out: 1 of 1 decided)');
+  { last5: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last10: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last20: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, last50: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } }, all: { hits: 1, pushes: 1, games: 2, range: { low: 0.2065, high: 1 } } }, 'history counts skip missed games and count pushes (the range leaves the push out: 1 of 1 decided)');
 // Wilson 95% ranges: 7 of 10 is roughly 40-89%; none decided has no range.
 eq(wilsonRange(7, 10), { low: 0.3968, high: 0.8922 }, 'Wilson range for 7 of 10');
 eq(wilsonRange(0, 0), null);

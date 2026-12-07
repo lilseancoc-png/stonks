@@ -217,7 +217,7 @@ ok(rookieLog.games[0].zero_stat_game === true && rookieLog.games[0].snaps === 12
 eq(rookieLog.summaries.receiving_yards.games, 1, 'a zero-stat game counts as a played game with 0');
 const log = await buildPlayerLog({ load, sport: 'nfl', playerId: '00-0006', seasons: [2025, 2026] });
 eq(log.games.map((g) => g.date), ['2026-11-01', '2026-02-08', '2025-09-07'], 'game log is newest first across seasons');
-eq(log.summaries.passing_yards, { games: 3, last5: 246.7, last10: 246.7, average: 246.7, median: 240, low: 199, high: 301 }, 'plain averages, median, low and high');
+eq(log.summaries.passing_yards, { games: 3, last5: 246.7, last10: 246.7, last20: 246.7, last50: 246.7, average: 246.7, median: 240, low: 199, high: 301 }, 'plain averages, median, low and high');
 eq(log.games[1].season_type, 'POST');
 eq(log.games.map((g) => [g.team_score, g.opp_score, g.line_margin, g.line_total]), [[28, 24, -3.5, 44.5], [20, 27, -3.5, 44.5], [17, 24, -3.5, 44.5]], 'each log row carries the team’s final score and its side of the spread (game script splits)');
 {
