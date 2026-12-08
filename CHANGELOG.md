@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-08
+
+### Fixed
+
+- Sports prop picks no longer fails when the only soccer games in the next 36 hours are Champions League, which the line feed does not carry: the run now skips soccer with a "none on the line feed" line, as it does for an empty week. A real line-feed outage in a covered league still fails the run. Eleven false failures on Dec 7-8.
+
 ## 2026-12-07
 
 ### Added

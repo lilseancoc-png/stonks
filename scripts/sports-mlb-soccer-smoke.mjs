@@ -10,7 +10,7 @@ import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { teamLegResult } from '../lib/sports/bets.mjs';
 import { archivedGameLine } from '../lib/sports/line-archive.mjs';
-import { normalizeGameLines } from '../lib/sports/prop-sources.mjs';
+import { normalizeGameLines, proplineKeys } from '../lib/sports/prop-sources.mjs';
 import { REFERENCE_BOOKS } from '../lib/sports/nba-market.mjs';
 import { seasonFor } from '../lib/sports/time.mjs';
 import { SCHED, PEOPLE, mlbFiles, BOARDS, SUMMARIES, socFiles, sub } from './fixtures/sports-mlb-soccer.mjs';
@@ -140,6 +140,16 @@ ok(mlb && mlb.margin_from === 'moneyline' && mlb.run_line === -1.5 && mlb.home_m
 const arch = archivedGameLine({ sport: 'soccer', games: { g1: [2.5, 0.3, at, 0.45, 0.27] } }, 'g1');
 eq(arch.book, { home_win: 0.45, draw: 0.27, away_win: 0.28 }, 'the archived three-way price comes back with the draw');
 eq(archivedGameLine({ sport: 'mlb', games: { g2: [8.5, -0.4, at, 0.46] } }, 'g2').margin_from, 'moneyline', 'an archived MLB margin is marked as the moneyline');
+
+// 2026-12-08: a window with only Champions League games (no line-feed key)
+// is "nothing to read", not a feed outage; a covered league still reads.
+eq(proplineKeys('soccer', ['uefa.champions']), [], 'UCL alone has no line-feed key');
+eq(proplineKeys('soccer', ['esp.1', 'uefa.champions']), ['soccer_la_liga'], 'a covered league still reads');
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8');
+  ok(/none on the line feed[^\n]*continue;/.test(src), 'the hourly scan skips a window with no line-feed league');
+}
 
 console.log(`sports-mlb-soccer-smoke: ${checks} checks passed`);
 await import('./sports-context-smoke.mjs');

@@ -3,7 +3,7 @@
 // Private R2 only. Public workflow logs contain counts, never lines or keys.
 import { store } from '../lib/datastore.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
-import { loadPropSourcesWithRetry } from '../lib/sports/prop-sources.mjs';
+import { loadPropSourcesWithRetry, proplineKeys } from '../lib/sports/prop-sources.mjs';
 import { recommendationsView } from '../lib/sports/props.mjs';
 import { capturePropPicks } from '../lib/sports/prop-record.mjs';
 import { captureNBAResearch } from '../lib/sports/nba-research.mjs';
@@ -53,6 +53,12 @@ for (const sport of requested ? [requested] : ALL) {
       const near = await gamesAhead({ load, sport, nowMs, hours: 36 });
       if (sport === 'soccer') leagues = (await leaguesAhead({ load, sport, nowMs, hours: 36 })) || [];
       if (!near || (leagues && !leagues.length)) { console.log(`${sport}: no game in the next 36 hours; no line request`); continue; }
+      // 2026-12-08: games inside the window only in a competition the line
+      // feed does not carry (the Champions League) used to read as "a current
+      // feed is unavailable" and fail every run of a midweek UCL slate. No
+      // feed league playing = nothing to read, like an empty week; a real
+      // feed outage in a covered league still fails the run.
+      if (leagues && !proplineKeys(sport, leagues).length) { console.log(`${sport}: ${leagues.length} competition(s) in the next 36 hours, none on the line feed (${leagues.join(', ')}); no line request`); continue; }
     }
     // 'reference' is asked for soccer too (2026-12-03): soccer has no player
     // price read, so it costs no request, but the game spreads / totals /
