@@ -25,6 +25,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Fixed
 
 - Sports prop picks no longer fails when the only soccer games in the next 36 hours are Champions League, which the line feed does not carry: the run now skips soccer with a "none on the line feed" line, as it does for an empty week. A real line-feed outage in a covered league still fails the run. Eleven false failures on Dec 7-8.
+- The Update Checker and the audit's workflow check no longer count a cancelled engines-clock run as a failure: the clock cancels its sleeping run on purpose each time a build re-seeds it, so its status now reads from the newest run that was not cancelled. A failed clock run still shows as failed, and other workflows are unchanged.
 
 ## 2026-12-07
 
