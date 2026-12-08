@@ -2,7 +2,7 @@
 // messages, issue writes, or raw log/payload contents in the saved report.
 import { readFile,appendFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
+import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, CANCEL_BY_DESIGN, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
 export const RESCAN_PER_PASS=10;
@@ -17,7 +17,7 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   if(!dryRun){if(store.backend!=='r2')throw new Error('Checker requires existing R2 storage');const bytes=await store.rawGet(UPDATE_STATUS_KEY);if(bytes)previous=JSON.parse(bytes.toString('utf8'));}
   const chosen=new Map();
   for(const path of MONITORED_WORKFLOWS){
-    const data=await get('/actions/workflows/'+path+'/runs?branch=main&per_page='+(path==='daily.yml'?20:3));
+    const data=await get('/actions/workflows/'+path+'/runs?branch=main&per_page='+(path==='daily.yml'?20:CANCEL_BY_DESIGN.includes(path)?10:3));
     for(const run of data.workflow_runs){if(String(run.id)!==String(currentRunId))chosen.set(run.id,run);}
   }
   // A rule change (DIAGNOSTICS_VERSION) re-reads the older runs the report

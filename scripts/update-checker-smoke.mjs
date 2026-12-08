@@ -26,6 +26,20 @@ let merged=mergeWorkflowReports(report,[summarizeWorkflowRun(transcript.run,tran
 assert.equal(assessWorkflows(merged,now).status,'failed','router success cannot hide full failure');
 assert.equal(assessWorkflows(healthy,now).status,'available','Friday close satisfies weekend');
 assert.deepEqual(mergeWorkflowReports(merged,merged.runs,clock),merged,'idempotent');
+{ // 2026-12-08: the engines clock cancels its own sleeping run on every hand-off (cancel-in-progress).
+  const at=(m)=>new Date(now-m*60000).toISOString();
+  const mk=(id,path,conclusion,created)=>{const f=fixtureRun({id,path,conclusion,created,jobs:[{id:id*10,name:'clock',status:'completed',conclusion,steps:[]}]});return {...summarizeWorkflowRun(f.run,f.jobs,repo),logsChecked:true,diagnosticsVersion:DIAGNOSTICS_VERSION};};
+  const ok=mergeWorkflowReports(healthy,[mk(901,'engines-clock.yml','success',at(240)),mk(902,'engines-clock.yml','cancelled',at(120)),mk(903,'engines-clock.yml','cancelled',at(60))],clock);
+  const a=assessWorkflows(ok,now);assert.equal(a.status,'available','a cancelled engines-clock hand-off is not a failure');
+  assert.equal(a.workflows.find(w=>w.path==='engines-clock.yml').latestCompleted.conclusion,'success','its latest result skips the cancelled hand-offs');
+  const many=mergeWorkflowReports(healthy,[mk(910,'engines-clock.yml','success',at(600)),...Array.from({length:10},(_,i)=>mk(911+i,'engines-clock.yml','cancelled',at(500-i*30)))],clock);
+  assert(many.runs.some(r=>r.id===910),'the newest real result is kept past eight cancelled hand-offs');
+  assert.equal(assessWorkflows(many,now).status,'available');
+  const bad=mergeWorkflowReports(healthy,[mk(920,'engines-clock.yml','failure',at(120)),mk(921,'engines-clock.yml','cancelled',at(60))],clock);
+  assert.equal(assessWorkflows(bad,now).status,'failed','a real engines-clock failure still shows behind a cancelled hand-off');
+  const other=mergeWorkflowReports(healthy,[mk(930,'unusual-flow.yml','cancelled',at(30))],clock);
+  assert.equal(assessWorkflows(other,now).status,'failed','a cancelled run of any other workflow still counts');
+}
 const retry={...healthy.runs[0],attempt:2};merged=mergeWorkflowReports(report,[retry],clock);
 assert.equal(mergeWorkflowReports(merged,[fail],clock).runs[0].attempt,2,'old retry cannot regress');
 assert.equal(assessWorkflows(null,now).status,'unknown');
