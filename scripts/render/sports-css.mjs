@@ -567,5 +567,14 @@ export function renderSportsCss() {
   .sp-pc-table th small { display: block; }
   .sp-price-field { margin-left: 0; }
 }
+
+/* Books (book grid, 2026-12-09) */
+.sp-bk-table td:first-child { white-space: nowrap; }
+.sp-bk-out td { background: color-mix(in srgb, var(--warn, #b7791f) 10%, transparent); }
+.sp-bk-cons td { font-weight: 600; border-top: 1px solid var(--line, rgba(127,127,127,.3)); }
+.sp-bk-why { margin: 8px 0 12px; padding: 8px 12px; border-left: 3px solid var(--warn, #b7791f); background: color-mix(in srgb, var(--warn, #b7791f) 8%, transparent); font-size: 13px; }
+.sp-bk-why ul { margin: 6px 0 0 18px; padding: 0; }
+.sp-cmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
+.sp-cmp-grid input { width: 100%; }
 `;
 }

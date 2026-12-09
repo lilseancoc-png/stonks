@@ -20,6 +20,18 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-09
+
+### Added
+
+- **Sports compares every book on one yardstick** (Owner asks: compare the same lines and payouts across PrizePicks, Underdog, Kalshi, Polymarket and the sportsbooks; a consensus of "where each book expects a player or game to land"; our model against it, graded after the games). A player page **Books** tab and a game panel **Books** section list each book's line, odds, hold, no-vig Over chance and landing spot (line moved by its price on the stat's spread), the books' consensus (median landing spot), outliers, the best price each side, PrizePicks' line against the consensus, our model and his last-10 average. Built from the line history the hourly scan already writes, so no new request. Owner Settings `SPORTS_BOOK_GRID`.
+- Underdog, Polymarket US and Hard Rock (NBA and MLB) ride the same PropLine odds request as one more set of books for the grid only: kept apart in the line history (`xb`) and never in the picks, the books' median or the stale-line flag. The line history also keeps our model's forecast with the last-10 average (`md`) and each book's own game lines (`game_books`: total, spread, moneylines, no-vig chances). Underdog posts no NFL on PropLine. Owner Settings `SPORTS_UNDERDOG`.
+- **"Check why first"** (Owner rule: recalibrate only when off by a lot, never from one game, check why first): a flag when our model sits 15%+ from the books and his last 10 games side with the books, with the reasons the stored data can give (injuries, teammates out, minutes, team change, model quality). Nothing changes.
+- **Book accuracy** (`<sport>/book-accuracy.json`, data job): each book's last pre-game line, the consensus, PrizePicks, our model and the last-10 average graded against the final stat (average miss, lean, Brier score of the Over call), and each book's game lines graded on total, spread and win chance. A player recalibration is suggested only after the same big miss in 3+ of his last 10 graded games; a whole-stat fix (bias, model/consensus blend, weighted consensus) is tested only with 300+ graded lines, the model off by a lot, and a win on held-out games. Shown only; `SPORTS_BOOK_RECAL=1` (env) shows a recalibrated forecast beside the model, and picks never read it.
+- **Weekly book study** (`<sport>/book-study.json`): per book its hold, distance from the consensus, outlier share and how often it moved a line first; PrizePicks' line against the books and where Goblin and Demon lines sit. Owner Settings `SPORTS_BOOK_STUDY` (also the accuracy grading).
+- **Compare payouts across apps** on the Pick Builder: type the top payout each app shows; each venue gets its share of a fair price (top payout times the books' chance all picks hit, linked for same-game picks), return per $1 and the chance each pick needs, plus each book's single prices multiplied where it posts every line. Underdog and Polymarket are now Pick Builder apps. Owner Settings `SPORTS_PAYOUT_COMPARE`.
+- Four Owner MCP tools so every new data set is readable (Owner rule): `sports_compare_books`, `sports_compare_payouts`, `sports_book_accuracy`, `sports_book_study`. `sports_line_moves` paths also return the extra books (`extra_books`), the model and last-10 path (`model`) and each book's game lines (`by_book`). No AI call anywhere in this change.
+
 ## 2026-12-08
 
 ### Fixed

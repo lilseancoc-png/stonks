@@ -144,3 +144,4 @@ const { gzipSync } = await import('node:zlib');
 const gz = gzipSync(JSON.stringify(big), { level: 9 }).length;
 ok(gz < 900000, 'a busy day gzips under 0.9 MB (' + Math.round(gz / 1024) + ' KB)');
 console.log(`sports-line-history-smoke: ${checks} checks passed (busy-day file ~${Math.round(gz / 1024)} KB gzipped)`);
+await import('./sports-book-grid-smoke.mjs');

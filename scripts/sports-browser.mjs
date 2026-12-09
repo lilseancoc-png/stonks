@@ -164,6 +164,12 @@ const output = process.env.QA_OUTPUT || resolve(tmpdir(), 'stonks-sports');
 await mkdir(output, { recursive: true });
 let checks = 0;
 // A stored day of line steps for Kelce, read through the real reader.
+const { buildBookGrid } = await import('../lib/sports/book-grid.mjs');
+const BOOK_GRID_FIXTURE = { schema_version: 1, sport: 'nfl', state: 'ok', version: 'book-grid-1', dates: ['2026-12-10'], files: 1, since: '2026-12-03', players_total: 1, check_why: [], games: [],
+  note: 'From the line history the hourly scan writes.',
+  players: [{ date: '2026-12-10', game_id: '2026_08_chi_sea', player_id: '00-0003', stat: 'receptions', ...buildBookGrid({ stat: 'receptions', sd: { sd: 2, sd_source: 'model' }, model: { mean: 3.2 }, last10: 5.6, prizepicks: { line: 5.5 },
+    rows: [{ book: 'draftkings', line: 5.5, over_price: -120, under_price: 100, over_no_vig: 0.53 }, { book: 'fanduel', line: 5.5, over_price: -115, under_price: -105, over_no_vig: 0.52 },
+      { book: 'betmgm', line: 5.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }, { book: 'underdog', line: 7.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }] }) }] };
 const LINE_HISTORY_FIXTURE = await (async () => {
   const { gzipSync } = await import('node:zlib');
   const { lineHistoryView } = await import('../lib/sports/line-history.mjs');
@@ -288,7 +294,7 @@ try {
         assert.equal(new URL(page.url()).searchParams.get('player'), '00-0003', 'the player page has its own address');
         assert(!(await page.locator('#sports-nfl-root .sp-board').isVisible()) && !(await page.locator('#sports-nfl-root .sp-side').isVisible()), 'the player page takes the place of the board');
         assert(/Back to games/.test(await page.locator(FP + '[data-sp-close="player"]').innerText()), 'the back button names where it returns');
-        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 8, 'eight player tabs');
+        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 9, 'nine player tabs');
         assert(await page.locator(FP + '.sp-pp-tile').count() >= 3, 'season tiles for the key stats');
         const ppHead = await page.locator(FP + '.sp-pp-head').innerText();
         assert(/Next game/i.test(ppHead) && /DEN/.test(ppHead), 'the head shows the next game: ' + ppHead);
@@ -323,6 +329,24 @@ try {
           await page.locator(FP + '[data-sp-lh-stat="receptions"][aria-pressed="true"]').waitFor();
           checks += 5;
           await page.unroute('**/api/auth/me?sports=line-history*');
+        }
+        // Books (lib/sports/book-grid.mjs, 2026-12-09): every book's line,
+        // its landing spot, the consensus, PrizePicks, our model and the
+        // "check why" flag.
+        {
+          await page.route('**/api/auth/me?sports=book-grid*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(BOOK_GRID_FIXTURE) }));
+          await page.route('**/api/auth/me?sports=book-accuracy*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ state: 'empty' }) }));
+          await page.locator(FP + '[data-sp-ptab="books"]').click();
+          await page.locator(FP + '.sp-bk-table').first().waitFor();
+          const bt = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
+          assert(/DraftKings/.test(bt) && /Underdog/.test(bt) && /Books consensus \(4\)/.test(bt) && /PrizePicks/.test(bt) && /Our model/.test(bt) && /Check why/.test(bt), 'the Books tab lists every book, the consensus, PrizePicks, our model and the check-why flag: ' + bt.slice(0, 900));
+          assert.equal(await page.locator(FP + '.sp-bk-out').count(), 1, 'the outlier book is marked');
+          await page.locator(FP + '[data-sp-part="ptab"]').screenshot({ path: resolve(output, 'sports-books-' + width + '-' + theme + '.png') });
+          const overB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(overB <= 1, 'no sideways scroll on the Books tab: ' + overB);
+          checks += 3;
+          await page.unroute('**/api/auth/me?sports=book-grid*');
+          await page.unroute('**/api/auth/me?sports=book-accuracy*');
         }
         await page.locator(FP + '[data-sp-ptab="log"]').click();
         await page.locator(FP + '.sp-log').waitFor();
@@ -754,6 +778,23 @@ try {
       if (width > 760) await page.screenshot({ path: resolve(output, `sports-pick-builder-same-game-${width}-${theme}.png`), fullPage: true, animations: 'disabled' });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert(overflow <= 1, 'a filled Pick Builder has no sideways scroll at ' + width);
+      // Compare payouts across apps (2026-12-09): typed top payouts against
+      // the books' chance from the stored line history (none stored here).
+      {
+        await page.locator(R + '.sp-cmp > summary').click();
+        await page.locator(R + '[data-sp-cmp-top="underdog"]').fill('3.5');
+        const cmpReq = page.waitForRequest((r) => /sports=compare-payouts/.test(r.url()) && r.method() === 'POST');
+        await page.locator(R + '[data-sp-cmp-run]').click();
+        const body = JSON.parse((await cmpReq).postData() || '{}');
+        assert(body.venues.some((v) => v.operator === 'underdog' && v.payouts['2'] === 3.5) && body.venues.some((v) => v.operator === 'betr' && v.payouts['2'] === 3), 'the typed payouts and the draft’s own app are sent: ' + JSON.stringify(body.venues));
+        await page.locator(R + '.sp-cmp').filter({ hasText: /Books’ chance all 2 hit/ }).waitFor();
+        const ct = await page.locator(R + '.sp-cmp').innerText();
+        assert(/Underdog/.test(ct) && /has no stored book lines/.test(ct) && !/NO_LINES/.test(ct), 'the venues are listed and a pick with no stored book line says so: ' + ct.slice(0, 600));
+        const overC = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        assert(overC <= 1, 'no sideways scroll with the comparison open: ' + overC);
+        await page.locator(R + '.sp-cmp').screenshot({ path: resolve(output, `pick-builder-compare-${width}-${theme}.png`), animations: 'disabled' });
+        checks += 3;
+      }
       // Promos (2026-11-20): a profit boost and a Guarantee line from a link,
       // priced with and without the promo, and the parlay check per pick.
       const promoLink = encodePrefill({ operator: 'prizepicks', format: 'power', stake: 10, payouts: { 2: 3 }, promo: { type: 'profit_boost', boost_pct: 50 }, legs: [

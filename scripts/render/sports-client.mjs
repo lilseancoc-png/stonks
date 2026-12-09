@@ -10,9 +10,9 @@ export function sportsFactory(host, doc, options) {
   const BUILDER = 'sports-pick-builder';
   const MAX_PICKS = 6;
   const LOG_ROWS = 40;
-  const OPERATOR_NAMES = { prizepicks: 'PrizePicks', betr: 'Betr', sportsbook: 'Sportsbook', kalshi: 'Kalshi', other: 'Other app' };
+  const OPERATOR_NAMES = { prizepicks: 'PrizePicks', underdog: 'Underdog', betr: 'Betr', sportsbook: 'Sportsbook', kalshi: 'Kalshi', polymarket: 'Polymarket', other: 'Other app' };
   // Apps that price each bet with odds (a parlay), not a pick'em payout table.
-  const ODDS_APPS = ['sportsbook', 'kalshi'];
+  const ODDS_APPS = ['sportsbook', 'kalshi', 'polymarket'];
   const state = { status: null, pending: null, error: null, page: null, bound: {}, leagues: {}, draft: null };
   const pb = {
     evaluation: null, evalErr: null, evalSeq: 0, evalTimer: null, saving: false, msg: null, prefill: null,
@@ -529,7 +529,7 @@ export function sportsFactory(host, doc, options) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -1138,7 +1138,7 @@ export function sportsFactory(host, doc, options) {
   // Clicking a player opens the player's page in place of the board (the address
   // carries ?player=, so the browser's Back button and shared links work): a
   // header with this season's numbers and the next game, then tabs.
-  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['lines', 'Line moves'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
   const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
@@ -1323,6 +1323,7 @@ export function sportsFactory(host, doc, options) {
         : lg === 'mlb' ? 'Only games the player appeared in are listed.'
         : 'Games where the player was on the field but recorded no stat are counted as zero (from the snap counts); games he did not play are not listed.') + '</p>';
     if (tab === 'lines') return linesTabHtml(lg);
+    if (tab === 'books') return booksTabHtml(lg);
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
@@ -1344,12 +1345,82 @@ export function sportsFactory(host, doc, options) {
       '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((PTABS.find(([k]) => k === tab) || PTABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
   }
 
+  // ---- Books (lib/sports/book-grid.mjs, 2026-12-09) ------------------------
+  // Every book's newest line for the player (from the stored line history),
+  // where each expects him to land, the books' consensus, PrizePicks' line
+  // against it and our model beside it; then how each source did for him.
+  function loadPlayerBooks(page, lg) {
+    const L = league(lg), id = L.playerId;
+    if (!id || (L.pb && L.pb.id === id && (L.pb.pending || (L.pb.grid && Date.now() - L.pb.at < 300000)))) return;
+    L.pb = { id, grid: null, acc: null, err: null, pending: true, at: Date.now() };
+    Promise.all([api('book-grid', { sport: lg, player: id }), api('book-accuracy', { sport: lg, player: id }).catch(() => null)])
+      .then(([grid, acc]) => { if (L.pb && L.pb.id === id) { L.pb.grid = grid; L.pb.acc = acc; } }, (err) => { if (L.pb && L.pb.id === id) L.pb.err = err; })
+      .then(() => { if (L.pb && L.pb.id === id) L.pb.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'books') paint(page, 'ptab', playerTabHtml(lg, 'books')); });
+  }
+  const BOOK_KIND = { pickem: 'pick’em app', prediction_market: 'prediction market', exchange: 'exchange' };
+  const bkSigned = (v) => (isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v * 100) / 100) : '—');
+  function bookGridTableHtml(x) {
+    const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
+      '<td class="sp-n">' + escape(fv(b.line)) + '</td><td class="sp-n">' + escape(lhOdds(b.over_price)) + '</td><td class="sp-n">' + escape(lhOdds(b.under_price)) + '</td>' +
+      '<td class="sp-n">' + escape(isNum(b.hold) ? (Math.round(b.hold * 1000) / 10).toFixed(1) + '%' : '—') + '</td><td class="sp-n">' + escape(lhPct(b.over_no_vig)) + '</td>' +
+      '<td class="sp-n"><b>' + escape(isNum(b.landing) ? b.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(bkSigned(b.vs_consensus)) + (b.outlier ? ' <small class="sp-out">' + escape(b.outlier) + '</small>' : '') + '</td></tr>').join('');
+    const C = x.consensus || {}, pp = x.prizepicks, M = x.model;
+    const foot = '<tr class="sp-bk-cons"><td>Books consensus (' + num(C.books || 0) + ')</td><td class="sp-n">' + escape(fv(C.line)) + '</td><td></td><td></td><td></td><td class="sp-n">' + escape(lhPct(C.over_at_line)) + '</td><td class="sp-n"><b>' + escape(isNum(C.landing) ? C.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(C.range ? C.range.low.toFixed(1) + '–' + C.range.high.toFixed(1) : '') + '</td></tr>' +
+      (pp ? '<tr><td>PrizePicks <small class="sp-muted">line only</small></td><td class="sp-n">' + escape(fv(pp.line)) + '</td><td colspan="3" class="sp-muted">' + escape(isNum(pp.consensus_over) ? 'books put the Over at ' + lhPct(pp.consensus_over) : '') + '</td><td></td><td class="sp-n">' + escape(fv(pp.line)) + '</td><td class="sp-n">' + escape(bkSigned(pp.vs_consensus)) + '</td></tr>' : '') +
+      (M ? '<tr><td>Our model' + (M.quality && M.quality !== 'validated' ? ' <small class="sp-muted">' + escape(M.quality) + '</small>' : '') + '</td><td colspan="5" class="sp-muted">' + escape(isNum(x.last10_avg) ? 'last 10 average ' + x.last10_avg.toFixed(1) : '') + (isNum(M.recalibrated_mean) ? ' · recalibrated ' + M.recalibrated_mean.toFixed(1) : '') + '</td><td class="sp-n"><b>' + escape(M.mean.toFixed(1)) + '</b></td><td class="sp-n">' + escape(bkSigned(M.minus_consensus)) + '</td></tr>' : '');
+    return '<div class="sp-table-wrap"><table class="sp-table sp-bk-table" data-nosort><thead><tr><th>Book</th><th class="sp-n">Line</th><th class="sp-n">Over</th><th class="sp-n">Under</th><th class="sp-n" title="The book’s margin: both sides’ implied chances minus 1">Hold</th><th class="sp-n" title="The book’s Over chance with its margin taken out">No-vig Over</th><th class="sp-n" title="Where the book expects him to land: its line moved by its price">Lands at</th><th class="sp-n">Vs books</th></tr></thead><tbody>' + rows + foot + '</tbody></table></div>' +
+      (x.check_why ? '<div class="sp-bk-why"><b>Check why: our model ' + escape(x.check_why.model.toFixed(1)) + ', the books ' + escape(x.check_why.consensus.toFixed(1)) + ', his last 10 ' + escape(isNum(x.check_why.last10_avg) ? x.check_why.last10_avg.toFixed(1) : '—') + '.</b><ul>' + x.check_why.reasons.map((r) => '<li>' + escape(r) + '</li>').join('') + '</ul><p class="sp-note">' + escape(x.check_why.note) + '</p></div>' : '');
+  }
+  function booksTabHtml(lg) {
+    const L = league(lg), B = L.pb;
+    if (!B || B.id !== L.playerId || B.pending) return '<p class="sp-loading">Loading every book’s line…</p>';
+    if (B.err) return errorBox(B.err, 'player-books');
+    const G = B.grid;
+    if (G.state === 'off') return '<p class="sp-muted">' + escape(G.message) + '</p>';
+    const list = (G.players || []).slice().sort((a, b) => STAT_ORDER_OF(lg, a.stat) - STAT_ORDER_OF(lg, b.stat) || String(b.date).localeCompare(String(a.date)));
+    const grids = list.length ? list.map((x) => '<h5>' + escape(label(x.stat)) + ' <small class="sp-muted">' + escape(x.date) + '</small></h5>' + bookGridTableHtml(x)).join('')
+      : '<p class="sp-muted">No book lines are stored for his next game yet. The hourly scan records them once the books post his lines.</p>';
+    const A = B.acc, sb = A && A.state === 'ok' ? (A.scoreboard || []).filter((r) => r.n >= 3) : [];
+    const acc = sb.length ? '<h5>How each source did for him <small class="sp-muted">' + num(A.rows) + ' graded line' + (A.rows === 1 ? '' : 's') + '</small></h5><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Source</th><th class="sp-n">Lines</th><th class="sp-n" title="Average miss against the result">Miss</th><th class="sp-n" title="Average of (number − result): below 0 = too low">Lean</th></tr></thead><tbody>' +
+      sb.map((r) => '<tr><td>' + escape(r.name) + '</td><td class="sp-n">' + num(r.n) + '</td><td class="sp-n">' + escape(isNum(r.mae) ? r.mae.toFixed(2) : '—') + '</td><td class="sp-n">' + escape(bkSigned(r.bias)) + '</td></tr>').join('') + '</tbody></table></div>' +
+      ((A.suggestions || []).length ? '<div class="sp-bk-why">' + A.suggestions.map((x) => '<p>' + escape(label(x.stat) + ': ' + x.suggestion) + '</p>').join('') + '</div>' : '') : '';
+    return grids + acc + '<p class="sp-note">' + escape(G.note) + ' Graded results start with games from ' + escape(G.since) + '; a recalibration is only suggested after the same big miss in 3+ of his last 10 graded games, and nothing changes the picks.</p>';
+  }
+  function loadGameBooks(page, lg, id, startUtc) {
+    const L = league(lg), date = etDateOf(startUtc);
+    if (!date || date < LH_START) { L.gbk = { id, none: true }; return; }
+    L.gbk = { id, data: null, err: null };
+    api('book-grid', { sport: lg, game: id, date, sort: 'spread' }).then((data) => { if (L.gbk && L.gbk.id === id) L.gbk.data = data; }, (err) => { if (L.gbk && L.gbk.id === id) L.gbk.err = err; })
+      .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-books', gameBooksHtml(lg)); });
+  }
+  function gameBooksHtml(lg) {
+    const L = league(lg), G = L.gbk;
+    if (!G || G.id !== L.gameId || G.none) return '';
+    const open = (body) => '<details class="sp-matchup sp-bk-game"><summary>Books</summary>' + body + '</details>';
+    if (G.err) return open(errorBox(G.err, 'game-books'));
+    if (!G.data) return open('<p class="sp-loading">Loading every book’s line…</p>');
+    const D = G.data;
+    if (D.state === 'off') return '';
+    const g = L.game && L.game.game, home = g ? String(g.home_team).toUpperCase() : 'Home', away = g ? String(g.away_team).toUpperCase() : 'Away';
+    const GB = D.games && D.games[0];
+    const gameTable = GB && GB.books.length ? '<h5>Game lines by book</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th>Book</th><th class="sp-n">Total</th><th class="sp-n">Over (no-vig)</th><th class="sp-n">' + escape(home) + (lg === 'mlb' ? ' run line' : ' margin') + '</th><th class="sp-n">' + escape(home) + ' ML</th><th class="sp-n">' + escape(away) + ' ML</th><th class="sp-n">' + escape(home) + ' win</th></tr></thead><tbody>' +
+      GB.books.map((b) => '<tr><td>' + escape(b.name || bookName(b.book)) + '</td><td class="sp-n">' + escape(fv(b.total)) + (isNum(b.total_vs_median) && b.total_vs_median ? ' <small class="sp-muted">' + escape(bkSigned(b.total_vs_median)) + '</small>' : '') + '</td><td class="sp-n">' + escape(lhPct(b.over)) + '</td><td class="sp-n">' + escape(fv(b.home_margin)) + '</td><td class="sp-n">' + escape(lhOdds(b.ml && b.ml.home)) + '</td><td class="sp-n">' + escape(lhOdds(b.ml && b.ml.away)) + '</td><td class="sp-n">' + escape(lhPct(b.home_win)) + '</td></tr>').join('') +
+      '<tr class="sp-bk-cons"><td>Median</td><td class="sp-n">' + escape(fv(GB.consensus.total)) + '</td><td class="sp-n">' + escape(lhPct(GB.consensus.over)) + '</td><td class="sp-n">' + escape(fv(GB.consensus.home_margin)) + '</td><td class="sp-n">' + escape(GB.best_moneyline.home ? 'best ' + lhOdds(GB.best_moneyline.home.price) : '') + '</td><td class="sp-n">' + escape(GB.best_moneyline.away ? 'best ' + lhOdds(GB.best_moneyline.away.price) : '') + '</td><td class="sp-n">' + escape(lhPct(GB.consensus.home_win)) + '</td></tr></tbody></table></div>' : '';
+    const names = {};
+    if (L.game && L.game.teams) Object.keys(L.game.teams).forEach((t) => (L.game.teams[t].players || []).forEach((p) => { names[p.player_id] = p.name; }));
+    const ps = (D.players || []).filter((x) => (x.consensus.books || 0) >= 2).slice(0, 30);
+    const players = ps.length ? '<h5>Player lines: where the books expect each to land</h5><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Player</th><th>Stat</th><th class="sp-n">Books</th><th class="sp-n">Low–high</th><th class="sp-n">Consensus</th><th class="sp-n">PrizePicks</th><th class="sp-n">Model</th><th class="sp-n">Last 10</th></tr></thead><tbody>' +
+      ps.map((x) => '<tr' + (x.check_why ? ' class="sp-bk-out"' : '') + '><td><button type="button" class="sp-link" data-sp-bk-player="' + escape(x.player_id) + '">' + escape(names[x.player_id] || x.player_id) + '</button></td><td>' + escape(SHORT[x.stat] || label(x.stat)) + '</td><td class="sp-n">' + num(x.consensus.books) + '</td><td class="sp-n">' + escape(x.consensus.range ? x.consensus.range.low.toFixed(1) + '–' + x.consensus.range.high.toFixed(1) : '—') + '</td><td class="sp-n"><b>' + escape(isNum(x.consensus.landing) ? x.consensus.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(x.prizepicks ? fv(x.prizepicks.line) : '—') + '</td><td class="sp-n">' + escape(x.model ? x.model.mean.toFixed(1) : '—') + (x.check_why ? ' <small class="sp-out">check why</small>' : '') + '</td><td class="sp-n">' + escape(isNum(x.last10_avg) ? x.last10_avg.toFixed(1) : '—') + '</td></tr>').join('') + '</tbody></table></div>' : '';
+    if (!gameTable && !players) return open('<p class="sp-muted">No book lines are stored for this game yet.</p>');
+    return open(gameTable + players + '<p class="sp-note">' + escape(D.note) + ' A row marked check why: our model sits 15%+ from the books and his last 10 games side with the books; open the player’s Books tab for the reasons.</p>');
+  }
+
   // ---- Line moves (lib/sports/line-history.mjs, 2026-12-03) ----------------
   // Every step the hourly props scan saw for a player's lines: PrizePicks
   // (standard, Goblin, Demon) next to each sportsbook's main line and odds,
   // so the owner can see when the line setters moved a player and how far.
   const BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', pinnacle: 'Pinnacle', betrivers: 'BetRivers', fanatics: 'Fanatics', bovada: 'Bovada', unibet: 'Unibet',
-    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', kalshi: 'Kalshi', polymarket_us: 'Polymarket', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
+    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
   const bookName = (b) => BOOK_NAMES[b] || String(b || '');
   const lhOdds = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : 'even') : '—');
   const lhPct = (v) => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) + '%' : '—');
@@ -3169,6 +3240,7 @@ export function sportsFactory(host, doc, options) {
       paint(BUILDER, 'use-all', useAllHtml());
     }
     paint(BUILDER, 'eval', evalHtml());
+    if (!(pb.cmp && pb.cmp.pending)) { pb.cmp = pb.cmp && pb.cmp.tops ? { tops: pb.cmp.tops } : null; paint(BUILDER, 'compare', compareHtml()); }
     const btn = root(BUILDER)?.querySelector('[data-sp-save]');
     if (btn) btn.disabled = !canSave();
   }
@@ -3205,6 +3277,47 @@ export function sportsFactory(host, doc, options) {
       pb.evaluation = null; pb.evalErr = err;
       if (state.page === BUILDER) paintChecked(false);
     });
+  }
+  // ---- Pick Builder: compare payouts (lib/sports/payout-compare.mjs, 2026-12-09)
+  // The same entry at every app on one yardstick: the share of a fair price
+  // each pays at the books' chances. Top payouts are typed; the books' own
+  // single prices come from the stored line history. Nothing is saved.
+  const CMP_APPS = ['prizepicks', 'underdog', 'betr', 'sportsbook', 'kalshi', 'polymarket'];
+  function compareHtml() {
+    const d = draft(), n = d.legs.length, C = pb.cmp || {};
+    if (!n || d.legs.some(isTeamPick)) return '';
+    const mine = d.format !== 'parlay' && d.payouts ? Number(d.payouts[n]) : NaN;
+    const inputs = CMP_APPS.map((k) => {
+      const v = C.tops && C.tops[k] != null ? C.tops[k] : k === d.operator && isFinite(mine) && mine > 0 ? mine : '';
+      return '<label class="sp-field"><span>' + escape(OPERATOR_NAMES[k]) + '</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="×" data-sp-cmp-top="' + k + '" value="' + escape(String(v)) + '"></label>';
+    }).join('');
+    let body = '';
+    if (C.pending) body = '<p class="sp-loading">Comparing…</p>';
+    else if (C.err) body = '<p class="sp-neg">' + escape(C.err.detail || 'The comparison could not be loaded.') + '</p>';
+    else if (C.data && C.data.state === 'off') body = '<p class="sp-muted">' + escape(C.data.message) + '</p>';
+    else if (C.data) {
+      const D = C.data, pct = (v) => (isNum(v) ? Math.round(v * 100) + '%' : '—');
+      body = '<p>Books’ chance all ' + n + ' hit: <b>' + escape(pct(D.chance_all_hit)) + '</b>' + (isNum(D.fair_top_payout) ? ' · a fair top payout is <b>' + escape(D.fair_top_payout.toFixed(2)) + '×</b>' : '') + '</p>' +
+        (D.venues.length ? '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Venue</th><th class="sp-n">Top payout</th><th class="sp-n" title="Top payout × the books’ chance all hit; 100% = fair">Share of fair</th><th class="sp-n">Return per $1</th><th class="sp-n">Each pick needs</th></tr></thead><tbody>' +
+          D.venues.map((v) => '<tr' + (v.same_game_repriced ? ' class="sp-muted"' : '') + '><td>' + escape(v.label) + (v.kind === 'synthetic' ? ' <small class="sp-muted">' + escape(v.same_game_repriced ? 'same game: the book reprices it' : 'single prices multiplied') + '</small>' : '') + '</td><td class="sp-n">' + escape(isNum(v.top_payout) ? v.top_payout.toFixed(2) + '×' : '—') + '</td><td class="sp-n"><b class="' + (isNum(v.share_of_fair) ? (v.share_of_fair >= 1 ? 'sp-pos' : 'sp-neg') : '') + '">' + escape(pct(v.share_of_fair)) + '</b></td><td class="sp-n">' + escape(isNum(v.return_per_dollar) ? (v.return_per_dollar >= 0 ? '+' : '−') + '$' + Math.abs(v.return_per_dollar).toFixed(2) : '—') + '</td><td class="sp-n">' + escape(pct(v.needs_per_pick)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+        ((D.warnings || []).length ? '<ul class="sp-note">' + D.warnings.map((w) => '<li>' + escape(String(w).replace(/^[A-Z_]+: /, '')) + '</li>').join('') + '</ul>' : '') +
+        '<p class="sp-note">' + escape(D.note || '') + '</p>';
+    }
+    return '<details class="sp-matchup sp-cmp"' + (C.open ? ' open' : '') + '><summary>Compare payouts across apps</summary><p class="sp-note">Type the top payout each app shows for all ' + n + ' picks hitting (blank = skip). The books that post every line add their own parlay price.</p><div class="sp-cmp-grid">' + inputs + '</div>' +
+      '<button type="button" class="sp-retry" data-sp-cmp-run>Compare</button>' + body + '</details>';
+  }
+  function runCompare() {
+    const d = draft(), n = d.legs.length, tops = {}, venues = [];
+    root(BUILDER)?.querySelectorAll('[data-sp-cmp-top]').forEach((el) => {
+      const k = el.getAttribute('data-sp-cmp-top'), v = Number(el.value);
+      tops[k] = el.value;
+      if (el.value !== '' && v > 0) venues.push({ operator: k, format: k === 'sportsbook' || k === 'kalshi' || k === 'polymarket' ? 'parlay' : 'power', payouts: { [n]: v }, label: OPERATOR_NAMES[k] });
+    });
+    pb.cmp = { tops, pending: true, open: true };
+    paint(BUILDER, 'compare', compareHtml());
+    const body = draftBody();
+    api('compare-payouts', null, { legs: body.legs, venues }).then((data) => { pb.cmp.data = data; }, (err) => { pb.cmp.err = err; })
+      .then(() => { pb.cmp.pending = false; if (state.page === BUILDER) paint(BUILDER, 'compare', compareHtml()); });
   }
   function saveEntry() {
     if (!canSave()) return;
@@ -3347,6 +3460,7 @@ export function sportsFactory(host, doc, options) {
       '<h3 class="sp-gap">Entry</h3><div data-sp-part="legs">' + legsHtml() + '</div><div data-sp-part="settings">' + settingsHtml() + '</div>' +
       '<div data-sp-part="payouts">' + payoutsHtml() + '</div>' +
       '<div data-sp-part="eval" aria-live="polite">' + evalHtml() + '</div>' +
+      '<div data-sp-part="compare" aria-live="polite">' + compareHtml() + '</div>' +
       '<div data-sp-part="save">' + saveHtml() + '</div><div data-sp-part="save-msg" aria-live="polite">' + saveMsgHtml() + '</div></div>' +
       '<aside class="sp-side"><h3>How it works</h3><ol class="sp-steps">' + steps.map((st) => '<li><b>' + escape(st[0]) + '</b><span>' + escape(st[1]) + '</span></li>').join('') + '</ol></aside></div>' +
       '<section class="sp-journal"><h3>Paper journal</h3><div data-sp-part="journal" aria-live="polite">' + journalHtml() + '</div></section>' +
@@ -3416,10 +3530,11 @@ export function sportsFactory(host, doc, options) {
     L.gameId = id; L.game = null; L.gameErr = null;
     if (L.tb) L.tb.line = '';
     paint(page, 'game', gamePanelHtml(lg)); paint(page, 'board', boardHtml(lg));
-    L.glh = null;
+    L.glh = null; L.gbk = null;
     api('game', { sport: lg, id }).then((data) => { if (L.gameId === id) L.game = data; }, (err) => { if (L.gameId === id) L.gameErr = err; })
       .then(() => {
         if (L.gameId === id && L.game && L.game.game) loadGameLines(page, lg, id, L.game.game.start_utc);
+        if (L.gameId === id && L.game && L.game.game) loadGameBooks(page, lg, id, L.game.game.start_utc);
         if (state.page === page && L.gameId === id) paint(page, 'game', gamePanelHtml(lg));
       });
   }
@@ -3577,11 +3692,17 @@ export function sportsFactory(host, doc, options) {
       const body = part(page, 'ptab');
       if (body) body.setAttribute('aria-label', b.textContent);
       if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
+      if (L.ptab === 'books') loadPlayerBooks(page, lg);
       if (L.player) { paint(page, 'ptab', playerTabHtml(lg, L.ptab)); fitCharts(page); }
       return true;
     }
     if ((b = t.closest('[data-sp-lh-game]')) && L.lh) { L.lh.pick = b.getAttribute('data-sp-lh-game'); L.lh.stat = null; fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
     if ((b = t.closest('[data-sp-lh-stat]')) && L.lh) { L.lh.stat = b.getAttribute('data-sp-lh-stat'); fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
+    if ((b = t.closest('[data-sp-bk-player]'))) {
+      openPlayer(page, lg, b.getAttribute('data-sp-bk-player'));
+      L.ptab = 'books'; loadPlayerBooks(page, lg);
+      return true;
+    }
     if ((b = t.closest('[data-sp-lh-player]'))) {
       const id = b.getAttribute('data-sp-lh-player'), st = b.getAttribute('data-sp-lh-player-stat'), gid = L.gameId;
       openPlayer(page, lg, id);
@@ -3879,6 +4000,8 @@ export function sportsFactory(host, doc, options) {
         else if (what === 'game' && L) openGame(page, lg, L.gameId);
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
+        else if (what === 'player-books' && L) { L.pb = null; loadPlayerBooks(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'books')); }
+        else if (what === 'game-books' && L && L.game && L.game.game) { loadGameBooks(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-books', gameBooksHtml(lg)); }
         else if (what === 'game-lines' && L && L.game && L.game.game) { loadGameLines(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-lines', gameLinesHtml(lg)); }
         else if (what === 'search' && L) search(page, lg, L.query);
         else if ((what === 'leaders' || what === 'teams') && L) loadTable(page, lg, what);
@@ -3967,6 +4090,7 @@ export function sportsFactory(host, doc, options) {
       return;
     }
     if (hit('[data-sp-gb-add]')) { gbAdd(); return; }
+    if (hit('[data-sp-cmp-run]')) { runCompare(); return; }
     if ((b = hit('[data-sp-usebook]'))) {
       const i = Number(b.getAttribute('data-sp-usebook')), p = Number(b.getAttribute('data-prob'));
       const l = d.legs[i], legEl = b.closest('[data-sp-leg]');
