@@ -1212,6 +1212,15 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   .sp-price-field { margin-left: 0; }
 }
 
+/* Books (book grid, 2026-12-09) */
+.sp-bk-table td:first-child { white-space: nowrap; }
+.sp-bk-out td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.sp-bk-cons td { font-weight: 600; border-top: 1px solid var(--line, rgba(127,127,127,.3)); }
+.sp-bk-why { margin: 8px 0 12px; padding: 8px 12px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); font-size: var(--t-13); }
+.sp-bk-why ul { margin: 6px 0 0 18px; padding: 0; }
+.sp-cmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
+.sp-cmp-grid input { width: 100%; }
+
 
 .ef-industry { margin:24px 0;padding:18px 0;border-top:1px solid var(--border); }
 .ef-industry td { min-width:110px;white-space:normal;vertical-align:top; }
