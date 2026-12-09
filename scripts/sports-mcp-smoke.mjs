@@ -721,13 +721,28 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const { gzipSync } = await import('node:zlib');
   objects.set(sportsKey('line-history', { sport: 'nba', date: '2026-12-05' }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-12-05', updated_utc: '2026-12-05T20:37:00.000Z',
     series: { ['mnext1|' + bosStar.player_id + '|points']: { pp: [['2026-12-05T14:37Z', 24.5], ['2026-12-05T17:12Z', 25.5, 1], ['2026-12-05T19:37Z', null]], gb: [['2026-12-05T14:37Z', [21.5]]],
-      bk: { draftkings: [['2026-12-05T14:37Z', 24.5, -110, -110, 0.5], ['2026-12-05T16:50Z', 25.5, -115, -105, 0.52, 1]], fanduel: [['2026-12-05T14:37Z', 24.5, -112, -108, 0.505]] } } },
-    games: { mnext1: [['2026-12-05T14:37Z', 228.5, 4.5, 0.64], ['2026-12-05T17:37Z', 230.5, 5, 0.66]] } })));
+      bk: { draftkings: [['2026-12-05T14:37Z', 24.5, -110, -110, 0.5], ['2026-12-05T16:50Z', 25.5, -115, -105, 0.52, 1]], fanduel: [['2026-12-05T14:37Z', 24.5, -112, -108, 0.505]] },
+      xb: { underdog: [['2026-12-05T14:37Z', 25.5, -120, -100, 0.53]] }, md: [['2026-12-05T14:37Z', 26.1, 27.3]] } },
+    games: { mnext1: [['2026-12-05T14:37Z', 228.5, 4.5, 0.64], ['2026-12-05T17:37Z', 230.5, 5, 0.66]] },
+    game_books: { mnext1: { draftkings: [['2026-12-05T14:37Z', 229.5, 0.5, 4.5, 0.5, 0.65, -190, 160, null]] } } })));
   const lp = (await tool('sports_line_moves', { sport: 'nba', date: '2026-12-05', player_id: bosStar.player_id })).structuredContent;
   const P0 = lp.results.paths?.[0];
   ok(P0 && P0.player_name === bosStar.name && P0.prizepicks.length === 3 && P0.prizepicks_changes.map((c) => c.direction).join() === 'up,pulled' && P0.prizepicks_changes[0].exact === true, 'line paths: every PrizePicks step with its direction and the provider’s time');
   ok(P0.books.draftkings[1].over === -115 && P0.books.draftkings[1].over_no_vig === 0.52 && P0.books_median.at(-1).line === 25 && P0.goblin[0].lines[0] === 21.5, 'line paths: each book’s line and odds, the books’ median, the Goblin');
   ok(lp.results.game_paths?.[0]?.lines.length === 2 && lp.results.game_paths[0].lines[1].total === 230.5, 'line paths: the game’s total and spread path');
+  ok(P0.extra_books?.underdog?.[0]?.line === 25.5 && P0.model?.[0]?.last10_avg === 27.3 && lp.results.game_paths[0].by_book?.draftkings?.[0]?.ml?.home === -190, 'line paths: the extra books, the model and each book’s game lines are readable');
+  // The cross-book tools (2026-12-09, lib/mcp/sports-books-tools.mjs).
+  const cb = (await tool('sports_compare_books', { sport: 'nba', date: '2026-12-05', player_id: bosStar.player_id })).structuredContent;
+  const CB = cb.results.players?.[0];
+  ok(CB && CB.player_name === bosStar.name && CB.consensus.books === 3 && CB.books.some((b) => b.book === 'underdog') && CB.books.every((b) => typeof b.landing === 'number') && CB.prizepicks == null, 'compare books: the books and Underdog with landing spots and the consensus (the pulled PrizePicks line is gone)');
+  const cbOff = (await tool('sports_compare_books', { sport: 'nba', date: '2026-12-05' }, { env: { SPORTS_BOOK_GRID: '0' } })).structuredContent;
+  ok(cbOff.warnings.some((w) => /^OFF:/.test(w)), 'compare books: the switch turns it off');
+  const cpo = (await tool('sports_compare_payouts', { picks: [{ sport: 'nba', player_id: bosStar.player_id, stat: 'points', side: 'over', threshold: 25.5 }], venues: [{ operator: 'prizepicks', format: 'power', payouts: { 1: 1.8 } }] })).structuredContent;
+  ok(Array.isArray(cpo.results.venues) && cpo.results.picks[0].player_name === bosStar.name, 'compare payouts: a venue read with the pick named');
+  const ba = (await tool('sports_book_accuracy', { sport: 'nba' })).structuredContent;
+  ok(ba.results.state === 'empty' && ba.warnings.some((w) => /^NOT_GRADED_YET/.test(w)), 'book accuracy: nothing graded yet says so');
+  const bs = (await tool('sports_book_study', { sport: 'nba' })).structuredContent;
+  ok(bs.warnings.some((w) => /^NOT_RUN_YET/.test(w)), 'book study: not run yet says so');
   const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
   ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;

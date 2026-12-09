@@ -417,9 +417,86 @@ player. `lib/sports/line-history.mjs`.
   Goblin, Demon, each book and the books' median, with every change) for a
   player or a game, and `game_paths` for game lines; dates before 2026-12-03
   carry `NO_LINE_HISTORY` and fall back to the first and latest line.
+  Since 2026-12-09 a path also carries `extra_books` (Underdog, Polymarket
+  US, Hard Rock) and `model` (our forecast and last-10 average), and each
+  game path `by_book` (each book's own total, margin and moneylines).
 - **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
+
+## Cross-book comparison (2026-12-09)
+
+Owner asks: compare the same line and payout across PrizePicks, Underdog,
+Kalshi, Polymarket and the sportsbooks; a consensus of "where each book
+expects a player or game to land"; our model against it, graded after the
+games. Owner rules the same day: recalibrate only when off by a lot, never
+from one game, and "double check why first"; every new data set readable
+through the MCP. No AI call and no new PropLine request.
+
+- **Landing spot (`lib/sports/book-grid.mjs`).** A book's line moved by its
+  price: line + sd x z(no-vig Over chance), sd = the model's own spread for
+  the stat at that line (`spreadFor`), else 1.15 x sqrt(line) (`sd_source`
+  `line_scale`). The **consensus** is the median landing spot across priced
+  books; a book 1.5+ points and 12%+ away (3+ books) is an outlier. PrizePicks
+  has no price, so its line is shown against the consensus with the books'
+  Over chance there (`consensus_over`).
+- **Books.** The reference books plus, for the grid only, Underdog, Polymarket
+  US and Hard Rock (NBA and MLB; `GRID_EXTRA_BOOKS`), asked for in the same
+  PropLine odds request (`grid_quotes`, `extra_books`). They are stored apart
+  (`xb` in the line history) and never reach a pick, the books' median, the
+  stale-line flag or the research copy. Underdog posts no NFL on PropLine.
+  Switch `SPORTS_UNDERDOG`.
+- **Line history additions.** `md` (the model's forecast and the last-10
+  average at each scan, from the matched line), `xb` (extra books) and
+  `game_books` (each book's total, Over chance, margin or MLB run line, cover
+  chance, win chance and moneylines; a step only when a line moves or a chance
+  moves 3+ points). Per-book game rows ride `normalizeGameLines` as a
+  non-enumerable `by_book`, so the medians, the line archive and responses
+  are unchanged.
+- **Grid read (`lib/sports/book-grid-view.mjs`).** Route op `book-grid`
+  (`player`, `game`, `date`, `stat`, `sort`), the player page's **Books** tab,
+  the game panel's **Books** section and MCP `sports_compare_books`. Each
+  grid: books (line, odds, hold, no-vig Over, landing, vs consensus,
+  outlier), consensus (landing, line, range, Over at the line), lowest and
+  highest line, best Over and Under price, PrizePicks, our model, last 10.
+  Switch `SPORTS_BOOK_GRID`.
+- **Check why first.** `check_why` when our model is at least max(1, 15%) off
+  the consensus and the last-10 average sits on the books' side at least half
+  way; reasons from the stored data (out or questionable, teammates out,
+  minutes, team change, early season, model quality, real-lines check), else
+  "check the news". A flag only.
+- **Book accuracy (`lib/sports/book-accuracy.mjs`, `<sport>/book-accuracy.json`).**
+  The data job grades each finished game day from the line history: each
+  book's last step at or before the start, the consensus, PrizePicks' line,
+  our model and the last 10 against the final stat (mae, bias, Brier and log
+  loss of the Over call), and each book's game lines (total, margin, win).
+  Up to 14 new days a run, 150 days and 30,000 rows kept. **Player
+  suggestions** need the model to miss much worse than the books the same way
+  in 3+ of his last 10 graded games. **Recalibration plan** per stat: bias
+  fix, model / consensus blend and a weighted consensus (1 / MAE^2 per book,
+  50+ lines), each fitted on the older 70% and passing only with 300+ rows,
+  the model off by a lot (10% worse than the consensus or a 5% lean) and a 1%+
+  smaller miss on the newer 30%. Never applied to picks; `SPORTS_BOOK_RECAL=1`
+  (env) shows `recalibrated_mean` beside the model. Route op `book-accuracy`,
+  MCP `sports_book_accuracy`.
+- **Weekly study (`<sport>/book-study.json`).** Every 6+ days, the last 28
+  game days: per book hold, distance from the consensus, outlier share, lines
+  moved and moved first; PrizePicks against the books, Goblin and Demon gaps.
+  Route op `book-study`, MCP `sports_book_study`. Switch `SPORTS_BOOK_STUDY`
+  (also the accuracy grading).
+- **Payout comparison (`lib/sports/payout-compare.mjs`).** POST
+  `compare-payouts` (1-6 player picks, up to 8 typed venues), the Pick
+  Builder's "Compare payouts across apps" card and MCP
+  `sports_compare_payouts`. Each pick's chance is the consensus curve at its
+  line; the entry's chance all hit is linked through `evaluateEntry` for
+  same-game picks. Per venue: share of fair (top payout x that chance),
+  return per $1 (flex tables in full), breakeven, the chance each pick needs.
+  Synthetic rows multiply one book's single prices at the exact lines
+  (`same_game_repriced` when picks share a game). Nothing saved. Underdog and
+  Polymarket are Pick Builder apps (`OPERATORS`). Switch
+  `SPORTS_PAYOUT_COMPARE`.
+- Test: `node scripts/sports-book-grid-smoke.mjs` (run by
+  `sports-line-history-smoke`), plus `sports-mcp-smoke` and `sports-browser`.
 
 ## Game day report (2026-12-07)
 
