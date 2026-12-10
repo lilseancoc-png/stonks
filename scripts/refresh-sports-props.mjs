@@ -15,6 +15,7 @@ import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead, scheduledGamesAhead } from '../lib/sports/read.mjs';
 import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES } from '../lib/sports/venue-games.mjs';
+import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
@@ -22,8 +23,9 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
-// "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES'];
+// "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
+// and "Kalshi and Polymarket player props".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -40,15 +42,21 @@ const ALL = ['nba', 'nfl', 'mlb', 'soccer'];
 if (requested && !ALL.includes(requested)) throw new Error('sport must be one of ' + ALL.join(', '));
 // Our own failure reasons, safe for a public log (no lines, names or keys).
 // Kalshi, Polymarket US and Polymarket International game lines (2026-12-10,
-// lib/sports/venue-games.mjs): free public reads, no key, for the stored games
-// of the next 48 hours, written to <sport>/venue-games.json. Never throws.
+// lib/sports/venue-games.mjs) and their player-prop ladders (venue-props.mjs):
+// free public reads, no key, for the stored games of the next 48 hours,
+// written to <sport>/venue-games.json and <sport>/venue-props.json. Never throws.
 async function readVenues(sport) {
   const load = recordLoader(store), nowMs = Date.now();
   const games = await scheduledGamesAhead({ load, sport, nowMs, hours: VENUE_RULES.hoursAhead });
   const teams = sport === 'soccer' && games.length ? (await load('players', { sport }).catch(() => null))?.teams || null : null;
-  const rec = await readVenueGames({ sport, games, teams, now: nowMs, fetchJson: (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024) });
-  if (rec.state === 'ok') await writeSportsJson(store, sportsKey('venue-games', { sport }), { schema_version: 1, ...rec });
-  return rec;
+  const fetchOne = (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024);
+  const [rec, props] = await Promise.all([
+    venueGamesOn() ? readVenueGames({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
+    venuePropsOn() ? readVenueProps({ sport, games, teams, now: nowMs, fetchJson: fetchOne }) : null,
+  ]);
+  if (rec?.state === 'ok') await writeSportsJson(store, sportsKey('venue-games', { sport }), { schema_version: 1, ...rec });
+  if (props?.state === 'ok') await writeSportsJson(store, sportsKey('venue-props', { sport }), { schema_version: 1, ...props });
+  return { rec, props };
 }
 const SAFE_REASONS = new Set(['a current feed is unavailable',
   'a current feed is unavailable; NBA outage evidence retained', 'NBA reference feed unavailable; outage evidence retained', 'recording is unavailable or busy']);
@@ -57,11 +65,13 @@ for (const sport of requested ? [requested] : ALL) {
   // The prediction markets come first, apart from PropLine: a skipped or
   // failed PropLine read still records them. The NBA research collector
   // (--no-game-lines) leaves them to the hourly scan.
-  let venueRec = null, venueRecorded = false;
-  if (gameLines && venueGamesOn()) {
+  let venueRec = null, ladders = null, venueRecorded = false;
+  if (gameLines && (venueGamesOn() || venuePropsOn())) {
     try {
-      venueRec = await readVenues(sport);
-      console.log(`${sport}: ${venueGamesLine(venueRec)}`);
+      const v = await readVenues(sport);
+      venueRec = v.rec; ladders = v.props?.state === 'ok' ? v.props : null;
+      if (v.rec) console.log(`${sport}: ${venueGamesLine(v.rec)}`);
+      if (v.props) console.log(`${sport}: ${venuePropsLine(v.props)}`);
     } catch { console.log(`${sport}: prediction markets unavailable (unexpected error)`); }
   }
   try {
@@ -120,7 +130,7 @@ for (const sport of requested ? [requested] : ALL) {
       venueRecorded = true;
     }
     // Every step of every line (lib/sports/line-history.mjs; counts only).
-    const history = await recordLineHistory({ store, sport, view, sources, now });
+    const history = await recordLineHistory({ store, sport, view, sources, now, ladders });
     console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
     // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
     const stale = await attachStaleLines({ store, sport, view, now });

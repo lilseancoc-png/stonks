@@ -3270,7 +3270,7 @@ export function sportsFactory(host, doc, options) {
       paint(BUILDER, 'use-all', useAllHtml());
     }
     paint(BUILDER, 'eval', evalHtml());
-    if (!(pb.cmp && pb.cmp.pending)) { pb.cmp = pb.cmp && pb.cmp.tops ? { tops: pb.cmp.tops } : null; paint(BUILDER, 'compare', compareHtml()); }
+    if (!(pb.cmp && pb.cmp.pending)) { pb.cmp = pb.cmp && (pb.cmp.tops || pb.cmp.cents) ? { tops: pb.cmp.tops, cents: pb.cmp.cents } : null; paint(BUILDER, 'compare', compareHtml()); }
     const btn = root(BUILDER)?.querySelector('[data-sp-save]');
     if (btn) btn.disabled = !canSave();
   }
@@ -3320,6 +3320,10 @@ export function sportsFactory(host, doc, options) {
     const inputs = CMP_APPS.map((k) => {
       const v = C.tops && C.tops[k] != null ? C.tops[k] : k === d.operator && isFinite(mine) && mine > 0 ? mine : '';
       return '<label class="sp-field"><span>' + escape(OPERATOR_NAMES[k]) + '</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="×" data-sp-cmp-top="' + k + '" value="' + escape(String(v)) + '"></label>';
+    }).join('') + ['kalshi', 'polymarket'].map((k) => {
+      // A combo typed as its price in cents (2026-12-10, venue-props.mjs).
+      const v = C.cents && C.cents[k] != null ? C.cents[k] : '';
+      return '<label class="sp-field"><span>' + escape(OPERATOR_NAMES[k]) + ' combo ¢</span><input type="number" min="1" max="99" step="0.1" inputmode="decimal" placeholder="¢" data-sp-cmp-cents="' + k + '" value="' + escape(String(v)) + '"></label>';
     }).join('');
     let body = '';
     if (C.pending) body = '<p class="sp-loading">Comparing…</p>';
@@ -3330,10 +3334,12 @@ export function sportsFactory(host, doc, options) {
       body = '<p>Books’ chance all ' + n + ' hit: <b>' + escape(pct(D.chance_all_hit)) + '</b>' + (isNum(D.fair_top_payout) ? ' · a fair top payout is <b>' + escape(D.fair_top_payout.toFixed(2)) + '×</b>' : '') + '</p>' +
         (D.venues.length ? '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Venue</th><th class="sp-n">Top payout</th><th class="sp-n" title="Top payout × the books’ chance all hit; 100% = fair">Share of fair</th><th class="sp-n">Return per $1</th><th class="sp-n">Each pick needs</th></tr></thead><tbody>' +
           D.venues.map((v) => '<tr' + (v.same_game_repriced ? ' class="sp-muted"' : '') + '><td>' + escape(v.label) + (v.kind === 'synthetic' ? ' <small class="sp-muted">' + escape(v.same_game_repriced ? 'same game: the book reprices it' : 'single prices multiplied') + '</small>' : '') + '</td><td class="sp-n">' + escape(isNum(v.top_payout) ? v.top_payout.toFixed(2) + '×' : '—') + '</td><td class="sp-n"><b class="' + (isNum(v.share_of_fair) ? (v.share_of_fair >= 1 ? 'sp-pos' : 'sp-neg') : '') + '">' + escape(pct(v.share_of_fair)) + '</b></td><td class="sp-n">' + escape(isNum(v.return_per_dollar) ? (v.return_per_dollar >= 0 ? '+' : '−') + '$' + Math.abs(v.return_per_dollar).toFixed(2) : '—') + '</td><td class="sp-n">' + escape(pct(v.needs_per_pick)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+        ((D.combo_check || []).length ? '<ul class="sp-note">' + D.combo_check.map((c) => '<li>' + escape((c.venue === 'kalshi' ? 'Kalshi' : 'Polymarket') + '’s own player prices put this combo at ' + (isNum(c.own_fair_cents) ? c.own_fair_cents.toFixed(1) + '¢' : '— (not every leg has a ladder)') +
+          (isNum(c.cost_after_fee_cents) ? '; you typed ' + c.typed_cents + '¢ (' + c.cost_after_fee_cents.toFixed(1) + '¢ after the fee)' + (isNum(c.markup) ? ', ' + (c.markup >= 0 ? Math.round(c.markup * 100) + '% above' : Math.round(-c.markup * 100) + '% below') + ' it' : '') : '') + (c.ladders_from ? ' · from ' + c.ladders_from : '') + '.') + '</li>').join('') + '</ul>' : '') +
         ((D.warnings || []).length ? '<ul class="sp-note">' + D.warnings.map((w) => '<li>' + escape(String(w).replace(/^[A-Z_]+: /, '')) + '</li>').join('') + '</ul>' : '') +
         '<p class="sp-note">' + escape(D.note || '') + '</p>';
     }
-    return '<details class="sp-matchup sp-cmp"' + (C.open ? ' open' : '') + '><summary>Compare payouts across apps</summary><p class="sp-note">Type the top payout each app shows for all ' + n + ' picks hitting (blank = skip). The books that post every line add their own parlay price.</p><div class="sp-cmp-grid">' + inputs + '</div>' +
+    return '<details class="sp-matchup sp-cmp"' + (C.open ? ' open' : '') + '><summary>Compare payouts across apps</summary><p class="sp-note">Type the top payout each app shows for all ' + n + ' picks hitting (blank = skip), or a Kalshi / Polymarket combo’s price in cents. The books that post every line add their own parlay price; Kalshi’s and Polymarket’s own player ladders say what their combo should cost.</p><div class="sp-cmp-grid">' + inputs + '</div>' +
       '<button type="button" class="sp-retry" data-sp-cmp-run>Compare</button>' + body + '</details>';
   }
   function runCompare() {
@@ -3343,7 +3349,13 @@ export function sportsFactory(host, doc, options) {
       tops[k] = el.value;
       if (el.value !== '' && v > 0) venues.push({ operator: k, format: k === 'sportsbook' || k === 'kalshi' || k === 'polymarket' ? 'parlay' : 'power', payouts: { [n]: v }, label: OPERATOR_NAMES[k] });
     });
-    pb.cmp = { tops, pending: true, open: true };
+    const cents = {};
+    root(BUILDER)?.querySelectorAll('[data-sp-cmp-cents]').forEach((el) => {
+      const k = el.getAttribute('data-sp-cmp-cents'), v = Number(el.value);
+      cents[k] = el.value;
+      if (el.value !== '' && v > 0 && v < 100) venues.push({ operator: k, format: 'parlay', combo_price: v / 100 });
+    });
+    pb.cmp = { tops, cents, pending: true, open: true };
     paint(BUILDER, 'compare', compareHtml());
     const body = draftBody();
     api('compare-payouts', null, { legs: body.legs, venues }).then((data) => { pb.cmp.data = data; }, (err) => { pb.cmp.err = err; })

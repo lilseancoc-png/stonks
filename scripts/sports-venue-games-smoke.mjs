@@ -2,7 +2,8 @@
 // Kalshi / Polymarket game lines (lib/sports/venue-games.mjs, 2026-12-10):
 // parsing, tight-quote and fee rules, game matching, main lines, the book
 // grid rows, the model comparison and the switch wiring. Offline fixtures
-// in the venues' documented shapes. Run by sports-book-grid-smoke.
+// in the venues' documented shapes. Run by sports-book-grid-smoke; runs
+// sports-venue-props-smoke.
 import { readFileSync } from 'node:fs';
 import {
   readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent,
@@ -169,3 +170,5 @@ ok(/load\('venue-games'/.test(read('../lib/sports/read.mjs')) && /venueVsModel\(
 
 if (failures) { console.error(`${failures} venue-games check(s) failed`); process.exit(1); }
 console.log('sports venue games smoke: all passed');
+// Their player-prop ladders (lib/sports/venue-props.mjs, 2026-12-10).
+await import('./sports-venue-props-smoke.mjs');

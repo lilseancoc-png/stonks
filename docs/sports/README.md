@@ -466,6 +466,58 @@ else related". Read-only public data: no account, key or order. No AI call.
   Test `node scripts/sports-venue-games-smoke.mjs` (run by
   `sports-book-grid-smoke`).
 
+## Kalshi and Polymarket player props (2026-12-10)
+
+Build 2 of the same plan. Read-only public data: no account, key or order. No
+AI call.
+
+- **Read (`lib/sports/venue-props.mjs`, `readVenueProps`).** Beside the game
+  lines, the hourly props scan reads Kalshi's player-prop ladders for every
+  game in the next 48 hours and writes `<sport>/venue-props.json` (only when a
+  venue answered). Series (`LADDER_SERIES`): NBA points, rebounds, assists,
+  threes, steals, blocks, steals + blocks, PRA, P+R, P+A, R+A, double-double,
+  triple-double, free throws; NFL passing / rushing / receiving yards,
+  receptions, passing TDs, anytime TD (`touchdowns`), rush + rec yards,
+  interceptions, completions, attempts, carries; MLB hits, HR, total bases,
+  strikeouts, H+R+RBI, RBIs, steals, earned runs, outs, hits allowed; soccer
+  goals per league plus Champions League shots, shots on target and saves.
+  Polymarket International (reference only) adds its NBA player O/U lines.
+  Events are tied to stored games by the ticker's date and teams (soccer: the
+  title's two clubs). A series with no open event costs one request.
+- **The curve.** Tight rungs only (10c wide at most, 3c to 97c). Each rung's
+  mid is the chance of clearing it; mids are kept non-increasing (pooled), a
+  normal curve is fitted on the probit scale (two rungs at least), and its
+  middle is where the market expects the player to land (`fit.landing`, with
+  `fit.sd`). The chance at any line: the rung itself, the rungs either side
+  interpolated on the probit scale, or the curve within one rung gap past the
+  ends; nothing further out. A rung's price is its ask plus the venue fee
+  (the Under is the No side, 1 - the yes bid).
+- **Into the grid.** The line history gets one extra book row per ladder
+  (`xb`, book `kalshi` / `polymarket_intl`) at that scan's PrizePicks line
+  with the ladder's chance there; American prices only when a rung equals the
+  line. So the ladders count in the book grid's consensus, the player page
+  **Books** tab and the book-accuracy grading, and never in a pick, the books'
+  median or the stale-line flag. The row's line follows PrizePicks', so a
+  "move" on it is PrizePicks' move. The NBA picks rule (Kalshi counted only on
+  a rung equal to the slip's line, `kalshi-props.mjs`) is unchanged.
+- **MCP.** `sports_compare_books` with a player or game returns `ladders`:
+  every rung (chance, cost after the fee, volume), the curve's landing spot and
+  spread, and the chance at PrizePicks' line (warning `LADDERS_STALE` after 3
+  hours).
+- **Combo check.** The Pick Builder's payout comparison takes a Kalshi or
+  Polymarket combo's price in cents (`combo_price`; top payout 1 / (price +
+  Kalshi's fee), Polymarket's fee not counted) and, from that venue's own
+  ladders, what the combo should cost (each leg's chance at its line,
+  multiplied and linked by the books' same-game ratio): `combo_check`, warning
+  `COMBO_MARKUP` when the typed price is 5%+ above it. Same in the MCP's
+  `sports_compare_payouts`.
+- **Checked live 2026-12-10:** 12 NBA games of points ladders (Franz Wagner
+  20+ to 35+: landing 26.8, sd 7.9); MLB out of season and no open soccer
+  goal ladder that day, so those parse from the shapes seen before. Switch
+  `SPORTS_PM_PROPS` (Owner Settings, Live site). Test
+  `node scripts/sports-venue-props-smoke.mjs` (run by
+  `sports-venue-games-smoke`).
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,
