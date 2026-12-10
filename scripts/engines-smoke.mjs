@@ -375,10 +375,14 @@ ok("earnings: drift after a beat that held; run-in closed before the report", ()
   // ... but not into very rich options.
   assert.equal(evalEarnings(V("EEE", baseF({}), { earn: { last: null, hist, next: { date: "2026-11-23", session: "PM", sessionsUntil: 5, exitBy: "2026-11-23" } }, live: { iv: { band: "very-rich" } } }), CTX).length, 0);
 });
-ok("earnings: a Webull backup date never opens a run-in trade", () => {
+ok("earnings: a backup date (Webull or tastytrade) never opens a run-in trade", () => {
   const hist = [1, 2, 3, 4].map(() => ({ movePct: 4, week1Pct: 2, pre10Pct: 3 }));
   const next = { date: "2026-11-23", session: "TBD", sessionsUntil: 5, exitBy: "2026-11-20", source: "webull-backup" };
   assert.equal(evalEarnings(V("EEE", baseF({}), { earn: { last: null, hist, next }, live: { iv: { band: "normal" } } }), CTX).length, 0);
+  // Nor does a tastytrade backup date (2026-12-10), even with its time of day known.
+  const tasty = { ...next, session: "PM", exitBy: "2026-11-23", source: "tastytrade-backup" };
+  assert.equal(evalEarnings(V("EEE", baseF({}), { earn: { last: null, hist, next: tasty }, live: { iv: { band: "normal" } } }), CTX).length, 0);
+  assert.equal(evalEarnings(V("EEE", baseF({}), { earn: { last: null, hist, next: { ...tasty, source: undefined } }, live: { iv: { band: "normal" } } }), CTX).length, 1, "the same date from the main source opens");
 });
 // Thirty stocks: F01 has the strongest fundamentals, F30 the weakest. The
 // weaker half sits under its 200-day (puts are not opened far above it).

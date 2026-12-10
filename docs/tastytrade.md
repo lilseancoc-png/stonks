@@ -78,7 +78,7 @@ Quant labs.
 | Webull paper mirror | real-time option quotes for every option order it prices (entries, the mid re-price, exits); Yahoo when tastytrade has no usable quote | `WEBULL_TASTY_QUOTES` (Live site) |
 | MCP `evaluate_position` | the same live quote for the held contract | `MCP_TASTY_QUOTES` (Live site) |
 | Strategy engines | tastytrade's past-year IV percentile for names with under 60 days of our own IV history (the options-or-shares choice); report dates as a backup when our sources have none | `ENGINES_TASTY_IV`, `TASTYTRADE_EARNINGS` |
-| Top Picks | report dates as a backup and missing report times (AM / PM), on a copy of the chains; this can change which structure a pick uses near a report | `TASTYTRADE_EARNINGS` |
+| Top Picks | report dates as a backup and missing report times (AM / PM), on a copy of the chains; this can hold a pick back near a report or change its structure, as the Webull backup does | `TASTYTRADE_EARNINGS` |
 | Top Picks AI grader | one line of facts per graded name (below) | `PICKS_GRADER_BROKER` (Engine hooks) |
 
 Not changed: the grade, the IV cost pillar, every engine score, the Track

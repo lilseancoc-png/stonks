@@ -2807,7 +2807,8 @@ Owner ask: use the new broker APIs in the site's data. Spec:
 - `brokerEarnings` (`TASTYTRADE_EARNINGS`): a report date (and AM / PM) for a
   name our sources and the Webull backup have none for, marked
   `source: "tastytrade-backup"`. It only holds back new entries near a report,
-  like the Webull backup; it never opens a run-in trade.
+  like the Webull backup; it never opens a run-in or straddle trade (both
+  skip any source ending in `-backup`).
 
 Both are counted in the data note (`health.tastyIv`, `health.earnTasty`) and
 off with their switch. The IV read takes only a row fresh from this build (a

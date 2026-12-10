@@ -74,6 +74,7 @@ ok("timing: an after-the-close report buys today and sells the next session; bef
   assert.deepEqual(straddleTiming({ next: amNext }, DAY), { entryDay: DAY, sellOn: NEXT, reportDate: NEXT, session: "AM" });
   assert.match(straddleTiming({ next: { ...pmNext, session: "TBD" } }, DAY).skip, /time not known/);
   assert.match(straddleTiming({ next: { ...pmNext, source: "webull-backup" } }, DAY).skip, /backup/);
+  assert.match(straddleTiming({ next: { ...pmNext, source: "tastytrade-backup" } }, DAY).skip, /backup/);
   assert.match(straddleTiming({ next: { ...amNext, exitBy: NEXT } }, DAY).skip, /not the last session/);
   assert.match(straddleTiming({}, DAY).skip, /no report date/);
 });

@@ -257,6 +257,21 @@ await ok("live quotes: one call for contracts asked together, Yahoo-shaped rows 
   assert.deepEqual(events, ["tasty", "tasty"]);
 });
 
+await ok("live quotes: one answer shared for a few seconds, then asked again (a later re-price never reuses an old quote)", async () => {
+  clearTastyTokenCache();
+  const f = fakeTasty({ quotes: liveQuotes() });
+  let t = NOW;
+  const client = createTastyClient({ creds: parseTastyCredentials(env), fetchImpl: f.fetchImpl, env: {}, now: () => t });
+  const fc = makeTastyContractFetcher({ client, yahoo: yahooRow, now: () => t });
+  const calls = () => f.calls.filter((x) => x.path === "/market-data/by-type").length;
+  await Promise.all([fc("AAPL", EXP, "call", 310), fc("AAPL", EXP, "call", 310)]);
+  assert.equal(calls(), 1, "the same contract twice in one tick: one call");
+  t = NOW + 3_000; await fc("AAPL", EXP, "call", 310);
+  assert.equal(calls(), 1, "within 5 seconds: the same answer");
+  t = NOW + 9_000; const again = await fc("AAPL", EXP, "call", 310);
+  assert.equal(calls(), 2, "later: asked again");
+  assert.equal(again.source, "tastytrade");
+});
 await ok("live quotes: Yahoo when the quote is missing, stale, halted or crossed, or tastytrade is down", async () => {
   const cases = [
     ["missing", liveQuotes().filter((q) => q.symbol !== OPT)],
