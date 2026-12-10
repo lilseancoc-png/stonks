@@ -661,6 +661,67 @@ model, and the NBA / NFL pick rules are unchanged.
   `sports-venue-signals-smoke`); MCP checks in `sports-mcp-smoke`. The host is
   blocked from the build sandbox, so the first live props scan proves the reads.
 
+## Best bets summary (2026-12-10)
+
+Owner ask: "for each sport add a summary system that explains which players for
+which lines are their best for their upcoming game, what are the best money
+lines to take and why", and on the plan, "everything should be ranked".
+`lib/sports/best-bets.mjs` ranks the day's lines for each sport from records the
+site already keeps: the line history the hourly props scan writes, the venue
+game lines, the stat and team models, the players file, Sleeper news and the
+ESPN injury report (the same free, cached read the board uses). No new PropLine
+request, no AI call. Research only: never a pick, a model input or an order.
+
+- **PrizePicks lines (`player`).** For each standard line, every sportsbook's
+  no-vig chance at PrizePicks' number (a book on another number is moved along
+  its own curve with the stat's spread). The side whose **lowest** chance across
+  3+ books is higher leads (1-2 books: their median at half weight). Points:
+  books 0-5 (5 at the 57.7% break-even of a 2-pick Power play); +1 when the
+  stale-line flag says PrizePicks has not followed the books toward this side;
+  +1 / -1 for the model agreeing (52%+) or disagreeing (under 50% and 5+ points
+  under the books), ignored where the stat trails a coin flip at real lines;
+  +0.5 for a Kalshi or Polymarket ladder at 55%+ on PrizePicks' line; +/-0.5 for
+  the last-10 average 5% (at least 0.5) past the line either way; -1 for a
+  questionable listing. Out players are skipped. Tiers: **clears** (3+ books and
+  the lowest at 57.7%+), **best of today** (52%+), else not listed. Ten a sport,
+  one per player, two per game.
+- **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
+  the lowest Demon), priced from the books' median landing spot; only when a
+  book line sits within 2 points or one spread of it, whichever is larger. Five
+  Goblins, three Demons. Payouts differ by line and show only in the app.
+- **Sportsbook player props (`book_prop`).** Each book's price (Hard Rock and
+  Polymarket US too, Polymarket after its fee) on a line 3+ books post, against
+  the median no-vig chance of the other books: `edge` = fair x decimal - 1. A
+  book that has not moved for 2+ hours while others did is marked and ranked
+  last. Ten a sport.
+- **Moneylines.** Every book's price for each side (three-way for soccer) against
+  the other books' median no-vig chance (Shin's method), plus Kalshi and
+  Polymarket US at their cost after fees when the venue read is under 2 hours
+  old (Polymarket International is not tradable from the US and is left out).
+  Tiers: **better than fair** (1%+ over the other books' fair chance and not
+  stale), **model lean** (the team model's market passed its held-out check,
+  it has its own view and sits 3+ points above the books), **best price**.
+- **Spreads and totals.** The books' consensus landing spot (median of each
+  book's line moved by its no-vig chance) priced at every book's number and the
+  venues' lines. Book prices for these are not stored, so -110 is assumed
+  (`price_assumed`, never "better than fair").
+- **Where it shows.** Each sport page's **Best bets** view (route op
+  `best-bets`, with a copy button for the share text) and the MCP's
+  `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
+  `NO_INJURY_REPORT`, `VENUE_STALE`, `NO_PROVEN_EDGE`, `OFF`).
+- **Record.** The props scan freezes the summary into `<sport>/best-bets.json`
+  (`freezeBestBets`, own lease): the first copy after 10 AM ET and the newest
+  copy of each game before it starts, 21 days kept. The data job grades them
+  (`updateBestBetsRecord`, `<sport>/best-bets-record.json`, 4,000 entries):
+  each list and tier on the last copy, the first copy apart, return per $1 on
+  priced picks, each piece of player-line evidence, and the verdict. "Proven"
+  needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
+  until then every view says there is no proven edge.
+- **Switch.** Owner Settings site switch `SPORTS_BEST_BETS` (Vercel `0` too):
+  off hides the view and the tool and stops new copies and grading; the record
+  stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
+  `sports-sleeper-smoke`), plus the MCP and browser checks.
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,

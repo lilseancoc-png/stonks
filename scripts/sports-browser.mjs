@@ -612,8 +612,30 @@ try {
         await page.locator(PP + '[data-sp-chart-n="10"]').click();
         checks += 17;
         await page.locator(PP + '[data-sp-close="player"]').click();
-        // Team stats: records and what each defense allows; a team opens its players.
         const NR = '#sports-nba-root ';
+        // Best bets (2026-12-10): the day's ranked lists with their reasons.
+        {
+          const BB = { schema_version: 1, version: 'best-bets-1', sport: 'nba', state: 'ok', date: '2026-12-10', generated_utc: '2026-12-10T20:00:00.000Z', games: 2, line_history: 'ok', injuries: 'ok',
+            headline: '1 PrizePicks line where even the lowest of 3+ books clears the 57.7% break-even. No book price beats the other books\u2019 fair chance by 1%+.',
+            lists: { player: [{ list: 'player', label: 'Alpha One Over 20.5 Pts', tier: 'clears', chance: 0.61, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', player_id: 'p1',
+              why: ['3 sportsbooks price over 20.5: the lowest of them gives 61% (median 62%), no-vig.', 'PrizePicks has not moved since the books went to 22.5.'] }],
+              goblin: [], demon: [], book_prop: [], spread: [], total: [],
+              moneyline: [{ list: 'moneyline', label: 'NY to win', tier: 'best_price', book: 'kalshi', book_name: 'Kalshi', price: 203, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', why: ['NY to win at Kalshi at +203, after the fee.'] }] },
+            counts: {}, skipped: { out: 1, no_books: 0 }, venues: { fetched_utc: '2026-12-10T19:30:00.000Z', fresh: true }, record: null, share_text: 'NBA best bets for 2026-12-10' };
+          let asked = '';
+          await page.route('**/api/auth/me?sports=best-bets*', (route) => { asked = route.request().url(); return route.fulfill({ contentType: 'application/json', body: JSON.stringify(BB) }); });
+          await page.locator(NR + '[data-sp-view="best-bets"]').click();
+          await page.locator(NR + '.sp-bb-item').first().waitFor();
+          const bt = await page.locator(NR + '[data-sp-part="view"]').innerText();
+          assert(/sport=nba/.test(asked) && /Alpha One Over 20\.5 Pts/.test(bt) && /Clears break-even/.test(bt) && /lowest of them gives 61%/.test(bt) && /NY to win/.test(bt) && /\+203 at Kalshi/.test(bt) && /nothing graded yet/.test(bt) && /not a guarantee/.test(bt), 'best bets: the lists, tiers, reasons, price and the honest record line: ' + bt.slice(0, 900));
+          assert.equal(await page.locator(NR + '[data-sp-bb-copy]').count(), 1, 'best bets: a copy button');
+          if (width > 760) await page.locator(NR + '[data-sp-part="view"]').screenshot({ path: resolve(output, `best-bets-${width}-${theme}.png`), animations: 'disabled' });
+          const overBB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(overBB <= 1, 'no sideways scroll on Best bets: ' + overBB);
+          await page.unroute('**/api/auth/me?sports=best-bets*');
+          checks += 3;
+        }
+        // Team stats: records and what each defense allows; a team opens its players.
         await page.locator(NR + '[data-sp-view="teams"]').click();
         await page.locator(NR + '[data-sp-team-season]').waitFor();
         await page.locator(NR + '[data-sp-team-season]').selectOption('2025');
