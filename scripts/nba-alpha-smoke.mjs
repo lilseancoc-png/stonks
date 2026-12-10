@@ -403,7 +403,7 @@ assert.equal(nflCalls, 2); assert.equal(nfl.reference, undefined, 'NFL feed and 
   assert.ok(RETRY_WAIT_MS > FORCE_REUSE_MS, 'retry wait outlasts the forced-reuse window');
   const calls = [], waits = [];
   const fake = (states) => async ({ parts, force }) => { calls.push({ parts, force: !!force }); const st = states.shift();
-    return { lines: { state: st.lines ?? 'ok', lines: [] }, injuries: { state: st.injuries ?? 'ok', reports: [] }, ...(parts.includes('reference') ? { reference: { state: st.reference ?? 'ok', quotes: [] } } : {}) }; };
+    return { lines: { state: st.lines ?? 'ok', lines: [] }, injuries: { state: st.injuries ?? 'ok', reports: [] }, ...(parts.includes('reference') ? { reference: { state: st.reference ?? 'ok', quotes: [], ...(st.kind ? { fail_kind: st.kind } : {}) } } : {}) }; };
   const sleep = async (ms) => { waits.push(ms); };
   let r = await loadPropSourcesWithRetry({ sport: 'nfl', parts: ['lines', 'injuries', 'reference'], load: fake([{ lines: 'unavailable' }, {}]), sleep });
   assert.equal(r.sources.lines.state, 'ok'); assert.equal(r.retried, ' retried=lines'); assert.deepEqual(waits, [RETRY_WAIT_MS]);
@@ -415,6 +415,11 @@ assert.equal(nflCalls, 2); assert.equal(nfl.reference, undefined, 'NFL feed and 
   calls.length = 0; waits.length = 0;
   r = await loadPropSourcesWithRetry({ sport: 'nba', parts: ['lines', 'injuries', 'reference'], load: fake([{ lines: 'rate_limited' }]), sleep });
   assert.equal(calls.length, 1); assert.equal(waits.length, 0); assert.equal(r.retried, '');
+  // A read over its size cap is not a blip (2026-12-10): no second request.
+  calls.length = 0; waits.length = 0;
+  r = await loadPropSourcesWithRetry({ sport: 'nba', parts: ['lines', 'injuries', 'reference', 'game_lines'], load: fake([{ reference: 'unavailable', kind: 'too_large' }]), sleep });
+  assert.equal(calls.length, 1, 'an oversized reference read is not read again'); assert.equal(waits.length, 0);
+  assert.equal(r.sources.reference.state, 'unavailable', 'it still fails the run');
 }
 console.log('NBA alpha passed: fresh paired prices, timestamp/ladder safety, margin removal, strict wins, correlated pair screens, role scenarios, confirmed-lineup passes, rebound/assist tracking, immutable evidence/paper entries, exact offline replay, grading/CLV/ROI and Owner/CSRF isolation.');
 // Book-price data fixes (2026-11-13): more books, NFL prices, anchored prices,
