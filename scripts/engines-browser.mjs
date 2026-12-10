@@ -10,7 +10,7 @@
 // provider, an account or the production store.
 // Run: node scripts/engines-browser.mjs (after the render output is current)
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
@@ -173,6 +173,17 @@ try {
     check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
         if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
     check(/Market type/.test(text) && /10-year yield/.test(text), 'the market backdrop rendered');
+    // History standing (2026-12-10, log only).
+    // The shipped app.js may trail its renderer until the next build
+    // regenerates it (same note as brief-browser): check only once it ships.
+    const shippedHasHistory = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Where today sits in history');
+    if (!shippedHasHistory) console.log('NOTE shipped app.js trails its renderer (history standing table); the next build regenerates it');
+    if (shippedHasHistory && view.historyNow?.rows?.length) {
+      const mk = await s.page.locator('#eng-all-market').innerText();
+      check(/Where today sits in history/.test(mk) && /All we hold/i.test(mk), 'the history standing table renders');
+      check((await s.page.locator('#eng-all-market table:last-of-type tbody tr').count()) === view.historyNow.rows.length, 'one history row per placed series');
+      check(/no engine rule reads it/i.test(mk), 'the history table says it is log only');
+    }
     check((await s.page.locator('#eng-all-hist tbody tr').count()) === ENGINE_IDS.length, 'the history test summary has every engine');
     check(/a year against SPY/.test(await s.page.locator('#eng-all-hist').innerText()), 'the core engines are summed up as a portfolio against SPY');
     check(/not in the long test/.test(await s.page.locator('#eng-all-hist').innerText()), 'engines without a long test say so');
