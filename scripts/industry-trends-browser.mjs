@@ -84,6 +84,21 @@ const capex = {
     fyByLabel: { FY2025: ['GOOGL'], FY2026: ['MSFT'] }, fyStale: [{ ticker: 'TSM', label: 'FY2024' }], fyCount: 2,
     runRateVsFyPct: 43.5, ttmAsOfRange: ['2026-09-30', '2026-09-30'], yoyPct: 76.9, deltaAbs: 90e9, yoyCohort: 2, ttmSum: 349e9, ttmCount: 3, count: 3,
     revenue: null, guidance: null,
+    outlook: {
+      year: 2027, doubt: true, companiesDown: false,
+      why: ['3 outside forecast cuts or project delays in the last 60 days against 0 raises'],
+      companies: { up: ['GOOGL'], slowing: [], flat: [], down: [], count: 2 },
+      nextYear: [
+        { ticker: 'GOOGL', year: 2027, dir: 'up', words: 'Significant increase expected relative to 2026', asOf: '2026-10-28', event: 'Q3 2026 earnings call', auto: true },
+        { ticker: 'META', year: 2027, dir: 'unknown', words: 'Still developing next year\'s budget', asOf: '2026-10-21', event: 'Q3 2026 earnings call', sourceUrl: 'https://example.com/meta' },
+      ],
+      outside: { recentDays: 60, cuts: 2, raises: 0, delays: 1, latestAsOf: '2026-12-09', items: [
+        { asOf: '2026-12-09', dir: 'delay', who: 'Nscale', scope: 'WV campus', what: 'Paused until financing closes.', ageDays: 1, sourceUrl: 'https://example.com/a' },
+        { asOf: '2026-09-25', dir: 'raise', who: 'Goldman Sachs', scope: 'Hyperscaler capex', what: 'Raised 2027.', ageDays: 76, sourceUrl: 'https://example.com/b' },
+      ] },
+      supplierTape: { days: 21, from: '2026-11-10', to: '2026-12-10', spyPct: 1.2, medianRelPct: -14.3, rows: [{ symbol: 'NVDA', pct: -29.5, relPct: -30.7 }, { symbol: 'AMD', pct: -12.1, relPct: -13.3 }, { symbol: 'AVGO', pct: -14.1, relPct: -15.3 }] },
+      read: '2027 in doubt',
+    },
   },
   missing: [], stale: false,
 };
@@ -117,6 +132,9 @@ try {
       await settle(s.page, 500);
       const html = await s.page.locator('#ai-capex-root').innerHTML();
       check(/years every company has reported/.test(html), tag + ' capex: chart label names complete years');
+      check(/cx-forward cx-forward-doubt/.test(html) && /2027 outlook/.test(html) && /In doubt/.test(html), tag + ' capex: 2027 outlook strip marked in doubt');
+      check(/Significant increase expected relative to 2026/.test(html) && /Nscale/.test(html) && /class="cx-forward-old"/.test(html), tag + ' capex: company words, outside items, old item dimmed');
+      check(/NVDA<\/a> -29\.5%/.test(html) && /median -14\.3 points/.test(html), tag + ' capex: supplier tape');
       await s.page.locator('#ai-capex-root details.cx-research > summary').click();
       await settle(s.page, 300);
       const text = await s.page.locator('#ai-capex-root').innerText();

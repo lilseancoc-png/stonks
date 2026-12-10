@@ -135,6 +135,8 @@ export function fakeSec({ now = '2026-11-12', failOnce = [] } = {}) {
   put(techUrl('0000900009-26-000070', 'form4.xml'), form4Xml({ issuerCik: TECH_CIK, ownerCik: '0002000003', ownerName: 'Money Ben', officer: true, title: 'Chief Financial Officer', rows: [{ date: '2026-04-14', code: 'P', shares: 1000, price: 250, ad: 'A', post: 61000 }] }));
   put(techUrl('0000900009-24-000010', 'form4.xml'), form4Xml({ issuerCik: TECH_CIK, ownerCik: '0002000004', ownerName: 'GONE GORDON', director: true, rows: [{ date: '2025-06-09', code: 'S', shares: 500, price: 200, ad: 'D', post: 9000 }] }));
   put(`https://www.sec.gov/Archives/edgar/data/900001/000090000126000010/proxy2026.htm`, TECH_PROXY_HTML);
+  // The 5.02 8-K after the proxy: pay only, no seat changes hands.
+  put(`https://www.sec.gov/Archives/edgar/data/900001/000090000126000050/ext8k.htm`, '<html><body><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>On August 25, 2026, the Compensation Committee of the Board approved new base salaries for the Company\'s named executive officers, including Ada Example, Chief Executive Officer, and Ben Money, Chief Financial Officer.</p><p>Item 9.01 Financial Statements and Exhibits.</p></body></html>');
   // Example Social (dual class)
   put(`https://data.sec.gov/submissions/CIK${SOCIAL_CIK}.json`, submissionsJson({ name: 'Example Social Inc.', tickers: ['EXS'], rows: [
     { form: 'DEF 14A', filed: '2026-04-10', acc: '0000900002-26-000020', file: 'social-proxy.htm' },

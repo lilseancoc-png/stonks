@@ -6,6 +6,7 @@ import { foldFiling, holdingTotals } from '../lib/corporate-structure/holdings.m
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
 import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice } from '../lib/corporate-structure/collector.mjs';
 import { buildCorporateViews, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
+import { leadershipSentences, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
 import { form4Xml, fakeSec, fakeAi, TECH_CIK, SOCIAL_CIK, TECH_PROXY_HTML, TECH_PROXY_AI, SOCIAL_PROXY_AI } from './fixtures/corporate-structure.mjs';
 
@@ -179,6 +180,47 @@ const sec2 = fakeSec();
 const again = await refreshCorporateStructure({ prior: state, universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec2.fetchImpl, nowMs: nowMs + 3_600_000, gapMs: 0, ai: { enabled: true, model: 'm', deps: { client: new FakeAI().models } } });
 ok(sec2.calls.length === 0, 'same-day rerun makes no requests (' + sec2.calls.length + ')');
 ok(chooseFilings(again.companies.EXT).length === 0, 'nothing left to read');
+
+// --- 8-K item 5.02 leadership changes (rules, no AI) ---------------------------------
+const extRead = state.companies.EXT.eightK?.['0000900001-26-000050'];
+ok(extRead && extRead.v === EIGHTK_READ_VERSION && extRead.sentences.length === 0, 'pay-only 8-K read, no leadership sentence kept: ' + JSON.stringify(extRead?.sentences));
+ok(state.lastRun.eightKRead === 1 && sec2.calls.length === 0, '8-K read once, not re-read the same day');
+const nvText = 'FORM 8-K Item 5.02 Departure of Directors or Certain Officers. On November 11, 2026, the Board of Directors (the "Board") accepted the resignation of Jen-Hsun Huang as the Company\'s President, Chief Executive Officer and a member of the Board, effective immediately. On the same date, the Board appointed Colette M. Kress, the Company\'s Executive Vice President and Chief Financial Officer, as interim Chief Executive Officer while the Board conducts a search. Ms. Kress will continue to serve as Chief Financial Officer. Also on November 11, 2026, the Board appointed Harvey C. Jones as Chair of the Board. Item 9.01 Financial Statements and Exhibits.';
+const nvSent = leadershipSentences(nvText);
+ok(nvSent.length === 4 && !nvSent.some((x) => /Item 9\.01/.test(x)), 'leadership sentences cut from Item 5.02: ' + nvSent.length);
+ok(leadershipSentences("Item 5.02 On March 3, 2026, the Compensation Committee approved the base salaries of the Company's named executive officers, including Jen-Hsun Huang, President and Chief Executive Officer. Item 9.01").length === 0, 'pay-only sentence is not a leadership change');
+const nvRows = [
+  { name: 'Jen-Hsun Huang', active: true, director: true, officer: true, ceo: true, title: 'President and Chief Executive Officer', titleAt: '2026-09-20' },
+  { name: 'Colette M. Kress', active: true, officer: true, title: 'Executive Vice President and Chief Financial Officer', titleAt: '2026-10-01' },
+  { name: 'Harvey C. Jones', active: true, director: true, boardRoles: [] },
+  { name: 'Dawn Hudson', active: true, director: true, chair: true, chairAt: '2026-05-10', boardRoles: ['Chair of the Board'] },
+];
+const nvNotes = [];
+const nvApplied = applyEightKChanges(nvRows, [{ date: '2026-11-12', url: 'u', sentences: nvSent }], nvNotes);
+const nvBy = (n) => nvRows.find((r) => r.name === n);
+ok(!nvBy('Jen-Hsun Huang').ceo && !nvBy('Jen-Hsun Huang').director && nvBy('Jen-Hsun Huang').active === false, 'resigned CEO and director leaves');
+ok(nvBy('Colette M. Kress').ceo && /Interim Chief Executive Officer and Chief Financial Officer/.test(nvBy('Colette M. Kress').title), 'interim CEO keeps the CFO seat: ' + nvBy('Colette M. Kress').title);
+ok(nvBy('Harvey C. Jones').chair && !nvBy('Dawn Hudson').chair, 'new chair named, old chair cleared');
+ok(nvApplied.length >= 3, 'changes listed: ' + nvApplied.length);
+// A newer Form 4 wins over an older 8-K; a later 8-K moves the seat.
+const extCo = (date) => ({ ...structuredClone(state.companies.EXT), eightK: { x: { v: EIGHTK_READ_VERSION, date, url: 'u', sentences: leadershipSentences('Item 5.02 On ' + date + ', Ada Example resigned as Chief Executive Officer of the Company. On the same date, the Board appointed Ben Money as interim Chief Executive Officer. Item 9.01') } } });
+const viewAt = (date) => buildCompanyView(extCo(date), { people: state.people, price: 300, nowMs: Date.parse('2026-11-12T15:00:00Z') });
+const older = viewAt('2026-09-15'), later = viewAt('2026-10-20');
+ok(older.people.find((p) => p.name === 'Ada Example').ceo, 'a Form 4 filed after the 8-K keeps its CEO');
+ok(!later.people.find((p) => p.name === 'Ada Example')?.ceo && later.people.find((p) => p.name === 'Ben Money').ceo, 'a later 8-K moves the CEO seat');
+ok(later.source.eightK?.length >= 1, '8-K changes listed on the view');
+const goneCo = { ...structuredClone(state.companies.EXT), eightK: { x: { v: EIGHTK_READ_VERSION, date: '2026-10-20', url: 'u', sentences: leadershipSentences('Item 5.02 On October 19, 2026, the Board accepted the resignation of Ada Example as Chief Executive Officer and a member of the Board, effective immediately. Item 9.01') } } };
+const goneView = buildCompanyView(goneCo, { people: state.people, price: 300, nowMs: Date.parse('2026-11-12T15:00:00Z') });
+ok(!goneView.people.some((p) => p.name === 'Ada Example') && goneView.former.some((p) => p.name === 'Ada Example' && p.role === 'CEO'), 'a CEO who left the board too moves to former: ' + JSON.stringify(goneView.former.map((p) => [p.name, p.role])));
+const twoPeople = [{ name: 'Ada Example', active: true, ceo: true }, { name: 'Ben Money', active: true, officer: true, title: 'CFO' }];
+const succ = leadershipSentences('Item 5.02 On October 1, 2026, the Board announced that Ben Money will succeed Ada Example as Chief Executive Officer, effective January 1, 2027. Item 9.01').flatMap((x) => readLeadershipSentence(x, twoPeople));
+ok(succ.length === 1 && succ[0].person.name === 'Ben Money' && succ[0].action === 'appoint' && succ[0].roles.join() === 'ceo' && succ[0].effective === '2027-01-01', '"X will succeed Y as CEO" appoints X only: ' + JSON.stringify(succ.map((r) => [r.person.name, r.action])));
+ok(effectiveDate('effective as of March 3, 2027') === '2027-03-03' && effectiveDate('effective immediately') === null, 'effective date read');
+const futRows = structuredClone(twoPeople), futNotes = [];
+applyEightKChanges(futRows, [{ date: '2026-10-02', url: 'u', sentences: ['On October 1, 2026, the Board announced that Ben Money will succeed Ada Example as Chief Executive Officer, effective January 1, 2027.'] }], futNotes, { todayIso: '2026-12-10' });
+ok(futRows[0].ceo && !futRows[1].ceo && /from 2027-01-01/.test(futNotes[0] || ''), 'a change that takes hold later is a note, not applied: ' + futNotes[0]);
+const resignNoRole = leadershipSentences("Item 5.02 On October 1, 2026, Ben Money, the Company's Chief Financial Officer, notified the Company of his intent to resign. Item 9.01").flatMap((x) => readLeadershipSentence(x, twoPeople));
+ok(resignNoRole.length === 0, 'a resignation without the seat after it is left as a note (no guessing)');
 // Budget stop keeps what it has and says why.
 const sec3 = fakeSec();
 const capped = await refreshCorporateStructure({ universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec3.fetchImpl, nowMs, gapMs: 0, maxRequests: 3 });
