@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   buildBestBets, rankPlayerLine, rankAltLines, rankBookProp, rankMoneyline, rankGameLine, bestBetsText, foldFreeze, gradeBestBets, gradePick,
-  recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION,
+  recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION, freezeBestBets, updateBestBetsRecord, bestBetsView,
 } from '../lib/sports/best-bets.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
+import { recordLoader } from '../lib/sports/http.mjs';
+import { gzipSync } from 'node:zlib';
 
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
@@ -160,6 +162,29 @@ const summ = g.record.summary;
 ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_copy.player && !summ.by_list.player, 'verdict: no proven edge from a few picks');
 const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < 34 ? 'win' : 'loss' })) };
 ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole range above 57.7%');
+
+// ---- end to end: the scan's freeze and the data job's grading on a store
+{
+  const objects = new Map();
+  const mem = { backend: 'r2', rawGet: async (k) => objects.get(k) ?? null, rawPut: async (k, v) => { objects.set(k, Buffer.from(v)); }, writes: 0,
+    withLease: async (name, fn) => { mem.leases = (mem.leases || []).concat(name); await fn(() => {}); return {}; } };
+  const put = (kind, opts, v) => objects.set(sportsKey(kind, opts), Buffer.from(JSON.stringify(v)));
+  put('status', { sport: 'nba' }, { schema_version: 1, sport: 'nba', seasons: [2026], last_success_utc: T(2) });
+  put('games', { sport: 'nba', season: 2026 }, { schema_version: 1, games });
+  put('players', { sport: 'nba' }, { schema_version: 1, players });
+  objects.set(sportsKey('line-history', { sport: 'nba', date: DATE }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: DATE, ...file })));
+  const load = recordLoader(mem);
+  const view = await bestBetsView({ load, store: mem, sport: 'nba', now: NOW, injuries: { state: 'ok', reports } });
+  ok(view.state === 'ok' && view.games === 2 && view.lists.player.length > 0 && !view.lists.player.some((p) => p.player_id === 'p4'), 'view from the store: ranked, the Out player skipped');
+  const fr = await freezeBestBets({ store: mem, load, sport: 'nba', now: NOW, injuries: { state: 'ok', reports } });
+  ok(fr.state === 'ok' && fr.first && fr.games === 2 && mem.leases.includes('sports-best-bets-nba') && objects.has(sportsKey('best-bets', { sport: 'nba' })), 'the scan freezes a copy under its lease');
+  const none = await freezeBestBets({ store: mem, load, sport: 'nba', now: Date.parse('2026-12-11T05:00:00Z') });
+  ok(none.state === 'ok' && none.picks === 0 && mem.leases.length === 1, 'nothing ranked: no write');
+  ok((await freezeBestBets({ store: { ...mem, backend: 'dry-run' }, load, sport: 'nba', now: NOW })).state === 'skipped' && (await freezeBestBets({ store: mem, load, sport: 'nba', now: NOW, env: { SPORTS_BEST_BETS: '0' } })).state === 'off', 'not R2 = skipped; switch off = off');
+  const finals2 = games.map((g) => (g.game_id === 'g1' ? { ...g, status: 'final', home_score: 108, away_score: 112 } : g.game_id === 'g2' ? { ...g, status: 'final', home_score: 120, away_score: 115 } : g));
+  const up = await updateBestBetsRecord({ store: mem, sport: 'nba', games: finals2, rows: [{ game_id: 'g1', player_id: 'p1', stats: { points: 25 } }], now: NOW + 86400000 });
+  ok(up.state === 'ok' && up.added > 0 && up.record.summary && up.record.sport === 'nba', 'the data job grades the frozen copies');
+}
 
 // ---- switch and wiring
 ok(bestBetsOn({}) && !bestBetsOn({ SPORTS_BEST_BETS: '0' }), 'switch');
