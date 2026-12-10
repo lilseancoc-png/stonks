@@ -593,6 +593,8 @@ div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-bb-num { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted-strong); white-space: nowrap; }
 .sp-bb-sub { font-size: 12px; margin: 2px 0 0 1.9em; }
 .sp-bb-why { margin: 4px 0 0 1.9em; font-size: 13px; }
+.sp-ai-note { margin: 6px 0; font-size: 13px; line-height: 1.45; }
+.sp-ai-note .sp-tag { margin-right: 4px; }
 .sp-bb-more { margin: 2px 0 0 1.9em; font-size: 12.5px; }
 .sp-bb-more ul { margin: 4px 0 0; padding-left: 18px; }
 `;

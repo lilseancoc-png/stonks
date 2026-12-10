@@ -22,6 +22,11 @@ import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
+import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
+import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
+import { slateGameDay } from '../lib/mcp/sports-more-tools.mjs';
+import { readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
+import { COST_BUDGET_DEFAULT } from '../lib/running-costs.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
@@ -30,7 +35,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS', 'SPORTS_AI_NOTES'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -63,6 +68,49 @@ async function readSleeperFor(sport) {
     await writeSportsJson(store, sportsKey('sleeper', { sport }), { schema_version: 1, ...keep, state });
   }
   return sleeperLine(rec, lag);
+}
+// Reason paragraphs (lib/sports/ai-notes.mjs, 2026-12-10, Owner: "we can use
+// haiku reason paragraph on best bets and for any other use case"): Claude
+// Haiku writes a short paragraph from the numbers each best bet, issued pick,
+// game-day card, book study and Sleeper flag already shows, only when those
+// numbers changed. Sports' own daily cap (SPORTS_AI_MAX_USD, $0.25) and the
+// site's AI budget (its ai-usage.json, read only) bound it. No key = no call.
+let notesClient, notesSiteUsage = null, notesSiteCap = Infinity;
+async function notesSetup() {
+  if (notesClient !== undefined) return notesClient;
+  notesClient = null;
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return null;
+  try { const { createInsightClient } = await import('./insight-provider.mjs'); notesClient = createInsightClient(30000, 'claude'); } catch { notesClient = null; }
+  try { const raw = await store.get('ai-usage.json'); notesSiteUsage = raw ? JSON.parse(Buffer.from(raw).toString('utf8')) : null; } catch { notesSiteUsage = null; }
+  // The site's daily AI budget: the build's own cap rule (aiUsdCapFrom in build.mjs).
+  const envCap = Number(process.env.AI_DAILY_USD_CAP);
+  let cap = String(process.env.AI_DAILY_USD_CAP ?? '').trim() !== '' && Number.isFinite(envCap) && envCap >= 0 ? envCap : null;
+  if (cap == null) { try { const v = Number(readOwnerSettingsDoc(await store.get(OWNER_SETTINGS_KEY)).values?.COST_BUDGET_DAY_USD); if (Number.isFinite(v) && v >= 0) cap = v; } catch { /* default below */ } }
+  notesSiteCap = cap ?? COST_BUDGET_DEFAULT;
+  return notesClient;
+}
+async function notesFor(sport, { summary, sources }) {
+  const client = await notesSetup();
+  if (!client) return 'reason paragraphs: no ANTHROPIC_API_KEY; template reasons only';
+  const load = recordLoader(store), nowMs = Date.now();
+  const people = await load('players', { sport }).catch(() => null);
+  const names = playerNames(people);
+  const sleeperRec = SLEEPER_SPORTS.includes(sport) && sleeperOn() ? await load('sleeper', { sport }).catch(() => null) : null;
+  const items = [
+    ...(await pickItems({ load, sport, now: nowMs })),
+    ...sleeperItems(sport, sleeperRec, names),
+    ...studyItems(sport, await load('book-study', { sport }).catch(() => null), nowMs),
+    // The game-day report needs this scan's feeds (no second PropLine read).
+    ...(sources ? await gameItems({ slateGameDay, ctx: { now: () => nowMs, sportsStore: store, env: process.env, loadPropSources: async () => sources }, sport }) : []),
+    ...bestBetItems(sport, summary),
+  ];
+  const r = await writeNotes({ store, sport, items, client, now: nowMs, siteUsage: notesSiteUsage, siteCap: notesSiteCap, deadline: Date.now() + 75000 });
+  // The flags carry their paragraph in sleeper.json itself.
+  if (sleeperRec && r.notes) {
+    const fresh = await load('sleeper', { sport }).catch(() => null);
+    if (fresh && applySleeperNotes(fresh, r.notes, sport, names)) await writeSportsJson(store, sportsKey('sleeper', { sport }), fresh);
+  }
+  return notesLine(r);
 }
 // Our own failure reasons, safe for a public log (no lines, names or keys).
 // Kalshi, Polymarket US and Polymarket International game lines (2026-12-10,
@@ -106,7 +154,7 @@ for (const sport of requested ? [requested] : ALL) {
   // The prediction markets come first, apart from PropLine: a skipped or
   // failed PropLine read still records them. The NBA research collector
   // (--no-game-lines) leaves them to the hourly scan.
-  let venueRec = null, ladders = null, venueRecorded = false, injuriesRead = null;
+  let venueRec = null, ladders = null, venueRecorded = false, injuriesRead = null, sourcesRead = null, bestSummary = null;
   if (gameLines && (venueGamesOn() || venuePropsOn())) {
     try {
       const v = await readVenues(sport);
@@ -143,6 +191,7 @@ for (const sport of requested ? [requested] : ALL) {
     const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     if (sources?.injuries?.state === 'ok') injuriesRead = sources.injuries;
+    sourcesRead = sources;
     // Feed states only ("ok", "stale", "rate_limited", "unavailable", ...),
     // plus the provider's HTTP status number for a failed sportsbook read.
     const code = (s) => (s ? ` (http ${s})` : '');
@@ -234,7 +283,12 @@ for (const sport of requested ? [requested] : ALL) {
     // grading. No new request, no AI. Counts only in the log.
     if (gameLines && bestBetsOn()) {
       const b = await freezeBestBets({ store, load: recordLoader(store), sport, now: Date.now(), injuries: injuriesRead });
+      bestSummary = b.summary || null;
       console.log(`${sport}: best bets ${b.state}${b.state === 'ok' ? `; ${b.picks} picks, ${b.games} game copies${b.first ? ', first copy of the day' : ''}` : ''}${injuriesRead ? '' : ' (no injury report)'}`);
+    }
+    if (gameLines && aiNotesOn()) {
+      const line = await notesFor(sport, { summary: bestSummary, sources: sourcesRead }).catch(() => 'reason paragraphs unavailable (unexpected error)');
+      console.log(`${sport}: ${line}`);
     }
   }
 }

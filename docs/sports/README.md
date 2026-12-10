@@ -722,6 +722,46 @@ request, no AI call. Research only: never a pick, a model input or an order.
   stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
   `sports-sleeper-smoke`), plus the MCP and browser checks.
 
+## Reason paragraphs (2026-12-10)
+
+Owner asks: "we can use haiku reason paragraph on best bets and for any other
+use case", then "All five spots". The first AI call in Sports. Owner rule the
+same day: no external subscription services; spending is fine when it buys
+something visible.
+
+- **What gets one.** Best bets (top 10 PrizePicks lines, 5 moneylines and
+  book props, 3 Goblins, Demons, spreads and totals per sport), issued picks
+  (the prop record's picks of games within 36 hours), each game-day card, the
+  weekly book study and each open Sleeper news-before-books flag.
+- **How.** After each props scan's best bets, `lib/sports/ai-notes.mjs`
+  (`writeNotes`) sends Claude Haiku (`claude-haiku-5-5`) only the facts the
+  site already shows for that item (its reasons, percents rounded to whole
+  numbers; `lib/sports/ai-notes-collect.mjs` builds the items). The paragraph
+  is 2 to 4 sentences, no advice. `checkNote` throws it away when it holds a
+  number or a capitalized name that is not in the facts, or is a list or too
+  long; the template reasons then stay. A paragraph is written again only
+  when its facts change (hash per item), so quiet items cost nothing.
+- **Where it is kept.** `<sport>/ai-notes.json` (own lease
+  `sports-ai-notes`; best bets and game cards kept 2 days, picks and the
+  study 21, Sleeper 3; 1,500 at most). Sleeper flags carry theirs inside
+  `sleeper.json` (`ai_note`). The spend ledger is `markets/ai-notes-usage.json`.
+- **Where it shows.** `ai_note` (`text`, `written_utc`, `model`, `stale` when
+  the numbers moved since) on the best-bets view, the props board and prop
+  record, the book study, the Sleeper flags and each `sports_game_day` card
+  (the share text adds "In short:" for a current one; warning
+  `AI_NOTE_STALE`). The page shows it tagged "AI summary" with the reasons one
+  click away. Every reader only reads saved text: the route and the MCP make
+  no AI call.
+- **Cost.** About $0.0002 a paragraph at Haiku's prices; a busy day is a few
+  cents. Hard caps: Sports' own $0.25 an ET day (`SPORTS_AI_MAX_USD`, at most
+  $2), 30 calls a sport a scan, and the site's daily AI budget (the scan reads
+  the bake's `ai-usage.json` and stops when the site plus Sports would pass
+  it). Sports spend is not yet on the Running costs page.
+- **Switch.** Owner Settings site switch `SPORTS_AI_NOTES` (Vercel `0` too):
+  off = no calls and no paragraph shown. No `ANTHROPIC_API_KEY` = no calls.
+  Test: `node scripts/sports-ai-notes-smoke.mjs` (run by
+  `sports-best-bets-smoke`).
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,

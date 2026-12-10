@@ -11,7 +11,12 @@ name: Sports prop picks
 # two per league playing (no Champions League key), at most about 225 more a
 # day in season and none in the off-season. The props record's closing line counts
 # when it is seen within four hours of the start, which hourly runs cover.
-# No AI, sportsbook account or bets.
+# No sportsbook account or bets. Since 2026-12-10 the one AI use: Claude Haiku
+# writes short reason paragraphs from the numbers each best bet, issued pick,
+# game-day card, book study and Sleeper flag already shows, only when those
+# numbers change (lib/sports/ai-notes.mjs). Hard cap $0.25 an ET day
+# (SPORTS_AI_MAX_USD), inside the site's daily AI budget; off with the Owner
+# Settings switch SPORTS_AI_NOTES. No key = template reasons only.
 on:
   schedule:
     - cron: "37 0-4,14-23 * * *"
@@ -28,7 +33,7 @@ jobs:
   picks:
     if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,4 +52,7 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
           SPORTS_NBA_SLIM: ${{ vars.SPORTS_NBA_SLIM }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          SPORTS_AI_MAX_USD: ${{ vars.SPORTS_AI_MAX_USD }}
         run: node scripts/refresh-sports-props.mjs

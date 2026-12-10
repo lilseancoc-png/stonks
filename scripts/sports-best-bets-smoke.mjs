@@ -204,3 +204,4 @@ ok(/updateBestBetsRecord\(/.test(ingest) && /SITE_KEYS = \[[^\]]*'SPORTS_BEST_BE
 ok(/best-bets/.test(read('../scripts/render/sports-client.mjs')), 'the page reads the route');
 
 console.log(`sports-best-bets smoke: ${passed} checks passed`);
+await import('./sports-ai-notes-smoke.mjs');
