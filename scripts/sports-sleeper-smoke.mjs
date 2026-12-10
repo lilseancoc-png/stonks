@@ -210,7 +210,8 @@ ok(/sleeperTagHtml\(p\)/.test(client) && /sleeperGameHtml\(lg\)/.test(client) &&
   const grab = (name) => { const i = src.indexOf('  function ' + name + '('); const j = src.indexOf('\n  }\n', i); return src.slice(i, j + 4); };
   const pre = "const escape=(v)=>String(v??'').replace(/[&<>\"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);const num=(v)=>(v==null?'—':escape(String(v)));const team=(t)=>escape(String(t||'').toUpperCase());const label=(s)=>s;const fmtWhen=(x)=>String(x);const zone=()=>'America/New_York';";
   const slLink = src.match(/const SLEEPER_LINK = [^\n]+\n/)[0];
-  const body = pre + slLink + ['slKind', 'slVal', 'sleeperTagHtml', 'sleeperChangesHtml', 'sleeperLagsHtml', 'sleeperPlayerHtml'].map(grab).join('\n') +
+  const aiNote = src.match(/const aiNoteHtml = [\s\S]+?: ''\);\n/)[0];
+  const body = pre + slLink + aiNote + ['slKind', 'slVal', 'sleeperTagHtml', 'sleeperChangesHtml', 'sleeperLagsHtml', 'sleeperPlayerHtml'].map(grab).join('\n') +
     "\nconst G={game:{away_team:'kc',home_team:'lac'},sleeper:arguments[2]};const league=()=>({game:G});" + grab('sleeperGameHtml') +
     '\nreturn { tag: sleeperTagHtml(arguments[0]), player: sleeperPlayerHtml(arguments[1]), game: sleeperGameHtml("nfl") };';
   // eslint-disable-next-line no-new-func
@@ -218,6 +219,10 @@ ok(/sleeperTagHtml\(p\)/.test(client) && /sleeperGameHtml\(lg\)/.test(client) &&
   ok(/Doubtful \(Hand\)/.test(out.tag) && /News before line moved/.test(out.tag), 'board tag drawn with the lag badge');
   ok(/listed <b>Doubtful<\/b>/.test(out.player) && /News before the line moved/.test(out.player) && /sleeper\.com/.test(out.player), 'player card drawn');
   ok(/Sleeper news · 3 lines behind the news/.test(out.game) && /LAC \(1 listed\)/.test(out.game) && /KC \(0 listed\)/.test(out.game) && / open>/.test(out.game), 'game section drawn, open while a lag stands');
+  const pvNote = JSON.parse(JSON.stringify(pv));
+  pvNote.news_before_books[0].ai_note = { text: 'Sleeper listed him Doubtful <before> the line moved.', written_utc: 'x' };
+  const withNote = new Function(body)({}, { sleeper: pvNote }, null);
+  ok(/class="sp-ai-note"/.test(withNote.player) && /AI summary/.test(withNote.player) && /&lt;before&gt;/.test(withNote.player), 'a flag with a saved paragraph draws it, escaped');
   const off = new Function(body)({}, {}, null);
   ok(off.tag === '' && off.player === '' && off.game === '', 'nothing drawn without Sleeper data');
 }
