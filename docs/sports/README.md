@@ -560,6 +560,42 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   `node scripts/sports-venue-futures-smoke.mjs` (run by
   `sports-venue-props-smoke`).
 
+## Kalshi and Polymarket market signals (2026-12-10)
+
+Build 4 of the same plan. No new request (it reuses the hourly read of the game
+lines), no AI call. Context only: nothing reaches a pick, a grade, the books'
+median or a model.
+
+- **Points (`lib/sports/venue-signals.mjs`, `updateSignals`).** After each read
+  of the venue game lines the props scan keeps one dated point per game and
+  venue in `<sport>/venue-signals.json`, only when something changed and only
+  before the start: traded volume, open interest, the main moneyline home chance
+  (a three-way book scaled to 100%), the main spread line and home cover chance,
+  the main total and Over chance, and Kalshi's volume per market (`volume_by`,
+  added to the venue-games rows the same day). At most 96 points a series, the
+  first one always kept; a series leaves 72 hours after its start.
+- **Flags (`movesOf`).** Over two windows (since the first read, and over the
+  last 3 hours): `money` = a side's chance moved 5+ points with 1,000+ traded in
+  that market meanwhile (Kalshi contracts; Polymarket International dollars,
+  game volume only); `thin` = the same move on less; `price` = Polymarket US,
+  which reports no volume; `line` = the main spread or total line itself moved
+  (its chances are then not compared). A home drop is the away side rising
+  (soccer: away or draw).
+- **Grading (`gradeSignals`).** Once the data job marks the game final, each
+  open-window move as of the start is graded win / loss / push on its side,
+  beside the venue's own chance at the start: the summary splits money moves by
+  market, size (5-8, 8-12, 12+ points) and venue, with a Wilson range, Brier at
+  the open and the close, and a verdict (`beats_close`, `trails_close`,
+  `matches_close`) only from 30 graded money moves, as the stale-line flag. 180
+  days kept.
+- **Shown.** Each game panel's Team bets (money in each venue's lines, the
+  moves), `team_bets.venues.signals` and the `MONEY_MOVED` warning on MCP
+  `sports_team_odds`, and `venue_signals` (the day's games, moves and the graded
+  `record`) on `sports_line_moves`. The scan's public log prints counts only.
+  Switch `SPORTS_PM_SIGNALS` (Owner Settings, Live site; off = no new points,
+  the record stays). Test `node scripts/sports-venue-signals-smoke.mjs` (run by
+  `sports-venue-futures-smoke`).
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,

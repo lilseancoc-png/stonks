@@ -890,7 +890,30 @@ export function sportsFactory(host, doc, options) {
     if ((V.value || []).length) html += '<p class="sp-muted"><b>Model rates above its cost:</b> ' + V.value.map((r) => escape(r.label) + ' on ' + escape((V.venues[r.venue] || {}).name || r.venue) + ' at ' + cents(r.cost) + ' (' + evCell(r.ev_per_dollar) + ')').join('; ') + '. Context only, never a pick.</p>';
     const links = Object.keys(V.venues).map((k) => '<a href="' + escape(V.venues[k].url) + '" target="_blank" rel="noopener">' + escape(V.venues[k].name) + '</a>').join(' · ');
     html += '<p class="sp-muted">Main lines only (the full ladders are in the MCP). Cost is a $1 payout after the venue’s fee, from tight contracts only (10¢ or less wide); read ' + (age == null ? '' : age < 60 ? age + ' minutes ago' : Math.round(age / 60) + ' hours ago') + (V.stale ? ', <span class="sp-model-warn">older than 3 hours</span>' : '') + '. ' + notes.join(' ') + ' ' + links + '</p>';
-    return html;
+    return html + tbSignalsHtml(V.signals);
+  }
+  // Money in each venue's game lines and how their prices moved (the props
+  // scan's dated points, lib/sports/venue-signals.mjs, 2026-12-10).
+  function tbSignalsHtml(S) {
+    if (!S || !S.venues) return '';
+    const big = (n) => (n == null ? '–' : n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e4 ? Math.round(n / 1000) + 'K' : Math.round(n).toLocaleString('en-US'));
+    const vols = Object.keys(S.venues).map((k) => {
+      const v = S.venues[k];
+      return '<b>' + escape(v.name) + '</b> ' + (v.volume == null ? 'no volume reported' : big(v.volume) + ' traded' + (v.volume_24h != null ? ' (' + big(v.volume_24h) + ' in 24h)' : '') + (v.open_interest != null ? ', ' + big(v.open_interest) + ' open' : ''));
+    });
+    const up = (t) => String(t || '').toUpperCase();
+    const sideName = (m) => (m.side === 'home' ? up(S.home) : m.side === 'away' ? up(S.away) : m.side === 'away_or_draw' ? up(S.away) + ' or draw' : m.side === 'over' ? 'Over' : 'Under') || m.side;
+    const mkt = { moneyline: 'to win', spread: 'spread', total: 'total' };
+    const FL = { money: 'Money moved', thin: 'Thin move', price: 'Price move', line: 'Line moved' };
+    const moves = (S.moves || []).filter((m) => m.flag !== 'price' || (S.moves || []).length < 6).slice(0, 8).map((m) => {
+      const who = escape(((S.venues[m.venue] || {}).name) || m.venue);
+      const when = m.window === 'recent' ? 'last 3 hours' : 'since first read';
+      if (m.flag === 'line') return '<li>' + FL.line + ': ' + who + ', ' + mkt[m.market] + ' ' + m.from_line + ' → ' + m.to_line + ' <span class="sp-muted">(' + when + ')</span></li>';
+      return '<li><span class="' + (m.flag === 'money' ? 'sp-model-warn' : 'sp-muted') + '">' + FL[m.flag] + '</span>: ' + who + ', ' + escape(sideName(m)) + ' ' + mkt[m.market] + (m.line != null && m.market !== 'moneyline' ? ' ' + m.line : '') + ' ' + pct(m.from) + ' → ' + pct(m.to) +
+        (m.volume_added != null ? ' on ' + big(m.volume_added) + ' traded' : '') + ' <span class="sp-muted">(' + when + ')</span></li>';
+    });
+    return '<p class="sp-muted"><b>Money in these lines:</b> ' + vols.join('; ') + '.</p>' + (moves.length ? '<ul class="sp-muted">' + moves.join('') + '</ul>' : '') +
+      '<p class="sp-muted">' + escape(S.rules || '') + '</p>';
   }
   function tbLadderHtml(TB, lg) {
     const fc = TB.forecast, rows = TB.ladder || [];

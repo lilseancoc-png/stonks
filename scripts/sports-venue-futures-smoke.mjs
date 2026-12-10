@@ -140,3 +140,4 @@ ok(/name: "sports_futures"/.test(read('../lib/mcp/sports-books-tools.mjs')) && /
 
 if (failures) { console.error(`${failures} venue-futures check(s) failed`); process.exit(1); }
 console.log('sports venue futures smoke: all passed');
+await import('./sports-venue-signals-smoke.mjs');
