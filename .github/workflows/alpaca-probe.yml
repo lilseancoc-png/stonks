@@ -1,0 +1,31 @@
+name: Alpaca probe (one-off)
+
+# Read-only volume probe for the Alpaca build (2026-12-10). GET requests only;
+# the log prints counts, sizes and field names, never keys or article text.
+# Lives only on its own branch; never merged.
+on:
+  push:
+    branches: [claude/alpaca-probe]
+    paths: [scripts/alpaca-probe.mjs, .github/workflows/alpaca-probe.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/alpaca-probe.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Probe
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+        run: node scripts/alpaca-probe.mjs
