@@ -18,8 +18,47 @@ if (existsSync(envFile)) {
 }
 // Accept the common secret names; report only which name was used.
 const pick = (names) => { for (const n of names) if (env[n]) return [n, env[n]]; return [null, null]; };
-const [KEY_NAME, KEY] = pick(["ALPACA_KEY_ID", "ALPACA_API_KEY_ID", "ALPACA_API_KEY", "APCA_API_KEY_ID", "ALPACA_KEY"]);
-const [SECRET_NAME, SECRET] = pick(["ALPACA_SECRET_KEY", "ALPACA_API_SECRET_KEY", "ALPACA_API_SECRET", "APCA_API_SECRET_KEY", "ALPACA_SECRET"]);
+let [KEY_NAME, KEY] = pick(["ALPACA_KEY_ID", "ALPACA_API_KEY_ID", "ALPACA_API_KEY", "APCA_API_KEY_ID", "ALPACA_KEY"]);
+let [SECRET_NAME, SECRET] = pick(["ALPACA_SECRET_KEY", "ALPACA_API_SECRET_KEY", "ALPACA_API_SECRET", "APCA_API_SECRET_KEY", "ALPACA_SECRET"]);
+// One secret holding both values: split it. Prints only the format found.
+function splitCombined(raw) {
+  const v = String(raw).trim();
+  const isKeyId = (t) => /^[PAC]K[A-Z0-9]{10,}$/.test(t);
+  try { // JSON object
+    const o = JSON.parse(v);
+    if (o && typeof o === "object") {
+      const vals = Object.entries(o).map(([k, x]) => [k.toLowerCase(), String(x).trim()]);
+      const key = vals.find(([k, x]) => /key.?id|api.?key$|^key$/.test(k) || isKeyId(x));
+      const sec = vals.find(([k]) => /secret/.test(k));
+      if (key && sec) return ["json", key[1], sec[1]];
+    }
+  } catch {}
+  const lines = v.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const kv = lines.map((l) => l.match(/^["']?([A-Za-z_\- ]+)["']?\s*[:=]\s*["']?([^"'\s,]+)["']?,?$/)).filter(Boolean);
+  if (kv.length >= 2) { // NAME=VALUE / Name: value lines
+    const sec = kv.find((m) => /secret/i.test(m[1]));
+    const key = kv.find((m) => m !== sec && (/key|id/i.test(m[1]) || isKeyId(m[2])));
+    if (key && sec) return ["name=value lines", key[2], sec[2]];
+  }
+  const toks = v.split(/[\s,;:|]+/).map((t) => t.replace(/^["']|["']$/g, "")).filter((t) => t.length >= 16);
+  if (toks.length >= 2) {
+    const key = toks.find(isKeyId) || toks[0];
+    const sec = toks.filter((t) => t !== key).sort((a, b) => b.length - a.length)[0];
+    if (key && sec) return ["two values with a separator", key, sec];
+  }
+  if (toks.length === 1 && isKeyId(v.slice(0, 20)) && v.length >= 50) return ["key then secret, no separator", v.slice(0, 20), v.slice(20)];
+  return [null, null, null];
+}
+if (KEY && !SECRET) {
+  const [fmt, k, s] = splitCombined(KEY);
+  if (fmt) {
+    console.log(`${KEY_NAME} holds both values (${fmt}); split it. Key ID length ${k.length}, starts ${k.slice(0, 2)}; secret length ${s.length}.`);
+    KEY = k; SECRET = s; SECRET_NAME = `${KEY_NAME} (second part)`;
+  } else {
+    const shape = String(KEY).trim();
+    console.error(`${KEY_NAME} holds one value of length ${shape.length}, ${shape.split(/\r?\n/).length} line(s); could not find a secret in it.`);
+  }
+}
 if (!KEY || !SECRET || KEY.includes("PASTE") || SECRET.includes("PASTE")) {
   console.error(`Key name found: ${KEY_NAME || "none"}; secret name found: ${SECRET_NAME || "none"}.`);
   console.error(`No Alpaca key found. Fill in ${envFile} (ALPACA_KEY_ID=..., ALPACA_SECRET_KEY=...) and run again.`);
