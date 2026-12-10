@@ -739,8 +739,11 @@ through the MCP. No AI call and no new PropLine request.
   has no price, so its line is shown against the consensus with the books'
   Over chance there (`consensus_over`).
 - **Books.** The reference books plus, for the grid only, Underdog, Polymarket
-  US and Hard Rock (NBA and MLB; `GRID_EXTRA_BOOKS`), asked for in the same
-  PropLine odds request (`grid_quotes`, `extra_books`). They are stored apart
+  US and Hard Rock (NBA and MLB; `GRID_EXTRA_BOOKS`), read in one PropLine
+  request of their own, player and game markets together (`grid_quotes`,
+  `extra_books`, `extra_books_state`; since 2026-12-10: in the pricing books'
+  request they pushed the NBA player read past its 64 MB cap on a full slate,
+  and a failed extra-books read now only leaves them off the grid). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
   stale-line flag or the research copy. Underdog posts no NFL on PropLine.
   Switch `SPORTS_UNDERDOG`.
