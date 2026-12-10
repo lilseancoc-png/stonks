@@ -146,6 +146,23 @@ ok(checkNewsBeforeBooks({ ...fresh, lags: [] }, { files: pulled, games: [game], 
 ok(checkNewsBeforeBooks({ ...fresh, lags: [] }, { files, games: [game], now: T0 + (SLEEPER.lagHours + 1) * H }).flagged === 0, `news older than ${SLEEPER.lagHours} hours is not flagged`);
 ok(checkNewsBeforeBooks({ state: 'unavailable' }, { files, games: [game] }).flagged === 0, 'an unavailable record is left alone');
 
+// Audit fixes: a move a few seconds into the flag's minute counts as after it,
+// and one ruled-out player flags at most SLEEPER.teammatesPerNews teammate lines.
+{
+  const r = { ...r1, players: after, changes: ch, lags: [] };
+  const t = T0 + 5 * 60000;
+  checkNewsBeforeBooks(r, { files, games: [game], now: t });
+  const sameMinute = new Date(Math.floor(t / 60000) * 60000 + 7000).toISOString();
+  const mv = new Map([['2026-12-10', file({ 'g1|00-0036355|pass_yards': { pp: [[iso(T0 - 5 * H), 245.5, 1], [sameMinute, 231.5, 1]], bk: { dk: [[iso(T0 - 4 * H), 244.5, -110, -110, 0.5, 1]] } } })]]);
+  checkNewsBeforeBooks(r, { files: mv, games: [game], now: t + 60000 });
+  ok(r.lags.find((L) => L.stat === 'pass_yards').after?.pp_line === 231.5, 'a move seconds after the flag (same minute) is counted as after it');
+  const many = {};
+  for (let i = 0; i < 40; i++) { many['g1|mate' + i + '|rec_yards'] = { pp: [[iso(T0 - 6 * H), 30.5, 1]] }; }
+  const r2 = { ...r1, players: { ...after, ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['m' + i, { name: 'Mate ' + i, team: 'lac', pid: 'mate' + i }])) }, changes: ch, lags: [] };
+  const c = checkNewsBeforeBooks(r2, { files: new Map([['2026-12-10', file(many)]]), games: [game], now: T0 + 5 * 60000 });
+  ok(r2.lags.filter((L) => L.role === 'teammate').length === SLEEPER.teammatesPerNews && c.flagged === SLEEPER.teammatesPerNews + 2, `one ruled-out player flags at most ${SLEEPER.teammatesPerNews} teammate lines`);
+}
+
 // ---- views ----------------------------------------------------------------------------------
 const rv = { ...r1, players: after, changes: ch, lags: [] };
 checkNewsBeforeBooks(rv, { files, games: [game], now: T0 + 5 * 60000 });

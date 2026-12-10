@@ -630,7 +630,8 @@ model, and the NBA / NFL pick rules are unchanged.
   worse to doubtful or out, his teammates' lines) on today's and tomorrow's
   line history are flagged when the PrizePicks line, or the books' newest step,
   was last set before Sleeper's news time. One open flag per line, the player's
-  own news first. Each flag then notes a later PrizePicks or book move (or a
+  own news first, at most 24 teammate lines per piece of news and 80 flags a
+  scan. Each flag then notes a later PrizePicks or book move (or a
   pulled line) and closes at the start; `lag_summary` counts how often a
   flagged line moved later and the median minutes it took. A line set by a scan
   that did not see the provider's own change time can only be flagged less, not
