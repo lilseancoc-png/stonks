@@ -22068,16 +22068,41 @@ ${renderExportBindings()}
           : '<div class="cx-actions"><button type="button" class="cx-action cx-action-primary" data-cx-grade="NVDA">Grade NVDA</button><button type="button" class="cx-action" data-cx-tab="heatmap">Open Heatmap</button><button type="button" class="cx-action" data-cx-tab="calls">Open Earnings calls</button></div>');
       var guideReview = guide && Array.isArray(guide.needsReview) ? guide.needsReview : [];
       var guideReviewTxt = guideReview.length ? '<p class="cx-guide-review">Not yet updated after the latest report: ' + guideReview.map(function(r){ return escapeHtml(r.ticker) + (r.reportDate ? ' (reported ' + escapeHtml(r.reportDate) + ')' : r.reason === 'past-period' ? ' (period ended)' : ''); }).join(', ') + '. Those figures will refresh when the earnings-call brief lands.</p>' : '';
-      var guideOther = guide && Array.isArray(guide.otherPeriods) && guide.otherPeriods.length ? ' &middot; ' + guide.otherPeriods.map(function(o){ return escapeHtml(o.ticker + ' ' + o.period); }).join(', ') + ' listed separately' : '';
+      var guideOther = guide && Array.isArray(guide.otherPeriods) && guide.otherPeriods.length ? ' &middot; ' + guide.otherPeriods.map(function(o){ return escapeHtml(o.ticker + ' ' + o.period) + ' ' + cxGuidanceDollars(o); }).join(', ') + ' listed separately (own fiscal year)' : '';
+      // Forward read (totals.outlook): next year in the companies' words,
+      // dated outside forecasts and project news, and the AI suppliers'
+      // shares against SPY. The filings above are trailing; this is not.
+      var ol = t.outlook && typeof t.outlook === 'object' ? t.outlook : null;
+      var olDirWord = { up: 'up', slowing: 'up, slower', flat: 'flat', down: 'down', unknown: 'no direction yet' };
+      var forwardStrip = '';
+      if (ol){
+        var olNext = Array.isArray(ol.nextYear) ? ol.nextYear : [];
+        var olItems = ol.outside && Array.isArray(ol.outside.items) ? ol.outside.items : [];
+        var olTape = ol.supplierTape || null;
+        var olRecentDays = ol.outside && ol.outside.recentDays ? ol.outside.recentDays : 60;
+        forwardStrip = '<div class="cx-forward' + (ol.doubt ? ' cx-forward-doubt' : '') + '"><div class="cx-forward-head"><span>' + escapeHtml(String(ol.year || 'Next year')) + ' outlook</span><b>' + (ol.doubt ? 'In doubt' : 'No doubt signs') + '</b></div>' +
+          (ol.why && ol.why.length ? '<p class="cx-forward-why">' + escapeHtml(ol.why.join('; ')) + '.</p>' : '') +
+          (olNext.length ? '<div class="cx-forward-sec"><small>In the companies\\' own words (no ' + escapeHtml(String(ol.year || '')) + ' dollar guide yet)</small><ul>' + olNext.map(function(x){
+            return '<li><b>' + escapeHtml(x.ticker) + '</b> ' + escapeHtml(olDirWord[x.dir] || x.dir || '') + ': ' + escapeHtml(x.words || '') + ' <span class="cx-guide-asof">' + escapeHtml(x.event || '') + (x.asOf ? ', ' + escapeHtml(x.asOf) : '') + '</span>' + (x.sourceUrl ? ' <a href="' + escapeHtml(x.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</li>';
+          }).join('') + '</ul></div>' : '') +
+          (olItems.length ? '<div class="cx-forward-sec"><small>Outside forecasts and projects (the last ' + olRecentDays + ' days count)</small><ul>' + olItems.map(function(x){
+            return '<li class="' + (x.ageDays > olRecentDays ? 'cx-forward-old' : '') + '"><b>' + escapeHtml(x.dir || '') + '</b> ' + escapeHtml(x.who || '') + ' · ' + escapeHtml(x.scope || '') + ': ' + escapeHtml(x.what || '') + ' <span class="cx-guide-asof">' + escapeHtml(x.asOf || '') + '</span>' + (x.sourceUrl ? ' <a href="' + escapeHtml(x.sourceUrl) + '" target="_blank" rel="noopener">source</a>' : '') + '</li>';
+          }).join('') + '</ul></div>' : '') +
+          (olTape ? '<div class="cx-forward-sec"><small>AI suppliers\\' shares vs SPY, ' + olTape.days + ' sessions to ' + escapeHtml(olTape.to || '') + ' (median ' + (olTape.medianRelPct >= 0 ? '+' : '') + Number(olTape.medianRelPct).toFixed(1) + ' points)</small><p>' + (olTape.rows || []).map(function(r){
+            return '<a data-sym="' + escapeHtml(r.symbol) + '" href="' + symGradeHref(r.symbol) + '">' + escapeHtml(r.symbol) + '</a> ' + (r.pct >= 0 ? '+' : '') + Number(r.pct).toFixed(1) + '%';
+          }).join(' · ') + ' · SPY ' + (olTape.spyPct >= 0 ? '+' : '') + Number(olTape.spyPct).toFixed(1) + '%</p></div>' : '') +
+          '<p class="cx-forward-note">Doubt = recent outside cuts and delays outnumber raises, the suppliers trail SPY by 10 points or more over a month, or more companies say down than up. It steps the Valuation lab\\'s capex trend down one level; it never turns it down by itself.</p></div>';
+        if (ol.doubt && cycleTone === 'hot') cycleHeadline = 'Filed spending still accelerates, but ' + (ol.year || 'next year') + ' is in doubt';
+      }
       var guideStrip = guide ? '<div class="cx-guide"><div class="cx-guide-total"><span>Management ' + escapeHtml(guide.period || '2026') + ' outlook</span><b>' + guideValue + '</b><small>' + guide.count + ' companies with a comparable full-year guide; unreported guides are excluded' + guideOther + '</small></div>' +
         '<div class="cx-guide-latest"><span>Latest earnings revision</span>' +
           (latestGuide ? '<b>' + escapeHtml(latestGuide.ticker) + ' ' + cxGuidanceDollars(latestGuide) + '</b><small>' + escapeHtml(latestGuide.event || latestGuide.asOf || '') + (latestGuide.asOf ? ' (' + escapeHtml(latestGuide.asOf) + ')' : '') + (latestGuide.change ? ' &middot; ' + escapeHtml(latestGuide.change) : '') + ' &middot; <a href="' + escapeHtml(latestGuide.sourceUrl || '#') + '" target="_blank" rel="noopener">' + (latestGuide.auto ? 'call transcript' : 'primary source') + '</a></small>' : '<b>No current guide</b>') +
         '</div><p>' + escapeHtml(guide.comparabilityNote || '') + ' Figures update automatically from each company\\'s latest earnings-call brief.</p>' + guideReviewTxt + '</div>' : '';
       desk = '<section class="cx-desk cx-desk-' + cycleTone + '"><div class="cx-desk-head"><div><span class="cx-desk-kicker">AI buildout desk</span><h3>' + escapeHtml(cycleHeadline) + '</h3>' +
         '<p>' + (growthGap == null ? 'Track whether infrastructure spending is accelerating, concentrating, or beginning to cool.' : 'CapEx growth is ' + Math.abs(growthGap).toFixed(1) + ' points ' + (growthGap >= 0 ? 'faster than' : 'slower than') + ' combined revenue growth.') + '</p></div>' +
-        '<span class="cx-desk-badge">' + (cycleTone === 'hot' ? 'Accelerating' : cycleTone === 'cool' ? 'Cooling' : cycleTone === 'reference' ? 'Refresh required' : 'Elevated') + '</span></div>' +
+        '<span class="cx-desk-badge">' + (cycleTone === 'hot' ? (ol && ol.doubt ? 'Accelerating, in doubt' : 'Accelerating') : cycleTone === 'cool' ? 'Cooling' : cycleTone === 'reference' ? 'Refresh required' : 'Elevated') + '</span></div>' +
         '<div class="cx-desk-source"><span>' + escapeHtml(freshness.label) + '</span><p>' + escapeHtml(freshness.detail) + '</p></div>' +
-        guideStrip +
+        guideStrip + forwardStrip +
         '<div class="cx-desk-grid">' +
           '<div class="cx-desk-stat"><span>Management ' + escapeHtml(guide && guide.period ? guide.period.replace(/^CY/, '') : '') + ' outlook</span><b>' + guideValue + '</b><small>' + (guide ? guide.count + ' companies reporting' + (guideReview.length ? ' · ' + guideReview.length + ' awaiting update' : '') : 'guidance unavailable') + '</small></div>' +
           '<div class="cx-desk-stat"><span>Current TTM run-rate</span><b>' + cxDollars(t.ttmSum) + '</b><small>' + (runRatePct == null ? 'run-rate unavailable' : (runRatePct >= 0 ? '+' : '') + runRatePct.toFixed(1) + '% vs latest FY') + '</small></div>' +

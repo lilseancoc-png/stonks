@@ -102,6 +102,14 @@ const CX = capexTrend({ aiCapex: AI, rates: { dir: "up" } });
   const slow = capexTrend({ aiCapex: { totals: { runRateVsFyPct: 5, guidance: { companies: [{ ticker: "A", change: "lowered" }, { ticker: "B", change: "lowered" }] } } } });
   ok(slow.dir === "down" && slow.strength < 0, "more cuts than raises with a small run-rate reads down");
   ok(capexTrend({ aiCapex: null }).dir === "unknown", "no capex file reads unknown");
+  const OL = { year: 2027, doubt: true, why: ["Outside forecasts: 2 cuts, 2 delays"], read: "2027 in doubt", supplierTape: { medianRelPct: -12 }, outside: { cuts: 2, delays: 2 } };
+  const doubtFull = capexTrend({ aiCapex: { totals: { ...AI.totals, outlook: OL } } });
+  ok(doubtFull.dir === "up" && doubtFull.slowing && doubtFull.strength === 0.5 && doubtFull.forward?.steppedDown === "slowing" && /Forward: 2027 in doubt/.test(doubtFull.read), "doubt about next year halves a speeding-up buildout");
+  const doubtSlow = capexTrend({ aiCapex: { totals: { ...AI.totals, yoyPct: 72, outlook: OL } } });
+  ok(doubtSlow.dir === "flat" && doubtSlow.strength === 0 && doubtSlow.forward?.steppedDown === "flat" && doubtSlow.forward.tapeRelPct === -12, "doubt about next year makes a slowing buildout hold pace");
+  const noDoubt = capexTrend({ aiCapex: { totals: { ...AI.totals, outlook: { ...OL, doubt: false } } } });
+  ok(noDoubt.dir === "up" && !noDoubt.slowing && noDoubt.forward?.steppedDown === null, "an outlook with no doubt changes nothing");
+  ok(capexTrend({ aiCapex: { totals: { runRateVsFyPct: 5, outlook: OL, guidance: { companies: [{ ticker: "A", change: "lowered" }, { ticker: "B", change: "lowered" }] } } } }).dir === "down", "doubt never lifts a shrinking read");
 }
 
 // ---- Sector flows ----
