@@ -230,6 +230,7 @@ import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
+import { buildHistoryStanding, historyGraderLines, HISTORY_SERIES } from "../lib/history-standing.mjs";
 import { PICKS_MAX_PER_SECTOR, PICKS_MAX_NEW_PER_FACTOR_RUN, PICKS_CAPS_VERSION, factorOfSectorLabel, exposureCapBlock, countExposure } from "../lib/top-picks-caps.mjs";
 import { TOP_PICKS_MODE_KEY, readTopPicksModeDoc, marketModeForRun, marketModeBlocks, topPicksModeFactory } from "../lib/top-picks-mode.mjs";
 import { isNeverTrade, isSharesOnly } from "../lib/never-trade.mjs";
@@ -19076,7 +19077,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -19099,7 +19100,7 @@ export {
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -30429,8 +30430,9 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
   const on = {
     news: env.news ?? PICKS_GRADER_NEWS, valuation: env.valuation ?? PICKS_GRADER_VALUATION,
     market: env.market ?? PICKS_GRADER_MARKET, engines: env.engines ?? PICKS_GRADER_ENGINES,
+    history: env.history ?? PICKS_GRADER_HISTORY,
   };
-  if (!on.news && !on.valuation && !on.market && !on.engines) return () => "";
+  if (!on.news && !on.valuation && !on.market && !on.engines && !on.history) return () => "";
   const gi = opts.graderInputs || {};
   const nowIso = opts.builtAtIso || new Date().toISOString();
   const nowMs = Date.parse(nowIso) || Date.now();
@@ -30477,6 +30479,7 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
       if (row) L.push(...safe(() => valuationGraderLines(r, side, { row, calc: calcFor(r.sym, row, pnum(r.data?.spot)), asOf: gi.valuation?.builtAtIso || null, spot: pnum(r.data?.spot) })));
     }
     if (on.market) L.push(...safe(() => marketGraderLines(side, { regime: opts.regimeLab?.today || null, risk: gi.marketRisk || null })));
+    if (on.history && gi.history) L.push(...safe(() => historyGraderLines(gi.history, side)));
     if (on.engines && gi.engines) L.push(...safe(() => enginesGraderLines(r, side, {
       open: gi.engines.open, closed: gi.engines.closed, rank: gi.engines.rank,
       nameOf: (id) => strategyEngineName(id) || id, isShares: engineIsSharesTrade, nowMs,
@@ -42860,6 +42863,28 @@ async function main() {
     : fngHistoryPrev;
   await writeFearGreedHistory(fngHistoryNext);
   console.log(`wrote data/${FNG_HISTORY_FILE} — ${fngHistoryNext.snapshots.length} daily snapshots`);
+  // History standing (2026-12-10, lib/history-standing.mjs): where today's
+  // rates, spreads, VIX, CPI inflation and Fear & Greed sit in their own
+  // 1-year / 10-year / full history (the shared long-history cache), with the
+  // charts' range-stats math. Read by the engines (a log-only `hist` tag on
+  // new trades, ENGINES_HISTORY_TAGS) and one AI grader line
+  // (PICKS_GRADER_HISTORY). No fetch, no AI.
+  let historyStandingNow = null;
+  try {
+    const hsFred = (id) => historicalSourceCache?.context?.[id]?.rows || [];
+    historyStandingNow = buildHistoryStanding({
+      today: etDateKey(new Date(builtAtIso)),
+      series: {
+        ...Object.fromEntries(HISTORY_SERIES.filter((d) => !["VIX", "FNG"].includes(d.id)).map((d) => [d.id, hsFred(d.id)])),
+        VIX: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
+        FNG: (fngHistoryNext?.snapshots || []).map((x) => ({ t: x.date, v: Number(x.score) })),
+      },
+    });
+    console.log(`[history-standing] ${historyStandingNow.rows.length} series placed in their history${historyStandingNow.skipped.length ? `; skipped ${historyStandingNow.skipped.map((x) => `${x.key} (${x.why})`).join(", ")}` : ""}`);
+  } catch (err) {
+    historyStandingNow = null;
+    console.warn(`[history-standing] skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
   // Calendar extras: FOMC schedule, current effective Fed funds rate, and a
   // fresh CME FedWatch snapshot. (Structured macro releases were already
   // fetched up top, before the narrative pass, so the day's prints could
@@ -43374,6 +43399,7 @@ async function main() {
       if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = newsLogRowsNow(); } catch { gi.newsLogRows = null; } }
       if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
       if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
+      if (PICKS_GRADER_HISTORY && historyStandingNow?.rows?.length) gi.history = historyStandingNow;
       if (PICKS_GRADER_ENGINES && enginesLoaded?.record && !enginesLoaded.skip) gi.engines = { open: enginesLoaded.record.open || [], closed: enginesLoaded.record.closed || [], rank: enginesLoaded.state?.engines?.fundamentals?.rank || null };
       return gi;
     })(),
@@ -44279,6 +44305,7 @@ async function main() {
           callRelief: callRelief(macroBackdrop?.macroRegime, regimeHistoryPrev?.days || [], builtAtIso),
           stockPicks: stockPicksForEngines,
           wideMomentum: priorWideState?.bars?.dates && Array.isArray(priorWideState?.members?.list) ? { bars: priorWideState.bars, members: priorWideState.members.list.map((m) => m?.t).filter(Boolean) } : null,
+          historyNow: historyStandingNow,
           marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {

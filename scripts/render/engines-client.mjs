@@ -1455,7 +1455,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       engReviewNowHtml(d) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
-      slpSection('eng-all-market', 'What the market looks like to them', backdrop) +
+      slpSection('eng-all-market', 'What the market looks like to them', backdrop + engHistoryNowHtml(d.historyNow, d.historyTags)) +
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
@@ -1516,6 +1516,24 @@ function engEvidenceNote(t){
   function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the
   // Bottom tracker verdict and the market-fall odds from their entry.
+  // History standing (2026-12-10, lib/history-standing.mjs): where each
+  // market reading sits in its own past, the same numbers every new engine
+  // trade records as its hist tag. Log only.
+  function engHistoryNowHtml(h, tags){
+    if (!h || !h.rows || !h.rows.length) return '';
+    function pc(w){ return w ? '<span class="' + (w.p >= 90 || w.p <= 10 ? 'sig-neg' : '') + '">' + w.p + '</span>' : '<span class="crd-dim">—</span>'; }
+    var rows = h.rows.map(function(r){
+      var w = r.windows || {};
+      return '<tr><td>' + escapeHtml(r.label) + '</td><td class="num">' + slpNum(r.value, 2) + escapeHtml(r.unit === '%' ? '%' : '') + '<div class="crd-dim">' + escapeHtml(r.date) + '</div></td>' +
+        '<td class="num">' + pc(w.y1) + '</td><td class="num">' + pc(w.y10) + '</td><td class="num">' + pc(w.all) + (w.all ? '<div class="crd-dim">since ' + escapeHtml(String(r.since).slice(0, 4)) + '</div>' : '') + '</td>' +
+        '<td class="num">' + (w.all ? slpNum(w.all.median, 2) : (w.y10 ? slpNum(w.y10.median, 2) : '—')) + '</td></tr>';
+    }).join('');
+    var t = tags && !tags.error && tags.tagged ? ' ' + tags.tagged + ' engine trades carry this tag from their entry; ' + tags.closed + ' have closed. ' + (tags.ready ? 'Enough closes for a first read.' : 'A first read waits for ' + tags.readAt + ' closes.') : '';
+    return '<h4 class="eng-sub-h">Where today sits in history</h4>' +
+      '<div class="acc-tscroll"><table class="acc-qtable evb-table slp-table" data-nosort><thead><tr><th>Reading</th><th class="num">Latest</th><th class="num">1 year</th><th class="num">10 years</th><th class="num">All we hold</th><th class="num">Median (longest)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="evb-note">Percentile of the latest reading inside each stretch of its own history (50 is the middle; 90 or more, or 10 or less, is marked). A stretch the series does not cover is left blank. Same math as the history charts\u2019 range stats.' + t + ' Log only: no engine rule reads it.</p>';
+  }
+
   function engRiskTagsHtml(m){
     if (!m || m.error || !m.tagged) return '';
     var verdicts = Object.keys(m.byVerdict || {}).map(function(k){ return escapeHtml(k === 'none' ? 'no verdict' : k) + ' ' + m.byVerdict[k]; }).join(', ');
