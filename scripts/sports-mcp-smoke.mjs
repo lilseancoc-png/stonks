@@ -756,6 +756,21 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(ba.results.state === 'empty' && ba.warnings.some((w) => /^NOT_GRADED_YET/.test(w)), 'book accuracy: nothing graded yet says so');
   const bs = (await tool('sports_book_study', { sport: 'nba' })).structuredContent;
   ok(bs.warnings.some((w) => /^NOT_RUN_YET/.test(w)), 'book study: not run yet says so');
+  // Kalshi / Polymarket US futures (venue-futures.mjs, 2026-12-10).
+  const fu0 = (await tool('sports_futures', { sport: 'nba' })).structuredContent;
+  ok(fu0.warnings.some((w) => /^NOT_READ_YET/.test(w)), 'futures: not read yet says so');
+  const fo = (name, team, fair, mid) => ({ name, ...(team ? { team } : {}), bid: mid - 0.005, ask: mid + 0.005, mid, fair, cost: mid + 0.02, american: 200, volume: 1000 });
+  put('venue-futures', { sport: 'nba' }, { schema_version: 1, version: 'venue-futures-1', sport: 'nba', state: 'ok', fetched_utc: new Date(NOW - 3600000).toISOString(), venues: { kalshi: { state: 'ok' } },
+    markets: { champion: { key: 'champion', label: 'NBA champion', kind: 'team', one_winner: true, venues: { kalshi: { event: 'KXNBA-27', url: 'https://kalshi.com/markets/kxnba', book_sum: 1.05, outcomes_quoted: 2, outcomes: [fo('Golden State', 'gs', 0.6, 0.63), fo('Boston', 'bos', 0.4, 0.42)] } },
+      outcomes: [{ name: 'Golden State', team: 'gs', chances: { kalshi: 0.6 }, chance: 0.6 }, { name: 'Boston', team: 'bos', chances: { kalshi: 0.4 }, chance: 0.4 }] } },
+    history: { 'champion|t:gs': [[new Date(NOW - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), 0.55], [new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), 0.6]] } });
+  const fu = (await tool('sports_futures', { sport: 'nba', market: 'champion' })).structuredContent;
+  const F0 = fu.results.markets?.[0]?.outcomes?.[0];
+  ok(F0 && F0.team === 'gs' && F0.chance_pct === 60 && F0.venues.kalshi.cost_after_fee > 0 && Math.abs(F0.move_1d - 0.05) < 1e-9 && fu.results.markets[0].venues.kalshi.overround_pct === 5, 'futures: a market with each venue, cost after fee, the 1-day move and overround');
+  const fuT = (await tool('sports_futures', { sport: 'nba', team: 'bos' })).structuredContent;
+  ok(fuT.results.markets.length === 1 && fuT.results.markets[0].outcomes.every((r) => r.team === 'bos'), 'futures: a team narrows it');
+  const fuOff = (await tool('sports_futures', { sport: 'nba' }, { env: { SPORTS_PM_FUTURES: '0' } })).structuredContent;
+  ok(fuOff.warnings.some((w) => /^OFF:/.test(w)), 'futures: the switch turns it off');
   const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
   ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;

@@ -518,6 +518,48 @@ AI call.
   `node scripts/sports-venue-props-smoke.mjs` (run by
   `sports-venue-games-smoke`).
 
+## Kalshi and Polymarket futures (2026-12-10)
+
+Build 3 of the same plan. Read-only public data: no account, key or order. No
+AI call. Context only: nothing reaches a pick, a grade or a model.
+
+- **Read (`lib/sports/venue-futures.mjs`, `readVenueFutures`).** The data job
+  (`sports-ingest.mjs`, twice a day) reads Kalshi's season-long markets and
+  Polymarket US's `futures` markets and writes `<sport>/venue-futures.json`
+  (only when a venue answered; a slow venue stops at 60 s). Markets
+  (`FUTURES_MARKETS`): NBA champion, conferences, divisions, top seeds, best
+  record, Cup, playoff spots, MVP, rookie, defense, sixth man, most improved,
+  clutch, coach, Finals MVP and win totals; NFL Super Bowl, AFC / NFC,
+  divisions, best record, playoff spots, MVP, offense / defense players and
+  rookies, comeback, coach and win totals; MLB World Series, leagues,
+  divisions, best record, playoff spots, MVP, Cy Young and rookie per league;
+  soccer the Premier League title, top four and relegation, La Liga,
+  Bundesliga, Serie A and Ligue 1 titles, the Champions League and MLS Cup.
+  Kalshi tries the series names in order (some markets have two); Polymarket
+  US is read by league tag, 8 pages of 100 at most, matched by slug.
+- **Each outcome.** Bid, ask, mid, cost of a $1 payout after the venue's fee
+  (Kalshi 0.07 x P x (1 - P); Polymarket US its market fee rate), American
+  price, Kalshi's volume and open interest (Polymarket US gives none), and in a
+  one-winner market its fair chance: the mids scaled to 100%, the overround
+  kept as `book_sum`. Playoff spots are not scaled. Quotes wider than 10c are
+  flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
+  our team code (soccer from the players record's clubs), so both venues sit
+  side by side with their average and the gap between them (`venue_gap`).
+  Win-total lines come from Polymarket's line field or the title ("4.5+
+  Wins"); a whole number N becomes N - 0.5.
+- **History.** One ET-dated point per outcome a day, 60 days, for `move_1d`
+  and `move_7d`.
+- **MCP.** `sports_futures` (sport; optional market, team, player, limit):
+  every market with its leaders, or one market in full; warnings `OFF`,
+  `NOT_READ_YET`, `FUTURES_STALE` (over 36 hours), `NO_MARKET`.
+- **Checked live 2026-12-10** (Mac browser; the container and runners are not
+  yet proven to reach the venues): Kalshi KXNBA, divisions and awards; the
+  Polymarket US NBA and NFL champion, division and win-total events. MLB slugs
+  are written from the NBA / NFL pattern and unconfirmed until the season.
+  Switch `SPORTS_PM_FUTURES` (Owner Settings, Live site). Test
+  `node scripts/sports-venue-futures-smoke.mjs` (run by
+  `sports-venue-props-smoke`).
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,
