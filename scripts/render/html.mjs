@@ -2891,6 +2891,14 @@ ${i18nHeadScript()}
       </div>
     </section>
 
+    <section class="card rates-long-card" id="rates-long-card">
+      <header class="card-header">
+        <h2 class="card-title">Interest rates since 1857</h2>
+        <span class="card-eyebrow">Hover any month, drag a range for its stats</span>
+      </header>
+      <div id="rates-long" class="rates-long"><p class="bonds-live-empty">Loading the rate history&hellip;</p></div>
+    </section>
+
     <section class="card" id="bonds-auctions-card">
       <header class="card-header">
         <h2 class="card-title">Treasury auctions</h2>

@@ -137,6 +137,9 @@ export function renderChartKitJs() {
       if (key === '1Y') return lastKey - 366 * day;
       if (key === '2Y') return lastKey - 731 * day;
       if (key === '5Y') return lastKey - 1827 * day;
+      // Long histories (the Rates page's 1857 series).
+      var yrs = /^(\\d+)Y$/.exec(key);
+      if (yrs) return Date.UTC(d.getUTCFullYear() - (+yrs[1]), d.getUTCMonth(), d.getUTCDate()) / 1000;
       return null;
     }
     function skeleton(el, height){
@@ -164,6 +167,10 @@ export function renderChartKitJs() {
     //   series[i].axis = 'left' puts that line on a left axis; series[i].pane =
     //   'lower' draws it in a short strip under the main chart; series[i].format
     //   formats its axis label and readout.
+    //   opts.stats (true or { open, lines: ['mean','median','mode'], points,
+    //   ratio, monthly, modeStep, from, to, note, unitWord }) adds the range
+    //   stats bar and panel (CHART_STATS); opts.shades: [{ from, to, label }]
+    //   shades spans of time; opts.hoverNote(isoDate) adds a legend note.
     function mount(el, opts){
       if (!el) return null;
       opts = opts || {};
@@ -193,8 +200,12 @@ export function renderChartKitJs() {
           }
           html += '</div>';
         }
-        html += '<div class="ck-canvas" style="height:' + height + 'px"><div class="ck-mark-tip" role="tooltip" hidden></div></div>';
+        // Range stats (scripts/render/range-stats-js.mjs): a bar above the
+        // chart, a layer for shaded spans and the picked range, a panel under it.
+        if (opts.stats) html += '<div class="ck-stats-bar"></div>';
+        html += '<div class="ck-canvas" style="height:' + height + 'px"><div class="ck-mark-tip" role="tooltip" hidden></div>' + ((opts.stats || opts.shades) ? '<div class="ck-st-layer" aria-hidden="true"></div>' : '') + '</div>';
         html += '<ul class="ck-mark-list" hidden></ul>';
+        if (opts.stats) html += '<div class="ck-stats" hidden></div>';
         if (opts.source) html += '<p class="ck-source">' + escapeHtml(opts.source) + '</p>';
         el.innerHTML = html;
         var canvas = el.querySelector('.ck-canvas');
@@ -283,10 +294,12 @@ export function renderChartKitJs() {
           if (v.close != null) return fmtAxis(v.close, opts);
           return (def && def.format) ? def.format(v.value) : fmtAxis(v.value, opts);
         }
+        // opts.monthly: one reading a month, so the legend reads "Feb 1983".
+        var dayFmt = opts.monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
         function timeText(t){
           if (t == null) return '';
-          if (typeof t === 'string') return new Date(t + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-          if (typeof t === 'object' && t.year) return new Date(Date.UTC(t.year, t.month - 1, t.day, 12)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+          if (typeof t === 'string') return new Date(t + 'T12:00:00Z').toLocaleDateString(undefined, dayFmt);
+          if (typeof t === 'object' && t.year) return new Date(Date.UTC(t.year, t.month - 1, t.day, 12)).toLocaleDateString(undefined, dayFmt);
           return new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: opts.intraday ? 'numeric' : undefined, minute: opts.intraday ? '2-digit' : undefined, timeZone: 'UTC' });
         }
         function paintLegend(param){
@@ -300,7 +313,13 @@ export function renderChartKitJs() {
             if (!hovered && t == null && data.length) t = data[data.length - 1].time;
             parts.push('<span class="ck-leg-item"><i style="background:' + m.color + '"></i>' + (made.length > 1 || m.def.name ? '<span>' + escapeHtml(m.def.name || '') + '</span> ' : '') + '<b>' + escapeHtml(valueText(v, m.def)) + '</b></span>');
           });
-          legend.innerHTML = '<span class="ck-leg-time">' + escapeHtml(timeText(t)) + '</span>' + parts.join('') + markKeyHtml();
+          // opts.hoverNote(isoDate) adds a short line for the hovered (or
+          // latest) point, such as the data source or a recession.
+          var note = '';
+          if (typeof opts.hoverNote === 'function' && t != null){
+            try { var tn = typeof CHART_STATS !== 'undefined' ? CHART_STATS.isoOf(t) : null; note = tn ? (opts.hoverNote(tn) || '') : ''; } catch (_) { note = ''; }
+          }
+          legend.innerHTML = '<span class="ck-leg-time">' + escapeHtml(timeText(t)) + '</span>' + parts.join('') + markKeyHtml() + (note ? '<span class="ck-leg-note">' + escapeHtml(note) + '</span>' : '');
         }
         // Tipped markers: a legend key (a button that opens the list under
         // the chart) and a tooltip on the hovered or tapped day.
@@ -387,6 +406,10 @@ export function renderChartKitJs() {
           b.addEventListener('click', function(){ handle.setRange(b.getAttribute('data-ck-range')); });
         });
         if (opts.range) handle.setRange(opts.range); else chart.timeScale().fitContent();
+        if ((opts.stats || (opts.shades && opts.shades.length)) && typeof CHART_STATS !== 'undefined'){
+          try { handle.stats = CHART_STATS.attach({ el: el, canvas: canvas, chart: chart, made: made, opts: opts, colors: c }); }
+          catch (err) { try { console.warn('Range stats failed', err); } catch (_) {} }
+        }
         handle.destroy = function(){
           handle.destroyed = true;
           try { chart.remove(); } catch (_) {}
