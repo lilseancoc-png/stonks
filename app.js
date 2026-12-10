@@ -2520,10 +2520,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
       return cache.vbP;
     }
     function valuationBarHtml(label, m){
-      if (!m || (m.value == null && !m.peers && !m.own)) return '';
+      if (!m || (m.value == null && !m.peers && !m.own && !m.long)) return '';
       var lo = Infinity, hi = -Infinity;
       function take(v){ if (v != null && isFinite(v)){ lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-      take(m.value); if (m.peers){ take(m.peers.lo); take(m.peers.hi); } if (m.own){ take(m.own.lo); take(m.own.hi); }
+      take(m.value); if (m.peers){ take(m.peers.lo); take(m.peers.hi); } if (m.own){ take(m.own.lo); take(m.own.hi); } if (m.long){ take(m.long.p25); take(m.long.p75); take(m.long.median); }
       if (!isFinite(lo) || !isFinite(hi)) return '';
       if (hi === lo){ lo = lo * 0.9; hi = hi * 1.1 || 1; }
       var pad = (hi - lo) * 0.08; lo -= pad; hi += pad; if (lo < 0) lo = 0;
@@ -2532,13 +2532,23 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var track = '';
       if (m.peers) track += '<i class="stp-band-peers" style="left:' + P(m.peers.lo).toFixed(1) + '%;width:' + Math.max(0.8, P(m.peers.hi) - P(m.peers.lo)).toFixed(1) + '%" title="Peers ' + f(m.peers.lo) + ' to ' + f(m.peers.hi) + '"></i><i class="stp-band-median" style="left:' + P(m.peers.median).toFixed(1) + '%" title="Peer median ' + f(m.peers.median) + '"></i>';
       if (m.own) track += '<i class="stp-band-own" style="left:' + P(m.own.lo).toFixed(1) + '%;width:' + Math.max(0.8, P(m.own.hi) - P(m.own.lo)).toFixed(1) + '%" title="Own range ' + f(m.own.lo) + ' to ' + f(m.own.hi) + '"></i>';
+      if (m.long) track += '<i class="stp-band-long" style="left:' + P(m.long.p25).toFixed(1) + '%;width:' + Math.max(0.8, P(m.long.p75) - P(m.long.p25)).toFixed(1) + '%" title="Middle half since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ': ' + f(m.long.p25) + ' to ' + f(m.long.p75) + '"></i><i class="stp-band-long-med" style="left:' + P(m.long.median).toFixed(1) + '%" title="Median since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ': ' + f(m.long.median) + '"></i>';
       if (m.value != null) track += '<i class="stp-band-now" style="left:' + P(m.value).toFixed(1) + '%" title="Now ' + f(m.value) + '"></i>';
       var notes = [];
       if (m.peers) notes.push('peers ' + f(m.peers.lo) + '–' + f(m.peers.hi) + ', median ' + f(m.peers.median) + (m.peers.pct != null ? ', this stock at the ' + stpOrd(m.peers.pct) + ' percentile' : ''));
       if (m.own) notes.push('own range ' + f(m.own.lo) + '–' + f(m.own.hi) + ' over ' + m.own.days + ' session' + (m.own.days === 1 ? '' : 's') + (m.own.pct != null ? ', now at the ' + stpOrd(m.own.pct) + ' percentile' : ''));
+      var longLine = '';
+      if (m.long){
+        var since = String(m.long.from || '').slice(0, 4);
+        longLine = 'Since ' + since + ' (' + m.long.years + ' years, weekly): low ' + f(m.long.lo) + ', middle half ' + f(m.long.p25) + '–' + f(m.long.p75) + ', median ' + f(m.long.median) + ', high ' + f(m.long.hi) +
+          (m.long.pct != null ? '; today is at the ' + stpOrd(m.long.pct) + ' percentile of that history' : '');
+        notes.push(longLine);
+      }
+      var spark = m.long && Array.isArray(m.long.points) && typeof rowSparkHtml === 'function'
+        ? '<div class="stp-band-spark">' + rowSparkHtml(m.long.points, f, label + ' since ' + String(m.long.from || '').slice(0, 4)) + '<span class="stp-dim">' + escapeHtml(label) + ' by quarter since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ' (hover for each)</span></div>' : '';
       return '<div class="stp-band"><div class="stp-band-head"><span>' + escapeHtml(label) + '</span><b>' + (m.value != null ? f(m.value) : '<span class="stp-dim">not reported</span>') + '</b></div>' +
         '<div class="stp-band-track" role="img" aria-label="' + escapeHtml(label + ': ' + notes.join('; ')) + '">' + track + '</div>' +
-        '<small class="stp-dim">' + escapeHtml(notes.join(' · ') || 'No range yet.') + '</small></div>';
+        '<small class="stp-dim">' + escapeHtml(notes.join(' · ') || 'No range yet.') + '</small>' + spark + '</div>';
     }
     function valuationHtml(vb, sym){
       var row = vb && vb.rows && vb.rows[sym];
@@ -2550,7 +2560,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var basis = peers.basis === 'industry' ? 'same sub-industry' : peers.basis === 'sector' ? 'same sector' : peers.basis === 'group' ? 'same broad group' : 'no peer group';
       return '<h3 class="stp-h3">Valuation vs peers and its own range</h3>' +
         (peers.n ? '<p class="stp-lede">Peers: ' + escapeHtml(peers.label || '') + ' (' + peers.n + ' tracked names, ' + basis + ')' + (peers.members && peers.members.length ? ' · ' + peers.members.slice(0, 8).map(function(s){ return symLink(s); }).join(', ') + (peers.members.length > 8 ? ', …' : '') : '') + '</p>' : '<p class="stp-lede">Too few tracked peers for a band; the own range still shows.</p>') +
-        '<div class="stp-band-legend"><span><i class="stp-band-peers"></i>peer range</span><span><i class="stp-band-median"></i>peer median</span><span><i class="stp-band-own"></i>own range so far</span><span><i class="stp-band-now"></i>now</span></div>' +
+        '<div class="stp-band-legend"><span><i class="stp-band-peers"></i>peer range</span><span><i class="stp-band-median"></i>peer median</span><span><i class="stp-band-own"></i>own range so far</span>' + (['pe', 'ps'].some(function(k){ return row[k] && row[k].long; }) ? '<span><i class="stp-band-long"></i>middle half of its long history</span>' : '') + '<span><i class="stp-band-now"></i>now</span></div>' +
         bars +
         '<p class="stp-src">' + escapeHtml(vb.note || '') + (vb.asOf ? ' As of ' + escapeHtml(dateLabel(vb.asOf)) + '.' : '') + '</p>';
     }
@@ -8165,16 +8175,31 @@ function recoveryEvidence(row, data, now = Date.now()) {
 
   // The stock's own median multiple over the saved daily snapshots (up to a
   // year): what it is worth if it goes back to what the market usually pays.
+  // Since 2026-12-10 the trailing P/E and price / sales use the long weekly
+  // range rebuilt from SEC filings (about ten years or more) when it has two
+  // years or more; the forward P/E and EV/sales keep the daily snapshots.
   function history(row, d, P) {
-    var o = row.own || {}, set = {}, days = 0;
+    var o = row.own || {}, set = {}, days = 0, years = 0;
+    var lp = o.psLong, le = o.peLong, f = row.facts || {};
+    var longPs = !!(lp && fin(lp.median) && fin(lp.weeks) && lp.weeks >= 104);
+    var longPe = !!(le && fin(le.median) && fin(le.weeks) && le.weeks >= 104 && fin(f.trailingEps) && f.trailingEps > 0);
     var keys = ["fpe", "evs", "ps"];
     for (var i = 0; i < keys.length; i++) {
       var x = o[keys[i]];
+      if (keys[i] === "ps" && longPs) continue;
       if (x && fin(x.median) && fin(x.days) && x.days >= 20) { set[keys[i]] = x.median; days = Math.max(days, x.days); }
     }
     var parts = multiplesValue(row, set, P.all, " (own median)");
+    if (longPs) {
+      years = Math.max(years, fin(lp.years) ? lp.years : 0);
+      parts = parts.concat(multiplesValue(row, { ps: lp.median }, P.all, " (own " + Math.round(lp.years || 0) + "-yr median)"));
+    }
+    if (longPe) {
+      years = Math.max(years, fin(le.years) ? le.years : 0);
+      parts.push({ key: "pe", label: "Trailing P/E " + r1(le.median) + "x (own " + Math.round(le.years || 0) + "-yr median)", value: le.median * f.trailingEps * P.all });
+    }
     if (!parts.length) return { value: null, reason: "Fewer than 20 saved sessions of its own multiples so far.", parts: [] };
-    return { value: median(parts.map(function (x) { return x.value; })), parts: parts, days: days };
+    return { value: median(parts.map(function (x) { return x.value; })), parts: parts, days: days, years: years || null };
   }
 
   function peg(row, d, P) {
@@ -40812,6 +40837,42 @@ function scenarioEventPhase(ev, now = Date.now()) {
     for (var i = 0; i < cs.length; i++) if (cs[i] && cs[i].key === key && cs[i].pct != null && isFinite(cs[i].pct)) return Number(cs[i].pct);
     return null;
   }
+  // Long monthly history (2026-12-10): where today's price sits among every
+  // month the series covers, and a hoverable line since its first month.
+  function cmdMonthLabel(m){
+    var x = String(m || '').match(/^(\d{4})-(\d{2})/);
+    if (!x) return String(m || '');
+    var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return MONTHS[Number(x[2]) - 1] + ' ' + x[1];
+  }
+  function cmdLongPct(it){
+    var a = it && it.long && it.long.all;
+    return a && a.pct != null && isFinite(a.pct) ? Number(a.pct) : null;
+  }
+  function cmdRangeCell(it){
+    var a = it && it.long && it.long.all;
+    if (!a || a.pct == null) return '';
+    return '<span title="Where today sits among ' + a.months + ' month-end readings since ' + escapeHtml(cmdMonthLabel(a.from)) + ' (0 = the lowest, 100 = the highest)">' + escapeHtml(ordinalOf(a.pct)) + ' pct</span>' +
+      '<small class="cmd-t-unit">since ' + escapeHtml(String(a.from).slice(0, 4)) + '</small>';
+  }
+  function cmdLongHtml(it){
+    var lg = it && it.long;
+    if (!lg || !Array.isArray(lg.points) || lg.points.length < 2 || !lg.all) return '';
+    var a = lg.all, t = lg.y10;
+    var line = cmdSpark({ spark: lg.points.map(function(p){ return [p[0] + '-01', p[1]]; }), fmt: it.fmt, label: (it.label || '') + ' since ' + cmdMonthLabel(a.from) });
+    var stat = function(label, val, sub){ return '<span class="cmd-long-stat"><small>' + escapeHtml(label) + '</small><b>' + val + '</b>' + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') + '</span>'; };
+    var rangeLine = function(r, what){
+      if (!r || r.pct == null) return '';
+      return '<p class="cmd-note">' + escapeHtml(what) + ': today is at the ' + escapeHtml(ordinalOf(r.pct)) + ' percentile of ' + r.months + ' months' +
+        (r.vsMedianPct != null ? ', ' + (r.vsMedianPct >= 0 ? '+' : '') + r.vsMedianPct.toFixed(1) + '% vs the median of ' + cmdFmtVal(r.median, it.fmt) : '') + '.</p>';
+    };
+    return '<div class="cmd-long"><div class="cmd-long-head">Since ' + escapeHtml(cmdMonthLabel(a.from)) + ' (month-end)</div>' + line +
+      '<div class="cmd-long-stats">' +
+        stat('Low', cmdFmtVal(a.low.v, it.fmt), cmdMonthLabel(a.low.m)) +
+        stat('Median', cmdFmtVal(a.median, it.fmt), 'mean ' + cmdFmtVal(a.mean, it.fmt)) +
+        stat('High', cmdFmtVal(a.high.v, it.fmt), cmdMonthLabel(a.high.m)) +
+      '</div>' + rangeLine(a, 'Whole span') + (t && t.months < a.months ? rangeLine(t, 'Last ten years') : '') + '</div>';
+  }
   function cmdPctCell(v){
     if (v == null || !isFinite(v)) return '';
     return '<span class="' + (v > 0 ? 'cx-up' : v < 0 ? 'cx-down' : '') + '">' + (v > 0 ? '▲ +' : v < 0 ? '▼ ' : '') + (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1)) + '%</span>';
@@ -40830,6 +40891,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       { label: '1 day', num: true, cell: function(it){ return cmdPctCell(cmdChangeFor(it, ['1d'])); }, sort: function(it){ return cmdChangeFor(it, ['1d']); } },
       { label: '1 month', num: true, title: 'Monthly series show the latest month-over-month change', cell: function(it){ return cmdPctCell(cmdChangeFor(it, ['30d', '1m', 'm/m'])); }, sort: function(it){ return cmdChangeFor(it, ['30d', '1m', 'm/m']); } },
       { label: '1 year', num: true, cell: function(it){ return cmdPctCell(cmdCompareFor(it, '1y')); }, sort: function(it){ return cmdCompareFor(it, '1y'); } },
+      { label: '5 years', num: true, title: 'Change from the month-end five years back', cell: function(it){ return cmdPctCell(cmdCompareFor(it, '5y')); }, sort: function(it){ return cmdCompareFor(it, '5y'); } },
+      { label: 'Long range', num: true, title: 'Where today sits among every month-end since the series starts (0 = the lowest, 100 = the highest)', cell: cmdRangeCell, sort: cmdLongPct },
       { label: 'Past year', nosort: true, cls: 'cmd-t-spark', cell: function(it){
           return rowSparkHtml(Array.isArray(it.spark) ? it.spark : [], function(v){ return cmdFmtVal(v, it.fmt); }, (it.label || '') + ' over the past year');
         } },
@@ -40880,7 +40943,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var up = c.pct >= 0;
       rows += '<div class="cmd-cmp-row ' + (up ? 'cmd-cmp-up' : 'cmd-cmp-down') + '">' +
         '<span class="cmd-cmp-label">vs ' + escapeHtml(c.label || '') + '</span>' +
-        '<span class="cmd-cmp-then" title="' + escapeHtml(c.thenDate ? cmdDateLabel(c.thenDate) : '') + '">' + cmdFmtVal(c.then, it.fmt) + '</span>' +
+        '<span class="cmd-cmp-then" title="' + escapeHtml(c.thenDate ? (c.monthly ? cmdMonthLabel(c.thenDate) : cmdDateLabel(c.thenDate)) : '') + '">' + cmdFmtVal(c.then, it.fmt) + '</span>' +
         '<span class="cmd-cmp-arrow" aria-hidden="true">→</span>' +
         '<span class="cmd-cmp-now">' + cmdFmtVal(it.last, it.fmt) + '</span>' +
         '<span class="cmd-cmp-pct">' + (up ? '▲ +' : '▼ ') + (Math.abs(c.pct) >= 100 ? c.pct.toFixed(0) : c.pct.toFixed(1)) + '%</span>' +
@@ -40937,7 +41000,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       : escapeHtml(it.sourceName || '');
     return '<details class="cmd-card' + (it._uiAged ? ' cmd-card-aged' : '') + '" data-cmd-item="' + escapeHtml(String(it.key || it.label || '')) + '"><summary class="cmd-card-summary">' + head + value +
       (chips ? '<div class="cmd-chips">' + chips + '</div>' : '') + '</summary>' +
-      '<div class="cmd-card-body">' + cmdCompareRows(it) + cmdSpark(it) + ov +
+      '<div class="cmd-card-body">' + cmdCompareRows(it) + cmdSpark(it) + cmdLongHtml(it) + ov +
         (it.note ? '<p class="cmd-note">' + escapeHtml(it.note) + '</p>' : '') +
         '<div class="cmd-foot">' + (watch ? '<span class="cmd-watch-row">' + watch + '</span>' : '') + src + '</div>' +
       '</div></details>';

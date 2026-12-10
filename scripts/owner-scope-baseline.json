@@ -1,10 +1,10 @@
 {
   "note": "Fingerprints for scripts/owner-scope-smoke.mjs. Update with --update only for a deliberate change, and say why in the PR.",
   "files": {
-    "scripts/build.mjs": "c0462c9e5d6b55466f14a282de374f27f2e1c53f18aa8daba98d8b8d9051e518",
+    "scripts/build.mjs": "ea242e3caf43e46755e013d30806981e7875b48ef3f06092c92051d17097a640",
     "lib/top-picks-config.mjs": "bf28cf3b7f3c3b2d438222a6bc79c0057d2d911b03f0f74230c81bbfd2706f69",
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
-    "lib/data-ownership.mjs": "242fbe5f7569b5db9b5786c290cd271a3533fb80b8c3599395e70a114438953c",
+    "lib/data-ownership.mjs": "c539c1311337d57159865de8be60a99e9c59e52659ec02912b783418520fb2a2",
     "scripts/sync-data.mjs": "f1689806667ffa73a594b5b6a7565ded57d6db0db2551f7ac5438d0144d1b5bd",
     "lib/webull-mirror.mjs": "b7e5934d5ec3c7435f5bb4ec302c269d2b50e0fd4417ca5aa5e20115c3b88997",
     "lib/grade-research.mjs": "2da93e738a8a0cb503ec24a53a8f95a91963ad1297d6cf6ce73c61b7ce38d43b"

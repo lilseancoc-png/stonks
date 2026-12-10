@@ -1119,10 +1119,10 @@ export function renderStockPageJs() {
       return cache.vbP;
     }
     function valuationBarHtml(label, m){
-      if (!m || (m.value == null && !m.peers && !m.own)) return '';
+      if (!m || (m.value == null && !m.peers && !m.own && !m.long)) return '';
       var lo = Infinity, hi = -Infinity;
       function take(v){ if (v != null && isFinite(v)){ lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-      take(m.value); if (m.peers){ take(m.peers.lo); take(m.peers.hi); } if (m.own){ take(m.own.lo); take(m.own.hi); }
+      take(m.value); if (m.peers){ take(m.peers.lo); take(m.peers.hi); } if (m.own){ take(m.own.lo); take(m.own.hi); } if (m.long){ take(m.long.p25); take(m.long.p75); take(m.long.median); }
       if (!isFinite(lo) || !isFinite(hi)) return '';
       if (hi === lo){ lo = lo * 0.9; hi = hi * 1.1 || 1; }
       var pad = (hi - lo) * 0.08; lo -= pad; hi += pad; if (lo < 0) lo = 0;
@@ -1131,13 +1131,23 @@ export function renderStockPageJs() {
       var track = '';
       if (m.peers) track += '<i class="stp-band-peers" style="left:' + P(m.peers.lo).toFixed(1) + '%;width:' + Math.max(0.8, P(m.peers.hi) - P(m.peers.lo)).toFixed(1) + '%" title="Peers ' + f(m.peers.lo) + ' to ' + f(m.peers.hi) + '"></i><i class="stp-band-median" style="left:' + P(m.peers.median).toFixed(1) + '%" title="Peer median ' + f(m.peers.median) + '"></i>';
       if (m.own) track += '<i class="stp-band-own" style="left:' + P(m.own.lo).toFixed(1) + '%;width:' + Math.max(0.8, P(m.own.hi) - P(m.own.lo)).toFixed(1) + '%" title="Own range ' + f(m.own.lo) + ' to ' + f(m.own.hi) + '"></i>';
+      if (m.long) track += '<i class="stp-band-long" style="left:' + P(m.long.p25).toFixed(1) + '%;width:' + Math.max(0.8, P(m.long.p75) - P(m.long.p25)).toFixed(1) + '%" title="Middle half since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ': ' + f(m.long.p25) + ' to ' + f(m.long.p75) + '"></i><i class="stp-band-long-med" style="left:' + P(m.long.median).toFixed(1) + '%" title="Median since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ': ' + f(m.long.median) + '"></i>';
       if (m.value != null) track += '<i class="stp-band-now" style="left:' + P(m.value).toFixed(1) + '%" title="Now ' + f(m.value) + '"></i>';
       var notes = [];
       if (m.peers) notes.push('peers ' + f(m.peers.lo) + '\u2013' + f(m.peers.hi) + ', median ' + f(m.peers.median) + (m.peers.pct != null ? ', this stock at the ' + stpOrd(m.peers.pct) + ' percentile' : ''));
       if (m.own) notes.push('own range ' + f(m.own.lo) + '\u2013' + f(m.own.hi) + ' over ' + m.own.days + ' session' + (m.own.days === 1 ? '' : 's') + (m.own.pct != null ? ', now at the ' + stpOrd(m.own.pct) + ' percentile' : ''));
+      var longLine = '';
+      if (m.long){
+        var since = String(m.long.from || '').slice(0, 4);
+        longLine = 'Since ' + since + ' (' + m.long.years + ' years, weekly): low ' + f(m.long.lo) + ', middle half ' + f(m.long.p25) + '\u2013' + f(m.long.p75) + ', median ' + f(m.long.median) + ', high ' + f(m.long.hi) +
+          (m.long.pct != null ? '; today is at the ' + stpOrd(m.long.pct) + ' percentile of that history' : '');
+        notes.push(longLine);
+      }
+      var spark = m.long && Array.isArray(m.long.points) && typeof rowSparkHtml === 'function'
+        ? '<div class="stp-band-spark">' + rowSparkHtml(m.long.points, f, label + ' since ' + String(m.long.from || '').slice(0, 4)) + '<span class="stp-dim">' + escapeHtml(label) + ' by quarter since ' + escapeHtml(String(m.long.from || '').slice(0, 4)) + ' (hover for each)</span></div>' : '';
       return '<div class="stp-band"><div class="stp-band-head"><span>' + escapeHtml(label) + '</span><b>' + (m.value != null ? f(m.value) : '<span class="stp-dim">not reported</span>') + '</b></div>' +
         '<div class="stp-band-track" role="img" aria-label="' + escapeHtml(label + ': ' + notes.join('; ')) + '">' + track + '</div>' +
-        '<small class="stp-dim">' + escapeHtml(notes.join(' \u00b7 ') || 'No range yet.') + '</small></div>';
+        '<small class="stp-dim">' + escapeHtml(notes.join(' \u00b7 ') || 'No range yet.') + '</small>' + spark + '</div>';
     }
     function valuationHtml(vb, sym){
       var row = vb && vb.rows && vb.rows[sym];
@@ -1149,7 +1159,7 @@ export function renderStockPageJs() {
       var basis = peers.basis === 'industry' ? 'same sub-industry' : peers.basis === 'sector' ? 'same sector' : peers.basis === 'group' ? 'same broad group' : 'no peer group';
       return '<h3 class="stp-h3">Valuation vs peers and its own range</h3>' +
         (peers.n ? '<p class="stp-lede">Peers: ' + escapeHtml(peers.label || '') + ' (' + peers.n + ' tracked names, ' + basis + ')' + (peers.members && peers.members.length ? ' \u00b7 ' + peers.members.slice(0, 8).map(function(s){ return symLink(s); }).join(', ') + (peers.members.length > 8 ? ', \u2026' : '') : '') + '</p>' : '<p class="stp-lede">Too few tracked peers for a band; the own range still shows.</p>') +
-        '<div class="stp-band-legend"><span><i class="stp-band-peers"></i>peer range</span><span><i class="stp-band-median"></i>peer median</span><span><i class="stp-band-own"></i>own range so far</span><span><i class="stp-band-now"></i>now</span></div>' +
+        '<div class="stp-band-legend"><span><i class="stp-band-peers"></i>peer range</span><span><i class="stp-band-median"></i>peer median</span><span><i class="stp-band-own"></i>own range so far</span>' + (['pe', 'ps'].some(function(k){ return row[k] && row[k].long; }) ? '<span><i class="stp-band-long"></i>middle half of its long history</span>' : '') + '<span><i class="stp-band-now"></i>now</span></div>' +
         bars +
         '<p class="stp-src">' + escapeHtml(vb.note || '') + (vb.asOf ? ' As of ' + escapeHtml(dateLabel(vb.asOf)) + '.' : '') + '</p>';
     }

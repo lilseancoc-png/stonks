@@ -122,6 +122,11 @@ export function renderStockPageCss() {
 .stp-band-own { top: 3px; bottom: 3px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .stp-band-median { top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--accent); }
 .stp-band-now { top: -3px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--text-strong); box-shadow: 0 0 0 1px var(--surface); }
+.stp-band-long { top: 4px; bottom: 4px; border-radius: 2px; background: color-mix(in srgb, var(--info) 55%, transparent); }
+.stp-band-long-med { top: 1px; bottom: 1px; width: 2px; margin-left: -1px; background: var(--info); }
+.stp-band-spark { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.stp-band-spark .row-spark { width: 160px; height: 28px; flex: 0 0 auto; }
+.stp-band-spark span { font-size: 12px; }
 .stp-band small { display: block; font-size: 12px; line-height: 1.4; }
 .stp-band-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
 .stp-band-legend span { display: inline-flex; align-items: center; gap: 6px; }
