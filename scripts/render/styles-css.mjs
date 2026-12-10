@@ -25208,6 +25208,7 @@ svg[data-ch]{ cursor: crosshair; touch-action: pan-y; pointer-events: all; }
   gap: 9px;
   padding: 2px 0;
 }
+.ch-range-stats { margin: -2px 0 6px; font-size: 11px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ch-range-row b { overflow: hidden; color: var(--text-strong); text-overflow: ellipsis; white-space: nowrap; }
 .ch-range-row span { color: var(--muted); text-align: right; white-space: nowrap; }
 .ch-range-row strong { min-width: 58px; text-align: right; }

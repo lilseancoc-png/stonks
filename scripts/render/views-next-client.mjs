@@ -422,8 +422,8 @@ export function renderViewsNextJs() {
       series: [
         { name: '% above 50-day', short: '50d', type: 'line', data: ser(b.a50), format: pctFmt },
         { name: '% above 200-day', short: '200d', type: 'line', data: ser(b.a200), format: pctFmt },
-        { name: 'SPY', short: 'SPY', type: 'line', axis: 'left', data: ser(b.spy), dashed: true, width: 1, format: function(v){ return '$' + Number(v).toFixed(0); } }
-      ], source: 'Daily closes · ' + bs.label
+        { name: 'SPY', short: 'SPY', type: 'line', axis: 'left', data: ser(b.spy), dashed: true, width: 1, points: false, ratio: true, format: function(v){ return '$' + Number(v).toFixed(0); } }
+      ], stats: { points: true, bp: false, unitWord: 'sessions' }, source: 'Daily closes · ' + bs.label
     });
     var hl = [];
     b.dates.forEach(function(t, i){
@@ -445,7 +445,7 @@ export function renderViewsNextJs() {
     var h3 = CHART_KIT.mount(document.getElementById('mm-breadth-3'), {
       height: 180, ranges: ['3M', '6M', '1Y'], range: '6M',
       series: [{ name: 'Up volume', type: 'area', data: upv, format: pctFmt }],
-      bands: [{ value: 50, title: '50%', axis: false }], source: 'Volume on up days ÷ volume on up and down days'
+      bands: [{ value: 50, title: '50%', axis: false }], stats: { points: true, bp: false, unitWord: 'sessions' }, source: 'Volume on up days ÷ volume on up and down days'
     });
     mmState.breadthCharts = [h1, h2, h3].filter(Boolean);
   }

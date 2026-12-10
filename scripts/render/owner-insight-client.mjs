@@ -190,7 +190,7 @@ export function renderOwnerInsightJs() {
     var col = CHART_KIT.colors();
     var series = [{ name: 'Win rate (rolling ' + ACC_ROLL_WINDOW + ')', short: 'win %', type: 'line', data: data, color: col.up, format: pctFmt, width: 2 }];
     if (be != null) series.push({ name: 'Break-even rate', short: 'break-even', type: 'line', data: order.map(function(d){ return { time: d, value: Math.round(be * 10) / 10 }; }), color: col.down, format: pctFmt, width: 1, lastValue: false });
-    accRollChart = CHART_KIT.mount(host, { series: series, height: 200, priceLine: false, ranges: ['3M', '6M', 'All'], range: 'All', source: 'Decided trades, by close day · modeled results' });
+    accRollChart = CHART_KIT.mount(host, { series: series, height: 200, priceLine: false, ranges: ['3M', '6M', 'All'], range: 'All', stats: { unitWord: 'days', pct: false }, source: 'Decided trades, by close day · modeled results' });
   }
 
   // ---- Sizing what-if (Top Picks cards) -------------------------------------
