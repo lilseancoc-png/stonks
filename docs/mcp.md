@@ -38,6 +38,10 @@ registration) and refreshes its own sign-in.
 | **Le Chat (Mistral), Copilot Studio, the MCP Inspector, others** | Add a remote / HTTP (Streamable HTTP) MCP server with the URL above and OAuth. Clients that ask for a client secret get one at registration (`client_secret_post` or `client_secret_basic`) |
 
 After a server update that adds tools, refresh or reconnect the connector so the app re-reads the tool list.
+The server version (`serverInfo.version` in `initialize` / `server/discover`, and the server card) ends in a short
+hash of the whole tool catalog (`1.2.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
+whenever a tool is added, removed or changed, and an app that caches the tool list by version re-reads it. The
+server is stateless, so it never sends `list_changed` notifications (`listChanged: false`).
 On the consent page, check the app name and the address it will return you to. Press **Continue with Discord**
 only if you started the connection yourself.
 
