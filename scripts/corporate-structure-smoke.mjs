@@ -6,7 +6,7 @@ import { foldFiling, holdingTotals } from '../lib/corporate-structure/holdings.m
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
 import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice } from '../lib/corporate-structure/collector.mjs';
 import { buildCorporateViews, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
-import { leadershipSentences, applyEightKChanges, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
+import { leadershipSentences, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
 import { form4Xml, fakeSec, fakeAi, TECH_CIK, SOCIAL_CIK, TECH_PROXY_HTML, TECH_PROXY_AI, SOCIAL_PROXY_AI } from './fixtures/corporate-structure.mjs';
 
@@ -209,6 +209,15 @@ const older = viewAt('2026-09-15'), later = viewAt('2026-10-20');
 ok(older.people.find((p) => p.name === 'Ada Example').ceo, 'a Form 4 filed after the 8-K keeps its CEO');
 ok(!later.people.find((p) => p.name === 'Ada Example')?.ceo && later.people.find((p) => p.name === 'Ben Money').ceo, 'a later 8-K moves the CEO seat');
 ok(later.source.eightK?.length >= 1, '8-K changes listed on the view');
+const twoPeople = [{ name: 'Ada Example', active: true, ceo: true }, { name: 'Ben Money', active: true, officer: true, title: 'CFO' }];
+const succ = leadershipSentences('Item 5.02 On October 1, 2026, the Board announced that Ben Money will succeed Ada Example as Chief Executive Officer, effective January 1, 2027. Item 9.01').flatMap((x) => readLeadershipSentence(x, twoPeople));
+ok(succ.length === 1 && succ[0].person.name === 'Ben Money' && succ[0].action === 'appoint' && succ[0].roles.join() === 'ceo' && succ[0].effective === '2027-01-01', '"X will succeed Y as CEO" appoints X only: ' + JSON.stringify(succ.map((r) => [r.person.name, r.action])));
+ok(effectiveDate('effective as of March 3, 2027') === '2027-03-03' && effectiveDate('effective immediately') === null, 'effective date read');
+const futRows = structuredClone(twoPeople), futNotes = [];
+applyEightKChanges(futRows, [{ date: '2026-10-02', url: 'u', sentences: ['On October 1, 2026, the Board announced that Ben Money will succeed Ada Example as Chief Executive Officer, effective January 1, 2027.'] }], futNotes, { todayIso: '2026-12-10' });
+ok(futRows[0].ceo && !futRows[1].ceo && /from 2027-01-01/.test(futNotes[0] || ''), 'a change that takes hold later is a note, not applied: ' + futNotes[0]);
+const resignNoRole = leadershipSentences("Item 5.02 On October 1, 2026, Ben Money, the Company's Chief Financial Officer, notified the Company of his intent to resign. Item 9.01").flatMap((x) => readLeadershipSentence(x, twoPeople));
+ok(resignNoRole.length === 0, 'a resignation without the seat after it is left as a note (no guessing)');
 // Budget stop keeps what it has and says why.
 const sec3 = fakeSec();
 const capped = await refreshCorporateStructure({ universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec3.fetchImpl, nowMs, gapMs: 0, maxRequests: 3 });

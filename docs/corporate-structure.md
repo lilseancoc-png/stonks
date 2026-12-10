@@ -235,7 +235,9 @@ between proxies kept showing as CEO (NVIDIA: Jen-Hsun Huang resigned on
 became chair; the page still read Huang a month later). Now:
 
 - The collector reads each item 5.02 8-K filed after the company's proxy once
-  (`EIGHTK_READ_VERSION`, at most 12 a run, one SEC request each) and keeps
+  (`EIGHTK_READ_VERSION`, one SEC request each, at most a tenth of the
+  run's request budget: 6 on a Top Picks run, 12 otherwise; a filing that
+  fails three times is left alone) and keeps
   only the sentences that name a top seat and say someone left or was
   appointed (`leadershipSentences` in `lib/corporate-structure/eightk.mjs`,
   stored under `eightK` in the company's state). Pay-only notices ("named
@@ -244,6 +246,8 @@ became chair; the page still read Huang a month later). Now:
   already knows, matched by name; only CEO, president, chair, CFO and
   director; "interim" kept; a CFO who "will continue to serve as" CFO keeps
   that seat. A newly named CEO or chair takes the seat from an older holder.
+  "X will succeed Y as CEO" appoints X only. A change "effective" on a later
+  date is a note until that date.
   An insider filing newer than the 8-K wins. Anything it cannot place stays
   a link to the filing.
 - Each change shows as a note under the 8-K warning and in `source.eightK`;
