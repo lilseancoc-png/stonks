@@ -34,6 +34,7 @@ import {
   isDeleteStaleOnlyKey,
   isEvidenceRecordKey,
   isUnifiedSignalArchiveKey,
+  isAlpacaNewsDayKey,
   isRetainedRemoteBakeKey,
   isTickerDataKey,
   isOwnershipBookKey,
@@ -688,6 +689,15 @@ async function auditBake({ report, dataDir, runStartedAt, now, expectedSymbols }
     // must be this run's rewrite. An older day file stays unclassified.
     if (isCurrentPicksRunPublishKey(key, etDateKey(now))) {
       await requireRewrittenJson(report, dataDir, key, runStartedAt);
+      continue;
+    }
+    // Alpaca news archive day files (lib/alpaca/news.mjs): the bake writes
+    // the days it read this run (live window and backfill). Older reopened
+    // days it did not touch were wiped and stay remote; any day file on disk
+    // must be this run's rewrite.
+    if (isAlpacaNewsDayKey(key)) {
+      const day = await requireRewrittenJson(report, dataDir, key, runStartedAt);
+      if (day && (day.source !== "alpaca" || !Array.isArray(day.articles) || `alpaca-news-${day.date}.json` !== key)) fail(report, `${key}: invalid Alpaca news day file`);
       continue;
     }
     if (isUnifiedSignalArchiveKey(key)) {
