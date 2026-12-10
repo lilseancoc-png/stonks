@@ -16,7 +16,7 @@ delete process.env.MCP_PUBLIC_ACCESS;
 delete process.env.MCP_ENABLED;
 delete process.env.MCP_TOKEN_VERSION;
 
-const { handleMcpRequest, SUPPORTED_VERSIONS } = await import("../lib/mcp/server.mjs");
+const { handleMcpRequest, SUPPORTED_VERSIONS, SERVER_INFO, SERVER_BASE_VERSION, toolCatalogHash } = await import("../lib/mcp/server.mjs");
 const oauth = await import("../lib/mcp/oauth.mjs");
 const { boundedJson, TOOLS, FEATURE_KEYS, FEATURE_DATASETS, NOT_SERVED_KEYS } = await import("../lib/mcp/tools.mjs");
 const { default: authHandler, mcpRouteOf } = await import("../api/auth/[action].js");
@@ -292,6 +292,15 @@ let accessToken, refreshToken;
   assert.deepEqual(card.body.remotes, [{ type: "streamable-http", url: `${ORIGIN}/mcp` }]);
   assert.equal(card.body.authentication.oauth2.protectedResourceMetadata, `${ORIGIN}/.well-known/oauth-protected-resource/mcp`);
   assert.ok(!/get_top_picks|sports_/.test(JSON.stringify(card.body)));
+  // The version carries the tool catalog hash, so a client that caches the
+  // tool list by version re-reads it when a tool changes (2026-12-10).
+  assert.equal(card.body.version, SERVER_INFO.version);
+  assert.match(SERVER_INFO.version, /^\d+\.\d+\.\d+\+tools\.[0-9a-f]{10}$/);
+  assert.ok(SERVER_INFO.version.startsWith(`${SERVER_BASE_VERSION}+tools.`));
+  assert.equal(toolCatalogHash(), toolCatalogHash([...TOOLS].reverse()), "order of the catalog does not change the hash");
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS.slice(1)), "removing a tool changes the hash");
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS.map((t, i) => (i === 0 ? { ...t, description: t.description + " " } : t))), "a changed description changes the hash");
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS.map((t, i) => (i === 0 ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, x: { type: "string" } } } } : t))), "a changed schema changes the hash");
   const cardOff = await call(authHandler, { query: { action: "mcp-meta", kind: "card" } });
   assert.equal(cardOff.headers["access-control-allow-origin"], "*");
   assert.deepEqual(route("/oauth/token/"), { action: "mcp-oauth", step: "token" });
@@ -335,11 +344,14 @@ async function rpc(method, params, { headers = auth, extra = {} } = {}) {
   const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
   assert.equal(init.body.result.protocolVersion, "2025-06-18");
   assert.equal(init.headers["mcp-session-id"], undefined);
+  assert.equal(init.body.result.serverInfo.version, SERVER_INFO.version);
+  assert.equal(init.body.result.capabilities.tools.listChanged, false);
   assert.equal((await rpc("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "old", version: "1" } })).body.result.protocolVersion, "2024-11-05");
   const initUnknown = await rpc("initialize", { protocolVersion: "1999-01-01" });
   assert.equal(initUnknown.body.result.protocolVersion, "2025-11-25");
   const disc = await rpc("server/discover", { _meta: { "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" } } }, { headers: { ...auth, "mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover" } });
   assert.deepEqual(disc.body.result.supportedVersions, SUPPORTED_VERSIONS);
+  assert.equal(disc.body.result.serverInfo.version, SERVER_INFO.version);
   const mismatch = await rpc("tools/list", {}, { headers: { ...auth, "mcp-method": "tools/call" } });
   assert.equal(mismatch.statusCode, 400);
   const badVersion = await rpc("tools/list", {}, { headers: { ...auth, "mcp-protocol-version": "2024-01-01" } });
