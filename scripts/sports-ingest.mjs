@@ -84,7 +84,7 @@ async function main() {
     // The Owner Settings site switches that reach this job ("Sports line
     // history", "Sports stale-line flag", "Soccer closing-odds check"): read
     // once; an env value already set wins; an unreadable file leaves them on.
-    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY'];
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES'];
     if (SITE_KEYS.some((k) => process.env[k] == null)) {
       try {
         const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
@@ -115,6 +115,23 @@ async function main() {
       const load = (kind, opts) => readSportsJson(store, sportsKey(kind, opts));
       console.log('payout log from saved entries:', JSON.stringify(await backfillPayoutLog({ store, load })));
     } catch (err) { console.log('payout log backfill skipped: ' + String(err?.message || err).split('\n')[0]); }
+  }
+  // Kalshi and Polymarket US futures (2026-12-10, lib/sports/venue-futures.mjs):
+  // champion, conference, division, awards, playoffs and win totals, read
+  // once a run from the free public APIs; never from an offline directory.
+  if (!args['source-dir']) {
+    try {
+      const { readVenueFutures, venueFuturesLine, venueFuturesOn } = await import('../lib/sports/venue-futures.mjs');
+      if (venueFuturesOn()) {
+        const { sportsKey, readSportsJson, writeSportsJson } = await import('../lib/sports/store.mjs');
+        const { fetchJson } = await import('../lib/sports/prop-sources.mjs');
+        const prior = await readSportsJson(store, sportsKey('venue-futures', { sport })).catch(() => null);
+        const teams = sport === 'soccer' ? (await readSportsJson(store, sportsKey('players', { sport })).catch(() => null))?.teams || null : null;
+        const rec = await readVenueFutures({ sport, teams, prior, fetchJson: (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024) });
+        console.log(venueFuturesLine(rec));
+        if (rec.state === 'ok' && !dryRun) await writeSportsJson(store, sportsKey('venue-futures', { sport }), { schema_version: 1, ...rec });
+      } else console.log('prediction-market futures off');
+    } catch (err) { console.log('prediction-market futures skipped: ' + String(err?.message || err).split('\n')[0].slice(0, 120)); }
   }
   for (const w of result.writes) console.log(`${dryRun ? 'would write' : 'wrote'} ${w.key.replace(/^_stonks\/sports\/v1\//, '')} (${Math.round(w.bytes / 1024)} KB)`);
 }

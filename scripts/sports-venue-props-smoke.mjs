@@ -120,3 +120,5 @@ ok(/field === 'xb' && \(b === 'kalshi' \|\| b === 'polymarket_intl'\)\) continue
 
 if (failures) { console.error(`${failures} venue-props check(s) failed`); process.exit(1); }
 console.log('sports venue props smoke: all passed');
+
+await import('./sports-venue-futures-smoke.mjs');
