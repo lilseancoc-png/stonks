@@ -15081,7 +15081,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
   // surfaces non-fresh sources so traders know the anchor is degraded.
-  var RFR_META = {"source":"fresh","asOf":"2026-12-09","ageDays":null};
+  var RFR_META = {"source":"cached","asOf":"2026-12-09","ageDays":1};
   var CHAIN_CACHE = Object.create(null);
   var state = { symbol: null, spot: null, expirations: [], chains: {}, currentExp: null, news: null, technicals: null, priceSeries: null, intradaySeries: null, fundamentals: null, social: null, chainRequestSeq: 0 };
   var ownerAutoPicks = { data: null, pending: null };
@@ -46221,7 +46221,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const num = (v) => (v == null ? '—' : escape(String(v)));
   const league = (lg) => state.leagues[lg] || (state.leagues[lg] = {
     board: null, boardErr: null, game: null, gameId: null, gameErr: null, results: null, query: '', player: null, playerId: null, playerErr: null,
-    props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0,
+    props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0, futures: null, futuresErr: null, futuresSeq: 0, best: null, bestErr: null, bestSeq: 0,
     recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {}, nbaStatPicker: 'all',
     view: 'games', gameStat: '', logAll: false, logSet: 'main',
     chart: { stat: null, n: 10, kind: 'bars', line: '' },
@@ -46636,7 +46636,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) +
       '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
@@ -46699,7 +46699,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -47033,6 +47033,58 @@ function scenarioEventPhase(ev, now = Date.now()) {
       rows.map(([what, t, k, m]) => '<tr><td>' + escape(what) + '</td><td>' + team(t) + '</td><td class="sp-n"><b>' + pct(k) + '</b></td><td class="sp-n">' + pct(m) + '</td><td class="sp-n">' + gapCell(k, m) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner prices (and a soccer draw) are scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
   }
+  // Kalshi and Polymarket game lines after each venue's fee (venue-games.mjs,
+  // 2026-12-10): each venue's main moneyline, spread and total beside the
+  // model, then the best price across venues and the model's best value.
+  function tbVenuesHtml(TB) {
+    const V = TB.venues;
+    if (!V || !V.venues) return '';
+    const age = V.as_of ? Math.round((Date.now() - Date.parse(V.as_of)) / 60000) : null;
+    const cents = (c) => (c == null ? '–' : Math.round(c * 1000) / 10 + '¢');
+    const amer = (a) => (a == null ? '' : ' <span class="sp-muted">(' + (a > 0 ? '+' : '') + a + ')</span>');
+    const gapCell = (d) => '<span class="' + (Math.abs(d) >= 0.05 ? 'sp-model-warn' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>';
+    const evCell = (e) => '<span class="' + (e > 0 ? 'sp-pos' : 'sp-muted') + '">' + (e > 0 ? '+' : e < 0 ? '−' : '') + Math.abs(Math.round(e * 1000) / 10).toFixed(1) + '%</span>';
+    const row = (r, name) => '<tr><td>' + escape(name) + '</td><td>' + escape(r.label) + '</td><td class="sp-n"><b>' + cents(r.cost) + '</b>' + amer(r.american) + '</td><td class="sp-n">' + pct(r.venue_chance) + '</td><td class="sp-n">' + pct(r.model) + '</td><td class="sp-n">' + gapCell(r.gap) + '</td><td class="sp-n">' + evCell(r.ev_per_dollar) + '</td></tr>';
+    const head = '<thead><tr><th>Venue</th><th>Bet</th><th class="sp-n" title="What a $1 payout costs, after the venue fee">Cost</th><th class="sp-n" title="Mid price, between bid and ask">Venue</th><th class="sp-n">Model</th><th class="sp-n" title="Model minus venue, in points">Gap</th><th class="sp-n" title="The model’s expected return per $1 at the cost after fee">Exp. return</th></tr></thead>';
+    const body = [];
+    const notes = [];
+    Object.keys(V.venues).forEach((k) => {
+      const v = V.venues[k];
+      const name = v.name + (v.tradable ? '' : ' (reference)');
+      (v.model_vs || []).forEach((r) => body.push(row(r, name)));
+      if (v.note) notes.push(escape(v.name) + ': ' + escape(v.note));
+    });
+    if (!body.length) return '';
+    let html = '<div class="sp-table-wrap"><table class="sp-table sp-tb-table sp-tb-venues" data-nosort>' + head + '<tbody>' + body.join('') + '</tbody></table></div>';
+    if ((V.best_prices || []).length) html += '<p class="sp-muted"><b>Best price for the same bet:</b> ' + V.best_prices.map((r) => escape(r.label) + ' ' + cents(r.cost) + ' on ' + escape((V.venues[r.venue] || {}).name || r.venue)).join('; ') + '.</p>';
+    if ((V.value || []).length) html += '<p class="sp-muted"><b>Model rates above its cost:</b> ' + V.value.map((r) => escape(r.label) + ' on ' + escape((V.venues[r.venue] || {}).name || r.venue) + ' at ' + cents(r.cost) + ' (' + evCell(r.ev_per_dollar) + ')').join('; ') + '. Context only, never a pick.</p>';
+    const links = Object.keys(V.venues).map((k) => '<a href="' + escape(V.venues[k].url) + '" target="_blank" rel="noopener">' + escape(V.venues[k].name) + '</a>').join(' · ');
+    html += '<p class="sp-muted">Main lines only (the full ladders are in the MCP). Cost is a $1 payout after the venue’s fee, from tight contracts only (10¢ or less wide); read ' + (age == null ? '' : age < 60 ? age + ' minutes ago' : Math.round(age / 60) + ' hours ago') + (V.stale ? ', <span class="sp-model-warn">older than 3 hours</span>' : '') + '. ' + notes.join(' ') + ' ' + links + '</p>';
+    return html + tbSignalsHtml(V.signals);
+  }
+  // Money in each venue's game lines and how their prices moved (the props
+  // scan's dated points, lib/sports/venue-signals.mjs, 2026-12-10).
+  function tbSignalsHtml(S) {
+    if (!S || !S.venues) return '';
+    const big = (n) => (n == null ? '–' : n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e4 ? Math.round(n / 1000) + 'K' : Math.round(n).toLocaleString('en-US'));
+    const vols = Object.keys(S.venues).map((k) => {
+      const v = S.venues[k];
+      return '<b>' + escape(v.name) + '</b> ' + (v.volume == null ? 'no volume reported' : big(v.volume) + ' traded' + (v.volume_24h != null ? ' (' + big(v.volume_24h) + ' in 24h)' : '') + (v.open_interest != null ? ', ' + big(v.open_interest) + ' open' : ''));
+    });
+    const up = (t) => String(t || '').toUpperCase();
+    const sideName = (m) => (m.side === 'home' ? up(S.home) : m.side === 'away' ? up(S.away) : m.side === 'away_or_draw' ? up(S.away) + ' or draw' : m.side === 'over' ? 'Over' : 'Under') || m.side;
+    const mkt = { moneyline: 'to win', spread: 'spread', total: 'total' };
+    const FL = { money: 'Money moved', thin: 'Thin move', price: 'Price move', line: 'Line moved' };
+    const moves = (S.moves || []).filter((m) => m.flag !== 'price' || (S.moves || []).length < 6).slice(0, 8).map((m) => {
+      const who = escape(((S.venues[m.venue] || {}).name) || m.venue);
+      const when = m.window === 'recent' ? 'last 3 hours' : 'since first read';
+      if (m.flag === 'line') return '<li>' + FL.line + ': ' + who + ', ' + mkt[m.market] + ' ' + m.from_line + ' → ' + m.to_line + ' <span class="sp-muted">(' + when + ')</span></li>';
+      return '<li><span class="' + (m.flag === 'money' ? 'sp-model-warn' : 'sp-muted') + '">' + FL[m.flag] + '</span>: ' + who + ', ' + escape(sideName(m)) + ' ' + mkt[m.market] + (m.line != null && m.market !== 'moneyline' ? ' ' + m.line : '') + ' ' + pct(m.from) + ' → ' + pct(m.to) +
+        (m.volume_added != null ? ' on ' + big(m.volume_added) + ' traded' : '') + ' <span class="sp-muted">(' + when + ')</span></li>';
+    });
+    return '<p class="sp-muted"><b>Money in these lines:</b> ' + vols.join('; ') + '.</p>' + (moves.length ? '<ul class="sp-muted">' + moves.join('') + '</ul>' : '') +
+      '<p class="sp-muted">' + escape(S.rules || '') + '</p>';
+  }
   function tbLadderHtml(TB, lg) {
     const fc = TB.forecast, rows = TB.ladder || [];
     const checks = (TB.check || {}).markets || {};
@@ -47128,6 +47180,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi, lg) +
       (TB.margin_bands ? '<h6>Winning margin</h6>' + tbBandsHtml(TB, g) : '') +
       (TB.kalshi ? '<h6>Kalshi vs the model</h6>' + tbKalshiHtml(TB, g) : '') +
+      (TB.venues ? '<h6>Kalshi and Polymarket vs the model</h6>' + tbVenuesHtml(TB) : '') +
       '<h6>Lines</h6>' + tbLadderHtml(TB, lg) + teamsBlock +
       '<p class="sp-note">A forecast, not a promise. The model rates each team’s offense and defense from final scores (this season and last), adds home edge, and turns the expected margin and total into chances for every whole-number result, with the shape learned from past games (NBA has no ties; NFL lands on 3 and 7 more often). “Passed the check” means 300+ held-out games and chances off by 3 points or less (or no more than luck allows). Injuries and rest decisions are not in the data; the books’ line usually knows about them, which is why the model starts from it. Nothing is placed.</p>');
   }
@@ -47242,6 +47295,67 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const names = withMin ? F.teammates_out.map((p) => escape(p.name) + (nflOut ? ' (' + f1(p.targets) + ' targets, ' + f1(p.carries) + ' carries)' : ' (' + num(p.minutes) + ' min)')) : (a.teammates_out || []).map(escape);
     const tm = names.length ? ' Teammates listed out: ' + names.join(', ') + (withMin ? (nflOut ? ' a game as regulars.' : ', usual minutes a game.') : '.') : '';
     return '<p class="sp-avail' + (a.out || a.unsure ? ' sp-model-warn' : ' sp-muted') + '">' + own + '.' + nfl + tm + '</p>';
+  }
+  // Sleeper (free fantasy API): who is listed, practice, depth, fantasy adds,
+  // and lines where the news came before PrizePicks or the books moved.
+  // Context only; it never changes a pick.
+  const SLEEPER_LINK = '<a href="https://sleeper.com" target="_blank" rel="noopener">Sleeper</a>';
+  function slKind(k) { return { injury: 'injury', practice: 'practice', depth: 'depth chart', team: 'team', status: 'status' }[k] || escape(k || ''); }
+  function slVal(v) { return v == null || v === '' ? 'none' : escape(String(v)); }
+  function sleeperTagHtml(p) {
+    const t = p && p.sleeper;
+    if (!t) return '';
+    const bits = [];
+    if (t.injury) bits.push('<b>' + escape(t.injury) + '</b>');
+    if (t.practice) bits.push('practice ' + escape(t.practice));
+    if (t.depth) bits.push('depth ' + escape(t.depth));
+    if (t.adds_24h || t.drops_24h) bits.push('fantasy +' + num(t.adds_24h || 0) + ' / −' + num(t.drops_24h || 0) + ' in 24h');
+    if (t.change) bits.push(slKind(t.change.kind) + ': ' + slVal(t.change.from) + ' → ' + slVal(t.change.to));
+    const lag = t.news_before_books;
+    const warn = lag ? ' <span class="sp-badge sp-badge-review" title="Sleeper had news on ' + escape(lag.about) + ' before ' + (lag.pp_lag && lag.books_lag ? 'PrizePicks and the books' : lag.pp_lag ? 'PrizePicks' : 'the books') + ' moved this line">News before line moved</span>' : '';
+    return bits.length || warn ? '<p class="sp-note sp-sleeper-tag">Sleeper: ' + bits.join(' · ') + warn + '</p>' : '';
+  }
+  function sleeperChangesHtml(list) {
+    return '<ul>' + list.map((c) => '<li>' + (c.name ? '<b>' + escape(c.name) + '</b> · ' : '') + slKind(c.kind) + ': ' + slVal(c.from) + ' → ' + slVal(c.to) + ' <small class="sp-muted">' + escape(fmtWhen(c.news_utc || c.seen_utc, zone())) + '</small></li>').join('') + '</ul>';
+  }
+  function sleeperLagsHtml(list) {
+    return '<ul>' + list.map((L) => {
+      const n = L.news || {}, A = L.after || {};
+      const behind = [L.pp_lag ? 'PrizePicks line ' + num(L.pp_line) + ' not moved' : '', L.books_lag ? 'books' + (L.books_line != null ? ' ' + num(L.books_line) : '') + ' not moved' : ''].filter(Boolean).join(', ');
+      const later = A.pp_moved_utc ? '; PrizePicks moved to ' + num(A.pp_line) + ' at ' + escape(fmtWhen(A.pp_moved_utc, zone())) : A.pulled ? '; PrizePicks pulled it' : '';
+      return '<li><b>' + escape(label(L.stat || '')) + '</b>' + (L.role === 'teammate' ? ' (teammate news: ' + escape(n.name || '') + ')' : '') + ': ' + slKind(n.kind) + ' → ' + slVal(n.to) +
+        ' at ' + escape(fmtWhen(n.news_utc || L.flagged_utc, zone())) + (behind ? '; ' + behind : '') + later + '</li>';
+    }).join('') + '</ul>';
+  }
+  function sleeperPlayerHtml(P) {
+    const S = P && P.sleeper;
+    if (!S) return '';
+    if (S.state !== 'ok') return '<p class="sp-muted sp-sleeper">' + SLEEPER_LINK + ': this player is not matched to a Sleeper listing.</p>';
+    const parts = [S.inj ? 'listed <b>' + escape(S.inj) + '</b>' + (S.part ? ' (' + escape(S.part) + ')' : '') + (S.inj_start ? ' since ' + escape(S.inj_start) : '') : 'not listed injured'];
+    if (S.practice) parts.push('practice: ' + escape(S.practice) + (S.practice_desc ? ' (' + escape(S.practice_desc) + ')' : ''));
+    if (S.depth_pos && S.depth_order != null) parts.push('depth chart ' + escape(S.depth_pos) + num(S.depth_order));
+    if (S.trending) parts.push('fantasy adds ' + num(S.trending.adds_24h) + ', drops ' + num(S.trending.drops_24h) + ' in 24h');
+    if (S.news_utc) parts.push('news ' + escape(fmtWhen(S.news_utc, zone())));
+    return '<div class="sp-sleeper' + (S.news_before_books ? ' sp-model-warn' : '') + '"><p>' + SLEEPER_LINK + ': ' + parts.join(' · ') + '.' + (S.notes ? ' <span class="sp-muted">' + escape(S.notes) + '</span>' : '') + '</p>' +
+      (S.news_before_books ? '<p><b>News before the line moved</b></p>' + sleeperLagsHtml(S.news_before_books) : '') +
+      (S.changes ? '<details><summary>Sleeper changes (' + S.changes.length + ')</summary>' + sleeperChangesHtml(S.changes) + '</details>' : '') + '</div>';
+  }
+  function sleeperGameHtml(lg) {
+    const G = league(lg).game, S = G && G.sleeper;
+    if (!S) return '';
+    const g = G.game;
+    const teamsHtml = [g.away_team, g.home_team].map((t) => {
+      const list = (S.listed && S.listed[t]) || [];
+      return '<div><h6>' + team(t) + ' (' + list.length + ' listed)</h6>' + (list.length ? '<ul>' + list.map((p) => '<li>' + (p.player_id ? '<button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.name) + '</button>' : escape(p.name)) +
+        (p.pos ? ' · ' + escape(p.pos) : '') + ' · <b>' + escape(p.inj || 'no status') + '</b>' + (p.part ? ' (' + escape(p.part) + ')' : '') + (p.practice ? ' · practice ' + escape(p.practice) : '') + '</li>').join('') + '</ul>' : '<p class="sp-muted">Nobody listed.</p>') + '</div>';
+    }).join('');
+    const lags = S.news_before_books || [], changes = S.changes || [], movers = S.trending || [];
+    return '<details class="sp-tb sp-sleeper"' + (lags.length ? ' open' : '') + '><summary>Sleeper news' + (lags.length ? ' · ' + lags.length + ' line' + (lags.length === 1 ? '' : 's') + ' behind the news' : '') + '</summary>' +
+      (lags.length ? '<h6>News before the line moved</h6>' + sleeperLagsHtml(lags) : '') +
+      '<div class="sp-sleeper-teams">' + teamsHtml + '</div>' +
+      (changes.length ? '<h6>Changes in the last 48 hours</h6>' + sleeperChangesHtml(changes) : '') +
+      (movers.length ? '<h6>Fantasy adds and drops, last 24 hours</h6><ul>' + movers.map((m) => '<li>' + escape(m.name) + ' · ' + team(m.team) + ' · +' + num(m.adds_24h) + ' / −' + num(m.drops_24h) + '</li>').join('') + '</ul>' : '') +
+      '<p class="sp-note">From ' + SLEEPER_LINK + '’s free API' + (S.players_read_utc ? ', players read ' + escape(fmtWhen(S.players_read_utc, zone())) : '') + '. ' + escape(S.note || '') + '</p></details>';
   }
   // The official NFL report line and roster status (empty for NBA).
   function officialHtml(a) {
@@ -47378,7 +47492,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function forecastBlockHtml(P, lg) {
     const F = P.forecast, G = P.next_game;
     if (!G) return '';
-    if (!F) return '<h5>Model forecast for the next game</h5>' + availHtml(P) + '<p class="sp-muted">The model has not been fitted yet.</p>';
+    if (!F) return '<h5>Model forecast for the next game</h5>' + availHtml(P) + sleeperPlayerHtml(P) + '<p class="sp-muted">The model has not been fitted yet.</p>';
     // Stats the model does not cover for this position share one row
     // instead of repeating the same sentence on each.
     const offPos = P.stats.filter((st) => (F.forecasts[st] || {}).reason === 'position');
@@ -47396,7 +47510,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // empty columns (and does not run off a phone screen).
     const table = any ? '<div class="sp-table-wrap"><table class="sp-table sp-fc" data-nosort><thead><tr><th>Stat</th><th class="sp-n">Expected</th><th class="sp-n">80% range</th><th>Chance of the over at each line</th></tr></thead><tbody>' + fr + '</tbody></table></div>' + offNote
       : fcNoneHtml(P.stats, F, lg);
-    return '<h5>Model forecast for the next game</h5><p class="sp-muted sp-fc-game">' + (F.home ? 'vs ' : '@ ') + team(F.opponent) + ' · ' + escape(fmtWhen(G.start_utc, zone())) + '</p>' + availHtml(P) + fcInputsHtml(P) + table +
+    return '<h5>Model forecast for the next game</h5><p class="sp-muted sp-fc-game">' + (F.home ? 'vs ' : '@ ') + team(F.opponent) + ' · ' + escape(fmtWhen(G.start_utc, zone())) + '</p>' + availHtml(P) + sleeperPlayerHtml(P) + fcInputsHtml(P) + table +
       (any ? '<p class="sp-note">Built from ' + escape(any.games) + ' stored games: about ' + escape(any.expected_opportunity) + ' ' + escape(any.unit) + ' expected' + (any.regular_role ? '' : ' (a smaller role than the check covers, so it stays experimental)') +
         ', opponent factor ' + escape(any.opponent_factor) + ', ' + (F.home ? 'home' : 'away') + '. Model fitted on games through ' + escape(any.as_of_date ? fmtDay(any.as_of_date) + ' ' + any.as_of_date.slice(0, 4) : '—') + '. A forecast, not a promise: ' +
         (lg === 'nba' ? 'rest and role changes are not in the data; regular teammates listed out are counted for the stats where that helped in testing.'
@@ -47590,7 +47704,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // (standard, Goblin, Demon) next to each sportsbook's main line and odds,
   // so the owner can see when the line setters moved a player and how far.
   const BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', pinnacle: 'Pinnacle', betrivers: 'BetRivers', fanatics: 'Fanatics', bovada: 'Bovada', unibet: 'Unibet',
-    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
+    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket US', polymarket_intl: 'Polymarket Intl', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
   const bookName = (b) => BOOK_NAMES[b] || String(b || '');
   const lhOdds = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : 'even') : '—');
   const lhPct = (v) => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) + '%' : '—');
@@ -48273,7 +48387,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
 
   // ---- Player and team stats views ------------------------------------------
-  const VIEWS_LIST = [['games', 'Games'], ['players', 'Player stats'], ['teams', 'Team stats'], ['record', 'Prop track record']];
+  const VIEWS_LIST = [['games', 'Games'], ['best-bets', 'Best bets'], ['players', 'Player stats'], ['teams', 'Team stats'], ['futures', 'Futures'], ['record', 'Prop track record']];
   function sortTh(attr, key, text, cur, dir, title, cls) {
     const on = cur === key;
     return '<th class="' + (cls || 'sp-n') + '" aria-sort="' + (on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="sp-th' + (on ? ' is-on' : '') + '" ' + attr + '="' + escape(key) + '"' + (title ? ' title="' + escape(title) + '"' : '') + '>' + escape(text) + '<i aria-hidden="true">' + (on ? (dir === 'asc' ? '▲' : '▼') : '') + '</i></button></th>';
@@ -48424,7 +48538,96 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function viewHtml(lg) {
     const v = league(lg).view;
-    return v === 'record' ? propRecordHtml(lg) : v === 'players' ? leadersView(lg) : v === 'teams' ? teamsView(lg) : gamesView(lg);
+    return v === 'record' ? propRecordHtml(lg) : v === 'futures' ? futuresHtml(lg) : v === 'best-bets' ? bestBetsHtml(lg) : v === 'players' ? leadersView(lg) : v === 'teams' ? teamsView(lg) : gamesView(lg);
+  }
+  // Kalshi / Polymarket US season markets (the data job's newest read,
+  // lib/sports/venue-futures.mjs, 2026-12-10): each market's top outcomes with
+  // both venues' fair chance, the cost after fees and the 1-day / 7-day moves.
+  function futuresHtml(lg) {
+    const L = league(lg), F = L.futures;
+    if (L.futuresErr) return errorBox(L.futuresErr, 'futures');
+    if (!F) return '<p class="sp-loading">Loading futures…</p>';
+    if (F.state === 'off') return emptyBox('Futures are switched off.', escape(F.message || ''));
+    if (F.state !== 'ok' || !(F.markets || []).length) return emptyBox('No futures read yet.', 'The Sports data job reads Kalshi and Polymarket US twice a day.');
+    const vName = { kalshi: 'Kalshi', polymarket_us: 'Polymarket US' };
+    const cents = (c) => (c == null ? '–' : Math.round(c * 1000) / 10 + '¢');
+    const mv = (d) => (d == null ? '<span class="sp-muted">–</span>' : '<span class="' + (d > 0 ? 'sp-pos' : d < 0 ? 'sp-neg' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>');
+    const venues = [];
+    F.markets.forEach((m) => Object.keys(m.venues || {}).forEach((v) => { if (venues.indexOf(v) < 0) venues.push(v); }));
+    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average, each book scaled to 100% in a one-winner market">Chance</th>' +
+      venues.map((v) => '<th class="sp-n" title="Fair chance on this venue; cost of a $1 payout after its fee">' + escape(vName[v] || v) + '</th>').join('') +
+      '<th class="sp-n" title="Change in points over 1 day">1d</th><th class="sp-n" title="Change in points over 7 days">7d</th></tr></thead>';
+    const blocks = F.markets.map((m) => {
+      const rows = (m.outcomes || []).map((r) => '<tr><td><b>' + escape(r.name) + '</b>' + (r.line != null ? ' <span class="sp-muted">' + escape(String(r.line)) + '</span>' : '') + '</td><td class="sp-n"><b>' + (r.chance_pct == null ? '–' : r.chance_pct.toFixed(1) + '%') + '</b></td>' +
+        venues.map((v) => { const x = (r.venues || {})[v]; return '<td class="sp-n">' + (x ? (x.chance != null ? pct(x.chance) : pct(x.mid)) + ' <span class="sp-muted">' + cents(x.cost_after_fee) + (x.wide ? ', wide' : '') + '</span>' : '<span class="sp-muted">–</span>') + '</td>'; }).join('') +
+        '<td class="sp-n">' + mv(r.move_1d) + '</td><td class="sp-n">' + mv(r.move_7d) + '</td></tr>').join('');
+      const over = Object.keys(m.venues || {}).filter((v) => m.venues[v].overround_pct != null).map((v) => escape(vName[v] || v) + ' book ' + (100 + m.venues[v].overround_pct).toFixed(0) + '%').join(', ');
+      const links = Object.keys(m.venues || {}).filter((v) => m.venues[v].url).map((v) => '<a href="' + escape(m.venues[v].url) + '" target="_blank" rel="noopener">' + escape(vName[v] || v) + '</a>').join(' · ');
+      return '<details class="sp-fut"' + (m === F.markets[0] ? ' open' : '') + '><summary><b>' + escape(m.label) + '</b>' + (m.outcomes && m.outcomes[0] ? ' <span class="sp-muted">' + escape(m.outcomes[0].name) + ' ' + (m.outcomes[0].chance_pct == null ? '' : m.outcomes[0].chance_pct.toFixed(0) + '%') + '</span>' : '') + '</summary>' +
+        '<div class="sp-table-wrap"><table class="sp-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' +
+        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each venue\u2019s prices scaled to 100%' + (over ? ' (' + over + ' before scaling)' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
+    }).join('');
+    const age = F.age_hours == null ? '' : F.age_hours < 1 ? 'under an hour ago' : Math.round(F.age_hours) + ' hours ago';
+    return '<h3>Futures <span class="sp-muted">Kalshi and Polymarket US</span></h3>' + blocks +
+      '<p class="sp-muted">Read ' + age + (F.stale ? ', <span class="sp-model-warn">older than 36 hours</span>' : '') + ' by the Sports data job. Cost is a $1 payout after the venue\u2019s fee. Context only: never a pick or a model input. All outcomes are in the MCP\u2019s sports_futures.</p>';
+  }
+  // The day's best bets (route op best-bets, lib/sports/best-bets.mjs,
+  // 2026-12-10): every list ranked with its reasons, from the line history
+  // and stored records. Research, never a pick; the honest edge label stays.
+  const BB_LISTS = [['player', 'PrizePicks lines', 'Led by the lowest of 3+ books’ no-vig chance at PrizePicks’ line; break-even for a 2-pick Power play is 57.7%.'],
+    ['moneyline', 'Moneylines', 'Best price at the books, Kalshi or Polymarket US (after the fee) against the books’ no-vig fair chance.'],
+    ['goblin', 'Goblin lines', 'Over only, at the Goblin line, from where the books expect the player to land. Goblins pay less; check the app.'],
+    ['demon', 'Demon lines', 'Over only, at the Demon line. Demons pay more and hit less; check the app.'],
+    ['book_prop', 'Sportsbook player props', 'Each book’s price against the other books’ fair chance on the same line.'],
+    ['spread', 'Spreads', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
+    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.']];
+  const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''] };
+  function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
+  function bestBetsHtml(lg) {
+    const L = league(lg), B = L.best;
+    if (L.bestErr) return errorBox(L.bestErr, 'best-bets');
+    if (!B) return '<p class="sp-loading">Loading today’s best bets…</p>';
+    if (B.state === 'off') return emptyBox('The best-bets summary is switched off.', escape(B.message || ''));
+    if (!B.games) return emptyBox('No game left today.', 'The summary ranks games that have not started.');
+    const tz = zone();
+    const item = (p, i) => {
+      const t = BB_TIER[p.tier] || null;
+      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+        : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
+      const why = (p.why || []);
+      return '<li class="sp-bb-item"><div class="sp-bb-head"><span class="sp-bb-n">' + (i + 1) + '</span><b>' + escape(p.label) + '</b>' +
+        (t ? '<span class="sp-tag ' + t[1] + '">' + t[0] + '</span>' : '') +
+        (p.injury && p.injury.status ? '<span class="sp-tag sp-tag-tough">' + escape(p.injury.status) + '</span>' : '') +
+        '<span class="sp-bb-num">' + num + '</span></div>' +
+        '<div class="sp-muted sp-bb-sub">' + escape(p.matchup || '') + (p.start_utc ? ' · ' + escape(fmtTime(p.start_utc, tz)) : '') + '</div>' +
+        (why.length ? '<p class="sp-bb-why">' + escape(why[0]) + '</p>' : '') +
+        (why.length > 1 ? '<details class="sp-bb-more"><summary>Why, in full</summary><ul>' + why.slice(1).map((w) => '<li>' + escape(w) + '</li>').join('') + '</ul></details>' : '') + '</li>';
+    };
+    const blocks = BB_LISTS.map(([k, title, note]) => {
+      const list = (B.lists && B.lists[k]) || [];
+      return '<section class="sp-bb-list"><h4>' + escape(title) + ' <span class="sp-muted">' + list.length + '</span></h4><p class="sp-muted">' + escape(note) + '</p>' +
+        (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
+    }).join('');
+    const R = B.record;
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + '</p>'
+      : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
+    const warn = [];
+    if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
+    if (B.venues && !B.venues.fresh) warn.push('Kalshi and Polymarket prices are over 2 hours old and are left out of the ranking.');
+    return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span></h3>' +
+      '<p class="sp-bb-headline">' + escape(B.headline || '') + '</p>' + rec +
+      (warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '') +
+      '<p><button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button> <span class="sp-muted" data-sp-bb-copied aria-live="polite"></span></p>' +
+      blocks +
+      '<p class="sp-muted">Ranked ' + escape(fmtTime(B.generated_utc, tz)) + ' from the hourly scan’s lines and stored stats. Chances are the books’ own (margin removed), not ours. Research only, not a guarantee: no list has a proven edge until its graded record says so. The MCP’s sports_best_bets has every list in full.</p>';
+  }
+  function loadBestBets(page, lg) {
+    const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
+    api('best-bets', { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+  }
+  function loadFutures(page, lg) {
+    const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
+    api('futures', { sport: lg }).then((data) => { if (seq === L.futuresSeq) L.futures = data; }, (err) => { if (seq === L.futuresSeq) L.futuresErr = err; }).then(() => { if (seq === L.futuresSeq && state.page === page && L.view === 'futures') paint(page, 'view', viewHtml(lg)); });
   }
   function propRecordHtml(lg) {
     const L = league(lg), R = L.record;
@@ -49410,7 +49613,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       paint(BUILDER, 'use-all', useAllHtml());
     }
     paint(BUILDER, 'eval', evalHtml());
-    if (!(pb.cmp && pb.cmp.pending)) { pb.cmp = pb.cmp && pb.cmp.tops ? { tops: pb.cmp.tops } : null; paint(BUILDER, 'compare', compareHtml()); }
+    if (!(pb.cmp && pb.cmp.pending)) { pb.cmp = pb.cmp && (pb.cmp.tops || pb.cmp.cents) ? { tops: pb.cmp.tops, cents: pb.cmp.cents } : null; paint(BUILDER, 'compare', compareHtml()); }
     const btn = root(BUILDER)?.querySelector('[data-sp-save]');
     if (btn) btn.disabled = !canSave();
   }
@@ -49460,6 +49663,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const inputs = CMP_APPS.map((k) => {
       const v = C.tops && C.tops[k] != null ? C.tops[k] : k === d.operator && isFinite(mine) && mine > 0 ? mine : '';
       return '<label class="sp-field"><span>' + escape(OPERATOR_NAMES[k]) + '</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="×" data-sp-cmp-top="' + k + '" value="' + escape(String(v)) + '"></label>';
+    }).join('') + ['kalshi', 'polymarket'].map((k) => {
+      // A combo typed as its price in cents (2026-12-10, venue-props.mjs).
+      const v = C.cents && C.cents[k] != null ? C.cents[k] : '';
+      return '<label class="sp-field"><span>' + escape(OPERATOR_NAMES[k]) + ' combo ¢</span><input type="number" min="1" max="99" step="0.1" inputmode="decimal" placeholder="¢" data-sp-cmp-cents="' + k + '" value="' + escape(String(v)) + '"></label>';
     }).join('');
     let body = '';
     if (C.pending) body = '<p class="sp-loading">Comparing…</p>';
@@ -49470,10 +49677,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
       body = '<p>Books’ chance all ' + n + ' hit: <b>' + escape(pct(D.chance_all_hit)) + '</b>' + (isNum(D.fair_top_payout) ? ' · a fair top payout is <b>' + escape(D.fair_top_payout.toFixed(2)) + '×</b>' : '') + '</p>' +
         (D.venues.length ? '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Venue</th><th class="sp-n">Top payout</th><th class="sp-n" title="Top payout × the books’ chance all hit; 100% = fair">Share of fair</th><th class="sp-n">Return per $1</th><th class="sp-n">Each pick needs</th></tr></thead><tbody>' +
           D.venues.map((v) => '<tr' + (v.same_game_repriced ? ' class="sp-muted"' : '') + '><td>' + escape(v.label) + (v.kind === 'synthetic' ? ' <small class="sp-muted">' + escape(v.same_game_repriced ? 'same game: the book reprices it' : 'single prices multiplied') + '</small>' : '') + '</td><td class="sp-n">' + escape(isNum(v.top_payout) ? v.top_payout.toFixed(2) + '×' : '—') + '</td><td class="sp-n"><b class="' + (isNum(v.share_of_fair) ? (v.share_of_fair >= 1 ? 'sp-pos' : 'sp-neg') : '') + '">' + escape(pct(v.share_of_fair)) + '</b></td><td class="sp-n">' + escape(isNum(v.return_per_dollar) ? (v.return_per_dollar >= 0 ? '+' : '−') + '$' + Math.abs(v.return_per_dollar).toFixed(2) : '—') + '</td><td class="sp-n">' + escape(pct(v.needs_per_pick)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+        ((D.combo_check || []).length ? '<ul class="sp-note">' + D.combo_check.map((c) => '<li>' + escape((c.venue === 'kalshi' ? 'Kalshi' : 'Polymarket') + '’s own player prices put this combo at ' + (isNum(c.own_fair_cents) ? c.own_fair_cents.toFixed(1) + '¢' : '— (not every leg has a ladder)') +
+          (isNum(c.cost_after_fee_cents) ? '; you typed ' + c.typed_cents + '¢ (' + c.cost_after_fee_cents.toFixed(1) + '¢ after the fee)' + (isNum(c.markup) ? ', ' + (c.markup >= 0 ? Math.round(c.markup * 100) + '% above' : Math.round(-c.markup * 100) + '% below') + ' it' : '') : '') + (c.ladders_from ? ' · from ' + c.ladders_from : '') + '.') + '</li>').join('') + '</ul>' : '') +
         ((D.warnings || []).length ? '<ul class="sp-note">' + D.warnings.map((w) => '<li>' + escape(String(w).replace(/^[A-Z_]+: /, '')) + '</li>').join('') + '</ul>' : '') +
         '<p class="sp-note">' + escape(D.note || '') + '</p>';
     }
-    return '<details class="sp-matchup sp-cmp"' + (C.open ? ' open' : '') + '><summary>Compare payouts across apps</summary><p class="sp-note">Type the top payout each app shows for all ' + n + ' picks hitting (blank = skip). The books that post every line add their own parlay price.</p><div class="sp-cmp-grid">' + inputs + '</div>' +
+    return '<details class="sp-matchup sp-cmp"' + (C.open ? ' open' : '') + '><summary>Compare payouts across apps</summary><p class="sp-note">Type the top payout each app shows for all ' + n + ' picks hitting (blank = skip), or a Kalshi / Polymarket combo’s price in cents. The books that post every line add their own parlay price; Kalshi’s and Polymarket’s own player ladders say what their combo should cost.</p><div class="sp-cmp-grid">' + inputs + '</div>' +
       '<button type="button" class="sp-retry" data-sp-cmp-run>Compare</button>' + body + '</details>';
   }
   function runCompare() {
@@ -49483,7 +49692,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
       tops[k] = el.value;
       if (el.value !== '' && v > 0) venues.push({ operator: k, format: k === 'sportsbook' || k === 'kalshi' || k === 'polymarket' ? 'parlay' : 'power', payouts: { [n]: v }, label: OPERATOR_NAMES[k] });
     });
-    pb.cmp = { tops, pending: true, open: true };
+    const cents = {};
+    root(BUILDER)?.querySelectorAll('[data-sp-cmp-cents]').forEach((el) => {
+      const k = el.getAttribute('data-sp-cmp-cents'), v = Number(el.value);
+      cents[k] = el.value;
+      if (el.value !== '' && v > 0 && v < 100) venues.push({ operator: k, format: 'parlay', combo_price: v / 100 });
+    });
+    pb.cmp = { tops, cents, pending: true, open: true };
     paint(BUILDER, 'compare', compareHtml());
     const body = draftBody();
     api('compare-payouts', null, { legs: body.legs, venues }).then((data) => { pb.cmp.data = data; }, (err) => { pb.cmp.err = err; })
@@ -49818,6 +50033,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     else if (v === 'teams' && !L.teams.data) loadTable(page, lg, 'teams');
     else paint(page, 'view', viewHtml(lg));
     if (v === 'record') loadPropRecord(page, lg);
+    if (v === 'futures' && !L.futures) loadFutures(page, lg);
+    if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
   let lineTimer = null;
@@ -50161,12 +50378,23 @@ function scenarioEventPhase(ev, now = Date.now()) {
     });
     el.addEventListener('click', (event) => {
       const t = event.target;
+      const bbCopy = t.closest('[data-sp-bb-copy]');
+      if (bbCopy && lg) {
+        const B = league(lg).best, note = el.querySelector('[data-sp-bb-copied]');
+        const text = (B && B.share_text) || '';
+        const clip = globalThis.navigator && globalThis.navigator.clipboard;
+        if (text && clip && clip.writeText) clip.writeText(text).then(() => { if (note) note.textContent = 'Copied.'; }, () => { if (note) note.textContent = 'Copy failed; the MCP has the same text.'; });
+        else if (note) note.textContent = 'Copy is not available here.';
+        return;
+      }
       const retry = t.closest('[data-sp-retry]');
       if (retry) {
         const what = retry.getAttribute('data-sp-retry');
         const L = lg ? league(lg) : null;
         if (what === 'board' && L) { paint(page, 'board', '<p class="sp-loading">Loading games…</p>'); loadBoard(page, lg); }
         else if (what === 'props-record' && L) loadPropRecord(page, lg);
+        else if (what === 'futures' && L) loadFutures(page, lg);
+        else if (what === 'best-bets' && L) loadBestBets(page, lg);
         else if (what === 'game' && L) openGame(page, lg, L.gameId);
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
@@ -50351,6 +50579,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (L.view === 'players' && !L.leaders.data) loadTable(page, lg, 'leaders');
         if (L.view === 'teams' && !L.teams.data) loadTable(page, lg, 'teams');
         if (L.view === 'record') loadPropRecord(page, lg);
+        if (L.view === 'futures' && (force || !L.futures)) loadFutures(page, lg);
+        if (L.view === 'best-bets' && (force || !L.best)) loadBestBets(page, lg);
       }
       if (page === BUILDER) {
         loadJournal();
