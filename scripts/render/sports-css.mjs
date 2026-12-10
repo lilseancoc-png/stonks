@@ -578,5 +578,9 @@ export function renderSportsCss() {
 .sp-bk-why ul { margin: 6px 0 0 18px; padding: 0; }
 .sp-cmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
 .sp-cmp-grid input { width: 100%; }
+.sp-sleeper ul { margin: 4px 0 6px 18px; padding: 0; font-size: 13px; line-height: 1.55; }
+.sp-sleeper-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; }
+div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
+.sp-sleeper-tag .sp-badge { margin-left: 4px; }
 `;
 }

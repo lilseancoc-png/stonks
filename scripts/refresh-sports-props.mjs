@@ -19,6 +19,8 @@ import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RUL
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
+import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
+import { loadLineHistory } from '../lib/sports/line-history.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
@@ -26,7 +28,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
 // and "Kalshi and Polymarket player props", and "Prediction-market signals".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -41,6 +43,25 @@ const requested = process.argv.find((s) => s.startsWith('--sport='))?.slice(8);
 const gameLines = !process.argv.includes('--no-game-lines');
 const ALL = ['nba', 'nfl', 'mlb', 'soccer'];
 if (requested && !ALL.includes(requested)) throw new Error('sport must be one of ' + ALL.join(', '));
+// Sleeper (2026-12-10, lib/sports/sleeper.mjs): the players file once a day
+// and the fantasy adds / drops once an hour, free and keyless, then the
+// news-before-books check against the line history this scan just wrote.
+// NFL and NBA only; never throws, never fails the run (counts only in the log).
+async function readSleeperFor(sport) {
+  const load = recordLoader(store), nowMs = Date.now();
+  const prior = await load('sleeper', { sport }).catch(() => null);
+  const people = await load('players', { sport }).catch(() => null);
+  const rec = await readSleeper({ sport, prior, players: people?.players || [], fetchJson: (url, max) => fetchJson(url, {}, fetch, max), now: nowMs });
+  if (rec.state !== 'ok') return sleeperLine(rec);
+  const games = await scheduledGamesAhead({ load, sport, nowMs, hours: 48 });
+  const files = new Map(await Promise.all(lagDates(nowMs).map(async (d) => [d, await loadLineHistory(store, sport, d)])));
+  const lag = checkNewsBeforeBooks(rec, { files, games, now: nowMs });
+  if (rec.changed || lag.flagged || lag.updated || lag.closed) {
+    const { state, changed, partial, ...keep } = rec;
+    await writeSportsJson(store, sportsKey('sleeper', { sport }), { schema_version: 1, ...keep, state });
+  }
+  return sleeperLine(rec, lag);
+}
 // Our own failure reasons, safe for a public log (no lines, names or keys).
 // Kalshi, Polymarket US and Polymarket International game lines (2026-12-10,
 // lib/sports/venue-games.mjs) and their player-prop ladders (venue-props.mjs):
@@ -199,6 +220,10 @@ for (const sport of requested ? [requested] : ALL) {
     if (venueRec?.state === 'ok' && !venueRecorded) {
       const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.now() }).catch(() => null);
       console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps`);
+    }
+    if (gameLines && SLEEPER_SPORTS.includes(sport) && sleeperOn()) {
+      const line = await readSleeperFor(sport).catch((err) => 'sleeper: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
+      console.log(`${sport}: ${line}`);
     }
   }
 }

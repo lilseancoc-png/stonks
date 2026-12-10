@@ -815,4 +815,22 @@ checks += 6;
   ok(Math.abs(tableReturn({ 3: 2.25, 2: 1.25 }, 3, breakevenPerPick({ 3: 2.25, 2: 1.25 }, 3)) - 1) < 1e-3, '3-pick flex: the breakeven chance returns exactly the stake');
   eq(breakevenPerPick({ 2: 0.5 }, 2), null, 'a table that loses even on certain picks has no breakeven');
 }
+{
+  // Sleeper (lib/sports/sleeper.mjs): get_player's `sleeper` block and its
+  // warnings, slate news' summary, and the switch.
+  const seen = new Date(NOW - 3 * 3600000).toISOString();
+  put('sleeper', { sport: 'nba' }, { version: 'sleeper-1', sport: 'nba', state: 'ok', as_of: seen, players_read_utc: seen, trending_read_utc: seen,
+    players: { s1: { name: gsStar.name, team: 'gs', pos: 'G', inj: 'Questionable', part: 'Ankle', pid: gsStar.player_id } }, match: { kept: 1, matched: 1 },
+    trending: { read_utc: seen, add: [['s1', 300]], drop: [] }, changes: [{ seen_utc: seen, sid: 's1', player_id: gsStar.player_id, name: gsStar.name, team: 'gs', kind: 'injury', from: null, to: 'Questionable', worse: true }], lags: [] });
+  const sp = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 5 })).structuredContent;
+  ok(sp.results.sleeper?.state === 'ok' && sp.results.sleeper.inj === 'Questionable' && sp.results.sleeper.trending.adds_24h === 300, 'get_player carries Sleeper\'s listing and fantasy adds');
+  ok(sp.warnings.some((w) => /^SLEEPER_NEWS: injury none -> Questionable/.test(w)), 'and warns on fresh Sleeper news');
+  const spOff = (await tool('sports_get_player', { sport: 'nba', player_id: gsStar.player_id, games: 5 }, { env: { SPORTS_SLEEPER: '0' } })).structuredContent;
+  ok(!spOff.results.sleeper && !spOff.warnings.some((w) => /SLEEPER/.test(w)), 'SPORTS_SLEEPER=0 leaves it out');
+  const sn = (await tool('sports_get_slate_news', { sport: 'nba' })).structuredContent;
+  ok(sn.results.sleeper?.match?.matched === 1 && sn.results.sleeper.note && sn.results.sleeper.changes_14d === 1, 'slate news carries the Sleeper summary');
+  const snOff = (await tool('sports_get_slate_news', { sport: 'nba' }, { env: { SPORTS_SLEEPER: '0' } })).structuredContent;
+  ok(!snOff.results.sleeper, 'and leaves it out when off');
+  objects.delete(sportsKey('sleeper', { sport: 'nba' }));
+}
 console.log(`Sports MCP smoke passed (${checks} checks).`);

@@ -600,6 +600,56 @@ median or a model.
   the record stays). Test `node scripts/sports-venue-signals-smoke.mjs` (run by
   `sports-venue-futures-smoke`).
 
+## Sleeper news and fantasy adds (2026-12-10)
+
+Owner ask after the Kalshi / Polymarket builds: "add the Sleeper API then. Make
+sure its integrated properly". Sleeper's public read API (`api.sleeper.app/v1`,
+free, no key, read-only; non-commercial use with attribution, which this
+Owner-only section is) has no betting lines. It gives every player's injury
+status, practice participation, depth-chart spot and news time, and the
+players most added and dropped in fantasy leagues. NFL and NBA only. No AI
+call. Context only: nothing reaches a pick, a grade, the books' median or a
+model, and the NBA / NFL pick rules are unchanged.
+
+- **Reads (`lib/sports/sleeper.mjs`, `readSleeper`).** The hourly props scan
+  reads `/players/<sport>` (about 5 MB) once every 20 hours and
+  `/players/<sport>/trending/add|drop?lookback_hours=24&limit=50` once every 50
+  minutes, into `<sport>/sleeper.json`. Kept: rostered players (NFL QB, RB,
+  WR, TE, FB), slimmed to name, team, position, status, injury and body part,
+  notes, practice, depth chart spot and order, news time. A failed read keeps
+  the stored parts and says so in `reads`; the run never fails on it.
+- **Matching (`matchPlayers`).** NFL by the gsis id, then the ESPN id, then the
+  name with the team, then a name only one of our players carries; two Sleeper
+  ids never take one of ours. Counts in `match`.
+- **Changes (`diffPlayers`).** Between two players files: injury, practice,
+  depth-chart order, team and roster status, each with the time we saw it and
+  Sleeper's news time; 14 days kept (600 at most). A player new to the file and
+  the first file make none.
+- **News before books (`checkNewsBeforeBooks`).** After each scan, for changes
+  seen in the last 36 hours, the player's own lines (and, when an injury gets
+  worse to doubtful or out, his teammates' lines) on today's and tomorrow's
+  line history are flagged when the PrizePicks line, or the books' newest step,
+  was last set before Sleeper's news time. One open flag per line, the player's
+  own news first. Each flag then notes a later PrizePicks or book move (or a
+  pulled line) and closes at the start; `lag_summary` counts how often a
+  flagged line moved later and the median minutes it took. A line set by a scan
+  that did not see the provider's own change time can only be flagged less, not
+  more. It is a record, not a rule: whether it pays is untested.
+- **Shown.** The props board tags each pick (injury, practice, depth, fantasy
+  adds / drops, the last change, a "News before line moved" badge), saved with
+  the pick record; the player page's forecast block (listing, changes, flags);
+  each scheduled game panel's **Sleeper news** section (players listed per team,
+  changes in 48 hours, fantasy movers, flags; open while a flag stands), with a
+  link to sleeper.com. MCP: `sports_get_player` `sleeper` (warnings
+  `SLEEPER_NEWS`, `NEWS_BEFORE_BOOKS`), `sports_get_slate_news` per-game
+  `sleeper` and the record's summary (`NEWS_BEFORE_BOOKS`, `NO_SLEEPER`), and
+  `sports_get_board` `sleeper` per line. The scan's public log prints counts
+  only.
+- Switch `SPORTS_SLEEPER` (Owner Settings, Live site; off = no reads, nothing
+  shown, the record stays). Test `node scripts/sports-sleeper-smoke.mjs` (run by
+  `sports-venue-signals-smoke`); MCP checks in `sports-mcp-smoke`. The host is
+  blocked from the build sandbox, so the first live props scan proves the reads.
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,
@@ -2300,6 +2350,7 @@ Update Checker lists the pages as on-demand.
 | MLB expected stats | [Baseball Savant](https://baseballsavant.mlb.com/leaderboard/expected_statistics) expected-statistics leaderboard CSV, two reads a finished season (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
 | Soccer closing odds | [football-data.co.uk](https://www.football-data.co.uk/) league result CSVs (five leagues), at most once a day each (since 2026-12-03) | Free, no key; private research only | `sports-mlb-soccer-data` |
 | MLB and soccer game prices on Kalshi | Kalshi's public read API (MLB winner and run line, one winner series per soccer competition), read by the data job (since 2026-12-03) | Free, no key, read-only | `sports-mlb-soccer-data` |
+| Sleeper | Sleeper's public read API (players file once a day, trending adds / drops hourly), read by the props scan (since 2026-12-10), NFL and NBA | Free, no key, read-only; non-commercial with attribution; private research only | `sports-sleeper` |
 | Lines | Typed in, or read from a screenshot by Claude/ChatGPT | — | `sports-pick-builder` |
 
 ### Book-price fallbacks (2026-11-13)

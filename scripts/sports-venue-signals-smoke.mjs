@@ -127,3 +127,4 @@ ok(/function tbSignalsHtml/.test(read('../scripts/render/sports-client.mjs')), '
 
 if (failures) { console.error(`${failures} venue-signals check(s) failed`); process.exit(1); }
 console.log('sports venue signals smoke: all passed');
+await import('./sports-sleeper-smoke.mjs');

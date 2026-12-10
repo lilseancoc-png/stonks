@@ -466,7 +466,7 @@ export function sportsFactory(host, doc, options) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) +
       '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
@@ -529,7 +529,7 @@ export function sportsFactory(host, doc, options) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -1126,6 +1126,67 @@ export function sportsFactory(host, doc, options) {
     const tm = names.length ? ' Teammates listed out: ' + names.join(', ') + (withMin ? (nflOut ? ' a game as regulars.' : ', usual minutes a game.') : '.') : '';
     return '<p class="sp-avail' + (a.out || a.unsure ? ' sp-model-warn' : ' sp-muted') + '">' + own + '.' + nfl + tm + '</p>';
   }
+  // Sleeper (free fantasy API): who is listed, practice, depth, fantasy adds,
+  // and lines where the news came before PrizePicks or the books moved.
+  // Context only; it never changes a pick.
+  const SLEEPER_LINK = '<a href="https://sleeper.com" target="_blank" rel="noopener">Sleeper</a>';
+  function slKind(k) { return { injury: 'injury', practice: 'practice', depth: 'depth chart', team: 'team', status: 'status' }[k] || escape(k || ''); }
+  function slVal(v) { return v == null || v === '' ? 'none' : escape(String(v)); }
+  function sleeperTagHtml(p) {
+    const t = p && p.sleeper;
+    if (!t) return '';
+    const bits = [];
+    if (t.injury) bits.push('<b>' + escape(t.injury) + '</b>');
+    if (t.practice) bits.push('practice ' + escape(t.practice));
+    if (t.depth) bits.push('depth ' + escape(t.depth));
+    if (t.adds_24h || t.drops_24h) bits.push('fantasy +' + num(t.adds_24h || 0) + ' / −' + num(t.drops_24h || 0) + ' in 24h');
+    if (t.change) bits.push(slKind(t.change.kind) + ': ' + slVal(t.change.from) + ' → ' + slVal(t.change.to));
+    const lag = t.news_before_books;
+    const warn = lag ? ' <span class="sp-badge sp-badge-review" title="Sleeper had news on ' + escape(lag.about) + ' before ' + (lag.pp_lag && lag.books_lag ? 'PrizePicks and the books' : lag.pp_lag ? 'PrizePicks' : 'the books') + ' moved this line">News before line moved</span>' : '';
+    return bits.length || warn ? '<p class="sp-note sp-sleeper-tag">Sleeper: ' + bits.join(' · ') + warn + '</p>' : '';
+  }
+  function sleeperChangesHtml(list) {
+    return '<ul>' + list.map((c) => '<li>' + (c.name ? '<b>' + escape(c.name) + '</b> · ' : '') + slKind(c.kind) + ': ' + slVal(c.from) + ' → ' + slVal(c.to) + ' <small class="sp-muted">' + escape(fmtWhen(c.news_utc || c.seen_utc, zone())) + '</small></li>').join('') + '</ul>';
+  }
+  function sleeperLagsHtml(list) {
+    return '<ul>' + list.map((L) => {
+      const n = L.news || {}, A = L.after || {};
+      const behind = [L.pp_lag ? 'PrizePicks line ' + num(L.pp_line) + ' not moved' : '', L.books_lag ? 'books' + (L.books_line != null ? ' ' + num(L.books_line) : '') + ' not moved' : ''].filter(Boolean).join(', ');
+      const later = A.pp_moved_utc ? '; PrizePicks moved to ' + num(A.pp_line) + ' at ' + escape(fmtWhen(A.pp_moved_utc, zone())) : A.pulled ? '; PrizePicks pulled it' : '';
+      return '<li><b>' + escape(label(L.stat || '')) + '</b>' + (L.role === 'teammate' ? ' (teammate news: ' + escape(n.name || '') + ')' : '') + ': ' + slKind(n.kind) + ' → ' + slVal(n.to) +
+        ' at ' + escape(fmtWhen(n.news_utc || L.flagged_utc, zone())) + (behind ? '; ' + behind : '') + later + '</li>';
+    }).join('') + '</ul>';
+  }
+  function sleeperPlayerHtml(P) {
+    const S = P && P.sleeper;
+    if (!S) return '';
+    if (S.state !== 'ok') return '<p class="sp-muted sp-sleeper">' + SLEEPER_LINK + ': this player is not matched to a Sleeper listing.</p>';
+    const parts = [S.inj ? 'listed <b>' + escape(S.inj) + '</b>' + (S.part ? ' (' + escape(S.part) + ')' : '') + (S.inj_start ? ' since ' + escape(S.inj_start) : '') : 'not listed injured'];
+    if (S.practice) parts.push('practice: ' + escape(S.practice) + (S.practice_desc ? ' (' + escape(S.practice_desc) + ')' : ''));
+    if (S.depth_pos && S.depth_order != null) parts.push('depth chart ' + escape(S.depth_pos) + num(S.depth_order));
+    if (S.trending) parts.push('fantasy adds ' + num(S.trending.adds_24h) + ', drops ' + num(S.trending.drops_24h) + ' in 24h');
+    if (S.news_utc) parts.push('news ' + escape(fmtWhen(S.news_utc, zone())));
+    return '<div class="sp-sleeper' + (S.news_before_books ? ' sp-model-warn' : '') + '"><p>' + SLEEPER_LINK + ': ' + parts.join(' · ') + '.' + (S.notes ? ' <span class="sp-muted">' + escape(S.notes) + '</span>' : '') + '</p>' +
+      (S.news_before_books ? '<p><b>News before the line moved</b></p>' + sleeperLagsHtml(S.news_before_books) : '') +
+      (S.changes ? '<details><summary>Sleeper changes (' + S.changes.length + ')</summary>' + sleeperChangesHtml(S.changes) + '</details>' : '') + '</div>';
+  }
+  function sleeperGameHtml(lg) {
+    const G = league(lg).game, S = G && G.sleeper;
+    if (!S) return '';
+    const g = G.game;
+    const teamsHtml = [g.away_team, g.home_team].map((t) => {
+      const list = (S.listed && S.listed[t]) || [];
+      return '<div><h6>' + team(t) + ' (' + list.length + ' listed)</h6>' + (list.length ? '<ul>' + list.map((p) => '<li>' + (p.player_id ? '<button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.name) + '</button>' : escape(p.name)) +
+        (p.pos ? ' · ' + escape(p.pos) : '') + ' · <b>' + escape(p.inj || 'no status') + '</b>' + (p.part ? ' (' + escape(p.part) + ')' : '') + (p.practice ? ' · practice ' + escape(p.practice) : '') + '</li>').join('') + '</ul>' : '<p class="sp-muted">Nobody listed.</p>') + '</div>';
+    }).join('');
+    const lags = S.news_before_books || [], changes = S.changes || [], movers = S.trending || [];
+    return '<details class="sp-tb sp-sleeper"' + (lags.length ? ' open' : '') + '><summary>Sleeper news' + (lags.length ? ' · ' + lags.length + ' line' + (lags.length === 1 ? '' : 's') + ' behind the news' : '') + '</summary>' +
+      (lags.length ? '<h6>News before the line moved</h6>' + sleeperLagsHtml(lags) : '') +
+      '<div class="sp-sleeper-teams">' + teamsHtml + '</div>' +
+      (changes.length ? '<h6>Changes in the last 48 hours</h6>' + sleeperChangesHtml(changes) : '') +
+      (movers.length ? '<h6>Fantasy adds and drops, last 24 hours</h6><ul>' + movers.map((m) => '<li>' + escape(m.name) + ' · ' + team(m.team) + ' · +' + num(m.adds_24h) + ' / −' + num(m.drops_24h) + '</li>').join('') + '</ul>' : '') +
+      '<p class="sp-note">From ' + SLEEPER_LINK + '’s free API' + (S.players_read_utc ? ', players read ' + escape(fmtWhen(S.players_read_utc, zone())) : '') + '. ' + escape(S.note || '') + '</p></details>';
+  }
   // The official NFL report line and roster status (empty for NBA).
   function officialHtml(a) {
     const o = a && a.official;
@@ -1261,7 +1322,7 @@ export function sportsFactory(host, doc, options) {
   function forecastBlockHtml(P, lg) {
     const F = P.forecast, G = P.next_game;
     if (!G) return '';
-    if (!F) return '<h5>Model forecast for the next game</h5>' + availHtml(P) + '<p class="sp-muted">The model has not been fitted yet.</p>';
+    if (!F) return '<h5>Model forecast for the next game</h5>' + availHtml(P) + sleeperPlayerHtml(P) + '<p class="sp-muted">The model has not been fitted yet.</p>';
     // Stats the model does not cover for this position share one row
     // instead of repeating the same sentence on each.
     const offPos = P.stats.filter((st) => (F.forecasts[st] || {}).reason === 'position');
@@ -1279,7 +1340,7 @@ export function sportsFactory(host, doc, options) {
     // empty columns (and does not run off a phone screen).
     const table = any ? '<div class="sp-table-wrap"><table class="sp-table sp-fc" data-nosort><thead><tr><th>Stat</th><th class="sp-n">Expected</th><th class="sp-n">80% range</th><th>Chance of the over at each line</th></tr></thead><tbody>' + fr + '</tbody></table></div>' + offNote
       : fcNoneHtml(P.stats, F, lg);
-    return '<h5>Model forecast for the next game</h5><p class="sp-muted sp-fc-game">' + (F.home ? 'vs ' : '@ ') + team(F.opponent) + ' · ' + escape(fmtWhen(G.start_utc, zone())) + '</p>' + availHtml(P) + fcInputsHtml(P) + table +
+    return '<h5>Model forecast for the next game</h5><p class="sp-muted sp-fc-game">' + (F.home ? 'vs ' : '@ ') + team(F.opponent) + ' · ' + escape(fmtWhen(G.start_utc, zone())) + '</p>' + availHtml(P) + sleeperPlayerHtml(P) + fcInputsHtml(P) + table +
       (any ? '<p class="sp-note">Built from ' + escape(any.games) + ' stored games: about ' + escape(any.expected_opportunity) + ' ' + escape(any.unit) + ' expected' + (any.regular_role ? '' : ' (a smaller role than the check covers, so it stays experimental)') +
         ', opponent factor ' + escape(any.opponent_factor) + ', ' + (F.home ? 'home' : 'away') + '. Model fitted on games through ' + escape(any.as_of_date ? fmtDay(any.as_of_date) + ' ' + any.as_of_date.slice(0, 4) : '—') + '. A forecast, not a promise: ' +
         (lg === 'nba' ? 'rest and role changes are not in the data; regular teammates listed out are counted for the stats where that helped in testing.'
