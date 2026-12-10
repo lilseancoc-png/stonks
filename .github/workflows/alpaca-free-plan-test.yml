@@ -6,6 +6,7 @@ name: Alpaca free-plan test
 on:
   push:
     branches: [claude/alpaca-free-plan-test]
+    paths: [scripts/alpaca-free-plan-test.mjs, .github/workflows/alpaca-free-plan-test.yml]
   workflow_dispatch:
 
 permissions:

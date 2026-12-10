@@ -1,0 +1,33 @@
+name: tastytrade data test
+
+# One-off, read-only check of what tastytrade's API returns with our key
+# (quotes, market metrics, chains, earnings). GET requests only after the token
+# exchange; no orders. Logs print status codes and counts only. Not part of the
+# site build.
+on:
+  push:
+    branches: [claude/alpaca-free-plan-test]
+    paths: [scripts/tastytrade-test.mjs, .github/workflows/tastytrade-test.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Run the tastytrade test
+        env:
+          TASTYTRADE_API_KEY: ${{ secrets.TASTYTRADE_API_KEY }}
+          TASTYTRADE_CLIENT_ID: ${{ secrets.TASTYTRADE_CLIENT_ID }}
+          TASTYTRADE_CLIENT_SECRET: ${{ secrets.TASTYTRADE_CLIENT_SECRET }}
+          TASTYTRADE_REFRESH_TOKEN: ${{ secrets.TASTYTRADE_REFRESH_TOKEN }}
+        run: node scripts/tastytrade-test.mjs
