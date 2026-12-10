@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-10
+
+### Added
+
+- **Kalshi and Polymarket game lines in Sports** (Owner ask: sports lines and predictions from Kalshi and Polymarket): the hourly props scan reads Kalshi, Polymarket US and Polymarket International (reference only) for every game in the next 48 hours from their free public feeds (no account, key or order), keeps tight contracts with the cost of a $1 payout after fees, adds each venue's main line to the books grid and line history (never a pick, the books' median or the stale-line flag), and sets each venue against the team model on the game panel, MCP `sports_team_odds` (`venues`, `venue_prices`, `VENUE_STALE` / `VENUE_DISAGREES`), `sports_scan_team_odds` and the game-day odds line (`lib/sports/venue-games.mjs`, `<sport>/venue-games.json`). Owner Settings switch `SPORTS_PM_GAMES`. No AI call.
+
 ## 2026-12-09
 
 ### Added

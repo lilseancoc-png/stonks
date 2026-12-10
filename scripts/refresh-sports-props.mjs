@@ -13,14 +13,17 @@ import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
 import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
-import { leaguesAhead, gamesAhead } from '../lib/sports/read.mjs';
+import { leaguesAhead, gamesAhead, scheduledGamesAhead } from '../lib/sports/read.mjs';
+import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES } from '../lib/sports/venue-games.mjs';
+import { fetchJson } from '../lib/sports/prop-sources.mjs';
+import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
-// "Looser NBA price check".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG'];
+// "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -36,10 +39,31 @@ const gameLines = !process.argv.includes('--no-game-lines');
 const ALL = ['nba', 'nfl', 'mlb', 'soccer'];
 if (requested && !ALL.includes(requested)) throw new Error('sport must be one of ' + ALL.join(', '));
 // Our own failure reasons, safe for a public log (no lines, names or keys).
+// Kalshi, Polymarket US and Polymarket International game lines (2026-12-10,
+// lib/sports/venue-games.mjs): free public reads, no key, for the stored games
+// of the next 48 hours, written to <sport>/venue-games.json. Never throws.
+async function readVenues(sport) {
+  const load = recordLoader(store), nowMs = Date.now();
+  const games = await scheduledGamesAhead({ load, sport, nowMs, hours: VENUE_RULES.hoursAhead });
+  const teams = sport === 'soccer' && games.length ? (await load('players', { sport }).catch(() => null))?.teams || null : null;
+  const rec = await readVenueGames({ sport, games, teams, now: nowMs, fetchJson: (url) => fetchJson(url, {}, fetch, 24 * 1024 * 1024) });
+  if (rec.state === 'ok') await writeSportsJson(store, sportsKey('venue-games', { sport }), { schema_version: 1, ...rec });
+  return rec;
+}
 const SAFE_REASONS = new Set(['a current feed is unavailable',
   'a current feed is unavailable; NBA outage evidence retained', 'NBA reference feed unavailable; outage evidence retained', 'recording is unavailable or busy']);
 for (const sport of requested ? [requested] : ALL) {
   let feeds = '';
+  // The prediction markets come first, apart from PropLine: a skipped or
+  // failed PropLine read still records them. The NBA research collector
+  // (--no-game-lines) leaves them to the hourly scan.
+  let venueRec = null, venueRecorded = false;
+  if (gameLines && venueGamesOn()) {
+    try {
+      venueRec = await readVenues(sport);
+      console.log(`${sport}: ${venueGamesLine(venueRec)}`);
+    } catch { console.log(`${sport}: prediction markets unavailable (unexpected error)`); }
+  }
   try {
     // MLB and soccer (2026-12-01) read PropLine only when a stored game
     // starts within 36 hours; soccer asks only for the leagues playing then
@@ -89,6 +113,12 @@ for (const sport of requested ? [requested] : ALL) {
     // (counts only in the log).
     const archived = await archiveLines({ store, sport, lines: view.line_index, gameLines: view.game_line_index || [], now });
     console.log(`${sport}: line archive ${archived.state}; ${archived.added} new lines, ${archived.moved} moved, ${archived.games || 0} game spreads/totals`);
+    // Each venue's main line joins the books' game rows as an extra book.
+    if (venueRec?.state === 'ok') {
+      if (Array.isArray(view.game_book_index)) mergeVenueRows(view.game_book_index, venueRec, sport);
+      else Object.defineProperty(view, 'game_book_index', { value: mergeVenueRows([], venueRec, sport) });
+      venueRecorded = true;
+    }
     // Every step of every line (lib/sports/line-history.mjs; counts only).
     const history = await recordLineHistory({ store, sport, view, sources, now });
     console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
@@ -134,6 +164,13 @@ for (const sport of requested ? [requested] : ALL) {
     failed = true;
     const reason = SAFE_REASONS.has(err?.message) ? err.message : `unexpected ${err?.name || 'error'}`;
     console.error(`${sport}: prop refresh failed (${reason};${feeds || ' feeds not read'}); existing record preserved`);
+  } finally {
+    // No PropLine view this run (no game in its window, or a failed read):
+    // the venues' rows still go into the line history on their own.
+    if (venueRec?.state === 'ok' && !venueRecorded) {
+      const h = await recordLineHistory({ store, sport, view: { game_book_index: mergeVenueRows([], venueRec, sport) }, sources: {}, now: Date.now() }).catch(() => null);
+      console.log(`${sport}: prediction-market line history ${h?.state || 'unavailable'}; ${h?.steps ?? 0} steps`);
+    }
   }
 }
 if (failed) process.exitCode = 1;

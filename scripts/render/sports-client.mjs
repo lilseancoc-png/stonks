@@ -863,6 +863,35 @@ export function sportsFactory(host, doc, options) {
       rows.map(([what, t, k, m]) => '<tr><td>' + escape(what) + '</td><td>' + team(t) + '</td><td class="sp-n"><b>' + pct(k) + '</b></td><td class="sp-n">' + pct(m) + '</td><td class="sp-n">' + gapCell(k, m) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<p class="sp-muted">Kalshi’s mid price (between bid and ask) from the data run ' + (age == null ? '' : age < 1 ? 'under an hour ago' : age + ' hour' + (age === 1 ? '' : 's') + ' ago') + '; the winner prices (and a soccer draw) are scaled to add to 100%. A gap of 5+ points is marked. <a href="' + escape(K.url) + '" target="_blank" rel="noopener">Kalshi</a></p>';
   }
+  // Kalshi and Polymarket game lines after each venue's fee (venue-games.mjs,
+  // 2026-12-10): each venue's main moneyline, spread and total beside the
+  // model, then the best price across venues and the model's best value.
+  function tbVenuesHtml(TB) {
+    const V = TB.venues;
+    if (!V || !V.venues) return '';
+    const age = V.as_of ? Math.round((Date.now() - Date.parse(V.as_of)) / 60000) : null;
+    const cents = (c) => (c == null ? '–' : Math.round(c * 1000) / 10 + '¢');
+    const amer = (a) => (a == null ? '' : ' <span class="sp-muted">(' + (a > 0 ? '+' : '') + a + ')</span>');
+    const gapCell = (d) => '<span class="' + (Math.abs(d) >= 0.05 ? 'sp-model-warn' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>';
+    const evCell = (e) => '<span class="' + (e > 0 ? 'sp-pos' : 'sp-muted') + '">' + (e > 0 ? '+' : e < 0 ? '−' : '') + Math.abs(Math.round(e * 1000) / 10).toFixed(1) + '%</span>';
+    const row = (r, name) => '<tr><td>' + escape(name) + '</td><td>' + escape(r.label) + '</td><td class="sp-n"><b>' + cents(r.cost) + '</b>' + amer(r.american) + '</td><td class="sp-n">' + pct(r.venue_chance) + '</td><td class="sp-n">' + pct(r.model) + '</td><td class="sp-n">' + gapCell(r.gap) + '</td><td class="sp-n">' + evCell(r.ev_per_dollar) + '</td></tr>';
+    const head = '<thead><tr><th>Venue</th><th>Bet</th><th class="sp-n" title="What a $1 payout costs, after the venue fee">Cost</th><th class="sp-n" title="Mid price, between bid and ask">Venue</th><th class="sp-n">Model</th><th class="sp-n" title="Model minus venue, in points">Gap</th><th class="sp-n" title="The model’s expected return per $1 at the cost after fee">Exp. return</th></tr></thead>';
+    const body = [];
+    const notes = [];
+    Object.keys(V.venues).forEach((k) => {
+      const v = V.venues[k];
+      const name = v.name + (v.tradable ? '' : ' (reference)');
+      (v.model_vs || []).forEach((r) => body.push(row(r, name)));
+      if (v.note) notes.push(escape(v.name) + ': ' + escape(v.note));
+    });
+    if (!body.length) return '';
+    let html = '<div class="sp-table-wrap"><table class="sp-table sp-tb-table sp-tb-venues" data-nosort>' + head + '<tbody>' + body.join('') + '</tbody></table></div>';
+    if ((V.best_prices || []).length) html += '<p class="sp-muted"><b>Best price for the same bet:</b> ' + V.best_prices.map((r) => escape(r.label) + ' ' + cents(r.cost) + ' on ' + escape((V.venues[r.venue] || {}).name || r.venue)).join('; ') + '.</p>';
+    if ((V.value || []).length) html += '<p class="sp-muted"><b>Model rates above its cost:</b> ' + V.value.map((r) => escape(r.label) + ' on ' + escape((V.venues[r.venue] || {}).name || r.venue) + ' at ' + cents(r.cost) + ' (' + evCell(r.ev_per_dollar) + ')').join('; ') + '. Context only, never a pick.</p>';
+    const links = Object.keys(V.venues).map((k) => '<a href="' + escape(V.venues[k].url) + '" target="_blank" rel="noopener">' + escape(V.venues[k].name) + '</a>').join(' · ');
+    html += '<p class="sp-muted">Main lines only (the full ladders are in the MCP). Cost is a $1 payout after the venue’s fee, from tight contracts only (10¢ or less wide); read ' + (age == null ? '' : age < 60 ? age + ' minutes ago' : Math.round(age / 60) + ' hours ago') + (V.stale ? ', <span class="sp-model-warn">older than 3 hours</span>' : '') + '. ' + notes.join(' ') + ' ' + links + '</p>';
+    return html;
+  }
   function tbLadderHtml(TB, lg) {
     const fc = TB.forecast, rows = TB.ladder || [];
     const checks = (TB.check || {}).markets || {};
@@ -958,6 +987,7 @@ export function sportsFactory(host, doc, options) {
       '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi, lg) +
       (TB.margin_bands ? '<h6>Winning margin</h6>' + tbBandsHtml(TB, g) : '') +
       (TB.kalshi ? '<h6>Kalshi vs the model</h6>' + tbKalshiHtml(TB, g) : '') +
+      (TB.venues ? '<h6>Kalshi and Polymarket vs the model</h6>' + tbVenuesHtml(TB) : '') +
       '<h6>Lines</h6>' + tbLadderHtml(TB, lg) + teamsBlock +
       '<p class="sp-note">A forecast, not a promise. The model rates each team’s offense and defense from final scores (this season and last), adds home edge, and turns the expected margin and total into chances for every whole-number result, with the shape learned from past games (NBA has no ties; NFL lands on 3 and 7 more often). “Passed the check” means 300+ held-out games and chances off by 3 points or less (or no more than luck allows). Injuries and rest decisions are not in the data; the books’ line usually knows about them, which is why the model starts from it. Nothing is placed.</p>');
   }
@@ -1420,7 +1450,7 @@ export function sportsFactory(host, doc, options) {
   // (standard, Goblin, Demon) next to each sportsbook's main line and odds,
   // so the owner can see when the line setters moved a player and how far.
   const BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', pinnacle: 'Pinnacle', betrivers: 'BetRivers', fanatics: 'Fanatics', bovada: 'Bovada', unibet: 'Unibet',
-    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
+    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket US', polymarket_intl: 'Polymarket Intl', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
   const bookName = (b) => BOOK_NAMES[b] || String(b || '');
   const lhOdds = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : 'even') : '—');
   const lhPct = (v) => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) + '%' : '—');
