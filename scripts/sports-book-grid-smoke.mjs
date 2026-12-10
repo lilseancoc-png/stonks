@@ -246,3 +246,6 @@ ok(/SITE_KEYS = \[[^\]]*'SPORTS_BOOK_STUDY'/.test(readFileSync(new URL('./sports
 ok(!('nfl' in GRID_EXTRA_BOOKS) || !GRID_EXTRA_BOOKS.nfl.includes('underdog'), 'no Underdog request for NFL (PropLine has none)');
 
 console.log(`sports-book-grid-smoke: ${checks} checks passed`);
+
+// Kalshi / Polymarket game lines (2026-12-10).
+await import('./sports-venue-games-smoke.mjs');

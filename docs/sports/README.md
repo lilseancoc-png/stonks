@@ -424,6 +424,48 @@ player. `lib/sports/line-history.mjs`.
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
 
+## Kalshi and Polymarket game lines (2026-12-10)
+
+Owner ask: "sports lines/predictions" from Kalshi and Polymarket, "and anything
+else related". Read-only public data: no account, key or order. No AI call.
+
+- **Read (`lib/sports/venue-games.mjs`, `readVenueGames`).** The hourly props
+  scan reads three free, keyless feeds for every game in the next 48 hours,
+  in parallel inside 25 seconds, and writes `<sport>/venue-games.json` (only
+  when a venue answered): Kalshi (`KX<league>GAME`, `SPREAD`, `TOTAL`,
+  `TEAMTOTAL`; soccer per competition), Polymarket US
+  (`gateway.polymarket.us/v1/sports/<id>/events`: moneyline, full alt
+  spread and total ladders, team totals; halves and quarters left out) and
+  Polymarket International (gamma, reference only: not open to US traders,
+  never in "best price" or "value"). Events are matched to stored games by
+  team (nickname, abbreviation, soccer name) and a start within 12 hours.
+- **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
+  keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
+  fees** (Kalshi 0.07 x P x (1 - P), Polymarket US its market fee rate x P x
+  (1 - P); none counted for International) with the American price of that
+  cost. The other side of a two-way contract is 1 - ask / 1 - bid.
+- **Main line.** Per venue the moneyline and the home spread and total rung
+  nearest 50%, a tie going to the tighter quote. Main lines join the books
+  grid's game rows (`extra`, `venue`), so they count in the grid consensus
+  and the line history (`game_books`) but never in a pick, the books' median
+  or the stale-line flag. A PropLine reference row with the same book key is
+  kept, not replaced.
+- **Against the model.** `team_bets.venues` (`venueVsModel` in
+  `team-bets.mjs`): each venue's main lines priced by the team game model
+  (venue chance, cost, model chance, gap, expected return per $1 at the
+  cost), the cheapest tradable price for each bet across venues, up to eight
+  tradable bets the model calls positive, and `stale` after 3 hours. Shown on
+  the game panel ("Kalshi and Polymarket vs the model"), MCP
+  `sports_team_odds` (`venues`, `venue_prices` on each typed bet, warnings
+  `VENUE_STALE` / `VENUE_DISAGREES`), `sports_scan_team_odds` (venue gaps) and
+  the `sports_game_day` odds line (cost of a $1 payout on each tradable venue).
+- **Checked live 2026-12-10** (CHI at ORL): all three venues read ORL -8.5,
+  total 221.5, ORL ~74.5% to win. Polymarket US sports markets carry no
+  volume field, so its volume stays empty. Switch `SPORTS_PM_GAMES` (Owner
+  Settings, Live site); the research collector (`--no-game-lines`) skips it.
+  Test `node scripts/sports-venue-games-smoke.mjs` (run by
+  `sports-book-grid-smoke`).
+
 ## Cross-book comparison (2026-12-09)
 
 Owner asks: compare the same line and payout across PrizePicks, Underdog,

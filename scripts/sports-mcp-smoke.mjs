@@ -355,6 +355,19 @@ eq([G2.game_lines?.favorite, G2.game_lines?.total], ['gs', 228.5], 'the game vie
   const K = TK.structuredContent.results.kalshi;
   ok(K && K.winner.gs.kalshi === 0.62 && K.win_by[0].wins_by === '6+' && Math.abs(K.win_by[0].model - R.win_by_ladder.gs['6+']) < 0.002, 'Kalshi prices beside the model at the same threshold');
   ok(TK.structuredContent.warnings.some((w) => /^KALSHI_DISAGREES: GS by 6\+/.test(w)) === (Math.abs(K.win_by[0].gap) >= 0.05), 'a 5-point gap is flagged');
+  // Kalshi / Polymarket game lines after fees (venue-games.mjs, 2026-12-10).
+  eq(R.venues, null, 'no prediction-market read stored yet');
+  const vb = (market, team, line, side, ask, p) => ({ market, team, line, side, p, bid: ask - 0.02, ask, fee: 0.0175, cost: ask + 0.0175, american: -110 });
+  put('venue-games', { sport: 'nba' }, { schema_version: 1, version: 'venue-games-1', sport: 'nba', state: 'ok', fetched_utc: new Date(NOW - 1800000).toISOString(), venues: { kalshi: { state: 'ok' } },
+    games: { mnext1: { home: 'gs', away: 'bos', start_utc: new Date(NOW + 3600000).toISOString(), venues: {
+      kalshi: { tradable: true, url: 'https://kalshi.com/markets/kxnbagame', bets: [vb('moneyline', 'gs', null, null, 0.64, 0.63), vb('moneyline', 'bos', null, null, 0.38, 0.37), vb('spread', 'bos', 4.5, null, 0.5, 0.49), vb('spread', 'gs', -4.5, null, 0.52, 0.51), vb('total', null, 228.5, 'over', 0.5, 0.49), vb('total', null, 228.5, 'under', 0.52, 0.51)] },
+      polymarket_intl: { tradable: false, url: 'https://polymarket.com', bets: [vb('spread', 'bos', 4.5, null, 0.45, 0.44)].map((b) => ({ ...b, fee: 0, cost: 0.45 })) } } } } });
+  const TV = await tool('sports_team_odds', { sport: 'nba', game_id: 'mnext1', bets: [{ market: 'spread', team: 'bos', line: 4.5 }, { market: 'total', side: 'over', line: 228.5 }] });
+  const V = TV.structuredContent.results.venues;
+  ok(V && V.venues.kalshi.main.spread.home_line === -4.5 && V.venues.kalshi.model_vs.length === 6 && V.venues.polymarket_intl.tradable === false, 'the venues beside the model: main lines, the reference venue marked');
+  const vp = TV.structuredContent.results.bets[0].venue_prices;
+  ok(vp.length === 2 && vp[0].venue === 'polymarket_intl' && TV.structuredContent.results.bets[1].venue_prices.length === 1, 'each typed bet carries the venues posting it, cheapest first');
+  ok(!TV.structuredContent.warnings.some((w) => /VENUE_STALE/.test(w)), 'a fresh read is not stale');
   ok(R.check.moneyline.n > 0 && ['validated', 'not_validated', 'learning'].includes(R.check.moneyline.status), 'how each market held up');
   ok(T.structuredContent.warnings.some((w) => /WIDTH_UNTESTED/.test(w)), 'NBA market widths are flagged as untested');
   ok(feedCalls.some(([sp, parts]) => sp === 'nba' && /reference/.test(parts) && /game_lines/.test(parts)), 'the live sportsbook read, game lines included, is asked for NBA');
