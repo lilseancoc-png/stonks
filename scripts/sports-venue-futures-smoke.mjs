@@ -128,6 +128,24 @@ const soccer = await readVenueFutures({ sport: 'soccer', teams: reg, now: NOW, e
 } });
 ok(soccer.state === 'ok' && soccer.markets.eng_title?.league === 'eng.1' && soccer.markets.eng_title.outcomes[0].team === 'ars' && Object.keys(soccer.markets.eng_title.outcomes[0].chances).length === 2, 'soccer: the league title from both venues, matched to the club');
 
+// ---- the page route (?sports=futures) -----------------------------------------------------------
+{
+  const { handleSportsRequest } = await import('../lib/sports/http.mjs');
+  const st = { rawGet: async (k) => (k.endsWith('nba/venue-futures.json') ? Buffer.from(JSON.stringify(rec)) : null) };
+  const call = async (env) => {
+    const r = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    await handleSportsRequest({ method: 'GET', headers: {}, query: { sports: 'futures', sport: 'nba' } }, r, { env: { PRIVATE_DATA_ENABLED: '1', ...env }, getSession: async () => ({ sub: 'o', tr: true, tp: true }), store: st, now: () => NOW });
+    return r;
+  };
+  const r = await call({});
+  const champ = r.body?.markets?.find((m) => m.key === 'champion');
+  ok(r.statusCode === 200 && r.body.state === 'ok' && champ && champ.outcomes[0].team === 'okc' && champ.outcomes[0].venues.kalshi?.cost_after_fee > 0 && champ.outcomes.length <= 10, 'page route: every market with its top outcomes and each venue\'s price');
+  const off = await call({ SPORTS_PM_FUTURES: '0' });
+  ok(off.statusCode === 200 && off.body.state === 'off' && !off.body.markets.length, 'page route: the switch turns it off');
+  const page = read('../scripts/render/sports-client.mjs');
+  ok(/\['futures', 'Futures'\]/.test(page) && /function futuresHtml/.test(page) && /api\('futures'/.test(page), 'the sport page has a Futures view reading the route');
+}
+
 // ---- wiring ------------------------------------------------------------------------------------
 ok(sportsKey('venue-futures', { sport: 'nba' }).endsWith('nba/venue-futures.json'), 'store key');
 const store = { rawGet: async (k) => (k.endsWith('venue-futures.json') ? '{}' : null) };

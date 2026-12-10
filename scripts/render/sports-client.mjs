@@ -51,7 +51,7 @@ export function sportsFactory(host, doc, options) {
   const num = (v) => (v == null ? '—' : escape(String(v)));
   const league = (lg) => state.leagues[lg] || (state.leagues[lg] = {
     board: null, boardErr: null, game: null, gameId: null, gameErr: null, results: null, query: '', player: null, playerId: null, playerErr: null,
-    props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0,
+    props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0, futures: null, futuresErr: null, futuresSeq: 0,
     recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {}, nbaStatPicker: 'all',
     view: 'games', gameStat: '', logAll: false, logSet: 'main',
     chart: { stat: null, n: 10, kind: 'bars', line: '' },
@@ -2156,7 +2156,7 @@ export function sportsFactory(host, doc, options) {
   }
 
   // ---- Player and team stats views ------------------------------------------
-  const VIEWS_LIST = [['games', 'Games'], ['players', 'Player stats'], ['teams', 'Team stats'], ['record', 'Prop track record']];
+  const VIEWS_LIST = [['games', 'Games'], ['players', 'Player stats'], ['teams', 'Team stats'], ['futures', 'Futures'], ['record', 'Prop track record']];
   function sortTh(attr, key, text, cur, dir, title, cls) {
     const on = cur === key;
     return '<th class="' + (cls || 'sp-n') + '" aria-sort="' + (on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="sp-th' + (on ? ' is-on' : '') + '" ' + attr + '="' + escape(key) + '"' + (title ? ' title="' + escape(title) + '"' : '') + '>' + escape(text) + '<i aria-hidden="true">' + (on ? (dir === 'asc' ? '▲' : '▼') : '') + '</i></button></th>';
@@ -2307,7 +2307,42 @@ export function sportsFactory(host, doc, options) {
   }
   function viewHtml(lg) {
     const v = league(lg).view;
-    return v === 'record' ? propRecordHtml(lg) : v === 'players' ? leadersView(lg) : v === 'teams' ? teamsView(lg) : gamesView(lg);
+    return v === 'record' ? propRecordHtml(lg) : v === 'futures' ? futuresHtml(lg) : v === 'players' ? leadersView(lg) : v === 'teams' ? teamsView(lg) : gamesView(lg);
+  }
+  // Kalshi / Polymarket US season markets (the data job's newest read,
+  // lib/sports/venue-futures.mjs, 2026-12-10): each market's top outcomes with
+  // both venues' fair chance, the cost after fees and the 1-day / 7-day moves.
+  function futuresHtml(lg) {
+    const L = league(lg), F = L.futures;
+    if (L.futuresErr) return errorBox(L.futuresErr, 'futures');
+    if (!F) return '<p class="sp-loading">Loading futures…</p>';
+    if (F.state === 'off') return emptyBox('Futures are switched off.', escape(F.message || ''));
+    if (F.state !== 'ok' || !(F.markets || []).length) return emptyBox('No futures read yet.', 'The Sports data job reads Kalshi and Polymarket US twice a day.');
+    const vName = { kalshi: 'Kalshi', polymarket_us: 'Polymarket US' };
+    const cents = (c) => (c == null ? '–' : Math.round(c * 1000) / 10 + '¢');
+    const mv = (d) => (d == null ? '<span class="sp-muted">–</span>' : '<span class="' + (d > 0 ? 'sp-pos' : d < 0 ? 'sp-neg' : 'sp-muted') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(Math.round(d * 1000) / 10).toFixed(1) + '</span>');
+    const venues = [];
+    F.markets.forEach((m) => Object.keys(m.venues || {}).forEach((v) => { if (venues.indexOf(v) < 0) venues.push(v); }));
+    const head = '<thead><tr><th>Outcome</th><th class="sp-n" title="Fair chance: the venues\u2019 average, each book scaled to 100% in a one-winner market">Chance</th>' +
+      venues.map((v) => '<th class="sp-n" title="Fair chance on this venue; cost of a $1 payout after its fee">' + escape(vName[v] || v) + '</th>').join('') +
+      '<th class="sp-n" title="Change in points over 1 day">1d</th><th class="sp-n" title="Change in points over 7 days">7d</th></tr></thead>';
+    const blocks = F.markets.map((m) => {
+      const rows = (m.outcomes || []).map((r) => '<tr><td><b>' + escape(r.name) + '</b>' + (r.line != null ? ' <span class="sp-muted">' + escape(String(r.line)) + '</span>' : '') + '</td><td class="sp-n"><b>' + (r.chance_pct == null ? '–' : r.chance_pct.toFixed(1) + '%') + '</b></td>' +
+        venues.map((v) => { const x = (r.venues || {})[v]; return '<td class="sp-n">' + (x ? (x.chance != null ? pct(x.chance) : pct(x.mid)) + ' <span class="sp-muted">' + cents(x.cost_after_fee) + (x.wide ? ', wide' : '') + '</span>' : '<span class="sp-muted">–</span>') + '</td>'; }).join('') +
+        '<td class="sp-n">' + mv(r.move_1d) + '</td><td class="sp-n">' + mv(r.move_7d) + '</td></tr>').join('');
+      const over = Object.keys(m.venues || {}).filter((v) => m.venues[v].overround_pct != null).map((v) => escape(vName[v] || v) + ' book ' + (100 + m.venues[v].overround_pct).toFixed(0) + '%').join(', ');
+      const links = Object.keys(m.venues || {}).filter((v) => m.venues[v].url).map((v) => '<a href="' + escape(m.venues[v].url) + '" target="_blank" rel="noopener">' + escape(vName[v] || v) + '</a>').join(' · ');
+      return '<details class="sp-fut"' + (m === F.markets[0] ? ' open' : '') + '><summary><b>' + escape(m.label) + '</b>' + (m.outcomes && m.outcomes[0] ? ' <span class="sp-muted">' + escape(m.outcomes[0].name) + ' ' + (m.outcomes[0].chance_pct == null ? '' : m.outcomes[0].chance_pct.toFixed(0) + '%') + '</span>' : '') + '</summary>' +
+        '<div class="sp-table-wrap"><table class="sp-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' +
+        '<p class="sp-muted">' + (m.one_winner ? 'One winner: each venue\u2019s prices scaled to 100%' + (over ? ' (' + over + ' before scaling)' : '') + '. ' : 'Not scaled (several can come true). ') + links + '</p></details>';
+    }).join('');
+    const age = F.age_hours == null ? '' : F.age_hours < 1 ? 'under an hour ago' : Math.round(F.age_hours) + ' hours ago';
+    return '<h3>Futures <span class="sp-muted">Kalshi and Polymarket US</span></h3>' + blocks +
+      '<p class="sp-muted">Read ' + age + (F.stale ? ', <span class="sp-model-warn">older than 36 hours</span>' : '') + ' by the Sports data job. Cost is a $1 payout after the venue\u2019s fee. Context only: never a pick or a model input. All outcomes are in the MCP\u2019s sports_futures.</p>';
+  }
+  function loadFutures(page, lg) {
+    const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
+    api('futures', { sport: lg }).then((data) => { if (seq === L.futuresSeq) L.futures = data; }, (err) => { if (seq === L.futuresSeq) L.futuresErr = err; }).then(() => { if (seq === L.futuresSeq && state.page === page && L.view === 'futures') paint(page, 'view', viewHtml(lg)); });
   }
   function propRecordHtml(lg) {
     const L = league(lg), R = L.record;
@@ -3713,6 +3748,7 @@ export function sportsFactory(host, doc, options) {
     else if (v === 'teams' && !L.teams.data) loadTable(page, lg, 'teams');
     else paint(page, 'view', viewHtml(lg));
     if (v === 'record') loadPropRecord(page, lg);
+    if (v === 'futures' && !L.futures) loadFutures(page, lg);
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
   let lineTimer = null;
@@ -4062,6 +4098,7 @@ export function sportsFactory(host, doc, options) {
         const L = lg ? league(lg) : null;
         if (what === 'board' && L) { paint(page, 'board', '<p class="sp-loading">Loading games…</p>'); loadBoard(page, lg); }
         else if (what === 'props-record' && L) loadPropRecord(page, lg);
+        else if (what === 'futures' && L) loadFutures(page, lg);
         else if (what === 'game' && L) openGame(page, lg, L.gameId);
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
@@ -4246,6 +4283,7 @@ export function sportsFactory(host, doc, options) {
         if (L.view === 'players' && !L.leaders.data) loadTable(page, lg, 'leaders');
         if (L.view === 'teams' && !L.teams.data) loadTable(page, lg, 'teams');
         if (L.view === 'record') loadPropRecord(page, lg);
+        if (L.view === 'futures' && (force || !L.futures)) loadFutures(page, lg);
       }
       if (page === BUILDER) {
         loadJournal();

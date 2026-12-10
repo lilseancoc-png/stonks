@@ -15,6 +15,8 @@ export function renderSportsCss() {
 .sp-empty { padding: 18px 16px; border: 1px dashed var(--border-strong); border-radius: 8px; background: var(--surface-2); }
 .sp-empty b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .sp-empty p { margin: 4px 0 0; color: var(--muted-strong); font-size: 13px; line-height: 1.6; }
+.sp-fut { margin: 8px 0; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.sp-fut > summary { cursor: pointer; padding: 4px 0; }
 .sp-source, .sp-stats { border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 16px; }
 .sp-source dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
 .sp-source dt { color: var(--muted-strong); }
