@@ -98,6 +98,20 @@ const err = (r) => (r.body && (r.body.message || r.body.error)) || r.text;
   add("News: history back to Jan 2016", r, ok(r) && n.length ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
     ok(r) ? `${n.length} items; oldest ${n[0]?.created_at || "-"}` : err(r));
 }
+// 2b. News depth by year (no symbol filter) and full article text
+for (const y of [2015, 2017, 2019, 2021, 2023]) {
+  const r = await get(`${DATA}/v1beta1/news?start=${y}-03-02T00:00:00Z&end=${y}-03-06T00:00:00Z&limit=3&sort=asc`);
+  const n = r.body?.news || [];
+  add(`News: any headlines in early March ${y}`, r, ok(r) && n.length ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
+    ok(r) ? `${n.length} items; first ${n[0]?.created_at || "-"} from ${n[0]?.source || "-"}` : err(r));
+}
+{
+  const r = await get(`${DATA}/v1beta1/news?symbols=NVDA&limit=5&sort=desc&include_content=true`);
+  const n = r.body?.news || [];
+  const withBody = n.filter((x) => (x.content || "").length > 200).length;
+  add("News: full article text (include_content)", r, ok(r) && withBody ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
+    ok(r) ? `${withBody} of ${n.length} with body text; sources ${[...new Set(n.map((x) => x.source))].join(", ")}` : err(r));
+}
 // 3. Most actives
 {
   const r = await get(`${DATA}/v1beta1/screener/stocks/most-actives?by=volume&top=10`);
