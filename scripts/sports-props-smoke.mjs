@@ -155,13 +155,55 @@ assert.equal(sources.lines.lines.length, 1);
 assert.equal(sources.injuries.state, 'ok');
 assert.ok(calls.every((c) => !c.url.includes('fixture-secret')), 'key travels in a header, never in a URL');
 assert.ok(!JSON.stringify(sources).includes('fixture-secret'), 'key never reaches the response');
-assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 4, 'NBA uses four bulk requests including confirmed lineups, never one per game');
+assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA uses five bulk requests (PrizePicks, book players, book games, the extra books, lineups), never one per game');
+{
+  // 2026-12-10: the book grid's extra books (Underdog, Polymarket US, Hard
+  // Rock) have ONE request of their own; riding the pricing books' player
+  // request pushed it past its 64 MB cap on a full slate and every NBA scan
+  // lost its book prices.
+  const booksOf = (u) => (new URL(u).searchParams.get('bookmakers') || '').split(',');
+  const marketsOf = (u) => (new URL(u).searchParams.get('markets') || '').split(',');
+  const odds = calls.filter((c) => c.url.includes('prop-line') && c.url.includes('/odds') && !booksOf(c.url).includes('prizepicks'));
+  const extraCall = odds.filter((c) => booksOf(c.url).includes('underdog'));
+  assert.equal(extraCall.length, 1, 'one extra-books request');
+  assert.deepEqual(booksOf(extraCall[0].url).sort(), ['hardrock', 'polymarket_us', 'underdog'], 'the extra-books request carries only the extra books');
+  assert.ok(marketsOf(extraCall[0].url).includes('player_points') && marketsOf(extraCall[0].url).includes('spreads'), 'player and game markets in that one request');
+  assert.ok(odds.filter((c) => c !== extraCall[0]).every((c) => !['underdog', 'polymarket_us', 'hardrock'].some((b) => booksOf(c.url).includes(b))), 'the pricing requests carry no extra book');
+  assert.equal(sources.reference.extra_books_state, 'ok');
+  let offCalls = 0;
+  await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, fetchImpl: async (u, o) => { if (String(u).includes('prop-line')) offCalls++; return fetchImpl(u, o); } });
+  assert.equal(offCalls, 4, 'SPORTS_UNDERDOG=0 spends no extra-books request');
+  // An extra-books read over its cap leaves the pricing books and the game
+  // lines up; the grid just lacks the extra books.
+  const extraTooBig = async (u, o) => (String(u).includes('prop-line') && booksOf(String(u)).includes('underdog') ? new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } }) : fetchImpl(u, o));
+  const big = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: extraTooBig });
+  assert.equal(big.reference.state, 'ok', 'an oversized extra-books read never takes the book prices down');
+  assert.equal(big.reference.game_lines_state, 'ok');
+  assert.equal(big.reference.extra_books_state, 'unavailable');
+  assert.equal(big.reference.extra_books_fail_kind, 'too_large');
+  assert.deepEqual(big.reference.grid_quotes, []);
+  // The extra books' game rows still reach the game lines' per-book rows
+  // (joined by event id), kept apart from the median.
+  const gameEv = (books) => [{ ...event, bookmakers: books }];
+  const pair = (key, total) => ({ key, markets: [{ key: 'totals', last_update: at, outcomes: [{ name: 'Over', point: total, price: -110 }, { name: 'Under', point: total, price: -110 }] }] });
+  const joined = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, parts: ['reference', 'game_lines'], fetchImpl: async (u) => {
+    const url = String(u);
+    if (!url.includes('prop-line')) return fetchImpl(u, {});
+    if (booksOf(url).includes('underdog')) return new Response(JSON.stringify(gameEv([pair('hardrock', 240.5)])));
+    if (marketsOf(url).includes('spreads')) return new Response(JSON.stringify(gameEv([pair('draftkings', 228.5), pair('fanduel', 228.5)])));
+    return new Response(JSON.stringify([event]));
+  } });
+  const g0 = joined.reference.game_lines[0];
+  assert.equal(g0.total, 228.5, 'an extra book never moves the books\' median');
+  assert.ok(g0.by_book?.some((b) => b.book === 'hardrock' && b.extra), 'the extra book still shows in the per-book rows');
+}
 {
   // The game markets are their own request: a refused or oversized game read
   // never takes the player prices down (2026-11-12), and the other way round.
   const marketsOf = (u) => (new URL(u).searchParams.get('markets') || '').split(',');
-  const playerCall = calls.find((c) => c.url.includes('prop-line') && marketsOf(c.url).includes('player_points') && !c.url.includes('prizepicks'));
-  const gameCall = calls.find((c) => c.url.includes('prop-line') && marketsOf(c.url).includes('spreads'));
+  const pricing = (c) => c.url.includes('prop-line') && !c.url.includes('prizepicks') && !c.url.includes('underdog');
+  const playerCall = calls.find((c) => pricing(c) && marketsOf(c.url).includes('player_points'));
+  const gameCall = calls.find((c) => pricing(c) && marketsOf(c.url).includes('spreads'));
   assert.ok(playerCall && !['spreads', 'totals', 'h2h'].some((m) => marketsOf(playerCall.url).includes(m)), 'the player price request carries no game markets');
   assert.deepEqual(marketsOf(gameCall.url).sort(), ['h2h', 'spreads', 'totals'], 'the game request carries only spreads, totals and moneylines');
   assert.equal(sources.reference.state, 'ok');
@@ -187,7 +229,7 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 4, 'NBA us
   let skippedCalls = 0;
   const skipped = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, parts: ['lines', 'injuries', 'reference'],
     fetchImpl: async (url) => { if (String(url).includes('prop-line')) skippedCalls++; return split(true, 500)(url); } });
-  assert.equal(skippedCalls, 2, 'leaving game_lines out of parts saves the game request');
+  assert.equal(skippedCalls, 3, 'leaving game_lines out of parts saves the game request (PrizePicks, book players, extra books)');
   assert.equal(skipped.reference.game_lines_state, 'skipped');
   assert.equal(skipped.reference.state, 'ok');
 }

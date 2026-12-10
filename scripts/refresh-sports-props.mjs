@@ -203,7 +203,10 @@ for (const sport of requested ? [requested] : ALL) {
       // (counts only), so the scheduled run shows whether the feed carries them.
       : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`)
       // Kalshi NBA player ladders (2026-12-03): counts per series only.
-      + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '');
+      + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '')
+      // The book grid's extra books' own read (2026-12-10): its state only;
+      // a failed one never fails the run.
+      + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '');
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
