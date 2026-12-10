@@ -2751,6 +2751,45 @@ a $5.50 upgrade guard, 14,000,000 tokens and 1,400 calls.
 Tests: `node scripts/extended-hours-smoke.mjs`, `node scripts/engines-smoke.mjs`,
 `node scripts/engines-mirror-smoke.mjs`, `npm run test:webull-mirror`.
 
+## History standing (2026-12-10)
+
+The Owner asked for "more reference points for all our features" and for the
+engines to get the longer history too. `lib/history-standing.mjs` places the
+latest reading of eleven series in its own past: the 10-year and 2-year
+yields, fed funds, the 10-year minus 2-year curve, the Baa corporate spread,
+the high-yield spread, NFCI, the broad dollar, CPI inflation (year over year
+from the level), VIX and CNN Fear & Greed. For each it gives the mid-rank
+percentile, z-score and median over the last year, the last ten years and
+everything the shared long-history cache holds (fed funds since 1954, the
+10-year since 1962, Baa since 1986, VIX since 1990), with the same math as
+the history charts' range stats (`rangeStanding` in `lib/range-stats.mjs`).
+A window counts only when the series covers 90% of it, "all we hold" only
+past 12 years, and a series older than its own freshness limit (7 to 75 days
+by frequency) is skipped and named in the build log.
+
+- **Tag on every new engine trade** (`hist`, Owner Settings
+  `ENGINES_HISTORY_TAGS`, on): `{ v, y10: [1y, 10y, all], ff: [...], ... }`,
+  written in `runEngines` after the book step, like the market-risk stamp.
+  Log only: no rule, size, exit, learning step or the Allocator reads it.
+  The first read of whether trades opened at an extreme did better waits for
+  30 tagged closes.
+- **Engines page**: "Where today sits in history" under What the market
+  looks like to them (`engHistoryNowHtml`, from `historyNow` in
+  `engines.json`), with the tag counts.
+- **AI grader**: one HISTORY line (Owner Settings `PICKS_GRADER_HISTORY`),
+  see docs/top-picks.md "The full picture for the AI grader".
+
+What was looked at and not wired (see the plan doc): the Macro HYG
+credit-ease trial already reads the high-yield spread over one year (252
+sessions, the window its bench rule was tested on), so a longer window would
+be a new, untested rule, not more data; the IV percentile behind the options
+vs shares choice is shared with the Top Picks grade, so a longer IV window
+changes the grade too and needs its own test; and a sign from the 2027 AI
+capex outlook into the bubble tracker waits on the freshness work and the
+Owner's call.
+
+No AI in the engines part, no fetch. Test: `node scripts/history-standing-smoke.mjs`.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

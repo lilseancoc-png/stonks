@@ -13,6 +13,7 @@ import { runEngines, loadEnginesResearch } from "../lib/engines/index.mjs";
 import { sessionForDate, etClock } from "../lib/us-equity-calendar.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { bsPrice } from "../lib/greeks.mjs";
+import { buildHistoryStanding } from "../lib/history-standing.mjs";
 
 // The UTC instant of an ET wall-clock time on a date (daylight time or not).
 function etIso(day, hhmm) {
@@ -103,22 +104,26 @@ export async function enginesFixture({ end = "2026-11-13", sessions = 70, accoun
       earningsStore.tickers[sym] = { events };
     });
     const fredDates = weekdays(today, 460);
+    const fred = {
+        DGS10: fredDates.map((t, i) => ({ t, v: 4.7 - i * 0.0016 })), DGS2: fredDates.map((t) => ({ t, v: 3.9 })), T10Y2Y: fredDates.map((t) => ({ t, v: 0.45 })), DFF: fredDates.map((t) => ({ t, v: 4.1 })),
+        NFCI: fredDates.filter((_, i) => i % 5 === 0).map((t, i) => ({ t, v: -0.35 + Math.sin(i / 9) * 0.25 })), DTWEXBGS: fredDates.map((t, i) => ({ t, v: 121 - i * 0.004 })),
+        CPIAUCSL: [{ t: "2025-08-01", v: 300 }, { t: "2025-09-01", v: 300.6 }, { t: "2026-08-01", v: 308.4 }, { t: "2026-09-01", v: 309 }], UNRATE: [{ t: "2026-09-01", v: 4.3 }], USREC: [{ t: "2026-09-01", v: 0 }],
+      };
+    const vix = fredDates.map((t, i) => ({ t, v: 17 + Math.sin(i / 11) * 4 }));
     return {
       builtAtIso: nowIso, chains, tickers: [...NAMES, "SPY", "QQQ"], isEtf: (s) => MACRO_ETFS.includes(s), barsOf: (s) => chains[s]?._patternBars || [],
       earningsStore, groupOf: (s) => (MACRO_ETFS.includes(s) ? "ETF" : `Group ${NAMES.indexOf(s) % 3}`),
       unusual: { tickers: [{ symbol: "PLTR", contracts: Array.from({ length: 7 }, () => ({ side: "call", tape: "ask", flagged: true, premium: 240000 })) }] },
       crowdRollup: [{ symbol: "PLTR", shortZ20: 1.8, borrowFeePct: 9 }],
-      fred: {
-        DGS10: fredDates.map((t, i) => ({ t, v: 4.7 - i * 0.0016 })), DGS2: fredDates.map((t) => ({ t, v: 3.9 })), T10Y2Y: fredDates.map((t) => ({ t, v: 0.45 })), DFF: fredDates.map((t) => ({ t, v: 4.1 })),
-        NFCI: fredDates.filter((_, i) => i % 5 === 0).map((t, i) => ({ t, v: -0.35 + Math.sin(i / 9) * 0.25 })), DTWEXBGS: fredDates.map((t, i) => ({ t, v: 121 - i * 0.004 })),
-        CPIAUCSL: [{ t: "2025-08-01", v: 300 }, { t: "2025-09-01", v: 300.6 }, { t: "2026-08-01", v: 308.4 }, { t: "2026-09-01", v: 309 }], UNRATE: [{ t: "2026-09-01", v: 4.3 }], USREC: [{ t: "2026-09-01", v: 0 }],
-      },
-      vix: fredDates.map((t, i) => ({ t, v: 17 + Math.sin(i / 11) * 4 })), vix3m: fredDates.map((t) => ({ t, v: 19 })),
+      fred,
+      vix, vix3m: fredDates.map((t) => ({ t, v: 19 })),
       macroEvents: [{ date: stepDays.at(-2) || end, kind: "cpi" }, { date: stepDays.at(-12) || end, kind: "fomc" }],
       regime: { cell: "up-calm", era: "normal" }, labelRows: DATES.map((date, i) => ({ date, cell: ["up-calm", "chop-calm", "up-calm", "down-stressed"][Math.floor(i / 60) % 4], era: "normal" })), macroState: "neutral",
       ...(account ? { webullAccount: { nav: account, asOf: nowIso } } : {}),
       flagshipOpen: flagshipOpen || [], flagshipStats: { id: "flagship", name: "Top Picks", open: 2, n: 46, winRate: 0.63, avg: 3.4 }, env: { ...env }, research,
       // The market-risk read stamped on each new trade (lib/market-risk-stamp.mjs).
+      // History standing (lib/history-standing.mjs) stamped as `hist`.
+      historyNow: buildHistoryStanding({ today: nowIso.slice(0, 10), series: { ...fred, VIX: vix } }),
       marketRisk: { v: 1, bt: "pullback", f10_3: 0.12, f10_6: 0.21, f10_12: 0.3, f20_12: 0.09, low6: 0.44, hi12: 0.58, oa: end, dec: 0 },
     };
   };
