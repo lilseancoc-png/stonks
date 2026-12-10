@@ -771,6 +771,15 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(fuT.results.markets.length === 1 && fuT.results.markets[0].outcomes.every((r) => r.team === 'bos'), 'futures: a team narrows it');
   const fuOff = (await tool('sports_futures', { sport: 'nba' }, { env: { SPORTS_PM_FUTURES: '0' } })).structuredContent;
   ok(fuOff.warnings.some((w) => /^OFF:/.test(w)), 'futures: the switch turns it off');
+  // Prediction-market signals (venue-signals.mjs, 2026-12-10).
+  const sStart = new Date(NOW + 5 * 3600000).toISOString(), sDay = new Date(NOW + 5 * 3600000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  put('venue-signals', { sport: 'nba' }, { schema_version: 1, version: 'venue-signals-1', sport: 'nba', updated_utc: new Date(NOW).toISOString(), entries: [],
+    summary: { graded: 0, money: { n: 0, verdict: 'not_enough' } },
+    series: { 'sig1|kalshi': { game_id: 'sig1', venue: 'kalshi', home: 'gs', away: 'bos', start_utc: sStart, pts: [[new Date(NOW - 6 * 3600000).toISOString(), 1000, 500, 0.55, null, null, null, null, 800, null, null], [new Date(NOW - 3600000).toISOString(), 4000, 900, 0.63, null, null, null, null, 3600, null, null]] } } });
+  const vs = (await tool('sports_line_moves', { sport: 'nba', date: sDay })).structuredContent.results.venue_signals;
+  ok(vs && vs.games[0]?.game_id === 'sig1' && vs.money_moved === 1 && vs.moves[0].flag === 'money' && vs.moves[0].volume_added === 2800 && vs.record?.money?.verdict === 'not_enough' && /never a pick/.test(vs.rules), 'line moves: venue_signals with the money move, the record and the rules');
+  const vsOff = (await tool('sports_line_moves', { sport: 'nba', date: sDay }, { env: { SPORTS_PM_SIGNALS: '0' } })).structuredContent.results.venue_signals;
+  ok(vsOff === undefined, 'line moves: the switch leaves venue_signals out');
   const old = (await tool('sports_line_moves', { sport: 'nba', date: '2026-01-15', full_path: true })).structuredContent;
   ok(old.warnings.some((w) => /NO_LINE_HISTORY: the full line history starts/.test(w)), 'line paths: an older day says the history starts 2026-12-03');
   const cp = (await tool('sports_compare_players', { sport: 'nba', player_ids: [gsStar.player_id, bosStar.player_id], stats: ['points'], line: { stat: 'points', threshold: 15.5 } })).structuredContent.results;

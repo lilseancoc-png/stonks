@@ -13,7 +13,8 @@ import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
 import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
-import { leaguesAhead, gamesAhead, scheduledGamesAhead } from '../lib/sports/read.mjs';
+import { leaguesAhead, gamesAhead, scheduledGamesAhead, storedSeasons } from '../lib/sports/read.mjs';
+import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '../lib/sports/venue-signals.mjs';
 import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES } from '../lib/sports/venue-games.mjs';
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
@@ -24,8 +25,8 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // once from the store; an env value already set wins. Never blocks the run.
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
-// and "Kalshi and Polymarket player props".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS'];
+// and "Kalshi and Polymarket player props", and "Prediction-market signals".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -56,7 +57,24 @@ async function readVenues(sport) {
   ]);
   if (rec?.state === 'ok') await writeSportsJson(store, sportsKey('venue-games', { sport }), { schema_version: 1, ...rec });
   if (props?.state === 'ok') await writeSportsJson(store, sportsKey('venue-props', { sport }), { schema_version: 1, ...props });
-  return { rec, props };
+  // Market signals (venue-signals.mjs): one dated point per game and venue
+  // when something changed, then grade the moves of games now final. A
+  // failure here never touches the venue records above.
+  let signals = null;
+  if (venueSignalsOn()) {
+    try {
+      const prior = await load('venue-signals', { sport }).catch(() => null);
+      const next = updateSignals(prior, rec?.state === 'ok' ? rec : null, nowMs);
+      const status = await load('status', { sport }).catch(() => null);
+      const finals = (await Promise.all(storedSeasons(status, sport, nowMs).slice(-2).map((season) => load('games', { sport, season }).catch(() => null))))
+        .flatMap((r) => r?.games || []).filter((g) => g.status === 'final');
+      const graded = gradeSignals(next, finals, { now: nowMs, sport });
+      // Nothing yet and nothing to keep (an empty league): no write.
+      if (prior || Object.keys(next.series).length || next.entries.length) await writeSportsJson(store, sportsKey('venue-signals', { sport }), { schema_version: 1, ...next });
+      signals = { line: venueSignalsLine(next, graded) };
+    } catch { signals = { line: 'prediction-market signals unavailable (unexpected error)' }; }
+  }
+  return { rec, props, signals };
 }
 const SAFE_REASONS = new Set(['a current feed is unavailable',
   'a current feed is unavailable; NBA outage evidence retained', 'NBA reference feed unavailable; outage evidence retained', 'recording is unavailable or busy']);
@@ -72,6 +90,7 @@ for (const sport of requested ? [requested] : ALL) {
       venueRec = v.rec; ladders = v.props?.state === 'ok' ? v.props : null;
       if (v.rec) console.log(`${sport}: ${venueGamesLine(v.rec)}`);
       if (v.props) console.log(`${sport}: ${venuePropsLine(v.props)}`);
+      if (v.signals) console.log(`${sport}: ${v.signals.line}`);
     } catch { console.log(`${sport}: prediction markets unavailable (unexpected error)`); }
   }
   try {
