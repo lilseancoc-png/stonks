@@ -159,7 +159,7 @@ import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsS
 import { foldOwnNews, ownNewsRead } from "../lib/policy-news/own-news.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
-import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
+import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, capexDoubtOn, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
 import { buildEnginesHistory, ENGINES_HISTORY_KEY, ENGINES_HISTORY_RESULTS } from "../lib/engines-history.mjs";
 import { AI_COST_HISTORY_KEY, AI_COST_ET_LEDGER_DAYS, addEtCost, etDayOf, parseAiCostHistory, pruneEtCost, upsertAiCostHistory } from "../lib/ai-cost-history.mjs";
 import { runningCostsConfigFromEnv, COST_BUDGET_DEFAULT } from "../lib/running-costs.mjs";
@@ -42483,6 +42483,9 @@ async function main() {
       series: sharedHistoryBars(historicalSourceCache, ["^IXIC", "^GSPC"]),
       fred: Object.fromEntries(HISTORY_RHYMES_FRED.map((id) => [id, historicalSourceCache?.context?.[id]?.rows || []])),
       aiCapex: priorAiCapex, accelerators, ipoCredit: priorIpoCredit, chains, crowd: crowdPayload,
+      // The builders' plans for next year (ai-capex.json totals.outlook) as
+      // a bust sign, 2026-12-10; Owner Settings BUBBLE_CAPEX_DOUBT.
+      capexDoubt: capexDoubtOn(process.env),
     });
     historyRhymesOwner = buildHistoryRhymesOwner({
       builtAtIso, rhymes: historyRhymes, chains,
@@ -44125,6 +44128,19 @@ async function main() {
   const enginesFeedFred = (id) => historicalSourceCache?.context?.[id]?.rows || [];
   const buildEnginesFeeds = () => ({
     builtAtIso, chains, tickers: TICKERS,
+    // The bubble tracker for Downside puts (2026-11-20): fresh reads only.
+    // A feed since 2026-12-10, so the data checks can take it away
+    // (feed "bubble"); bubbleMeta is what the check reads.
+    bubble: historyRhymes && !historyRhymes.stale ? {
+      ai: historyRhymes.now?.stage?.id || null, market: historyRhymes.now?.market?.stage?.id || null,
+      roles: Object.fromEntries((historyRhymesOwner?.buildout || []).filter((x) => x?.symbol && x.role).map((x) => [x.symbol, x.role])),
+    } : null,
+    bubbleMeta: historyRhymes ? {
+      stale: !!historyRhymes.stale, builtAtIso: historyRhymes.builtAtIso || null, asOf: historyRhymes.asOf || null,
+      aiCapexAt: historyRhymes.inputs?.aiCapex || null,
+      ai: { stage: historyRhymes.now?.stage?.id || null, known: historyRhymes.now?.known ?? null, total: historyRhymes.now?.total ?? null },
+      market: { stage: historyRhymes.now?.market?.stage?.id || null, known: historyRhymes.now?.market?.known ?? null, total: historyRhymes.now?.market?.total ?? null },
+    } : null,
     isEtf: (sym) => SECTORS[sym] === "ETF",
     barsOf: (sym) => chains?.[sym]?._patternBars || chains?.[sym]?._bars || [],
     earningsStore: earningsHxStore,
@@ -44277,11 +44293,6 @@ async function main() {
           // Its de-gross multiplier (0.8 fragile, 0.6-1 risk-off, 0.4
           // severe): market-risk sizing of engine longs (2026-11-20).
           macroGross: macroBackdrop?.macroRegime?.grossMult ?? null,
-          // The bubble tracker for Downside puts (2026-11-20): fresh reads only.
-          bubble: historyRhymes && !historyRhymes.stale ? {
-            ai: historyRhymes.now?.stage?.id || null, market: historyRhymes.now?.market?.stage?.id || null,
-            roles: Object.fromEntries((historyRhymesOwner?.buildout || []).filter((x) => x?.symbol && x.role).map((x) => [x.symbol, x.role])),
-          } : null,
           flagshipOpen: accForEngines?.open || picksAccuracyPrev?.open || [],
           flagshipStats: flagshipCompare(accForEngines),
           // The chance-of-profit check (lib/trade-pop.mjs) reads both

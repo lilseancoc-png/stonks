@@ -41,7 +41,7 @@ with its own boom and bust counts and its own stage (`HISTORY_RHYMES_VERSION`
 Lit counts 1, partial 0.5; unknown (missing input) counts nothing and is never
 shown as clear. Each side is a share of its counted signs that have a reading.
 
-### AI buildout panel: six signs
+### AI buildout panel: seven signs
 
 `readSigns` in `lib/history-rhymes.mjs`.
 
@@ -52,6 +52,7 @@ shown as clear. Each side is a share of its counted signs that have a reading.
 | boom | Stock prices run far above trend | Nasdaq Composite (shared long-history cache) | +40% in 250 sessions and +20% over the 200-session average | +20% or +10% |
 | bust | The price of what is built keeps falling | `accelerator-prices.json` H100 composite | 30-day −5% or −10% over 60+ days | neither falling nor rising 5%+ over 30 days (the 2024–2025 index fall stands); rising 5%+ is "not showing" |
 | bust | The most indebted builder cracks | CRWV / ORCL fall from the 52-week high in each stock's own swings (below) | 1.46 yearly swings (−40% at 35% a year) | 0.82 (−25%) |
+| bust | Builders plan to spend less next year (2026-12-10) | `ai-capex.json` `totals.outlook`: each builder's words on next year, dated outside cuts / delays / raises in the last 60 days | more builders say down than up or slower (`companiesDown`) | any builder says down, or outside cuts and delays outnumber raises |
 | bust | Supplier stocks fall while spending still rises | SMH fall from the 52-week high in its own swings, capex still growing | 0.64 (−20%) | 0.30 (−10%) |
 
 The two drawdown signs read each fall in the stock's own swings (Owner
@@ -71,6 +72,18 @@ spending growth against revenue growth (`ai-capex.json`, gap ≥ 15 points lit,
 partly) and spending against the builders' operating cash flow (≥ 90% of it,
 or two builders above it, lit; ≥ 65% or one partly). Market-wide bond sales
 moved to the whole-market panel; credit spreads moved there too.
+
+The builders' plans sign (version 3, 2026-12-10, Owner Settings
+`BUBBLE_CAPEX_DOUBT`, on) reads the outlook block the AI spending page builds
+(`buildCapexOutlook` in `lib/ai-capex.mjs`). The suppliers' share tape in that
+block is left out because the supplier sign already reads SMH. An outlook file
+more than 14 days old reads unknown. A clear reading counts like any other, so
+builders that still plan to spend more lower the bust share: with today's
+inputs (three bust signs lit or partly of four with a reading) the stage can
+read "Late boom" where three of three read "Bust signs showing". Off leaves
+the sign out (six signs, as version 2). Every case shows the sign: US track
+laid fell from 7,500 miles in 1872 to 1,600 in 1875, carriers cut building
+plans through 2001 and 2002, and housing starts peaked in January 2006.
 
 "Closest past case" is the overlap between today's lit/partial AI signs and
 the signs each case showed (`CASE_SIGNS`, written from the history, not

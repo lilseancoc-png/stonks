@@ -2751,6 +2751,24 @@ a $5.50 upgrade guard, 14,000,000 tokens and 1,400 calls.
 Tests: `node scripts/extended-hours-smoke.mjs`, `node scripts/engines-smoke.mjs`,
 `node scripts/engines-mirror-smoke.mjs`, `npm run test:webull-mirror`.
 
+## Builders' plans in the bubble tracker (2026-12-10)
+
+Downside puts score up when the Booms & busts AI buildout stage reads late
+boom or bust (`evalDownside`). Since 2026-12-10 that stage reads a seventh
+sign, the builders' plans for next year (docs/history-rhymes.md, Owner
+Settings `BUBBLE_CAPEX_DOUBT`), so a cut in 2027 spending plans reaches
+Downside through the stage it already reads. No engine rule was added. A
+clear reading counts too: builders still planning to spend more lower the
+bust share, and on today's inputs the stage can read late boom (+3 for a
+buildout stock) where it read bust (+6).
+
+The bubble tracker is also an engine data check (`bubble`, `checkBubble` in
+`lib/data-checks.mjs`): an unknown stage id or a newest market close more than
+7 days old fails and the guard drops Downside's bubble points for the run; a
+panel with fewer than half its signs read, or an AI spending file more than 14
+days old, warns. A stale carried copy was never passed to the engines and
+reads missing.
+
 ## History standing (2026-12-10)
 
 The Owner asked for "more reference points for all our features" and for the
