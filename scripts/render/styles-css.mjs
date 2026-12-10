@@ -5142,7 +5142,7 @@ a.cx-tkr { border-bottom: 1px solid transparent; }
   display: flex; align-items: baseline; gap: 7px;
   font: 600 12px/1.5 var(--font-sans); font-variant-numeric: tabular-nums;
 }
-.cmd-cmp-label { color: var(--muted); font-size: 10.5px; flex: 0 0 62px; text-transform: uppercase; letter-spacing: 0.03em; }
+.cmd-cmp-label { color: var(--muted); font-size: 10.5px; flex: 0 0 86px; text-transform: uppercase; letter-spacing: 0.03em; }
 .cmd-cmp-then { color: var(--muted); font-family: var(--font-mono); }
 .cmd-cmp-arrow { color: var(--muted); font-size: 10px; }
 .cmd-cmp-now { color: var(--text-strong); font-family: var(--font-mono); font-weight: 700; }
@@ -5150,6 +5150,12 @@ a.cx-tkr { border-bottom: 1px solid transparent; }
 .cmd-cmp-up .cmd-cmp-pct { color: var(--pos); background: color-mix(in srgb, var(--pos) 12%, transparent); }
 .cmd-cmp-down .cmd-cmp-pct { color: var(--neg); background: color-mix(in srgb, var(--neg) 12%, transparent); }
 .cmd-spark { width: 100%; height: 52px; display: block; }
+.cmd-long { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.cmd-long-head { font: 700 10.5px/1.3 var(--font-sans); color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.cmd-long-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.cmd-long-stat { display: flex; flex-direction: column; gap: 1px; font-variant-numeric: tabular-nums; }
+.cmd-long-stat small { font: 500 10.5px/1.3 var(--font-sans); color: var(--muted); }
+.cmd-long-stat b { font: 700 13px/1.3 var(--font-mono); color: var(--text-strong); }
 .cmd-spark-line { stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .cmd-spark-up .cmd-spark-line { stroke: var(--pos); }
 .cmd-spark-down .cmd-spark-line { stroke: var(--neg); }

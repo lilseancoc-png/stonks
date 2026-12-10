@@ -23333,6 +23333,42 @@ ${renderExportBindings()}
     for (var i = 0; i < cs.length; i++) if (cs[i] && cs[i].key === key && cs[i].pct != null && isFinite(cs[i].pct)) return Number(cs[i].pct);
     return null;
   }
+  // Long monthly history (2026-12-10): where today's price sits among every
+  // month the series covers, and a hoverable line since its first month.
+  function cmdMonthLabel(m){
+    var x = String(m || '').match(/^(\\d{4})-(\\d{2})/);
+    if (!x) return String(m || '');
+    var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return MONTHS[Number(x[2]) - 1] + ' ' + x[1];
+  }
+  function cmdLongPct(it){
+    var a = it && it.long && it.long.all;
+    return a && a.pct != null && isFinite(a.pct) ? Number(a.pct) : null;
+  }
+  function cmdRangeCell(it){
+    var a = it && it.long && it.long.all;
+    if (!a || a.pct == null) return '';
+    return '<span title="Where today sits among ' + a.months + ' month-end readings since ' + escapeHtml(cmdMonthLabel(a.from)) + ' (0 = the lowest, 100 = the highest)">' + escapeHtml(ordinalOf(a.pct)) + ' pct</span>' +
+      '<small class="cmd-t-unit">since ' + escapeHtml(String(a.from).slice(0, 4)) + '</small>';
+  }
+  function cmdLongHtml(it){
+    var lg = it && it.long;
+    if (!lg || !Array.isArray(lg.points) || lg.points.length < 2 || !lg.all) return '';
+    var a = lg.all, t = lg.y10;
+    var line = cmdSpark({ spark: lg.points.map(function(p){ return [p[0] + '-01', p[1]]; }), fmt: it.fmt, label: (it.label || '') + ' since ' + cmdMonthLabel(a.from) });
+    var stat = function(label, val, sub){ return '<span class="cmd-long-stat"><small>' + escapeHtml(label) + '</small><b>' + val + '</b>' + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') + '</span>'; };
+    var rangeLine = function(r, what){
+      if (!r || r.pct == null) return '';
+      return '<p class="cmd-note">' + escapeHtml(what) + ': today is at the ' + escapeHtml(ordinalOf(r.pct)) + ' percentile of ' + r.months + ' months' +
+        (r.vsMedianPct != null ? ', ' + (r.vsMedianPct >= 0 ? '+' : '') + r.vsMedianPct.toFixed(1) + '% vs the median of ' + cmdFmtVal(r.median, it.fmt) : '') + '.</p>';
+    };
+    return '<div class="cmd-long"><div class="cmd-long-head">Since ' + escapeHtml(cmdMonthLabel(a.from)) + ' (month-end)</div>' + line +
+      '<div class="cmd-long-stats">' +
+        stat('Low', cmdFmtVal(a.low.v, it.fmt), cmdMonthLabel(a.low.m)) +
+        stat('Median', cmdFmtVal(a.median, it.fmt), 'mean ' + cmdFmtVal(a.mean, it.fmt)) +
+        stat('High', cmdFmtVal(a.high.v, it.fmt), cmdMonthLabel(a.high.m)) +
+      '</div>' + rangeLine(a, 'Whole span') + (t && t.months < a.months ? rangeLine(t, 'Last ten years') : '') + '</div>';
+  }
   function cmdPctCell(v){
     if (v == null || !isFinite(v)) return '';
     return '<span class="' + (v > 0 ? 'cx-up' : v < 0 ? 'cx-down' : '') + '">' + (v > 0 ? '▲ +' : v < 0 ? '▼ ' : '') + (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1)) + '%</span>';
@@ -23351,6 +23387,8 @@ ${renderExportBindings()}
       { label: '1 day', num: true, cell: function(it){ return cmdPctCell(cmdChangeFor(it, ['1d'])); }, sort: function(it){ return cmdChangeFor(it, ['1d']); } },
       { label: '1 month', num: true, title: 'Monthly series show the latest month-over-month change', cell: function(it){ return cmdPctCell(cmdChangeFor(it, ['30d', '1m', 'm/m'])); }, sort: function(it){ return cmdChangeFor(it, ['30d', '1m', 'm/m']); } },
       { label: '1 year', num: true, cell: function(it){ return cmdPctCell(cmdCompareFor(it, '1y')); }, sort: function(it){ return cmdCompareFor(it, '1y'); } },
+      { label: '5 years', num: true, title: 'Change from the month-end five years back', cell: function(it){ return cmdPctCell(cmdCompareFor(it, '5y')); }, sort: function(it){ return cmdCompareFor(it, '5y'); } },
+      { label: 'Long range', num: true, title: 'Where today sits among every month-end since the series starts (0 = the lowest, 100 = the highest)', cell: cmdRangeCell, sort: cmdLongPct },
       { label: 'Past year', nosort: true, cls: 'cmd-t-spark', cell: function(it){
           return rowSparkHtml(Array.isArray(it.spark) ? it.spark : [], function(v){ return cmdFmtVal(v, it.fmt); }, (it.label || '') + ' over the past year');
         } },
@@ -23401,7 +23439,7 @@ ${renderExportBindings()}
       var up = c.pct >= 0;
       rows += '<div class="cmd-cmp-row ' + (up ? 'cmd-cmp-up' : 'cmd-cmp-down') + '">' +
         '<span class="cmd-cmp-label">vs ' + escapeHtml(c.label || '') + '</span>' +
-        '<span class="cmd-cmp-then" title="' + escapeHtml(c.thenDate ? cmdDateLabel(c.thenDate) : '') + '">' + cmdFmtVal(c.then, it.fmt) + '</span>' +
+        '<span class="cmd-cmp-then" title="' + escapeHtml(c.thenDate ? (c.monthly ? cmdMonthLabel(c.thenDate) : cmdDateLabel(c.thenDate)) : '') + '">' + cmdFmtVal(c.then, it.fmt) + '</span>' +
         '<span class="cmd-cmp-arrow" aria-hidden="true">→</span>' +
         '<span class="cmd-cmp-now">' + cmdFmtVal(it.last, it.fmt) + '</span>' +
         '<span class="cmd-cmp-pct">' + (up ? '▲ +' : '▼ ') + (Math.abs(c.pct) >= 100 ? c.pct.toFixed(0) : c.pct.toFixed(1)) + '%</span>' +
@@ -23458,7 +23496,7 @@ ${renderExportBindings()}
       : escapeHtml(it.sourceName || '');
     return '<details class="cmd-card' + (it._uiAged ? ' cmd-card-aged' : '') + '" data-cmd-item="' + escapeHtml(String(it.key || it.label || '')) + '"><summary class="cmd-card-summary">' + head + value +
       (chips ? '<div class="cmd-chips">' + chips + '</div>' : '') + '</summary>' +
-      '<div class="cmd-card-body">' + cmdCompareRows(it) + cmdSpark(it) + ov +
+      '<div class="cmd-card-body">' + cmdCompareRows(it) + cmdSpark(it) + cmdLongHtml(it) + ov +
         (it.note ? '<p class="cmd-note">' + escapeHtml(it.note) + '</p>' : '') +
         '<div class="cmd-foot">' + (watch ? '<span class="cmd-watch-row">' + watch + '</span>' : '') + src + '</div>' +
       '</div></details>';
