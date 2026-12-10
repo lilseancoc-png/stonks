@@ -549,6 +549,10 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   Wins"); a whole number N becomes N - 0.5.
 - **History.** One ET-dated point per outcome a day, 60 days, for `move_1d`
   and `move_7d`.
+- **Page.** A **Futures** view on each sport page (beside Games, Player
+  stats and Team stats; route op `futures`): every market folded, its top 10
+  outcomes with the fair chance, each venue's chance and cost after the fee,
+  and the 1-day and 7-day moves. Reads the stored record only.
 - **MCP.** `sports_futures` (sport; optional market, team, player, limit):
   every market with its leaders, or one market in full; warnings `OFF`,
   `NOT_READ_YET`, `FUTURES_STALE` (over 36 hours), `NO_MARKET`.
