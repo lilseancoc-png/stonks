@@ -719,8 +719,8 @@ export function renderStockPageJs() {
         // already gives the ±% at each expiry.
         upMarks = nextE && nextE > cone.upper[0].time && nextE <= coneEnd ? [{ time: String(nextE).slice(0, 10), text: 'E', position: 'aboveBar', shape: 'circle' }] : [];
         var loMarks = [];
-        series.push({ name: 'Expected high', short: '+1σ', type: 'line', data: cone.upper, dashed: true, width: 1, lastValue: false, markers: upMarks });
-        series.push({ name: 'Expected low', short: '−1σ', type: 'line', data: cone.lower, dashed: true, width: 1, lastValue: false, markers: loMarks });
+        series.push({ name: 'Expected high', short: '+1σ', type: 'line', data: cone.upper, dashed: true, width: 1, lastValue: false, markers: upMarks, stats: false });
+        series.push({ name: 'Expected low', short: '−1σ', type: 'line', data: cone.lower, dashed: true, width: 1, lastValue: false, markers: loMarks, stats: false });
       }
       state.chart = CHART_KIT.mount(el, {
         series: series,
@@ -731,6 +731,7 @@ export function renderStockPageJs() {
         extendRange: !!cone,
         prefix: '$',
         height: 340,
+        stats: { ratio: true, unitWord: useIntra ? 'bars' : 'sessions' },
         empty: 'No price history yet for this stock.',
         source: (useIntra ? '30-minute bars' : 'Daily closes') + ' · Yahoo Finance' + (ps.t && ps.t.length ? ' · through ' + dateLabel(ps.t[ps.t.length - 1]) : '') +
           (cone ? ' · Dashed lines: the ±1 standard-deviation range the options price, about a 68% chance of finishing inside (' + cone.picks.map(function(pk){ return '±' + num(pk.pct, 1) + '% by ' + dateLabel(pk.date); }).join(', ') + ')' + (upMarks && upMarks.length ? '; E marks the next earnings report' : '') : ''),
@@ -797,10 +798,11 @@ export function renderStockPageJs() {
           height: 240,
           series: [
             { name: 'Bullish share', short: 'Bull %', type: 'line', data: share, format: function(v){ return Math.round(v) + '%'; } },
-            { name: 'Price', short: 'Price', type: 'line', axis: 'left', data: price, dashed: true, width: 1, format: function(v){ return '$' + Number(v).toFixed(2); } },
+            { name: 'Price', short: 'Price', type: 'line', axis: 'left', data: price, dashed: true, width: 1, points: false, ratio: true, format: function(v){ return '$' + Number(v).toFixed(2); } },
             { name: 'Posts within 24h (of 30 sampled)', short: 'Posts', type: 'histogram', pane: 'lower', data: msgs, format: function(v){ return String(Math.round(v)); } }
           ],
           bands: [{ value: 50, title: '50%', axis: false }],
+          stats: { points: true, bp: false, unitWord: 'days' },
           source: 'Stocktwits, newest 30 posts per build, tagged bullish or bearish · last reading each day'
         }));
       };
@@ -1416,7 +1418,7 @@ export function renderStockPageJs() {
         state.afterTab = function(){
           var el = document.getElementById('stp-story-chart');
           if (!el) return;
-          state.tabCharts.push(CHART_KIT.mount(el, { height: 320, prefix: '$', ranges: ['3M', '6M', '1Y'], range: '1Y', series: [{ name: '', type: 'area', data: data }], markers: markers, bands: bands,
+          state.tabCharts.push(CHART_KIT.mount(el, { height: 320, prefix: '$', ranges: ['3M', '6M', '1Y'], range: '1Y', series: [{ name: '', type: 'area', data: data }], markers: markers, bands: bands, stats: { ratio: true, unitWord: 'sessions' },
             source: 'Daily closes · markers from this site’s saved data' + (bands.length ? ' · walls from the latest options scan' : '') }));
         };
         var kindsPresent = {};

@@ -617,6 +617,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (key === '1Y') return lastKey - 366 * day;
       if (key === '2Y') return lastKey - 731 * day;
       if (key === '5Y') return lastKey - 1827 * day;
+      // Long histories (the Rates page's 1857 series).
+      var yrs = /^(\d+)Y$/.exec(key);
+      if (yrs) return Date.UTC(d.getUTCFullYear() - (+yrs[1]), d.getUTCMonth(), d.getUTCDate()) / 1000;
       return null;
     }
     function skeleton(el, height){
@@ -644,6 +647,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
     //   series[i].axis = 'left' puts that line on a left axis; series[i].pane =
     //   'lower' draws it in a short strip under the main chart; series[i].format
     //   formats its axis label and readout.
+    //   opts.stats (true or { open, lines: ['mean','median','mode'], points,
+    //   ratio, monthly, modeStep, from, to, note, unitWord }) adds the range
+    //   stats bar and panel (CHART_STATS); opts.shades: [{ from, to, label }]
+    //   shades spans of time; opts.hoverNote(isoDate) adds a legend note.
     function mount(el, opts){
       if (!el) return null;
       opts = opts || {};
@@ -673,8 +680,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
           }
           html += '</div>';
         }
-        html += '<div class="ck-canvas" style="height:' + height + 'px"><div class="ck-mark-tip" role="tooltip" hidden></div></div>';
+        // Range stats (scripts/render/range-stats-js.mjs): a bar above the
+        // chart, a layer for shaded spans and the picked range, a panel under it.
+        if (opts.stats) html += '<div class="ck-stats-bar"></div>';
+        html += '<div class="ck-canvas" style="height:' + height + 'px"><div class="ck-mark-tip" role="tooltip" hidden></div>' + ((opts.stats || opts.shades) ? '<div class="ck-st-layer" aria-hidden="true"></div>' : '') + '</div>';
         html += '<ul class="ck-mark-list" hidden></ul>';
+        if (opts.stats) html += '<div class="ck-stats" hidden></div>';
         if (opts.source) html += '<p class="ck-source">' + escapeHtml(opts.source) + '</p>';
         el.innerHTML = html;
         var canvas = el.querySelector('.ck-canvas');
@@ -763,10 +774,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
           if (v.close != null) return fmtAxis(v.close, opts);
           return (def && def.format) ? def.format(v.value) : fmtAxis(v.value, opts);
         }
+        // opts.monthly: one reading a month, so the legend reads "Feb 1983".
+        var dayFmt = opts.monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
         function timeText(t){
           if (t == null) return '';
-          if (typeof t === 'string') return new Date(t + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-          if (typeof t === 'object' && t.year) return new Date(Date.UTC(t.year, t.month - 1, t.day, 12)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+          if (typeof t === 'string') return new Date(t + 'T12:00:00Z').toLocaleDateString(undefined, dayFmt);
+          if (typeof t === 'object' && t.year) return new Date(Date.UTC(t.year, t.month - 1, t.day, 12)).toLocaleDateString(undefined, dayFmt);
           return new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: opts.intraday ? 'numeric' : undefined, minute: opts.intraday ? '2-digit' : undefined, timeZone: 'UTC' });
         }
         function paintLegend(param){
@@ -780,7 +793,13 @@ function recoveryEvidence(row, data, now = Date.now()) {
             if (!hovered && t == null && data.length) t = data[data.length - 1].time;
             parts.push('<span class="ck-leg-item"><i style="background:' + m.color + '"></i>' + (made.length > 1 || m.def.name ? '<span>' + escapeHtml(m.def.name || '') + '</span> ' : '') + '<b>' + escapeHtml(valueText(v, m.def)) + '</b></span>');
           });
-          legend.innerHTML = '<span class="ck-leg-time">' + escapeHtml(timeText(t)) + '</span>' + parts.join('') + markKeyHtml();
+          // opts.hoverNote(isoDate) adds a short line for the hovered (or
+          // latest) point, such as the data source or a recession.
+          var note = '';
+          if (typeof opts.hoverNote === 'function' && t != null){
+            try { var tn = typeof CHART_STATS !== 'undefined' ? CHART_STATS.isoOf(t) : null; note = tn ? (opts.hoverNote(tn) || '') : ''; } catch (_) { note = ''; }
+          }
+          legend.innerHTML = '<span class="ck-leg-time">' + escapeHtml(timeText(t)) + '</span>' + parts.join('') + markKeyHtml() + (note ? '<span class="ck-leg-note">' + escapeHtml(note) + '</span>' : '');
         }
         // Tipped markers: a legend key (a button that opens the list under
         // the chart) and a tooltip on the hovered or tapped day.
@@ -867,6 +886,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
           b.addEventListener('click', function(){ handle.setRange(b.getAttribute('data-ck-range')); });
         });
         if (opts.range) handle.setRange(opts.range); else chart.timeScale().fitContent();
+        if ((opts.stats || (opts.shades && opts.shades.length)) && typeof CHART_STATS !== 'undefined'){
+          try { handle.stats = CHART_STATS.attach({ el: el, canvas: canvas, chart: chart, made: made, opts: opts, colors: c }); }
+          catch (err) { try { console.warn('Range stats failed', err); } catch (_) {} }
+        }
         handle.destroy = function(){
           handle.destroyed = true;
           try { chart.remove(); } catch (_) {}
@@ -900,6 +923,610 @@ function recoveryEvidence(row, data, now = Date.now()) {
     } catch (_) {}
     return { ready: ready, mount: mount, colors: colors, withAlpha: withAlpha, skeleton: skeleton, empty: emptyState, toTime: toTime };
   })();
+
+
+  // One "what did this series do between two dates?" rule (source: lib/range-stats.mjs).
+  var RANGE_STATS = (function rangeStatsFactory() {
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function key(t) { var s = String(t == null ? '' : t); return s.length === 7 ? s + '-01' : s.slice(0, 10); }
+  // Rows with a usable date and a finite value, oldest first.
+  function cleanRows(rows) {
+    var out = [];
+    for (var i = 0; i < (rows || []).length; i++) {
+      var r = rows[i];
+      if (!r) continue;
+      var t = r.t != null ? r.t : (r.time != null ? r.time : r.date);
+      var v = r.v != null ? r.v : r.value;
+      if (t == null || !num(v)) continue;
+      out.push({ t: String(t), v: v });
+    }
+    out.sort(function (a, b) { return key(a.t) < key(b.t) ? -1 : key(a.t) > key(b.t) ? 1 : 0; });
+    return out;
+  }
+  // Rows inside [from, to], both optional and inclusive. Month labels count
+  // as the first of the month.
+  function slice(rows, from, to) {
+    var a = from ? key(from) : null, b = to ? key(to) : null, out = [];
+    var list = cleanRows(rows);
+    for (var i = 0; i < list.length; i++) {
+      var k = key(list[i].t);
+      if (a && k < a) continue;
+      if (b && k > b) continue;
+      out.push(list[i]);
+    }
+    return out;
+  }
+  function sortedValues(rows) { return rows.map(function (r) { return r.v; }).sort(function (x, y) { return x - y; }); }
+  // Linear-interpolated quantile (q in 0..1) of an ascending array.
+  function quantile(sorted, q) {
+    if (!sorted.length) return null;
+    if (sorted.length === 1) return sorted[0];
+    var pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+  function mean(values) {
+    if (!values.length) return null;
+    var s = 0;
+    for (var i = 0; i < values.length; i++) s += values[i];
+    return s / values.length;
+  }
+  function stdev(values, m) {
+    if (values.length < 2) return null;
+    var s = 0;
+    for (var i = 0; i < values.length; i++) s += (values[i] - m) * (values[i] - m);
+    return Math.sqrt(s / (values.length - 1));
+  }
+  // A round step (1, 2, 2.5 or 5 times a power of ten) near span / bins.
+  function niceStep(span, bins) {
+    if (!(span > 0)) return 1;
+    var raw = span / (bins || 30), p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / p;
+    var m = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return m * p;
+  }
+  function roundTo(v, step) {
+    var r = Math.round(v / step) * step;
+    // Trim float noise (0.30000000000000004).
+    return Math.round(r * 1e9) / 1e9;
+  }
+  function modeOf(values, step, median) {
+    if (!values.length) return null;
+    var counts = {}, best = null, bestN = 0;
+    for (var i = 0; i < values.length; i++) {
+      var b = roundTo(values[i], step), k = String(b);
+      counts[k] = (counts[k] || 0) + 1;
+      var n = counts[k];
+      if (n > bestN || (n === bestN && median != null && Math.abs(b - median) < Math.abs(best - median))) { best = b; bestN = n; }
+    }
+    return { value: best, step: step, count: bestN, share: bestN / values.length };
+  }
+  function percentileOf(sorted, v) {
+    if (!sorted.length || !num(v)) return null;
+    var below = 0, equal = 0;
+    for (var i = 0; i < sorted.length; i++) { if (sorted[i] < v) below++; else if (sorted[i] === v) equal++; }
+    return (below + equal / 2) / sorted.length * 100;
+  }
+  // Equal-width histogram over [min, max] with opts.bins bars.
+  function histogram(sorted, bins) {
+    if (!sorted.length) return [];
+    var lo = sorted[0], hi = sorted[sorted.length - 1];
+    if (hi === lo) return [{ lo: lo, hi: hi, n: sorted.length }];
+    var k = Math.max(1, Math.min(bins || 24, sorted.length)), w = (hi - lo) / k, out = [];
+    for (var i = 0; i < k; i++) out.push({ lo: lo + i * w, hi: i === k - 1 ? hi : lo + (i + 1) * w, n: 0 });
+    for (var j = 0; j < sorted.length; j++) {
+      var idx = Math.min(k - 1, Math.floor((sorted[j] - lo) / w));
+      out[idx].n++;
+    }
+    return out;
+  }
+  function years(a, b) {
+    var t0 = Date.parse(key(a) + 'T00:00:00Z'), t1 = Date.parse(key(b) + 'T00:00:00Z');
+    return isFinite(t0) && isFinite(t1) ? (t1 - t0) / (365.2425 * 86400000) : null;
+  }
+  // stats(rows, { from, to, modeStep, bins, ratio })
+  //   rows: [{ t, v }]; from / to: inclusive dates (optional).
+  //   ratio: true for price-like series (all values above zero) to add the
+  //   annualised rate of change; rates and spreads leave it off and read the
+  //   change in points.
+  function stats(rows, opts) {
+    opts = opts || {};
+    var list = slice(rows, opts.from, opts.to);
+    if (!list.length) return { n: 0 };
+    var sorted = sortedValues(list), vals = list.map(function (r) { return r.v; });
+    var m = mean(vals), med = quantile(sorted, 0.5), sd = stdev(vals, m);
+    var lo = list[0], hi = list[0];
+    for (var i = 1; i < list.length; i++) { if (list[i].v < lo.v) lo = list[i]; if (list[i].v > hi.v) hi = list[i]; }
+    var first = list[0], last = list[list.length - 1];
+    var step = num(opts.modeStep) && opts.modeStep > 0 ? opts.modeStep : niceStep(hi.v - lo.v, 30);
+    var above = 0;
+    for (var j = 0; j < vals.length; j++) if (vals[j] > m) above++;
+    var span = years(first.t, last.t);
+    var change = last.v - first.v;
+    var changePct = first.v !== 0 ? change / Math.abs(first.v) * 100 : null;
+    var cagr = (opts.ratio && first.v > 0 && last.v > 0 && span && span >= 1) ? (Math.pow(last.v / first.v, 1 / span) - 1) * 100 : null;
+    return {
+      n: list.length,
+      from: first.t, to: last.t, years: span,
+      first: { t: first.t, v: first.v }, last: { t: last.t, v: last.v },
+      change: change, changePct: changePct, cagr: cagr,
+      mean: m, median: med, mode: modeOf(sorted, step, med), stdev: sd,
+      min: { t: lo.t, v: lo.v }, max: { t: hi.t, v: hi.v },
+      p10: quantile(sorted, 0.1), p25: quantile(sorted, 0.25), p75: quantile(sorted, 0.75), p90: quantile(sorted, 0.9),
+      lastPercentile: percentileOf(sorted, last.v),
+      lastZ: sd ? (last.v - m) / sd : null,
+      aboveMeanShare: above / vals.length,
+      histogram: histogram(sorted, opts.bins || 24)
+    };
+  }
+  // Where a value sits in a series' history (or a slice of it): percentile,
+  // z-score against the mean, and the distance from the median. For engines
+  // and the grader: "the 10-year is at its 78th percentile since 1962".
+  function standing(rows, value, opts) {
+    opts = opts || {};
+    var list = slice(rows, opts.from, opts.to);
+    if (!list.length || !num(value)) return null;
+    var sorted = sortedValues(list), vals = list.map(function (r) { return r.v; });
+    var m = mean(vals), sd = stdev(vals, m), med = quantile(sorted, 0.5);
+    return { n: list.length, from: list[0].t, to: list[list.length - 1].t, value: value, percentile: percentileOf(sorted, value), z: sd ? (value - m) / sd : null, mean: m, median: med, vsMedian: value - med };
+  }
+  return { cleanRows: cleanRows, slice: slice, stats: stats, standing: standing, quantile: quantile, mean: mean, stdev: stdev, modeOf: modeOf, niceStep: niceStep, percentileOf: percentileOf, histogram: histogram };
+})();
+  var CHART_STATS = (function(){
+    var LINE_DEFS = [
+      { key: 'mean', label: 'Mean', style: 0 },
+      { key: 'median', label: 'Median', style: 2 },
+      { key: 'mode', label: 'Mode', style: 1 }
+    ];
+    var uid = 0;
+    function pad2(n){ return (n < 10 ? '0' : '') + n; }
+    // Any lightweight-charts time (string, seconds, business day) -> "YYYY-MM-DD".
+    function isoOf(t){
+      if (t == null) return null;
+      if (typeof t === 'string') return t.slice(0, 10);
+      if (typeof t === 'number') return new Date(t * 1000).toISOString().slice(0, 10);
+      if (typeof t === 'object' && t.year) return t.year + '-' + pad2(t.month) + '-' + pad2(t.day);
+      return null;
+    }
+    // "2001" -> first or last day of 2001; "2001-06" -> first / last of June.
+    function parseEdge(text, end){
+      var s = String(text || '').trim();
+      var m = /^(\d{4})(?:[-\/.](\d{1,2}))?(?:[-\/.](\d{1,2}))?$/.exec(s);
+      if (!m) return null;
+      var y = +m[1], mo = m[2] ? +m[2] : (end ? 12 : 1), d = m[3] ? +m[3] : null;
+      if (mo < 1 || mo > 12) return null;
+      if (d == null) d = end ? new Date(Date.UTC(y, mo, 0)).getUTCDate() : 1;
+      return y + '-' + pad2(mo) + '-' + pad2(d);
+    }
+    function monthName(iso, monthly){
+      if (!iso) return '';
+      var d = new Date(iso + 'T12:00:00Z');
+      return d.toLocaleDateString(undefined, monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    }
+    function num(v){ return typeof v === 'number' && isFinite(v); }
+    function fmtNum(v, d){
+      if (!num(v)) return '—';
+      var a = Math.abs(v), dd = d != null ? d : (a >= 1000 ? 0 : a >= 100 ? 1 : 2);
+      return v.toLocaleString(undefined, { minimumFractionDigits: dd, maximumFractionDigits: dd });
+    }
+    function attach(ctx){
+      var el = ctx.el, canvas = ctx.canvas, chart = ctx.chart, made = ctx.made, opts = ctx.opts, c = ctx.colors;
+      var so = opts.stats === true ? {} : (opts.stats || {});
+      var id = 'ckst' + (++uid);
+      var cands = made.filter(function(m){ return m.def.pane !== 'lower' && m.def.type !== 'histogram' && m.def.stats !== false; });
+      var bar = el.querySelector('.ck-stats-bar'), panel = el.querySelector('.ck-stats'), layer = el.querySelector('.ck-st-layer');
+      var state = {
+        open: !!so.open, idx: Math.max(0, Math.min(cands.length - 1, so.series || 0)),
+        sel: null, drag: null, lines: {}, priceLines: [], last: null
+      };
+      (so.lines || []).forEach(function(k){ state.lines[k] = true; });
+      var monthly = !!so.monthly;
+      function rowsOf(m){
+        return m.api.data().map(function(d){ return { t: isoOf(d.time), v: d.value != null ? d.value : d.close, time: d.time }; }).filter(function(r){ return r.t && num(r.v); });
+      }
+      var rowCache = cands.map(rowsOf);
+      function fmtFor(m){
+        if (m && m.def && typeof m.def.format === 'function') return function(v){ return num(v) ? m.def.format(v) : '—'; };
+        if (typeof opts.format === 'function') return function(v){ return num(v) ? opts.format(v) : '—'; };
+        return function(v){ return num(v) ? (opts.prefix || '') + fmtNum(v, opts.decimals) + (opts.percent ? '%' : '') + (opts.suffix || '') : '—'; };
+      }
+      // Change in the series' own unit: points for rates and spreads
+      // (so.points, or a series' own def.points), percent for prices.
+      function ptsOf(m){ return m && m.def && m.def.points != null ? !!m.def.points : !!so.points; }
+      function ratioOf(m){ return m && m.def && m.def.ratio != null ? !!m.def.ratio : !!so.ratio; }
+      function changeHtml(st, m){
+        var f = fmtFor(m);
+        var parts = [];
+        if (ptsOf(m)){
+          var bp = Math.round(st.change * 100);
+          parts.push('<b class="' + (st.change > 0 ? 'is-up' : st.change < 0 ? 'is-down' : '') + '">' + (st.change > 0 ? '+' : st.change < 0 ? '−' : '') + fmtNum(Math.abs(st.change), 2) + ' pts</b>' + (so.bp !== false ? ' <span>(' + (bp > 0 ? '+' : bp < 0 ? '−' : '') + Math.abs(bp) + ' bp)</span>' : ''));
+        } else if (st.changePct != null && so.pct !== false && !(m && m.def && m.def.pct === false)){
+          parts.push('<b class="' + (st.changePct > 0 ? 'is-up' : st.changePct < 0 ? 'is-down' : '') + '">' + (st.changePct > 0 ? '+' : st.changePct < 0 ? '−' : '') + fmtNum(Math.abs(st.changePct), 1) + '%</b>');
+          if (st.cagr != null) parts.push('<span>' + (st.cagr > 0 ? '+' : st.cagr < 0 ? '−' : '') + fmtNum(Math.abs(st.cagr), 1) + '% a year</span>');
+        } else parts.push('<b class="' + (st.change > 0 ? 'is-up' : st.change < 0 ? 'is-down' : '') + '">' + (st.change > 0 ? '+' : st.change < 0 ? '−' : '') + escapeHtml(f(Math.abs(st.change))) + '</b>');
+        return parts.join(' ');
+      }
+      function tile(label, value, sub, tip){
+        return '<div class="ck-st-tile"' + (tip ? ' title="' + escapeHtml(tip) + '"' : '') + '><dt>' + escapeHtml(label) + '</dt><dd>' + value + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
+      }
+      // Bars of the distribution with the mean, median, mode and last value marked.
+      function histHtml(st, m){
+        var h = st.histogram || [];
+        if (h.length < 2) return '';
+        var W = 320, H = 96, L = 4, R = 4, T = 6, B = 18;
+        var lo = h[0].lo, hi = h[h.length - 1].hi, span = hi - lo || 1, maxN = 0;
+        h.forEach(function(b){ if (b.n > maxN) maxN = b.n; });
+        var x = function(v){ return L + (v - lo) / span * (W - L - R); };
+        var bw = (W - L - R) / h.length, f = fmtFor(m);
+        var bars = '', pts = [];
+        h.forEach(function(b, i){
+          var bh = maxN ? b.n / maxN * (H - T - B) : 0, bx = L + i * bw;
+          bars += '<rect class="ck-st-bar" x="' + (bx + 0.5).toFixed(1) + '" y="' + (H - B - bh).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + bh.toFixed(1) + '"/>';
+          pts.push({ x: bx + bw / 2, y: H - B - bh, label: f(b.lo) + ' to ' + f(b.hi) + '\n' + b.n + ' of ' + st.n + ' (' + Math.round(b.n / st.n * 100) + '%)' });
+        });
+        var mark = function(v, cls, label){
+          if (!num(v)) return '';
+          var mx = x(v).toFixed(1);
+          return '<line class="ck-st-mark ' + cls + '" x1="' + mx + '" x2="' + mx + '" y1="' + T + '" y2="' + (H - B) + '"><title>' + escapeHtml(label + ' ' + f(v)) + '</title></line>';
+        };
+        var axis = '<text x="' + L + '" y="' + (H - 4) + '">' + escapeHtml(f(lo)) + '</text><text x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end">' + escapeHtml(f(hi)) + '</text>';
+        return '<figure class="ck-st-hist"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeHtml('How often each level occurred, ' + st.n + ' readings') + '"' + (typeof chHoverAttr === 'function' ? chHoverAttr(pts) : '') + '>' + bars +
+          mark(st.mean, 'is-mean', 'Mean') + mark(st.median, 'is-median', 'Median') + mark(st.mode && st.mode.value, 'is-mode', 'Mode') + mark(st.last.v, 'is-last', 'Last') + axis + '</svg>' +
+          '<figcaption><span class="ck-st-key is-mean">Mean</span><span class="ck-st-key is-median">Median</span><span class="ck-st-key is-mode">Mode</span><span class="ck-st-key is-last">Last in range</span></figcaption></figure>';
+      }
+      function compareHtml(range){
+        if (cands.length < 2) return '';
+        var rows = '';
+        cands.forEach(function(m, i){
+          var st = RANGE_STATS.stats(rowCache[i], { from: range.from, to: range.to, ratio: ratioOf(m) });
+          if (!st.n) return;
+          var f = fmtFor(m);
+          rows += '<tr' + (i === state.idx ? ' class="is-on"' : '') + '><th scope="row"><i style="background:' + m.color + '"></i>' + escapeHtml(m.def.name || m.def.short || ('Line ' + (i + 1))) + '</th>' +
+            '<td>' + escapeHtml(f(st.first.v)) + ' → ' + escapeHtml(f(st.last.v)) + '</td><td>' + changeHtml(st, m) + '</td><td>' + escapeHtml(f(st.mean)) + '</td><td>' + escapeHtml(f(st.median)) + '</td><td>' + escapeHtml(f(st.min.v)) + ' – ' + escapeHtml(f(st.max.v)) + '</td></tr>';
+        });
+        if (!rows) return '';
+        return '<div class="ck-st-cmp-wrap"><table class="ck-st-cmp" data-nosort><caption>Every line over the same dates</caption><thead><tr><th scope="col">Line</th><th scope="col">Start → end</th><th scope="col">Change</th><th scope="col">Mean</th><th scope="col">Median</th><th scope="col">Low – high</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      }
+      function basis(){
+        if (state.sel) return { from: state.sel.from, to: state.sel.to, kind: 'sel' };
+        var vr = null;
+        try { vr = chart.timeScale().getVisibleRange(); } catch (_) {}
+        if (vr && vr.from != null) return { from: isoOf(vr.from), to: isoOf(vr.to), kind: 'view' };
+        return { from: null, to: null, kind: 'all' };
+      }
+      function clearPriceLines(){
+        state.priceLines.forEach(function(p){ try { p.api.removePriceLine(p.line); } catch (_) {} });
+        state.priceLines = [];
+      }
+      function drawPriceLines(st, m){
+        clearPriceLines();
+        if (!st || !st.n || !m) return;
+        var f = fmtFor(m);
+        LINE_DEFS.forEach(function(d){
+          if (!state.lines[d.key]) return;
+          var v = d.key === 'mode' ? (st.mode && st.mode.value) : st[d.key];
+          if (!num(v)) return;
+          var col = d.key === 'mean' ? c.strong : d.key === 'median' ? c.accent : '#14b8a6';
+          var line = m.api.createPriceLine({ price: v, color: col, lineWidth: 1, lineStyle: d.style, axisLabelVisible: true, title: d.label + ' ' + f(v) });
+          state.priceLines.push({ api: m.api, line: line });
+        });
+      }
+      function render(){
+        var m = cands[state.idx];
+        var anyLine = !!(state.lines.mean || state.lines.median || state.lines.mode);
+        if (!panel || !m || (!state.open && !anyLine)){
+          clearPriceLines(); paintLayer();
+          if (panel){ panel.hidden = true; panel.innerHTML = ''; }
+          return;
+        }
+        var b = basis();
+        var st = RANGE_STATS.stats(rowCache[state.idx], { from: b.from, to: b.to, modeStep: so.modeStep, ratio: ratioOf(m) });
+        state.last = st;
+        drawPriceLines(st, m);
+        paintLayer();
+        if (!state.open){ panel.hidden = true; return; }
+        panel.hidden = false;
+        if (!st.n){ panel.innerHTML = '<p class="ck-st-empty">No readings in this range. Pick a wider one.</p>'; return; }
+        var f = fmtFor(m);
+        var unitWord = so.unitWord || (monthly ? 'months' : 'readings');
+        var head = '<p class="ck-st-head"><b>' + (b.kind === 'sel' ? 'Selected' : b.kind === 'view' ? 'In view' : 'All') + ':</b> ' + escapeHtml(monthName(st.from, monthly)) + ' to ' + escapeHtml(monthName(st.to, monthly)) +
+          ' <span>· ' + (st.years != null ? fmtNum(st.years, st.years >= 10 ? 0 : 1) + ' years · ' : '') + st.n.toLocaleString() + ' ' + escapeHtml(unitWord) + (cands.length > 1 ? ' · ' + escapeHtml(m.def.name || '') : '') + '</span>' +
+          (b.kind !== 'sel' ? ' <span class="ck-st-hint">Drag across the chart or type years to pick a range.</span>' : '') + '</p>';
+        var modeSub = st.mode ? escapeHtml('Most common level, rounded to ' + fmtNum(st.mode.step, st.mode.step < 0.01 ? 4 : st.mode.step < 1 ? 2 : 0) + (ptsOf(m) ? ' pts' : '') + '; ' + Math.round(st.mode.share * 100) + '% of ' + unitWord) : '';
+        var pctl = st.lastPercentile != null ? Math.round(st.lastPercentile) : null;
+        var tiles =
+          tile('Start → end', escapeHtml(f(st.first.v)) + ' → ' + escapeHtml(f(st.last.v)), escapeHtml(monthName(st.first.t, monthly) + ' → ' + monthName(st.last.t, monthly))) +
+          tile('Change', changeHtml(st, m), ptsOf(m) && so.bp !== false && st.changePct != null ? escapeHtml((st.changePct > 0 ? '+' : st.changePct < 0 ? '−' : '') + fmtNum(Math.abs(st.changePct), 0) + '% of the start level') : '') +
+          tile('Mean', escapeHtml(f(st.mean)), escapeHtml('Above it ' + Math.round(st.aboveMeanShare * 100) + '% of the time'), 'The average of every reading in the range') +
+          tile('Median', escapeHtml(f(st.median)), 'Half the readings above, half below', 'The middle reading; less pulled by spikes than the mean') +
+          tile('Mode', escapeHtml(st.mode ? f(st.mode.value) : '—'), modeSub, 'The level the series sat at most often, after rounding') +
+          tile('Spread (1 std dev)', escapeHtml(st.stdev != null ? (ptsOf(m) ? fmtNum(st.stdev, 2) + ' pts' : f(st.stdev)) : '—'), escapeHtml('Middle 80%: ' + f(st.p10) + ' to ' + f(st.p90))) +
+          tile('Low', escapeHtml(f(st.min.v)), escapeHtml(monthName(st.min.t, monthly))) +
+          tile('High', escapeHtml(f(st.max.v)), escapeHtml(monthName(st.max.t, monthly))) +
+          tile('Last vs the range', pctl == null ? '—' : pctl + (pctl % 10 === 1 && pctl !== 11 ? 'st' : pctl % 10 === 2 && pctl !== 12 ? 'nd' : pctl % 10 === 3 && pctl !== 13 ? 'rd' : 'th') + ' percentile', escapeHtml(st.lastZ != null ? (st.lastZ >= 0 ? '+' : '−') + fmtNum(Math.abs(st.lastZ), 1) + ' std dev from the mean' : ''), 'Where the last reading in the range sits among all readings in it');
+        panel.innerHTML = head + '<div class="ck-st-body"><dl class="ck-st-grid">' + tiles + '</dl>' + histHtml(st, m) + '</div>' + compareHtml({ from: st.from, to: st.to }) +
+          (typeof so.note === 'string' ? '<p class="ck-st-note">' + escapeHtml(so.note) + '</p>' : '');
+      }
+      var timer = null;
+      function schedule(){ if (timer) return; timer = setTimeout(function(){ timer = null; render(); }, 60); }
+      // Shades (recessions) and the picked range, drawn as boxes over the chart.
+      var shades = (opts.shades || []).filter(function(s){ return s && s.from && s.to; });
+      function xOf(iso, edge){
+        var rows = rowCache[0] && rowCache[0].length ? rowCache[0] : (cands[0] ? rowsOf(cands[0]) : []);
+        if (!rows.length) return null;
+        // Snap to the first reading on or after (start) / on or before (end).
+        var pick = null;
+        if (edge === 'end'){ for (var i = rows.length - 1; i >= 0; i--) if (rows[i].t <= iso){ pick = rows[i]; break; } }
+        else { for (var j = 0; j < rows.length; j++) if (rows[j].t >= iso){ pick = rows[j]; break; } }
+        if (!pick) return null;
+        var x = chart.timeScale().timeToCoordinate(pick.time);
+        return x == null ? null : x;
+      }
+      function box(x1, x2, cls, title){
+        var w = canvas.clientWidth || 0;
+        if (x1 == null || x2 == null) return '';
+        var a = Math.max(0, Math.min(x1, x2)), b = Math.min(w, Math.max(x1, x2));
+        if (b <= 0 || a >= w || b - a < 0.5) return b - a >= 0 && cls === 'ck-st-sel' && b > 0 && a < w ? '<div class="' + cls + '" style="left:' + a.toFixed(1) + 'px;width:2px"></div>' : '';
+        return '<div class="' + cls + '" style="left:' + a.toFixed(1) + 'px;width:' + (b - a).toFixed(1) + 'px"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '></div>';
+      }
+      function paintLayer(){
+        if (!layer) return;
+        var html = '';
+        shades.forEach(function(s){ html += box(xOf(s.from, 'start'), xOf(s.to, 'end'), 'ck-st-shade', s.label || ''); });
+        var sel = state.drag || state.sel;
+        if (sel) html += box(xOf(sel.from, 'start'), xOf(sel.to, 'end'), 'ck-st-sel');
+        layer.innerHTML = html;
+      }
+      // The reading nearest a pointer position.
+      function isoAt(clientX){
+        var rect = canvas.getBoundingClientRect(), x = clientX - rect.left;
+        var rows = rowCache[state.idx] || [], best = null, dist = Infinity;
+        for (var i = 0; i < rows.length; i++){
+          var rx = chart.timeScale().timeToCoordinate(rows[i].time);
+          if (rx == null) continue;
+          var d = Math.abs(rx - x);
+          if (d < dist){ dist = d; best = rows[i].t; }
+        }
+        return best;
+      }
+      function setSel(from, to, fromInputs){
+        if (!from || !to){ state.sel = null; }
+        else state.sel = from <= to ? { from: from, to: to } : { from: to, to: from };
+        if (!fromInputs && bar){
+          var fi = bar.querySelector('.ck-st-from'), ti = bar.querySelector('.ck-st-to');
+          if (fi) fi.value = state.sel ? (monthly ? state.sel.from.slice(0, 7) : state.sel.from) : '';
+          if (ti) ti.value = state.sel ? (monthly ? state.sel.to.slice(0, 7) : state.sel.to) : '';
+        }
+        var clr = bar && bar.querySelector('.ck-st-clear');
+        if (clr) clr.disabled = !state.sel;
+        render();
+        if (typeof so.onSelect === 'function') so.onSelect(state.sel, state.last);
+      }
+      // Dragging picks a range only while the stats are open, so a closed
+      // chart pans exactly as before.
+      function setDragMode(on){
+        try { chart.applyOptions({ handleScroll: { mouseWheel: false, pressedMouseMove: !on, horzTouchDrag: !on, vertTouchDrag: false } }); } catch (_) {}
+        canvas.classList.toggle('is-st-select', !!on);
+      }
+      canvas.addEventListener('pointerdown', function(e){
+        if (!state.open || (e.button != null && e.button !== 0)) return;
+        var t = isoAt(e.clientX);
+        if (!t) return;
+        state.drag = { from: t, to: t, pointerId: e.pointerId, x: e.clientX };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        paintLayer();
+      });
+      canvas.addEventListener('pointermove', function(e){
+        if (!state.drag || e.pointerId !== state.drag.pointerId) return;
+        var t = isoAt(e.clientX);
+        if (t && t !== state.drag.to){ state.drag.to = t; paintLayer(); }
+      });
+      function endDrag(e){
+        if (!state.drag || (e && e.pointerId !== state.drag.pointerId)) return;
+        var d = state.drag; state.drag = null;
+        // A tap (no real drag) keeps the current range; the crosshair still
+        // shows that day's values.
+        if (Math.abs((e ? e.clientX : d.x) - d.x) < 4 || d.from === d.to){ paintLayer(); return; }
+        setSel(d.from, d.to);
+      }
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', function(){ state.drag = null; paintLayer(); });
+      // Toolbar
+      if (bar){
+        var seriesSel = cands.length > 1 ? '<label class="ck-st-field">Stats for <select class="ck-st-series">' + cands.map(function(m, i){ return '<option value="' + i + '"' + (i === state.idx ? ' selected' : '') + '>' + escapeHtml(m.def.name || m.def.short || ('Line ' + (i + 1))) + '</option>'; }).join('') + '</select></label>' : '';
+        var lineBtns = '<span class="ck-st-lines" role="group" aria-label="Lines on the chart">' + LINE_DEFS.map(function(d){ return '<button type="button" class="ck-st-line is-' + d.key + '" data-st-line="' + d.key + '" aria-pressed="' + (state.lines[d.key] ? 'true' : 'false') + '">' + d.label + '</button>'; }).join('') + '</span>';
+        var ph = monthly ? 'e.g. 2001' : 'e.g. 2024-06';
+        bar.innerHTML = '<button type="button" class="ck-st-toggle" aria-expanded="' + (state.open ? 'true' : 'false') + '" aria-controls="' + id + '">Range stats</button>' +
+          '<div class="ck-st-tools"' + (state.open ? '' : ' hidden') + '>' + seriesSel + lineBtns +
+          '<label class="ck-st-field">From <input class="ck-st-from" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="' + ph + '" size="9"></label>' +
+          '<label class="ck-st-field">To <input class="ck-st-to" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="' + ph + '" size="9"></label>' +
+          '<button type="button" class="ck-st-clear" disabled>Clear range</button></div>';
+        if (panel) panel.id = id;
+        var tools = bar.querySelector('.ck-st-tools');
+        bar.querySelector('.ck-st-toggle').addEventListener('click', function(){
+          state.open = !state.open;
+          this.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+          tools.hidden = !state.open;
+          setDragMode(state.open);
+          render();
+        });
+        var ss = bar.querySelector('.ck-st-series');
+        if (ss) ss.addEventListener('change', function(){ state.idx = +ss.value || 0; render(); });
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-st-line]'), function(btn){
+          btn.addEventListener('click', function(){
+            var k = btn.getAttribute('data-st-line');
+            state.lines[k] = !state.lines[k];
+            btn.setAttribute('aria-pressed', state.lines[k] ? 'true' : 'false');
+            render();
+          });
+        });
+        var fi = bar.querySelector('.ck-st-from'), ti = bar.querySelector('.ck-st-to');
+        function fromInputs(){
+          var a = parseEdge(fi.value, false), b = parseEdge(ti.value, true);
+          fi.classList.toggle('is-bad', !!fi.value && !a);
+          ti.classList.toggle('is-bad', !!ti.value && !b);
+          if (a || b){
+            var rows = rowCache[state.idx] || [];
+            setSel(a || (rows[0] && rows[0].t), b || (rows.length && rows[rows.length - 1].t), true);
+          } else if (!fi.value && !ti.value) setSel(null, null, true);
+        }
+        fi.addEventListener('change', fromInputs); ti.addEventListener('change', fromInputs);
+        [fi, ti].forEach(function(inp){ inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') fromInputs(); }); });
+        bar.querySelector('.ck-st-clear').addEventListener('click', function(){ setSel(null, null); });
+      }
+      try { chart.timeScale().subscribeVisibleLogicalRangeChange(function(){ paintLayer(); if (!state.sel) schedule(); }); } catch (_) {}
+      try { if (window.ResizeObserver) new ResizeObserver(function(){ paintLayer(); }).observe(canvas); } catch (_) {}
+      setDragMode(state.open);
+      if (so.from || so.to) setSel(so.from ? parseEdge(so.from, false) : null, so.to ? parseEdge(so.to, true) : null);
+      else render();
+      return {
+        select: function(from, to){ setSel(from ? parseEdge(from, false) : null, to ? parseEdge(to, true) : null); },
+        stats: function(){ return state.last; },
+        refresh: function(){ rowCache = cands.map(rowsOf); render(); },
+        paint: paintLayer
+      };
+    }
+    return { attach: attach, parseEdge: parseEdge, isoOf: isoOf };
+  })();
+
+
+  var ratesLong = { loading: false, loaded: false, data: null, chart: null, on: null };
+  // Stretches worth a look, as From / To years (inclusive).
+  var RATES_LONG_PICKS = [
+    { label: 'Since 2001', from: '2001', to: null },
+    { label: 'Zero-rate years 2009–2015', from: '2009', to: '2015' },
+    { label: '1970s inflation 1970–1982', from: '1970', to: '1982' },
+    { label: 'Bretton Woods 1946–1971', from: '1946', to: '1971' },
+    { label: 'Depression 1929–1939', from: '1929', to: '1939' },
+    { label: 'Gold standard 1879–1913', from: '1879', to: '1913' },
+    { label: 'Whole history', from: null, to: null }
+  ];
+  var RATES_LONG_COLORS = ['#d4a017', '#3b82f6', '#a855f7', '#14b8a6', '#f97316', '#ec4899', '#84cc16', '#ef4444', '#06b6d4', '#a1a1aa'];
+  function loadRatesLong(){
+    if (ratesLong.loaded || ratesLong.loading){ renderRatesLong(); return; }
+    ratesLong.loading = true;
+    fetch(dataUrl('rates-long-history.json'), { cache: 'no-cache' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ ratesLong.data = j && Array.isArray(j.series) && j.series.length ? j : null; })
+      .catch(function(){ ratesLong.data = null; })
+      .finally(function(){ ratesLong.loaded = true; ratesLong.loading = false; renderRatesLong(); });
+  }
+  function ratesLongMonth(start, i){
+    var p = String(start || '1857-01').split('-'), total = (+p[0]) * 12 + (+p[1] - 1) + i;
+    var m = total % 12 + 1;
+    return Math.floor(total / 12) + '-' + (m < 10 ? '0' : '') + m;
+  }
+  function ratesLongPoints(d, s){
+    var out = [];
+    for (var i = 0; i < s.values.length; i++){
+      var v = s.values[i];
+      if (v == null || !isFinite(v)) continue;
+      out.push({ time: ratesLongMonth(d.start, s.offset + i) + '-01', value: v });
+    }
+    return out;
+  }
+  // The segment of a line that covers a month, for the hover note.
+  function ratesLongSegment(s, month){
+    var segs = s.segments || [];
+    for (var i = 0; i < segs.length; i++) if (segs[i].from <= month && (!segs[i].to || segs[i].to >= month)) return segs[i];
+    return null;
+  }
+  function renderRatesLong(){
+    var host = document.getElementById('rates-long');
+    if (!host) return;
+    var d = ratesLong.data;
+    if (!d){
+      if (ratesLong.loaded) host.innerHTML = '<p class="bonds-live-empty">The long rate history appears after the next full build.</p>';
+      return;
+    }
+    if (!ratesLong.on){
+      ratesLong.on = {};
+      d.series.forEach(function(s){ if (s.show) ratesLong.on[s.key] = true; });
+    }
+    var key = d.builtAtIso + ':' + Object.keys(ratesLong.on).filter(function(k){ return ratesLong.on[k]; }).join(',');
+    if (host.getAttribute('data-built') === key && ratesLong.chart) return;
+    host.setAttribute('data-built', key);
+    var colorOf = {};
+    d.series.forEach(function(s, i){ colorOf[s.key] = RATES_LONG_COLORS[i % RATES_LONG_COLORS.length]; });
+    var chips = d.series.map(function(s){
+      return '<button type="button" class="rl-chip" data-rl-line="' + escapeHtml(s.key) + '" aria-pressed="' + (ratesLong.on[s.key] ? 'true' : 'false') + '" title="' + escapeHtml(s.about || '') + '"><i style="background:' + colorOf[s.key] + '"></i>' + escapeHtml(s.label) + ' <span>since ' + escapeHtml(s.first.slice(0, 4)) + '</span></button>';
+    }).join('');
+    var picks = RATES_LONG_PICKS.map(function(p, i){ return '<button type="button" class="rl-pick" data-rl-pick="' + i + '">' + escapeHtml(p.label) + '</button>'; }).join('');
+    var srcRows = d.series.map(function(s){
+      return '<li><b>' + escapeHtml(s.label) + '</b><ul>' + (s.segments || []).map(function(g){
+        var ids = (g.sources || []).map(function(x){ return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.id) + '</a>'; }).join(', ');
+        return '<li>' + escapeHtml(g.from + ' to ' + g.to) + ': ' + escapeHtml(g.label) + (g.proxy ? ' <em>(stand-in)</em>' : '') + (ids ? ' · ' + ids : '') + '</li>';
+      }).join('') + '</ul></li>';
+    }).join('');
+    var latest = d.series.filter(function(s){ return s.key === 'policy' || s.key === 'long' || s.key === 'short'; }).map(function(s){
+      var v = s.values[s.values.length - 1];
+      return escapeHtml(s.short) + ' <b>' + (v == null ? '—' : v.toFixed(2) + '%') + '</b>' + (s.partial ? ' <span>(month to date)</span>' : '');
+    }).join(' · ');
+    if (ratesLong.chart) ratesLong.chart.destroy();
+    host.innerHTML =
+      '<div class="bonds-chart-head"><h3>Latest month</h3><p class="liq-now">' + latest + ' · ' + escapeHtml(d.end) + '</p></div>' +
+      '<p class="hint">Monthly averages. Hover any month for its rates; drag across the chart, type years in From and To, or pick a stretch below for the change, mean, median and mode over it. Grey bands are recessions. Before 1953 the 10-year line is a stand-in (railroad bonds to 1918, long government bonds to 1953) and before 1934 the 3-month line is commercial paper; hover a month to see which.</p>' +
+      '<div class="rl-chips" role="group" aria-label="Lines on the chart">' + chips + '</div>' +
+      '<div class="rl-picks" role="group" aria-label="Pick a stretch">' + picks + '</div>' +
+      '<div class="rates-long-chart"></div>' +
+      '<details class="rl-sources"><summary>Sources and how the lines are joined</summary><ul>' + srcRows + '</ul>' +
+      '<p class="hint">' + escapeHtml((d.notes || []).join(' ')) + ' Recessions: ' + escapeHtml(d.recessionSource || 'NBER') + '.</p></details>';
+    var shown = d.series.filter(function(s){ return ratesLong.on[s.key]; });
+    if (!shown.length) shown = d.series.slice(0, 1);
+    var pct = function(v){ return v == null || !isFinite(v) ? '—' : v.toFixed(2) + '%'; };
+    var series = shown.map(function(s){
+      return { name: s.label, short: s.short, type: 'line', data: ratesLongPoints(d, s), color: colorOf[s.key], width: s.key === 'policy' ? 2 : 1.5, format: pct };
+    });
+    var shades = (d.recessions || []).map(function(r){
+      var end = r[1].split('-');
+      var last = new Date(Date.UTC(+end[0], +end[1], 0)).getUTCDate();
+      return { from: r[0] + '-01', to: r[1] + '-' + (last < 10 ? '0' : '') + last, label: 'Recession ' + r[0] + ' to ' + r[1] + ' (NBER)' };
+    });
+    var recMonth = {};
+    (d.recessions || []).forEach(function(r){ for (var m = r[0]; m <= r[1]; m = ratesLongMonth(m, 1)) recMonth[m] = true; });
+    ratesLong.chart = CHART_KIT.mount(host.querySelector('.rates-long-chart'), {
+      series: series,
+      ranges: ['10Y', '25Y', '50Y', '100Y', 'All'], range: 'All', height: 380, priceLine: false, monthly: true,
+      shades: shades,
+      hoverNote: function(iso){
+        var month = iso.slice(0, 7), notes = [];
+        if (recMonth[month]) notes.push('Recession (NBER)');
+        shown.forEach(function(s){
+          var g = ratesLongSegment(s, month);
+          if (g && g.proxy) notes.push(s.short + ': ' + g.label.replace(/ \(.*\)$/, ''));
+        });
+        return notes.join(' · ');
+      },
+      stats: { open: true, lines: ['mean', 'median', 'mode'], points: true, monthly: true, unitWord: 'months',
+        onSelect: function(sel){
+          // A pick chip stays pressed only while its own range is picked.
+          Array.prototype.forEach.call(host.querySelectorAll('[data-rl-pick]'), function(o){
+            var p = RATES_LONG_PICKS[+o.getAttribute('data-rl-pick')];
+            var want = p && p.from ? CHART_STATS.parseEdge(p.from, false) : null;
+            var wantTo = p ? (p.to ? CHART_STATS.parseEdge(p.to, true) : (p.from ? CHART_STATS.parseEdge(d.end, true) : null)) : null;
+            var on = sel ? (want === sel.from && wantTo === sel.to) : (p && !p.from);
+            o.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+        },
+        note: 'Mode is the most common monthly level after rounding to the step shown. Change is in percentage points (1 point = 100 basis points). Stats use the line picked in "Stats for"; the table compares every line shown over the same months.' },
+      source: 'FRED (St. Louis Fed): NBER Macrohistory, Federal Reserve, US Treasury, Moody\u2019s, Freddie Mac, BLS · monthly · built ' + (d.builtAtIso || '').slice(0, 10) + (d.stale ? ' · last good copy' : '')
+    });
+    Array.prototype.forEach.call(host.querySelectorAll('[data-rl-line]'), function(b){
+      b.addEventListener('click', function(){
+        var k = b.getAttribute('data-rl-line');
+        ratesLong.on[k] = !ratesLong.on[k];
+        if (!Object.keys(ratesLong.on).some(function(x){ return ratesLong.on[x]; })) ratesLong.on[k] = true;
+        renderRatesLong();
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll('[data-rl-pick]'), function(b){
+      b.addEventListener('click', function(){
+        var p = RATES_LONG_PICKS[+b.getAttribute('data-rl-pick')];
+        var h = ratesLong.chart;
+        if (!p || !h || !h.stats) return;
+        if (h.setRange) h.setRange('All');
+        h.stats.select(p.from, p.to || (p.from ? d.end : null));
+      });
+    });
+  }
 
 
   var LEADERSHIP = (function(){
@@ -2120,8 +2747,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
         // already gives the ±% at each expiry.
         upMarks = nextE && nextE > cone.upper[0].time && nextE <= coneEnd ? [{ time: String(nextE).slice(0, 10), text: 'E', position: 'aboveBar', shape: 'circle' }] : [];
         var loMarks = [];
-        series.push({ name: 'Expected high', short: '+1σ', type: 'line', data: cone.upper, dashed: true, width: 1, lastValue: false, markers: upMarks });
-        series.push({ name: 'Expected low', short: '−1σ', type: 'line', data: cone.lower, dashed: true, width: 1, lastValue: false, markers: loMarks });
+        series.push({ name: 'Expected high', short: '+1σ', type: 'line', data: cone.upper, dashed: true, width: 1, lastValue: false, markers: upMarks, stats: false });
+        series.push({ name: 'Expected low', short: '−1σ', type: 'line', data: cone.lower, dashed: true, width: 1, lastValue: false, markers: loMarks, stats: false });
       }
       state.chart = CHART_KIT.mount(el, {
         series: series,
@@ -2132,6 +2759,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         extendRange: !!cone,
         prefix: '$',
         height: 340,
+        stats: { ratio: true, unitWord: useIntra ? 'bars' : 'sessions' },
         empty: 'No price history yet for this stock.',
         source: (useIntra ? '30-minute bars' : 'Daily closes') + ' · Yahoo Finance' + (ps.t && ps.t.length ? ' · through ' + dateLabel(ps.t[ps.t.length - 1]) : '') +
           (cone ? ' · Dashed lines: the ±1 standard-deviation range the options price, about a 68% chance of finishing inside (' + cone.picks.map(function(pk){ return '±' + num(pk.pct, 1) + '% by ' + dateLabel(pk.date); }).join(', ') + ')' + (upMarks && upMarks.length ? '; E marks the next earnings report' : '') : ''),
@@ -2198,10 +2826,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
           height: 240,
           series: [
             { name: 'Bullish share', short: 'Bull %', type: 'line', data: share, format: function(v){ return Math.round(v) + '%'; } },
-            { name: 'Price', short: 'Price', type: 'line', axis: 'left', data: price, dashed: true, width: 1, format: function(v){ return '$' + Number(v).toFixed(2); } },
+            { name: 'Price', short: 'Price', type: 'line', axis: 'left', data: price, dashed: true, width: 1, points: false, ratio: true, format: function(v){ return '$' + Number(v).toFixed(2); } },
             { name: 'Posts within 24h (of 30 sampled)', short: 'Posts', type: 'histogram', pane: 'lower', data: msgs, format: function(v){ return String(Math.round(v)); } }
           ],
           bands: [{ value: 50, title: '50%', axis: false }],
+          stats: { points: true, bp: false, unitWord: 'days' },
           source: 'Stocktwits, newest 30 posts per build, tagged bullish or bearish · last reading each day'
         }));
       };
@@ -2817,7 +3446,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         state.afterTab = function(){
           var el = document.getElementById('stp-story-chart');
           if (!el) return;
-          state.tabCharts.push(CHART_KIT.mount(el, { height: 320, prefix: '$', ranges: ['3M', '6M', '1Y'], range: '1Y', series: [{ name: '', type: 'area', data: data }], markers: markers, bands: bands,
+          state.tabCharts.push(CHART_KIT.mount(el, { height: 320, prefix: '$', ranges: ['3M', '6M', '1Y'], range: '1Y', series: [{ name: '', type: 'area', data: data }], markers: markers, bands: bands, stats: { ratio: true, unitWord: 'sessions' },
             source: 'Daily closes · markers from this site’s saved data' + (bands.length ? ' · walls from the latest options scan' : '') }));
         };
         var kindsPresent = {};
@@ -3460,8 +4089,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
       series: [
         { name: '% above 50-day', short: '50d', type: 'line', data: ser(b.a50), format: pctFmt },
         { name: '% above 200-day', short: '200d', type: 'line', data: ser(b.a200), format: pctFmt },
-        { name: 'SPY', short: 'SPY', type: 'line', axis: 'left', data: ser(b.spy), dashed: true, width: 1, format: function(v){ return '$' + Number(v).toFixed(0); } }
-      ], source: 'Daily closes · ' + bs.label
+        { name: 'SPY', short: 'SPY', type: 'line', axis: 'left', data: ser(b.spy), dashed: true, width: 1, points: false, ratio: true, format: function(v){ return '$' + Number(v).toFixed(0); } }
+      ], stats: { points: true, bp: false, unitWord: 'sessions' }, source: 'Daily closes · ' + bs.label
     });
     var hl = [];
     b.dates.forEach(function(t, i){
@@ -3483,7 +4112,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var h3 = CHART_KIT.mount(document.getElementById('mm-breadth-3'), {
       height: 180, ranges: ['3M', '6M', '1Y'], range: '6M',
       series: [{ name: 'Up volume', type: 'area', data: upv, format: pctFmt }],
-      bands: [{ value: 50, title: '50%', axis: false }], source: 'Volume on up days ÷ volume on up and down days'
+      bands: [{ value: 50, title: '50%', axis: false }], stats: { points: true, bp: false, unitWord: 'sessions' }, source: 'Volume on up days ÷ volume on up and down days'
     });
     mmState.breadthCharts = [h1, h2, h3].filter(Boolean);
   }
@@ -11821,7 +12450,7 @@ function engEvidenceNote(t){
     var col = CHART_KIT.colors();
     var series = [{ name: 'Win rate (rolling ' + ACC_ROLL_WINDOW + ')', short: 'win %', type: 'line', data: data, color: col.up, format: pctFmt, width: 2 }];
     if (be != null) series.push({ name: 'Break-even rate', short: 'break-even', type: 'line', data: order.map(function(d){ return { time: d, value: Math.round(be * 10) / 10 }; }), color: col.down, format: pctFmt, width: 1, lastValue: false });
-    accRollChart = CHART_KIT.mount(host, { series: series, height: 200, priceLine: false, ranges: ['3M', '6M', 'All'], range: 'All', source: 'Decided trades, by close day · modeled results' });
+    accRollChart = CHART_KIT.mount(host, { series: series, height: 200, priceLine: false, ranges: ['3M', '6M', 'All'], range: 'All', stats: { unitWord: 'days', pct: false }, source: 'Decided trades, by close day · modeled results' });
   }
 
   // ---- Sizing what-if (Top Picks cards) -------------------------------------
@@ -15899,6 +16528,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
       html += '<div class="ch-range-row"><b>' + escapeHtml(s.n) + '</b><span>' +
         escapeHtml(chRangeFmtValue(va)) + ' → ' + escapeHtml(chRangeFmtValue(vb)) +
         '</span><strong class="' + cls + '">' + (pct == null ? 'n/a' : ((pct > 0 ? '+' : '') + pct.toFixed(2) + '%')) + '</strong></div>';
+      // Over three or more points: the average, middle, most common level
+      // and the low / high in between (RANGE_STATS, lib/range-stats.mjs).
+      if (b - a >= 2 && typeof RANGE_STATS !== 'undefined'){
+        var rr = [];
+        for (var k = a; k <= b; k++) if (s.v[k] != null && isFinite(s.v[k])) rr.push({ t: ('000000' + k).slice(-6), v: Number(s.v[k]) });
+        var st = rr.length >= 3 ? RANGE_STATS.stats(rr) : null;
+        if (st && st.n) html += '<div class="ch-range-stats">Mean ' + escapeHtml(chRangeFmtValue(st.mean)) + ' · median ' + escapeHtml(chRangeFmtValue(st.median)) +
+          (st.mode ? ' · mode ' + escapeHtml(chRangeFmtValue(st.mode.value)) : '') + ' · low ' + escapeHtml(chRangeFmtValue(st.min.v)) + ' · high ' + escapeHtml(chRangeFmtValue(st.max.v)) + ' · ' + st.n + ' points</div>';
+      }
     }
     chRange.tip.innerHTML = html;
     chRange.tip.hidden = false;
@@ -45570,7 +46208,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const path = rows.map((r,i)=>(i?'L':'M')+number(x(r.t))+','+number(y(r.v))).join(' ');
     const unit = s.unit ? ' ' + s.unit : '';
     const hover = chartHover(rows.map(r => ({
-      x: x(r.t), y: y(r.v),
+      x: x(r.t), y: y(r.v), value: r.v, time: r.t,
       label: r.t + '\n' + number(r.v) + unit + '\n' + s.label,
     })));
     return '<figure class="h-figure h-context-chart"><svg viewBox="0 0 704 267" role="img" aria-label="' + escape(s.label + ', historical levels in ' + s.unit) + '"' + hover + '>' + Array.from({length:5},(_,i)=>{const v=low+(high-low)*i/4;return '<line class="h-grid" x1="78" x2="668" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="70" y="'+(y(v)+4)+'" text-anchor="end">'+Number(v.toPrecision(4)).toLocaleString()+'</text>';}).join('') + '<path class="h-current" d="'+path+'"/>' + [0,.25,.5,.75,1].map(p=>{const t=first+(last-first)*p;return '<text x="'+(78+p*590)+'" y="235" text-anchor="middle">'+new Date(t).getUTCFullYear()+'</text>';}).join('') + '<text x="373" y="260" text-anchor="middle">Observation date (year)</text></svg><figcaption>Vertical axis: ' + escape(s.unit) + '. Monthly last available observations, latest 600 months at most.</figcaption></figure>';
@@ -66139,6 +66777,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ],
       markers: marks, markerLegend: { one: 'rule change', many: 'rule changes', where: 'took effect by this close' }, height: opts.height || 320, priceLine: false,
       ranges: ['1M', '3M', '6M', 'All'], range: 'All',
+      stats: { unitWord: 'days', pct: false },
       source: opts.source || 'Closed trades, by close day · modeled results'
     });
   }
@@ -73994,6 +74633,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       renderBondsLiquidity();
       renderBondsVolCurve();
       loadBondsAuctions();
+      loadRatesLong();
       renderBondsContext();
       renderFomcDayHistory();
       return;
@@ -74284,6 +74924,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     renderBondsLiquidity();
     renderBondsVolCurve();
     loadBondsAuctions();
+    loadRatesLong();
     renderBondsContext();
     renderFomcDayHistory();
     var pane = document.getElementById('page-pane-bonds-usd');
@@ -74373,9 +75014,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       series: [
         { name: '10Y', short: '10Y', type: 'line', data: pts(daily.tenY), color: c.series[0], format: pct },
         { name: '2Y', short: '2Y', type: 'line', data: pts(daily.twoY), color: c.series[1], format: pct },
-        { name: 'Dollar index', short: 'DXY', type: 'line', data: pts(daily.dxy), color: c.series[2], axis: 'left', width: 1.5, format: function(v){ return v == null ? '—' : v.toFixed(2); } }
+        { name: 'Dollar index', short: 'DXY', type: 'line', data: pts(daily.dxy), color: c.series[2], axis: 'left', width: 1.5, points: false, format: function(v){ return v == null ? '—' : v.toFixed(2); } }
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '1Y', height: 280, priceLine: false,
+      stats: { points: true, unitWord: 'days' },
       source: 'Yields: US Treasury par curve (Yahoo where a day is missing) · Dollar index: Yahoo · daily closes' + (daily.stale ? ' · last good copy' : '')
     });
   }
@@ -74414,6 +75056,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         { name: 'Reverse repo', short: 'RRP', type: 'line', data: pts(L.rrp), color: c.series[2], axis: 'left', width: 1.5, format: bn }
       ],
       ranges: ['6M', '1Y', '2Y', 'All'], range: '2Y', height: 260, priceLine: false,
+      stats: { unitWord: 'weeks' },
       source: (L.source || 'FRED') + ' · weekly, as of ' + fmtDayUtc(L.asOf) + (L.stale ? ' · last good copy' : '')
     });
   }
@@ -74455,6 +75098,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         { name: 'VVIX', short: 'VVIX', type: 'line', data: pts('vvix'), color: c.series[3] || c.series[0], axis: 'left', width: 1.2, format: f1 }
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '3M', height: 240, priceLine: false,
+      stats: { unitWord: 'sessions' },
       source: 'Cboe indexes via Yahoo, one close per session from the daily build · ' + last.date
     });
   }
@@ -74522,7 +75166,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (bondsAuctionChart) bondsAuctionChart.destroy();
     var chartHost = host.querySelector('.bonds-auction-chart');
     if (series.length && chartHost){
-      bondsAuctionChart = CHART_KIT.mount(chartHost, { series: series, ranges: ['6M', '1Y', '2Y', 'All'], range: '1Y', height: 220, priceLine: false, source: 'Bid-to-cover by auction, coupon terms · US Treasury' });
+      bondsAuctionChart = CHART_KIT.mount(chartHost, { series: series, ranges: ['6M', '1Y', '2Y', 'All'], range: '1Y', height: 220, priceLine: false, stats: { unitWord: 'auctions' }, source: 'Bid-to-cover by auction, coupon terms · US Treasury' });
     } else if (chartHost) chartHost.remove();
   }
 

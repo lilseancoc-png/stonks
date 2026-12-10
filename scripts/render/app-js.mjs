@@ -51,6 +51,8 @@ import { journalClient } from './journal-client.mjs';
 import { renderRecoveryHelpers } from './recovery-js.mjs';
 import { viewsFactory } from './views-client.mjs';
 import { renderChartKitJs } from './chart-kit-js.mjs';
+import { renderRangeStatsJs } from './range-stats-js.mjs';
+import { renderRatesLongJs } from './rates-long-client.mjs';
 import { renderStockPageJs } from './stock-page-js.mjs';
 import { renderLeadershipJs } from './leadership-client.mjs';
 import { renderEarningsWeekJs } from './earnings-week-client.mjs';
@@ -128,6 +130,8 @@ ${renderWayfindingHelpers()}
 ${renderSplitViewHelpers()}
 ${renderRecoveryHelpers()}
 ${renderChartKitJs()}
+${renderRangeStatsJs()}
+${renderRatesLongJs()}
 ${renderLeadershipJs()}
 ${renderStockPageJs()}
 ${renderEarningsWeekJs()}
@@ -1139,6 +1143,15 @@ ${scenarioEventPhase.toString()}
       html += '<div class="ch-range-row"><b>' + escapeHtml(s.n) + '</b><span>' +
         escapeHtml(chRangeFmtValue(va)) + ' → ' + escapeHtml(chRangeFmtValue(vb)) +
         '</span><strong class="' + cls + '">' + (pct == null ? 'n/a' : ((pct > 0 ? '+' : '') + pct.toFixed(2) + '%')) + '</strong></div>';
+      // Over three or more points: the average, middle, most common level
+      // and the low / high in between (RANGE_STATS, lib/range-stats.mjs).
+      if (b - a >= 2 && typeof RANGE_STATS !== 'undefined'){
+        var rr = [];
+        for (var k = a; k <= b; k++) if (s.v[k] != null && isFinite(s.v[k])) rr.push({ t: ('000000' + k).slice(-6), v: Number(s.v[k]) });
+        var st = rr.length >= 3 ? RANGE_STATS.stats(rr) : null;
+        if (st && st.n) html += '<div class="ch-range-stats">Mean ' + escapeHtml(chRangeFmtValue(st.mean)) + ' · median ' + escapeHtml(chRangeFmtValue(st.median)) +
+          (st.mode ? ' · mode ' + escapeHtml(chRangeFmtValue(st.mode.value)) : '') + ' · low ' + escapeHtml(chRangeFmtValue(st.min.v)) + ' · high ' + escapeHtml(chRangeFmtValue(st.max.v)) + ' · ' + st.n + ' points</div>';
+      }
     }
     chRange.tip.innerHTML = html;
     chRange.tip.hidden = false;
@@ -39987,6 +40000,7 @@ ${renderExportBindings()}
       ],
       markers: marks, markerLegend: { one: 'rule change', many: 'rule changes', where: 'took effect by this close' }, height: opts.height || 320, priceLine: false,
       ranges: ['1M', '3M', '6M', 'All'], range: 'All',
+      stats: { unitWord: 'days', pct: false },
       source: opts.source || 'Closed trades, by close day · modeled results'
     });
   }
@@ -47170,6 +47184,7 @@ ${renderBookRiskJs()}
       renderBondsLiquidity();
       renderBondsVolCurve();
       loadBondsAuctions();
+      loadRatesLong();
       renderBondsContext();
       renderFomcDayHistory();
       return;
@@ -47460,6 +47475,7 @@ ${renderBookRiskJs()}
     renderBondsLiquidity();
     renderBondsVolCurve();
     loadBondsAuctions();
+    loadRatesLong();
     renderBondsContext();
     renderFomcDayHistory();
     var pane = document.getElementById('page-pane-bonds-usd');
@@ -47549,9 +47565,10 @@ ${renderBookRiskJs()}
       series: [
         { name: '10Y', short: '10Y', type: 'line', data: pts(daily.tenY), color: c.series[0], format: pct },
         { name: '2Y', short: '2Y', type: 'line', data: pts(daily.twoY), color: c.series[1], format: pct },
-        { name: 'Dollar index', short: 'DXY', type: 'line', data: pts(daily.dxy), color: c.series[2], axis: 'left', width: 1.5, format: function(v){ return v == null ? '—' : v.toFixed(2); } }
+        { name: 'Dollar index', short: 'DXY', type: 'line', data: pts(daily.dxy), color: c.series[2], axis: 'left', width: 1.5, points: false, format: function(v){ return v == null ? '—' : v.toFixed(2); } }
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '1Y', height: 280, priceLine: false,
+      stats: { points: true, unitWord: 'days' },
       source: 'Yields: US Treasury par curve (Yahoo where a day is missing) · Dollar index: Yahoo · daily closes' + (daily.stale ? ' · last good copy' : '')
     });
   }
@@ -47590,6 +47607,7 @@ ${renderBookRiskJs()}
         { name: 'Reverse repo', short: 'RRP', type: 'line', data: pts(L.rrp), color: c.series[2], axis: 'left', width: 1.5, format: bn }
       ],
       ranges: ['6M', '1Y', '2Y', 'All'], range: '2Y', height: 260, priceLine: false,
+      stats: { unitWord: 'weeks' },
       source: (L.source || 'FRED') + ' · weekly, as of ' + fmtDayUtc(L.asOf) + (L.stale ? ' · last good copy' : '')
     });
   }
@@ -47631,6 +47649,7 @@ ${renderBookRiskJs()}
         { name: 'VVIX', short: 'VVIX', type: 'line', data: pts('vvix'), color: c.series[3] || c.series[0], axis: 'left', width: 1.2, format: f1 }
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '3M', height: 240, priceLine: false,
+      stats: { unitWord: 'sessions' },
       source: 'Cboe indexes via Yahoo, one close per session from the daily build · ' + last.date
     });
   }
@@ -47698,7 +47717,7 @@ ${renderBookRiskJs()}
     if (bondsAuctionChart) bondsAuctionChart.destroy();
     var chartHost = host.querySelector('.bonds-auction-chart');
     if (series.length && chartHost){
-      bondsAuctionChart = CHART_KIT.mount(chartHost, { series: series, ranges: ['6M', '1Y', '2Y', 'All'], range: '1Y', height: 220, priceLine: false, source: 'Bid-to-cover by auction, coupon terms · US Treasury' });
+      bondsAuctionChart = CHART_KIT.mount(chartHost, { series: series, ranges: ['6M', '1Y', '2Y', 'All'], range: '1Y', height: 220, priceLine: false, stats: { unitWord: 'auctions' }, source: 'Bid-to-cover by auction, coupon terms · US Treasury' });
     } else if (chartHost) chartHost.remove();
   }
 

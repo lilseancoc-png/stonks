@@ -15,6 +15,7 @@ export { computeStreakForTicker } from "../lib/streaks.mjs";
 import { PATTERN_HISTORY_DAYS, splitPatternHistory } from "../lib/pattern-history.mjs";
 import { fillDailyGaps, trimEarlyClose } from "../lib/daily-bar-gaps.mjs";
 import { buildRatesHistory, treasuryRowsFromFred, newestRowDate, FRED_CMT_SERIES } from "../lib/rates-history.mjs";
+import { buildRatesLongHistory, RATES_LONG_KEY, RATES_LONG_SEED } from "../lib/rates-long-history.mjs";
 // Renders index.html — a single-purpose Option Contract Rater.
 //
 // Build-time: fetches Yahoo's option chain for a curated ticker list
@@ -42649,6 +42650,24 @@ async function main() {
     console.log(`wrote data/${ENGINES_HISTORY_KEY} — ${on ? `${results.eras.length} eras, today's cell ${enginesHistory.today?.cell || "unknown"}` : "switched off"}`);
   } catch (err) {
     console.log(`  ⚠ engine history failed (non-fatal, stored copy kept): ${err?.message || err}`);
+  }
+  // US interest rates since 1857 (lib/rates-long-history.mjs, 2026-12-10):
+  // the Rates page's long chart. Monthly, from the shared FRED cache above
+  // plus the committed pre-1954 seed; public, no AI, no download of its own.
+  // RATES_LONG_HISTORY=0 skips it; a failure writes nothing, so the stored
+  // copy stays.
+  if (process.env.RATES_LONG_HISTORY !== "0") {
+    try {
+      const seed = JSON.parse(await readFile(resolve(ROOT, RATES_LONG_SEED), "utf8"));
+      const fredRows = Object.fromEntries(Object.entries(historicalSourceCache?.context || {}).map(([id, v]) => [id, v?.rows || []]));
+      const ratesLong = buildRatesLongHistory({ fred: fredRows, seed, builtAtIso });
+      if (ratesLong) {
+        await writeFile(resolve(DATA_DIR, RATES_LONG_KEY), JSON.stringify(ratesLong), "utf8");
+        console.log(`wrote data/${RATES_LONG_KEY} — ${ratesLong.series.length} lines, ${ratesLong.start} to ${ratesLong.end}, ${ratesLong.recessions.length} recessions`);
+      } else console.log(`  ⚠ rates long history: no policy or long-rate line (stored copy kept)`);
+    } catch (err) {
+      console.log(`  ⚠ rates long history failed (non-fatal, stored copy kept): ${err?.message || err}`);
+    }
   }
   const sharedIndexBars = sharedHistoryBars(historicalSourceCache, PATTERN_SEASONALITY_SYMBOLS);
   try {
