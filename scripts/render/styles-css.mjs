@@ -4289,6 +4289,18 @@ a.narr-macro-title:hover .narr-macro-ext { color: var(--accent-strong); }
 .cx-guide p { grid-column: 1 / -1; margin: 1px 0 0; color: var(--muted); font: 500 10px/1.35 var(--font-sans); }
 .cx-guide a, .cx-guide-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .cx-guide p.cx-guide-review { color: var(--warn); }
+.cx-forward { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.cx-forward-doubt { border-color: var(--warn); }
+.cx-forward-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cx-forward-head span { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.cx-forward-doubt .cx-forward-head b { color: var(--warn); }
+.cx-forward-why { margin: 6px 0; }
+.cx-forward-sec { margin-top: 8px; }
+.cx-forward-sec small { color: var(--muted); }
+.cx-forward-sec ul { margin: 4px 0 0 18px; padding: 0; }
+.cx-forward-sec li { margin: 2px 0; }
+.cx-forward-old { opacity: .6; }
+.cx-forward-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .cx-guide-asof { color: var(--muted); }
 .cx-guide-flag { color: var(--warn); background: var(--warn-soft); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
 .cx-row-src { font: 400 10.5px/1.3 var(--font-sans); color: var(--muted); margin-top: 2px; font-style: italic; }

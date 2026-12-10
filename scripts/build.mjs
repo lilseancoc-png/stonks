@@ -276,6 +276,11 @@ import {
   quarterlyToUsd,
   resolveAiCapexGuidance,
   secSeriesIsStale,
+  resolveNextYearOutlook,
+  outsideForecastRead,
+  supplierTape,
+  buildCapexOutlook,
+  AI_CAPEX_SUPPLIERS,
 } from "../lib/ai-capex.mjs";
 
 // Library prints a survey notice on first use and validates response
@@ -11584,6 +11589,47 @@ export const AI_CAPEX_GUIDANCE = {
     sourceUrl: "https://www.sec.gov/Archives/edgar/data/1318605/000162828026049270/tsla-20260630.htm",
   },
 };
+// Next year's CapEx in the companies' own words, hand-checked, for companies
+// whose call brief has no next-year row (GOOGL and AMZN's briefs carry one and
+// are read automatically; a newer brief row replaces an entry here). `dir`:
+// up / slowing / flat / down / unknown. Replace each with the dollar guide
+// when the January / February calls give one.
+export const AI_CAPEX_NEXT_YEAR = {
+  MSFT: {
+    year: 2027, dir: "unknown", asOf: "2026-10-29", event: "FY27 Q1 earnings call",
+    words: "No 2027 figure. Calendar 2026 cut to about $170B (from $175B); delayed third-party GPU capacity moves supply into Jan-Jun 2027; Q2 FY27 CapEx over $50B.",
+    sourceUrl: "https://www.fool.com/earnings/call-transcripts/2026/10/29/microsoft-msft-q1-2027-earnings-call-transcript/",
+  },
+  META: {
+    year: 2027, dir: "unknown", asOf: "2026-10-21", event: "Q3 2026 earnings call",
+    words: "Still developing next year's budget and capacity plans; numbers on the Q4 call.",
+    sourceUrl: "https://www.fool.com/earnings/call-transcripts/2026/10/21/meta-meta-q3-2026-earnings-call-transcript/",
+  },
+};
+// Outside forecasts and project news about the AI build, hand-checked and
+// dated. `dir`: cut / raise / delay / hold (hold is listed, not counted).
+// Only the last AI_CAPEX_OUTSIDE_RECENT_DAYS (60) count toward the forward
+// read; add new items at the top and leave old ones as history.
+export const AI_CAPEX_OUTSIDE = [
+  { asOf: "2026-12-09", dir: "delay", who: "Nscale", scope: "West Virginia AI data-center campus (Anthropic capacity)",
+    what: "Construction paused until financing closes, expected Q1 2027, after a delayed Nvidia credit backstop and a postponed IPO (Bloomberg).",
+    sourceUrl: "https://247wallst.com/investing/2026/12/10/nvidia-falls-5-and-is-down-30-in-a-month-as-bloomberg-says-nscales-cash-crunch-is-hitting-market-sentiment/" },
+  { asOf: "2026-12-08", dir: "delay", who: "Nebius", scope: "Microsoft's New Jersey capacity",
+    what: "The part of Microsoft's New Jersey capacity not delivered this year moved to Q2 2027 (power and commissioning delays).",
+    sourceUrl: "https://finance.yahoo.com/technology/ai/articles/neocloud-projects-slipped-microsoft-17-153540214.html" },
+  { asOf: "2026-12-07", dir: "cut", who: "Bloomberg Intelligence", scope: "Neocloud AI data-center spending, 2027-2030",
+    what: "Forecast cut about 40%, from $1.27T to $754.8B, on financing, permitting and construction hurdles (CoreWeave, Nebius, Nscale, IREN).",
+    sourceUrl: "https://finance.yahoo.com/technology/ai/articles/ai-computing-neoclouds-set-spend-050400364.html" },
+  { asOf: "2026-12-07", dir: "cut", who: "Bloomberg Intelligence", scope: "Microsoft data-center spending",
+    what: "Microsoft spending forecast lowered about 11% in the same note.",
+    sourceUrl: "https://finance.yahoo.com/technology/ai/articles/neocloud-projects-slipped-microsoft-17-153540214.html" },
+  { asOf: "2026-12-01", dir: "hold", who: "Nvidia (CFO Colette Kress)", scope: "AI capex peak",
+    what: "No data suggesting AI capital spending peaks in 2027 or 2028.",
+    sourceUrl: "https://gokhshtein.com/news/2026-12-01-nvda-nvidia-cfo-sees-no-data-suggesting-ai-capex-will-peak" },
+  { asOf: "2026-09-25", dir: "raise", who: "Goldman Sachs", scope: "Five US hyperscalers incl. Oracle, 2027-2028",
+    what: "About $1.2T for 2027 and $1.4T for 2028, against a Street view near $1.1T for 2027.",
+    sourceUrl: "https://www.yieldtheory.app/research/hyperscaler-capex-2027-forecast" },
+];
 // Names whose fiscal year is the calendar year, so a call's "FY2026" or
 // "2026" CapEx guide is a CY2026 guide. Everyone else must say "calendar".
 export const AI_CAPEX_CALENDAR_FISCAL = new Set(["GOOGL", "AMZN", "META", "TSM", "TSLA"]);
@@ -11770,6 +11816,23 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
     calendarFiscal: AI_CAPEX_CALENDAR_FISCAL,
     todayIso: String(builtAtIso || new Date().toISOString()).slice(0, 10),
   });
+  // The forward read (next year in the companies' words, outside forecasts,
+  // the suppliers' shares): no fetch, no AI. Built on both paths below.
+  const todayIso = String(builtAtIso || new Date().toISOString()).slice(0, 10);
+  const outlook = (() => {
+    try {
+      const closesBySym = Object.fromEntries(AI_CAPEX_SUPPLIERS.map((sym) => [sym, closesOf(chains?.[sym])]));
+      return buildCapexOutlook({
+        nextYear: resolveNextYearOutlook({ tickers: AI_CAPEX_TICKERS, manual: AI_CAPEX_NEXT_YEAR, briefs, calendarFiscal: AI_CAPEX_CALENDAR_FISCAL, todayIso }),
+        outside: outsideForecastRead(AI_CAPEX_OUTSIDE, todayIso),
+        tape: supplierTape(closesBySym, closesOf(chains?.SPY)),
+        todayIso,
+      });
+    } catch (err) {
+      console.log(`  ⚠ AI CapEx outlook skipped: ${String(err?.message || err).slice(0, 120)}`);
+      return null;
+    }
+  })();
   for (const ticker of AI_CAPEX_TICKERS) {
     const cik = cikMap ? cikMap.get(ticker) : null;
     if (!cik) { missing.push(ticker); continue; }
@@ -11888,7 +11951,7 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
         builtAtIso,
         stale: true,
         companies: prior.companies.map((c) => ({ ...c, guidance: guidance[c.ticker] || null })),
-        totals: { ...(prior.totals || {}), guidance: buildAiCapexGuidanceTotals(guidance) },
+        totals: { ...(prior.totals || {}), guidance: buildAiCapexGuidanceTotals(guidance), outlook: outlook || prior.totals?.outlook || null },
       };
     }
     return { builtAtIso, companies: [], totals: null, missing, stale: false };
@@ -11976,6 +12039,7 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
     ttmSum: ttmCount ? ttmSum : null, ttmCount, count: companies.length,
     revenue: revenueTotals,
     guidance: guidanceTotals,
+    outlook: outlook || prior?.totals?.outlook || null,
   };
   // Rank companies by latest-FY spend (biggest spenders first) for the table.
   companies.sort((a, b) => b.fyLatest.val - a.fyLatest.val);

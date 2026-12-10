@@ -9,7 +9,15 @@ import {
   buildGuidanceTotals,
   quarterlyToUsd,
   secSeriesIsStale,
+  capexFiscalYear,
+  capexDirectionWords,
+  extractNextYearOutlookFromBrief,
+  resolveNextYearOutlook,
+  outsideForecastRead,
+  supplierTape,
+  buildCapexOutlook,
 } from "../lib/ai-capex.mjs";
+import { AI_CAPEX_NEXT_YEAR, AI_CAPEX_OUTSIDE } from "./build.mjs";
 
 for (const symbol of ["ORCL", "TSM", "MU"]) assert.ok(AI_CAPEX_TICKERS.includes(symbol));
 
@@ -244,6 +252,53 @@ assert.equal(quarterlyToUsd(twdQuarters, { currency: "TWD", fxBars: null }), nul
   assert.equal(tsm.rev.yoyPct, null);
   assert.ok(!tsm.fyStale);
   assert.equal(payload.totals.yoyPct, null);
+}
+
+// ---- Fiscal-year guides and the next-year read (2026-12-10) ----
+{
+  assert.equal(capexFiscalYear("FY2027"), 2027);
+  assert.equal(capexFiscalYear("fiscal 2027"), 2027);
+  // ORCL guides its own fiscal year only: kept as FY2027, listed apart.
+  const orcl = extractCapexGuidanceFromBrief({ callDate: "2026-09-10", quarter: "Q1 FY2027", summary: { guidance: [
+    { metric: "Full Year CapEx", value: "$90B - $95B", period: "FY2027", change: "maintained" },
+  ] } });
+  assert.ok(orcl && orcl.period === "FY2027" && orcl.fiscal === true && orcl.low === 90e9 && orcl.high === 95e9, "ORCL FY2027 guide read: " + JSON.stringify(orcl));
+  // A calendar-year row from the same call wins over a fiscal-year row.
+  const both = extractCapexGuidanceFromBrief({ callDate: "2026-10-29", summary: { guidance: [
+    { metric: "CapEx", value: "$100B", period: "FY2027" },
+    { metric: "CapEx", value: "$170B", period: "calendar 2026" },
+  ] } });
+  assert.ok(both && both.period === "CY2026" && !both.fiscal, "calendar-year row preferred: " + JSON.stringify(both));
+  // Words about next year.
+  assert.equal(capexDirectionWords("Significant increase expected relative to 2026"), "up");
+  assert.equal(capexDirectionWords("Meaningfully more than 2026"), "up");
+  assert.equal(capexDirectionWords("Growth rate to moderate in 2027"), "slowing");
+  assert.equal(capexDirectionWords("Expected to decline from 2026 levels"), "down");
+  assert.equal(capexDirectionWords("Still developing next year's budget"), "unknown");
+  const ny = extractNextYearOutlookFromBrief({ callDate: "2026-10-28", quarter: "Q3 2026", summary: { guidance: [
+    { metric: "Capital expenditures", value: "Significant increase expected relative to 2026", period: "2027" },
+  ] } }, { calendarFiscal: true });
+  assert.ok(ny && ny.year === 2027 && ny.dir === "up" && ny.auto, "next-year words read: " + JSON.stringify(ny));
+  const resolved = resolveNextYearOutlook({ tickers: ["GOOGL", "META", "MSFT"], manual: AI_CAPEX_NEXT_YEAR,
+    briefs: { GOOGL: { callDate: "2026-10-28", summary: { guidance: [{ metric: "Capital expenditures", value: "Significant increase expected relative to 2026", period: "2027" }] } } },
+    calendarFiscal: new Set(["GOOGL"]), todayIso: "2026-12-10" });
+  assert.ok(resolved.GOOGL.dir === "up" && resolved.META.dir === "unknown" && resolved.MSFT.dir === "unknown", "brief and hand-checked rows both kept");
+  assert.equal(Object.keys(resolveNextYearOutlook({ tickers: ["META"], manual: AI_CAPEX_NEXT_YEAR, todayIso: "2027-12-10" })).length, 0, "a statement about an old year is dropped");
+  // Outside forecasts: only the last 60 days count.
+  const out = outsideForecastRead(AI_CAPEX_OUTSIDE, "2026-12-10");
+  assert.ok(out.cuts >= 2 && out.delays >= 2 && out.raises === 0 && out.latestAsOf === "2026-12-09", "outside read: " + JSON.stringify({ c: out.cuts, d: out.delays, r: out.raises }));
+  assert.ok(out.items.some((x) => x.dir === "raise" && x.ageDays > 60), "older raise kept as history, not counted");
+  assert.ok(AI_CAPEX_OUTSIDE.every((x) => /^https:\/\//.test(x.sourceUrl || "") && x.asOf && x.what), "every outside row is dated and sourced");
+  // Supplier tape against SPY.
+  const series = (start, end, n = 30) => Array.from({ length: n }, (_, i) => ({ t: `2026-11-${String(i + 1).padStart(2, "0")}`, c: start + ((end - start) * i) / (n - 1) }));
+  const tape = supplierTape({ NVDA: series(180, 126), AMD: series(200, 170), AVGO: series(300, 270), MU: series(100, 95) }, series(600, 606));
+  assert.ok(tape && tape.rows.length === 4 && tape.medianRelPct < -10, "supplier tape: " + JSON.stringify(tape?.medianRelPct));
+  assert.equal(supplierTape({ NVDA: series(1, 2) }, series(1, 1)), null, "fewer than three suppliers: no tape");
+  // One forward read.
+  const ol = buildCapexOutlook({ nextYear: resolved, outside: out, tape, todayIso: "2026-12-10" });
+  assert.ok(ol.year === 2027 && ol.doubt && ol.why.length === 2 && ol.companies.up.join() === "GOOGL" && !ol.companiesDown, "outlook doubt: " + ol.read);
+  const calm = buildCapexOutlook({ nextYear: resolved, outside: { ...out, cuts: 0, delays: 0, raises: 1 }, tape: { ...tape, medianRelPct: 2 }, todayIso: "2026-12-10" });
+  assert.ok(!calm.doubt && calm.why.length === 0, "no doubt when outside news and the tape agree");
 }
 
 console.log("AI CapEx coverage smoke test passed");

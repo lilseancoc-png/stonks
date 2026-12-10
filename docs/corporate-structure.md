@@ -227,6 +227,29 @@ Gotchas found on the live filings:
   3/4/5 (a foreign filer whose insiders are exempt) gets an empty view that
   says so and links to its EDGAR page.
 
+## Leadership changes from 8-K filings (2026-12-10)
+
+Roles come from the proxy and from Forms 3/4/5, so a CEO who resigned
+between proxies kept showing as CEO (NVIDIA: Jen-Hsun Huang resigned on
+2026-11-11; Colette Kress became interim CEO and stayed CFO; Harvey C. Jones
+became chair; the page still read Huang a month later). Now:
+
+- The collector reads each item 5.02 8-K filed after the company's proxy once
+  (`EIGHTK_READ_VERSION`, at most 12 a run, one SEC request each) and keeps
+  only the sentences that name a top seat and say someone left or was
+  appointed (`leadershipSentences` in `lib/corporate-structure/eightk.mjs`,
+  stored under `eightK` in the company's state). Pay-only notices ("named
+  executive officers") keep nothing.
+- The view applies them by rules (`applyEightKChanges`): only people it
+  already knows, matched by name; only CEO, president, chair, CFO and
+  director; "interim" kept; a CFO who "will continue to serve as" CFO keeps
+  that seat. A newly named CEO or chair takes the seat from an older holder.
+  An insider filing newer than the 8-K wins. Anything it cannot place stays
+  a link to the filing.
+- Each change shows as a note under the 8-K warning and in `source.eightK`;
+  `source.lateChanges` counts the notices read and applied.
+- No AI call. Test: `node scripts/corporate-structure-smoke.mjs`.
+
 ## Files and switches
 
 - `corporate-structure.json`: the collector state (Owner-only internal cache,
