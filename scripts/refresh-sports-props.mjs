@@ -21,14 +21,16 @@ import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
+import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
-// and "Kalshi and Polymarket player props", and "Prediction-market signals".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER'];
+// and "Kalshi and Polymarket player props", and "Prediction-market signals",
+// "Sleeper injury news" and "Sports best-bets summary".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -104,7 +106,7 @@ for (const sport of requested ? [requested] : ALL) {
   // The prediction markets come first, apart from PropLine: a skipped or
   // failed PropLine read still records them. The NBA research collector
   // (--no-game-lines) leaves them to the hourly scan.
-  let venueRec = null, ladders = null, venueRecorded = false;
+  let venueRec = null, ladders = null, venueRecorded = false, injuriesRead = null;
   if (gameLines && (venueGamesOn() || venuePropsOn())) {
     try {
       const v = await readVenues(sport);
@@ -140,6 +142,7 @@ for (const sport of requested ? [requested] : ALL) {
     // Leaving it out meant no soccer game line was ever archived.
     const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
+    if (sources?.injuries?.state === 'ok') injuriesRead = sources.injuries;
     // Feed states only ("ok", "stale", "rate_limited", "unavailable", ...),
     // plus the provider's HTTP status number for a failed sportsbook read.
     const code = (s) => (s ? ` (http ${s})` : '');
@@ -224,6 +227,14 @@ for (const sport of requested ? [requested] : ALL) {
     if (gameLines && SLEEPER_SPORTS.includes(sport) && sleeperOn()) {
       const line = await readSleeperFor(sport).catch((err) => 'sleeper: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
       console.log(`${sport}: ${line}`);
+    }
+    // The day's best-bets summary (lib/sports/best-bets.mjs, 2026-12-10),
+    // ranked from the line history just written: the first copy after 10 AM
+    // ET and the newest copy of each game before it starts are frozen for
+    // grading. No new request, no AI. Counts only in the log.
+    if (gameLines && bestBetsOn()) {
+      const b = await freezeBestBets({ store, load: recordLoader(store), sport, now: Date.now(), injuries: injuriesRead });
+      console.log(`${sport}: best bets ${b.state}${b.state === 'ok' ? `; ${b.picks} picks, ${b.games} game copies${b.first ? ', first copy of the day' : ''}` : ''}${injuriesRead ? '' : ' (no injury report)'}`);
     }
   }
 }

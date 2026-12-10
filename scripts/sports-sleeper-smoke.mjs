@@ -224,3 +224,6 @@ ok(/sleeperTagHtml\(p\)/.test(client) && /sleeperGameHtml\(lg\)/.test(client) &&
 
 if (failures) { console.error(`${failures} sleeper check(s) failed`); process.exit(1); }
 console.log('sports sleeper smoke: all passed');
+
+// The best-bets summary (2026-12-10) rides the same chain.
+await import('./sports-best-bets-smoke.mjs');

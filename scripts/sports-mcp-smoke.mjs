@@ -118,7 +118,10 @@ eq((await rpc('tools/list', {}, { token: guestToken })).result.tools.filter((t) 
 eq((await rpc('tools/list', {}, { env: { SPORTS_ENABLED: '0' } })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'SPORTS_ENABLED=0 hides them');
 ok(/Unknown tool/.test((await rpc('tools/call', { name: 'sports_list_games', arguments: { sport: 'nba' } }, { env: { SPORTS_ENABLED: '0' } })).error.message), 'and they cannot be called');
 ok(/Unknown tool/.test((await rpc('tools/call', { name: 'sports_list_games', arguments: { sport: 'nba' } }, { token: guestToken })).error.message), 'a non-owner cannot call them');
-ok(!TOOLS.some((t) => /save|write|place|bet/i.test(t.name)), 'there is no save tool');
+// sports_best_bets (2026-12-10) is a read-only summary named after what it
+// ranks; it is the one name allowed to say "bet", and it must stay read-only.
+ok(!TOOLS.some((t) => /save|write|place/i.test(t.name) || (/bet/i.test(t.name) && t.name !== 'sports_best_bets')), 'there is no save tool');
+ok(/Read-only\.$/.test(TOOLS.find((t) => t.name === 'sports_best_bets')?.description || ''), 'sports_best_bets says it is read-only');
 
 // --- reads -----------------------------------------------------------------------
 const board = await tool('sports_list_games', { sport: 'nba', time_zone: 'America/New_York' });
@@ -771,6 +774,19 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(fuT.results.markets.length === 1 && fuT.results.markets[0].outcomes.every((r) => r.team === 'bos'), 'futures: a team narrows it');
   const fuOff = (await tool('sports_futures', { sport: 'nba' }, { env: { SPORTS_PM_FUTURES: '0' } })).structuredContent;
   ok(fuOff.warnings.some((w) => /^OFF:/.test(w)), 'futures: the switch turns it off');
+  // The day's best bets (best-bets.mjs, 2026-12-10), read through the
+  // Sports-only store from the line history above; nothing written.
+  objects.set(sportsKey('line-history', { sport: 'nba', date: '2026-01-15' }), gzipSync(JSON.stringify({ schema_version: 1, sport: 'nba', date: '2026-01-15', updated_utc: '2026-01-15T11:37:00.000Z',
+    series: { ['mnext1|' + bosStar.player_id + '|points']: { pp: [['2026-01-15T10:37Z', 24.5]],
+      bk: { draftkings: [['2026-01-15T10:37Z', 24.5, -150, 120, 0.6]], fanduel: [['2026-01-15T10:37Z', 24.5, -155, 125, 0.61]], betmgm: [['2026-01-15T10:37Z', 24.5, -145, 118, 0.59]] } } },
+    games: { mnext1: [['2026-01-15T10:37Z', 228.5, 4.5, 0.64]] },
+    game_books: { mnext1: { draftkings: [['2026-01-15T10:37Z', 229.5, 0.5, 4.5, 0.5, 0.65, -190, 160, null]], fanduel: [['2026-01-15T10:37Z', 228.5, 0.52, 4.5, 0.49, 0.64, -180, 155, null]] } } })));
+  const bb = (await tool('sports_best_bets', { sport: 'nba', date: '2026-01-15' })).structuredContent;
+  ok(bb.results.state === 'ok' && bb.results.date === '2026-01-15' && bb.results.lists.player[0]?.player_id === bosStar.player_id && bb.results.lists.player[0].tier === 'clears' && bb.results.lists.moneyline.length === 1 && ['player', 'goblin', 'demon', 'book_prop', 'moneyline', 'spread', 'total'].every((k) => Array.isArray(bb.results.lists[k])) && /not a guarantee/.test(bb.results.share_text) && bb.warnings.some((w) => /^NO_PROVEN_EDGE/.test(w)), 'best bets: every list, the share text and the honest edge warning');
+  const bbOne = (await tool('sports_best_bets', { sport: 'nba', date: '2026-01-15', list: 'moneyline', limit: 1 })).structuredContent;
+  ok(Object.keys(bbOne.results.lists).join() === 'moneyline' && bbOne.results.lists.moneyline.length <= 1, 'best bets: one list, limited');
+  const bbOff = (await tool('sports_best_bets', { sport: 'nba' }, { env: { SPORTS_BEST_BETS: '0' } })).structuredContent;
+  ok(bbOff.warnings.some((w) => /^OFF:/.test(w)) && bbOff.results.state === 'off', 'best bets: the switch turns it off');
   // Prediction-market signals (venue-signals.mjs, 2026-12-10).
   const sStart = new Date(NOW + 5 * 3600000).toISOString(), sDay = new Date(NOW + 5 * 3600000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   put('venue-signals', { sport: 'nba' }, { schema_version: 1, version: 'venue-signals-1', sport: 'nba', updated_utc: new Date(NOW).toISOString(), entries: [],

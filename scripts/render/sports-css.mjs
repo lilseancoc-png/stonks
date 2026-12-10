@@ -582,5 +582,18 @@ export function renderSportsCss() {
 .sp-sleeper-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; }
 div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-sleeper-tag .sp-badge { margin-left: 4px; }
+.sp-bb-headline { font-size: 15px; font-weight: 600; margin: 4px 0 8px; }
+.sp-bb-record { margin: 0 0 8px; }
+.sp-bb-list { margin: 16px 0 4px; }
+.sp-bb-list h4 { margin: 0 0 2px; font-size: 14px; }
+.sp-bb-ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.sp-bb-item { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.sp-bb-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.sp-bb-n { color: var(--muted-strong); font-variant-numeric: tabular-nums; min-width: 1.4em; }
+.sp-bb-num { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted-strong); white-space: nowrap; }
+.sp-bb-sub { font-size: 12px; margin: 2px 0 0 1.9em; }
+.sp-bb-why { margin: 4px 0 0 1.9em; font-size: 13px; }
+.sp-bb-more { margin: 2px 0 0 1.9em; font-size: 12.5px; }
+.sp-bb-more ul { margin: 4px 0 0; padding-left: 18px; }
 `;
 }

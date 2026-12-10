@@ -1,0 +1,181 @@
+// Best-bets summary smoke (lib/sports/best-bets.mjs, 2026-12-10). Offline:
+// a made-up line history day, players, injury report, venue record and team
+// model; checks the ranking rules, the reasons, the freeze, the grading and
+// the wiring (route op, MCP tool, switch, store kinds, scan and data job).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  buildBestBets, rankPlayerLine, rankAltLines, rankBookProp, rankMoneyline, rankGameLine, bestBetsText, foldFreeze, gradeBestBets, gradePick,
+  recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION,
+} from '../lib/sports/best-bets.mjs';
+import { sportsKey } from '../lib/sports/store.mjs';
+
+let passed = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+const NOW = Date.parse('2026-12-10T20:00:00Z'); // 3 PM ET
+const DATE = '2026-12-10';
+const T = (h) => new Date(NOW - h * 3600000).toISOString().replace(':00.000Z', 'Z');
+const START = '2026-12-11T00:30:00Z';
+const games = [
+  { game_id: 'g1', sport: 'nba', season: 2026, status: 'scheduled', home_team: 'bos', away_team: 'ny', start_utc: START, local_date: DATE },
+  { game_id: 'g2', sport: 'nba', season: 2026, status: 'scheduled', home_team: 'lal', away_team: 'gs', start_utc: '2026-12-11T03:00:00Z', local_date: DATE },
+  { game_id: 'g0', sport: 'nba', season: 2026, status: 'final', home_team: 'mia', away_team: 'orl', start_utc: '2026-12-10T00:00:00Z', local_date: '2026-12-09', home_score: 110, away_score: 100 },
+];
+const players = [
+  { player_id: 'p1', name: 'Alpha One', team: 'bos' }, { player_id: 'p2', name: 'Beta Two', team: 'ny' },
+  { player_id: 'p3', name: 'Gamma Three', team: 'lal' }, { player_id: 'p4', name: 'Delta Four', team: 'gs' }, { player_id: 'p5', name: 'Echo Five', team: 'bos' },
+];
+// bk step: [t, line, over_am, under_am, over_no_vig]
+const books = (line, p, t = T(1)) => ({ draftkings: [[t, line, -150, 120, p]], fanduel: [[t, line, -145, 118, p - 0.01]], betmgm: [[t, line, -155, 125, p + 0.01]] });
+const file = {
+  series: {
+    // p1 points: PP 20.5, books 22.5 at 52% Over -> Over 20.5 well above break-even; PrizePicks never moved while the books rose.
+    'g1|p1|points': { pp: [[T(6), 20.5]], bk: { draftkings: [[T(6), 20.5, -110, -110, 0.5], [T(1), 22.5, -110, -110, 0.52]], fanduel: [[T(6), 20.5, -110, -110, 0.5], [T(1), 22.5, -112, -108, 0.51]], betmgm: [[T(6), 20.5, -110, -110, 0.5], [T(1), 22.5, -105, -115, 0.53]] },
+      md: [[T(1), 23.4, 23.1]], gb: [[T(1), [17.5, 18.5]]], dm: [[T(1), [23.5]]] },
+    // p2 rebounds: books right at the line, ~50%: below the floor, not listed.
+    'g1|p2|rebounds': { pp: [[T(5), 8.5]], bk: books(8.5, 0.5), md: [[T(1), 8.4, 8.6]] },
+    // p3 assists: 2 books only, 58% under at the line -> best of today (half weight).
+    'g2|p3|assists': { pp: [[T(5), 7.5]], bk: { draftkings: [[T(1), 7.5, 140, -175, 0.42]], fanduel: [[T(1), 7.5, 135, -170, 0.42]] }, md: [[T(1), 6.9, 6.5]] },
+    // p4 points: out on the injury report -> skipped.
+    'g2|p4|points': { pp: [[T(5), 25.5]], bk: books(27.5, 0.55), md: [[T(1), 27, 26]] },
+    // p5 points: questionable, books 58% over -> listed with -1.
+    'g1|p5|points': { pp: [[T(5), 12.5]], bk: books(12.5, 0.6), md: [[T(1), 13.5, 13.9]],
+      xb: { hardrock: [[T(1), 12.5, 120, -150, 0.44]], underdog: [[T(1), 12.5, 200, -300, 0.3]], kalshi: [[T(1), 12.5, -150, 120, 0.6]] } },
+  },
+  games: { g1: [[T(1), 220.5, -4.5, 0.64]], g2: [[T(1), 230.5, 2.5, 0.42]] },
+  game_books: {
+    // [t, total, over_nv, home_margin, home_cover_nv, home_win_nv, home_ml, away_ml, draw_ml]
+    g1: { draftkings: [[T(1), 220.5, 0.5, 4.5, 0.5, 0.64, -190, 160, null]], fanduel: [[T(1), 220.5, 0.5, 4.5, 0.5, 0.64, -185, 155, null]], betmgm: [[T(1), 221.5, 0.48, 4.5, 0.5, 0.64, -200, 175, null]],
+      kalshi: [[T(1), 220.5, 0.5, 4.5, 0.5, 0.6, -150, 150, null]] },
+    g2: { draftkings: [[T(1), 230.5, 0.5, -2.5, 0.5, 0.42, 120, -140, null]], fanduel: [[T(1), 230.5, 0.5, -2.5, 0.5, 0.42, 118, -138, null]] },
+  },
+};
+const reports = [{ name: 'Delta Four', team: 'gs', code: 'gs', status: 'Out' }, { name: 'Echo Five', team: 'bos', code: 'bos', status: 'Questionable', detail: 'ankle' }];
+const venueRec = { fetched_utc: T(0.5), games: { g1: { home: 'bos', away: 'ny', venues: { kalshi: { tradable: true, bets: [{ market: 'moneyline', team: 'ny', p: 0.36, cost: 0.33, american: 203 }, { market: 'total', side: 'under', line: 220.5, p: 0.5, cost: 0.47 }] },
+  polymarket_intl: { tradable: false, bets: [{ market: 'moneyline', team: 'ny', p: 0.3, cost: 0.2 }] } } } } };
+
+// ---- player lines
+const s1 = file.series['g1|p1|points'];
+const r1 = rankPlayerLine({ sport: 'nba', s: s1, stat: 'points', model: null, now: NOW });
+ok(r1.side === 'over' && r1.line === 20.5 && r1.book_count === 3, 'player line: the Over at PrizePicks 20.5 from 3 books');
+ok(r1.lowest >= BEST_BETS.breakeven && r1.tier === 'clears', 'lowest of 3 books above 57.7% = clears');
+ok(r1.parts.books === 5 && r1.parts.line_moved === 1 && r1.evidence.line_moved, 'book points capped at 5 and the line-moved point');
+ok(r1.parts.form === 0.5, 'form point: last 10 at 23.1 over 20.5');
+ok(/3 sportsbooks price over 20\.5: the lowest of them gives/.test(r1.why[0]) && /moved to 20\.5 on the same curve/.test(r1.why[0]), 'the books reason names the curve move');
+ok(r1.why.some((w) => /books moved from 20\.5 to 22\.5/.test(w)), 'the stale reason names the move');
+const r2 = rankPlayerLine({ sport: 'nba', s: file.series['g1|p2|rebounds'], stat: 'rebounds', model: null, now: NOW });
+ok(r2.tier === null, 'a coin-flip line has no tier');
+const r3 = rankPlayerLine({ sport: 'nba', s: file.series['g2|p3|assists'], stat: 'assists', model: null, now: NOW });
+ok(r3.side === 'under' && r3.book_count === 2 && r3.tier === 'best_of_today' && r3.parts.books < 2.6, '2 books: median at half weight, never clears');
+const r5 = rankPlayerLine({ sport: 'nba', s: file.series['g1|p5|points'], stat: 'points', model: null, now: NOW, injury: { state: 'questionable', status: 'Questionable' } });
+ok(r5.parts.questionable === -1 && r5.parts.ladder === 0.5 && r5.evidence.ladder === 'kalshi', 'questionable -1, the Kalshi ladder +0.5');
+ok(r5.book_count === 3, 'extra books (Hard Rock, Underdog, Kalshi) never count toward the books');
+ok(rankPlayerLine({ sport: 'nba', s: { pp: [[T(1), 10.5]] }, stat: 'points', model: null, now: NOW }) === null, 'no book, no rank');
+
+// ---- Goblin / Demon
+const alts = rankAltLines({ sport: 'nba', s: s1, stat: 'points', model: null });
+const gob = alts.find((a) => a.list === 'goblin'), dem = alts.find((a) => a.list === 'demon');
+ok(gob.line === 18.5 && gob.side === 'over' && gob.chance > 0.7, 'Goblin: the one nearest the standard line, Over, high chance');
+ok(dem.line === 23.5 && dem.chance < 0.55, 'Demon: the lowest demon line');
+ok(/Goblin lines pay less/.test(gob.why[1]) && /Demon lines pay more/.test(dem.why[1]), 'payout notes');
+ok(!rankAltLines({ sport: 'nba', s: { ...s1, gb: [[T(1), [9.5]]], dm: [] }, stat: 'points', model: null }).length, 'a Goblin 13 points from any book line is not priced');
+
+// ---- sportsbook props
+const bp = rankBookProp({ s: file.series['g1|p5|points'], now: NOW });
+ok(bp.book === 'hardrock' && bp.side === 'over' && bp.edge > 0.1, 'Hard Rock +120 on an Over the others make ~60% = best price');
+ok(!['underdog', 'kalshi'].includes(bp.book), 'Underdog and Kalshi rows never priced as a book');
+const staleS = { bk: { draftkings: [[T(5), 12.5, 150, -180, 0.6]], fanduel: [[T(1), 12.5, -150, 120, 0.6]], betmgm: [[T(1), 12.5, -155, 125, 0.61]] } };
+const bps = rankBookProp({ s: staleS, now: NOW });
+ok(bps.book !== 'draftkings' || bps.stale_risk === false, 'a line unchanged 4h while others moved is held back behind fresh ones');
+ok(rankBookProp({ s: { bk: { draftkings: [[T(1), 12.5, -110, -110, 0.5]], fanduel: [[T(1), 12.5, -110, -110, 0.5]] } }, now: NOW }) === null, 'needs 3 books at one line');
+
+// ---- moneylines
+const g1 = { ...games[0], lines: { total: 220.5, home_margin: -4.5 } };
+const ml = rankMoneyline({ sport: 'nba', game: g1, gb: file.game_books.g1, venueRow: venueRec.games.g1, venueRec, now: NOW });
+ok(ml.book === 'kalshi' && ml.team === 'ny' && ml.tier === 'better_than_fair', 'Kalshi NY at 33c after fees beats the books’ fair ~37%');
+ok(ml.books === 3 && !ml.outcomes.some((o) => o.book === 'polymarket_intl'), 'the line-history Kalshi row is not a book; Polymarket International never ranked');
+ok(/after the fee/.test(ml.why[0]), 'reason says after the fee');
+const mlOld = rankMoneyline({ sport: 'nba', game: g1, gb: file.game_books.g1, venueRow: venueRec.games.g1, venueRec: { ...venueRec, fetched_utc: T(3) }, now: NOW });
+ok(!mlOld.outcomes.some((o) => o.book === 'kalshi'), 'venue quotes over 2h old are not ranked');
+ok(rankMoneyline({ sport: 'nba', game: g1, gb: { draftkings: file.game_books.g1.draftkings }, now: NOW }) === null, 'one book is not enough');
+
+// ---- spreads and totals
+const tot = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: file.game_books.g1, venueRow: venueRec.games.g1, venueRec, now: NOW });
+ok(tot.list === 'total' && tot.chance > 0.49, 'total ranked');
+ok(tot.book === 'kalshi' ? !tot.price_assumed : tot.price_assumed === true, 'book totals carry an assumed -110; venue totals their cost');
+const spr = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: file.game_books.g1, now: NOW });
+ok(spr.tier !== 'better_than_fair' && spr.price_assumed, 'an assumed price is never "better than fair"');
+ok(Math.abs(spr.consensus - 4.5) < 0.01 && Math.abs(spr.chance - 0.5) < 0.01, 'spread consensus = the books’ margin at 50%');
+
+// ---- the day
+const sum = buildBestBets({ sport: 'nba', date: DATE, now: NOW, games, file, players, reports, venueRec });
+ok(sum.version === BEST_BETS_VERSION && sum.games === 2, 'two games ahead (the final one left out)');
+ok(sum.lists.player[0].player_id === 'p1' && sum.lists.player[0].label === 'Alpha One Over 20.5 Pts', 'top player line with label');
+ok(!sum.lists.player.some((p) => p.player_id === 'p4') && sum.skipped.out === 1, 'the Out player is skipped');
+ok(sum.lists.player.some((p) => p.player_id === 'p5' && p.injury?.state === 'questionable'), 'questionable player kept, flagged');
+ok(!sum.lists.player.some((p) => p.player_id === 'p2'), 'coin-flip line not listed');
+ok(sum.lists.goblin.length === 1 && sum.lists.demon.length === 1, 'Goblin and Demon lists');
+ok(sum.lists.moneyline.length === 2 && sum.lists.total.length === 2 && sum.lists.spread.length === 2, 'every game ranked for moneyline, spread and total');
+ok(/^2 PrizePicks lines where even the lowest/.test(sum.headline), 'headline counts the clearing lines');
+const perGame = sum.lists.player.filter((p) => p.game_id === 'g1').length;
+ok(perGame <= BEST_BETS.perGame, 'at most 2 per game');
+const lim = buildBestBets({ sport: 'nba', date: DATE, now: NOW, games, file, players, reports, limits: { players: 1 } });
+ok(lim.lists.player.length === 1, 'limit');
+const text = bestBetsText(sum);
+ok(/^NBA best bets for 2026-12-10/.test(text) && /1\. Alpha One Over 20\.5 Pts \[clears break-even\]/.test(text) && /not a guarantee/.test(text), 'share text');
+ok(buildBestBets({ sport: 'nba', date: DATE, now: NOW, games: [], file }).headline === 'No game left today.', 'no games');
+
+// ---- freeze
+const at11 = Date.parse('2026-12-10T16:00:00Z'), at9 = Date.parse('2026-12-10T13:30:00Z');
+const early = foldFreeze(null, { ...sum, generated_utc: new Date(at9).toISOString() }, { now: at9 });
+ok(!early.rec.days[DATE].first && early.games === 2, 'before 10 AM ET: no first copy, last copies per game');
+const f1 = foldFreeze(early.rec, { ...sum, generated_utc: new Date(at11).toISOString() }, { now: at11 });
+ok(f1.first && f1.rec.days[DATE].first.picks.length > 0, 'first copy after 10 AM ET');
+const f2 = foldFreeze(f1.rec, { ...sum, lists: { ...sum.lists, player: [] }, generated_utc: new Date(NOW).toISOString() }, { now: NOW });
+ok(!f2.first && f2.rec.days[DATE].first.at === new Date(at11).toISOString(), 'first copy kept once set');
+ok(f2.rec.days[DATE].games.g1.at === new Date(NOW).toISOString(), 'each game keeps its newest copy');
+const old = foldFreeze({ days: { '2026-11-01': { games: {} } } }, sum, { now: NOW });
+ok(!old.rec.days['2026-11-01'], 'days past 21 kept are dropped');
+const cp = f1.rec.days[DATE].first.picks.find((p) => p.list === 'player');
+ok(cp.player_id && cp.stat && cp.side && cp.line != null && cp.evidence && !('why' in cp), 'compact copy keeps the ids, not the prose');
+
+// ---- grading
+const finals = games.map((g) => (g.game_id === 'g1' ? { ...g, status: 'final', home_score: 108, away_score: 112 } : g.game_id === 'g2' ? { ...g, status: 'final', home_score: 120, away_score: 115 } : g));
+const rows = [{ game_id: 'g1', player_id: 'p1', stats: { points: 25 } }, { game_id: 'g1', player_id: 'p5', stats: { points: 10 } }, { game_id: 'g2', player_id: 'p3', stats: { assists: 7 } }];
+ok(gradePick({ list: 'player', stat: 'points', side: 'over', line: 20.5 }, { game: finals[0], row: rows[0] }) === 'win', 'over wins');
+ok(gradePick({ list: 'player', stat: 'points', side: 'over', line: 20.5 }, { game: finals[0], row: null }) === 'void', 'no row = void (did not play)');
+ok(gradePick({ list: 'moneyline', team: 'ny' }, { game: finals[0] }) === 'win' && gradePick({ list: 'spread', team: 'bos', line: -4.5 }, { game: finals[0] }) === 'loss', 'moneyline and spread settle on the score');
+ok(gradePick({ list: 'total', side: 'under', line: 220.5 }, { game: finals[0] }) === 'win', 'total');
+ok(gradePick({ list: 'player', stat: 'points', side: 'over', line: 20.5 }, { game: games[0], row: rows[0] }) === null, 'not final = not graded');
+const g = gradeBestBets({ frozen: f2.rec, games: finals, rows, now: NOW });
+ok(g.added > 0 && g.record.entries.every((e) => e.result), 'graded entries');
+ok(g.record.entries.some((e) => e.copy === 'first') && g.record.entries.some((e) => e.copy === 'last'), 'both copies graded');
+ok(g.record.entries.filter((e) => e.list === 'moneyline').every((e) => typeof e.profit === 'number'), 'priced picks carry a profit per $1');
+ok(!g.record.entries.some((e) => e.list === 'spread' && 'profit' in e), 'assumed prices carry no profit');
+const again = gradeBestBets({ frozen: f2.rec, prior: g.record, games: finals, rows, now: NOW });
+ok(again.added === 0 && again.record.entries.length === g.record.entries.length, 'grading twice adds nothing');
+const summ = g.record.summary;
+ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_copy.player && !summ.by_list.player, 'verdict: no proven edge from a few picks');
+const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < 34 ? 'win' : 'loss' })) };
+ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole range above 57.7%');
+
+// ---- switch and wiring
+ok(bestBetsOn({}) && !bestBetsOn({ SPORTS_BEST_BETS: '0' }), 'switch');
+ok(sportsKey('best-bets', { sport: 'nba' }).endsWith('nba/best-bets.json') && sportsKey('best-bets-record', { sport: 'nfl' }).endsWith('nfl/best-bets-record.json'), 'store kinds');
+assert.throws(() => sportsKey('best-bets', { sport: 'nhl' }));
+const http = read('../lib/sports/http.mjs');
+ok(/'best-bets'/.test(http.match(/const GET_OPS = [^\n]+/)[0]) && /op === 'best-bets'/.test(http), 'route op');
+const mcp = read('../lib/mcp/sports-books-tools.mjs');
+ok(/name: "sports_best_bets"/.test(mcp) && /sports_best_bets/.test(read('../docs/mcp.md')), 'MCP tool and its docs row');
+ok(/best-bets\|best-bets-record/.test(read('../lib/mcp/read-only-store.mjs')), 'the MCP reader may read both records');
+const settings = read('../lib/owner-settings.mjs');
+ok(/key: "SPORTS_BEST_BETS", scope: "site"/.test(settings) && /SPORTS_BEST_BETS: "0"/.test(settings) && /"SPORTS_BEST_BETS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+const scan = read('./refresh-sports-props.mjs');
+ok(/SITE_KEYS = \[[^\]]*'SPORTS_BEST_BETS'/.test(scan) && /freezeBestBets\(/.test(scan), 'the props scan freezes the summary');
+const ingest = read('../lib/sports/ingest.mjs');
+ok(/updateBestBetsRecord\(/.test(ingest) && /SITE_KEYS = \[[^\]]*'SPORTS_BEST_BETS'/.test(read('./sports-ingest.mjs')), 'the data job grades it');
+ok(/best-bets/.test(read('../scripts/render/sports-client.mjs')), 'the page reads the route');
+
+console.log(`sports-best-bets smoke: ${passed} checks passed`);
