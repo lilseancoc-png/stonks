@@ -465,6 +465,16 @@ else related". Read-only public data: no account, key or order. No AI call.
   Settings, Live site); the research collector (`--no-game-lines`) skips it.
   Test `node scripts/sports-venue-games-smoke.mjs` (run by
   `sports-book-grid-smoke`).
+- **Fixes (2026-12-10, same day).** Polymarket US team totals are kept apart
+  from the game total (type, text or a team on either side; a team total with
+  no team is dropped), any total outside 0.7x-1.4x of Kalshi's or the books'
+  game total is dropped (`dropOddTotals`, `odd_totals_dropped` in the scan
+  log), and a venue "value" bet needs a model gap of 30 points or less
+  (`VENUE_RULES.maxValueGap`). PropLine's Polymarket US prices leave out the
+  venue fee, so the grid and game rows show them after the fee
+  (`afterFeeAmerican` / `PROPLINE_FEE_BOOKS` in `book-grid.mjs`, row
+  `fee_added`); chances and medians stay on the raw prices. The rest of the
+  gap to our own read is the bid/ask spread (we price at the ask).
 
 ## Kalshi and Polymarket player props (2026-12-10)
 

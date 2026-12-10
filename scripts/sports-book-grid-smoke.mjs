@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { recordLineHistory, readLineHistory, lineHistoryView, gameBookSteps } from '../lib/sports/line-history.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
-import { landingSpot, overAtLine, spreadFor, buildBookGrid, checkWhy, recalibratedMean, gameBookGrid, mainLines, bookGridOn, underdogOn, GRID_EXTRA_BOOKS } from '../lib/sports/book-grid.mjs';
+import { landingSpot, overAtLine, spreadFor, buildBookGrid, checkWhy, recalibratedMean, gameBookGrid, mainLines, bookGridOn, underdogOn, GRID_EXTRA_BOOKS, afterFeeAmerican } from '../lib/sports/book-grid.mjs';
 import { bookGridView, latestBookRows } from '../lib/sports/book-grid-view.mjs';
 import { updateBookAccuracy, accuracyView, scoreboard, playerSuggestions, recalPlan, bookStudy, studyDue, bookStudyOn, bookRecalOn, BOOK_ACC } from '../lib/sports/book-accuracy.mjs';
 import { comparePayouts, syntheticParlays, venueRead, decimalOfAmerican, compareEntryPayouts, payoutCompareOn } from '../lib/sports/payout-compare.mjs';
@@ -107,6 +107,35 @@ eq(ml.map((x) => [x.book, x.line, x.over_multiplier, x.alt_lines]), [['underdog'
   eq(JSON.parse(JSON.stringify(withGrid)), JSON.parse(JSON.stringify(plain)), 'an extra book never moves the medians the picks read');
   ok(!Object.keys(withGrid[0]).includes('by_book'), 'the per-book rows are not enumerable (never archived or returned)');
   eq(withGrid[0].by_book.map((b) => [b.book, b.total, !!b.extra]), [['draftkings', 228.5, false], ['fanduel', 228.5, false], ['hardrock', 236.5, true]], 'but each book’s own row is there for the grid');
+}
+
+// ---- 6b. Polymarket US prices through PropLine get the venue fee -------------
+{
+  // The CHA contract the best-bets thread found: PropLine +178, our own read
+  // +153 (ask 37c plus the fee). The fee alone takes +178 to +160; the rest is
+  // the bid/ask spread.
+  eq(afterFeeAmerican('polymarket_us', 178), 160, 'PM US +178 before the fee is +160 after it');
+  eq(afterFeeAmerican('polymarket_us', -150), -168, 'a favorite costs more too');
+  eq(afterFeeAmerican('draftkings', 178), 178, 'a sportsbook price is unchanged');
+  eq(afterFeeAmerican('polymarket_us', null), null, 'no price stays no price');
+  const g = buildBookGrid({ stat: 'points', rows: [{ book: 'polymarket_us', line: 24.5, over_price: 110, under_price: -130, over_no_vig: 0.45 }, { book: 'draftkings', line: 24.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }], sd: { sd: 6, sd_source: 'model' } });
+  const pm = g.books.find((b) => b.book === 'polymarket_us'), dk = g.books.find((b) => b.book === 'draftkings');
+  ok(pm.fee_added && pm.over_price < 110 && pm.under_price < -130, 'the player grid shows Polymarket US prices after the fee');
+  eq(pm.over_no_vig, 0.45, 'its no-vig chance is the raw one');
+  ok(!dk.fee_added && dk.over_price === -110, 'other books untouched');
+  const START = '2026-12-12T00:30:00Z', now = Date.parse('2026-12-11T15:00:00Z');
+  const pmBook = { key: 'polymarket_us', markets: [
+    { key: 'totals', outcomes: [{ name: 'Over', point: 228.5, price: -105 }, { name: 'Under', point: 228.5, price: -105 }] },
+    { key: 'h2h', outcomes: [{ name: 'Home Team', price: -180 }, { name: 'Away Team', price: 178 }] }] };
+  const dkBook = { key: 'draftkings', markets: [{ key: 'h2h', outcomes: [{ name: 'Home Team', price: -200 }, { name: 'Away Team', price: 165 }] }] };
+  const ev = [{ id: 'e1', sport_key: 'basketball_nba', home_team: 'Home Team', away_team: 'Away Team', commence_time: START, bookmakers: [dkBook, pmBook] }];
+  const asRef = normalizeGameLines(ev, 'nba', now, ['draftkings', 'polymarket_us'], {});
+  const row = asRef[0].by_book.find((b) => b.book === 'polymarket_us');
+  ok(row.fee_added && row.ml.away === 160 && row.ml.home < -180 && row.over_price < -105, 'game rows show PM US prices after the fee');
+  near(row.home_win, 0.6416, 0.001, 'the no-vig win chance stays on the raw prices (Shin of -180 / +178)');
+  eq(gameBookGrid({ by_book: asRef[0].by_book }).best_moneyline.away.book, 'draftkings', 'the fee-free +178 no longer wins best price on the away side');
+  const raw = normalizeGameLines(ev, 'nba', now, ['draftkings'], {}), withPm = normalizeGameLines(ev, 'nba', now, ['draftkings'], { gridBooks: ['polymarket_us'] });
+  eq(JSON.parse(JSON.stringify(withPm)), JSON.parse(JSON.stringify(raw)), 'the fee never moves the medians the picks read');
 }
 
 // ---- 7. The line history keeps extra books, the model and game books ----------
