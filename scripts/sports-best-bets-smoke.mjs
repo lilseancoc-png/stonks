@@ -127,7 +127,7 @@ const lim = buildBestBets({ sport: 'nba', date: DATE, now: NOW, games, file, pla
 ok(lim.lists.player.length === 1, 'limit');
 const text = bestBetsText(sum);
 ok(/^NBA best bets for 2026-12-10/.test(text) && /1\. Alpha One Over 20\.5 Pts \[clears break-even\]/.test(text) && /not a guarantee/.test(text), 'share text');
-ok(buildBestBets({ sport: 'nba', date: DATE, now: NOW, games: [], file }).headline === 'No game left today.', 'no games');
+ok(buildBestBets({ sport: 'nba', date: DATE, now: NOW, games: [], file }).headline === 'No game left to rank on this day.', 'no games');
 
 // ---- freeze
 const at11 = Date.parse('2026-12-10T16:00:00Z'), at9 = Date.parse('2026-12-10T13:30:00Z');
