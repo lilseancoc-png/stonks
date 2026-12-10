@@ -112,6 +112,36 @@ for (const y of [2015, 2017, 2019, 2021, 2023]) {
   add("News: full article text (include_content)", r, ok(r) && withBody ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
     ok(r) ? `${withBody} of ${n.length} with body text; sources ${[...new Set(n.map((x) => x.source))].join(", ")}` : err(r));
 }
+// 2c. Re-check: newest headline before each cut-off date (finds where the archive starts)
+for (const end of ["2016-06-01", "2020-01-01", "2024-01-01", "2025-06-01", "2026-06-01", "2026-11-01"]) {
+  const r = await get(`${DATA}/v1beta1/news?end=${end}T00:00:00Z&limit=1&sort=desc`);
+  const n = r.body?.news || [];
+  add(`News: newest headline before ${end}`, r, ok(r) && n.length ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
+    ok(r) ? `${n.length} items; ${n[0]?.created_at || "-"} from ${n[0]?.source || "-"}` : err(r));
+}
+{
+  const r = await get(`${DATA}/v1beta1/news?sort=asc&limit=1&start=2000-01-01T00:00:00Z`);
+  const n = r.body?.news || [];
+  add("News: oldest headline in the archive", r, ok(r) && n.length ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
+    ok(r) ? `${n[0]?.created_at || "-"} from ${n[0]?.source || "-"}` : err(r));
+}
+// 2d. Re-check SIP: last 15 minutes vs older full-market quotes and trades
+{
+  const end = new Date(Date.now() - 16 * 60e3).toISOString();
+  const start = new Date(Date.now() - 20 * 60e3).toISOString();
+  const r = await get(`${DATA}/v2/stocks/AAPL/quotes?feed=sip&start=${start}&end=${end}&limit=3`);
+  const q = r.body?.quotes || [];
+  add("Stocks: full-market AAPL quotes 16-20 minutes ago", r, ok(r) && q.length ? "PASS" : (ok(r) ? "EMPTY" : "FAIL"),
+    ok(r) ? `${q.length} quotes; last ${q.at(-1)?.t || "-"}` : err(r));
+}
+{
+  const r = await get(`${DATA}/v2/stocks/AAPL/trades/latest?feed=sip`);
+  add("Stocks: latest full-market AAPL trade", r, ok(r) ? "PASS" : "FAIL", ok(r) ? `price ${r.body?.trade?.p} at ${r.body?.trade?.t}` : err(r));
+}
+{
+  const r = await get(`${DATA}/v2/stocks/snapshots?symbols=AAPL,NVDA&feed=sip`);
+  add("Stocks: full-market snapshot AAPL, NVDA", r, ok(r) ? "PASS" : "FAIL", ok(r) ? `symbols ${Object.keys(r.body || {}).join(", ")}` : err(r));
+}
 // 3. Most actives
 {
   const r = await get(`${DATA}/v1beta1/screener/stocks/most-actives?by=volume&top=10`);
