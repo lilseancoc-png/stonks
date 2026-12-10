@@ -6,7 +6,7 @@
 // sports-venue-props-smoke.
 import { readFileSync } from 'node:fs';
 import {
-  readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent,
+  readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent, dropOddTotals, ODD_TOTAL_BAND,
   venueMainLine, venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES,
 } from '../lib/sports/venue-games.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -167,6 +167,18 @@ ok(/key: "SPORTS_PM_GAMES", scope: "site"/.test(settings) && /SPORTS_PM_GAMES: "
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_GAMES'/.test(read('./refresh-sports-props.mjs')), 'the props scan reads SPORTS_PM_GAMES');
 ok(/venues: TB\.venues/.test(read('../lib/mcp/sports-tools.mjs')) && /venue_prices/.test(read('../lib/mcp/sports-tools.mjs')) && /tbVenuesHtml\(TB\)/.test(read('../scripts/render/sports-client.mjs')), 'MCP team odds and the game panel show the venues');
 ok(/load\('venue-games'/.test(read('../lib/sports/read.mjs')) && /venueVsModel\(fc/.test(read('../lib/sports/team-bets.mjs')), 'the game view reads the record and sets it beside the model');
+
+// ---- team totals never read as game totals (2026-12-10 fix) ------------------------------
+const tt = (extra, sides) => pmUsBets({ marketType: 'totals', sportsMarketType: 'basketball_team_full_game_total', line: 114.5, feeCoefficient: 0.11, bestBidQuote: { value: 0.49 }, bestAskQuote: { value: 0.51 }, marketSides: sides || [side(true, 'Over'), side(false, 'Under')], ...extra }, G, 'nba');
+ok(tt({ question: 'Orlando Magic Team Total: O/U 114.5', team: { name: 'Orlando Magic', abbreviation: 'ORL' } }).every((b) => b.market === 'team_total' && b.team === 'orl'), 'PM US: "team total" in the text with the market team = team total');
+ok(tt({}, [side(true, 'Over', 'Orlando Magic', 'ORL'), side(false, 'Under', 'Orlando Magic', 'ORL')]).every((b) => b.market === 'team_total' && b.team === 'orl'), 'PM US: a total whose side carries a team = team total');
+ok(tt({ question: 'Team total O/U 114.5' }).length === 0, 'PM US: a team total with no team is dropped, never a game total');
+const vb = (line, side2 = 'over', p = 0.5) => ({ market: 'total', team: null, line, side: side2, p, cost: p + 0.02 });
+const oddRow = { venues: { kalshi: { bets: [vb(219.5), vb(219.5, 'under')] }, polymarket_us: { bets: [vb(116.5, 'over', 0.18), vb(108.5, 'over', 0.42), vb(225.5, 'over', 0.4), { market: 'moneyline', team: 'orl', p: 0.74 }] } } };
+ok(dropOddTotals(oddRow, G) === 2 && oddRow.venues.polymarket_us.bets.map((b) => b.line ?? 'ml').join() === '225.5,ml', `a "game total" outside ${ODD_TOTAL_BAND.join('x to ')}x of Kalshi's main total is dropped (team totals read as game totals)`);
+const noRef = { venues: { polymarket_us: { bets: [vb(219.5), vb(223.5, 'over', 0.42), vb(112.5, 'over', 0.56), vb(106.5, 'over', 0.49)] } } };
+ok(dropOddTotals(noRef, G) === 2 && noRef.venues.polymarket_us.bets.every((b) => b.line > 200), 'with no Kalshi total, the venue\u2019s own upper group is the yardstick');
+ok(dropOddTotals({ venues: { kalshi: { bets: [vb(44.5)] }, polymarket_us: { bets: [vb(41.5), vb(21.5)] } } }, { ...G, sport: 'nfl' }) === 1, 'NFL: a 21.5 team total next to a 44.5 game total is dropped');
 
 if (failures) { console.error(`${failures} venue-games check(s) failed`); process.exit(1); }
 console.log('sports venue games smoke: all passed');
