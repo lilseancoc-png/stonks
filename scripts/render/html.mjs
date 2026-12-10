@@ -1086,6 +1086,18 @@ function irregularityRadarSection() {
   </section>`;
 }
 
+// Options vol board (2026-12-10, Owner · Quant labs page): tastytrade's
+// market metrics for every covered name and the checks against our own IV
+// history and report dates. Rendered by scripts/render/broker-vol-client.mjs
+// from the Owner-only tastytrade-metrics.json.
+function brokerVolSection() {
+  return `<section class="card" id="broker-vol-section">
+    <header class="card-header"><h2 class="card-title">Options vol board</h2><span class="card-eyebrow" id="broker-vol-eyebrow" aria-live="polite">Owner · tastytrade</span></header>
+    <p class="hint">Each covered name's options pricing from the tastytrade API: IV against its own past year (rank and percentile), against what the stock has actually moved (30-day realized), IV by expiry, beta, borrow and the next report. Read once each build; no AI.</p>
+    <div id="broker-vol-root" class="irr-root" aria-live="polite"></div>
+  </section>`;
+}
+
 // Valuation lab (2026-11-17, Owner · Research): eight valuation methods on
 // inputs the Owner can change, in 28 market and political environments,
 // compared with the market price, last year and the analysts. Rendered by
@@ -2675,6 +2687,7 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-quant-labs" role="tabpanel" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
   ${irregularityRadarSection()}
+  ${brokerVolSection()}
   </div>
   <div class="page-pane" id="page-pane-sports-nba" role="tabpanel" aria-labelledby="page-tab-sports-nba" hidden>
     <section class="card sp-section" id="sports-nba-section">

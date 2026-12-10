@@ -2379,6 +2379,33 @@ ok("views: the Webull earnings backup fills only names the main source has no re
   assert.deepEqual(on.health.earnBackup, [a]);
 });
 
+ok("views: tastytrade fills a report after the Webull backup and reads IV for thin own history (2026-12-10)", () => {
+  const nowIso = "2026-11-18T16:00:00.000Z", today = "2026-11-18";
+  const input = fixture(nowIso);
+  const [a, b, c] = input.tickers.filter((s) => !MACRO_ETFS.includes(s) && s !== "SPY" && s !== "QQQ");
+  delete input.earningsStore.tickers[a];
+  delete input.earningsStore.tickers[c];
+  input.earningsStore.tickers[b].events.push({ date: "2026-11-25", session: "PM" });
+  const views = buildEngineViews({ ...input, today, nowMs: Date.parse(nowIso), earningsBackup: { [c]: "2026-11-30" },
+    brokerEarnings: { [a]: { date: "2026-11-24", session: "AM" }, [b]: { date: "2026-12-01", session: "AM" }, [c]: { date: "2026-11-27", session: "PM" } } });
+  assert.equal(views.views[a].earn.next.date, "2026-11-24");
+  assert.equal(views.views[a].earn.next.session, "AM");
+  assert.equal(views.views[a].earn.next.source, "tastytrade-backup");
+  // The main source and then the Webull backup come first.
+  assert.equal(views.views[b].earn.next.date, "2026-11-25");
+  assert.equal(views.views[c].earn.next.source, "webull-backup");
+  assert.deepEqual(views.health.earnTasty, [a]);
+  // IV: tastytrade's percentile only where the feed names the stock.
+  const plain = buildEngineViews({ ...input, today, nowMs: Date.parse(nowIso) });
+  assert.equal(plain.views[a].live.iv.src, undefined);
+  const iv = buildEngineViews({ ...input, today, nowMs: Date.parse(nowIso), brokerIv: { [a]: { pctile: 96, iv: 0.9, hv30: 0.3, ownN: 4 } } });
+  assert.equal(iv.views[a].live.iv.src, "tastytrade");
+  assert.equal(iv.views[a].live.iv.pctile, 96);
+  assert.equal(iv.views[a].live.iv.band, "very-rich");
+  assert.deepEqual(iv.health.tastyIv, [a]);
+  assert.deepEqual(iv.views[b].live.iv, plain.views[b].live.iv);
+});
+
 ok("views: data check counts fresh news reads, borrow fees and the newest Webull flow session (2026-11-24)", () => {
   const nowIso = "2026-11-18T16:00:00.000Z", today = "2026-11-18";
   const input = fixture(nowIso);

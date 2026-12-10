@@ -139,6 +139,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
+  // tastytrade live option prices for the mirror and the MCP position check
+  // (2026-12-10, lib/tastytrade.mjs; Yahoo when off or when tastytrade fails).
+  "WEBULL_TASTY_QUOTES", "MCP_TASTY_QUOTES",
   // Exit chase and resting stops (2026-12-02, the Webull loss review).
   "WEBULL_EXIT_CHASE", "WEBULL_SHARE_GUARD",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
@@ -1557,8 +1560,10 @@ const envOn = (v) => !["0", "off", "false", "no"].includes(String(v ?? "").trim(
 // list before the first entry order, and Webull's price step),
 // WEBULL_REAL_FEES (real fees read from Webull's order history after each
 // run), WEBULL_STOCK_QUOTES (share orders priced off Webull's real-time stock
-// snapshot, Yahoo as the check and the backup).
-const mirrorDataSwitches = () => ({ contractCheck: envOn(process.env.WEBULL_CONTRACT_CHECK), realFees: envOn(process.env.WEBULL_REAL_FEES), stockQuotes: envOn(process.env.WEBULL_STOCK_QUOTES) });
+// snapshot, Yahoo as the check and the backup), WEBULL_TASTY_QUOTES (option
+// orders priced off tastytrade's live quotes, 2026-12-10, Yahoo as the backup;
+// needs TASTYTRADE_API_KEY in Vercel).
+const mirrorDataSwitches = () => ({ contractCheck: envOn(process.env.WEBULL_CONTRACT_CHECK), realFees: envOn(process.env.WEBULL_REAL_FEES), stockQuotes: envOn(process.env.WEBULL_STOCK_QUOTES), tastyQuotes: envOn(process.env.WEBULL_TASTY_QUOTES) });
 async function webullSizing(store) {
   const sizing = { shares: envOn(process.env.WEBULL_SHARES), quantities: envOn(process.env.WEBULL_QTY), picksSizing: envOn(process.env.WEBULL_PICKS_SIZING), coreCatchUp: envOn(process.env.WEBULL_CORE_CATCHUP), riskUsd: null };
   let saved = null, values = {};
@@ -1815,16 +1820,27 @@ async function webullMirror(req, res) {
       const [{ makeContractCheck }, { makeWebullStockFetcher }, { backfillFees }] = await Promise.all([
         import("../../lib/webull-contracts.mjs"), import("../../lib/webull-quotes.mjs"), import("../../lib/webull-fees.mjs")]);
       // Share orders: Webull's stock snapshot first, Yahoo as the check and
-      // the backup. Option orders keep Yahoo (Webull's free option quotes are
-      // 15 minutes late).
-      const stockEvents = {};
+      // the backup. Option orders: tastytrade's live quotes first (2026-12-10,
+      // WEBULL_TASTY_QUOTES; real time, one call per batch of contracts), else
+      // Yahoo as before (Webull's free option quotes are 15 minutes late). A
+      // missing login, a failed call, a halted, empty or stale tastytrade
+      // quote prices off Yahoo; the reply counts which (no symbols, no prices).
+      const stockEvents = {}, optionEvents = {};
+      let optionFetch = fetchContract;
+      if (data.tastyQuotes) {
+        try {
+          const { liveContractFetcher } = await import("../../lib/tastytrade.mjs");
+          optionFetch = liveContractFetcher({ yahoo: fetchContract, sessionOf: tradingSessionAt, maxCalls: 80,
+            onEvent: (k) => { const key = `option quotes ${k}`; optionEvents[key] = (optionEvents[key] || 0) + 1; } }).fetchContract || fetchContract;
+        } catch { optionFetch = fetchContract; }
+      }
       // Outside the regular session a share order prices off Webull's
       // extended-hours or overnight book alone (2026-12-07; Yahoo has no
       // overnight book and its regular-session book would be hours old).
       const sessionNow = () => tradingSessionAt(Date.now()).id;
       const stockFetch = data.stockQuotes ? makeWebullStockFetcher(client, fetchQuote, { onEvent: (k) => { stockEvents[k] = (stockEvents[k] || 0) + 1; }, session: sessionNow })
         : (symbol) => (sessionNow() === "core" ? fetchQuote(symbol) : null);
-      const quoteFn = mirror.makeQuoteFn(fetchContract, stockFetch);
+      const quoteFn = mirror.makeQuoteFn(optionFetch, stockFetch);
       const checkpoint = async (next) => { guard(); await store.put(mirror.LEDGER_KEY, JSON.stringify(next)); };
       // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs,
       // Owner Settings OWNER_TRADES): one read of Webull's order history
@@ -1876,6 +1892,7 @@ async function webullMirror(req, res) {
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
+      if (Object.keys(optionEvents).length) summary.webullData = { ...(summary.webullData || {}), ...optionEvents };
       // Real fees: one order-history read (only when a filled order lacks
       // its real fee), never blocking the run. Counts only in the reply.
       if (data.realFees && !summary.skipped) {
