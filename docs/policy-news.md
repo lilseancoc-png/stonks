@@ -141,6 +141,30 @@ keeps the rows; before the stand-in has four spans it fails as before. The
 counts start when this ships and give ratios from about the fifth trading day.
 No AI, no new download.
 
+### Alpaca's story counts, between GDELT and our own (2026-12-10)
+
+Alpaca's free news feed (docs/alpaca.md) lists every story on the covered
+stocks with the time it was published, not only the newest few, and reaches
+back to 2026-04-29, so its six-day base exists from the first day.
+`lib/policy-news/alpaca-news.mjs` keeps its counts in `policy-news.json`
+under `alpaca` (`seen`: per stock `[story id, time, direction]`; `spans`: the
+stretches the feed was read end to end; `gate`), eight days. It reads the
+same numbers: stories in the last 24 hours against the stories a day in the
+six days before, a ratio only when all seven days were read and the base is
+at least one story a day, tone only on a spike (2x and 5+ stories), from the
+headlines' wording as above. A stock the feed has no story for (the funds,
+TEAM) has no ratio, never a quiet one. It is one source (fiscal.ai), so the
+counts run lower than GDELT's (a median of about six stories a week a stock).
+
+Order for the engines (`policyNewsShadow(..., { fallback: true })`): a GDELT
+row from today or yesterday, else Alpaca's read (`src: "alpaca"`), else our
+own counts (`src: "own"`). The Owner brief's held names use an Alpaca spike
+when GDELT has none and say "Alpaca story count"; the shadow log and the
+MCP's spikes stay GDELT only. The news data check and source health count
+Alpaca as a stand-in once its counts are fresh (30 hours) and cover seven
+days. Owner Settings `ALPACA_NEWS_GATE` off keeps the counts and stops the
+engines reading them. No AI.
+
 ## Switches
 
 Owner Settings, Data & desks, Data sources: `FEDERAL_REGISTER` and

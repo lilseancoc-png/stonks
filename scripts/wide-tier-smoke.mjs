@@ -96,9 +96,9 @@ const fakeLists = ({ spRows = 503, ndxRows = 101, ndxFails = false } = {}) => {
   return { fetchText, reads };
 };
 
-await test("member refresh: a fresh list is not re-read; an old one is; failures keep the prior list", async () => {
+await test("member refresh: a list under a week old is not re-read; an older one is; failures keep the prior list", async () => {
   const now = Date.parse("2026-11-20T15:00:00Z");
-  const fresh = { ...SEED, checkedAt: "2026-11-10T00:00:00Z" };
+  const fresh = { ...SEED, checkedAt: "2026-11-16T00:00:00Z" }; // 4 days: under the weekly re-read
   const a = fakeLists();
   let r = await W.refreshMembers({ prior: fresh, nowMs: now, fetchText: a.fetchText });
   assert.equal(r.fetched, 0); assert.equal(a.reads.length, 0); assert.equal(r.members, fresh);
@@ -254,7 +254,7 @@ await test("first-run cost: backfill capped per run, one quote pass, profiles ca
   assert.equal(r1.cost.chartCalls, W.WIDE_LIMITS.backfillPerRun);
   assert.equal(r1.cost.quoteCalls, Math.ceil((P.counts.names + 11) / W.WIDE_LIMITS.quoteChunk), "one batched pass over every name and fund");
   assert.ok(r1.cost.profileCalls <= W.WIDE_LIMITS.profilesPerRun);
-  assert.equal(r1.cost.memberReads, 0, "the seed is fresh (under 30 days old)");
+  assert.equal(r1.cost.memberReads, 0, "the seed is fresh (under 7 days old)");
   assert.ok(r1.backlog > 300);
   const r2 = await W.runWideTier({ nowMs: now + 1000, priorState: r1.state, seedMembers: SEED, tracked: ["AAPL"], chainBarsOf: m.chainBarsOf, quote: m.quote, chart: m.chart, profile: m.profile });
   assert.equal(r2.cost.chartCalls, W.WIDE_LIMITS.backfillPerRun);
@@ -451,6 +451,90 @@ await test("in-session bake keeps today's hourly marks; a new close or an old ma
   assert.equal(W.carryIntraday({ ...rebuilt, asOf: nextDay }, h, { nowMs: Date.parse(nextDay + "T18:30:00Z") }).carried, 0);
   // A file nobody re-marked (built by a bake, never refreshed) carries nothing.
   assert.equal(W.carryIntraday(rebuilt, { ...P, builtAtIso: nextDay + "T15:00:00Z", refreshedAtIso: nextDay + "T15:00:00Z" }, { nowMs: Date.parse(nextDay + "T18:30:00Z") }).carried, 0);
+});
+
+await test("stale names stay out of every summary and are listed; the row is kept", async () => {
+  const next = sessionsAfter(AS_OF, 1)[0];
+  const m = syntheticMarket({ days: weekdays(START, next), seed: SEED_TEXT });
+  // ORCL stops getting quotes; give its last stored bar heavy volume and a
+  // new high so the old summaries would have counted it as today's news.
+  m.overrides.set("ORCL", { noQuote: true });
+  const st = structuredClone(base.out.state);
+  const li = st.bars.dates.length - 1;
+  st.bars.v.ORCL[li] = 1e12;
+  st.bars.c.ORCL[li] = Math.max(...st.bars.c.ORCL.filter((x) => x != null)) * 1.2;
+  const r = await W.runWideTier({ nowMs: Date.parse(next + "T21:20:00Z"), priorState: st, seedMembers: SEED, tracked: [], chainBarsOf: m.chainBarsOf, quote: m.quote, chart: m.chart, profile: m.profile });
+  const p = r.payload;
+  const orcl = p.tickers.find((x) => x.t === "ORCL");
+  assert.equal(orcl.stale, 1, "row kept, marked");
+  assert.ok(orcl.rv >= 3, "its own row still shows its last session");
+  assert.deepEqual(p.staleNames, ["ORCL"]); assert.equal(p.counts.stale, 1);
+  assert.ok(!p.worth.list.some((x) => x.t === "ORCL"), "not in worth a look");
+  const live = p.tickers.filter((x) => !x.fund && !x.stale && Number.isFinite(x.ch));
+  assert.equal(p.today.n, live.length, "today's breadth counts current names only");
+  assert.equal(p.today.n, p.breadth.n[p.breadth.n.length - 1], "and matches the breadth series' last point");
+  const sec = p.sectorTable.sectors.find((x) => x.name === orcl.s);
+  assert.equal(sec.n, live.filter((x) => x.s === orcl.s).length, "sector count leaves it out");
+  // The hourly re-mark keeps it out; a quote older than its last close (a
+  // name that stopped trading still answers with its last price) is no mark.
+  const q = liveQuotes(p);
+  q.ORCL = { ...q.ORCL, regularMarketTime: new Date(Date.parse(orcl.d + "T12:00:00Z") - 3 * 86400000) };
+  const h = W.refreshWideIntraday(p, q, { nowIso: sessionsAfter(next, 1)[0] + "T16:00:00Z" });
+  assert.equal(h.payload.tickers.find((x) => x.t === "ORCL").stale, 1);
+  assert.deepEqual(h.payload.staleNames, ["ORCL"]); assert.equal(h.payload.counts.stale, 1);
+  assert.equal(h.payload.counts.names, p.counts.names, "other counts kept");
+  assert.ok(!h.payload.worth.list.some((x) => x.t === "ORCL"));
+  // A name that stopped trading answers with its last trade, dated the same
+  // day as its last stored close: still no mark (TECH, Dec 2026). Neither is
+  // a quote with no time on it.
+  for (const t of [new Date(Date.parse(orcl.d + "T20:00:00Z")), undefined]) {
+    const qs = liveQuotes(p);
+    qs.ORCL = { ...qs.ORCL, regularMarketTime: t };
+    const hs = W.refreshWideIntraday(p, qs, { nowIso: sessionsAfter(next, 1)[0] + "T16:00:00Z" });
+    assert.equal(hs.payload.tickers.find((x) => x.t === "ORCL").stale, 1, "an undated or same-day quote keeps it stale");
+    assert.equal(hs.payload.counts.stale, 1);
+  }
+  // A quote dated after its last close does mark it again (a quote read that
+  // missed one day).
+  const q2 = liveQuotes(p);
+  q2.ORCL = { ...q2.ORCL, regularMarketTime: new Date(Date.parse(sessionsAfter(next, 1)[0] + "T15:00:00Z")) };
+  const h2 = W.refreshWideIntraday(p, q2, { nowIso: sessionsAfter(next, 1)[0] + "T16:00:00Z" });
+  assert.equal(h2.payload.tickers.find((x) => x.t === "ORCL").stale, undefined);
+  assert.equal(h2.payload.counts.stale, 0);
+});
+
+await test("a member whose closes stopped re-reads the lists the next day; a weekly re-read otherwise", async () => {
+  const st = structuredClone(base.out.state);
+  const n = st.bars.dates.length;
+  assert.deepEqual(W.stoppedMembers(st.bars, st.members.list), [], "a current store has none");
+  st.bars.c.ORCL[n - 1] = null; st.bars.c.ORCL[n - 2] = null;
+  st.bars.c.KO[n - 1] = null; // one missed session is a hole, not a stop
+  assert.deepEqual(W.stoppedMembers(st.bars, st.members.list), ["ORCL"]);
+  assert.deepEqual(W.stoppedMembers(st.bars, st.members.list, new Set(["ORCL"])), [], "tracked names are not members to re-check");
+  const days = weekdays(START, AS_OF);
+  const m = syntheticMarket({ days, seed: SEED_TEXT });
+  const now = Date.parse(AS_OF + "T21:20:00Z");
+  const reads = [];
+  const fetchText = async (url) => { reads.push(url); throw new Error("offline"); };
+  // Checked under a day ago: no early read.
+  st.members = { ...st.members, checkedAt: new Date(now - 6 * 3600000).toISOString() };
+  let r = await W.runWideTier({ nowMs: now, priorState: structuredClone(st), seedMembers: SEED, tracked: [], chainBarsOf: m.chainBarsOf, fetchText, backfillPerRun: 0 });
+  assert.equal(reads.length, 0);
+  // Checked over a day ago (but under a week): the stopped member forces one.
+  st.members = { ...st.members, checkedAt: new Date(now - 30 * 3600000).toISOString() };
+  r = await W.runWideTier({ nowMs: now, priorState: structuredClone(st), seedMembers: SEED, tracked: [], chainBarsOf: m.chainBarsOf, fetchText, backfillPerRun: 0 });
+  assert.equal(reads.length, 1, "re-read tried");
+  assert.equal(r.payload.members.lastError, "offline", "a failed read keeps the list and says so");
+  assert.deepEqual(r.state.members.list, st.members.list);
+  // With no stopped member, a list 3 days old is kept; 8 days old is re-read.
+  const clean = structuredClone(base.out.state);
+  reads.length = 0;
+  clean.members = { ...clean.members, checkedAt: new Date(now - 3 * 86400000).toISOString() };
+  await W.runWideTier({ nowMs: now, priorState: structuredClone(clean), seedMembers: SEED, tracked: [], chainBarsOf: m.chainBarsOf, fetchText, backfillPerRun: 0 });
+  assert.equal(reads.length, 0);
+  clean.members = { ...clean.members, checkedAt: new Date(now - 8 * 86400000).toISOString() };
+  await W.runWideTier({ nowMs: now, priorState: structuredClone(clean), seedMembers: SEED, tracked: [], chainBarsOf: m.chainBarsOf, fetchText, backfillPerRun: 0 });
+  assert.equal(reads.length, 1);
 });
 
 // --- wiring ---------------------------------------------------------------------------

@@ -161,8 +161,11 @@ import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { updateDisruptionState, buildDisruptionFiles, readDisruptionPrior, writeDisruptionFiles, AI_DISRUPTION_KEY, AI_DISRUPTION_OWNER_KEY } from "../lib/ai-disruption/log.mjs";
-import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, ownNewsStatus, cleanPolicyNews, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
+import { updatePolicyNews, readPolicyNewsPrior, writePolicyNewsFile, policyNewsShadow, heldPolicyNews, ownNewsStatus, alpacaNewsStatus, cleanPolicyNews, POLICY_NEWS_KEY } from "../lib/policy-news/index.mjs";
 import { foldOwnNews, ownNewsRead } from "../lib/policy-news/own-news.mjs";
+import { alpacaNewsRead } from "../lib/policy-news/alpaca-news.mjs";
+import { updateAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles, alpacaSummary, ALPACA_STATE_KEY } from "../lib/alpaca/index.mjs";
+import { alpacaDesk } from "../lib/alpaca/market.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, capexDoubtOn, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
@@ -12343,7 +12346,10 @@ export function buildRamRetailComposite(categories) {
 }
 
 export function buildRamPricesPayload({ spot, retail, prior = null, builtAtIso }) {
-  const etDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  // The ET day comes from the build's own time stamp (the real clock only when
+  // none is given), so a fixed-date test or a re-run files the point on its day.
+  const builtMs = Date.parse(builtAtIso);
+  const etDate = new Date(Number.isFinite(builtMs) ? builtMs : Date.now()).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   // SPOT — upsert today's session average into the accumulated per-item
   // daily history (carried across the data/ wipe via the pre-read prior).
   const prevHist = (prior?.spot?.history && typeof prior.spot.history === "object") ? prior.spot.history : {};
@@ -15746,6 +15752,15 @@ export function blsPublishedScheduleEvents(nowMs = Date.now()) {
   }).filter(Boolean);
 }
 
+// The hand-checked rows dated after the live BLS read's last row (its ICS
+// file covers one calendar year), while the table is under 30 days old.
+export function blsScheduleGapEvents(live, nowMs = Date.now()) {
+  const dates = (live || []).map((e) => String(e?.date || "")).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const after = dates[dates.length - 1] || null;
+  if (!after) return { after: null, rows: [] };
+  return { after, rows: blsPublishedScheduleEvents(nowMs).filter((e) => !e.stale && e.date > after) };
+}
+
 // Annual / list-view tables (`home.htm`, `MM_sched_list.htm`): Date / Time / Release.
 export function parseBlsScheduleListHtml(html, { sourceUrl } = {}) {
   const events = [];
@@ -16009,8 +16024,19 @@ export async function fetchOfficialCalendarEvents(startMs, cutoffMs, {nowMs=Date
   await Promise.all([
     (async () => {
       try {
-        addInWindow(await fetchBlsOfficialCalendar(startMs, cutoffMs));
+        const live = await fetchBlsOfficialCalendar(startMs, cutoffMs);
+        addInWindow(live);
         status.bls = true;
+        // BLS's file stops at the end of its year (2026-12-30 on 2026-12-11),
+        // so next January's jobs report, JOLTS and CPI had no dated row and
+        // the jobs report fell back to an estimate on New Year's Day. Dates
+        // past the live file's last row come from the hand-checked table.
+        const gap = blsScheduleGapEvents(live, nowMs);
+        if (gap.rows.length) {
+          addInWindow(gap.rows);
+          fallbacks.bls = { kind: "published-schedule-gap", after: gap.after, verifiedAt: BLS_SCHEDULE_VERIFIED_AT, validThrough: BLS_SCHEDULE_VALID_THROUGH };
+          console.log(`    · BLS dates after ${gap.after} from its schedule checked ${BLS_SCHEDULE_VERIFIED_AT}`);
+        }
       } catch (err) {
         status.bls = false;
         console.log(`    ⚠ official BLS calendar failed: ${err.message}`);
@@ -16819,9 +16845,12 @@ function buildReleaseSchedule(asOf) {
 // (the MCP's get_event_risk and evaluate_position) dropped the jobs report,
 // CPI and PCE. High: the prints the Fed and the market trade on; medium:
 // the rest. A row the official calendar already ranked keeps its own value.
+// PPI is high since 2026-12-11: the official BLS row it replaces was already
+// high (officialReleaseImportance), it feeds the core PCE estimate, and as
+// medium the MCP's event risk and position checks left it out.
 export const ECON_REPORT_IMPORTANCE = Object.freeze({
   nfp: "high", unrate: "high", "cpi-mom": "high", "cpi-yoy": "high", "core-cpi-mom": "high", "core-cpi-yoy": "high", "core-pce-mom": "high",
-  "ppi-mom": "medium", jolts: "medium", "ism-mfg": "medium", "gdp-final": "medium", "durable-goods-mom": "medium",
+  "ppi-mom": "high", jolts: "medium", "ism-mfg": "medium", "gdp-final": "medium", "durable-goods-mom": "medium",
 });
 const ECON_REPORTS = [
   { subtype: "nfp",          label: "Non-Farm Payroll",      schedule: "empSit", series: "PAYEMS",   bls: "CES0000000001",     format: "nfp"  },
@@ -41340,6 +41369,26 @@ async function main() {
     console.warn(`[policy-news] skipped — ${String(err?.message || err).split("\n")[0]}`);
     return null;
   });
+  // Alpaca data (lib/alpaca/, 2026-12-10): company news with full text (the
+  // engines' news counts where GDELT is blind, and a dated Owner archive),
+  // the whole market's most active stocks and movers, and corporate actions
+  // on the covered stocks. Free plan, GET only, no AI. The prior state and
+  // the last few day files are read here, before the wipe; the reads start
+  // now beside the chain fetch and are awaited with the policy news. The
+  // requests live in lib/alpaca/client.mjs. ALPACA=0 or no key carries the
+  // prior files. Logs print counts only.
+  const alpacaDecisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
+  const alpacaPrior = await readAlpacaPrior(DATA_DIR);
+  const alpacaPriorDays = await readAlpacaNewsDays(DATA_DIR, Date.now()).catch(() => new Map());
+  const alpacaPromise = updateAlpaca({
+    prior: alpacaPrior, priorDays: alpacaPriorDays, priorCounts: policyNewsPrior?.alpaca || null,
+    nowMs: Date.now(), symbols: TICKERS, decisionRun: alpacaDecisionRun,
+    budgetMs: alpacaDecisionRun ? 60000 : 150000,
+    log: (line) => console.log(line),
+  }).catch((err) => {
+    console.warn(`[alpaca] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    return null;
+  });
   console.log("Fetching option chains for", TICKERS.length, "tickers…");
   const chains = await fetchAllTickerChains();
   const got = Object.keys(chains).length;
@@ -43515,6 +43564,26 @@ async function main() {
   // after the wipe). A run that read nothing carries the prior file as is.
   const policyNewsRun = await policyNewsPromise;
   const policyNewsState = policyNewsRun?.state || policyNewsPrior || null;
+  // Alpaca (started beside the chain fetch). Its news counts ride
+  // policy-news.json `alpaca`, the engines' stand-in where GDELT has no
+  // fresh read; the state and the day files it touched are written here.
+  const alpacaRun = await alpacaPromise;
+  const alpacaState = alpacaRun?.state || alpacaPrior || null;
+  let alpacaNewsNow = null;
+  try {
+    if (policyNewsState && alpacaRun && alpacaRun.counts) policyNewsState.alpaca = alpacaRun.counts;
+    if (policyNewsState) alpacaNewsNow = alpacaNewsStatus(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS });
+    // A build with no key and no stored file writes nothing (no empty file).
+    const keep = alpacaRun && (alpacaRun.why === "read" || alpacaPrior) ? alpacaRun.state : alpacaPrior;
+    const written = keep ? await writeAlpacaFiles(DATA_DIR, { state: keep, days: alpacaRun?.days || new Map() }) : [];
+    if (alpacaRun) {
+      const sum = alpacaSummary(alpacaRun.state);
+      const st = alpacaRun.stats || {};
+      console.log(`[alpaca] ${alpacaRun.why === "read" ? `read (${alpacaRun.calls} requests${st.errors ? `, ${st.errors} failed` : ""}${st.rateLimited ? `, ${st.rateLimited} rate-limited` : ""})` : alpacaRun.why}; news ${sum.news.health?.stories ?? 0} stories this read${sum.news.stale ? " (stale)" : ""}, backfill ${alpacaRun.ran.backfill} day(s) (oldest ${sum.news.backfill.oldest || "none"}${sum.news.backfill.done ? ", done" : ""}), ${alpacaRun.days.size} day file(s) written; movers ${sum.movers.health?.actives ?? 0} active${sum.movers.stale ? " (stale)" : ""}; corporate actions ${sum.corp.items} (${sum.corp.date || "never"})${sum.corp.stale ? " (stale)" : ""}${alpacaNewsNow ? `; news gate ${alpacaNewsNow.gate ? "on" : "off"}, ${alpacaNewsNow.withRatio}/${alpacaNewsNow.of} stocks with a ratio` : ""}`);
+    } else if (written.length) console.log(`[alpaca] carried data/${ALPACA_STATE_KEY} forward`);
+  } catch (err) {
+    console.warn(`[alpaca] write skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
   // Our own news counts (2026-11-30): every bake folds this bake's company
   // headlines (Yahoo / Google News rows, not the official-context rows) into
   // policy-news.json `own`, the engines' stand-in when GDELT has no fresh
@@ -44004,13 +44073,15 @@ async function main() {
           const predPub = predictionRun?.pub || null;
           // News volume against each stock's own normal: GDELT where it has a
           // fresh read, else our own headline counts (lib/policy-news).
-          let newsRows = {}, ownNews = null;
+          let newsRows = {}, ownNews = null, alpacaCounts = null;
           try {
             if (policyNewsState) {
               newsRows = policyNewsShadow(policyNewsState, { nowMs, symbols: TICKERS, fallback: true }).rows || {};
-              ownNews = cleanPolicyNews(policyNewsState).own || null;
+              const cleanNews = cleanPolicyNews(policyNewsState);
+              ownNews = cleanNews.own || null;
+              alpacaCounts = cleanNews.alpaca || null;
             }
-          } catch { newsRows = {}; ownNews = null; }
+          } catch { newsRows = {}; ownNews = null; alpacaCounts = null; }
           let n = 0, failed = 0;
           for (const row of Object.values(lab.rows || {})) {
             const sym = row.symbol;
@@ -44024,7 +44095,8 @@ async function main() {
               try {
                 const own = ownNews ? ownNewsRead(ownNews, sym, nowMs) : null;
                 const nr = newsRows[sym] || {};
-                if (Number.isFinite(nr.nvr)) newsVol = { ...(nr.src === "own" && own ? own : {}), ratio: nr.nvr, ntn: Number.isFinite(nr.ntn) ? nr.ntn : null, src: nr.src === "own" ? "own" : "gdelt" };
+                const al = nr.src === "alpaca" && alpacaCounts ? alpacaNewsRead(alpacaCounts, sym, nowMs) : null;
+                if (Number.isFinite(nr.nvr)) newsVol = { ...(nr.src === "own" && own ? own : {}), ...(al || {}), ratio: nr.nvr, ntn: Number.isFinite(nr.ntn) ? nr.ntn : null, src: nr.src === "own" ? "own" : nr.src === "alpaca" ? "alpaca" : "gdelt" };
                 else if (own && own.vol24 > 0) newsVol = { ...own, src: "own" };
               } catch { newsVol = null; }
               const ex = buildPriceExplain({
@@ -44485,7 +44557,7 @@ async function main() {
     if (!enginesFeeds) throw new Error("engine feeds were not built");
     // webullCloses: Webull's daily closes (W3 log, read before the wipe), the
     // learned price checks' cross-check of Yahoo's bars (warning only).
-    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, ownNews: ownNewsNow, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent }, webullCloses: webullW3?.closes || null }, {
+    engineDataChecks = checkEngineFeeds({ ...enginesFeeds, crowd: crowdPayload, gdelt: policyNewsState?.gdelt || null, ownNews: ownNewsNow, alpacaNews: alpacaNewsNow, newsEvents: { coverage: newsEventCoverageOfRun(), events: newsEventsCurrent }, webullCloses: webullW3?.closes || null }, {
       today: checksToday, builtAtIso, mode: dataChecksMode(), switchedOff: feedsSwitchedOff(), learned: dataChecksLearnedOn(),
       universe: [...new Set([...TICKERS, ...ENGINES_MACRO_ETFS])],
       stocks: TICKERS.filter((s) => SECTORS[s] !== "ETF" && !ENGINES_MACRO_ETFS.includes(s)),
@@ -45422,6 +45494,16 @@ async function main() {
         try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) held.push(t.symbol); } catch { /* no record yet */ }
       }
       ownerDeskForBrief.policy = policyNewsState ? heldPolicyNews(policyNewsState, held, { nowMs: ownerBriefNow.getTime() }) : [];
+      // Alpaca corporate actions and the busy names outside our coverage.
+      try {
+        if (alpacaState) {
+          const ad = alpacaDesk(alpacaState, { held, covered: TICKERS, today: etDateKey(ownerBriefNow) });
+          ownerDeskForBrief.corpActions = ad.corp;
+          ownerDeskForBrief.movers = ad.movers;
+        }
+      } catch (err) {
+        console.warn(`[owner-brief] Alpaca corporate actions skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
     } catch (err) {
       console.warn(`[owner-brief] policy and news on held names skipped — ${String(err?.message || err).split("\n")[0]}`);
     }

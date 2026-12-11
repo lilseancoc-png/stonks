@@ -25,6 +25,11 @@ const tracked = TICKERS.filter((s) => sectorGroupOfLabel(SECTORS[s]) && sectorGr
 const groupOf = (s) => sectorGroupOfLabel(SECTORS[s]);
 const { out, mkt } = await fixtureRun({ asOf: AS_OF, tracked, groupOf, groupOrder: [...new Set(tracked.map(groupOf))], unusual: { scannedAt: AS_OF + 'T20:00:00Z', tickers: [{ symbol: tracked[0], contracts: [{}] }] } });
 const wide = { ...out.payload, refreshedAtIso: '2026-11-19T15:05:00Z', builtAtIso: '2026-11-18T21:20:00Z' };
+// One untracked name with no close for the latest session (bought out, left
+// the index): kept in the file, left off the map and named in the note.
+const goneRow = wide.tickers.find((r) => !r.fund && !r.tr && r.mc > 0);
+wide.tickers = wide.tickers.map((r) => r === goneRow ? { ...r, stale: 1 } : r);
+wide.staleNames = [goneRow.t];
 const heatmap = {
   builtAtIso: '2026-11-19T15:00:00Z', refreshedAtIso: '2026-11-19T15:05:00Z', marketState: 'REGULAR',
   tickers: tracked.map((s) => { const p = mkt.path(s); const L = p[p.length - 1], P = p[p.length - 2]; return { t: s, n: s + ' Synthetic', s: groupOf(s), i: SECTORS[s], mc: 1e10 + (s.charCodeAt(0) * 1e9), sp: L.c, ch: Math.round((L.c / P.c - 1) * 10000) / 100, perf: { '1w': 1, '1m': 2, '3m': 3, ytd: 4, '1y': 5 }, rv: 1.1 }; }),
@@ -41,7 +46,7 @@ const browser = await launchBrowser();
 await selfTest(browser, server.base);
 const failures = [];
 const check = (cond, msg) => { if (!cond) failures.push(msg); };
-const stockRows = wide.tickers.filter((r) => !r.fund && r.mc > 0);
+const stockRows = wide.tickers.filter((r) => !r.fund && r.mc > 0 && !r.stale);
 const ourRows = stockRows.filter((r) => r.tr);
 
 async function openHeatmap(opts, { wideSaved = false } = {}) {
@@ -78,6 +83,8 @@ for (const [label, opts] of [['public 1440 light', { width: 1440, theme: 'light'
   check(secRows === 11, label + `: sector table has ${secRows} rows`);
   check(/Our groups/.test(await page.locator('#heatmap-wide').innerText()), label + ': no Our groups table');
   check(/Worth a look/.test(await page.locator('#heatmap-wide').innerText()), label + ': no worth-a-look list');
+  check(await page.locator(`#heatmap-root .heatmap-tile[data-sym="${goneRow.t}"]`).count() === 0, label + ': a name with no latest close is on the map');
+  check(new RegExp('1 name has no close for the latest session.*' + goneRow.t).test(await page.locator('#heatmap-wide').innerText()), label + ': note for the name with no latest close');
   check(await page.locator('#heatmap-eod-summary').isHidden(), label + ': EOD summary shown in Wide');
   // No live polling in Wide mode.
   const quoteAsks = server.asks.api.filter((u) => u.startsWith('/api/quotes')).length;
@@ -160,4 +167,4 @@ for (const [label, file, expect] of [
 await browser.close();
 await server.close();
 if (failures.length) { console.error('wide-tier-browser: ' + failures.length + ' problem(s)\n  ' + failures.join('\n  ')); process.exit(1); }
-console.log(`wide-tier-browser: ok (${stockRows.length} wide names, ${ourRows.length} ours; public and Owner at 1440 light and 390 dark; off, missing and stale files)`);
+console.log(`wide-tier-browser: ok (${stockRows.length} wide names, ${ourRows.length} ours, 1 with no latest close left off; public and Owner at 1440 light and 390 dark; off, missing and stale files)`);
