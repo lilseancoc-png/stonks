@@ -94,7 +94,9 @@ async function fakeSources({ sport, parts }) {
       { name: 'Some Teammate', espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Out', detail: 'Knee', report_utc: QUOTE_AT },
       { name: gsSecond.name, espn_id: gsSecond.player_id, team: 'gs', team_name: 'Golden State Warriors', status: 'Doubtful', detail: 'Back', report_utc: QUOTE_AT },
     ] },
-    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5), ...(feedLines ? [bookQuote(b, 'BOS Player 1', 12.5, 0.62), bookQuote(b, 'GS Player 3', 12.5, 0.58)] : [])]) } } : {}),
+    ...(sport === 'nba' ? { reference: { state: 'ok', quotes: ['draftkings', 'fanduel', 'betmgm'].flatMap((b, i) => [bookQuote(b, gsStar.name, 15.5, 0.69 + i * 0.01), bookQuote(b, gsStar.name, 17.5, 0.5), ...(feedLines ? [bookQuote(b, 'BOS Player 1', 12.5, 0.62), bookQuote(b, 'GS Player 3', 12.5, 0.58)] : [])]),
+      // Pick'em apps (2026-12-11): a Sleeper line beside PrizePicks, display only.
+      ...(feedLines ? { pickem_apps: ['sleeper', 'dabble', 'parlayplay', 'pick6'], pickem_state: 'ok', pickem_lines: [{ book: 'sleeper', event_id: 'pl-1', start_utc: '2026-01-16T03:00:00Z', player_name: 'BOS Player 1', player_key: nbaName('BOS Player 1'), stat: 'points', line: 13.5, over_price: -125, under_price: 100, alt: [] }] } : {}) } } : {}),
   };
 }
 // The kickoff forecast for outdoor NFL games is faked too (sports_game_day).
@@ -574,6 +576,9 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(bd.warnings.some((w) => /^QUESTIONABLE: \d+ line\(s\).*questionable/.test(w) && w.includes(gsStar.name)), 'board: a QUESTIONABLE warning names him');
   ok(bd.results.games.every((g) => g.questionable_players?.includes(gsStar.name) && !('availability_unresolved_or_out' in (g.skipped || {}))), 'board: each game counts its questionable players: ' + JSON.stringify(bd.results.games.map((g) => g.skipped)));
   ok(BL.filter((l) => l.player_id !== gsStar.player_id).every((l) => !l.availability), 'board: a cleared player carries no availability tag');
+  const appLine = BL.find((l) => l.player_name === 'BOS Player 1' && l.side === 'over');
+  ok(bd.results.sources.pickem_apps === 'ok' && appLine?.pickem_apps?.length === 1 && appLine.pickem_apps[0].app === 'sleeper' && appLine.pickem_apps[0].line === 13.5 && appLine.pickem_apps[0].vs_prizepicks === 1 && appLine.pickem_apps[0].over_multiplier === 1.8, 'board: a pick\'em app line rides the PrizePicks line (Sleeper 13.5, 1.8x): ' + JSON.stringify(appLine?.pickem_apps));
+  ok(BL.filter((l) => l.player_name !== 'BOS Player 1').every((l) => !l.pickem_apps), 'board: no app line where no app posts one');
   ok(bd.results.stars_without_lines?.length === 1 && bd.results.stars_without_lines[0].name === 'BOS Player 3' && bd.results.stars_without_lines[0].reason === 'no_line' && bd.warnings.some((w) => /^STAR_NO_LINES: BOS Player 3 \(BOS\) has no line on the board: PrizePicks has no line/.test(w)), 'board: a 28+ minute regular with no line is flagged STAR_NO_LINES');
   ok(!bd.results.stars_without_lines.some((x) => x.player_id === gsStar.player_id || x.player_id === bosStar.player_id), 'board: stars with lines (questionable included) are not flagged');
   ok(BL.every((l) => ['hit_last5', 'hit_last10', 'hit_last20', 'hit_last50'].every((k) => k in l) && /^\d+\/\d+$/.test(l.hit_last50) && +l.hit_last50.split('/')[1] >= +l.hit_last20.split('/')[1]), 'board: hit counts over 5, 10, 20 and 50 games');
