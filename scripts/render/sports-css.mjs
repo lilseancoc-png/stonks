@@ -583,6 +583,15 @@ export function renderSportsCss() {
 div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-sleeper-tag .sp-badge { margin-left: 4px; }
 .sp-outlier-tag .sp-badge { margin-left: 4px; }
+.sp-tag-wx { color: var(--accent, #2b6cb0); border-color: currentColor; }
+.sp-wx p, .sp-wx ul { font-size: 13px; line-height: 1.55; }
+.sp-wx ul { margin: 4px 0 6px 18px; padding: 0; }
+.sp-wx-alerts li { color: var(--neg); }
+.sp-wx-table td, .sp-wx-table th { white-space: nowrap; }
+.sp-wx-focus td { font-weight: 600; background: color-mix(in srgb, var(--accent, #2b6cb0) 8%, transparent); }
+.sp-wx-team { margin: 6px 0; }
+.sp-wx-player summary { cursor: pointer; font-size: 13px; padding: 2px 0; }
+.sp-wx-board .sp-tag { margin: 0 4px; }
 .sp-bb-headline { font-size: 15px; font-weight: 600; margin: 4px 0 8px; }
 .sp-bb-record { margin: 0 0 8px; }
 .sp-bb-list { margin: 16px 0 4px; }

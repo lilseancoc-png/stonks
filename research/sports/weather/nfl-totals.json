@@ -1,12 +1,12 @@
 {
-  "version": "nfl-weather-totals-1",
+  "version": "nfl-weather-totals-2",
   "source": "nflverse schedules games.csv (game-time temp and wind; total vs total_line)",
   "from": 2010,
   "seasons": "2010-2026",
   "note": "avg_vs_total = final total minus the closing total; under_pct over games that did not push. The schedule has no precipitation.",
   "all": {
-    "games": 4555,
-    "avg_vs_total": 0.55,
+    "games": 4557,
+    "avg_vs_total": 0.54,
     "se": 0.2,
     "under_pct": 50.3
   },
@@ -17,10 +17,10 @@
     "under_pct": 48.4
   },
   "outdoors": {
-    "games": 3294,
-    "avg_vs_total": 0.24,
+    "games": 3296,
+    "avg_vs_total": 0.23,
     "se": 0.23,
-    "under_pct": 51
+    "under_pct": 51.1
   },
   "wind": [
     {
@@ -97,5 +97,463 @@
       "se": 0.67,
       "under_pct": 47.7
     }
-  ]
+  ],
+  "precip": {
+    "source": "nflverse play-by-play weather column (kickoff weather text)",
+    "seasons": "2010-2026",
+    "rule": "rain = rain / showers / drizzle / thunder / storms in the kickoff text; snow = snow / flurries / sleet; a \"chance\" or \"possible\" reads maybe; \"no chance\" or a 10-20% chance reads dry",
+    "dry": {
+      "games": 2801,
+      "avg_vs_total": 0.52,
+      "se": 0.25,
+      "under_pct": 49.9
+    },
+    "rain": {
+      "games": 205,
+      "avg_vs_total": -2.9,
+      "se": 0.94,
+      "under_pct": 62.4
+    },
+    "snow": {
+      "games": 42,
+      "avg_vs_total": 3.99,
+      "se": 2.05,
+      "under_pct": 42.5
+    },
+    "maybe": {
+      "games": 13,
+      "avg_vs_total": 5.81,
+      "se": 3.52,
+      "under_pct": 15.4
+    },
+    "unknown": {
+      "games": 235,
+      "avg_vs_total": -1.45,
+      "se": 0.82,
+      "under_pct": 59.2
+    },
+    "rain_early": {
+      "seasons": "2010-2017",
+      "games": 85,
+      "avg_vs_total": -0.38,
+      "se": 1.52,
+      "under_pct": 53
+    },
+    "rain_late": {
+      "seasons": "2018-2026",
+      "games": 120,
+      "avg_vs_total": -4.7,
+      "se": 1.18,
+      "under_pct": 68.9
+    },
+    "rain_wind10": {
+      "games": 70,
+      "avg_vs_total": -4.58,
+      "se": 1.57,
+      "under_pct": 71
+    },
+    "rain_calm": {
+      "games": 135,
+      "avg_vs_total": -2.04,
+      "se": 1.18,
+      "under_pct": 57.9
+    },
+    "dry_wind15": {
+      "games": 292,
+      "avg_vs_total": -1.09,
+      "se": 0.74,
+      "under_pct": 54.7
+    },
+    "closing_total_avg": {
+      "dry": 44.62,
+      "rain": 43.36,
+      "snow": 43.75
+    }
+  },
+  "rain_test": {
+    "method": "each season scored with a rain shift fit on earlier seasons only (rain games minus dry games, shrunk n/(n+50)); squared error against the closing total, summed by week; negative = closer to the final total",
+    "walk_forward": {
+      "from": 2013,
+      "games": 172,
+      "mse_change_per_game": -8.09,
+      "clustered_t": -2.49,
+      "shifts": [
+        {
+          "season": 2013,
+          "shift": -0.33
+        },
+        {
+          "season": 2014,
+          "shift": 0.27
+        },
+        {
+          "season": 2015,
+          "shift": 0.6
+        },
+        {
+          "season": 2016,
+          "shift": -0.16
+        },
+        {
+          "season": 2017,
+          "shift": -0.17
+        },
+        {
+          "season": 2018,
+          "shift": -0.5
+        },
+        {
+          "season": 2019,
+          "shift": -0.84
+        },
+        {
+          "season": 2020,
+          "shift": -1.21
+        },
+        {
+          "season": 2021,
+          "shift": -1.53
+        },
+        {
+          "season": 2022,
+          "shift": -1.51
+        },
+        {
+          "season": 2023,
+          "shift": -1.64
+        },
+        {
+          "season": 2024,
+          "shift": -2.05
+        },
+        {
+          "season": 2025,
+          "shift": -2.32
+        },
+        {
+          "season": 2026,
+          "shift": -2.37
+        }
+      ]
+    },
+    "snow_walk_forward": {
+      "from": 2013,
+      "games": 36,
+      "mse_change_per_game": -0.87,
+      "clustered_t": -0.1,
+      "shifts": [
+        {
+          "season": 2013,
+          "shift": 1.2
+        },
+        {
+          "season": 2014,
+          "shift": 2.63
+        },
+        {
+          "season": 2015,
+          "shift": 2.78
+        },
+        {
+          "season": 2016,
+          "shift": 2.89
+        },
+        {
+          "season": 2017,
+          "shift": 2.48
+        },
+        {
+          "season": 2018,
+          "shift": 2.13
+        },
+        {
+          "season": 2019,
+          "shift": 2.04
+        },
+        {
+          "season": 2020,
+          "shift": 1.79
+        },
+        {
+          "season": 2021,
+          "shift": 1.78
+        },
+        {
+          "season": 2022,
+          "shift": 1.74
+        },
+        {
+          "season": 2023,
+          "shift": 1.59
+        },
+        {
+          "season": 2024,
+          "shift": 1.43
+        },
+        {
+          "season": 2025,
+          "shift": 1.48
+        },
+        {
+          "season": 2026,
+          "shift": 1.6
+        }
+      ]
+    },
+    "halves": [
+      {
+        "label": "early to late",
+        "shift": -0.5,
+        "games": 120,
+        "mse_change_per_game": -4.48,
+        "clustered_t": -3.41
+      },
+      {
+        "label": "late to early",
+        "shift": -3.74,
+        "games": 85,
+        "mse_change_per_game": 11.2,
+        "clustered_t": 0.88
+      },
+      {
+        "label": "even to odd",
+        "shift": -2.35,
+        "games": 101,
+        "mse_change_per_game": -8.53,
+        "clustered_t": -1.24
+      },
+      {
+        "label": "odd to even",
+        "shift": -2.25,
+        "games": 104,
+        "mse_change_per_game": -7.64,
+        "clustered_t": -1.13
+      }
+    ]
+  },
+  "rain_shift": -2.75,
+  "stats_note": "both teams together against the two teams' season averages in their other games; mean and standard error per game",
+  "stats": {
+    "dry": {
+      "pass_yds": {
+        "n": 2801,
+        "mean": -2.4,
+        "se": 1.99
+      },
+      "comp": {
+        "n": 2801,
+        "mean": -0.15,
+        "se": 0.14
+      },
+      "pass_att": {
+        "n": 2801,
+        "mean": -0.18,
+        "se": 0.19
+      },
+      "rush_att": {
+        "n": 2801,
+        "mean": 0.05,
+        "se": 0.12
+      },
+      "rush_yds": {
+        "n": 2801,
+        "mean": 0.01,
+        "se": 1.14
+      },
+      "fum_lost": {
+        "n": 2801,
+        "mean": 0.01,
+        "se": 0.02
+      },
+      "ints": {
+        "n": 2801,
+        "mean": 0,
+        "se": 0.02
+      },
+      "fga": {
+        "n": 2801,
+        "mean": -0.02,
+        "se": 0.03
+      },
+      "fgm": {
+        "n": 2801,
+        "mean": -0.02,
+        "se": 0.03
+      },
+      "fg_long_att": {
+        "n": 2801,
+        "mean": -0.05,
+        "se": 0.03
+      },
+      "fg_long_made": {
+        "n": 2801,
+        "mean": -0.04,
+        "se": 0.02
+      },
+      "plays": {
+        "n": 2801,
+        "mean": -0.1,
+        "se": 0.16
+      },
+      "punts": {
+        "n": 2801,
+        "mean": -0.01,
+        "se": 0.06
+      }
+    },
+    "rain": {
+      "pass_yds": {
+        "n": 205,
+        "mean": -52.22,
+        "se": 7.75
+      },
+      "comp": {
+        "n": 205,
+        "mean": -3.84,
+        "se": 0.56
+      },
+      "pass_att": {
+        "n": 205,
+        "mean": -2.58,
+        "se": 0.77
+      },
+      "rush_att": {
+        "n": 205,
+        "mean": 2.94,
+        "se": 0.54
+      },
+      "rush_yds": {
+        "n": 205,
+        "mean": 11.99,
+        "se": 4.21
+      },
+      "fum_lost": {
+        "n": 205,
+        "mean": 0.09,
+        "se": 0.08
+      },
+      "ints": {
+        "n": 205,
+        "mean": 0.07,
+        "se": 0.09
+      },
+      "fga": {
+        "n": 205,
+        "mean": -0.11,
+        "se": 0.12
+      },
+      "fgm": {
+        "n": 205,
+        "mean": -0.2,
+        "se": 0.11
+      },
+      "fg_long_att": {
+        "n": 205,
+        "mean": -0.06,
+        "se": 0.1
+      },
+      "fg_long_made": {
+        "n": 205,
+        "mean": -0.1,
+        "se": 0.08
+      },
+      "plays": {
+        "n": 205,
+        "mean": 0.06,
+        "se": 0.66
+      },
+      "punts": {
+        "n": 205,
+        "mean": 1.25,
+        "se": 0.23
+      }
+    },
+    "snow": {
+      "pass_yds": {
+        "n": 42,
+        "mean": -54.74,
+        "se": 17.21
+      },
+      "comp": {
+        "n": 42,
+        "mean": -5.9,
+        "se": 1.31
+      },
+      "pass_att": {
+        "n": 42,
+        "mean": -5.37,
+        "se": 1.8
+      },
+      "rush_att": {
+        "n": 42,
+        "mean": 3.71,
+        "se": 1.44
+      },
+      "rush_yds": {
+        "n": 42,
+        "mean": 37.64,
+        "se": 10.04
+      },
+      "fum_lost": {
+        "n": 42,
+        "mean": 0.05,
+        "se": 0.17
+      },
+      "ints": {
+        "n": 42,
+        "mean": 0.05,
+        "se": 0.18
+      },
+      "fga": {
+        "n": 42,
+        "mean": -0.75,
+        "se": 0.22
+      },
+      "fgm": {
+        "n": 42,
+        "mean": -0.78,
+        "se": 0.19
+      },
+      "fg_long_att": {
+        "n": 42,
+        "mean": -0.51,
+        "se": 0.19
+      },
+      "fg_long_made": {
+        "n": 42,
+        "mean": -0.5,
+        "se": 0.13
+      },
+      "plays": {
+        "n": 42,
+        "mean": -1.69,
+        "se": 1.31
+      },
+      "punts": {
+        "n": 42,
+        "mean": 0.25,
+        "se": 0.56
+      }
+    }
+  },
+  "rates": {
+    "dry": {
+      "comp_pct": 0.626,
+      "fg_pct": 0.843,
+      "fg40_pct": 0.727,
+      "xp_pct": 0.957
+    },
+    "rain": {
+      "comp_pct": 0.593,
+      "fg_pct": 0.816,
+      "fg40_pct": 0.706,
+      "xp_pct": 0.949
+    },
+    "snow": {
+      "comp_pct": 0.583,
+      "fg_pct": 0.803,
+      "fg40_pct": 0.633,
+      "xp_pct": 0.94
+    }
+  }
 }

@@ -484,7 +484,7 @@ export function sportsFactory(host, doc, options) {
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -543,7 +543,7 @@ export function sportsFactory(host, doc, options) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + weatherGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -1225,6 +1225,114 @@ export function sportsFactory(host, doc, options) {
       (movers.length ? '<h6>Fantasy adds and drops, last 24 hours</h6><ul>' + movers.map((m) => '<li>' + escape(m.name) + ' · ' + team(m.team) + ' · +' + num(m.adds_24h) + ' / −' + num(m.drops_24h) + '</li>').join('') + '</ul>' : '') +
       '<p class="sp-note">From ' + SLEEPER_LINK + '’s free API' + (S.players_read_utc ? ', players read ' + escape(fmtWhen(S.players_read_utc, zone())) : '') + '. ' + escape(S.note || '') + '</p></details>';
   }
+  // ---- Game-day weather (lib/sports/weather-splits.mjs, 2026-12-11) --------
+  // The hourly scan's forecast for outdoor games (Open-Meteo models plus the
+  // Weather Service), how rain, snow, wind and cold games went for both teams
+  // and their players, and the measured NFL history. Context only.
+  const WX_ORDER = ['normal', 'rain', 'snow', 'wind', 'wind_out', 'wind_in', 'cold', 'hot', 'indoors'];
+  const wxSigned = (v) => (isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) : '—');
+  const wxPct = (v) => (isNum(v) ? Math.round(v) + '%' : '—');
+  function wxTagHtml(t) {
+    return t && t.text ? '<span class="sp-tag sp-tag-wx" title="Game-day weather">' + escape(t.text) + '</span>' : '';
+  }
+  function wxForecastHtml(W) {
+    const f = W.forecast;
+    if (!f) return '';
+    const bits = [(f.condition ? escape(f.condition) + ', ' : '') + wxPct(f.rain_chance) + ' chance of rain' + (isNum(f.precip_in) && f.precip_in > 0 ? ' (' + num(f.precip_in) + ' in)' : '')];
+    if (isNum(f.snow_in) && f.snow_in > 0) bits.push('snow ' + num(f.snow_in) + ' in');
+    if (isNum(f.wind_mph)) bits.push('wind ' + num(f.wind_mph) + ' mph' + (isNum(f.gust_mph) ? ', gusts ' + num(f.gust_mph) : ''));
+    if (isNum(f.temp_f)) bits.push(num(f.temp_f) + '°F' + (isNum(f.feels_f) && f.feels_f !== f.temp_f ? ' (feels ' + num(f.feels_f) + '°F)' : ''));
+    const src = (W.sources || []).map((s) => escape(s.label) + ' ' + wxPct(s.rain_chance)).join(' · ');
+    return '<p><b>At game time:</b> ' + bits.join(' · ') + '.' + (src ? ' <span class="sp-muted">Rain chance by source: ' + src + (f.agreement ? ' (' + escape(f.agreement) + ')' : '') + '.</span>' : '') + '</p>';
+  }
+  function wxTeamsHtml(teams, focus) {
+    if (!teams || !teams.length) return '';
+    const keys = WX_ORDER.filter((k) => teams.some((t) => t.splits && t.splits[k]));
+    if (!keys.length) return '';
+    const rows = [];
+    teams.forEach((t) => keys.forEach((k) => {
+      const s = t.splits && t.splits[k];
+      if (!s) return;
+      const hit = (focus || []).indexOf(k) >= 0;
+      rows.push('<tr' + (hit ? ' class="sp-wx-focus"' : '') + '><td>' + team(t.team) + '</td><td>' + escape(s.label || k) + (s.few ? ' <small class="sp-muted">few</small>' : '') + '</td><td class="sp-n">' + num(s.games) + '</td><td class="sp-n">' + num(s.record) + '</td>' +
+        '<td class="sp-n">' + num(s.points_for) + '</td><td class="sp-n">' + num(s.points_against) + '</td><td class="sp-n">' + escape(wxSigned(s.vs_closing_total)) + '</td><td class="sp-n">' + num(s.over_under) + '</td><td class="sp-n">' + num(s.ats) + '</td></tr>');
+    }));
+    return '<h6>How both teams did by weather' + (teams[0] && teams[0].seasons ? ' <small class="sp-muted">' + escape(teams[0].seasons) + '</small>' : '') + '</h6>' +
+      '<div class="sp-table-wrap"><table class="sp-table sp-wx-table" data-nosort><thead><tr><th>Team</th><th>Games</th><th class="sp-n">N</th><th class="sp-n">W-L</th><th class="sp-n" title="Points (runs, goals) scored a game">For</th><th class="sp-n">Against</th><th class="sp-n" title="Final total minus the closing total, games with a posted total">Vs total</th><th class="sp-n">O-U</th><th class="sp-n" title="Against the closing spread">ATS</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' +
+      (teams[0] && teams[0].note ? '<p class="sp-note">' + escape(teams[0].note) + '</p>' : '');
+  }
+  function wxPlayerRowsHtml(p, keys) {
+    const stats = (p.stats || []).slice(0, 4);
+    return keys.filter((k) => p.splits && p.splits[k]).map((k) => {
+      const s = p.splits[k];
+      return '<tr><td>' + escape(s.label || k) + (s.few ? ' <small class="sp-muted">few</small>' : '') + '</td><td class="sp-n">' + num(s.games) + '</td>' +
+        stats.map((st) => '<td class="sp-n">' + num(s.avg && s.avg[st]) + (s.vs_normal && isNum(s.vs_normal[st]) ? ' <small class="' + (s.vs_normal[st] < 0 ? 'sp-neg' : 'sp-pos') + '">' + escape(wxSigned(s.vs_normal[st])) + '</small>' : '') + '</td>').join('') + '</tr>';
+    }).join('');
+  }
+  function wxPlayerTableHtml(p, keys) {
+    const stats = (p.stats || []).slice(0, 4);
+    const body = wxPlayerRowsHtml(p, keys);
+    if (!body) return '<p class="sp-muted">No stored games of that kind.</p>';
+    return '<div class="sp-table-wrap"><table class="sp-table sp-wx-table" data-nosort><thead><tr><th>Games</th><th class="sp-n">N</th>' + stats.map((st) => '<th class="sp-n" title="' + escape(label(st)) + ' a game; small: against his normal outdoor games">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function wxGamePlayersHtml(lg) {
+    const L = league(lg), X = L.gwx;
+    if (!X || X.id !== L.gameId) return '';
+    if (X.err) return errorBox(X.err, 'game-weather');
+    if (!X.data) return '<p class="sp-loading">Loading players’ weather games…</p>';
+    const D = X.data, focus = (D.focus && D.focus.length) ? D.focus : ['rain', 'wind', 'cold'];
+    const keys = ['normal'].concat(focus);
+    const teams = Object.keys(D.players || {});
+    if (!teams.length) return '<p class="sp-muted">No current players to compare.</p>';
+    return '<h6>Key players in games like this one</h6><p class="sp-muted">Each player’s average in his normal outdoor games, then in ' + escape(focus.map((k) => (k === 'wind' ? 'windy' : k)).join(', ')) + ' games; small numbers are the gap to normal.</p>' +
+      teams.map((t) => '<div class="sp-wx-team"><h6>' + team(t) + '</h6>' + D.players[t].map((p) => '<details class="sp-wx-player"><summary>' + escape(p.name) + ' <span class="sp-muted">' + escape(p.position || '') + (p.seasons ? ' · ' + escape(p.seasons) : '') + '</span></summary>' + wxPlayerTableHtml(p, keys) + '<p><button type="button" class="sp-link" data-sp-wx-player="' + escape(p.player_id) + '">Open ' + escape(p.name) + '’s page</button></p></details>').join('') + '</div>').join('');
+  }
+  function weatherGameHtml(lg) {
+    const L = league(lg), G = L.game, W = G && G.weather;
+    if (!W || W.state === 'indoors') return '';
+    const f = W.forecast;
+    const head = W.state === 'graded' ? 'after the game' : W.state === 'none' ? 'not read yet' : f ? [f.flags && f.flags.snow ? 'snow' : f.flags && f.flags.wet ? 'rain ' + wxPct(f.rain_chance) : isNum(f.rain_chance) && f.rain_chance >= 30 ? 'rain chance ' + wxPct(f.rain_chance) : '', f.flags && f.flags.windy ? 'wind ' + num(f.wind_mph) + ' mph' : '', f.flags && f.flags.cold ? num(isNum(f.feels_f) ? f.feels_f : f.temp_f) + '°F' : ''].filter(Boolean).join(', ') || 'nothing notable' : '';
+    const alerts = (W.alerts || []).length ? '<ul class="sp-wx-alerts">' + W.alerts.map((a) => { const h = String(a.headline || ''), same = h.indexOf(a.event || '') === 0; return '<li><b>' + escape(a.event) + '</b>' + (same ? escape(h.slice(String(a.event || '').length)) : (h ? ' · ' + escape(h) : '')) + (a.ends && !/until/i.test(h) ? ' <small class="sp-muted">until ' + escape(fmtWhen(a.ends, zone())) + '</small>' : '') + '</li>'; }).join('') + '</ul>' : '';
+    const wt = W.weather_total ? '<p><b>Weather-adjusted total:</b> ' + num(W.weather_total.adjusted_total) + ' against the closing ' + num(W.weather_total.closing_total) + ' <span class="sp-muted">(' + escape(W.weather_total.note || 'a history read, not a pick') + ')</span></p>' : '';
+    // The forecast, alerts and adjusted total are drawn above, and the note below says weather stays out of the forecasts.
+    const shown = ['Game window', 'Weather Service alert', 'Weather-adjusted total', 'Player and team forecasts'];
+    const lines = (W.read || []).filter((x) => !shown.some((w) => String(x).indexOf(w) === 0));
+    const read = lines.length ? '<ul class="sp-wx-read">' + lines.map((x) => '<li>' + escape(x) + '</li>').join('') + '</ul>' : '';
+    const links = W.links ? '<p class="sp-note">' + [W.links.weather_service ? '<a href="' + escape(W.links.weather_service) + '" target="_blank" rel="noopener">Weather Service forecast</a>' : '', W.links.windy ? '<a href="' + escape(W.links.windy) + '" target="_blank" rel="noopener">Windy</a>' : ''].filter(Boolean).join(' · ') +
+      (W.read_at ? ' · read ' + escape(fmtWhen(W.read_at, zone())) : '') + (W.trend && W.trend.changes ? ' · forecast changed ' + num(W.trend.changes) + ' time' + (W.trend.changes === 1 ? '' : 's') : '') + '</p>' : '';
+    const loud = W.state === 'ok' && head && head !== 'nothing notable';
+    return '<details class="sp-matchup sp-wx"' + (loud || (W.alerts || []).length ? ' open' : '') + '><summary>Weather' + (head ? ' · ' + escape(head) : '') + ((W.alerts || []).length ? ' · ' + escape(W.alerts[0].event) : '') + '</summary>' +
+      wxForecastHtml(W) + alerts + wt + read + wxTeamsHtml(W.teams, W.focus) + '<div data-sp-part="game-weather">' + wxGamePlayersHtml(lg) + '</div>' + links +
+      '<p class="sp-note">No forecast reads this rain or snow forecast (MLB’s player model reads only ballpark temperature and wind); this is context. Forecasts: Open-Meteo models and the National Weather Service, read hourly from a week before (MLB 3 days, soccer 4).</p></details>';
+  }
+  function loadGameWeather(page, lg, id) {
+    const L = league(lg);
+    L.gwx = { id, data: null, err: null };
+    api('weather', { sport: lg, game: id }).then((data) => { if (L.gwx && L.gwx.id === id) L.gwx.data = data; }, (err) => { if (L.gwx && L.gwx.id === id) L.gwx.err = err; })
+      .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-weather', wxGamePlayersHtml(lg)); });
+  }
+  function loadPlayerWeather(page, lg) {
+    const L = league(lg), id = L.playerId;
+    if (!id || (L.pwx && L.pwx.id === id && (L.pwx.pending || L.pwx.data))) return;
+    L.pwx = { id, data: null, err: null, pending: true };
+    api('weather', { sport: lg, player: id }).then((data) => { if (L.pwx && L.pwx.id === id) L.pwx.data = data; }, (err) => { if (L.pwx && L.pwx.id === id) L.pwx.err = err; })
+      .then(() => { if (L.pwx && L.pwx.id === id) L.pwx.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'weather') paint(page, 'ptab', playerTabHtml(lg, 'weather')); });
+  }
+  function weatherTabHtml(lg) {
+    const L = league(lg), X = L.pwx;
+    if (!X || X.id !== L.playerId || X.pending) return '<p class="sp-loading">Loading his weather games…</p>';
+    if (X.err) return errorBox(X.err, 'player-weather');
+    const D = X.data;
+    if (D.state === 'off' || D.state === 'indoors') return '<p class="sp-muted">' + escape(D.message || '') + '</p>';
+    if (D.state === 'not_found' || !D.player) return '<p class="sp-muted">No stored games to sort by weather.</p>';
+    const P = D.player, keys = WX_ORDER.filter((k) => P.splits && P.splits[k]);
+    if (!keys.length) return '<p class="sp-muted">None of his stored games has a weather read yet.</p>';
+    const M = D.measured;
+    const R = M && M.stats && M.stats.rain;
+    const hist = R && R.pass_yds && R.rush_yds ? '<p class="sp-note">Across the league since ' + escape(M.from) + ', in ' + num(R.pass_yds.n) + ' rain games both teams together threw for about ' + num(Math.round(Math.abs(R.pass_yds.mean))) + ' fewer yards and ran for about ' + num(Math.round(Math.abs(R.rush_yds.mean))) + ' more than their season averages.</p>' : '';
+    return '<h5>' + escape(P.name) + ' by weather' + (P.seasons ? ' <small class="sp-muted">' + escape(P.seasons) + '</small>' : '') + '</h5>' + wxPlayerTableHtml(P, keys) +
+      '<p class="sp-note">Averages in games he played; small numbers are the gap to his normal outdoor games. ' + escape(P.note || '') + ' Splits of under 3 games are marked few. The model’s forecast does not read rain or snow (MLB’s reads ballpark temperature and wind where that tested better).</p>' + hist;
+  }
   // The official NFL report line and roster status (empty for NBA).
   function officialHtml(a) {
     const o = a && a.official;
@@ -1290,7 +1398,9 @@ export function sportsFactory(host, doc, options) {
   // Clicking a player opens the player's page in place of the board (the address
   // carries ?player=, so the browser's Back button and shared links work): a
   // header with this season's numbers and the next game, then tabs.
-  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['range', 'Range'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['range', 'Range'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['weather', 'Weather'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  // The NBA plays indoors: no Weather tab.
+  const ptabsFor = (lg) => (lg === 'nba' ? PTABS.filter(([k]) => k !== 'weather') : PTABS);
   const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
@@ -1481,6 +1591,7 @@ export function sportsFactory(host, doc, options) {
     if (tab === 'books') return booksTabHtml(lg);
     if (tab === 'range') return rangeTabHtml(lg);
     if (tab === 'opponents') return opponentsHtml(P, lg);
+    if (tab === 'weather') return weatherTabHtml(lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
     return forecastBlockHtml(P, lg) + advancedHtml(P, lg) + recentGamesHtml(P, lg);
@@ -1491,14 +1602,14 @@ export function sportsFactory(host, doc, options) {
     const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button></div>';
     if (L.playerErr) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + errorBox(L.playerErr, 'player') + '</div>';
     if (!L.player) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + '<p class="sp-loading">Loading the player…</p></div>';
-    const P = L.player, tab = PTABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
+    const TABS = ptabsFor(lg), P = L.player, tab = TABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
     const meta = [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).join(' · ');
     const a = P.availability, listed = a && a.state === 'ok' && a.status && a.status !== 'not listed' ? ' <span class="sp-out">' + escape(a.status) + '</span>' : '';
     return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back +
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg) +
-      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + PTABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
-      '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((PTABS.find(([k]) => k === tab) || PTABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
+      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((TABS.find(([k]) => k === tab) || TABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
   }
 
   // ---- Books (lib/sports/book-grid.mjs, 2026-12-09) ------------------------
@@ -2582,7 +2693,7 @@ export function sportsFactory(host, doc, options) {
       const why = (p.why || []);
       return '<li class="sp-bb-item"><div class="sp-bb-head"><span class="sp-bb-n">' + (i + 1) + '</span><b>' + escape(p.label) + '</b>' +
         (t ? '<span class="sp-tag ' + t[1] + '">' + t[0] + '</span>' : '') +
-        (p.injury && p.injury.status ? '<span class="sp-tag sp-tag-tough">' + escape(p.injury.status) + '</span>' : '') +
+        (p.injury && p.injury.status ? '<span class="sp-tag sp-tag-tough">' + escape(p.injury.status) + '</span>' : '') + wxTagHtml(p.weather) +
         '<span class="sp-bb-num">' + num + '</span></div>' +
         '<div class="sp-muted sp-bb-sub">' + escape(p.matchup || '') + (p.start_utc ? ' · ' + escape(fmtTime(p.start_utc, tz)) : '') + '</div>' +
         (p.ai_note ? aiNoteHtml(p.ai_note, 'sp-bb-why') : why.length ? '<p class="sp-bb-why">' + escape(why[0]) + '</p>' : '') +
@@ -3906,11 +4017,12 @@ export function sportsFactory(host, doc, options) {
     L.gameId = id; L.game = null; L.gameErr = null;
     if (L.tb) L.tb.line = '';
     paint(page, 'game', gamePanelHtml(lg)); paint(page, 'board', boardHtml(lg));
-    L.glh = null; L.gbk = null;
+    L.glh = null; L.gbk = null; L.gwx = null;
     api('game', { sport: lg, id }).then((data) => { if (L.gameId === id) L.game = data; }, (err) => { if (L.gameId === id) L.gameErr = err; })
       .then(() => {
         if (L.gameId === id && L.game && L.game.game) loadGameLines(page, lg, id, L.game.game.start_utc);
         if (L.gameId === id && L.game && L.game.game) loadGameBooks(page, lg, id, L.game.game.start_utc);
+        if (L.gameId === id && L.game && L.game.weather && L.game.weather.state !== 'indoors') loadGameWeather(page, lg, id);
         if (state.page === page && L.gameId === id) paint(page, 'game', gamePanelHtml(lg));
       });
   }
@@ -3953,7 +4065,7 @@ export function sportsFactory(host, doc, options) {
     const L = league(lg), fromUrl = how === 'url', wasOpen = !!L.playerId;
     if (!wasOpen) L.returnY = fromUrl ? null : host.scrollY || 0;
     if (!fromUrl) { const pushed = setPlayerUrl(id, !wasOpen); if (!wasOpen) L.playerPushed = pushed; }
-    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null;
+    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null; L.pwx = null;
     paint(page, 'player', playerPanelHtml(lg));
     syncPlayerMode(page, lg);
     scrollToPage(page);
@@ -4072,6 +4184,7 @@ export function sportsFactory(host, doc, options) {
       if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
       if (L.ptab === 'books') loadPlayerBooks(page, lg);
       if (L.ptab === 'range') loadPlayerRange(page, lg);
+      if (L.ptab === 'weather') loadPlayerWeather(page, lg);
       if (L.player) { paint(page, 'ptab', playerTabHtml(lg, L.ptab)); fitCharts(page); }
       return true;
     }
@@ -4393,6 +4506,8 @@ export function sportsFactory(host, doc, options) {
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
         else if (what === 'player-books' && L) { L.pb = null; loadPlayerBooks(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'books')); }
         else if (what === 'player-range' && L) { L.pr = null; loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); }
+        else if (what === 'player-weather' && L) { L.pwx = null; loadPlayerWeather(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'weather')); }
+        else if (what === 'game-weather' && L && L.gameId) { loadGameWeather(page, lg, L.gameId); paint(page, 'game-weather', wxGamePlayersHtml(lg)); }
         else if (what === 'game-books' && L && L.game && L.game.game) { loadGameBooks(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-books', gameBooksHtml(lg)); }
         else if (what === 'game-lines' && L && L.game && L.game.game) { loadGameLines(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-lines', gameLinesHtml(lg)); }
         else if (what === 'search' && L) search(page, lg, L.query);
@@ -4425,6 +4540,8 @@ export function sportsFactory(host, doc, options) {
       if (game && lg) { openGame(page, lg, game.getAttribute('data-sp-game')); return; }
       const player = t.closest('[data-sp-player]');
       if (player && lg) { openPlayer(page, lg, player.getAttribute('data-sp-player')); return; }
+      const wxPlayer = t.closest('[data-sp-wx-player]');
+      if (wxPlayer && lg) { openPlayer(page, lg, wxPlayer.getAttribute('data-sp-wx-player')); return; }
       const close = t.closest('[data-sp-close]');
       if (close && lg) {
         const L = league(lg);
