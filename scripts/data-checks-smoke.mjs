@@ -49,6 +49,8 @@ function input(over = {}) {
     fred, fearGreed: { score: 30, asOf: `${TODAY}T14:00:00Z`, stale: false }, fearHistory: [{ date: "2026-11-20", score: 28 }, { date: PRIOR, score: 29 }],
     sectorBars: { XLE: bars(90), XLV: bars(140) }, sectorSpot: { XLE: 95.5, XLV: 148 },
     credit: Object.fromEntries(STOCKS.map((s, i) => [s, { level: i === 0 ? "watch" : "ok", spreadBp: 80 + i * 10, chg5Bp: 2, chg20Bp: -4, asOf: PRIOR }])),
+    bubble: { ai: "bust", market: "late", roles: { ORCL: "borrower" } },
+    bubbleMeta: { stale: false, builtAtIso: `${TODAY}T16:00:00Z`, asOf: PRIOR, aiCapexAt: `${PRIOR}T21:00:00Z`, ai: { stage: "bust", known: 7, total: 7 }, market: { stage: "late", known: 6, total: 6 } },
     newsEvents: { coverage: { names: STOCKS.length, read: STOCKS.length, fresh: 4, events: 12, dropped: 1, failed: 0, noNews: 0, at: `${TODAY}T15:00:00Z` }, events: Object.fromEntries(STOCKS.map((s, i) => [s, i % 3 ? [] : [{ type: "guidance", novelty: "new", surprise: 1, confidence: "medium" }]])) },
     barMap,
   };
@@ -323,6 +325,21 @@ test("company credit: stale, impossible or all-distress reads fail; the guard dr
   const thin = Object.fromEntries(STOCKS.slice(0, 2).map((s) => [s, { level: "ok", spreadBp: 90, asOf: PRIOR }]));
   assert.equal(feed(run(input({ credit: thin })), "credit").state, "fail");
   assert.ok(feedsSwitchedOff({ COMPANY_CREDIT: "0" }).includes("credit"));
+});
+
+test("bubble tracker: an unknown stage or an old market read fails and the guard drops Downside's bubble points", () => {
+  assert.equal(feed(run(input()), "bubble").state, "ok");
+  assert.equal(feed(run(input({ bubbleMeta: null, bubble: null })), "bubble").state, "missing");
+  const staleCopy = feed(run(input({ bubble: null, bubbleMeta: { ...input().bubbleMeta, stale: true } })), "bubble");
+  assert.equal(staleCopy.state, "missing"); assert.equal(staleCopy.guarded, false);
+  const odd = feed(run(input({ bubbleMeta: { ...input().bubbleMeta, ai: { stage: "mania", known: 7, total: 7 } } })), "bubble");
+  assert.equal(odd.state, "fail"); assert.match(odd.detail, /not a stage the tracker uses/);
+  const old = run(input({ bubbleMeta: { ...input().bubbleMeta, asOf: "2026-11-10" } }));
+  assert.equal(feed(old, "bubble").state, "fail");
+  const g = guardEngineInputs(input({ bubbleMeta: { ...input().bubbleMeta, asOf: "2026-11-10" } }), old);
+  assert.equal(g.bubble, null); assert.ok(g.dataGuard.skipped.some((x) => x.id === "bubble"));
+  const thin = feed(run(input({ bubbleMeta: { ...input().bubbleMeta, ai: { stage: "late", known: 3, total: 7 }, aiCapexAt: "2026-11-01T21:00:00Z" } })), "bubble");
+  assert.equal(thin.state, "warn"); assert.equal(thin.guarded, false); assert.match(thin.detail, /3 of 7 signs/); assert.match(thin.detail, /AI spending file is from 2026-11-01/);
 });
 
 console.log(`data-checks-smoke: ${passed} passed`);

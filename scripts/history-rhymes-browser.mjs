@@ -42,7 +42,7 @@ try {
     await settle(s.page, 600);
     check((await s.page.locator('#history-rhymes-root [data-hr-tab]').count()) >= PUBLIC_TABS.length, 'public tabs drawn');
     check((await s.page.locator('#history-rhymes-root [data-hr-tab="stocks"]').count()) === 0, 'public: no Stocks tab');
-    check((await s.page.locator('#history-rhymes-root .hr-sign').count()) === 12, 'six AI buildout signs and six whole-market signs');
+    check((await s.page.locator('#history-rhymes-root .hr-sign').count()) === 13, 'seven AI buildout signs (the builders\' plans since 2026-12-10) and six whole-market signs');
     check((await s.page.locator('#history-rhymes-root .hr-panel').count()) === 2, 'two panels: AI buildout and whole market');
     {
       const now = await s.page.locator('#history-rhymes-root').innerText();
@@ -127,7 +127,7 @@ try {
     haveFile = true;
     await s.page.locator('#history-rhymes-root [data-hr-retry]').click();
     await ready(s.page);
-    check((await s.page.locator('#history-rhymes-root .hr-sign').count()) === 12, 'missing file: Try again loads the page once the file exists');
+    check((await s.page.locator('#history-rhymes-root .hr-sign').count()) === 13, 'missing file: Try again loads the page once the file exists');
     haveFile = false;
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));
@@ -163,7 +163,7 @@ try {
     const r = await openTab(browser, server.base, { tab: 'risk', width: 1440, height: 1000, theme: 'light' });
     await r.page.locator('#risk-rhymes .hr-risk').waitFor({ timeout: 15000 });
     const card = await r.page.locator('#risk-rhymes').innerText();
-    check(/Context, not a vote/i.test(card) && /of 6/.test(card) && /Whole market/i.test(card), 'risk: the context card names both counts and says it does not vote');
+    check(/Context, not a vote/i.test(card) && /of 7 warning signs/.test(card) && /Whole market/i.test(card), 'risk: the context card names both counts and says it does not vote');
     const rp = (await pageProblems(r)).filter((p) => !/blank/.test(p));
     check(rp.length === 0, 'risk card: ' + rp.join(' | '));
     await r.page.locator('#risk-rhymes').screenshot({ path: resolve(output, 'owner-risk-card.png') });
