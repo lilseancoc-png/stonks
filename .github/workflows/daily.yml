@@ -662,6 +662,11 @@ jobs:
           # News archive + story counts, movers, corporate actions; Owner-only
           # files; the log prints counts only. Unset = the step is skipped.
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          # tastytrade API login (name=value lines: client id, client secret,
+          # refresh token). The build reads vol metrics and report times into
+          # the Owner-only tastytrade-metrics.json (lib/tastytrade.mjs); the
+          # log prints counts only. Unset = the read is skipped.
+          TASTYTRADE_API_KEY: ${{ secrets.TASTYTRADE_API_KEY }}
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}

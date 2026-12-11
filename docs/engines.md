@@ -2790,6 +2790,32 @@ Owner's call.
 
 No AI in the engines part, no fetch. Test: `node scripts/history-standing-smoke.mjs`.
 
+## tastytrade IV and report dates (2026-12-10)
+
+Owner ask: use the new broker APIs in the site's data. Spec:
+[`tastytrade.md`](tastytrade.md). Two feeds reach `buildEngineViews`
+(`lib/engines/index.mjs`) from the bake's Owner-only
+`tastytrade-metrics.json`:
+
+- `brokerIv` (Owner Settings `ENGINES_TASTY_IV`): for a name with under 60
+  sessions of our own IV history (DIS, BA, HYG, ZS, CSCO in December 2026),
+  the view's IV band comes from tastytrade's past-year IV percentile through
+  the one IV rule (`IV_RICHNESS.classify`, our own 30-day realized vol, else
+  tastytrade's); `view.live.iv.src` is `"tastytrade"`. This feeds the
+  options-or-shares choice (the IV vehicle rule and the run-in's rich-IV
+  shares). Once our own history reaches 60 sessions it is used again.
+- `brokerEarnings` (`TASTYTRADE_EARNINGS`): a report date (and AM / PM) for a
+  name our sources and the Webull backup have none for, marked
+  `source: "tastytrade-backup"`. It only holds back new entries near a report,
+  like the Webull backup; it never opens a run-in or straddle trade (both
+  skip any source ending in `-backup`).
+
+Both are counted in the data note (`health.tastyIv`, `health.earnTasty`) and
+off with their switch. The IV read takes only a row fresh from this build (a
+carried row leaves the name on our own read); a report date may come from a
+row carried up to 5 days. No rules step: no setup, bar or size changes. The history test
+never passes them. No AI.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

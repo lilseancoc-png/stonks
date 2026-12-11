@@ -87,7 +87,7 @@ for (const f of ["lib/engines/book.mjs", "lib/engines/signals.mjs", "lib/engines
 const build = src("scripts/build.mjs");
 ok(/historyNow: historyStandingNow,/.test(build) && /gi\.history = historyStandingNow/.test(build), "the bake hands the standing to the engines and the grader");
 ok(/on\.history && gi\.history/.test(build), "the grader line sits behind its switch");
-ok(/"history"\]\.join/.test(src("lib/top-picks-config.mjs")), "the grader context stamp names the history line (Track Record divider)");
+ok(/\["history"\]/.test(src("lib/top-picks-config.mjs")), "the grader context stamp names the history line (Track Record divider)");
 ok(src("scripts/render/app-js.mjs").includes("2026-12-10-full:crowd,news,valuation,market,engines,chart,history"), "the Track Record has a note for the new grader context");
 ok(!/fetch\(|gemini|generateContent|recordAiUsage/i.test(src("lib/history-standing.mjs")), "no network or AI in the module");
 
