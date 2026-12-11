@@ -264,7 +264,7 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
 {
   const marketsOf = (u) => (new URL(u).searchParams.get('markets') || '').split(',');
   const booksOf = (u) => (new URL(u).searchParams.get('bookmakers') || '').split(',');
-  const pair = (key, desc, point) => ({ key, period: null, line_type: 'main', last_update: at, outcomes: [
+  const pair = (key, desc, point, stamp = true) => ({ key, period: null, line_type: 'main', ...(stamp ? { last_update: at } : {}), outcomes: [
     { name: 'Over', side: 'over', description: desc, point, price: -110, last_seen_at: at }, { name: 'Under', side: 'under', description: desc, point, price: -110, last_seen_at: at }] });
   const seen = [];
   const fetcher = async (url) => {
@@ -274,7 +274,10 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
     seen.push({ markets: ms, books: booksOf(u) });
     if (booksOf(u).includes('prizepicks') || ms.includes('spreads')) return new Response(JSON.stringify([event]), { headers: quota });
     if (ms.length >= 12) return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
-    const bk = (key) => ({ key, markets: [ms.includes('player_points') ? pair('player_points', 'Test One', 15.5) : null, ms.includes('player_rebounds') ? pair('player_rebounds', 'Test One', 6.5) : null].filter(Boolean) });
+    // The rebounds half sends its update time on the book only, so the join
+    // must carry it onto the markets it moves.
+    const bk = (key) => ({ key, ...(ms.includes('player_rebounds') ? { last_update: at } : {}),
+      markets: [ms.includes('player_points') ? pair('player_points', 'Test One', 15.5) : null, ms.includes('player_rebounds') ? pair('player_rebounds', 'Test One', 6.5, false) : null].filter(Boolean) });
     return new Response(JSON.stringify([{ ...event, bookmakers: [bk('draftkings'), bk('fanduel')] }]), { headers: quota });
   };
   const r = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, parts: ['reference'], fetchImpl: fetcher });
@@ -287,17 +290,30 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   assert.ok(stats.has('points') && stats.has('rebounds'), 'both halves reach the quotes, joined by event: ' + [...stats].join(','));
   assert.equal(new Set(r.reference.quotes.map((q) => q.book)).size, 2, 'each book keeps its markets from both halves');
   assert.equal(r.reference.raw_events.length, 1, 'one event after the join');
-  assert.deepEqual(r.split_reads, ['books']);
+  assert.deepEqual(r.split_reads, ['books:2']);
+  const moved = r.reference.raw_events[0].bookmakers.flatMap((b) => b.markets).filter((m) => m.key === 'player_rebounds');
+  assert.ok(moved.length === 2 && moved.every((m) => m.last_update === at), 'a moved market keeps its own book\'s update time');
   assert.deepEqual(r.propline_quota, { used: 402, limit: 1000 }, 'the highest PropLine request count seen');
   // Small reads never split (the 64 MB room is unchanged).
   const small = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, parts: ['reference'], fetchImpl: async () => new Response('[]') });
   assert.equal(small.split_reads, undefined);
   assert.equal(small.propline_quota, undefined, 'no quota header, no quota');
-  // A half that is still too big fails the read as before (no deeper split).
+  // A half still too big is read as quarters (12 markets: 3 each).
+  const quarters = [];
+  const q = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, parts: ['reference'], fetchImpl: async (u) => {
+    const ms = marketsOf(String(u)); if (!String(u).includes('prop-line')) return new Response('[]');
+    if (booksOf(String(u)).includes('prizepicks') || ms.includes('spreads')) return new Response(JSON.stringify([event]));
+    if (ms.length > 3) return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
+    quarters.push(ms); return new Response(JSON.stringify([{ ...event, bookmakers: [{ key: 'draftkings', markets: [] }] }])); } });
+  assert.equal(q.reference.state, 'ok', 'a half still over the cap is read as quarters');
+  assert.equal(quarters.length, 4);
+  assert.equal(new Set(quarters.flat()).size, 12, 'the quarters cover every market once');
+  assert.deepEqual(q.split_reads, ['books:4']);
+  // A quarter that is still too big fails the read as before (no deeper split).
   let n = 0;
   const allBig = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, parts: ['reference'], fetchImpl: async (u) => { if (String(u).includes('prop-line')) n++; return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } }); } });
   assert.equal(allBig.reference.fail_kind, 'too_large');
-  assert.equal(n, 3, 'at most three requests for a read that stays too big');
+  assert.equal(n, 7, 'at most seven requests for a read that stays too big');
 }
 const failed = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: async () => new Response('{}', { status: 429 }) });
 assert.equal(failed.lines.state, 'rate_limited');

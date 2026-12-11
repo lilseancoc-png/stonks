@@ -796,8 +796,10 @@ through the MCP. No AI call and no new PropLine request.
   request they pushed the NBA player read past its 64 MB cap on a full slate,
   and a failed extra-books read now only leaves them off the grid; since
   2026-12-11 a pricing or extra-books read still over the cap is read again
-  as two half-market requests and joined, `splitOdds` / `mergeMarketReads`,
-  log `split_reads=`, and the log shows PropLine's daily count,
+  as two half-market requests, a half still over it as quarters, and the
+  parts are joined (`splitOdds` / `mergeMarketReads`, a moved market keeps
+  its book's update time; log `split_reads=books:2`), and the log shows
+  PropLine's daily count,
   `propline_today=`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
   stale-line flag or the research copy. Underdog posts no NFL on PropLine.
