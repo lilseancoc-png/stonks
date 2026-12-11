@@ -223,7 +223,14 @@ home/away splits, rest/back-to-backs, current injuries, and teammate DNP
 splits when at least three relevant games exist. Defense is not counted
 twice when the fitted model already includes it. Missing inputs are stated.
 Unresolved teammates and a falling workload reduce the rank; unavailable,
-questionable, day-to-day or restricted players cannot be selected. The
+questionable, day-to-day or restricted players cannot be selected (counted
+in `skipped` as `out` or `questionable` since 2026-12-11; before, one
+`availability_unresolved_or_out` count). The MCP board (`sports_get_board`)
+keeps a questionable or restricted player's lines, tagged `availability`, so
+a star listed day-to-day is still visible, and names each NBA team's top
+three regulars (28+ minutes over the last 10 games) that have no line
+(`stars_without_lines`, `STAR_NO_LINES`; `starsWithoutLines`). A report that
+says he "will not play" counts as out. The
 injury feed itself must be current within 30 minutes. "Not listed" is not
 presented as a confirmed starting lineup. Injury text and both source times
 are visible on every game.
