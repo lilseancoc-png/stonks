@@ -13,7 +13,7 @@ import {
 } from '../lib/sports/weather-track.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import {
-  gameConditions, teamSplits, leagueSplits, playerSplits, weatherIndex, weatherTotal, gameWeatherView, weatherTag, weatherView, focusOf, rowsForPlayers,
+  gameConditions, teamSplits, leagueSplits, playerSplits, weatherIndex, SPLIT_RULES, weatherTotal, gameWeatherView, weatherTag, weatherView, focusOf, rowsForPlayers,
 } from '../lib/sports/weather-splits.mjs';
 import { packRows } from '../lib/sports/rows.mjs';
 import { tagWeather } from '../lib/sports/best-bets.mjs';
@@ -229,7 +229,9 @@ ok(TS.games === 6 && TS.seasons === '2025-2026', 'team: six games with a weather
 eq(TS.splits.normal, { label: 'Normal outdoor games', games: 1, record: '1-0', win_pct: 100, points_for: 27, points_against: 24, total: 51, vs_closing_total: 7, over_under: '1-0', lined: 1, ats: '1-0', few: true }, 'team: the normal games');
 eq([TS.splits.rain.games, TS.splits.rain.record, TS.splits.rain.points_for, TS.splits.rain.vs_closing_total, TS.splits.rain.over_under, TS.splits.rain.ats], [2, '1-1', 15.5, -17, '0-1', '1-0'], 'team: rain games, totals and spreads only where lined');
 eq([TS.splits.snow.record, TS.splits.snow.ats, TS.splits.wind.games, TS.splits.wind.record, TS.splits.cold.record, TS.splits.indoors.games], ['0-1', '0-1', 3, '1-2', '1-1', 1], 'team: snow, wind, cold, indoors');
-ok(!TS.splits.wind.few && TS.splits.snow.few && /2026 files carry no wind/.test(TS.note), 'team: small samples marked; the note names the 2026 gap');
+ok(SPLIT_RULES.fewGames === 5 && TS.splits.wind.few && TS.splits.snow.few && /2026 files carry no wind/.test(TS.note), 'team: under 5 games marked few (a 3-game split is noise); the note names the 2026 gap');
+const TS5 = teamSplits({ sport: 'nfl', games: past.concat([15, 16].map((wk) => fin(`2025_${wk}_x${wk}_cin`, 2025, 'cin', 'x' + wk, 20, 17, { total: 44 }))), team: 'cin', idx: IDX, labels: { ...LAB, games: { ...LAB.games, '2025_15_x15_cin': ['d', 18, 50], '2025_16_x16_cin': ['d', 19, 55] } } });
+ok(TS5.splits.wind.games === 5 && !TS5.splits.wind.few, 'team: 5 games is not marked few: ' + JSON.stringify(TS5.splits.wind));
 const LS = leagueSplits({ sport: 'nfl', games: past, idx: IDX, labels: LAB });
 ok(LS.rain.games === 2 && LS.rain.avg_total === 32.5 && LS.normal.home_win_pct === 0 && LS.indoors.games === 1, 'league: every stored game by weather');
 const qb = (id, season, date, py, comp) => ({ player_id: 'q1', game_id: id, date, team: 'cin', opponent: 'x', home: false, played: true, position: 'QB', week: Number(id.slice(5, 7)), season, stats: { passing_yards: py, completions: comp } });
@@ -239,7 +241,7 @@ const byId = new Map(past.map((g) => [g.game_id, g]));
 const PS = playerSplits({ sport: 'nfl', rows: qbRows, gamesById: byId, idx: IDX, labels: LAB });
 eq([PS.position, PS.stats[0], PS.splits.normal.avg.passing_yards, PS.splits.rain.avg.passing_yards, PS.splits.rain.vs_normal.passing_yards, PS.splits.snow.vs_normal.passing_yards, PS.splits.wind.avg.passing_yards, PS.splits.cold.vs_normal.completions, PS.splits.indoors.avg.passing_yards],
   ['QB', 'passing_yards', 300, 220, -80, -150, 206.7, -8, 280], 'player: averages by weather beside his normal games (DNP and unread games left out)');
-ok(PS.splits.rain.few && !PS.splits.wind.few && PS.seasons === '2025-2026', 'player: small samples marked');
+ok(PS.splits.rain.few && PS.splits.wind.few && PS.seasons === '2025-2026', 'player: small samples marked');
 const packed = { ...packRows(qbRows.concat([{ ...qb('2025_05_cin_den', 2025, '2025-10-05', 1, 1), player_id: 'w9', position: 'WR' }])), sport: 'nfl', season: 2025 };
 ok(rowsForPlayers(packed, new Set(['q1'])).length === 8 && rowsForPlayers(packed, new Set(['w9']))[0].season === 2025, 'player: packed rows filtered before unpacking');
 
