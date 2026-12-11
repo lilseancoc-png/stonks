@@ -50,6 +50,20 @@ assert(calendarHealth(data, Date.parse('2026-11-06')).warnings.some(s => /refres
 assert.deepEqual(upcomingEarningsList(chains, '2026-10-27').map(e => e.symbol), ['AAPL', 'MSFT']);
 assert.equal(upcomingEarningsList({ AAPL: { fundamentals: { nextEarningsDate: '2026-02-31' } } }, '2026-02-01').length, 0);
 assert.equal(dedupeCalendarEvents([{ type: 'catalyst', date: catalyst.date, title: catalyst.title, symbol: 'AAPL' }, { type: 'catalyst', date: catalyst.date, title: catalyst.title, symbol: 'MSFT' }]).length, 2);
+{ // One release two publishers list jointly (Census period column, BEA period in the title) is one row (2026-12-11).
+  const trade = (o) => ({ type: 'report', official: true, date: '2027-01-07', time: '08:30 ET', ...o });
+  const rows = dedupeCalendarEvents([
+    trade({ title: 'U.S. International Trade in Goods and Services', referencePeriod: 'November 2026', sourceKey: 'census-2027' }),
+    trade({ title: 'U.S. International Trade in Goods and Services, November 2026', sourceKey: 'bea' }),
+    trade({ title: 'U.S. International Trade in Goods and Services, October 2026', sourceKey: 'bea' }),
+    trade({ title: 'Construction Spending', referencePeriod: 'November 2026', sourceKey: 'census-2027' }),
+    trade({ title: 'U.S. International Trade in Goods and Services, November 2026', sourceKey: 'bea', date: '2027-01-08' }),
+    trade({ title: 'Real Earnings', sourceKey: 'bls' }), trade({ title: 'Monthly Wholesale Trade', referencePeriod: 'November 2026', sourceKey: 'census-2027' }),
+  ]);
+  assert.equal(rows.filter(e => /International Trade/.test(e.title) && e.date === '2027-01-07').length, 2, 'same day + same period = one row; another period stays');
+  assert.equal(rows.find(e => /International Trade/.test(e.title) && e.date === '2027-01-07').sourceKey, 'census-2027', 'the first listing is kept');
+  assert.equal(rows.length, 6, 'other releases, days and rows with no period are untouched');
+}
 assert.equal(buildCalendarPayload({ AAPL: { catalysts: [{ date: catalyst.date, title: 'Unsupported legacy event' }] } }, [], built, {companyCalendar:{events:[],status:{}}}).events.filter(e => e.type === 'catalyst').length, 0);
 
 const census = parseCensusCalendar(`<table><tr><td>Advance Monthly Sales for Retail and Food Services</td><td sorttable_customkey="199901010830">November 17, 2026</td><td>8:30 AM</td><td>October 2026</td></tr><tr><td>Suspended release</td><td sorttable_customkey="202611180830">Suspended</td><td>8:30 AM</td><td>October 2026</td></tr></table>`, 2026);

@@ -15775,7 +15775,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return m;
   })();
   var ACTIVE_SECTOR = SECTOR_ORDER[0] || 'Technology';
-  var RFR = 0.04232;
+  var RFR = 0.04245;
   // Provenance for the risk-free rate baked above. source is
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
@@ -40085,6 +40085,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const whole = value => finite(value) ? String(Math.round(value)) : '—';
   const time = s => s === 'AM' ? 'before open' : s === 'PM' ? 'after close' : 'time not set';
   const state = {data:null, pending:false, error:null, bound:false};
+  // tastytrade keeps a company's last report date until the next one is set,
+  // so a date before today (ET) is the last report, not the next.
+  const todayEt = () => new Date().toLocaleDateString('en-CA', {timeZone:'America/New_York'});
+  const nextReport = r => !!(r.earn && r.earn.date && r.earn.date >= todayEt());
   const link = symbol => '<a class="pat-sym" href="' + esc(symbolHref(symbol)) + '" data-bvol-open="' + esc(symbol) + '">' + esc(symbol) + '</a>';
   function table(cols, rows, key, empty) {
     return views.tableHtml(cols, rows, {key:'bvol-' + key, empty});
@@ -40116,7 +40120,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         {label:'Beta', num:true, cell:r => finite(r.beta) ? r.beta.toFixed(2) : '—', sort:r => r.beta},
         {label:'Borrow', num:true, cell:r => finite(r.borrow) ? r.borrow.toFixed(2) + '%' : '—', sort:r => r.borrow},
         {label:'Liquidity (1-5)', num:true, cell:r => whole(r.liq), sort:r => r.liq},
-        {label:'Next report', cell:r => r.earn && r.earn.date ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : '—', sort:r => r.earn && r.earn.date || ''},
+        {label:'Next report', cell:r => nextReport(r) ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : (r.earn && r.earn.date ? '— <small>last ' + esc(r.earn.date) + '</small>' : '—'), sort:r => nextReport(r) ? r.earn.date : ''},
       ], rows, 'rows', 'No tastytrade rows yet; the next data build reads them.') +
       '<h3 class="irr-h">Short own IV history</h3><p class="hint">Our own IV history is one sample a session, so names added recently have little of it. For a name with under 60 sessions, the strategy engines read the tastytrade percentile for the options cheap or rich call (it decides options or shares). Names with a full history keep ours.</p>' +
       table([
@@ -48658,6 +48662,23 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   const BOOK_KIND = { pickem: 'pick’em app', prediction_market: 'prediction market', exchange: 'exchange' };
   const bkSigned = (v) => (isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v * 100) / 100) : '—');
+  // A pick'em app's line (Sleeper, Dabble, ParlayPlay, DraftKings Pick6;
+  // lib/sports/pickem-apps.mjs, 2026-12-11): its own line, Sleeper's
+  // multipliers or the app's prices, its own lean, against the books.
+  // Never counted in the consensus.
+  const appSide = (a, side) => {
+    const m = a[side + '_multiplier'], p = a[side + '_price'];
+    if (isNum(m)) return m.toFixed(2) + '×';
+    if (isNum(p)) return lhOdds(p);
+    return a.offered === 'both' || a.offered === side ? 'flat' : '—';
+  };
+  function appRowHtml(a) {
+    const notes = [isNum(a.over_lean) ? 'app leans Over ' + lhPct(a.over_lean) + (a.lean_kind === 'unconfirmed' ? ' (unconfirmed)' : '') : '',
+      isNum(a.consensus_over) ? 'books Over ' + lhPct(a.consensus_over) : '', (a.alt_rungs || []).length ? (a.alt_rungs.length + ' other line' + (a.alt_rungs.length === 1 ? '' : 's')) : ''].filter(Boolean).join(' · ');
+    return '<tr' + (a.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(a.name || bookName(a.book)) + ' <small class="sp-muted">pick’em app, line only</small></td><td class="sp-n">' + escape(fv(a.line)) + '</td>' +
+      '<td class="sp-n">' + escape(appSide(a, 'over')) + '</td><td class="sp-n">' + escape(appSide(a, 'under')) + '</td><td colspan="2" class="sp-muted">' + escape(notes) + '</td>' +
+      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') + '</td></tr>';
+  }
   function bookGridTableHtml(x) {
     const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
       '<td class="sp-n">' + escape(fv(b.line)) + '</td><td class="sp-n">' + escape(lhOdds(b.over_price)) + '</td><td class="sp-n">' + escape(lhOdds(b.under_price)) + '</td>' +
@@ -48666,6 +48687,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const C = x.consensus || {}, pp = x.prizepicks, M = x.model;
     const foot = '<tr class="sp-bk-cons"><td>Books consensus (' + num(C.books || 0) + ')</td><td class="sp-n">' + escape(fv(C.line)) + '</td><td></td><td></td><td></td><td class="sp-n">' + escape(lhPct(C.over_at_line)) + '</td><td class="sp-n"><b>' + escape(isNum(C.landing) ? C.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(C.range ? C.range.low.toFixed(1) + '–' + C.range.high.toFixed(1) : '') + '</td></tr>' +
       (pp ? '<tr><td>PrizePicks <small class="sp-muted">line only</small></td><td class="sp-n">' + escape(fv(pp.line)) + '</td><td colspan="3" class="sp-muted">' + escape(isNum(pp.consensus_over) ? 'books put the Over at ' + lhPct(pp.consensus_over) : '') + '</td><td></td><td class="sp-n">' + escape(fv(pp.line)) + '</td><td class="sp-n">' + escape(bkSigned(pp.vs_consensus)) + '</td></tr>' : '') +
+      (x.pickem_apps || []).map(appRowHtml).join('') +
       (M ? '<tr><td>Our model' + (M.quality && M.quality !== 'validated' ? ' <small class="sp-muted">' + escape(M.quality) + '</small>' : '') + '</td><td colspan="5" class="sp-muted">' + escape(isNum(x.last10_avg) ? 'last 10 average ' + x.last10_avg.toFixed(1) : '') + (isNum(M.recalibrated_mean) ? ' · recalibrated ' + M.recalibrated_mean.toFixed(1) : '') + '</td><td class="sp-n"><b>' + escape(M.mean.toFixed(1)) + '</b></td><td class="sp-n">' + escape(bkSigned(M.minus_consensus)) + '</td></tr>' : '');
     return '<div class="sp-table-wrap"><table class="sp-table sp-bk-table" data-nosort><thead><tr><th>Book</th><th class="sp-n">Line</th><th class="sp-n">Over</th><th class="sp-n">Under</th><th class="sp-n" title="The book’s margin: both sides’ implied chances minus 1">Hold</th><th class="sp-n" title="The book’s Over chance with its margin taken out">No-vig Over</th><th class="sp-n" title="Where the book expects him to land: its line moved by its price">Lands at</th><th class="sp-n">Vs books</th></tr></thead><tbody>' + rows + foot + '</tbody></table></div>' +
       (x.check_why ? '<div class="sp-bk-why"><b>Check why: our model ' + escape(x.check_why.model.toFixed(1)) + ', the books ' + escape(x.check_why.consensus.toFixed(1)) + ', his last 10 ' + escape(isNum(x.check_why.last10_avg) ? x.check_why.last10_avg.toFixed(1) : '—') + '.</b><ul>' + x.check_why.reasons.map((r) => '<li>' + escape(r) + '</li>').join('') + '</ul><p class="sp-note">' + escape(x.check_why.note) + '</p></div>' : '');
@@ -48830,7 +48852,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // (standard, Goblin, Demon) next to each sportsbook's main line and odds,
   // so the owner can see when the line setters moved a player and how far.
   const BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', pinnacle: 'Pinnacle', betrivers: 'BetRivers', fanatics: 'Fanatics', bovada: 'Bovada', unibet: 'Unibet',
-    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket US', polymarket_intl: 'Polymarket Intl', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie' };
+    novig: 'Novig', prophetx: 'ProphetX', hardrock: 'Hard Rock', underdog: 'Underdog', kalshi: 'Kalshi', polymarket_us: 'Polymarket US', polymarket_intl: 'Polymarket Intl', caesars: 'Caesars', espnbet: 'ESPN BET', betonline: 'BetOnline', mybookie: 'MyBookie',
+    sleeper: 'Sleeper', dabble: 'Dabble', parlayplay: 'ParlayPlay', pick6: 'DraftKings Pick6' };
   const bookName = (b) => BOOK_NAMES[b] || String(b || '');
   const lhOdds = (v) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : 'even') : '—');
   const lhPct = (v) => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) + '%' : '—');
