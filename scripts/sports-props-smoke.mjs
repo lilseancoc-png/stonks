@@ -370,6 +370,15 @@ assert.equal(record.records.find((p) => p.game_id === 'pending-game').result, 'a
 assert.equal(record.records[0].rank_version, 'props-rank-test');
 assert.ok(record.records.every((p) => Array.isArray(p.evidence)), 'research export keeps original rationale');
 assert.equal(record.summary.model_check.samples, 0, 'rank scores are not probability forecasts');
+{ // An NBA pick (any rules, nba-market too) whose player has no row once his team's rows are stored did not play: void (2026-12-11).
+  const pick = { ...frozen.find((p) => p.game_id === 'pending-game'), rank_version: 'nba-market-1', team: 'mem' };
+  const view = async (rows) => (await propRecordView({ load: async (kind, o) => kind === 'prop-record' ? { picks: [pick] } : kind === 'player-games' ? { rows } : load(kind, o), sport: 'nba', seasons: [2026], now, all: true })).records[0].result;
+  const mate = { game_id: 'pending-game', player_id: 'teammate', team: 'mem', played: true, stats: { points: 9 } };
+  const other = { game_id: 'pending-game', player_id: 'opponent', team: 'gs', played: true, stats: { points: 9 } };
+  assert.equal(await view([mate, other]), 'void', 'nba-market pick: his team is stored, he has no row, so void');
+  assert.equal(await view([other]), 'awaiting_stats', 'only the other team stored: it keeps waiting');
+  assert.equal(await view([]), 'awaiting_stats', 'no box stored: it keeps waiting');
+}
 const nflRecord = await propRecordView({ load, sport: 'nfl', seasons: [2026], now, all: true });
 assert.equal(nflRecord.records.find((p) => p.game_id === 'pending-game').result, 'awaiting_stats', 'missing NFL row is never assumed zero');
 // A final NFL game whose rows are stored but none for this player: it waits

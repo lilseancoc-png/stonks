@@ -81,6 +81,7 @@ const ucl = normalizeSoccerGames(BOARDS.get(ESPN_SOCCER_URLS.scoreboard('uefa.ch
 ok(ucl.extra_time === true && ucl.season_type === 'CUP' && !ucl.penalties, 'a match decided after extra time is marked; Champions League is CUP');
 eq(soccerTeamByName(registry, 'Arsenal FC'), 'ars', 'a book club name matches the registry');
 eq(soccerTeamByName(registry, 'Bayern'), 'bay', 'a short book name matches through the alias list');
+eq(soccerTeamByName({ mun: { code: 'mun', name: 'Bayern Munich', league: 'ger.1' } }, 'FC Bayern München'), 'mun', 'an alias also matches once club words are dropped');
 eq([positionOf('Goalkeeper'), positionOf('Center Left Defender'), positionOf('Attacking Midfielder'), positionOf('Right Winger'), positionOf('Substitute')], ['G', 'D', 'M', 'F', null], 'positions from ESPN names');
 
 const sum = normalizeSoccerSummary(SUMMARIES.get('700200'), epl[1]);

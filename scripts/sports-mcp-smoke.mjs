@@ -700,7 +700,14 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const all = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
   const mixRow = all.line_types.by_entry.find((x) => x.format === 'power' && x.picks === 2);
   ok(mixRow && mixRow.mixes.some((m) => m.mix === 'g1d1' && m.icons === '👺😈' && m.median_top_multiplier === 3.25) && mixRow.normal_top_multiplier === 3 && mixRow.mixes.find((m) => m.mix === 'g1d1').vs_normal === 1.0833, 'payout log: a Goblin + Demon mix against the all-normal payout: ' + JSON.stringify(mixRow));
-  eq([all.line_types.gap_from_normal_line.goblin.median_gap, all.line_types.gap_from_normal_line.demon.median_gap], [-4, 3], 'payout log: how far Goblins and Demons sat from the normal line');
+  eq([all.line_types.gap_from_normal_line.goblin.median_gap, all.line_types.gap_from_normal_line.demon.median_gap], [-4, 6], 'payout log: how far Goblins and Demons sat from the normal line (the unclear Demon left out)');
+  // 2026-12-11: a Demon not above the normal line is unclear, not a Demon: its own class and table mix, out of line_types.
+  eq(all.line_types.left_out_unclear, { entries: 1, picks: 1 }, 'payout log: the entry with an unclear Demon is counted apart');
+  ok(!mixRow.mixes.some((m) => m.mix === 'd1'), 'payout log: the unclear Demon makes no Demon mix: ' + JSON.stringify(mixRow.mixes));
+  const unclearRec = JSON.parse(objects.get(SPORTS_PREFIX + 'markets/payout-log.json')).records.find((r) => r.structure.legs.some((l) => l.line_type_check === 'demon_not_higher'));
+  ok(unclearRec && /\|standard\+unclear\|/.test(unclearRec.shape_key) && unclearRec.structure.unclear_line_types === 1 && unclearRec.structure.demons === 1, 'payout log: the typed Demon is kept, priced as unclear: ' + unclearRec?.shape_key);
+  ok(all.breakeven_tables.some((x) => x.mix === 'u1' && x.icons === '❔') && all.by_class.some((c) => c.offers.includes('unclear') && c.line_icons.includes('❔')), 'payout log: the unclear pick shows as ❔ in the tables and classes');
+  ok(all.recent.some((r) => r.picks_text.some((t) => /label unclear/.test(t))), 'payout log: the pick text says the label is unclear');
   const pl = (await tool('sports_get_payout_log', { operator: 'prizepicks' })).structuredContent.results;
   const bt = pl.breakeven_tables.find((x) => x.format === 'power' && x.picks === 2 && x.mix === 'normal' && x.payouts['2'] === 3);
   ok(bt && bt.breakeven_per_pick === 0.5774 && bt.breakeven_top_only === 0.5774 && bt.return_at['0.60'] === 0.08, 'payout log: a 2-pick 3x table needs 57.7% a pick and returns 8% at 60%: ' + JSON.stringify(bt));
