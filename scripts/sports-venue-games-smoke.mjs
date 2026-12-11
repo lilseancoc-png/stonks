@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import {
   readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent, dropOddTotals, ODD_TOTAL_BAND,
-  venueMainLine, venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES,
+  venueMainLine, venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES, venuePages,
 } from '../lib/sports/venue-games.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { sportsReadOnlyStore } from '../lib/mcp/read-only-store.mjs';
@@ -179,6 +179,36 @@ ok(dropOddTotals(oddRow, G) === 2 && oddRow.venues.polymarket_us.bets.map((b) =>
 const noRef = { venues: { polymarket_us: { bets: [vb(219.5), vb(223.5, 'over', 0.42), vb(112.5, 'over', 0.56), vb(106.5, 'over', 0.49)] } } };
 ok(dropOddTotals(noRef, G) === 2 && noRef.venues.polymarket_us.bets.every((b) => b.line > 200), 'with no Kalshi total, the venue\u2019s own upper group is the yardstick');
 ok(dropOddTotals({ venues: { kalshi: { bets: [vb(44.5)] }, polymarket_us: { bets: [vb(41.5), vb(21.5)] } } }, { ...G, sport: 'nfl' }) === 1, 'NFL: a 21.5 team total next to a 44.5 game total is dropped');
+
+// ---- Polymarket pages under the scan's 24 MB cap (2026-12-11 fix) -----------------------------
+{
+  // A Polymarket US NFL event carries ~300 quarter / half markets (~1.2 MB):
+  // 100 a page (37.6 MB on Dec 11) never read. NFL pages hold 10, halve after
+  // an over-cap page, and stop once a whole page starts past the window.
+  const urls = [];
+  const ev = (h) => ({ startTime: new Date(NOW + h * 3600000).toISOString(), teams: [], markets: [] });
+  const pmFetch = async (url) => {
+    urls.push(url);
+    const lim = Number(/limit=(\d+)/.exec(url)[1]), off = Number(/offset=(\d+)/.exec(url)[1]);
+    if (lim > 5) throw new Error('provider response too large');
+    return { events: Array.from({ length: lim }, (_, i) => ev(10 + (off + i) * 8)) };
+  };
+  const nfl = await readVenueGames({ sport: 'nfl', games: [{ ...G, sport: 'nfl', home_team: 'kc', away_team: 'buf' }], now: NOW, fetchJson: pmFetch, env: {}, venues: ['polymarket_us'] });
+  const pmUrls = urls.filter((u) => u.includes('polymarket.us'));
+  ok(/limit=10&offset=0/.test(pmUrls[0]) && /limit=5&offset=0/.test(pmUrls[1]), 'NFL Polymarket US: pages of 10, halved to 5 after an over-cap page');
+  ok(nfl.venues.polymarket_us.state === 'ok' && nfl.venues.polymarket_us.page_size === 5 && !nfl.venues.polymarket_us.error, 'the halved pages read: ' + JSON.stringify(nfl.venues.polymarket_us));
+  ok(pmUrls.length === 4 && /offset=10/.test(pmUrls[3]), 'stops once a whole page starts past the 48 + 12 hour window (events 8 hours apart: the page from 90 hours is the last read)');
+  const st = { requests: 0 };
+  let threw = null;
+  try { await venuePages({ fetchJson: async () => { throw new Error('provider response too large'); }, url: (n, o) => `x?limit=${n}&offset=${o}`, limit: 4, maxEvents: 100, until: null, startOf: () => NaN, late: () => false, st }); } catch (err) { threw = err; }
+  ok(threw && st.requests === 3 && st.page_size === 1, 'a page still too big at one event fails (4, 2, 1: three requests)');
+  // Gamma: pages of 10 with an offset (one 200-event read passed 24 MB on busy days).
+  const g = [];
+  await readVenueGames({ sport: 'nba', games: GAMES, now: NOW, env: {}, venues: ['polymarket_intl'], fetchJson: async (url) => { g.push(url); return Array.from({ length: url.includes('offset=0') ? 10 : 3 }, () => ({ title: 'x', endDate: START, markets: [] })); } });
+  ok(g.length === 2 && /limit=10&offset=0/.test(g[0]) && /limit=10&offset=10/.test(g[1]) && /order=endDate&ascending=true/.test(g[0]), 'Polymarket International read in pages of 10, soonest first');
+  const big = await readVenueGames({ sport: 'nba', games: GAMES, now: NOW, env: {}, venues: ['polymarket_intl'], fetchJson: async () => { throw new Error('provider response too large'); } });
+  ok(big.venues.polymarket_intl.error === 'too_large', 'an over-cap read is labeled too_large, not network');
+}
 
 if (failures) { console.error(`${failures} venue-games check(s) failed`); process.exit(1); }
 console.log('sports venue games smoke: all passed');
