@@ -321,3 +321,6 @@ ok(!/generateContent|anthropic|fetch\(/i.test(read('../lib/sports/distribution.m
 ok(DIST_RECORD.verdictLines === 300, 'the 300-line rule');
 
 console.log(`sports-distribution smoke: ${passed} checks passed`);
+
+// Phase 3 (sports-model-12): each player's own width at far lines.
+await import('./sports-player-width-smoke.mjs');

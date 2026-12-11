@@ -25,7 +25,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 
 // ---- the model's game inputs per league -----------------------------------------
-eq(SPORTS_MODEL_VERSION, 'sports-model-11', 'model version bumped for the new inputs');
+eq(SPORTS_MODEL_VERSION, 'sports-model-12', 'model version bumped for the new inputs');
 eq([...GAME_FACTORS.mlb], ['game_lines', 'opp_starter', 'park', 'weather', 'batting_order', 'platoon', 'umpire'], 'MLB reads the starter, park, weather, batting order, platoon and plate umpire');
 eq([...GAME_FACTORS.soccer], ['game_lines', 'return', 'lineup', 'rest'], 'soccer reads the posted lineup and rest');
 eq([...LINEUP_SPORTS], ['nba', 'soccer'], 'a starting / bench lineup input in the NBA and soccer');

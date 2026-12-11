@@ -898,6 +898,54 @@ no new request: everything comes from stored records.
   grading; the record stays. Test: `node scripts/sports-distribution-smoke.mjs`
   (run by `sports-ai-notes-smoke`), plus the MCP smoke.
 
+### Each player's own width (Phase 3, `sports-model-12`, 2026-12-11)
+
+The ranges plan's third phase: some players swing more than the league's
+usual spread at their average and some less, which matters most at lines far
+from the projection (a Demon, a low Goblin, a long book line).
+
+- **The factor.** For a stat that passed (below), each player with misses
+  stored gets `factor = sqrt((sum z² / league mean z² + K) / (n + K))` from his
+  last 60 scored games, where `z² = (result - model mean)² / model variance`
+  (capped at 16) and `K` pulls a short record toward 1 (25, 60 or 150 games,
+  chosen per stat on the training days). Bounded 0.75-1.35. Served as
+  `model.context.player_width[stat]` (`sides`, `shrink_games`, `league_miss`,
+  `players: { id: [factor, games] }`).
+- **Where it applies.** Only away from the projection: no change within half
+  a spread, the whole factor from one spread out, linear in between, and only
+  on the side(s) the stat passed (`above`, `below`). The over chance still
+  falls as the line rises (checked for every factor in the range).
+- **The gate (per stat and side, `playerWidthCheck`).** On the held-out days,
+  each player's far line (the half line nearest one model spread above or
+  below his mean) is scored with his factor from games before that day and
+  without it: 300+ lines, better Brier score and log loss, and a Brier gain
+  over twice its day-clustered standard error. (The plan said one standard
+  error; at one, a side passed on a made-up league with no player differences,
+  so the bar is two.) Then a guard at the stand-in lines and the real posted
+  lines: counted once 100+ lines change, it fails the stat if the width scores
+  worse by more than one standard error. Shown per stat on the model check card
+  and MCP `sports_get_model_check` as `player_width` (lines, Brier with /
+  without, gain, se, pass per side, why, players).
+- **What uses it.** Every model chance for a player: `forecastStat`
+  (probability, sensitivity, the five-line table, `player_width` with `here`,
+  `over` and `league_over`), `overChanceAt` (MCP, best bets, the outlier
+  list), the Range tab curve (`model_league_over` on ladder rows, `league_over`
+  on curve rows), the pick reasons (`player_width`: helps / hurts), the board
+  evidence ("Player width"), the Pick Builder leg and the forecast table ("own
+  width x"). Picks and best bets move only where a line sits a spread or more
+  from his projection.
+- **Live check.** The props scan freezes his factor beside the model curve
+  (`distributions.json`, element 9, kept whether the switch is on or off) and
+  the data job grades the far lines with and without it
+  (`player_width_check`: lines, Brier, gain, verdict). A stat that scores
+  worse on 300+ lines by more than one standard error is listed in
+  `status.integrity.distributions.player_width_losing` and the next model
+  refit leaves it out (`playerWidthBlocked`).
+- **Switch.** Owner Settings site switch `SPORTS_PLAYER_WIDTH` (Vercel `0`
+  too): off serves the league width everywhere; the model still measures it
+  and the record keeps grading it. No AI, no new request. Test: `node
+  scripts/sports-player-width-smoke.mjs` (run by `sports-distribution-smoke`).
+
 ## Reason paragraphs (2026-12-10)
 
 Owner asks: "we can use haiku reason paragraph on best bets and for any other
