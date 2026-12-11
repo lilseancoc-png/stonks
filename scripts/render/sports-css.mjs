@@ -598,5 +598,15 @@ div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-ai-note .sp-tag { margin-right: 4px; }
 .sp-bb-more { margin: 2px 0 0 1.9em; font-size: 12.5px; }
 .sp-bb-more ul { margin: 4px 0 0; padding-left: 18px; }
+/* Probability ranges (2026-12-11) */
+.sp-rg-model { fill: none; stroke: var(--text); stroke-width: 2; }
+.sp-rg-market { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.sp-key-model { border-top: 2px solid var(--text); opacity: 1; }
+.sp-key-market { border-top: 2px dashed var(--accent); opacity: 1; }
+.sp-rg-posted td { font-weight: 600; }
+.sp-range-held { display: block; font-size: 11px; color: var(--muted-strong); }
+.sp-swing { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
+.sp-swing.is-steady { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 50%, transparent); }
+.sp-swing.is-swingy { color: var(--warn, #b7791f); border-color: color-mix(in srgb, var(--warn, #b7791f) 55%, transparent); }
 `;
 }

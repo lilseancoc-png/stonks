@@ -185,3 +185,4 @@ ok(/ai_note/.test(read('../lib/mcp/sports-more-tools.mjs')) && /ai_note/.test(re
 ok(/aiNoteHtml/.test(read('../scripts/render/sports-client.mjs')) && /\.sp-ai-note/.test(read('../scripts/render/sports-css.mjs')), 'the page shows them');
 
 console.log(`sports-ai-notes smoke: ${passed} checks passed`);
+await import('./sports-distribution-smoke.mjs');

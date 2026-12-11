@@ -470,7 +470,7 @@ export function sportsFactory(host, doc, options) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + (p.swing ? ' ' + swingBadge(p.swing, 'with this team') : '') + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
@@ -852,6 +852,18 @@ export function sportsFactory(host, doc, options) {
       H.map((_, i) => row(i)).join('') + (M.tie > 0.0005 ? '<tr><td>Tie</td><td class="sp-n" colspan="2">' + pct(M.tie) + '</td></tr>' : '') + '</tbody></table></div>' +
       '<p class="sp-muted sp-tb-range">Most likely single result: ' + (ML.team ? team(ML.team) + ' by ' + escape(ML.by) : 'a tie') + ' (' + pct(ML.chance) + '). Middle half of outcomes: ' + hm(M.range50.low) + ' to ' + hm(M.range50.high) + '; 8 in 10: ' + hm(M.range80.low) + ' to ' + hm(M.range80.high) + '.</p>';
   }
+  // Score ranges (lib/sports/distribution.mjs, 2026-12-11): the margin, the
+  // total and each team's score as the middle 50% and 8 in 10 of outcomes.
+  function tbRangesHtml(TB, g, lg) {
+    const R = TB.ranges;
+    if (!R || !R.total) return '';
+    const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+    const row = (name, x, signed) => (x ? '<tr><td>' + name + '</td><td class="sp-n"><b>' + escape(signed ? sg(Math.round(x.mean * 10) / 10) : f1(x.mean)) + '</b></td><td class="sp-n">' + escape(f1(x.sd)) + '</td><td class="sp-n">' + escape(signed ? sg(x.p25) + ' to ' + sg(x.p75) : x.p25 + '–' + x.p75) + '</td><td class="sp-n">' + escape(signed ? sg(x.p10) + ' to ' + sg(x.p90) : x.p10 + '–' + x.p90) + '</td></tr>' : '');
+    const keys = (R.key_margins || []).length ? '<p class="sp-muted">Lands exactly on ' + R.key_margins.map((k) => escape(k.margin) + ' (either team): ' + pct(k.either_team)).join(' · ') + '.</p>' : '';
+    return '<div class="sp-table-wrap"><table class="sp-table sp-tb-table" data-nosort><thead><tr><th></th><th class="sp-n">Expected</th><th class="sp-n" title="Standard deviation of the model’s curve">SD</th><th class="sp-n">Middle 50%</th><th class="sp-n">8 in 10</th></tr></thead><tbody>' +
+      row('Total', R.total) + row(team(g.away_team) + ' score', R.away) + row(team(g.home_team) + ' score', R.home) + row(team(g.home_team) + ' margin', R.margin, true) + '</tbody></table></div>' + keys +
+      '<p class="sp-muted">' + escape(R.note || '') + '</p>';
+  }
   // Kalshi's own prices for this game beside the model's.
   function tbKalshiHtml(TB, g) {
     const K = TB.kalshi;
@@ -1013,6 +1025,7 @@ export function sportsFactory(host, doc, options) {
       '<h6>Check a bet</h6><div data-sp-part="tb-form">' + tbFormHtml(lg) + '</div>' +
       '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi, lg) +
       (TB.margin_bands ? '<h6>Winning margin</h6>' + tbBandsHtml(TB, g) : '') +
+      (TB.ranges ? '<h6>Score ranges</h6>' + tbRangesHtml(TB, g, lg) : '') +
       (TB.kalshi ? '<h6>Kalshi vs the model</h6>' + tbKalshiHtml(TB, g) : '') +
       (TB.venues ? '<h6>Kalshi and Polymarket vs the model</h6>' + tbVenuesHtml(TB) : '') +
       '<h6>Lines</h6>' + tbLadderHtml(TB, lg) + teamsBlock +
@@ -1267,7 +1280,7 @@ export function sportsFactory(host, doc, options) {
   // Clicking a player opens the player's page in place of the board (the address
   // carries ?player=, so the browser's Back button and shared links work): a
   // header with this season's numbers and the next game, then tabs.
-  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['range', 'Range'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
   const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
@@ -1315,6 +1328,8 @@ export function sportsFactory(host, doc, options) {
       const recent = list.slice(0, 10).map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
         (d != null && Math.abs(d) >= 0.05 ? ' <small class="' + (d > 0 ? 'sp-pos' : 'sp-neg') + '">' + (d > 0 ? '▲' : '▼') + escape(f1(Math.abs(d))) + '</small>' : '') + '</span>' +
+        // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
+        ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st) + ', last ' + recent.length + ' games') + '</div>';
     }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
   }
@@ -1345,7 +1360,7 @@ export function sportsFactory(host, doc, options) {
       const f = F.forecasts[st] || {};
       if (f.reason === 'position') return '';
       if (f.status !== 'ok') return '<tr><td>' + escape(label(st)) + '</td><td colspan="3" class="sp-muted sp-wrap">' + escape(modelReason(f, lg)) + '</td></tr>';
-      return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + '</td><td class="sp-lines">' +
+      return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + (typeof f.range_tested === 'number' ? '<small class="sp-range-held" title="How often the 80% range held on games the model was not fitted on, against the chance the curve gave it there (whole-number ends can carry more than 80%)">held ' + pct(f.range_tested) + (typeof f.range_expected === 'number' ? ' of ' + pct(f.range_expected) + ' expected' : '') + '</small>' : '') + '</td><td class="sp-lines">' +
         (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') + '</td></tr>';
     }).join('');
     const offNote = offPos.length ? '<p class="sp-muted sp-fc-off">Not modeled for this player: ' + escape(offPos.map(label).join(', ')) + '. ' +
@@ -1453,6 +1468,7 @@ export function sportsFactory(host, doc, options) {
         : 'Games where the player was on the field but recorded no stat are counted as zero (from the snap counts); games he did not play are not listed.') + '</p>';
     if (tab === 'lines') return linesTabHtml(lg);
     if (tab === 'books') return booksTabHtml(lg);
+    if (tab === 'range') return rangeTabHtml(lg);
     if (tab === 'opponents') return opponentsHtml(P, lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
@@ -1515,11 +1531,118 @@ export function sportsFactory(host, doc, options) {
       ((A.suggestions || []).length ? '<div class="sp-bk-why">' + A.suggestions.map((x) => '<p>' + escape(label(x.stat) + ': ' + x.suggestion) + '</p>').join('') + '</div>' : '') : '';
     return grids + acc + '<p class="sp-note">' + escape(G.note) + ' Graded results start with games from ' + escape(G.since) + '; a recalibration is only suggested after the same big miss in 3+ of his last 10 graded games, and nothing changes the picks.</p>';
   }
+  // ---- Range (lib/sports/distribution.mjs, 2026-12-11) ----------------------
+  // How one stat has spread out over his games, our model's curve with the
+  // ranges it was tested on, and the market's curve (the books' consensus
+  // with a width from a ladder, the books' own lines or the league), from
+  // stored records: no new request.
+  // His modeled stats, his position's key stats first (as the tiles), leaving
+  // out one he never records (a tight end's passing yards).
+  function rangeStatsOf(P, lg) {
+    const F = (P.forecast && P.forecast.forecasts) || {}, modeled = P.stats || [], key = keyStats(P, lg);
+    const active = (st) => (F[st] && F[st].status === 'ok') || (P.games || []).some((g) => g.played && isNum(gv(g, st)) && gv(g, st) > 0);
+    return key.filter((st) => modeled.includes(st)).concat(modeled.filter((st) => !key.includes(st))).filter(active);
+  }
+  function loadPlayerRange(page, lg) {
+    const L = league(lg), id = L.playerId, P = L.player;
+    if (!id || !P) return;
+    const stats = rangeStatsOf(P, lg), stat = L.prStat && stats.includes(L.prStat) ? L.prStat : stats[0];
+    if (!stat) return;
+    L.prStat = stat;
+    if (L.pr && L.pr.id === id && L.pr.stat === stat && (L.pr.pending || (L.pr.data && Date.now() - L.pr.at < 300000))) return;
+    const mine = () => L.pr && L.pr.id === id && L.pr.stat === stat;
+    L.pr = { id, stat, data: null, err: null, pending: true, at: Date.now() };
+    api('distribution', { sport: lg, player: id, stat }).then((data) => { if (mine()) L.pr.data = data; }, (err) => { if (mine()) L.pr.err = err; })
+      .then(() => { if (mine()) L.pr.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'range' && mine()) paint(page, 'ptab', playerTabHtml(lg, 'range')); });
+  }
+  const RANGE_TAG = { steady: 'Steady', usual: 'Usual swing', swingy: 'Swingy' };
+  const RANGE_VERDICT = { too_narrow: 'held less often than it says', too_wide: 'held more often than it says', about_right: 'about right' };
+  const pctW = (v) => (isNum(v) ? Math.round(v * 100) + '%' : '—');
+  const gamesN = (n) => n + (n === 1 ? ' game' : ' games');
+  function swingBadge(sw, what) {
+    if (!sw || !sw.tag) return '';
+    const why = (sw.tag === 'steady' ? 'Steadier' : sw.tag === 'swingy' ? 'Swingier' : 'About as swingy') + ' than usual for a player with his average' + (isNum(sw.ratio) ? ': his games spread ' + sw.ratio.toFixed(2) + '× the usual' : '') + ', over his last ' + sw.games + ' games' + (what ? ' ' + what : '') + '.';
+    return '<span class="sp-swing is-' + escape(sw.tag) + '" title="' + escape(why) + '">' + escape(RANGE_TAG[sw.tag] || sw.tag) + '</span>';
+  }
+  // The chart: his last games as bars (share of games at each value), our
+  // model's curve as a line and the market's as a dashed line, with the
+  // PrizePicks line marked. All on the same whole-number bands.
+  function rangeSvg(D) {
+    const C = D.chart;
+    if (!C || !C.past.length) return '';
+    const f = frame(), n = C.past.length, pc = (a) => (a || []).map((v) => v * 100);
+    const past = pc(C.past), model = C.model ? pc(C.model) : null, market = C.market ? pc(C.market) : null;
+    const top = Math.max(1, ...past, ...(model || []), ...(market || []));
+    const { y, grid } = yAxis(f, 0, top * 1.12);
+    const iw = f.W - f.L - f.R, bw = iw / n;
+    const xc = (i) => f.L + (i + 0.5) * bw;
+    const xv = (v) => f.L + ((v + 0.5 - C.start) / C.step) * bw;
+    const pp = (D.posted || []).find((x) => x.kind === 'prizepicks');
+    const ref = pp ? pp.line : null;
+    const binLabel = (i) => { const a = C.start + i * C.step; return C.step === 1 ? fv(a) : fv(a) + '–' + fv(a + C.step - 1); };
+    const cls = (i) => { const a = C.start + i * C.step; return ref == null ? 'is-at' : a > ref ? 'is-over' : a + C.step - 1 < ref ? 'is-under' : 'is-at'; };
+    let bars = '', xl = '';
+    const hov = [], every = Math.ceil(n / (f.narrow ? 8 : 16));
+    past.forEach((v, i) => {
+      if (v > 0) bars += '<rect class="sp-bar ' + cls(i) + '" x="' + (f.L + i * bw + 1).toFixed(1) + '" y="' + y(v).toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + (y(0) - y(v)).toFixed(1) + '" rx="1.5"/>';
+      if (i % every === 0) xl += '<text class="sp-ch-axis" x="' + xc(i).toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="middle">' + escape(fv(C.start + i * C.step)) + '</text>';
+      hov.push({ x: xc(i), y: y(Math.max(v, model ? model[i] : 0, market ? market[i] : 0)), label: binLabel(i) + ' ' + unitWord(D.stat) + '\n' + Math.round(v) + '% of his last ' + gamesN(C.games) +
+        (model ? '\nOur model ' + model[i].toFixed(1) + '%' : '') + (market ? '\nMarket ' + market[i].toFixed(1) + '%' : '') });
+    });
+    const poly = (a, c) => (a ? '<polyline class="' + c + '" points="' + a.map((v, i) => xc(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/>' : '');
+    const vline = ref != null && xv(ref) >= f.L && xv(ref) <= f.W - f.R ? '<line class="sp-ch-ref" x1="' + xv(ref).toFixed(1) + '" x2="' + xv(ref).toFixed(1) + '" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/><text class="sp-ch-tag sp-ch-tag-ref" x="' + (xv(ref) + 4).toFixed(1) + '" y="' + (f.T + 10) + '">PrizePicks ' + escape(fv(ref)) + '</text>' : '';
+    return svgOpen(f, label(D.stat) + ': his last ' + gamesN(C.games) + ' against our model’s and the market’s curves', hoverAttr(hov)) + grid + bars + poly(model, 'sp-rg-model') + poly(market, 'sp-rg-market') + vline + xl +
+      '<text class="sp-ch-axis" x="' + (f.L - 6) + '" y="' + (f.T - 3) + '" text-anchor="end">%</text></svg>' +
+      '<p class="sp-ch-legend"><span><i class="sp-swatch is-at"></i>His last ' + gamesN(C.games) + '</span>' + (model ? '<span><i class="sp-key-line sp-key-model"></i>Our model</span>' : '') + (market ? '<span><i class="sp-key-line sp-key-market"></i>Market (' + escape(rangeSource(D.market)) + ')</span>' : '') + (vline ? '<span><i class="sp-key-line sp-key-ref"></i>PrizePicks line</span>' : '') + '</p>';
+  }
+  function rangeSource(M) {
+    if (!M) return '';
+    return M.source === 'kalshi' ? 'width from Kalshi’s ladder' : M.source === 'polymarket' ? 'width from Polymarket’s ladder' : M.source === 'books_fit' ? 'width fitted across the books’ lines' : M.source === 'league' ? 'usual width at that number' : M.source;
+  }
+  function rangeTabHtml(lg) {
+    const L = league(lg), P = L.player, stats = rangeStatsOf(P, lg);
+    if (!stats.length) return '<p class="sp-muted">No stored games to measure yet.</p>';
+    const cur = L.prStat && stats.includes(L.prStat) ? L.prStat : stats[0];
+    const picker = '<div class="sp-ch-controls">' + seg('data-sp-pr-stat', stats.map((st) => [st, SHORT[st] || label(st)]), cur, 'Stat') + '</div>';
+    const R = L.pr;
+    if (!R || R.id !== L.playerId || R.stat !== cur || R.pending) return picker + '<p class="sp-loading">Measuring his range…</p>';
+    if (R.err) return picker + errorBox(R.err, 'player-range');
+    const D = R.data;
+    if (D.state === 'off') return '<p class="sp-muted">' + escape(D.message) + '</p>';
+    if (D.state !== 'ok') return picker + '<p class="sp-muted">No range for this stat.</p>';
+    const W = D.past || {}, M = D.model, K = D.market, unit = unitWord(D.stat);
+    const w20 = W.last20 || W.last10 || W.last5;
+    const lead = w20 && w20.games ? '<p class="sp-tb-lead">' + (w20.games === 1 ? 'His only stored game: <b>' + escape(f1(w20.mean)) + '</b> ' : 'Last ' + w20.games + ' games: averaged <b>' + escape(f1(w20.mean)) + '</b> ') + escape(unit) +
+      (isNum(w20.p10) ? ', 8 in 10 between <b>' + escape(fv(w20.p10)) + '</b> and <b>' + escape(fv(w20.p90)) + '</b> (standard deviation ' + escape(f1(w20.sd)) + ', ' + pctW(w20.cv) + ' of his average)' : '') + '. ' + swingBadge(D.swing) + '</p>' : '';
+    const range = (r) => (r ? escape(fv(r.low)) + '–' + escape(fv(r.high)) : '—');
+    const mk = (a, b) => (K && isNum(K.percentiles[a]) ? escape(fv(K.percentiles[a])) + '–' + escape(fv(K.percentiles[b])) : '—');
+    const held = (r) => (r && isNum(r.held) ? '<b>' + pctW(r.held) + '</b>' + (isNum(r.expected) ? ' <small class="sp-muted">of ' + pctW(r.expected) + '</small>' : '') + ' <small class="sp-muted">' + escape(RANGE_VERDICT[r.verdict] || '') + '</small>' : '<span class="sp-muted">not measured yet</span>');
+    const ranges = M || K ? '<h5>Ranges for his next game</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th>Percentiles</th><th class="sp-n">Our model</th><th class="sp-n" title="The curve’s own chance of landing on or between the two whole numbers: on a low count it is more than the percentiles’ gap">Its chance</th><th class="sp-n" title="How often the range held on games the model was not fitted on, of the chance the curve gave it there">Held in testing</th><th class="sp-n">Market</th></tr></thead><tbody>' +
+      [['25th–75th', 'r50', 'p25', 'p75'], ['10th–90th', 'r80', 'p10', 'p90'], ['5th–95th', 'r90', 'p5', 'p95']].map(([t, k, a, b]) => '<tr><td>' + t + '</td><td class="sp-n">' + (M ? range(M.ranges[k]) : '—') + '</td><td class="sp-n">' + (M ? pctW(M.ranges[k].chance) : '—') + '</td><td class="sp-n">' + (M ? held(M.ranges[k]) : '—') + '</td><td class="sp-n">' + mk(a, b) + '</td></tr>').join('') +
+      '<tr class="sp-bk-cons"><td>Center</td><td class="sp-n">' + (M ? escape(f1(M.mean)) + ' <small class="sp-muted">sd ' + escape(f1(M.sd)) + '</small>' : '—') + '</td><td></td><td></td><td class="sp-n">' + (K ? escape(f1(K.center)) + ' <small class="sp-muted">sd ' + escape(f1(K.sd)) + '</small>' : '—') + '</td></tr></tbody></table></div>' +
+      '<p class="sp-note">' + (M ? 'Our model: the forecast’s whole curve' + (M.recalibrated ? ' after its recalibration' : '') + (isNum(M.ranges_tested_on) ? '; “held” is the share of ' + num(M.ranges_tested_on) + ' held-out games that landed inside, against the chance the curve gave the range on those games' : '') + '. ' : '') +
+        (K ? 'Market: centered where ' + (K.center_source === 'books_consensus' ? num(K.books) + ' book' + (K.books === 1 ? '' : 's') + ' expect him to land' : 'the ' + escape(K.center_source) + ' ladder centers') + ', ' + escape(rangeSource(K)) + '.' +
+          (K.candidate_width ? ' A ' + escape(rangeSource(K.candidate_width)) + ' (sd ' + escape(f1(K.candidate_width.sd)) + ') is graded against it and takes over only after scoring better on 300+ games.' : '') : 'No market curve: no book or PrizePicks line for his next game is stored yet.') +
+        (D.compare && isNum(D.compare.model_minus_market) ? ' Our model sits ' + escape(f1(Math.abs(D.compare.model_minus_market))) + ' ' + (D.compare.model_minus_market >= 0 ? 'above' : 'below') + ' the market' + (isNum(D.compare.width_ratio) ? '; the market’s curve is ' + escape(D.compare.width_ratio.toFixed(2)) + '× as wide' : '') + '.' : '') + '</p>' : '';
+    const WIN = [['last5', 'Last 5'], ['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'This season']].filter(([k]) => W[k] && W[k].games);
+    const windows = WIN.length ? '<h5>How his games spread out</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th>Games</th><th class="sp-n">n</th><th class="sp-n">Avg</th><th class="sp-n">Median</th><th class="sp-n" title="Standard deviation: how far a typical game lands from his average">SD</th><th class="sp-n" title="Standard deviation as a share of the average">CV</th><th class="sp-n" title="8 in 10 of these games landed between">10th–90th</th><th class="sp-n" title="Above 0: rare big games pull the average up; below 0: rare low games pull it down">Skew</th><th class="sp-n" title="Games at 125%+ of his average">Boom</th><th class="sp-n" title="Games at 75% or less of his average">Bust</th></tr></thead><tbody>' +
+      WIN.map(([k, t]) => { const x = W[k]; return '<tr><td>' + t + '</td><td class="sp-n">' + num(x.games) + '</td><td class="sp-n">' + escape(f1(x.mean)) + '</td><td class="sp-n">' + escape(fv(x.median)) + '</td><td class="sp-n">' + escape(isNum(x.sd) ? f1(x.sd) : '—') + '</td><td class="sp-n">' + pctW(x.cv) + '</td><td class="sp-n">' + escape(isNum(x.p10) ? fv(x.p10) + '–' + fv(x.p90) : '—') + '</td><td class="sp-n">' + escape(isNum(x.skew) ? x.skew.toFixed(2) : '—') + '</td><td class="sp-n">' + pctW(x.boom) + '</td><td class="sp-n">' + pctW(x.bust) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' + (D.per36 && D.per36.last20 && D.per36.last20.games ? '<p class="sp-note">Per 36 minutes (games of 10+ minutes): last ' + num(D.per36.last20.games) + ' average ' + escape(f1(D.per36.last20.mean)) + (isNum(D.per36.last20.sd) ? ', sd ' + escape(f1(D.per36.last20.sd)) : '') + (D.per36.season && D.per36.season.games ? '; all stored games ' + escape(f1(D.per36.season.mean)) + (isNum(D.per36.season.sd) ? ', sd ' + escape(f1(D.per36.season.sd)) : '') : '') + '. A spread that shrinks per minute comes from his playing time, not his scoring rate.</p>' : '') : '';
+    const LG = D.ladder || { rows: [], games: {} }, cols = [['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'Season']].filter(([k]) => LG.games && LG.games[k]);
+    const ladder = LG.rows.length ? '<h5>Over each line</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th class="sp-n">Line</th><th>Posted by</th>' + cols.map(([k, t]) => '<th class="sp-n">' + t + ' <small class="sp-muted">' + num(LG.games[k]) + '</small></th>').join('') + '<th class="sp-n">Our model</th><th class="sp-n">Market</th></tr></thead><tbody>' +
+      LG.rows.map((r) => '<tr' + (r.posted ? ' class="sp-rg-posted"' : '') + '><td class="sp-n"><b>' + escape(fv(r.line)) + '</b></td><td>' + escape((r.posted || []).map((x) => (x === 'prizepicks' ? 'PrizePicks' : x === 'goblin' ? 'Goblin' : x === 'demon' ? 'Demon' : bookName(x))).join(', ')) + '</td>' +
+        cols.map(([k]) => '<td class="sp-n">' + pctW(r.over[k]) + '</td>').join('') + '<td class="sp-n">' + pctW(r.model_over) + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sp-note">Share of games over each line (a push on a whole line counts as not over). Posted lines are the newest the hourly scan stored for his next game.</p>' :
+      '<h5>Over each line</h5><p class="sp-muted">Shows once he has 5+ stored games or a posted line for his next game.</p>';
+    return picker + lead + rangeSvg(D) + ranges + windows + ladder + '<p class="sp-note">' + escape((D.notes || []).join(' ')) + '</p>';
+  }
   function loadGameBooks(page, lg, id, startUtc) {
     const L = league(lg), date = etDateOf(startUtc);
     if (!date || date < LH_START) { L.gbk = { id, none: true }; return; }
-    L.gbk = { id, data: null, err: null };
-    api('book-grid', { sport: lg, game: id, date, sort: 'spread' }).then((data) => { if (L.gbk && L.gbk.id === id) L.gbk.data = data; }, (err) => { if (L.gbk && L.gbk.id === id) L.gbk.err = err; })
+    L.gbk = { id, data: null, err: null, moves: null };
+    // The moneyline's moves through the day (probability ranges, 2026-12-11); a miss only leaves it out.
+    const moves = api('distribution', { sport: lg, game: id }).catch(() => null);
+    Promise.all([api('book-grid', { sport: lg, game: id, date, sort: 'spread' }), moves]).then(([data, mv]) => { if (L.gbk && L.gbk.id === id) { L.gbk.data = data; L.gbk.moves = mv && mv.state === 'ok' ? mv.moneyline : null; } }, (err) => { if (L.gbk && L.gbk.id === id) L.gbk.err = err; })
       .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-books', gameBooksHtml(lg)); });
   }
   function gameBooksHtml(lg) {
@@ -1540,8 +1663,11 @@ export function sportsFactory(host, doc, options) {
     const ps = (D.players || []).filter((x) => (x.consensus.books || 0) >= 2).slice(0, 30);
     const players = ps.length ? '<h5>Player lines: where the books expect each to land</h5><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Player</th><th>Stat</th><th class="sp-n">Books</th><th class="sp-n">Low–high</th><th class="sp-n">Consensus</th><th class="sp-n">PrizePicks</th><th class="sp-n">Model</th><th class="sp-n">Last 10</th></tr></thead><tbody>' +
       ps.map((x) => '<tr' + (x.check_why ? ' class="sp-bk-out"' : '') + '><td><button type="button" class="sp-link" data-sp-bk-player="' + escape(x.player_id) + '">' + escape(names[x.player_id] || x.player_id) + '</button></td><td>' + escape(SHORT[x.stat] || label(x.stat)) + '</td><td class="sp-n">' + num(x.consensus.books) + '</td><td class="sp-n">' + escape(x.consensus.range ? x.consensus.range.low.toFixed(1) + '–' + x.consensus.range.high.toFixed(1) : '—') + '</td><td class="sp-n"><b>' + escape(isNum(x.consensus.landing) ? x.consensus.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(x.prizepicks ? fv(x.prizepicks.line) : '—') + '</td><td class="sp-n">' + escape(x.model ? x.model.mean.toFixed(1) : '—') + (x.check_why ? ' <small class="sp-out">check why</small>' : '') + '</td><td class="sp-n">' + escape(isNum(x.last10_avg) ? x.last10_avg.toFixed(1) : '—') + '</td></tr>').join('') + '</tbody></table></div>' : '';
-    if (!gameTable && !players) return open('<p class="sp-muted">No book lines are stored for this game yet.</p>');
-    return open(gameTable + players + '<p class="sp-note">' + escape(D.note) + ' A row marked check why: our model sits 15%+ from the books and his last 10 games side with the books; open the player’s Books tab for the reasons.</p>');
+    const MV = G.moves, hw = MV && MV.home_win, bk = MV && MV.books;
+    const moves = hw || bk ? '<h5>Moneyline through the day</h5><p class="sp-muted">' + (hw ? escape(home) + ' win chance (the books’ median, margin removed) opened ' + lhPct(hw.open) + ', now ' + lhPct(hw.now) + ' (high ' + lhPct(hw.high) + ', low ' + lhPct(hw.low) + ', ' + num(hw.steps) + ' reading' + (hw.steps === 1 ? '' : 's') + '). ' : '') +
+      (bk ? 'The ' + num(bk.count) + ' book' + (bk.count === 1 ? '' : 's') + ' now range ' + lhPct(bk.home_win_low) + ' (' + escape(bookName(bk.lowest)) + ') to ' + lhPct(bk.home_win_high) + ' (' + escape(bookName(bk.highest)) + '), ' + num(bk.price_changes) + ' price change' + (bk.price_changes === 1 ? '' : 's') + ' so far.' : '') + '</p>' : '';
+    if (!gameTable && !players && !moves) return open('<p class="sp-muted">No book lines are stored for this game yet.</p>');
+    return open(gameTable + moves + players + '<p class="sp-note">' + escape(D.note) + ' A row marked check why: our model sits 15%+ from the books and his last 10 games side with the books; open the player’s Books tab for the reasons.</p>');
   }
 
   // ---- Line moves (lib/sports/line-history.mjs, 2026-12-03) ----------------
@@ -3928,9 +4054,11 @@ export function sportsFactory(host, doc, options) {
       if (body) body.setAttribute('aria-label', b.textContent);
       if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
       if (L.ptab === 'books') loadPlayerBooks(page, lg);
+      if (L.ptab === 'range') loadPlayerRange(page, lg);
       if (L.player) { paint(page, 'ptab', playerTabHtml(lg, L.ptab)); fitCharts(page); }
       return true;
     }
+    if ((b = t.closest('[data-sp-pr-stat]')) && L.player) { L.prStat = b.getAttribute('data-sp-pr-stat'); loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); return true; }
     if ((b = t.closest('[data-sp-lh-game]')) && L.lh) { L.lh.pick = b.getAttribute('data-sp-lh-game'); L.lh.stat = null; fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
     if ((b = t.closest('[data-sp-lh-stat]')) && L.lh) { L.lh.stat = b.getAttribute('data-sp-lh-stat'); fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
     if ((b = t.closest('[data-sp-bk-player]'))) {
@@ -4247,6 +4375,7 @@ export function sportsFactory(host, doc, options) {
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
         else if (what === 'player-books' && L) { L.pb = null; loadPlayerBooks(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'books')); }
+        else if (what === 'player-range' && L) { L.pr = null; loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); }
         else if (what === 'game-books' && L && L.game && L.game.game) { loadGameBooks(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-books', gameBooksHtml(lg)); }
         else if (what === 'game-lines' && L && L.game && L.game.game) { loadGameLines(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-lines', gameLinesHtml(lg)); }
         else if (what === 'search' && L) search(page, lg, L.query);

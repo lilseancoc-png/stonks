@@ -801,6 +801,28 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(Object.keys(bbOne.results.lists).join() === 'moneyline' && bbOne.results.lists.moneyline.length <= 1, 'best bets: one list, limited');
   const bbOff = (await tool('sports_best_bets', { sport: 'nba' }, { env: { SPORTS_BEST_BETS: '0' } })).structuredContent;
   ok(bbOff.warnings.some((w) => /^OFF:/.test(w)) && bbOff.results.state === 'off', 'best bets: the switch turns it off');
+  // Probability ranges (distribution*.mjs, 2026-12-11), from the same stored
+  // line history, model and team model; nothing written, no AI.
+  const w0 = writes.length;
+  const dist = (await tool('sports_distribution', { sport: 'nba', player_id: bosStar.player_id, stat: 'points' })).structuredContent;
+  const DR = dist.results;
+  ok(dist.ai_calls === 0 && DR.state === 'ok' && DR.past.last20.games === 20 && isFinite(DR.past.last20.sd) && DR.swing && DR.lines_stored && DR.next_game.game_id === 'mnext1', 'distribution: his past spread, swing tag and next game with stored lines');
+  ok(DR.model && ['r50', 'r80', 'r90'].every((k) => DR.model.ranges[k].low <= DR.model.ranges[k].high && DR.model.ranges[k].held > 0) && DR.model.ranges_tested_on > 0, 'distribution: the model’s ranges with how often each held');
+  ok(DR.market && DR.market.center_source === 'books_consensus' && DR.market.source === 'league' && dist.warnings.some((w) => /^MARKET_WIDTH_LEAGUE/.test(w)), 'distribution: three books at one line = the league width, said');
+  ok(DR.ladder.rows.some((r) => r.line === 24.5 && r.posted.includes('prizepicks') && r.model_over > 0 && r.market_over > 0) && DR.chart.past.length > 0, 'distribution: the posted line in the ladder; the chart bins');
+  const dg = (await tool('sports_distribution', { sport: 'nba', game_id: 'mnext1' })).structuredContent.results;
+  ok(dg.state === 'ok' && dg.ranges.total.p10 < dg.ranges.total.p90 && dg.ranges.margin && dg.moneyline.home_win.now === 0.64 && dg.moneyline.books.count === 2 && dg.moneyline.books.apart === 0.01, 'distribution: a game’s score ranges and moneyline moves');
+  const drec = (await tool('sports_distribution', { sport: 'nba', record: true })).structuredContent;
+  ok(drec.results.state === 'empty' && drec.warnings.some((w) => /^NOT_GRADED_YET/.test(w)), 'distribution: the record says nothing is graded yet');
+  eq(JSON.parse((await tool('sports_distribution', { sport: 'nba', player_id: bosStar.player_id })).content[0].text).error.code, 'INVALID_INPUT', 'distribution: a player needs a stat');
+  eq(JSON.parse((await tool('sports_distribution', { sport: 'nba', player_id: bosStar.player_id, game_id: 'mnext1', stat: 'points' })).content[0].text).error.code, 'INVALID_INPUT', 'distribution: one target at a time');
+  ok((await tool('sports_distribution', { sport: 'nba', game_id: 'mnext1' }, { env: { SPORTS_DISTRIBUTIONS: '0' } })).structuredContent.warnings.some((w) => /^OFF:/.test(w)), 'distribution: the switch turns it off');
+  const gpR = (await tool('sports_get_player', { sport: 'nba', player_id: bosStar.player_id })).structuredContent.results;
+  ok(gpR.ranges?.points?.last20?.games === 20 && gpR.ranges.points.model_range?.stated === 0.8 && typeof gpR.forecast.forecasts.points.range_tested === 'number' && typeof gpR.forecast.forecasts.points.sd === 'number', 'get_player: ranges and the tested 80% range');
+  ok((await tool('sports_get_player', { sport: 'nba', player_id: bosStar.player_id }, { env: { SPORTS_DISTRIBUTIONS: '0' } })).structuredContent.results.ranges === undefined, 'get_player: no ranges when switched off');
+  const toR = (await tool('sports_team_odds', { sport: 'nba', game_id: 'mnext1' })).structuredContent.results;
+  ok(toR.ranges?.total && toR.ranges.home && toR.ranges.away && /league-wide width/.test(toR.ranges.note), 'team_odds: score and total ranges');
+  ok(writes.length === w0, 'distribution reads write nothing');
   // Prediction-market signals (venue-signals.mjs, 2026-12-10).
   const sStart = new Date(NOW + 5 * 3600000).toISOString(), sDay = new Date(NOW + 5 * 3600000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   put('venue-signals', { sport: 'nba' }, { schema_version: 1, version: 'venue-signals-1', sport: 'nba', updated_utc: new Date(NOW).toISOString(), entries: [],
