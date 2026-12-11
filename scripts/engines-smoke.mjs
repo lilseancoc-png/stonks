@@ -30,7 +30,7 @@ import { prepareReports, earnView, fundCore } from "../lib/engines/earn.mjs";
 import { buildMacro, fearReading } from "../lib/engines/macro.mjs";
 import { engineStats, summarize, scoreBand, tradeUsd, flatTradeUsd } from "../lib/engines/record.mjs";
 import { runBacktest, publicResult } from "../lib/engines/backtest.mjs";
-import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, buildEngineViews, buildEnginesView, flagshipCompare, enginesEnabled, liveVsHistory, LIVE_VS_HISTORY, ENGINES_RECORD_KEY, ENGINES_STATE_KEY, ENGINES_VIEW_KEY, fearGreedCtx, sizingCompare, SIZE_READ_MIN, auxViews, realAllocPrior, ENGINES_ALLOC_PRIOR_PATH } from "../lib/engines/index.mjs";
+import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, buildEngineViews, buildEnginesView, corePeakUsd, flagshipCompare, enginesEnabled, liveVsHistory, LIVE_VS_HISTORY, ENGINES_RECORD_KEY, ENGINES_STATE_KEY, ENGINES_VIEW_KEY, fearGreedCtx, sizingCompare, SIZE_READ_MIN, auxViews, realAllocPrior, ENGINES_ALLOC_PRIOR_PATH } from "../lib/engines/index.mjs";
 import { isPremiumKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { DIAL, accountLimits } from "../lib/owner-controls.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
@@ -4847,5 +4847,31 @@ ok("entry EV gate: a live run stamps the same expected gain the trade's chance-o
   const off = { record: emptyRecord(), state: emptyState() };
   runEngines({ loaded: off, ...fixture(NOW_AM, { tweak: (x) => { x.env = { ...(x.env || {}), ENGINES_EV_GATE: "0" }; } }) });
   assert.ok(off.record.open.every((t) => !t.evGate), "off: no read on any trade");
+});
+ok("engines page (2026-12-11): a core engine's money put in is the most it held at once; the All tab counts slot use", () => {
+  const sh = (n, mid) => ({ structure: "shares", shares: n, mid, optionType: "call" });
+  // One $49,760 lot held since entry: the money put in is that lot, not the
+  // NAV lot size (about $1 million for the Trend follower).
+  assert.equal(corePeakUsd([{ entryDate: "2026-11-17T16:06:00Z", contract: sh(68, 731.76) }]), 49760);
+  // A monthly rotation sells, then buys at the same time: not counted twice.
+  const rot = [
+    { entryDate: "2026-11-03T16:00:00Z", exitDate: "2026-12-01T16:08:00Z", contract: sh(100, 100) },
+    { entryDate: "2026-11-03T16:00:00Z", contract: sh(50, 100) },
+    { entryDate: "2026-12-01T16:08:00Z", contract: sh(100, 100) },
+    { entryDate: "2026-11-05T16:00:00Z", exitDate: "2026-11-06T16:00:00Z", outcome: "void", contract: sh(1000, 100) },
+  ];
+  assert.equal(corePeakUsd(rot), 15000);
+  assert.equal(corePeakUsd([]), 0);
+  // Slot use: twins and paper trials ride outside the slots.
+  const base = { engine: "technicals", side: "call", entryDate: "2026-12-04T16:10:00Z", optionPnlPct: 10 };
+  const open = [
+    { ...base, tradeId: "TEC:AAA-S-1", symbol: "AAA", setup: "pullback", contract: sh(10, 100) },
+    { ...base, tradeId: "TEC:BBB-S-1", symbol: "BBB", setup: "pullback", twinOf: "TEC:BBB-C-1", contract: sh(10, 100) },
+    { ...base, tradeId: "TEC:CCC-S-1", symbol: "CCC", setup: "fib-pullback", trial: true, contract: sh(10, 100) },
+  ];
+  const v = buildEnginesView({ record: { open, closed: [] }, state: emptyState(), ctx: CTX, builtAtIso: NOW_AM });
+  const c = v.compare.find((x) => x.id === "technicals");
+  assert.equal(c.open, 3);
+  assert.deepEqual(c.slotUse, { used: 1, twins: 1, trials: 1, pooled: 0, openUsd: 300 });
 });
 console.log(`${passed} engine checks passed${process.exitCode ? " (with failures)" : ""}`);
