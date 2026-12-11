@@ -16,6 +16,7 @@ import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs"
 import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/threads.mjs";
 import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
 import { buildCoverage, endpointIdOf } from "../lib/audit/coverage.mjs";
+import { failDetail } from "../lib/audit/util.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
@@ -326,6 +327,19 @@ await t("in-page probe runs on a real page", async () => {
     assert.equal(p.junk.length, 1); assert.equal(p.units.length, 1);
     assert.equal(p.unnamed, 1); assert.equal(p.sortBad.length, 1); assert.ok(p.overflow);
   } finally { await browser.close(); }
+});
+
+await t("a failed test keeps the assert message that the tail drops", () => {
+  const out = ["node:internal/modules/run_main:123", "    triggerUncaughtException(", "    ^", "",
+    "AssertionError [ERR_ASSERTION]: the print that reported this morning is marked Reported",
+    "    at ok (file:///w/stonks/scripts/site-next-browser.mjs:147:30)", "    at file:///w/stonks/scripts/site-next-browser.mjs:176:7 {",
+    "  generatedMessage: false,", "  code: 'ERR_ASSERTION',", "  actual: false,", "  expected: true,", "  operator: '==',", "  diff: 'simple'", "}", "", "Node.js v22.23.5"].join("\n");
+  const d = failDetail(out);
+  assert.match(d, /^AssertionError \[ERR_ASSERTION\]: the print that reported/);
+  assert.match(d, /site-next-browser\.mjs:147/);
+  assert.match(d, /Node\.js v22/);
+  assert.equal(failDetail("TypeError: x is not a function\n  at y"), "TypeError: x is not a function\n  at y", "a short output is kept as is");
+  assert.equal(failDetail("2 checks failed"), "2 checks failed", "no error line: the plain tail");
 });
 
 if (process.env.AUDIT_SMOKE_SHOW) for (const c of storeChecks) console.log(r(c.id).state.padEnd(5), c.id, "-", r(c.id).finding, process.env.AUDIT_SMOKE_SHOW === c.id ? JSON.stringify(r(c.id).items) : "");
