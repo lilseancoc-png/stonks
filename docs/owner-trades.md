@@ -69,6 +69,25 @@ mirror only to explain holdings:
 - A spread held before the holdings baseline (an approved outside group) that
   the Owner closes or resizes by hand no longer pauses the account, as long
   as the change matches the Owner's own fills on every leg exactly.
+- **A hand sale of an engine's own contract (2026-12-11,
+  `adoptOwnerHandCloses` in `lib/webull-mirror.mjs`).** When the Owner sells,
+  by hand, exactly the contracts one engine trade holds, the mirror records
+  that sale as the trade's exit (source `owner-hand`, close reason
+  `owner-hand-close`) instead of holding the trade for review. Exact means:
+  a fully filled one-leg sell placed in the app after the holdings baseline
+  and after the trade filled (`sells` in `ownerSleeve`), the Owner's net on
+  the contract equal to minus that count, nothing held there at the baseline,
+  Webull now flat on it, no Owner order still working on it, and one open
+  long single-leg engine trade holding exactly that count with every order
+  confirmed. Anything else (part of the trade sold, more sold than it held, a
+  Top Picks trade, two trades on the contract) keeps the old alert on My
+  trades. The next scan drops the order from the Owner's record (adoption
+  wins), and the engine record closes the trade at the sale price as not
+  counted ([`engines.md`](engines.md) "Webull settles the record"). No order
+  is sent. Site switch `WEBULL_HAND_CLOSE` (Owner Settings → Live site, on;
+  needs `OWNER_TRADES` on). This is the only way an Owner trade reaches an
+  engine trade, and only to end one the Owner already ended; it never counts
+  in any engine metric.
 
 The sleeve never creates, changes or cancels an order. If this run's read
 fails, the last saved record still explains what the Owner was known to hold;

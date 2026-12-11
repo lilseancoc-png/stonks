@@ -3447,6 +3447,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The event desk trades (2026-12-04) the same way.
   const ed = spawnSync(process.execPath, [new URL("./engines-event-desk-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (ed.status !== 0) { console.log("FAIL engines event desk smoke"); process.exitCode = 1; }
+  // The Webull settles and hand-close adoption (2026-12-11) the same way.
+  const ws = spawnSync(process.execPath, [new URL("./engines-webull-settle-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (ws.status !== 0) { console.log("FAIL engines webull settle smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------
