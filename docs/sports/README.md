@@ -815,6 +815,89 @@ writes). Research only: never a pick, a model input or an order.
   `node scripts/sports-outlier-book-smoke.mjs` (run by
   `sports-best-bets-smoke`).
 
+## Probability ranges (2026-12-11)
+
+Owner ask: "Convert projections into probability distributions, so we
+understand how volatile a player or moneyline has been. Looking at deviations
+and other metrics." Plan (Claude Doc):
+https://claude.ai/artifact/NCbeuGzjVCNGZ3e5JaKzs9; the Owner picked "All three
+phases, in order". This is Phases 1 and 2; Phase 3 (a player's own width at
+far lines, gated per stat under the 300-line + holdout rule) follows. No AI,
+no new request: everything comes from stored records.
+
+- **Past games** (`lib/sports/distribution.mjs`). For one stat: mean, median,
+  standard deviation (n - 1), CV, 10th-90th percentile, skew (adjusted
+  Fisher-Pearson) and boom / bust shares (125%+ / 75%- of his average) over his
+  last 5, 10, 20 and 50 games and this season. An sd or skew needs 10+ games;
+  a longer window shows only once he has more games than the shorter one. His
+  hit rate at half-point lines across his usual range (plus every posted
+  line); a push on a whole line is counted apart. Per 36 minutes (NBA, games of
+  10+ minutes) beside it.
+- **Swing tag.** Steady (0.85x or less) / usual / swingy (1.15x or more): his
+  last 20-50 games' sd against the model's usual sd at his average
+  (`varianceOf`). On the player tiles, the Range tab, the props board card and
+  the MCP (`sports_get_board` `swing`, last 50 with his current team).
+- **Our model's curve.** The forecast's whole curve (`modelCurve`): its 5th to
+  95th percentiles (one pass, `quantilesOf`, same answers as `quantileOf`) and
+  the 25th-75th / 10th-90th / 5th-95th ranges. Each range carries the curve's
+  own `chance` of landing on or between its whole-number ends (`rangeChance`):
+  on a low count the ends take whole steps, so a steals 25th-75th range of 0-1
+  can carry 80% of the curve. `buildModel` measures on the held-out games
+  (`evaluation[stat].test.ranges`, same cross-fitted recalibration as the page)
+  how often each range `held` and the chance the curve gave it there
+  (`expected`); a range whose held share is 5+ points off its expected is marked
+  too narrow / too wide. On the Dec 10 archive every NBA stat's 10th-90th range
+  held within 3 points of its expected; NFL receiving yards held 95% of 85%
+  (too wide) and rush + rec yards 74% of 81% (too narrow). `forecastStat` adds
+  `sd`, `range_tested` and `range_expected`.
+- **The market's curve** (`marketCurve`). Centered on the books' consensus
+  landing spot (`gridFromSeries`) with the league's usual width at that
+  number. A Kalshi / Polymarket ladder fit (0.3-3x the league width) or a normal
+  fit across 3+ books posting at least two different lines (0.5-2x) is kept as
+  `candidate_width`; the record grades it against the league width
+  (`width_check`), and it replaces the league width for a stat only after
+  scoring better on 300+ graded rows (`status.integrity.distributions
+  .width_trusted`). On Dec 3-8 NBA results (2,725 rows, 841 with a books fit)
+  the fit scored worse (ranked probability score 2.24 vs 2.21 overall).
+  `source` always names the width used.
+- **Games** (`gameRanges`, `moneylineMoves`). The team model's margin, total and
+  each team's score as sd and percentiles (NFL: how often it lands exactly on
+  3, 7, 10, 14), on the game panel's Team bets (`team_bets.ranges`). The
+  moneyline's moves through the day (the books' median no-vig home win chance
+  at each change; each book's newest chance, how far apart, price changes) in
+  the game panel's Books section. A team's own width is not used: it did not
+  hold up from one half-season to the next (NBA margin r 0.07).
+- **Where it shows.** The player page's **Range** tab (stat picker; chart of
+  his last 50 games against both curves with the PrizePicks line; ranges with
+  their tested record; the spread table; the line ladder), SD and swing on the
+  tiles, "held N%" under the forecast's 80% range and in the pick explanation,
+  the swing tag on board cards, score ranges and moneyline moves on the game
+  panel. Route op `distribution` (`player` + `stat`, `game`, or `record=1`);
+  the `player` op adds `ranges`. MCP: `sports_distribution`, plus `ranges` on
+  `sports_get_player` and `sports_team_odds`.
+- **Record (Phase 2,** `lib/sports/distribution-record.mjs`). After each props
+  scan, `freezeDistributions` (lease `sports-distributions-<sport>`) keeps, for
+  every player stat of today's games not started yet, the model's mean,
+  variance and recalibration, the market's center, width and source, the
+  league width and every posted line (PrizePicks standard, Goblin, Demon, each
+  book) in `<sport>/distributions.json` (5 days; a game's copy is replaced while
+  its lines move, so the last copy before the start is graded; no write when
+  nothing changed). The data job grades finished games
+  (`updateDistributionRecord`, `<sport>/distribution-record.json`, 120 days,
+  20,000 rows; waits for the box score; a player who did not play is voided):
+  Brier score and log loss at every posted line for the model, the market and
+  the market at the league width (two books at the same number count once),
+  near vs far lines (one model sd from its mean), by kind of line, the ranked
+  probability score of each whole curve, how often each range held against the
+  chance the curve gave it (`expected`), the fitted market width against the
+  league width on the same rows (`width_check`), and the
+  players in thirds by width ratio (his last-50 sd / the model's). A verdict
+  needs 300 scored lines a stat. A record only: nothing reads it into a pick.
+- **Switch.** Owner Settings site switch `SPORTS_DISTRIBUTIONS` (Vercel `0`
+  too): off hides the tab, tags, bands and the tool and stops freezing and
+  grading; the record stays. Test: `node scripts/sports-distribution-smoke.mjs`
+  (run by `sports-ai-notes-smoke`), plus the MCP smoke.
+
 ## Reason paragraphs (2026-12-10)
 
 Owner asks: "we can use haiku reason paragraph on best bets and for any other

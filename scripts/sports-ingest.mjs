@@ -82,9 +82,10 @@ async function main() {
     store = (await import('../lib/datastore.mjs')).store;
     if (store.backend !== 'r2') throw new Error('Sports records need the R2 store (set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
     // The Owner Settings site switches that reach this job ("Sports line
-    // history", "Sports stale-line flag", "Soccer closing-odds check"): read
+    // history", "Sports stale-line flag", "Soccer closing-odds check", and
+    // since 2026-12-11 "Sports probability ranges"): read
     // once; an env value already set wins; an unreadable file leaves them on.
-    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS'];
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS', 'SPORTS_DISTRIBUTIONS'];
     if (SITE_KEYS.some((k) => process.env[k] == null)) {
       try {
         const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');

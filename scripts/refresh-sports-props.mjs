@@ -22,6 +22,8 @@ import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
+import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
+import { distributionsOn } from '../lib/sports/distribution.mjs';
 import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
 import { slateGameDay } from '../lib/mcp/sports-more-tools.mjs';
@@ -34,8 +36,9 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
-// "Sleeper injury news" and "Sports best-bets summary".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES'];
+// "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
+// "Sports probability ranges".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -292,6 +295,15 @@ for (const sport of requested ? [requested] : ALL) {
       const b = await freezeBestBets({ store, load: recordLoader(store), sport, now: Date.now(), injuries: injuriesRead });
       bestSummary = b.summary || null;
       console.log(`${sport}: best bets ${b.state}${b.state === 'ok' ? `; ${b.picks} picks, ${b.games} game copies${b.first ? ', first copy of the day' : ''}` : ''}${injuriesRead ? '' : ' (no injury report)'}`);
+    }
+    // Probability ranges kept score (lib/sports/distribution-record.mjs,
+    // 2026-12-11): the model's and the market's curve for every player stat
+    // of today's games not started yet, from the line history just written;
+    // the last copy before each game is graded by the data job. No new
+    // request, no AI. Counts only in the log.
+    if (gameLines && distributionsOn()) {
+      const d = await freezeDistributions({ store, load: recordLoader(store), sport, now: Date.now() });
+      console.log(`${sport}: probability ranges ${d.state}${d.state === 'ok' ? `; ${d.games} games priced, ${d.changed} copies changed` : ''}`);
     }
     if (gameLines && aiNotesOn()) {
       const line = await notesFor(sport, { summary: bestSummary, sources: sourcesRead }).catch(() => 'reason paragraphs unavailable (unexpected error)');

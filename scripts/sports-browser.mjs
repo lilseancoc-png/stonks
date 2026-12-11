@@ -180,6 +180,18 @@ const LINE_HISTORY_FIXTURE = await (async () => {
   const fake = { rawGet: async () => gzipSync(JSON.stringify(file)) };
   return { schema_version: 1, ...(await lineHistoryView({ store: fake, sport: 'nfl', playerId: '00-0003', date: '2026-12-06' })) };
 })();
+// A full Range read (probability ranges, 2026-12-11) made by the real
+// builder: 25 games, a forecast whose ranges were tested, three books and
+// PrizePicks with a Goblin.
+const RANGE_FIXTURE = await (async () => {
+  const { playerDistribution } = await import('../lib/sports/distribution.mjs');
+  const values = [7, 4, 6, 9, 3, 5, 8, 6, 2, 7, 5, 6, 10, 4, 6, 5, 7, 3, 8, 6, 5, 4, 9, 6, 7];
+  const model = { context: { spread: { receptions: { a: 0.6, b: 0.55 } }, calibration: {} }, evaluation: { receptions: { test: { ranges: { r50: 0.51, r80: 0.79, r90: 0.88, n: 412, expected: { r50: 0.57, r80: 0.84, r90: 0.93 } } } } } };
+  const grid = { sd: 2.1, consensus: { landing: 5.9, books: 3 }, prizepicks: { line: 5.5, goblin: [3.5], demon: [] },
+    books: [{ book: 'draftkings', line: 5.5, over_no_vig: 0.56 }, { book: 'fanduel', line: 6.5, over_no_vig: 0.42 }, { book: 'betmgm', line: 5.5, over_no_vig: 0.55 }] };
+  const d = playerDistribution({ sport: 'nfl', stat: 'receptions', values, seasonValues: values.slice(0, 12), forecast: { status: 'ok', mean: 5.8, quality: 'ok' }, model, grid });
+  return { schema_version: 1, ...d, state: 'ok', player: { player_id: '00-0003', name: 'Travis Kelce', team: 'KC', position: 'TE' }, season: 2026, lines_stored: true, ladders: 0, stats: ['receptions', 'receiving_yards'], notes: ['Display only: nothing here changes a pick or a chance used by a pick.'] };
+})();
 try {
   for (const role of ['anonymous', 'member', 'owner']) for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
@@ -294,7 +306,7 @@ try {
         assert.equal(new URL(page.url()).searchParams.get('player'), '00-0003', 'the player page has its own address');
         assert(!(await page.locator('#sports-nfl-root .sp-board').isVisible()) && !(await page.locator('#sports-nfl-root .sp-side').isVisible()), 'the player page takes the place of the board');
         assert(/Back to games/.test(await page.locator(FP + '[data-sp-close="player"]').innerText()), 'the back button names where it returns');
-        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 9, 'nine player tabs');
+        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 10, 'ten player tabs');
         assert(await page.locator(FP + '.sp-pp-tile').count() >= 3, 'season tiles for the key stats');
         const ppHead = await page.locator(FP + '.sp-pp-head').innerText();
         assert(/Next game/i.test(ppHead) && /DEN/.test(ppHead), 'the head shows the next game: ' + ppHead);
@@ -305,6 +317,34 @@ try {
         await page.keyboard.press('End');
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-sp-ptab')), 'pick', 'End goes to the last tab');
         await page.keyboard.press('Home');
+        // Range (probability ranges, 2026-12-11): his spread over his games,
+        // with the model's and the market's curves when there are any, from
+        // the real route op.
+        {
+          const rq = page.waitForRequest((r) => /sports=distribution/.test(r.url()) && /player=00-0003/.test(r.url()));
+          await page.locator(FP + '[data-sp-ptab="range"]').click();
+          await rq;
+          await page.locator(FP + '[data-sp-part="ptab"]').filter({ hasText: /How his games spread out/ }).waitFor();
+          const rt = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
+          // The fixture stores one game for him: no ladder yet, and it says why.
+          assert(/(Last \d+ games: averaged|His only stored game)/.test(rt) && /10th–90th/.test(rt) && /Over each line/i.test(rt) && /(5\+ stored games|Posted by)/.test(rt) && !/1 games/.test(rt), 'the Range tab: his spread and the line ladder (or why there is none): ' + rt.slice(0, 800));
+          assert(await page.locator(FP + '[data-sp-pr-stat]').count() >= 2 && await page.locator(FP + 'svg.sp-ch rect.sp-bar').count() >= 1, 'a chip per stat and the chart of his games');
+          // A full read (25 games, a forecast with tested ranges, three books
+          // and PrizePicks): the curves, the ranges table and the ladder.
+          await page.route('**/api/auth/me?sports=distribution*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(RANGE_FIXTURE) }));
+          const chips = await page.locator(FP + '[data-sp-pr-stat]').evaluateAll((els) => els.map((e) => e.getAttribute('data-sp-pr-stat')));
+          await page.locator(FP + '[data-sp-pr-stat="' + chips[1] + '"]').click();
+          await page.locator(FP + '[data-sp-part="ptab"]').filter({ hasText: /Ranges for his next game/ }).waitFor();
+          const rf = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
+          assert(/Last 20 games: averaged/.test(rf) && /8 in 10 between/.test(rf) && /Held in testing/i.test(rf) && /79% of 84%/.test(rf) && /Its chance/i.test(rf) && /PrizePicks/.test(rf) && /Goblin/.test(rf) && /DraftKings/i.test(rf) && /3 books expect him to land/.test(rf), 'the full Range read: ' + rf.slice(0, 1200));
+          assert(await page.locator(FP + 'svg.sp-ch polyline.sp-rg-model').count() === 1 && await page.locator(FP + 'svg.sp-ch polyline.sp-rg-market').count() === 1 && await page.locator(FP + 'svg.sp-ch line.sp-ch-ref').count() === 1, 'the model and market curves and the PrizePicks line on the chart');
+          assert(await page.locator(FP + 'tr.sp-rg-posted').count() >= 3, 'posted lines marked in the ladder');
+          await page.locator(FP + '[data-sp-part="ptab"]').screenshot({ path: resolve(output, 'sports-range-' + width + '-' + theme + '.png') });
+          const overR = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(overR <= 1, 'no sideways scroll on the Range tab: ' + overR);
+          await page.unroute('**/api/auth/me?sports=distribution*');
+          checks += 5;
+        }
         // Line moves (lib/sports/line-history.mjs): the stored steps drawn
         // PrizePicks against the books, and every change listed.
         {
@@ -429,7 +469,10 @@ try {
         assert(await page.locator(TBS + 'svg.sp-tb-ch').getAttribute('data-ch'), 'the win-by chart uses the shared hover readout');
         assert(/Winning margin/.test(tbText) && /1-5 points/.test(tbText) && /21\+ points/.test(tbText) && /Most likely single result/.test(tbText), 'the winning-margin bands and ranges: ' + tbText.slice(0, 200));
         assert.equal(await page.locator(TBS + '.sp-tb-bands tbody tr').count(), 5, 'five NBA bands');
-        checks += 2;
+        // Score ranges (probability ranges, 2026-12-11): total, each team's
+        // score and the margin from the same team model.
+        assert(/Score ranges/i.test(tbText) && /Total\s+[\d.]+\s+[\d.]+\s+\d+–\d+\s+\d+–\d+/.test(tbText) && /GS margin/.test(tbText), 'score ranges: total, both scores and the margin: ' + (tbText.match(/Score ranges[\s\S]{0,300}/i) || [''])[0]);
+        checks += 3;
         const big = () => page.locator(TBS + '[data-sp-part="tb-result"] .sp-tb-big').innerText();
         const bigPct = async () => Number((await big()).match(/(\d+(?:\.\d)?)%/)[1]);
         assert(/to win by 10 or more\s+\d+(\.\d)?%/.test(await big()), 'the checker starts on win by 10: ' + await big());
