@@ -573,6 +573,11 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
   our team code (soccer from the players record's clubs), so both venues sit
   side by side with their average and the gap between them (`venue_gap`).
+  A `wide` quote counts in that average only when no venue quotes the outcome
+  tight (the row is then flagged `wide`), and `venue_gap` compares tight
+  quotes only (2026-12-11: Polymarket US's 0-97c quotes had put Cleveland at
+  6% for the NBA's best record against Kalshi's 1.4%, and Slovan Bratislava
+  8th to win the Champions League).
   A Champions League market looks a club up across every league, as the
   game lines do, because a club keeps the league it was first stored under
   (before 2026-12-11 most of the field got no code and the two venues'
