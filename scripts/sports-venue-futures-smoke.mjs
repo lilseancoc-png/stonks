@@ -26,6 +26,16 @@ ok(futuresTeamCode('nfl', { name: 'San Francisco 49ers', abbreviation: 'sf' }) =
 ok(futuresTeamCode('nba', { name: 'Nobody', abbreviation: 'ZZZ' }) == null, 'an unknown team stays unmatched');
 const reg = { ars: { code: 'ars', name: 'Arsenal', league: 'eng.1' }, liv: { code: 'liv', name: 'Liverpool', league: 'eng.1' } };
 ok(futuresTeamCode('soccer', { name: 'Arsenal', abbreviation: 'ARS' }, { teams: reg, league: 'eng.1' }) === 'ars', 'soccer: the club registry names the club');
+{ // A Champions League club stored under its home league still gets its code, under either venue's name (2026-12-11).
+  const ucl = { ...reg, mun: { code: 'mun', name: 'Bayern Munich', league: 'ger.1' }, dor: { code: 'dor', name: 'Borussia Dortmund', league: 'ger.1' },
+    bodo: { code: 'bodo', name: 'Bodo/Glimt', league: 'uefa.champions' }, slp: { code: 'slp', name: 'Slavia Prague', league: 'uefa.champions' },
+    sab: { code: 'sab', name: 'Sabah FK', league: 'uefa.champions' } };
+  const code = (name) => futuresTeamCode('soccer', { name }, { teams: ucl, league: 'uefa.champions' });
+  ok(code('Arsenal') === 'ars' && code('FC Bayern München') === 'mun' && code('Bayern Munich') === 'mun', 'soccer: a Champions League market names a home-league club');
+  ok(code('BV Borussia 09 Dortmund') === 'dor' && code('Dortmund') === 'dor' && code('FK Bodø/Glimt') === 'bodo' && code('Bodoe/Glimt') === 'bodo', 'soccer: both venues\' spellings name one club');
+  ok(code('SK Slavia Praha') === 'slp' && code('Sabah Masazir') === 'sab' && code('Nobody United') == null, 'soccer: home-language names match, an unknown club stays unmatched');
+  ok(futuresTeamCode('soccer', { name: 'Bayern Munich' }, { teams: ucl, league: 'eng.1' }) == null, 'soccer: a domestic market still looks only in its own league');
+}
 ok(normName('Luka Dončić Jr.') === 'luka doncic', 'names fold accents and suffixes');
 
 // ---- Kalshi fixtures (shape of /events?series_ticker=…&with_nested_markets=true) ------
