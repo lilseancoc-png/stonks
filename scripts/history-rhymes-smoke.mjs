@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, mertonCredit, realizedVol, stockCreditRead, stageFor, roleOf,
-  CASES, SIGNS, SOURCES, ROLES, REPORTED_CDS, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED,
+  CASES, SIGNS, SOURCES, ROLES, REPORTED_CDS, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, capexDoubtOn,
 } from '../lib/history-rhymes.mjs';
 import { isPremiumKey, roleClaimForKey } from '../lib/premium-keys.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
@@ -199,12 +199,13 @@ const rhymes = buildHistoryRhymes({ builtAtIso, series, fred, aiCapex, accelerat
 
 // ---- the public payload ---------------------------------------------------
 {
-  assert.equal(rhymes.version, 2);
+  assert.equal(rhymes.version, 3);
   assert.equal(rhymes.stale, false);
-  assert.equal(rhymes.now.total, 6);
+  assert.equal(rhymes.now.total, 7);
+  assert.equal(rhymes.now.capexDoubt, true);
   assert.equal(rhymes.now.signs.length, SIGNS.length);
   assert.deepEqual(rhymes.now.signs.map((s) => s.id), SIGNS.map((s) => s.id), 'signs keep their order');
-  assert.deepEqual(SIGNS.map((s) => s.side), ['boom', 'boom', 'boom', 'bust', 'bust', 'bust'], 'three boom and three bust signs');
+  assert.deepEqual(SIGNS.map((s) => s.side), ['boom', 'boom', 'boom', 'bust', 'bust', 'bust', 'bust'], 'three boom and four bust signs (the builders\' plans since 2026-12-10)');
   const status = Object.fromEntries(rhymes.now.signs.map((s) => [s.id, s.status]));
   const spending = rhymes.now.signs.find((s) => s.id === 'spending');
   assert.equal(status.spending, 'lit', 'capex +60% vs revenue +14%, 27% of revenue, above the builders\' cash flow');
@@ -227,7 +228,7 @@ const rhymes = buildHistoryRhymes({ builtAtIso, series, fred, aiCapex, accelerat
   const expectScore = rhymes.now.lit.length + rhymes.now.partial.length * 0.5;
   assert.equal(rhymes.now.score, expectScore, 'lit counts 1, partial 0.5');
   assert.deepEqual(rhymes.now.boom, { score: 3, known: 3, counted: 3, total: 3 });
-  assert.deepEqual(rhymes.now.bust, { score: 2, known: 3, counted: 3, total: 3 });
+  assert.deepEqual(rhymes.now.bust, { score: 2, known: 3, counted: 4, total: 4 }, "the builders' plans read unknown with no outlook block");
   assert.equal(rhymes.now.stage.id, 'bust', 'every boom sign and 2 of 3 bust signs');
   assert(rhymes.now.mostLike && rhymes.now.matches.length === 3, 'three historical cases are compared');
   assert.equal(rhymes.now.mostLike.id, 'telecom', 'all six signs match telecom best');
@@ -280,7 +281,7 @@ const rhymes = buildHistoryRhymes({ builtAtIso, series, fred, aiCapex, accelerat
 // ---- missing inputs degrade, never throw ---------------------------------
 {
   const empty = buildHistoryRhymes({ builtAtIso });
-  assert.equal(empty.now.total, 6);
+  assert.equal(empty.now.total, 7);
   assert(empty.now.market.signs.every((s) => s.status === 'unknown'), 'whole-market signs read unknown with no inputs');
   assert.equal(empty.now.market.stage.id, 'quiet');
   assert.equal(empty.now.known, 1, 'only the GPU rent sign has a reading with no inputs (the dated index rows)');
@@ -394,7 +395,7 @@ const owner = buildHistoryRhymesOwner({ builtAtIso, rhymes, chains, r: 0.04, ski
 const summary = historyRhymesSummary(rhymes);
 {
   assert.equal(summary.score, rhymes.now.score);
-  assert.equal(summary.total, 6);
+  assert.equal(summary.total, 7);
   assert.equal(summary.mostLike.id, 'telecom');
   assert.equal(summary.market.stage.id, 'late');
   assert.equal(summary.market.score, rhymes.now.market.score);
@@ -425,7 +426,7 @@ const summary = historyRhymesSummary(rhymes);
   const report = buildOwnerMarketBrief(f);
   const line = report.findings.find((x) => x.title.startsWith('Buildout warning signs'));
   assert(line, 'the Owner brief carries a buildout line');
-  assert.match(line.detail, new RegExp(`^${rhymes.now.score} of 6 AI buildout signs`));
+  assert.match(line.detail, new RegExp(`^${rhymes.now.score} of 7 AI buildout signs`));
   assert.match(line.detail, /Whole market: Late boom/);
   assert.match(line.detail, /CRWV/);
   assert.match(line.detail, /not market CDS quotes/);
@@ -456,4 +457,49 @@ assert.equal(FEATURE_DATASETS['history-rhymes']?.owner, HISTORY_RHYMES_OWNER_KEY
   assert(html.includes('id="page-pane-history-rhymes"') && html.includes('id="risk-rhymes"'), 'index.html has the pane and the risk card');
 }
 
-console.log(`history-rhymes smoke: ok (AI buildout ${rhymes.now.score} of 6, ${rhymes.now.stage.label}; whole market ${rhymes.now.market.score} of 6, ${rhymes.now.market.stage.label}; CRWV model ${owner.highest[0].pdPct}%)`);
+console.log(`history-rhymes smoke: ok (AI buildout ${rhymes.now.score} of ${rhymes.now.total}, ${rhymes.now.stage.label}; whole market ${rhymes.now.market.score} of ${rhymes.now.market.total}, ${rhymes.now.market.stage.label}; CRWV model ${owner.highest[0].pdPct}%)`);
+
+// ---- the builders' plans for next year (2026-12-10) -----------------------
+{
+  const outlook = (o) => ({ ...aiCapex, totals: { ...aiCapex.totals, outlook: o } });
+  const plan = (o, extra = {}) => buildHistoryRhymes({ builtAtIso, series, fred, aiCapex: o === undefined ? aiCapex : outlook(o), accelerators, ipoCredit, chains, ...extra });
+  const sp = (r) => r.now.signs.find((x) => x.id === 'spend-plans');
+  const out0 = { recentDays: 60, cuts: 0, delays: 0, raises: 0 };
+  // No outlook block yet: unknown, and the stage reads as before.
+  assert.equal(sp(rhymes).status, 'unknown');
+  assert.equal(rhymes.now.bust.known, 3, 'an unknown sign does not count');
+  // Every builder says up, nothing outside: clear, and a fourth bust sign
+  // with a reading dilutes the bust share (2 of 4 = late, not bust).
+  const up = plan({ year: 2027, companiesDown: false, doubt: false, companies: { up: ['MSFT', 'META', 'AMZN'], slowing: [], flat: [], down: [] }, outside: out0 });
+  assert.equal(sp(up).status, 'clear');
+  assert.match(sp(up).now, /For 2027, in the builders' own words: 3 up \(MSFT, META, AMZN\)\. .*still plan to spend more/);
+  assert.deepEqual(up.now.bust, { score: 2, known: 4, counted: 4, total: 4 });
+  assert.equal(up.now.stage.id, 'late');
+  // Outside cuts outnumber raises: partly; a builder saying down: partly.
+  assert.equal(sp(plan({ year: 2027, companiesDown: false, companies: { up: ['MSFT'], slowing: [], flat: [], down: [] }, outside: { ...out0, cuts: 2, raises: 1 } })).status, 'partial');
+  assert.equal(sp(plan({ year: 2027, companiesDown: false, companies: { up: ['MSFT', 'META'], slowing: [], flat: [], down: ['ORCL'] }, outside: out0 })).status, 'partial');
+  // The suppliers' tape alone (counted by the "suppliers fall" sign) does not light it.
+  assert.equal(sp(plan({ year: 2027, companiesDown: false, doubt: true, companies: { up: ['MSFT'], slowing: [], flat: [], down: [] }, outside: out0, supplierTape: { medianRelPct: -14 } })).status, 'clear');
+  // More builders down than up or slower: lit, and the stage stays bust.
+  const down = plan({ year: 2027, companiesDown: true, doubt: true, companies: { up: ['MSFT'], slowing: [], flat: [], down: ['META', 'AMZN'] }, outside: out0 });
+  assert.equal(sp(down).status, 'lit');
+  assert.equal(down.now.stage.id, 'bust');
+  assert(down.now.lit.includes('spend-plans'));
+  // An outlook file more than 14 days old is not read.
+  const old = buildHistoryRhymes({ builtAtIso, series, fred, aiCapex: { builtAtIso: '2026-10-20T21:00:00Z', totals: { ...aiCapex.totals, outlook: { year: 2027, companiesDown: true, companies: { down: ['META'] } } } }, accelerators, ipoCredit, chains });
+  assert.equal(sp(old).status, 'unknown');
+  assert.match(sp(old).now, /more than 14 days old/);
+  // The switch: off leaves the sign out and the panel reads six signs.
+  const off = plan({ year: 2027, companiesDown: true, companies: { up: [], slowing: [], flat: [], down: ['META'] } }, { capexDoubt: false });
+  assert.equal(off.now.total, 6);
+  assert.equal(off.now.capexDoubt, false);
+  assert(!off.now.signs.some((x) => x.id === 'spend-plans'));
+  assert.deepEqual(Object.fromEntries(off.now.matches.map((m) => [m.id, m.caseSigns])), { railroads: 5, telecom: 6, housing: 4 }, 'case matches read the six signs when off');
+  assert.deepEqual(Object.fromEntries(rhymes.now.matches.map((m) => [m.id, m.caseSigns])), { railroads: 6, telecom: 7, housing: 5 }, 'and seven when on');
+  assert.equal(capexDoubtOn({}), true);
+  assert.equal(capexDoubtOn({ BUBBLE_CAPEX_DOUBT: '0' }), false);
+  assert.equal(capexDoubtOn({ BUBBLE_CAPEX_DOUBT: 'off' }), false);
+  // Every case that lists the sign is a real case.
+  assert(SIGNS.find((x) => x.id === 'spend-plans').then.includes('1875'));
+  console.log('history-rhymes-smoke: builders\' plans sign ok');
+}
