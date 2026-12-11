@@ -34,6 +34,13 @@ assert.ok(st.mode && Math.abs(st.mode.value - 1) < st.mode.step, 'mode sits on t
 assert.equal(st.mode.count, 3);
 assert.ok(st.histogram.length > 1 && st.histogram.reduce((s, b) => s + b.n, 0) === 6, 'histogram counts every reading');
 assert.ok(st.p10 <= st.p25 && st.p25 <= st.median && st.median <= st.p75 && st.p75 <= st.p90, 'quantiles ordered');
+// Mode rounding: half a step away always rounds up (5.85 / 0.1 is
+// 58.49999999999999 in floating point, so it used to round down while 5.75
+// rounded up); the label prints the step's own decimals.
+const modeOf = (vals, step) => rangeStats(vals.map((v, i) => ({ t: `2001-${String(i + 1).padStart(2, '0')}`, v })), { modeStep: step }).mode;
+assert.equal(modeOf([5.85, 5.85, 5.9, 5.75, 5.8], 0.1).value, 5.9, '5.85 rounds up to 5.9');
+assert.equal(modeOf([5.75, 5.75, 5.8, 5.85], 0.1).value, 5.8, '5.75 rounds up to 5.8');
+assert.ok(Object.is(modeOf([-0.04, -0.04, 0.2], 0.1).value, 0), 'a mode at zero is 0, not -0');
 // Range edges are inclusive; month labels count as the first.
 assert.equal(sliceRows(rows, '2001-02', '2001-04').length, 3);
 assert.equal(rangeStats(rows, { from: '2001-02-01', to: '2001-04-30' }).n, 3);
@@ -87,6 +94,21 @@ assert.deepEqual(recessionRanges(fred.USREC), [['2007-12', '2009-06']]);
 assert.ok(file.recessions.some((r) => r[0] === '2007-12'));
 const zero = rangeStats(policy, { from: '2009', to: '2015-12' });
 near(zero.median, 0.1, 1e-6, 'zero-rate years median');
+// The 3-month line: TB3MS (discount basis) through November, DGS3MO (yield,
+// 20 bp higher here) only for December. December is moved onto TB3MS's
+// basis by their recent gap instead of jumping 20 bp (2026-12-11 check).
+const bills = buildRatesLongHistory({ fred: { ...fred,
+  TB3MS: Array.from({ length: 6 }, (_, k) => ({ t: `2026-${String(6 + k).padStart(2, '0')}-01`, v: 3.8 })),
+  DGS3MO: daily('DGS3MO', '2026-05-01', '2026-12-08', 4),
+  DGS10: daily('DGS10', '1962-01-02', '2026-12-08', 4.5),
+}, seed, builtAtIso: '2026-12-10T15:00:00Z' });
+const shortRows = ratesLongRows(bills, 'short');
+near(shortRows.find((r) => r.t === '2026-11').v, 3.8, 1e-9, 'a month TB3MS has stays TB3MS');
+near(shortRows.find((r) => r.t === '2026-12').v, 3.8, 1e-9, 'a DGS3MO-only month is moved onto the TB3MS basis');
+const billSeg = bills.series.find((x) => x.key === 'short').segments.find((g) => g.label === '3-month Treasury bill');
+const dgsSrc = billSeg.sources.find((x) => x.id === 'DGS3MO');
+assert.ok(dgsSrc && dgsSrc.shiftedBp === -20 && dgsSrc.shiftedTo === 'TB3MS', 'the shift is listed with its source');
+near(ratesLongRows(bills, 'curve').find((r) => r.t === '2026-12').v, 4.5 - 3.8, 1e-9, 'the 10-year minus 3-month line uses the moved value');
 // No policy or long line at all keeps the prior copy (marked stale).
 const prior = { ...file };
 const fallback = buildRatesLongHistory({ fred: {}, seed: null, prior });
@@ -96,6 +118,10 @@ assert.ok(fallback === null || fallback.stale === true, 'no data writes nothing 
 const js = renderRangeStatsJs() + renderRatesLongJs();
 assert.ok(js.includes('var RANGE_STATS = (function rangeStatsFactory'), 'range stats pasted from the library');
 assert.ok(js.includes("dataUrl('rates-long-history.json')"));
+const digitsFn = js.match(/function stepDigits\(step\)\{[\s\S]*?\n    \}/);
+assert.ok(digitsFn, 'range stats prints the mode step with its own decimals');
+const stepDigits = new Function(digitsFn[0] + '; return stepDigits;')();
+assert.deepEqual([0.025, 2.5, 5, 0.1, 0.0025, 250].map(stepDigits), [3, 1, 0, 1, 4, 0], 'step decimals');
 new Function('escapeHtml', 'chHoverAttr', 'dataUrl', 'CHART_KIT', 'document', js);
 assert.ok(OPTIONAL_BAKE_KEYS.includes(RATES_LONG_KEY), 'rates-long-history.json is an optional bake key');
 const ids = new Set(SHARED_FRED_EXTRA.map((e) => e.id || e[0] || e));

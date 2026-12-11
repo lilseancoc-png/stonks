@@ -179,8 +179,20 @@ const fg = appendFearGreedHistory({ snapshots: [{ date: "2026-12-08", score: 40,
   "2026-12-10");
 eq(fg.snapshots.map((s) => s.date), ["2026-12-07", "2026-12-08", "2026-12-10"], "past CNN days filled, sorted");
 eq(fg.snapshots[0], { date: "2026-12-07", score: 30, src: "cnn" }, "a filled day is score only, marked cnn");
-eq(fg.snapshots[1].score, 40, "a saved day is never overwritten by CNN's close");
+eq(fg.snapshots[1], { date: "2026-12-08", score: 99, components: { a: 1 }, build: 40 }, "a saved day takes CNN's close and keeps its components and its own reading");
 eq(fg.snapshots[2].score, 55, "today is the build's own snapshot");
+// Closed-market days: dropped from the file and never filled (CNN carries a
+// point on holidays); a later CNN revision moves a filled day too.
+const closed = new Set(["2026-11-26", "2026-11-28", "2026-11-29"]);
+const fgs = appendFearGreedHistory({ snapshots: [
+  { date: "2026-11-25", score: 21, src: "cnn" }, { date: "2026-11-28", score: 29, components: {} }, { date: "2026-11-27", score: 29.5, components: { c: 3 } },
+] }, { score: 30, components: {}, history: [{ date: "2026-11-25", score: 21.34 }, { date: "2026-11-26", score: 21.34 }, { date: "2026-11-27", score: 29.46 }, { date: "2026-11-30", score: 30.03 }] },
+"2026-11-30", { isSession: (d) => !closed.has(d) });
+eq(fgs.snapshots.map((s) => s.date), ["2026-11-25", "2026-11-27", "2026-11-30"], "holiday and weekend rows dropped, the holiday not filled");
+eq(fgs.snapshots[0].score, 21.34, "a filled day follows CNN's latest close");
+eq(fgs.snapshots[1].build, 29.5, "the build's reading is kept beside the close");
+eq(fgs.snapshots[2], { date: "2026-11-30", score: 30, components: {} }, "today stays the build's reading, never CNN's partial point");
+eq(appendFearGreedHistory({ snapshots: [{ date: "2026-12-08", score: 40, components: {} }] }, { score: 41, history: [{ date: "2026-12-08", score: 40 }] }, "2026-12-09").snapshots[0], { date: "2026-12-08", score: 40, components: {} }, "a day already at the close is left alone");
 const big = { snapshots: Array.from({ length: FNG_SNAPSHOT_KEEP_DAYS + 5 }, (_, i) => ({ date: new Date(Date.UTC(2000, 0, 1) + i * 86400000).toISOString().slice(0, 10), score: 50 })) };
 eq(appendFearGreedHistory(big, { score: 50, history: [] }, "2030-01-01").snapshots.length, FNG_SNAPSHOT_KEEP_DAYS, "capped at ten years");
 

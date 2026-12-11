@@ -17,8 +17,10 @@ import {
   pickMacroPrediction,
   buildCalendarPayload,
   probsFromDelta,
+  fedTargetRangeMidpoint,
 } from "./build.mjs";
 import { renderAppJs } from "./render/app-js.mjs";
+import { decidedMoveBps, fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
 
 let failures = 0;
 function ok(label, condition) {
@@ -299,6 +301,31 @@ ok("live helper parses the BLS jobs headline", liveJobsParse(jobsHeadline).nfp =
     ok("browser FedWatch odds match the build's", same);
   }
   ok("FedWatch widget draws the 50 bps line", js.includes("Of which a 50 bps "));
+
+  // The anchor after a decision the EFFR does not show yet (2026-12-11): on
+  // 2026-12-10 the EFFR (3.89% for Dec 9) was the pre-hike rate, so January
+  // read as a second, 50 bp hike. The anchor adds the decided move.
+  const votes = { meetings: [
+    { date: "2026-12-09", decision: "raise", decisionLabel: "25 bp hike" },
+    { date: "2026-10-28", decision: "maintain", decisionLabel: "Hold" },
+    { date: "2026-09-16", decision: "lower", decisionLabel: "50 bp cut" },
+  ] };
+  ok("decided move sizes", decidedMoveBps(votes.meetings[0]) === 25 && decidedMoveBps(votes.meetings[1]) === 0 && decidedMoveBps(votes.meetings[2]) === -50 && decidedMoveBps({ decision: "raise" }) === 25 && decidedMoveBps({}) === null);
+  const mid = fedTargetRangeMidpoint(3.89);
+  const a = fedwatchAnchor({ midpoint: mid, effrAsOf: "2026-12-09", voteHistory: votes, today: "2026-12-10" });
+  ok("a decision on the EFFR's own date moves the anchor", near(mid, 3.875) && near(a.rate, 4.125) && a.pendingBps === 25 && a.pending.length === 1 && a.pending[0].date === "2026-12-09");
+  ok("once the EFFR shows it, nothing is added", fedwatchAnchor({ midpoint: 4.125, effrAsOf: "2026-12-10", voteHistory: votes, today: "2026-12-11" }).rate === 4.125);
+  ok("a meeting today is still upcoming, not added", fedwatchAnchor({ midpoint: 3.875, effrAsOf: "2026-12-08", voteHistory: votes, today: "2026-12-09" }).pendingBps === 0);
+  ok("no vote history keeps the midpoint", fedwatchAnchor({ midpoint: 3.875, effrAsOf: "2026-12-09", voteHistory: null, today: "2026-12-10" }).rate === 3.875);
+  // The site's 2026-12-10 numbers: futures put the post-January rate at
+  // 4.325%. From the stale 3.875% anchor that read "100% hike, 80% of it
+  // 50 bp"; from 4.125% it is an 80% chance of one 25 bp hike (Kalshi: 70%).
+  const jan = probsFromDelta(4.325 - a.rate), janOld = probsFromDelta(4.325 - mid);
+  ok("the corrected anchor reads January as an 80% hike, no 50 bp share", near(jan.hike, 0.8) && !("big" in jan) && janOld.hike === 1 && near(janOld.big, 0.8));
+  // The browser recompute starts from fomc.anchor when the build sends one.
+  const live = js.match(/function computeLiveFomcBuckets\(fomc, prices\)\{[\s\S]*?\n  \}/);
+  ok("browser live recompute reads fomc.anchor", !!live && /fomc\.anchor/.test(live[0]));
+  ok("FedWatch widget names the decision the EFFR does not show yet", js.includes("function fomcAnchorNoteHtml(anchor)") && js.includes("fomcAnchorNoteHtml(fomc.anchor)"));
 }
 
 // Importance on the report and FOMC rows (event desk, 2026-12-03): readers

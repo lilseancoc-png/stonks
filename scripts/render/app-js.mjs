@@ -32731,6 +32731,13 @@ ${renderExportBindings()}
   }
   // EFFR -> FOMC target-range midpoint (e.g. 3.62 -> 3.625), CME's anchor base.
   function fedTargetMidpoint(rate){ return Math.round((rate - 0.125) / 0.25) * 0.25 + 0.125; }
+  // When a decided move is not in the EFFR yet (it publishes the next
+  // morning), say the odds start from the rate after that decision.
+  function fomcAnchorNoteHtml(anchor){
+    if (!anchor || !anchor.pending || !anchor.pending.length || typeof anchor.rate !== 'number') return '';
+    var moves = anchor.pending.map(function(p){ return (p.bps > 0 ? '+' : '') + p.bps + ' bp on ' + p.date; }).join(', ');
+    return '<span class="fomc-rate-asof" title="The effective rate is published the next morning, so it does not show this decision yet.">Odds priced from ' + escapeHtml(anchor.rate.toFixed(3)) + '% (target midpoint after ' + escapeHtml(moves) + ')</span>';
+  }
   // The exact ZQ contract symbols the recompute needs for these meeting dates.
   function fomcLiveSymbols(meetingDates){
     var set = {};
@@ -32757,7 +32764,10 @@ ${renderExportBindings()}
       if (p == null && mk === frontMonthKey) p = prices['ZQ=F'];
       return (p != null && isFinite(p)) ? Number(p) : null;
     };
-    var out = {}, preRate = fedTargetMidpoint(rate), any = false;
+    // The build's anchor adds a decided move the EFFR does not show yet
+    // (lib/fedwatch-anchor.mjs); older calendar files fall back to the midpoint.
+    var anchor = fomc.anchor && typeof fomc.anchor.rate === 'number' && isFinite(fomc.anchor.rate) ? fomc.anchor.rate : null;
+    var out = {}, preRate = anchor != null ? anchor : fedTargetMidpoint(rate), any = false;
     for (var i = 0; i < meetings.length; i++){
       var date = meetings[i], monthKey = date.slice(0,7);
       var pm = postMeetingDaysInMonth(date);
@@ -32923,7 +32933,7 @@ ${renderExportBindings()}
     }
     var header = '<div class="fomc-head">' +
       (rateValue != null
-        ? '<div class="fomc-rate"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">' + escapeHtml(rateValue) + '%</span><span class="fomc-rate-asof">as of ' + escapeHtml(rate.asOf || '') + '</span>' + rateStaleTag + '</div>'
+        ? '<div class="fomc-rate"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">' + escapeHtml(rateValue) + '%</span><span class="fomc-rate-asof">as of ' + escapeHtml(rate.asOf || '') + '</span>' + rateStaleTag + fomcAnchorNoteHtml(fomc.anchor) + '</div>'
         : '<div class="fomc-rate fomc-rate-missing"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">—</span><span class="fomc-rate-asof">Fed Funds rate unavailable this build</span></div>') +
       (meetings.length
         ? '<div class="fomc-next"><span class="fomc-next-label">Next FOMC</span><span class="fomc-next-value">' + escapeHtml(meetings[0].label) + ' · 14:00 ET</span></div>'
@@ -47668,7 +47678,7 @@ ${renderBookRiskJs()}
     if (bondsVolChart) bondsVolChart.destroy();
     host.innerHTML = '<div class="bonds-chart-head"><h3>Volatility curve</h3><p class="liq-now">9-day <b>' + f1(last.vix9d) + '</b> · 30-day <b>' + f1(last.vix) + '</b> · 3-month <b>' + f1(last.vix3m) + '</b>' + (last.vvix != null ? ' · VVIX <b>' + f1(last.vvix) + '</b>' : '') +
       (ratio != null ? ' <span class="bonds-read ' + (inverted ? 'bonds-read-weak' : 'bonds-read-normal') + '">' + (inverted ? 'inverted ' : 'normal ') + ratio.toFixed(2) + 'x</span>' : '') + '</p></div>' +
-      '<p class="hint">The VIX measures expected S&amp;P 500 swings over 30 days; the 9-day and 3-month versions cover shorter and longer windows. Front above back (ratio 1 or more) is acute stress; VVIX is how much the VIX itself is expected to swing, a read on hedging demand. Recorded once a session at build time.</p>' +
+      '<p class="hint">The VIX measures expected S&amp;P 500 swings over 30 days; the 9-day and 3-month versions cover shorter and longer windows. Front above back (ratio 1 or more) is acute stress; VVIX is how much the VIX itself is expected to swing, a read on hedging demand. Past sessions show the close; today shows the reading from the latest build.</p>' +
       '<div class="bonds-volcurve-chart"></div>';
     var c = CHART_KIT.colors();
     bondsVolChart = CHART_KIT.mount(host.querySelector('.bonds-volcurve-chart'), {
@@ -47680,7 +47690,7 @@ ${renderBookRiskJs()}
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '3M', height: 240, priceLine: false,
       stats: { unitWord: 'sessions' },
-      source: 'Cboe indexes via Yahoo, one close per session from the daily build · ' + last.date
+      source: 'Cboe indexes via Yahoo, one close per session (today: latest build) · ' + last.date
     });
   }
 
