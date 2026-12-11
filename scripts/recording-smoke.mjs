@@ -12,7 +12,7 @@ import {
 } from "../lib/treasury-auctions.mjs";
 import { chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { CREDIT_RATIO_PAIRS, buildCreditRatios } from "../lib/historical-data.mjs";
-import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels } from "../lib/macro-levels.mjs";
+import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels, repairMacroHistory, previousMacroClose, closesByDate } from "../lib/macro-levels.mjs";
 import { buildPicksRunRecord } from "../lib/picks-run-archive.mjs";
 import { SHADOW_KEYS, SHADOW_SIGNAL_VERSION, buildShadowSignals } from "../lib/shadow-signals.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -197,6 +197,38 @@ ok("merge creates a missing row in order", hist.entries.length === 3 && hist.ent
 const big = { entries: Array.from({ length: MACRO_HISTORY_KEEP + 5 }, (_, i) => ({ date: `2025-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`, vix: 15 })) };
 ok("merge caps the file at one trading year", mergeMacroLevels(big, "2026-01-01", { vvix: 90 }).entries.length === MACRO_HISTORY_KEEP && VIX_RANK_WINDOW === 90);
 ok("merge with nothing to add returns history unchanged", mergeMacroLevels(hist, null, { vvix: 1 }) === hist);
+// Past rows hold the close (2026-12-11): the 16:10 ET reading of 2026-11-20
+// (VIX 40.03) becomes Cboe's close (35.89), a 2Y stamped a day late takes the
+// Treasury curve's value, a weekend copy is dropped, a missed Friday is added
+// back from its closes, and today's row is left alone.
+const closedDays = new Set(["2026-11-21", "2026-11-22"]);
+const rep = repairMacroHistory({ rates: { keep: 1 }, entries: [
+  { date: "2026-11-19", twoY: 4.6, tenY: 4.9, vix: 30, vix3m: 28, vixRatio: 1.071 },
+  { date: "2026-11-20", twoY: 4.6, tenY: 4.95, vix: 40.03, vix9d: 45.92, vix3m: 33.31, vvix: 146.36, vixRatio: 1.202, move: 120 },
+  { date: "2026-11-21", twoY: 4.7, vix: 35.89 },
+  { date: "2026-11-24", twoY: 4.7, tenY: 4.9, vix: 33, vix3m: 30 },
+] }, {
+  today: "2026-11-24",
+  isSession: (d) => !closedDays.has(d),
+  closes: {
+    twoY: closesByDate([{ t: "2026-11-19", c: 4.6 }, { t: "2026-11-20", c: 4.66 }, { t: "2026-11-23", c: 4.7 }, { t: "2026-11-24", c: 4.75 }]),
+    tenY: { "2026-11-20": 4.94, "2026-11-23": 4.91 }, thirtyY: { "2026-11-23": 5.2 }, dxy: { "2026-11-23": 101.2 },
+    vix: { "2026-11-19": 30, "2026-11-20": 35.89, "2026-11-23": 32.1, "2026-11-24": 31 },
+    vix9d: { "2026-11-20": 40.72 }, vix3m: { "2026-11-20": 30.94, "2026-11-23": 29.5 }, vvix: { "2026-11-20": 138.03 },
+  },
+});
+const r20 = rep.history.entries.find((e) => e.date === "2026-11-20");
+ok("repair sets a past row's VIX family and 2Y to the close", r20.vix === 35.89 && r20.vix9d === 40.72 && r20.vix3m === 30.94 && r20.vvix === 138.03 && r20.twoY === 4.66 && r20.vixRatio === 1.16);
+ok("repair leaves 10Y and MOVE as stored", r20.tenY === 4.95 && r20.move === 120);
+ok("repair drops closed-market rows and adds a missed session", rep.history.entries.map((e) => e.date).join() === "2026-11-19,2026-11-20,2026-11-23,2026-11-24" && rep.dropped === 1 && rep.added === 1);
+const r23 = rep.history.entries.find((e) => e.date === "2026-11-23");
+ok("an added session carries every close it has", r23.twoY === 4.7 && r23.tenY === 4.91 && r23.thirtyY === 5.2 && r23.dxy === 101.2 && r23.vix === 32.1 && r23.vix3m === 29.5);
+ok("repair leaves today's row as the latest reading", rep.history.entries[3].vix === 33 && rep.history.entries[3].twoY === 4.7);
+ok("repair keeps the file's other blocks and counts one changed row", rep.history.rates.keep === 1 && rep.changed === 1);
+ok("previous close is the last session before today", previousMacroClose(rep.history, "2026-11-24").date === "2026-11-23");
+const same = { entries: [{ date: "2026-11-19", vix: 30 }] };
+ok("nothing to fix returns the same history", repairMacroHistory(same, { today: "2026-11-24", closes: { vix: { "2026-11-19": 30 } } }).history === same);
+ok("a missed session without its 2Y, 10Y and VIX closes is not added", repairMacroHistory({ entries: [{ date: "2026-11-19", vix: 30 }] }, { today: "2026-11-24", closes: { vix: { "2026-11-20": 31 } } }).added === 0);
 
 // ---- Run archive: quote quality + grader audit ---------------------------------
 const builtAtIso = "2026-11-09T16:00:00.000Z";
