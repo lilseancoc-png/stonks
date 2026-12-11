@@ -83,11 +83,13 @@ await put("MSFT.json", { spot: 400, priceSeries: { ...bars(40, 400), c: [...bars
 await put("grades.json", { builtAtIso: iso(5), grades: { AAPL: { total: 3 } } });
 await put("news-events.json", { v: 1, rows: [{ id: "a", sym: "AAPL", type: "guidance", surprise: 3, confidence: 0.9 }, { id: "b", sym: "MSFT", type: "deal", surprise: 1, impact: "high", confidence: 0.2 }], review: [] });
 await put("owner-controls.json", { version: 1, log: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, at: iso(24 * (i % 20)), act: "avoid", text: "x" })) });
-// The Update Checker's record: one run read under today's log rule, one kept from an older rule.
+// The Update Checker's record: one run read under today's log rule, one kept from an older rule,
+// and one engines-clock run cancelled by design (its cancel annotation is not a bug).
 const { DIAGNOSTICS_VERSION } = await import("../lib/update-checker-diagnostics.mjs");
 await put("_stonks/update-checker/status.json", { version: 1, checkedAt: iso(1), runs: [
   { id: 1, workflow: "daily.yml", runNumber: 1, createdAt: iso(2), diagnosticsVersion: DIAGNOSTICS_VERSION, logsChecked: true, diagnostics: { findings: [{ code: "ai-health" }] } },
   { id: 2, workflow: "audit.yml", runNumber: 2, createdAt: iso(3), diagnosticsVersion: DIAGNOSTICS_VERSION - 1, logsChecked: true, diagnostics: { findings: [{ code: "publication" }] } },
+  { id: 3, workflow: "engines-clock.yml", runNumber: 3, conclusion: "cancelled", createdAt: iso(4), diagnosticsVersion: DIAGNOSTICS_VERSION, logsChecked: true, diagnostics: { findings: [{ code: "annotation" }] } },
 ] });
 await put("_stonks/journal/v1/entries.json", { version: 1, entries: ["j0000001aaaaaaaa", "j0000002aaaaaaaa", "j0000003aaaaaaaa"].map((id) => ({ id, text: "call", call: { by: "2026-11-01" } })) });
 
@@ -103,7 +105,7 @@ await t("providers: a source ok now is not counted as bad three days running", (
   assert.equal(items.find((x) => x.subject === "Vast / CoreWeave / Runpod / Lambda").state, "pass");
   assert.equal(items.find((x) => x.subject === "GDELT Project").state, "fail");
 });
-await t("bugs.logs counts only findings made under the current log rule", () => {
+await t("bugs.logs counts only findings made under the current log rule, not a clock run cancelled by design", () => {
   const b = r("bugs.logs");
   assert.equal(b.state, "warn");
   assert.deepEqual(b.items.map((x) => x.detail), ["ai-health"]);

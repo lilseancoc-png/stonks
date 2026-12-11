@@ -702,6 +702,7 @@ ET and the companion slot exits cleanly.
 All data workflows share one `concurrency` group (`stonks-data-commit`, `cancel-in-progress: false`) so they queue instead of committing concurrently — that removes the races on files written by more than one of them (`ai-usage.json`, `heatmap.json`). They still handle landing on a moved `main` differently:
 - `daily.yml` does a `fetch + reset --mixed` retry loop because the build wipes and regenerates `data/` wholesale — there's nothing local worth merging from the remote. It restores scanner-owned files (`SCANNER_FILES`) from the remote after the reset so a concurrent scan's output isn't clobbered.
 - `unusual-flow.yml` does `stash + pull --rebase + stash pop` because its scanner writes only a few files; a concurrent push from the daily build needs to be preserved.
+- With the flag on, `unusual-flow.yml` and `oi-tracker.yml` commit only the render output through `scripts/push-static.sh` (2026-12-11): when `main` moved during the run (a merged PR), it resets to the new `main`, renders again with `regen-static.mjs` from the hydrated `data/` and retries, three tries; when the move changed `package.json` or the lock file it skips the commit with a warning (the next build renders).
 
 ### Vercel caching
 

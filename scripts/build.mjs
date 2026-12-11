@@ -12346,7 +12346,10 @@ export function buildRamRetailComposite(categories) {
 }
 
 export function buildRamPricesPayload({ spot, retail, prior = null, builtAtIso }) {
-  const etDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  // The ET day comes from the build's own time stamp (the real clock only when
+  // none is given), so a fixed-date test or a re-run files the point on its day.
+  const builtMs = Date.parse(builtAtIso);
+  const etDate = new Date(Number.isFinite(builtMs) ? builtMs : Date.now()).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   // SPOT — upsert today's session average into the accumulated per-item
   // daily history (carried across the data/ wipe via the pre-read prior).
   const prevHist = (prior?.spot?.history && typeof prior.spot.history === "object") ? prior.spot.history : {};
