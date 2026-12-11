@@ -235,6 +235,14 @@ test("journal: freeze the forecast, then fill result and moves", () => {
   // Old entries roll off after 400 days.
   const old = updateEventJournal({ entries: [{ id: "x", kind: "cpi-mom", date: "2025-01-01" }] }, { nowIso: later });
   assert.equal(old.entries.length, 0);
+  // The bake passes the saved file, whose list is `journal` (2026-12-11: the
+  // journal had started empty every build, so nothing was ever measured).
+  const saved = buildEventDeskFile({ prior: null, cards: [], reads: {}, journal: j1, nowIso: NOW, today: "2026-12-07" });
+  assert.equal(saved.journal.length, j1.entries.length);
+  const fromFile = updateEventJournal(saved, { cards: [], nowIso: later, todayEt: "2026-12-21", bars: { SPY: spy, QQQ: spy, TLT: spy, NVDA: nvda }, odds: odds2, chains: chains2 });
+  assert.equal(fromFile.entries.length, j1.entries.length, "the saved journal is kept");
+  assert.equal(fromFile.entries.find((x) => x.id === "cpi-mom|2026-12-10").outcome.actual, 0.5);
+  assert.equal(journalSummary(fromFile.entries)["cpi-mom"].n, 1);
 });
 
 test("file: reads for live cards only, day spend adds up, 12 days kept", () => {

@@ -186,6 +186,19 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   // Same readiness rule as the engines' own read (own-news.mjs).
   assert.equal(OWN_NEWS_MIN_BASE_DAYS, OWN_MIN_BASE_DAYS);
   for (const own of [ready, thin]) assert.equal(ownNewsReady(own, now).ready, ownNewsCoverage(own, Object.keys(own.seen), now).ready);
+  // A build that reads no stock keeps the last block marked stale. Before
+  // 2026-12-11 that read "carried" while the next build's single read was
+  // "ok", so the row flipped and the worst-of-day state kept issue #1050 open.
+  const stale = (own) => ({ gdelt: { lastOkDate: "2026-11-08", stale: true, coverage: { fresh: 0, of: 70, status: "none" } }, ...(own ? { own } : {}) });
+  const none = assessSource(def("gdelt-news"), stale(ready), now);
+  assert.equal(none.state, "ok", "a stale GDELT block with the stand-in ready is covered");
+  assert.equal(none.standIn, "own-news"); assert.match(none.detail, /0 of 70 names.*own headline counts/);
+  const staleOk = assessSource(def("gdelt-news"), { gdelt: { lastOkDate: "2026-11-09", stale: true, coverage: { fresh: 50, of: 70, status: "ok" } }, own: ready }, now);
+  assert.equal(staleOk.state, "ok"); assert.match(staleOk.detail, /^No fresh read this build.*own headline counts/);
+  assert.equal(assessSource(def("gdelt-news"), stale(thin), now).state, "carried", "stand-in not ready: still carried");
+  assert.equal(assessSource(def("gdelt-news"), stale(null), now).state, "carried", "no own counts: still carried");
+  // Other sources keep the carried rule.
+  assert.equal(assessSource(def("federal-register"), { fr: { lastOkDate: "2026-11-09", stale: true }, own: ready }, now).state, "carried");
 }
 
 // A carried block marks both `stale` and `carriedForward`: one part, counted
