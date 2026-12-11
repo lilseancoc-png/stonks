@@ -43,8 +43,11 @@ no grade, no trades. Code: `lib/wide-tier.mjs`.
 
 ## Where the list comes from
 
-Two public lists, each with its date, re-read by the bake at most once every
-30 days (`MEMBER_SOURCES`, `refreshMembers`):
+Two public lists, each with its date, re-read by the bake once a week
+(`MEMBER_SOURCES`, `refreshMembers`, `membersMaxAgeDays` 7; 30 until
+2026-12-11), and the next day whenever a member has had no close for two
+sessions (`stoppedMembers`: it was bought out or left the index and stopped
+trading, as TECH and AES did in December 2026 while SN and RKT joined):
 
 1. S&P 500: `datasets/s-and-p-500-companies` (`data/constituents.csv`), kept
    from Wikipedia's "List of S&P 500 companies", with GICS sector and
@@ -91,9 +94,18 @@ profile read (up to 40 per bake), mapped to GICS.
   9–16 ET): one batched quote pass over the wide names not already in the
   tracked heat map (about 10 extra calls) re-marks price, day move, market
   value, 1w–1y returns, relative volume and the 52-week range
-  (`refreshWideIntraday`). A name with no quote keeps its last mark and is
-  counted stale. The file is left alone when the switch is off or no file
-  exists yet.
+  (`refreshWideIntraday`). A name with no quote, or a quote older than its
+  stored close (a name that stopped trading still answers with its last
+  price), keeps its last mark and is counted stale; a stale row is marked
+  again only by a quote dated after its last close (`regularMarketTime`, read
+  by the hourly pass since 2026-12-11). The file is left alone
+  when the switch is off or no file exists yet.
+- **Stale rows** (2026-12-11): a name with no close for the newest session
+  keeps its row, marked `stale: 1`, but is left out of today's breadth, the
+  sector table, the worth-a-look list (`summarize`) and the heat map's tiles,
+  and is named in `staleNames` / `counts.stale` and the Wide list note. Before
+  this a bought-out name's last day showed as today's news (TECH as a new
+  52-week high, AES as heavy volume, on 2026-12-10).
 
 ## Files
 
@@ -130,7 +142,7 @@ no new dependency. All reads are free Yahoo and GitHub raw reads.
 | Post-close quote pass | ~11 batched quote calls |
 | Hourly re-marks | ~10 batched quote calls × ~8 runs ≈ 80 |
 | First 3–4 bakes only | 150 chart calls per bake (backfill) + up to 40 profile reads once |
-| Member lists | 2 GitHub raw reads every 30 days |
+| Member lists | 2 GitHub raw reads a week (a day while a member's closes have stopped) |
 
 Bake time: about 3 s per bake once backfilled (the quote pass with its 250 ms
 pauses); about 40 s on the first few bakes while backfilling (150 chart calls,

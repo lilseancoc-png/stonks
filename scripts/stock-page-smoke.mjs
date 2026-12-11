@@ -38,6 +38,28 @@ assert.match(app, /if \(HAS_OWNER_ACCESS\)\{ list\.splice\(1, 0, \['grade', 'Gra
 assert.match(app, /function mountGrade\(body\)\{[\s\S]*?if \(!sec \|\| !HAS_OWNER_ACCESS\)/, "the grade only mounts for Owners");
 assert.match(app, /if \(name === 'grade'\)\{\s*if \(HAS_OWNER_ACCESS && typeof STOCK_PAGE !== 'undefined'\) STOCK_PAGE\.showTab\('grade', true\);\s*name = 'stock';/, "old Grade links open the stock page");
 assert.match(app, /function render\(root\)\{[\s\S]*?parkGrade\(\);\s*root\.innerHTML/, "the grade tool is parked before the page re-renders");
+// The price line names the session the quote comes from: overnight Yahoo reads
+// PREPRE / POSTPOST with no extended price, so the regular close says
+// "Last close", not "Pre-market" (2026-12-11 data check).
+const grab = (name) => {
+  const start = app.indexOf("    function " + name + "(");
+  assert.ok(start >= 0, "app.js has " + name);
+  return app.slice(start, app.indexOf("\n    }\n", start) + 6);
+};
+const sessionOf = (quote) => {
+  const run = new Function("state", "money", "num", "chg", "ago", "dateLabel", "escapeHtml",
+    grab("lastClose") + grab("priceBlock") + "return priceBlock();");
+  const html = run({ data: { spot: 441.6 }, quote }, String, String, String, () => "11h ago", String, String);
+  return (html.match(/class="stp-session[^"]*">([^<·]+)/) || [])[1].trim();
+};
+const quote = (marketState, field) => ({ spot: 441.6, change: -16.29, changePct: -3.56, marketState, quoteAsOf: "2026-12-10T21:00:00Z", quoteProvenance: { field } });
+assert.equal(sessionOf(quote("PREPRE", "regularMarketPrice")), "Last close", "overnight regular close is the last close");
+assert.equal(sessionOf(quote("POSTPOST", "regularMarketPrice")), "Last close");
+assert.equal(sessionOf(quote("PRE", "preMarketPrice")), "Pre-market", "a pre-market price says pre-market");
+assert.equal(sessionOf(quote("POST", "postMarketPrice")), "After hours");
+assert.equal(sessionOf(quote("REGULAR", "regularMarketPrice")), "Live");
+assert.equal(sessionOf(quote("CLOSED", "regularMarketPrice")), "Market closed");
+
 // Generated script parses.
 new Function(app);
 console.log("stock-page-smoke: ok");

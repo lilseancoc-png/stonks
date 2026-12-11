@@ -51,6 +51,7 @@ import {
   isEvidenceRecordKey,
   isUnifiedSignalKey,
   isPicksRunArchiveKey,
+  isAlpacaNewsKey,
   isLocalOnlyKey,
   isRetainedRemoteBakeKey,
   isSeedableKey,
@@ -361,6 +362,7 @@ const SEED_PUBLISHABLE_OWNER_SAMPLES = Object.freeze([
   "ai-rejections-latest.json",
   "ai-rejections/2026-01-02.json",
   "picks-run-2026-01-02.json",
+  "alpaca-news-2026-01-02.json",
 ]);
 
 // Fail closed before seed uploads. A publishable evidence or AI-rejection key
@@ -371,7 +373,7 @@ export function assertSeedOwnerKeys(localKeys, isPremium = isPremiumKey) {
   if (!Array.isArray(localKeys)) throw new Error("seed: owner-key check requires the local key list");
   const problems = [];
   for (const key of SEED_PUBLISHABLE_OWNER_SAMPLES) {
-    const recognized = isEvidenceRecordKey(key) || isAiRejectionKey(key) || isUnifiedSignalKey(key) || isPicksRunArchiveKey(key);
+    const recognized = isEvidenceRecordKey(key) || isAiRejectionKey(key) || isUnifiedSignalKey(key) || isPicksRunArchiveKey(key) || isAlpacaNewsKey(key);
     if (!recognized) problems.push(`missing owner classification for ${key}`);
     else if (!isPremium(key)) problems.push(`public copy of ${key}`);
     else if (!isSeedableKey(key) || isLocalOnlyKey(key)) problems.push(`missing seedable owner copy of ${key}`);
@@ -390,7 +392,7 @@ export function assertSeedOwnerKeys(localKeys, isPremium = isPremiumKey) {
       if (isSeedableKey(key) || isBakeOwnedKey(key)) problems.push(`local-only ${key} would be published`);
       continue;
     }
-    if (!(isEvidenceRecordKey(key) || isAiRejectionKey(key) || isUnifiedSignalKey(key) || isPicksRunArchiveKey(key))) continue;
+    if (!(isEvidenceRecordKey(key) || isAiRejectionKey(key) || isUnifiedSignalKey(key) || isPicksRunArchiveKey(key) || isAlpacaNewsKey(key))) continue;
     if (!isPremium(key)) problems.push(`public copy of ${key}`);
     else if (!isSeedableKey(key)) problems.push(`missing seedable owner copy of ${key}`);
   }

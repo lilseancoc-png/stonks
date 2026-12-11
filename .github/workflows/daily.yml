@@ -657,6 +657,11 @@ jobs:
           # read at most once an hour, dollar amounts only). Unset = off.
           ANTHROPIC_ADMIN_KEY: ${{ secrets.ANTHROPIC_ADMIN_KEY }}
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # Alpaca free market data (2026-12-10, lib/alpaca/, docs/alpaca.md):
+          # one secret holding the key ID and secret as name=value lines.
+          # News archive + story counts, movers, corporate actions; Owner-only
+          # files; the log prints counts only. Unset = the step is skipped.
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           # tastytrade API login (name=value lines: client id, client secret,
           # refresh token). The build reads vol metrics and report times into
           # the Owner-only tastytrade-metrics.json (lib/tastytrade.mjs); the
