@@ -1,6 +1,6 @@
 // Rebuild lib/wide-tier-members.json, the committed copy of the wide tier's
 // member list (S&P 500 + Nasdaq-100). The bake re-reads the same two public
-// lists itself at most once every 30 days (lib/wide-tier.mjs refreshMembers);
+// lists itself once a week (lib/wide-tier.mjs refreshMembers);
 // this script refreshes the committed fallback by hand.
 //
 //   node scripts/wide-tier-members.mjs                 # read both lists online

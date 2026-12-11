@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-11
+
+### Fixed
+- Wide list (Heatmap Wide view, Market map): a name with no close for the latest session (bought out or dropped from the S&P 500 and no longer trading) no longer counts as today's news. TECH and AES stopped trading in early December but still showed as a new 52-week high and a heavy-volume name in "Worth a look", in today's highs and in the sector table; such rows now stay in the file marked stale, are left out of every count and off the map, and the Wide list note names them. The member lists are re-read once a week instead of every 30 days, and the next day whenever a member's closes stop, so index changes (SN and RKT joined the S&P 500 on Dec 2 and Dec 4) show within days. An hourly quote older than a name's last close no longer counts as a new mark. 2 GitHub raw reads a week; no AI.
+
 ## 2026-12-10
 
 ### Added
