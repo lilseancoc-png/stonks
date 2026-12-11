@@ -107,7 +107,7 @@ async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } =
 }
 const ro0 = sportsReadOnlyStore(store);
 const tool = async (name, args, opts) => (await rpc('tools/call', { name, arguments: args }, opts)).result;
-const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_safe_overs', 'sports_game_day', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats'];
+const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_entry', 'sports_get_entries', 'sports_scan_team_odds', 'sports_get_slate_news', 'sports_line_moves', 'sports_compare_players', 'sports_get_payout_log', 'sports_safe_overs', 'sports_game_day', 'sports_list_games', 'sports_find_players', 'sports_get_game', 'sports_team_odds', 'sports_get_player', 'sports_evaluate_entry', 'sports_get_model_check', 'sports_get_prop_record', 'sports_get_league_stats', 'sports_weather'];
 
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
@@ -537,6 +537,29 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   ok(GD.weather.where === 'outdoors' && GD.weather.wind_mph === 17 && GD.reasons.weather.some((x) => /15 to 20 mph wind finished [\d.]+ points (under|over)/.test(x)) && GD.reasons.weather.some((x) => /snow/.test(x)) && weatherCalls >= 1, 'game day: kickoff weather with the measured wind table: ' + GD.reasons.weather.join(' | '));
   ok(GD.reasons.teams.some((x) => /^Rest: DEN \d+ days/.test(x)), 'game day: rest');
   ok(gd.results.share_text.startsWith('NFL game day, 2026-11-05') && gd.results.share_text.includes('DEN @ KC') && /only bet what you can afford to lose/.test(gd.results.share_text) && gd.ai_calls === 0, 'game day: a plain report to paste, no AI');
+  // Tracked game-day weather (2026-12-11): the hourly scan's record feeds sports_weather, get_game, team_odds and game day.
+  put('weather', { sport: 'nfl' }, { schema_version: 1, sport: 'nfl', updated_at: '2026-11-02T17:30:00Z', graded: [], games: { '2026_09_den_kc': {
+    game_id: '2026_09_den_kc', sport: 'nfl', start_utc: '2026-11-06T01:15:00Z', home_team: 'kc', away_team: 'den', venue: 'Field', total_line: 44.5,
+    site: { lat: 39.049, lon: -94.484, how: 'stadium', roof: 'outdoors', us: true }, read_at: '2026-11-02T17:30:00Z',
+    now: { rain_chance: 80, precip_in: 0.3, snow_in: 0, wind_mph: 12, gust_mph: 20, temp_f: 41, feels_f: 35, condition: 'rain', level: 'wet', flags: { wet: true }, agreement: 'agree', spread: 10,
+      sources: { rain: [{ src: 'open-meteo', chance: 75 }, { src: 'nws', chance: 85 }] } },
+    alerts: [{ event: 'Flood Watch', severity: 'Moderate', ends: '2026-11-06T06:00:00Z' }],
+  } } });
+  const wxv = (await tool('sports_weather', { sport: 'nfl', game_id: '2026_09_den_kc' }, at)).structuredContent;
+  ok(wxv.results.state === 'ok' && wxv.results.game?.game_id === '2026_09_den_kc' && wxv.results.weather?.forecast?.rain_chance === 80 && wxv.results.weather.weather_total?.adjusted_total === 42.3 && wxv.warnings.some((w) => /^ALERT: /.test(w)), 'sports_weather: the tracked read, the Flood Watch and the weather-adjusted total: ' + JSON.stringify(wxv.results).slice(0, 400) + ' ' + wxv.warnings.join(' | '));
+  ok(Array.isArray(wxv.results.teams) && wxv.results.teams.map((t) => t.team).join() === 'den,kc' && wxv.results.teams.every((t) => t.splits), 'sports_weather: both teams\u2019 weather splits');
+  ok(wxv.ai_calls === 0, 'sports_weather: no AI');
+  const wxg = (await tool('sports_get_game', { sport: 'nfl', game_id: '2026_09_den_kc' }, at)).structuredContent.results;
+  ok(wxg.weather?.state === 'ok' && wxg.weather.forecast.rain_chance === 80 && wxg.weather.teams?.length === 2 && wxg.weather.read.some((x) => /^Rain: \d+ outdoor games/.test(x)), 'sports_get_game: the game carries its weather and the rain history');
+  const wxo = (await tool('sports_team_odds', { sport: 'nfl', game_id: '2026_09_den_kc' }, at)).structuredContent;
+  ok(wxo.results.weather?.tag && /rain 80%/.test(wxo.results.weather.tag.text) && wxo.warnings.some((w) => /^WEATHER: /.test(w)), 'sports_team_odds: a weather block and warning: ' + JSON.stringify(wxo.results.weather).slice(0, 300));
+  const calls0 = weatherCalls;
+  const gdw = (await tool('sports_game_day', { sport: 'nfl', date: '2026-11-05' }, at)).structuredContent;
+  ok(gdw.results.report[0].weather.tracked === true && gdw.results.report[0].weather.rain_chance === 80 && gdw.results.sources.weather === 'tracked' && gdw.results.sources.weather_tracked === 1 && weatherCalls === calls0, 'game day: a tracked game uses the record and makes no weather call: ' + JSON.stringify(gdw.results.report[0].weather).slice(0, 300));
+  ok(gdw.warnings.some((w) => /^WEATHER: /.test(w)) && /Flood Watch|Rain:/.test(gdw.results.share_text), 'game day: the weather warning and the rain lines in the text');
+  eq((await tool('sports_weather', { sport: 'nfl', game_id: '2026_09_den_kc' }, { ...at, env: { SPORTS_WEATHER: '0' } })).structuredContent.results.state, 'off', 'sports_weather: the switch turns it off');
+  eq((await tool('sports_weather', { sport: 'nba' }, at)).structuredContent.results.state, 'indoors', 'sports_weather: the NBA is indoors');
+  ok((await tool('sports_get_game', { sport: 'nfl', game_id: '2026_09_den_kc' }, { ...at, env: { SPORTS_WEATHER: '0' } })).structuredContent.results.weather == null, 'sports_get_game: no weather with the switch off');
 }
 
 
@@ -642,7 +665,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   eq([w.temp_f, w.wind_mph, w.gust_mph, w.precip_chance, w.snow_in, w.condition], [30, 16, 28, 90, 3, 'snow'], 'weather: the kickoff window takes the worst hour');
   ok(T.wind.length === 4 && T.wind.every((b) => b.games > 50) && T.outdoors.games > 3000 && T.from === 2010, 'weather: the measured NFL totals table');
   const read = W.weatherRead('nfl', { roof: 'outdoors' }, w, T).read;
-  ok(/15 to 20 mph wind/.test(read[1]) && read.some((x) => /did not help/.test(x)), 'weather: the read cites the measured row and says player stats ignore it: ' + read.join(' | '));
+  ok(read.some((x) => /15 to 20 mph wind/.test(x)) && /^Snow: \d+ outdoor games with snow/.test(read[1]) && read.some((x) => /did not help/.test(x)), 'weather: the read cites the snow history and the measured wind row, and says player stats ignore it: ' + read.join(' | '));
   eq(W.weatherRead('nfl', { roof: 'dome' }, null, T).where, 'indoors', 'weather: a dome has no read');
   const mlb = W.weatherRead('mlb', {}, { temp_f: 80, wind_mph: 14, wind: 'out', condition: 'Sunny', dome: false });
   ok(/blowing out/.test(mlb.read[0]) && /not measured here/.test(mlb.read[1]), 'weather: MLB wind read, labeled as not measured');

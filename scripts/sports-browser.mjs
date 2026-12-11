@@ -105,6 +105,14 @@ for (const [adapter, files] of [[MLB_SOURCE, mlbFiles], [SOCCER_SOURCE, socFiles
   await ingestLeague({ adapter, store: { rawGet: async (k) => (objects.has(k) ? Buffer.from(objects.get(k)) : null), rawPut: async (k, v) => { objects.set(k, String(v)); } },
     fetchText: async (u) => files.get(u) ?? null, now: Date.parse('2026-11-02T11:15:00Z') });
 }
+// Game-day weather (2026-12-11): the hourly scan's record for Monday night in Seattle.
+objects.set(SPORTS_PREFIX + 'nfl/weather.json', JSON.stringify({ schema_version: 1, sport: 'nfl', updated_at: '2026-11-02T17:30:00Z', graded: [], games: { '2026_08_chi_sea': {
+  game_id: '2026_08_chi_sea', sport: 'nfl', start_utc: '2026-11-03T01:15:00Z', home_team: 'sea', away_team: 'chi', venue: 'Field', total_line: 44.5,
+  site: { lat: 47.595, lon: -122.332, how: 'stadium', roof: 'outdoors', us: true }, read_at: '2026-11-02T17:30:00Z',
+  now: { rain_chance: 85, precip_in: 0.4, snow_in: 0, wind_mph: 16, gust_mph: 27, temp_f: 44, feels_f: 38, condition: 'rain', level: 'heavy', flags: { wet: true, windy: true }, agreement: 'agree', spread: 10,
+    sources: { rain: [{ src: 'open-meteo', chance: 80 }, { src: 'nws', chance: 90 }] } },
+  alerts: [{ event: 'Wind Advisory', severity: 'Moderate', headline: 'Wind Advisory until Tuesday morning', ends: '2026-11-03T15:00:00Z' }],
+} } }));
 store.rawGet = async (key) => (objects.has(key) ? Buffer.from(objects.get(key)) : null);
 for (const m of ['put', 'del', 'rawPut', 'rawDel', 'publishGeneration']) store[m] = async () => { throw new Error('Sports page attempted a store write: ' + m); };
 store.get = async () => Buffer.from('{}');
@@ -281,6 +289,16 @@ try {
         assert(/Geno Smíth/.test(panel) && /Jaxon Smith-Njigba/.test(panel) && /No player games stored for this team/.test(panel), 'the game lists each team’s recent players');
         assert(/SEA favored by 3\.5 · total 44\.5 · implied CHI 20\.5, SEA 24\.0/.test(panel), 'the matchup shows the schedule’s spread and total: ' + panel.slice(0, 300));
         assert.equal(await page.locator('#sports-nfl-root [data-sp-panel="game"] .sp-tb').count(), 1, 'the game has a Team bets section');
+        // Game-day weather: the tracked forecast, the alert, both teams by weather and the key players' weather games.
+        {
+          const WX = '#sports-nfl-root [data-sp-panel="game"] .sp-wx';
+          await page.locator(WX + ' [data-sp-part="game-weather"]').filter({ hasText: /Key players|No current players/ }).waitFor();
+          const wt = await page.locator(WX).innerText();
+          assert(/Weather · rain 85%, wind 16 mph · Wind Advisory/i.test(wt) && /Wind Advisory until Tuesday morning\n/.test(wt) && /Open-Meteo 80% · Weather Service 90%/.test(wt) && /Weather-adjusted total: 42/.test(wt) && /^Rain: \d+ outdoor games/m.test(wt), 'the game panel shows the tracked weather: ' + wt.slice(0, 3000));
+          assert(await page.locator(WX + '[open]').count() === 1 && /Weather Service forecast/.test(wt), 'a wet game opens its Weather section, with the Weather Service link');
+          await page.locator(WX).screenshot({ path: resolve(output, `game-weather-${width}-${theme}.png`), animations: 'disabled' });
+          checks += 2;
+        }
         // Line moves in the game panel: the total and margin path and the movers.
         {
           const gameUrl = '**/api/auth/me?sports=game&sport=nfl&id=2026_08_chi_sea*', lhUrl = '**/api/auth/me?sports=line-history*';
@@ -309,7 +327,7 @@ try {
         assert.equal(new URL(page.url()).searchParams.get('player'), '00-0003', 'the player page has its own address');
         assert(!(await page.locator('#sports-nfl-root .sp-board').isVisible()) && !(await page.locator('#sports-nfl-root .sp-side').isVisible()), 'the player page takes the place of the board');
         assert(/Back to games/.test(await page.locator(FP + '[data-sp-close="player"]').innerText()), 'the back button names where it returns');
-        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 10, 'ten player tabs');
+        assert.equal(await page.locator(FP + '[data-sp-ptab]').count(), 11, 'eleven player tabs (Weather for outdoor sports)');
         assert(await page.locator(FP + '.sp-pp-tile').count() >= 3, 'season tiles for the key stats');
         const ppHead = await page.locator(FP + '.sp-pp-head').innerText();
         assert(/Next game/i.test(ppHead) && /DEN/.test(ppHead), 'the head shows the next game: ' + ppHead);
@@ -407,6 +425,15 @@ try {
         await page.locator(FP + '[data-sp-ptab="opponents"]').click();
         const opp = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
         assert(/All teams/.test(opp) && /DEN/.test(opp), 'averages against each team: ' + opp.slice(0, 300));
+        {
+          const wxReq = page.waitForRequest((r) => /sports=weather/.test(r.url()) && /player=00-0003/.test(r.url()));
+          await page.locator(FP + '[data-sp-ptab="weather"]').click();
+          await wxReq;
+          await page.locator(FP + '[data-sp-part="ptab"]').filter({ hasText: /by weather|No stored games|None of his stored games/i }).waitFor();
+          const wtab = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
+          assert(/Travis Kelce by weather 2026\n/i.test(wtab) && /Normal outdoor games/.test(wtab) || /None of his stored games has a weather read/.test(wtab), 'the Weather tab reads his weather games: ' + wtab.slice(0, 400));
+          checks++;
+        }
         await page.locator(FP + '[data-sp-ptab="seasons"]').click();
         assert(/2026/.test(await page.locator(FP + '[data-sp-part="ptab"]').innerText()), 'averages by season');
         await page.locator(FP + '[data-sp-ptab="upcoming"]').click();

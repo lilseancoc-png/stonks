@@ -24,6 +24,7 @@ import { loadLineHistory } from '../lib/sports/line-history.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
 import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
+import { trackWeather, weatherTrackLine, weatherOn, WEATHER_SPORTS, WEATHER_RULES } from '../lib/sports/weather-track.mjs';
 import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
 import { slateGameDay } from '../lib/mcp/sports-more-tools.mjs';
@@ -37,8 +38,8 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // "Looser NBA price check", and since 2026-12-10 "Kalshi and Polymarket game lines"
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
-// "Sports probability ranges" and "Sports player width (far lines)".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+// "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -71,6 +72,28 @@ async function readSleeperFor(sport) {
     await writeSportsJson(store, sportsKey('sleeper', { sport }), { schema_version: 1, ...keep, state });
   }
   return sleeperLine(rec, lag);
+}
+// Game-day weather (lib/sports/weather-track.mjs, 2026-12-11, Owner: "make
+// sure we track the rain too", "add multiple sources if possible"): every
+// outdoor NFL, MLB and soccer game in the sport's window, from Open-Meteo's
+// four forecasts, the Weather Service (US) and the nearest city's Kalshi /
+// Polymarket weather markets, then what fell after the game and the grading.
+// Free, keyless, no AI; never throws into the run (counts only in the log).
+async function readWeatherFor(sport) {
+  const load = recordLoader(store), nowMs = Date.now();
+  const prior = await load('weather', { sport }).catch(() => null);
+  const upcoming = await scheduledGamesAhead({ load, sport, nowMs, hours: WEATHER_RULES.hoursAhead[sport] || 72 });
+  const tracked = new Set(Object.keys(prior?.games || {}));
+  if (!upcoming.length && !tracked.size) return 'weather: no outdoor game ahead or waiting for its result; nothing read';
+  let recent = [];
+  if (tracked.size) {
+    const status = await load('status', { sport }).catch(() => null);
+    recent = (await Promise.all(storedSeasons(status, sport, nowMs).slice(-2).map((season) => load('games', { sport, season }).catch(() => null))))
+      .flatMap((r) => r?.games || []).filter((g) => tracked.has(g.game_id));
+  }
+  const { rec, stats } = await trackWeather({ sport, upcoming, recent, prior, fetchImpl: fetch, now: nowMs });
+  await writeSportsJson(store, sportsKey('weather', { sport }), rec);
+  return weatherTrackLine(stats);
 }
 // Reason paragraphs (lib/sports/ai-notes.mjs, 2026-12-10, Owner: "we can use
 // haiku reason paragraph on best bets and for any other use case"): Claude
@@ -285,6 +308,11 @@ for (const sport of requested ? [requested] : ALL) {
     }
     if (gameLines && SLEEPER_SPORTS.includes(sport) && sleeperOn()) {
       const line = await readSleeperFor(sport).catch((err) => 'sleeper: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
+      console.log(`${sport}: ${line}`);
+    }
+    // Game-day weather before best bets, so its tags read this scan's copy.
+    if (gameLines && WEATHER_SPORTS.includes(sport) && weatherOn()) {
+      const line = await readWeatherFor(sport).catch((err) => 'weather: unavailable (' + String(err?.message || 'error').split('\n')[0].slice(0, 80) + ')');
       console.log(`${sport}: ${line}`);
     }
     // The day's best-bets summary (lib/sports/best-bets.mjs, 2026-12-10),

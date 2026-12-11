@@ -897,6 +897,96 @@ no new request: everything comes from stored records.
   too): off hides the tab, tags, bands and the tool and stops freezing and
   grading; the record stays. Test: `node scripts/sports-distribution-smoke.mjs`
   (run by `sports-ai-notes-smoke`), plus the MCP smoke.
+## Game-day weather (2026-12-11)
+
+Owner ask (2026-12-11): mention weather where rain, snow or wind matter,
+"make sure we track the rain too", use several sources, and check how teams
+and players did in past weather games.
+
+**Tracking** (`lib/sports/weather-track.mjs`). Each hourly props scan reads,
+for outdoor NFL games within 7 days, MLB within 3 and soccer within 4 (domes
+and closed roofs skipped; a retractable roof counts as open; a game abroad
+skips the Weather Service), the game window (an hour before the start to
+three after) from:
+
+- Open-Meteo (free, keyless): four forecasts in one request, its best-match
+  blend plus the GFS, ECMWF and ICON models (rain chance, rain and snow
+  amounts, wind and gusts, temperature and feels-like);
+- the US National Weather Service (`api.weather.gov`, free, keyless, a
+  generic User-Agent): the stadium grid square's hourly forecast and any
+  active alert over the window (wind advisory, winter storm, flood,
+  thunderstorm);
+- the weather prediction markets near the stadium, context only: Kalshi's
+  daily high-temperature ladders (`KXHIGH<city>`) and "will it rain" city
+  markets (`KXRAIN`), and Polymarket International's daily high-temperature
+  ladders (reference only). They settle on a whole day at one station, so
+  they check the forecasts' day, never the game window. There is no snow
+  market, and none for Cincinnati or Kansas City.
+
+A game is read again every 12 hours a week out, every 4 inside 3 days, every 2
+inside a day and hourly inside 6 hours (`WEATHER_RULES`; 60 forecast sites, 30
+Weather Service and 14 market requests a scan, 50 s budget). The sources
+become one consensus: rain chance is the mean of the best-match chance, the
+Weather Service chance and the share of the four models with measurable rain;
+amounts, wind and temperature the median; `agreement` and `spread` say how far
+they differ. Flags: wet (50%+ or 0.05 in), windy (15+ mph or 25+ gusts), cold
+(feels 25°F or under), snow. Changes are kept (`history`, 40), and the read a
+day before and the last read before the start are frozen. After the game the
+weather that fell is read (Weather Service station observations in the US,
+else Open-Meteo's analysis), each source's rain chance is graded (Brier
+score, a verdict from 30 games) and NFL rain games are set against the
+closing total. Stored in `<sport>/weather.json` (four days of finished games,
+800 graded). Log line `weather: ...` with counts only.
+
+**What the history says** (`research/sports/weather/nfl-totals.json`, built
+by `scripts/sports-weather-research.mjs` from nflverse's kickoff weather text,
+outdoor and open-roof games 2010-2026). Against the closing total: dry games
++0.5 (2,801 games), rain -2.9 (205 games, se 0.94, 62% unders), rain since
+2018 -4.7 (120), rain with wind 10+ mph -4.6 (70), snow +4.0 (42, se 2.05: no
+lean). A rain shift fit on earlier seasons only and scored on each later one
+(from 2013, 172 rain games) cut the squared error against the final total by
+8.1 a game (clustered t -2.49); fit on 2018-2026 and scored on 2010-2017 it
+did worse, because the rain lean has grown since 2018. The books already lower rain totals about 1.3
+points. In rain games both teams together threw about 52 fewer yards and ran
+about 12 more than their season averages; completions 59% against 63%, field
+goals 82% against 84%. 15-20 mph wind ran 1.6 under (274 games, 56% unders);
+temperature showed nothing. The weather-adjusted total (`weatherTotal`) is the
+closing total plus the shrunk rain shift (-2.75) times the rain chance: a
+history read, not a pick. No player or team forecast reads the rain or snow
+forecast: NFL kickoff wind and temperature did not test better as player
+inputs, rain has not been tried as one, and MLB's player model keeps only its
+ballpark temperature and wind input (`weather` in `GAME_FACTORS`). Everything
+here is context.
+
+**Team and player splits** (`lib/sports/weather-splits.mjs`). Past games get
+weather tags: NFL from the kickoff weather of every outdoor game since 2010
+(`lib/sports/weather-nfl-games.mjs`, generated: rain, snow, wind 15+ mph,
+32°F or colder; an outdoor game not listed was dry, calm and above freezing),
+then what the tracker saw fall; MLB from the ballpark weather the schedule
+posts (rain, wind out or in 10+ mph, under 50°F, 85°F or hotter); soccer only
+from the tracker. A team's split is its record, points for and against, and
+results against the closing total and spread in each kind of game beside its
+normal outdoor games; a player's is his average per stat beside his normal
+outdoor games. Under 3 games is marked `few`. Stored records only: no request.
+
+**Where it shows.** The game panel's **Weather** section (forecast and each
+source's rain chance, alerts, the weather-adjusted total, the history lines,
+both teams by weather, key players in games like this one, links to the
+Weather Service and Windy; open when the weather is notable or an alert is
+out), a **Weather** tab on NFL, MLB and soccer player pages, a weather tag on
+the props board's games and on Best bets items (a why line, never a rank
+change; `counts.weather_tagged`), and the game-day report's cards and share
+text. Route op `weather` (`?sports=weather&sport=nfl[&id=|&team=|&player=]`;
+the slate, worst weather first, with none). MCP `sports_weather` (one game,
+team, player or the slate; `measured` carries the history table), and
+`weather` on `sports_get_game`, `sports_team_odds`, `sports_get_board`,
+`sports_best_bets`, `sports_game_day` (the tracked record first; only an
+untracked NFL game reads Open-Meteo live) and `sports_get_slate_news`; warnings
+`WEATHER` and `ALERT`. Owner Settings site switch `SPORTS_WEATHER` (off: no
+reads, no tags, the game-day report falls back to its own kickoff read). No AI
+call; the reason paragraphs are rewritten when a game's weather text changes
+(about $0.0004 a paragraph, inside the `SPORTS_AI_MAX_USD` cap). Test
+`node scripts/sports-weather-smoke.mjs` (run by `sports-best-bets-smoke`).
 
 ### Each player's own width (Phase 3, `sports-model-12`, 2026-12-11)
 
@@ -1088,7 +1178,8 @@ depending on the sport, it has sound reasoning for everything." `sports_game_day
   curve, so that gap is shown and called "No lean".
 - **Who plays.** Out and questionable from ESPN's report, the NFL official
   report for NFL, NBA starting lineups when posted, MLB probable starters.
-- **Weather.** NFL: the kickoff forecast (Open-Meteo, free and keyless; one
+- **Weather.** The tracked game-window record (see "Game-day weather" above)
+  when there is one. Otherwise NFL: the kickoff forecast (Open-Meteo, free and keyless; one
   request for all outdoor and open-roof stadiums, cached 30 minutes, 6 s
   limit; `lib/sports/weather.mjs`) over kickoff to three hours after, with how
   outdoor games since 2010 finished against the closing total in that wind

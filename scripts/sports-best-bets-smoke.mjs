@@ -219,3 +219,4 @@ ok(/best-bets/.test(read('../scripts/render/sports-client.mjs')), 'the page read
 console.log(`sports-best-bets smoke: ${passed} checks passed`);
 await import('./sports-ai-notes-smoke.mjs');
 await import('./sports-outlier-book-smoke.mjs');
+await import('./sports-weather-smoke.mjs');
