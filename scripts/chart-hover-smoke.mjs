@@ -120,7 +120,10 @@ onClick({ target: { closest: () => ({ dataset: { historyView: 'context' }, hasAt
 const macro = seen.at(-1);
 assert.deepEqual(macro.map(p => p.label.split('\n')[0]), ['2006-01-02', '2016-01-04', '2026-10-23']);
 assert.match(macro[2].label, /2026-10-23\n121\.32 Index, January 2006 = 100\nTrade-weighted broad US dollar/);
-assert.equal(macro[2].value, undefined);
+// Since 2026-12-10 (#1047) the context charts join drag-compare, so each point
+// carries its value and date.
+assert.equal(macro[2].value, 121.32);
+assert.equal(macro[2].time, '2026-10-23');
 assert.match(html, /data-ch="yes"/);
 assert.match(html, /Trade-weighted broad US dollar/);
 
@@ -138,6 +141,6 @@ assert.equal(gradeSpark([1]), '');
 const generated = `var historicalData = (${historicalDataFactory.toString()})`;
 new Function(generated);
 assert.match(generated, /label: r\.t \+ '\\n' \+/);
-assert.doesNotMatch(generated, /value: r\.v/);
+assert.match(generated, /value: r\.v, time: r\.t/);
 
 console.log('chart-hover smoke ok');

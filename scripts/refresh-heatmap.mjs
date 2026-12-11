@@ -81,6 +81,9 @@ const QUOTE_FIELDS = [
   "marketCap",
   "preMarketPrice",
   "postMarketPrice",
+  // The wide list keeps a stale row (no close for the latest session) out of
+  // its counts until a quote dated after that row's last close arrives.
+  "regularMarketTime",
 ];
 
 function sleep(ms) {

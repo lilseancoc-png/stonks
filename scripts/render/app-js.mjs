@@ -35712,11 +35712,14 @@ ${renderExportBindings()}
     var ps = j.perfStart || {};
     var all = Array.isArray(j.tickers) ? j.tickers : [];
     var stocks = all.filter(function(r){ return r && typeof r.t === 'string' && r.t && !r.fund; });
+    // A name with no close for the latest session (it left the index or
+    // stopped trading) would show an old move as today's, so it stays off.
+    var current = stocks.filter(function(r){ return !r.stale; });
     // Tiles are sized by market value, so a name without one can't be drawn.
-    var rows = stocks.filter(function(r){ return Number(r.mc) > 0; }).map(function(r){ return Object.assign({}, r, { perfStart: ps }); });
+    var rows = current.filter(function(r){ return Number(r.mc) > 0; }).map(function(r){ return Object.assign({}, r, { perfStart: ps }); });
     return {
       wide: true, raw: j, builtAtIso: j.builtAtIso, refreshedAtIso: j.refreshedAtIso || j.builtAtIso,
-      marketState: j.marketState || '', tickers: rows, noCap: stocks.length - rows.length,
+      marketState: j.marketState || '', tickers: rows, noCap: current.length - rows.length, staleN: stocks.length - current.length,
       eodSummary: null, sectorRotation: null,
     };
   }
@@ -37036,6 +37039,7 @@ ${renderExportBindings()}
       'Closing prices as of ' + escapeHtml(j.asOf || '—') + '; refreshed ' + escapeHtml(iso ? formatDisplayInstant(new Date(iso), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—') + '. ' +
       'Our tracked names are outlined on the map. Only tracked names open a stock page.' +
       (w.noCap ? ' ' + w.noCap + ' name' + (w.noCap === 1 ? ' has' : 's have') + ' no market value yet, so ' + (w.noCap === 1 ? 'it is' : 'they are') + ' left off the map.' : '') +
+      (w.staleN ? ' ' + w.staleN + ' name' + (w.staleN === 1 ? ' has' : 's have') + ' no close for the latest session (left the index or stopped trading), so ' + (w.staleN === 1 ? 'it is' : 'they are') + ' left off the map and out of the counts' + ((j.staleNames || []).length ? ': ' + escapeHtml((j.staleNames || []).slice(0, 8).join(', ')) : '') + '.' : '') +
       (counts.missing ? ' ' + counts.missing + ' member' + (counts.missing === 1 ? ' has' : 's have') + ' no price history yet (filled over the next few updates).' : '') +
       '</p>' + (stale ? '<p class="hm-wide-stale">These prices are ' + (gap == null ? 'of unknown age' : gap + ' trading sessions old') + '. Use them as reference only.</p>' : '') +
       (m.lastError ? '<p class="hint">The last member-list refresh failed, so the earlier list is kept.</p>' : '') + '</div>';
