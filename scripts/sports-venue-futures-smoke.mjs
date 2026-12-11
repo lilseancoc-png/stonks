@@ -7,7 +7,7 @@
 // (checked live 2026-12-10). Run by sports-venue-props-smoke.
 import { readFileSync } from 'node:fs';
 import {
-  readVenueFutures, venueFuturesOn, venueFuturesLine, futuresView, futuresTeamCode, venueBook, mergeFutures,
+  readVenueFutures, KALSHI_PACE, venueFuturesOn, venueFuturesLine, futuresView, futuresTeamCode, venueBook, mergeFutures,
   updateFuturesHistory, futuresMoves, kalshiFutureOutcomes, pmUsFutureOutcomes, FUTURES_MARKETS, normName,
 } from '../lib/sports/venue-futures.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -18,6 +18,7 @@ const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { failure
 const near = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const NOW = Date.parse('2026-12-10T17:00:00Z');
+const noSleep = async () => {};
 
 // ---- team codes ----------------------------------------------------------------------
 ok(futuresTeamCode('nba', { name: 'Atlanta', abbreviation: 'ATL' }) === 'atl' && futuresTeamCode('nba', { name: 'Golden State', abbreviation: 'GSW' }) === 'gs', 'Kalshi: the city and the ticker code name our team');
@@ -79,7 +80,7 @@ const fetchJson = async (url) => {
   if (off === 100) return { events: [] };
   throw new Error('page past the end read');
 };
-const rec = await readVenueFutures({ sport: 'nba', now: NOW, fetchJson, env: {} });
+const rec = await readVenueFutures({ sleep: noSleep, sport: 'nba', now: NOW, fetchJson, env: {} });
 ok(rec.state === 'ok' && rec.venues.kalshi.state === 'ok' && rec.venues.kalshi.error === 'http_503' && rec.venues.polymarket_us.pages === 2, 'the read: both venues, a failed series noted, Polymarket US paged until a short page');
 ok(calls.filter((u) => u.includes('kalshi')).length === FUTURES_MARKETS.nba.reduce((a, d) => a + d.kalshi.length, 0), 'one Kalshi request per listed series');
 const C = rec.markets.champion;
@@ -100,7 +101,7 @@ const H = updateFuturesHistory(prior, rec.markets, NOW);
 ok(H['champion|t:okc'].length === 4 && !H['champion|t:okc'].some((p) => p[0] === '2026-09-01') && H['champion|t:okc'].at(-1)[1] === okcRow.chance, 'history: older than 60 days dropped, today\'s point replaced');
 const mv = futuresMoves(H, 'champion|t:okc', NOW);
 ok(near(mv.move_1d, okcRow.chance - 0.28) && near(mv.move_7d, okcRow.chance - 0.25) && mv.days_kept === 4, 'moves: against yesterday and the point 7+ days back');
-const rec2 = await readVenueFutures({ sport: 'nba', now: NOW + 86400000, prior: { history: H }, fetchJson, env: {} });
+const rec2 = await readVenueFutures({ sleep: noSleep, sport: 'nba', now: NOW + 86400000, prior: { history: H }, fetchJson, env: {} });
 ok(rec2.history['champion|t:okc'].length === 5, 'the next day adds a point');
 
 // ---- view (the MCP) ---------------------------------------------------------------------------
@@ -117,16 +118,54 @@ ok(futuresView(rec2, { now: NOW + 86400000 + 40 * 3600000 }).stale === true && f
 
 // ---- failures and the switch ------------------------------------------------------------------
 let called = 0;
-const off = await readVenueFutures({ sport: 'nba', now: NOW, fetchJson: async () => { called++; return {}; }, env: { SPORTS_PM_FUTURES: '0' } });
+const off = await readVenueFutures({ sleep: noSleep, sport: 'nba', now: NOW, fetchJson: async () => { called++; return {}; }, env: { SPORTS_PM_FUTURES: '0' } });
 ok(off.state === 'off' && called === 0 && !venueFuturesOn({ SPORTS_PM_FUTURES: '0' }) && venueFuturesOn({}), 'switch off: no request');
-const dead = await readVenueFutures({ sport: 'nba', now: NOW, prior: { history: H }, fetchJson: async () => { throw new TypeError('fetch failed'); }, env: {} });
+const dead = await readVenueFutures({ sleep: noSleep, sport: 'nba', now: NOW, prior: { history: H }, fetchJson: async () => { throw new TypeError('fetch failed'); }, env: {} });
 ok(dead.state === 'unavailable' && dead.venues.kalshi.error === 'network' && dead.history['champion|t:okc']?.length === 3, 'both venues down: unavailable (not written), the history is not given a new point');
-const soccer = await readVenueFutures({ sport: 'soccer', teams: reg, now: NOW, env: {}, fetchJson: async (url) => {
+const soccer = await readVenueFutures({ sleep: noSleep, sport: 'soccer', teams: reg, now: NOW, env: {}, fetchJson: async (url) => {
   if (url.includes('KXPREMIERLEAGUE')) return { events: [{ event_ticker: 'KXPREMIERLEAGUE-27', markets: [km('KXPREMIERLEAGUE-27-ARS', 'Arsenal', 0.69, 0.70), km('KXPREMIERLEAGUE-27-LFC', 'Liverpool', 0.11, 0.12)] }] };
   if (url.includes('tagSlug=epl') && url.includes('offset=0')) return { events: [{ slug: 'epl-title-2027-05-30-w', endDate: '2027-05-30T00:00:00Z', markets: [pm('Arsenal', 0.68, 0.69, { name: 'Arsenal' }), pm('Liverpool', 0.12, 0.13, { name: 'Liverpool' })] }] };
   return { events: [] };
 } });
 ok(soccer.state === 'ok' && soccer.markets.eng_title?.league === 'eng.1' && soccer.markets.eng_title.outcomes[0].team === 'ars' && Object.keys(soccer.markets.eng_title.outcomes[0].chances).length === 2, 'soccer: the league title from both venues, matched to the club');
+
+// ---- 2026-12-11 live fixes ----------------------------------------------------------------------
+{
+  // Kalshi 429s: paced, and a refused series is asked again (twice at most)
+  // instead of being skipped.
+  const waits = [];
+  let n429 = 0;
+  const r = await readVenueFutures({ sport: 'nba', now: NOW, env: {}, venues: ['kalshi'], sleep: async (ms) => { waits.push(ms); },
+    fetchJson: async (url) => {
+      const t = /series_ticker=([A-Z0-9]+)/.exec(url)[1];
+      if (t === 'KXNBA' && n429++ < 2) throw Object.assign(new Error('x'), { status: 429 });
+      return t === 'KXNBA' ? { events: [champ] } : { events: [] };
+    } });
+  ok(r.markets.champion?.venues.kalshi && r.venues.kalshi.retried === 2 && waits.includes(KALSHI_PACE.retryWaitMs[0]) && waits.includes(KALSHI_PACE.retryWaitMs[1]) && !r.venues.kalshi.error, 'a 429 waits and asks again: the champion market is read on the third try');
+  let refused = 0;
+  const r2 = await readVenueFutures({ sport: 'nba', now: NOW, env: {}, venues: ['kalshi'], sleep: noSleep, fetchJson: async (url) => {
+    if (url.includes('series_ticker=KXNBA&')) { refused++; throw Object.assign(new Error('x'), { status: 429 }); }
+    return { events: [] };
+  } });
+  ok(refused === 3 && r2.venues.kalshi.error === 'http_429' && !r2.markets.champion, 'a series still refused after two waits is skipped and noted');
+  // A threshold ladder is not a one-winner market; one series' best / worst
+  // record events: only the one the market names.
+  const ladder = { event_ticker: 'KXNBAMOSTWINS-27', mutually_exclusive: false, markets: [km('KXNBAMOSTWINS-27-65', '65+ wins', 0.36, 0.44)] };
+  const best = { event_ticker: 'KXNBARECORD-27BEST', mutually_exclusive: true, markets: [km('KXNBARECORD-27BEST-OKC', 'Oklahoma City', 0.3, 0.33), km('KXNBARECORD-27BEST-BOS', 'Boston', 0.04, 0.07)] };
+  const worst = { event_ticker: 'KXNBARECORD-27WORST', mutually_exclusive: true, markets: [km('KXNBARECORD-27WORST-BKN', 'Brooklyn', 0.03, 0.05)] };
+  const r3 = await readVenueFutures({ sport: 'nba', now: NOW, env: {}, venues: ['kalshi'], sleep: noSleep, fetchJson: async (url) => {
+    if (url.includes('series_ticker=KXNBARECORD&')) return { events: [worst, best] };
+    if (url.includes('series_ticker=KXNBA&')) return { events: [ladder] };
+    return { events: [] };
+  } });
+  const br = r3.markets.best_record;
+  ok(br?.venues.kalshi.event === 'KXNBARECORD-27BEST' && br.outcomes[0].team === 'okc' && !br.outcomes.some((o) => o.team === 'bkn'), 'best record: the BEST event of KXNBARECORD, never the worst');
+  ok(!r3.markets.champion, 'an event Kalshi marks not mutually exclusive is never scaled as one winner');
+  ok(!FUTURES_MARKETS.nba.find((d) => d.key === 'best_record').kalshi.includes('KXNBAMOSTWINS'), 'the "65+ wins" ladder series is gone from best record');
+  // MLB: Kalshi KXMLB first, Polymarket US mlb-ws-<date>-w.
+  const ws = FUTURES_MARKETS.mlb.find((d) => d.key === 'champion');
+  ok(ws.kalshi[0] === 'KXMLB' && ws.pm.test('mlb-ws-2027-10-30-w') && ws.pm.test('mlb-champ-2027-10-30') && !ws.pm.test('mlb-ws-2027-10-30-matchup'), 'World Series: Kalshi KXMLB and Polymarket US mlb-ws-...-w');
+}
 
 // ---- the page route (?sports=futures) -----------------------------------------------------------
 {

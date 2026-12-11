@@ -437,7 +437,10 @@ else related". Read-only public data: no account, key or order. No AI call.
   (`gateway.polymarket.us/v1/sports/<id>/events`: moneyline, full alt
   spread and total ladders, team totals; halves and quarters left out) and
   Polymarket International (gamma, reference only: not open to US traders,
-  never in "best price" or "value"). Events are matched to stored games by
+  never in "best price" or "value"). Since 2026-12-11 Polymarket US NFL reads
+  10 events a page and gamma 10 a page; a reply over the 24 MB cap halves the
+  page (`venuePages`, `gammaEvents`, error label `too_large`). NFL events
+  carry about 300 markets each, so 100 a page came to 37 MB. Events are matched to stored games by
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
@@ -536,7 +539,12 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
 - **Read (`lib/sports/venue-futures.mjs`, `readVenueFutures`).** The data job
   (`sports-ingest.mjs`, twice a day) reads Kalshi's season-long markets and
   Polymarket US's `futures` markets and writes `<sport>/venue-futures.json`
-  (only when a venue answered; a slow venue stops at 60 s). Markets
+  (only when a venue answered; a slow venue stops at 60 s). Since 2026-12-11
+  Kalshi requests start 250 ms apart and a 429 is tried twice more after 1.5
+  s and 4 s (`KALSHI_PACE`). NBA best record reads `KXNBARECORD`'s `...BEST`
+  event; `KXNBAMOSTWINS` is a "65+ wins" ladder, not a one-winner market. MLB
+  champion reads `KXMLB` and Polymarket US `mlb-ws-<date>-w`, and an event
+  marked not mutually exclusive is skipped for one-winner markets. Markets
   (`FUTURES_MARKETS`): NBA champion, conferences, divisions, top seeds, best
   record, Cup, playoff spots, MVP, rookie, defense, sixth man, most improved,
   clutch, coach, Finals MVP and win totals; NFL Super Bowl, AFC / NFC,
@@ -704,7 +712,10 @@ request, no AI call. Research only: never a pick, a model input or an order.
 - **Spreads and totals.** The books' consensus landing spot (median of each
   book's line moved by its no-vig chance) priced at every book's number and the
   venues' lines. Book prices for these are not stored, so -110 is assumed
-  (`price_assumed`, never "better than fair").
+  (`price_assumed`, never "better than fair"). Since 2026-12-11 a Kalshi or
+  Polymarket US rung counts only where the consensus curve puts it at 25-75%
+  (`BEST_BETS.venueChance`). Far rungs were priced off the normal curve's tail
+  and kept ranking 4-cent longshots as "better than fair".
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -783,7 +794,13 @@ through the MCP. No AI call and no new PropLine request.
   request of their own, player and game markets together (`grid_quotes`,
   `extra_books`, `extra_books_state`; since 2026-12-10: in the pricing books'
   request they pushed the NBA player read past its 64 MB cap on a full slate,
-  and a failed extra-books read now only leaves them off the grid). They are stored apart
+  and a failed extra-books read now only leaves them off the grid; since
+  2026-12-11 a pricing or extra-books read still over the cap is read again
+  as two half-market requests, a half still over it as quarters, and the
+  parts are joined (`splitOdds` / `mergeMarketReads`, a moved market keeps
+  its book's update time; log `split_reads=books:2`), and the log shows
+  PropLine's daily count,
+  `propline_today=`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
   stale-line flag or the research copy. Underdog posts no NFL on PropLine.
   Switch `SPORTS_UNDERDOG`.

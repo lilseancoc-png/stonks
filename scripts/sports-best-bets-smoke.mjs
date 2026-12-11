@@ -107,6 +107,14 @@ ok(rankMoneyline({ sport: 'nba', game: g1, gb: { draftkings: file.game_books.g1.
 const tot = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: file.game_books.g1, venueRow: venueRec.games.g1, venueRec, now: NOW });
 ok(tot.list === 'total' && tot.chance > 0.49, 'total ranked');
 ok(tot.book === 'kalshi' ? !tot.price_assumed : tot.price_assumed === true, 'book totals carry an assumed -110; venue totals their cost');
+// 2026-12-11: a far venue rung (Under 191.5, 29 points off the consensus, at
+// 2 cents) is priced off the normal curve's tail; it is not ranked.
+const farRec = { fetched_utc: T(0.5), games: { g1: { home: 'bos', away: 'ny', venues: { polymarket_us: { tradable: true, bets: [{ market: 'total', side: 'under', line: 191.5, cost: 0.02 }, { market: 'spread', team: 'ny', line: -18.5, cost: 0.02 }] } } } } };
+const farTot = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: file.game_books.g1, venueRow: farRec.games.g1, venueRec: farRec, now: NOW });
+ok(farTot.book !== 'polymarket_us' && farTot.price_assumed && farTot.tier !== 'better_than_fair', 'a total rung far off the consensus is not ranked');
+const farSpr = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: file.game_books.g1, venueRow: farRec.games.g1, venueRec: farRec, now: NOW });
+ok(farSpr.book !== 'polymarket_us' && farSpr.tier !== 'better_than_fair', 'a spread rung far off the consensus is not ranked');
+ok(BEST_BETS.venueChance[0] === 0.25 && BEST_BETS.venueChance[1] === 0.75, 'venue rungs ranked only at 25-75% on the consensus curve');
 const spr = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: file.game_books.g1, now: NOW });
 ok(spr.tier !== 'better_than_fair' && spr.price_assumed, 'an assumed price is never "better than fair"');
 ok(Math.abs(spr.consensus - 4.5) < 0.01 && Math.abs(spr.chance - 0.5) < 0.01, 'spread consensus = the books’ margin at 50%');
