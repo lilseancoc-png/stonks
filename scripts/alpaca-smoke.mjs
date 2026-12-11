@@ -20,7 +20,7 @@ import { normalizeMovers, foldMoversHistory, repeatActives, normalizeCorpAction,
 import { foldAlpacaCounts, alpacaNewsRead, alpacaNewsCoverage, addSpan, spanCovers } from "../lib/policy-news/alpaca-news.mjs";
 import { policyNewsShadow, heldPolicyNews, cleanPolicyNews, alpacaNewsStatus, policyNewsSummary } from "../lib/policy-news/index.mjs";
 import { foldOwnNews } from "../lib/policy-news/own-news.mjs";
-import { alpacaNewsReady } from "../lib/source-health.mjs";
+import { alpacaNewsReady, assessSource, SOURCES } from "../lib/source-health.mjs";
 import { isPremiumKey, isRoleRestrictedKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { hydrationPolicy } from "../lib/data-hydration.mjs";
 import { isAlpacaNewsDayKey, isBakeOwnedKey, isDynamicBakeKey, OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -236,6 +236,17 @@ ok("no ratio until seven days have been read end to end", alpacaNewsRead(partial
 ok("an old read is not fresh (30 hours)", alpacaNewsRead(run1.counts, "MSFT", NOW1 + 31 * 3600000).ratio === null);
 ok("coverage counts stocks with a ratio", alpacaNewsCoverage(run1.counts, COVERED, NOW1).withRatio >= 2 && alpacaNewsCoverage(run1.counts, COVERED, NOW1).ready === true);
 ok("source health's copy of the ready rule agrees", alpacaNewsReady(run1.counts, NOW1).ready === true && alpacaNewsReady({ ...run1.counts, gate: false }, NOW1).ready === false && alpacaNewsReady(partial, NOW1).ready === false);
+{
+  // The GDELT row: Alpaca's counts cover both a low read and a build where
+  // GDELT answered for no stock (stale block, #1055), ahead of our own counts.
+  const gdeltDef = SOURCES.find((d) => d.id === "gdelt-news");
+  const low = assessSource(gdeltDef, { gdelt: { lastOkDate: etDateOf(NOW1), stale: false, coverage: { fresh: 1, of: 70, status: "low" } }, alpaca: run1.counts }, NOW1);
+  const carried = assessSource(gdeltDef, { gdelt: { lastOkDate: etDateOf(NOW1 - 86400000), stale: true, coverage: { fresh: 0, of: 70, status: "none" } }, alpaca: run1.counts }, NOW1);
+  const noAlpaca = assessSource(gdeltDef, { gdelt: { lastOkDate: etDateOf(NOW1 - 86400000), stale: true, coverage: { fresh: 0, of: 70, status: "none" } } }, NOW1);
+  ok("GDELT row: Alpaca covers a low read", low.state === "ok" && low.standIn === "alpaca-news");
+  ok("GDELT row: Alpaca covers a build that read no stock", carried.state === "ok" && carried.standIn === "alpaca-news" && /last read is kept|0 of 70/.test(carried.detail));
+  ok("GDELT row: no stand-in stays carried", noAlpaca.state === "carried");
+}
 
 const today = etDateOf(NOW1);
 const ownCounts = foldOwnNews(null, [{ symbol: "TSLA", title: "Tesla x", publishedAt: new Date(NOW1 - 3600000).toISOString() }], { nowMs: NOW1, symbols: COVERED });

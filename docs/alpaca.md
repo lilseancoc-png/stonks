@@ -70,8 +70,9 @@ and the corporate actions read once a day).
   `src: "alpaca"`). Reversion's news tag, Downside's news points and the
   gate read whatever row the stock has. Changes no Top Pick.
 - **Data checks and source health**: the news check and the GDELT source row
-  count Alpaca as the stand-in once its counts are fresh and cover seven days;
-  three source rows (`alpaca-news`, `alpaca-movers`, `alpaca-corp-actions`).
+  count Alpaca as the stand-in once its counts are fresh and cover seven days
+  (on the GDELT row both for a low read and for a build where GDELT answered
+  for no stock, ahead of our own counts); three source rows (`alpaca-news`, `alpaca-movers`, `alpaca-corp-actions`).
 - **Owner Market Brief**: a held name's news spike says "Alpaca story count";
   findings for splits, mergers or spin-offs on held names (priority 1),
   corporate actions on covered names (2), dividends going ex on held names
