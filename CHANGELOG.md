@@ -24,7 +24,6 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
-- A full NBA slate keeps its sportsbook prices: a player-price read over its 64 MB cap is split by market and read again in halves (twice at most), joined by event id, and the run log shows `reference_parts` (on the 15-game slate of 2026-12-10 every scan from 18:05 to 19:05 ET read none). Only an oversized read costs more PropLine requests (two more, six at most); no AI.
 - The hourly flow scan and the OI scan no longer fail when a pull request merges while they run: `scripts/push-static.sh` renders the page files again on the new main and pushes (three tries; it stops with a warning if the new main changed dependencies). The data was already published; only the page commit failed (OI scan, 2026-12-10 17:00 ET).
 - The RAM prices payload files its spot point on the build's own ET day (`builtAtIso`), not the machine clock, so the public Brief coverage test no longer breaks as the calendar moves.
 - The audit's workflow-log check skips an engines-clock run cancelled by design, as the Update checker already does.

@@ -1,8 +1,7 @@
 // Feed normalization, injury gates, point-in-time ranking, and Owner route.
 // Entirely offline; provider responses below are made-up fixtures.
 import assert from 'node:assert/strict';
-import { normalizeOdds, normalizeInjuries, loadPropSources, normalizeGameLines, joinOddsParts } from '../lib/sports/prop-sources.mjs';
-import { REFERENCE_MARKETS } from '../lib/sports/nba-market.mjs';
+import { normalizeOdds, normalizeInjuries, loadPropSources, normalizeGameLines } from '../lib/sports/prop-sources.mjs';
 import { rankGameProps, lineMatchesGame, playerFor, currentTeam } from '../lib/sports/props.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { capturePropPicks, propRecordView, breakevenCheck, RECORD_BREAKEVEN } from '../lib/sports/prop-record.mjs';
@@ -257,55 +256,6 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   const refused = await read('nba', ['reference'], async () => new Response('{}', { status: 500 }));
   assert.equal(refused.reference.http_status, 500);
   assert.equal(refused.reference.fail_kind, undefined, 'an HTTP failure keeps its status and no kind');
-}
-// 2026-12-11: an oversized player-price read is split by market and read
-// again in halves (twice at most), joined by event id, so a full slate keeps
-// its book prices; a normal slate still reads once.
-{
-  const marketsOf = (u) => (new URL(u).searchParams.get('markets') || '').split(',').filter(Boolean);
-  const pairOf = (key, point) => ({ key, outcomes: [{ name: 'Over', description: 'Test One', point, price: -110 }, { name: 'Under', description: 'Test One', point, price: -110 }] });
-  // The books' update time sits on the book (as some feeds send it), so the
-  // join must carry it onto the markets it moves.
-  const book = (key, markets) => ({ key, last_update: at, markets: markets.map((m) => pairOf(m, 10.5)) });
-  let reads = 0;
-  const splitting = (cap) => async (u) => {
-    const url = String(u);
-    if (!url.includes('prop-line')) return new Response(JSON.stringify({ status: 'success', timestamp: at, injuries: [] }));
-    if (url.endsWith('/lineups')) return new Response(JSON.stringify({ games: [] }));
-    reads++;
-    const mk = marketsOf(url);
-    if (mk.length > cap) return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
-    return new Response(JSON.stringify([{ ...event, bookmakers: [book('draftkings', mk), book('fanduel', mk)] }]));
-  };
-  const all = Object.keys(REFERENCE_MARKETS.nba).length;
-  const read = (cap) => loadPropSources({ sport: 'nba', now, parts: ['reference'], env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, fetchImpl: splitting(cap) });
-  reads = 0;
-  const halves = await read(Math.ceil(all / 2));
-  assert.equal(halves.reference.state, 'ok', 'an oversized read split in two keeps the book prices');
-  assert.equal(halves.reference.split_parts, 2);
-  assert.equal(reads, 3, 'one refused read and two halves');
-  const stats = new Set(halves.reference.quotes.map((q) => q.stat));
-  assert.equal(stats.size, all, 'every player market from both halves is priced');
-  assert.equal(new Set(halves.reference.quotes.map((q) => q.event_id)).size, 1, 'the halves join into one event');
-  assert.ok(halves.reference.raw_events.length === 1 && halves.reference.raw_events[0].bookmakers.length === 2, 'one research event, each book once');
-  reads = 0;
-  const quarters = await read(Math.ceil(all / 4));
-  assert.equal(quarters.reference.state, 'ok');
-  assert.equal(quarters.reference.split_parts, 4, 'a half still too large is split once more');
-  assert.equal(reads, 7);
-  reads = 0;
-  const once = await read(all);
-  assert.equal(once.reference.split_parts, undefined, 'a normal slate reads once');
-  assert.equal(reads, 1);
-  reads = 0;
-  const never = await read(1);
-  assert.equal(never.reference.state, 'unavailable', 'past four parts the read gives up');
-  assert.equal(never.reference.fail_kind, 'too_large');
-  assert.equal(reads, 3, 'it stops at the first part still too large after two splits (three requests)');
-  const joined = joinOddsParts([[{ id: 'e1', bookmakers: [{ key: 'dk', last_update: 'A', markets: [{ key: 'm1' }] }] }], [{ id: 'e1', bookmakers: [{ key: 'dk', last_update: 'B', book_updated_at: 'C', markets: [{ key: 'm2' }] }, { key: 'fd', markets: [{ key: 'm2' }] }] }, { id: 'e2', bookmakers: [] }]]);
-  assert.equal(joined.length, 2);
-  assert.deepEqual(joined[0].bookmakers.map((b) => b.key), ['dk', 'fd']);
-  assert.deepEqual(joined[0].bookmakers[0].markets, [{ key: 'm1' }, { key: 'm2', last_update: 'B', book_updated_at: 'C' }], 'a moved market keeps its own book times');
 }
 const failed = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: async () => new Response('{}', { status: 429 }) });
 assert.equal(failed.lines.state, 'rate_limited');
