@@ -334,21 +334,26 @@ await ok("MCP get_vol_metrics: Owner only, sorted rows in percent, the checks", 
   class ToolError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
   const fail = (code, msg) => { throw new ToolError(code, msg); };
   const file = { asOfIso: "2026-12-10T21:00:05.000Z", coverage: { fresh: 2, of: 2, status: "ok" },
-    rows: { AAPL: { ...normalizeMetric(AAPL_METRIC), stale: false }, HYG: { ...normalizeMetric(HYG_METRIC), stale: false } },
+    rows: { AAPL: { ...normalizeMetric(AAPL_METRIC), stale: false }, HYG: { ...normalizeMetric(HYG_METRIC), stale: false, earn: { date: "2026-12-02", session: "PM" } } },
     checks: { thinIv: [{ symbol: "HYG", ownN: 7, ownPctile: 80, ivp: 95, ivr: 90 }], earningsFilled: [], earningsSessions: [{ symbol: "AAPL", date: "2027-01-29", session: "PM" }], earningsDisagree: [] } };
   const readKey = async (ctx, key) => { assert.equal(key, TASTY_METRICS_KEY); return { payload: file }; };
   const envelope = (ctx, o) => o;
   const [tool] = brokerTools({ fail, envelope, readKey, normSymbol: (s) => String(s).toUpperCase(), ToolError });
   assert.equal(tool.name, "get_vol_metrics");
   await assert.rejects(tool.run({ principal: { owner: false } }, {}), (e) => e.code === "FORBIDDEN");
-  const out = await tool.run({ principal: { owner: true } }, { sort: "iv_rank" });
+  const owner = { principal: { owner: true }, now: () => Date.parse("2026-12-10T19:00:00Z") };
+  const out = await tool.run(owner, { sort: "iv_rank" });
   assert.deepEqual(out.results.rows.map((r) => r.symbol), ["HYG", "AAPL"]);
   const aapl = out.results.rows[1];
   assert.equal(aapl.iv_pct, 27.6); assert.equal(aapl.hv30_pct, 19); assert.equal(aapl.iv_over_hv30_pts, 8.5);
   assert.deepEqual(aapl.next_report, { date: "2027-01-29", time: "after the close" });
+  const hyg = out.results.rows[0];
+  assert.equal(hyg.next_report, null, "a report date before today (ET) is not the next report");
+  assert.deepEqual(hyg.last_report, { date: "2026-12-02", time: "after the close" });
+  assert.equal(aapl.last_report, undefined);
   assert.equal(out.results.checks.thin_own_iv_history.names[0].tastytrade_percentile, 95);
   assert.equal(out.results.checks.earnings_times_filled[0].time, "after the close");
-  const one = await tool.run({ principal: { owner: true } }, { symbols: ["aapl", "zzz"], checks: false });
+  const one = await tool.run(owner, { symbols: ["aapl", "zzz"], checks: false });
   assert.deepEqual(one.results.rows.map((r) => r.symbol), ["AAPL"]);
   assert.ok(one.warnings.some((w) => w.startsWith("NOT_IN_FILE")));
   assert.equal(one.results.checks, undefined);

@@ -31,6 +31,9 @@ export function brokerVolFactory(host, doc, views, symbolHref, dataUrl, openSymb
     const thin = Array.isArray(ck.thinIv) ? ck.thinIv : [];
     const filled = (ck.earningsFilled || []).length + (ck.earningsSessions || []).length;
     const disagree = Array.isArray(ck.earningsDisagree) ? ck.earningsDisagree : [];
+    // tastytrade keeps the last report date until the next is set: a date
+    // before today (ET) is shown as the last report, not the next.
+    const today = new Date().toLocaleDateString('en-CA', {timeZone:'America/New_York'});
     root.innerHTML =
       '<div class="irr-kpis"><div><b>' + esc(cov.fresh ?? 0) + ' / ' + esc(cov.of ?? 0) + '</b><span>names read this build</span></div><div><b>' + esc(rows.filter(r => finite(r.ivp) && r.ivp >= 80).length) + '</b><span>IV in the top fifth of its year</span></div><div><b>' + esc(thin.length) + '</b><span>names where our own IV history is short</span></div><div><b>' + esc(filled) + '</b><span>report dates or times filled</span></div></div>' +
       (d.error ? '<p class="pat-flag" role="status">The last tastytrade read failed; rows below are carried from earlier builds (marked stale). The engines and the grader fall back to our own data.</p>' : '') +
@@ -46,7 +49,7 @@ export function brokerVolFactory(host, doc, views, symbolHref, dataUrl, openSymb
         {label:'Beta', num:true, cell:r => finite(r.beta) ? r.beta.toFixed(2) : '—', sort:r => r.beta},
         {label:'Borrow', num:true, cell:r => finite(r.borrow) ? r.borrow.toFixed(2) + '%' : '—', sort:r => r.borrow},
         {label:'Liquidity (1-5)', num:true, cell:r => whole(r.liq), sort:r => r.liq},
-        {label:'Next report', cell:r => r.earn && r.earn.date ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : '—', sort:r => r.earn && r.earn.date || ''},
+        {label:'Next report', cell:r => !(r.earn && r.earn.date) ? '—' : r.earn.date < today ? '— <small>last ' + esc(r.earn.date) + '</small>' : esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>', sort:r => r.earn && r.earn.date && r.earn.date >= today ? r.earn.date : ''},
       ], rows, 'rows', 'No tastytrade rows yet; the next data build reads them.') +
       '<h3 class="irr-h">Short own IV history</h3><p class="hint">Our own IV history is one sample a session, so names added recently have little of it. For a name with under 60 sessions, the strategy engines read the tastytrade percentile for the options cheap or rich call (it decides options or shares). Names with a full history keep ours.</p>' +
       table([
