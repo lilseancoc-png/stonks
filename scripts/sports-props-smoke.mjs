@@ -197,9 +197,10 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   const odds = calls.filter((c) => c.url.includes('prop-line') && c.url.includes('/odds') && !booksOf(c.url).includes('prizepicks'));
   const extraCall = odds.filter((c) => booksOf(c.url).includes('underdog'));
   assert.equal(extraCall.length, 1, 'one extra-books request');
-  assert.deepEqual(booksOf(extraCall[0].url).sort(), ['hardrock', 'polymarket_us', 'underdog'], 'the extra-books request carries only the extra books');
+  // Since 2026-12-11 the pick'em apps ride the same request (no new one).
+  assert.deepEqual(booksOf(extraCall[0].url).sort(), ['dabble', 'hardrock', 'parlayplay', 'pick6', 'polymarket_us', 'sleeper', 'underdog'], 'the extra-books request carries only the extra books and the pick\'em apps');
   assert.ok(marketsOf(extraCall[0].url).includes('player_points') && marketsOf(extraCall[0].url).includes('spreads'), 'player and game markets in that one request');
-  assert.ok(odds.filter((c) => c !== extraCall[0]).every((c) => !['underdog', 'polymarket_us', 'hardrock'].some((b) => booksOf(c.url).includes(b))), 'the pricing requests carry no extra book');
+  assert.ok(odds.filter((c) => c !== extraCall[0]).every((c) => !['underdog', 'polymarket_us', 'hardrock', 'sleeper', 'dabble', 'parlayplay', 'pick6'].some((b) => booksOf(c.url).includes(b))), 'the pricing requests carry no extra book or app');
   assert.equal(sources.reference.extra_books_state, 'ok');
   let offCalls = 0;
   await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, fetchImpl: async (u, o) => { if (String(u).includes('prop-line')) offCalls++; return fetchImpl(u, o); } });

@@ -89,9 +89,16 @@ const nflEvent = ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
   assert.equal(calls.filter((u) => u.includes('prop-line')).length, 1);
   calls.length = 0;
   const mcp = await loadPropSources({ sport: 'nfl', now, env, fetchImpl, parts: ['injuries', 'reference'] });
+  // Since 2026-12-11: the pricing books' request plus one extra-books
+  // request (Underdog NFL and the pick'em apps, display only).
   const refCalls = calls.filter((u) => u.includes('prop-line'));
-  assert.equal(refCalls.length, 1, 'one NFL book request');
-  assert.ok(refCalls[0].includes('/football_nfl/') && new URL(refCalls[0]).searchParams.get('bookmakers').includes('hardrock'));
+  const bm = (u) => new URL(u).searchParams.get('bookmakers') || '';
+  assert.equal(refCalls.length, 2, 'one NFL book request and one extra-books request');
+  const pricing = refCalls.find((u) => !bm(u).includes('underdog'));
+  assert.ok(pricing && pricing.includes('/football_nfl/') && bm(pricing).includes('hardrock') && !/sleeper|dabble|pick6|parlayplay/.test(bm(pricing)), 'the pricing request asks no extra book');
+  calls.length = 0;
+  await loadPropSources({ sport: 'nfl', now: now + 1, env: { ...env, SPORTS_UNDERDOG: '0' }, fetchImpl, parts: ['injuries', 'reference'], force: true });
+  assert.equal(calls.filter((u) => u.includes('prop-line')).length, 1, 'SPORTS_UNDERDOG=0: one NFL book request');
   assert.equal(mcp.reference.state, 'ok');
   assert.equal(mcp.reference.quotes.length, 4);
   assert.equal(mcp.reference.raw_events, undefined, 'no raw NFL copy is kept');
