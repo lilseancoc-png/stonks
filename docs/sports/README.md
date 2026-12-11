@@ -310,8 +310,11 @@ the latest stored **final** box scores (refreshed by the daily Sports data
 job), so stat corrections naturally appear on the next read. More/less
 strictly above/below the line = win/bust; equal = push; canceled/postponed
 games and recorded DNPs = void. Missing final box scores remain pending.
-NBA missing players become void only once that game's box scores are
-present; missing NFL rows are never an assumed zero. nflverse leaves out a
+NBA missing players become void only once their team's rows for that game
+are stored (NBA box scores list only players who got on the floor); since
+2026-12-11 this covers picks under the `nba-market-` rules too, which had
+waited as "awaiting stats" for good, and the NBA research record's issued
+and paper picks the same way. Missing NFL rows are never an assumed zero. nflverse leaves out a
 player with no stat, so a missing NFL row can mean the player sat or played
 and recorded none: it waits for stats, and once the game's other rows are
 stored and three days of corrections have passed it becomes `no_stats`
@@ -563,6 +566,12 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
   our team code (soccer from the players record's clubs), so both venues sit
   side by side with their average and the gap between them (`venue_gap`).
+  A Champions League market looks a club up across every league, as the
+  game lines do, because a club keeps the league it was first stored under
+  (before 2026-12-11 most of the field got no code and the two venues'
+  spellings, "FC Bayern München" and "Bayern Munich", sat as two rows); club
+  words such as FK, SK and BV are dropped and home-language names ("Slavia
+  Praha") map to the stored ones. The renamed rows start a new daily history.
   Win-total lines come from Polymarket's line field or the title ("4.5+
   Wins"); a whole number N becomes N - 0.5.
 - **History.** One ET-dated point per outcome a day, 60 days, for `move_1d`
@@ -1752,7 +1761,11 @@ pick, and warns `LINE_TYPE_CHECK` when a "normal" line sits 1.5 (or a tenth of
 the line, whichever is more) under or over the stored one, `LINE_TYPE_MISMATCH` when a Goblin is not below it or a Demon
 not above it. The payout log keeps each player with the line and line type;
 `sports_get_payout_log` sets each Goblin / Demon mix's top payout beside the
-all-normal one. The props board and the issued props record still use
+all-normal one. Since 2026-12-11 a Goblin not below or a Demon not above the
+stored normal line counts as unclear (❔), not as a Goblin or Demon: its
+entry is its own pricing class and breakeven-table mix (`u1`), and is left
+out of the Goblin / Demon payout and gap reads (`left_out_unclear`). The
+typed label stays on the record. The props board and the issued props record still use
 standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app

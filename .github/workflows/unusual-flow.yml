@@ -171,14 +171,9 @@ jobs:
           set -euo pipefail
           git config user.name "stonks-bot"
           git config user.email "stonks-bot@users.noreply.github.com"
-          BRANCH="${GITHUB_REF_NAME:-main}"
-          git add index.html app.js styles.css
-          if git diff --cached --quiet; then
-            echo "No static changes to commit."
-            exit 0
-          fi
-          git commit -m "chore: hourly refresh (flow + heatmap) $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push origin "HEAD:$BRANCH"
+          # Commit and push the page files; if main moved mid-scan (a merge),
+          # render them again on the new main and retry (2026-12-11).
+          bash scripts/push-static.sh "chore: hourly refresh (flow + heatmap) $(date -u +%Y-%m-%dT%H:%MZ)"
 
       - name: Commit refreshed unusual flow (legacy public data)
         if: ${{ vars.PRIVATE_DATA_ENABLED != '1' }}
