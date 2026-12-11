@@ -23,7 +23,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ## 2026-12-11
 
 ### Fixed
-
+- MCP `get_earnings_setup` reads the earnings files in their real shapes: the last call (`earnings-calls.json` keyed by symbol, plus the guidance table and summary points from `transcript-<SYM>.json`), the Owner's Top Picks event plan (`earnings-week-plan.json` `plans`) and Earnings Forecast (`earnings-forecast.json` `companies`, cut to the quarter, revenue, EPS and their ranges). All three were null for every stock.
+- MCP `get_running_costs` matches the Running costs page: Eastern-day rows first, the month's budget on trading days, the page's projection (about $50 for December where the tool said about $57 on calendar days), an average per trading day, and a `NO_BILL` warning while no Anthropic bill has been read.
+- MCP `get_live_quotes` answers a symbol it cannot quote (such as `^VIX`) on its own row instead of failing the whole call, and leaves out a Yahoo bid / ask that sits 1%+ from the last price (overnight QQQ read $632.60 with a $717 bid).
+- MCP `whats_changed_for_me` / `get_event_risk` name an engine's share trade "shares", not "call", in `held_now` / `held_by`; `get_data_health` says when the Owner brief last checked the desks (`desks_checked_at`).
 - The hourly flow scan and the OI scan no longer fail when a pull request merges while they run: `scripts/push-static.sh` renders the page files again on the new main and pushes (three tries; it stops with a warning if the new main changed dependencies). The data was already published; only the page commit failed (OI scan, 2026-12-10 17:00 ET).
 - The RAM prices payload files its spot point on the build's own ET day (`builtAtIso`), not the machine clock, so the public Brief coverage test no longer breaks as the calendar moves.
 - The audit's workflow-log check skips an engines-clock run cancelled by design, as the Update checker already does.
