@@ -141,19 +141,22 @@ const engines = [
   { ...engOpt, tradeId: "REV-2", noMirror: true, pop: { p: 0.6, res: { y: 1 } } },
   { ...engOpt, tradeId: "REV-3", shadow: true, pop: { p: 0.6, res: { y: 1 } } },
   { ...engOpt, tradeId: "REV-4", trial: true, pop: { p: 0.4, m: 0.4, r: null, res: { y: 1, pnl: 3 } } },
+  { ...engShr, tradeId: "REV-5", trial: true, pop: { p: 0.45, m: 0.45, r: null, res: { y: 0, pnl: -2, at: "2026-11-24" } } },
 ];
 const wbl = webullPopOutcomes({ trades: { a: { tradeId: "REV-1", paperPnlPct: 4.2, state: "closed" }, b: { tradeId: "TRD-1", paperPnlPct: null } } });
 ok(Object.keys(wbl).length === 1 && wbl["REV-1"].pnl === 4.2, "Webull: only closed paper results");
 const rows = popRows({ flagship, engines, webull: wbl });
-ok(rows.length === 4, `rows leave out mirror-skipped and shadow trades (${rows.length})`);
+ok(rows.length === 5, `rows leave out mirror-skipped and shadow trades (${rows.length})`);
+ok(rows.find((r) => r.id === "REV-5").sh === 1 && rows.find((r) => r.id === "REV-5").g === "trials" && rows.find((r) => r.id === "REV-4").sh == null && rows[0].sh == null, "a share paper trial is marked as shares (sh), an option trial and Top Picks are not");
 ok(rows.find((r) => r.id === "REV-1").wy === 1 && rows.find((r) => r.id === "REV-1").y === 0, "the same chance is graded against the Webull fill too");
 ok(rows[0].g === "top-picks" && rows.find((r) => r.id === "TRD-1").g === "engine-shares" && rows.find((r) => r.id === "REV-4").g === "trials", "groups");
 const chk = buildPopCheck(rows, { builtAtIso: "2026-11-26T21:00:00Z", minN: 2 });
-ok(chk.stamped === 4 && chk.open === 1 && chk.closed === 3, "check counts");
+ok(chk.stamped === 5 && chk.open === 1 && chk.closed === 4, "check counts");
 ok(chk.groups.length === 5 && chk.groups[0].methods.length === 3 && chk.groups[0].methods[0].buckets.length === 6, "check shape");
-ok(chk.webull.n === 1 && chk.recent.length === 3 && chk.recent[0].x === "2026-11-26", "recent closes newest first");
+ok(chk.webull.n === 1 && chk.recent.length === 4 && chk.recent[0].x === "2026-11-26", "recent closes newest first");
+ok(chk.recent.find((r) => r.id === "REV-5").sh === 1, "Latest closes keep the shares mark");
 const lab = popLabSources(rows);
-ok(lab.length === 5 && lab[0].rows.length === 3 && lab[2].rows.length === 2, "Calibration lab sources (record source skips rows with no record)");
+ok(lab.length === 5 && lab[0].rows.length === 4 && lab[2].rows.length === 2, "Calibration lab sources (record source skips rows with no record)");
 ok(lab[3].id === "trade-eg" && lab[3].kind === "score" && lab[3].rows.length === 0 && lab[4].id === "trade-eg-pop", "Calibration lab: the expected gain as a score and its chance (none stamped here)");
 
 // --- expected gain ------------------------------------------------------------------------
@@ -226,7 +229,7 @@ ok(buildEgCheck([], {}).verdict === "few", "no rows: too few");
 ok(buildPopCheck(egRows, { minN: 2 }).eg.closed === 2, "the chance check carries the expected-gain check");
 ok(popLabSources(egRows)[3].rows.length === 2, "Calibration lab: closed trades with an expected gain are ranked");
 const scored = scoreChance(lab[0], { minN: 2 });
-ok(scored && scored.n === 3, "the Calibration lab scores them");
+ok(scored && scored.n === 4, "the Calibration lab scores them");
 
 // --- the page code ---------------------------------------------------------------------------
 const sandbox = {

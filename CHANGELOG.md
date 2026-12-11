@@ -20,6 +20,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-11
+
+### Fixed
+- Strategy engines page, core engines: "Since it started" and the S&P 500 comparison now read each core engine's result on the most money it held at once (its lots at entry cost; `corePeakUsd` in `lib/engines/index.mjs`). Since per-engine NAV sizing (2 December) they used the new lot size times the holdings (about $1 million for the Trend follower) while the lots held kept their old size ($49,760 of SPY), so the Trend follower read -0.2% against SPY's -3.8% instead of -3.7%. Display only; no trade, size or record changes.
+- Strategy engines page, All tab: a signal engine's Open column counts the trades that hold a slot against its slots (Technicals 7 of 10, not 11 of 10), lists shares twins and paper trials under it, and shows the open result of all its open trades, shares included (it showed only the option trades, $0 for Technicals). Display only.
+- Open picks, Chance of profit check: a share paper trial in Latest closes reads "shares", not "call" (ADBE, SBUX). Display only.
+
 ## 2026-12-10
 
 ### Added
