@@ -16,7 +16,7 @@ const ok = (c, m) => { assert.ok(c, m); checks++; };
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 
 eq(NFL_ADAPTER_VERSION, 4, 'adapter 4 re-reads every season once for the advanced columns');
-eq(SPORTS_MODEL_VERSION, 'sports-model-11');
+eq(SPORTS_MODEL_VERSION, 'sports-model-12');
 ok(['air_trend', 'qb_epa', 'depth_start'].every((f) => GAME_FACTORS.nfl.includes(f)), 'the three kept inputs are NFL game factors');
 eq(FACTOR_STATS.nfl.air_trend, ['receptions'], 'air-yards trend only for receptions (where it passed)');
 eq(FACTOR_STATS.nfl.qb_epa, ['completions'], 'QB EPA only for completions');

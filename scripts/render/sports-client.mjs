@@ -205,6 +205,15 @@ export function sportsFactory(host, doc, options) {
     const B = (r && r.brier) || {};
     return !!(r && (r.trailing || (r.n >= 100 && B.model != null && B.even != null && B.model >= B.even)));
   }
+  // Each player's own width (sports-model-12): where it is on, and the
+  // held-out score one spread out on each side.
+  function playerWidthHtml(w) {
+    if (!w) return '';
+    const sideTxt = (s) => (s === 'above' ? 'above' : 'below');
+    const score = (k) => { const x = w[k]; return x && x.lines ? sideTxt(k) + ' (' + Number(x.lines).toLocaleString('en-US') + ' lines, Brier ' + escape(x.brier_without) + ' → ' + escape(x.brier_with) + (x.pass ? ', passed' : '') + ')' : ''; };
+    const parts = ['above', 'below'].map(score).filter(Boolean).join('; ');
+    return '<span class="sp-muted" data-sp-player-width>Player width: ' + (w.applied ? 'on for lines ' + escape(w.sides.map(sideTxt).join(' and ')) + ' the forecast, one spread out (' + num(w.players) + ' players)' : 'off; ' + escape(w.why || 'not checked yet')) + (parts ? '. One spread out: ' + parts : '') + '.</span>';
+  }
   function realLinesHtml(r, b3) {
     if (!r || !r.n) return '';
     const B = r.brier || {};
@@ -242,6 +251,7 @@ export function sportsFactory(host, doc, options) {
         (v.early_season && v.early_season.n >= 30 && v.early_season.bias != null ? '<span class="sp-muted">First games of a season (' + Number(v.early_season.n).toLocaleString('en-US') + ' held out): forecasts ran ' + escape(Math.abs(v.early_season.bias)) + (v.early_season.bias > 0 ? ' high' : ' low') + ' on average.</span>' : '') +
         (v.teammates_out ? '<span class="sp-muted">Teammates out: ' + (v.teammates_out.applied ? 'on. The forecast rises when regulars are listed Out or Doubtful (it beat no adjustment on held-out games)' : 'off; ' + escape(v.teammates_out.why || 'no lift measured')) + '.</span>' : '') +
         factorsHtml(v.factors, b3) +
+        playerWidthHtml(v.player_width) +
         realLinesHtml(v.real_lines, b3) +
         reliabilitySvg(v.reliability, label(st)) + '</div></details></li>';
     }).join('');
@@ -1361,7 +1371,8 @@ export function sportsFactory(host, doc, options) {
       if (f.reason === 'position') return '';
       if (f.status !== 'ok') return '<tr><td>' + escape(label(st)) + '</td><td colspan="3" class="sp-muted sp-wrap">' + escape(modelReason(f, lg)) + '</td></tr>';
       return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + (typeof f.range_tested === 'number' ? '<small class="sp-range-held" title="How often the 80% range held on games the model was not fitted on, against the chance the curve gave it there (whole-number ends can carry more than 80%)">held ' + pct(f.range_tested) + (typeof f.range_expected === 'number' ? ' of ' + pct(f.range_expected) + ' expected' : '') + '</small>' : '') + '</td><td class="sp-lines">' +
-        (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') + '</td></tr>';
+        (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') +
+        (f.player_width ? '<small class="sp-muted" data-sp-own-width title="Chances at lines far from his forecast (from half a spread out, fully from one spread) use how widely his own results have swung around our forecasts over his last ' + escape(f.player_width.games) + ' games">own width ×' + escape(f.player_width.factor) + ' ' + escape(f.player_width.sides.join(' / ')) + '</small>' : '') + '</td></tr>';
     }).join('');
     const offNote = offPos.length ? '<p class="sp-muted sp-fc-off">Not modeled for this player: ' + escape(offPos.map(label).join(', ')) + '. ' +
       escape(modelReason({ reason: 'position' }, lg).replace(/^Model: /, '').replace(/^./, (c) => c.toUpperCase())) + '</p>' : '';
@@ -1631,8 +1642,9 @@ export function sportsFactory(host, doc, options) {
     const LG = D.ladder || { rows: [], games: {} }, cols = [['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'Season']].filter(([k]) => LG.games && LG.games[k]);
     const ladder = LG.rows.length ? '<h5>Over each line</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th class="sp-n">Line</th><th>Posted by</th>' + cols.map(([k, t]) => '<th class="sp-n">' + t + ' <small class="sp-muted">' + num(LG.games[k]) + '</small></th>').join('') + '<th class="sp-n">Our model</th><th class="sp-n">Market</th></tr></thead><tbody>' +
       LG.rows.map((r) => '<tr' + (r.posted ? ' class="sp-rg-posted"' : '') + '><td class="sp-n"><b>' + escape(fv(r.line)) + '</b></td><td>' + escape((r.posted || []).map((x) => (x === 'prizepicks' ? 'PrizePicks' : x === 'goblin' ? 'Goblin' : x === 'demon' ? 'Demon' : bookName(x))).join(', ')) + '</td>' +
-        cols.map(([k]) => '<td class="sp-n">' + pctW(r.over[k]) + '</td>').join('') + '<td class="sp-n">' + pctW(r.model_over) + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="sp-note">Share of games over each line (a push on a whole line counts as not over). Posted lines are the newest the hourly scan stored for his next game.</p>' :
+        cols.map(([k]) => '<td class="sp-n">' + pctW(r.over[k]) + '</td>').join('') + '<td class="sp-n">' + pctW(r.model_over) + (isNum(r.model_league_over) ? ' <small class="sp-muted" title="At the league’s usual width">' + pctW(r.model_league_over) + '</small>' : '') + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sp-note">Share of games over each line (a push on a whole line counts as not over). Posted lines are the newest the hourly scan stored for his next game.' +
+        (M && M.player_width ? ' Our model uses his own width at lines far from the forecast (' + escape(M.player_width.sides.join(' and ')) + ', ×' + escape(M.player_width.factor) + ' over his last ' + escape(M.player_width.games) + ' games); the small number beside it is the chance at the league’s usual width.' : '') + '</p>' :
       '<h5>Over each line</h5><p class="sp-muted">Shows once he has 5+ stored games or a posted line for his next game.</p>';
     return picker + lead + rangeSvg(D) + ranges + windows + ladder + '<p class="sp-note">' + escape((D.notes || []).join(' ')) + '</p>';
   }
@@ -3178,6 +3190,11 @@ export function sportsFactory(host, doc, options) {
       const espn = a.state === 'ok' && a.status && a.status !== 'not listed' ? 'ESPN lists ' + escape(a.status) + (a.detail ? ' (' + escape(a.detail) + ')' : '') + '.' : '';
       const why = [espn, officialHtml(a).trim()].filter(Boolean).join(' ');
       out.push('<span class="sp-model-line sp-model-warn">Injury report: ' + (why || 'listed.') + ' ' + (a.out ? 'If the player does not play, most apps remove the pick.' : 'Check again before the game.') + '</span>');
+    }
+    const pw = m && m.player_width;
+    if (pw && pw.here !== 1 && isNum(pw.over) && isNum(pw.league_over)) {
+      const under = e.side === 'under', mine = under ? 1 - pw.over : pw.over, lg = under ? 1 - pw.league_over : pw.league_over;
+      out.push('<span class="sp-model-line" data-sp-leg-width>Far from his forecast: his results swing \u00d7' + escape(pw.factor) + ' the league’s spread around our forecasts (last ' + escape(pw.games) + ' games), so ' + pct(mine) + ' instead of ' + pct(lg) + '.</span>');
     }
     if (m && m.teammates_out && m.teammates_out.applied) out.push('<span class="sp-model-line">Regular teammates listed out (about ' + num(Math.round(m.teammates_out.minutes)) + ' usual minutes): the forecast is raised \u00d7' + escape(m.teammates_out.factor) + '.</span>');
     if (m && m.return_from_absence) out.push('<span class="sp-model-line">First game back after missing ' + escape(m.return_from_absence.games_missed) + ' of the team’s games' + (m.return_from_absence.applied ? ': the forecast is moved \u00d7' + escape(m.return_from_absence.factor) + '.' : '. Shown only; no change passed the model check for this stat.') + '</span>');

@@ -186,10 +186,13 @@ const LINE_HISTORY_FIXTURE = await (async () => {
 const RANGE_FIXTURE = await (async () => {
   const { playerDistribution } = await import('../lib/sports/distribution.mjs');
   const values = [7, 4, 6, 9, 3, 5, 8, 6, 2, 7, 5, 6, 10, 4, 6, 5, 7, 3, 8, 6, 5, 4, 9, 6, 7];
-  const model = { context: { spread: { receptions: { a: 0.6, b: 0.55 } }, calibration: {} }, evaluation: { receptions: { test: { ranges: { r50: 0.51, r80: 0.79, r90: 0.88, n: 412, expected: { r50: 0.57, r80: 0.84, r90: 0.93 } } } } } };
+  // His own width (sports-model-12) for receptions: the Goblin's chance at
+  // his width, the league's beside it (x1.35: this spread sits below the
+  // mean, a Poisson, until his width lifts it past).
+  const model = { context: { spread: { receptions: { a: 0.6, b: 0.55 } }, calibration: {}, player_width: { receptions: { sides: ['above', 'below'], shrink_games: 60, players: { '00-0003': [1.35, 48] } } } }, evaluation: { receptions: { test: { ranges: { r50: 0.51, r80: 0.79, r90: 0.88, n: 412, expected: { r50: 0.57, r80: 0.84, r90: 0.93 } } } } } };
   const grid = { sd: 2.1, consensus: { landing: 5.9, books: 3 }, prizepicks: { line: 5.5, goblin: [3.5], demon: [] },
     books: [{ book: 'draftkings', line: 5.5, over_no_vig: 0.56 }, { book: 'fanduel', line: 6.5, over_no_vig: 0.42 }, { book: 'betmgm', line: 5.5, over_no_vig: 0.55 }] };
-  const d = playerDistribution({ sport: 'nfl', stat: 'receptions', values, seasonValues: values.slice(0, 12), forecast: { status: 'ok', mean: 5.8, quality: 'ok' }, model, grid });
+  const d = playerDistribution({ sport: 'nfl', stat: 'receptions', values, seasonValues: values.slice(0, 12), forecast: { status: 'ok', mean: 5.8, quality: 'ok' }, model, grid, playerId: '00-0003' });
   return { schema_version: 1, ...d, state: 'ok', player: { player_id: '00-0003', name: 'Travis Kelce', team: 'KC', position: 'TE' }, season: 2026, lines_stored: true, ladders: 0, stats: ['receptions', 'receiving_yards'], notes: ['Display only: nothing here changes a pick or a chance used by a pick.'] };
 })();
 try {
@@ -339,11 +342,12 @@ try {
           assert(/Last 20 games: averaged/.test(rf) && /8 in 10 between/.test(rf) && /Held in testing/i.test(rf) && /79% of 84%/.test(rf) && /Its chance/i.test(rf) && /PrizePicks/.test(rf) && /Goblin/.test(rf) && /DraftKings/i.test(rf) && /3 books expect him to land/.test(rf), 'the full Range read: ' + rf.slice(0, 1200));
           assert(await page.locator(FP + 'svg.sp-ch polyline.sp-rg-model').count() === 1 && await page.locator(FP + 'svg.sp-ch polyline.sp-rg-market').count() === 1 && await page.locator(FP + 'svg.sp-ch line.sp-ch-ref').count() === 1, 'the model and market curves and the PrizePicks line on the chart');
           assert(await page.locator(FP + 'tr.sp-rg-posted').count() >= 3, 'posted lines marked in the ladder');
+          assert(/his own width at lines far from the forecast/.test(rf) && await page.locator(FP + 'small[title="At the league’s usual width"]').count() >= 1, 'his own width: the league chance beside the model’s at far lines');
           await page.locator(FP + '[data-sp-part="ptab"]').screenshot({ path: resolve(output, 'sports-range-' + width + '-' + theme + '.png') });
           const overR = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert(overR <= 1, 'no sideways scroll on the Range tab: ' + overR);
           await page.unroute('**/api/auth/me?sports=distribution*');
-          checks += 5;
+          checks += 6;
         }
         // Line moves (lib/sports/line-history.mjs): the stored steps drawn
         // PrizePicks against the books, and every change listed.
@@ -569,6 +573,7 @@ try {
         const side = await modelCardEl.innerText();
         assert(/Model check/i.test(side) && /Points\s*[\d.]+ vs [\d.]+\s*Passed the check/.test(side) && /Rebounds\s*[\d.]+ vs [\d.]+\s*Experimental/.test(side) && /did not beat both simple baselines/.test(side) && /sports-model-\d+/.test(side), 'the model check card: ' + side);
         assert(/Game spread and total: (on\. It beat leaving it out|off; )/.test(side), 'each stat says whether the spread and total are used: ' + side.slice(0, 900));
+        assert(/Player width: (on for lines|off; )/.test(side) && await modelCardEl.locator('[data-sp-player-width]').count() >= 2, 'each stat says whether its players’ own width is used: ' + (side.match(/.{0,200}Player width.{0,300}/s)?.[0] ?? 'no Player width text') + ' / count ' + (await modelCardEl.locator('[data-sp-player-width]').count()));
         assert(/Same-game links/i.test(side) && /Points and rebounds, one player/.test(side) && /later pairs: both cleared/.test(side), 'the card lists the same-game links and their check: ' + side);
         // Calibration: each model stat draws stated chance vs how often it happened.
         assert(await modelCardEl.locator('.sp-rel-svg').count() >= 1 && await modelCardEl.locator('.sp-rel-dot').count() >= 3, 'the model card draws a calibration chart');

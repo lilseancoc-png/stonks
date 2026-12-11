@@ -51,7 +51,11 @@ const ROLES = [
 // `lines`: give each game a spread and total. 'pace' sets the total from the
 // game's speed (a market that knows it), 'noise' draws it at random (a
 // market that knows nothing); each from its own seeded stream.
-export function nbaModelLeague({ seed = 7, days = 80, start = '2025-10-21', season = 2025, pace = 0, absenceLift = 0, outRate = 0.12, lines = null } = {}) {
+// `playerSpread` (the player-width tests, 2026-12-11): each player's points
+// swing their own way around his mean (the gamma mix's shape 2, 6 or 40 by
+// roster spot), so some players are much steadier than others; off, every
+// player has shape 6 as before.
+export function nbaModelLeague({ seed = 7, days = 80, start = '2025-10-21', season = 2025, pace = 0, absenceLift = 0, outRate = 0.12, lines = null, playerSpread = false } = {}) {
   const outRand = rng(seed + 1000), lineRand = rng(seed + 2000);
   const rand = rng(seed);
   const players = [];
@@ -60,7 +64,7 @@ export function nbaModelLeague({ seed = 7, days = 80, start = '2025-10-21', seas
       players.push({
         sport: 'nba', player_id: 'm' + team + i, name: team.toUpperCase() + ' Player ' + (i + 1), team, position: r.pos,
         minutes: r.min, pts: 0.3 + rand() * 0.55, reb: (r.pos === 'C' ? 0.28 : r.pos === 'F' ? 0.19 : 0.12) + rand() * 0.06,
-        provider_ids: { espn: 'm' + team + i }, last_season: season,
+        provider_ids: { espn: 'm' + team + i }, last_season: season, shape: playerSpread ? [2, 6, 40][i % 3] : 6,
       });
     });
   }
@@ -87,7 +91,7 @@ export function nbaModelLeague({ seed = 7, days = 80, start = '2025-10-21', seas
           const played = absenceLift > 0 ? (rand(), !sits.has(p.player_id)) : rand() > 0.02;
           const minutes = played ? Math.max(4, Math.min(46, Math.round(p.minutes + gauss(rand) * 3.5))) : 0;
           const mu = minutes * p.pts * effect(opp) * (team === home ? 1.03 : 0.97) * speed * lift;
-          const points = played ? poisson(rand, mu * gammaMean1(rand, 6)) : null;
+          const points = played ? poisson(rand, mu * gammaMean1(rand, p.shape)) : null;
           const rebounds = played ? poisson(rand, minutes * p.reb * gammaMean1(rand, 12)) : null;
           if (played) score[team] += points;
           rows.push({
@@ -105,5 +109,5 @@ export function nbaModelLeague({ seed = 7, days = 80, start = '2025-10-21', seas
       });
     }
   }
-  return { rows, games, players: players.map(({ minutes, pts, reb, ...p }) => p), truth: players };
+  return { rows, games, players: players.map(({ minutes, pts, reb, shape, ...p }) => p), truth: players };
 }
