@@ -223,6 +223,17 @@ for (const sport of requested ? [requested] : ALL) {
     // plus the provider's HTTP status number for a failed sportsbook read.
     const code = (s) => (s ? ` (http ${s})` : '');
     const kind = (k) => (k ? ` (${k})` : '');
+    // The book reads' counts (counts only), on the failure line and, since
+    // 2026-12-11, on a good run too (they used to print only when a feed failed):
+    // the book grid's extra books' own read (2026-12-10: its state; a failed one
+    // never fails the run), lines per extra book and per pick'em app in that read
+    // (2026-12-11), a books read split in halves after going over its size cap,
+    // and PropLine's own count of today's requests.
+    const bookReads = (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
+      + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
+      + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
+      + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')
+      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '');
     feeds = `${retried} lines=${sources.lines?.state || '?'}${code(sources.lines?.http_status)} injuries=${sources.injuries?.state || '?'}` + (sport === 'nba'
       || sport === 'mlb' || sport === 'soccer'
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
@@ -231,17 +242,7 @@ for (const sport of requested ? [requested] : ALL) {
       : ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} book_lines=${sources.reference?.quotes?.length || 0} books=${new Set((sources.reference?.quotes || []).map((q) => q.book)).size}`)
       // Kalshi NBA player ladders (2026-12-03): counts per series only.
       + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '')
-      // The book grid's extra books' own read (2026-12-10): its state only;
-      // a failed one never fails the run.
-      + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
-      // Lines per extra book and per pick'em app in that read (2026-12-11;
-      // counts only), so the first scans show which apps PropLine carries.
-      + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
-      + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
-      // A books read split in halves after going over its size cap, and
-      // PropLine's own count of today's requests (2026-12-11; counts only).
-      + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')
-      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '');
+      + bookReads;
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
@@ -262,6 +263,7 @@ for (const sport of requested ? [requested] : ALL) {
     // Every step of every line (lib/sports/line-history.mjs; counts only).
     const history = await recordLineHistory({ store, sport, view, sources, now, ladders });
     console.log(`${sport}: line history ${history.state}; ${history.steps} steps in ${history.files} day file(s)`);
+    if (bookReads) console.log(`${sport}: book reads;${bookReads}`);
     // Stale-line flags on the picks, from that history (lib/sports/stale-line.mjs; counts only).
     const stale = await attachStaleLines({ store, sport, view, now });
     console.log(`${sport}: stale lines ${stale.state}; ${stale.flagged ?? 0} flagged (${stale.with ?? 0} with, ${stale.against ?? 0} against), rule ${stale.rule || 'off'}, ${stale.dropped ?? 0} dropped`);

@@ -221,5 +221,8 @@ const api = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'u
 ok(/SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_PICKEM_APPS"/.test(api), 'and reaches the request (SITE_SWITCH_KEYS)');
 const scanSrc = readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PICKEM_APPS'/.test(scanSrc) && /pickem=\$\{pickemCountsLine/.test(scanSrc), 'the props scan reads it and logs counts per app');
+// The counts print on a good run too (2026-12-11 live audit: they sat only on the
+// failure line, so a good scan never showed them).
+ok(/const bookReads = [\s\S]*pickem=\$\{pickemCountsLine/.test(scanSrc) && /if \(bookReads\) console\.log\(`\$\{sport\}: book reads;\$\{bookReads\}`\)/.test(scanSrc) && /\+ bookReads;/.test(scanSrc), 'a good scan logs the book-read counts (not only a failed one)');
 
 console.log(`sports-pickem-apps-smoke: ${checks} checks passed`);
