@@ -9754,6 +9754,27 @@ function calendarEventIdentity(ev) {
   return `${ev?.type || "macro"}|${ev?.date || ""}|${ev?.symbol || ""}|${ev?.referencePeriod || ""}|${title}`;
 }
 
+// One release that two publishers list jointly (2026-12-11: Census lists
+// "U.S. International Trade in Goods and Services" with the period in its own
+// column, BEA lists "U.S. International Trade in Goods and Services, November
+// 2026"): the same official report on the same day for the same period is one
+// row. Null when the row names no period, so only a sure match merges.
+const CAL_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function calendarPeriodKey(raw) {
+  const t = String(raw || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const m = /^([a-z]+) (\d{4})$/.exec(t);
+  const mon = m ? CAL_MONTHS.indexOf(m[1].slice(0, 3)) : -1;
+  return mon >= 0 ? `${m[2]}-${String(mon + 1).padStart(2, "0")}` : t || null;
+}
+function jointReleaseKey(ev) {
+  if (!ev?.official || ev.type !== "report" || !ev.date) return null;
+  const title = String(ev.title || "");
+  const tail = /,\s*([A-Za-z]+\.?\s+\d{4})\s*$/.exec(title);
+  const period = calendarPeriodKey(ev.referencePeriod) || (tail ? calendarPeriodKey(tail[1]) : null);
+  const base = (tail ? title.slice(0, tail.index) : title).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim();
+  return period && base ? `${ev.date}|${base}|${period}` : null;
+}
+
 // Broader official calendars overlap a handful of the detailed rows we build
 // ourselves (for example the BLS "Consumer Price Index" umbrella release vs
 // our CPI/Core-CPI MoM/YoY rows). Keep the richer rows and suppress only the
@@ -9782,7 +9803,10 @@ export function dedupeCalendarEvents(input) {
     if (coveredByCompanySchedule(ev, events)) continue;
     const key = calendarEventIdentity(ev);
     if (seen.has(key)) continue;
+    const joint = jointReleaseKey(ev);
+    if (joint && seen.has(joint)) continue;
     seen.add(key);
+    if (joint) seen.add(joint);
     out.push(ev);
   }
   return out;

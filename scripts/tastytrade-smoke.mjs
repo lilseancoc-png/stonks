@@ -352,6 +352,13 @@ await ok("MCP get_vol_metrics: Owner only, sorted rows in percent, the checks", 
   assert.deepEqual(one.results.rows.map((r) => r.symbol), ["AAPL"]);
   assert.ok(one.warnings.some((w) => w.startsWith("NOT_IN_FILE")));
   assert.equal(one.results.checks, undefined);
+  // tastytrade keeps the last report date until the next is set: a past date is the last report, not the next (2026-12-11).
+  const later = await tool.run({ principal: { owner: true }, now: () => Date.parse("2027-02-02T15:00:00Z") }, { symbols: ["AAPL"] });
+  assert.equal(later.results.rows[0].next_report, null);
+  assert.deepEqual(later.results.rows[0].last_report, { date: "2027-01-29", time: "after the close" });
+  const sameDay = await tool.run({ principal: { owner: true }, now: () => Date.parse("2027-01-30T03:00:00Z") }, { symbols: ["AAPL"] });
+  assert.equal(sameDay.results.rows[0].next_report?.date, "2027-01-29", "still the report day in New York");
+  assert.equal(sameDay.results.rows[0].last_report, undefined);
 });
 
 await ok("wiring: Owner-only key read before the wipe, a data health row, six switches", () => {
