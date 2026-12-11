@@ -310,8 +310,11 @@ the latest stored **final** box scores (refreshed by the daily Sports data
 job), so stat corrections naturally appear on the next read. More/less
 strictly above/below the line = win/bust; equal = push; canceled/postponed
 games and recorded DNPs = void. Missing final box scores remain pending.
-NBA missing players become void only once that game's box scores are
-present; missing NFL rows are never an assumed zero. nflverse leaves out a
+NBA missing players become void only once their team's rows for that game
+are stored (NBA box scores list only players who got on the floor); since
+2026-12-11 this covers picks under the `nba-market-` rules too, which had
+waited as "awaiting stats" for good, and the NBA research record's issued
+and paper picks the same way. Missing NFL rows are never an assumed zero. nflverse leaves out a
 player with no stat, so a missing NFL row can mean the player sat or played
 and recorded none: it waits for stats, and once the game's other rows are
 stored and three days of corrections have passed it becomes `no_stats`
@@ -437,7 +440,10 @@ else related". Read-only public data: no account, key or order. No AI call.
   (`gateway.polymarket.us/v1/sports/<id>/events`: moneyline, full alt
   spread and total ladders, team totals; halves and quarters left out) and
   Polymarket International (gamma, reference only: not open to US traders,
-  never in "best price" or "value"). Events are matched to stored games by
+  never in "best price" or "value"). Since 2026-12-11 Polymarket US NFL reads
+  10 events a page and gamma 10 a page; a reply over the 24 MB cap halves the
+  page (`venuePages`, `gammaEvents`, error label `too_large`). NFL events
+  carry about 300 markets each, so 100 a page came to 37 MB. Events are matched to stored games by
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
@@ -536,7 +542,12 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
 - **Read (`lib/sports/venue-futures.mjs`, `readVenueFutures`).** The data job
   (`sports-ingest.mjs`, twice a day) reads Kalshi's season-long markets and
   Polymarket US's `futures` markets and writes `<sport>/venue-futures.json`
-  (only when a venue answered; a slow venue stops at 60 s). Markets
+  (only when a venue answered; a slow venue stops at 60 s). Since 2026-12-11
+  Kalshi requests start 250 ms apart and a 429 is tried twice more after 1.5
+  s and 4 s (`KALSHI_PACE`). NBA best record reads `KXNBARECORD`'s `...BEST`
+  event; `KXNBAMOSTWINS` is a "65+ wins" ladder, not a one-winner market. MLB
+  champion reads `KXMLB` and Polymarket US `mlb-ws-<date>-w`, and an event
+  marked not mutually exclusive is skipped for one-winner markets. Markets
   (`FUTURES_MARKETS`): NBA champion, conferences, divisions, top seeds, best
   record, Cup, playoff spots, MVP, rookie, defense, sixth man, most improved,
   clutch, coach, Finals MVP and win totals; NFL Super Bowl, AFC / NFC,
@@ -555,6 +566,12 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   flagged `wide`; 40 outcomes per market and venue (win totals 160). Teams carry
   our team code (soccer from the players record's clubs), so both venues sit
   side by side with their average and the gap between them (`venue_gap`).
+  A Champions League market looks a club up across every league, as the
+  game lines do, because a club keeps the league it was first stored under
+  (before 2026-12-11 most of the field got no code and the two venues'
+  spellings, "FC Bayern München" and "Bayern Munich", sat as two rows); club
+  words such as FK, SK and BV are dropped and home-language names ("Slavia
+  Praha") map to the stored ones. The renamed rows start a new daily history.
   Win-total lines come from Polymarket's line field or the title ("4.5+
   Wins"); a whole number N becomes N - 0.5.
 - **History.** One ET-dated point per outcome a day, 60 days, for `move_1d`
@@ -704,7 +721,10 @@ request, no AI call. Research only: never a pick, a model input or an order.
 - **Spreads and totals.** The books' consensus landing spot (median of each
   book's line moved by its no-vig chance) priced at every book's number and the
   venues' lines. Book prices for these are not stored, so -110 is assumed
-  (`price_assumed`, never "better than fair").
+  (`price_assumed`, never "better than fair"). Since 2026-12-11 a Kalshi or
+  Polymarket US rung counts only where the consensus curve puts it at 25-75%
+  (`BEST_BETS.venueChance`). Far rungs were priced off the normal curve's tail
+  and kept ranking 4-cent longshots as "better than fair".
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -783,7 +803,13 @@ through the MCP. No AI call and no new PropLine request.
   request of their own, player and game markets together (`grid_quotes`,
   `extra_books`, `extra_books_state`; since 2026-12-10: in the pricing books'
   request they pushed the NBA player read past its 64 MB cap on a full slate,
-  and a failed extra-books read now only leaves them off the grid). They are stored apart
+  and a failed extra-books read now only leaves them off the grid; since
+  2026-12-11 a pricing or extra-books read still over the cap is read again
+  as two half-market requests, a half still over it as quarters, and the
+  parts are joined (`splitOdds` / `mergeMarketReads`, a moved market keeps
+  its book's update time; log `split_reads=books:2`), and the log shows
+  PropLine's daily count,
+  `propline_today=`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
   stale-line flag or the research copy. Underdog posts no NFL on PropLine.
   Switch `SPORTS_UNDERDOG`.
@@ -1669,7 +1695,11 @@ pick, and warns `LINE_TYPE_CHECK` when a "normal" line sits 1.5 (or a tenth of
 the line, whichever is more) under or over the stored one, `LINE_TYPE_MISMATCH` when a Goblin is not below it or a Demon
 not above it. The payout log keeps each player with the line and line type;
 `sports_get_payout_log` sets each Goblin / Demon mix's top payout beside the
-all-normal one. The props board and the issued props record still use
+all-normal one. Since 2026-12-11 a Goblin not below or a Demon not above the
+stored normal line counts as unclear (❔), not as a Goblin or Demon: its
+entry is its own pricing class and breakeven-table mix (`u1`), and is left
+out of the Goblin / Demon payout and gap reads (`left_out_unclear`). The
+typed label stays on the record. The props board and the issued props record still use
 standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app

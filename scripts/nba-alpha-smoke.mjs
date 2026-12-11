@@ -378,6 +378,11 @@ assert.equal(earlySummary.closing_chance.n, 0); assert.equal(earlySummary.closin
 put('player-games', { rows: finalRows.slice(0, 1) }, { season: 2026 });
 const incomplete = await nbaResearchSummary({ load: recordLoader(store), seasons: [2026], now: Date.parse(game.start_utc) + 1000 });
 assert.equal(incomplete.pending, 1); assert.equal(incomplete.voids, 0); assert.equal(incomplete.paper.resolved, 0, 'missing NBA rows do not invent settlement or profit');
+// His team's rows are stored and he has none: he did not play, so void (2026-12-11; it stayed pending before).
+const [kept, gone] = saved.issued;
+put('player-games', { rows: [{ ...finalRows[0], team: kept.team }, { player_id: 'teammate-x', game_id: game.game_id, team: gone.team, played: true, stats: { points: 4 } }] }, { season: 2026 });
+const sat = await nbaResearchSummary({ load: recordLoader(store), seasons: [2026], now: Date.parse(game.start_utc) + 1000 });
+assert.equal(sat.voids, 1); assert.equal(sat.pending, 0); assert.equal(sat.wins, 1, 'a player missing from his stored team box is void, not pending');
 put('player-games', { rows: finalRows }, { season: 2026 });
 const original = objects.get(key);
 await captureNBAResearch({ store, view: v, now: Date.parse(game.start_utc) + 1, clock: () => Date.parse(game.start_utc) + 1 });

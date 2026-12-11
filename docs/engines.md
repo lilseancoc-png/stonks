@@ -85,7 +85,11 @@ beat holding the S&P 500 in the 1972-2026 and 2006-2026 research
   the Webull paper account at the record's share count. The
   page shows each core engine as a portfolio: the holdings, the last monthly
   checks, the ranked list (Momentum), and dollars since its first trade
-  against the same dollars in SPY bought that day (`coreBench`).
+  against the same dollars in SPY bought that day (`coreBench`). The dollars
+  put in are the most the engine held at once at entry cost (`corePeakUsd`,
+  2026-12-11; the lot size times the holdings before a first holding). The
+  All engines tab counts a signal engine's open trades that hold a slot
+  against its slots; shares twins and paper trials are listed under it.
 - **History score.** A $1 portfolio that follows the holdings at each open
   and close, idle money earning fed funds, 0.1% costs a round trip, against
   SPY bought the same day (`coreMark` in `backtest.mjs`).
