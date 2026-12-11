@@ -15775,7 +15775,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return m;
   })();
   var ACTIVE_SECTOR = SECTOR_ORDER[0] || 'Technology';
-  var RFR = 0.04243;
+  var RFR = 0.04245;
   // Provenance for the risk-free rate baked above. source is
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
@@ -40085,6 +40085,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
   const whole = value => finite(value) ? String(Math.round(value)) : '—';
   const time = s => s === 'AM' ? 'before open' : s === 'PM' ? 'after close' : 'time not set';
   const state = {data:null, pending:false, error:null, bound:false};
+  // tastytrade keeps a company's last report date until the next one is set,
+  // so a date before today (ET) is the last report, not the next.
+  const todayEt = () => new Date().toLocaleDateString('en-CA', {timeZone:'America/New_York'});
+  const nextReport = r => !!(r.earn && r.earn.date && r.earn.date >= todayEt());
   const link = symbol => '<a class="pat-sym" href="' + esc(symbolHref(symbol)) + '" data-bvol-open="' + esc(symbol) + '">' + esc(symbol) + '</a>';
   function table(cols, rows, key, empty) {
     return views.tableHtml(cols, rows, {key:'bvol-' + key, empty});
@@ -40116,7 +40120,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         {label:'Beta', num:true, cell:r => finite(r.beta) ? r.beta.toFixed(2) : '—', sort:r => r.beta},
         {label:'Borrow', num:true, cell:r => finite(r.borrow) ? r.borrow.toFixed(2) + '%' : '—', sort:r => r.borrow},
         {label:'Liquidity (1-5)', num:true, cell:r => whole(r.liq), sort:r => r.liq},
-        {label:'Next report', cell:r => r.earn && r.earn.date ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : '—', sort:r => r.earn && r.earn.date || ''},
+        {label:'Next report', cell:r => nextReport(r) ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : (r.earn && r.earn.date ? '— <small>last ' + esc(r.earn.date) + '</small>' : '—'), sort:r => nextReport(r) ? r.earn.date : ''},
       ], rows, 'rows', 'No tastytrade rows yet; the next data build reads them.') +
       '<h3 class="irr-h">Short own IV history</h3><p class="hint">Our own IV history is one sample a session, so names added recently have little of it. For a name with under 60 sessions, the strategy engines read the tastytrade percentile for the options cheap or rich call (it decides options or shares). Names with a full history keep ours.</p>' +
       table([
