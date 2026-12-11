@@ -984,9 +984,13 @@ function recoveryEvidence(row, data, now = Date.now()) {
     return m * p;
   }
   function roundTo(v, step) {
-    var r = Math.round(v / step) * step;
-    // Trim float noise (0.30000000000000004).
-    return Math.round(r * 1e9) / 1e9;
+    // Trim float noise from the ratio first, so a value half a step away
+    // rounds up every time (5.85 / 0.1 is 58.49999999999999, which used to
+    // round down while 5.75 rounded up).
+    var q = Math.round(v / step * 1e6) / 1e6;
+    var r = Math.round(q) * step;
+    // Trim float noise (0.30000000000000004); -0 prints as 0.
+    return Math.round(r * 1e9) / 1e9 || 0;
   }
   function modeOf(values, step, median) {
     if (!values.length) return null;
@@ -1102,6 +1106,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
       return d.toLocaleDateString(undefined, monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     }
     function num(v){ return typeof v === 'number' && isFinite(v); }
+    // Decimals a step needs to print exactly (0.025 -> 3, 2.5 -> 1, 5 -> 0).
+    function stepDigits(step){
+      for (var d = 0; d < 6; d++){ var x = step * Math.pow(10, d); if (Math.abs(x - Math.round(x)) < 1e-9) return d; }
+      return 6;
+    }
     function fmtNum(v, d){
       if (!num(v)) return '—';
       var a = Math.abs(v), dd = d != null ? d : (a >= 1000 ? 0 : a >= 100 ? 1 : 2);
@@ -1230,7 +1239,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         var head = '<p class="ck-st-head"><b>' + (b.kind === 'sel' ? 'Selected' : b.kind === 'view' ? 'In view' : 'All') + ':</b> ' + escapeHtml(monthName(st.from, monthly)) + ' to ' + escapeHtml(monthName(st.to, monthly)) +
           ' <span>· ' + (st.years != null ? fmtNum(st.years, st.years >= 10 ? 0 : 1) + ' years · ' : '') + st.n.toLocaleString() + ' ' + escapeHtml(unitWord) + (cands.length > 1 ? ' · ' + escapeHtml(m.def.name || '') : '') + '</span>' +
           (b.kind !== 'sel' ? ' <span class="ck-st-hint">Drag across the chart or type years to pick a range.</span>' : '') + '</p>';
-        var modeSub = st.mode ? escapeHtml('Most common level, rounded to ' + fmtNum(st.mode.step, st.mode.step < 0.01 ? 4 : st.mode.step < 1 ? 2 : 0) + (ptsOf(m) ? ' pts' : '') + '; ' + Math.round(st.mode.share * 100) + '% of ' + unitWord) : '';
+        var modeSub = st.mode ? escapeHtml('Most common level, rounded to ' + fmtNum(st.mode.step, stepDigits(st.mode.step)) + (ptsOf(m) ? ' pts' : '') + '; ' + Math.round(st.mode.share * 100) + '% of ' + unitWord) : '';
         var pctl = st.lastPercentile != null ? Math.round(st.lastPercentile) : null;
         var tiles =
           tile('Start → end', escapeHtml(f(st.first.v)) + ' → ' + escapeHtml(f(st.last.v)), escapeHtml(monthName(st.first.t, monthly) + ' → ' + monthName(st.last.t, monthly))) +
@@ -1452,7 +1461,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var picks = RATES_LONG_PICKS.map(function(p, i){ return '<button type="button" class="rl-pick" data-rl-pick="' + i + '">' + escapeHtml(p.label) + '</button>'; }).join('');
     var srcRows = d.series.map(function(s){
       return '<li><b>' + escapeHtml(s.label) + '</b><ul>' + (s.segments || []).map(function(g){
-        var ids = (g.sources || []).map(function(x){ return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.id) + '</a>'; }).join(', ');
+        var ids = (g.sources || []).map(function(x){ return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.id) + '</a>' + (typeof x.shiftedBp === 'number' ? ' (newest months, moved ' + escapeHtml((x.shiftedBp > 0 ? '+' : '') + x.shiftedBp.toFixed(0)) + ' bp onto ' + escapeHtml(x.shiftedTo || '') + ')' : ''); }).join(', ');
         return '<li>' + escapeHtml(g.from + ' to ' + g.to) + ': ' + escapeHtml(g.label) + (g.proxy ? ' <em>(stand-in)</em>' : '') + (ids ? ' · ' + ids : '') + '</li>';
       }).join('') + '</ul></li>';
     }).join('');
@@ -2540,7 +2549,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var changePct = q && q.changePct != null ? q.changePct : (lc.prev ? (lc.close / lc.prev - 1) * 100 : null);
       var change = q && q.change != null ? q.change : (lc.prev ? lc.close - lc.prev : null);
       var ms = q && q.marketState ? String(q.marketState).toUpperCase() : '';
-      var session = ms === 'REGULAR' ? 'Live' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close')));
+      // Overnight Yahoo reads PREPRE / POSTPOST with no extended-hours price, so
+      // the quote is the regular close: say so instead of "Pre-market".
+      var regularPrice = q && q.quoteProvenance && q.quoteProvenance.field === 'regularMarketPrice';
+      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close'))));
       var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (lc.date ? dateLabel(lc.date) : '');
       return '<div class="stp-price-row">' +
         '<span class="stp-price">' + money(price) + '</span>' +
@@ -11122,7 +11134,7 @@ function engEvidenceNote(t){
     var kpis = slpKpis([
       ['Holding', (e.open || []).length ? (e.open || []).length + ((e.open || []).length === 1 ? ' position' : ' positions') : 'Cash', 'Share lots held now'],
       ['Open result', '<span class="' + slpSign(sh.openUsd) + '">' + engUsd(sh.openUsd) + '</span>', 'Unrealized on the latest prices'],
-      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + ' since ' + engDay(b.since) : 'Starts with its first monthly target'],
+      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + (b.capitalFrom === 'peak' ? ', the most it held at once,' : '') + ' since ' + engDay(b.since) : 'Starts with its first monthly target'],
       ['S&P 500 (SPY) since then', b && b.spyPct != null ? engPnl(b.spyPct) + '<small class="eng-kpi-sub ' + slpSign(b.spyUsd) + '">' + engUsd(b.spyUsd) + '</small>' : '—', b ? 'The same money in SPY from ' + engDay(b.since) + ' (price only, SPY ' + engMoney(b.spyThen) + ' then)' : ''],
       ['Monthly check', engMonth(h.month), h.asOf ? 'Read from the ' + engDay(h.asOf) + ' close; the next check is the first run after this month closes' : ''],
       ['Closed holdings', String(sh.n || 0), (sh.n ? engPnl(sh.avg, 1) + ' average, % of the share price' : 'None yet')],
@@ -11579,6 +11591,21 @@ function engEvidenceNote(t){
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
       '<p class="evb-note">An option also buys at most ' + (C.oiPct || 10) + '% of its open interest. A share trade with a report inside its hold counts at least 1.25x the stock’s typical report move as its risk a share.</p>';
   }
+  // The Open cell of a signal engine (2026-12-11): trades holding a slot of
+  // the slots it may use, then what rides outside the slots (shares twins,
+  // paper trials, a setup's own pool) and the open result of every open
+  // trade. Before, the count took in twins and trials ("11 of 10") and the
+  // dollars only the option trades.
+  function engSlotCell(c){
+    var u = c.slotUse;
+    if (!u) return c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '');
+    var extra = [];
+    if (u.twins) extra.push('+' + u.twins + (u.twins === 1 ? ' twin' : ' twins'));
+    if (u.trials) extra.push('+' + u.trials + (u.trials === 1 ? ' trial' : ' trials'));
+    if (u.pooled) extra.push('+' + u.pooled + ' in its own pool');
+    var any = u.used + u.twins + u.trials + u.pooled;
+    return u.used + ' of ' + c.slots + (extra.length ? '<div class="crd-dim">' + extra.join(' · ') + '</div>' : '') + (any ? '<div class="crd-dim ' + slpSign(u.openUsd) + '">' + engUsd(u.openUsd) + '</div>' : '');
+  }
   function engAllHtml(d){
     var f = d.flagshipStats;
     var rows = (d.compare || []).map(function(c){
@@ -11588,7 +11615,7 @@ function engEvidenceNote(t){
         var x = c.shares || {}, b = c.bench;
         return '<tr><td class="eng-cmp-name"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(c.id) + '"><b>' + escapeHtml(c.name) + '</b></button><div class="crd-dim">' + escapeHtml(c.tag) + ' · core, monthly · shares' + (b && b.pct != null ? ' · ' + slpPts(b.pct, 1) + '% vs SPY ' + slpPts(b.spyPct, 1) + '% since it started' : '') + '</div></td><td>' + st + '</td><td class="num">' + c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(x.openUsd) + '">' + engUsd(x.openUsd) + '</div>' : '') + '</td><td class="num">' + (x.n || 0) + '</td><td class="num">' + engRate(x.winRate) + '</td><td class="num">' + engPnl(x.avg, 1) + '</td><td class="num ' + slpSign(x.usd) + '">' + engUsd(x.usd) + '</td><td class="num">—</td><td class="num">—</td></tr>';
       }
-      return '<tr><td class="eng-cmp-name"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(c.id) + '"><b>' + escapeHtml(c.name) + '</b></button><div class="crd-dim">' + escapeHtml(c.tag) + ' · rules ' + escapeHtml(c.rulesVersion || '') + ' · bar ' + c.bar + '</div></td><td>' + st + '</td><td class="num">' + c.open + ' of ' + c.slots + (c.open ? '<div class="crd-dim ' + slpSign(c.openUsd) + '">' + engUsd(c.openUsd) + '</div>' : '') + '</td><td class="num">' + (c.n || 0) + '</td><td class="num">' + engRate(c.winRate) + (engRange(c.winRange) ? '<div class="crd-dim">' + engRange(c.winRange) + '</div>' : '') + '</td><td class="num">' + engPnl(c.avg) + '</td><td class="num ' + slpSign(c.usd) + '">' + engUsd(c.usd) + '</td><td class="num">' + slpNum(c.profitFactor, 2) + '</td><td class="num">' + (c.shadowN || 0) + (c.shadowAvg != null ? '<div class="crd-dim">' + slpPts(c.shadowAvg, 1) + '%</div>' : '') + '</td></tr>';
+      return '<tr><td class="eng-cmp-name"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(c.id) + '"><b>' + escapeHtml(c.name) + '</b></button><div class="crd-dim">' + escapeHtml(c.tag) + ' · rules ' + escapeHtml(c.rulesVersion || '') + ' · bar ' + c.bar + '</div></td><td>' + st + '</td><td class="num">' + engSlotCell(c) + '</td><td class="num">' + (c.n || 0) + '</td><td class="num">' + engRate(c.winRate) + (engRange(c.winRange) ? '<div class="crd-dim">' + engRange(c.winRange) + '</div>' : '') + '</td><td class="num">' + engPnl(c.avg) + '</td><td class="num ' + slpSign(c.usd) + '">' + engUsd(c.usd) + '</td><td class="num">' + slpNum(c.profitFactor, 2) + '</td><td class="num">' + (c.shadowN || 0) + (c.shadowAvg != null ? '<div class="crd-dim">' + slpPts(c.shadowAvg, 1) + '%</div>' : '') + '</td></tr>';
     }).join('');
     var flag = '<tr class="eng-flag-row"><td class="eng-cmp-name"><button type="button" class="eng-link" data-wf-go="picks"><b>Top Picks</b></button><div class="crd-dim">Flagship · its own pages and Track Record</div></td><td>' + engPill('Flagship', 'evb-s-ready') + '</td><td class="num">' + (f ? f.open : '—') + '</td><td class="num">' + (f ? f.n : '—') + '</td><td class="num">' + (f ? engRate(f.winRate) : '—') + '</td><td class="num">' + (f ? engPnl(f.avg) : '—') + '</td><td class="num crd-dim" colspan="3">Full record on the <button type="button" class="eng-link" data-wf-go="track">Top Picks track record</button> page</td></tr>';
     var t = d.total || {};
@@ -11605,7 +11632,7 @@ function engEvidenceNote(t){
     // the open trades listed below (trials never count in the lines above).
     var tt = t.trials || null;
     var trialsRow = tt && ((tt.n || 0) + (tt.open || 0)) ? '<tr class="eng-total-row"><td class="eng-cmp-name"><b>Paper trials</b><div class="crd-dim">Scored on their own, not counted above</div></td><td></td><td class="num">' + (tt.open || 0) + '</td><td class="num">' + (tt.n || 0) + '</td><td class="num">' + engRate(tt.winRate) + '</td><td class="num">' + engPnl(tt.avg, 1) + '</td><td class="num ' + slpSign(tt.usd) + '">' + engUsd(tt.usd) + '</td><td class="num">' + slpNum(tt.profitFactor, 2) + '</td><td></td></tr>' : '';
-    var cmp = slpTable([['Engine'], ['Status'], ['Open', 1, 'Open trades of the slots it may use, and their unrealized result on the latest marks'], ['Closed', 1], ['Win rate', 1], ['Average trade', 1], ['Dollars', 1, engSizeTip()], ['Profit factor', 1], ['Shadow trades', 1, 'Closed shadow trades and their average result']], flag + rows + sharesRow + coreRow + trialsRow + total);
+    var cmp = slpTable([['Engine'], ['Status'], ['Open', 1, 'Trades holding a slot, of the slots it may use (shares twins and paper trials ride outside the slots and are listed under it), and the unrealized result of all its open trades on the latest marks'], ['Closed', 1], ['Win rate', 1], ['Average trade', 1], ['Dollars', 1, engSizeTip()], ['Profit factor', 1], ['Shadow trades', 1, 'Closed shadow trades and their average result']], flag + rows + sharesRow + coreRow + trialsRow + total);
 
     var mk = d.market || {}, env = mk.env || {}, mac = mk.macro || {};
     var envChips = ENG_ENV.map(function(k){ return env[k[0]] ? '<span class="eng-chip"><b>' + k[1] + ':</b> ' + escapeHtml(String(env[k[0]])) + '</span>' : ''; }).join('');
@@ -11636,7 +11663,7 @@ function engEvidenceNote(t){
       if ((hl.thinBars || []).length) miss.push('too little price history: ' + hl.thinBars.map(escapeHtml).join(', '));
       if ((hl.staleBars || []).length) miss.push('price history out of date: ' + hl.staleBars.map(escapeHtml).join(', '));
       if ((hl.badInput || []).length) miss.push('input could not be read (left out this run only): ' + hl.badInput.map(function(r){ return escapeHtml(r.symbol); }).join(', '));
-      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
+      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnTasty || []).length ? ' Report date and time from tastytrade (neither the main source nor Webull had one; same use): ' + hl.earnTasty.map(escapeHtml).join(', ') + '.' : '') + ((hl.tastyIv || []).length ? ' Options cheap or rich read from the tastytrade past-year IV percentile (our own IV history is still short): ' + hl.tastyIv.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
     }
 
     var R = d.research, hist = '';
@@ -12665,7 +12692,7 @@ function engEvidenceNote(t){
     }).join('') + '</tbody></table></div>' : '';
     var wb = c.webull && c.webull.n ? '<p class="hint">Against the Webull fills (' + c.webull.n + ' closed in the paper account): stated ' + popPct(c.webull.stated) + ', closed with a gain ' + popPct(c.webull.rate) + '. ' + escapeHtml(c.webull.read || '') + '</p>' : '<p class="hint">No closed Webull fill has a stated chance yet; the fills are graded here once they do.</p>';
     var recent = (c.recent || []).length ? '<h4 class="pd-h4">Latest closes</h4><div class="acc-tscroll"><table class="acc-qtable pop-table" data-nosort><thead><tr><th>Trade</th><th>Made by</th><th class="num">Stated</th><th class="num">Model</th><th class="num">Record</th><th>Result</th><th>Webull</th></tr></thead><tbody>' + c.recent.slice(0, 20).map(function(r){
-      return '<tr><td><b>' + escapeHtml(r.sym || '') + '</b> ' + (r.g === 'engine-shares' ? 'shares' : escapeHtml(r.side || '')) + '</td><td>' + escapeHtml(r.eng ? (typeof engName === 'function' ? engName(r.eng) : r.eng) : 'Top Picks') + (r.g === 'trials' ? ' <small>trial</small>' : '') + '</td><td class="num">' + popPct(r.p) + '</td><td class="num">' + popPct(r.m) + '</td><td class="num">' + popPct(r.r) + '</td><td>' + (r.y === 1 ? '<span class="sig-pos">Gain ' + popSigned(r.pnl, 1) + '</span>' : r.y === 0 ? '<span class="sig-neg">No gain ' + popSigned(r.pnl, 1) + '</span>' : '<span class="crd-dim">Not counted</span>') + '</td><td>' + (r.wy === 1 ? 'Gain' : r.wy === 0 ? 'No gain' : '<span class="crd-dim">—</span>') + '</td></tr>';
+      return '<tr><td><b>' + escapeHtml(r.sym || '') + '</b> ' + (r.g === 'engine-shares' || r.sh ? 'shares' : escapeHtml(r.side || '')) + '</td><td>' + escapeHtml(r.eng ? (typeof engName === 'function' ? engName(r.eng) : r.eng) : 'Top Picks') + (r.g === 'trials' ? ' <small>trial</small>' : '') + '</td><td class="num">' + popPct(r.p) + '</td><td class="num">' + popPct(r.m) + '</td><td class="num">' + popPct(r.r) + '</td><td>' + (r.y === 1 ? '<span class="sig-pos">Gain ' + popSigned(r.pnl, 1) + '</span>' : r.y === 0 ? '<span class="sig-neg">No gain ' + popSigned(r.pnl, 1) + '</span>' : '<span class="crd-dim">Not counted</span>') + '</td><td>' + (r.wy === 1 ? 'Gain' : r.wy === 0 ? 'No gain' : '<span class="crd-dim">—</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '';
     var egc = egCheckHtml(c.eg);
     var off = c.enabled === false ? '<p class="hint">The switch is off in Owner Settings (Research, Chance of profit on Webull trades): new trades get no chance; the ones already stated are still graded.</p>' : '';
@@ -15753,7 +15780,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
   // surfaces non-fresh sources so traders know the anchor is degraded.
-  var RFR_META = {"source":"fresh","asOf":"2026-12-10","ageDays":null};
+  var RFR_META = {"source":"cached","asOf":"2026-12-10","ageDays":1};
   var CHAIN_CACHE = Object.create(null);
   var state = { symbol: null, spot: null, expirations: [], chains: {}, currentExp: null, news: null, technicals: null, priceSeries: null, intradaySeries: null, fundamentals: null, social: null, chainRequestSeq: 0 };
   var ownerAutoPicks = { data: null, pending: null };
@@ -20624,7 +20651,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var exportShot = null; // last picture made: { key, blob }
     // Learn & help pages are guides and legal text, not data.
     var EXPORT_SKIP_SECTIONS = { learn: 1 };
-    var EXPORT_SOURCES = {"home":["heatmap.json"],"brief":["briefs.json"],"news":["news-feed.json"],"heatmap":["heatmap.json"],"calendar":["calendar.json"],"overnight":["correlations.json"],"tickers":["heatmap.json","grades.json"],"compare":["grades.json"],"earnings":["earnings-tracker.json"],"calls":["earnings-calls.json"],"f13":["13f.json"],"pending-buyouts":["pending-buyouts.json"],"bonds-usd":["macro-history.json"],"commodities":["commodities.json"],"central-bank-gold":["central-bank-gold.json"],"capital-raises":["capital-raises.json","ipo-credit.json"],"flow":["unusual.json"],"volume":["volume-flags.json"],"oi":["oi-tracker.json"],"iv-trend":["iv-trending.json"],"ma-tracker":["ma-tracker.json"],"streaks":["streaks.json"],"pattern-lab":["pattern-recognition.json"],"spillover":["spillover-pairs.json"],"index-cal":["index-calendar.json"],"ai-capex":["ai-capex.json"],"ram-prices":["ram-prices.json"],"accelerator-prices":["accelerator-prices.json"],"search-interest":["search-interest.json"],"unified-signal-engine":["market-analysis.json","sector-rotation.json"],"market":["regime-history.json","correlations.json"],"risk":["market-analysis.json"],"bottom-tracker":["bottom-tracker.json"],"party-tracker":["party-tracker.json"],"history-rhymes":["history-rhymes.json","history-rhymes-owner.json"],"prediction-markets":["prediction-odds.json","prediction-odds-owner.json"],"ai-disruption":["ai-disruption.json","ai-disruption-owner.json"],"picks":["picks.json","picks-open.json"],"engines":["engines.json","engines-record.json"],"leaps":["leaps-picks.json"],"stocks":["stock-picks.json"],"rotation":["sector-rotation.json"],"levetf":["leveraged-etfs.json"],"open-picks":["picks-open.json","picks-accuracy.json"],"track":["picks-accuracy.json","picks-changes.json","picks-roster.json","grades-history.json"],"quant":["quant.json"],"quant-labs":["quant-labs.json","irregularity-radar.json"],"valuation-lab":["valuation-lab.json"],"earnings-forecast":["earnings-forecast.json"]};
+    var EXPORT_SOURCES = {"home":["heatmap.json"],"brief":["briefs.json"],"news":["news-feed.json"],"heatmap":["heatmap.json"],"calendar":["calendar.json"],"overnight":["correlations.json"],"tickers":["heatmap.json","grades.json"],"compare":["grades.json"],"earnings":["earnings-tracker.json"],"calls":["earnings-calls.json"],"f13":["13f.json"],"pending-buyouts":["pending-buyouts.json"],"bonds-usd":["macro-history.json"],"commodities":["commodities.json"],"central-bank-gold":["central-bank-gold.json"],"capital-raises":["capital-raises.json","ipo-credit.json"],"flow":["unusual.json"],"volume":["volume-flags.json"],"oi":["oi-tracker.json"],"iv-trend":["iv-trending.json"],"ma-tracker":["ma-tracker.json"],"streaks":["streaks.json"],"pattern-lab":["pattern-recognition.json"],"spillover":["spillover-pairs.json"],"index-cal":["index-calendar.json"],"ai-capex":["ai-capex.json"],"ram-prices":["ram-prices.json"],"accelerator-prices":["accelerator-prices.json"],"search-interest":["search-interest.json"],"unified-signal-engine":["market-analysis.json","sector-rotation.json"],"market":["regime-history.json","correlations.json"],"risk":["market-analysis.json"],"bottom-tracker":["bottom-tracker.json"],"party-tracker":["party-tracker.json"],"history-rhymes":["history-rhymes.json","history-rhymes-owner.json"],"prediction-markets":["prediction-odds.json","prediction-odds-owner.json"],"ai-disruption":["ai-disruption.json","ai-disruption-owner.json"],"picks":["picks.json","picks-open.json"],"engines":["engines.json","engines-record.json"],"leaps":["leaps-picks.json"],"stocks":["stock-picks.json"],"rotation":["sector-rotation.json"],"levetf":["leveraged-etfs.json"],"open-picks":["picks-open.json","picks-accuracy.json"],"track":["picks-accuracy.json","picks-changes.json","picks-roster.json","grades-history.json"],"quant":["quant.json"],"quant-labs":["quant-labs.json","irregularity-radar.json","tastytrade-metrics.json"],"valuation-lab":["valuation-lab.json"],"earnings-forecast":["earnings-forecast.json"]};
     function exportOwner(){ return HAS_OWNER_ACCESS && !IS_EMBED; }
     function exportTabNow(){
       var a = document.querySelector('[data-page-tab][aria-controls][aria-selected="true"]');
@@ -22749,6 +22776,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         if (name === 'quant' && typeof loadQuant === 'function') loadQuant();
         if (name === 'quant-labs' && typeof loadQuantLabs === 'function') loadQuantLabs();
         if (name === 'quant-labs' && typeof loadIrregularityRadar === 'function') loadIrregularityRadar();
+        if (name === 'quant-labs' && typeof loadBrokerVol === 'function') loadBrokerVol();
         if (name === 'valuation-lab' && typeof loadValuationLab === 'function') loadValuationLab();
       if (name === 'levetf' && typeof loadLevEtf === 'function') loadLevEtf();
       // The sidebar scrolls vertically when the tab list outgrows the
@@ -40047,6 +40075,96 @@ function scenarioEventPhase(ev, now = Date.now()) {
   return {load, render};
 })(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
   function loadIrregularityRadar(){ irregularityRadar.load(); }
+  // Options vol board (Owner Quant labs page, tastytrade-metrics.json, 2026-12-10).
+  var brokerVol = (function brokerVolFactory(host, doc, views, symbolHref, dataUrl, openSymbol) {
+  const $ = id => doc.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  const pct = (value, digits = 1) => finite(value) ? (value * 100).toFixed(digits) + '%' : '—';
+  const pts = value => finite(value) ? (value > 0 ? '+' : '') + (value * 100).toFixed(1) : '—';
+  const whole = value => finite(value) ? String(Math.round(value)) : '—';
+  const time = s => s === 'AM' ? 'before open' : s === 'PM' ? 'after close' : 'time not set';
+  const state = {data:null, pending:false, error:null, bound:false};
+  const link = symbol => '<a class="pat-sym" href="' + esc(symbolHref(symbol)) + '" data-bvol-open="' + esc(symbol) + '">' + esc(symbol) + '</a>';
+  function table(cols, rows, key, empty) {
+    return views.tableHtml(cols, rows, {key:'bvol-' + key, empty});
+  }
+  function render() {
+    const root = $('broker-vol-root'), eye = $('broker-vol-eyebrow');
+    if (!root) return;
+    if (!state.data) { root.innerHTML = '<p class="hint">' + (state.error ? 'The vol board could not load (' + esc(state.error.message || state.error) + '). <button type="button" class="book-more" data-bvol-retry>Retry</button>' : 'Loading the vol board…') + '</p>'; return; }
+    const d = state.data, cov = d.coverage || {}, ck = d.checks || {};
+    const asOf = Date.parse(d.asOfIso || '');
+    if (eye) eye.textContent = 'Owner · tastytrade' + (finite(asOf) ? ' · ' + new Date(asOf).toLocaleString('en-US', {timeZone:'America/New_York', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) + ' ET' : '');
+    if (d.off) { root.innerHTML = '<p class="hint">The tastytrade read is switched off (Owner Settings, Data &amp; desks). The engines and the AI grader use our own data only.</p>'; return; }
+    const rows = Object.keys(d.rows || {}).sort().map(sym => Object.assign({symbol:sym}, d.rows[sym]));
+    const thin = Array.isArray(ck.thinIv) ? ck.thinIv : [];
+    const filled = (ck.earningsFilled || []).length + (ck.earningsSessions || []).length;
+    const disagree = Array.isArray(ck.earningsDisagree) ? ck.earningsDisagree : [];
+    root.innerHTML =
+      '<div class="irr-kpis"><div><b>' + esc(cov.fresh ?? 0) + ' / ' + esc(cov.of ?? 0) + '</b><span>names read this build</span></div><div><b>' + esc(rows.filter(r => finite(r.ivp) && r.ivp >= 80).length) + '</b><span>IV in the top fifth of its year</span></div><div><b>' + esc(thin.length) + '</b><span>names where our own IV history is short</span></div><div><b>' + esc(filled) + '</b><span>report dates or times filled</span></div></div>' +
+      (d.error ? '<p class="pat-flag" role="status">The last tastytrade read failed; rows below are carried from earlier builds (marked stale). The engines and the grader fall back to our own data.</p>' : '') +
+      ((!finite(asOf) || Date.now() - asOf > 72 * 3600000) && rows.length ? '<p class="pat-flag" role="status">These numbers are more than three days old.</p>' : '') +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol) + (r.stale ? '<small> stale</small>' : ''), sort:r => r.symbol},
+        {label:'IV', num:true, cell:r => pct(r.iv), sort:r => r.iv},
+        {label:'IV rank', num:true, cell:r => whole(r.ivr), sort:r => r.ivr},
+        {label:'IV percentile', num:true, cell:r => whole(r.ivp), sort:r => r.ivp},
+        {label:'5-day IV change', num:true, cell:r => pts(r.iv5dChg), sort:r => r.iv5dChg},
+        {label:'30-day realized', num:true, cell:r => pct(r.hv30), sort:r => r.hv30},
+        {label:'IV over realized (pts)', num:true, cell:r => pts(r.ivHv), sort:r => r.ivHv},
+        {label:'Beta', num:true, cell:r => finite(r.beta) ? r.beta.toFixed(2) : '—', sort:r => r.beta},
+        {label:'Borrow', num:true, cell:r => finite(r.borrow) ? r.borrow.toFixed(2) + '%' : '—', sort:r => r.borrow},
+        {label:'Liquidity (1-5)', num:true, cell:r => whole(r.liq), sort:r => r.liq},
+        {label:'Next report', cell:r => r.earn && r.earn.date ? esc(r.earn.date) + ' <small>' + esc(time(r.earn.session)) + '</small>' : '—', sort:r => r.earn && r.earn.date || ''},
+      ], rows, 'rows', 'No tastytrade rows yet; the next data build reads them.') +
+      '<h3 class="irr-h">Short own IV history</h3><p class="hint">Our own IV history is one sample a session, so names added recently have little of it. For a name with under 60 sessions, the strategy engines read the tastytrade percentile for the options cheap or rich call (it decides options or shares). Names with a full history keep ours.</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
+        {label:'Our sessions', num:true, cell:r => whole(r.ownN), sort:r => r.ownN},
+        {label:'Our percentile', num:true, cell:r => whole(r.ownPctile), sort:r => r.ownPctile},
+        {label:'tastytrade percentile', num:true, cell:r => whole(r.ivp), sort:r => r.ivp},
+        {label:'tastytrade rank', num:true, cell:r => whole(r.ivr), sort:r => r.ivr},
+      ], thin, 'thin', 'Every name has at least 60 sessions of our own IV history.') +
+      '<h3 class="irr-h">Report dates and times</h3><p class="hint">Where our sources (Yahoo, Nasdaq, the Webull backup) have no upcoming report, or no time of day for it, the Top Picks run and the engines use the tastytrade date and time. Dates more than a day apart are listed to check by hand.</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
+        {label:'What', cell:r => esc(r.what), sort:r => r.what},
+        {label:'Ours', cell:r => esc(r.ours || '—'), sort:r => r.ours || ''},
+        {label:'tastytrade', cell:r => esc(r.tasty || '—'), sort:r => r.tasty || ''},
+      ], [].concat(
+        (ck.earningsFilled || []).map(e => ({symbol:e.symbol, what:'Date filled', ours:'none', tasty:e.date + ' ' + time(e.session)})),
+        (ck.earningsSessions || []).map(e => ({symbol:e.symbol, what:'Time filled', ours:e.date + ' time not set', tasty:e.date + ' ' + time(e.session)})),
+        disagree.map(e => ({symbol:e.symbol, what:'Dates disagree', ours:e.main, tasty:e.tasty}))
+      ), 'earn', 'Nothing to fill and no disagreements.') +
+      '<p class="hint">Broker data from the tastytrade API, read once each build; Owner only, never on a public page. The Webull paper orders and the MCP position check read live tastytrade option quotes when TASTYTRADE_API_KEY is set in Vercel, Yahoo otherwise.</p>';
+  }
+  function bind() {
+    const root = $('broker-vol-root');
+    if (!root || state.bound) return;
+    state.bound = true;
+    root.addEventListener('click', event => {
+      const open = event.target.closest('a[data-bvol-open]');
+      if (open && typeof openSymbol === 'function' && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openSymbol(open.dataset.bvolOpen); return; }
+      if (event.target.closest('[data-bvol-retry]')) load(true);
+    });
+  }
+  async function load(force = false) {
+    bind();
+    if (state.pending) return;
+    if (state.data && !force) { render(); return; }
+    state.pending = true; state.error = null; render();
+    try {
+      const response = await host.fetch(dataUrl('tastytrade-metrics.json'), {cache:'no-store', credentials:'same-origin'});
+      if (response.status === 404) throw Error('not built yet; the next data build creates it');
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      state.data = await response.json();
+    } catch (error) { state.error = error; }
+    finally { state.pending = false; render(); }
+  }
+  return {load, render};
+})(window, document, VIEWS, symGradeHref, dataUrl, calGoToTicker);
+  function loadBrokerVol(){ brokerVol.load(); }
 
 
   // --- AI CapEx (Alt data section) ----------------------------------------
@@ -47119,6 +47237,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const B = (r && r.brier) || {};
     return !!(r && (r.trailing || (r.n >= 100 && B.model != null && B.even != null && B.model >= B.even)));
   }
+  // Each player's own width (sports-model-12): where it is on, and the
+  // held-out score one spread out on each side.
+  function playerWidthHtml(w) {
+    if (!w) return '';
+    const sideTxt = (s) => (s === 'above' ? 'above' : 'below');
+    const score = (k) => { const x = w[k]; return x && x.lines ? sideTxt(k) + ' (' + Number(x.lines).toLocaleString('en-US') + ' lines, Brier ' + escape(x.brier_without) + ' → ' + escape(x.brier_with) + (x.pass ? ', passed' : '') + ')' : ''; };
+    const parts = ['above', 'below'].map(score).filter(Boolean).join('; ');
+    return '<span class="sp-muted" data-sp-player-width>Player width: ' + (w.applied ? 'on for lines ' + escape(w.sides.map(sideTxt).join(' and ')) + ' the forecast, one spread out (' + num(w.players) + ' players)' : 'off; ' + escape(w.why || 'not checked yet')) + (parts ? '. One spread out: ' + parts : '') + '.</span>';
+  }
   function realLinesHtml(r, b3) {
     if (!r || !r.n) return '';
     const B = r.brier || {};
@@ -47156,6 +47283,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         (v.early_season && v.early_season.n >= 30 && v.early_season.bias != null ? '<span class="sp-muted">First games of a season (' + Number(v.early_season.n).toLocaleString('en-US') + ' held out): forecasts ran ' + escape(Math.abs(v.early_season.bias)) + (v.early_season.bias > 0 ? ' high' : ' low') + ' on average.</span>' : '') +
         (v.teammates_out ? '<span class="sp-muted">Teammates out: ' + (v.teammates_out.applied ? 'on. The forecast rises when regulars are listed Out or Doubtful (it beat no adjustment on held-out games)' : 'off; ' + escape(v.teammates_out.why || 'no lift measured')) + '.</span>' : '') +
         factorsHtml(v.factors, b3) +
+        playerWidthHtml(v.player_width) +
         realLinesHtml(v.real_lines, b3) +
         reliabilitySvg(v.reliability, label(st)) + '</div></details></li>';
     }).join('');
@@ -47384,11 +47512,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + (p.swing ? ' ' + swingBadge(p.swing, 'with this team') : '') + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -47447,7 +47575,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
       '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
+      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + weatherGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
       '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
       '<div class="sp-teams">' + teams + '</div></div>';
   }
@@ -47766,6 +47894,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
       H.map((_, i) => row(i)).join('') + (M.tie > 0.0005 ? '<tr><td>Tie</td><td class="sp-n" colspan="2">' + pct(M.tie) + '</td></tr>' : '') + '</tbody></table></div>' +
       '<p class="sp-muted sp-tb-range">Most likely single result: ' + (ML.team ? team(ML.team) + ' by ' + escape(ML.by) : 'a tie') + ' (' + pct(ML.chance) + '). Middle half of outcomes: ' + hm(M.range50.low) + ' to ' + hm(M.range50.high) + '; 8 in 10: ' + hm(M.range80.low) + ' to ' + hm(M.range80.high) + '.</p>';
   }
+  // Score ranges (lib/sports/distribution.mjs, 2026-12-11): the margin, the
+  // total and each team's score as the middle 50% and 8 in 10 of outcomes.
+  function tbRangesHtml(TB, g, lg) {
+    const R = TB.ranges;
+    if (!R || !R.total) return '';
+    const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+    const row = (name, x, signed) => (x ? '<tr><td>' + name + '</td><td class="sp-n"><b>' + escape(signed ? sg(Math.round(x.mean * 10) / 10) : f1(x.mean)) + '</b></td><td class="sp-n">' + escape(f1(x.sd)) + '</td><td class="sp-n">' + escape(signed ? sg(x.p25) + ' to ' + sg(x.p75) : x.p25 + '–' + x.p75) + '</td><td class="sp-n">' + escape(signed ? sg(x.p10) + ' to ' + sg(x.p90) : x.p10 + '–' + x.p90) + '</td></tr>' : '');
+    const keys = (R.key_margins || []).length ? '<p class="sp-muted">Lands exactly on ' + R.key_margins.map((k) => escape(k.margin) + ' (either team): ' + pct(k.either_team)).join(' · ') + '.</p>' : '';
+    return '<div class="sp-table-wrap"><table class="sp-table sp-tb-table" data-nosort><thead><tr><th></th><th class="sp-n">Expected</th><th class="sp-n" title="Standard deviation of the model’s curve">SD</th><th class="sp-n">Middle 50%</th><th class="sp-n">8 in 10</th></tr></thead><tbody>' +
+      row('Total', R.total) + row(team(g.away_team) + ' score', R.away) + row(team(g.home_team) + ' score', R.home) + row(team(g.home_team) + ' margin', R.margin, true) + '</tbody></table></div>' + keys +
+      '<p class="sp-muted">' + escape(R.note || '') + '</p>';
+  }
   // Kalshi's own prices for this game beside the model's.
   function tbKalshiHtml(TB, g) {
     const K = TB.kalshi;
@@ -47927,6 +48067,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<h6>Check a bet</h6><div data-sp-part="tb-form">' + tbFormHtml(lg) + '</div>' +
       '<h6>Win by X or more</h6>' + tbWinBySvg(fc, g, TB.kalshi, lg) +
       (TB.margin_bands ? '<h6>Winning margin</h6>' + tbBandsHtml(TB, g) : '') +
+      (TB.ranges ? '<h6>Score ranges</h6>' + tbRangesHtml(TB, g, lg) : '') +
       (TB.kalshi ? '<h6>Kalshi vs the model</h6>' + tbKalshiHtml(TB, g) : '') +
       (TB.venues ? '<h6>Kalshi and Polymarket vs the model</h6>' + tbVenuesHtml(TB) : '') +
       '<h6>Lines</h6>' + tbLadderHtml(TB, lg) + teamsBlock +
@@ -48063,6 +48204,17 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const warn = lag ? ' <span class="sp-badge sp-badge-review" title="Sleeper had news on ' + escape(lag.about) + ' before ' + (lag.pp_lag && lag.books_lag ? 'PrizePicks and the books' : lag.pp_lag ? 'PrizePicks' : 'the books') + ' moved this line">News before line moved</span>' : '';
     return bits.length || warn ? '<p class="sp-note sp-sleeper-tag">Sleeper: ' + bits.join(' · ') + warn + '</p>' : '';
   }
+  // One book far from the other books on this player and stat while our
+  // model sides with them (lib/sports/outlier-book.mjs, 2026-12-11).
+  function outlierTagHtml(p) {
+    const t = p && p.outlier_book;
+    if (!t) return '';
+    const where = (t.side === 'over' ? 'More' : 'Less') + ' than ' + num(t.line) + ' at ' + escape(t.book_name || t.book || '');
+    const odds = t.price_kind === 'pickem' ? pct(t.chance) + ' vs ' + pct(t.need) + ' needed' : bbAm(t.price) + ' · ' + pct(t.chance) + ' at the consensus';
+    const side = t.same_side === false ? ' <span class="sp-badge sp-badge-review" title="The outlier bet points the other way from this pick">Other side</span>' : '';
+    const check = t.tier === 'check_line' ? ' <span class="sp-badge sp-badge-review" title="That book has not moved this line for 2+ hours while the others did">Check the line</span>' : '';
+    return '<p class="sp-note sp-outlier-tag">Outlier book: ' + where + ' · other ' + num(t.others) + ' books land near ' + num(t.consensus) + (t.model_mean != null ? ' · model ' + num(t.model_mean) : '') + ' · ' + odds + side + check + '</p>';
+  }
   function sleeperChangesHtml(list) {
     return '<ul>' + list.map((c) => '<li>' + (c.name ? '<b>' + escape(c.name) + '</b> · ' : '') + slKind(c.kind) + ': ' + slVal(c.from) + ' → ' + slVal(c.to) + ' <small class="sp-muted">' + escape(fmtWhen(c.news_utc || c.seen_utc, zone())) + '</small></li>').join('') + '</ul>';
   }
@@ -48104,6 +48256,114 @@ function scenarioEventPhase(ev, now = Date.now()) {
       (changes.length ? '<h6>Changes in the last 48 hours</h6>' + sleeperChangesHtml(changes) : '') +
       (movers.length ? '<h6>Fantasy adds and drops, last 24 hours</h6><ul>' + movers.map((m) => '<li>' + escape(m.name) + ' · ' + team(m.team) + ' · +' + num(m.adds_24h) + ' / −' + num(m.drops_24h) + '</li>').join('') + '</ul>' : '') +
       '<p class="sp-note">From ' + SLEEPER_LINK + '’s free API' + (S.players_read_utc ? ', players read ' + escape(fmtWhen(S.players_read_utc, zone())) : '') + '. ' + escape(S.note || '') + '</p></details>';
+  }
+  // ---- Game-day weather (lib/sports/weather-splits.mjs, 2026-12-11) --------
+  // The hourly scan's forecast for outdoor games (Open-Meteo models plus the
+  // Weather Service), how rain, snow, wind and cold games went for both teams
+  // and their players, and the measured NFL history. Context only.
+  const WX_ORDER = ['normal', 'rain', 'snow', 'wind', 'wind_out', 'wind_in', 'cold', 'hot', 'indoors'];
+  const wxSigned = (v) => (isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) : '—');
+  const wxPct = (v) => (isNum(v) ? Math.round(v) + '%' : '—');
+  function wxTagHtml(t) {
+    return t && t.text ? '<span class="sp-tag sp-tag-wx" title="Game-day weather">' + escape(t.text) + '</span>' : '';
+  }
+  function wxForecastHtml(W) {
+    const f = W.forecast;
+    if (!f) return '';
+    const bits = [(f.condition ? escape(f.condition) + ', ' : '') + wxPct(f.rain_chance) + ' chance of rain' + (isNum(f.precip_in) && f.precip_in > 0 ? ' (' + num(f.precip_in) + ' in)' : '')];
+    if (isNum(f.snow_in) && f.snow_in > 0) bits.push('snow ' + num(f.snow_in) + ' in');
+    if (isNum(f.wind_mph)) bits.push('wind ' + num(f.wind_mph) + ' mph' + (isNum(f.gust_mph) ? ', gusts ' + num(f.gust_mph) : ''));
+    if (isNum(f.temp_f)) bits.push(num(f.temp_f) + '°F' + (isNum(f.feels_f) && f.feels_f !== f.temp_f ? ' (feels ' + num(f.feels_f) + '°F)' : ''));
+    const src = (W.sources || []).map((s) => escape(s.label) + ' ' + wxPct(s.rain_chance)).join(' · ');
+    return '<p><b>At game time:</b> ' + bits.join(' · ') + '.' + (src ? ' <span class="sp-muted">Rain chance by source: ' + src + (f.agreement ? ' (' + escape(f.agreement) + ')' : '') + '.</span>' : '') + '</p>';
+  }
+  function wxTeamsHtml(teams, focus) {
+    if (!teams || !teams.length) return '';
+    const keys = WX_ORDER.filter((k) => teams.some((t) => t.splits && t.splits[k]));
+    if (!keys.length) return '';
+    const rows = [];
+    teams.forEach((t) => keys.forEach((k) => {
+      const s = t.splits && t.splits[k];
+      if (!s) return;
+      const hit = (focus || []).indexOf(k) >= 0;
+      rows.push('<tr' + (hit ? ' class="sp-wx-focus"' : '') + '><td>' + team(t.team) + '</td><td>' + escape(s.label || k) + (s.few ? ' <small class="sp-muted">few</small>' : '') + '</td><td class="sp-n">' + num(s.games) + '</td><td class="sp-n">' + num(s.record) + '</td>' +
+        '<td class="sp-n">' + num(s.points_for) + '</td><td class="sp-n">' + num(s.points_against) + '</td><td class="sp-n">' + escape(wxSigned(s.vs_closing_total)) + '</td><td class="sp-n">' + num(s.over_under) + '</td><td class="sp-n">' + num(s.ats) + '</td></tr>');
+    }));
+    return '<h6>How both teams did by weather' + (teams[0] && teams[0].seasons ? ' <small class="sp-muted">' + escape(teams[0].seasons) + '</small>' : '') + '</h6>' +
+      '<div class="sp-table-wrap"><table class="sp-table sp-wx-table" data-nosort><thead><tr><th>Team</th><th>Games</th><th class="sp-n">N</th><th class="sp-n">W-L</th><th class="sp-n" title="Points (runs, goals) scored a game">For</th><th class="sp-n">Against</th><th class="sp-n" title="Final total minus the closing total, games with a posted total">Vs total</th><th class="sp-n">O-U</th><th class="sp-n" title="Against the closing spread">ATS</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' +
+      (teams[0] && teams[0].note ? '<p class="sp-note">' + escape(teams[0].note) + '</p>' : '');
+  }
+  function wxPlayerRowsHtml(p, keys) {
+    const stats = (p.stats || []).slice(0, 4);
+    return keys.filter((k) => p.splits && p.splits[k]).map((k) => {
+      const s = p.splits[k];
+      return '<tr><td>' + escape(s.label || k) + (s.few ? ' <small class="sp-muted">few</small>' : '') + '</td><td class="sp-n">' + num(s.games) + '</td>' +
+        stats.map((st) => '<td class="sp-n">' + num(s.avg && s.avg[st]) + (s.vs_normal && isNum(s.vs_normal[st]) ? ' <small class="' + (s.vs_normal[st] < 0 ? 'sp-neg' : 'sp-pos') + '">' + escape(wxSigned(s.vs_normal[st])) + '</small>' : '') + '</td>').join('') + '</tr>';
+    }).join('');
+  }
+  function wxPlayerTableHtml(p, keys) {
+    const stats = (p.stats || []).slice(0, 4);
+    const body = wxPlayerRowsHtml(p, keys);
+    if (!body) return '<p class="sp-muted">No stored games of that kind.</p>';
+    return '<div class="sp-table-wrap"><table class="sp-table sp-wx-table" data-nosort><thead><tr><th>Games</th><th class="sp-n">N</th>' + stats.map((st) => '<th class="sp-n" title="' + escape(label(st)) + ' a game; small: against his normal outdoor games">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function wxGamePlayersHtml(lg) {
+    const L = league(lg), X = L.gwx;
+    if (!X || X.id !== L.gameId) return '';
+    if (X.err) return errorBox(X.err, 'game-weather');
+    if (!X.data) return '<p class="sp-loading">Loading players’ weather games…</p>';
+    const D = X.data, focus = (D.focus && D.focus.length) ? D.focus : ['rain', 'wind', 'cold'];
+    const keys = ['normal'].concat(focus);
+    const teams = Object.keys(D.players || {});
+    if (!teams.length) return '<p class="sp-muted">No current players to compare.</p>';
+    return '<h6>Key players in games like this one</h6><p class="sp-muted">Each player’s average in his normal outdoor games, then in ' + escape(focus.map((k) => (k === 'wind' ? 'windy' : k)).join(', ')) + ' games; small numbers are the gap to normal.</p>' +
+      teams.map((t) => '<div class="sp-wx-team"><h6>' + team(t) + '</h6>' + D.players[t].map((p) => '<details class="sp-wx-player"><summary>' + escape(p.name) + ' <span class="sp-muted">' + escape(p.position || '') + (p.seasons ? ' · ' + escape(p.seasons) : '') + '</span></summary>' + wxPlayerTableHtml(p, keys) + '<p><button type="button" class="sp-link" data-sp-wx-player="' + escape(p.player_id) + '">Open ' + escape(p.name) + '’s page</button></p></details>').join('') + '</div>').join('');
+  }
+  function weatherGameHtml(lg) {
+    const L = league(lg), G = L.game, W = G && G.weather;
+    if (!W || W.state === 'indoors') return '';
+    const f = W.forecast;
+    const head = W.state === 'graded' ? 'after the game' : W.state === 'none' ? 'not read yet' : f ? [f.flags && f.flags.snow ? 'snow' : f.flags && f.flags.wet ? 'rain ' + wxPct(f.rain_chance) : isNum(f.rain_chance) && f.rain_chance >= 30 ? 'rain chance ' + wxPct(f.rain_chance) : '', f.flags && f.flags.windy ? 'wind ' + num(f.wind_mph) + ' mph' : '', f.flags && f.flags.cold ? num(isNum(f.feels_f) ? f.feels_f : f.temp_f) + '°F' : ''].filter(Boolean).join(', ') || 'nothing notable' : '';
+    const alerts = (W.alerts || []).length ? '<ul class="sp-wx-alerts">' + W.alerts.map((a) => { const h = String(a.headline || ''), same = h.indexOf(a.event || '') === 0; return '<li><b>' + escape(a.event) + '</b>' + (same ? escape(h.slice(String(a.event || '').length)) : (h ? ' · ' + escape(h) : '')) + (a.ends && !/until/i.test(h) ? ' <small class="sp-muted">until ' + escape(fmtWhen(a.ends, zone())) + '</small>' : '') + '</li>'; }).join('') + '</ul>' : '';
+    const wt = W.weather_total ? '<p><b>Weather-adjusted total:</b> ' + num(W.weather_total.adjusted_total) + ' against the closing ' + num(W.weather_total.closing_total) + ' <span class="sp-muted">(' + escape(W.weather_total.note || 'a history read, not a pick') + ')</span></p>' : '';
+    // The forecast, alerts and adjusted total are drawn above, and the note below says weather stays out of the forecasts.
+    const shown = ['Game window', 'Weather Service alert', 'Weather-adjusted total', 'Player and team forecasts'];
+    const lines = (W.read || []).filter((x) => !shown.some((w) => String(x).indexOf(w) === 0));
+    const read = lines.length ? '<ul class="sp-wx-read">' + lines.map((x) => '<li>' + escape(x) + '</li>').join('') + '</ul>' : '';
+    const links = W.links ? '<p class="sp-note">' + [W.links.weather_service ? '<a href="' + escape(W.links.weather_service) + '" target="_blank" rel="noopener">Weather Service forecast</a>' : '', W.links.windy ? '<a href="' + escape(W.links.windy) + '" target="_blank" rel="noopener">Windy</a>' : ''].filter(Boolean).join(' · ') +
+      (W.read_at ? ' · read ' + escape(fmtWhen(W.read_at, zone())) : '') + (W.trend && W.trend.changes ? ' · forecast changed ' + num(W.trend.changes) + ' time' + (W.trend.changes === 1 ? '' : 's') : '') + '</p>' : '';
+    const loud = W.state === 'ok' && head && head !== 'nothing notable';
+    return '<details class="sp-matchup sp-wx"' + (loud || (W.alerts || []).length ? ' open' : '') + '><summary>Weather' + (head ? ' · ' + escape(head) : '') + ((W.alerts || []).length ? ' · ' + escape(W.alerts[0].event) : '') + '</summary>' +
+      wxForecastHtml(W) + alerts + wt + read + wxTeamsHtml(W.teams, W.focus) + '<div data-sp-part="game-weather">' + wxGamePlayersHtml(lg) + '</div>' + links +
+      '<p class="sp-note">No forecast reads this rain or snow forecast (MLB’s player model reads only ballpark temperature and wind); this is context. Forecasts: Open-Meteo models and the National Weather Service, read hourly from a week before (MLB 3 days, soccer 4).</p></details>';
+  }
+  function loadGameWeather(page, lg, id) {
+    const L = league(lg);
+    L.gwx = { id, data: null, err: null };
+    api('weather', { sport: lg, game: id }).then((data) => { if (L.gwx && L.gwx.id === id) L.gwx.data = data; }, (err) => { if (L.gwx && L.gwx.id === id) L.gwx.err = err; })
+      .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-weather', wxGamePlayersHtml(lg)); });
+  }
+  function loadPlayerWeather(page, lg) {
+    const L = league(lg), id = L.playerId;
+    if (!id || (L.pwx && L.pwx.id === id && (L.pwx.pending || L.pwx.data))) return;
+    L.pwx = { id, data: null, err: null, pending: true };
+    api('weather', { sport: lg, player: id }).then((data) => { if (L.pwx && L.pwx.id === id) L.pwx.data = data; }, (err) => { if (L.pwx && L.pwx.id === id) L.pwx.err = err; })
+      .then(() => { if (L.pwx && L.pwx.id === id) L.pwx.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'weather') paint(page, 'ptab', playerTabHtml(lg, 'weather')); });
+  }
+  function weatherTabHtml(lg) {
+    const L = league(lg), X = L.pwx;
+    if (!X || X.id !== L.playerId || X.pending) return '<p class="sp-loading">Loading his weather games…</p>';
+    if (X.err) return errorBox(X.err, 'player-weather');
+    const D = X.data;
+    if (D.state === 'off' || D.state === 'indoors') return '<p class="sp-muted">' + escape(D.message || '') + '</p>';
+    if (D.state === 'not_found' || !D.player) return '<p class="sp-muted">No stored games to sort by weather.</p>';
+    const P = D.player, keys = WX_ORDER.filter((k) => P.splits && P.splits[k]);
+    if (!keys.length) return '<p class="sp-muted">None of his stored games has a weather read yet.</p>';
+    const M = D.measured;
+    const R = M && M.stats && M.stats.rain;
+    const hist = R && R.pass_yds && R.rush_yds ? '<p class="sp-note">Across the league since ' + escape(M.from) + ', in ' + num(R.pass_yds.n) + ' rain games both teams together threw for about ' + num(Math.round(Math.abs(R.pass_yds.mean))) + ' fewer yards and ran for about ' + num(Math.round(Math.abs(R.rush_yds.mean))) + ' more than their season averages.</p>' : '';
+    return '<h5>' + escape(P.name) + ' by weather' + (P.seasons ? ' <small class="sp-muted">' + escape(P.seasons) + '</small>' : '') + '</h5>' + wxPlayerTableHtml(P, keys) +
+      '<p class="sp-note">Averages in games he played; small numbers are the gap to his normal outdoor games. ' + escape(P.note || '') + ' Splits of under 3 games are marked few. The model’s forecast does not read rain or snow (MLB’s reads ballpark temperature and wind where that tested better).</p>' + hist;
   }
   // The official NFL report line and roster status (empty for NBA).
   function officialHtml(a) {
@@ -48170,7 +48430,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // Clicking a player opens the player's page in place of the board (the address
   // carries ?player=, so the browser's Back button and shared links work): a
   // header with this season's numbers and the next game, then tabs.
-  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['range', 'Range'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['weather', 'Weather'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
+  // The NBA plays indoors: no Weather tab.
+  const ptabsFor = (lg) => (lg === 'nba' ? PTABS.filter(([k]) => k !== 'weather') : PTABS);
   const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
@@ -48218,6 +48480,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const recent = list.slice(0, 10).map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
         (d != null && Math.abs(d) >= 0.05 ? ' <small class="' + (d > 0 ? 'sp-pos' : 'sp-neg') + '">' + (d > 0 ? '▲' : '▼') + escape(f1(Math.abs(d))) + '</small>' : '') + '</span>' +
+        // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
+        ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st) + ', last ' + recent.length + ' games') + '</div>';
     }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
   }
@@ -48248,8 +48512,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const f = F.forecasts[st] || {};
       if (f.reason === 'position') return '';
       if (f.status !== 'ok') return '<tr><td>' + escape(label(st)) + '</td><td colspan="3" class="sp-muted sp-wrap">' + escape(modelReason(f, lg)) + '</td></tr>';
-      return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + '</td><td class="sp-lines">' +
-        (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') + '</td></tr>';
+      return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + (typeof f.range_tested === 'number' ? '<small class="sp-range-held" title="How often the 80% range held on games the model was not fitted on, against the chance the curve gave it there (whole-number ends can carry more than 80%)">held ' + pct(f.range_tested) + (typeof f.range_expected === 'number' ? ' of ' + pct(f.range_expected) + ' expected' : '') + '</small>' : '') + '</td><td class="sp-lines">' +
+        (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') +
+        (f.player_width ? '<small class="sp-muted" data-sp-own-width title="Chances at lines far from his forecast (from half a spread out, fully from one spread) use how widely his own results have swung around our forecasts over his last ' + escape(f.player_width.games) + ' games">own width ×' + escape(f.player_width.factor) + ' ' + escape(f.player_width.sides.join(' / ')) + '</small>' : '') + '</td></tr>';
     }).join('');
     const offNote = offPos.length ? '<p class="sp-muted sp-fc-off">Not modeled for this player: ' + escape(offPos.map(label).join(', ')) + '. ' +
       escape(modelReason({ reason: 'position' }, lg).replace(/^Model: /, '').replace(/^./, (c) => c.toUpperCase())) + '</p>' : '';
@@ -48356,7 +48621,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
         : 'Games where the player was on the field but recorded no stat are counted as zero (from the snap counts); games he did not play are not listed.') + '</p>';
     if (tab === 'lines') return linesTabHtml(lg);
     if (tab === 'books') return booksTabHtml(lg);
+    if (tab === 'range') return rangeTabHtml(lg);
     if (tab === 'opponents') return opponentsHtml(P, lg);
+    if (tab === 'weather') return weatherTabHtml(lg);
     if (tab === 'seasons') return seasonsHtml(P, lg);
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
     return forecastBlockHtml(P, lg) + advancedHtml(P, lg) + recentGamesHtml(P, lg);
@@ -48367,14 +48634,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button></div>';
     if (L.playerErr) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + errorBox(L.playerErr, 'player') + '</div>';
     if (!L.player) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + '<p class="sp-loading">Loading the player…</p></div>';
-    const P = L.player, tab = PTABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
+    const TABS = ptabsFor(lg), P = L.player, tab = TABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
     const meta = [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).join(' · ');
     const a = P.availability, listed = a && a.state === 'ok' && a.status && a.status !== 'not listed' ? ' <span class="sp-out">' + escape(a.status) + '</span>' : '';
     return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back +
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg) +
-      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + PTABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
-      '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((PTABS.find(([k]) => k === tab) || PTABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
+      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((TABS.find(([k]) => k === tab) || TABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div></div>';
   }
 
   // ---- Books (lib/sports/book-grid.mjs, 2026-12-09) ------------------------
@@ -48418,11 +48685,119 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ((A.suggestions || []).length ? '<div class="sp-bk-why">' + A.suggestions.map((x) => '<p>' + escape(label(x.stat) + ': ' + x.suggestion) + '</p>').join('') + '</div>' : '') : '';
     return grids + acc + '<p class="sp-note">' + escape(G.note) + ' Graded results start with games from ' + escape(G.since) + '; a recalibration is only suggested after the same big miss in 3+ of his last 10 graded games, and nothing changes the picks.</p>';
   }
+  // ---- Range (lib/sports/distribution.mjs, 2026-12-11) ----------------------
+  // How one stat has spread out over his games, our model's curve with the
+  // ranges it was tested on, and the market's curve (the books' consensus
+  // with a width from a ladder, the books' own lines or the league), from
+  // stored records: no new request.
+  // His modeled stats, his position's key stats first (as the tiles), leaving
+  // out one he never records (a tight end's passing yards).
+  function rangeStatsOf(P, lg) {
+    const F = (P.forecast && P.forecast.forecasts) || {}, modeled = P.stats || [], key = keyStats(P, lg);
+    const active = (st) => (F[st] && F[st].status === 'ok') || (P.games || []).some((g) => g.played && isNum(gv(g, st)) && gv(g, st) > 0);
+    return key.filter((st) => modeled.includes(st)).concat(modeled.filter((st) => !key.includes(st))).filter(active);
+  }
+  function loadPlayerRange(page, lg) {
+    const L = league(lg), id = L.playerId, P = L.player;
+    if (!id || !P) return;
+    const stats = rangeStatsOf(P, lg), stat = L.prStat && stats.includes(L.prStat) ? L.prStat : stats[0];
+    if (!stat) return;
+    L.prStat = stat;
+    if (L.pr && L.pr.id === id && L.pr.stat === stat && (L.pr.pending || (L.pr.data && Date.now() - L.pr.at < 300000))) return;
+    const mine = () => L.pr && L.pr.id === id && L.pr.stat === stat;
+    L.pr = { id, stat, data: null, err: null, pending: true, at: Date.now() };
+    api('distribution', { sport: lg, player: id, stat }).then((data) => { if (mine()) L.pr.data = data; }, (err) => { if (mine()) L.pr.err = err; })
+      .then(() => { if (mine()) L.pr.pending = false; if (state.page === page && L.playerId === id && L.ptab === 'range' && mine()) paint(page, 'ptab', playerTabHtml(lg, 'range')); });
+  }
+  const RANGE_TAG = { steady: 'Steady', usual: 'Usual swing', swingy: 'Swingy' };
+  const RANGE_VERDICT = { too_narrow: 'held less often than it says', too_wide: 'held more often than it says', about_right: 'about right' };
+  const pctW = (v) => (isNum(v) ? Math.round(v * 100) + '%' : '—');
+  const gamesN = (n) => n + (n === 1 ? ' game' : ' games');
+  function swingBadge(sw, what) {
+    if (!sw || !sw.tag) return '';
+    const why = (sw.tag === 'steady' ? 'Steadier' : sw.tag === 'swingy' ? 'Swingier' : 'About as swingy') + ' than usual for a player with his average' + (isNum(sw.ratio) ? ': his games spread ' + sw.ratio.toFixed(2) + '× the usual' : '') + ', over his last ' + sw.games + ' games' + (what ? ' ' + what : '') + '.';
+    return '<span class="sp-swing is-' + escape(sw.tag) + '" title="' + escape(why) + '">' + escape(RANGE_TAG[sw.tag] || sw.tag) + '</span>';
+  }
+  // The chart: his last games as bars (share of games at each value), our
+  // model's curve as a line and the market's as a dashed line, with the
+  // PrizePicks line marked. All on the same whole-number bands.
+  function rangeSvg(D) {
+    const C = D.chart;
+    if (!C || !C.past.length) return '';
+    const f = frame(), n = C.past.length, pc = (a) => (a || []).map((v) => v * 100);
+    const past = pc(C.past), model = C.model ? pc(C.model) : null, market = C.market ? pc(C.market) : null;
+    const top = Math.max(1, ...past, ...(model || []), ...(market || []));
+    const { y, grid } = yAxis(f, 0, top * 1.12);
+    const iw = f.W - f.L - f.R, bw = iw / n;
+    const xc = (i) => f.L + (i + 0.5) * bw;
+    const xv = (v) => f.L + ((v + 0.5 - C.start) / C.step) * bw;
+    const pp = (D.posted || []).find((x) => x.kind === 'prizepicks');
+    const ref = pp ? pp.line : null;
+    const binLabel = (i) => { const a = C.start + i * C.step; return C.step === 1 ? fv(a) : fv(a) + '–' + fv(a + C.step - 1); };
+    const cls = (i) => { const a = C.start + i * C.step; return ref == null ? 'is-at' : a > ref ? 'is-over' : a + C.step - 1 < ref ? 'is-under' : 'is-at'; };
+    let bars = '', xl = '';
+    const hov = [], every = Math.ceil(n / (f.narrow ? 8 : 16));
+    past.forEach((v, i) => {
+      if (v > 0) bars += '<rect class="sp-bar ' + cls(i) + '" x="' + (f.L + i * bw + 1).toFixed(1) + '" y="' + y(v).toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + (y(0) - y(v)).toFixed(1) + '" rx="1.5"/>';
+      if (i % every === 0) xl += '<text class="sp-ch-axis" x="' + xc(i).toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="middle">' + escape(fv(C.start + i * C.step)) + '</text>';
+      hov.push({ x: xc(i), y: y(Math.max(v, model ? model[i] : 0, market ? market[i] : 0)), label: binLabel(i) + ' ' + unitWord(D.stat) + '\n' + Math.round(v) + '% of his last ' + gamesN(C.games) +
+        (model ? '\nOur model ' + model[i].toFixed(1) + '%' : '') + (market ? '\nMarket ' + market[i].toFixed(1) + '%' : '') });
+    });
+    const poly = (a, c) => (a ? '<polyline class="' + c + '" points="' + a.map((v, i) => xc(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/>' : '');
+    const vline = ref != null && xv(ref) >= f.L && xv(ref) <= f.W - f.R ? '<line class="sp-ch-ref" x1="' + xv(ref).toFixed(1) + '" x2="' + xv(ref).toFixed(1) + '" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/><text class="sp-ch-tag sp-ch-tag-ref" x="' + (xv(ref) + 4).toFixed(1) + '" y="' + (f.T + 10) + '">PrizePicks ' + escape(fv(ref)) + '</text>' : '';
+    return svgOpen(f, label(D.stat) + ': his last ' + gamesN(C.games) + ' against our model’s and the market’s curves', hoverAttr(hov)) + grid + bars + poly(model, 'sp-rg-model') + poly(market, 'sp-rg-market') + vline + xl +
+      '<text class="sp-ch-axis" x="' + (f.L - 6) + '" y="' + (f.T - 3) + '" text-anchor="end">%</text></svg>' +
+      '<p class="sp-ch-legend"><span><i class="sp-swatch is-at"></i>His last ' + gamesN(C.games) + '</span>' + (model ? '<span><i class="sp-key-line sp-key-model"></i>Our model</span>' : '') + (market ? '<span><i class="sp-key-line sp-key-market"></i>Market (' + escape(rangeSource(D.market)) + ')</span>' : '') + (vline ? '<span><i class="sp-key-line sp-key-ref"></i>PrizePicks line</span>' : '') + '</p>';
+  }
+  function rangeSource(M) {
+    if (!M) return '';
+    return M.source === 'kalshi' ? 'width from Kalshi’s ladder' : M.source === 'polymarket' ? 'width from Polymarket’s ladder' : M.source === 'books_fit' ? 'width fitted across the books’ lines' : M.source === 'league' ? 'usual width at that number' : M.source;
+  }
+  function rangeTabHtml(lg) {
+    const L = league(lg), P = L.player, stats = rangeStatsOf(P, lg);
+    if (!stats.length) return '<p class="sp-muted">No stored games to measure yet.</p>';
+    const cur = L.prStat && stats.includes(L.prStat) ? L.prStat : stats[0];
+    const picker = '<div class="sp-ch-controls">' + seg('data-sp-pr-stat', stats.map((st) => [st, SHORT[st] || label(st)]), cur, 'Stat') + '</div>';
+    const R = L.pr;
+    if (!R || R.id !== L.playerId || R.stat !== cur || R.pending) return picker + '<p class="sp-loading">Measuring his range…</p>';
+    if (R.err) return picker + errorBox(R.err, 'player-range');
+    const D = R.data;
+    if (D.state === 'off') return '<p class="sp-muted">' + escape(D.message) + '</p>';
+    if (D.state !== 'ok') return picker + '<p class="sp-muted">No range for this stat.</p>';
+    const W = D.past || {}, M = D.model, K = D.market, unit = unitWord(D.stat);
+    const w20 = W.last20 || W.last10 || W.last5;
+    const lead = w20 && w20.games ? '<p class="sp-tb-lead">' + (w20.games === 1 ? 'His only stored game: <b>' + escape(f1(w20.mean)) + '</b> ' : 'Last ' + w20.games + ' games: averaged <b>' + escape(f1(w20.mean)) + '</b> ') + escape(unit) +
+      (isNum(w20.p10) ? ', 8 in 10 between <b>' + escape(fv(w20.p10)) + '</b> and <b>' + escape(fv(w20.p90)) + '</b> (standard deviation ' + escape(f1(w20.sd)) + ', ' + pctW(w20.cv) + ' of his average)' : '') + '. ' + swingBadge(D.swing) + '</p>' : '';
+    const range = (r) => (r ? escape(fv(r.low)) + '–' + escape(fv(r.high)) : '—');
+    const mk = (a, b) => (K && isNum(K.percentiles[a]) ? escape(fv(K.percentiles[a])) + '–' + escape(fv(K.percentiles[b])) : '—');
+    const held = (r) => (r && isNum(r.held) ? '<b>' + pctW(r.held) + '</b>' + (isNum(r.expected) ? ' <small class="sp-muted">of ' + pctW(r.expected) + '</small>' : '') + ' <small class="sp-muted">' + escape(RANGE_VERDICT[r.verdict] || '') + '</small>' : '<span class="sp-muted">not measured yet</span>');
+    const ranges = M || K ? '<h5>Ranges for his next game</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th>Percentiles</th><th class="sp-n">Our model</th><th class="sp-n" title="The curve’s own chance of landing on or between the two whole numbers: on a low count it is more than the percentiles’ gap">Its chance</th><th class="sp-n" title="How often the range held on games the model was not fitted on, of the chance the curve gave it there">Held in testing</th><th class="sp-n">Market</th></tr></thead><tbody>' +
+      [['25th–75th', 'r50', 'p25', 'p75'], ['10th–90th', 'r80', 'p10', 'p90'], ['5th–95th', 'r90', 'p5', 'p95']].map(([t, k, a, b]) => '<tr><td>' + t + '</td><td class="sp-n">' + (M ? range(M.ranges[k]) : '—') + '</td><td class="sp-n">' + (M ? pctW(M.ranges[k].chance) : '—') + '</td><td class="sp-n">' + (M ? held(M.ranges[k]) : '—') + '</td><td class="sp-n">' + mk(a, b) + '</td></tr>').join('') +
+      '<tr class="sp-bk-cons"><td>Center</td><td class="sp-n">' + (M ? escape(f1(M.mean)) + ' <small class="sp-muted">sd ' + escape(f1(M.sd)) + '</small>' : '—') + '</td><td></td><td></td><td class="sp-n">' + (K ? escape(f1(K.center)) + ' <small class="sp-muted">sd ' + escape(f1(K.sd)) + '</small>' : '—') + '</td></tr></tbody></table></div>' +
+      '<p class="sp-note">' + (M ? 'Our model: the forecast’s whole curve' + (M.recalibrated ? ' after its recalibration' : '') + (isNum(M.ranges_tested_on) ? '; “held” is the share of ' + num(M.ranges_tested_on) + ' held-out games that landed inside, against the chance the curve gave the range on those games' : '') + '. ' : '') +
+        (K ? 'Market: centered where ' + (K.center_source === 'books_consensus' ? num(K.books) + ' book' + (K.books === 1 ? '' : 's') + ' expect him to land' : 'the ' + escape(K.center_source) + ' ladder centers') + ', ' + escape(rangeSource(K)) + '.' +
+          (K.candidate_width ? ' A ' + escape(rangeSource(K.candidate_width)) + ' (sd ' + escape(f1(K.candidate_width.sd)) + ') is graded against it and takes over only after scoring better on 300+ games.' : '') : 'No market curve: no book or PrizePicks line for his next game is stored yet.') +
+        (D.compare && isNum(D.compare.model_minus_market) ? ' Our model sits ' + escape(f1(Math.abs(D.compare.model_minus_market))) + ' ' + (D.compare.model_minus_market >= 0 ? 'above' : 'below') + ' the market' + (isNum(D.compare.width_ratio) ? '; the market’s curve is ' + escape(D.compare.width_ratio.toFixed(2)) + '× as wide' : '') + '.' : '') + '</p>' : '';
+    const WIN = [['last5', 'Last 5'], ['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'This season']].filter(([k]) => W[k] && W[k].games);
+    const windows = WIN.length ? '<h5>How his games spread out</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th>Games</th><th class="sp-n">n</th><th class="sp-n">Avg</th><th class="sp-n">Median</th><th class="sp-n" title="Standard deviation: how far a typical game lands from his average">SD</th><th class="sp-n" title="Standard deviation as a share of the average">CV</th><th class="sp-n" title="8 in 10 of these games landed between">10th–90th</th><th class="sp-n" title="Above 0: rare big games pull the average up; below 0: rare low games pull it down">Skew</th><th class="sp-n" title="Games at 125%+ of his average">Boom</th><th class="sp-n" title="Games at 75% or less of his average">Bust</th></tr></thead><tbody>' +
+      WIN.map(([k, t]) => { const x = W[k]; return '<tr><td>' + t + '</td><td class="sp-n">' + num(x.games) + '</td><td class="sp-n">' + escape(f1(x.mean)) + '</td><td class="sp-n">' + escape(fv(x.median)) + '</td><td class="sp-n">' + escape(isNum(x.sd) ? f1(x.sd) : '—') + '</td><td class="sp-n">' + pctW(x.cv) + '</td><td class="sp-n">' + escape(isNum(x.p10) ? fv(x.p10) + '–' + fv(x.p90) : '—') + '</td><td class="sp-n">' + escape(isNum(x.skew) ? x.skew.toFixed(2) : '—') + '</td><td class="sp-n">' + pctW(x.boom) + '</td><td class="sp-n">' + pctW(x.bust) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' + (D.per36 && D.per36.last20 && D.per36.last20.games ? '<p class="sp-note">Per 36 minutes (games of 10+ minutes): last ' + num(D.per36.last20.games) + ' average ' + escape(f1(D.per36.last20.mean)) + (isNum(D.per36.last20.sd) ? ', sd ' + escape(f1(D.per36.last20.sd)) : '') + (D.per36.season && D.per36.season.games ? '; all stored games ' + escape(f1(D.per36.season.mean)) + (isNum(D.per36.season.sd) ? ', sd ' + escape(f1(D.per36.season.sd)) : '') : '') + '. A spread that shrinks per minute comes from his playing time, not his scoring rate.</p>' : '') : '';
+    const LG = D.ladder || { rows: [], games: {} }, cols = [['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'Season']].filter(([k]) => LG.games && LG.games[k]);
+    const ladder = LG.rows.length ? '<h5>Over each line</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th class="sp-n">Line</th><th>Posted by</th>' + cols.map(([k, t]) => '<th class="sp-n">' + t + ' <small class="sp-muted">' + num(LG.games[k]) + '</small></th>').join('') + '<th class="sp-n">Our model</th><th class="sp-n">Market</th></tr></thead><tbody>' +
+      LG.rows.map((r) => '<tr' + (r.posted ? ' class="sp-rg-posted"' : '') + '><td class="sp-n"><b>' + escape(fv(r.line)) + '</b></td><td>' + escape((r.posted || []).map((x) => (x === 'prizepicks' ? 'PrizePicks' : x === 'goblin' ? 'Goblin' : x === 'demon' ? 'Demon' : bookName(x))).join(', ')) + '</td>' +
+        cols.map(([k]) => '<td class="sp-n">' + pctW(r.over[k]) + '</td>').join('') + '<td class="sp-n">' + pctW(r.model_over) + (isNum(r.model_league_over) ? ' <small class="sp-muted" title="At the league’s usual width">' + pctW(r.model_league_over) + '</small>' : '') + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sp-note">Share of games over each line (a push on a whole line counts as not over). Posted lines are the newest the hourly scan stored for his next game.' +
+        (M && M.player_width ? ' Our model uses his own width at lines far from the forecast (' + escape(M.player_width.sides.join(' and ')) + ', ×' + escape(M.player_width.factor) + ' over his last ' + escape(M.player_width.games) + ' games); the small number beside it is the chance at the league’s usual width.' : '') + '</p>' :
+      '<h5>Over each line</h5><p class="sp-muted">Shows once he has 5+ stored games or a posted line for his next game.</p>';
+    return picker + lead + rangeSvg(D) + ranges + windows + ladder + '<p class="sp-note">' + escape((D.notes || []).join(' ')) + '</p>';
+  }
   function loadGameBooks(page, lg, id, startUtc) {
     const L = league(lg), date = etDateOf(startUtc);
     if (!date || date < LH_START) { L.gbk = { id, none: true }; return; }
-    L.gbk = { id, data: null, err: null };
-    api('book-grid', { sport: lg, game: id, date, sort: 'spread' }).then((data) => { if (L.gbk && L.gbk.id === id) L.gbk.data = data; }, (err) => { if (L.gbk && L.gbk.id === id) L.gbk.err = err; })
+    L.gbk = { id, data: null, err: null, moves: null };
+    // The moneyline's moves through the day (probability ranges, 2026-12-11); a miss only leaves it out.
+    const moves = api('distribution', { sport: lg, game: id }).catch(() => null);
+    Promise.all([api('book-grid', { sport: lg, game: id, date, sort: 'spread' }), moves]).then(([data, mv]) => { if (L.gbk && L.gbk.id === id) { L.gbk.data = data; L.gbk.moves = mv && mv.state === 'ok' ? mv.moneyline : null; } }, (err) => { if (L.gbk && L.gbk.id === id) L.gbk.err = err; })
       .then(() => { if (state.page === page && L.gameId === id) paint(page, 'game-books', gameBooksHtml(lg)); });
   }
   function gameBooksHtml(lg) {
@@ -48443,8 +48818,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const ps = (D.players || []).filter((x) => (x.consensus.books || 0) >= 2).slice(0, 30);
     const players = ps.length ? '<h5>Player lines: where the books expect each to land</h5><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Player</th><th>Stat</th><th class="sp-n">Books</th><th class="sp-n">Low–high</th><th class="sp-n">Consensus</th><th class="sp-n">PrizePicks</th><th class="sp-n">Model</th><th class="sp-n">Last 10</th></tr></thead><tbody>' +
       ps.map((x) => '<tr' + (x.check_why ? ' class="sp-bk-out"' : '') + '><td><button type="button" class="sp-link" data-sp-bk-player="' + escape(x.player_id) + '">' + escape(names[x.player_id] || x.player_id) + '</button></td><td>' + escape(SHORT[x.stat] || label(x.stat)) + '</td><td class="sp-n">' + num(x.consensus.books) + '</td><td class="sp-n">' + escape(x.consensus.range ? x.consensus.range.low.toFixed(1) + '–' + x.consensus.range.high.toFixed(1) : '—') + '</td><td class="sp-n"><b>' + escape(isNum(x.consensus.landing) ? x.consensus.landing.toFixed(1) : '—') + '</b></td><td class="sp-n">' + escape(x.prizepicks ? fv(x.prizepicks.line) : '—') + '</td><td class="sp-n">' + escape(x.model ? x.model.mean.toFixed(1) : '—') + (x.check_why ? ' <small class="sp-out">check why</small>' : '') + '</td><td class="sp-n">' + escape(isNum(x.last10_avg) ? x.last10_avg.toFixed(1) : '—') + '</td></tr>').join('') + '</tbody></table></div>' : '';
-    if (!gameTable && !players) return open('<p class="sp-muted">No book lines are stored for this game yet.</p>');
-    return open(gameTable + players + '<p class="sp-note">' + escape(D.note) + ' A row marked check why: our model sits 15%+ from the books and his last 10 games side with the books; open the player’s Books tab for the reasons.</p>');
+    const MV = G.moves, hw = MV && MV.home_win, bk = MV && MV.books;
+    const moves = hw || bk ? '<h5>Moneyline through the day</h5><p class="sp-muted">' + (hw ? escape(home) + ' win chance (the books’ median, margin removed) opened ' + lhPct(hw.open) + ', now ' + lhPct(hw.now) + ' (high ' + lhPct(hw.high) + ', low ' + lhPct(hw.low) + ', ' + num(hw.steps) + ' reading' + (hw.steps === 1 ? '' : 's') + '). ' : '') +
+      (bk ? 'The ' + num(bk.count) + ' book' + (bk.count === 1 ? '' : 's') + ' now range ' + lhPct(bk.home_win_low) + ' (' + escape(bookName(bk.lowest)) + ') to ' + lhPct(bk.home_win_high) + ' (' + escape(bookName(bk.highest)) + '), ' + num(bk.price_changes) + ' price change' + (bk.price_changes === 1 ? '' : 's') + ' so far.' : '') + '</p>' : '';
+    if (!gameTable && !players && !moves) return open('<p class="sp-muted">No book lines are stored for this game yet.</p>');
+    return open(gameTable + moves + players + '<p class="sp-note">' + escape(D.note) + ' A row marked check why: our model sits 15%+ from the books and his last 10 games side with the books; open the player’s Books tab for the reasons.</p>');
   }
 
   // ---- Line moves (lib/sports/line-history.mjs, 2026-12-03) ----------------
@@ -49328,8 +49706,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     ['demon', 'Demon lines', 'Over only, at the Demon line. Demons pay more and hit less; check the app.'],
     ['book_prop', 'Sportsbook player props', 'Each book’s price against the other books’ fair chance on the same line.'],
     ['spread', 'Spreads', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
-    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.']];
-  const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''] };
+    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
+    ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
+  const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
   function bestBetsHtml(lg) {
     const L = league(lg), B = L.best;
@@ -49341,11 +49720,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
       const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+        : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
       return '<li class="sp-bb-item"><div class="sp-bb-head"><span class="sp-bb-n">' + (i + 1) + '</span><b>' + escape(p.label) + '</b>' +
         (t ? '<span class="sp-tag ' + t[1] + '">' + t[0] + '</span>' : '') +
-        (p.injury && p.injury.status ? '<span class="sp-tag sp-tag-tough">' + escape(p.injury.status) + '</span>' : '') +
+        (p.injury && p.injury.status ? '<span class="sp-tag sp-tag-tough">' + escape(p.injury.status) + '</span>' : '') + wxTagHtml(p.weather) +
         '<span class="sp-bb-num">' + num + '</span></div>' +
         '<div class="sp-muted sp-bb-sub">' + escape(p.matchup || '') + (p.start_utc ? ' · ' + escape(fmtTime(p.start_utc, tz)) : '') + '</div>' +
         (p.ai_note ? aiNoteHtml(p.ai_note, 'sp-bb-why') : why.length ? '<p class="sp-bb-why">' + escape(why[0]) + '</p>' : '') +
@@ -49358,7 +49738,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + '</p>'
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + '</p>'
       : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
     const warn = [];
     if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
@@ -49953,6 +50333,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const espn = a.state === 'ok' && a.status && a.status !== 'not listed' ? 'ESPN lists ' + escape(a.status) + (a.detail ? ' (' + escape(a.detail) + ')' : '') + '.' : '';
       const why = [espn, officialHtml(a).trim()].filter(Boolean).join(' ');
       out.push('<span class="sp-model-line sp-model-warn">Injury report: ' + (why || 'listed.') + ' ' + (a.out ? 'If the player does not play, most apps remove the pick.' : 'Check again before the game.') + '</span>');
+    }
+    const pw = m && m.player_width;
+    if (pw && pw.here !== 1 && isNum(pw.over) && isNum(pw.league_over)) {
+      const under = e.side === 'under', mine = under ? 1 - pw.over : pw.over, lg = under ? 1 - pw.league_over : pw.league_over;
+      out.push('<span class="sp-model-line" data-sp-leg-width>Far from his forecast: his results swing \u00d7' + escape(pw.factor) + ' the league’s spread around our forecasts (last ' + escape(pw.games) + ' games), so ' + pct(mine) + ' instead of ' + pct(lg) + '.</span>');
     }
     if (m && m.teammates_out && m.teammates_out.applied) out.push('<span class="sp-model-line">Regular teammates listed out (about ' + num(Math.round(m.teammates_out.minutes)) + ' usual minutes): the forecast is raised \u00d7' + escape(m.teammates_out.factor) + '.</span>');
     if (m && m.return_from_absence) out.push('<span class="sp-model-line">First game back after missing ' + escape(m.return_from_absence.games_missed) + ' of the team’s games' + (m.return_from_absence.applied ? ': the forecast is moved \u00d7' + escape(m.return_from_absence.factor) + '.' : '. Shown only; no change passed the model check for this stat.') + '</span>');
@@ -50664,11 +51049,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     L.gameId = id; L.game = null; L.gameErr = null;
     if (L.tb) L.tb.line = '';
     paint(page, 'game', gamePanelHtml(lg)); paint(page, 'board', boardHtml(lg));
-    L.glh = null; L.gbk = null;
+    L.glh = null; L.gbk = null; L.gwx = null;
     api('game', { sport: lg, id }).then((data) => { if (L.gameId === id) L.game = data; }, (err) => { if (L.gameId === id) L.gameErr = err; })
       .then(() => {
         if (L.gameId === id && L.game && L.game.game) loadGameLines(page, lg, id, L.game.game.start_utc);
         if (L.gameId === id && L.game && L.game.game) loadGameBooks(page, lg, id, L.game.game.start_utc);
+        if (L.gameId === id && L.game && L.game.weather && L.game.weather.state !== 'indoors') loadGameWeather(page, lg, id);
         if (state.page === page && L.gameId === id) paint(page, 'game', gamePanelHtml(lg));
       });
   }
@@ -50711,7 +51097,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const L = league(lg), fromUrl = how === 'url', wasOpen = !!L.playerId;
     if (!wasOpen) L.returnY = fromUrl ? null : host.scrollY || 0;
     if (!fromUrl) { const pushed = setPlayerUrl(id, !wasOpen); if (!wasOpen) L.playerPushed = pushed; }
-    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null;
+    L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null; L.pwx = null;
     paint(page, 'player', playerPanelHtml(lg));
     syncPlayerMode(page, lg);
     scrollToPage(page);
@@ -50829,9 +51215,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (body) body.setAttribute('aria-label', b.textContent);
       if (L.ptab === 'lines') { loadPlayerLines(page, lg); fitLines(page); }
       if (L.ptab === 'books') loadPlayerBooks(page, lg);
+      if (L.ptab === 'range') loadPlayerRange(page, lg);
+      if (L.ptab === 'weather') loadPlayerWeather(page, lg);
       if (L.player) { paint(page, 'ptab', playerTabHtml(lg, L.ptab)); fitCharts(page); }
       return true;
     }
+    if ((b = t.closest('[data-sp-pr-stat]')) && L.player) { L.prStat = b.getAttribute('data-sp-pr-stat'); loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); return true; }
     if ((b = t.closest('[data-sp-lh-game]')) && L.lh) { L.lh.pick = b.getAttribute('data-sp-lh-game'); L.lh.stat = null; fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
     if ((b = t.closest('[data-sp-lh-stat]')) && L.lh) { L.lh.stat = b.getAttribute('data-sp-lh-stat'); fitLines(page); paint(page, 'ptab', playerTabHtml(lg, 'lines')); return true; }
     if ((b = t.closest('[data-sp-bk-player]'))) {
@@ -51148,6 +51537,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
         else if (what === 'player-books' && L) { L.pb = null; loadPlayerBooks(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'books')); }
+        else if (what === 'player-range' && L) { L.pr = null; loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); }
+        else if (what === 'player-weather' && L) { L.pwx = null; loadPlayerWeather(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'weather')); }
+        else if (what === 'game-weather' && L && L.gameId) { loadGameWeather(page, lg, L.gameId); paint(page, 'game-weather', wxGamePlayersHtml(lg)); }
         else if (what === 'game-books' && L && L.game && L.game.game) { loadGameBooks(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-books', gameBooksHtml(lg)); }
         else if (what === 'game-lines' && L && L.game && L.game.game) { loadGameLines(page, lg, L.gameId, L.game.game.start_utc); paint(page, 'game-lines', gameLinesHtml(lg)); }
         else if (what === 'search' && L) search(page, lg, L.query);
@@ -51180,6 +51572,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (game && lg) { openGame(page, lg, game.getAttribute('data-sp-game')); return; }
       const player = t.closest('[data-sp-player]');
       if (player && lg) { openPlayer(page, lg, player.getAttribute('data-sp-player')); return; }
+      const wxPlayer = t.closest('[data-sp-wx-player]');
+      if (wxPlayer && lg) { openPlayer(page, lg, wxPlayer.getAttribute('data-sp-wx-player')); return; }
       const close = t.closest('[data-sp-close]');
       if (close && lg) {
         const L = league(lg);
@@ -58928,6 +59322,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   // EFFR -> FOMC target-range midpoint (e.g. 3.62 -> 3.625), CME's anchor base.
   function fedTargetMidpoint(rate){ return Math.round((rate - 0.125) / 0.25) * 0.25 + 0.125; }
+  // When a decided move is not in the EFFR yet (it publishes the next
+  // morning), say the odds start from the rate after that decision.
+  function fomcAnchorNoteHtml(anchor){
+    if (!anchor || !anchor.pending || !anchor.pending.length || typeof anchor.rate !== 'number') return '';
+    var moves = anchor.pending.map(function(p){ return (p.bps > 0 ? '+' : '') + p.bps + ' bp on ' + p.date; }).join(', ');
+    return '<span class="fomc-rate-asof" title="The effective rate is published the next morning, so it does not show this decision yet.">Odds priced from ' + escapeHtml(anchor.rate.toFixed(3)) + '% (target midpoint after ' + escapeHtml(moves) + ')</span>';
+  }
   // The exact ZQ contract symbols the recompute needs for these meeting dates.
   function fomcLiveSymbols(meetingDates){
     var set = {};
@@ -58954,7 +59355,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (p == null && mk === frontMonthKey) p = prices['ZQ=F'];
       return (p != null && isFinite(p)) ? Number(p) : null;
     };
-    var out = {}, preRate = fedTargetMidpoint(rate), any = false;
+    // The build's anchor adds a decided move the EFFR does not show yet
+    // (lib/fedwatch-anchor.mjs); older calendar files fall back to the midpoint.
+    var anchor = fomc.anchor && typeof fomc.anchor.rate === 'number' && isFinite(fomc.anchor.rate) ? fomc.anchor.rate : null;
+    var out = {}, preRate = anchor != null ? anchor : fedTargetMidpoint(rate), any = false;
     for (var i = 0; i < meetings.length; i++){
       var date = meetings[i], monthKey = date.slice(0,7);
       var pm = postMeetingDaysInMonth(date);
@@ -59120,7 +59524,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     var header = '<div class="fomc-head">' +
       (rateValue != null
-        ? '<div class="fomc-rate"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">' + escapeHtml(rateValue) + '%</span><span class="fomc-rate-asof">as of ' + escapeHtml(rate.asOf || '') + '</span>' + rateStaleTag + '</div>'
+        ? '<div class="fomc-rate"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">' + escapeHtml(rateValue) + '%</span><span class="fomc-rate-asof">as of ' + escapeHtml(rate.asOf || '') + '</span>' + rateStaleTag + fomcAnchorNoteHtml(fomc.anchor) + '</div>'
         : '<div class="fomc-rate fomc-rate-missing"><span class="fomc-rate-label">Effective Fed Funds Rate</span><span class="fomc-rate-value">—</span><span class="fomc-rate-asof">Fed Funds rate unavailable this build</span></div>') +
       (meetings.length
         ? '<div class="fomc-next"><span class="fomc-next-label">Next FOMC</span><span class="fomc-next-value">' + escapeHtml(meetings[0].label) + ' · 14:00 ET</span></div>'
@@ -62192,11 +62596,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var ps = j.perfStart || {};
     var all = Array.isArray(j.tickers) ? j.tickers : [];
     var stocks = all.filter(function(r){ return r && typeof r.t === 'string' && r.t && !r.fund; });
+    // A name with no close for the latest session (it left the index or
+    // stopped trading) would show an old move as today's, so it stays off.
+    var current = stocks.filter(function(r){ return !r.stale; });
     // Tiles are sized by market value, so a name without one can't be drawn.
-    var rows = stocks.filter(function(r){ return Number(r.mc) > 0; }).map(function(r){ return Object.assign({}, r, { perfStart: ps }); });
+    var rows = current.filter(function(r){ return Number(r.mc) > 0; }).map(function(r){ return Object.assign({}, r, { perfStart: ps }); });
     return {
       wide: true, raw: j, builtAtIso: j.builtAtIso, refreshedAtIso: j.refreshedAtIso || j.builtAtIso,
-      marketState: j.marketState || '', tickers: rows, noCap: stocks.length - rows.length,
+      marketState: j.marketState || '', tickers: rows, noCap: current.length - rows.length, staleN: stocks.length - current.length,
       eodSummary: null, sectorRotation: null,
     };
   }
@@ -63516,6 +63923,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       'Closing prices as of ' + escapeHtml(j.asOf || '—') + '; refreshed ' + escapeHtml(iso ? formatDisplayInstant(new Date(iso), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—') + '. ' +
       'Our tracked names are outlined on the map. Only tracked names open a stock page.' +
       (w.noCap ? ' ' + w.noCap + ' name' + (w.noCap === 1 ? ' has' : 's have') + ' no market value yet, so ' + (w.noCap === 1 ? 'it is' : 'they are') + ' left off the map.' : '') +
+      (w.staleN ? ' ' + w.staleN + ' name' + (w.staleN === 1 ? ' has' : 's have') + ' no close for the latest session (left the index or stopped trading), so ' + (w.staleN === 1 ? 'it is' : 'they are') + ' left off the map and out of the counts' + ((j.staleNames || []).length ? ': ' + escapeHtml((j.staleNames || []).slice(0, 8).join(', ')) : '') + '.' : '') +
       (counts.missing ? ' ' + counts.missing + ' member' + (counts.missing === 1 ? ' has' : 's have') + ' no price history yet (filled over the next few updates).' : '') +
       '</p>' + (stale ? '<p class="hm-wide-stale">These prices are ' + (gap == null ? 'of unknown age' : gap + ' trading sessions old') + '. Use them as reference only.</p>' : '') +
       (m.lastError ? '<p class="hint">The last member-list refresh failed, so the earlier list is kept.</p>' : '') + '</div>';
@@ -64448,7 +64856,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","TASTYTRADE":"tastytrade vol metrics and report times","TASTYTRADE_EARNINGS":"Report dates and times from tastytrade","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_BROKER":"tastytrade vol line in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){
@@ -64498,7 +64906,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -75130,7 +75538,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (bondsVolChart) bondsVolChart.destroy();
     host.innerHTML = '<div class="bonds-chart-head"><h3>Volatility curve</h3><p class="liq-now">9-day <b>' + f1(last.vix9d) + '</b> · 30-day <b>' + f1(last.vix) + '</b> · 3-month <b>' + f1(last.vix3m) + '</b>' + (last.vvix != null ? ' · VVIX <b>' + f1(last.vvix) + '</b>' : '') +
       (ratio != null ? ' <span class="bonds-read ' + (inverted ? 'bonds-read-weak' : 'bonds-read-normal') + '">' + (inverted ? 'inverted ' : 'normal ') + ratio.toFixed(2) + 'x</span>' : '') + '</p></div>' +
-      '<p class="hint">The VIX measures expected S&amp;P 500 swings over 30 days; the 9-day and 3-month versions cover shorter and longer windows. Front above back (ratio 1 or more) is acute stress; VVIX is how much the VIX itself is expected to swing, a read on hedging demand. Recorded once a session at build time.</p>' +
+      '<p class="hint">The VIX measures expected S&amp;P 500 swings over 30 days; the 9-day and 3-month versions cover shorter and longer windows. Front above back (ratio 1 or more) is acute stress; VVIX is how much the VIX itself is expected to swing, a read on hedging demand. Past sessions show the close; today shows the reading from the latest build.</p>' +
       '<div class="bonds-volcurve-chart"></div>';
     var c = CHART_KIT.colors();
     bondsVolChart = CHART_KIT.mount(host.querySelector('.bonds-volcurve-chart'), {
@@ -75142,7 +75550,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ],
       ranges: ['1M', '3M', '6M', '1Y'], range: '3M', height: 240, priceLine: false,
       stats: { unitWord: 'sessions' },
-      source: 'Cboe indexes via Yahoo, one close per session from the daily build · ' + last.date
+      source: 'Cboe indexes via Yahoo, one close per session (today: latest build) · ' + last.date
     });
   }
 

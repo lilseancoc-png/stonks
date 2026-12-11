@@ -1226,6 +1226,16 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .sp-sleeper-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; }
 div.sp-sleeper { margin: 6px 0; font-size: var(--t-13); line-height: 1.55; }
 .sp-sleeper-tag .sp-badge { margin-left: 4px; }
+.sp-outlier-tag .sp-badge { margin-left: 4px; }
+.sp-tag-wx { color: var(--accent); border-color: currentColor; }
+.sp-wx p, .sp-wx ul { font-size: var(--t-13); line-height: 1.55; }
+.sp-wx ul { margin: 4px 0 6px 18px; padding: 0; }
+.sp-wx-alerts li { color: var(--neg); }
+.sp-wx-table td, .sp-wx-table th { white-space: nowrap; }
+.sp-wx-focus td { font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.sp-wx-team { margin: 6px 0; }
+.sp-wx-player summary { cursor: pointer; font-size: var(--t-13); padding: 2px 0; }
+.sp-wx-board .sp-tag { margin: 0 4px; }
 .sp-bb-headline { font-size: var(--t-15); font-weight: 600; margin: 4px 0 8px; }
 .sp-bb-record { margin: 0 0 8px; }
 .sp-bb-list { margin: 16px 0 4px; }
@@ -1241,6 +1251,16 @@ div.sp-sleeper { margin: 6px 0; font-size: var(--t-13); line-height: 1.55; }
 .sp-ai-note .sp-tag { margin-right: 4px; }
 .sp-bb-more { margin: 2px 0 0 1.9em; font-size: var(--t-13); }
 .sp-bb-more ul { margin: 4px 0 0; padding-left: 18px; }
+/* Probability ranges (2026-12-11) */
+.sp-rg-model { fill: none; stroke: var(--text); stroke-width: 2; }
+.sp-rg-market { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.sp-key-model { border-top: 2px solid var(--text); opacity: 1; }
+.sp-key-market { border-top: 2px dashed var(--accent); opacity: 1; }
+.sp-rg-posted td { font-weight: 600; }
+.sp-range-held { display: block; font-size: var(--t-11); color: var(--muted-strong); }
+.sp-swing { display: inline-block; font-size: var(--t-11); font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
+.sp-swing.is-steady { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 50%, transparent); }
+.sp-swing.is-swingy { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 
 
 .ef-industry { margin:24px 0;padding:18px 0;border-top:1px solid var(--border); }
