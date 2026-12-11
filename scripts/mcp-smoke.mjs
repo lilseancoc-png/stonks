@@ -113,7 +113,7 @@ const store = { backend: "memory", async get(k) { return k in files ? Buffer.fro
 for (const m of ["put", "del", "list", "withLease", "publishGeneration", "gcGenerations", "rawPut", "rawDel", "rawList"]) store[m] = async (...a) => { writeAttempts.push([m, a[0]]); return { busy: false, result: null }; };
 // The live single-contract quote (evaluate_position); null = Yahoo had none.
 let contractFake = null;
-const deps = (extra = {}) => ({ env: { ...ENV, ...extra }, store, now: () => now, fetchQuote: async (s) => ({ spot: 101, marketState: "REGULAR" }), fetchContract: async (...a) => (contractFake ? contractFake(...a) : null), topPicksLive: shockQuotes });
+const deps = (extra = {}) => ({ env: { ...ENV, ...extra }, store, now: () => now, fetchQuote: async (s) => (s === "QQQ" ? { spot: 632.6, bid: 717.24, ask: 717.49, marketState: "POSTPOST" } : { spot: 101, bid: 100.95, ask: 101.05, marketState: "REGULAR" }), fetchContract: async (...a) => (contractFake ? contractFake(...a) : null), topPicksLive: shockQuotes });
 
 // ---- fake Discord -----------------------------------------------------------
 let discordRoles = ["owner-role"];
@@ -540,6 +540,16 @@ async function tool(name, args, opts) {
   assert.equal(quotes.structuredContent.results.quotes.length, 2);
   const tooMany = await tool("get_live_quotes", { tickers: Array.from({ length: 11 }, () => "NVDA") });
   assert.equal(tooMany.structuredContent.error.code, "INVALID_INPUT");
+  // One symbol the MCP cannot quote no longer fails the batch; a book far
+  // from the last price is left out (2026-12-11).
+  const mixed = await tool("get_live_quotes", { tickers: ["NVDA", "^VIX", "QQQ", "ZZZZ"] });
+  assert.equal(mixed.isError, false, JSON.stringify(mixed.structuredContent).slice(0, 300));
+  const mq = Object.fromEntries(mixed.structuredContent.results.quotes.map((q) => [q.symbol, q]));
+  assert.deepEqual(Object.keys(mq).sort(), ["NVDA", "QQQ", "ZZZZ", "^VIX"]);
+  assert.ok(mq["^VIX"].error && mq.ZZZZ.error && mq.NVDA.spot === 101 && mq.NVDA.bid === 100.95, "refused rows carry their own error; good rows keep the book");
+  assert.ok(mq.QQQ.spot === 632.6 && mq.QQQ.bid === null && mq.QQQ.ask === null && /13\.4% from the last price/.test(mq.QQQ.book_note), JSON.stringify(mq.QQQ));
+  assert.ok(mixed.structuredContent.warnings.some((w) => /^NOT_QUOTED: \^VIX, ZZZZ/.test(w)) && mixed.structuredContent.warnings.some((w) => /^STALE_BOOK: .*QQQ/.test(w)));
+  assert.equal((await tool("get_live_quotes", { tickers: ["^VIX"] })).structuredContent.error.code, "INVALID_INPUT", "nothing quotable: the refusal stands");
 
   const tp = await tool("get_top_picks", {});
   assert.equal(tp.isError, false, JSON.stringify(tp).slice(0, 400));
@@ -1293,6 +1303,14 @@ async function tool(name, args, opts) {
     { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 0.06, movePct: 0.02, pre10Pct: -0.01, week1Pct: 0.03 },
   ], longRun: { n: 30, since: "2018-01-01", avgAbsMovePct: 0.0662, maxAbsMovePct: 0.1618 } };
   files["NVDA.json"].fundamentals = { revenue: 1e11, forwardPE: 30, revenueGrowthYoy: 50, grossMargin: 0.75, nextEarningsDate: "2026-11-05" };
+  // The earnings files in the shapes the build writes them: the call index
+  // keyed by symbol (rows name it `sym`), the call's detail, the event plan
+  // keyed by symbol, and the forecast's `companies` array.
+  files["earnings-calls.json"] = { builtAtIso: "2026-11-02T14:00:00Z", calls: { NVDA: { sym: "NVDA", company: "Nvidia", quarter: "Q2 FY2027", callDate: "2026-08-26", published: "2026-08-27", source: "fool", headline: "Data center sales rose again", mgmtTone: "confident", stance: "hawkish", analystTone: "positive", epsVerdict: "beat" } } };
+  files["transcript-NVDA.json"] = { builtAtIso: "2026-11-02T14:00:00Z", sym: "NVDA", callDate: "2026-08-26", quarter: "Q2 FY2027", summary: { headline: "Data center sales rose again", execSummary: ["Revenue beat.", "Guide raised."], guidance: [{ metric: "Revenue", value: "$54B", period: "Q3", change: "raised" }], mgmtTone: { label: "confident", stance: "hawkish", summary: "s", phrases: [] } } };
+  files["earnings-week-plan.json"] = { version: 1, builtAtIso: "2026-11-02T14:00:00Z", plans: { NVDA: { side: "call", conviction: 6.2, openTrade: false, action: "wait", votes: { tape: 1 }, reason: "the run-in is already large" } } };
+  files["earnings-forecast.json"] = { builtAtIso: "2026-11-02T14:00:00Z", companies: [{ symbol: "AAPL", forecast: { status: "ready" } }, { symbol: "NVDA", forecast: { status: "ready", target: { label: "Quarter ending 2026-10-31", end: "2026-10-31" }, currency: "USD", cutoffAt: "2026-11-01T00:00:00Z",
+    outputs: { revenue: 54123456789.4, eps: 1.23456, netIncome: 3e10 }, bands: { revenue: { p50: [5.2e10, 5.6e10], p80: [5e10, 5.8e10] }, eps: { p50: [1.1, 1.3], p80: [1, 1.4] } }, baseline: { revenue: 3.5e10, eps: 0.8 }, history: { label: "Drivers", active: true, status: "in use" }, warnings: [], manifest: { big: "x" } } }] };
   files["AAPL.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "AAPL", spot: 230, fundamentals: { forwardPE: 28 }, technicals: { rsi: 45 } };
   files["rfr-history.json"] = { rate: 0.04 };
   files["owner-market-brief.json"] = { builtAtIso: "2026-11-02T14:10:00Z", headline: "Market posture · neutral", summary: "s", changesSince: "2026-11-01T20:00:00Z", changes: [{ kind: "new", title: "t", tab: "market" }],
@@ -1307,7 +1325,7 @@ async function tool(name, args, opts) {
   files["grades-history.json"] = { changes: [{ symbol: "NVDA", date: "2026-11-02T14:00:00Z", prevTotal: 7, total: 8.5, deltaScore: 1.5 }, { symbol: "TSLA", date: "2026-11-02T14:00:00Z", prevTotal: 1, total: -3, deltaScore: -4 }, { symbol: "MSFT", date: "2026-11-02T14:00:00Z", prevTotal: 1, total: 2, deltaScore: 1 }] };
   files["source-health.json"] = { builtAtIso: "2026-11-02T14:00:00Z", counts: { sources: 2, ok: 1 }, sources: [{ id: "yahoo", label: "Yahoo", state: "ok" }, { id: "gdelt", label: "GDELT", state: "failing", note: "rate limited" }] };
   files["ai-cost-history.json"] = { v: 2, target: 4, updatedAt: "2026-11-02T14:00:00Z", days: [{ d: "2026-11-01", usd: 1.2, calls: 100 }, { d: "2026-11-02", usd: 0.8, calls: 50 }],
-    etDays: [{ d: "2026-11-01", usd: 1.25, calls: 100, providers: { claude: 1.2 }, models: { m: 1.2 } }, { d: "2026-11-02", usd: 0.75, calls: 50, providers: { claude: 0.7 }, models: { m: 0.7 }, types: { brief: { calls: 3, usd: 0.2 } } }],
+    etDays: [{ d: "2026-10-30", usd: 2, calls: 120 }, { d: "2026-11-01", usd: 1.25, calls: 100, providers: { claude: 1.2 }, models: { m: 1.2 } }, { d: "2026-11-02", usd: 0.75, calls: 50, providers: { claude: 0.7 }, models: { m: 0.7 }, types: { brief: { calls: 3, usd: 0.2 } } }],
     config: { at: "2026-11-02T14:00:00Z", budgetPerTradingDay: 4, monthlyCredit: 100 } };
 
   // scan_options: bands, earnings filter, Owner grade.
@@ -1363,8 +1381,19 @@ async function tool(name, args, opts) {
   assert.equal(es.results.past_reports.long_run.avgAbsMovePct, 6.6); assert.equal(es.results.past_reports.long_run.n, 30);
   assert.equal(es.results.past_reports.eps_beats, "2 of 3 beat by more than 1%");
   assert.ok("top_picks_event_plan" in es.results, "Owner fields present");
+  // 2026-12-11: these three read shapes the files never had, so they were null for every stock.
+  const lc = es.results.last_call;
+  assert.ok(lc && lc.quarter === "Q2 FY2027" && lc.date === "2026-08-26" && lc.headline === "Data center sales rose again" && lc.management_tone === "confident" && lc.eps_verdict === "beat", JSON.stringify(lc));
+  assert.deepEqual(lc.guidance, [{ metric: "Revenue", value: "$54B", period: "Q3", change: "raised" }]);
+  assert.deepEqual(lc.summary, ["Revenue beat.", "Guide raised."]);
+  assert.equal(lc.page, "/?tab=calls&s=NVDA");
+  assert.deepEqual([es.results.top_picks_event_plan.action, es.results.top_picks_event_plan.side, es.results.top_picks_event_plan.conviction, es.results.top_picks_event_plan.reason], ["wait", "call", 6.2, "the run-in is already large"]);
+  const ef = es.results.earnings_forecast;
+  assert.ok(ef && ef.quarter === "Quarter ending 2026-10-31" && ef.revenue === 54123456789 && ef.eps === 1.23 && ef.revenue_range.p50[0] === 5.2e10 && ef.eps_range.p80[1] === 1.4 && ef.history_rule.in_use === true && !("manifest" in ef), JSON.stringify(ef));
   const esPub = await R("get_earnings_setup", { symbol: "NVDA" }, pub);
   assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results), "public: no Owner fields");
+  assert.equal(esPub.results.last_call.headline, "Data center sales rose again", "the call is public");
+  assert.equal((await R("get_earnings_setup", { symbol: "AAPL" })).results.last_call, null, "no call saved: null");
 
   // compare_stocks
   const cs = await R("compare_stocks", { symbols: ["NVDA", "aapl"] });
@@ -1396,7 +1425,12 @@ async function tool(name, args, opts) {
   // rule, acted, event {type, title, surprise}).
   files["news-positions.json"] = { version: 1, rows: [{ tradeId: "FUN:AMD-C", src: "engine", engine: "fundamentals", symbol: "AMD", long: true, option: true, level: "close", rule: "guide-cut", acted: true,
     event: { type: "guidance", surprise: -2, confidence: "high", title: "AMD cuts its outlook" }, flaggedAt: "2026-11-02T14:00:00Z" }] };
+  // A share trade sits on the record as side "call"; held_now names it shares.
+  files["engines-record.json"].open.push({ tradeId: "FUN-MU-S", engine: "fundamentals", symbol: "MU", side: "call", contract: { structure: "shares" }, entryDate: "2026-10-20T15:00:00Z" });
   const wc = await R("whats_changed_for_me", { since: "2026-11-01" });
+  assert.deepEqual(wc.results.held_now.MU, ["fundamentals shares"]);
+  assert.deepEqual(wc.results.held_now.SPY, ["macro put"]);
+  files["engines-record.json"].open.pop();
   assert.deepEqual(wc.results.news_flags.map((f) => [f.symbol, f.made_by, f.action, f.rule, f.acted, f.label, f.surprise, f.title]),
     [["AMD", "fundamentals", "close", "guide-cut", true, "guidance", -2, "AMD cuts its outlook"]], "news flags read the rows' own fields");
   assert.ok(wc.results.engines.closed.some((t) => t.symbol === "AMD") && wc.results.engines.opened.some((t) => t.symbol === "SPY"));
@@ -1407,6 +1441,7 @@ async function tool(name, args, opts) {
   const dh = await R("get_data_health", { problems_only: true });
   assert.deepEqual(dh.results.feeds.rows.map((f) => f.id), ["gdelt"]);
   assert.deepEqual(dh.results.desks.map((d) => d.status), ["stale"], "a desk past its stale-at time reads stale");
+  assert.equal(dh.results.desks_checked_at, "2026-11-02T14:10:00Z", "desk times are the brief's");
   assert.ok(dh.results.audit && dh.results.data_checks.failed[0] === "news");
 
   const ss = await R("get_site_settings", {});
@@ -1418,6 +1453,15 @@ async function tool(name, args, opts) {
   assert.equal(rc.results.month.so_far_usd, 2, "Eastern-day rows add up");
   assert.equal(rc.results.today.usd, 0.75);
   assert.equal(rc.results.month.by, "US Eastern day");
+  // The page's numbers (2026-12-11): November 2026 has 20 trading days
+  // (Thanksgiving off), 19 left after Nov 2, and 9 closed days left; the run
+  // rate is Oct 30 ($2) a trading day and Nov 1 ($1.25) a closed day.
+  assert.deepEqual([rc.results.month.trading_days, rc.results.month.trading_days_left, rc.results.month.budget_usd], [20, 19, 80]);
+  assert.equal(rc.results.avg_per_trading_day_usd, 2);
+  assert.equal(rc.results.month.at_this_pace_usd, 2 + 2 * 19 + 1.25 * 9, "the page's projection, not calendar days");
+  assert.equal(rc.results.today.trading_day, true);
+  assert.equal(rc.results.recent_days.find((d) => d.date === "2026-11-01").trading_day, false);
+  assert.ok(rc.warnings.some((w) => /^NO_BILL/.test(w)), "no bill read: say so");
 
   // Coverage: every site page is reachable through a tool or a reference note.
   const lf = (await R("list_features", {})).results;
