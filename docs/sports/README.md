@@ -1110,8 +1110,10 @@ through the MCP. No AI call and no new PropLine request.
   PropLine's daily count,
   `propline_today=`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
-  stale-line flag or the research copy. Underdog posts no NFL on PropLine.
-  Switch `SPORTS_UNDERDOG`.
+  stale-line flag or the research copy. Since 2026-12-11 Underdog's NFL
+  lines are read too (one NFL extra-books request of its own, with the
+  pick'em apps below). Switch `SPORTS_UNDERDOG` (off = no extra-books
+  request at all, the apps included).
 - **Line history additions.** `md` (the model's forecast and the last-10
   average at each scan, from the matched line), `xb` (extra books) and
   `game_books` (each book's total, Over chance, margin or MLB run line, cover
@@ -1161,6 +1163,36 @@ through the MCP. No AI call and no new PropLine request.
   (`same_game_repriced` when picks share a game). Nothing saved. Underdog and
   Polymarket are Pick Builder apps (`OPERATORS`). Switch
   `SPORTS_PAYOUT_COMPARE`.
+- **Pick'em apps (2026-12-11, `lib/sports/pickem-apps.mjs`).** Owner chose
+  "Build Part 1 only" of the pick'em platforms check: Sleeper, Dabble,
+  ParlayPlay and DraftKings Pick6, which PropLine's free key carries, ride
+  the extra-books request (NBA and MLB: the same request, no new one; NFL:
+  one extra-books request with Underdog). Each app's price is read its own
+  way (`PRICE_MEANING`): Sleeper's price is its per-pick multiplier (shown as
+  a decimal), Dabble's two prices are zero-margin (the app's own lean),
+  Pick6 posts a flat +100 (More-only lines have no Less; alt rungs keep any
+  payout multiplier), ParlayPlay's format is not documented (prices kept as
+  sent, lean marked unconfirmed). Main line: PropLine's `main` row, else a
+  `standard` row, else the two-sided pair closest to an even lean; up to 8
+  other lines kept as alt rungs. Stored apart as `pk` in the line history (a
+  step only on change; `null` when the app pulls a line while still listing
+  the game) and never a pick, a book price, the consensus, the median, the
+  stale-line flag, the issued record or a model input. Shown like
+  PrizePicks: each app's line against the consensus with the books' Over
+  chance there (book grid `pickem_apps`, an app 1.5+ points and 12%+ off is
+  listed in `pickem_outliers`); the player page's Books tab and game panel,
+  MCP `sports_compare_books` (sort `pickem`, `PICKEM_FAR` warnings),
+  `sports_get_board` (`pickem_apps` per line, `sources.pickem_apps`),
+  `sports_line_moves` (`pickem_apps` steps) and `sports_compare_payouts`
+  (each pick's `pickem_apps`: the app's line, multiplier or price and the
+  books' chance at the app's line; no entry payout is computed for an app,
+  since PropLine does not document how Sleeper and Pick6 combine
+  multipliers, `pickem_note`). An app line far from the books while our
+  model sides with them joins the outlier list (`outlier-book.mjs`,
+  research only). Scan log: `pickem=sleeper:N,...` and `extra_lines=`
+  per extra book. Switch `SPORTS_PICKEM_APPS` (Owner Settings site switch).
+  No AI. Test `node scripts/sports-pickem-apps-smoke.mjs` (run by
+  `sports-book-grid-smoke`).
 - Test: `node scripts/sports-book-grid-smoke.mjs` (run by
   `sports-line-history-smoke`), plus `sports-mcp-smoke` and `sports-browser`.
 

@@ -272,9 +272,14 @@ const api = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'u
 ok(keys.every((k) => new RegExp(`SITE_SWITCH_KEYS = \\[[^\\]]*"${k}"`).test(api)), 'and reaches the request (SITE_SWITCH_KEYS)');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_UNDERDOG'/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'the props scan reads SPORTS_UNDERDOG');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_BOOK_STUDY'/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'the data job reads SPORTS_BOOK_STUDY');
-ok(!('nfl' in GRID_EXTRA_BOOKS) || !GRID_EXTRA_BOOKS.nfl.includes('underdog'), 'no Underdog request for NFL (PropLine has none)');
+// PropLine lists Underdog NFL since 2026-12-11 (it posted none on 12-09):
+// NFL asks for it in an extra-books read of its own.
+ok(GRID_EXTRA_BOOKS.nfl.includes('underdog'), 'Underdog is asked for NFL (PropLine lists it since 2026-12-11)');
 
 console.log(`sports-book-grid-smoke: ${checks} checks passed`);
+
+// Pick'em apps: Sleeper, Dabble, ParlayPlay, DraftKings Pick6 (2026-12-11).
+await import('./sports-pickem-apps-smoke.mjs');
 
 // Kalshi / Polymarket game lines (2026-12-10).
 await import('./sports-venue-games-smoke.mjs');

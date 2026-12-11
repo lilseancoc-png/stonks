@@ -12,6 +12,7 @@ import { archiveLines } from '../lib/sports/line-archive.mjs';
 import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
 import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
+import { pickemCountsLine } from '../lib/sports/pickem-apps.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead, scheduledGamesAhead, storedSeasons } from '../lib/sports/read.mjs';
 import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '../lib/sports/venue-signals.mjs';
@@ -39,7 +40,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -233,6 +234,10 @@ for (const sport of requested ? [requested] : ALL) {
       // The book grid's extra books' own read (2026-12-10): its state only;
       // a failed one never fails the run.
       + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
+      // Lines per extra book and per pick'em app in that read (2026-12-11;
+      // counts only), so the first scans show which apps PropLine carries.
+      + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
+      + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
       // A books read split in halves after going over its size cap, and
       // PropLine's own count of today's requests (2026-12-11; counts only).
       + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')

@@ -173,11 +173,14 @@ await mkdir(output, { recursive: true });
 let checks = 0;
 // A stored day of line steps for Kelce, read through the real reader.
 const { buildBookGrid } = await import('../lib/sports/book-grid.mjs');
+const { appView } = await import('../lib/sports/pickem-apps.mjs');
 const BOOK_GRID_FIXTURE = { schema_version: 1, sport: 'nfl', state: 'ok', version: 'book-grid-1', dates: ['2026-12-10'], files: 1, since: '2026-12-03', players_total: 1, check_why: [], games: [],
   note: 'From the line history the hourly scan writes.',
   players: [{ date: '2026-12-10', game_id: '2026_08_chi_sea', player_id: '00-0003', stat: 'receptions', ...buildBookGrid({ stat: 'receptions', sd: { sd: 2, sd_source: 'model' }, model: { mean: 3.2 }, last10: 5.6, prizepicks: { line: 5.5 },
     rows: [{ book: 'draftkings', line: 5.5, over_price: -120, under_price: 100, over_no_vig: 0.53 }, { book: 'fanduel', line: 5.5, over_price: -115, under_price: -105, over_no_vig: 0.52 },
-      { book: 'betmgm', line: 5.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }, { book: 'underdog', line: 7.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }] }) }] };
+      { book: 'betmgm', line: 5.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }, { book: 'underdog', line: 7.5, over_price: -110, under_price: -110, over_no_vig: 0.5 }],
+    // Pick'em apps (2026-12-11): Sleeper's multipliers, Dabble far from the books.
+    apps: [appView('sleeper', { line: 5.5, over_price: -125, under_price: 100 }), appView('dabble', { line: 3.5, over_price: -120, under_price: 120 })] }) }] };
 const LINE_HISTORY_FIXTURE = await (async () => {
   const { gzipSync } = await import('node:zlib');
   const { lineHistoryView } = await import('../lib/sports/line-history.mjs');
@@ -402,11 +405,12 @@ try {
           await page.locator(FP + '.sp-bk-table').first().waitFor();
           const bt = await page.locator(FP + '[data-sp-part="ptab"]').innerText();
           assert(/DraftKings/.test(bt) && /Underdog/.test(bt) && /Books consensus \(4\)/.test(bt) && /PrizePicks/.test(bt) && /Our model/.test(bt) && /Check why/.test(bt), 'the Books tab lists every book, the consensus, PrizePicks, our model and the check-why flag: ' + bt.slice(0, 900));
-          assert.equal(await page.locator(FP + '.sp-bk-out').count(), 1, 'the outlier book is marked');
+          assert(/Sleeper/.test(bt) && /1\.80×/.test(bt) && /Dabble/.test(bt) && /pick’em app, line only/.test(bt), 'the Books tab lists the pick’em apps with Sleeper’s multiplier: ' + bt.slice(0, 1200));
+          assert.equal(await page.locator(FP + '.sp-bk-out').count(), 2, 'the outlier book and the far app are marked');
           await page.locator(FP + '[data-sp-part="ptab"]').screenshot({ path: resolve(output, 'sports-books-' + width + '-' + theme + '.png') });
           const overB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert(overB <= 1, 'no sideways scroll on the Books tab: ' + overB);
-          checks += 3;
+          checks += 4;
           await page.unroute('**/api/auth/me?sports=book-grid*');
           await page.unroute('**/api/auth/me?sports=book-accuracy*');
         }
