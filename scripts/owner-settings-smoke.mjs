@@ -186,6 +186,17 @@ ok(/unset/.test(none.stdout), "no file = no change");
 
 // --- request side -----------------------------------------------------------------------
 eq(runtimeEnvOverrides({ values: { MCP_ENABLED: false, WEBULL_MIRROR: false, CONTACT_ENABLED: true, PICKS_COUNT: 2 } }), { MCP_ENABLED: "0", WEBULL_MIRROR: "off" }, "site switches only turn things off");
+// Every site switch has an "off" value (2026-12-11: WEBULL_TASTY_QUOTES and
+// MCP_TASTY_QUOTES had none, so turning them off did nothing).
+{
+  const siteSwitches = OWNER_SETTINGS.filter((d) => d.scope === "site" && d.kind === "switch").map((d) => d.key);
+  const offAll = runtimeEnvOverrides({ values: Object.fromEntries(siteSwitches.map((k) => [k, false])) });
+  eq(siteSwitches.filter((k) => offAll[k] == null), [], "every site switch turns its feature off");
+  // And every one reaches the request (the sports market check is read by the data job instead).
+  const apiSrc = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8");
+  const keysBlock = /const SITE_SWITCH_KEYS = \[([\s\S]*?)\];/.exec(apiSrc)?.[1] || "";
+  eq(siteSwitches.filter((k) => k !== "SPORTS_MARKET_CHECK" && !keysBlock.includes(`"${k}"`)), [], "every request-time site switch is in SITE_SWITCH_KEYS");
+}
 
 // --- storage / access ---------------------------------------------------------------------
 ok(isPremiumKey(OWNER_SETTINGS_KEY) && isPremiumKey(OWNER_SETTINGS_APPLIED_KEY), "both files are Owner-only");

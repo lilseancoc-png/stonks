@@ -22,11 +22,19 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-11
 
+### Added
+- The engine record now matches Webull (Owner ask from the Webull review: "build 1, 2, 4, 5"): an open strategy-engine trade whose Webull entry never filled closes as "never filled at Webull" once its entry window is over, and a trade the Owner sold by hand at Webull closes at the sale price as "sold by hand at Webull"; neither counts toward any engine record, learning or sizing (`lib/engines/webull-settle.mjs`, Owner Settings `ENGINES_WEBULL_SETTLE`, on). The Fundamentals NKE and AMZN puts from November and the CRWV put sold by hand are the first. No AI.
+- The Webull paper mirror adopts the Owner's exact hand sale of an engine trade's contract as that trade's exit instead of holding it for review (`adoptOwnerHandCloses`, site switch `WEBULL_HAND_CLOSE`, on); anything short of exact still shows the "needs a look" alert on My trades. No order is sent. No AI.
+
 ### Fixed
 - MCP `get_earnings_setup` reads the earnings files in their real shapes: the last call (`earnings-calls.json` keyed by symbol, plus the guidance table and summary points from `transcript-<SYM>.json`), the Owner's Top Picks event plan (`earnings-week-plan.json` `plans`) and Earnings Forecast (`earnings-forecast.json` `companies`, cut to the quarter, revenue, EPS and their ranges). All three were null for every stock.
 - MCP `get_running_costs` matches the Running costs page: Eastern-day rows first, the month's budget on trading days, the page's projection (about $50 for December where the tool said about $57 on calendar days), an average per trading day, and a `NO_BILL` warning while no Anthropic bill has been read.
 - MCP `get_live_quotes` answers a symbol it cannot quote (such as `^VIX`) on its own row instead of failing the whole call, and leaves out a Yahoo bid / ask that sits 1%+ from the last price (overnight QQQ read $632.60 with a $717 bid).
 - MCP `whats_changed_for_me` / `get_event_risk` name an engine's share trade "shares", not "call", in `held_now` / `held_by`; `get_data_health` says when the Owner brief last checked the desks (`desks_checked_at`).
+- The tastytrade quote switches `WEBULL_TASTY_QUOTES` and `MCP_TASTY_QUOTES` were missing their off value, so turning them off on Owner Settings did nothing at request time; the settings smoke test now checks every site switch has one.
+
+### Docs
+- Why ROT SPY (14 vs 15 shares) and TEC LLY (6 vs 8) differ between the engine record and Webull: both orders were raised to the $10,000 stock order minimum of November 2026; since NAV sizing the minimum is $1,000 (docs/engines.md "Webull settles the record").
 
 ## 2026-12-10
 

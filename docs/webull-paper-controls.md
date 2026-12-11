@@ -596,6 +596,12 @@ reconciliation controls above apply to it unchanged.
   runs as usual and engine trades already in the ledger are held for that run.
 - **Switch.** `ENGINES_MIRROR=0` in Vercel stops new engine trades entering
   the account; trades already there keep being managed and closed.
+- **Hand sales (2026-12-11).** An Owner's exact hand sale of an engine
+  trade's contract is adopted as that trade's exit (`adoptOwnerHandCloses`,
+  site switch `WEBULL_HAND_CLOSE`; [`owner-trades.md`](owner-trades.md)). It
+  runs right after the positions read, before the expiry and holdings checks,
+  sends no order, and logs the adoption in `ledger.handCloses` (no order IDs).
+  The adopted exit's order prefix reads `hand` in the CSVs and the page.
 - **Load.** The engines open at most 20 new trades a run in total (five
   before 2026-11-23; the engines' own limits add up to 17). With Top Picks
   that can be more entries than one mirror run sends inside its time budget

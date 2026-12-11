@@ -143,6 +143,7 @@ import { riskScore as regimeLabRiskScore } from "../lib/regime-lab/exits.mjs";
 import { loadQuantLabs, carryQuantLabs, writeQuantLabs, runQuantLabs, loadQuantLabsResearch, quantLabsEnabled, quantLabsTextEnabled, QUANT_LABS_KEY } from "../lib/labs/index.mjs";
 import { quantValuesOf } from "../lib/labs/factors.mjs";
 import { picksTradePop, stampPopResults, webullPopOutcomes, tradePopEnabled, popRows, popLabSources, loopForecastFor } from "../lib/trade-pop.mjs";
+import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 import { refreshFilingText } from "../lib/labs/filing-text.mjs";
 import { joinedRows as loopJoinedRows } from "../lib/self-loop/ledger.mjs";
 import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } from "../lib/engines/config.mjs";
@@ -41764,11 +41765,20 @@ async function main() {
   // Owner's own hand-trade P/L (lib/owner-trades.mjs ownerPnlAtMarks), so the
   // Owner's gains and losses never resize an engine trade.
   let webullAccountForEngines = null;
+  // Webull settles (lib/engines/webull-settle.mjs, 2026-12-11): engine trade
+  // IDs whose Webull entry ended unfilled, or that the Owner sold by hand at
+  // Webull, so the engine record closes them as not counted.
+  let webullSettleForEngines = null;
   try {
     const ledgerRaw = await readFile(resolve(DATA_DIR, "webull-paper-ledger.json"), "utf8");
     const ledgerParsed = JSON.parse(ledgerRaw);
     ownerDeskForBrief.webull = webullFillSummary(ledgerParsed, { nowMs: Date.now() });
     webullClosedForPop = webullPopOutcomes(ledgerParsed);
+    webullSettleForEngines = webullSettleMap(ledgerParsed, Date.now());
+    if (webullSettleForEngines.size) {
+      const k = [...webullSettleForEngines.values()].reduce((a, x) => ((a[x.kind] = (a[x.kind] || 0) + 1), a), {});
+      console.log(`Webull settles for the engine record: ${Object.entries(k).map(([kind, n]) => `${kind} ${n}`).join(", ")}`);
+    }
     {
       const a = ledgerParsed?.account, en = a && a.engineNav != null && a.engineNav !== "" ? Number(a.engineNav) : NaN;
       const v = Number.isFinite(en) ? en : Number(a?.nav);
@@ -44587,6 +44597,7 @@ async function main() {
           // book and may open share trades (ENGINES_EXTENDED).
           afterClose: enginesAfterClose,
           webullAccount: webullAccountForEngines,
+          webullSettle: webullSettleForEngines,
           // The strategy review pack (2026-12-02): Top Picks' call relief
           // read the same way the Top Picks run reads it (engine longs back
           // to full size and no new Downside put while it is active), this

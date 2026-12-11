@@ -2834,6 +2834,43 @@ carried row leaves the name on our own read); a report date may come from a
 row carried up to 5 days. No rules step: no setup, bar or size changes. The history test
 never passes them. No AI.
 
+## Webull settles the record (2026-12-11)
+
+Owner ask (review of the Webull book, 2026-12-11): the engine record should
+match what Webull actually did. Two closes, both `void` (not counted:
+`NOT_COUNTED` in `config.mjs`, so they never reach learning, the Allocator,
+the brake, the scorecard or the NAV record factor, and set no cooldown):
+
+- `webull-missed`: an open signal-engine trade whose Webull entry ended
+  `missed` with nothing filled, every attempt final and confirmed, the trade
+  not manual and not flagged for review, and its entry window over (the same
+  ET day for a regular-hours entry, the next regular close for one placed out
+  of hours; the mirror could still retry before that). The Fundamentals NKE
+  37.5 put x6 and AMZN 275 put x1 of November 2026 are the two such trades.
+- `owner-hand-close`: the mirror adopted the Owner's own sale of the trade's
+  contract as its exit (`adoptOwnerHandCloses`, see
+  [`owner-trades.md`](owner-trades.md)); the record closes at that sale
+  price, booked against the trade's own fill when it has one. The engine's
+  CRWV 70 put sold by hand in December 2026 is the first.
+
+`lib/engines/webull-settle.mjs` (`webullSettleOf`, `webullSettleMap`) reads
+the Webull ledger the bake already reads before the wipe; `scripts/build.mjs`
+passes the map to `runEngines` as `webullSettle`, and `stepBook` applies it
+before the trade's own exits on that run (left coverage still wins; core
+engines, Top Picks and trades with no ledger row are never touched). The
+history test and the variants never pass it. A missed trade often missed
+because the price ran away, so taking it off the record can lean the record a
+little toward the losers it did fill; it is labeled on every close. Owner
+Settings `ENGINES_WEBULL_SETTLE` (Data & desks → Strategy engines, on) turns
+it off: off, both trades stay on the record as before. No rules step, no AI.
+Test: `node scripts/engines-webull-settle-smoke.mjs` (run by engines-smoke).
+
+**Size gaps (not a bug).** ROT SPY (14 shares on the record, 15 at Webull,
+2026-11-24) and TEC LLY (6 vs 8, 2026-11-25) were raised to the stock order
+minimum of the time, $10,000 (`WEBULL_STOCK_MIN_USD`, label "shares-min").
+Since per-engine NAV sizing (2026-12-02) the minimum is $1,000
+(`NAV.minOrderUsd`), so this no longer moves a normal order.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

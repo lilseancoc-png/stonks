@@ -18,6 +18,7 @@ import { brokerLegKey } from "../lib/webull-position-groups.mjs";
 import * as OT from "../lib/owner-trades.mjs";
 import { ownerSettingDef, runtimeEnvOverrides } from "../lib/owner-settings.mjs";
 import { ENGINES } from "../lib/engines/config.mjs";
+import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -296,6 +297,88 @@ await ok("twin runs: the same engine trades with and without the Owner's hand tr
   assert.deepEqual(b.placed, a.placed, "the engines sent exactly the same orders");
   assert.deepEqual(b.ledger.trades, a.ledger.trades, "every engine trade, fill and state is the same");
   assert.ok(Object.values(a.ledger.trades).some((t) => t.closedQty > 0 || t.state === "closed"), "the twin closed real trades");
+});
+
+// --- 2b. A hand sale of an engine's own contract (2026-12-11) ----------------
+// The Owner sold the engine's CRWV put by hand (Dec 2026). With the site
+// switch WEBULL_HAND_CLOSE the mirror adopts an exact sale as that trade's
+// exit; the Owner's record then drops the order (adoption wins) and the
+// engine record settles it as a hand close (not counted).
+await ok("hand sale: the sleeve lists a fully filled one-leg sale after the baseline, and nothing else", () => {
+  const at = (h) => new Date(Date.parse("2026-11-20T15:00:00.000Z") + h * 3600000).toISOString();
+  const part = appOption(5, "AMD", "SELL", [leg("AMD", "SELL", "CALL", 110, 2)], 2, 3.1, at(0));
+  part.orders[0].filled_quantity = "1";
+  const rec = OT.ingestOrderHistory(OT.emptyOwnerRecord(), [[
+    appOption(1, "CRWV", "SELL", [leg("CRWV", "SELL", "PUT", 70, 1)], 1, 9.5, at(0)),
+    appOption(2, "AMD", "BUY", [leg("AMD", "BUY", "CALL", 100, 1)], 1, 3, at(0)),
+    appOption(3, "QQQ", "SELL", [leg("QQQ", "SELL", "PUT", 390, 1), leg("QQQ", "BUY", "PUT", 345, 1)], 1, 18.4, at(0)),
+    appOption(4, "NVDA", "SELL", [leg("NVDA", "SELL", "CALL", 200, 1)], 1, 5, "2026-10-01T15:00:00.000Z"),
+    part, appOption(6, "TSLA", "SELL", [leg("TSLA", "SELL", "CALL", 300, 1)], 1, 7, at(1)),
+    appStock(7, "ZZZ", "SELL", 5, 50, at(0)),
+  ]]).record;
+  rec.orders[HEX(6)].label = "top-picks-match";
+  const s = OT.ownerSleeve(rec, { positionBaseline: { capturedAtIso: "2026-11-01T00:00:00Z" } });
+  assert.deepEqual(s.sells.map((x) => [x.coid, x.key, x.qty, x.price, x.fees]), [[HEX(1), "CRWV|2027-01-15|PUT|70", 1, 9.5, 0.06]]);
+  assert.equal(s.sells[0].filledIso, at(0));
+});
+await ok("hand sale: an exact sale of an engine's put is adopted as its exit (switch on); off, it waits as before", async () => {
+  const KEY = `CRWV|${EXP_YMD}|PUT|70`;
+  const wb = fakeWebull(), p = eng("fundamentals", "CRWV", { tradeId: "FUN:CRWV-P-11/19/26-11:00", side: "put",
+    contract: { structure: "long", optionType: "put", strike: 70, expiry: EXP, mid: PX, qty: 1 } });
+  const acc = () => mergeEngineTrades(accOf(), engOf([p]), null, { shares: true });
+  let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+  wb.fillOpen();
+  ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+  assert.equal(ledger.trades[p.tradeId].state, "open"); assert.equal(ledger.trades[p.tradeId].openQty, 1);
+  // The Owner sells that one put in the Webull app: the account is flat on it.
+  const soldIso = new Date(T0 + 4 * MIN).toISOString();
+  wb.ownerOptions = { [KEY]: -1 }; wb.history = [appOption(9, "CRWV", "SELL", [leg("CRWV", "SELL", "PUT", 70, 1)], 1, 5.5, soldIso)];
+  // Switch off: the old behavior, a "needs a look" alert and the trade waits.
+  const offSleeve = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  assert.equal(offSleeve.owner.sells.length, 1);
+  const off = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: structuredClone(ledger), nowMs: T0 + 6 * MIN, owner: offSleeve.owner });
+  assert.ok(off.ledger.reconciliation.blockedTradeIds.includes(p.tradeId), JSON.stringify(off.ledger.reconciliation));
+  assert.equal(off.ledger.trades[p.tradeId].state, "open"); assert.equal(off.summary.handClosed, undefined);
+  // Switch on: adopted as the exit, nothing sent, the account reads clean.
+  const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+  const n = wb.placed.length;
+  const on = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner, execution: { handCloses: true } });
+  ledger = on.ledger;
+  const t = ledger.trades[p.tradeId];
+  assert.equal(on.summary.handClosed, 1); assert.equal(wb.placed.length, n, "no order sent");
+  assert.equal(t.state, "closed"); assert.equal(t.mirrorCloseReason, "owner-hand-close"); assert.equal(t.closedQty, 1); assert.equal(t.closeFillPrice, 5.5);
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation));
+  assert.ok(!(ledger.reconciliation.ownerAlerts || []).length); assert.equal(ledger.reconciliation.blockedTradeIds.length, 0);
+  // The engine record reads it as a hand close at the sale price.
+  assert.deepEqual(webullSettleMap(ledger, T0 + 7 * MIN).get(p.tradeId), { kind: "hand-close", price: 5.5, at: soldIso });
+  // The next owner scan drops the adopted order: it is the trade's exit now.
+  const again = await OT.scanOwnerOrders({ client: wb, accountId: "PAPER1", record: offSleeve.record, ledger, nowMs: T0 + 8 * MIN });
+  assert.ok(!again.record.orders[HEX(9)], "adopted order left the Owner's record");
+  assert.equal(again.counts.removed, 1);
+  // Later runs leave the closed trade alone, even while the engine record still holds it open.
+  const later = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 12 * MIN, owner: OT.sleeveForMirror(again.record, ledger), execution: { handCloses: true } });
+  assert.equal(wb.placed.length, n); assert.equal(later.ledger.reconciliation.status, "matched", JSON.stringify(later.ledger.reconciliation));
+});
+await ok("hand sale: not adopted when it is not exact (part of the trade sold, or more sold than the engine held)", async () => {
+  const KEY = `CRWV|${EXP_YMD}|PUT|70`, soldIso = new Date(T0 + 4 * MIN).toISOString();
+  const setup = async (qty, owned) => {
+    const wb = fakeWebull(), p = eng("fundamentals", "CRWV", { tradeId: "FUN:CRWV-P-11/19/26-11:00", side: "put",
+      contract: { structure: "long", optionType: "put", strike: 70, expiry: EXP, mid: PX, qty } });
+    const acc = () => mergeEngineTrades(accOf(), engOf([p]), null, { shares: true });
+    let { ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger: null, nowMs: T0 });
+    wb.fillOpen();
+    ({ ledger } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 3 * MIN }));
+    wb.ownerOptions = { [KEY]: -owned }; wb.history = [appOption(9, "CRWV", "SELL", [leg("CRWV", "SELL", "PUT", 70, owned)], owned, 5.5, soldIso)];
+    const { owner } = await sleeveOf(wb, ledger, T0 + 6 * MIN);
+    const out = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: T0 + 6 * MIN, owner, execution: { handCloses: true } });
+    return { out, p };
+  };
+  // Sold 1 of the engine's 2: not the whole trade, so the old alert path.
+  const a = await setup(2, 1);
+  assert.equal(a.out.summary.handClosed, undefined); assert.notEqual(a.out.ledger.trades[a.p.tradeId].state, "closed");
+  // Sold 2 while the engine held 1: the Owner went short; never adopted.
+  const b = await setup(1, 2);
+  assert.equal(b.out.summary.handClosed, undefined); assert.notEqual(b.out.ledger.trades[b.p.tradeId].state, "closed");
 });
 
 // --- 3. Reconciliation unit checks -------------------------------------------
