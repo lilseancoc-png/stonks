@@ -206,7 +206,9 @@ for (const sport of requested ? [requested] : ALL) {
       + (sport === 'nba' && sources.reference?.kalshi ? ' ' + kalshiPropsLine(sources.reference.kalshi) : '')
       // The book grid's extra books' own read (2026-12-10): its state only;
       // a failed one never fails the run.
-      + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '');
+      + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
+      // An oversized book-price read split by market (2026-12-11): the part count.
+      + (sources.reference?.split_parts ? ` reference_parts=${sources.reference.split_parts}` : '');
     if (sport === 'nba') {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;

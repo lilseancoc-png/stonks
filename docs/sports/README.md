@@ -783,7 +783,12 @@ through the MCP. No AI call and no new PropLine request.
   request of their own, player and game markets together (`grid_quotes`,
   `extra_books`, `extra_books_state`; since 2026-12-10: in the pricing books'
   request they pushed the NBA player read past its 64 MB cap on a full slate,
-  and a failed extra-books read now only leaves them off the grid). They are stored apart
+  and a failed extra-books read now only leaves them off the grid; since
+  2026-12-11 a pricing read still over the cap on a 15-game slate is split
+  into two halves of the stats, and each half into two again if needed, at
+  most six more PropLine requests, `split_parts` on the reference source and
+  `reference_parts=` in the scan log, `splitOdds` / `joinOddsParts` in
+  `prop-sources.mjs`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the
   stale-line flag or the research copy. Underdog posts no NFL on PropLine.
   Switch `SPORTS_UNDERDOG`.
