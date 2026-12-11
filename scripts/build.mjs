@@ -15746,6 +15746,15 @@ export function blsPublishedScheduleEvents(nowMs = Date.now()) {
   }).filter(Boolean);
 }
 
+// The hand-checked rows dated after the live BLS read's last row (its ICS
+// file covers one calendar year), while the table is under 30 days old.
+export function blsScheduleGapEvents(live, nowMs = Date.now()) {
+  const dates = (live || []).map((e) => String(e?.date || "")).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const after = dates[dates.length - 1] || null;
+  if (!after) return { after: null, rows: [] };
+  return { after, rows: blsPublishedScheduleEvents(nowMs).filter((e) => !e.stale && e.date > after) };
+}
+
 // Annual / list-view tables (`home.htm`, `MM_sched_list.htm`): Date / Time / Release.
 export function parseBlsScheduleListHtml(html, { sourceUrl } = {}) {
   const events = [];
@@ -16009,8 +16018,19 @@ export async function fetchOfficialCalendarEvents(startMs, cutoffMs, {nowMs=Date
   await Promise.all([
     (async () => {
       try {
-        addInWindow(await fetchBlsOfficialCalendar(startMs, cutoffMs));
+        const live = await fetchBlsOfficialCalendar(startMs, cutoffMs);
+        addInWindow(live);
         status.bls = true;
+        // BLS's file stops at the end of its year (2026-12-30 on 2026-12-11),
+        // so next January's jobs report, JOLTS and CPI had no dated row and
+        // the jobs report fell back to an estimate on New Year's Day. Dates
+        // past the live file's last row come from the hand-checked table.
+        const gap = blsScheduleGapEvents(live, nowMs);
+        if (gap.rows.length) {
+          addInWindow(gap.rows);
+          fallbacks.bls = { kind: "published-schedule-gap", after: gap.after, verifiedAt: BLS_SCHEDULE_VERIFIED_AT, validThrough: BLS_SCHEDULE_VALID_THROUGH };
+          console.log(`    · BLS dates after ${gap.after} from its schedule checked ${BLS_SCHEDULE_VERIFIED_AT}`);
+        }
       } catch (err) {
         status.bls = false;
         console.log(`    ⚠ official BLS calendar failed: ${err.message}`);
@@ -16819,9 +16839,12 @@ function buildReleaseSchedule(asOf) {
 // (the MCP's get_event_risk and evaluate_position) dropped the jobs report,
 // CPI and PCE. High: the prints the Fed and the market trade on; medium:
 // the rest. A row the official calendar already ranked keeps its own value.
+// PPI is high since 2026-12-11: the official BLS row it replaces was already
+// high (officialReleaseImportance), it feeds the core PCE estimate, and as
+// medium the MCP's event risk and position checks left it out.
 export const ECON_REPORT_IMPORTANCE = Object.freeze({
   nfp: "high", unrate: "high", "cpi-mom": "high", "cpi-yoy": "high", "core-cpi-mom": "high", "core-cpi-yoy": "high", "core-pce-mom": "high",
-  "ppi-mom": "medium", jolts: "medium", "ism-mfg": "medium", "gdp-final": "medium", "durable-goods-mom": "medium",
+  "ppi-mom": "high", jolts: "medium", "ism-mfg": "medium", "gdp-final": "medium", "durable-goods-mom": "medium",
 });
 const ECON_REPORTS = [
   { subtype: "nfp",          label: "Non-Farm Payroll",      schedule: "empSit", series: "PAYEMS",   bls: "CES0000000001",     format: "nfp"  },

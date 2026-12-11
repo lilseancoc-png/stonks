@@ -20,6 +20,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-11
+
+### Fixed
+- The GDELT news row no longer flips to "carried" on builds where GDELT answered for no stock: when Mingstreet's own headline counts stand in (the engines already use them), source health shows the row ok with the stand-in, as it did on builds with thin GDELT coverage. This was the three-day "bad" streak behind the open data-health alert (#1050). No AI.
+- January's jobs report, unemployment rate and JOLTS have their real dates again (Jan 8 and Jan 5, 2027). BLS's calendar file stops at the end of its year, so the calendar put the jobs report on New Year's Day (a market holiday, marked estimated) and JOLTS on an estimate; dates after the live file's last row now come from the hand-checked BLS table (re-checked against bls.gov on 2026-12-10, usable to 2027-01-09). PPI now ranks high, like the official BLS row it replaces, so the MCP's event risk and position checks list it. No AI.
+- The event desk journal is kept from build to build. Each build read the saved list under the wrong name and started an empty journal, so no Fed decision, CPI print or earnings report was ever measured after the fact. No AI.
+
 ## 2026-12-10
 
 ### Added
