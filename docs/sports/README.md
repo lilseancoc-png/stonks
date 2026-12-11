@@ -1170,8 +1170,9 @@ through the MCP. No AI call and no new PropLine request.
   one extra-books request with Underdog). Each app's price is read its own
   way (`PRICE_MEANING`): Sleeper's price is its per-pick multiplier (shown as
   a decimal), Dabble's two prices are zero-margin (the app's own lean),
-  Pick6 posts a flat +100 (More-only lines have no Less; alt rungs keep any
-  payout multiplier), ParlayPlay's format is not documented (prices kept as
+  Pick6 posts a flat +100 (More-only lines have no Less; a side may carry a
+  payout multiplier such as 0.9x, shown as sent; alt rungs keep any payout
+  multiplier), ParlayPlay's format is not documented (prices kept as
   sent, lean marked unconfirmed). Main line: PropLine's `main` row, else a
   `standard` row, else the two-sided pair closest to an even lean; up to 8
   other lines kept as alt rungs. Stored apart as `pk` in the line history (a
