@@ -169,6 +169,7 @@ const noLine = starsWithoutLines({ sport: 'nba', game, rows, players, ranked: ra
 assert.deepEqual(noLine.map((x) => [x.player_id, x.reason]), [['p1', 'no_line']], 'a star PrizePicks posts nothing for');
 assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows: rows.map((r) => ({ ...r, minutes: 20 })), players, ranked: dtdDefault, lines, reports: dtd.reports }), [], 'bench players are not stars');
 assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: dtdDefault, lines: [], reports: dtd.reports }), [], 'no lines posted for the game yet: nobody is flagged');
+assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: wontPlay, lines, reports: [...injured, { name: 'Test One', team: 'lal', status: 'Day-To-Day', detail: 'He won\u2019t play Friday.' }] }), [], 'a star whose report says he will not play is expected to have no line');
 assert.deepEqual(starsWithoutLines({ sport: 'nfl', game, rows, players, ranked: dtdDefault, lines, reports: dtd.reports }), [], 'NBA only');
 assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: dtdBoard, lines, reports: dtd.reports }), [], 'nobody missing once the board keeps him');
 const push = rankGameProps({ ...args, lines: [ { ...lines[0], threshold: 20 } ] }).picks[0];
