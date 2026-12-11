@@ -742,6 +742,72 @@ request, no AI call. Research only: never a pick, a model input or an order.
   stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
   `sports-sleeper-smoke`), plus the MCP and browser checks.
 
+## Outlier-book bets (2026-12-11)
+
+Owner idea: "if lets say 8 books avg for Curry pt is 25 and ours is 24 pt and
+1 of those 8 books has curry at 20 pts we should take the over." Then the
+consensus measures to use: arithmetic mean, median, leave-one-out, weighted by
+book accuracy, no-vig chance at the same line (the market-implied curve across
+all lines is the probability-ranges build). `lib/sports/outlier-book.mjs`
+(`outlier-book-1`) turns one book far from the rest into a bet toward the rest
+at that book, when our own model sides with the rest. Rules only: no AI call,
+no new PropLine request (it reads the line history the props scan already
+writes). Research only: never a pick, a model input or an order.
+
+- **Player lines.** For each stat line, every priced row (sportsbooks,
+  Polymarket US after its fee, Underdog) and PrizePicks' own line is judged
+  against the **other** books only (leave-one-out, 3+ others; Kalshi rungs and
+  Polymarket International are never judged and never in the yardstick). The
+  consensus is the median of the other books' landing spots (line + spread x
+  z(no-vig Over chance), `book-grid.mjs`); the weighted consensus replaces it
+  only for a stat whose book-accuracy recalibration passed (300+ graded rows
+  and a held-out win, `recal[stat].weighted_consensus.passes`; none has yet).
+  An outlier sits 1.5 points or 12% of the consensus from it, whichever is
+  larger. Our model's forecast must sit on the consensus side of the book's
+  line; no forecast, no bet.
+- **The chance at the book's line.** From the other books' median no-vig
+  chance at that same line when 3+ of them post it (`chance_source:
+  same_line`), else off the consensus curve through one helper,
+  `consensusOverAt(landing, line, sd)` (`curve`). The curve is read at 1.25x
+  the stat's width (`OUTLIER_BET.curveWiden`, `curve_widen` on the row): on
+  the Dec 3-8 NBA book-accuracy rows (2,725) the consensus missed with 1.13x
+  the expected variance overall and up to 1.52x for steals, so a normal curve
+  at the plain width overstates a far line. Each row keeps `sd` and
+  `sd_source` and is marked `chance_tested: false` until the record has
+  graded 300 of these bets (`chance_check`).
+- **Price.** A sportsbook bet at its own price (`need` = 1 / decimal); a
+  PrizePicks or Underdog pick needs 57.7% (2-pick Power play; Underdog's
+  payout can differ by pick). Listed from +1% return at the consensus chance.
+  A book whose line has not moved for 2+ hours while the others did is
+  `stale_risk` and tiered **check the line**.
+- **Game lines.** Totals and spreads with 4+ books: each book's landing spot
+  against the others' median (NBA 3 / 2.5 points, NFL 2 / 2, MLB 1 / 0.75,
+  soccer 0.4 / 0.4 goals for total / margin), the chance through the same
+  helper at the team model's own fitted width, the team model's chance on
+  the bet above 50%, -110 assumed (`price_assumed`, tier **price assumed**).
+  Moneylines: a book's no-vig chance 4+ points under the other books' median
+  while the team model gives more than that book; the bet at its own price
+  (three-way for soccer).
+- **Every measure shown.** Each row carries `consensus_measures`: `used`
+  (weighted or median), the median, the mean, `leave_one_out: true`, the
+  weighted landing or why there is none, and the same-line block (books,
+  median and mean no-vig Over chance) when others post the book's line.
+- **Where it shows.** Best bets list `outlier_book` (ten a sport; better than
+  fair first, then price assumed, then check the line; one per player, one per
+  game and kind), an "Outlier book" tag on the props board's picks
+  (`outlier_book`, route op `props`), the MCP's `sports_best_bets` (`list:
+  outlier_book`) and `sports_get_board` (`outlier_book` on each line). No
+  reason paragraph (template reasons only, $0 AI).
+- **Record.** Frozen and graded with the rest of best bets, on its own:
+  `record.summary.outlier_book` (by kind and by book, the average need, the
+  verdict: proven only with 30+ decided and the whole Wilson range above what
+  they needed) and `chance_check` (the stated chance against the share that
+  won, by chance source, judged from 300 graded).
+- **Switch.** Owner Settings site switch `SPORTS_OUTLIER_BOOK` (Vercel `0`
+  too): off drops the list, the tag and the field; the record stays. Test:
+  `node scripts/sports-outlier-book-smoke.mjs` (run by
+  `sports-best-bets-smoke`).
+
 ## Reason paragraphs (2026-12-10)
 
 Owner asks: "we can use haiku reason paragraph on best bets and for any other
