@@ -20,6 +20,14 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-11
+
+### Fixed
+- MCP `get_earnings_setup` reads the earnings files in their real shapes: the last call (`earnings-calls.json` keyed by symbol, plus the guidance table and summary points from `transcript-<SYM>.json`), the Owner's Top Picks event plan (`earnings-week-plan.json` `plans`) and Earnings Forecast (`earnings-forecast.json` `companies`, cut to the quarter, revenue, EPS and their ranges). All three were null for every stock.
+- MCP `get_running_costs` matches the Running costs page: Eastern-day rows first, the month's budget on trading days, the page's projection (about $50 for December where the tool said about $57 on calendar days), an average per trading day, and a `NO_BILL` warning while no Anthropic bill has been read.
+- MCP `get_live_quotes` answers a symbol it cannot quote (such as `^VIX`) on its own row instead of failing the whole call, and leaves out a Yahoo bid / ask that sits 1%+ from the last price (overnight QQQ read $632.60 with a $717 bid).
+- MCP `whats_changed_for_me` / `get_event_risk` name an engine's share trade "shares", not "call", in `held_now` / `held_by`; `get_data_health` says when the Owner brief last checked the desks (`desks_checked_at`).
+
 ## 2026-12-10
 
 ### Added
