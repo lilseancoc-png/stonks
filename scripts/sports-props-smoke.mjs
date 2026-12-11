@@ -2,7 +2,7 @@
 // Entirely offline; provider responses below are made-up fixtures.
 import assert from 'node:assert/strict';
 import { normalizeOdds, normalizeInjuries, loadPropSources, normalizeGameLines } from '../lib/sports/prop-sources.mjs';
-import { rankGameProps, lineMatchesGame, playerFor, currentTeam } from '../lib/sports/props.mjs';
+import { rankGameProps, lineMatchesGame, playerFor, currentTeam, starsWithoutLines } from '../lib/sports/props.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { capturePropPicks, propRecordView, breakevenCheck, RECORD_BREAKEVEN } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -141,6 +141,37 @@ assert.equal(rankGameProps({ ...args, players: players.slice(0, 1) }).picks.leng
 assert.equal(rankGameProps({ ...args, rows: rows.slice(0, 4) }).picks.length, 0);
 assert.equal(rankGameProps({ ...args, injuries: { ...injuries, reports: [...injured, { name: 'Test One', status: 'Questionable' }] } }).picks.length, 1);
 assert.equal(rankGameProps({ ...args, injuries: { ...injuries, reports: [...injured, { name: 'Test One', status: 'Available', detail: 'A minutes restriction is expected.' }] } }).picks.length, 1);
+// Questionable players (2026-12-11, a day-to-day star had no board lines):
+// skipped from the picks as `questionable`, Out as `out`; the MCP board keeps
+// his lines (keepQuestionable) tagged `availability`, never as a pick.
+const dtd = { ...injuries, reports: [...injured, { name: 'Test One', team: 'lal', status: 'Day-To-Day', detail: 'He is questionable for Friday’s game due to a left knee contusion.' }] };
+const dtdDefault = rankGameProps({ ...args, injuries: dtd, includeCandidates: true });
+assert.ok(dtdDefault.skipped.questionable >= 1 && dtdDefault.skipped.out >= 1 && !('availability_unresolved_or_out' in dtdDefault.skipped), 'questionable and Out are counted apart: ' + JSON.stringify(dtdDefault.skipped));
+assert.ok(!(dtdDefault.ranked_candidates || []).some((c) => c.player_id === 'p0'), 'the scan leaves a questionable player out');
+assert.deepEqual(dtdDefault.player_skips.p0, { questionable: 2 }, 'why each player was left out is kept (not enumerable)');
+assert.ok(!('player_skips' in JSON.parse(JSON.stringify(dtdDefault))));
+const dtdBoard = rankGameProps({ ...args, injuries: dtd, includeCandidates: true, keepWeak: true, keepQuestionable: true });
+const p0Lines = dtdBoard.ranked_candidates.filter((c) => c.player_id === 'p0');
+assert.equal(p0Lines.length, 2, 'the board keeps both of his lines');
+assert.ok(p0Lines.every((c) => c.availability?.state === 'questionable' && c.availability.status === 'Day-To-Day' && /knee/.test(c.availability.detail)), 'tagged with his report');
+assert.ok(p0Lines[0].evidence.some((e) => e.label === 'His availability') && !p0Lines[0].evidence.some((e) => e.label === 'Lineup risk' && /Test One/.test(e.text)), 'his own report is his availability, not a teammate\'s lineup risk');
+assert.ok(!dtdBoard.picks.some((c) => c.player_id === 'p0') && dtdBoard.picks.length === 1, 'never one of the picks');
+assert.ok(!dtdBoard.ranked_candidates.some((c) => c.player_id === 'p2'), 'Out stays off the board');
+const limitedBoard = rankGameProps({ ...args, injuries: { ...injuries, reports: [...injured, { name: 'Test Two', team: 'gs', status: 'Active', detail: 'He will play on a minutes restriction.' }] }, includeCandidates: true, keepWeak: true, keepQuestionable: true });
+assert.ok(limitedBoard.ranked_candidates.filter((c) => c.player_id === 'p1').every((c) => c.availability?.state === 'limited'), 'a minutes limit is tagged limited');
+const wontPlay = rankGameProps({ ...args, injuries: { ...injuries, reports: [...injured, { name: 'Test One', team: 'lal', status: 'Day-To-Day', detail: 'He won’t play Friday.' }] }, includeCandidates: true, keepWeak: true, keepQuestionable: true });
+assert.ok(wontPlay.skipped.out >= 2 && !wontPlay.ranked_candidates.some((c) => c.player_id === 'p0'), '"won\'t play" in the report counts as out');
+// Star check: a 28+ minute regular with no line is named, with why.
+const stars = starsWithoutLines({ sport: 'nba', game, rows, players, ranked: dtdDefault, lines, reports: dtd.reports });
+assert.deepEqual(stars.map((x) => [x.player_id, x.team, x.reason]), [['p0', 'lal', 'questionable']], 'Test One is a star kept out as questionable; Test Out is Out (expected), Test Two has lines: ' + JSON.stringify(stars));
+assert.ok(/questionable/.test(stars[0].why) && stars[0].minutes === 32 && stars[0].status === 'Day-To-Day');
+const noLine = starsWithoutLines({ sport: 'nba', game, rows, players, ranked: rankGameProps({ ...args, lines: lines.filter((l) => l.player_name !== 'Test Two'), includeCandidates: true, keepWeak: true, keepQuestionable: true }), lines: lines.filter((l) => l.player_name !== 'Test Two'), reports: injured });
+assert.deepEqual(noLine.map((x) => [x.player_id, x.reason]), [['p1', 'no_line']], 'a star PrizePicks posts nothing for');
+assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows: rows.map((r) => ({ ...r, minutes: 20 })), players, ranked: dtdDefault, lines, reports: dtd.reports }), [], 'bench players are not stars');
+assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: dtdDefault, lines: [], reports: dtd.reports }), [], 'no lines posted for the game yet: nobody is flagged');
+assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: wontPlay, lines, reports: [...injured, { name: 'Test One', team: 'lal', status: 'Day-To-Day', detail: 'He won\u2019t play Friday.' }] }), [], 'a star whose report says he will not play is expected to have no line');
+assert.deepEqual(starsWithoutLines({ sport: 'nfl', game, rows, players, ranked: dtdDefault, lines, reports: dtd.reports }), [], 'NBA only');
+assert.deepEqual(starsWithoutLines({ sport: 'nba', game, rows, players, ranked: dtdBoard, lines, reports: dtd.reports }), [], 'nobody missing once the board keeps him');
 const push = rankGameProps({ ...args, lines: [ { ...lines[0], threshold: 20 } ] }).picks[0];
 assert.ok(push.history.pushes > 0 && push.history.hits < push.history.games, 'pushes never count as wins');
 

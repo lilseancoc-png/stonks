@@ -546,7 +546,13 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const bd = (await tool('sports_get_board', { sport: 'nba' })).structuredContent;
   const BL = bd.results.lines;
   ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
-  ok(!BL.some((l) => l.player_id === gsStar.player_id), 'board: a questionable player is left out, as on the props board');
+  const qLines = BL.filter((l) => l.player_id === gsStar.player_id);
+  ok(qLines.length >= 1 && qLines.every((l) => l.availability?.state === 'questionable' && l.availability.status === 'Questionable'), 'board: a questionable player\'s lines are shown, tagged (2026-12-11: a day-to-day star had none): ' + JSON.stringify(qLines.map((l) => l.availability)));
+  ok(bd.warnings.some((w) => /^QUESTIONABLE: \d+ line\(s\).*questionable/.test(w) && w.includes(gsStar.name)), 'board: a QUESTIONABLE warning names him');
+  ok(bd.results.games.every((g) => g.questionable_players?.includes(gsStar.name) && !('availability_unresolved_or_out' in (g.skipped || {}))), 'board: each game counts its questionable players: ' + JSON.stringify(bd.results.games.map((g) => g.skipped)));
+  ok(BL.filter((l) => l.player_id !== gsStar.player_id).every((l) => !l.availability), 'board: a cleared player carries no availability tag');
+  ok(bd.results.stars_without_lines?.length === 1 && bd.results.stars_without_lines[0].name === 'BOS Player 3' && bd.results.stars_without_lines[0].reason === 'no_line' && bd.warnings.some((w) => /^STAR_NO_LINES: BOS Player 3 \(BOS\) has no line on the board: PrizePicks has no line/.test(w)), 'board: a 28+ minute regular with no line is flagged STAR_NO_LINES');
+  ok(!bd.results.stars_without_lines.some((x) => x.player_id === gsStar.player_id || x.player_id === bosStar.player_id), 'board: stars with lines (questionable included) are not flagged');
   ok(BL.every((l) => ['hit_last5', 'hit_last10', 'hit_last20', 'hit_last50'].every((k) => k in l) && /^\d+\/\d+$/.test(l.hit_last50) && +l.hit_last50.split('/')[1] >= +l.hit_last20.split('/')[1]), 'board: hit counts over 5, 10, 20 and 50 games');
   ok(BL.every((l) => l.game_id === 'mnext1' && ['over', 'under'].includes(l.side) && (l.model_chance == null || (l.model_chance > 0 && l.model_chance < 1))), 'board: each line with the model chance');
   const sorted = BL.map((l) => (l.book_chance ?? l.model_chance ?? -1));
@@ -556,6 +562,7 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const BE = be.results.entries;
   ok(BE.length >= 1 && BE.every((e) => e.picks.length === 2 && new Set(e.picks.map((x) => x.player_id)).size === 2 && /entry=/.test(e.pick_builder_link)), 'build: entries of two different players with a Pick Builder link');
   ok(BE.every((e) => e.picks.every((x) => x.chance_source === 'book' && x.book_chance === x.chance)), 'build: book chances as asked');
+  ok(BE.every((e) => e.picks.every((x) => x.player_id !== gsStar.player_id)) && be.warnings.some((w) => /^QUESTIONABLE_LEFT_OUT: .*/.test(w) && w.includes(gsStar.name)), 'build: a questionable player is left out of entries, with a warning');
   ok(BL.some((l) => l.book_chance != null && l.book_count === 3), 'board: the books’ no-vig chance where they price the line');
   ok(BE.every((e, i) => i === 0 || BE[i - 1].expected_roi_if_unrelated >= e.expected_roi_if_unrelated), 'build: best first');
   ok(BE.every((e) => { const d = decodePrefill(new URL(e.pick_builder_link).searchParams.get('entry')); return d && !JSON.stringify(d).match(/probab|chance/); }), 'build: the link carries no chances');
