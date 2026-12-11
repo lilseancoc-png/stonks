@@ -99,6 +99,7 @@ import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../li
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
+import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels } from "../lib/macro-levels.mjs";
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
@@ -19247,7 +19248,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -22591,6 +22592,11 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
     // trend) and the one-line summary the AI grader reads. structuralVeto()
     // keeps a new call off a company in distress (PICKS_CREDIT_VETO).
     r.credit = companyCreditContext(sym, data.credit);
+    // tastytrade's vol line (2026-12-10, lib/tastytrade.mjs; Owner-only
+    // tastytrade-metrics.json, threaded as opts.broker): IV rank and
+    // percentile, realized vol, IV by expiry, beta, borrow, the next report.
+    // Context for the AI grader only (PICKS_GRADER_BROKER); never a grade input.
+    r.broker = opts.broker ? (tastyGraderLine(opts.broker.rows?.[sym], opts.broker.today) || null) : null;
     scored.push(r);
     const pg = peerGroupOf(sym, data);
     (peerIndex[pg] ||= []).push({ symbol: sym, total: r.total, tier: r.recommendation.tier, label: r.recommendation.label });
@@ -23869,6 +23875,12 @@ export function creditDistress(r) {
 function creditGraderBlock(r) {
   const line = r?.credit?.line;
   return line ? `\nCOMPANY CREDIT (its own bonds over Treasuries; context, weigh it): ${line}` : "";
+}
+// The AI grader's tastytrade vol line (PICKS_GRADER_BROKER, 2026-12-10; one
+// line of facts; empty when the name has no fresh tastytrade row).
+function brokerGraderBlock(r) {
+  const line = PICKS_GRADER_BROKER ? r?.broker : null;
+  return line ? `\nOPTIONS VOL (tastytrade, today; context, weigh it): ${line}` : "";
 }
 // The macro block (PICKS_MACRO_CONTEXT=1, PICKS_MACRO_BLOCK_PTS > 0): a call
 // whose macro fit reads -0.5 or lower, or a put at +0.5 or higher, fights the
@@ -30763,6 +30775,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
       const userMsg = buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
         macroGraderBlock(r, side, graderMacroContext) +
         creditGraderBlock(r) +
+        brokerGraderBlock(r) +
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
         fullPicture(r, side) +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
@@ -42516,6 +42529,36 @@ async function main() {
     console.log("[company-credit] off (COMPANY_CREDIT=0)");
     companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
   }
+  // tastytrade market data (lib/tastytrade.mjs, 2026-12-10, owner: "lets
+  // start integrating all our new API into our site features and data"): one
+  // login and two metrics calls for every covered name (IV rank and percentile
+  // over the past year, IV by expiry, realized vol, beta, borrow, liquidity,
+  // the next report's date and time of day). Owner-only file; read by the
+  // engines (an IV band for names whose own IV history is thin, an earnings
+  // date backup), the Top Picks grader line (PICKS_GRADER_BROKER) and report
+  // time fill (TASTYTRADE_EARNINGS), the Quant labs card and the MCP. A failed
+  // login keeps the prior rows (marked stale, five days at most) and every
+  // reader falls back to the sources it used before. No AI. TASTYTRADE=0
+  // writes an empty "off" file. The log prints counts only (it is public).
+  let tastyMetrics = null;
+  const tastyToday = etDateKey(new Date(builtAtIso));
+  const tastyIsEtf = (sym) => SECTORS[sym] === "ETF";
+  const tastyOwnOf = (sym) => chains[sym]?.ivRank || null;
+  if (tastyEnabled()) {
+    try {
+      const prior = await readPriorDataJson(TASTY_METRICS_KEY);
+      const out = await refreshTastyMetrics({ symbols: TICKERS, prior: prior && !prior.off ? prior : null, nowMs: Date.parse(builtAtIso) || Date.now() });
+      tastyMetrics = { ...out.payload, checks: tastyChecks(out.payload, chains, tastyToday, { isEtf: tastyIsEtf, ownOf: tastyOwnOf }) };
+      const ck = tastyMetrics.checks;
+      console.log(`[tastytrade] ${out.stats.fresh}/${out.stats.of} names read, ${out.stats.carried} carried; ${ck.thinIv.length} with a thin own IV history; earnings: ${ck.earningsFilled.length} date(s) and ${ck.earningsSessions.length} time(s) to fill, ${ck.earningsDisagree.length} disagreement(s); ${out.stats.calls} call(s)${out.payload.error ? "; the login or the read failed (prior rows kept)" : ""}`);
+    } catch (err) {
+      console.warn(`[tastytrade] skipped (${err?.code || "error"}); prior file kept`);
+      tastyMetrics = await readPriorDataJson(TASTY_METRICS_KEY);
+    }
+  } else {
+    console.log("[tastytrade] off (TASTYTRADE=0)");
+    tastyMetrics = tastyOffPayload(Date.parse(builtAtIso) || Date.now());
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -42536,6 +42579,7 @@ async function main() {
     { staleCopies: staleTickerCopies },
   );
   if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
+  if (tastyMetrics) await writeFile(resolve(DATA_DIR, TASTY_METRICS_KEY), JSON.stringify(tastyMetrics), "utf8").catch(() => console.warn("[tastytrade] file not written"));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
   if (corporate) await writeFile(resolve(DATA_DIR, CORPORATE_STRUCTURE_KEY), JSON.stringify(corporate), "utf8");
   await writeLeverageDistress(DATA_DIR, leverageDistress);
@@ -43577,6 +43621,9 @@ async function main() {
   };
   const scannerExtras = {
     forcedLiquidation,
+    // tastytrade's vol line for the AI grader (lib/tastytrade.mjs,
+    // PICKS_GRADER_BROKER): rows of the Owner-only metrics file. Context only.
+    broker: PICKS_GRADER_BROKER && tastyMetrics?.rows ? { rows: tastyMetrics.rows, today: tastyToday } : null,
     pendingBuyouts: pendingBuyoutsForPicks,
     // Crowd & positioning facts per name (structuralVeto, AI grader lines)
     // and the day's shadow block (run archive). Both measurement-first.
@@ -43682,6 +43729,22 @@ async function main() {
         if (eb.filled.length) console.log(`[webull-data] earnings backup: ${eb.filled.length} name(s) with no main-source date use Webull's for this Top Picks run`);
       } catch (err) {
         console.warn(`[webull-data] earnings backup skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
+    }
+    // tastytrade report dates and times (2026-12-10, lib/tastytrade.mjs;
+    // Owner Settings TASTYTRADE_EARNINGS): on the same copy-on-write view, a
+    // name with no upcoming date from Yahoo / Nasdaq or Webull takes
+    // tastytrade's, and a date whose time of day is not set ("TBD") takes
+    // tastytrade's time when both name the same day (the before-the-open
+    // cut-off, the event defer window and the implied move read it). Nothing
+    // public reads the copy.
+    if (process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows) {
+      try {
+        const te = chainsWithTastyEarnings(picksChains, tastyMetrics, tastyToday, { isEtf: tastyIsEtf });
+        picksChains = te.chains;
+        if (te.filled.length || te.sessions.length) console.log(`[tastytrade] earnings for this Top Picks run: ${te.filled.length} date(s) where no other source had one, ${te.sessions.length} report time(s) where ours was not set`);
+      } catch (err) {
+        console.warn(`[tastytrade] earnings fill skipped (${err?.code || "error"})`);
       }
     }
     const picksInfo = await writeTopPicksFile(picksChains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, picksPrev, scoringVolumeFlags, riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, picksAccuracyPrev?.closed ?? null, gradesHistoryPrev?.latest ?? null, {...scannerExtras,marketAssessment,marketMode:topPicksMarketMode,ownerControls:ownerControlsRun,loopPlan}, picksAccuracyPrev?.open ?? null, true, thesisProseCachePrev, streaksInfo.map, regimeLabRun);
@@ -44342,6 +44405,13 @@ async function main() {
     // has no upcoming date for; the engines use it to stay out of the
     // report, never to open a run-in trade (lib/engines/index.mjs).
     earningsBackup: webullW3?.backup ? earningsBackupMap(TICKERS, webullW3.backup, etDateKey(new Date(builtAtIso)), { isEtf: (s) => SECTORS[s] === "ETF" }) : null,
+    // tastytrade (2026-12-10, lib/tastytrade.mjs): the next report's date and
+    // time after the Webull backup (Owner Settings TASTYTRADE_EARNINGS), and
+    // the past-year IV percentile for names whose own IV history is still
+    // short (ENGINES_TASTY_IV): the options cheap / rich read that sets
+    // options or shares. Fresh rows only for the IV; both off = as before.
+    brokerEarnings: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+    brokerIv: process.env.ENGINES_TASTY_IV !== "0" && tastyMetrics?.rows ? tastyIvFeed(tastyMetrics, TICKERS, tastyOwnOf) : null,
     unusual: scoringUnusual, crowdRollup: crowdPayload?.rollup || null,
     // Live data pack (2026-11-20): Webull large-order flow for the Flow
     // engine's big-order paper trial (sessions before today only), and

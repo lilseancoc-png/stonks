@@ -798,6 +798,21 @@ last price, it prices at that last price (bid = ask = last,
 (<why>)"). Option orders keep Yahoo quotes: Webull's free option quotes are 15
 minutes late. At most two snapshot calls per share symbol a run.
 
+### Option quotes from tastytrade (`WEBULL_TASTY_QUOTES`, `lib/tastytrade.mjs`, 2026-12-10)
+
+Options were priced off Yahoo's delayed contract quotes. With
+`TASTYTRADE_API_KEY` in the Vercel env, the mirror asks tastytrade first for
+every option leg it prices (the entry limit, the mid re-price, every exit
+step): real-time bid, ask, greeks and open interest, one batched call per
+burst of legs (at most 80 calls a run). A leg falls back to Yahoo when
+tastytrade has no quote, the book is halted, crossed or empty, the quote is
+over 30 minutes old, or the login or two calls in a row failed. The order log
+names the source (`tastytrade option quote`, `Yahoo option quote`, or
+`tastytrade and Yahoo synthetic net quote` for a spread priced from both),
+and the run summary counts reads and fallbacks (counts only). Stock orders
+keep the Webull snapshot with Yahoo as check. Owner Settings Live site switch
+`WEBULL_TASTY_QUOTES` (off = Yahoo only). Spec: [`tastytrade.md`](tastytrade.md).
+
 ### Watchlist sync (not built)
 
 Build F planned to mirror the Owner watchlist into Webull's watchlists. The
