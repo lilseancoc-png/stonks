@@ -484,8 +484,20 @@ await test("stale names stay out of every summary and are listed; the row is kep
   assert.deepEqual(h.payload.staleNames, ["ORCL"]); assert.equal(h.payload.counts.stale, 1);
   assert.equal(h.payload.counts.names, p.counts.names, "other counts kept");
   assert.ok(!h.payload.worth.list.some((x) => x.t === "ORCL"));
-  // A same-day quote does mark it again (a quote read that missed one day).
+  // A name that stopped trading answers with its last trade, dated the same
+  // day as its last stored close: still no mark (TECH, Dec 2026). Neither is
+  // a quote with no time on it.
+  for (const t of [new Date(Date.parse(orcl.d + "T20:00:00Z")), undefined]) {
+    const qs = liveQuotes(p);
+    qs.ORCL = { ...qs.ORCL, regularMarketTime: t };
+    const hs = W.refreshWideIntraday(p, qs, { nowIso: sessionsAfter(next, 1)[0] + "T16:00:00Z" });
+    assert.equal(hs.payload.tickers.find((x) => x.t === "ORCL").stale, 1, "an undated or same-day quote keeps it stale");
+    assert.equal(hs.payload.counts.stale, 1);
+  }
+  // A quote dated after its last close does mark it again (a quote read that
+  // missed one day).
   const q2 = liveQuotes(p);
+  q2.ORCL = { ...q2.ORCL, regularMarketTime: new Date(Date.parse(sessionsAfter(next, 1)[0] + "T15:00:00Z")) };
   const h2 = W.refreshWideIntraday(p, q2, { nowIso: sessionsAfter(next, 1)[0] + "T16:00:00Z" });
   assert.equal(h2.payload.tickers.find((x) => x.t === "ORCL").stale, undefined);
   assert.equal(h2.payload.counts.stale, 0);

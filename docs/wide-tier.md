@@ -96,7 +96,9 @@ profile read (up to 40 per bake), mapped to GICS.
   value, 1w–1y returns, relative volume and the 52-week range
   (`refreshWideIntraday`). A name with no quote, or a quote older than its
   stored close (a name that stopped trading still answers with its last
-  price), keeps its last mark and is counted stale. The file is left alone
+  price), keeps its last mark and is counted stale; a stale row is marked
+  again only by a quote dated after its last close (`regularMarketTime`, read
+  by the hourly pass since 2026-12-11). The file is left alone
   when the switch is off or no file exists yet.
 - **Stale rows** (2026-12-11): a name with no close for the newest session
   keeps its row, marked `stale: 1`, but is left out of today's breadth, the
