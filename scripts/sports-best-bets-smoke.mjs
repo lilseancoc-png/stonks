@@ -118,6 +118,11 @@ ok(BEST_BETS.venueChance[0] === 0.25 && BEST_BETS.venueChance[1] === 0.75, 'venu
 const spr = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: file.game_books.g1, now: NOW });
 ok(spr.tier !== 'better_than_fair' && spr.price_assumed, 'an assumed price is never "better than fair"');
 ok(Math.abs(spr.consensus - 4.5) < 0.01 && Math.abs(spr.chance - 0.5) < 0.01, 'spread consensus = the books’ margin at 50%');
+// 2026-12-11: the consensus names the favored team with a positive number
+// (a live read said "has BOS by -2" when SA was favored by 2).
+ok(/consensus has BOS by 4\.5/.test(spr.why[0]), 'spread reason names the home favorite');
+const spr2 = rankGameLine({ sport: 'nba', kind: 'spread', game: games[1], gb: file.game_books.g2, now: NOW });
+ok(/consensus has GS by 2\.5/.test(spr2.why[0]) && !/by -/.test(spr2.why.join(' ')), 'an away favorite reads "GS by 2.5", never "LAL by -2.5"');
 
 // ---- the day
 const sum = buildBestBets({ sport: 'nba', date: DATE, now: NOW, games, file, players, reports, venueRec });

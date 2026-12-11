@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import {
   outlierPlayerBets, outlierGameBets, consensusOf, consensusOverAt, outlierTag, outlierLabel, outlierWhy, attachOutlierBooks, outlierBookOn,
-  tierOf, gameSd, gameSdOf, OUTLIER_BET, OUTLIER_BOOK_VERSION, GAME_SD,
+  tierOf, gameSd, gameSdOf, marginWords, OUTLIER_BET, OUTLIER_BOOK_VERSION, GAME_SD,
 } from '../lib/sports/outlier-book.mjs';
 import { buildBestBets, compactPick, gradeBestBets, gradePick, recordSummary, bestBetsText } from '../lib/sports/best-bets.mjs';
 import { overAtLine, landingSpot } from '../lib/sports/book-grid.mjs';
@@ -117,6 +117,9 @@ ok(spr && spr.who === 'home' && spr.team === 'bos' && spr.line === -1.5 && spr.c
 ok(ml && ml.who === 'home' && ml.price === -130 && near(ml.chance, 0.64, 0.01) && ml.book_chance < 0.58 && ml.edge > 0.1, 'moneyline: home at -130 where the others make it 64%');
 ok(!og.bets.some((b) => b.book === 'kalshi'), 'Kalshi’s line-history row is never judged');
 ok(tot && tot.chance_source === 'curve' && near(tot.chance, tot.side === 'over' ? consensusOverAt(tot.consensus, tot.line, tot.sd) : 1 - consensusOverAt(tot.consensus, tot.line, tot.sd), 0.002) && !tot.curve_widen && og.bets.every((b) => b.chance_tested === false), 'game totals use the same helper at the team model width; every game row untested');
+ok(marginWords('bos', 'sa', -2) === 'SA by 2' && marginWords('bos', 'sa', 3.5) === 'BOS by 3.5' && marginWords('bos', 'sa', 0) === 'the game about even', 'margin words name the favorite');
+const sprWhy = outlierWhy(spr).join(' ');
+ok(/Bovada has BOS by 1\.5; the other 4 books have BOS by 4\.5, so Bovada sits 3 points further toward NY/.test(sprWhy) && !/by -/.test(sprWhy), 'spread outlier reason names teams, never a negative margin');
 ok(outlierLabel(spr) === 'BOS -1.5 at Bovada' && outlierLabel(ml) === 'BOS to win at Bovada' && outlierLabel(tot) === 'Over 216.5 at Bovada', 'game labels');
 ok(!outlierGameBets({ sport: 'nba', game, gb }).bets.length && outlierGameBets({ sport: 'nba', game, gb }).diag.no_model > 0, 'no team forecast: no game bet');
 const fcLow = { ...fc, pmf: { margin: pmfNorm(-2, 12, -60, 60), total: pmfNorm(212, 18, 140, 310) } };
