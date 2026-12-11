@@ -82,6 +82,7 @@ jobs:
           node scripts/sports-win-by-smoke.mjs
           node scripts/wide-tier-smoke.mjs
           node scripts/policy-news-smoke.mjs
+          node scripts/alpaca-smoke.mjs
           node scripts/trade-instructions-smoke.mjs
       - name: Verify the 2026-11-26 builds
         # Last-good stock pages (#936) and the measure-only trade stamps
