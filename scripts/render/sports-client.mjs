@@ -470,7 +470,7 @@ export function sportsFactory(host, doc, options) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.player_name) + '</button>' +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
@@ -1148,6 +1148,17 @@ export function sportsFactory(host, doc, options) {
     const lag = t.news_before_books;
     const warn = lag ? ' <span class="sp-badge sp-badge-review" title="Sleeper had news on ' + escape(lag.about) + ' before ' + (lag.pp_lag && lag.books_lag ? 'PrizePicks and the books' : lag.pp_lag ? 'PrizePicks' : 'the books') + ' moved this line">News before line moved</span>' : '';
     return bits.length || warn ? '<p class="sp-note sp-sleeper-tag">Sleeper: ' + bits.join(' · ') + warn + '</p>' : '';
+  }
+  // One book far from the other books on this player and stat while our
+  // model sides with them (lib/sports/outlier-book.mjs, 2026-12-11).
+  function outlierTagHtml(p) {
+    const t = p && p.outlier_book;
+    if (!t) return '';
+    const where = (t.side === 'over' ? 'More' : 'Less') + ' than ' + num(t.line) + ' at ' + escape(t.book_name || t.book || '');
+    const odds = t.price_kind === 'pickem' ? pct(t.chance) + ' vs ' + pct(t.need) + ' needed' : bbAm(t.price) + ' · ' + pct(t.chance) + ' at the consensus';
+    const side = t.same_side === false ? ' <span class="sp-badge sp-badge-review" title="The outlier bet points the other way from this pick">Other side</span>' : '';
+    const check = t.tier === 'check_line' ? ' <span class="sp-badge sp-badge-review" title="That book has not moved this line for 2+ hours while the others did">Check the line</span>' : '';
+    return '<p class="sp-note sp-outlier-tag">Outlier book: ' + where + ' · other ' + num(t.others) + ' books land near ' + num(t.consensus) + (t.model_mean != null ? ' · model ' + num(t.model_mean) : '') + ' · ' + odds + side + check + '</p>';
   }
   function sleeperChangesHtml(list) {
     return '<ul>' + list.map((c) => '<li>' + (c.name ? '<b>' + escape(c.name) + '</b> · ' : '') + slKind(c.kind) + ': ' + slVal(c.from) + ' → ' + slVal(c.to) + ' <small class="sp-muted">' + escape(fmtWhen(c.news_utc || c.seen_utc, zone())) + '</small></li>').join('') + '</ul>';
@@ -2414,8 +2425,9 @@ export function sportsFactory(host, doc, options) {
     ['demon', 'Demon lines', 'Over only, at the Demon line. Demons pay more and hit less; check the app.'],
     ['book_prop', 'Sportsbook player props', 'Each book’s price against the other books’ fair chance on the same line.'],
     ['spread', 'Spreads', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
-    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.']];
-  const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''] };
+    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
+    ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
+  const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
   function bestBetsHtml(lg) {
     const L = league(lg), B = L.best;
@@ -2427,6 +2439,7 @@ export function sportsFactory(host, doc, options) {
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
       const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+        : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
       return '<li class="sp-bb-item"><div class="sp-bb-head"><span class="sp-bb-n">' + (i + 1) + '</span><b>' + escape(p.label) + '</b>' +
@@ -2444,7 +2457,7 @@ export function sportsFactory(host, doc, options) {
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + '</p>'
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + '</p>'
       : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
     const warn = [];
     if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
