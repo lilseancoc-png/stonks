@@ -101,7 +101,8 @@ import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
-import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels } from "../lib/macro-levels.mjs";
+import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
+import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels, repairMacroHistory, previousMacroClose, closesByDate } from "../lib/macro-levels.mjs";
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
 import { marketStructureCalendarEvents, ipoListingsFrom } from "../lib/market-dates.mjs";
 import { buildFedLiquidity } from "../lib/fed-liquidity.mjs";
@@ -4225,7 +4226,7 @@ async function fetchMacroBackdrop() {
         ? ` · 5d ${pctChange5d >= 0 ? "+" : ""}${pctChange5d.toFixed(2)}% (${trend})`
         : "";
       console.log(`Macro ${label} (${symbol}): ${value.toFixed(2)}${dayPart}${weekPart}`);
-      return {
+      const leg = {
         value,
         asOf,
         marketState: q?.marketState || null,
@@ -4239,6 +4240,14 @@ async function fetchMacroBackdrop() {
         bpsChange5d,
         trend,
       };
+      // The daily closes behind the 1d / 5d moves, by ET date, for the
+      // macro-history repair (repairMacroHistory). Not enumerable, so they
+      // never reach macro.json.
+      Object.defineProperty(leg, "closes", {
+        value: closesByDate(history.map((h) => ({ t: h?.date ? etDateKey(new Date(h.date)) : null, c: h?.close }))),
+        enumerable: false,
+      });
+      return leg;
     } catch (err) {
       console.warn(`Macro ${label} fetch failed (${symbol}): ${err.message}`);
       return null;
@@ -4301,7 +4310,14 @@ async function fetchMacroBackdrop() {
     fetchLeg("LQD", "IG credit ETF"),
   ]);
   const credit = await buildCreditBackdrop(hyg, lqd);
-  return { twoY, tenY, thirtyY, dxy, vix, vixTerm, crude, gold, move, credit, asOf: new Date().toISOString() };
+  const out = { twoY, tenY, thirtyY, dxy, vix, vixTerm, crude, gold, move, credit, asOf: new Date().toISOString() };
+  // The VIX family's recent daily closes (the 9-day index is not in the
+  // overnight sweep), for repairMacroHistory. Not enumerable.
+  Object.defineProperty(out, "closes", {
+    value: { vix: vix?.closes || {}, vix9d: vix9d?.closes || {}, vix3m: vix3m?.closes || {} },
+    enumerable: false,
+  });
+  return out;
 }
 
 // CPI inflation + unemployment rate — the two monthly prints that frame every
@@ -10136,6 +10152,10 @@ export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras)
     // timeline; the same FOMC dates still appear in `events` as chips.
     fomc: {
       effectiveRate: fedRate,
+      // The rate the probabilities are priced from: the EFFR's target-range
+      // midpoint plus any decided move the EFFR does not show yet
+      // (lib/fedwatch-anchor.mjs). The browser's live recompute reads it.
+      anchor: extras?.fedwatchAnchor || null,
       meetings: fomcMeetings,
       probabilities: fedwatch || {},
       // Named, official rate votes from FOMC statements/minutes. This is a
@@ -16722,6 +16742,20 @@ function usMarketHolidaySet(year) {
 // Exchange-session closures add Good Friday to the federal-style observances
 // above. Also carry a Saturday Jan 1 into the prior year's Dec 31 so session
 // counts stay correct across New Year boundaries.
+// Did NYSE trade on this YYYY-MM-DD? The published table
+// (lib/us-equity-calendar.mjs) for the years it lists, else weekdays less the
+// computed holidays. usTradingHolidaySet closes Dec 31 when Jan 1 falls on a
+// Saturday, which NYSE does not do (Rule 7.2: the year's last session stays
+// open), so that one date is kept here.
+export function isUsSessionDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return false;
+  const known = sessionForDate(date);
+  if (known) return known.open;
+  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
+  if (day === 0 || day === 6) return false;
+  return date.endsWith("-12-31") || !usTradingHolidaySet(Number(date.slice(0, 4))).has(date);
+}
+
 function usTradingHolidaySet(year) {
   const set = new Set(usMarketHolidaySet(year));
   const a = year % 19;
@@ -17966,19 +18000,39 @@ export async function writeFearGreedFile(snapshot) {
 
 // Append today's component snapshot to the rolling per-component history.
 // CNN ships ~1y of composite-only history, so this file is where the
-// per-component breakdown accumulates over time. Past days with no snapshot
-// take CNN's daily composite close (score only, src "cnn"); a day a build
-// saved is never overwritten by it.
-export function appendFearGreedHistory(history, snapshot, todayIso) {
+// per-component breakdown accumulates over time. Past days take CNN's daily
+// composite close: a day with no snapshot gets it as score only (src "cnn"),
+// and a day a build saved keeps its components but its score becomes the
+// close, with the build's own reading kept as `build` (2026-12-11 data
+// check: the last build of a day read up to 12 points off CNN's close, and
+// the engines and history standing read these rows as closes). With
+// `isSession`, days the market was closed are dropped and not filled (CNN
+// carries a point on holidays such as Thanksgiving).
+export function appendFearGreedHistory(history, snapshot, todayIso, { isSession = null } = {}) {
   if (!snapshot) return history;
-  const next = { snapshots: Array.isArray(history?.snapshots) ? history.snapshots.slice() : [] };
-  const have = new Set(next.snapshots.map((s) => s && s.date));
+  const open = (d) => (typeof isSession === "function" ? isSession(d) !== false : true);
+  const cnn = new Map();
   for (const h of Array.isArray(snapshot.history) ? snapshot.history : []) {
     const score = Number(h?.score);
-    if (typeof h?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(h.date) || h.date >= todayIso || have.has(h.date)) continue;
+    if (typeof h?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(h.date) || h.date >= todayIso || !open(h.date)) continue;
     if (!(Number.isFinite(score) && score >= 0 && score <= 100)) continue;
-    next.snapshots.push({ date: h.date, score, src: "cnn" });
-    have.add(h.date);
+    cnn.set(h.date, score);
+  }
+  const next = { snapshots: [] };
+  const have = new Set();
+  for (const s of Array.isArray(history?.snapshots) ? history.snapshots : []) {
+    if (!s || typeof s.date !== "string" || have.has(s.date)) continue;
+    if (s.date !== todayIso && !open(s.date)) continue;
+    have.add(s.date);
+    const close = s.date < todayIso ? cnn.get(s.date) : undefined;
+    if (close == null || Number(s.score) === close) { next.snapshots.push(s); continue; }
+    if (s.src === "cnn") { next.snapshots.push({ ...s, score: close }); continue; }
+    next.snapshots.push({ ...s, score: close, build: s.build != null ? s.build : s.score });
+  }
+  for (const [date, score] of cnn) {
+    if (have.has(date)) continue;
+    next.snapshots.push({ date, score, src: "cnn" });
+    have.add(date);
   }
   const idx = next.snapshots.findIndex((s) => s.date === todayIso);
   const entry = {
@@ -41462,24 +41516,8 @@ async function main() {
   const macroHistoryPrev = await readMacroHistory();
   let macroHistoryNext = macroHistoryPrev;
   if (macroBackdrop) {
-    const { history, previousClose } = upsertMacroHistory(macroHistoryPrev, macroBackdrop);
+    const { history } = upsertMacroHistory(macroHistoryPrev, macroBackdrop);
     macroHistoryNext = history;
-    // Attach the VIX percentile rank (computed off the just-upserted 90-day
-    // history) onto the baked leg so the Bonds & USD tile + Execute-now card
-    // can show "Nth pct over 90d" without inlining the whole series.
-    if (macroBackdrop.vix && macroBackdrop.vix.value != null) {
-      const rank = computeVixRank(macroHistoryNext, macroBackdrop.vix.value);
-      if (rank) {
-        macroBackdrop.vix.rankPct = rank.rankPct;
-        macroBackdrop.vix.rankSamples = rank.samples;
-      }
-    }
-    if (previousClose) {
-      macroBackdrop.previousClose = previousClose;
-      console.log(`Macro prev close (${previousClose.date}): ${
-        ["twoY","tenY","thirtyY","dxy","vix"].map((k) => previousClose[k] != null ? `${k}=${previousClose[k]}` : null).filter(Boolean).join(", ")
-      }`);
-    }
   }
   // Overnight foreign-market sweep (Korea / Japan / Taiwan / China / Europe +
   // FX + US futures) for the correlations engine. Non-fatal: a flaky Yahoo here
@@ -41533,6 +41571,48 @@ async function main() {
   } catch (err) {
     console.log(`Rates history failed: ${err.message}`);
     if (macroHistoryPrev.rates) macroHistoryNext = { ...macroHistoryNext, rates: macroHistoryPrev.rates };
+  }
+  // Past macro-history rows hold the session's close, not the last build's
+  // reading (lib/macro-levels.mjs repairMacroHistory): 2Y / 10Y / 30Y from
+  // the Treasury par curve above, the VIX family from the sweep's daily
+  // closes (9-day from the backdrop's own read), the dollar from the sweep.
+  // Closed-market days are dropped. No fetch.
+  if (macroBackdrop) {
+    try {
+      const curveCloses = (label) => closesByDate(treasuryParRows.map((r) => ({ t: r?.date, c: r?.curve?.[label] })));
+      const barCloses = (sym) => closesByDate(globalMarkets?.[sym]?.bars);
+      const own = macroBackdrop.closes || {};
+      const closes = {
+        twoY: curveCloses("2Y"), tenY: curveCloses("10Y"), thirtyY: curveCloses("30Y"),
+        dxy: barCloses("DX-Y.NYB"),
+        vix: { ...(own.vix || {}), ...barCloses("^VIX") },
+        vix3m: { ...(own.vix3m || {}), ...barCloses("^VIX3M") },
+        vix9d: own.vix9d || {},
+        vvix: barCloses("^VVIX"),
+      };
+      const fixed = repairMacroHistory(macroHistoryNext, { today: etDateKey(), isSession: isUsSessionDate, closes });
+      macroHistoryNext = fixed.history;
+      if (fixed.changed || fixed.dropped || fixed.added) console.log(`Macro history: ${fixed.changed} past rows set to the close, ${fixed.dropped} closed-market rows dropped, ${fixed.added} missed sessions added.`);
+    } catch (err) {
+      console.log(`Macro history repair skipped: ${err.message}`);
+    }
+    // Attach the VIX percentile rank (computed off the repaired 90-day
+    // history) onto the baked leg so the Bonds & USD tile + Execute-now card
+    // can show "Nth pct over 90d" without inlining the whole series.
+    if (macroBackdrop.vix && macroBackdrop.vix.value != null) {
+      const rank = computeVixRank(macroHistoryNext, macroBackdrop.vix.value);
+      if (rank) {
+        macroBackdrop.vix.rankPct = rank.rankPct;
+        macroBackdrop.vix.rankSamples = rank.samples;
+      }
+    }
+    const previousClose = previousMacroClose(macroHistoryNext, etDateKey());
+    if (previousClose) {
+      macroBackdrop.previousClose = previousClose;
+      console.log(`Macro prev close (${previousClose.date}): ${
+        ["twoY","tenY","thirtyY","dxy","vix"].map((k) => previousClose[k] != null ? `${k}=${previousClose[k]}` : null).filter(Boolean).join(", ")
+      }`);
+    }
   }
   // Cross-build ticker-judgment cache: read BEFORE writeChainFiles wipes data/
   // (persisted after the wipe). Only the
@@ -43162,9 +43242,11 @@ async function main() {
     await writeFearGreedFile(fearGreed);
     console.log(`wrote data/${FNG_FILE} — score ${fearGreed.score} (${fearGreed.rating})${fearGreed.stale ? " [stale]" : ""}`);
   }
-  const todayIsoForFng = new Date().toISOString().slice(0, 10);
+  // The ET date, like every other daily history (a UTC date put a late
+  // forced build on tomorrow's row).
+  const todayIsoForFng = etDateKey();
   const fngHistoryNext = fearGreed && !fearGreed.stale
-    ? appendFearGreedHistory(fngHistoryPrev, fearGreed, todayIsoForFng)
+    ? appendFearGreedHistory(fngHistoryPrev, fearGreed, todayIsoForFng, { isSession: isUsSessionDate })
     : fngHistoryPrev;
   await writeFearGreedHistory(fngHistoryNext);
   console.log(`wrote data/${FNG_HISTORY_FILE} — ${fngHistoryNext.snapshots.length} daily snapshots`);
@@ -43284,7 +43366,22 @@ async function main() {
   // 3.625% for a 3.50–3.75 band), not the effective rate itself — that's the
   // base CME FedWatch measures hike/hold/cut against, so our numbers line up
   // with theirs. EFFR usually sits a few bp below the midpoint inside the band.
-  const anchorRate = fedTargetRangeMidpoint(currentRateNum);
+  // A decision the EFFR does not show yet (it publishes the next morning)
+  // moves the anchor too (lib/fedwatch-anchor.mjs): the day after the
+  // 2026-12-09 hike the January meeting read as a second, 50 bp hike.
+  // The vote history is awaited only when a meeting falls between the EFFR's
+  // date and today, so the usual build keeps it running beside the futures.
+  const effrAsOfIso = String(effectiveFedRate?.asOf || "").slice(0, 10);
+  const anchorNeedsVotes = /^\d{4}-\d{2}-\d{2}$/.test(effrAsOfIso)
+    && allFomcMeetings.some((m) => m.date >= effrAsOfIso && m.date < todayIso);
+  const fedwatchAnchorRead = fedwatchAnchor({
+    midpoint: fedTargetRangeMidpoint(currentRateNum),
+    effrAsOf: effrAsOfIso,
+    voteHistory: anchorNeedsVotes ? await fomcVoteHistoryPromise : null,
+    today: todayIso,
+  });
+  if (fedwatchAnchorRead.pendingBps) console.log(`  · FedWatch anchor ${fedwatchAnchorRead.rate}%: target midpoint ${fedwatchAnchorRead.midpoint}% plus ${fedwatchAnchorRead.pending.map((p) => `${p.bps > 0 ? "+" : ""}${p.bps} bp on ${p.date}`).join(", ")} not yet in the EFFR`);
+  const anchorRate = fedwatchAnchorRead.rate;
   const snapshot = await fetchFedwatchSnapshot(upcomingMeetings, anchorRate);
   let snapshotCount = 0;
   for (const [meetingDate, buckets] of Object.entries(snapshot)) {
@@ -43434,7 +43531,8 @@ async function main() {
     // loses only these fields. lib/macro-levels.mjs.
     try {
       const late = macroLevelsLate({ globalMarkets, putCall: macroBackdrop.putCall, fearGreed: scoringFearGreed, macroRegime: macroBackdrop.macroRegime });
-      if (Object.keys(late).length) {
+      // Not on a day the market is closed: the repair above dropped that row.
+      if (Object.keys(late).length && isUsSessionDate(etDateKey())) {
         macroHistoryNext = mergeMacroLevels(macroHistoryNext, etDateKey(), late);
         await writeMacroHistory(macroHistoryNext);
       }
@@ -43483,6 +43581,7 @@ async function main() {
     // fails today we fall back to a cached reading (up to 14d old), and
     // the UI now renders a 'Cached · Xd' tag courtesy of the source field.
     fedRate: effectiveFedRate || fedRate,
+    fedwatchAnchor: Number.isFinite(fedwatchAnchorRead.rate) ? fedwatchAnchorRead : null,
     fedwatch,
     fedwatchHistory,
     fomcVoteHistory,

@@ -72,7 +72,7 @@ export function renderRatesLongJs() {
     var picks = RATES_LONG_PICKS.map(function(p, i){ return '<button type="button" class="rl-pick" data-rl-pick="' + i + '">' + escapeHtml(p.label) + '</button>'; }).join('');
     var srcRows = d.series.map(function(s){
       return '<li><b>' + escapeHtml(s.label) + '</b><ul>' + (s.segments || []).map(function(g){
-        var ids = (g.sources || []).map(function(x){ return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.id) + '</a>'; }).join(', ');
+        var ids = (g.sources || []).map(function(x){ return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.id) + '</a>' + (typeof x.shiftedBp === 'number' ? ' (newest months, moved ' + escapeHtml((x.shiftedBp > 0 ? '+' : '') + x.shiftedBp.toFixed(0)) + ' bp onto ' + escapeHtml(x.shiftedTo || '') + ')' : ''); }).join(', ');
         return '<li>' + escapeHtml(g.from + ' to ' + g.to) + ': ' + escapeHtml(g.label) + (g.proxy ? ' <em>(stand-in)</em>' : '') + (ids ? ' · ' + ids : '') + '</li>';
       }).join('') + '</ul></li>';
     }).join('');

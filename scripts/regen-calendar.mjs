@@ -1,5 +1,6 @@
 import { fetchCompanyCalendar } from "../lib/company-events.mjs";
 import { ipoListingsFrom } from "../lib/market-dates.mjs";
+import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
 // One-shot helper to regenerate data/calendar.json with the extended
 // schema (earnings AM/PM session, structured macro reports, FOMC widget
 // data, CME FedWatch snapshots) without re-running the full Yahoo +
@@ -105,10 +106,14 @@ async function main() {
   // — passing raw EFFR here skewed the regen path's hike/cut probabilities a
   // few points off the bake's (and CME's) and polluted fedwatch-history.json
   // with snapshots computed against a different base.
-  const snapshot = await build.fetchFedwatchSnapshot(
-    upcomingMeetings,
-    build.fedTargetRangeMidpoint(effectiveFedRate?.rate),
-  );
+  // Plus any decided move the EFFR does not show yet (lib/fedwatch-anchor.mjs).
+  const fedwatchAnchorRead = fedwatchAnchor({
+    midpoint: build.fedTargetRangeMidpoint(effectiveFedRate?.rate),
+    effrAsOf: effectiveFedRate?.asOf,
+    voteHistory: await fomcVoteHistoryPromise,
+    today: todayIso,
+  });
+  const snapshot = await build.fetchFedwatchSnapshot(upcomingMeetings, fedwatchAnchorRead.rate);
   let snapshotCount = 0;
   for (const [meetingDate, buckets] of Object.entries(snapshot)) {
     if (!buckets?.now) continue;
@@ -186,6 +191,7 @@ async function main() {
     reportEvents,
     fomcMeetings: upcomingMeetings,
     fedRate: effectiveFedRate ?? fedRate,
+    fedwatchAnchor: Number.isFinite(fedwatchAnchorRead.rate) ? fedwatchAnchorRead : null,
     fedwatch,
     fedwatchHistory,
     fomcVoteHistory,

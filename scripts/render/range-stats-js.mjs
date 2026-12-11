@@ -55,6 +55,11 @@ export function renderRangeStatsJs() {
       return d.toLocaleDateString(undefined, monthly ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     }
     function num(v){ return typeof v === 'number' && isFinite(v); }
+    // Decimals a step needs to print exactly (0.025 -> 3, 2.5 -> 1, 5 -> 0).
+    function stepDigits(step){
+      for (var d = 0; d < 6; d++){ var x = step * Math.pow(10, d); if (Math.abs(x - Math.round(x)) < 1e-9) return d; }
+      return 6;
+    }
     function fmtNum(v, d){
       if (!num(v)) return '—';
       var a = Math.abs(v), dd = d != null ? d : (a >= 1000 ? 0 : a >= 100 ? 1 : 2);
@@ -183,7 +188,7 @@ export function renderRangeStatsJs() {
         var head = '<p class="ck-st-head"><b>' + (b.kind === 'sel' ? 'Selected' : b.kind === 'view' ? 'In view' : 'All') + ':</b> ' + escapeHtml(monthName(st.from, monthly)) + ' to ' + escapeHtml(monthName(st.to, monthly)) +
           ' <span>· ' + (st.years != null ? fmtNum(st.years, st.years >= 10 ? 0 : 1) + ' years · ' : '') + st.n.toLocaleString() + ' ' + escapeHtml(unitWord) + (cands.length > 1 ? ' · ' + escapeHtml(m.def.name || '') : '') + '</span>' +
           (b.kind !== 'sel' ? ' <span class="ck-st-hint">Drag across the chart or type years to pick a range.</span>' : '') + '</p>';
-        var modeSub = st.mode ? escapeHtml('Most common level, rounded to ' + fmtNum(st.mode.step, st.mode.step < 0.01 ? 4 : st.mode.step < 1 ? 2 : 0) + (ptsOf(m) ? ' pts' : '') + '; ' + Math.round(st.mode.share * 100) + '% of ' + unitWord) : '';
+        var modeSub = st.mode ? escapeHtml('Most common level, rounded to ' + fmtNum(st.mode.step, stepDigits(st.mode.step)) + (ptsOf(m) ? ' pts' : '') + '; ' + Math.round(st.mode.share * 100) + '% of ' + unitWord) : '';
         var pctl = st.lastPercentile != null ? Math.round(st.lastPercentile) : null;
         var tiles =
           tile('Start → end', escapeHtml(f(st.first.v)) + ' → ' + escapeHtml(f(st.last.v)), escapeHtml(monthName(st.first.t, monthly) + ' → ' + monthName(st.last.t, monthly))) +
