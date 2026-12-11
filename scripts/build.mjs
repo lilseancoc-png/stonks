@@ -43320,10 +43320,15 @@ async function main() {
   // A decision the EFFR does not show yet (it publishes the next morning)
   // moves the anchor too (lib/fedwatch-anchor.mjs): the day after the
   // 2026-12-09 hike the January meeting read as a second, 50 bp hike.
+  // The vote history is awaited only when a meeting falls between the EFFR's
+  // date and today, so the usual build keeps it running beside the futures.
+  const effrAsOfIso = String(effectiveFedRate?.asOf || "").slice(0, 10);
+  const anchorNeedsVotes = /^\d{4}-\d{2}-\d{2}$/.test(effrAsOfIso)
+    && allFomcMeetings.some((m) => m.date >= effrAsOfIso && m.date < todayIso);
   const fedwatchAnchorRead = fedwatchAnchor({
     midpoint: fedTargetRangeMidpoint(currentRateNum),
-    effrAsOf: effectiveFedRate?.asOf,
-    voteHistory: await fomcVoteHistoryPromise,
+    effrAsOf: effrAsOfIso,
+    voteHistory: anchorNeedsVotes ? await fomcVoteHistoryPromise : null,
     today: todayIso,
   });
   if (fedwatchAnchorRead.pendingBps) console.log(`  · FedWatch anchor ${fedwatchAnchorRead.rate}%: target midpoint ${fedwatchAnchorRead.midpoint}% plus ${fedwatchAnchorRead.pending.map((p) => `${p.bps > 0 ? "+" : ""}${p.bps} bp on ${p.date}`).join(", ")} not yet in the EFFR`);
