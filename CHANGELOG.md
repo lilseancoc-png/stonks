@@ -25,6 +25,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Added
 - **Alpaca data for the Owner desks** (Owner ask: "lets start integrating all our new API into our site features and data"): the bake reads Alpaca's free plan (no paid plan, no AI, `ALPACA_API_KEY` secret) for every news story on the covered stocks with its full text, archived one Owner file a day (`alpaca-news-<date>.json`) and backfilled to the archive's start on 2026-04-29; Alpaca's story counts become the engines' news-gate stand-in between GDELT (blocked on the runners) and our own headline counts; the whole market's most active stocks and movers; and splits, mergers, spin-offs, name changes and dividends on the covered stocks. Shown in the Owner Market Brief (corporate actions on held names, busy stocks outside coverage), the data checks and source health, the Valuation lab's news factor, and three Owner MCP tools (`get_news_archive`, `get_market_movers`, `get_corporate_actions`). A Mac-only collector (`scripts/alpaca-history.mjs`) saves one-minute full-market bars since 2016 and daily bars of every record trade's option contract for the bench, outside the repo. Switches `ALPACA`, `ALPACA_NEWS`, `ALPACA_NEWS_GATE`, `ALPACA_MOVERS`, `ALPACA_CORP_ACTIONS` (Owner Settings). Public pages unchanged. docs/alpaca.md.
 
+### Fixed
+- MCP `get_earnings_setup` reads the earnings files in their real shapes: the last call (`earnings-calls.json` keyed by symbol, plus the guidance table and summary points from `transcript-<SYM>.json`), the Owner's Top Picks event plan (`earnings-week-plan.json` `plans`) and Earnings Forecast (`earnings-forecast.json` `companies`, cut to the quarter, revenue, EPS and their ranges). All three were null for every stock.
+- MCP `get_running_costs` matches the Running costs page: Eastern-day rows first, the month's budget on trading days, the page's projection (about $50 for December where the tool said about $57 on calendar days), an average per trading day, and a `NO_BILL` warning while no Anthropic bill has been read.
+- MCP `get_live_quotes` answers a symbol it cannot quote (such as `^VIX`) on its own row instead of failing the whole call, and leaves out a Yahoo bid / ask that sits 1%+ from the last price (overnight QQQ read $632.60 with a $717 bid).
+- MCP `whats_changed_for_me` / `get_event_risk` name an engine's share trade "shares", not "call", in `held_now` / `held_by`; `get_data_health` says when the Owner brief last checked the desks (`desks_checked_at`).
+
 ## 2026-12-10
 
 ### Added
