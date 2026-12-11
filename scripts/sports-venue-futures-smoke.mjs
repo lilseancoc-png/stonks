@@ -98,6 +98,19 @@ ok(C && C.venues.kalshi.event === 'KXNBA-27' && C.venues.polymarket_us.event ===
 const okcRow = C.outcomes.find((r) => r.team === 'okc');
 ok(okcRow && near(okcRow.chances.kalshi, 0.305 / sum) && okcRow.chances.polymarket_us > 0 && near(okcRow.chance, (okcRow.chances.kalshi + okcRow.chances.polymarket_us) / 2) && okcRow.venue_gap != null, 'merged: one row per team with each venue\'s chance and the average');
 ok(C.outcomes[0].team === 'okc' && C.outcomes.find((r) => r.team === 'atl')?.chances.polymarket_us == null, 'merged rows sorted by chance; a team one venue lists has one chance');
+// A wide quote (0 to 97 cents) is noise: it leaves the average when another venue quotes tight.
+{
+  const wm = { one_winner: true, venues: {
+    kalshi: { outcomes: [{ name: 'Cleveland', team: 'cle', fair: 0.014, mid: 0.015, bid: 0.01, ask: 0.02 }, { name: 'San Antonio', team: 'sa', fair: 0.41, mid: 0.44, bid: 0.43, ask: 0.45 }, { name: 'Boston', team: 'bos', fair: 0.05, mid: 0.055, bid: 0.05, ask: 0.06 }] },
+    polymarket_us: { outcomes: [{ name: 'Cavaliers', team: 'cle', fair: 0.111, mid: 0.485, bid: 0, ask: 0.97, wide: true }, { name: 'Spurs', team: 'sa', fair: 0.43, mid: 0.45, bid: 0.44, ask: 0.46 }, { name: 'Knicks', team: 'nyk', fair: 0.06, mid: 0.485, bid: 0, ask: 0.97, wide: true }] },
+  } };
+  const rows = mergeFutures(wm);
+  const cle = rows.find((r) => r.team === 'cle'), sa = rows.find((r) => r.team === 'sa'), nyk = rows.find((r) => r.team === 'nyk');
+  ok(near(cle.chance, 0.014) && cle.venue_gap == null && !cle.wide && cle.chances.polymarket_us === 0.111, 'a wide quote leaves the average and the venue gap when another venue quotes tight (still listed per venue)');
+  ok(near(sa.chance, 0.42) && near(sa.venue_gap, 0.02), 'two tight quotes: averaged, gap shown');
+  ok(near(nyk.chance, 0.06) && nyk.wide === true, 'only a wide quote: kept and flagged wide');
+  ok(rows.indexOf(cle) > rows.indexOf(rows.find((r) => r.team === 'bos')), 'a wide quote no longer lifts a team up the list');
+}
 const M = rec.markets.mvp;
 ok(M.outcomes.find((r) => r.name === 'Luka Doncic')?.chances.polymarket_us > 0 && M.outcomes.find((r) => r.name === 'Luka Doncic')?.chances.kalshi > 0, 'players match across venues by name');
 ok(rec.markets.win_totals?.venues.polymarket_us && !rec.markets.win_totals.one_winner && rec.markets.win_totals.outcomes.length === 2, 'win totals from Polymarket US');
