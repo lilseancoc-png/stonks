@@ -512,7 +512,10 @@ export function renderStockPageJs() {
       var changePct = q && q.changePct != null ? q.changePct : (lc.prev ? (lc.close / lc.prev - 1) * 100 : null);
       var change = q && q.change != null ? q.change : (lc.prev ? lc.close - lc.prev : null);
       var ms = q && q.marketState ? String(q.marketState).toUpperCase() : '';
-      var session = ms === 'REGULAR' ? 'Live' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close')));
+      // Overnight Yahoo reads PREPRE / POSTPOST with no extended-hours price, so
+      // the quote is the regular close: say so instead of "Pre-market".
+      var regularPrice = q && q.quoteProvenance && q.quoteProvenance.field === 'regularMarketPrice';
+      var session = ms === 'REGULAR' ? 'Live' : (regularPrice && /^(PRE|POST)/.test(ms) ? 'Last close' : (ms.indexOf('POST') === 0 ? 'After hours' : (ms.indexOf('PRE') === 0 ? 'Pre-market' : (q ? 'Market closed' : 'Last close'))));
       var asOf = q && q.quoteAsOf ? ago(q.quoteAsOf) : (lc.date ? dateLabel(lc.date) : '');
       return '<div class="stp-price-row">' +
         '<span class="stp-price">' + money(price) + '</span>' +
