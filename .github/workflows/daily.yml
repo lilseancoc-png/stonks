@@ -657,6 +657,11 @@ jobs:
           # read at most once an hour, dollar amounts only). Unset = off.
           ANTHROPIC_ADMIN_KEY: ${{ secrets.ANTHROPIC_ADMIN_KEY }}
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # tastytrade API login (name=value lines: client id, client secret,
+          # refresh token). The build reads vol metrics and report times into
+          # the Owner-only tastytrade-metrics.json (lib/tastytrade.mjs); the
+          # log prints counts only. Unset = the read is skipped.
+          TASTYTRADE_API_KEY: ${{ secrets.TASTYTRADE_API_KEY }}
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}

@@ -40,7 +40,12 @@ import { dirname, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { buildMacroContext, buildCycleTrail, CARD_LENDER_SYMS, KIND_LABELS as MACRO_KIND_LABELS, fitSentence as macroFitSentence, contextLines as macroContextLines, MACRO_CANDIDATE_FRED, partyOnDate as macroPartyOnDate, partyTiltFor as macroPartyTiltFor, KIND_PARTY_ETF as MACRO_KIND_PARTY_ETF } from "../lib/macro-context.mjs";
 import { findInsiderClusters } from "../lib/insider-cluster.mjs";
-import { buildValuationBands, VALUATION_BANDS_KEY } from "../lib/valuation-band.mjs";
+import { buildValuationBands, currentMetrics as valuationCurrentMetrics, VALUATION_BANDS_KEY } from "../lib/valuation-band.mjs";
+// Long history (2026-12-10): weekly closes since 2006 and SEC quarters as first
+// filed, in the Owner-internal stock-long-history.json; the long P/E and
+// price/sales ranges on valuation-bands.json. VALUATION_LONG_HISTORY=0 leaves
+// the long ranges off (the store still refreshes).
+import { LONG_HISTORY_KEY, refreshLongHistory, secTextFetcher, longValuation } from "../lib/long-history.mjs";
 // Valuation lab (lib/valuation-lab.mjs, Owner-only valuation-lab.json): five
 // valuation methods per stock on adjustable inputs. Display only, no AI, no
 // fetch; kill switch VALUATION_LAB=0.
@@ -94,6 +99,7 @@ import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../li
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
+import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels } from "../lib/macro-levels.mjs";
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
@@ -12656,7 +12662,10 @@ async function fetchCommodityFred(def) {
 // ("($/mt)" in most columns), then one row per month labeled "2026M10".
 const PINK_SHEET_PAGE = "https://www.worldbank.org/en/research/commodity-markets";
 const PINK_SHEET_UA = "Mingstreet commodities research https://mingstreet.app";
-const PINK_SHEET_KEEP_MONTHS = 40; // spark (26) + the 1-year compare, with room
+// Months of the Pink Sheet column kept in sourceCache: back to 1990 for the
+// long-range block (40, the spark plus the 1-year compare, until 2026-12-10).
+// A cache saved under another keep is downloaded again once.
+const PINK_SHEET_KEEP_MONTHS = 444;
 const PINK_SHEET_NA = new Set(["", "..", "...", "\u2026", "n/a", "na", "-"]);
 
 // The newest monthly-workbook link on the landing page, or null.
@@ -12709,13 +12718,14 @@ export async function fetchCommodityWorldBank(def, priorCache, etDate, fetchSour
   const cached = priorCache && Array.isArray(priorCache.series)
     ? priorCache.series.filter((p) => Array.isArray(p) && p[0] && Number.isFinite(p[1])).map(([d, v]) => ({ d, v }))
     : [];
-  if (priorCache?.checkedOn === etDate && cached.length >= 2) {
+  const keepOk = priorCache?.keep === PINK_SHEET_KEEP_MONTHS;
+  if (priorCache?.checkedOn === etDate && cached.length >= 2 && keepOk) {
     return { series: cached, symbol: def.symbol, cache: priorCache };
   }
   const html = await fetchSource(PINK_SHEET_PAGE, { userAgent: PINK_SHEET_UA });
   const file = pinkSheetMonthlyUrl(html);
   if (!file) throw new Error("monthly workbook link not found on the World Bank page");
-  if (priorCache?.file === file && cached.length >= 2) {
+  if (priorCache?.file === file && cached.length >= 2 && keepOk) {
     return { series: cached, symbol: def.symbol, cache: { ...priorCache, checkedOn: etDate } };
   }
   const buf = await fetchSource(file, {
@@ -12734,7 +12744,7 @@ export async function fetchCommodityWorldBank(def, priorCache, etDate, fetchSour
   return {
     series,
     symbol: def.symbol,
-    cache: { file, checkedOn: etDate, series: series.map((p) => [p.d, p.v]) },
+    cache: { file, checkedOn: etDate, keep: PINK_SHEET_KEEP_MONTHS, series: series.map((p) => [p.d, p.v]) },
   };
 }
 
@@ -12780,6 +12790,122 @@ function commodityCompare(series) {
     if (p && p.pct != null) out.push({ key: w.key, label: w.label, then: p.v, thenDate: p.d, pct: p.pct });
   }
   return out;
+}
+
+// Long monthly history (2026-12-10): every item also carries `long`, month-end
+// values since COMMODITY_LONG_START (or the series' first month), with today's
+// reading as the last month, its range over the whole span and the last ten
+// years (low, high, median, mean, where today sits), and 3 / 5 / 10 year
+// entries added to `compare`. Yahoo items read one monthly chart a week
+// (fetchCommodityLongMonthly, the prior payload's `long` is the cache); FRED
+// and World Bank items reuse the series they already download.
+export const COMMODITY_LONG_START = "1990-01-01";
+export const COMMODITY_LONG_REFRESH_DAYS = 7;
+const COMMODITY_LONG_MIN_MONTHS = 24;
+export const COMMODITY_LONG_WINDOWS = [
+  { key: "3y", label: "3 yrs ago", days: 1096 },
+  { key: "5y", label: "5 yrs ago", days: 1826 },
+  { key: "10y", label: "10 yrs ago", days: 3652 },
+];
+
+// [{ d: "YYYY-MM-DD", v }] in any order -> [["YYYY-MM", v]] ascending, the last
+// value seen in each month, from COMMODITY_LONG_START on. A bar stamped late on
+// the last day of a month by a non-US exchange is moved two days forward first,
+// so it lands in the month it opens.
+export function commodityMonthlyPoints(rows, { shift = false } = {}) {
+  const byMonth = new Map();
+  const start = COMMODITY_LONG_START.slice(0, 7);
+  const list = (rows || []).filter((r) => r && typeof r.d === "string" && Number.isFinite(Number(r.v)) && Number(r.v) > 0)
+    .slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  for (const r of list) {
+    const ms = Date.parse(r.d.slice(0, 10) + "T12:00:00Z");
+    if (!Number.isFinite(ms)) continue;
+    const month = new Date(ms + (shift ? 2 * 86400000 : 0)).toISOString().slice(0, 7);
+    if (month < start) continue;
+    byMonth.set(month, Number(Number(r.v).toPrecision(6)));
+  }
+  return [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+
+function commodityRangeStats(points) {
+  if (!Array.isArray(points) || points.length < 3) return null;
+  const vals = points.map((p) => p[1]);
+  const sorted = vals.slice().sort((a, b) => a - b);
+  const mid = (sorted.length - 1) / 2;
+  const median = (sorted[Math.floor(mid)] + sorted[Math.ceil(mid)]) / 2;
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  let lo = points[0], hi = points[0];
+  for (const p of points) { if (p[1] < lo[1]) lo = p; if (p[1] > hi[1]) hi = p; }
+  const last = vals[vals.length - 1], prior = vals.slice(0, -1);
+  let below = 0, equal = 0;
+  for (const v of prior) { if (v < last) below++; else if (v === last) equal++; }
+  const sig = (x) => Number(x.toPrecision(6));
+  return {
+    from: points[0][0], to: points[points.length - 1][0], months: points.length,
+    low: { v: sig(lo[1]), m: lo[0] }, high: { v: sig(hi[1]), m: hi[0] },
+    median: sig(median), mean: sig(mean),
+    pct: prior.length ? r1(((below + equal / 2) / prior.length) * 100) : null,
+    vsMedianPct: median > 0 ? r1((last / median - 1) * 100) : null,
+  };
+}
+
+// The `long` block for one item from its monthly points (the prior copy, a
+// new download or the item's own series), with today's reading as the last
+// month. Null with fewer than COMMODITY_LONG_MIN_MONTHS months.
+export function commodityLongBlock(base, last, asOf) {
+  if (!base || !Array.isArray(base.points)) return null;
+  let points = base.points.filter((p) => Array.isArray(p) && /^\d{4}-\d{2}$/.test(p[0]) && Number.isFinite(p[1]) && p[1] > 0);
+  const month = typeof asOf === "string" ? asOf.slice(0, 7) : null;
+  if (month && Number.isFinite(last) && last > 0) {
+    points = points.filter((p) => p[0] < month);
+    points.push([month, Number(Number(last).toPrecision(6))]);
+  }
+  if (points.length < COMMODITY_LONG_MIN_MONTHS) return null;
+  return {
+    symbol: base.symbol || null,
+    fetchedAt: base.fetchedAt || null,
+    from: points[0][0],
+    months: points.length,
+    points,
+    all: commodityRangeStats(points),
+    y10: commodityRangeStats(points.slice(-120)),
+  };
+}
+
+// 3 / 5 / 10 year then-vs-now entries from the long block, in the same shape
+// as commodityCompare's. The last point is today's reading on its own date.
+export function commodityLongCompare(long, last, asOf) {
+  if (!long || !Array.isArray(long.points) || long.points.length < 2 || !Number.isFinite(last)) return [];
+  const series = long.points.slice(0, -1).map(([m, v]) => ({ d: `${m}-15`, v }));
+  series.push({ d: typeof asOf === "string" && /^\d{4}-\d{2}-\d{2}/.test(asOf) ? asOf.slice(0, 10) : `${long.points[long.points.length - 1][0]}-15`, v: last });
+  const out = [];
+  for (const w of COMMODITY_LONG_WINDOWS) {
+    const p = commodityPointBack(series, w.days);
+    if (p && p.pct != null) out.push({ key: w.key, label: w.label, then: p.v, thenDate: p.d.slice(0, 7), pct: p.pct, monthly: true });
+  }
+  return out;
+}
+
+async function fetchCommodityLongMonthly(def) {
+  const symbols = [def.symbol, ...(def.altSymbols || [])];
+  let lastErr = null;
+  for (const sym of symbols) {
+    try {
+      const result = await yahooFinance.chart(sym, { period1: new Date(COMMODITY_LONG_START + "T00:00:00Z"), period2: new Date(), interval: "1mo" });
+      const points = commodityMonthlyPoints((result?.quotes || []).map((q) => ({ d: q?.date ? new Date(q.date).toISOString().slice(0, 10) : null, v: q?.close })), { shift: true });
+      if (points.length < COMMODITY_LONG_MIN_MONTHS) throw new Error(`only ${points.length} months for ${sym}`);
+      return { symbol: sym, points };
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error(`no monthly history for ${def.symbol}`);
+}
+
+// Whether a Yahoo item's saved long block is still fresh enough to reuse.
+export function commodityLongFresh(def, priorLong, builtAtIso) {
+  if (!priorLong || !Array.isArray(priorLong.points) || priorLong.points.length < COMMODITY_LONG_MIN_MONTHS) return false;
+  if (![def.symbol, ...(def.altSymbols || [])].includes(priorLong.symbol)) return false;
+  const age = Date.parse(builtAtIso) - Date.parse(priorLong.fetchedAt || "");
+  return Number.isFinite(age) && age >= 0 && age < COMMODITY_LONG_REFRESH_DAYS * 86400000;
 }
 
 // SHORT-TERM momentum chips per cadence. Daily: 1d (last vs prior bar) +
@@ -12967,7 +13093,7 @@ export function commodityAgeDays(asOf, builtAtIso) {
   return Math.max(0, Math.floor((b - a) / 86400000));
 }
 
-export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = null, builtAtIso }) {
+export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = null, builtAtIso, long = {} }) {
   const etDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const priorItems = new Map(
     (Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]),
@@ -12990,6 +13116,17 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
         spark: commoditySpark(f.series, def.cadence),
         stale: false,
       };
+      // Long monthly block: a new download or own series first, else the
+      // prior copy when it came from the same source.
+      const priorLong = priorItems.get(def.key)?.long;
+      const own = [def.symbol, def.series, ...(def.altSymbols || [])].filter(Boolean);
+      const base = long[def.key] || (priorLong && (!priorLong.symbol || own.includes(priorLong.symbol)) ? priorLong : null);
+      const lb = commodityLongBlock(base, item.last, item.asOf);
+      if (lb) {
+        item.long = lb;
+        const have = new Set(item.compare.map((c) => c.key));
+        for (const c of commodityLongCompare(lb, item.last, item.asOf)) if (!have.has(c.key)) item.compare.push(c);
+      }
       const ageDays = commodityAgeDays(lastPt.d, builtAtIso);
       const limit = COMMODITY_AGED_DAYS[def.cadence] ?? COMMODITY_AGED_DAYS.daily;
       if (ageDays != null && ageDays > limit) {
@@ -13257,6 +13394,25 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
       console.log(`    ⚠ commodity ${def.key} (World Bank Pink Sheet) fetch failed: ${err.message}`);
     }
   }
+  // Long monthly history: Yahoo items read a monthly chart once a week (the
+  // prior payload's `long` block is the cache); FRED and World Bank items use
+  // the series they just downloaded.
+  const long = {};
+  const priorItemsByKey = new Map((Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]));
+  const longDue = COMMODITY_TRACKERS.filter((d) => (d.kind === "futures" || d.kind === "proxy") && !commodityLongFresh(d, priorItemsByKey.get(d.key)?.long, builtAtIso));
+  await runPooled(longDue, COMMODITY_FETCH_CONCURRENCY, async (def) => {
+    try {
+      const got = await fetchCommodityLongMonthly(def);
+      long[def.key] = { ...got, fetchedAt: builtAtIso };
+      await new Promise((r) => setTimeout(r, 150));
+    } catch (err) {
+      console.log(`    ⚠ commodity ${def.key} monthly history fetch failed: ${err.message}`);
+    }
+  });
+  for (const def of COMMODITY_TRACKERS.filter((d) => d.kind === "fred" || d.kind === "worldbank")) {
+    const f = fetched[def.key];
+    if (f && Array.isArray(f.series)) long[def.key] = { symbol: f.symbol, fetchedAt: builtAtIso, points: commodityMonthlyPoints(f.series) };
+  }
   const overlays = {};
   for (const [key, fetchFn] of Object.entries(COMMODITY_OVERLAY_FETCHERS)) {
     try {
@@ -13267,7 +13423,7 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
       console.log(`    ⚠ commodity overlay ${key} failed: ${err.message}`);
     }
   }
-  const payload = buildCommoditiesPayload({ fetched, overlays, prior, builtAtIso });
+  const payload = buildCommoditiesPayload({ fetched, overlays, prior, builtAtIso, long });
   if (Object.keys(sourceCache).length) payload.sourceCache = sourceCache;
   const json = JSON.stringify(payload);
   await writeFile(resolve(DATA_DIR, "commodities.json"), json, "utf8");
@@ -17641,6 +17797,11 @@ export function matchForexFactoryEventSubtype(title) {
 const FNG_FILE = "fear-greed.json";
 const FNG_HISTORY_FILE = "fear-greed-history.json";
 const FNG_HISTORY_MAX_DAYS = 365;
+// fear-greed-history.json keeps ten years of daily snapshots (365 until
+// 2026-12-10). CNN itself serves only about a year, so the file is where the
+// longer record builds up; days the builds missed are filled from CNN's own
+// daily composite line (score only, src "cnn").
+export const FNG_SNAPSHOT_KEEP_DAYS = 3650;
 const CNN_FNG_URL = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata";
 
 function ratingFromScore(n) {
@@ -17776,10 +17937,20 @@ export async function writeFearGreedFile(snapshot) {
 
 // Append today's component snapshot to the rolling per-component history.
 // CNN ships ~1y of composite-only history, so this file is where the
-// per-component breakdown accumulates over time.
+// per-component breakdown accumulates over time. Past days with no snapshot
+// take CNN's daily composite close (score only, src "cnn"); a day a build
+// saved is never overwritten by it.
 export function appendFearGreedHistory(history, snapshot, todayIso) {
   if (!snapshot) return history;
   const next = { snapshots: Array.isArray(history?.snapshots) ? history.snapshots.slice() : [] };
+  const have = new Set(next.snapshots.map((s) => s && s.date));
+  for (const h of Array.isArray(snapshot.history) ? snapshot.history : []) {
+    const score = Number(h?.score);
+    if (typeof h?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(h.date) || h.date >= todayIso || have.has(h.date)) continue;
+    if (!(Number.isFinite(score) && score >= 0 && score <= 100)) continue;
+    next.snapshots.push({ date: h.date, score, src: "cnn" });
+    have.add(h.date);
+  }
   const idx = next.snapshots.findIndex((s) => s.date === todayIso);
   const entry = {
     date: todayIso,
@@ -17789,8 +17960,8 @@ export function appendFearGreedHistory(history, snapshot, todayIso) {
   if (idx >= 0) next.snapshots[idx] = entry;
   else next.snapshots.push(entry);
   next.snapshots.sort((a, b) => a.date < b.date ? -1 : 1);
-  if (next.snapshots.length > FNG_HISTORY_MAX_DAYS) {
-    next.snapshots = next.snapshots.slice(-FNG_HISTORY_MAX_DAYS);
+  if (next.snapshots.length > FNG_SNAPSHOT_KEEP_DAYS) {
+    next.snapshots = next.snapshots.slice(-FNG_SNAPSHOT_KEEP_DAYS);
   }
   return next;
 }
@@ -19077,7 +19248,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -22421,6 +22592,11 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
     // trend) and the one-line summary the AI grader reads. structuralVeto()
     // keeps a new call off a company in distress (PICKS_CREDIT_VETO).
     r.credit = companyCreditContext(sym, data.credit);
+    // tastytrade's vol line (2026-12-10, lib/tastytrade.mjs; Owner-only
+    // tastytrade-metrics.json, threaded as opts.broker): IV rank and
+    // percentile, realized vol, IV by expiry, beta, borrow, the next report.
+    // Context for the AI grader only (PICKS_GRADER_BROKER); never a grade input.
+    r.broker = opts.broker ? (tastyGraderLine(opts.broker.rows?.[sym], opts.broker.today) || null) : null;
     scored.push(r);
     const pg = peerGroupOf(sym, data);
     (peerIndex[pg] ||= []).push({ symbol: sym, total: r.total, tier: r.recommendation.tier, label: r.recommendation.label });
@@ -23699,6 +23875,12 @@ export function creditDistress(r) {
 function creditGraderBlock(r) {
   const line = r?.credit?.line;
   return line ? `\nCOMPANY CREDIT (its own bonds over Treasuries; context, weigh it): ${line}` : "";
+}
+// The AI grader's tastytrade vol line (PICKS_GRADER_BROKER, 2026-12-10; one
+// line of facts; empty when the name has no fresh tastytrade row).
+function brokerGraderBlock(r) {
+  const line = PICKS_GRADER_BROKER ? r?.broker : null;
+  return line ? `\nOPTIONS VOL (tastytrade, today; context, weigh it): ${line}` : "";
 }
 // The macro block (PICKS_MACRO_CONTEXT=1, PICKS_MACRO_BLOCK_PTS > 0): a call
 // whose macro fit reads -0.5 or lower, or a put at +0.5 or higher, fights the
@@ -30593,6 +30775,7 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
       const userMsg = buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
         macroGraderBlock(r, side, graderMacroContext) +
         creditGraderBlock(r) +
+        brokerGraderBlock(r) +
         (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
         fullPicture(r, side) +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
@@ -41346,6 +41529,9 @@ async function main() {
   // Valuation umbrella state (SEC legal read + daily log): read before the
   // wipe, written after it with the Valuation lab.
   const valuationUmbrellaPrev = await readPriorDataJson(VALUATION_UMBRELLA_KEY);
+  // Long history store (lib/long-history.mjs): read before the wipe, a few
+  // names refreshed this build, written back after the valuation bands.
+  const longHistoryPrev = await readPriorDataJson(LONG_HISTORY_KEY);
   // News against open trades (lib/news-positions.mjs): its log, same rule.
   const newsPositionLogPrev = await readPriorDataJson(NEWS_POSITIONS_KEY);
   resetNewsFeedHeadlineRows();
@@ -42088,6 +42274,27 @@ async function main() {
   } catch (err) {
     console.warn(`⚠ earnings forecast not refreshed: ${err?.message || err} — keeping the previous snapshot`);
   }
+  // Long history: weekly closes since 2006 for every covered name and SEC
+  // quarters for the operating companies, a few names a build (fewer on the
+  // Top Picks runs, no SEC reads there). Non-fatal: a failure keeps the
+  // stored copy. No AI.
+  let longHistoryState = longHistoryPrev;
+  try {
+    const longDecisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
+    const refreshed = await refreshLongHistory({
+      prev: longHistoryPrev,
+      symbols: TICKERS,
+      secSymbols: TICKERS.filter((s) => SECTORS[s] !== "ETF"),
+      cikMap: await fetchCikMap(),
+      chart: (sym, query) => chartSkippingSchemaErrors(sym, query),
+      fetchText: secTextFetcher({ userAgent: SEC_USER_AGENT }),
+      decisionRun: longDecisionRun,
+      log: (line) => console.log(`  · ${line}`),
+    });
+    longHistoryState = refreshed.state;
+  } catch (err) {
+    console.warn(`⚠ long history not refreshed: ${String(err?.message || err).split("\n")[0]} — keeping the stored copy`);
+  }
   const builtAtIso = new Date().toISOString();
   // Scan timestamps remain on coverage. The artifact gets this generation's
   // stamp, which is created only after the network stages have completed.
@@ -42322,6 +42529,36 @@ async function main() {
     console.log("[company-credit] off (COMPANY_CREDIT=0)");
     companyCreditState = await readPriorDataJson(COMPANY_CREDIT_KEY);
   }
+  // tastytrade market data (lib/tastytrade.mjs, 2026-12-10, owner: "lets
+  // start integrating all our new API into our site features and data"): one
+  // login and two metrics calls for every covered name (IV rank and percentile
+  // over the past year, IV by expiry, realized vol, beta, borrow, liquidity,
+  // the next report's date and time of day). Owner-only file; read by the
+  // engines (an IV band for names whose own IV history is thin, an earnings
+  // date backup), the Top Picks grader line (PICKS_GRADER_BROKER) and report
+  // time fill (TASTYTRADE_EARNINGS), the Quant labs card and the MCP. A failed
+  // login keeps the prior rows (marked stale, five days at most) and every
+  // reader falls back to the sources it used before. No AI. TASTYTRADE=0
+  // writes an empty "off" file. The log prints counts only (it is public).
+  let tastyMetrics = null;
+  const tastyToday = etDateKey(new Date(builtAtIso));
+  const tastyIsEtf = (sym) => SECTORS[sym] === "ETF";
+  const tastyOwnOf = (sym) => chains[sym]?.ivRank || null;
+  if (tastyEnabled()) {
+    try {
+      const prior = await readPriorDataJson(TASTY_METRICS_KEY);
+      const out = await refreshTastyMetrics({ symbols: TICKERS, prior: prior && !prior.off ? prior : null, nowMs: Date.parse(builtAtIso) || Date.now() });
+      tastyMetrics = { ...out.payload, checks: tastyChecks(out.payload, chains, tastyToday, { isEtf: tastyIsEtf, ownOf: tastyOwnOf }) };
+      const ck = tastyMetrics.checks;
+      console.log(`[tastytrade] ${out.stats.fresh}/${out.stats.of} names read, ${out.stats.carried} carried; ${ck.thinIv.length} with a thin own IV history; earnings: ${ck.earningsFilled.length} date(s) and ${ck.earningsSessions.length} time(s) to fill, ${ck.earningsDisagree.length} disagreement(s); ${out.stats.calls} call(s)${out.payload.error ? "; the login or the read failed (prior rows kept)" : ""}`);
+    } catch (err) {
+      console.warn(`[tastytrade] skipped (${err?.code || "error"}); prior file kept`);
+      tastyMetrics = await readPriorDataJson(TASTY_METRICS_KEY);
+    }
+  } else {
+    console.log("[tastytrade] off (TASTYTRADE=0)");
+    tastyMetrics = tastyOffPayload(Date.parse(builtAtIso) || Date.now());
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -42342,6 +42579,7 @@ async function main() {
     { staleCopies: staleTickerCopies },
   );
   if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
+  if (tastyMetrics) await writeFile(resolve(DATA_DIR, TASTY_METRICS_KEY), JSON.stringify(tastyMetrics), "utf8").catch(() => console.warn("[tastytrade] file not written"));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
   if (corporate) await writeFile(resolve(DATA_DIR, CORPORATE_STRUCTURE_KEY), JSON.stringify(corporate), "utf8");
   await writeLeverageDistress(DATA_DIR, leverageDistress);
@@ -42763,15 +43001,30 @@ async function main() {
   // fetch; the inputs are the fundamentals already in memory. Non-fatal.
   let valuationBandsPayload = null;
   try {
+    let longBands = null;
+    if (process.env.VALUATION_LONG_HISTORY !== "0" && longHistoryState) {
+      const lv = longValuation(longHistoryState, TICKERS.filter((s) => SECTORS[s] !== "ETF"), (s) => (chains[s]?.fundamentals ? valuationCurrentMetrics(chains[s].fundamentals) : {}), new Date().toISOString());
+      longBands = lv.bands;
+      console.log(`  · long valuation ranges: ${Object.keys(lv.bands).length} names${Object.keys(lv.skipped).length ? `, ${Object.keys(lv.skipped).length} left out (rebuilt multiple off from Yahoo's or not current)` : ""}`);
+    }
     const bands = buildValuationBands({
       chains, symbols: TICKERS, industries: INDUSTRY_OF_TICKER, sectors: SECTORS, groupOf: sectorGroupOf,
-      isEtf: (s) => SECTORS[s] === "ETF", history: fundHistory, builtAtIso: new Date().toISOString(), asOf: etDateKey(),
+      isEtf: (s) => SECTORS[s] === "ETF", history: fundHistory, long: longBands, builtAtIso: new Date().toISOString(), asOf: etDateKey(),
     });
     await writeFile(resolve(DATA_DIR, VALUATION_BANDS_KEY), JSON.stringify(bands), "utf8");
     valuationBandsPayload = bands;
     console.log(`wrote data/${VALUATION_BANDS_KEY} — ${Object.keys(bands.rows).length} names, ${bands.peerGroups} peer groups`);
   } catch (err) {
     console.warn(`[valuation] bands skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
+  if (longHistoryState) {
+    try {
+      const json = JSON.stringify(longHistoryState);
+      await writeFile(resolve(DATA_DIR, LONG_HISTORY_KEY), json, "utf8");
+      console.log(`wrote data/${LONG_HISTORY_KEY} — ${Object.keys(longHistoryState.prices || {}).length} price histories, ${Object.keys(longHistoryState.sec || {}).length} SEC filers, ${json.length} bytes`);
+    } catch (err) {
+      console.warn(`⚠ ${LONG_HISTORY_KEY} not written: ${String(err?.message || err).split("\n")[0]}`);
+    }
   }
   let earningsForecastInfo = null;
   if (earningsForecastPrepared) {
@@ -43371,6 +43624,9 @@ async function main() {
   };
   const scannerExtras = {
     forcedLiquidation,
+    // tastytrade's vol line for the AI grader (lib/tastytrade.mjs,
+    // PICKS_GRADER_BROKER): rows of the Owner-only metrics file. Context only.
+    broker: PICKS_GRADER_BROKER && tastyMetrics?.rows ? { rows: tastyMetrics.rows, today: tastyToday } : null,
     pendingBuyouts: pendingBuyoutsForPicks,
     // Crowd & positioning facts per name (structuralVeto, AI grader lines)
     // and the day's shadow block (run archive). Both measurement-first.
@@ -43476,6 +43732,22 @@ async function main() {
         if (eb.filled.length) console.log(`[webull-data] earnings backup: ${eb.filled.length} name(s) with no main-source date use Webull's for this Top Picks run`);
       } catch (err) {
         console.warn(`[webull-data] earnings backup skipped — ${String(err?.message || err).split("\n")[0]}`);
+      }
+    }
+    // tastytrade report dates and times (2026-12-10, lib/tastytrade.mjs;
+    // Owner Settings TASTYTRADE_EARNINGS): on the same copy-on-write view, a
+    // name with no upcoming date from Yahoo / Nasdaq or Webull takes
+    // tastytrade's, and a date whose time of day is not set ("TBD") takes
+    // tastytrade's time when both name the same day (the before-the-open
+    // cut-off, the event defer window and the implied move read it). Nothing
+    // public reads the copy.
+    if (process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows) {
+      try {
+        const te = chainsWithTastyEarnings(picksChains, tastyMetrics, tastyToday, { isEtf: tastyIsEtf });
+        picksChains = te.chains;
+        if (te.filled.length || te.sessions.length) console.log(`[tastytrade] earnings for this Top Picks run: ${te.filled.length} date(s) where no other source had one, ${te.sessions.length} report time(s) where ours was not set`);
+      } catch (err) {
+        console.warn(`[tastytrade] earnings fill skipped (${err?.code || "error"})`);
       }
     }
     const picksInfo = await writeTopPicksFile(picksChains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, picksPrev, scoringVolumeFlags, riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, picksAccuracyPrev?.closed ?? null, gradesHistoryPrev?.latest ?? null, {...scannerExtras,marketAssessment,marketMode:topPicksMarketMode,ownerControls:ownerControlsRun,loopPlan}, picksAccuracyPrev?.open ?? null, true, thesisProseCachePrev, streaksInfo.map, regimeLabRun);
@@ -44149,6 +44421,13 @@ async function main() {
     // has no upcoming date for; the engines use it to stay out of the
     // report, never to open a run-in trade (lib/engines/index.mjs).
     earningsBackup: webullW3?.backup ? earningsBackupMap(TICKERS, webullW3.backup, etDateKey(new Date(builtAtIso)), { isEtf: (s) => SECTORS[s] === "ETF" }) : null,
+    // tastytrade (2026-12-10, lib/tastytrade.mjs): the next report's date and
+    // time after the Webull backup (Owner Settings TASTYTRADE_EARNINGS), and
+    // the past-year IV percentile for names whose own IV history is still
+    // short (ENGINES_TASTY_IV): the options cheap / rich read that sets
+    // options or shares. Fresh rows only for the IV; both off = as before.
+    brokerEarnings: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+    brokerIv: process.env.ENGINES_TASTY_IV !== "0" && tastyMetrics?.rows ? tastyIvFeed(tastyMetrics, TICKERS, tastyOwnOf) : null,
     unusual: scoringUnusual, crowdRollup: crowdPayload?.rollup || null,
     // Live data pack (2026-11-20): Webull large-order flow for the Flow
     // engine's big-order paper trial (sessions before today only), and
