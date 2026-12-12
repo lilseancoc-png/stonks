@@ -139,7 +139,7 @@ ok((await tool('sports_find_players', { sport: 'nba', name: 'zzzz' })).structure
 const game = await tool('sports_get_game', { sport: 'nba', game_id: 'mnext1' });
 ok(game.structuredContent.results.game.game_id === 'mnext1' && game.structuredContent.results.teams, 'one game with its teams');
 const gamePlayers = Object.values(game.structuredContent.results.teams).flatMap((t) => t.players);
-ok(gamePlayers.length > 0 && gamePlayers.every((p) => !('recent' in p) && !('summaries' in p) && typeof p.average.points === 'number' && typeof p.last5.points === 'number' && p.stat_games.points > 0), 'the page’s chart values stay off the MCP; averages stay as numbers');
+ok(gamePlayers.length > 0 && gamePlayers.every((p) => !('recent' in p) && !('recent_games' in p) && !('summaries' in p) && typeof p.average.points === 'number' && typeof p.last5.points === 'number' && p.stat_games.points > 0), 'the page’s chart values stay off the MCP; averages stay as numbers');
 eq(JSON.parse((await tool('sports_get_game', { sport: 'nba', game_id: 'nope' })).content[0].text).error.code, 'NOT_FOUND');
 eq(game.structuredContent.results.shown_stats, ['minutes', 'points', 'rebounds', 'assists', 'threes', 'steals', 'blocks', 'turnovers'], 'averages of the main stats by default');
 ok(gamePlayers.every((p) => Object.keys(p.average).every((st) => game.structuredContent.results.shown_stats.includes(st))), 'and nothing else');

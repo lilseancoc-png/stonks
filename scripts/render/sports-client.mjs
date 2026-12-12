@@ -1,12 +1,19 @@
 // Bundled into app.js (Function.toString). The Owner Sports section: NBA,
 // NFL and Pick Builder pages. Everything is read from and saved through the
 // gated /api/auth/me?sports=... route; no stored record is written into the
-// page or browser storage. The browser keeps two things: the chosen time zone
-// for the Today / Tomorrow boards (localStorage) and the unsaved Pick Builder
+// page or browser storage. The browser keeps display preferences (time zone and game section)
+// in localStorage and the unsaved Pick Builder
 // draft the owner is typing (sessionStorage, gone when the tab closes).
 export function sportsFactory(host, doc, options) {
   const TZ_KEY = 'stonks-sports-tz-v1';
   const DRAFT_KEY = 'stonks-sports-draft-v1';
+  const GAME_SECTIONS = [['all', 'All sections'], ['players', 'Player tables'], ['matchup', 'Matchup & conditions'], ['markets', 'Bets & markets']];
+  function savedGameSection(lg) {
+    try {
+      const value = host.localStorage.getItem('stonks-sports-game-section-' + lg);
+      return GAME_SECTIONS.some(([key]) => key === value) ? value : 'all';
+    } catch (_) { return 'all'; }
+  }
   const BUILDER = 'sports-pick-builder';
   const MAX_PICKS = 6;
   const LOG_ROWS = 40;
@@ -57,7 +64,7 @@ export function sportsFactory(host, doc, options) {
     board: null, boardErr: null, game: null, gameId: null, gameErr: null, results: null, query: '', player: null, playerId: null, playerErr: null,
     props: null, propsErr: null, propsSeq: 0, boardSeq: 0, propsPending: false, propsTimer: null, propsMsg: '', propsNote: '', record: null, recordErr: null, recordSeq: 0, futures: null, futuresErr: null, futuresSeq: 0, best: null, bestErr: null, bestSeq: 0,
     recordExportPending: false, recordExportErr: null, nbaPairs: {}, slateChecks: {}, slateDrafts: {}, nbaStatPicker: 'all',
-    view: 'games', gameStat: '', logAll: false, logSet: 'main',
+    view: 'games', gameSection: savedGameSection(lg), viewOrder: savedViewOrder(lg), gameStat: '', logAll: false, logSet: 'main',
     chart: { stat: null, n: 10, kind: 'bars', line: '' },
     leaders: { data: null, err: null, key: null, cache: {}, season: null, window: 'season', sort: null, dir: 'desc', team: '', group: '', min: null, all: false, mode: 'table', set: 'main', comp: '' },
     teams: { data: null, err: null, key: null, cache: {}, season: null, comp: '', stat: null, side: 'against', sort: 'win_pct', dir: 'desc', mode: 'table' },
@@ -140,8 +147,7 @@ export function sportsFactory(host, doc, options) {
       zonePicker(s) + (extra || '') + '</div>';
   }
 
-  // Compact status chip beside the active days; the full Data card sits
-  // folded in the side column.
+  // Keep freshness visible on each tab; provider and model details live in Data sources.
   const DATA_STATE_TEXT = { ok: 'Up to date', degraded: 'Partly updated', failed: 'Last update failed', unknown: 'Unknown', not_connected: 'Not connected yet' };
   function dataChip(src, tz) {
     if (!src) return '';
@@ -533,19 +539,24 @@ export function sportsFactory(host, doc, options) {
           ? '<td class="sp-n" title="' + escape(label(st) + ' against ' + String(opp).toUpperCase() + ', ' + vs.games + ' game' + (vs.games === 1 ? '' : 's') + ' this season and last') + '">' + num(vs.values[st]) + ' <small class="sp-muted">' + vs.games + 'g</small></td>'
           : '<td class="sp-n sp-muted">—</td>';
         return '<tr><td class="sp-pl"><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.name) + '</button>' + (p.out_last_game ? ' <span class="sp-out">out last game</span>' : '') + '</td><td>' + escape(p.position || '') + '</td>' +
-          (statCol ? '<td>' + escape(SHORT[st] || st) + '</td>' : '') + '<td class="sp-spark-cell">' + sparkSvg((p.recent || {})[st], p.name + ' ' + label(st).toLowerCase() + ', last ' + ((p.recent || {})[st] || []).length + ' games') + '</td>' +
+          (statCol ? '<td>' + escape(SHORT[st] || st) + '</td>' : '') + '<td class="sp-spark-cell">' + sparkSvg((p.recent || {})[st], p.name + ' · ' + label(st), st, (p.recent_games || []).filter((g) => isNum(g.stats[st]))) + '</td>' +
           '<td class="sp-n">' + num(s.last5) + '</td><td class="sp-n">' + num(s.last10) + '</td><td class="sp-n">' + num(s.average) + '</td>' + vsCell + '<td class="sp-n">' + num(s.high) + '</td><td class="sp-n">' + num(s.games) + '</td></tr>';
       }).join('');
       return '<div class="sp-team"><h5>' + team(t) + (t === g.home_team ? ' <span>home</span>' : '') + (one && rows ? ' <span>· ' + escape(label(one).toLowerCase()) + '</span>' : '') + '</h5>' +
         (rows ? '<div class="sp-table-wrap"><table class="sp-table sp-game-table" data-ts-key="sp-game-' + escape(lg) + '"><thead><tr><th>Player</th><th>Pos</th>' + (statCol ? '<th>Stat</th>' : '') + '<th data-nosort>Last 10 games</th><th class="sp-n">Last 5</th><th class="sp-n">Last 10</th><th class="sp-n">Season</th><th class="sp-n" title="Average against ' + team(opp) + ' this season and last, with games played">vs ' + team(opp) + '</th><th class="sp-n">High</th><th class="sp-n" title="Games played this season before this game">GP</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<p class="sp-muted">No player games stored for this team this season.</p>') + '</div>';
     }).join('');
+    const sections = {
+      players: '<div class="sp-teams">' + teams + '</div><p class="sp-note">Season averages before this matchup. Bars show up to ten games, oldest first. Green is above the displayed average and red is below. Inspect a bar for its game and recorded line.</p>',
+      matchup: matchupHtml(lg, pick) + sleeperGameHtml(lg) + weatherGameHtml(lg),
+      markets: teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div><div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>',
+    };
     return '<div class="sp-panel" data-sp-panel="game"><div class="sp-panel-head"><h4>' + team(g.away_team) + ' at ' + team(g.home_team) + '</h4>' +
       '<button type="button" class="sp-close" data-sp-close="game" aria-label="Close game">×</button></div>' +
-      '<div class="sp-ctl">' + statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
-      matchupHtml(lg, pick) + teamBetsHtml(lg) + sleeperGameHtml(lg) + weatherGameHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div>' + '<div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>' +
-      '<p class="sp-note">Players each team used in its last three games this season, with their averages this season before this game, and against this opponent this season and last. Bars: the last 10 games, oldest first, green above the player’s own average of them and red below. Select a column to sort, a name for charts and the game log.</p>' +
-      '<div class="sp-teams">' + teams + '</div></div>';
+      '<div class="sp-ctl">' + selectHtml('data-sp-game-section', 'Show', GAME_SECTIONS, L.gameSection) +
+      statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
+      Object.entries(sections).map(([key, html]) => '<section data-sp-game-group="' + key + '"' +
+        (L.gameSection === 'all' || L.gameSection === key ? '' : ' hidden') + '>' + html + '</section>').join('') + '</div>';
   }
 
   // ---- Matchup: the two teams side by side ----------------------------------
@@ -1106,7 +1117,7 @@ export function sportsFactory(host, doc, options) {
     const summary = seg('data-sp-logset', SET_CHOICES, L.logSet, 'Stats shown in the averages and game log') + '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Stat</th><th class="sp-n">Last 5</th><th class="sp-n">Last 10</th><th class="sp-n">Last 20</th><th class="sp-n">Last 50</th><th class="sp-n">All stored</th><th class="sp-n">Median</th><th class="sp-n">Low – high</th><th class="sp-n">Games</th></tr></thead><tbody>' +
       cols.map((st) => {
         const s = P.summaries[st] || {};
-        return '<tr' + (P.stats.indexOf(st) >= 0 ? ' class="sp-key"' : '') + '><td>' + escape(label(st)) + '</td><td class="sp-n">' + num(s.last5) + '</td><td class="sp-n">' + num(s.last10) + '</td><td class="sp-n">' + num(s.average) +
+        return '<tr' + (P.stats.indexOf(st) >= 0 ? ' class="sp-key"' : '') + '><td>' + escape(label(st)) + '</td><td class="sp-n">' + num(s.last5) + '</td><td class="sp-n">' + num(s.last10) + '</td><td class="sp-n">' + num(s.last20) + '</td><td class="sp-n">' + num(s.last50) + '</td><td class="sp-n">' + num(s.average) +
           '</td><td class="sp-n">' + num(s.median) + '</td><td class="sp-n">' + (s.games ? num(s.low) + ' – ' + num(s.high) : '—') + '</td><td class="sp-n">' + num(s.games) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     const logCols = cols.filter((st) => st !== 'minutes');
@@ -1445,12 +1456,13 @@ export function sportsFactory(host, doc, options) {
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
       const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
-      const recent = list.slice(0, 10).map((g) => gv(g, st));
+      const games = list.filter((g) => isNum(gv(g, st))).slice(0, 10);
+      const recent = games.map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
         (d != null && Math.abs(d) >= 0.05 ? ' <small class="' + (d > 0 ? 'sp-pos' : 'sp-neg') + '">' + (d > 0 ? '▲' : '▼') + escape(f1(Math.abs(d))) + '</small>' : '') + '</span>' +
         // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
         ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
-        sparkSvg(recent, label(st) + ', last ' + recent.length + ' games') + '</div>';
+        sparkSvg(recent, label(st), st, games) + '</div>';
     }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
   }
   function nextGameBoxHtml(P, lg) {
@@ -1859,7 +1871,7 @@ export function sportsFactory(host, doc, options) {
   }
   // A step chart: each series holds [{ t (ms), v }]; v null = off the board.
   function stepChartSvg(series, opts) {
-    const f = frame(), all = [];
+    const f = frame(opts.width), all = [];
     series.forEach((s) => s.pts.forEach((p) => { if (isNum(p.v)) all.push(p); }));
     (opts.bands || []).forEach((b) => b.pts.forEach((p) => { if (isNum(p.lo)) all.push({ t: p.t, v: p.lo }, { t: p.t, v: p.hi }); }));
     if (!all.length) return '';
@@ -2019,8 +2031,12 @@ export function sportsFactory(host, doc, options) {
     let charts = '';
     if (gl.length) {
       const home = g ? String(g.home_team).toUpperCase() : 'home';
-      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { label: 'Game total over time', labels: true, start, end: start }) + '</div>' +
-        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { label: home + ' expected margin over time', labels: true, start, end: start }) + '</div></div>';
+      const panel = part('sports-' + lg, 'game-lines');
+      const measured = panel?.querySelector('.sp-ch-wrap')?.clientWidth;
+      const room = (panel?.clientWidth || part('sports-' + lg, 'game')?.clientWidth || host.innerWidth || 720) - 32;
+      const width = measured || (room >= 1218 ? (room - 18) / 2 : room);
+      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { width, label: 'Game total over time', labels: false, start, end: start }) + '</div>' +
+        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { width, label: home + ' expected margin over time', labels: false, start, end: start }) + '</div></div>';
     }
     const moved = D.series.filter((s) => s.summary.changes > 0);
     const rows = moved.slice(0, 40).map((s) => {
@@ -2079,9 +2095,9 @@ export function sportsFactory(host, doc, options) {
   // Charts are drawn at the width of their box (measured after each paint,
   // fitCharts below), so they fill the card instead of stopping at 720 px.
   let chartW = 0;
-  function frame() {
-    const narrow = narrowScreen();
-    const W = chartW > 0 ? Math.round(Math.max(280, Math.min(1600, chartW))) : narrow ? 360 : 720;
+  function frame(width = chartW) {
+    const narrow = width > 0 ? width < 560 : narrowScreen();
+    const W = width > 0 ? Math.round(Math.max(240, Math.min(1800, width))) : narrow ? 360 : 720;
     return { narrow, W, H: narrow ? 230 : W >= 900 ? 280 : 260, L: 38, R: 46, T: 14, B: 36 };
   }
   function fitCharts(page) {
@@ -2121,7 +2137,8 @@ export function sportsFactory(host, doc, options) {
   }
   function tipText(D, it) {
     const word = isNum(D.line) ? (it.v > D.line ? 'over ' + fv(D.line) : it.v < D.line ? 'under ' + fv(D.line) : 'on the line') : (it.v > D.avg ? 'above the average' : it.v < D.avg ? 'below the average' : 'on the average');
-    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word;
+    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word + (isNum(D.line) ? ' (comparison line ' + fv(D.line) + ')' : ' (' + f1(D.avg) + ')') +
+      (it.g ? '\n' + historicalLine(it.g, D.stat, it.v) : '');
   }
 
   // Bars: one per game, oldest on the left. Green above the average (or the
@@ -2488,19 +2505,57 @@ export function sportsFactory(host, doc, options) {
 
   // A small ten-game bar chart for a table row, coloured against the row's
   // own average of those games.
-  function sparkSvg(vals, what) {
-    const v = (vals || []).filter(isNum).slice().reverse();
-    if (!v.length) return '<span class="sp-muted">—</span>';
-    const a = avgOf(v), W = 74, H = 22, n = v.length, slot = W / 10;
+  function historicalLine(game, stat, value) {
+    const line = game?.prop_lines?.[stat];
+    if (!isNum(line)) return 'Pregame PrizePicks line unavailable';
+    return 'Last recorded PrizePicks line ' + fv(line) + ' · ' +
+      (value === line ? 'on the line' : fv(Math.abs(value - line)) + (value > line ? ' over' : ' under'));
+  }
+
+  function sparkSvg(vals, what, stat, games) {
+    const points = (vals || []).map((value, i) => ({ value, game: games[i] })).filter((p) => isNum(p.value)).reverse();
+    if (!points.length) return '<span class="sp-muted">—</span>';
+    const v = points.map((p) => p.value), a = avgOf(v), W = 144, H = 44, slot = W / 10;
     const lo = Math.min(0, ...v), hi = Math.max(...v, a, 1);
-    const y = (x) => 1 + ((hi - x) / (hi - lo)) * (H - 2);
-    const bars = v.map((x, i) => { const top = Math.min(y(x), y(0)); return '<rect class="sp-bar ' + sideCls(x, a) + '" x="' + (W - (n - i) * slot + 1).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + (slot - 2).toFixed(1) + '" height="' + Math.max(1, Math.abs(y(x) - y(0))).toFixed(1) + '"/>'; }).join('');
-    return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape(what + ', oldest to newest: ' + v.join(', ') + '; average ' + f1(a)) + '">' + bars +
+    const y = (x) => 2 + ((hi - x) / (hi - lo)) * (H - 4);
+    const hov = [];
+    const bars = points.map(({ value, game }, i) => {
+      const cx = W - (points.length - i - 0.5) * slot, top = Math.min(y(value), y(0));
+      const when = game ? fmtDay(game.date) + ' ' + String(game.date).slice(0, 4) + ' · ' +
+        (game.home ? 'vs ' : '@ ') + String(game.opponent).toUpperCase() : 'Game ' + (i + 1);
+      const tip = when + '\n' + what + ' · ' + fv(value) + '\n' + historicalLine(game, stat, value) + '\nChart average ' + f1(a);
+      hov.push({ x: cx, y: top, label: tip });
+      return '<rect class="sp-bar ' + sideCls(value, a) + '" x="' + (cx - slot / 2 + 1.5).toFixed(1) + '" y="' + top.toFixed(1) +
+        '" width="' + (slot - 3).toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y(value) - y(0))).toFixed(1) + '"/>';
+    }).join('');
+    return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' +
+      escape(what + ', oldest to newest: ' + v.join(', ') + '; average ' + f1(a)) + '"' + hoverAttr(hov) + '>' + bars +
       '<line class="sp-ch-avg" x1="0" x2="' + W + '" y1="' + y(a).toFixed(1) + '" y2="' + y(a).toFixed(1) + '"/></svg>';
   }
 
   // ---- Player and team stats views ------------------------------------------
-  const VIEWS_LIST = [['games', 'Games'], ['best-bets', 'Best bets'], ['players', 'Player stats'], ['teams', 'Team stats'], ['futures', 'Futures'], ['record', 'Prop track record']];
+  const VIEWS_LIST = [['games', 'Games'], ['best-bets', 'Best bets'], ['players', 'Player stats'], ['teams', 'Team stats'], ['futures', 'Futures'], ['record', 'Prop track record'], ['sources', 'Data sources']];
+  function savedViewOrder(lg) {
+    const keys = VIEWS_LIST.map(([key]) => key);
+    try {
+      const saved = JSON.parse(host.localStorage.getItem('stonks-sports-tabs-' + lg));
+      if (Array.isArray(saved)) return [...new Set(saved.filter((key) => keys.includes(key)).concat(keys))];
+    } catch (_) {}
+    return keys;
+  }
+
+  function leagueNav(lg, editing = false) {
+    const L = league(lg);
+    const tabs = L.viewOrder.map((key) => VIEWS_LIST.find(([id]) => id === key));
+    const move = (key, title, step, disabled) => '<button type="button" class="sp-btn" data-sp-move-tab="' + key +
+      '" data-step="' + step + '" aria-label="Move ' + title + (step < 0 ? ' earlier' : ' later') + '"' +
+      (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
+    return seg('data-sp-view', tabs, L.view, 'View') + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
+      '><summary>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
+        '<li><span>' + title + '</span>' + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
+      ).join('') + '</ol></details>';
+  }
+
   function sortTh(attr, key, text, cur, dir, title, cls) {
     const on = cur === key;
     return '<th class="' + (cls || 'sp-n') + '" aria-sort="' + (on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="sp-th' + (on ? ' is-on' : '') + '" ' + attr + '="' + escape(key) + '"' + (title ? ' title="' + escape(title) + '"' : '') + '>' + escape(text) + '<i aria-hidden="true">' + (on ? (dir === 'asc' ? '▲' : '▼') : '') + '</i></button></th>';
@@ -2645,12 +2700,12 @@ export function sportsFactory(host, doc, options) {
   }
 
   function gamesView(lg) {
-    return '<h3>Games</h3><div data-sp-part="board" aria-live="polite">' + boardHtml(lg) + '</div><div data-sp-part="game">' + gamePanelHtml(lg) + '</div>' +
-      '<div class="sp-search"><h3>Players</h3><label class="sp-find"><span>Find a player</span><input type="search" data-sp-search autocomplete="off" spellcheck="false" placeholder="Name, at least 2 letters" value="' + escape(league(lg).query) + '"></label>' +
-      '<div data-sp-part="results" aria-live="polite">' + resultsHtml(lg) + '</div></div>';
+    return '<div class="sp-board-tools"><h3>Games</h3><div class="sp-search"><label class="sp-find"><span>Find a player</span><input type="search" data-sp-search autocomplete="off" spellcheck="false" placeholder="Name, at least 2 letters" value="' + escape(league(lg).query) + '"></label>' +
+      '<div data-sp-part="results" aria-live="polite">' + resultsHtml(lg) + '</div></div></div><div data-sp-part="board" aria-live="polite">' + boardHtml(lg) + '</div><div data-sp-part="game">' + gamePanelHtml(lg) + '</div>';
   }
   function viewHtml(lg) {
     const v = league(lg).view;
+    if (v === 'sources') return sourcesHtml(state.status, lg);
     return v === 'record' ? propRecordHtml(lg) : v === 'futures' ? futuresHtml(lg) : v === 'best-bets' ? bestBetsHtml(lg) : v === 'players' ? leadersView(lg) : v === 'teams' ? teamsView(lg) : gamesView(lg);
   }
   // Kalshi / Polymarket US season markets (the data job's newest read,
@@ -2721,7 +2776,8 @@ export function sportsFactory(host, doc, options) {
     };
     const blocks = BB_LISTS.map(([k, title, note]) => {
       const list = (B.lists && B.lists[k]) || [];
-      return '<section class="sp-bb-list"><h4>' + escape(title) + ' <span class="sp-muted">' + list.length + '</span></h4><p class="sp-muted">' + escape(note) + '</p>' +
+      return '<section class="sp-bb-list" data-sp-bb-group="' + escape(k) + '"' +
+        (L.bestList && L.bestList !== 'all' && L.bestList !== k ? ' hidden' : '') + '><h4>' + escape(title) + ' <span class="sp-muted">' + list.length + '</span></h4><p class="sp-muted">' + escape(note) + '</p>' +
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
@@ -2734,7 +2790,8 @@ export function sportsFactory(host, doc, options) {
       '<p class="sp-bb-headline">' + escape(B.headline || '') + '</p>' + rec +
       (warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '') +
       '<p><button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button> <span class="sp-muted" data-sp-bb-copied aria-live="polite"></span></p>' +
-      blocks +
+      selectHtml('data-sp-bb-list', 'Show picks', [['all', 'All categories']].concat(BB_LISTS.map(([key, title]) => [key, title])), L.bestList || 'all') +
+      '<div class="sp-bb-grid">' + blocks + '</div>' +
       '<p class="sp-muted">Ranked ' + escape(fmtTime(B.generated_utc, tz)) + ' from the hourly scan’s lines and stored stats. Chances are the books’ own (margin removed), not ours. Research only, not a guarantee: no list has a proven edge until its graded record says so. The MCP’s sports_best_bets has every list in full.</p>';
   }
   function loadBestBets(page, lg) {
@@ -2866,22 +2923,26 @@ export function sportsFactory(host, doc, options) {
     finally { L.recordExportPending = false; repaint(); }
   }
 
+  function sourcesHtml(s, lg) {
+    const src = s.sources[lg];
+    return '<div class="sp-sources">' + sourceCard(src, s.window.time_zone) + statList(s.stats[lg] || []) +
+      modelCard(src) + teamModelCard(src) + '</div>';
+  }
+
   function leagueHtml(s, lg) {
     const src = s.sources[lg], tz = s.window.time_zone;
     const name = leagueName(lg);
     const connected = src.state !== 'not_connected';
     const board = connected
-      ? seg('data-sp-view', VIEWS_LIST, league(lg).view, 'View') + '<div data-sp-part="view">' + viewHtml(lg) + '</div>'
+      ? '<div class="sp-league-nav" data-sp-part="league-nav">' + leagueNav(lg) + '</div><div data-sp-part="view">' + viewHtml(lg) + '</div>'
       : '<h3>Games</h3>' + emptyBox('No ' + name + ' games loaded yet.', escape(lg === 'nfl'
         ? 'The daily nflverse job has not written its first records yet.'
         : lg === 'mlb' ? 'The daily MLB Stats API job has not written its first records yet.'
         : lg === 'soccer' ? 'The daily ESPN soccer job has not written its first records yet.'
         : 'The daily hoopR job has not written its first records yet.'));
-    // The open player spans both columns, so the charts and tables use the
-    // full width instead of stopping beside the side cards.
     const player = connected ? '<div class="sp-player-row" data-sp-part="player">' + playerPanelHtml(lg) + '</div>' : '';
     return dayStrip(s, dataChip(src, tz)) + '<div class="sp-grid"><div class="sp-board">' + board + '</div>' +
-      '<aside class="sp-side">' + sourceCard(src, tz) + modelCard(src) + teamModelCard(src) + statList(s.stats[lg] || []) + '</aside>' + player + '</div>' +
+      (connected ? '' : sourcesHtml(s, lg)) + player + '</div>' +
       '<p class="sp-foot">Private research for the two owners. PrizePicks lines come from PropLine; ' + (lg === 'soccer' ? 'there is no free injury report for soccer.' : lg === 'mlb' ? 'player availability comes from ESPN when its injury report answers.' : 'player availability comes from ESPN.') + ' Nothing is placed and no AI model is called by this page.</p>';
   }
 
@@ -3265,7 +3326,7 @@ export function sportsFactory(host, doc, options) {
     const hov = [];
     const bars = r.map((x, i) => {
       const cx = W - (n - i - 0.5) * slot, top = Math.min(y(x.value), y(0));
-      hov.push({ x: cx, y: top, label: fmtDay(x.date) + ' ' + String(x.date).slice(0, 4) + ' · ' + (x.home ? 'vs ' : '@ ') + String(x.opponent).toUpperCase() + '\n' + fv(x.value) + ' · ' + word[res(x.value)] });
+      hov.push({ x: cx, y: top, label: fmtDay(x.date) + ' ' + String(x.date).slice(0, 4) + ' · ' + (x.home ? 'vs ' : '@ ') + String(x.opponent).toUpperCase() + '\n' + fv(x.value) + ' ' + label(e.stat || '').toLowerCase() + ' · ' + sideWord(e.side) + ' ' + fv(t) + ' · ' + word[res(x.value)] });
       return '<rect class="sp-bar ' + res(x.value) + '" x="' + (cx - slot / 2 + 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + (slot - 4).toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y(x.value) - y(0))).toFixed(1) + '" rx="1.5"/>';
     }).join('');
     const won = r.filter((x) => res(x.value) === 'is-over').length;
@@ -3968,7 +4029,7 @@ export function sportsFactory(host, doc, options) {
       '<div data-sp-part="eval" aria-live="polite">' + evalHtml() + '</div>' +
       '<div data-sp-part="compare" aria-live="polite">' + compareHtml() + '</div>' +
       '<div data-sp-part="save">' + saveHtml() + '</div><div data-sp-part="save-msg" aria-live="polite">' + saveMsgHtml() + '</div></div>' +
-      '<aside class="sp-side"><h3>How it works</h3><ol class="sp-steps">' + steps.map((st) => '<li><b>' + escape(st[0]) + '</b><span>' + escape(st[1]) + '</span></li>').join('') + '</ol></aside></div>' +
+      '<details class="sp-builder-help"><summary>How Pick Builder works</summary><ol class="sp-steps">' + steps.map((st) => '<li><b>' + escape(st[0]) + '</b><span>' + escape(st[1]) + '</span></li>').join('') + '</ol></details></div>' +
       '<section class="sp-journal"><h3>Paper journal</h3><div data-sp-part="journal" aria-live="polite">' + journalHtml() + '</div></section>' +
       '<p class="sp-foot">Paper picks only. The game pages read lines through PropLine. Nothing is placed and no AI model is called by this page.</p>';
   }
@@ -4173,6 +4234,21 @@ export function sportsFactory(host, doc, options) {
   // League page controls (charts, game panel, player and team stats).
   function leagueChange(page, lg, t) {
     const L = league(lg);
+    if (t.matches('[data-sp-bb-list]')) {
+      L.bestList = t.value;
+      root(page).querySelectorAll('[data-sp-bb-group]').forEach((group) => {
+        group.hidden = L.bestList !== 'all' && group.getAttribute('data-sp-bb-group') !== L.bestList;
+      });
+      return true;
+    }
+    if (t.matches('[data-sp-game-section]') && GAME_SECTIONS.some(([key]) => key === t.value)) {
+      L.gameSection = t.value;
+      try { host.localStorage.setItem('stonks-sports-game-section-' + lg, t.value); } catch (_) {}
+      root(page).querySelectorAll('[data-sp-game-group]').forEach((group) => {
+        group.hidden = t.value !== 'all' && group.getAttribute('data-sp-game-group') !== t.value;
+      });
+      return true;
+    }
     if (t.matches('[data-sp-chart-stat]')) { L.chart.stat = t.value; paint(page, 'chart', chartHtml(lg)); return true; }
     if (t.matches('[data-sp-chart-stat2]')) { L.chart.stat2 = t.value; paint(page, 'chart-body', chartBodyHtml(lg)); return true; }
     if (t.matches('[data-sp-tb]')) { tbChange(page, lg, t); return true; }
@@ -4294,6 +4370,19 @@ export function sportsFactory(host, doc, options) {
         d.payouts = {}; saveDraft(); L.propsMsg = 'Added ' + p.player_name + '. Enter the actual entry payout in Pick Builder.';
       }
       paint(page, 'board', boardHtml(lg)); return true;
+    }
+    if ((b = t.closest('[data-sp-move-tab]'))) {
+      const key = b.getAttribute('data-sp-move-tab'), step = Number(b.getAttribute('data-step'));
+      const from = L.viewOrder.indexOf(key), to = from + step;
+      if (from < 0 || Math.abs(step) !== 1 || to < 0 || to >= L.viewOrder.length) return true;
+      [L.viewOrder[from], L.viewOrder[to]] = [L.viewOrder[to], L.viewOrder[from]];
+      try { host.localStorage.setItem('stonks-sports-tabs-' + lg, JSON.stringify(L.viewOrder)); } catch (_) {}
+      paint(page, 'league-nav', leagueNav(lg, true));
+      const row = '[data-sp-move-tab="' + key + '"]';
+      const next = part(page, 'league-nav')?.querySelector(row + '[data-step="' + step + '"]:enabled') ||
+        part(page, 'league-nav')?.querySelector(row + ':enabled');
+      next?.focus();
+      return true;
     }
     if ((b = t.closest('[data-sp-view]'))) { showView(page, lg, b.getAttribute('data-sp-view')); return true; }
     if ((b = t.closest('[data-sp-chart-n]'))) { const v = b.getAttribute('data-sp-chart-n'); L.chart.n = /^\d+$/.test(v) ? Number(v) : v; paint(page, 'chart', chartHtml(lg)); return true; }
@@ -4723,7 +4812,12 @@ export function sportsFactory(host, doc, options) {
   let resizeTimer = null;
   if (host.addEventListener) host.addEventListener('resize', () => {
     host.clearTimeout(resizeTimer);
-    resizeTimer = host.setTimeout(() => { if (leagueOf(state.page)) fitCharts(state.page); }, 150);
+    resizeTimer = host.setTimeout(() => {
+      const lg = leagueOf(state.page);
+      if (!lg) return;
+      fitCharts(state.page);
+      if (part(state.page, 'game-lines')?.clientWidth) paint(state.page, 'game-lines', gameLinesHtml(lg));
+    }, 150);
   });
   // A hidden tab stops its timer. Returning to it must restart the live
   // scan (or refresh settled results) even without a navigation click.

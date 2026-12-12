@@ -8,7 +8,7 @@ export function renderSportsCss() {
 .sp-zone { margin-left: auto; font-size: 12px; color: var(--muted-strong); display: inline-flex; align-items: center; gap: 6px; }
 .sp-zone select { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
 .sp-zone select:focus-visible, .sp-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 20px; align-items: start; }
+.sp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .sp-player-row { grid-column: 1 / -1; min-width: 0; }
 .sp-player-row:empty { display: none; }
 .sp-board h3, .sp-side h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted-strong); }
@@ -109,7 +109,7 @@ export function renderSportsCss() {
 }
 /* Game panel player tables: names may wrap and cells sit a little closer so
    the whole table fits beside the board on a desktop. */
-.sp-table.sp-game-table th, .sp-table.sp-game-table td { padding-left: 5px; padding-right: 5px; }
+.sp-table.sp-game-table th, .sp-table.sp-game-table td { padding: 6px clamp(6px, 1vw, 16px); }
 .sp-table.sp-game-table td.sp-pl { white-space: normal; min-width: 8.5em; }
 .sp-close { font: inherit; font-size: 18px; line-height: 1; color: var(--muted-strong); background: transparent; border: 1px solid var(--border); border-radius: 6px; width: 30px; height: 30px; cursor: pointer; }
 .sp-teams { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -302,7 +302,30 @@ export function renderSportsCss() {
 .sp-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border-strong); }
 .sp-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .sp-seg button:focus-visible, .sp-th:focus-visible, .sp-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sp-board > .sp-seg { margin-bottom: 16px; }
+.sp-board, .sp-team, .sp-sources > * { min-width: 0; }
+.sp-league-nav { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 16px; margin-bottom: 16px; }
+.sp-league-nav > .sp-seg { flex-wrap: wrap; margin: 0; }
+.sp-nav-edit { margin-left: auto; }
+.sp-nav-edit summary { cursor: pointer; color: var(--muted-strong); padding: 8px; font-size: 13px; }
+.sp-nav-edit ol { margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.sp-nav-edit li { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+.sp-nav-edit li span { flex: 1; margin-right: 12px; }
+.sp-nav-edit button { padding: 3px 9px; }
+.sp-sources, .sp-bb-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 12px 24px; align-items: start;
+}
+.sp-bb-grid { margin-top: 12px; }
+.sp-board-tools { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; }
+.sp-board-tools .sp-search { margin: 0; padding: 0; border: 0; width: min(100%, 24rem); }
+.sp-board-tools .sp-find { max-width: none; }
+.sp-builder-help { border-top: 1px solid var(--border); padding-top: 12px; }
+.sp-builder-help summary { cursor: pointer; font-weight: 600; }
+.sp-builder-help[open] .sp-steps { margin-top: 12px; }
+.sp-section .sp-game-table { display: table; width: 100%; min-width: 760px; }
+.sp-spark-cell { width: 12%; }
+.sp-section .sp-lh-pair svg { max-width: 100% !important; }
+.sp-section [data-sp-game-group][hidden], .sp-bb-grid > [hidden] { display: none; }
 .sp-ctl, .sp-ch-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
 .sp-ctl .sp-field select, .sp-ch-controls .sp-field select { font-size: 13px; padding: 6px 8px; }
 .sp-board > [data-sp-part="view"] > h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }
@@ -313,7 +336,7 @@ export function renderSportsCss() {
 .sp-ch-grid.is-zero { stroke: var(--border-strong); }
 .sp-ch-axis { fill: var(--muted-strong); font-size: 10.5px; }
 .sp-ch-sub { fill: var(--muted); font-size: 9.5px; }
-.sp-ch-val { fill: var(--text); font-size: 10.5px; font-weight: 600; }
+.sp-ch-val { fill: var(--text); font-size: 12px; font-weight: 600; }
 .sp-bar.is-over, .sp-dot.is-over { fill: var(--pos); }
 .sp-bar.is-under, .sp-dot.is-under { fill: var(--neg); }
 .sp-bar.is-at, .sp-dot.is-at { fill: var(--muted); }
@@ -355,7 +378,7 @@ export function renderSportsCss() {
 .sp-swatch.sp-lh-key-band { background: color-mix(in srgb, var(--info) 22%, transparent); }
 .sp-lh-stats { margin: 8px 0 4px; flex-wrap: wrap; }
 .sp-lh-stats small { font-size: 10.5px; color: var(--muted-strong); margin-left: 2px; }
-.sp-lh-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; }
+.sp-lh-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 10px 18px; }
 .sp-lh-table td:first-child { white-space: nowrap; }
 .sp-facts > div { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); min-width: 0; }
 .sp-facts dt { font-size: 11px; color: var(--muted-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -499,7 +522,7 @@ export function renderSportsCss() {
 .sp-pp-tile b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .sp-pp-sub { font-size: 12px; color: var(--muted-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-pp-sub small.sp-pos { color: var(--pos); } .sp-pp-sub small.sp-neg { color: var(--neg); }
-.sp-pp-tile .sp-spark { margin-top: 4px; }
+.sp-pp-tile .sp-spark { margin-top: 4px; max-width: 100%; height: auto; }
 .sp-pp-note { margin: 4px 0 12px; }
 .sp-ptabs { display: flex; gap: 2px; margin: 4px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .sp-ptabs::-webkit-scrollbar { display: none; }

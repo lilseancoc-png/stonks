@@ -480,6 +480,13 @@ try {
         // The matchup: both teams before this game, what each defense allows by
         // position, the stored meetings, and each player's games against this opponent.
         const GP = '#sports-nba-root [data-sp-panel="game"] ';
+        const rosterChart = page.locator(GP + '.sp-game-table svg.sp-spark').first();
+        const tips = JSON.parse(await rosterChart.getAttribute('data-ch'));
+        assert(tips.length && tips.every(([, , tip]) => /(?:vs |@ ).+\n.+\n.*(PrizePicks line|Pregame PrizePicks)/.test(tip)), 'each bar identifies the game, value and line availability');
+        const sectionPicker = page.locator(GP + '[data-sp-game-section]');
+        await sectionPicker.selectOption('players');
+        assert(!(await page.locator(GP + '[data-sp-game-group="markets"]').isVisible()));
+        await sectionPicker.selectOption('all');
         const mx = await page.locator(GP + '.sp-matchup').innerText();
         assert(/Matchup/i.test(mx) && /Record/.test(mx) && /Points per game/.test(mx) && /Allowed per game/.test(mx) && /PHX[\s\S]*GS/.test(mx), 'the matchup compares both teams: ' + mx.slice(0, 400));
         assert(/What each defense allows by position/.test(mx) && /Guards/.test(mx) && /Centers/.test(mx) && /League/.test(mx), 'what each defense allows to guards, forwards and centers');
@@ -593,6 +600,13 @@ try {
         await page.locator('#sports-nba-root [data-sp-panel="game"] .sp-tb').waitFor({ state: 'visible' });
         assert.equal(await page.locator(PL + '.sp-pp-name').count(), 0, '“Open game” leaves the player page for the game');
         checks += 3;
+        const nav = page.locator('#sports-nba-root .sp-league-nav');
+        await nav.locator('.sp-nav-edit summary').click();
+        await nav.getByRole('button', { name: 'Move Data sources earlier' }).click();
+        assert.equal(await nav.locator('[data-sp-view]').nth(5).getAttribute('data-sp-view'), 'sources');
+        await nav.getByRole('button', { name: 'Move Data sources later' }).click();
+        await nav.locator('.sp-nav-edit summary').click();
+        await nav.locator('[data-sp-view="sources"]').click();
         const tmCard = await page.locator('#sports-nba-root .sp-tmodel').innerText();
         assert(/Team bets check/i.test(tmCard) && /of 5 kinds of bet passed/.test(tmCard), 'the side card shows the team model’s check: ' + tmCard.slice(0, 300));
         const modelCardEl = page.locator('#sports-nba-root .sp-model:not(.sp-tmodel)');
@@ -609,6 +623,7 @@ try {
         // Calibration: each model stat draws stated chance vs how often it happened.
         assert(await modelCardEl.locator('.sp-rel-svg').count() >= 1 && await modelCardEl.locator('.sp-rel-dot').count() >= 3, 'the model card draws a calibration chart');
         await modelCardEl.screenshot({ path: resolve(output, `model-calibration-${width}-${theme}.png`), animations: 'disabled' });
+        await page.locator('#sports-nba-root [data-sp-view="games"]').click();
         await page.locator('#sports-nba-root [data-sp-search]').fill('lebron');
         await page.locator('#sports-nba-root [data-sp-part="results"] [data-sp-player="1966"]').click();
         await page.locator('#sports-nba-root [data-sp-panel="player"] .sp-fc').waitFor();
