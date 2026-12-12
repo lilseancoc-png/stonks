@@ -120,6 +120,12 @@ const before = L.rows.filter((r) => r.player_id === gp.player_id && r.date < las
 eq(gp.recent.points, before.slice(0, 10).map((r) => r.stats.points), 'recent values are the last ten played, newest first');
 eq(gp.recent.pts_reb, before.slice(0, 10).map((r) => r.stats.points + r.stats.rebounds), 'combo values for the small charts');
 
+ok(!('recent_games' in gp), 'the default view omits page-only chart metadata');
+const chartGame = await buildGame({ load, sport: 'nba', gameId: lastGame.game_id, seasons: [2025], includeChartLines: true });
+const chartPlayer = chartGame.teams[lastGame.home_team].players[0];
+eq(chartPlayer.recent_games.filter((g) => Number.isFinite(g.stats.points)).map((g) => [g.game_id, g.date, g.stats.points]),
+  before.slice(0, 10).map((r) => [r.game_id, r.date, r.stats.points]), 'the chart view keeps matching game IDs, dates and values');
+
 // --- matchup ------------------------------------------------------------------------------
 // The latest game whose two teams had met before, so meetings and the
 // players' averages against this opponent have something to show.
