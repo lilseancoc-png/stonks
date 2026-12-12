@@ -87,8 +87,14 @@ ok(attachBestBetNotes(off, rec, { env: { SPORTS_AI_NOTES: '0' } }) === 0 && !off
 const none = { sport: 'nba', lists: { player: [{ ...bet }] } };
 ok(attachBestBetNotes(none, null) === 0 && none.ai_notes.state === 'none_yet', 'no record yet');
 const prec = { notes: { [pi.key]: { kind: 'pick', hash: noteHash('pick', pi.facts), text: 'Pick paragraph.', at, model: AI_NOTES_MODEL } } };
-const board = { sport: 'nba', games: [{ game_id: 'g1', picks: [{ ...pick, prop_id: undefined }, { ...pick, model: { probability: 0.7, mean: 25 }, prop_id: undefined }] }] };
-ok(attachPickNotes(board, prec) === 2 && !board.games[0].picks[0].ai_note.stale && board.games[0].picks[1].ai_note.stale === true, 'board: same pick by id, a recomputed one marked stale');
+const makeBoard = () => ({ sport: 'nba', games: [{ game_id: 'g1', picks: [{ ...pick, prop_id: undefined }, { ...pick, model: { probability: 0.7, mean: 25 }, prop_id: undefined }] }] });
+const board = makeBoard();
+ok(attachPickNotes(board, prec, { now: NOW }) === 2 && !board.games[0].picks[0].ai_note.stale && board.games[0].picks[1].ai_note.stale === true, 'board: same pick by id, a recomputed one marked stale');
+const expiry = Date.parse(at) + 36 * 3600e3;
+const atExpiry = makeBoard();
+ok(attachPickNotes(atExpiry, prec, { now: expiry }) === 2 && atExpiry.games[0].picks[1].ai_note.stale === true, 'board: changed note still marked stale at the cutoff');
+const expired = makeBoard();
+ok(attachPickNotes(expired, prec, { now: expiry + 1 }) === 1 && expired.games[0].picks[1].ai_note === undefined, 'board: after the cutoff, only the matching note is shown');
 
 // ---- pruning and spend
 const old = { notes: { a: { kind: 'best', at: new Date(NOW - 3 * 86400e3).toISOString() }, b: { kind: 'pick', at: new Date(NOW - 3 * 86400e3).toISOString() }, c: { kind: 'game', at: 'bad' } } };
