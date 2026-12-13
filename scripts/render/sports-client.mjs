@@ -4014,6 +4014,212 @@ export function sportsFactory(host, doc, options) {
     }).then(() => { pb.revising = null; if (state.page === BUILDER) paint(BUILDER, 'journal', journalHtml()); });
   }
 
+  // ---- Odds & EV calculator (owner ask 2026-12-13) --------------------------
+  // A free-form calculator under the entry: one bet (moneyline, spread, total
+  // or prop), no-vig fair odds, a parlay and a pick'em entry, from numbers the
+  // owner types. All the math is lib/sports/odds-calc.mjs (options.oddsCalc),
+  // the same code the smoke test checks; nothing is read, saved or sent.
+  const OC = options.oddsCalc || null;
+  const calc = {
+    tab: 'bet',
+    bet: { price: '', as: 'auto', chance: '', push: '', stake: '10', bankroll: '', kf: '0.25' },
+    novig: { as: 'auto', prices: ['', ''] },
+    parlay: { legs: [{ price: '', chance: '', push: '' }, { price: '', chance: '', push: '' }], stake: '10', boost: '', maxBoost: '', bankroll: '', kf: '0.25' },
+    pickem: { format: 'power', n: 3, payouts: {}, chances: ['', '', ''], stake: '10', bankroll: '', kf: '0.25' },
+  };
+  const CALC_TABS = [['bet', 'Single bet'], ['novig', 'No-vig fair odds'], ['parlay', 'Parlay'], ['pickem', 'Pick’em']];
+  const cNum = (v) => (v === '' || v == null ? null : Number(v));
+  const cPct = (p, d = 1) => (p == null ? '—' : (p * 100).toFixed(d) + '%');
+  const cAm = (a) => (a == null ? '—' : a > 0 ? '+' + a : '−' + Math.abs(a));
+  const cMoney = (x) => (x == null ? '—' : (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(2));
+  const cSigned = (x, d = 1) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(d) + '%');
+  const cTone = (v) => (v == null || Math.abs(v) < 0.0005 ? '' : v > 0 ? ' sp-pos' : ' sp-neg');
+  const cField = (label, key, value, attrs) => '<label class="sp-field"><span>' + escape(label) + '</span><input data-sp-calc="' + key + '" type="text" autocomplete="off" spellcheck="false" ' + (attrs || '') + ' value="' + escape(value ?? '') + '"></label>';
+  const cAs = (key, value) => '<label class="sp-field"><span>Odds format</span><select data-sp-calc="' + key + '">' +
+    [['auto', 'Auto'], ['american', 'American'], ['decimal', 'Decimal'], ['cents', 'Cents'], ['implied', 'Chance %']].map(([v, t]) => '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  const cKelly = (s) => cField('Bankroll ($, optional)', s + '.bankroll', calc[s].bankroll, 'inputmode="decimal" placeholder="1000"') +
+    '<label class="sp-field"><span>Kelly share</span><select data-sp-calc="' + s + '.kf">' + [['1', 'Full'], ['0.5', 'Half'], ['0.25', 'Quarter'], ['0.1', 'Tenth']].map(([v, t]) => '<option value="' + v + '"' + (v === calc[s].kf ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  const cRows = (rows) => '<dl class="sp-calc-kv">' + rows.filter(Boolean).map(([k, v, tone, tip]) => '<div' + (tip ? ' title="' + escape(tip) + '"' : '') + '><dt>' + escape(k) + '</dt><dd class="' + (tone || '').trim() + '">' + escape(v) + '</dd></div>').join('') + '</dl>';
+  const cErr = (t) => '<p class="sp-note sp-neg" role="alert">' + escape(t) + '</p>';
+  const cVerdict = (v) => ({ positive_ev: 'Positive expected value at your chances.', negative_ev: 'Negative expected value at your chances.', break_even: 'About break-even at your chances.' })[v] || '';
+  const cSizing = (z) => !z ? null : z.kelly_full > 0
+    ? ['Kelly stake', cPct(z.stake_share, 2) + ' of bankroll' + (z.stake != null ? ' (' + cMoney(z.stake) + ')' : '') + ' at ' + (z.kelly_fraction === 1 ? 'full' : z.kelly_fraction + '×') + ' Kelly; full Kelly ' + cPct(z.kelly_full, 2), '', 'Kelly sizes a bet by its edge and price. Fractions below full give up a little growth for much smaller swings.']
+    : ['Kelly stake', 'None: no edge at these chances', ''];
+
+  function calcBetOut() {
+    const b = calc.bet;
+    if (!String(b.price).trim()) return '<p class="sp-note">Type the odds (−110, +150, 1.91, 62¢ or 55%). Add your chance for the expected value.</p>';
+    const R = OC.bet({ price: b.price, as: b.as, chance: b.chance, push: b.push, stake: cNum(b.stake), bankroll: cNum(b.bankroll), kellyFraction: cNum(b.kf) });
+    const o = R.odds;
+    if (!o) return cErr(R.error);
+    const head = cRows([
+      ['American', cAm(o.american)], ['Decimal', o.decimal.toFixed(3)], ['Implied chance', cPct(o.implied, 2)], ['Profit per $1', cMoney(o.profit_per_dollar)],
+      ['Breakeven', cPct(R.breakeven, 2) + (R.push > 0 ? ' (with a ' + cPct(R.push, 1) + ' push)' : ''), '', 'The win chance where the bet makes nothing on average: (1 − push chance) ÷ decimal odds.'],
+    ]);
+    if (R.error) return head + cErr(R.error);
+    if (R.chance == null) return head;
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Your edge', Math.abs(R.edge_pts) < 0.05 ? 'At breakeven' : Math.abs(R.edge_pts).toFixed(1) + ' pts ' + (R.edge_pts > 0 ? 'above' : 'below') + ' breakeven', cTone(R.edge_pts)],
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ' on ' + cMoney(R.stake) + ')', cTone(R.ev_per_dollar)],
+      ['Fair odds', cAm(R.fair_odds.american) + ' (' + R.fair_odds.decimal.toFixed(3) + ')', '', R.push > 0 ? 'Fair odds at your chance once the push is set aside.' : 'The price where your chance breaks even.'],
+      R.push > 0 ? ['Win, push, lose', cPct(R.chance) + ' · ' + cPct(R.push) + ' · ' + cPct(R.lose)] : null,
+      cSizing(R.sizing),
+    ]);
+  }
+  function calcBetHtml() {
+    const b = calc.bet;
+    return '<div class="sp-calc-form">' + cField('Odds', 'bet.price', b.price, 'maxlength="12" placeholder="−110"') + cAs('bet.as', b.as) +
+      cField('Your chance to win', 'bet.chance', b.chance, 'inputmode="decimal" maxlength="8" placeholder="55%"') +
+      cField('Push chance (optional)', 'bet.push', b.push, 'inputmode="decimal" maxlength="8" placeholder="0%"') +
+      cField('Stake ($)', 'bet.stake', b.stake, 'inputmode="decimal" maxlength="10"') + cKelly('bet') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcBetOut() + '</div>' +
+      '<p class="sp-note">Works for moneylines, spreads, totals and props. A push is a whole-number line landing exactly (stake back); a half-point line never pushes.</p>';
+  }
+
+  function calcNovigOut() {
+    const v = calc.novig;
+    if (v.prices.filter((x) => String(x).trim()).length < 2) return '<p class="sp-note">Type the price of every side of one market from one book: both moneylines, a total’s over and under, or all three soccer results.</p>';
+    const R = OC.noVig(v.prices, v.as);
+    if (R.error) return cErr(R.error);
+    return cRows([['Book’s margin', cPct(R.overround - 1, 2) + ' over 100% (hold ' + cPct(R.hold, 2) + ')', '', 'How much the prices add up to over 100%. The book keeps about the hold on balanced action.']]) +
+      '<div class="sp-tablewrap"><table class="sp-calc-table"><thead><tr><th>Side</th><th>Price</th><th>Implied</th><th title="Shin method, used across the site">Fair chance</th><th>Fair odds</th><th title="Same margin removed in proportion">Proportional</th><th title="Margin removed with a power curve">Power</th></tr></thead><tbody>' +
+      R.sides.map((s) => '<tr><td>' + s.side + '</td><td>' + escape(cAm(s.american)) + '</td><td>' + cPct(s.implied) + '</td><td><b>' + cPct(s.fair) + '</b></td><td>' + escape(cAm(s.fair_odds.american)) + ' (' + s.fair_odds.decimal.toFixed(3) + ')</td><td>' + cPct(s.proportional) + '</td><td>' + cPct(s.power) + '</td></tr>').join('') +
+      '</tbody></table></div><p class="sp-note">' + escape(R.note) + ' Copy a fair chance into Single bet or Parlay to price a bet at another book.</p>';
+  }
+  function calcNovigHtml() {
+    const v = calc.novig;
+    return '<div class="sp-calc-form">' + v.prices.map((p, i) => cField('Side ' + (i + 1), 'novig.prices.' + i, p, 'maxlength="12" placeholder="' + (i ? '+130' : '−150') + '"')).join('') + cAs('novig.as', v.as) +
+      '<span class="sp-calc-acts">' + (v.prices.length < 20 ? '<button type="button" class="sp-chip" data-sp-calc-act="novig-add">Add a side</button>' : '') + (v.prices.length > 2 ? '<button type="button" class="sp-chip" data-sp-calc-act="novig-drop">Remove a side</button>' : '') + '</span></div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcNovigOut() + '</div>';
+  }
+
+  function calcParlayOut() {
+    const P = calc.parlay;
+    const R = OC.parlay({ legs: P.legs, stake: cNum(P.stake), boost: P.boost, maxBoost: cNum(P.maxBoost), bankroll: cNum(P.bankroll), kellyFraction: cNum(P.kf) });
+    if (R.error) return P.legs.filter((l) => String(l.price).trim()).length < 2 ? '<p class="sp-note">Type at least two legs’ odds. Add each leg’s chance for the expected value.</p>' : cErr(R.error);
+    const head = cRows([
+      ['Parlay odds', cAm(R.american) + ' (' + R.decimal.toFixed(3) + ')' + (R.boosted_decimal ? ', boosted ' + cAm(R.boosted_american) + ' (' + R.boosted_decimal.toFixed(3) + ')' : '')],
+      ['Pays', cMoney(R.payout) + ' back on ' + cMoney(R.stake) + ' (' + cMoney(R.to_win) + ' profit)'],
+      ['Book’s implied chance', cPct(R.implied, 2), '', 'All legs must win at this chance to break even, before pushes.'],
+    ]);
+    if (R.status !== 'priced') return head + '<p class="sp-note">' + escape(R.note) + '</p>';
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Chance all win', cPct(R.chance_all_win, 2) + ' (fair odds ' + cAm(R.fair_american) + ')'],
+      R.chance_some_push > 0 ? ['Chance of a push, no loss', cPct(R.chance_some_push, 2) + ' (that leg drops out)'] : null,
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ')', cTone(R.ev_per_dollar)],
+      ['Book’s hold at your chances', cSigned(R.hold_at_chances, 1), '', 'What the book keeps per $1 if your chances are right; negative means the edge is yours.'],
+      cSizing(R.sizing),
+    ]) + '<table class="sp-calc-table"><thead><tr><th>Leg</th><th>Odds</th><th>Implied</th><th>Your chance</th><th>Leg edge</th></tr></thead><tbody>' +
+      R.legs.map((l) => '<tr><td>' + l.leg + '</td><td>' + escape(cAm(l.american)) + '</td><td>' + cPct(l.implied) + '</td><td>' + cPct(l.chance) + (l.push > 0 ? ' +' + cPct(l.push) + ' push' : '') + '</td><td class="' + cTone(l.edge).trim() + '">' + cSigned(l.edge) + '</td></tr>').join('') +
+      '</tbody></table><p class="sp-note">' + escape(R.note) + '</p>';
+  }
+  function calcParlayHtml() {
+    const P = calc.parlay;
+    return '<div class="sp-calc-legs">' + P.legs.map((l, i) => '<div class="sp-calc-form"><b class="sp-calc-leg">Leg ' + (i + 1) + '</b>' +
+      cField('Odds', 'parlay.legs.' + i + '.price', l.price, 'maxlength="12" placeholder="−110"') +
+      cField('Your chance', 'parlay.legs.' + i + '.chance', l.chance, 'inputmode="decimal" maxlength="8" placeholder="55%"') +
+      cField('Push (optional)', 'parlay.legs.' + i + '.push', l.push, 'inputmode="decimal" maxlength="8" placeholder="0%"') + '</div>').join('') + '</div>' +
+      '<div class="sp-calc-form"><span class="sp-calc-acts">' + (P.legs.length < OC.MAX_PARLAY_LEGS ? '<button type="button" class="sp-chip" data-sp-calc-act="parlay-add">Add a leg</button>' : '') + (P.legs.length > 2 ? '<button type="button" class="sp-chip" data-sp-calc-act="parlay-drop">Remove the last leg</button>' : '') + '</span>' +
+      cField('Stake ($)', 'parlay.stake', P.stake, 'inputmode="decimal" maxlength="10"') +
+      cField('Profit boost % (optional)', 'parlay.boost', P.boost, 'inputmode="decimal" maxlength="5" placeholder="25"') +
+      cField('Boost cap $ (optional)', 'parlay.maxBoost', P.maxBoost, 'inputmode="decimal" maxlength="8"') + cKelly('parlay') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcParlayOut() + '</div>';
+  }
+
+  function calcPickemOut() {
+    const K = calc.pickem;
+    const R = OC.pickem({ format: K.format, payouts: K.payouts, chances: K.chances, stake: cNum(K.stake), bankroll: cNum(K.bankroll), kellyFraction: cNum(K.kf) });
+    if (R.error) return cErr(R.error);
+    const head = cRows([
+      ['Breakeven per pick', cPct(R.breakeven_per_pick, 2), '', 'If every pick had this chance, the entry would break even.'],
+      R.breakeven_all_hit != null ? ['Breakeven, all hit', cPct(R.breakeven_all_hit, 2)] : null,
+    ]);
+    if (R.status !== 'priced') return head + '<p class="sp-note">' + escape(R.note) + '</p>';
+    // Chance of each number of hits, on the site's shared chart hover.
+    const D = R.distribution, bw = 36, gap = 8, H = 110, top = 8, base = 92, W = D.length * (bw + gap) + gap;
+    const max = Math.max(...D.map((d) => d.chance), 0.0001);
+    const hov = [], bar = D.map((d, i) => {
+      const h = Math.max(1, (d.chance / max) * (base - top)), x = gap + i * (bw + gap);
+      hov.push({ x: x + bw / 2, y: base - h, label: d.hits + ' of ' + R.picks + ' hit: ' + cPct(d.chance, 2) + (d.pays > 0 ? ', pays ' + d.pays + '×' : ', pays nothing') });
+      return '<rect class="' + (d.pays > 0 ? 'sp-calc-pays' : 'sp-calc-miss') + '" x="' + x + '" y="' + (base - h).toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="3"></rect><text x="' + (x + bw / 2) + '" y="' + (base + 14) + '" text-anchor="middle">' + d.hits + '</text>';
+    }).join('');
+    const bars = '<svg class="sp-calc-bars" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape('Chance of each number of hits: ' + D.map((d) => d.hits + ' hit ' + cPct(d.chance, 1)).join('; ')) + '"' + hoverAttr(hov) + '>' + bar + '</svg>';
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Chance all hit', cPct(R.chance_all_hit, 2)],
+      ['Chance of losing money', cPct(R.chance_lose_stake, 1)],
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ')', cTone(R.ev_per_dollar)],
+      R.short_picks.length ? ['Below breakeven', 'pick' + (R.short_picks.length > 1 ? 's ' : ' ') + R.short_picks.join(', '), ' sp-neg'] : null,
+      cSizing(R.sizing),
+    ]) + bars + '<p class="sp-note">' + escape(R.note) + '</p>';
+  }
+  function calcPickemHtml() {
+    const K = calc.pickem, n = K.n;
+    const ks = K.format === 'power' ? [n] : [n, n - 1, n - 2].filter((k) => k >= 1);
+    return '<div class="sp-calc-form"><label class="sp-field"><span>Entry type</span><select data-sp-calc="pickem.format"><option value="power"' + (K.format === 'power' ? ' selected' : '') + '>Power</option><option value="flex"' + (K.format === 'flex' ? ' selected' : '') + '>Flex</option></select></label>' +
+      '<label class="sp-field"><span>Picks</span><select data-sp-calc="pickem.n">' + [2, 3, 4, 5, 6, 7, 8].map((k) => '<option value="' + k + '"' + (k === n ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
+      ks.map((k) => cField((k === n ? 'All ' + n : k + ' of ' + n) + ' hit pays (×)', 'pickem.payouts.' + k, K.payouts[k] ?? '', 'inputmode="decimal" maxlength="8" placeholder="' + (k === n ? (n === 2 ? '3' : n === 3 ? '6' : '10') : '1') + '"')).join('') + '</div>' +
+      '<div class="sp-calc-form">' + K.chances.map((c, i) => cField('Pick ' + (i + 1) + ' chance', 'pickem.chances.' + i, c, 'inputmode="decimal" maxlength="8" placeholder="55%"')).join('') +
+      cField('Stake ($)', 'pickem.stake', K.stake, 'inputmode="decimal" maxlength="10"') + cKelly('pickem') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcPickemOut() + '</div>';
+  }
+
+  function calcBodyHtml() {
+    return calc.tab === 'novig' ? calcNovigHtml() : calc.tab === 'parlay' ? calcParlayHtml() : calc.tab === 'pickem' ? calcPickemHtml() : calcBetHtml();
+  }
+  function calcOutHtml() {
+    return calc.tab === 'novig' ? calcNovigOut() : calc.tab === 'parlay' ? calcParlayOut() : calc.tab === 'pickem' ? calcPickemOut() : calcBetOut();
+  }
+  function calcHtml() {
+    if (!OC) return '';
+    return '<section class="sp-calc"><h3>Odds &amp; EV calculator</h3><p class="sp-note">Quick math from numbers you type: odds in every format, a bet’s expected value, fair odds without the vig, a parlay or a pick’em entry. Nothing here is saved or placed.</p>' +
+      '<div class="sp-ptabs" role="tablist" aria-label="Calculator">' + CALC_TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-calc-tab="' + k + '" aria-selected="' + (calc.tab === k) + '" tabindex="' + (calc.tab === k ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      '<div data-sp-part="calc-body" role="tabpanel">' + calcBodyHtml() + '</div></section>';
+  }
+  // Writes one typed value into the calculator state from its data-sp-calc
+  // path ("bet.price", "parlay.legs.1.chance", "pickem.payouts.3").
+  function calcSet(path, value) {
+    const keys = path.split('.');
+    let o = calc;
+    for (let i = 0; i < keys.length - 1; i++) { if (!Object.prototype.hasOwnProperty.call(o, keys[i])) return false; o = o[keys[i]]; if (o == null || typeof o !== 'object') return false; }
+    const last = keys[keys.length - 1];
+    const okKey = Array.isArray(o) ? /^\d+$/.test(last) && Number(last) < o.length
+      : keys[keys.length - 2] === 'payouts' ? /^\d+$/.test(last)
+      : Object.prototype.hasOwnProperty.call(o, last) && typeof o[last] === 'string';
+    if (!okKey) return false;
+    o[last] = String(value);
+    return true;
+  }
+  function calcInput(t) {
+    const path = t.getAttribute('data-sp-calc');
+    if (path === 'pickem.n') {
+      const n = Number(t.value), K = calc.pickem;
+      K.n = n; K.payouts = {}; K.chances = Array.from({ length: n }, (_, i) => K.chances[i] || '');
+      paint(BUILDER, 'calc-body', calcBodyHtml()); return;
+    }
+    if (path === 'pickem.format') { calc.pickem.format = t.value; calc.pickem.payouts = {}; paint(BUILDER, 'calc-body', calcBodyHtml()); return; }
+    if (!calcSet(path, t.value)) return;
+    const out = root(BUILDER)?.querySelector('[data-sp-calc-out]');
+    if (out) out.innerHTML = calcOutHtml();
+  }
+  function calcClick(t) {
+    const tab = t.closest('[data-sp-calc-tab]');
+    if (tab) {
+      calc.tab = tab.getAttribute('data-sp-calc-tab');
+      root(BUILDER)?.querySelectorAll('[data-sp-calc-tab]').forEach((b) => { const on = b === tab; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); });
+      paint(BUILDER, 'calc-body', calcBodyHtml());
+      return true;
+    }
+    const act = t.closest('[data-sp-calc-act]');
+    if (!act) return false;
+    const a = act.getAttribute('data-sp-calc-act');
+    if (a === 'novig-add' && calc.novig.prices.length < 20) calc.novig.prices.push('');
+    else if (a === 'novig-drop' && calc.novig.prices.length > 2) calc.novig.prices.pop();
+    else if (a === 'parlay-add' && calc.parlay.legs.length < OC.MAX_PARLAY_LEGS) calc.parlay.legs.push({ price: '', chance: '', push: '' });
+    else if (a === 'parlay-drop' && calc.parlay.legs.length > 2) calc.parlay.legs.pop();
+    paint(BUILDER, 'calc-body', calcBodyHtml());
+    return true;
+  }
+
   function builderHtml(s) {
     const steps = [
       ['Add picks', 'Add 1 to 6 picks: player lines (stat, over or under, the line) or game bets (who wins, the spread, win by X or more, the game total, a team total). Add them here, from a player on the NBA and NFL pages, or from a game’s Team bets.'],
@@ -4030,6 +4236,7 @@ export function sportsFactory(host, doc, options) {
       '<div data-sp-part="compare" aria-live="polite">' + compareHtml() + '</div>' +
       '<div data-sp-part="save">' + saveHtml() + '</div><div data-sp-part="save-msg" aria-live="polite">' + saveMsgHtml() + '</div></div>' +
       '<details class="sp-builder-help"><summary>How Pick Builder works</summary><ol class="sp-steps">' + steps.map((st) => '<li><b>' + escape(st[0]) + '</b><span>' + escape(st[1]) + '</span></li>').join('') + '</ol></details></div>' +
+      calcHtml() +
       '<section class="sp-journal"><h3>Paper journal</h3><div data-sp-part="journal" aria-live="polite">' + journalHtml() + '</div></section>' +
       '<p class="sp-foot">Paper picks only. The game pages read lines through PropLine. Nothing is placed and no AI model is called by this page.</p>';
   }
@@ -4428,6 +4635,13 @@ export function sportsFactory(host, doc, options) {
     state.bound[page] = true;
     const lg = leagueOf(page);
     el.addEventListener('keydown', (event) => {
+      const ct = event.target && event.target.closest ? event.target.closest('[data-sp-calc-tab]') : null;
+      if (ct && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) >= 0) {
+        const tabs = [...el.querySelectorAll('[data-sp-calc-tab]')], i = tabs.indexOf(ct);
+        const j = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (i + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        event.preventDefault(); tabs[j].click(); const now = el.querySelector('[data-sp-calc-tab="' + tabs[j].getAttribute('data-sp-calc-tab') + '"]'); if (now) now.focus();
+        return;
+      }
       const t = event.target && event.target.closest ? event.target.closest('[data-sp-ptab]') : null;
       if (!t || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) < 0) return;
       const tabs = [...el.querySelectorAll('[data-sp-ptab]')], i = tabs.indexOf(t);
@@ -4463,6 +4677,7 @@ export function sportsFactory(host, doc, options) {
       }
       if (lg) { leagueChange(page, lg, t); return; }
       if (page !== BUILDER) return;
+      if (t.matches('[data-sp-calc]')) { if (t.tagName === 'SELECT') calcInput(t); return; }
       const d = draft();
       const legEl = t.closest('[data-sp-leg]');
       if (t.matches('[data-sp-leg-start]') && legEl) {
@@ -4541,6 +4756,7 @@ export function sportsFactory(host, doc, options) {
         return;
       }
       if (page !== BUILDER) return;
+      if (t.matches('[data-sp-calc]')) { calcInput(t); return; }
       const d = draft();
       const legEl = t.closest('[data-sp-leg]');
       const l = legEl ? d.legs[Number(legEl.getAttribute('data-sp-leg'))] : null;
@@ -4592,6 +4808,7 @@ export function sportsFactory(host, doc, options) {
     });
     el.addEventListener('click', (event) => {
       const t = event.target;
+      if (page === BUILDER && OC && t.closest && calcClick(t)) return;
       const bbCopy = t.closest('[data-sp-bb-copy]');
       if (bbCopy && lg) {
         const B = league(lg).best, note = el.querySelector('[data-sp-bb-copied]');
@@ -4829,5 +5046,5 @@ export function sportsFactory(host, doc, options) {
     else if (L.view === 'games' && !L.propsPending) { loadBoard(page, lg); paint(page, 'board', boardHtml(lg)); }
   });
   // priceOf is returned for the smoke test, which compares it with parsePrice.
-  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml };
+  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, calcHtml, calcSet, calcOutHtml, calc };
 }
