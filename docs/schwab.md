@@ -22,13 +22,22 @@ every error. Long digit runs in descriptions are cut to their last four.
 The eight `schwab_*` tools count against the live-tool budget (20 calls a
 minute per session), and every result is capped at 48 KB (a `TRIMMED` warning
 says when rows were cut). Symbols are canonical: `BRK.B`, `BRK/B` and `brk-b`
-all read `BRK-B`. Dates must be real calendar days (`YYYY-MM-DD`). The MCP
+all read `BRK-B` (also in `get_schwab_market`). Dates must be real calendar days (`YYYY-MM-DD`). The MCP
 reads the sign-in through a reader that can open only the token file and
-write nothing.
+write nothing. The option chain returns calls and puts as separate lists for
+up to 4 expiries by default (`expiries`, at most 8); whole later expiries are
+left out, with a warning, if the answer would pass the size cap.
+
+The daily read checks each quote: a quote time more than a minute ahead or no
+price drops the row; no quote time, or one older than 4 days, keeps it marked
+stale; a bid above the ask is flagged `crossed`. A mover list Schwab did not
+answer is listed under `failed` and reported, not shown as empty. Saving,
+rotating or forgetting the sign-in while another of those is running answers
+"busy, try again" (409) instead of reporting success.
 
 Units: option chain prices are dollars per share (multiply by the contract
 multiplier, usually 100; `nonStandard` contracts are flagged and never
-matched to a held position), greeks per share, volatility in percent.
+matched to a held position), greeks per share, IV as a decimal (0.25 = 25%). Quote `changePct` / `change_pct` is percent (Schwab's `netPercentChange` on a quote).
 Fundamentals keep Schwab's units (percent fields are percent). Mover
 `changePct` is derived from the price change when both prices are present;
 otherwise Schwab's `netPercentChange` is read as a fraction. Confirm this on

@@ -2113,7 +2113,8 @@ async function schwabStatusRoute(req, res) {
     if (req.method === "POST") {
       if (!isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
       if (req.body?.op !== "forget") return res.status(400).json({ error: "op must be forget" });
-      await sw.forgetSchwabToken({ store });
+      try { await sw.forgetSchwabToken({ store }); }
+      catch (err) { if (err?.code === "BUSY") return res.status(409).json({ error: "busy, try again in a minute" }); throw err; }
       return res.status(200).json({ ok: true, signIn: { state: "none", connected: false } });
     }
     // Opened, not only read: a record the current app secret cannot open

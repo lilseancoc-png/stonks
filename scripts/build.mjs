@@ -100,7 +100,7 @@ import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
-import { schwabEnabled, schwabOffPayload, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
+import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels, repairMacroHistory, previousMacroClose, closesByDate } from "../lib/macro-levels.mjs";
@@ -42732,12 +42732,9 @@ async function main() {
   let schwabMarket = null;
   if (schwabEnabled()) {
     schwabMarket = await readPriorDataJson(SCHWAB_FILE_KEY);
-    const ranMs = Date.parse(schwabMarket?.ranAt || "");
-    const builtMs = Date.parse(builtAtIso) || Date.now();
     // On Actions the file is this run's only if the step stamped this run's
     // id; off Actions (a local build), a read in the last 6 hours.
-    const runId = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT || "1"}` : null;
-    const thisRun = runId ? schwabMarket?.runId === runId : Number.isFinite(ranMs) && builtMs - ranMs < 6 * 3600_000;
+    const thisRun = schwabFileIsThisRun(schwabMarket, { env: process.env, builtMs: Date.parse(builtAtIso) || Date.now() });
     if (schwabMarket && !schwabMarket.off && !thisRun) {
       schwabMarket = { ...schwabMarket, stale: true, carriedForward: true };
       console.log("[schwab] this run's read did not write the file; the last one is kept (stale)");

@@ -55,7 +55,8 @@ export async function runSchwabRead({ env = process.env, store = null, fetchImpl
       // Schwab normally returns the same refresh token; keep a new one if it
       // does not, without moving the 7-day end.
       // Only over the same sign-in: never over a newer one or after a forget.
-      onRotate: (next) => saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt) || nowMs, refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null, onlyIfIssuedAt: tok.record.issuedAt || null }),
+      // A rotation needs the stored sign-in's issuedAt; without it nothing is written.
+      onRotate: (next) => tok.record?.issuedAt && saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt) || nowMs, refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null, onlyIfIssuedAt: tok.record.issuedAt || null }),
     })
     : null;
   const res = await refreshSchwabMarket({ symbols, prior: before && !before.off ? before : null, client, status: st, nowMs });

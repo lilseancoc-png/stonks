@@ -11,7 +11,7 @@ import {
   schwabOptionSymbol, normalizeSchwabQuote, schwabChainContracts, normalizeSchwabMovers, normalizeSchwabHours,
   refreshSchwabMarket, makeSchwabContractFetcher, liveSchwabFetcher, schwabEnabled, schwabOffPayload,
   SCHWAB_TOKEN_KEY, SCHWAB_FILE_KEY, SCHWAB_CALLBACK_DEFAULT, SCHWAB_MARKET_BASE, SCHWAB_OAUTH_BASE,
-  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct,
+  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun,
 } from "../lib/schwab.mjs";
 import { runSchwabRead, schwabRunId } from "./refresh-schwab.mjs";
 import { brokerTools } from "../lib/mcp/broker-tools.mjs";
@@ -87,7 +87,7 @@ function fakeSchwab({ tokenStatus = 200, rotate = false, failPath = null, quoteA
       const sym = schwabOptionSymbol(u.searchParams.get("symbol"), exp, put ? "put" : "call", strike);
       const contract = { putCall: put ? "PUT" : "CALL", symbol: sym, strikePrice: strike, bid: bookBid, ask: bookAsk, last: 4.2, mark: 4.2, totalVolume: 900, openInterest: 5000, volatility: 27.5, delta: 0.51, gamma: 0.02, theta: -0.08, vega: 0.3, theoreticalOptionValue: 4.19, quoteTimeInLong: NOW - quoteAgeMs };
       const map = { [`${exp}:4`]: { [strike.toFixed(1)]: [contract] } };
-      return json(200, { symbol: u.searchParams.get("symbol"), status: "SUCCESS", underlying: { bid: 309.9, ask: 310.1, last: 310 }, underlyingPrice: 310, callExpDateMap: put ? {} : map, putExpDateMap: put ? map : {} });
+      return json(200, { symbol: u.searchParams.get("symbol"), status: "SUCCESS", underlying: { bid: 309.9, ask: 310.1, last: 310, quoteTime: NOW - 1000 }, underlyingPrice: 310, callExpDateMap: put ? {} : map, putExpDateMap: put ? map : {} });
     }
     return json(404, { errors: [{ detail: "not found" }] });
   };
@@ -459,7 +459,7 @@ const chainFake = (bodyFor) => {
     return base.fetchImpl(url, init);
   } };
 };
-const chainBody = (u, { quoteAt = NOW - 60_000, nonStandard = false, multiplier = 100, symbolOverride = null, underlying = { bid: 309.9, ask: 310.1, last: 310 } } = {}) => {
+const chainBody = (u, { quoteAt = NOW - 60_000, nonStandard = false, multiplier = 100, symbolOverride = null, underlying = { bid: 309.9, ask: 310.1, last: 310, quoteTime: NOW - 1000 } } = {}) => {
   const strike = Number(u.searchParams.get("strike")); const exp = u.searchParams.get("fromDate");
   const sym = symbolOverride || schwabOptionSymbol(u.searchParams.get("symbol"), exp, "call", strike);
   const c = { putCall: "CALL", symbol: sym, strikePrice: strike, expirationDate: `${exp}T21:00:00.000+00:00`, bid: 4.1, ask: 4.3, last: 4.2, mark: 4.2, totalVolume: 9, openInterest: 50, volatility: 27.5, delta: 0.5, gamma: 0.02, theta: -0.08, vega: 0.3, theoreticalOptionValue: -999, quoteTimeInLong: quoteAt, multiplier, nonStandard };
@@ -587,7 +587,7 @@ await ok("fix: live option quotes refuse future, adjusted and stale-spot answers
   assert.equal(r.row.source, "yahoo"); assert.ok(r.ev.includes("fallback-stale"), "a quote from the future is not trusted");
   r = await run({ symbolOverride: "AAPL1 261218C00310000", nonStandard: true, multiplier: 50 });
   assert.equal(r.row.source, "yahoo"); assert.ok(r.ev.includes("fallback-missing"), "an adjusted contract is never matched");
-  r = await run({ underlying: { bid: 309.9, ask: 310.1, last: 310, delayed: true } });
+  r = await run({ underlying: { bid: 309.9, ask: 310.1, last: 310, quoteTime: NOW - 1000, delayed: true } });
   assert.equal(r.row.source, "schwab"); assert.equal(r.row.spot, null, "a delayed stock price is dropped");
   r = await run({ underlying: { bid: 309.9, ask: 310.1, last: 310, quoteTime: NOW - 3 * 3_600_000 } });
   assert.equal(r.row.spot, null, "an old stock price is dropped");
@@ -644,6 +644,8 @@ await ok("fix: data health while signed out, expiring and ran out", () => {
   const expired = { ...none, signIn: { state: "expired" } };
   assert.equal(assessSource(def, expired, NOW).state, "partial");
   assert.equal(assessSource(def, { ...none, signIn: { state: "other-app" } }, NOW).state, "partial");
+  assert.equal(assessSource(def, { ...none, signIn: { state: "unreadable" } }, NOW).state, "partial");
+  assert.doesNotMatch(assessSource(def, expired, NOW).detail || "", /first Schwab sign-in/, "a lapsed sign-in is not called a first sign-in");
   const fresh = { ranAt: at, asOf: at, signIn: { state: "expiring", expiresAt: "2026-12-15T00:00:00.000Z" }, coverage: { fresh: 85, carried: 0, of: 85, status: "ok" }, quotes: { AAPL: { asOf: at, stale: false, last: 1 } } };
   const r3 = assessSource(def, fresh, NOW);
   assert.equal(r3.state, "ok"); assert.match(r3.detail, /2026-12-15/);
@@ -655,8 +657,16 @@ await ok("fix: the build counts only this run's file", async () => {
   assert.equal(schwabRunId({}), null);
   const got = await runSchwabRead({ env: { ...env, GITHUB_RUN_ID: "77" }, store: memStore(), prior: null, nowMs: NOW, symbols: SYMS, log: () => {} });
   assert.equal(got.runId, "77.1");
-  const src = (await import("node:fs")).readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
-  assert.ok(/schwabMarket\?*\.runId/.test(src), "the build checks the run id");
+  // The build's own decision (scripts/build.mjs calls schwabFileIsThisRun).
+  const B = NOW;
+  assert.equal(schwabFileIsThisRun({ runId: "77.1", ranAt: new Date(B).toISOString() }, { env: { GITHUB_RUN_ID: "77" }, builtMs: B }), true);
+  assert.equal(schwabFileIsThisRun({ runId: "76.1", ranAt: new Date(B).toISOString() }, { env: { GITHUB_RUN_ID: "77" }, builtMs: B }), false, "an earlier run's file is not this run's, however recent");
+  assert.equal(schwabFileIsThisRun({ runId: "77.1" }, { env: { GITHUB_RUN_ID: "77", GITHUB_RUN_ATTEMPT: "2" }, builtMs: B }), false, "a rerun attempt needs its own read");
+  assert.equal(schwabFileIsThisRun({ ranAt: new Date(B - 3_600_000).toISOString() }, { env: {}, builtMs: B }), true, "off Actions: a read in the last 6 hours");
+  assert.equal(schwabFileIsThisRun({ ranAt: new Date(B - 7 * 3_600_000).toISOString() }, { env: {}, builtMs: B }), false);
+  assert.equal(schwabFileIsThisRun(null, { env: {}, builtMs: B }), false);
+  const bsrc = (await import("node:fs")).readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
+  assert.ok(/schwabFileIsThisRun\(schwabMarket/.test(bsrc), "the build uses it");
 });
 
 await ok("fix: account hashes never reach an error", async () => {
@@ -672,6 +682,123 @@ await ok("fix: account hashes never reach an error", async () => {
   assert.ok(err instanceof Error);
   const text = `${err.message} ${JSON.stringify(c.stats)}`;
   assert.ok(!text.includes(HASH), "no hash in the error"); assert.ok(!text.includes(ACCT));
+});
+
+await ok("fix 2: a busy sign-in lock is an error, never a quiet success", async () => {
+  const s = memStore();
+  const busy = { ...s, backend: "r2", withLease: async () => ({ busy: true, reason: "held", retryAfterMs: 5000 }) };
+  await assert.rejects(saveSchwabToken({ store: busy, creds, refreshToken: REFRESH, issuedAtMs: NOW }), (e) => e.code === "BUSY");
+  assert.equal(await s.rawGet(SCHWAB_TOKEN_KEY), null);
+  await saveSchwabToken({ store: s, creds, refreshToken: REFRESH, issuedAtMs: NOW });
+  await assert.rejects(forgetSchwabToken({ store: busy }), (e) => e.code === "BUSY");
+  assert.ok(await s.rawGet(SCHWAB_TOKEN_KEY), "still stored, and the caller was told");
+  const free = { ...s, backend: "r2", withLease: async (_n, fn) => ({ busy: false, result: await fn() }) };
+  await forgetSchwabToken({ store: free });
+  assert.equal(await s.rawGet(SCHWAB_TOKEN_KEY), null);
+  // The routes say so: forget answers 409, the callback does not say connected.
+  const { store } = await import("../lib/datastore.mjs");
+  const mem = memStore();
+  const hadLease = Object.prototype.hasOwnProperty.call(store, "withLease"), origLease = store.withLease;
+  Object.assign(store, { rawGet: mem.rawGet, rawPut: mem.rawPut, rawDel: mem.rawDel, backend: "r2", withLease: async () => ({ busy: true }) });
+  const { SESSION_COOKIE, signSession } = await import("../lib/session.mjs");
+  const { default: auth } = await import("../api/auth/[action].js");
+  const ownerCookie = `${SESSION_COOKIE}=${await signSession({ sub: "owner", tr: true, tp: true })}`;
+  const mk = () => ({ headers: {}, statusCode: 200, body: null, setHeader(n, v) { this.headers[n.toLowerCase()] = v; }, status(c) { this.statusCode = c; return this; }, json(v) { this.body = v; return v; }, end(v) { this.body = v; return v; } });
+  let out = mk();
+  await auth({ query: { action: "schwab-status" }, method: "POST", body: { op: "forget" }, headers: { host: "mingstreet.app", "x-forwarded-proto": "https", origin: "https://mingstreet.app", cookie: ownerCookie } }, out);
+  assert.equal(out.statusCode, 409);
+  const st = "c".repeat(32);
+  const realFetch = globalThis.fetch; globalThis.fetch = fakeSchwab().fetchImpl;
+  try {
+    out = mk();
+    await auth({ query: { action: "schwab-callback", code: CODE, state: st }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: `${ownerCookie}; ms_schwab_state=${st}` } }, out);
+  } finally { globalThis.fetch = realFetch; if (hadLease) store.withLease = origLease; else delete store.withLease; store.backend = "memory"; }
+  assert.notEqual(out.statusCode, 200); assert.doesNotMatch(String(out.body), /Schwab connected/); assert.equal(mem.m.size, 0);
+});
+
+await ok("fix 2: the daily read checks each quote", async () => {
+  const rows = {
+    AAPL: { bid: 10, ask: 9, last: 9.5, quoteTime: NOW + 3 * 86_400_000 },
+    NVDA: { bid: 0, ask: 0, last: 0, mark: 0 },
+    SPY: { bid: 5, ask: 5.1, last: 5.05, quoteTime: NOW - 20 * 86_400_000 },
+    MSFT: { bid: 3, ask: 2.9, last: 2.95, quoteTime: NOW - 1000 },
+    AMZN: { bid: 1, ask: 1.1, last: 1.05 },
+  };
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("/quotes")) {
+      const out = {};
+      for (const sym of u.searchParams.get("symbols").split(",")) if (rows[sym]) { const r = rows[sym]; out[sym] = { symbol: sym, quote: { bidPrice: r.bid, askPrice: r.ask, lastPrice: r.last, mark: r.mark ?? r.last, quoteTime: r.quoteTime } }; }
+      return { status: 200, text: async () => JSON.stringify(out) };
+    }
+    return fakeSchwab().fetchImpl(url, init);
+  };
+  clearSchwabTokenCache();
+  const c = createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW });
+  const p = (await refreshSchwabMarket({ symbols: Object.keys(rows), client: c, status: { state: "connected", connected: true }, nowMs: NOW })).payload;
+  assert.equal(p.quotes.AAPL, undefined, "a quote dated ahead of the clock is dropped");
+  assert.equal(p.quotes.NVDA, undefined, "no price is dropped");
+  assert.equal(p.quotes.SPY.stale, true, "a 20-day-old quote is stale");
+  assert.equal(p.quotes.AMZN.stale, true); assert.equal(p.quotes.AMZN.asOf, null, "no quote time is not shown as fresh");
+  assert.equal(p.quotes.MSFT.stale, false); assert.equal(p.quotes.MSFT.crossed, true);
+  assert.equal(p.coverage.fresh, 1);
+  assert.ok(Date.parse(p.quotesAsOf) <= NOW, "quotesAsOf is never ahead of the clock");
+  assert.ok(p.errors.some((e) => /dropped/.test(e)));
+});
+
+await ok("fix 2: live option quotes need a standard contract and a dated stock price", async () => {
+  const EXP = Date.parse("2026-12-18T00:00:00Z") / 1000;
+  const yahoo = async () => ({ s: 310, b: 4, a: 4.4, source: "yahoo" });
+  const run = async (opts, edit = null) => {
+    clearSchwabTokenCache(); const ev = [];
+    const f = makeSchwabContractFetcher({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl: chainFake((u) => { const b = chainBody(u, opts); return edit ? edit(b) : b; }).fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW }), next: yahoo, onEvent: (k) => ev.push(k), now: () => NOW });
+    return { row: await f("AAPL", EXP, "call", 310), ev };
+  };
+  let r = await run({ nonStandard: true, multiplier: 10 });
+  assert.equal(r.row.source, "yahoo", "an adjusted contract on the exact symbol is not used");
+  r = await run({ underlying: { bid: 309.9, ask: 310.1, last: 310 } });
+  assert.equal(r.row.source, "schwab"); assert.equal(r.row.spot, null, "an undated stock price is not used");
+  r = await run({}, (b) => { delete b.underlying; b.underlyingPrice = 999; return b; });
+  assert.equal(r.row.spot, null, "no underlying block, no stock price");
+});
+
+await ok("fix 2: the option chain keeps both sides and fits", async () => {
+  const exps = Array.from({ length: 10 }, (_, i) => new Date(Date.parse("2026-12-15T12:00:00Z") + i * 7 * 86_400_000).toISOString().slice(0, 10));
+  const big = (u) => {
+    const callExpDateMap = {}, putExpDateMap = {};
+    for (const e of exps) {
+      const cm = {}, pm = {};
+      for (let k = 0; k < 20; k++) {
+        const strike = 600 + k * 5;
+        const mk = (side) => ({ putCall: side.toUpperCase(), symbol: schwabOptionSymbol("SPY", e, side, strike), strikePrice: strike, expirationDate: `${e}T21:00:00.000+00:00`, bid: 1, ask: 1.1, last: 1.05, mark: 1.05, totalVolume: 10, openInterest: 100, volatility: 20, delta: 0.5, gamma: 0.01, theta: -0.1, vega: 0.2, theoreticalOptionValue: 1.05, quoteTimeInLong: NOW - 1000, multiplier: 100, description: "x".repeat(60) });
+        cm[strike.toFixed(1)] = [mk("call")]; pm[strike.toFixed(1)] = [mk("put")];
+      }
+      callExpDateMap[`${e}:1`] = cm; putExpDateMap[`${e}:1`] = pm;
+    }
+    return { symbol: "SPY", status: "SUCCESS", underlying: { last: 650, quoteTime: NOW - 1000 }, callExpDateMap, putExpDateMap };
+  };
+  const { boundedJson } = await import("../lib/mcp/tools.mjs");
+  const f = chainFake(big);
+  const clientFor = async ({ maxCalls }) => ({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl: f.fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW, maxCalls }), status: { state: "connected" } });
+  clearSchwabTokenCache();
+  const tools = Object.fromEntries(schwabTools({ fail: tfail, envelope: tenv, ToolError: TE, boundedJson, clientFor }).map((t) => [t.name, t]));
+  const out = await tools.schwab_option_chain.run({ principal: { owner: true }, now: () => NOW }, { symbol: "SPY", strikes: 20 });
+  const e0 = out.results.expiries[0];
+  assert.ok(out.results.expiries.length >= 1 && out.results.expiries.length <= 4, "4 expiries by default");
+  assert.equal(e0.calls.length, 20); assert.equal(e0.puts.length, 20, "puts are not cut to make room for calls");
+  assert.ok(out.results.expiries.every((x) => x.calls.length === x.puts.length));
+  assert.ok(out.warnings.some((w) => /TRIMMED: showing \d+ of 10 expiries/.test(w)));
+  assert.ok(!out.warnings.some((w) => /lists were shortened/.test(w)), "fits without the generic cut");
+});
+
+await ok("fix 2: get_schwab_market reads class shares and reports read problems", async () => {
+  const at = new Date(NOW).toISOString();
+  const file = { ranAt: at, asOf: at, errors: ["x"], signIn: { state: "connected" }, coverage: { fresh: 1, of: 1, status: "ok" }, quotes: { "BRK-B": { symbol: "BRK-B", asOf: at, stale: false, last: 500, bid: 501, ask: 500.5, crossed: true } }, movers: { asOf: at, $SPX: { up: [], down: [], failed: ["down"] } } };
+  const tool = brokerTools({ fail: tfail, envelope: tenv, readKey: async () => ({ payload: file }), normSymbol: (x) => String(x).toUpperCase(), ToolError: TE }).find((t) => t.name === "get_schwab_market");
+  const got = await tool.run({ principal: { owner: true }, now: () => NOW }, { symbols: ["BRK.B"] });
+  assert.equal(got.results.quotes.length, 1); assert.equal(got.results.quotes[0].symbol, "BRK-B"); assert.equal(got.results.quotes[0].crossed, true);
+  assert.ok(got.warnings.some((w) => w.startsWith("READ_ERRORS")));
+  assert.ok(got.warnings.some((w) => w.startsWith("MOVERS_FAILED") && /\$SPX losers/.test(w)));
 });
 
 console.log(`schwab smoke: ${passed} groups passed${process.exitCode ? " (with failures)" : ""}`);
