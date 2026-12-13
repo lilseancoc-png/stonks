@@ -12,6 +12,7 @@ import {
   refreshSchwabMarket, makeSchwabContractFetcher, liveSchwabFetcher, schwabEnabled, schwabOffPayload,
   SCHWAB_TOKEN_KEY, SCHWAB_FILE_KEY, SCHWAB_CALLBACK_DEFAULT, SCHWAB_MARKET_BASE, SCHWAB_OAUTH_BASE,
   forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun, SCHWAB_MOVER_INDEXES, schwabSignerId,
+  schwabAccountReader, schwabMayReplace, loadSchwabToken as loadTok,
 } from "../lib/schwab.mjs";
 import { runSchwabRead, schwabRunId } from "./refresh-schwab.mjs";
 import { brokerTools } from "../lib/mcp/broker-tools.mjs";
@@ -927,6 +928,51 @@ await ok("account data opens only for the Owner who signed in to Schwab", async 
       assert.equal(out.body.accountReadsForYou, yes, who);
     }
   } finally { globalThis.fetch = realFetch; Object.assign(store, orig); }
+});
+
+await ok("fix 4: a co-owner can't replace or remove a live sign-in, and the checks agree", async () => {
+  const s = memStore();
+  const at = (sub) => schwabSignerId(sub);
+  // Predicates on a live signed record, an unsigned one, and one that can't be opened.
+  await saveSchwabToken({ store: s, creds, refreshToken: REFRESH, issuedAtMs: NOW, by: at("me") });
+  let tok = await loadTok({ store: s, creds, nowMs: NOW });
+  assert.equal(schwabAccountReader(tok, "me"), true); assert.equal(schwabAccountReader(tok, "lilsean"), false);
+  assert.equal(schwabMayReplace(tok, "me"), true); assert.equal(schwabMayReplace(tok, "lilsean"), false);
+  assert.equal(schwabMayReplace(await loadTok({ store: s, creds, nowMs: NOW + 8 * 86_400_000 }), "lilsean"), true, "a sign-in that ran out can be replaced by any Owner");
+  const other = parseSchwabCredentials({ SCHWAB_APP_KEY: "OtherAppKey0123456789abcdefghijkl", SCHWAB_APP_SECRET: "OtherSecret0123456789" });
+  tok = await loadTok({ store: s, creds: other, nowMs: NOW });
+  assert.equal(schwabAccountReader(tok, "me"), false, "no reads from a record that can't be opened");
+  await saveSchwabToken({ store: s, creds, refreshToken: REFRESH, issuedAtMs: NOW });
+  tok = await loadTok({ store: s, creds, nowMs: NOW });
+  assert.equal(schwabAccountReader(tok, "me"), false); assert.equal(schwabMayReplace(tok, "lilsean"), true);
+  // The routes.
+  const { store } = await import("../lib/datastore.mjs");
+  const mem = memStore();
+  const orig = { rawGet: store.rawGet, rawPut: store.rawPut, rawDel: store.rawDel, backend: store.backend };
+  Object.assign(store, { rawGet: mem.rawGet, rawPut: mem.rawPut, rawDel: mem.rawDel, backend: "memory" });
+  const { SESSION_COOKIE, signSession } = await import("../lib/session.mjs");
+  const { default: auth } = await import("../api/auth/[action].js");
+  const cookieOf = async (sub) => `${SESSION_COOKIE}=${await signSession({ sub, tr: true, tp: true })}`;
+  const mk = () => ({ headers: {}, statusCode: 200, body: null, setHeader(n, v) { this.headers[n.toLowerCase()] = v; }, status(c) { this.statusCode = c; return this; }, json(v) { this.body = v; return v; }, end(v) { this.body = v; return v; } });
+  const st = "e".repeat(32);
+  const callback = async (sub) => { const out = mk(); await auth({ query: { action: "schwab-callback", code: CODE, state: st }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: `${await cookieOf(sub)}; ms_schwab_state=${st}` } }, out); return out; };
+  const forget = async (sub) => { const out = mk(); await auth({ query: { action: "schwab-status" }, method: "POST", body: { op: "forget" }, headers: { host: "mingstreet.app", "x-forwarded-proto": "https", origin: "https://mingstreet.app", cookie: await cookieOf(sub) } }, out); return out; };
+  const realFetch = globalThis.fetch; const fs = fakeSchwab(); globalThis.fetch = fs.fetchImpl;
+  try {
+    assert.equal((await callback(null)).statusCode, 400);
+    assert.equal(fs.calls.length, 0, "no Schwab token call before the account id check");
+    assert.equal((await callback("me")).statusCode, 200);
+    const mine = String(mem.m.get(SCHWAB_TOKEN_KEY));
+    const calls = fs.calls.length;
+    const blocked = await callback("lilsean");
+    assert.equal(blocked.statusCode, 409); assert.equal(fs.calls.length, calls, "no token minted for a refused replace");
+    assert.equal(String(mem.m.get(SCHWAB_TOKEN_KEY)), mine, "the live sign-in stays");
+    assert.equal((await forget("lilsean")).statusCode, 403); assert.ok(mem.m.get(SCHWAB_TOKEN_KEY));
+    assert.equal((await forget("me")).statusCode, 200); assert.equal(mem.m.get(SCHWAB_TOKEN_KEY) ?? null, null);
+  } finally { globalThis.fetch = realFetch; Object.assign(store, orig); }
+  // The MCP consent page names the Schwab account reads.
+  const src = await import("node:fs").then((m) => m.readFileSync(new URL("../lib/mcp/oauth.mjs", import.meta.url), "utf8"));
+  assert.match(src, /read your Schwab balances, positions, orders and transactions/);
 });
 
 console.log(`schwab smoke: ${passed} groups passed${process.exitCode ? " (with failures)" : ""}`);

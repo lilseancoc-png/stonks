@@ -2088,13 +2088,15 @@ async function schwabCallback(req, res) {
   const sw = await import("../../lib/schwab.mjs");
   const creds = sw.parseSchwabCredentials(process.env);
   if (!creds) return schwabPage(res, 503, "Schwab sign-in", "SCHWAB_APP_KEY and SCHWAB_APP_SECRET are not set in Vercel yet.");
+  // The account tools open only for the Owner who signs in here; checked
+  // before the code is swapped, so no token is minted for nothing.
+  const by = sw.schwabSignerId(owner.session.sub);
+  if (!by) return schwabPage(res, 400, "Schwab sign-in", "Your Mingstreet sign-in has no account id, so the Schwab sign-in could not be tied to you. Nothing was stored; sign in to Mingstreet with Discord and try again.");
   try {
-    const got = await sw.exchangeSchwabCode({ creds, code, env: process.env });
     const { store } = await import("../../lib/datastore.mjs");
     if (typeof store.rawPut !== "function") return schwabPage(res, 503, "Schwab sign-in", "The private store is not set up, so the sign-in could not be kept.");
-    // The account tools open only for the Owner who signs in here.
-    const by = sw.schwabSignerId(owner.session.sub);
-    if (!by) return schwabPage(res, 400, "Schwab sign-in", "Your Mingstreet sign-in has no account id, so the Schwab sign-in could not be tied to you. Nothing was stored; sign in to Mingstreet with Discord and try again.");
+    if (!sw.schwabMayReplace(await sw.loadSchwabToken({ store, creds }), owner.session.sub)) return schwabPage(res, 409, "Schwab sign-in", "Another Owner's Schwab sign-in is active. Only they can replace it until it runs out. Nothing was stored.");
+    const got = await sw.exchangeSchwabCode({ creds, code, env: process.env });
     const record = await sw.saveSchwabToken({ store, creds, refreshToken: got.refreshToken, by });
     const until = new Date(record.refreshExpiresAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
     return schwabPage(res, 200, "Schwab connected", `Mingstreet can read Schwab market data for the Owners and, for your own MCP account tools only, your balances, positions, orders and transactions until ${until} ET (Schwab's 7-day limit). It can't place, change or cancel an order. Owner Settings > Live site > "Schwab account data in the MCP" turns the account reads off. Sign in again before ${until} to keep it.`);
@@ -2116,6 +2118,7 @@ async function schwabStatusRoute(req, res) {
     if (req.method === "POST") {
       if (!isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
       if (req.body?.op !== "forget") return res.status(400).json({ error: "op must be forget" });
+      if (!sw.schwabMayReplace(await sw.loadSchwabToken({ store, creds }), owner.session.sub)) return res.status(403).json({ error: "only the Owner who signed in to Schwab can remove a live sign-in" });
       try { await sw.forgetSchwabToken({ store }); }
       catch (err) { if (err?.code === "BUSY") return res.status(409).json({ error: "busy, try again in a minute" }); throw err; }
       return res.status(200).json({ ok: true, signIn: { state: "none", connected: false } });
@@ -2130,7 +2133,7 @@ async function schwabStatusRoute(req, res) {
       readSwitch: sw.schwabEnabled(process.env),
       signIn: tok.status,
       // Only the Owner who signed in reads the account tools.
-      accountReadsForYou: !!tok.record?.by && tok.record.by === sw.schwabSignerId(owner.session.sub),
+      accountReadsForYou: sw.schwabAccountReader(tok, owner.session.sub),
     });
   } catch (err) {
     return res.status(503).json({ error: "store unavailable", code: String(err?.code || "error") });

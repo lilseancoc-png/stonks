@@ -20,7 +20,13 @@ only for the Owner who signed in to Schwab. The callback stores a hash of that
 Owner's Mingstreet (Discord) account id with the sealed sign-in and binds it
 into the encryption, so it can't be swapped; another Owner, the shared MCP
 owner key, or a sign-in with no signer gets "forbidden". The market tools stay
-open to every Owner. `/api/auth/schwab-status` answers `accountReadsForYou`.
+open to every Owner. `/api/auth/schwab-status` answers `accountReadsForYou`
+from the same check. A live sign-in can be replaced or removed only by the
+Owner who made it (409 / 403 for another Owner); one that ran out, can't be
+opened or has no signer, by any Owner. The MCP consent page says the app can
+read the signer's Schwab account data. Anyone who holds the Schwab app secret
+and the private store's keys (the Vercel and R2 settings) could still open the
+sealed sign-in outside the code.
 Account numbers show as their last four digits;
 Schwab's account hashes stay in memory for one request and are scrubbed from
 every error. Long digit runs in descriptions are cut to their last four.
