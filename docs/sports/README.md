@@ -2090,7 +2090,14 @@ all-normal one. Since 2026-12-11 a Goblin not below or a Demon not above the
 stored normal line counts as unclear (❔), not as a Goblin or Demon: its
 entry is its own pricing class and breakeven-table mix (`u1`), and is left
 out of the Goblin / Demon payout and gap reads (`left_out_unclear`). The
-typed label stays on the record. The props board and the issued props record still use
+typed label stays on the record. Since 2026-12-13 (audit F8) a line typed
+normal that sits that line-type gap below or above the stored normal line
+(`looks_goblin` / `looks_demon`) is unclear too, instead of pricing as an
+all-normal entry; an unclear pick's text leads with ❔ and reads "Demon label"
+(or "Normal label") with why, instead of the typed 😈 and "Demon"; new records
+store the pricing icons in `structure.line_icons`; and `recent` recomputes
+icons, unclear count and `shape_key` from the legs, so older records read the
+same way. The props board and the issued props record still use
 standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app

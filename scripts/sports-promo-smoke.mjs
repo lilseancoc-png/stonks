@@ -13,6 +13,7 @@ import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
 import { encodePrefill, decodePrefill } from '../lib/sports/prefill.mjs';
 import { mirrorLinesFrom, loadMirrorLines, mirrorSeedPath, MIRROR_FIELDS } from '../lib/sports/mirror-seed.mjs';
 import { seedFromSnapshots, teamOf } from './sports-mirror-seed.mjs';
+import { legPriceType, legText, payoutLogView, payoutRecord } from '../lib/sports/payout-log.mjs';
 import { SCHEDULE_2026, SCHEDULE_2027, BOX_2026, BOX_2027 } from './fixtures/sports-nba.mjs';
 
 let checks = 0;
@@ -253,6 +254,36 @@ const lebron = (extra = {}) => ({ sport: 'nba', player_id: '1966', game_id: '401
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop(), prop({ line: '30.5' })])], games: [game], rows, players }).rows, [], 'two lines for one player on one board: dropped');
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop()]), snap([prop({ line: '31.5' })], '2026-11-19T18:00:00Z', '2026-11-19T18:00:04Z')], games: [game], rows, players }).rows[0][4], 29.5, 'the first line seen is kept');
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop({ startTimeIso: '2026-11-19T22:00:00.000-05:00' })])], games: [game], rows, players }).audit.schedule_mismatch, 1, 'a start two hours off is another game');
+}
+
+// --- payout log line-type labels (2026-12-13 audit F8) ---------------------
+// The live log held a 4-pick entry with three picks typed Demon whose lines
+// sat 3.5 to 9 below the stored normal line, shown as "😈 … Demon", and a
+// normal-typed line 5 below normal shown as "Normal" and priced as normal.
+{
+  const leg = (o) => ({ kind: 'player', sport: 'nba', stat: 'pra', side: 'over', player_id: 'p1', player_name: 'Player One', team: 'atl', ...o });
+  const demonLow = leg({ line: 28.5, standard_line: 36.5, line_gap: -8, line_type_check: 'demon_not_higher', line_type: 'demon', line_icon: '😈' });
+  const normalLow = leg({ stat: 'points', line: 14.5, standard_line: 19.5, line_gap: -5, line_type_check: 'looks_goblin', line_type: 'standard' });
+  const normalHigh = leg({ stat: 'points', line: 24.5, standard_line: 19.5, line_gap: 5, line_type_check: 'looks_demon', line_type: 'standard' });
+  const normalOk = leg({ stat: 'rebounds', line: 7.5, standard_line: 8.5, line_gap: -1, line_type_check: 'matches', line_type: 'standard' });
+  const demonOk = leg({ line: 40.5, standard_line: 36.5, line_gap: 4, line_type_check: 'matches', line_type: 'demon', line_icon: '😈' });
+  eq([legPriceType(demonLow), legPriceType(normalLow), legPriceType(normalHigh), legPriceType(normalOk), legPriceType(demonOk)], ['unclear', 'unclear', 'unclear', 'standard', 'demon'], 'a normal line that looks like a Goblin or Demon is unclear, like a mistyped Demon');
+  eq(legText(demonLow), '❔ Player One (ATL) · over 28.5 pra · Demon label, normal 36.5 (❔ line not above normal, label unclear)', 'a Demon below normal leads with ❔, not 😈');
+  eq(legText(normalLow), '❔ Player One (ATL) · over 14.5 points · Normal label, normal 19.5 (❔ line below normal, looks like a Goblin, label unclear)', 'a normal line 5 below normal says it looks like a Goblin');
+  eq(legText(demonOk), '😈 Player One (ATL) · over 40.5 pra · Demon, normal 36.5', 'a clear Demon keeps its icon and label');
+  eq(legText(normalOk), 'Player One (ATL) · over 7.5 rebounds · Normal', 'a clear normal line reads as before');
+  const rec = (id, legs, top) => ({ v: 'payout-log-2', id, day: '2026-12-08', operator: 'prizepicks', format: 'power', picks: legs.length, sports: ['nba'], payouts: { [legs.length]: top },
+    structure: { legs, largest_game_group: 1, line_icons: legs.map((l) => l.line_icon || '').join(''), unclear_line_types: 0 }, pricing: { top_multiplier: top }, shape_key: 'stored' });
+  const view = payoutLogView({ records: [rec('a', [normalOk, normalOk], 3), rec('b', [normalLow, normalOk], 3.5), rec('c', [demonLow, normalOk], 2)] });
+  const b = view.recent.find((r) => r.id === 'b'), c = view.recent.find((r) => r.id === 'c');
+  eq([b.structure.line_icons, b.structure.unclear_line_types, b.shape_key], ['❔', 1, 'prizepicks|power|2p|standard+unclear|nosg|nba'], 'an older record reads with the current icons and class');
+  eq(c.structure.line_icons, '❔', 'the stored 😈 of a Demon below normal reads as ❔');
+  eq(view.breakeven_tables.filter((x) => x.mix === 'normal').map((x) => x.payouts['2']), [3], 'the untyped Goblin entry is not an all-normal table');
+  eq(view.line_types.left_out_unclear, { entries: 2, picks: 2 }, 'both unclear entries are left out of the Goblin / Demon read');
+  const pl = (offer_type, threshold) => ({ sport: 'nba', player_id: 'p1', player_name: 'Player One', team: 'atl', game_id: 'g1', stat: 'pra', side: 'over', threshold, ...(offer_type ? { offer_type } : {}) });
+  const logged = payoutRecord({ operator: 'prizepicks', format: 'power', payouts: { 3: 5 }, legs: [pl('demon', 28.5), pl('demon', 40.5), pl(null, 30.5)] }, { standardLines: [36.5, 36.5, 36.5] });
+  eq([logged.structure.line_icons, logged.structure.unclear_line_types, logged.structure.demons], ['❔😈❔', 2, 2], 'a new record stores the pricing icons; the typed Demon count is kept');
+  ok(/\|demon\+unclear\+unclear\|/.test(logged.shape_key), 'and its pricing class: ' + logged.shape_key);
 }
 
 console.log(`Sports promo smoke passed (${checks} checks).`);
