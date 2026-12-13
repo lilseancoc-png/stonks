@@ -26,12 +26,18 @@ all read `BRK-B` (also in `get_schwab_market`). Dates must be real calendar days
 reads the sign-in through a reader that can open only the token file and
 write nothing. The option chain returns calls and puts as separate lists for
 up to 4 expiries by default (`expiries`, at most 8); whole later expiries are
-left out, with a warning, if the answer would pass the size cap.
+left out, with a warning, if the answer would pass the size cap. When one
+expiry alone is too long, it keeps the strikes nearest the stock price on each
+side and says so (`TRIMMED_STRIKES`).
 
 The daily read checks each quote: a quote time more than a minute ahead or no
 price drops the row; no quote time, or one older than 4 days, keeps it marked
-stale; a bid above the ask is flagged `crossed`. A mover list Schwab did not
-answer is listed under `failed` and reported, not shown as empty. Saving,
+stale; a bid above the ask is flagged `crossed`. A quote carried from an
+earlier read is marked `carried` and replaces an older or undated one Schwab
+returned; `get_schwab_market` names carried rows (`STALE_ROWS`) apart from old
+ones Schwab sent (`OLD_QUOTES`). A mover list Schwab did not answer, or that
+was not read because the sign-in stopped partway, is listed under `failed` and
+reported, not shown as empty. Saving,
 rotating or forgetting the sign-in while another of those is running answers
 "busy, try again" (409) instead of reporting success.
 

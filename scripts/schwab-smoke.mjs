@@ -11,7 +11,7 @@ import {
   schwabOptionSymbol, normalizeSchwabQuote, schwabChainContracts, normalizeSchwabMovers, normalizeSchwabHours,
   refreshSchwabMarket, makeSchwabContractFetcher, liveSchwabFetcher, schwabEnabled, schwabOffPayload,
   SCHWAB_TOKEN_KEY, SCHWAB_FILE_KEY, SCHWAB_CALLBACK_DEFAULT, SCHWAB_MARKET_BASE, SCHWAB_OAUTH_BASE,
-  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun,
+  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun, SCHWAB_MOVER_INDEXES,
 } from "../lib/schwab.mjs";
 import { runSchwabRead, schwabRunId } from "./refresh-schwab.mjs";
 import { brokerTools } from "../lib/mcp/broker-tools.mjs";
@@ -699,6 +699,7 @@ await ok("fix 2: a busy sign-in lock is an error, never a quiet success", async 
   const { store } = await import("../lib/datastore.mjs");
   const mem = memStore();
   const hadLease = Object.prototype.hasOwnProperty.call(store, "withLease"), origLease = store.withLease;
+  const orig = { rawGet: store.rawGet, rawPut: store.rawPut, rawDel: store.rawDel, backend: store.backend };
   Object.assign(store, { rawGet: mem.rawGet, rawPut: mem.rawPut, rawDel: mem.rawDel, backend: "r2", withLease: async () => ({ busy: true }) });
   const { SESSION_COOKIE, signSession } = await import("../lib/session.mjs");
   const { default: auth } = await import("../api/auth/[action].js");
@@ -712,7 +713,7 @@ await ok("fix 2: a busy sign-in lock is an error, never a quiet success", async 
   try {
     out = mk();
     await auth({ query: { action: "schwab-callback", code: CODE, state: st }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: `${ownerCookie}; ms_schwab_state=${st}` } }, out);
-  } finally { globalThis.fetch = realFetch; if (hadLease) store.withLease = origLease; else delete store.withLease; store.backend = "memory"; }
+  } finally { globalThis.fetch = realFetch; if (hadLease) store.withLease = origLease; else delete store.withLease; Object.assign(store, orig); }
   assert.notEqual(out.statusCode, 200); assert.doesNotMatch(String(out.body), /Schwab connected/); assert.equal(mem.m.size, 0);
 });
 
@@ -799,6 +800,71 @@ await ok("fix 2: get_schwab_market reads class shares and reports read problems"
   assert.equal(got.results.quotes.length, 1); assert.equal(got.results.quotes[0].symbol, "BRK-B"); assert.equal(got.results.quotes[0].crossed, true);
   assert.ok(got.warnings.some((w) => w.startsWith("READ_ERRORS")));
   assert.ok(got.warnings.some((w) => w.startsWith("MOVERS_FAILED") && /\$SPX losers/.test(w)));
+});
+
+await ok("fix 3: when the client stops, every mover list not read is marked failed", async () => {
+  const c = { ready: true, quotes: async () => ({ rows: {}, errors: [] }), marketHours: async () => ({}),
+    movers: async () => { c.ready = false; throw new Error("sign-in lost"); } };
+  const p = (await refreshSchwabMarket({ symbols: ["SPY"], client: c, status: { state: "connected", connected: true }, nowMs: NOW })).payload;
+  for (const ix of SCHWAB_MOVER_INDEXES) assert.deepEqual(p.movers[ix].failed, ["up", "down"], `${ix} lists both failed`);
+});
+
+await ok("fix 3: an old quote read this run gives way to a newer carried one", async () => {
+  const day = 86_400_000;
+  const c = { ready: true, marketHours: async () => ({}), movers: async () => [],
+    quotes: async () => ({ errors: [], rows: { SPY: { last: 5, quoteAt: new Date(NOW - 20 * day).toISOString() }, QQQ: { last: 4 } } }) };
+  const prior = { quotes: { SPY: { last: 6, asOf: new Date(NOW - day).toISOString(), stale: false }, QQQ: { last: 7, asOf: new Date(NOW - 2 * day).toISOString() } } };
+  const p = (await refreshSchwabMarket({ symbols: ["SPY", "QQQ"], prior, client: c, status: { state: "connected", connected: true }, nowMs: NOW })).payload;
+  assert.equal(p.quotes.SPY.last, 6); assert.equal(p.quotes.SPY.carried, true); assert.equal(p.quotes.SPY.stale, true);
+  assert.equal(p.quotes.QQQ.last, 7, "an undated row gives way to a dated carried one");
+  const tool = brokerTools({ fail: tfail, envelope: tenv, readKey: async () => ({ payload: { ...p, quotes: { ...p.quotes, IWM: { last: 1, asOf: null, stale: true } } } }), normSymbol: (x) => String(x).toUpperCase(), ToolError: TE }).find((t) => t.name === "get_schwab_market");
+  const got = await tool.run({ principal: { owner: true }, now: () => NOW }, {});
+  assert.ok(got.warnings.some((w) => /^STALE_ROWS: 2 quote/.test(w)), "carried rows are named as carried");
+  assert.ok(got.warnings.some((w) => /^OLD_QUOTES: Schwab returned 1 quote/.test(w)), "an old row from Schwab is not called carried");
+});
+
+await ok("fix 3: one long expiry keeps the strikes nearest the stock price", async () => {
+  const e = "2026-12-18";
+  const body = () => {
+    const callExpDateMap = { [`${e}:5`]: {} }, putExpDateMap = { [`${e}:5`]: {} };
+    for (let k = 0; k < 40; k++) {
+      const strike = 600 + k * 5;
+      const mk = (side, adj) => ({ putCall: side.toUpperCase(), symbol: schwabOptionSymbol("SPY", e, side, strike) + (adj ? "1" : ""), strikePrice: strike, expirationDate: `${e}T21:00:00.000+00:00`, bid: 1, ask: 1.1, last: 1.05, mark: 1.05, totalVolume: 10, openInterest: 100, volatility: 20, delta: 0.5, gamma: 0.01, theta: -0.1, vega: 0.2, theoreticalOptionValue: 1.05, quoteTimeInLong: NOW - 1000, multiplier: adj ? 10 : 100, nonStandard: adj, description: "x".repeat(200) });
+      callExpDateMap[`${e}:5`][strike.toFixed(1)] = [mk("call", false), mk("call", true)];
+      putExpDateMap[`${e}:5`][strike.toFixed(1)] = [mk("put", false), mk("put", true)];
+    }
+    return { symbol: "SPY", status: "SUCCESS", underlying: { last: 700, quoteTime: NOW - 1000 }, callExpDateMap, putExpDateMap };
+  };
+  const { boundedJson } = await import("../lib/mcp/tools.mjs");
+  const f = chainFake(body);
+  const clientFor = async ({ maxCalls }) => ({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl: f.fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW, maxCalls }), status: { state: "connected" } });
+  clearSchwabTokenCache();
+  const tools = Object.fromEntries(schwabTools({ fail: tfail, envelope: tenv, ToolError: TE, boundedJson, clientFor }).map((t) => [t.name, t]));
+  const out = await tools.schwab_option_chain.run({ principal: { owner: true }, now: () => NOW }, { symbol: "SPY", strikes: 40, expiries: 50 });
+  const x = out.results.expiries[0];
+  assert.equal(out.results.expiries.length, 1);
+  const strikes = [...new Set(x.calls.map((k) => k.strike))];
+  assert.ok(strikes.length < 40 && strikes.length > 1, "strikes were trimmed");
+  assert.ok(strikes.includes(700), "the at-the-money strike is kept");
+  assert.ok(Math.max(...strikes.map((s) => Math.abs(s - 700))) <= strikes.length * 5, "kept strikes sit around the stock price");
+  assert.deepEqual(strikes, [...new Set(x.puts.map((k) => k.strike))], "both sides keep the same strikes");
+  assert.ok(out.warnings.some((w) => w.startsWith("TRIMMED_STRIKES")));
+  assert.ok(!out.warnings.some((w) => /lists were shortened/.test(w)), "fits without the generic cut");
+});
+
+await ok("fix 3: a rotation is skipped when the stored sign-in has no usable date", async () => {
+  for (const issuedAt of [undefined, "", "not-a-date"]) {
+    const s = memStore();
+    await saveSchwabToken({ store: s, creds, refreshToken: REFRESH, issuedAtMs: NOW });
+    const rec = parseSchwabRecord(await s.rawGet(SCHWAB_TOKEN_KEY));
+    if (issuedAt === undefined) delete rec.issuedAt; else rec.issuedAt = issuedAt;
+    await s.rawPut(SCHWAB_TOKEN_KEY, JSON.stringify(rec));
+    const before = JSON.stringify(await s.rawGet(SCHWAB_TOKEN_KEY));
+    const fs = fakeSchwab({ rotate: true });
+    clearSchwabTokenCache();
+    await runSchwabRead({ env, store: s, prior: null, nowMs: NOW, symbols: SYMS, fetchImpl: fs.fetchImpl, paceMs: 0, log: () => {} });
+    assert.equal(JSON.stringify(await s.rawGet(SCHWAB_TOKEN_KEY)), before, `nothing written for issuedAt ${JSON.stringify(issuedAt)}`);
+  }
 });
 
 console.log(`schwab smoke: ${passed} groups passed${process.exitCode ? " (with failures)" : ""}`);

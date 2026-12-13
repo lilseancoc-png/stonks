@@ -56,7 +56,8 @@ export async function runSchwabRead({ env = process.env, store = null, fetchImpl
       // does not, without moving the 7-day end.
       // Only over the same sign-in: never over a newer one or after a forget.
       // A rotation needs the stored sign-in's issuedAt; without it nothing is written.
-      onRotate: (next) => tok.record?.issuedAt && saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt) || nowMs, refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null, onlyIfIssuedAt: tok.record.issuedAt || null }),
+      // A date that does not parse counts as missing (audit round 3).
+      onRotate: (next) => Number.isFinite(Date.parse(tok.record?.issuedAt || "")) && saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt), refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null, onlyIfIssuedAt: tok.record.issuedAt }),
     })
     : null;
   const res = await refreshSchwabMarket({ symbols, prior: before && !before.off ? before : null, client, status: st, nowMs });
