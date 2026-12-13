@@ -284,6 +284,118 @@ ok(/SITE_KEYS = \[[^\]]*'SPORTS_BOOK_STUDY'/.test(readFileSync(new URL('./sports
 // NFL asks for it in an extra-books read of its own.
 ok(GRID_EXTRA_BOOKS.nfl.includes('underdog'), 'Underdog is asked for NFL (PropLine lists it since 2026-12-11)');
 
+// ---- Sportsbook audit fixes (2026-12-13) ----------------------------------
+{
+  const { foldScan, seriesView } = await import('../lib/sports/line-history.mjs');
+  const { bookSeenOf, gridFromSeries } = await import('../lib/sports/book-grid-view.mjs');
+  const { HOLD_CAP } = await import('../lib/sports/book-grid.mjs');
+  // A thin exchange quote above the hold cap is shown but not counted.
+  const g = buildBookGrid({ stat: 'points', sd: { sd: 6, sd_source: 'model' }, rows: [
+    { book: 'draftkings', line: 24.5, over_price: -110, under_price: -110, over_no_vig: 0.5 },
+    { book: 'fanduel', line: 24.5, over_price: -112, under_price: -108, over_no_vig: 0.505 },
+    { book: 'betmgm', line: 24.5, over_price: -110, under_price: -110, over_no_vig: 0.5 },
+    { book: 'novig', line: 27.5, over_price: -170, under_price: -160, over_no_vig: 0.51 },
+    { book: 'underdog', line: 22.5, over_price: -110, under_price: -110, over_no_vig: 0.5, not_seen: true, last_seen_utc: '2026-12-13T05:00Z' }] });
+  ok(HOLD_CAP > 0.1 && HOLD_CAP < 0.2, 'the hold cap sits between ordinary and thin quotes');
+  eq(g.books.find((b) => b.book === 'novig').left_out, 'wide_hold', 'a 24% hold quote is marked wide_hold');
+  eq(g.books.find((b) => b.book === 'underdog').left_out, 'not_seen', 'a book missing from the newest read is marked not_seen');
+  eq(g.books.find((b) => b.book === 'underdog').last_seen_utc, '2026-12-13T05:00Z', 'with when it was last in a read');
+  eq(g.consensus.books, 3, 'only the three counted books make the consensus');
+  eq(g.consensus.left_out, 2, 'and the two left out are counted');
+  near(g.consensus.landing, 24.5, 0.05, 'the left-out rows do not move the consensus');
+  eq(g.lowest_line?.book === 'underdog', false, 'a not-seen book is never the lowest line on offer');
+  ok(!g.books.find((b) => b.book === 'draftkings').left_out, 'an ordinary book is counted');
+
+  // Line history: a book line gone from a tied player while the book posted
+  // elsewhere in the same read is stepped to null; a book missing from the
+  // whole read is left alone and reads as not seen.
+  const T1 = Date.parse('2026-12-13T15:00:00Z'), T2 = T1 + 3600000;
+  const step = (line, p) => [line, -110, -110, p];
+  const scanOf = (books, seenBooks, fields = { bk: true, xb: false }) => ({
+    series: new Map([['g1|p1|points', { gb: [], dm: [], bk: new Map(books.map((b) => [b, { line: 24.5, over: -110, under: -110, p: 0.5, changed: null }])), xb: new Map(), pk: new Map(), pp: { line: 24.5, changed: null } }]]),
+    games: new Map(), scanned: new Set(['g1']), players: new Set(['g1|p1']), booksSeen: new Set(seenBooks.map((b) => 'bk:' + b)), bookFields: fields });
+  const file = { series: {}, games: {} };
+  foldScan(file, scanOf(['draftkings', 'fanduel', 'betmgm'], ['draftkings', 'fanduel', 'betmgm']), { now: T1, linesOk: true });
+  eq(Object.keys(file.series['g1|p1|points'].bk).sort(), ['betmgm', 'draftkings', 'fanduel'], 'three books stored');
+  ok(file.book_scan_utc && file.book_seen['bk:fanduel'], 'the read clocks are written');
+  // Second read: FanDuel dropped this player but posted other players; BetMGM missing from the read entirely.
+  foldScan(file, scanOf(['draftkings'], ['draftkings', 'fanduel']), { now: T2, linesOk: true });
+  const S = file.series['g1|p1|points'];
+  eq(S.bk.fanduel[S.bk.fanduel.length - 1][1], null, 'FanDuel pulled the line: stepped to null');
+  ok(S.bk.betmgm[S.bk.betmgm.length - 1][1] != null, 'BetMGM missing from the whole read is not called pulled');
+  const rows = latestBookRows(S, bookSeenOf(file));
+  eq(rows.map((r) => r.book).sort(), ['betmgm', 'draftkings'], 'the pulled book leaves the rows');
+  ok(rows.find((r) => r.book === 'betmgm').not_seen && !rows.find((r) => r.book === 'draftkings').not_seen, 'the book missing from the newest read is not_seen');
+  const grid = gridFromSeries({ s: S, sport: 'nba', stat: 'points', model: null, seen: bookSeenOf(file) });
+  eq(grid.consensus.books, 1, 'only the book seen in the newest read counts');
+  eq(latestBookRows(S).length, 2, 'without the clocks (older files) nothing is marked not seen');
+  const sv = seriesView(S);
+  ok(!JSON.stringify(sv).includes('NaN'), 'the books median skips a pulled book');
+  // A player not tied this read: nothing is pulled.
+  const before = JSON.stringify(file.series['g1|p1|points']);
+  foldScan(file, { ...scanOf([], ['draftkings']), players: new Set(), series: new Map() }, { now: T2 + 3600000, linesOk: true });
+  eq(JSON.stringify(file.series['g1|p1|points'].bk), JSON.stringify(JSON.parse(before).bk), 'a player missing from the read keeps his book lines');
+  // A book that posts again reads as reposted.
+  foldScan(file, scanOf(['draftkings', 'fanduel'], ['draftkings', 'fanduel']), { now: T2 + 7200000, linesOk: true });
+  eq(S.bk.fanduel[S.bk.fanduel.length - 1][1], 24.5, 'a reposted line is a new step');
+}
+
+// Payout compare: a line history that cannot be read is said so (SB-6).
+{
+  const broken = { rawGet: async (k) => { if (/line-history/.test(k)) throw new Error('store down'); return null; } };
+  const R = await compareEntryPayouts({ store: broken, load: async () => null, picks: [{ sport: 'nba', player_id: 'p1', stat: 'points', side: 'over', threshold: 25.5 }], venues: [], now: NOW });
+  ok(R.warnings.some((w) => /^LINES_UNREADABLE/.test(w)), 'an unreadable line history is a warning, not a day with no lines');
+}
+
+// Polymarket US fee rate from its own markets (SB-7).
+{
+  const { pmUsFeeRate } = await import('../lib/sports/venue-games.mjs');
+  const rec = { games: { g1: { venues: { polymarket_us: { bets: [{ ask: 0.5, fee: 0.0175 }, { ask: 0.4, fee: 0.0168 }, { ask: 0.6, fee: 0.0168 }] }, kalshi: { bets: [{ ask: 0.5, fee: 0.0175 }] } } } } };
+  eq(pmUsFeeRate(rec), 0.07, 'the market fee rate is read back from the priced sides');
+  eq(pmUsFeeRate({ games: {} }), null, 'no priced side, no rate');
+  ok(afterFeeAmerican('polymarket_us', 100, 0.07) > afterFeeAmerican('polymarket_us', 100), 'a lower market rate costs less than the 0.11 fallback');
+  eq(afterFeeAmerican('draftkings', -110, 0.07), -110, 'a sportsbook gets no fee');
+  const rows = [{ book: 'polymarket_us', line: 24.5, over_price: 100, under_price: -105, over_no_vig: 0.49 }];
+  const m = buildBookGrid({ stat: 'points', rows, feeRates: { polymarket_us: 0.07 } }).books[0];
+  eq([m.fee_rate, m.fee_rate_from, m.over_price], [0.07, 'market', afterFeeAmerican('polymarket_us', 100, 0.07)], 'the grid uses the market rate and says so');
+  const f = buildBookGrid({ stat: 'points', rows }).books[0];
+  eq([f.fee_rate, f.fee_rate_from], [0.11, 'fallback'], 'and the 0.11 fallback when there is no market read');
+}
+
+// Sports feed health for Data Health (SB-4).
+{
+  const FH = await import('../lib/sports/feed-health.mjs');
+  const t0 = Date.parse('2026-12-13T19:37:00Z');
+  const src = { lines: { state: 'ok' }, injuries: { state: 'ok' }, reference: { state: 'ok', game_lines_state: 'ok', extra_books_state: 'unreadable', pickem_apps: ['sleeper'], pickem_state: 'ok', kalshi: { state: 'error' } }, propline_quota: { used: 850, limit: 1000 } };
+  eq(FH.feedStates(src), { lines: 'ok', injuries: 'ok', book_prices: 'ok', game_lines: 'ok', extra_books: 'unreadable', pickem_apps: 'ok', kalshi_props: 'error' }, 'each feed state, states only');
+  let rec = FH.foldFeedHealth(null, 'nba', src, t0);
+  rec = FH.foldFeedHealth(rec, 'nba', { ...src, lines: { state: 'unavailable' }, propline_quota: undefined }, t0 + 3600000);
+  eq(rec.sports.nba.states.lines, 'unavailable', 'the newest scan’s state');
+  eq(rec.sports.nba.last_ok_utc.lines, '2026-12-13T19:37:00.000Z', 'with the last time it read ok');
+  eq(rec.sports.nba.propline.used, 850, 'a scan with no count keeps the last one');
+  const v = FH.feedHealthView(rec, t0 + 3600000);
+  eq(v.rows.filter((r) => !r.ok).map((r) => r.feed).sort(), ['extra_books', 'kalshi_props', 'lines'], 'the problems come first');
+  ok(v.propline_quota.warn && v.propline_quota.share === 0.85, 'PropLine at 850 of 1,000 warns');
+  ok(!FH.feedHealthView(FH.foldFeedHealth(null, 'nba', { ...src, propline_quota: { used: 400, limit: 1000 } }, t0), t0).propline_quota.warn, '400 of 1,000 does not');
+  ok(!FH.feedHealthView(rec, t0 + 86400000 + 3600000).propline_quota.today, 'yesterday’s count is not today’s');
+  ok(FH.feedHealthView(rec, t0 + 30 * 3600000).rows.every((r) => r.state === 'stale' && !r.ok), 'a scan older than 20 hours reads stale');
+  const mem = new Map(), store = { backend: 'mem', rawGet: async (k) => mem.get(k) ?? null, rawPut: async (k, b) => { mem.set(k, Buffer.from(b)); } };
+  await FH.recordFeedHealth(store, 'nfl', src, t0);
+  await FH.recordFeedHealth(store, 'nba', src, t0);
+  eq(Object.keys((await FH.loadFeedHealth(store)).sports).sort(), ['nba', 'nfl'], 'one record holds every sport');
+  ok(/'feed-health'/.test(readFileSync(new URL('../lib/sports/store.mjs', import.meta.url), 'utf8')) && /feed-health/.test(readFileSync(new URL('../lib/mcp/read-only-store.mjs', import.meta.url), 'utf8')), 'the record has a key and Data Health may read it');
+  const scan = readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8');
+  ok(scan.indexOf('recordFeedHealth(') > 0 && scan.indexOf('recordFeedHealth(') < scan.indexOf("throw new Error('a current feed is unavailable')"), 'the scan records feed health before a failed feed can end the run');
+}
+
+// Prop sources: a parse failure is a state, not an empty ok read (SB-6).
+{
+  const src = readFileSync(new URL('../lib/sports/prop-sources.mjs', import.meta.url), 'utf8');
+  ok(/state: 'unreadable'/.test(src) && /pickem_state: apps\.state/.test(src), 'a pick’em parse failure reads unreadable');
+  ok(/extra_books_state: 'unreadable'/.test(src), 'an extra-books parse failure reads unreadable');
+  ok(/\.catch\(\(\) => \(\{ state: 'error'/.test(src), 'a Kalshi read that throws reads error');
+}
+
 console.log(`sports-book-grid-smoke: ${checks} checks passed`);
 
 // Pick'em apps: Sleeper, Dabble, ParlayPlay, DraftKings Pick6 (2026-12-11).
