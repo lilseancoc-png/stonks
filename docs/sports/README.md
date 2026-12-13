@@ -454,7 +454,7 @@ else related". Read-only public data: no account, key or order. No AI call.
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
-  fees** (Kalshi 0.07 x P x (1 - P), Polymarket US its market fee rate x P x
+  fees** (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate x P x
   (1 - P); none counted for International) with the American price of that
   cost. The other side of a two-way contract is 1 - ask / 1 - bid.
 - **Main line.** Per venue the moneyline and the home spread and total rung
@@ -566,7 +566,7 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   Kalshi tries the series names in order (some markets have two); Polymarket
   US is read by league tag, 8 pages of 100 at most, matched by slug.
 - **Each outcome.** Bid, ask, mid, cost of a $1 payout after the venue's fee
-  (Kalshi 0.07 x P x (1 - P); Polymarket US its market fee rate), American
+  (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate), American
   price, Kalshi's volume and open interest (Polymarket US gives none), and in a
   one-winner market its fair chance: the mids scaled to 100%, the overround
   kept as `book_sum`. Playoff spots are not scaled. Quotes wider than 10c are

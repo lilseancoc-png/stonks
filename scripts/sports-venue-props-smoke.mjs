@@ -46,7 +46,7 @@ const mid = ladderChance(L, 26.5);
 ok(mid.source === 'between' && mid.p < 0.455 && mid.p > 0.25, 'between rungs: interpolated on the probit scale');
 ok(ladderChance(L, 10).source === 'curve' && ladderChance(L, 40) === null && ladderChance(L, 3) === null, 'past the ends: the curve within one rung gap, else nothing');
 const rc = rungCost(L, 24.5, 'over');
-ok(near(rc.cost, 0.47 + 0.07 * 0.47 * 0.53) && rungCost(L, 26.5) === null, 'a rung costs its ask plus Kalshi’s fee; off a rung, no price');
+ok(near(rc.cost, 0.47 + 0.02) && rungCost(L, 26.5) === null, 'a rung costs its ask plus Kalshi’s fee; off a rung, no price');
 ok(near(rungCost(L, 24.5, 'under').ask, 0.56), 'the Under is the No side: 1 - the yes bid');
 const lv = ladderView(L, { line: 24.5 });
 ok(lv.rungs.length === 5 && lv.at_line.over_chance === 0.455 && lv.at_line.over_cost != null && lv.tradable, 'ladder view: rungs, curve and the chance at a line');

@@ -48,7 +48,7 @@ mvp.markets[3].status = 'settled';
 const champOuts = kalshiFutureOutcomes('nba', FUTURES_MARKETS.nba.find((d) => d.key === 'champion'), champ);
 ok(champOuts.find((o) => o.name === 'San Antonio')?.team === 'sa' && champOuts.find((o) => o.name === 'New York')?.team === 'ny' && champOuts.find((o) => o.name === 'Oklahoma City')?.prev === 0.28, 'Kalshi outcomes: team codes from the ticker, yesterday\'s price kept');
 const okc = champOuts.find((o) => o.team === 'okc');
-ok(near(okc.mid, 0.305) && near(okc.cost, 0.31 + 0.07 * 0.31 * 0.69) && okc.volume === 2451917 && okc.volume_24h === 23432 && okc.open_interest === 2138427, 'Kalshi outcome: mid, cost after the fee, volume and open interest');
+ok(near(okc.mid, 0.305) && near(okc.cost, 0.31 + 0.02) && okc.volume === 2451917 && okc.volume_24h === 23432 && okc.open_interest === 2138427, 'Kalshi outcome: mid, cost after the fee, volume and open interest');
 const book = venueBook({ one: true, kind: 'team' }, champOuts);
 const sum = champOuts.reduce((a, o) => a + o.mid, 0);
 ok(near(book.book_sum, sum) && near(book.outcomes.reduce((a, o) => a + o.fair, 0), book.outcomes.filter((o) => o).reduce((a, o) => a + o.mid / sum, 0)) && near(book.outcomes[0].fair, 0.305 / sum), 'a one-winner book is scaled to 100%, the overround kept as book_sum');
