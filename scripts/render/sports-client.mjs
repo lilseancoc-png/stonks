@@ -754,7 +754,13 @@ export function sportsFactory(host, doc, options) {
     const line = b.line == null || b.line === '' ? null : Number(b.line);
     const T = who ? String(who === 'home' ? g.home_team : g.away_team).toUpperCase() : '';
     let win, push = 0, lose, text;
-    if (b.market === 'moneyline' && who === 'draw') {
+    // A winner chance mixed with the books' moneyline (fc.win_mix, 2026-12-13)
+    // prices the moneyline from fc.win, as priceTeamBet does.
+    const W = fc.win_mix && fc.win ? fc.win : null;
+    if (b.market === 'moneyline' && W) {
+      if (who === 'draw') { win = W.draw != null ? W.draw : W.tie; lose = 1 - win; text = 'Draw'; }
+      else { win = W[who]; push = draws ? 0 : W.tie; lose = 1 - win - push; text = T + ' to win'; }
+    } else if (b.market === 'moneyline' && who === 'draw') {
       const c = tbChances(P.margin, 0);
       win = c.push; lose = 1 - c.push; text = 'Draw';
     } else if (b.market === 'moneyline') {
