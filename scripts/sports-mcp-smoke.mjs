@@ -5,6 +5,7 @@
 // next-game fallback, argument checks, and that the store they hold can only
 // read Sports records and never writes. Offline, fake store, signed token.
 import assert from 'node:assert/strict';
+import { linesBoardView } from '../lib/sports/lines-board.mjs';
 
 const ENV = { PRIVATE_DATA_ENABLED: '1', SESSION_SECRET: 'test-session-secret-0123456789abcdef' };
 const { handleMcpRequest } = await import('../lib/mcp/server.mjs');
@@ -571,6 +572,11 @@ eq((await tool('sports_get_league_stats', { sport: 'nba', min_games: 200 })).str
   const bd = (await tool('sports_get_board', { sport: 'nba' })).structuredContent;
   const BL = bd.results.lines;
   ok(bd.results.sources.lines === 'ok' && BL.length >= 6, 'board: current lines matched to stored players: ' + BL.length + ' ' + JSON.stringify(bd.results.games));
+  // The site's Props board reads the same rows (2026-12-13): each line carries the
+  // player's average over the hit-rate games, and both sides merge into one row.
+  ok(BL.every((l) => 'avg_last10' in l) && BL.some((l) => typeof l.avg_last10 === 'number'), 'board: each line carries the last-10 average');
+  const PB = linesBoardView({ sources: bd.results.sources, games: bd.results.games, candidates: BL, stars_missing: [] }, { sport: 'nba', now: NOW });
+  ok(PB.state === 'ok' && PB.rows.length > 0 && PB.rows.length <= BL.length && PB.rows.every((r) => r.over || r.under), 'board: the Props board view merges the live rows: ' + PB.rows.length);
   const qLines = BL.filter((l) => l.player_id === gsStar.player_id);
   ok(qLines.length >= 1 && qLines.every((l) => l.availability?.state === 'questionable' && l.availability.status === 'Questionable'), 'board: a questionable player\'s lines are shown, tagged (2026-12-11: a day-to-day star had none): ' + JSON.stringify(qLines.map((l) => l.availability)));
   ok(bd.warnings.some((w) => /^QUESTIONABLE: \d+ line\(s\).*questionable/.test(w) && w.includes(gsStar.name)), 'board: a QUESTIONABLE warning names him');

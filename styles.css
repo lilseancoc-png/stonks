@@ -964,6 +964,26 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .sp-board-tools .sp-search { margin: 0; padding: 0; border: 0; width: min(100%, 24rem); }
 .sp-board-tools .sp-find { max-width: none; }
 .sp-builder-help { border-top: 1px solid var(--border); padding-top: 12px; }
+.sp-calc { margin-top: 28px; }
+.sp-calc h3 { margin: 0 0 6px; font-size: var(--t-13); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted-strong); }
+.sp-calc-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
+.sp-calc-form .sp-field input { width: 9rem; }
+.sp-calc-leg { align-self: center; font-size: var(--t-13); min-width: 3.5rem; }
+.sp-calc-acts { display: inline-flex; gap: 6px; align-self: center; }
+.sp-calc-out { border-top: 1px solid var(--border); padding-top: 10px; }
+.sp-calc-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px 16px; margin: 0 0 10px; }
+.sp-calc-kv div { min-width: 0; }
+.sp-calc-kv dt { font-size: var(--t-12); color: var(--muted-strong); }
+.sp-calc-kv dd { margin: 2px 0 0; font-size: var(--t-14); font-variant-numeric: tabular-nums; }
+.sp-calc-verdict { font-weight: 600; margin: 4px 0 10px; }
+.sp-calc-table { border-collapse: collapse; font-size: var(--t-13); font-variant-numeric: tabular-nums; margin: 0 0 10px; }
+.sp-calc-table th, .sp-calc-table td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.sp-calc-table th:first-child, .sp-calc-table td:first-child { text-align: left; }
+.sp-calc-table th { font-weight: 500; color: var(--muted-strong); }
+.sp-calc-bars { display: block; max-width: 100%; height: auto; margin: 4px 0 10px; }
+.sp-calc-bars rect.sp-calc-miss { fill: var(--border-strong); }
+.sp-calc-bars rect.sp-calc-pays { fill: var(--accent); }
+.sp-calc-bars text { font-size: 11px; fill: var(--muted-strong); }
 .sp-builder-help summary { cursor: pointer; font-weight: 600; }
 .sp-builder-help[open] .sp-steps { margin-top: 12px; }
 .sp-section .sp-game-table { display: table; width: 100%; min-width: 760px; }
@@ -1067,6 +1087,11 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .sp-table th.sp-l { text-align: left; }
 .sp-table th.sp-n .sp-th { flex-direction: row-reverse; }
 .sp-table td.is-sorted { font-weight: 600; color: var(--text); }
+/* Props board (2026-12-13): sticky player column, game time under the teams, room for the search box. */
+.sp-ln-table td:nth-child(2), .sp-ln-table th:nth-child(2) { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+.sp-ln-table td { white-space: nowrap; }
+.sp-ln-time { display: block; font-size: var(--t-11); }
+.sp-field-q input { width: 13rem; max-width: 100%; }
 .sp-lead td:nth-child(2), .sp-lead th:nth-child(2), .sp-teamtable td:first-child, .sp-teamtable th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
 .sp-more { margin: 10px 0 4px; }
 .sp-leg-chart { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -1284,6 +1309,10 @@ div.sp-sleeper { margin: 6px 0; font-size: var(--t-13); line-height: 1.55; }
 .sp-swing { display: inline-block; font-size: var(--t-11); font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
 .sp-swing.is-steady { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 50%, transparent); }
 .sp-swing.is-swingy { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+/* HTML bar rows with a hover / tap readout (data-ch-tip, shared .ch-tip). */
+.sp-section [data-ch-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
+.sp-section [data-ch-tip]:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 8px; }
+.sp-section [data-ch-tip]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
 
 .ef-industry { margin:24px 0;padding:18px 0;border-top:1px solid var(--border); }
