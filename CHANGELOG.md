@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-13
+
+### Added
+- Sports gets a **Props board** tab: every posted line for the league's next 36 hours in one table, with stat tabs in the usual pick'em order (Points, Rebounds, Assists, PRA and so on), More / Less, a search box (player, team code or full team name, game), game and Goblin / Demon filters, and sorts by book order, performance (share of the last 10 games past the line on the chosen side, ties by last 20, then by how far the last-10 average sits past the line), margin, model, books, line, last 5 / 20, average, time and name. Served by the new `lines` op on `/api/auth/me?sports=` (`lib/sports/lines-board.mjs`); board candidates now carry `avg_last5` / `avg_last10` / `avg_last20`. Test `node scripts/sports-lines-board-smoke.mjs` (run by `sports-nba-smoke`).
+- The Games search filters the board to a team's games when you type a team code ("BOS", "BOS @ NYK"), and Player stats gets a name search that keeps each player's rank in the full table.
+
 ## 2026-12-11
 
 ### Added
