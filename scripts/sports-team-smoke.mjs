@@ -15,7 +15,7 @@ import { archivedGameLine } from '../lib/sports/line-archive.mjs';
 import { seededRandom, seededNormals, normCdf } from '../lib/sports/normal.mjs';
 import { cleanTeamLeg } from '../lib/sports/bets.mjs';
 import { marketMargin, marginFromThreeWay } from '../lib/sports/market-margin.mjs';
-import { normCdf, invNorm } from '../lib/sports/normal.mjs';
+import { invNorm } from '../lib/sports/normal.mjs';
 import { gameEnvironment } from '../lib/sports/models.mjs';
 
 let checks = 0;
