@@ -422,6 +422,25 @@ assert.equal(nflEarly.records.find((p) => p.game_id === 'pending-game').result, 
 const nflLate = await propRecordView({ load: nflLoad, sport: 'nfl', seasons: [2026], now: gameMs + 4 * 86400000, all: true });
 assert.equal(nflLate.records.find((p) => p.game_id === 'pending-game').result, 'no_stats', 'after three days a missing NFL row stops waiting');
 assert.deepEqual([nflLate.summary.no_stats, nflLate.summary.pending, nflLate.summary.win_rate], [1, 0, 0.5], 'no stat line is out of the win rate and not pending');
+{ // 2026-12-13 audit: an NFL player who played with a blank for the pick's
+  // stat is graded at 0; with the game's snap counts stored, no row at all
+  // means he did not play (void); without snap counts it stays no_stats.
+  const base = frozen.find((p) => p.game_id === 'pending-game');
+  const grade = async (pick, rows, days = 4) => (await propRecordView({ load: async (kind, o) => kind === 'prop-record' ? { picks: [pick] } : kind === 'player-games' ? { rows } : load(kind, o), sport: 'nfl', seasons: [2026], now: gameMs + days * 86400000, all: true })).records[0];
+  const carries = { ...base, stat: 'carries', threshold: 0.5, side: 'over' };
+  const played = { game_id: 'pending-game', player_id: base.player_id, played: true, snaps: 31, stats: { carries: null, receiving_yards: 22 } };
+  const other = { game_id: 'pending-game', player_id: 'someone-else', played: true, snaps: 40, stats: { receiving_yards: 12 } };
+  const zero = await grade(carries, [played, other]);
+  assert.deepEqual([zero.result, zero.actual, zero.actual_from], ['loss', 0, 'played_no_stat_line'], 'played, blank carries: graded as 0 carries');
+  assert.equal((await grade({ ...carries, side: 'under' }, [played, other])).result, 'win', 'the under on a blank stat wins');
+  assert.equal((await grade(carries, [played, other], 2)).result, 'awaiting_stats', 'a blank stat still waits three days for corrections');
+  const combo = await grade({ ...base, stat: 'rush_rec_yards', threshold: 20.5, side: 'over' }, [{ ...played, stats: { rushing_yards: null, receiving_yards: 22 } }, other]);
+  assert.deepEqual([combo.result, combo.actual], ['win', 22], 'a combo keeps the parts that are present');
+  assert.equal((await grade(carries, [{ ...played, stats: { carries: 3 } }, other])).actual_from, undefined, 'a real stat carries no fill mark');
+  assert.equal((await grade(carries, [other])).result, 'void', 'snap counts stored and no row for him: he did not play, void');
+  const { snaps: _s, ...noSnaps } = other;
+  assert.equal((await grade(carries, [noSnaps])).result, 'no_stats', 'no snap counts stored: still unknown, no_stats');
+}
 const fillObjects = new Map(), fillStore = { ...store,
   rawGet: async (k) => fillObjects.has(k) ? Buffer.from(fillObjects.get(k)) : null,
   rawPut: async (k, value) => { fillObjects.set(k, String(value)); } };

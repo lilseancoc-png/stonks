@@ -360,6 +360,12 @@ player with no stat, so a missing NFL row can mean the player sat or played
 and recorded none: it waits for stats, and once the game's other rows are
 stored and three days of corrections have passed it becomes `no_stats`
 ("No stat line"), left out of the win rate like a void (since 2026-11-11).
+Since 2026-12-13 two cases are settled instead: a player with a stored row
+(a stat row or a snap-count zero row, so he played) whose pick stat is blank
+is graded with the blank as 0 (`actual_from: 'played_no_stat_line'`; a combo
+keeps its present parts), and a missing row in a game whose snap counts are
+stored (he had no offensive snap) is a void. `no_stats` is left only when the
+game's snap counts are missing. Both still wait the three days first.
 These are stat results, not operator-specific reboot/payout settlements.
 
 Win rate excludes push, void, no-stat-line and pending rows. Results are broken down by
