@@ -729,14 +729,24 @@ request, no AI call. Research only: never a pick, a model input or an order.
   old (Polymarket International is not tradable from the US and is left out).
   Tiers: **better than fair** (1%+ over the other books' fair chance and not
   stale), **model lean** (the team model's market passed its held-out check,
+  since 2026-12-13 also beat the books' no-vig Brier there (`beats_market`),
   it has its own view and sits 3+ points above the books), **best price**.
 - **Spreads and totals.** The books' consensus landing spot (median of each
   book's line moved by its no-vig chance) priced at every book's number and the
-  venues' lines. Book prices for these are not stored, so -110 is assumed
-  (`price_assumed`, never "better than fair"). Since 2026-12-11 a Kalshi or
-  Polymarket US rung counts only where the consensus curve puts it at 25-75%
-  (`BEST_BETS.venueChance`). Far rungs were priced off the normal curve's tail
-  and kept ranking 4-cent longshots as "better than fair".
+  venues' lines. Since 2026-12-13 (rules `best-bets-2`) each book's own
+  spread / total price is stored in the line history and used; an older step
+  has none, so -110 is assumed there (`price_assumed`, never "better than
+  fair"). A whole-number line can push (the chance leaves the push out, the
+  return refunds it) and NFL margins carry extra weight at key numbers (3, 7,
+  6, 10, 14; approximate shares, `NFL_KEY_WEIGHTS` in team-model.mjs). Since
+  2026-12-11 a Kalshi or Polymarket US rung counts only where the consensus
+  curve puts it at 25-75% (`BEST_BETS.venueChance`); since 2026-12-13 also
+  within `BEST_BETS.venueLineGap` of the books' main line (NBA 4 / 3, NFL 3 /
+  3, MLB 1 / 1, soccer 0.5 / 0.5 for total / margin). "Better than fair" is
+  paused for totals (`paused_tier`) until the new rules build a record. Each
+  frozen and graded pick carries `rules` and its stated `chance`; the record
+  summary adds `by_rules`, `chance_check` (stated vs won per list and per
+  list:tier:rules) and `paused`.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -796,7 +806,8 @@ writes). Research only: never a pick, a model input or an order.
   against the others' median (NBA 3 / 2.5 points, NFL 2 / 2, MLB 1 / 0.75,
   soccer 0.4 / 0.4 goals for total / margin), the chance through the same
   helper at the team model's own fitted width, the team model's chance on
-  the bet above 50%, -110 assumed (`price_assumed`, tier **price assumed**).
+  the bet above 50%, at the book's own stored price (since 2026-12-13), -110
+  assumed on an older step (`price_assumed`, tier **price assumed**).
   Moneylines: a book's no-vig chance 4+ points under the other books' median
   while the team model gives more than that book; the bet at its own price
   (three-way for soccer).
@@ -1213,7 +1224,14 @@ depending on the sport, it has sound reasoning for everything." `sports_game_day
   chances passed the held-out check and the model holds its own view (expected
   margin 1+ point from the books' spread, 1.5+ from the total). A model that
   starts from the books' line and keeps it differs only by the width of its
-  curve, so that gap is shown and called "No lean".
+  curve, so that gap is shown and called "No lean". Since 2026-12-13 a lean
+  also needs the market's held-out Brier to beat the books' no-vig chances
+  on the same games (`beats_market`, `lean_ready` in the model summary; a
+  validated market that does not is `trails_market` in the odds check). The
+  served winner chance is the model's mixed with the books' no-vig moneyline
+  when the game has book prices (`win_mix.weight` on the model, fitted on
+  training games with 100+ book prices, else 0.5; the model's own chance is
+  `win_model`).
 - **Who plays.** Out and questionable from ESPN's report, the NFL official
   report for NFL, NBA starting lineups when posted, MLB probable starters.
 - **Weather.** The tracked game-window record (see "Game-day weather" above)

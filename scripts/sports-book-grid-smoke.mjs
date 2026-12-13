@@ -7,7 +7,7 @@
 // fake R2 store, no network, no AI. Run by sports-line-history-smoke.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { recordLineHistory, readLineHistory, lineHistoryView, gameBookSteps } from '../lib/sports/line-history.mjs';
+import { recordLineHistory, readLineHistory, lineHistoryView, gameBookSteps, foldScan } from '../lib/sports/line-history.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { landingSpot, overAtLine, spreadFor, buildBookGrid, checkWhy, recalibratedMean, gameBookGrid, mainLines, bookGridOn, underdogOn, GRID_EXTRA_BOOKS, afterFeeAmerican } from '../lib/sports/book-grid.mjs';
 import { bookGridView, latestBookRows } from '../lib/sports/book-grid-view.mjs';
@@ -149,7 +149,7 @@ const scan = ({ quotes, grid, gameBooks }) => ({
     game_book_index: [{ game_id: 'g1', start_utc: START, by_book: gameBooks }] },
   sources: { lines: { state: 'ok' }, reference: { state: 'ok', quotes, grid_quotes: grid } },
 });
-const gb1 = [{ book: 'draftkings', total: 228.5, over: 0.5, home_margin: 4.5, home_cover: 0.5, home_win: 0.64, ml: { home: -180, away: 150 } },
+const gb1 = [{ book: 'draftkings', total: 228.5, over: 0.5, home_margin: 4.5, home_cover: 0.5, home_win: 0.64, ml: { home: -180, away: 150 }, over_price: -112, under_price: -108, spread_home_price: -110, spread_away_price: -110 },
   { book: 'hardrock', total: 232.5, over: 0.5, home_margin: 6.5, home_cover: 0.5, home_win: 0.7, ml: { home: -230, away: 190 } }];
 let r = await recordLineHistory({ store: st, sport: 'nba', now: T0, env: {}, ...scan({
   quotes: [q('draftkings', 26.5, 0.55), q('fanduel', 26.5, 0.56), q('betmgm', 26.5, 0.52)], grid: [q('underdog', 26.5, 0.58)], gameBooks: gb1 }) });
@@ -161,7 +161,9 @@ eq(Object.keys(S1.bk).sort(), ['betmgm', 'draftkings', 'fanduel'], 'the referenc
 eq(Object.keys(S1.xb), ['underdog'], 'the extra book rides in `xb`');
 eq(S1.md.at(-1).slice(1), [18, 25], 'the model forecast and last-10 average are kept (`md`)');
 eq(Object.keys(f.game_books.g1).sort(), ['draftkings', 'hardrock'], 'each book’s game line is kept');
-eq(f.game_books.g1.draftkings[0].slice(1), [228.5, 0.5, 4.5, 0.5, 0.64, -180, 150, null], 'total, Over, margin, cover, win, moneylines');
+eq(f.game_books.g1.draftkings[0].slice(1), [228.5, 0.5, 4.5, 0.5, 0.64, -180, 150, null, -112, -108, -110, -110], 'total, Over, margin, cover, win, moneylines, then the total and spread prices (2026-12-13)');
+eq(f.game_books.g1.hardrock[0].length, 13, 'a book with no spread or total prices keeps nulls in their places');
+eq(gameBookSteps(f.game_books.g1.draftkings).at(-1).total_prices, { over: -112, under: -108 }, 'the steps read back the total prices');
 // A quiet second scan writes no game step; a moved total does.
 r = await recordLineHistory({ store: st, sport: 'nba', now: T0 + 3600000, env: {}, ...scan({
   quotes: [q('draftkings', 26.5, 0.55), q('fanduel', 26.5, 0.56), q('betmgm', 26.5, 0.52)], grid: [q('underdog', 26.5, 0.58)],
@@ -171,6 +173,12 @@ eq([f.game_books.g1.draftkings.length, f.game_books.g1.hardrock.length], [2, 1],
 ok(gameBookSteps(f.game_books.g1.draftkings).at(-1).total === 230.5, 'gameBookSteps reads the steps by name');
 const LV = await lineHistoryView({ store: st, sport: 'nba', gameId: 'g1', date: DATE, now: T0 + 3600000 });
 ok(LV.games?.[0]?.by_book?.draftkings?.length === 2, 'the Line moves view carries the per-book game paths');
+{ // 2026-12-13: a changed total price is a new step (on a copy, so the views below keep their two steps).
+  const f3 = JSON.parse(JSON.stringify(f));
+  const steps = foldScan(f3, { series: new Map(), games: new Map(), scanned: new Set(), appGames: new Set(), gameBooks: new Map([['g1', new Map([['draftkings', [230.5, 0.5, 4.5, 0.5, 0.64, -180, 150, null, -120, -108, -110, -110]]])]]) }, { now: T0 + 7200000, linesOk: true });
+  eq([steps, f3.game_books.g1.draftkings.length, f3.game_books.g1.draftkings.at(-1)[9]], [1, 3, -120], 'a changed total price steps too');
+  eq(foldScan(f3, { series: new Map(), games: new Map(), scanned: new Set(), appGames: new Set(), gameBooks: new Map([['g1', new Map([['draftkings', [230.5, 0.5, 4.5, 0.5, 0.64, -180, 150, null, -120, -108, -110, -110]]])]]) }, { now: T0 + 9000000, linesOk: true }), 0, 'the same prices again: no step');
+}
 eq(latestBookRows(S1).map((x) => x.book).sort(), ['betmgm', 'draftkings', 'fanduel', 'underdog'], 'the grid reads books and extra books');
 
 // ---- 8. The grid view from stored lines ---------------------------------------
