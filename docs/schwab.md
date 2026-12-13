@@ -15,7 +15,13 @@ list of paths.
 | Quotes, price history, movers, hours, fundamentals | MCP `schwab_quotes`, `schwab_price_history`, `schwab_market`, `schwab_fundamentals` | Live, when asked |
 | Balances, positions, orders, transactions | MCP `schwab_account`, `schwab_orders`, `schwab_transactions` | Live, when asked; never saved |
 
-All MCP tools are Owner only. Account numbers show as their last four digits;
+All MCP tools are Owner only. The three account tools go further: they open
+only for the Owner who signed in to Schwab. The callback stores a hash of that
+Owner's Mingstreet (Discord) account id with the sealed sign-in and binds it
+into the encryption, so it can't be swapped; another Owner, the shared MCP
+owner key, or a sign-in with no signer gets "forbidden". The market tools stay
+open to every Owner. `/api/auth/schwab-status` answers `accountReadsForYou`.
+Account numbers show as their last four digits;
 Schwab's account hashes stay in memory for one request and are scrubbed from
 every error. Long digit runs in descriptions are cut to their last four.
 

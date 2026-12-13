@@ -11,7 +11,7 @@ import {
   schwabOptionSymbol, normalizeSchwabQuote, schwabChainContracts, normalizeSchwabMovers, normalizeSchwabHours,
   refreshSchwabMarket, makeSchwabContractFetcher, liveSchwabFetcher, schwabEnabled, schwabOffPayload,
   SCHWAB_TOKEN_KEY, SCHWAB_FILE_KEY, SCHWAB_CALLBACK_DEFAULT, SCHWAB_MARKET_BASE, SCHWAB_OAUTH_BASE,
-  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun, SCHWAB_MOVER_INDEXES,
+  forgetSchwabToken, parseSchwabRecord, liveSchwabClient, canonicalSymbol, moverChangePct, schwabFileIsThisRun, SCHWAB_MOVER_INDEXES, schwabSignerId,
 } from "../lib/schwab.mjs";
 import { runSchwabRead, schwabRunId } from "./refresh-schwab.mjs";
 import { brokerTools } from "../lib/mcp/broker-tools.mjs";
@@ -405,14 +405,14 @@ await ok("live Schwab MCP tools: Owner only, switches, read-only text", async ()
   const fail = (code, msg) => { throw new ToolError(code, msg); };
   const envelope = (ctx, o) => o;
   const f = fakeTrader();
-  const clientFor = async ({ accounts, maxCalls }) => ({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl: f.fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW, accounts, maxCalls }), status: { state: "expiring", expiresAt: "2026-12-15T00:00:00Z" } });
+  const clientFor = async ({ accounts, maxCalls }) => ({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl: f.fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW, accounts, maxCalls }), status: { state: "expiring", expiresAt: "2026-12-15T00:00:00Z" }, signer: schwabSignerId("me") });
   const tools = Object.fromEntries(schwabTools({ fail, envelope, ToolError, clientFor }).map((t) => [t.name, t]));
   assert.deepEqual(Object.keys(tools).sort(), ["schwab_account", "schwab_fundamentals", "schwab_market", "schwab_option_chain", "schwab_orders", "schwab_price_history", "schwab_quotes", "schwab_transactions"]);
   for (const t of Object.values(tools)) {
     assert.equal(t.audience, "owner", t.name);
     assert.ok(!/\b(place|submit|cancel|replace)_?order/i.test(t.name), t.name);
   }
-  const owner = { principal: { owner: true }, now: () => NOW };
+  const owner = { principal: { owner: true, sub: "me" }, now: () => NOW };
   await assert.rejects(tools.schwab_quotes.run({ principal: { owner: false } }, { symbols: ["AAPL"] }), (e) => e.code === "FORBIDDEN");
   await assert.rejects(tools.schwab_account.run({ principal: {} }, {}), (e) => e.code === "FORBIDDEN");
   const q = await tools.schwab_quotes.run(owner, { symbols: ["aapl", "NOPE"] });
@@ -438,7 +438,7 @@ await ok("live Schwab MCP tools: Owner only, switches, read-only text", async ()
   const signedOut = Object.fromEntries(schwabTools({ fail, envelope, ToolError, clientFor: async () => ({ client: null, why: "none" }) }).map((t) => [t.name, t]));
   await assert.rejects(signedOut.schwab_quotes.run(owner, { symbols: ["AAPL"] }), (e) => e.code === "DATA_UNAVAILABLE" && /schwab-login/.test(e.message));
   // A refused sign-in maps to one line with no detail.
-  const expired = Object.fromEntries(schwabTools({ fail, envelope, ToolError, clientFor: async () => ({ client: { accountsList: async () => { const e = new Error(`refused ${REFRESH}`); e.code = "SIGN_IN_EXPIRED"; throw e; } }, status: { state: "connected" } }) }).map((t) => [t.name, t]));
+  const expired = Object.fromEntries(schwabTools({ fail, envelope, ToolError, clientFor: async () => ({ client: { accountsList: async () => { const e = new Error(`refused ${REFRESH}`); e.code = "SIGN_IN_EXPIRED"; throw e; } }, status: { state: "connected" }, signer: schwabSignerId("me") }) }).map((t) => [t.name, t]));
   await assert.rejects(expired.schwab_account.run(owner, {}), (e) => e.code === "DATA_UNAVAILABLE" && !e.message.includes(REFRESH));
   // Registered in the MCP, with the switches.
   const { TOOLS } = await import("../lib/mcp/tools.mjs");
@@ -865,6 +865,68 @@ await ok("fix 3: a rotation is skipped when the stored sign-in has no usable dat
     await runSchwabRead({ env, store: s, prior: null, nowMs: NOW, symbols: SYMS, fetchImpl: fs.fetchImpl, paceMs: 0, log: () => {} });
     assert.equal(JSON.stringify(await s.rawGet(SCHWAB_TOKEN_KEY)), before, `nothing written for issuedAt ${JSON.stringify(issuedAt)}`);
   }
+});
+
+await ok("account data opens only for the Owner who signed in to Schwab", async () => {
+  assert.equal(schwabSignerId("owner-key"), null); assert.equal(schwabSignerId(""), null); assert.equal(schwabSignerId(null), null);
+  assert.notEqual(schwabSignerId("me"), schwabSignerId("lilsean"));
+  // The signer is bound into the sealed record: changing it breaks the record.
+  const rec = sealSchwabToken({ creds, refreshToken: REFRESH, issuedAtMs: NOW, by: schwabSignerId("me") });
+  assert.equal(rec.by, schwabSignerId("me")); assert.equal(openSchwabToken(rec, creds), REFRESH);
+  assert.equal(openSchwabToken({ ...rec, by: schwabSignerId("lilsean") }, creds), null, "a swapped signer can't be opened");
+  const { by, ...noBy } = rec; assert.equal(openSchwabToken(noBy, creds), null, "a dropped signer can't be opened");
+  assert.equal(openSchwabToken(sealSchwabToken({ creds, refreshToken: REFRESH, issuedAtMs: NOW }), creds), REFRESH, "a record with no signer still opens");
+  // The live client reports the signer; the daily rotation keeps it.
+  const s = memStore();
+  await saveSchwabToken({ store: s, creds, refreshToken: REFRESH, issuedAtMs: NOW, by: schwabSignerId("me") });
+  const live = await liveSchwabClient({ env, store: s, accounts: true, now: () => NOW, fetchImpl: fakeSchwab().fetchImpl });
+  assert.equal(live.signer, schwabSignerId("me"));
+  clearSchwabTokenCache();
+  await runSchwabRead({ env, store: s, prior: null, nowMs: NOW, symbols: SYMS, fetchImpl: fakeSchwab({ rotate: true }).fetchImpl, paceMs: 0, log: () => {} });
+  const after = parseSchwabRecord(await s.rawGet(SCHWAB_TOKEN_KEY));
+  assert.equal(after.by, schwabSignerId("me"), "a rotation keeps the signer");
+  assert.equal(openSchwabToken(after, creds), REFRESH2);
+  // The tools: the signer reads accounts; another Owner, the owner key and a
+  // sign-in with no signer don't; market tools stay open to every Owner.
+  const f = fakeTrader(), fm = fakeSchwab();
+  const fetchImpl = (url, init) => (String(url).startsWith(SCHWAB_TRADER_BASE) ? f.fetchImpl(url, init) : fm.fetchImpl(url, init));
+  const mkTools = (signer) => Object.fromEntries(schwabTools({ fail: tfail, envelope: tenv, ToolError: TE, clientFor: async ({ accounts, maxCalls }) => ({ client: createSchwabClient({ creds, refreshToken: REFRESH, fetchImpl, env: {}, sleep: noSleep, paceMs: 0, now: () => NOW, accounts, maxCalls }), status: { state: "connected" }, signer }) }).map((t) => [t.name, t]));
+  const tools = mkTools(schwabSignerId("me"));
+  const as = (sub) => ({ principal: { owner: true, sub }, now: () => NOW });
+  clearSchwabTokenCache();
+  assert.ok((await tools.schwab_account.run(as("me"), {})).results.accounts.length);
+  for (const name of ["schwab_account", "schwab_orders", "schwab_transactions"]) {
+    for (const who of ["lilsean", "owner-key", null]) await assert.rejects(tools[name].run(as(who), {}), (e) => e.code === "FORBIDDEN", `${name} for ${who}`);
+    await assert.rejects(mkTools(null)[name].run(as("me"), {}), (e) => e.code === "FORBIDDEN", `${name} with no signer`);
+  }
+  assert.ok((await tools.schwab_quotes.run(as("lilsean"), { symbols: ["AAPL"] })).results.quotes.length, "market tools stay open to every Owner");
+  // The routes: the callback ties the sign-in to the session, the status
+  // route says whose it is.
+  const { store } = await import("../lib/datastore.mjs");
+  const mem = memStore();
+  const orig = { rawGet: store.rawGet, rawPut: store.rawPut, rawDel: store.rawDel, backend: store.backend };
+  Object.assign(store, { rawGet: mem.rawGet, rawPut: mem.rawPut, rawDel: mem.rawDel, backend: "memory" });
+  const { SESSION_COOKIE, signSession } = await import("../lib/session.mjs");
+  const { default: auth } = await import("../api/auth/[action].js");
+  const cookieOf = async (sub) => `${SESSION_COOKIE}=${await signSession({ sub, tr: true, tp: true })}`;
+  const mk = () => ({ headers: {}, statusCode: 200, body: null, setHeader(n, v) { this.headers[n.toLowerCase()] = v; }, status(c) { this.statusCode = c; return this; }, json(v) { this.body = v; return v; }, end(v) { this.body = v; return v; } });
+  const st = "d".repeat(32);
+  const realFetch = globalThis.fetch; globalThis.fetch = fakeSchwab().fetchImpl;
+  try {
+    let out = mk();
+    await auth({ query: { action: "schwab-callback", code: CODE, state: st }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: `${await cookieOf(null)}; ms_schwab_state=${st}` } }, out);
+    assert.equal(out.statusCode, 400, "no account id, nothing stored"); assert.equal(mem.m.size, 0);
+    out = mk();
+    await auth({ query: { action: "schwab-callback", code: CODE, state: st }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: `${await cookieOf("me")}; ms_schwab_state=${st}` } }, out);
+    assert.equal(out.statusCode, 200);
+    assert.equal(parseSchwabRecord(mem.m.get(SCHWAB_TOKEN_KEY)).by, schwabSignerId("me"));
+    assert.doesNotMatch(String(mem.m.get(SCHWAB_TOKEN_KEY)), /"me"/, "the raw account id is not stored");
+    for (const [who, yes] of [["me", true], ["lilsean", false]]) {
+      out = mk();
+      await auth({ query: { action: "schwab-status" }, method: "GET", headers: { host: "mingstreet.app", "x-forwarded-proto": "https", cookie: await cookieOf(who) } }, out);
+      assert.equal(out.body.accountReadsForYou, yes, who);
+    }
+  } finally { globalThis.fetch = realFetch; Object.assign(store, orig); }
 });
 
 console.log(`schwab smoke: ${passed} groups passed${process.exitCode ? " (with failures)" : ""}`);

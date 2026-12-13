@@ -2092,9 +2092,12 @@ async function schwabCallback(req, res) {
     const got = await sw.exchangeSchwabCode({ creds, code, env: process.env });
     const { store } = await import("../../lib/datastore.mjs");
     if (typeof store.rawPut !== "function") return schwabPage(res, 503, "Schwab sign-in", "The private store is not set up, so the sign-in could not be kept.");
-    const record = await sw.saveSchwabToken({ store, creds, refreshToken: got.refreshToken });
+    // The account tools open only for the Owner who signs in here.
+    const by = sw.schwabSignerId(owner.session.sub);
+    if (!by) return schwabPage(res, 400, "Schwab sign-in", "Your Mingstreet sign-in has no account id, so the Schwab sign-in could not be tied to you. Nothing was stored; sign in to Mingstreet with Discord and try again.");
+    const record = await sw.saveSchwabToken({ store, creds, refreshToken: got.refreshToken, by });
     const until = new Date(record.refreshExpiresAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
-    return schwabPage(res, 200, "Schwab connected", `Mingstreet can read your Schwab market data and, for your MCP account tools, your balances, positions, orders and transactions until ${until} ET (Schwab's 7-day limit). It can't place, change or cancel an order. Owner Settings > Live site > "Schwab account data in the MCP" turns the account reads off. Sign in again before ${until} to keep it.`);
+    return schwabPage(res, 200, "Schwab connected", `Mingstreet can read Schwab market data for the Owners and, for your own MCP account tools only, your balances, positions, orders and transactions until ${until} ET (Schwab's 7-day limit). It can't place, change or cancel an order. Owner Settings > Live site > "Schwab account data in the MCP" turns the account reads off. Sign in again before ${until} to keep it.`);
   } catch (err) {
     console.warn("schwab sign-in failed", { code: String(err?.code || "error") });
     return schwabPage(res, 502, "Schwab sign-in", `The sign-in could not be finished (${String(err?.code || "error")}). Nothing was stored; try again.`);
@@ -2126,6 +2129,8 @@ async function schwabStatusRoute(req, res) {
       loginPath: "/api/auth/schwab-login",
       readSwitch: sw.schwabEnabled(process.env),
       signIn: tok.status,
+      // Only the Owner who signed in reads the account tools.
+      accountReadsForYou: !!tok.record?.by && tok.record.by === sw.schwabSignerId(owner.session.sub),
     });
   } catch (err) {
     return res.status(503).json({ error: "store unavailable", code: String(err?.code || "error") });
