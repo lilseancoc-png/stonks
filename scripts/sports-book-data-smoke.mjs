@@ -111,7 +111,7 @@ const nflEvent = ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
   assert.equal(realLinesCheck(evOf(REAL_WARN_MIN - 1, 0.27, 0.25)), null, 'too few lines: no warning');
   assert.equal(realLinesCheck(evOf(120, 0.24, 0.25)), null, 'beating a coin flip: no warning');
   const w = realLinesCheck(evOf(120, 0.269, 0.25));
-  assert.deepEqual(w, { trailing: true, n: 120, model_brier: 0.269, coin_flip_brier: 0.25, last10_brier: 0.255, ece: 0.12, final: false, final_at: 300 });
+  assert.deepEqual(w, { trailing: true, source: 'real_lines', n: 120, model_brier: 0.269, coin_flip_brier: 0.25, last10_brier: 0.255, ece: 0.12, final: false, final_at: 300 });
   assert.equal(realLinesCheck(evOf(320, 0.26, 0.25)).final, true);
   assert.equal(forecastStat({ sport: 'nba', stat: 'points', history: [], model: null }).status, 'not_calculated');
 }
