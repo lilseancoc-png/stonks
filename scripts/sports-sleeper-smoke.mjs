@@ -63,6 +63,7 @@ const nba = matchPlayers({ '1': { full_name: 'Ty Jerome', team: 'MEM', position:
 ok(nba.players['1'].pid === 'p1' && nba.players['2'].pid === 'p2' && nba.players['2'].team === 'wsh', 'NBA: every rostered player kept, ESPN id or name');
 const dup = matchPlayers({ a: { full_name: 'Ty Jerome', team: 'MEM' }, b: { full_name: 'Ty Jerome', team: 'MEM' } }, [{ player_id: 'p1', name: 'Ty Jerome', team: 'mem' }], 'nba');
 ok(dup.counts.matched === 1, 'two Sleeper ids never take one of ours');
+ok(dup.counts.unmatched_rostered === 1 && dup.counts.unmatched_sample[0] === 'Ty Jerome, mem' && nba.counts.with_espn_id === 1, 'the status record names unmatched rostered players and counts Sleeper ESPN ids');
 
 // ---- changes -------------------------------------------------------------------------------
 const before = m.players;

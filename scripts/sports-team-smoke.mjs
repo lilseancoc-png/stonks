@@ -14,6 +14,9 @@ import { teamBetsView, teamResultStats, findTeamGame, winByLadder } from '../lib
 import { archivedGameLine } from '../lib/sports/line-archive.mjs';
 import { seededRandom, seededNormals, normCdf } from '../lib/sports/normal.mjs';
 import { cleanTeamLeg } from '../lib/sports/bets.mjs';
+import { marketMargin, marginFromThreeWay } from '../lib/sports/market-margin.mjs';
+import { normCdf, invNorm } from '../lib/sports/normal.mjs';
+import { gameEnvironment } from '../lib/sports/models.mjs';
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -364,4 +367,24 @@ const fc = forecastGame(M, up, { rest: { home: 2, away: 1 } });
   eq(teamJointRecords({ sport: 'nba', games: plain, model: { status: 'no_data' } }), [], 'no model, no records');
 }
 
+// Soccer market means (2026-12-13): a -0.5 goal handicap is a line, not the
+// expected goal difference. With the books' three-way chances stored, the
+// mean comes from them (Arsenal 4/6, draw 16/5, away 9/2: about 59/23/18).
+{
+  const m = marginFromThreeWay(0.59, 0.18);
+  near(m, 0.83, 0.02, 'the three-way chances give a mean margin near 0.83 goals');
+  ok(m > 0.5, 'more than the handicap line');
+  const sdFit = (0.5 - m) / invNorm(1 - 0.59);
+  near(1 - normCdf((0.5 - m) / sdFit), 0.59, 0.01, 'the curve gives back the home win chance');
+  const sg = { sport: 'soccer', home_team: 'ars', away_team: 'bou', lines: { home_margin: 0.5, total: 2.75, book: { home_win: 0.59, draw: 0.23, away_win: 0.18 } } };
+  eq(marketMargin(sg), m, 'soccer with three-way chances: the mean from them');
+  eq(marketMargin({ ...sg, lines: { ...sg.lines, book: { home_win: 0.59 } } }), 0.5, 'no away chance: the stored line');
+  eq(marketMargin({ ...sg, lines: { ...sg.lines, margin_from: 'moneyline', home_margin: 0.81 } }), 0.81, 'a margin already from the moneyline is kept');
+  eq(marketMargin({ ...sg, sport: 'nba', lines: { home_margin: -4.5, total: 228, book: { home_win: 0.33, away_win: 0.67 } } }), -4.5, 'other sports: the spread is the mean');
+  eq(marketMargin({ sport: 'soccer', lines: { total: 2.5 } }), null, 'no margin, no mean');
+  eq(marginFromThreeWay(0.6, 0.4), null, 'no room for a draw: null');
+  const env = gameEnvironment(sg, 'ars');
+  near(env.team_margin, m, 1e-9, 'player forecasts see the same expected margin');
+  near(env.team_total, (2.75 + m) / 2, 0.01, 'and the team total from it');
+}
 console.log(`Sports team model smoke passed (${checks} checks).`);
