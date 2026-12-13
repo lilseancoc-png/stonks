@@ -559,7 +559,8 @@ export function sportsFactory(host, doc, options) {
       '<div class="sp-ctl">' + selectHtml('data-sp-game-section', 'Show', GAME_SECTIONS, L.gameSection) +
       statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
       Object.entries(sections).map(([key, html]) => '<section data-sp-game-group="' + key + '"' +
-        (L.gameSection === 'all' || L.gameSection === key ? '' : ' hidden') + '>' + html + '</section>').join('') + '</div>';
+        (L.gameSection === 'all' || L.gameSection === key ? '' : ' hidden') + '>' + html +
+        '<p class="sp-muted sp-sec-empty">Nothing to show for this game yet.</p></section>').join('') + '</div>';
   }
 
   // ---- Matchup: the two teams side by side ----------------------------------
@@ -2157,8 +2158,8 @@ export function sportsFactory(host, doc, options) {
   }
   function tipText(D, it) {
     const hist = it.g && !D.noPropLine ? historicalLine(it.g, D.stat, it.v) : '';
-    const word = isNum(D.line) ? (it.v > D.line ? 'over ' + fv(D.line) : it.v < D.line ? 'under ' + fv(D.line) : 'on the line') : (it.v > D.avg ? 'above the average' : it.v < D.avg ? 'below the average' : 'on the average');
-    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word + (isNum(D.line) ? ' (comparison line ' + fv(D.line) + ')' : ' (' + f1(D.avg) + ')') +
+    const word = isNum(D.line) ? (it.v > D.line ? 'over' : it.v < D.line ? 'under' : 'on') + ' the comparison line ' + fv(D.line) : (it.v > D.avg ? 'above' : it.v < D.avg ? 'below' : 'on') + ' the average ' + f1(D.avg);
+    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word +
       (hist ? '\n' + hist : '');
   }
 
@@ -2573,7 +2574,7 @@ export function sportsFactory(host, doc, options) {
     return keys;
   }
 
-  function leagueNav(lg, editing = false) {
+  function leagueNav(lg, editing = !!part('sports-' + lg, 'league-nav')?.querySelector('details.sp-nav-edit')?.open, said = '') {
     const L = league(lg);
     const tabs = L.viewOrder.map((key) => VIEWS_LIST.find(([id]) => id === key));
     const move = (key, title, step, disabled) => '<button type="button" class="sp-btn" data-sp-move-tab="' + key +
@@ -2582,7 +2583,7 @@ export function sportsFactory(host, doc, options) {
     return seg('data-sp-view', tabs, L.view, 'View') + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
       '><summary>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
         '<li><span>' + title + '</span>' + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
-      ).join('') + '</ol></details>';
+      ).join('') + '</ol><p class="sr-only" aria-live="polite">' + escape(said) + '</p></details>';
   }
 
   function sortTh(attr, key, text, cur, dir, title, cls) {
@@ -4441,6 +4442,8 @@ export function sportsFactory(host, doc, options) {
       root(page).querySelectorAll('[data-sp-game-group]').forEach((group) => {
         group.hidden = t.value !== 'all' && group.getAttribute('data-sp-game-group') !== t.value;
       });
+      // Line moves was sized while hidden: draw it again at its real width.
+      if ((t.value === 'all' || t.value === 'markets') && part(page, 'game-lines')?.querySelector('.sp-ch-wrap')) paint(page, 'game-lines', gameLinesHtml(lg));
       return true;
     }
     if (t.matches('[data-sp-chart-stat]')) { L.chart.stat = t.value; paint(page, 'chart', chartHtml(lg)); return true; }
@@ -4575,7 +4578,8 @@ export function sportsFactory(host, doc, options) {
       if (from < 0 || Math.abs(step) !== 1 || to < 0 || to >= L.viewOrder.length) return true;
       [L.viewOrder[from], L.viewOrder[to]] = [L.viewOrder[to], L.viewOrder[from]];
       try { host.localStorage.setItem('stonks-sports-tabs-' + lg, JSON.stringify(L.viewOrder)); } catch (_) {}
-      paint(page, 'league-nav', leagueNav(lg, true));
+      const title = (VIEWS_LIST.find(([id]) => id === key) || [key, key])[1];
+      paint(page, 'league-nav', leagueNav(lg, true, title + ' moved to position ' + (to + 1) + ' of ' + L.viewOrder.length));
       const row = '[data-sp-move-tab="' + key + '"]';
       const next = part(page, 'league-nav')?.querySelector(row + '[data-step="' + step + '"]:enabled') ||
         part(page, 'league-nav')?.querySelector(row + ':enabled');

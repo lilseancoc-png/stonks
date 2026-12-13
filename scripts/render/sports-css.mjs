@@ -336,6 +336,9 @@ export function renderSportsCss() {
 }
 .sp-section .sp-lh-pair svg { max-width: 100% !important; }
 .sp-section [data-sp-game-group][hidden], .sp-bb-grid > [hidden] { display: none; }
+/* A Show section with nothing in it says so (2026-12-13 UI audit). */
+.sp-section [data-sp-game-group] > .sp-sec-empty { display: none; }
+.sp-section [data-sp-game-group]:not(:has(> :not(.sp-sec-empty):not(:empty))) > .sp-sec-empty { display: block; }
 .sp-ctl, .sp-ch-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
 .sp-ctl .sp-field select, .sp-ch-controls .sp-field select { font-size: 13px; padding: 6px 8px; }
 .sp-board > [data-sp-part="view"] > h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }
