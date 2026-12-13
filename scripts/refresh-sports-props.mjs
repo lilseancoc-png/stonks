@@ -16,12 +16,13 @@ import { pickemCountsLine } from '../lib/sports/pickem-apps.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
 import { leaguesAhead, gamesAhead, scheduledGamesAhead, storedSeasons } from '../lib/sports/read.mjs';
 import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '../lib/sports/venue-signals.mjs';
-import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES } from '../lib/sports/venue-games.mjs';
+import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES, pmUsFeeRate } from '../lib/sports/venue-games.mjs';
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
+import { recordFeedHealth, quotaView } from '../lib/sports/feed-health.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
 import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
@@ -40,7 +41,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -215,7 +216,8 @@ for (const sport of requested ? [requested] : ALL) {
     // price read, so it costs no request, but the game spreads / totals /
     // moneylines read only rides with it (loadPropSources' gameLinesJob).
     // Leaving it out meant no soccer game line was ever archived.
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
+    const pmRate = venueRec?.state === 'ok' ? pmUsFeeRate(venueRec) : null;
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), ...(pmRate != null ? { feeRates: { polymarket_us: pmRate } } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     if (sources?.injuries?.state === 'ok') injuriesRead = sources.injuries;
     sourcesRead = sources;
@@ -247,6 +249,13 @@ for (const sport of requested ? [requested] : ALL) {
       const q = sources.reference?.quotes || [];
       feeds += ` book_lines=${q.length} books=${new Set(q.map((x) => x.book)).size} lineups=${sources.lineups?.state || '?'} confirmed_teams=${sources.lineups?.teams?.length || 0}`;
     }
+    // Feed states and PropLine's count for Data Health (audit 2026-12-13,
+    // SB-4), written before a failed feed can end the run. Never fails it.
+    try {
+      const fh = await recordFeedHealth(store, sport, sources, Date.now());
+      const q = quotaView(fh?.propline);
+      if (q?.warn) console.log(`${sport}: PropLine requests today ${q.used} of ${q.limit}, over ${Math.round(q.share * 100)}% of the free daily allowance`);
+    } catch (err) { console.log(`${sport}: feed health not recorded (${String(err?.message || err).slice(0, 80)})`); }
     const feedsOk = sources.lines.state === 'ok' && sources.injuries.state === 'ok';
     if (!feedsOk && sport !== 'nba') throw new Error('a current feed is unavailable');
     const view = await recommendationsView({ load: recordLoader(store), sport, now, tz: 'America/Los_Angeles', sources });
@@ -283,6 +292,13 @@ for (const sport of requested ? [requested] : ALL) {
         const f = evidence.failure;
         console.log(`::warning::nba: research recording failed${f ? ` (research=${f.step}/${f.kind})` : ''}; recording the props anyway`);
       }
+    }
+    // A feed the picks need is down: no pick can be recorded, but the pass log
+    // (2026-12-13) notes it per game, so the record says why (best effort).
+    const blocked = !feedsOk ? (sources.lines.state !== 'ok' ? 'lines_unavailable' : 'injuries_unavailable') : sport === 'nba' && sources.reference?.state !== 'ok' ? 'reference_unavailable' : null;
+    if (blocked && sport === 'nba') {
+      const logged = await capturePropPicks({ store, view, clock: Date.now, blocked });
+      console.log(`nba: pass log ${logged.state}; every game blocked: ${blocked}`);
     }
     if (!feedsOk) throw new Error('a current feed is unavailable; NBA outage evidence retained');
     if (sport === 'nba' && sources.reference?.state !== 'ok') throw new Error('NBA reference feed unavailable; outage evidence retained');

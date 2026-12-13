@@ -320,12 +320,45 @@ export function renderSportsCss() {
 .sp-board-tools .sp-search { margin: 0; padding: 0; border: 0; width: min(100%, 24rem); }
 .sp-board-tools .sp-find { max-width: none; }
 .sp-builder-help { border-top: 1px solid var(--border); padding-top: 12px; }
+.sp-calc { margin-top: 28px; }
+.sp-calc h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted-strong); }
+.sp-calc-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
+.sp-calc-form .sp-field input { width: 9rem; }
+.sp-calc-leg { align-self: center; font-size: 13px; min-width: 3.5rem; }
+.sp-calc-acts { display: inline-flex; gap: 6px; align-self: center; }
+.sp-calc-out { border-top: 1px solid var(--border); padding-top: 10px; }
+.sp-calc-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px 16px; margin: 0 0 10px; }
+.sp-calc-kv div { min-width: 0; }
+.sp-calc-kv dt { font-size: 12px; color: var(--muted-strong); }
+.sp-calc-kv dd { margin: 2px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sp-calc-verdict { font-weight: 600; margin: 4px 0 10px; }
+.sp-calc-table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin: 0 0 10px; }
+.sp-calc-table th, .sp-calc-table td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.sp-calc-table th:first-child, .sp-calc-table td:first-child { text-align: left; }
+.sp-calc-table th { font-weight: 500; color: var(--muted-strong); }
+.sp-calc-bars { display: block; max-width: 100%; height: auto; margin: 4px 0 10px; }
+.sp-calc-bars rect.sp-calc-miss { fill: var(--border-strong); }
+.sp-calc-bars rect.sp-calc-pays { fill: var(--accent); }
+.sp-calc-bars text { font-size: 11px; fill: var(--muted-strong); }
 .sp-builder-help summary { cursor: pointer; font-weight: 600; }
 .sp-builder-help[open] .sp-steps { margin-top: 12px; }
 .sp-section .sp-game-table { display: table; width: 100%; min-width: 760px; }
 .sp-spark-cell { width: 12%; }
+/* Phones (2026-12-13 UI audit): the game player table keeps the player names
+   in view while it scrolls sideways, drops the desktop minimum width and
+   draws the ten-game bars at half size (the viewBox scales, so the readout
+   still lines up). */
+.sp-section .sp-game-table td.sp-pl, .sp-section .sp-game-table thead th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+@media (max-width: 560px) {
+  .sp-section .sp-game-table { min-width: 0; }
+  .sp-section .sp-game-table td.sp-pl { min-width: 7em; max-width: 9em; }
+  .sp-game-table .sp-spark { width: 80px; height: auto; }
+}
 .sp-section .sp-lh-pair svg { max-width: 100% !important; }
 .sp-section [data-sp-game-group][hidden], .sp-bb-grid > [hidden] { display: none; }
+/* A Show section with nothing in it says so (2026-12-13 UI audit). */
+.sp-section [data-sp-game-group] > .sp-sec-empty { display: none; }
+.sp-section [data-sp-game-group]:not(:has(> :not(.sp-sec-empty):not(:empty))) > .sp-sec-empty { display: block; }
 .sp-ctl, .sp-ch-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
 .sp-ctl .sp-field select, .sp-ch-controls .sp-field select { font-size: 13px; padding: 6px 8px; }
 .sp-board > [data-sp-part="view"] > h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }

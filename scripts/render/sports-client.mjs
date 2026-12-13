@@ -550,7 +550,7 @@ export function sportsFactory(host, doc, options) {
           : '<p class="sp-muted">No player games stored for this team this season.</p>') + '</div>';
     }).join('');
     const sections = {
-      players: '<div class="sp-teams">' + teams + '</div><p class="sp-note">Season averages before this matchup. Bars show up to ten games, oldest first. Green is above the displayed average and red is below. Inspect a bar for its game and recorded line.</p>',
+      players: '<div class="sp-teams">' + teams + '</div><p class="sp-note">Season averages before this matchup. Bars show up to ten games, oldest first. Green is above the displayed average and red is below. Hover over or tap a bar for its game and recorded line.</p>',
       matchup: matchupHtml(lg, pick) + sleeperGameHtml(lg) + weatherGameHtml(lg),
       markets: teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div><div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>',
     };
@@ -559,7 +559,8 @@ export function sportsFactory(host, doc, options) {
       '<div class="sp-ctl">' + selectHtml('data-sp-game-section', 'Show', GAME_SECTIONS, L.gameSection) +
       statSelectHtml('data-sp-game-stat', 'Stat', all, pick, [['', 'Each player’s main stat']]) + '</div>' +
       Object.entries(sections).map(([key, html]) => '<section data-sp-game-group="' + key + '"' +
-        (L.gameSection === 'all' || L.gameSection === key ? '' : ' hidden') + '>' + html + '</section>').join('') + '</div>';
+        (L.gameSection === 'all' || L.gameSection === key ? '' : ' hidden') + '>' + html +
+        '<p class="sp-muted sp-sec-empty">Nothing to show for this game yet.</p></section>').join('') + '</div>';
   }
 
   // ---- Matchup: the two teams side by side ----------------------------------
@@ -754,7 +755,13 @@ export function sportsFactory(host, doc, options) {
     const line = b.line == null || b.line === '' ? null : Number(b.line);
     const T = who ? String(who === 'home' ? g.home_team : g.away_team).toUpperCase() : '';
     let win, push = 0, lose, text;
-    if (b.market === 'moneyline' && who === 'draw') {
+    // A winner chance mixed with the books' moneyline (fc.win_mix, 2026-12-13)
+    // prices the moneyline from fc.win, as priceTeamBet does.
+    const W = fc.win_mix && fc.win ? fc.win : null;
+    if (b.market === 'moneyline' && W) {
+      if (who === 'draw') { win = W.draw != null ? W.draw : W.tie; lose = 1 - win; text = 'Draw'; }
+      else { win = W[who]; push = draws ? 0 : W.tie; lose = 1 - win - push; text = T + ' to win'; }
+    } else if (b.market === 'moneyline' && who === 'draw') {
       const c = tbChances(P.margin, 0);
       win = c.push; lose = 1 - c.push; text = 'Draw';
     } else if (b.market === 'moneyline') {
@@ -2027,7 +2034,11 @@ export function sportsFactory(host, doc, options) {
   function gameLinesHtml(lg) {
     const L = league(lg), G = L.glh;
     if (!G || G.id !== L.gameId) return '';
-    const open = (body) => '<details class="sp-matchup sp-lh-game" open><summary>Line moves</summary>' + body + '</details>';
+    // Keep the reader's open or closed choice for this game across repaints
+    // (data loading, a resize).
+    const was = part('sports-' + lg, 'game-lines')?.querySelector('details.sp-lh-game');
+    const keepOpen = !was || was.getAttribute('data-sp-glh-game') !== String(G.id) || was.open;
+    const open = (body) => '<details class="sp-matchup sp-lh-game" data-sp-glh-game="' + escape(G.id) + '"' + (keepOpen ? ' open' : '') + '><summary>Line moves</summary>' + body + '</details>';
     if (G.none) return '';
     if (G.err) return open(errorBox(G.err, 'game-lines'));
     if (!G.data) return open('<p class="sp-loading">Loading the line history…</p>');
@@ -2042,8 +2053,15 @@ export function sportsFactory(host, doc, options) {
       const measured = panel?.querySelector('.sp-ch-wrap')?.clientWidth;
       const room = (panel?.clientWidth || part('sports-' + lg, 'game')?.clientWidth || host.innerWidth || 720) - 32;
       const width = measured || (room >= 1218 ? (room - 18) / 2 : room);
-      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { width, label: 'Game total over time', labels: false, start, end: start }) + '</div>' +
-        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { width, label: home + ' expected margin over time', labels: false, start, end: start }) + '</div></div>';
+      // Each chart's text alternative names where the line opened, where it
+      // is now and how often it moved, since the move sizes are drawn on the
+      // chart only when it is wide and not crowded (and in the readout).
+      const said = (vals) => { const v = vals.filter(isNum), moves = v.filter((x, i) => i && x !== v[i - 1]).length;
+        return v.length ? ': opened at ' + fv(v[0]) + ', latest ' + fv(v[v.length - 1]) + ', ' + moves + ' move' + (moves === 1 ? '' : 's') : ''; };
+      const showMoves = (vals) => width >= 560 && vals.filter((x, i) => i && isNum(x) && x !== vals[i - 1]).length <= 12;
+      const totals = gl.map((p) => p.total), margins = gl.map((p) => p.home_margin);
+      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { width, label: 'Game total over time' + said(totals), labels: showMoves(totals), start, end: start }) + '</div>' +
+        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { width, label: home + ' expected margin over time' + said(margins), labels: showMoves(margins), start, end: start }) + '</div></div>';
     }
     const moved = D.series.filter((s) => s.summary.changes > 0);
     const rows = moved.slice(0, 40).map((s) => {
@@ -2147,9 +2165,10 @@ export function sportsFactory(host, doc, options) {
       (isNum(D.line) ? '<span><i class="sp-key-line sp-key-ref"></i>Line ' + escape(fv(D.line)) + '</span>' : '') + (extra || '') + '</p>';
   }
   function tipText(D, it) {
-    const word = isNum(D.line) ? (it.v > D.line ? 'over ' + fv(D.line) : it.v < D.line ? 'under ' + fv(D.line) : 'on the line') : (it.v > D.avg ? 'above the average' : it.v < D.avg ? 'below the average' : 'on the average');
-    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word + (isNum(D.line) ? ' (comparison line ' + fv(D.line) + ')' : ' (' + f1(D.avg) + ')') +
-      (it.g ? '\n' + historicalLine(it.g, D.stat, it.v) : '');
+    const hist = it.g && !D.noPropLine ? historicalLine(it.g, D.stat, it.v) : '';
+    const word = isNum(D.line) ? (it.v > D.line ? 'over' : it.v < D.line ? 'under' : 'on') + ' the comparison line ' + fv(D.line) : (it.v > D.avg ? 'above' : it.v < D.avg ? 'below' : 'on') + ' the average ' + f1(D.avg);
+    return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word +
+      (hist ? '\n' + hist : '');
   }
 
   // Bars: one per game, oldest on the left. Green above the average (or the
@@ -2421,7 +2440,9 @@ export function sportsFactory(host, doc, options) {
       return { g: p.it.g, v: Math.round((p.it.v / p.o) * per * 100) / 100, home: p.it.home, opp: p.it.opp, date: p.it.date, when: p.it.when + ' · ' + fv(p.it.v) + ' in ' + fv(p.o) + ' ' + UNIT_MANY[os], roll: (sum(w.map((q) => q.it.v)) / sum(w.map((q) => q.o))) * per };
     });
     const vals = items.map((x) => x.v), overall = (sum(raw.map((p) => p.it.v)) / sum(raw.map((p) => p.o))) * per;
-    const R = { stat: D.stat, unitText: unitWord(D.stat) + ' ' + unit, items, vals, avg: overall, line: null, ref: overall };
+    // A rate is not comparable with a full-game PrizePicks line, so the rate
+    // chart's readout leaves the recorded line out (noPropLine).
+    const R = { stat: D.stat, unitText: unitWord(D.stat) + ' ' + unit, items, vals, avg: overall, line: null, ref: overall, noPropLine: true };
     const l5 = raw.slice(-5), rate5 = (sum(l5.map((p) => p.it.v)) / sum(l5.map((p) => p.o))) * per;
     const vol = avgOf(raw.map((p) => p.o)), vol5 = avgOf(l5.map((p) => p.o));
     return legendHtml(R, '<span><i class="sp-key-line sp-key-roll"></i>5-game rate</span>') + trendSvg(R) +
@@ -2518,33 +2539,39 @@ export function sportsFactory(host, doc, options) {
       '<div data-sp-part="chart-body">' + chartBodyHtml(lg) + '</div>';
   }
 
-  // A small ten-game bar chart for a table row, coloured against the row's
-  // own average of those games.
+  // The pregame PrizePicks line the archive kept for this game (since
+  // 2026-11-11). Games the page did not look up carry no prop_lines and get
+  // no note; looked-up games with no line say so.
   function historicalLine(game, stat, value) {
-    const line = game?.prop_lines?.[stat];
-    if (!isNum(line)) return 'Pregame PrizePicks line unavailable';
+    if (!game || !game.prop_lines) return '';
+    const line = game.prop_lines[stat];
+    if (!isNum(line)) return 'No pregame PrizePicks line recorded';
     return 'Last recorded PrizePicks line ' + fv(line) + ' · ' +
       (value === line ? 'on the line' : fv(Math.abs(value - line)) + (value > line ? ' over' : ' under'));
   }
 
+  // A small ten-game bar chart for a table row, coloured against the row's
+  // own average of those games.
   function sparkSvg(vals, what, stat, games) {
     const points = (vals || []).map((value, i) => ({ value, game: games[i] })).filter((p) => isNum(p.value)).reverse();
     if (!points.length) return '<span class="sp-muted">—</span>';
     const v = points.map((p) => p.value), a = avgOf(v), W = 144, H = 44, slot = W / 10;
     const lo = Math.min(0, ...v), hi = Math.max(...v, a, 1);
     const y = (x) => 2 + ((hi - x) / (hi - lo)) * (H - 4);
-    const hov = [];
+    const hov = [], said = [];
     const bars = points.map(({ value, game }, i) => {
       const cx = W - (points.length - i - 0.5) * slot, top = Math.min(y(value), y(0));
       const when = game ? fmtDay(game.date) + ' ' + String(game.date).slice(0, 4) + ' · ' +
         (game.home ? 'vs ' : '@ ') + String(game.opponent).toUpperCase() : 'Game ' + (i + 1);
-      const tip = when + '\n' + what + ' · ' + fv(value) + '\n' + historicalLine(game, stat, value) + '\nChart average ' + f1(a);
+      const hist = historicalLine(game, stat, value);
+      const tip = when + '\n' + what + ' · ' + fv(value) + (hist ? '\n' + hist : '') + '\nChart average ' + f1(a);
       hov.push({ x: cx, y: top, label: tip });
+      said.push(when + ': ' + fv(value) + (hist ? ' (' + hist + ')' : ''));
       return '<rect class="sp-bar ' + sideCls(value, a) + '" x="' + (cx - slot / 2 + 1.5).toFixed(1) + '" y="' + top.toFixed(1) +
         '" width="' + (slot - 3).toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y(value) - y(0))).toFixed(1) + '"/>';
     }).join('');
     return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' +
-      escape(what + ', oldest to newest: ' + v.join(', ') + '; average ' + f1(a)) + '"' + hoverAttr(hov) + '>' + bars +
+      escape(what + ', oldest to newest: ' + said.join('; ') + '. Average ' + f1(a)) + '"' + hoverAttr(hov) + '>' + bars +
       '<line class="sp-ch-avg" x1="0" x2="' + W + '" y1="' + y(a).toFixed(1) + '" y2="' + y(a).toFixed(1) + '"/></svg>';
   }
 
@@ -2559,7 +2586,7 @@ export function sportsFactory(host, doc, options) {
     return keys;
   }
 
-  function leagueNav(lg, editing = false) {
+  function leagueNav(lg, editing = !!part('sports-' + lg, 'league-nav')?.querySelector('details.sp-nav-edit')?.open, said = '') {
     const L = league(lg);
     const tabs = L.viewOrder.map((key) => VIEWS_LIST.find(([id]) => id === key));
     const move = (key, title, step, disabled) => '<button type="button" class="sp-btn" data-sp-move-tab="' + key +
@@ -2568,7 +2595,7 @@ export function sportsFactory(host, doc, options) {
     return seg('data-sp-view', tabs, L.view, 'View') + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
       '><summary>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
         '<li><span>' + title + '</span>' + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
-      ).join('') + '</ol></details>';
+      ).join('') + '</ol><p class="sr-only" aria-live="polite">' + escape(said) + '</p></details>';
   }
 
   function sortTh(attr, key, text, cur, dir, title, cls) {
@@ -2980,16 +3007,22 @@ export function sportsFactory(host, doc, options) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
-    return '<section class="sp-prop-record"><h3>Prop track record</h3>' + (lg === 'nfl' ? edgeHtml(R.edge) : '') + (lg === 'nba' ? nbaResearchStatsHtml(R.nba_research) : '') + '<dl class="sp-facts">' + metrics.map(([k, v]) => '<div><dt>' + escape(k) + '</dt><dd>' + escape(v) + '</dd></div>').join('') + '</dl>' +
+    // Freshness and the NBA pass log (2026-12-13 audit: the NBA record sat for
+    // two weeks with no pick and nothing said why).
+    const FR = R.freshness || null, PL = R.pass_log || null;
+    const passWhy = { lineup_unconfirmed: 'No confirmed lineup', role_uncertain: 'Role uncertain', insufficient_books: 'Under 3 books', market_neutral: 'Books not above the floor', no_lines: 'No checked line', waiting: 'Waiting for injury report', reference_unavailable: 'Book feed down', lines_unavailable: 'PrizePicks feed down', injuries_unavailable: 'Injury feed down' };
+    const freshHtml = FR && FR.stale ? '<p class="sp-note" role="status"><b>Record not current:</b> ' + escape(FR.why) + '. Last pick ' + escape(FR.last_pick_utc ? fmtWhen(FR.last_pick_utc, zone()) : '—') + (FR.checked_utc ? ' · last scan ' + escape(fmtWhen(FR.checked_utc, zone())) : '') + '.</p>' : '';
+    const passHtml = PL && PL.games ? '<h4>Why games had no pick pair (last ' + PL.days + ' days)</h4><p class="sp-note">' + escape(PL.games + ' games checked, ' + PL.with_pair + ' with a pair. ' + Object.entries(PL.by_reason).map(([k, v]) => (passWhy[k] || k) + ': ' + v).join(' · ') + (PL.games_with_fallback_lines ? ' · injury report stood in for the lineup in ' + PL.games_with_fallback_lines + ' games' : '')) + '</p>' : '';
+    return '<section class="sp-prop-record"><h3>Prop track record</h3>' + freshHtml + (lg === 'nfl' ? edgeHtml(R.edge) : '') + (lg === 'nba' ? nbaResearchStatsHtml(R.nba_research) : '') + '<dl class="sp-facts">' + metrics.map(([k, v]) => '<div><dt>' + escape(k) + '</dt><dd>' + escape(v) + '</dd></div>').join('') + '</dl>' +
       '<p class="sp-note">' + (BE && BE.rate != null ? escape('95% range: where the true win rate plausibly sits given this many picks. Break-even: the win rate a ' + BE.entry + ' needs to pay back on average; the record clears it only when the whole range is above it. ') : '') + escape(R.note) + '</p><p><button type="button" class="sp-link" data-sp-record-refresh>Refresh results</button> · <button type="button" class="sp-link" data-sp-record-export' + (L.recordExportPending ? ' disabled' : '') + '>' + (L.recordExportPending ? 'Preparing download…' : 'Download all research data (JSON)') + '</button></p>' +
       (L.recordExportErr ? '<p class="sp-note" role="alert">' + escape(L.recordExportErr) + '</p>' : '') +
       (rows ? '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Game time</th><th>Original pick</th><th title="Saved line → last pregame line seen; points in the pick\u2019s favor">Line → close</th><th>Actual</th><th>Result</th><th>Rank</th><th>Evidence</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="sp-note">Showing ' + R.records.length + ' of ' + R.total + ' saved props. The download includes every saved line, analysis and current result.</p>' : emptyBox('No issued props yet.', 'The next successful pregame scan records each game’s first pair automatically.')) +
       (breakdown ? '<h4>Results by stat</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Stat</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + breakdown + '</tbody></table></div><p class="sp-note">The likely range is where the true win rate plausibly sits given this many picks. Small splits have wide ranges, and with many splits a few will look strong by chance.</p>' : '') +
-      (R.by_rules && Object.keys(R.by_rules).length > 1 ? splitTable('Results by rule set', 'Rules', splitRows(R.by_rules, ruleName)) + '<p class="sp-note">The record is never reset; each rule set is counted apart.</p>' : '') + bookSplit +
+      passHtml + (R.by_rules && Object.keys(R.by_rules).length > 1 ? splitTable('Results by rule set', 'Rules', splitRows(R.by_rules, ruleName)) + '<p class="sp-note">The record is never reset; each rule set is counted apart.</p>' : '') + bookSplit +
       closingLineHtml(CL, R.by_line_move) +
       (BC && BC.samples ? '<p class="sp-note">Books\u2019 chance check: the books gave the decided picks ' + nbaPct(BC.mean_chance) + ' on average and ' + nbaPct(BC.hit_rate) + ' came true across ' + BC.samples + ' picks (Brier ' + BC.brier.toFixed(3) + ').</p>' : '') +
       (lg === 'nba' ? bookSplitsHtml(R, rangeText) : '') +
@@ -3015,7 +3048,7 @@ export function sportsFactory(host, doc, options) {
       ' At least one pick in ' + O.games_with_pick + ' of ' + O.games + ' final games captured. Both legs won in ' +
       O.both_win + ' of ' + O.pairs + ' graded pairs.</p>' : '';
     const bins = R.calibration.bins.map((b) => '<tr><td>' + b.bin + '–' + (b.bin + 9) + '%</td><td>' + b.n + '</td><td>' + nbaPct(b.predicted) + '</td><td>' + nbaPct(b.observed) + '</td><td>' + (b.status === 'insufficient_sample' ? 'Small sample' : 'Descriptive') + '</td></tr>').join('');
-    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
+    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">' + (R.cohort ? escape(R.cohort) + ' ' : '') + 'All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
       '<p>Both props won: ' + R.both_win + '/' + R.resolved_pairs + ' (' + nbaPct(R.both_win_rate) + '). Market calibration: ' + R.calibration.n + ' exact-price samples; Brier ' + num(R.calibration.brier) + '.</p>' +
       '<p>Closing comparison: ' + C.n + ' samples; average probability change ' + (C.average_probability_change == null ? '—' : (C.average_probability_change * 100).toFixed(2) + ' points') + (C.median_lead_seconds != null ? '; median ' + mins(C.median_lead_seconds) + ' before the tip' : '') + '. ' + escape(C.note) + '</p>' +
       (CC && !CC.n ? '<p>Books\u2019 closing chance on our saved lines: no settled pick has a 3+ book price within two hours of the tip yet' + (CC.too_early ? ' (' + CC.too_early + ' left out, last price more than two hours early)' : '') + '.</p>' : '') +
@@ -3449,6 +3482,8 @@ export function sportsFactory(host, doc, options) {
   function modelLineHtml(i, e) {
     const m = e.model;
     if (!m || m.status !== 'ok') return '<span class="sp-model-line sp-muted">' + escape(modelReason(m, e.sport)) + '</span>';
+    // 2026-12-13: a stat the live record scores worse than a coin flip shows no model chance.
+    if (m.chance_hidden) return '<span class="sp-model-line sp-muted">Model: forecast ' + escape(m.mean) + '. ' + escape(m.chance_hidden.note) + '</span>';
     const S = m.sensitivity || {};
     const push = m.push > 0 ? ' · push ' + pct(m.push) : '';
     return '<span class="sp-model-line">Model: <b>' + pct(m.probability) + '</b> ' + sideWord(e.side) + ' ' + escape(e.threshold) + push + ' ' + qualityBadge(m.quality) +
@@ -4118,7 +4153,7 @@ export function sportsFactory(host, doc, options) {
   function entryCardHtml(e) {
     const st = e.settlement;
     const legs = e.legs.map((l) => '<li><span>' + (isTeamPick(l) ? escape(l.label || teamPickLabel(l)) : escape(l.player_name || l.player_id) + ' · ' + escape(label(l.stat)) + ' ' + sideWord(l.side) + ' ' + escape(l.threshold) + (OFFER_TEXT[l.offer_type] ? ' ' + lineBadge(l.offer_type) + (l.normal_line != null ? ' <span class="sp-muted">normally ' + escape(l.normal_line) + '</span>' : '') : '')) +
-      ' <span class="sp-muted">' + matchupText(l.matchup) + (l.model && l.model.status === 'ok' ? ' · model ' + pct(l.model.probability) : '') + (l.probability != null ? ' · used ' + pct(l.probability) + (l.probability_source ? ' ' + escape(SOURCE_TEXT[l.probability_source] || '') : '') : '') +
+      ' <span class="sp-muted">' + matchupText(l.matchup) + (l.model && l.model.status === 'ok' && l.model.probability != null ? ' · model ' + pct(l.model.probability) : '') + (l.probability != null ? ' · used ' + pct(l.probability) + (l.probability_source ? ' ' + escape(SOURCE_TEXT[l.probability_source] || '') : '') : '') +
       (l.price > 1 ? ' · at ' + escape(oddsText({ decimal: l.price })) : '') + '</span></span>' + legResultHtml(l) + '</li>').join('');
     const money2 = st.state === 'settled' ? '<p class="sp-entry-money">Paid back ' + money(st.gross) + (st.boost_cash ? ' (boost ' + money(st.boost_cash) + ')' : '') + ' · <b class="' + (st.net > 0 ? 'sp-pos' : st.net < 0 ? 'sp-neg' : '') + '">' + signedMoney(st.net) + '</b>' + (st.manual ? ' <span class="sp-muted">entered by hand' + (st.note ? ': ' + escape(st.note) : '') + '</span>' : '') +
         (st.bonus ? ' · bonus credit ' + money(st.bonus.face) + ' <span class="sp-muted">(worth ' + money(st.bonus.value) + ' at ' + Math.round(st.bonus.conversion * 100) + '¢)</span>' : '') + '</p>'
@@ -4176,6 +4211,212 @@ export function sportsFactory(host, doc, options) {
     }).then(() => { pb.revising = null; if (state.page === BUILDER) paint(BUILDER, 'journal', journalHtml()); });
   }
 
+  // ---- Odds & EV calculator (owner ask 2026-12-13) --------------------------
+  // A free-form calculator under the entry: one bet (moneyline, spread, total
+  // or prop), no-vig fair odds, a parlay and a pick'em entry, from numbers the
+  // owner types. All the math is lib/sports/odds-calc.mjs (options.oddsCalc),
+  // the same code the smoke test checks; nothing is read, saved or sent.
+  const OC = options.oddsCalc || null;
+  const calc = {
+    tab: 'bet',
+    bet: { price: '', as: 'auto', chance: '', push: '', stake: '10', bankroll: '', kf: '0.25' },
+    novig: { as: 'auto', prices: ['', ''] },
+    parlay: { legs: [{ price: '', chance: '', push: '' }, { price: '', chance: '', push: '' }], stake: '10', boost: '', maxBoost: '', bankroll: '', kf: '0.25' },
+    pickem: { format: 'power', n: 3, payouts: {}, chances: ['', '', ''], stake: '10', bankroll: '', kf: '0.25' },
+  };
+  const CALC_TABS = [['bet', 'Single bet'], ['novig', 'No-vig fair odds'], ['parlay', 'Parlay'], ['pickem', 'Pick’em']];
+  const cNum = (v) => (v === '' || v == null ? null : Number(v));
+  const cPct = (p, d = 1) => (p == null ? '—' : (p * 100).toFixed(d) + '%');
+  const cAm = (a) => (a == null ? '—' : a > 0 ? '+' + a : '−' + Math.abs(a));
+  const cMoney = (x) => (x == null ? '—' : (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(2));
+  const cSigned = (x, d = 1) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(d) + '%');
+  const cTone = (v) => (v == null || Math.abs(v) < 0.0005 ? '' : v > 0 ? ' sp-pos' : ' sp-neg');
+  const cField = (label, key, value, attrs) => '<label class="sp-field"><span>' + escape(label) + '</span><input data-sp-calc="' + key + '" type="text" autocomplete="off" spellcheck="false" ' + (attrs || '') + ' value="' + escape(value ?? '') + '"></label>';
+  const cAs = (key, value) => '<label class="sp-field"><span>Odds format</span><select data-sp-calc="' + key + '">' +
+    [['auto', 'Auto'], ['american', 'American'], ['decimal', 'Decimal'], ['cents', 'Cents'], ['implied', 'Chance %']].map(([v, t]) => '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  const cKelly = (s) => cField('Bankroll ($, optional)', s + '.bankroll', calc[s].bankroll, 'inputmode="decimal" placeholder="1000"') +
+    '<label class="sp-field"><span>Kelly share</span><select data-sp-calc="' + s + '.kf">' + [['1', 'Full'], ['0.5', 'Half'], ['0.25', 'Quarter'], ['0.1', 'Tenth']].map(([v, t]) => '<option value="' + v + '"' + (v === calc[s].kf ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  const cRows = (rows) => '<dl class="sp-calc-kv">' + rows.filter(Boolean).map(([k, v, tone, tip]) => '<div' + (tip ? ' title="' + escape(tip) + '"' : '') + '><dt>' + escape(k) + '</dt><dd class="' + (tone || '').trim() + '">' + escape(v) + '</dd></div>').join('') + '</dl>';
+  const cErr = (t) => '<p class="sp-note sp-neg" role="alert">' + escape(t) + '</p>';
+  const cVerdict = (v) => ({ positive_ev: 'Positive expected value at your chances.', negative_ev: 'Negative expected value at your chances.', break_even: 'About break-even at your chances.' })[v] || '';
+  const cSizing = (z) => !z ? null : z.kelly_full > 0
+    ? ['Kelly stake', cPct(z.stake_share, 2) + ' of bankroll' + (z.stake != null ? ' (' + cMoney(z.stake) + ')' : '') + ' at ' + (z.kelly_fraction === 1 ? 'full' : z.kelly_fraction + '×') + ' Kelly; full Kelly ' + cPct(z.kelly_full, 2), '', 'Kelly sizes a bet by its edge and price. Fractions below full give up a little growth for much smaller swings.']
+    : ['Kelly stake', 'None: no edge at these chances', ''];
+
+  function calcBetOut() {
+    const b = calc.bet;
+    if (!String(b.price).trim()) return '<p class="sp-note">Type the odds (−110, +150, 1.91, 62¢ or 55%). Add your chance for the expected value.</p>';
+    const R = OC.bet({ price: b.price, as: b.as, chance: b.chance, push: b.push, stake: cNum(b.stake), bankroll: cNum(b.bankroll), kellyFraction: cNum(b.kf) });
+    const o = R.odds;
+    if (!o) return cErr(R.error);
+    const head = cRows([
+      ['American', cAm(o.american)], ['Decimal', o.decimal.toFixed(3)], ['Implied chance', cPct(o.implied, 2)], ['Profit per $1', cMoney(o.profit_per_dollar)],
+      ['Breakeven', cPct(R.breakeven, 2) + (R.push > 0 ? ' (with a ' + cPct(R.push, 1) + ' push)' : ''), '', 'The win chance where the bet makes nothing on average: (1 − push chance) ÷ decimal odds.'],
+    ]);
+    if (R.error) return head + cErr(R.error);
+    if (R.chance == null) return head;
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Your edge', Math.abs(R.edge_pts) < 0.05 ? 'At breakeven' : Math.abs(R.edge_pts).toFixed(1) + ' pts ' + (R.edge_pts > 0 ? 'above' : 'below') + ' breakeven', cTone(R.edge_pts)],
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ' on ' + cMoney(R.stake) + ')', cTone(R.ev_per_dollar)],
+      ['Fair odds', cAm(R.fair_odds.american) + ' (' + R.fair_odds.decimal.toFixed(3) + ')', '', R.push > 0 ? 'Fair odds at your chance once the push is set aside.' : 'The price where your chance breaks even.'],
+      R.push > 0 ? ['Win, push, lose', cPct(R.chance) + ' · ' + cPct(R.push) + ' · ' + cPct(R.lose)] : null,
+      cSizing(R.sizing),
+    ]);
+  }
+  function calcBetHtml() {
+    const b = calc.bet;
+    return '<div class="sp-calc-form">' + cField('Odds', 'bet.price', b.price, 'maxlength="12" placeholder="−110"') + cAs('bet.as', b.as) +
+      cField('Your chance to win', 'bet.chance', b.chance, 'inputmode="decimal" maxlength="8" placeholder="55%"') +
+      cField('Push chance (optional)', 'bet.push', b.push, 'inputmode="decimal" maxlength="8" placeholder="0%"') +
+      cField('Stake ($)', 'bet.stake', b.stake, 'inputmode="decimal" maxlength="10"') + cKelly('bet') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcBetOut() + '</div>' +
+      '<p class="sp-note">Works for moneylines, spreads, totals and props. A push is a whole-number line landing exactly (stake back); a half-point line never pushes.</p>';
+  }
+
+  function calcNovigOut() {
+    const v = calc.novig;
+    if (v.prices.filter((x) => String(x).trim()).length < 2) return '<p class="sp-note">Type the price of every side of one market from one book: both moneylines, a total’s over and under, or all three soccer results.</p>';
+    const R = OC.noVig(v.prices, v.as);
+    if (R.error) return cErr(R.error);
+    return cRows([['Book’s margin', cPct(R.overround - 1, 2) + ' over 100% (hold ' + cPct(R.hold, 2) + ')', '', 'How much the prices add up to over 100%. The book keeps about the hold on balanced action.']]) +
+      '<div class="sp-tablewrap"><table class="sp-calc-table"><thead><tr><th>Side</th><th>Price</th><th>Implied</th><th title="Shin method, used across the site">Fair chance</th><th>Fair odds</th><th title="Same margin removed in proportion">Proportional</th><th title="Margin removed with a power curve">Power</th></tr></thead><tbody>' +
+      R.sides.map((s) => '<tr><td>' + s.side + '</td><td>' + escape(cAm(s.american)) + '</td><td>' + cPct(s.implied) + '</td><td><b>' + cPct(s.fair) + '</b></td><td>' + escape(cAm(s.fair_odds.american)) + ' (' + s.fair_odds.decimal.toFixed(3) + ')</td><td>' + cPct(s.proportional) + '</td><td>' + cPct(s.power) + '</td></tr>').join('') +
+      '</tbody></table></div><p class="sp-note">' + escape(R.note) + ' Copy a fair chance into Single bet or Parlay to price a bet at another book.</p>';
+  }
+  function calcNovigHtml() {
+    const v = calc.novig;
+    return '<div class="sp-calc-form">' + v.prices.map((p, i) => cField('Side ' + (i + 1), 'novig.prices.' + i, p, 'maxlength="12" placeholder="' + (i ? '+130' : '−150') + '"')).join('') + cAs('novig.as', v.as) +
+      '<span class="sp-calc-acts">' + (v.prices.length < 20 ? '<button type="button" class="sp-chip" data-sp-calc-act="novig-add">Add a side</button>' : '') + (v.prices.length > 2 ? '<button type="button" class="sp-chip" data-sp-calc-act="novig-drop">Remove a side</button>' : '') + '</span></div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcNovigOut() + '</div>';
+  }
+
+  function calcParlayOut() {
+    const P = calc.parlay;
+    const R = OC.parlay({ legs: P.legs, stake: cNum(P.stake), boost: P.boost, maxBoost: cNum(P.maxBoost), bankroll: cNum(P.bankroll), kellyFraction: cNum(P.kf) });
+    if (R.error) return P.legs.filter((l) => String(l.price).trim()).length < 2 ? '<p class="sp-note">Type at least two legs’ odds. Add each leg’s chance for the expected value.</p>' : cErr(R.error);
+    const head = cRows([
+      ['Parlay odds', cAm(R.american) + ' (' + R.decimal.toFixed(3) + ')' + (R.boosted_decimal ? ', boosted ' + cAm(R.boosted_american) + ' (' + R.boosted_decimal.toFixed(3) + ')' : '')],
+      ['Pays', cMoney(R.payout) + ' back on ' + cMoney(R.stake) + ' (' + cMoney(R.to_win) + ' profit)'],
+      ['Book’s implied chance', cPct(R.implied, 2), '', 'All legs must win at this chance to break even, before pushes.'],
+    ]);
+    if (R.status !== 'priced') return head + '<p class="sp-note">' + escape(R.note) + '</p>';
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Chance all win', cPct(R.chance_all_win, 2) + ' (fair odds ' + cAm(R.fair_american) + ')'],
+      R.chance_some_push > 0 ? ['Chance of a push, no loss', cPct(R.chance_some_push, 2) + ' (that leg drops out)'] : null,
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ')', cTone(R.ev_per_dollar)],
+      ['Book’s hold at your chances', cSigned(R.hold_at_chances, 1), '', 'What the book keeps per $1 if your chances are right; negative means the edge is yours.'],
+      cSizing(R.sizing),
+    ]) + '<table class="sp-calc-table"><thead><tr><th>Leg</th><th>Odds</th><th>Implied</th><th>Your chance</th><th>Leg edge</th></tr></thead><tbody>' +
+      R.legs.map((l) => '<tr><td>' + l.leg + '</td><td>' + escape(cAm(l.american)) + '</td><td>' + cPct(l.implied) + '</td><td>' + cPct(l.chance) + (l.push > 0 ? ' +' + cPct(l.push) + ' push' : '') + '</td><td class="' + cTone(l.edge).trim() + '">' + cSigned(l.edge) + '</td></tr>').join('') +
+      '</tbody></table><p class="sp-note">' + escape(R.note) + '</p>';
+  }
+  function calcParlayHtml() {
+    const P = calc.parlay;
+    return '<div class="sp-calc-legs">' + P.legs.map((l, i) => '<div class="sp-calc-form"><b class="sp-calc-leg">Leg ' + (i + 1) + '</b>' +
+      cField('Odds', 'parlay.legs.' + i + '.price', l.price, 'maxlength="12" placeholder="−110"') +
+      cField('Your chance', 'parlay.legs.' + i + '.chance', l.chance, 'inputmode="decimal" maxlength="8" placeholder="55%"') +
+      cField('Push (optional)', 'parlay.legs.' + i + '.push', l.push, 'inputmode="decimal" maxlength="8" placeholder="0%"') + '</div>').join('') + '</div>' +
+      '<div class="sp-calc-form"><span class="sp-calc-acts">' + (P.legs.length < OC.MAX_PARLAY_LEGS ? '<button type="button" class="sp-chip" data-sp-calc-act="parlay-add">Add a leg</button>' : '') + (P.legs.length > 2 ? '<button type="button" class="sp-chip" data-sp-calc-act="parlay-drop">Remove the last leg</button>' : '') + '</span>' +
+      cField('Stake ($)', 'parlay.stake', P.stake, 'inputmode="decimal" maxlength="10"') +
+      cField('Profit boost % (optional)', 'parlay.boost', P.boost, 'inputmode="decimal" maxlength="5" placeholder="25"') +
+      cField('Boost cap $ (optional)', 'parlay.maxBoost', P.maxBoost, 'inputmode="decimal" maxlength="8"') + cKelly('parlay') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcParlayOut() + '</div>';
+  }
+
+  function calcPickemOut() {
+    const K = calc.pickem;
+    const R = OC.pickem({ format: K.format, payouts: K.payouts, chances: K.chances, stake: cNum(K.stake), bankroll: cNum(K.bankroll), kellyFraction: cNum(K.kf) });
+    if (R.error) return cErr(R.error);
+    const head = cRows([
+      ['Breakeven per pick', cPct(R.breakeven_per_pick, 2), '', 'If every pick had this chance, the entry would break even.'],
+      R.breakeven_all_hit != null ? ['Breakeven, all hit', cPct(R.breakeven_all_hit, 2)] : null,
+    ]);
+    if (R.status !== 'priced') return head + '<p class="sp-note">' + escape(R.note) + '</p>';
+    // Chance of each number of hits, on the site's shared chart hover.
+    const D = R.distribution, bw = 36, gap = 8, H = 110, top = 8, base = 92, W = D.length * (bw + gap) + gap;
+    const max = Math.max(...D.map((d) => d.chance), 0.0001);
+    const hov = [], bar = D.map((d, i) => {
+      const h = Math.max(1, (d.chance / max) * (base - top)), x = gap + i * (bw + gap);
+      hov.push({ x: x + bw / 2, y: base - h, label: d.hits + ' of ' + R.picks + ' hit: ' + cPct(d.chance, 2) + (d.pays > 0 ? ', pays ' + d.pays + '×' : ', pays nothing') });
+      return '<rect class="' + (d.pays > 0 ? 'sp-calc-pays' : 'sp-calc-miss') + '" x="' + x + '" y="' + (base - h).toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="3"></rect><text x="' + (x + bw / 2) + '" y="' + (base + 14) + '" text-anchor="middle">' + d.hits + '</text>';
+    }).join('');
+    const bars = '<svg class="sp-calc-bars" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape('Chance of each number of hits: ' + D.map((d) => d.hits + ' hit ' + cPct(d.chance, 1)).join('; ')) + '"' + hoverAttr(hov) + '>' + bar + '</svg>';
+    return head + '<p class="sp-calc-verdict' + cTone(R.ev_per_dollar) + '">' + escape(cVerdict(R.verdict)) + '</p>' + cRows([
+      ['Chance all hit', cPct(R.chance_all_hit, 2)],
+      ['Chance of losing money', cPct(R.chance_lose_stake, 1)],
+      ['Expected value', cSigned(R.ev_per_dollar, 2) + ' of the stake (' + cMoney(R.expected_profit) + ')', cTone(R.ev_per_dollar)],
+      R.short_picks.length ? ['Below breakeven', 'pick' + (R.short_picks.length > 1 ? 's ' : ' ') + R.short_picks.join(', '), ' sp-neg'] : null,
+      cSizing(R.sizing),
+    ]) + bars + '<p class="sp-note">' + escape(R.note) + '</p>';
+  }
+  function calcPickemHtml() {
+    const K = calc.pickem, n = K.n;
+    const ks = K.format === 'power' ? [n] : [n, n - 1, n - 2].filter((k) => k >= 1);
+    return '<div class="sp-calc-form"><label class="sp-field"><span>Entry type</span><select data-sp-calc="pickem.format"><option value="power"' + (K.format === 'power' ? ' selected' : '') + '>Power</option><option value="flex"' + (K.format === 'flex' ? ' selected' : '') + '>Flex</option></select></label>' +
+      '<label class="sp-field"><span>Picks</span><select data-sp-calc="pickem.n">' + [2, 3, 4, 5, 6, 7, 8].map((k) => '<option value="' + k + '"' + (k === n ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
+      ks.map((k) => cField((k === n ? 'All ' + n : k + ' of ' + n) + ' hit pays (×)', 'pickem.payouts.' + k, K.payouts[k] ?? '', 'inputmode="decimal" maxlength="8" placeholder="' + (k === n ? (n === 2 ? '3' : n === 3 ? '6' : '10') : '1') + '"')).join('') + '</div>' +
+      '<div class="sp-calc-form">' + K.chances.map((c, i) => cField('Pick ' + (i + 1) + ' chance', 'pickem.chances.' + i, c, 'inputmode="decimal" maxlength="8" placeholder="55%"')).join('') +
+      cField('Stake ($)', 'pickem.stake', K.stake, 'inputmode="decimal" maxlength="10"') + cKelly('pickem') + '</div>' +
+      '<div class="sp-calc-out" data-sp-calc-out aria-live="polite">' + calcPickemOut() + '</div>';
+  }
+
+  function calcBodyHtml() {
+    return calc.tab === 'novig' ? calcNovigHtml() : calc.tab === 'parlay' ? calcParlayHtml() : calc.tab === 'pickem' ? calcPickemHtml() : calcBetHtml();
+  }
+  function calcOutHtml() {
+    return calc.tab === 'novig' ? calcNovigOut() : calc.tab === 'parlay' ? calcParlayOut() : calc.tab === 'pickem' ? calcPickemOut() : calcBetOut();
+  }
+  function calcHtml() {
+    if (!OC) return '';
+    return '<section class="sp-calc"><h3>Odds &amp; EV calculator</h3><p class="sp-note">Quick math from numbers you type: odds in every format, a bet’s expected value, fair odds without the vig, a parlay or a pick’em entry. Nothing here is saved or placed.</p>' +
+      '<div class="sp-ptabs" role="tablist" aria-label="Calculator">' + CALC_TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-calc-tab="' + k + '" aria-selected="' + (calc.tab === k) + '" tabindex="' + (calc.tab === k ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      '<div data-sp-part="calc-body" role="tabpanel">' + calcBodyHtml() + '</div></section>';
+  }
+  // Writes one typed value into the calculator state from its data-sp-calc
+  // path ("bet.price", "parlay.legs.1.chance", "pickem.payouts.3").
+  function calcSet(path, value) {
+    const keys = path.split('.');
+    let o = calc;
+    for (let i = 0; i < keys.length - 1; i++) { if (!Object.prototype.hasOwnProperty.call(o, keys[i])) return false; o = o[keys[i]]; if (o == null || typeof o !== 'object') return false; }
+    const last = keys[keys.length - 1];
+    const okKey = Array.isArray(o) ? /^\d+$/.test(last) && Number(last) < o.length
+      : keys[keys.length - 2] === 'payouts' ? /^\d+$/.test(last)
+      : Object.prototype.hasOwnProperty.call(o, last) && typeof o[last] === 'string';
+    if (!okKey) return false;
+    o[last] = String(value);
+    return true;
+  }
+  function calcInput(t) {
+    const path = t.getAttribute('data-sp-calc');
+    if (path === 'pickem.n') {
+      const n = Number(t.value), K = calc.pickem;
+      K.n = n; K.payouts = {}; K.chances = Array.from({ length: n }, (_, i) => K.chances[i] || '');
+      paint(BUILDER, 'calc-body', calcBodyHtml()); return;
+    }
+    if (path === 'pickem.format') { calc.pickem.format = t.value; calc.pickem.payouts = {}; paint(BUILDER, 'calc-body', calcBodyHtml()); return; }
+    if (!calcSet(path, t.value)) return;
+    const out = root(BUILDER)?.querySelector('[data-sp-calc-out]');
+    if (out) out.innerHTML = calcOutHtml();
+  }
+  function calcClick(t) {
+    const tab = t.closest('[data-sp-calc-tab]');
+    if (tab) {
+      calc.tab = tab.getAttribute('data-sp-calc-tab');
+      root(BUILDER)?.querySelectorAll('[data-sp-calc-tab]').forEach((b) => { const on = b === tab; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); });
+      paint(BUILDER, 'calc-body', calcBodyHtml());
+      return true;
+    }
+    const act = t.closest('[data-sp-calc-act]');
+    if (!act) return false;
+    const a = act.getAttribute('data-sp-calc-act');
+    if (a === 'novig-add' && calc.novig.prices.length < 20) calc.novig.prices.push('');
+    else if (a === 'novig-drop' && calc.novig.prices.length > 2) calc.novig.prices.pop();
+    else if (a === 'parlay-add' && calc.parlay.legs.length < OC.MAX_PARLAY_LEGS) calc.parlay.legs.push({ price: '', chance: '', push: '' });
+    else if (a === 'parlay-drop' && calc.parlay.legs.length > 2) calc.parlay.legs.pop();
+    paint(BUILDER, 'calc-body', calcBodyHtml());
+    return true;
+  }
+
   function builderHtml(s) {
     const steps = [
       ['Add picks', 'Add 1 to 6 picks: player lines (stat, over or under, the line) or game bets (who wins, the spread, win by X or more, the game total, a team total). Add them here, from a player on the NBA and NFL pages, or from a game’s Team bets.'],
@@ -4192,6 +4433,7 @@ export function sportsFactory(host, doc, options) {
       '<div data-sp-part="compare" aria-live="polite">' + compareHtml() + '</div>' +
       '<div data-sp-part="save">' + saveHtml() + '</div><div data-sp-part="save-msg" aria-live="polite">' + saveMsgHtml() + '</div></div>' +
       '<details class="sp-builder-help"><summary>How Pick Builder works</summary><ol class="sp-steps">' + steps.map((st) => '<li><b>' + escape(st[0]) + '</b><span>' + escape(st[1]) + '</span></li>').join('') + '</ol></details></div>' +
+      calcHtml() +
       '<section class="sp-journal"><h3>Paper journal</h3><div data-sp-part="journal" aria-live="polite">' + journalHtml() + '</div></section>' +
       '<p class="sp-foot">Paper picks only. The game pages read lines through PropLine. Nothing is placed and no AI model is called by this page.</p>';
   }
@@ -4423,6 +4665,8 @@ export function sportsFactory(host, doc, options) {
       root(page).querySelectorAll('[data-sp-game-group]').forEach((group) => {
         group.hidden = t.value !== 'all' && group.getAttribute('data-sp-game-group') !== t.value;
       });
+      // Line moves was sized while hidden: draw it again at its real width.
+      if ((t.value === 'all' || t.value === 'markets') && part(page, 'game-lines')?.querySelector('.sp-ch-wrap')) paint(page, 'game-lines', gameLinesHtml(lg));
       return true;
     }
     if (t.matches('[data-sp-chart-stat]')) { L.chart.stat = t.value; paint(page, 'chart', chartHtml(lg)); return true; }
@@ -4557,7 +4801,8 @@ export function sportsFactory(host, doc, options) {
       if (from < 0 || Math.abs(step) !== 1 || to < 0 || to >= L.viewOrder.length) return true;
       [L.viewOrder[from], L.viewOrder[to]] = [L.viewOrder[to], L.viewOrder[from]];
       try { host.localStorage.setItem('stonks-sports-tabs-' + lg, JSON.stringify(L.viewOrder)); } catch (_) {}
-      paint(page, 'league-nav', leagueNav(lg, true));
+      const title = (VIEWS_LIST.find(([id]) => id === key) || [key, key])[1];
+      paint(page, 'league-nav', leagueNav(lg, true, title + ' moved to position ' + (to + 1) + ' of ' + L.viewOrder.length));
       const row = '[data-sp-move-tab="' + key + '"]';
       const next = part(page, 'league-nav')?.querySelector(row + '[data-step="' + step + '"]:enabled') ||
         part(page, 'league-nav')?.querySelector(row + ':enabled');
@@ -4625,6 +4870,13 @@ export function sportsFactory(host, doc, options) {
     state.bound[page] = true;
     const lg = leagueOf(page);
     el.addEventListener('keydown', (event) => {
+      const ct = event.target && event.target.closest ? event.target.closest('[data-sp-calc-tab]') : null;
+      if (ct && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) >= 0) {
+        const tabs = [...el.querySelectorAll('[data-sp-calc-tab]')], i = tabs.indexOf(ct);
+        const j = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (i + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        event.preventDefault(); tabs[j].click(); const now = el.querySelector('[data-sp-calc-tab="' + tabs[j].getAttribute('data-sp-calc-tab') + '"]'); if (now) now.focus();
+        return;
+      }
       const t = event.target && event.target.closest ? event.target.closest('[data-sp-ptab]') : null;
       if (!t || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) < 0) return;
       const tabs = [...el.querySelectorAll('[data-sp-ptab]')], i = tabs.indexOf(t);
@@ -4660,6 +4912,7 @@ export function sportsFactory(host, doc, options) {
       }
       if (lg) { leagueChange(page, lg, t); return; }
       if (page !== BUILDER) return;
+      if (t.matches('[data-sp-calc]')) { if (t.tagName === 'SELECT') calcInput(t); return; }
       const d = draft();
       const legEl = t.closest('[data-sp-leg]');
       if (t.matches('[data-sp-leg-start]') && legEl) {
@@ -4750,6 +5003,7 @@ export function sportsFactory(host, doc, options) {
         return;
       }
       if (page !== BUILDER) return;
+      if (t.matches('[data-sp-calc]')) { calcInput(t); return; }
       const d = draft();
       const legEl = t.closest('[data-sp-leg]');
       const l = legEl ? d.legs[Number(legEl.getAttribute('data-sp-leg'))] : null;
@@ -4801,6 +5055,7 @@ export function sportsFactory(host, doc, options) {
     });
     el.addEventListener('click', (event) => {
       const t = event.target;
+      if (page === BUILDER && OC && t.closest && calcClick(t)) return;
       const bbCopy = t.closest('[data-sp-bb-copy]');
       if (bbCopy && lg) {
         const B = league(lg).best, note = el.querySelector('[data-sp-bb-copied]');
@@ -5026,7 +5281,14 @@ export function sportsFactory(host, doc, options) {
       const lg = leagueOf(state.page);
       if (!lg) return;
       fitCharts(state.page);
-      if (part(state.page, 'game-lines')?.clientWidth) paint(state.page, 'game-lines', gameLinesHtml(lg));
+      // Phones fire resize when the address bar shows or hides during a
+      // scroll: repaint Line moves only when its chart width really changed
+      // (as fitCharts does), so the box, its scroll and focus stay put.
+      const glWrap = part(state.page, 'game-lines')?.querySelector('.sp-ch-wrap');
+      const glSvg = glWrap?.querySelector('svg.sp-ch');
+      const drawnW = glSvg ? Number(String(glSvg.getAttribute('viewBox') || '').split(' ')[2]) : NaN;
+      const nowW = glWrap ? Math.round(Math.max(240, Math.min(1800, glWrap.clientWidth))) : 0;
+      if (glWrap?.clientWidth > 0 && !(Math.abs(nowW - drawnW) < 16)) paint(state.page, 'game-lines', gameLinesHtml(lg));
     }, 150);
   });
   // A hidden tab stops its timer. Returning to it must restart the live
@@ -5048,5 +5310,5 @@ export function sportsFactory(host, doc, options) {
     leaders(lg, data, set) { const Q = league(lg).leaders; Q.data = data; Object.assign(Q, set || {}); return leadersBody(lg); },
     leadMatch,
   };
-  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest };
+  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc };
 }

@@ -63,6 +63,7 @@ const nba = matchPlayers({ '1': { full_name: 'Ty Jerome', team: 'MEM', position:
 ok(nba.players['1'].pid === 'p1' && nba.players['2'].pid === 'p2' && nba.players['2'].team === 'wsh', 'NBA: every rostered player kept, ESPN id or name');
 const dup = matchPlayers({ a: { full_name: 'Ty Jerome', team: 'MEM' }, b: { full_name: 'Ty Jerome', team: 'MEM' } }, [{ player_id: 'p1', name: 'Ty Jerome', team: 'mem' }], 'nba');
 ok(dup.counts.matched === 1, 'two Sleeper ids never take one of ours');
+ok(dup.counts.unmatched_rostered === 1 && dup.counts.unmatched_sample[0] === 'Ty Jerome, mem' && nba.counts.with_espn_id === 1, 'the status record names unmatched rostered players and counts Sleeper ESPN ids');
 
 // ---- changes -------------------------------------------------------------------------------
 const before = m.players;
@@ -194,7 +195,7 @@ ok(/key: "SPORTS_SLEEPER", scope: "site"/.test(settings) && /SPORTS_SLEEPER: "0"
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_SLEEPER'/.test(scan) && /readSleeper\(\{ sport, prior/.test(scan) && /checkNewsBeforeBooks\(rec,/.test(scan) && /sleeperOn\(\)/.test(scan), 'the props scan reads the switch, the feed and runs the check');
 const rd = read('../lib/sports/read.mjs');
-ok(/load\('sleeper'/.test(rd) && /sleeperGame\(sleeperRec, game/.test(rd) && /sleeperPlayer\(await load\('sleeper'/.test(rd), 'the game and player views load the record');
+ok(/load\('sleeper'/.test(rd) && /sleeperGame\(sleeperRec, game/.test(rd) && /sleeperPlayer\(sleeperRec, player/.test(rd) && /liveDepthFlag\(player, nextGame\?\.local_date, sleeperRec\)/.test(rd), 'the game and player views load the record (the player view once, also for the same-day depth order)');
 ok(/attachSleeperTags\(view,/.test(read('../lib/sports/http.mjs')), 'the board tags its picks (saved with the pick record)');
 const more = read('../lib/mcp/sports-more-tools.mjs');
 ok(/sleeperGame\(sleeperRec, x/.test(more) && /NEWS_BEFORE_BOOKS/.test(more) && /NO_SLEEPER/.test(more) && /sleeperTag\(sleeperRec, c\.player_id/.test(more), 'MCP slate news and the board carry it');

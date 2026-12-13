@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   buildBestBets, rankPlayerLine, rankAltLines, rankBookProp, rankMoneyline, rankGameLine, bestBetsText, foldFreeze, gradeBestBets, gradePick,
-  recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION, freezeBestBets, updateBestBetsRecord, bestBetsView,
+  recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION, BEST_BETS_RULES, compactPick, freezeBestBets, updateBestBetsRecord, bestBetsView,
 } from '../lib/sports/best-bets.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
@@ -124,6 +124,48 @@ ok(/consensus has BOS by 4\.5/.test(spr.why[0]), 'spread reason names the home f
 const spr2 = rankGameLine({ sport: 'nba', kind: 'spread', game: games[1], gb: file.game_books.g2, now: NOW });
 ok(/consensus has GS by 2\.5/.test(spr2.why[0]) && !/by -/.test(spr2.why.join(' ')), 'an away favorite reads "GS by 2.5", never "LAL by -2.5"');
 
+// ---- 2026-12-13 audit (best-bets-2): totals "better than fair" paused,
+// venue rungs near the books' main line, each book's own price, pushes on
+// whole lines and NFL key numbers.
+ok(tot.book === 'kalshi' && tot.edge >= BEST_BETS.fairEdge, 'Kalshi Under 220.5 at 47c clears the fair edge');
+ok(tot.tier !== 'better_than_fair' && tot.paused_tier === 'better_than_fair' && tot.why.some((w) => /paused for totals/.test(w)), 'totals: "better than fair" is paused, the pick says so');
+{
+  // A rung 5 points off the books' 220.5 (NBA gap 4) is in the 25-75% band but left out.
+  const near = { fetched_utc: T(0.5), games: { g1: { home: 'bos', away: 'ny', venues: { kalshi: { tradable: true, bets: [{ market: 'total', side: 'under', line: 225.5, cost: 0.4 }, { market: 'spread', team: 'ny', line: 9.5, cost: 0.4 }] } } } } };
+  const t2 = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: file.game_books.g1, venueRow: near.games.g1, venueRec: near, now: NOW });
+  ok(t2.book !== 'kalshi' && t2.venue_rungs_left_out?.far === 1, 'a total rung 5 points off the main line is not ranked (in the chance band)');
+  const s2 = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: file.game_books.g1, venueRow: near.games.g1, venueRec: near, now: NOW });
+  ok(s2.book !== 'kalshi' && s2.venue_rungs_left_out?.far === 1, 'a spread rung 5 points off the main line is not ranked');
+  ok(BEST_BETS.venueLineGap.total.nba === 4 && BEST_BETS.venueLineGap.margin.nfl === 3, 'venue line gaps');
+  // Each book's own price ([.., over, under, home spread, away spread]).
+  const step = (line, nv, m, prices) => [[T(1), line, nv, m, 0.5, 0.64, -190, 160, null, ...prices]];
+  const gbP = { draftkings: step(220.5, 0.5, 4.5, [-110, -110, -110, -110]), fanduel: step(220.5, 0.5, 4.5, [-112, -108, -108, -112]), betmgm: step(220.5, 0.5, 4.5, [-105, -115, 110, -130]) };
+  const sp = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: gbP, now: NOW });
+  ok(sp.book === 'betmgm' && sp.price === 110 && !sp.price_assumed && Math.abs(sp.edge - 0.05) < 0.002, 'spread priced at the book\'s own +110 (5% at a 50% chance)');
+  ok(sp.tier === 'better_than_fair' && !sp.paused_tier, 'spreads keep "better than fair" on a real price');
+  const tp = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: gbP, now: NOW });
+  ok(tp.book === 'betmgm' && tp.side === 'over' && tp.price === -105 && !tp.price_assumed, 'total priced at the book\'s own -105');
+  ok(tp.tier !== 'better_than_fair' && (tp.edge < BEST_BETS.fairEdge || tp.paused_tier === 'better_than_fair'), 'total never "better than fair" while paused');
+  const mixed = { ...gbP, draftkings: [[T(1), 220.5, 0.5, 4.5, 0.5, 0.64, -190, 160, null]] };
+  ok(rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: mixed, now: NOW }).book === 'betmgm', 'an old step without prices does not stop the others being priced');
+  // A whole number: the push is left out of the chance and refunded in the return.
+  const whole = { draftkings: step(220, 0.5, 4, []), fanduel: step(220, 0.5, 4, []), betmgm: step(220, 0.5, 4, []) };
+  const tw = rankGameLine({ sport: 'nba', kind: 'total', game: g1, gb: whole, now: NOW });
+  const pu = tw.push, dec = 1 + 100 / 110;
+  ok(pu > 0.015 && pu < 0.03 && Math.abs(tw.chance - 0.5) < 0.005, 'total 220: a push ~2%, the chance 50% without it');
+  ok(Math.abs(tw.edge - ((1 - pu) / 2 * (dec - 1) - (1 - pu) / 2)) < 0.001, 'the return refunds the push');
+  ok(tw.why.some((w) => /a push/.test(w)), 'the reason names the push');
+  // NFL: a 3-point spread carries the key number's weight.
+  const nflG = { ...g1, sport: 'nfl' };
+  const three = { draftkings: step(44.5, 0.5, 3, []), fanduel: step(44.5, 0.5, 3, []), betmgm: step(44.5, 0.5, 3, []) };
+  const n3 = rankGameLine({ sport: 'nfl', kind: 'spread', game: nflG, gb: three, now: NOW });
+  ok(n3.push > 0.06 && Math.abs(n3.chance - 0.5) < 0.01, 'NFL spread 3: a push near the key-number share, 50% without it');
+  const nba3 = rankGameLine({ sport: 'nba', kind: 'spread', game: g1, gb: three, now: NOW });
+  ok(nba3.push < 0.04, 'an NBA margin of 3 has no key-number weight');
+  // Half-point lines off key numbers are the same as before: 220.5 at 50% lands on 220.5.
+  ok(Math.abs(tp.consensus - 220.5) < 0.05, 'half-point consensus unchanged');
+}
+
 // ---- the day
 const sum = buildBestBets({ sport: 'nba', date: DATE, now: NOW, games, file, players, reports, venueRec });
 ok(sum.version === BEST_BETS_VERSION && sum.games === 2, 'two games ahead (the final one left out)');
@@ -173,6 +215,25 @@ const again = gradeBestBets({ frozen: f2.rec, prior: g.record, games: finals, ro
 ok(again.added === 0 && again.record.entries.length === g.record.entries.length, 'grading twice adds nothing');
 const summ = g.record.summary;
 ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_copy.player && !summ.by_list.player, 'verdict: no proven edge from a few picks');
+
+// 2026-12-13: the rules and the stated chance ride on each frozen and graded pick.
+{
+  const lp = f1.rec.days[DATE].first.picks;
+  ok(lp.every((p) => p.rules === BEST_BETS_RULES) && BEST_BETS_RULES === 'best-bets-2', 'every frozen pick carries the rules it was made under');
+  ok(lp.filter((p) => ['moneyline', 'spread', 'total'].includes(p.list)).every((p) => typeof p.chance === 'number'), 'every frozen game pick carries its stated chance');
+  ok(lp.some((p) => p.list === 'total' && p.paused_tier === 'better_than_fair'), 'a paused total keeps its paused tier on the frozen copy');
+  const ge = g.record.entries.filter((e) => ['moneyline', 'spread', 'total'].includes(e.list));
+  ok(ge.length && ge.every((e) => e.rules === 'best-bets-2' && typeof e.chance === 'number' && e.book), 'graded game picks keep rules, stated chance and book');
+  ok(g.record.entries.some((e) => e.paused_tier === 'better_than_fair'), 'graded paused totals are kept apart');
+  const cc = g.record.summary.chance_check;
+  ok(cc?.by_list?.total?.n >= 1 && typeof cc.by_list.total.stated === 'number' && typeof cc.by_list.total.won === 'number', 'summary: stated vs won per list');
+  ok(Object.keys(cc.by_tier).every((k) => k.split(':').length === 3), 'summary: stated vs won per list, tier and rules');
+  ok(Object.keys(g.record.summary.by_rules).some((k) => k.endsWith(':best-bets-2')) && g.record.summary.paused['total:better_than_fair'], 'summary: by rules and the paused tally');
+  const oldRec = { entries: [{ id: 'o1', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'loss' }, { id: 'o2', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'win', chance: 0.55 }] };
+  const os = recordSummary(oldRec);
+  ok(os.by_rules['total:better_than_fair:best-bets-1'].picks === 2 && os.chance_check.by_list.total.n === 1, 'an old entry reads as best-bets-1; no stated chance, left out of the check');
+  ok(compactPick({ list: 'total', tier: 'best_price', game_id: 'x', chance: 0.5, push: 0.02 }).push === 0.02, 'the push is kept on the frozen copy');
+}
 const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'player', tier: 'clears', result: i < 34 ? 'win' : 'loss' })) };
 ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole range above 57.7%');
 
@@ -220,3 +281,4 @@ console.log(`sports-best-bets smoke: ${passed} checks passed`);
 await import('./sports-ai-notes-smoke.mjs');
 await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
+await import('./sports-grade-board-smoke.mjs');

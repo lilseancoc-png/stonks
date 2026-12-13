@@ -7,12 +7,16 @@
 // spread, and the archive's moneyline chance. Offline and deterministic.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildTeamModel, forecastGame, priceTeamBet, pmfChances, wholePmf, fairAmerican, restEdge, restDaysFor, bookChances, teamBetLadder, teamModelSummary, TEAM_MARKETS, teamJointRecords } from '../lib/sports/team-model.mjs';
+import { buildTeamModel, forecastGame, priceTeamBet, pmfChances, wholePmf, fairAmerican, restEdge, restDaysFor, bookChances, teamBetLadder, teamModelSummary, TEAM_MARKETS, teamJointRecords,
+  lineChances, centerFor, twoWayChance, keyWeightsFor, NFL_KEY_WEIGHTS, mixedWin, leanReady, WIN_MIX } from '../lib/sports/team-model.mjs';
 import { fitJoint } from '../lib/sports/joint.mjs';
 import { teamBetsView, teamResultStats, findTeamGame, winByLadder } from '../lib/sports/team-bets.mjs';
 import { archivedGameLine } from '../lib/sports/line-archive.mjs';
-import { seededRandom, seededNormals } from '../lib/sports/normal.mjs';
+import { seededRandom, seededNormals, normCdf } from '../lib/sports/normal.mjs';
 import { cleanTeamLeg } from '../lib/sports/bets.mjs';
+import { marketMargin, marginFromThreeWay } from '../lib/sports/market-margin.mjs';
+import { invNorm } from '../lib/sports/normal.mjs';
+import { gameEnvironment } from '../lib/sports/models.mjs';
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -231,10 +235,82 @@ const fc = forecastGame(M, up, { rest: { home: 2, away: 1 } });
     const home = priceTeamBet(sf, sg, { market: 'moneyline', team: 'ars' }), draw = priceTeamBet(sf, sg, { market: 'moneyline', team: 'draw' }), away = priceTeamBet(sf, sg, { market: 'moneyline', team: 'che' });
     ok(home.push === 0 && Math.abs(home.win + draw.win + away.win - 1) < 1e-9, 'soccer: home, draw and away chances add to 1 with no push');
     ok(priceTeamBet({ ...sf }, { ...sg, sport: 'nba' }, { market: 'moneyline', team: 'draw' }).error, 'a draw is refused outside soccer');
+    // A forecast mixed with the books' moneyline (2026-12-13): both read `win`.
+    const sfm = { ...sf, win: { home: 0.41, away: 0.32, tie: 0.27, draw: 0.27 }, win_mix: { weight: 0.5 } };
+    let mgap = 0;
+    for (const team of ['ars', 'che', 'draw']) for (const price of ['', 120]) {
+      const srv = priceTeamBet(sfm, sg, { market: 'moneyline', team, price: price === '' ? null : price }), cli = tbPrice(sfm, sg, { market: 'moneyline', team, price });
+      for (const [x, y] of [[srv.win, cli.win], [srv.push, cli.push], [srv.lose, cli.lose], [srv.chance, cli.chance]]) mgap = Math.max(mgap, Math.abs(x - y));
+    }
+    ok(mgap < 1e-4 && priceTeamBet(sfm, sg, { market: 'moneyline', team: 'ars' }).win === 0.41, 'page and server price a mixed soccer moneyline from the same chances');
   }
   const am = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '+145' }), dec = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '2.45' }), cents = tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: '40.8¢' });
   ok(Math.abs(am.breakeven - dec.breakeven) < 1e-9 && Math.abs(am.breakeven - cents.breakeven) < 1e-3 && am.priceText === '+145 · 2.45 · 40.8¢', 'the checker reads American, decimal and cents alike: ' + am.priceText);
   ok(/1\.91 or 62¢/.test(tbPrice(fc, up, { market: 'moneyline', team: up.home_team, price: 'abc' }).priceErr), 'and says which forms it reads');
+}
+
+// --- whole-number lines and NFL key numbers off a smooth curve (2026-12-13 audit) ---------------
+{
+  // A half line reads exactly as the plain normal did; a whole line gets the
+  // chance of landing on it as a push.
+  const half = lineChances({ center: 221, sd: 18, line: 220.5, sport: 'nba', kind: 'total' });
+  near(half.over, 1 - normCdf((220.5 - 221) / 18), 1e-12, 'a half-point total is unchanged'); eq(half.push, 0, 'and cannot push');
+  const whole = lineChances({ center: 221, sd: 18, line: 221, sport: 'nba', kind: 'total' });
+  near(whole.push, normCdf(0.5 / 18) - normCdf(-0.5 / 18), 1e-12, 'a whole-number total pushes when it lands on the line');
+  near(whole.over + whole.push + whole.under, 1, 1e-12, 'over, push and under add to 1');
+  near(twoWayChance(whole), 0.5, 1e-9, 'and its two-way chance is the same 50%');
+  ok(lineChances({ center: 2.6, sd: 1.6, line: 2.25, sport: 'soccer', kind: 'total' }).push > 0, 'a quarter line is half a bet at each neighbour (half of it can push)');
+  // NFL margins: key numbers 3 and 7 carry more than the smooth curve.
+  eq([keyWeightsFor('nfl', 'margin'), keyWeightsFor('nfl', 'total'), keyWeightsFor('nba', 'margin')], [NFL_KEY_WEIGHTS, null, null], 'key numbers only on NFL margins');
+  const k3 = lineChances({ center: 2.5, sd: 13, line: 3, sport: 'nfl', kind: 'margin' }), k2 = lineChances({ center: 2.5, sd: 13, line: 2, sport: 'nfl', kind: 'margin' });
+  const smooth3 = lineChances({ center: 2.5, sd: 13, line: 3, sport: null, kind: 'margin' });
+  ok(k3.push > 0.065 && k3.push > 2 * k2.push && k3.push > 2.2 * smooth3.push, 'NFL: landing on 3 is a key number (' + Math.round(k3.push * 1000) / 10 + '% vs ' + Math.round(smooth3.push * 1000) / 10 + '% smooth)');
+  const c25 = twoWayChance(lineChances({ center: 2.5, sd: 13, line: 2.5, sport: 'nfl', kind: 'margin' })), c35 = twoWayChance(lineChances({ center: 2.5, sd: 13, line: 3.5, sport: 'nfl', kind: 'margin' }));
+  const s25 = twoWayChance(lineChances({ center: 2.5, sd: 13, line: 2.5, kind: 'margin' })), s35 = twoWayChance(lineChances({ center: 2.5, sd: 13, line: 3.5, kind: 'margin' }));
+  ok(c25 - c35 > 1.8 * (s25 - s35), 'moving an NFL spread across 3 moves the chance far more than the smooth curve says');
+  const fitted = { start: 0, symmetric: true, w: [0.1, 1, 1, 4, 1, 1, 1, 1] };
+  ok(lineChances({ center: 2.5, sd: 13, line: 3, sport: 'nfl', kind: 'margin', weights: fitted }).push > k3.push, 'the team model’s fitted margin weights come first');
+  // The landing spot inverts the two-way chance on every kind of line.
+  for (const [line, p, sport, kind] of [[220.5, 0.53, 'nba', 'total'], [221, 0.47, 'nba', 'total'], [3, 0.52, 'nfl', 'margin'], [-3.5, 0.6, 'nfl', 'margin'], [2.25, 0.45, 'soccer', 'total']]) {
+    const c = centerFor({ line, p, sd: kind === 'total' && sport === 'soccer' ? 1.6 : 13, sport, kind });
+    near(twoWayChance(lineChances({ center: c, sd: kind === 'total' && sport === 'soccer' ? 1.6 : 13, line, sport, kind })), p, 1e-6, `landing spot round trip at ${sport} ${kind} ${line}`);
+  }
+  near(centerFor({ line: 220.5, p: 0.6, sd: 18, sport: 'nba', kind: 'total' }), 220.5 + 18 * 0.2533471, 1e-4, 'a plain half line keeps the closed form');
+}
+
+// --- the winner chance mixed with the books' moneyline, and the market check (2026-12-13 audit) --
+{
+  const half = mixedWin({ over: 0.8, push: 0, under: 0.2 }, { home_win: 0.6 }, 0.5);
+  near(half.home, 0.7, 1e-12, 'half model, half books'); near(half.away, 0.3, 1e-12, 'and the other side'); eq(half.tie, 0, 'no tie');
+  eq(mixedWin({ over: 0.8, push: 0, under: 0.2 }, null, 0.5), null, 'no books, no mix');
+  const nflTie = mixedWin({ over: 0.79, push: 0.01, under: 0.2 }, { home_win: 0.6 }, 0.5);
+  near(nflTie.tie, 0.01, 1e-12, 'an NFL tie keeps its share'); near(nflTie.home + nflTie.away + nflTie.tie, 1, 1e-12, 'and the three add to 1');
+  const g3 = { ...up, lines: { total: 221.5, home_margin: 6.5, source: 'sportsbooks', book: { home_win: 0.62, home_cover: 0.5, over: 0.5 } } };
+  const f3 = forecastGame(M, g3, {});
+  ok(f3.win_mix && f3.win_model && f3.win_mix.weight === M.win_mix.weight, 'a game with the books’ moneyline is mixed with it');
+  const lo = Math.min(f3.win_model.home, 0.62), hi = Math.max(f3.win_model.home, 0.62);
+  ok(f3.win.home >= lo - 1e-4 && f3.win.home <= hi + 1e-4 && Math.abs(f3.win.home - f3.win_model.home) > 0.005, 'the served winner chance sits between the model (' + f3.win_model.home + ') and the books (0.62): ' + f3.win.home);
+  const pm = priceTeamBet(f3, g3, { market: 'moneyline', team: 'home' });
+  near(pm.chance, f3.win.home / (f3.win.home + f3.win.away), 1e-4, 'the moneyline is priced from the mixed chance');
+  ok(!forecastGame(M, up, {}).win_mix, 'no book price: the model’s own curve');
+  const old = forecastGame({ ...M, win_mix: undefined }, g3, {});
+  eq(old.win_mix.weight, WIN_MIX.prior, 'a model stored before the mix takes the prior weight');
+  // Fitted on training games that carry the books' price: here the books
+  // know the true strengths, so the mix leans on them and the held-out
+  // moneyline check is scored against them.
+  const T2 = league({ seasons: [2022, 2023, 2024], perSeason: 700, withLines: false, seed: 21 }).map((g) => {
+    const mh = 112 + 1.5 + TRUE[g.home_team].off + TRUE[g.away_team].def, ma = 112 - 1.5 + TRUE[g.away_team].off + TRUE[g.home_team].def;
+    return { ...g, lines: { total: Math.round((mh + ma) * 2) / 2, home_margin: Math.round((mh - ma) * 2) / 2, source: 'test', book: { home_win: Math.round(normCdf((mh - ma) / 16.26) * 1e4) / 1e4 } } };
+  });
+  const MB = buildTeamModel({ sport: 'nba', games: T2, now: NOW });
+  ok(MB.win_mix.fitted && MB.win_mix.games >= WIN_MIX.minGames && MB.win_mix.weight >= 0 && MB.win_mix.weight <= 1, 'the mix weight is fitted on ' + MB.win_mix.games + ' training games: ' + MB.win_mix.weight);
+  ok(MB.win_mix.brier <= Math.min(MB.win_mix.model_brier, MB.win_mix.books_brier) + 1e-9, 'and scores no worse than either alone');
+  const SB = teamModelSummary(MB), mlc = SB.markets.moneyline;
+  ok(mlc.books_baseline && mlc.books_baseline.n >= 100 && mlc.market_check === 'books no-vig', 'held-out moneylines are set against the books’ no-vig chance');
+  eq(mlc.beats_market, mlc.books_baseline.model < mlc.books_baseline.market, 'beats_market = a lower Brier than the books');
+  eq(mlc.lean_ready, mlc.status === 'validated' && mlc.beats_market, 'and a lean needs both');
+  ok(typeof SB.markets.win_by.beats_market === 'boolean' && SB.win_mix.weight === MB.win_mix.weight, 'every market says whether it beats the market; the summary carries the mix');
+  eq([leanReady({ status: 'validated', beats_market: true }), leanReady({ status: 'validated', beats_market: false }), leanReady({ status: 'validated' }), leanReady({ status: 'learning', beats_market: true })], [true, false, false, false], 'a lean only when validated and beating the market (an old check without the field gives none)');
 }
 
 // --- team numbers and the view ----------------------------------------------------------
@@ -291,4 +367,24 @@ const fc = forecastGame(M, up, { rest: { home: 2, away: 1 } });
   eq(teamJointRecords({ sport: 'nba', games: plain, model: { status: 'no_data' } }), [], 'no model, no records');
 }
 
+// Soccer market means (2026-12-13): a -0.5 goal handicap is a line, not the
+// expected goal difference. With the books' three-way chances stored, the
+// mean comes from them (Arsenal 4/6, draw 16/5, away 9/2: about 59/23/18).
+{
+  const m = marginFromThreeWay(0.59, 0.18);
+  near(m, 0.83, 0.02, 'the three-way chances give a mean margin near 0.83 goals');
+  ok(m > 0.5, 'more than the handicap line');
+  const sdFit = (0.5 - m) / invNorm(1 - 0.59);
+  near(1 - normCdf((0.5 - m) / sdFit), 0.59, 0.01, 'the curve gives back the home win chance');
+  const sg = { sport: 'soccer', home_team: 'ars', away_team: 'bou', lines: { home_margin: 0.5, total: 2.75, book: { home_win: 0.59, draw: 0.23, away_win: 0.18 } } };
+  eq(marketMargin(sg), m, 'soccer with three-way chances: the mean from them');
+  eq(marketMargin({ ...sg, lines: { ...sg.lines, book: { home_win: 0.59 } } }), 0.5, 'no away chance: the stored line');
+  eq(marketMargin({ ...sg, lines: { ...sg.lines, margin_from: 'moneyline', home_margin: 0.81 } }), 0.81, 'a margin already from the moneyline is kept');
+  eq(marketMargin({ ...sg, sport: 'nba', lines: { home_margin: -4.5, total: 228, book: { home_win: 0.33, away_win: 0.67 } } }), -4.5, 'other sports: the spread is the mean');
+  eq(marketMargin({ sport: 'soccer', lines: { total: 2.5 } }), null, 'no margin, no mean');
+  eq(marginFromThreeWay(0.6, 0.4), null, 'no room for a draw: null');
+  const env = gameEnvironment(sg, 'ars');
+  near(env.team_margin, m, 1e-9, 'player forecasts see the same expected margin');
+  near(env.team_total, (2.75 + m) / 2, 0.01, 'and the team total from it');
+}
 console.log(`Sports team model smoke passed (${checks} checks).`);
