@@ -212,6 +212,14 @@ const kg = await readKalshiGames({ fetchText: fakeKalshi(calls), sport: 'nba', g
   }
   const e0 = rec.entries[live[0].game_id];
   ok(e0.final && e0.final.margin === live[0].home_score - live[0].away_score, 'graded from the final score');
+  // 2026-12-13: a game with book moneylines freezes the mixed winner chance and the model's own.
+  {
+    const bk = { ...live[2], status: 'scheduled', home_score: null, away_score: null, lines: { prices: { home_ml: -300, away_ml: 250 } } };
+    const r2 = updateWinByRecord(null, { sport: 'nba', season: 2025, games: [bk], model: M, now: Date.parse(bk.start_utc) - 2 * 3600000 });
+    const e2 = r2.entries[bk.game_id];
+    ok(e2 && typeof e2.win_mix === 'number' && e2.win_model && Math.abs(e2.win.home - e2.win_model.home) > 0.001, 'a game with book prices freezes win_mix and the model\'s own win');
+    ok(!('win_mix' in e0), 'a game with no book prices freezes the model\'s win alone');
+  }
   const after = updateWinByRecord(rec, { sport: 'nba', season: 2025, games: [{ ...live[1], status: 'scheduled' }], model: M, now: Date.parse(live[1].start_utc) + 3600000 });
   eq(after.entries[live[1].game_id].frozen_utc, rec.entries[live[1].game_id].frozen_utc, 'a game that started is never re-frozen');
   const far = { ...live[5], game_id: 'far', status: 'scheduled', start_utc: new Date(NOW + 5 * 86400000).toISOString() };

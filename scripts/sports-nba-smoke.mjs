@@ -10,7 +10,7 @@ import { integrityLine } from '../lib/sports/ingest.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { packRows, unpackRows, ROW_FORMAT } from '../lib/sports/rows.mjs';
-import { buildBoard, buildGame, buildPlayerLog, searchPlayers } from '../lib/sports/read.mjs';
+import { buildBoard, buildGame, buildPlayerLog, searchPlayers, teamTable } from '../lib/sports/read.mjs';
 import { handleSportsRequest, recordLoader, sportsStatus } from '../lib/sports/http.mjs';
 import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
 import { SCHEDULE_2026, SCHEDULE_2027, BOX_2026, BOX_2027 } from './fixtures/sports-nba.mjs';
@@ -137,7 +137,7 @@ const run = await ingestLeague({ adapter: NBA_SOURCE, store: st, fetchText, now:
 eq(run.status.state, 'ok');
 eq(run.status.seasons, [2025, 2026]);
 eq(run.status.latest_game_date, '2026-11-01', 'the status names the latest stored game');
-eq(run.status.adapter_version, 2);
+eq(run.status.adapter_version, 3);
 ok(run.status.integrity?.seasons?.[2026]?.box_games_checked === 2 && run.status.integrity.seasons[2026].box_points_off === 2, 'box-score checks per season in the status');
 eq(run.status.integrity.second_source.state, 'unavailable', 'NBA.com unreachable offline');
 ok(run.status.integrity.warnings.some((w) => /box-score points do not add up/.test(w)), 'a box-score gap is a warning');
@@ -253,6 +253,34 @@ eq((await call({ sports: 'board', sport: 'nba', tz: 'America/New_York' })).body.
     'the data check reads stale when the source is behind, even after a run that finished ok');
 }
 
+// The NBA Cup final (2026-12-13): ESPN files it as season_type 2 with
+// type_abbreviation CC. It is stored as CUP and left out of team records and
+// team stat averages, so a 20-5 team does not show 20-6.
+{
+  const head = 'game_id,date,game_date,season_type,type_abbreviation,notes_headline,neutral_site,status_type_name,home_abbreviation,away_abbreviation,home_score,away_score';
+  const csv = [head,
+    '401909001,2026-12-01T01:00Z,2026-11-30,2,STD,,false,STATUS_FINAL,BOS,SA,100,110',
+    '401909456,2026-12-12T01:00Z,2026-12-11,2,CC,NBA Cup Championship,true,STATUS_FINAL,BOS,SA,94,84',
+  ].join('\n');
+  const cup = normalizeNbaGames(parseCsv(csv), 2026).games;
+  eq(cup.map((g) => [g.game_id, g.season_type, g.neutral]), [['401909001', 'REG', false], ['401909456', 'CUP', true]], 'the Cup final is CUP, other games stay REG');
+  const cupRows = [
+    { player_id: 'p1', game_id: '401909001', team: 'sa', opponent: 'bos', played: true, season_type: 'REG', stats: { points: 30 } },
+    { player_id: 'p1', game_id: '401909456', team: 'sa', opponent: 'bos', played: true, season_type: 'CUP', stats: { points: 10 } },
+  ];
+  const t = teamTable({ sport: 'nba', rows: cupRows, games: cup, players: new Map(), stats: ['points'] });
+  const sa = t.find((x) => x.team === 'sa'), bos = t.find((x) => x.team === 'bos');
+  eq([sa.wins, sa.losses, bos.wins, bos.losses], [1, 0, 0, 1], 'records leave the Cup final out');
+}
+// A late check-in under a minute with no points, rebounds or assists (hoopR
+// lists it as 0 minutes, not played) is counted apart, not as a lost line.
+{
+  const brief = { game: { ...NBA_BOX.game, awayTeam: { ...NBA_BOX.game.awayTeam, players: [...NBA_BOX.game.awayTeam.players,
+    { name: 'Late Check In', played: '1', statistics: { points: 0, reboundsTotal: 0, assists: 0, minutes: 'PT00M12.00S' } }] } } };
+  const f = async (u) => (u === NBA_COM_URLS.schedule ? JSON.stringify(NBA_SCHED) : u === NBA_COM_URLS.box('0022600011') ? JSON.stringify(brief) : null);
+  const c = await nbaComCheck(f, { games: g26.games, rows: pg.rows, players: people27 });
+  eq([c.players_missing, c.players_brief], [1, 1], 'the 12-second check-in is brief, the lost line still counts as missing');
+}
 console.log(`Sports NBA smoke passed (${checks} checks).`);
 
 // MLB and soccer (2026-12-01) run from here so `npm run test:sports` covers

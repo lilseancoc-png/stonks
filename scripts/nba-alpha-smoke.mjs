@@ -13,7 +13,8 @@ import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary,
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeNBALineups, nbaLineupMiss } from '../lib/sports/nba-lineups.mjs';
-import { nbaPassSummary, nbaPickPassReason, nbaSelectiveVersion, nbaMarketFloor } from '../lib/sports/nba-selection.mjs';
+import { nbaPassSummary, nbaPickPassReason, nbaSelectiveVersion, nbaMarketFloor, nbaGamePassEntry } from '../lib/sports/nba-selection.mjs';
+import { capturePropPicks, propRecordView } from '../lib/sports/prop-record.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
 
 let now = Date.parse('2026-11-05T18:00Z');
@@ -166,12 +167,53 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   const team = (code, player, offset) => ({ team_abbr: code, status: 'confirmed', updated_at: date,
     players: makeProviderPlayers(code, offset).map((p, i) => ({ ...p, player_name: i === 0 ? player.name : p.player_name, role: 'starter', status: 'confirmed' })) });
   const rawLineups = { games: [{ event_id: 3000, teams: [team('LAL', people[0], 10), team('GSW', people[2], 20)] }] };
-  const normal = (feed = l) => recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: feed });
+  // The confirmed-lineup rules (nba-market-4); nba-market-5's injury-report
+  // fallback is checked on its own below.
+  const normal = (feed = l, nbaVersion = 'nba-market-4') => recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: feed, nbaVersion });
   const absent = await normal();
   assert.equal(absent.games[0].state, 'pass');
   assert.equal(absent.games[0].picks.length, 0);
   assert.equal(absent.slates.find((s) => s.day === 'today').picks.length, 0);
   assert.equal(nbaPassSummary(absent.games).games.lineup_unconfirmed, 1, 'the log names the missing lineup');
+  // nba-market-5 (2026-12-13 audit: 0 picks in 68 games, every line waiting
+  // on a confirmed lineup): with no lineup feed the ESPN injury report stands
+  // in, and the picks say the lineup was not confirmed.
+  {
+    const fallback = await normal(l, nbaSelectiveVersion({}));
+    assert.equal(fallback.rank_version, 'nba-market-5');
+    assert.equal(fallback.games[0].picks.length, 2, 'a missing lineup feed no longer passes every game');
+    assert.ok(fallback.games[0].picks.every((p) => p.lineup_unconfirmed === true && p.lineup.source === 'injury_report' && p.lineup.confirmed === false && p.lineup.miss === 'feed_down'));
+    assert.ok(fallback.games[0].picks.every((p) => p.evidence.some((e) => e.label === 'Lineup not confirmed')));
+    assert.ok(fallback.sources.lineups.miss.injury_report_fallback >= 2, 'the fallback lines are counted');
+    assert.ok(Date.parse(fallback.games[0].expires_utc) > now, 'the injury report, not a lineup read, bounds the pick');
+    const entry = nbaGamePassEntry(fallback.games[0]);
+    assert.equal(entry.reason, null); assert.ok(entry.fallback_lines >= 2);
+    assert.equal(nbaGamePassEntry(absent.games[0]).reason, 'lineup_unconfirmed', 'the pass entry names the furthest check');
+    // A lineup posted for his game without him still blocks: that is about the player.
+    const without = structuredClone(rawLineups);
+    without.games[0].teams[0].players[0] = { ...without.games[0].teams[0].players[0], player_name: 'Someone Else', player_id: 'nba:99' };
+    const posted = await normal({ ...l, lineups: { state: 'ok', observed_utc: date, teams: normalizeNBALineups(without, teamCode) } }, 'nba-market-5');
+    assert.equal(posted.games[0].picks.length, 1, 'a player missing from a posted lineup is not replaced by the injury report');
+    assert.ok(posted.sources.lineups.miss.player_missing > 0 && !posted.games[0].picks.some((p) => p.team === 'lal'));
+    assert.equal(nbaSelectiveVersion({ SPORTS_NBA_LINEUP_FALLBACK: '0' }), 'nba-market-4', 'the switch off keeps confirmed lineups only');
+    assert.equal(nbaSelectiveVersion({ SPORTS_NBA_LOOSE_FLOOR: '0' }), 'nba-market-3');
+    assert.equal(nbaMarketFloor('nba-market-5'), 0.45);
+    // The pass log (2026-12-13): a scan with no pick still writes why, per game.
+    const passStore = { backend: 'r2', rawGet: async (k) => current.has(k) ? Buffer.from(current.get(k)) : null,
+      rawPut: async (k, v) => current.set(k, String(v)), withLease: async (_, fn) => ({ busy: false, result: await fn(() => {}) }) };
+    assert.equal((await capturePropPicks({ store: passStore, view: absent, now })).state, 'ok');
+    assert.equal((await capturePropPicks({ store: passStore, view: absent, now, blocked: 'reference_unavailable' })).state, 'ok');
+    const saved = JSON.parse(current.get(sportsKey('prop-record', { sport: 'nba', season: 2026 })));
+    assert.equal(saved.picks.length, 0); assert.equal(saved.checked_utc, new Date(now).toISOString());
+    const g0 = saved.passes[game.game_id];
+    assert.equal(g0.scans, 2); assert.deepEqual(g0.reasons, { lineup_unconfirmed: 1, reference_unavailable: 1 });
+    assert.equal(g0.last.reason, 'reference_unavailable', 'a scan whose book feed failed says so');
+    const rec = await propRecordView({ load: recordLoader(passStore), sport: 'nba', seasons: [2026], now });
+    assert.deepEqual(rec.pass_log.by_reason, { reference_unavailable: 1 });
+    assert.equal(rec.pass_log.recent[0].reasons_seen.lineup_unconfirmed, 1);
+    assert.equal(rec.freshness.checked_utc, new Date(now).toISOString());
+    current.delete(sportsKey('prop-record', { sport: 'nba', season: 2026 }));
+  }
   const projected = structuredClone(rawLineups);
   projected.games[0].teams[0].status = 'expected';
   const oneTeam = await normal({ ...l, lineups: { state: 'ok', observed_utc: date, teams: normalizeNBALineups(projected, teamCode) } });
@@ -183,7 +225,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   // Looser price check (2026-12-04): the switch off puts the 50% rules back.
   const strict = await recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: l, nbaVersion: nbaSelectiveVersion({ SPORTS_NBA_LOOSE_FLOOR: '0' }) });
   assert.equal(strict.rank_version, 'nba-market-3', 'the switch off goes back to nba-market-3');
-  assert.equal(nbaSelectiveVersion({}), 'nba-market-4');
+  assert.equal(nbaSelectiveVersion({}), 'nba-market-5');
   assert.equal(nbaMarketFloor('nba-market-3'), 0.5); assert.equal(nbaMarketFloor('nba-market-4'), 0.45);
   {
     const near = { lineup: { role: 'starter' }, role: { risk_flags: [] }, features: {}, market: { state: 'supported', low: 0.47 } };

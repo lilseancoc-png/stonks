@@ -116,7 +116,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-4` picker** (`nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-5` picker** (`nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose lowest conservative estimate is above 45% (above 50% under
@@ -133,6 +133,40 @@ still lists the team's previous game, a team code or player id mismatch, two
 lineups, posted after tip). A game can have
 zero or one standard leg. The daily slate includes qualifying standard and
 Goblin More offers across different teams and can pass entirely.
+
+**`nba-market-5` (2026-12-13 audit).** From 2026-11-30 to 2026-12-13 the
+selective rules issued no pick in 68 games and the record stopped changing at
+its 2026-11-29 write. Read from the code (the scan logs were not readable
+during the audit, so unverified): every line needs PropLine's confirmed five
+for its exact event and team, read within five minutes, and the hourly scan
+rarely lands between the confirmed five being posted and the tip, so nearly
+every line passed as `lineup_unconfirmed`. Under `nba-market-5` a lineup
+missing for a feed-level reason (`NBA_FEED_MISS` in
+`lib/sports/nba-selection.mjs`: feed down or stale, not posted, team code,
+posted after the start, two lineups) falls back to the latest ESPN injury
+report (already required fresh; a player listed Out or questionable is
+skipped as before). The pick carries `lineup: { source: 'injury_report',
+confirmed: false, miss }`, `lineup_unconfirmed: true` and a "Lineup not
+confirmed" reason line; its expiry follows the injury report, not a lineup
+read. A player missing from a posted lineup, or listed under another id, still
+blocks. Owner Settings switch "NBA lineup fallback"
+(`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
+
+**Pass log and freshness (2026-12-13).** Each NBA scan under the selective
+rules writes, per upcoming game, why it had no pick pair into the prop record
+(`passes`, `nbaGamePassEntry` / `notePasses`): the last check's reason and
+line counts per check, the rebounds/assists picker's reason, scans per reason,
+first and last check; a scan whose PrizePicks, injury or book feed failed logs
+that (`blocked`) before it stops. The record's `checked_utc` is the last scan;
+`updated_utc` stays the last pick or closing line. `propRecordView` returns
+`freshness` (last pick, last write, last scan, `stale` after 2 days for NBA,
+8 for NFL) and `pass_log` (last 14 days by reason, latest 30 games); the
+record page shows both and MCP `sports_get_prop_record` warns `STALE_RECORD`.
+The record (`cohort`) and `nba_research` (`cohort`, `issued_by_rules`) are
+different cohorts: the research collector's first captured pair per game
+under the nba-market rules, graded by the collector, against the record's
+first issued pick per team under every rule set, re-checked for freshness
+when written and skipped on a scan whose book feed failed.
 
 The **Rebounds & assists** toggle uses those same checks and requires
 agreement from a separate player-tracking forecast. It displays qualifying
@@ -326,6 +360,12 @@ player with no stat, so a missing NFL row can mean the player sat or played
 and recorded none: it waits for stats, and once the game's other rows are
 stored and three days of corrections have passed it becomes `no_stats`
 ("No stat line"), left out of the win rate like a void (since 2026-11-11).
+Since 2026-12-13 two cases are settled instead: a player with a stored row
+(a stat row or a snap-count zero row, so he played) whose pick stat is blank
+is graded with the blank as 0 (`actual_from: 'played_no_stat_line'`; a combo
+keeps its present parts), and a missing row in a game whose snap counts are
+stored (he had no offensive snap) is a void. `no_stats` is left only when the
+game's snap counts are missing. Both still wait the three days first.
 These are stat results, not operator-specific reboot/payout settlements.
 
 Win rate excludes push, void, no-stat-line and pending rows. Results are broken down by
@@ -454,7 +494,7 @@ else related". Read-only public data: no account, key or order. No AI call.
   team (nickname, abbreviation, soccer name) and a start within 12 hours.
 - **Prices.** Tight contracts only (10c wide at most, 3c to 97c). Each bet
   keeps bid, ask, the mid as the chance and the **cost of a $1 payout after
-  fees** (Kalshi 0.07 x P x (1 - P), Polymarket US its market fee rate x P x
+  fees** (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate x P x
   (1 - P); none counted for International) with the American price of that
   cost. The other side of a two-way contract is 1 - ask / 1 - bid.
 - **Main line.** Per venue the moneyline and the home spread and total rung
@@ -566,7 +606,7 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
   Kalshi tries the series names in order (some markets have two); Polymarket
   US is read by league tag, 8 pages of 100 at most, matched by slug.
 - **Each outcome.** Bid, ask, mid, cost of a $1 payout after the venue's fee
-  (Kalshi 0.07 x P x (1 - P); Polymarket US its market fee rate), American
+  (Kalshi 0.07 x C x P x (1 - P) an order, rounded up to the cent, one contract counted; Polymarket US its market fee rate), American
   price, Kalshi's volume and open interest (Polymarket US gives none), and in a
   one-winner market its fair chance: the mids scaled to 100%, the overround
   kept as `book_sum`. Playoff spots are not scaled. Quotes wider than 10c are
@@ -729,14 +769,24 @@ request, no AI call. Research only: never a pick, a model input or an order.
   old (Polymarket International is not tradable from the US and is left out).
   Tiers: **better than fair** (1%+ over the other books' fair chance and not
   stale), **model lean** (the team model's market passed its held-out check,
+  since 2026-12-13 also beat the books' no-vig Brier there (`beats_market`),
   it has its own view and sits 3+ points above the books), **best price**.
 - **Spreads and totals.** The books' consensus landing spot (median of each
   book's line moved by its no-vig chance) priced at every book's number and the
-  venues' lines. Book prices for these are not stored, so -110 is assumed
-  (`price_assumed`, never "better than fair"). Since 2026-12-11 a Kalshi or
-  Polymarket US rung counts only where the consensus curve puts it at 25-75%
-  (`BEST_BETS.venueChance`). Far rungs were priced off the normal curve's tail
-  and kept ranking 4-cent longshots as "better than fair".
+  venues' lines. Since 2026-12-13 (rules `best-bets-2`) each book's own
+  spread / total price is stored in the line history and used; an older step
+  has none, so -110 is assumed there (`price_assumed`, never "better than
+  fair"). A whole-number line can push (the chance leaves the push out, the
+  return refunds it) and NFL margins carry extra weight at key numbers (3, 7,
+  6, 10, 14; approximate shares, `NFL_KEY_WEIGHTS` in team-model.mjs). Since
+  2026-12-11 a Kalshi or Polymarket US rung counts only where the consensus
+  curve puts it at 25-75% (`BEST_BETS.venueChance`); since 2026-12-13 also
+  within `BEST_BETS.venueLineGap` of the books' main line (NBA 4 / 3, NFL 3 /
+  3, MLB 1 / 1, soccer 0.5 / 0.5 for total / margin). "Better than fair" is
+  paused for totals (`paused_tier`) until the new rules build a record. Each
+  frozen and graded pick carries `rules` and its stated `chance`; the record
+  summary adds `by_rules`, `chance_check` (stated vs won per list and per
+  list:tier:rules) and `paused`.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -796,7 +846,8 @@ writes). Research only: never a pick, a model input or an order.
   against the others' median (NBA 3 / 2.5 points, NFL 2 / 2, MLB 1 / 0.75,
   soccer 0.4 / 0.4 goals for total / margin), the chance through the same
   helper at the team model's own fitted width, the team model's chance on
-  the bet above 50%, -110 assumed (`price_assumed`, tier **price assumed**).
+  the bet above 50%, at the book's own stored price (since 2026-12-13), -110
+  assumed on an older step (`price_assumed`, tier **price assumed**).
   Moneylines: a book's no-vig chance 4+ points under the other books' median
   while the team model gives more than that book; the bet at its own price
   (three-way for soccer).
@@ -1213,7 +1264,14 @@ depending on the sport, it has sound reasoning for everything." `sports_game_day
   chances passed the held-out check and the model holds its own view (expected
   margin 1+ point from the books' spread, 1.5+ from the total). A model that
   starts from the books' line and keeps it differs only by the width of its
-  curve, so that gap is shown and called "No lean".
+  curve, so that gap is shown and called "No lean". Since 2026-12-13 a lean
+  also needs the market's held-out Brier to beat the books' no-vig chances
+  on the same games (`beats_market`, `lean_ready` in the model summary; a
+  validated market that does not is `trails_market` in the odds check). The
+  served winner chance is the model's mixed with the books' no-vig moneyline
+  when the game has book prices (`win_mix.weight` on the model, fitted on
+  training games with 100+ book prices, else 0.5; the model's own chance is
+  `win_model`).
 - **Who plays.** Out and questionable from ESPN's report, the NFL official
   report for NFL, NBA starting lineups when posted, MLB probable starters.
 - **Weather.** The tracked game-window record (see "Game-day weather" above)
@@ -2032,7 +2090,14 @@ all-normal one. Since 2026-12-11 a Goblin not below or a Demon not above the
 stored normal line counts as unclear (❔), not as a Goblin or Demon: its
 entry is its own pricing class and breakeven-table mix (`u1`), and is left
 out of the Goblin / Demon payout and gap reads (`left_out_unclear`). The
-typed label stays on the record. The props board and the issued props record still use
+typed label stays on the record. Since 2026-12-13 (audit F8) a line typed
+normal that sits that line-type gap below or above the stored normal line
+(`looks_goblin` / `looks_demon`) is unclear too, instead of pricing as an
+all-normal entry; an unclear pick's text leads with ❔ and reads "Demon label"
+(or "Normal label") with why, instead of the typed 😈 and "Demon"; new records
+store the pricing icons in `structure.line_icons`; and `recent` recomputes
+icons, unclear count and `shape_key` from the legs, so older records read the
+same way. The props board and the issued props record still use
 standard lines only (Goblins for the NBA pair tool, as before).
 
 **Promos (2026-11-20, `lib/sports/promo.mjs`).** The owner types what the app

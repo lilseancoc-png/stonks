@@ -6,7 +6,7 @@
 // sports-venue-props-smoke.
 import { readFileSync } from 'node:fs';
 import {
-  readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent, dropOddTotals, ODD_TOTAL_BAND,
+  readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiOrderFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent, dropOddTotals, ODD_TOTAL_BAND,
   venueMainLine, venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES, venuePages,
 } from '../lib/sports/venue-games.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -25,7 +25,11 @@ const GAMES = [G, { game_id: 'g2', status: 'scheduled', start_utc: new Date(NOW 
 
 // ---- rules -------------------------------------------------------------------
 ok(tightQuote(0.40, 0.42) && !tightQuote(0.30, 0.45) && !tightQuote(0.02, 0.05) && !tightQuote(0.95, 0.98) && !tightQuote(0.5, 0.49), 'tight quotes only: 10c wide at most, 3c to 97c');
-ok(near(venueFee('kalshi', 0.5), 0.0175) && near(venueFee('polymarket_us', 0.5, 0.11), 0.0275) && near(venueFee('polymarket_us', 0.5, 9), 0.0275) && venueFee('polymarket_intl', 0.5) === 0, 'fees: Kalshi 0.07, Polymarket US its rate (0.11 fallback), International none');
+ok(near(venueFee('kalshi', 0.5), 0.02) && near(venueFee('polymarket_us', 0.5, 0.11), 0.0275) && near(venueFee('polymarket_us', 0.5, 9), 0.0275) && venueFee('polymarket_intl', 0.5) === 0, 'fees: Kalshi 0.07, Polymarket US its rate (0.11 fallback), International none');
+// 2026-12-13 audit: Kalshi rounds its fee UP to the cent per order of C
+// contracts (ceil(0.07 x C x P x (1 - P)) cents); one contract when no size.
+ok(near(kalshiOrderFee(0.5, 1), 0.02) && near(kalshiOrderFee(0.5, 4), 0.07) && near(kalshiOrderFee(0.5, 100), 1.75) && near(kalshiOrderFee(0.03, 1), 0.01), 'Kalshi order fee: rounded up to the cent (7 cents on 4 at 50c, not 8; 1 cent on one 3c contract)');
+ok(near(venueFee('kalshi', 0.5, null, { contracts: 100 }), 0.0175) && near(venueFee('kalshi', 0.42), 0.02) && near(venueFee('kalshi', 0.42, null, { contracts: 10 }), 0.018) && venueFee('kalshi', 1) === 0, 'per contract: the order fee over its size, a cent or two on one contract');
 ok(kalshiHalfLine({ floor_strike: 217.5 }) === 217.5 && kalshiHalfLine({ floor_strike: 4, strike_type: 'greater' }) === 4.5 && kalshiHalfLine({ floor_strike: 5, strike_type: 'greater_or_equal' }) === 4.5
   && kalshiHalfLine({ yes_sub_title: 'Over 2.5 goals' }) === 2.5 && kalshiHalfLine({ floor_strike: 4 }) === null, 'Kalshi lines read as half points');
 ok(venueKalshiSeries('nba').map((s) => s.ticker).join() === 'KXNBAGAME,KXNBASPREAD,KXNBATOTAL,KXNBATEAMTOTAL', 'Kalshi NBA series: winner, spread, total, team total');
@@ -83,7 +87,7 @@ ok(rec.state === 'ok' && row && Object.keys(rec.games).length === 1, 'read ok; o
 ok(row && ['kalshi', 'polymarket_us', 'polymarket_intl'].every((k) => row.venues[k]?.bets.length), 'all three venues priced the game');
 const K = row.venues.kalshi.bets, P = row.venues.polymarket_us.bets, I = row.venues.polymarket_intl.bets;
 const kChi = K.find((b) => b.market === 'moneyline' && b.team === 'chi');
-ok(kChi && near(kChi.cost, 0.42 + 0.07 * 0.42 * 0.58) && kChi.p === 0.41 && kChi.american === Math.round(100 * (1 - kChi.cost) / kChi.cost), 'Kalshi moneyline: cost = ask + fee, mid chance, American from the cost');
+ok(kChi && near(kChi.cost, 0.42 + 0.02) && kChi.p === 0.41 && kChi.american === Math.round(100 * (1 - kChi.cost) / kChi.cost), 'Kalshi moneyline: cost = ask + fee, mid chance, American from the cost');
 const kAway = K.find((b) => b.market === 'spread' && b.team === 'chi');
 ok(K.some((b) => b.market === 'spread' && b.team === 'orl' && b.line === -4.5) && kAway?.line === 4.5 && near(kAway.ask, 0.52), 'Kalshi "wins by over 4.5": home -4.5 (YES), away +4.5 at 1 - bid (NO)');
 ok(K.filter((b) => b.market === 'total').length === 4 && !K.some((b) => b.line === 240.5), 'Kalshi totals: both sides of each tight rung; a wide rung left out');

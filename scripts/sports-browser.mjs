@@ -319,8 +319,15 @@ try {
           assert(/game=2026_08_chi_sea/.test(asked) && /date=2026-12-06/.test(asked), 'the game asks for its ET game day: ' + asked);
           assert(/Game total/.test(gt) && /SEA expected margin/.test(gt) && /Geno Smíth/.test(gt) && /52\.5 → 57\.5/.test(gt), 'the game panel draws its lines and lists the movers: ' + gt.slice(-700));
           assert.equal(await page.locator(GL + 'svg.sp-ch').count(), 2, 'two game-line charts');
+          // Phones fire resize on scroll: a resize that leaves the width alone
+          // keeps Line moves as the reader left it (2026-12-13 UI audit).
+          await page.locator(GL + '> summary').click();
+          await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+          await page.waitForTimeout(400);
+          assert.equal(await page.locator(GL.trim()).evaluate((d) => d.open), false, 'Line moves stays closed through a resize');
+          await page.locator(GL + '> summary').click();
           await page.unroute(gameUrl, moved); await page.unroute(lhUrl);
-          checks += 3;
+          checks += 4;
         }
         // A player opens a full page in place of the board, with its own address.
         await page.locator('#sports-nfl-root [data-sp-search]').fill('kelce');

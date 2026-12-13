@@ -121,6 +121,14 @@ ok(marginWords('bos', 'sa', -2) === 'SA by 2' && marginWords('bos', 'sa', 3.5) =
 const sprWhy = outlierWhy(spr).join(' ');
 ok(/Bovada has BOS by 1\.5; the other 4 books have BOS by 4\.5, so Bovada sits 3 points further toward NY/.test(sprWhy) && !/by -/.test(sprWhy), 'spread outlier reason names teams, never a negative margin');
 ok(outlierLabel(spr) === 'BOS -1.5 at Bovada' && outlierLabel(ml) === 'BOS to win at Bovada' && outlierLabel(tot) === 'Over 216.5 at Bovada', 'game labels');
+// 2026-12-13: a step with the book's own spread / total prices is priced at them.
+{
+  const gbP = { ...gb, bovada: [[T(1), 216.5, 0.5, 1.5, 0.5, 0.55, -130, 110, null, -120, 100, -115, -105]] };
+  const pb = outlierGameBets({ sport: 'nba', game, gb: gbP, fc }).bets;
+  const pt = pb.find((b) => b.kind === 'total'), ps = pb.find((b) => b.kind === 'spread');
+  ok(pt && pt.price === -120 && !pt.price_assumed && pt.need === 0.5455 && tierOf(pt) === 'better_than_fair', 'total priced at the book\'s own -120 for the Over');
+  ok(ps && ps.price === -115 && !ps.price_assumed && /at Bovada's -115/.test(outlierWhy(ps).join(' ')), 'spread priced at the book\'s own -115 for the home side');
+}
 ok(!outlierGameBets({ sport: 'nba', game, gb }).bets.length && outlierGameBets({ sport: 'nba', game, gb }).diag.no_model > 0, 'no team forecast: no game bet');
 const fcLow = { ...fc, pmf: { margin: pmfNorm(-2, 12, -60, 60), total: pmfNorm(212, 18, 140, 310) } };
 ok(!outlierGameBets({ sport: 'nba', game, gb, fc: fcLow }).bets.some((b) => b.kind !== 'moneyline'), 'model on the off book’s side: no spread or total bet');

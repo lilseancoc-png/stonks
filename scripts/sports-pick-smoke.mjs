@@ -12,6 +12,7 @@ import { NBA_SOURCE, HOOPR_URLS } from '../lib/sports/hoopr.mjs';
 import { NFL_SOURCE, NFLVERSE_URLS } from '../lib/sports/nflverse.mjs';
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
+import { impliedFromAmerican } from '../lib/sports/prop-sources.mjs';
 import { parsePrice, cleanTeamLeg, teamLegLabel, milestoneLabel, teamLegResult, fairOdds, americanOf, neverBothWin, winSpan } from '../lib/sports/bets.mjs';
 import { encodePrefill, decodePrefill } from '../lib/sports/prefill.mjs';
 import { sportsFactory } from './render/sports-client.mjs';
@@ -377,10 +378,19 @@ eq(parsePrice('−200').decimal, 1.5, 'the typographic minus works');
 eq([parsePrice('1.91').decimal, parsePrice('1.91').typed], [1.91, 'decimal']);
 eq([parsePrice('62¢').cents, parsePrice('62c').decimal, parsePrice('.62').decimal], [62, 1.6129, 1.6129], 'Kalshi cents and a chance read the same');
 eq([parsePrice('abc'), parsePrice('-50'), parsePrice('0'), parsePrice('100c'), parsePrice(''), parsePrice(1)], [null, null, null, null, null, null], 'nonsense prices are refused');
+// 2026-12-13 audit: a JSON number reads as its own text (the number 150 was a
+// 150x decimal while the text "150" was +150).
+eq([parsePrice(150).decimal, parsePrice(150).american, parsePrice(-110).american, parsePrice(-110).decimal], [2.5, 150, -110, 1.9091], 'numbers read as American like their text');
+eq([parsePrice(1.91).typed, parsePrice(1.91).decimal, parsePrice(0.62).decimal, parsePrice(1), parsePrice(-50), parsePrice(NaN), parsePrice(Infinity)], ['decimal', 1.91, 1.6129, null, null, null, null], 'number 1.91 is decimal, 0.62 a chance; 1, -50, NaN and Infinity refused');
+for (const n of [150, -110, 1.91, 0.62, 99, 100, 250, -250, 7, 1001, 100000]) eq(parsePrice(n), parsePrice(String(n)), 'number ' + n + ' reads as the text "' + n + '"');
+// American odds below 100 either way are not prices (2026-12-13 audit).
+eq([impliedFromAmerican(-50), impliedFromAmerican(80), impliedFromAmerican(99), impliedFromAmerican(0), impliedFromAmerican(NaN)], [null, null, null, null, null], 'impliedFromAmerican refuses |a| under 100');
+eq([impliedFromAmerican(100), impliedFromAmerican(-100), Math.round(impliedFromAmerican(-110) * 1e4), impliedFromAmerican(150)], [0.5, 0.5, 5238, 0.4], 'and reads real prices as before');
 eq([americanOf(1.909), americanOf(2.5), fairOdds(0.5).american, fairOdds(0.75).american], [-110, 150, 100, -300]);
 { // The page's copy of the parser agrees with the server's.
   const page = sportsFactory({}, { addEventListener() {}, getElementById() { return null; } }, {});
-  for (const raw of ['-110', '+150', '150', '−200', '1.91', '62¢', '62c', '.62', '0.5', '7', '7.0', '+600', '14¢', '99c', 'abc', '-50', '', '1001', '100000', '+100000']) {
+  // Numbers too (a JSON body or the MCP can send one; 2026-12-13 audit).
+  for (const raw of ['-110', '+150', '150', '−200', '1.91', '62¢', '62c', '.62', '0.5', '7', '7.0', '+600', '14¢', '99c', 'abc', '-50', '', '1001', '100000', '+100000', 150, -110, 1.91, 0.62, 7, 100, -50, 1, 1001, 250]) {
     const a = parsePrice(raw), b = page.priceOf(raw);
     eq(b ? { decimal: b.decimal, american: b.american, cents: b.cents } : null, a ? { decimal: a.decimal, american: a.american, cents: a.cents } : null, 'page and server read ' + raw + ' the same');
   }
