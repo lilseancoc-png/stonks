@@ -901,7 +901,7 @@ function engEvidenceNote(t){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' at twice their usual volume or more' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};

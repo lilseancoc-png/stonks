@@ -99,7 +99,7 @@ import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../li
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
-import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
+import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
@@ -4757,6 +4757,7 @@ export function computeImpliedMoveForDate(data, earningsDateStr, earningsSession
 // computeAtm30dIv (the iv-history capture) and the Quant Lab's term-structure
 // read (30d vs ~90d slope). Same nearest-expiration + nearest-strike + call/put
 // average conventions as always so the two horizons stay comparable.
+export const ATM_IV_SIDE_MAX_RATIO = 2.5;
 export function computeAtmIvForDte(data, dteTarget) {
   if (!data?.spot || !data?.chains) return null;
   const spot = data.spot;
@@ -4783,6 +4784,11 @@ export function computeAtmIvForDte(data, dteTarget) {
       if (!chain) return null;
       const atmC = pickAtm(chain.c);
       const atmP = pickAtm(chain.p);
+      // A call and put near the money price the same volatility, give or take
+      // skew and borrow. Far apart, one side is a bad quote (2026-12-11: one
+      // call quoted ten times its put's IV tripled a 30-day read), so the
+      // expiry is left out rather than averaged.
+      if (atmC && atmP && Math.max(atmC.iv, atmP.iv) > ATM_IV_SIDE_MAX_RATIO * Math.min(atmC.iv, atmP.iv)) return null;
       const iv = atmC && atmP ? (atmC.iv + atmP.iv) / 2
         : atmC ? atmC.iv
           : atmP ? atmP.iv
@@ -42707,14 +42713,29 @@ async function main() {
   let tastyMetrics = null;
   const tastyToday = etDateKey(new Date(builtAtIso));
   const tastyIsEtf = (sym) => SECTORS[sym] === "ETF";
-  const tastyOwnOf = (sym) => chains[sym]?.ivRank || null;
+  // Our own IV read for a name: its rank block when it has one (10+ sessions),
+  // else, for a name with under 10 sessions (the only reason attachIvRanks
+  // leaves it off with a history), the session count and newest sample, so
+  // it shows 7 to 9 sessions instead of 0 (2026-12-13 check). A longer
+  // history with no rank block (today's sample failed) stays null as before,
+  // so the engines still read tastytrade's percentile for it.
+  const tastyOwnOf = (sym) => {
+    if (chains[sym]?.ivRank) return chains[sym].ivRank;
+    const ivs = (ivHistory?.get(sym)?.entries || []).filter((e) => isPlausibleOptionIv(e?.iv));
+    if (!ivs.length || ivs.length >= 10) return null;
+    const last = ivs[ivs.length - 1];
+    return { n: ivs.length, pctile: null, iv: Number(Number(last.iv).toFixed(4)), asOf: last.date || null };
+  };
   if (tastyEnabled()) {
     try {
       const prior = await readPriorDataJson(TASTY_METRICS_KEY);
       const out = await refreshTastyMetrics({ symbols: TICKERS, prior: prior && !prior.off ? prior : null, nowMs: Date.parse(builtAtIso) || Date.now() });
-      tastyMetrics = { ...out.payload, checks: tastyChecks(out.payload, chains, tastyToday, { isEtf: tastyIsEtf, ownOf: tastyOwnOf }) };
+      // shadow: the rolling side-by-side log of our IV read against
+      // tastytrade's (TASTY_SHADOW_DAYS ET days, carried from the prior file).
+      const shadow = tastyShadowLog(prior?.shadow, out.payload, tastyToday, tastyOwnOf, { enginesRead: process.env.ENGINES_TASTY_IV !== "0" });
+      tastyMetrics = { ...out.payload, checks: tastyChecks(out.payload, chains, tastyToday, { isEtf: tastyIsEtf, ownOf: tastyOwnOf }), shadow, shadowSummary: tastyShadowSummary(shadow) };
       const ck = tastyMetrics.checks;
-      console.log(`[tastytrade] ${out.stats.fresh}/${out.stats.of} names read, ${out.stats.carried} carried; ${ck.thinIv.length} with a thin own IV history; earnings: ${ck.earningsFilled.length} date(s) and ${ck.earningsSessions.length} time(s) to fill, ${ck.earningsDisagree.length} disagreement(s); ${out.stats.calls} call(s)${out.payload.error ? "; the login or the read failed (prior rows kept)" : ""}`);
+      console.log(`[tastytrade] ${out.stats.fresh}/${out.stats.of} names read, ${out.stats.carried} carried; ${ck.thinIv.length} with a thin own IV history; earnings: ${ck.earningsFilled.length} date(s) and ${ck.earningsSessions.length} time(s) to fill, ${ck.earningsDisagree.length} disagreement(s); ${ck.ivMismatch.length} name(s) where our IV and tastytrade's are far apart; ${out.stats.calls} call(s)${out.payload.error ? "; the login or the read failed (prior rows kept)" : ""}`);
     } catch (err) {
       console.warn(`[tastytrade] skipped (${err?.code || "error"}); prior file kept`);
       tastyMetrics = await readPriorDataJson(TASTY_METRICS_KEY);

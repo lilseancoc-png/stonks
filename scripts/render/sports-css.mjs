@@ -423,6 +423,11 @@ export function renderSportsCss() {
 .sp-table th.sp-l { text-align: left; }
 .sp-table th.sp-n .sp-th { flex-direction: row-reverse; }
 .sp-table td.is-sorted { font-weight: 600; color: var(--text); }
+/* Props board (2026-12-13): sticky player column, game time under the teams, room for the search box. */
+.sp-ln-table td:nth-child(2), .sp-ln-table th:nth-child(2) { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+.sp-ln-table td { white-space: nowrap; }
+.sp-ln-time { display: block; font-size: 11px; }
+.sp-field-q input { width: 13rem; max-width: 100%; }
 .sp-lead td:nth-child(2), .sp-lead th:nth-child(2), .sp-teamtable td:first-child, .sp-teamtable th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
 .sp-more { margin: 10px 0 4px; }
 .sp-leg-chart { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -640,5 +645,9 @@ div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-swing { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
 .sp-swing.is-steady { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 50%, transparent); }
 .sp-swing.is-swingy { color: var(--warn, #b7791f); border-color: color-mix(in srgb, var(--warn, #b7791f) 55%, transparent); }
+/* HTML bar rows with a hover / tap readout (data-ch-tip, shared .ch-tip). */
+.sp-section [data-ch-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
+.sp-section [data-ch-tip]:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 6px; }
+.sp-section [data-ch-tip]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 `;
 }

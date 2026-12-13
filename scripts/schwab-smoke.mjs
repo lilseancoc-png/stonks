@@ -975,4 +975,18 @@ await ok("fix 4: a co-owner can't replace or remove a live sign-in, and the chec
   assert.match(src, /read your Schwab balances, positions, orders and transactions/);
 });
 
+await ok("evaluate_position names Schwab in quote_source apart from tastytrade", async () => {
+  const { liveSourceTracker } = await import("../lib/mcp/position-tools.mjs");
+  const a = liveSourceTracker();
+  a.onSchwab("schwab"); a.tasty = "not reached";
+  const da = a.describe({ live: true, rowFrom: "live Schwab" });
+  assert.equal(da.schwab, "used"); assert.equal(da.tastytrade, "not reached"); assert.equal(a.schwabReads, 1); assert.equal(a.tastyReads, 0);
+  const b = liveSourceTracker();
+  b.onSchwab("fallback-no-login"); b.onEvent("tasty");
+  const db = b.describe({ live: true, rowFrom: "live tastytrade" });
+  assert.match(db.schwab, /^tried; fell back because the Owner's Schwab sign-in/); assert.equal(db.tastytrade, "used"); assert.equal(b.schwabReads, 0);
+  const c = liveSourceTracker(); c.tasty = "not set up";
+  assert.equal("schwab" in c.describe({ live: true }), false, "no Schwab field when Schwab was never set up");
+});
+
 console.log(`schwab smoke: ${passed} groups passed${process.exitCode ? " (with failures)" : ""}`);
