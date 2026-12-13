@@ -438,6 +438,24 @@ for (const row of Object.values(placeholderChain)) {
 }
 ok("IV sample: zero-quote Yahoo placeholders are rejected",
   computeAtmIvForDte({ spot: 100, chains: placeholderChain }, 30) == null);
+// 2026-12-13: a call quote at ten times its put's IV averaged
+// into a false 30-day spike; an expiry whose ATM call and put disagree by more
+// than ATM_IV_SIDE_MAX_RATIO is left out, and a normal skew is not.
+const badSideChain = mkChain(100, 0.41, 0.41);
+for (const row of Object.values(badSideChain)) for (const contract of row.c) if (contract.s === 100) contract.iv = 4.18;
+ok("IV sample: an expiry whose ATM call and put disagree far is left out",
+  computeAtmIvForDte({ spot: 100, chains: badSideChain }, 30) == null);
+// With a second, clean expiry the bad one drops and the read comes from the
+// clean one alone (not averaged toward the bad quote).
+const mixedChain = { ...mkChain(100, 0.41, 0.41) };
+for (const row of Object.values(mixedChain)) for (const contract of row.c) if (contract.s === 100) contract.iv = 4.18;
+const exp45 = exp30 + 15 * 86400;
+mixedChain[String(exp45)] = Object.values(mkChain(100, 0.44, 0.44))[0];
+const mixedIv = computeAtmIvForDte({ spot: 100, chains: mixedChain }, 30);
+ok("IV sample: the bad expiry drops and the clean one alone sets the read",
+  mixedIv != null && Math.abs(mixedIv - 0.44) < 0.001);
+ok("IV sample: an ordinary put skew still averages",
+  Math.abs(computeAtmIvForDte({ spot: 100, chains: mkChain(100, 0.3, 0.42) }, 30) - 0.36) < 0.001);
 const flowNote = buildFlowExplanation({
   symbol: "TEST", side: "call", strike: 110, dte: 5,
   vol: 12_000, oi: 3_000, deltaVol: 4_500, tape: "ask",
