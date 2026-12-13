@@ -550,7 +550,7 @@ export function sportsFactory(host, doc, options) {
           : '<p class="sp-muted">No player games stored for this team this season.</p>') + '</div>';
     }).join('');
     const sections = {
-      players: '<div class="sp-teams">' + teams + '</div><p class="sp-note">Season averages before this matchup. Bars show up to ten games, oldest first. Green is above the displayed average and red is below. Inspect a bar for its game and recorded line.</p>',
+      players: '<div class="sp-teams">' + teams + '</div><p class="sp-note">Season averages before this matchup. Bars show up to ten games, oldest first. Green is above the displayed average and red is below. Hover over or tap a bar for its game and recorded line.</p>',
       matchup: matchupHtml(lg, pick) + sleeperGameHtml(lg) + weatherGameHtml(lg),
       markets: teamBetsHtml(lg) + '<div data-sp-part="game-lines">' + gameLinesHtml(lg) + '</div><div data-sp-part="game-books">' + gameBooksHtml(lg) + '</div>',
     };
@@ -2029,7 +2029,11 @@ export function sportsFactory(host, doc, options) {
   function gameLinesHtml(lg) {
     const L = league(lg), G = L.glh;
     if (!G || G.id !== L.gameId) return '';
-    const open = (body) => '<details class="sp-matchup sp-lh-game" open><summary>Line moves</summary>' + body + '</details>';
+    // Keep the reader's open or closed choice for this game across repaints
+    // (data loading, a resize).
+    const was = part('sports-' + lg, 'game-lines')?.querySelector('details.sp-lh-game');
+    const keepOpen = !was || was.getAttribute('data-sp-glh-game') !== String(G.id) || was.open;
+    const open = (body) => '<details class="sp-matchup sp-lh-game" data-sp-glh-game="' + escape(G.id) + '"' + (keepOpen ? ' open' : '') + '><summary>Line moves</summary>' + body + '</details>';
     if (G.none) return '';
     if (G.err) return open(errorBox(G.err, 'game-lines'));
     if (!G.data) return open('<p class="sp-loading">Loading the line history…</p>');
@@ -2044,8 +2048,15 @@ export function sportsFactory(host, doc, options) {
       const measured = panel?.querySelector('.sp-ch-wrap')?.clientWidth;
       const room = (panel?.clientWidth || part('sports-' + lg, 'game')?.clientWidth || host.innerWidth || 720) - 32;
       const width = measured || (room >= 1218 ? (room - 18) / 2 : room);
-      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { width, label: 'Game total over time', labels: false, start, end: start }) + '</div>' +
-        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { width, label: home + ' expected margin over time', labels: false, start, end: start }) + '</div></div>';
+      // Each chart's text alternative names where the line opened, where it
+      // is now and how often it moved, since the move sizes are drawn on the
+      // chart only when it is wide and not crowded (and in the readout).
+      const said = (vals) => { const v = vals.filter(isNum), moves = v.filter((x, i) => i && x !== v[i - 1]).length;
+        return v.length ? ': opened at ' + fv(v[0]) + ', latest ' + fv(v[v.length - 1]) + ', ' + moves + ' move' + (moves === 1 ? '' : 's') : ''; };
+      const showMoves = (vals) => width >= 560 && vals.filter((x, i) => i && isNum(x) && x !== vals[i - 1]).length <= 12;
+      const totals = gl.map((p) => p.total), margins = gl.map((p) => p.home_margin);
+      charts = '<div class="sp-lh-pair"><div class="sp-ch-wrap"><h6>Game total</h6>' + stepChartSvg([{ name: 'Total', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.total })) }], { width, label: 'Game total over time' + said(totals), labels: showMoves(totals), start, end: start }) + '</div>' +
+        '<div class="sp-ch-wrap"><h6>' + escape(home) + ' expected margin</h6>' + stepChartSvg([{ name: home + ' margin', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, hover: true, pts: gl.map((p) => ({ t: lhMs(p.time_utc), v: p.home_margin, tip: isNum(p.home_win) ? home + ' win ' + lhPct(p.home_win) : '' })) }], { width, label: home + ' expected margin over time' + said(margins), labels: showMoves(margins), start, end: start }) + '</div></div>';
     }
     const moved = D.series.filter((s) => s.summary.changes > 0);
     const rows = moved.slice(0, 40).map((s) => {
@@ -2145,9 +2156,10 @@ export function sportsFactory(host, doc, options) {
       (isNum(D.line) ? '<span><i class="sp-key-line sp-key-ref"></i>Line ' + escape(fv(D.line)) + '</span>' : '') + (extra || '') + '</p>';
   }
   function tipText(D, it) {
+    const hist = it.g && !D.noPropLine ? historicalLine(it.g, D.stat, it.v) : '';
     const word = isNum(D.line) ? (it.v > D.line ? 'over ' + fv(D.line) : it.v < D.line ? 'under ' + fv(D.line) : 'on the line') : (it.v > D.avg ? 'above the average' : it.v < D.avg ? 'below the average' : 'on the average');
     return it.when + '\n' + fv(it.v) + ' ' + (D.unitText || unitWord(D.stat)) + ' · ' + word + (isNum(D.line) ? ' (comparison line ' + fv(D.line) + ')' : ' (' + f1(D.avg) + ')') +
-      (it.g ? '\n' + historicalLine(it.g, D.stat, it.v) : '');
+      (hist ? '\n' + hist : '');
   }
 
   // Bars: one per game, oldest on the left. Green above the average (or the
@@ -2415,7 +2427,9 @@ export function sportsFactory(host, doc, options) {
       return { g: p.it.g, v: Math.round((p.it.v / p.o) * per * 100) / 100, home: p.it.home, opp: p.it.opp, date: p.it.date, when: p.it.when + ' · ' + fv(p.it.v) + ' in ' + fv(p.o) + ' ' + UNIT_MANY[os], roll: (sum(w.map((q) => q.it.v)) / sum(w.map((q) => q.o))) * per };
     });
     const vals = items.map((x) => x.v), overall = (sum(raw.map((p) => p.it.v)) / sum(raw.map((p) => p.o))) * per;
-    const R = { stat: D.stat, unitText: unitWord(D.stat) + ' ' + unit, items, vals, avg: overall, line: null, ref: overall };
+    // A rate is not comparable with a full-game PrizePicks line, so the rate
+    // chart's readout leaves the recorded line out (noPropLine).
+    const R = { stat: D.stat, unitText: unitWord(D.stat) + ' ' + unit, items, vals, avg: overall, line: null, ref: overall, noPropLine: true };
     const l5 = raw.slice(-5), rate5 = (sum(l5.map((p) => p.it.v)) / sum(l5.map((p) => p.o))) * per;
     const vol = avgOf(raw.map((p) => p.o)), vol5 = avgOf(l5.map((p) => p.o));
     return legendHtml(R, '<span><i class="sp-key-line sp-key-roll"></i>5-game rate</span>') + trendSvg(R) +
@@ -2512,33 +2526,39 @@ export function sportsFactory(host, doc, options) {
       '<div data-sp-part="chart-body">' + chartBodyHtml(lg) + '</div>';
   }
 
-  // A small ten-game bar chart for a table row, coloured against the row's
-  // own average of those games.
+  // The pregame PrizePicks line the archive kept for this game (since
+  // 2026-11-11). Games the page did not look up carry no prop_lines and get
+  // no note; looked-up games with no line say so.
   function historicalLine(game, stat, value) {
-    const line = game?.prop_lines?.[stat];
-    if (!isNum(line)) return 'Pregame PrizePicks line unavailable';
+    if (!game || !game.prop_lines) return '';
+    const line = game.prop_lines[stat];
+    if (!isNum(line)) return 'No pregame PrizePicks line recorded';
     return 'Last recorded PrizePicks line ' + fv(line) + ' · ' +
       (value === line ? 'on the line' : fv(Math.abs(value - line)) + (value > line ? ' over' : ' under'));
   }
 
+  // A small ten-game bar chart for a table row, coloured against the row's
+  // own average of those games.
   function sparkSvg(vals, what, stat, games) {
     const points = (vals || []).map((value, i) => ({ value, game: games[i] })).filter((p) => isNum(p.value)).reverse();
     if (!points.length) return '<span class="sp-muted">—</span>';
     const v = points.map((p) => p.value), a = avgOf(v), W = 144, H = 44, slot = W / 10;
     const lo = Math.min(0, ...v), hi = Math.max(...v, a, 1);
     const y = (x) => 2 + ((hi - x) / (hi - lo)) * (H - 4);
-    const hov = [];
+    const hov = [], said = [];
     const bars = points.map(({ value, game }, i) => {
       const cx = W - (points.length - i - 0.5) * slot, top = Math.min(y(value), y(0));
       const when = game ? fmtDay(game.date) + ' ' + String(game.date).slice(0, 4) + ' · ' +
         (game.home ? 'vs ' : '@ ') + String(game.opponent).toUpperCase() : 'Game ' + (i + 1);
-      const tip = when + '\n' + what + ' · ' + fv(value) + '\n' + historicalLine(game, stat, value) + '\nChart average ' + f1(a);
+      const hist = historicalLine(game, stat, value);
+      const tip = when + '\n' + what + ' · ' + fv(value) + (hist ? '\n' + hist : '') + '\nChart average ' + f1(a);
       hov.push({ x: cx, y: top, label: tip });
+      said.push(when + ': ' + fv(value) + (hist ? ' (' + hist + ')' : ''));
       return '<rect class="sp-bar ' + sideCls(value, a) + '" x="' + (cx - slot / 2 + 1.5).toFixed(1) + '" y="' + top.toFixed(1) +
         '" width="' + (slot - 3).toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y(value) - y(0))).toFixed(1) + '"/>';
     }).join('');
     return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' +
-      escape(what + ', oldest to newest: ' + v.join(', ') + '; average ' + f1(a)) + '"' + hoverAttr(hov) + '>' + bars +
+      escape(what + ', oldest to newest: ' + said.join('; ') + '. Average ' + f1(a)) + '"' + hoverAttr(hov) + '>' + bars +
       '<line class="sp-ch-avg" x1="0" x2="' + W + '" y1="' + y(a).toFixed(1) + '" y2="' + y(a).toFixed(1) + '"/></svg>';
   }
 
@@ -5024,7 +5044,14 @@ export function sportsFactory(host, doc, options) {
       const lg = leagueOf(state.page);
       if (!lg) return;
       fitCharts(state.page);
-      if (part(state.page, 'game-lines')?.clientWidth) paint(state.page, 'game-lines', gameLinesHtml(lg));
+      // Phones fire resize when the address bar shows or hides during a
+      // scroll: repaint Line moves only when its chart width really changed
+      // (as fitCharts does), so the box, its scroll and focus stay put.
+      const glWrap = part(state.page, 'game-lines')?.querySelector('.sp-ch-wrap');
+      const glSvg = glWrap?.querySelector('svg.sp-ch');
+      const drawnW = glSvg ? Number(String(glSvg.getAttribute('viewBox') || '').split(' ')[2]) : NaN;
+      const nowW = glWrap ? Math.round(Math.max(240, Math.min(1800, glWrap.clientWidth))) : 0;
+      if (glWrap?.clientWidth > 0 && !(Math.abs(nowW - drawnW) < 16)) paint(state.page, 'game-lines', gameLinesHtml(lg));
     }, 150);
   });
   // A hidden tab stops its timer. Returning to it must restart the live

@@ -324,6 +324,16 @@ export function renderSportsCss() {
 .sp-builder-help[open] .sp-steps { margin-top: 12px; }
 .sp-section .sp-game-table { display: table; width: 100%; min-width: 760px; }
 .sp-spark-cell { width: 12%; }
+/* Phones (2026-12-13 UI audit): the game player table keeps the player names
+   in view while it scrolls sideways, drops the desktop minimum width and
+   draws the ten-game bars at half size (the viewBox scales, so the readout
+   still lines up). */
+.sp-section .sp-game-table td.sp-pl, .sp-section .sp-game-table thead th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+@media (max-width: 560px) {
+  .sp-section .sp-game-table { min-width: 0; }
+  .sp-section .sp-game-table td.sp-pl { min-width: 7em; max-width: 9em; }
+  .sp-game-table .sp-spark { width: 80px; height: auto; }
+}
 .sp-section .sp-lh-pair svg { max-width: 100% !important; }
 .sp-section [data-sp-game-group][hidden], .sp-bb-grid > [hidden] { display: none; }
 .sp-ctl, .sp-ch-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
