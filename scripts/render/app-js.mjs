@@ -30,6 +30,7 @@ import {topPicksMarketClientFactory} from './top-picks-market-client.mjs';
 import { historicalDataFactory } from './historical-data-client.mjs';
 import { partyTrackerFactory } from './party-tracker-client.mjs';
 import { sportsFactory } from './sports-client.mjs';
+import { oddsCalcFactory } from '../../lib/sports/odds-calc.mjs';
 import { decodePrefill as sportsDecodePrefill } from '../../lib/sports/prefill.mjs';
 import { SPORTS_STATS, SOCCER_LEAGUES } from '../../lib/sports/schema.mjs';
 // The Sports pages' stat names and groups (no combo recipes: the server sums those).
@@ -926,7 +927,7 @@ ${scenarioEventPhase.toString()}
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
-  var chHover = { svg: null, pts: null, tip: null, line: null, dot: null };
+  var chHover = { svg: null, pts: null, el: null, tip: null, line: null, dot: null };
   function chEnsureNodes(){
     if (chHover.tip) return;
     var tip = document.createElement('div'); tip.className = 'ch-tip'; tip.setAttribute('role', 'status');
@@ -942,7 +943,7 @@ ${scenarioEventPhase.toString()}
       chHover.line.style.display = 'none';
       chHover.dot.style.display = 'none';
     }
-    chHover.svg = null; chHover.pts = null;
+    chHover.svg = null; chHover.pts = null; chHover.el = null;
   }
   function chShow(svg, clientX, clientY){
     var pts = (svg === chHover.svg) ? chHover.pts : null;
@@ -995,21 +996,39 @@ ${scenarioEventPhase.toString()}
     chHover.dot.style.display = '';
     chHover.dot.style.left = sp.x + 'px';
     chHover.dot.style.top = sp.y + 'px';
+    chTipAt(String(best[2] || ''), sp.x, sp.y);
+  }
+  // Fill the shared tooltip ('\\n' in a label = a line break) and place it
+  // above (x, y), flipping below when clipped at the top and clamped to the
+  // viewport horizontally (flip to the left of the point near the edge).
+  function chTipAt(label, x, y){
+    chEnsureNodes();
     var tip = chHover.tip;
-    var lines = String(best[2] || '').split('\\n');
+    var lines = String(label || '').split('\\n');
     var htmlOut = '';
     for (var li=0; li<lines.length; li++) htmlOut += '<span class="' + (li ? 'ch-tip-line' : 'ch-tip-lead') + '">' + escapeHtml(lines[li]) + '</span>';
     tip.innerHTML = htmlOut;
     tip.style.display = '';
-    // Above the dot, flipping below when clipped at the top, and clamped to
-    // the viewport horizontally (flip to the left of the dot near the edge).
     var tw = tip.offsetWidth, th = tip.offsetHeight;
-    var vx = sp.x + 12;
-    if (vx + tw > window.innerWidth - 8) vx = Math.max(8, sp.x - tw - 12);
-    var vy = sp.y - th - 12;
-    if (vy < 8) vy = Math.min(window.innerHeight - th - 8, sp.y + 14);
+    var vx = x + 12;
+    if (vx + tw > window.innerWidth - 8) vx = Math.max(8, x - tw - 12);
+    var vy = y - th - 12;
+    if (vy < 8) vy = Math.min(window.innerHeight - th - 8, y + 14);
     tip.style.left = vx + 'px';
     tip.style.top = vy + 'px';
+  }
+  // HTML bar charts (no SVG to snap to): any element carrying
+  // data-ch-tip="label" shows the same tooltip at the pointer's x, above the
+  // element, on hover, tap or keyboard focus. No crosshair or dot.
+  function chShowEl(el, clientX){
+    if (chHover.svg) chHide();
+    chEnsureNodes();
+    chHover.line.style.display = 'none';
+    chHover.dot.style.display = 'none';
+    chHover.el = el;
+    var rect = el.getBoundingClientRect();
+    var x = clientX == null ? rect.left + rect.width / 2 : Math.max(rect.left, Math.min(rect.right, clientX));
+    chTipAt(el.getAttribute('data-ch-tip'), x, rect.top);
   }
   // Retry / Refresh feedback (2026-11-12). Those buttons re-load their data,
   // but when the answer is the same (still no file, or nothing new since the
@@ -1060,13 +1079,24 @@ ${scenarioEventPhase.toString()}
     function onMove(ev){
       var t = ev.target;
       var svg = (t && t.closest) ? t.closest('svg[data-ch]') : null;
-      if (!svg){ if (chHover.svg) chHide(); return; }
-      chShow(svg, ev.clientX, ev.clientY);
+      if (svg){ if (chHover.el) chHide(); chShow(svg, ev.clientX, ev.clientY); return; }
+      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
+      if (el){ chShowEl(el, ev.clientX); return; }
+      if (chHover.svg || chHover.el) chHide();
     }
+    function onFocus(ev){
+      var t = ev.target;
+      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
+      if (el) chShowEl(el, null);
+      else if (chHover.el) chHide();
+    }
+    function onBlur(){ if (chHover.el) chHide(); }
     // pointermove covers mouse; pointerdown makes a tap show the readout on
     // touch. Scroll/resize invalidate the fixed-position overlay, so hide.
     document.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerdown', onMove, { passive: true });
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
     document.addEventListener('scroll', chHide, { passive: true, capture: true });
     window.addEventListener('resize', chHide);
   })();
@@ -25871,6 +25901,7 @@ ${renderExportBindings()}
     owner: function(){ return HAS_OWNER_ACCESS; },
     go: function(id){ var tab = document.querySelector('[data-page-tab="' + id + '"]'); if (tab) tab.click(); },
     hover: chHoverAttr,
+    oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
     statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},
     soccerLeagues: ${JSON.stringify(SOCCER_LEAGUES.map((l) => ({ id: l.id, label: l.label, short: l.short })))}

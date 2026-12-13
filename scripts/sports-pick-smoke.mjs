@@ -529,5 +529,7 @@ eq((await evaluateEntry({ load: load(), body: { legs: [gsWin({ price: '+120' })]
 console.log(`Sports Pick Builder smoke passed (${checks} checks).`);
 
 // Promos, promo lines, the parlay check and the mirror seed run with the
-// Pick Builder checks (test:sports), in their own file.
+// Pick Builder checks (test:sports), in their own file; so does the Odds &
+// EV calculator.
 await import('./sports-promo-smoke.mjs');
+await import('./sports-odds-calc-smoke.mjs');
