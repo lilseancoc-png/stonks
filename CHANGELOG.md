@@ -20,6 +20,14 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-13
+
+### Added
+- **Sports: every ranked line now gets a grade and a rank, and the record checks them** (Owner ask: "We are constantly evaluating and grading player/moneylines and ranking them"): Best bets puts a letter grade (A to F) and a rank on every PrizePicks line it ranks (grade from the stated chance against the 57.7% break-even) and on both sides of every moneyline (grade from the return at the other books' fair chance), not only the top of each list. The props scan freezes the last copy before each game in `<sport>/best-bets-board.json` (a few days) and the data job grades each finished game once into `best-bets-record.json`'s `board`: by grade and by ranking fifth, the stated chance against the share that won, the Brier score, the return per $1 on moneylines, and whether better grades and higher ranks actually do better (judged from 30+ decided each). Listed picks carry `grade`, `rank` and `rank_of`; `record.board` on the route and MCP `sports_best_bets`. No AI; no new schedule (the hourly props scan and the twice-daily data job). Test `node scripts/sports-grade-board-smoke.mjs` (run by `sports-best-bets-smoke`).
+
+### Fixed
+- **Sports: NFL moneylines, spreads and totals now reach Best bets.** No NFL sportsbook game line was read, so those three NFL lists were always empty and never graded. The props scan now reads them (one more PropLine request a scan, up to 15 a day of the free 1,000); the NFL props model still takes its spread and total from the stored schedule, so NFL player picks do not change.
+
 ## 2026-12-11
 
 ### Added
