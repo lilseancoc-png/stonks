@@ -100,6 +100,7 @@ import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
+import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels, repairMacroHistory, previousMacroClose, closesByDate } from "../lib/macro-levels.mjs";
@@ -42743,6 +42744,28 @@ async function main() {
     console.log("[tastytrade] off (TASTYTRADE=0)");
     tastyMetrics = tastyOffPayload(Date.parse(builtAtIso) || Date.now());
   }
+  // Schwab market data (lib/schwab.mjs, 2026-12-13, docs/schwab.md). The
+  // "Read Schwab market data" step just before this build reads it (that step
+  // alone holds the private store's keys and the Schwab app keys) and writes
+  // data/schwab.json: real-time quotes, index movers, market hours. Kept here
+  // across the wipe; a file this run's step did not write is marked stale.
+  // Owner-only, no AI. SCHWAB=0 writes an empty "off" file.
+  let schwabMarket = null;
+  if (schwabEnabled()) {
+    schwabMarket = await readPriorDataJson(SCHWAB_FILE_KEY);
+    // On Actions the file is this run's only if the step stamped this run's
+    // id; off Actions (a local build), a read in the last 6 hours.
+    const thisRun = schwabFileIsThisRun(schwabMarket, { env: process.env, builtMs: Date.parse(builtAtIso) || Date.now() });
+    if (schwabMarket && !schwabMarket.off && !thisRun) {
+      schwabMarket = { ...schwabMarket, stale: true, carriedForward: true };
+      console.log("[schwab] this run's read did not write the file; the last one is kept (stale)");
+    } else if (schwabMarket) {
+      console.log(`[schwab] ${schwabMarket.off ? `off (${schwabMarket.reason || "off"})` : `${schwabMarket.coverage?.fresh ?? 0}/${schwabMarket.coverage?.of ?? 0} quotes this run`}`);
+    }
+  } else {
+    console.log("[schwab] off (SCHWAB=0)");
+    schwabMarket = schwabOffPayload(Date.parse(builtAtIso) || Date.now());
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -42764,6 +42787,7 @@ async function main() {
   );
   if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
   if (tastyMetrics) await writeFile(resolve(DATA_DIR, TASTY_METRICS_KEY), JSON.stringify(tastyMetrics), "utf8").catch(() => console.warn("[tastytrade] file not written"));
+  if (schwabMarket) await writeFile(resolve(DATA_DIR, SCHWAB_FILE_KEY), JSON.stringify(schwabMarket), "utf8").catch(() => console.warn("[schwab] file not written"));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
   if (corporate) await writeFile(resolve(DATA_DIR, CORPORATE_STRUCTURE_KEY), JSON.stringify(corporate), "utf8");
   await writeLeverageDistress(DATA_DIR, leverageDistress);

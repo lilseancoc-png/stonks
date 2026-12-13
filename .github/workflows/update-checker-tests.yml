@@ -51,6 +51,7 @@ jobs:
           node scripts/engines-mirror-smoke.mjs
           node scripts/webull-quota-smoke.mjs
           node scripts/tastytrade-smoke.mjs
+          node scripts/schwab-smoke.mjs
           npm run test:prediction
           node scripts/prediction-markets-smoke.mjs
           node scripts/quant-labs-smoke.mjs

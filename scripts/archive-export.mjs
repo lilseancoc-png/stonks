@@ -37,7 +37,8 @@ import { archiveDayCsv, browseIndexHtml } from "../lib/archive-browse.mjs";
 import { buildReceipt, RECEIPT_TOKEN_KEY, readReceiptToken } from "../lib/data-archive-receipt.mjs";
 
 export const MANIFEST = "manifest.json";
-const SKIP_RAW = [/^_stonks\/generations\//, /^_stonks\/published\.json$/, /^_stonks\/leases?\//];
+// _stonks/schwab/: the Owner's sealed Schwab sign-in is never exported.
+const SKIP_RAW = [/^_stonks\/generations\//, /^_stonks\/published\.json$/, /^_stonks\/leases?\//, /^_stonks\/schwab\//];
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const safePath = (key) => String(key).split("/").filter((p) => p && p !== "." && p !== "..").join("/");
 

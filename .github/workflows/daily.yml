@@ -641,6 +641,28 @@ jobs:
         # back exactly, the Mac copy and drive copy checksums and clearing.
         run: node scripts/data-archive-smoke.mjs
 
+      - name: Read Schwab market data
+        # Schwab market data (2026-12-13, lib/schwab.mjs, docs/schwab.md). Its
+        # own step: the only one holding both the private store's keys (the
+        # Owner's encrypted 7-day Schwab sign-in lives there) and the Schwab
+        # app keys. Writes the Owner-only data/schwab.json (quotes, index
+        # movers, market hours) for the build to keep. Market data only, no
+        # account, no order. Unset app keys or no sign-in = nothing is read.
+        # The log prints counts only. A failure here never stops the build.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          SCHWAB_APP_KEY: ${{ secrets.SCHWAB_APP_KEY }}
+          SCHWAB_APP_SECRET: ${{ secrets.SCHWAB_APP_SECRET }}
+          # Or one secret holding both (lib/schwab.mjs reads either form).
+          SCHWAB_API_KEY: ${{ secrets.SCHWAB_API_KEY }}
+        run: node --import ./scripts/owner-settings-env.mjs scripts/refresh-schwab.mjs
+
       - name: Build site
         # A hung build must not hold the shared data queue for GitHub's
         # 6-hour default (review 2026-11-22; the longest recent build ran 17
