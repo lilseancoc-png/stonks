@@ -16,8 +16,23 @@ list of paths.
 | Balances, positions, orders, transactions | MCP `schwab_account`, `schwab_orders`, `schwab_transactions` | Live, when asked; never saved |
 
 All MCP tools are Owner only. Account numbers show as their last four digits;
-Schwab's account hashes stay in memory for one request. Long digit runs in
-descriptions are cut to their last four.
+Schwab's account hashes stay in memory for one request and are scrubbed from
+every error. Long digit runs in descriptions are cut to their last four.
+
+The eight `schwab_*` tools count against the live-tool budget (20 calls a
+minute per session), and every result is capped at 48 KB (a `TRIMMED` warning
+says when rows were cut). Symbols are canonical: `BRK.B`, `BRK/B` and `brk-b`
+all read `BRK-B`. Dates must be real calendar days (`YYYY-MM-DD`). The MCP
+reads the sign-in through a reader that can open only the token file and
+write nothing.
+
+Units: option chain prices are dollars per share (multiply by the contract
+multiplier, usually 100; `nonStandard` contracts are flagged and never
+matched to a held position), greeks per share, volatility in percent.
+Fundamentals keep Schwab's units (percent fields are percent). Mover
+`changePct` is derived from the price change when both prices are present;
+otherwise Schwab's `netPercentChange` is read as a fraction. Confirm this on
+the first signed-in read.
 
 ## Sign-in
 
@@ -38,8 +53,14 @@ token. The daily read warns two days before the sign-in runs out; after it
 runs out every Schwab reader falls back to its old source.
 
 The login sets a 10-minute `ms_schwab_state` cookie (path `/api/auth`,
-HttpOnly, Secure, SameSite=Lax); the callback checks it against the `state`
-Schwab returns (timing-safe) and needs the Owner session.
+HttpOnly, Secure, SameSite=Lax); the callback refuses any request without both
+the cookie and Schwab's `state` (32 hex characters each), compares them
+timing-safe, and needs the Owner session.
+
+A token rotation writes only if the stored sign-in has not changed since it was
+read, so a "forget" (or a newer sign-in) is never undone by a run already in
+flight. The sealed token lives under `_stonks/schwab/`, which the data archive
+and the archive export skip.
 
 ## Settings
 
@@ -55,6 +76,16 @@ Schwab returns (timing-safe) and needs the Owner session.
 Without the Vercel variables, sign-in can't run and nothing changes for any
 page or tool. Schwab's own MCP server (schwab.com, for ChatGPT and Claude) is a
 separate product; this integration is Mingstreet's own.
+
+## Data health
+
+The Schwab row reads **ok** with a note while it waits for the Owner's first
+sign-in (readers use tastytrade and Yahoo), and ok with the expiry date when
+the sign-in is close to running out. A sign-in that ran out, was made under
+another app key, or can't be opened reads **partial**, which opens the data
+health issue after three build days. On Actions, `schwab.json` counts as this
+build's only if its `runId` matches the run; movers carried from an earlier
+read are marked stale and dropped after the carry window.
 
 ## Limits and cost
 

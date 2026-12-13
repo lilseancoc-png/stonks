@@ -19,6 +19,9 @@ import {
 } from "../lib/schwab.mjs";
 import { researchUniverse } from "../lib/site-catalog/universe.mjs";
 
+// This workflow run (GitHub Actions), or null off Actions.
+export const schwabRunId = (env = process.env) => (env.GITHUB_RUN_ID ? `${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT || "1"}` : null);
+
 const DATA_DIR = resolve(process.env.DATA_DIR || "data");
 const out = resolve(DATA_DIR, SCHWAB_FILE_KEY);
 
@@ -51,10 +54,15 @@ export async function runSchwabRead({ env = process.env, store = null, fetchImpl
       creds, refreshToken: tok.refreshToken, env, maxCalls: 30, ...(fetchImpl ? { fetchImpl } : {}), ...(paceMs != null ? { paceMs } : {}),
       // Schwab normally returns the same refresh token; keep a new one if it
       // does not, without moving the 7-day end.
-      onRotate: (next) => saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt) || nowMs, refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null }),
+      // Only over the same sign-in: never over a newer one or after a forget.
+      onRotate: (next) => saveSchwabToken({ store: s, creds, refreshToken: next, issuedAtMs: Date.parse(tok.record.issuedAt) || nowMs, refreshExpiresAtMs: Date.parse(tok.record.refreshExpiresAt) || null, onlyIfIssuedAt: tok.record.issuedAt || null }),
     })
     : null;
   const res = await refreshSchwabMarket({ symbols, prior: before && !before.off ? before : null, client, status: st, nowMs });
+  // Which workflow run wrote the file: build.mjs keeps it fresh only for its
+  // own run (a file from an earlier run is marked stale).
+  const runId = schwabRunId(env);
+  if (runId) res.payload.runId = runId;
   log(`[schwab] ${res.stats.fresh}/${res.stats.of} quotes read, ${res.stats.carried} carried; movers for ${Object.keys(res.payload.movers || {}).length} index(es); ${res.stats.calls} call(s)${res.payload.error ? `; ${res.payload.error}` : ""}`);
   if (client?.stats?.errors?.length) log(`[schwab] first error: ${client.stats.errors[0]}`);
   return res.payload;

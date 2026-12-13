@@ -659,6 +659,8 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           SCHWAB_APP_KEY: ${{ secrets.SCHWAB_APP_KEY }}
           SCHWAB_APP_SECRET: ${{ secrets.SCHWAB_APP_SECRET }}
+          # Or one secret holding both (lib/schwab.mjs reads either form).
+          SCHWAB_API_KEY: ${{ secrets.SCHWAB_API_KEY }}
         run: node --import ./scripts/owner-settings-env.mjs scripts/refresh-schwab.mjs
 
       - name: Build site

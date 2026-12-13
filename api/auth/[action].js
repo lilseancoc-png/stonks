@@ -53,7 +53,8 @@
 //                       (?s=SYMBOLS for anyone, ?o=<signed token> for an
 //                       Owner's synced watchlist; lib/calendar-ics.mjs)
 //   schwab-login     -> Owner-only: start the Schwab sign-in (redirect to
-//                       Schwab; lib/schwab.mjs). Market data only.
+//                       Schwab; lib/schwab.mjs). Read only: market data and,
+//                       for the Owner's MCP account tools, account data.
 //   schwab-callback  -> Schwab's answer (the registered callback URL): swaps
 //                       the code server-side and stores the refresh token
 //                       encrypted in the private store
@@ -2021,8 +2022,10 @@ async function webullData(req, res) {
 }
 
 // --- Schwab sign-in (2026-12-13, lib/schwab.mjs) -----------------------------
-// Market data only: the stored sign-in is used for quotes, option chains,
-// movers and market hours, never for accounts or orders. The Owner opens
+// Read only: the stored sign-in is used for quotes, option chains, movers and
+// market hours, and (Owner Settings MCP_SCHWAB_ACCOUNT, on by default) for the
+// Owner's MCP account tools: balances, positions, order and transaction
+// history. Nothing can place, change or cancel an order. The Owner opens
 // /api/auth/schwab-login while signed in to Mingstreet, signs in at Schwab,
 // and Schwab sends the browser back to /api/auth/schwab-callback. The code is
 // swapped here, server-side; the refresh token is stored encrypted under a
@@ -2074,7 +2077,10 @@ async function schwabCallback(req, res) {
   const cookieState = parseCookies(req.headers?.cookie || "")[SCHWAB_STATE_COOKIE] || "";
   const queryState = typeof req.query?.state === "string" ? req.query.state : "";
   const sameState = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  if (!/^[0-9a-f]{32}$/.test(cookieState) || (queryState && !sameState(queryState, cookieState))) {
+  // The state is required and must match the cookie this browser got at
+  // schwab-login: a callback without it is refused (login CSRF, audit
+  // 2026-12-13).
+  if (!/^[0-9a-f]{32}$/.test(cookieState) || !/^[0-9a-f]{32}$/.test(queryState) || !sameState(queryState, cookieState)) {
     return schwabPage(res, 400, "Schwab sign-in", "This sign-in link has run out or was started elsewhere. Open /api/auth/schwab-login again.");
   }
   if (req.query?.error) return schwabPage(res, 400, "Schwab sign-in", "Schwab did not grant access. Nothing was stored.");
@@ -2088,7 +2094,7 @@ async function schwabCallback(req, res) {
     if (typeof store.rawPut !== "function") return schwabPage(res, 503, "Schwab sign-in", "The private store is not set up, so the sign-in could not be kept.");
     const record = await sw.saveSchwabToken({ store, creds, refreshToken: got.refreshToken });
     const until = new Date(record.refreshExpiresAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
-    return schwabPage(res, 200, "Schwab connected", `Mingstreet can read Schwab market data until ${until} ET (Schwab's 7-day limit). Sign in again before then to keep it.`);
+    return schwabPage(res, 200, "Schwab connected", `Mingstreet can read your Schwab market data and, for your MCP account tools, your balances, positions, orders and transactions until ${until} ET (Schwab's 7-day limit). It can't place, change or cancel an order. Owner Settings > Live site > "Schwab account data in the MCP" turns the account reads off. Sign in again before ${until} to keep it.`);
   } catch (err) {
     console.warn("schwab sign-in failed", { code: String(err?.code || "error") });
     return schwabPage(res, 502, "Schwab sign-in", `The sign-in could not be finished (${String(err?.code || "error")}). Nothing was stored; try again.`);
@@ -2107,16 +2113,18 @@ async function schwabStatusRoute(req, res) {
     if (req.method === "POST") {
       if (!isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
       if (req.body?.op !== "forget") return res.status(400).json({ error: "op must be forget" });
-      await store.rawDel(sw.SCHWAB_TOKEN_KEY);
+      await sw.forgetSchwabToken({ store });
       return res.status(200).json({ ok: true, signIn: { state: "none", connected: false } });
     }
-    const record = typeof store.rawGet === "function" ? sw.parseSchwabRecord(await store.rawGet(sw.SCHWAB_TOKEN_KEY)) : null;
+    // Opened, not only read: a record the current app secret cannot open
+    // reads "unreadable", as every reader sees it.
+    const tok = await sw.loadSchwabToken({ store, creds });
     return res.status(200).json({
       appKeySet: !!creds,
       callback: sw.schwabCallbackUrl(process.env),
       loginPath: "/api/auth/schwab-login",
       readSwitch: sw.schwabEnabled(process.env),
-      signIn: sw.schwabStatus(record, Date.now(), creds),
+      signIn: tok.status,
     });
   } catch (err) {
     return res.status(503).json({ error: "store unavailable", code: String(err?.code || "error") });
