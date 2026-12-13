@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-13
+
+### Added
+- **Schwab API, Owner only** (Owner ask: "begin integrating schwab and whatever it can do into our data/feature stack", "Make sure we use everything we get from the Schwab API hookup onto Mingstreet. Also it's MCP compatible too"): a weekly Owner sign-in (`/api/auth/schwab-login`; the token is sealed in the private store), a daily read of real-time quotes, movers and market hours into the Owner-only `schwab.json`, Schwab's real-time option quotes first in the MCP position check, and eight Owner MCP tools: live quotes, option chains with greeks, price history, movers and hours, fundamentals, and read-only balances and positions, order history and transactions (account numbers shown as their last four digits, never saved). Nothing can place, change or cancel an order. Needs `SCHWAB_APP_KEY` and `SCHWAB_APP_SECRET` in Vercel (LilSean) before the sign-in works. No AI call. Owner Settings: `SCHWAB`, `MCP_SCHWAB_QUOTES`, `MCP_SCHWAB_LIVE`, `MCP_SCHWAB_ACCOUNT`. `docs/schwab.md`.
+
 ## 2026-12-11
 
 ### Added

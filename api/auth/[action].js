@@ -52,6 +52,13 @@
 //   calendar-ics     -> .ics feed of watchlist earnings, CPI, jobs and FOMC
 //                       (?s=SYMBOLS for anyone, ?o=<signed token> for an
 //                       Owner's synced watchlist; lib/calendar-ics.mjs)
+//   schwab-login     -> Owner-only: start the Schwab sign-in (redirect to
+//                       Schwab; lib/schwab.mjs). Market data only.
+//   schwab-callback  -> Schwab's answer (the registered callback URL): swaps
+//                       the code server-side and stores the refresh token
+//                       encrypted in the private store
+//   schwab-status    -> Owner-only: whether Schwab is signed in and until
+//                       when (GET), or forget the sign-in (same-origin POST)
 //   mcp / mcp-meta / mcp-oauth -> the Mingstreet MCP server and its OAuth
 //                       endpoints (lib/mcp/; reached via vercel.json rewrites)
 //
@@ -142,6 +149,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   // tastytrade live option prices for the mirror and the MCP position check
   // (2026-12-10, lib/tastytrade.mjs; Yahoo when off or when tastytrade fails).
   "WEBULL_TASTY_QUOTES", "MCP_TASTY_QUOTES",
+  // Schwab live option quotes in the MCP position check (2026-12-13).
+  "MCP_SCHWAB_QUOTES", "MCP_SCHWAB_LIVE", "MCP_SCHWAB_ACCOUNT",
   // Exit chase and resting stops (2026-12-02, the Webull loss review).
   "WEBULL_EXIT_CHASE", "WEBULL_SHARE_GUARD",
   // An Owner's hand sale of an engine's option adopted as its exit
@@ -255,6 +264,12 @@ export default async function handler(req, res) {
       return ownerTradesRoute(req, res);
     case "top-picks":
       return (await import('../top-picks.js')).default(req,res);
+    case "schwab-login":
+      return schwabLogin(req, res);
+    case "schwab-callback":
+      return schwabCallback(req, res);
+    case "schwab-status":
+      return schwabStatusRoute(req, res);
     // Mingstreet MCP server (lib/mcp/). vercel.json rewrites /mcp,
     // /.well-known/oauth-* and /oauth/* here so it costs no extra function.
     case "mcp":
@@ -2002,5 +2017,108 @@ async function webullData(req, res) {
     const webull = err?.name === "WebullError";
     return res.status(502).json({ error: "runner failed", code: err?.code || null, status: webull ? err?.status ?? null : null, kind: err?.name || null,
       detail: webull ? null : String(err?.message || "").slice(0, 120) });
+  }
+}
+
+// --- Schwab sign-in (2026-12-13, lib/schwab.mjs) -----------------------------
+// Market data only: the stored sign-in is used for quotes, option chains,
+// movers and market hours, never for accounts or orders. The Owner opens
+// /api/auth/schwab-login while signed in to Mingstreet, signs in at Schwab,
+// and Schwab sends the browser back to /api/auth/schwab-callback. The code is
+// swapped here, server-side; the refresh token is stored encrypted under a
+// raw _stonks/ key. Nothing here logs a code or a token.
+const SCHWAB_STATE_COOKIE = "ms_schwab_state";
+
+async function schwabOwner(req) {
+  if (process.env.PRIVATE_DATA_ENABLED !== "1") return { status: 404, error: "not found" };
+  const session = await getSession(req).catch(() => null);
+  if (!session) return { status: 401, error: "Sign in to Mingstreet as the Owner first, then open this link again." };
+  if (session.tr !== true || session.tp !== true) return { status: 401, error: "Owner role required." };
+  return { session };
+}
+
+function schwabPage(res, status, title, line) {
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  res.statusCode = status;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5"><h1 style="font-size:1.25rem">${esc(title)}</h1><p>${esc(line)}</p><p><a href="/">Back to Mingstreet</a></p></body>`);
+}
+
+async function schwabLogin(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "method not allowed" }); }
+  const owner = await schwabOwner(req);
+  if (owner.error) return schwabPage(res, owner.status, "Schwab sign-in", owner.error);
+  const sw = await import("../../lib/schwab.mjs");
+  const creds = sw.parseSchwabCredentials(process.env);
+  if (!creds) return schwabPage(res, 503, "Schwab sign-in", "SCHWAB_APP_KEY and SCHWAB_APP_SECRET are not set in Vercel yet.");
+  // The state cookie has to live on the callback's host: start there.
+  const cb = new URL(sw.schwabCallbackUrl(process.env));
+  const here = new URL(baseUrl(req));
+  if (cb.host !== here.host) return redirect(res, `${cb.origin}/api/auth/schwab-login`);
+  const state = randomBytes(16).toString("hex");
+  return redirect(res, sw.schwabAuthorizeUrl({ creds, state, env: process.env }),
+    serializeCookie(SCHWAB_STATE_COOKIE, state, { maxAge: 600, secure: proto(req) === "https", sameSite: "Lax", path: "/api/auth" }));
+}
+
+async function schwabCallback(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "method not allowed" }); }
+  const clear = serializeCookie(SCHWAB_STATE_COOKIE, "", { maxAge: 0, secure: proto(req) === "https", sameSite: "Lax", path: "/api/auth" });
+  res.setHeader("Set-Cookie", clear);
+  const owner = await schwabOwner(req);
+  if (owner.error) return schwabPage(res, owner.status, "Schwab sign-in", owner.error);
+  const cookieState = parseCookies(req.headers?.cookie || "")[SCHWAB_STATE_COOKIE] || "";
+  const queryState = typeof req.query?.state === "string" ? req.query.state : "";
+  const sameState = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  if (!/^[0-9a-f]{32}$/.test(cookieState) || (queryState && !sameState(queryState, cookieState))) {
+    return schwabPage(res, 400, "Schwab sign-in", "This sign-in link has run out or was started elsewhere. Open /api/auth/schwab-login again.");
+  }
+  if (req.query?.error) return schwabPage(res, 400, "Schwab sign-in", "Schwab did not grant access. Nothing was stored.");
+  const code = typeof req.query?.code === "string" ? req.query.code : "";
+  const sw = await import("../../lib/schwab.mjs");
+  const creds = sw.parseSchwabCredentials(process.env);
+  if (!creds) return schwabPage(res, 503, "Schwab sign-in", "SCHWAB_APP_KEY and SCHWAB_APP_SECRET are not set in Vercel yet.");
+  try {
+    const got = await sw.exchangeSchwabCode({ creds, code, env: process.env });
+    const { store } = await import("../../lib/datastore.mjs");
+    if (typeof store.rawPut !== "function") return schwabPage(res, 503, "Schwab sign-in", "The private store is not set up, so the sign-in could not be kept.");
+    const record = await sw.saveSchwabToken({ store, creds, refreshToken: got.refreshToken });
+    const until = new Date(record.refreshExpiresAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
+    return schwabPage(res, 200, "Schwab connected", `Mingstreet can read Schwab market data until ${until} ET (Schwab's 7-day limit). Sign in again before then to keep it.`);
+  } catch (err) {
+    console.warn("schwab sign-in failed", { code: String(err?.code || "error") });
+    return schwabPage(res, 502, "Schwab sign-in", `The sign-in could not be finished (${String(err?.code || "error")}). Nothing was stored; try again.`);
+  }
+}
+
+async function schwabStatusRoute(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  const owner = await schwabOwner(req);
+  if (owner.error) return res.status(owner.status).json({ error: owner.error });
+  if (req.method !== "GET" && req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "method not allowed" }); }
+  const sw = await import("../../lib/schwab.mjs");
+  const creds = sw.parseSchwabCredentials(process.env);
+  try {
+    const { store } = await import("../../lib/datastore.mjs");
+    if (req.method === "POST") {
+      if (!isSameOriginRequest(req)) return res.status(403).json({ error: "forbidden" });
+      if (req.body?.op !== "forget") return res.status(400).json({ error: "op must be forget" });
+      await store.rawDel(sw.SCHWAB_TOKEN_KEY);
+      return res.status(200).json({ ok: true, signIn: { state: "none", connected: false } });
+    }
+    const record = typeof store.rawGet === "function" ? sw.parseSchwabRecord(await store.rawGet(sw.SCHWAB_TOKEN_KEY)) : null;
+    return res.status(200).json({
+      appKeySet: !!creds,
+      callback: sw.schwabCallbackUrl(process.env),
+      loginPath: "/api/auth/schwab-login",
+      readSwitch: sw.schwabEnabled(process.env),
+      signIn: sw.schwabStatus(record, Date.now(), creds),
+    });
+  } catch (err) {
+    return res.status(503).json({ error: "store unavailable", code: String(err?.code || "error") });
   }
 }
