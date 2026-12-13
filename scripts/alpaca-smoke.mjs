@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { splitAlpacaSecret, alpacaCredentials, createAlpacaClient, alpacaOn } from "../lib/alpaca/client.mjs";
 import {
   normalizeArticle, newsDayDoc, bucketByEtDate, etMidnightMs, etDayBounds, etDateOf, addDays, htmlToText, newsDayKey,
-  NEWS_ARCHIVE_START, mergeArticles, querySymbols,
+  NEWS_ARCHIVE_START, mergeArticles, querySymbols, newsFirmRole, newsSubjects, recentHeadlines,
 } from "../lib/alpaca/news.mjs";
 import {
   updateAlpaca, alpacaSwitches, liveWindow, cleanAlpaca, emptyAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles,
@@ -92,6 +92,28 @@ const art = normalizeArticle({ id: 7, created_at: "2026-12-09T14:00:00Z", update
 ok("an article keeps covered tickers (GOOG -> GOOGL) and the rest apart", eq2(art.sym, ["GOOGL", "NVDA"]) && eq2(art.oth, ["ZZZZ"]));
 ok("HTML is stripped from the headline and the text", art.h === "Alphabet & Nvidia rally" && art.body === "Line one.\nLine two & more." && !art.u);
 ok("an article with no id or time is dropped", normalizeArticle({ headline: "x" }) === null);
+// A covered bank tagged only as the analyst, holder or adviser on another
+// company's story is marked and not counted (2026-12-13 check).
+ok("a bank's price target on another stock reads as the analyst", newsFirmRole("GS", "Goldman Sachs Adjusts Price Target on Vistra Corp.") === "analyst");
+ok("a bank's rating change on another stock reads as the analyst", newsFirmRole("GS", "Goldman Sachs Downgrades Target Corporation to Sell") === "analyst" && newsFirmRole("BAC", "BofA Securities Initiates Coverage of Snowflake With Buy") === "analyst");
+ok("a stake filing reads as a holder", newsFirmRole("GS", "The Goldman Sachs Group, Inc. Files Voting Rights Notification for Adtran Holdings, Inc.") === "holder");
+ok("a deal adviser line reads as the adviser", newsFirmRole("GS", "Goldman Sachs & Co. LLC Acts as Financial Advisor to Ares Management") === "adviser");
+ok("another firm's target on the bank stays news on the bank", newsFirmRole("GS", "Morgan Stanley Adjusts Price Target on Goldman Sachs") === null && newsFirmRole("MS", "Morgan Stanley Adjusts Price Target on Goldman Sachs") === "analyst");
+ok("the bank's own news is not marked", newsFirmRole("GS", "Goldman Sachs Raises $6.2 Billion for Global Equity Fund") === null && newsFirmRole("GS", "Goldman Sachs Announces $5 Dividend Per Share") === null);
+ok("a similar name does not match (Citizens is not Citi)", newsFirmRole("C", "Citizens Financial Upgrades Apple to Buy") === null && newsFirmRole("C", "Citi Raises Price Target on Apple") === "analyst");
+ok("a firm we do not cover is never marked", newsFirmRole("AAPL", "Apple Raises Price Target") === null);
+ok("the bank's own deals are not marked (the role words must follow the verb)", [
+  ["GS", "Goldman Sachs Sets Deal to Buy Industry Ventures for $1 Billion"], ["GS", "Goldman Sachs Starts Talks to Buy Asset Manager"],
+  ["JPM", "JPMorgan Raises $10 Billion to Buy Private Credit Loans"], ["C", "Citi Starts Process to Sell Banamex Stake"],
+  ["JPM", "JPMorgan Cuts 2,000 Jobs as It Updates Its Rating Model"], ["C", "Citigroup Sells Stake in Banamex to Investor"],
+  ["GS", "Goldman Sachs Takes 10% Stake in Startup"], ["MS", "Morgan Stanley Reports Fourth-Quarter Results; Raises Dividend"],
+].every(([s, h]) => newsFirmRole(s, h) === null));
+ok("other analyst and filing shapes are marked", newsFirmRole("GS", "Goldman Sachs Adjusts Salesforce Price Target") === "analyst" && newsFirmRole("JPM", "JPMorgan Initiates Nike at Overweight") === "analyst" && newsFirmRole("GS", "Goldman Sachs Maintains Neutral Rating on Keurig Dr Pepper") === "analyst" && newsFirmRole("GS", "The Goldman Sachs Group, Inc. Discloses Major Holding in LANXESS Aktiengesellschaft") === "holder");
+const bankArt = normalizeArticle({ id: 8, created_at: "2026-12-10T14:00:00Z", headline: "Goldman Sachs Adjusts Price Target on Apple", symbols: ["GS", "AAPL"] }, ["GS", "AAPL"]);
+ok("the stored story keeps both tags and marks the bank's role", eq2(bankArt.sym, ["GS", "AAPL"]) && eq2(bankArt.role, { GS: "analyst" }) && eq2(newsSubjects(bankArt), ["AAPL"]));
+ok("the headline decides, not a role saved under older patterns", eq2(newsSubjects({ sym: ["GS"], h: "Goldman Sachs Starts Talks to Buy Asset Manager", role: { GS: "analyst" } }), ["GS"]));
+ok("an older story with no role is read from its headline", eq2(newsSubjects({ sym: ["GS"], h: "Goldman Sachs Upgrades Micron Technology to Buy" }), []));
+ok("the Owner headline list files the story under its subject", recentHeadlines([bankArt])[0]?.id === 8 && eq2(recentHeadlines([{ ...bankArt, sym: ["GS"], role: { GS: "analyst" } }]), []));
 function eq2(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 ok("ET midnight is DST aware", new Date(etMidnightMs("2026-07-01")).toISOString() === "2026-07-01T04:00:00.000Z" && new Date(etMidnightMs("2026-12-01")).toISOString() === "2026-12-01T05:00:00.000Z");
 ok("a day's bounds end a second before the next midnight", etDayBounds("2026-12-01").endMs === etMidnightMs("2026-12-02") - 1000);
@@ -231,6 +253,11 @@ ok("each part has its own switch", !runMoversOff.ran.news && !runMoversOff.ran.m
 // ---- 5. counts rules and the engines' news rows -------------------------------------
 const nowS = Math.floor(NOW1 / 1000);
 ok("touching read stretches join", eq2(addSpan([[100, 200]], 230, 300, 400), [[100, 300]]) && spanCovers([[100, 300]], 120, 280));
+const roleFold = foldAlpacaCounts(null, [
+  { id: 11, t: new Date(NOW1 - 3600000).toISOString(), h: "Goldman Sachs Adjusts Price Target on Apple", sym: ["GS", "AAPL"], role: { GS: "analyst" } },
+  { id: 12, t: new Date(NOW1 - 3600000).toISOString(), h: "Goldman Sachs Announces $5 Dividend Per Share", sym: ["GS"] },
+], [[NOW1 - 2 * 86400000, NOW1]], { nowMs: NOW1 });
+ok("the news counts skip a bank tagged only as the analyst", roleFold.seen.GS?.length === 1 && roleFold.seen.GS[0][0] === 12 && roleFold.seen.AAPL?.length === 1);
 const partial = foldAlpacaCounts(null, [{ id: 1, t: new Date(NOW1 - 3600000).toISOString(), h: "x", sym: ["AAPL"] }], [[NOW1 - 2 * 86400000, NOW1]], { nowMs: NOW1 });
 ok("no ratio until seven days have been read end to end", alpacaNewsRead(partial, "AAPL", NOW1).ratio === null && alpacaNewsRead(partial, "AAPL", NOW1).vol24 === 1);
 ok("an old read is not fresh (30 hours)", alpacaNewsRead(run1.counts, "MSFT", NOW1 + 31 * 3600000).ratio === null);

@@ -1178,6 +1178,7 @@ async function tool(name, args, opts) {
   assert.deepEqual(calls[0], ["NVDA", Date.parse("2026-11-20T00:00:00Z") / 1000, "call", 210], "one live contract lookup");
   assert.equal(r.position.spot, 201, "live spot");
   assert.equal(r.position.option.quote_from, "live Yahoo");
+  assert.equal(r.quote_source.priced_from, "live Yahoo", "quote_source says what priced it (2026-12-13)");
   assert.equal(r.position.cost_basis_usd, 600);
   assert.equal(r.position.pnl_mid_usd, 200);
   assert.equal(r.odds.breakeven_at_expiry_on_your_cost, 213);
@@ -1199,6 +1200,7 @@ async function tool(name, args, opts) {
   const off = (await tool("evaluate_position", { ...args, live: false }, ko)).structuredContent;
   assert.equal(calls.length, 0);
   assert.equal(off.results.cost.live_yahoo_calls, 0);
+  assert.equal(off.results.quote_source.priced_from, "saved chain (live: false)");
   // Input checks.
   assert.equal((await tool("evaluate_position", { symbol: "NVDA", kind: "call", quantity: 1, cost: 3 }, ko)).structuredContent.error.code, "INVALID_INPUT", "options need a strike and expiry");
   assert.equal((await tool("evaluate_position", { ...args, cost: 300 }, ko)).structuredContent.error.code, "INVALID_INPUT", "cost per contract is caught");

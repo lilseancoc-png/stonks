@@ -9,10 +9,11 @@ import {
   parseTastyCredentials, createTastyClient, clearTastyTokenCache, tastyOptionSymbol, expiryFromSec, toTastySymbol,
   normalizeMetric, normalizeQuote, sessionOf, refreshTastyMetrics, tastyOffPayload, tastyIvFeed, tastyEarningsMap,
   chainsWithTastyEarnings, tastyChecks, tastyGraderLine, makeTastyContractFetcher, liveContractFetcher, tastyEnabled,
-  TASTY_METRICS_KEY, TASTY_UA, TASTY_THIN_IV_HISTORY,
+  TASTY_METRICS_KEY, TASTY_UA, TASTY_THIN_IV_HISTORY, ivMismatchOf, tastyShadowLog, tastyShadowSummary, TASTY_SHADOW_FIELDS,
 } from "../lib/tastytrade.mjs";
 import { makeQuoteFn } from "../lib/webull-mirror.mjs";
 import { brokerTools } from "../lib/mcp/broker-tools.mjs";
+import { liveSourceTracker } from "../lib/mcp/position-tools.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
 import { SOURCES, assessSource } from "../lib/source-health.mjs";
@@ -223,6 +224,50 @@ await ok("earnings: backup dates and report times on a copy, past dates and fund
   assert.deepEqual(ck.thinIv, [{ symbol: "HYG", ownN: 7, ownPctile: 80, ivp: 95, ivr: 90 }]);
 });
 
+// 2026-12-13 check: tastytrade lists the expiry that settles today, and a
+// 1970-01-01 ex-dividend date when a name has none.
+await ok("normalizers: drop the expiry that settles today and a 1970 date", () => {
+  const sameDay = normalizeMetric({ ...AAPL_METRIC, "updated-at": "2026-12-12T15:00:00.000Z", "dividend-ex-date": "1970-01-01" });
+  assert.deepEqual(sameDay.term, [{ exp: "2026-12-19", iv: 0.251 }], "the 12-12 expiry is gone on 12-12 (ET)");
+  assert.equal(sameDay.exDiv, undefined, "1970-01-01 means no date");
+  const late = normalizeMetric({ ...AAPL_METRIC, "updated-at": "2026-12-12T03:00:00.000Z" });
+  assert.equal(late.term[0].exp, "2026-12-12", "11 PM ET on 12-11 is still 12-11 in New York");
+  assert.deepEqual(normalizeMetric(AAPL_METRIC, { todayEt: "2026-12-12" }).term.map((t) => t.exp), ["2026-12-19"], "an explicit today wins");
+  const line = tastyGraderLine(normalizeMetric(AAPL_METRIC), "2026-12-12");
+  assert.ok(line && !/12-12/.test(line), "the grader line skips an expiry that has settled (one expiry left, so no term list)");
+});
+
+await ok("IV check: our IV far from tastytrade's is listed, a normal gap is not", () => {
+  assert.equal(ivMismatchOf({ iv: 0.30, asOf: "2026-12-10" }, { iv: 0.28 }, "2026-12-10"), null, "a small gap");
+  assert.equal(ivMismatchOf({ iv: 0.10, asOf: "2026-12-10" }, { iv: 0.18 }, "2026-12-10"), null, "1.8x but under 15 points (a calm fund)");
+  assert.deepEqual(ivMismatchOf({ iv: 0.93, asOf: "2026-12-10" }, { iv: 0.41 }, "2026-12-10"), { own: 0.93, tasty: 0.41, ratio: 2.27, high: "own" });
+  assert.equal(ivMismatchOf({ iv: 0.93, asOf: "2026-12-09" }, { iv: 0.41 }, "2026-12-10"), null, "our read from another day is not compared");
+  assert.equal(ivMismatchOf({ iv: 0.93 }, { iv: 0.41, stale: true }, "2026-12-10"), null, "a stale tastytrade row is not compared");
+  assert.equal(ivMismatchOf({ iv: 0.93, asOf: "2026-12-10" }, { iv: 0.41, ivAsOf: "2026-12-09T21:00:00Z" }, "2026-12-10"), null, "tastytrade's IV from the prior session is not compared");
+  assert.ok(ivMismatchOf({ iv: 0.93, asOf: "2026-12-10" }, { iv: 0.41, ivAsOf: "2026-12-10T15:00:00Z" }, "2026-12-10"), "same ET day on both sides");
+  const ck = tastyChecks({ rows: { AAA: { iv: 0.41, ivp: 50 }, BBB: { iv: 0.30, ivp: 40 } } }, {}, "2026-12-10", { ownOf: (s) => (s === "AAA" ? { n: 200, pctile: 90, iv: 0.93, asOf: "2026-12-10" } : { n: 200, pctile: 40, iv: 0.31, asOf: "2026-12-10" }) });
+  assert.deepEqual(ck.ivMismatch.map((m) => m.symbol), ["AAA"]);
+});
+
+await ok("side-by-side log: one entry per ET day, carried forward, capped, summarized", () => {
+  const payload = { rows: { AAA: { iv: 0.41, ivp: 50 }, BBB: { iv: 0.30, ivp: 20, stale: true }, CCC: { iv: 0.2, ivp: 80 } } };
+  const ownOf = (s) => ({ AAA: { n: 200, pctile: 90, iv: 0.45 }, CCC: { n: 12, pctile: 30, iv: 0.21 } })[s] || null;
+  const d1 = tastyShadowLog(null, payload, "2026-12-10", ownOf);
+  assert.deepEqual(d1.fields, TASTY_SHADOW_FIELDS);
+  assert.deepEqual(d1.days, [{ date: "2026-12-10", names: { AAA: [0.45, 90, 0.41, 50, 200, 0], CCC: [0.21, 30, 0.2, 80, 12, 1] } }], "stale rows are left out; CCC's engines read tastytrade");
+  assert.equal(tastyShadowLog(null, payload, "2026-12-10", ownOf, { enginesRead: false }).days[0].names.CCC[5], 0, "with the engines' tastytrade read off, nothing reads as used");
+  const again = tastyShadowLog(d1, { rows: { AAA: { iv: 0.5, ivp: 60 } } }, "2026-12-10", ownOf);
+  assert.equal(again.days.length, 1, "a later build the same day replaces the entry");
+  assert.equal(again.days[0].names.AAA[2], 0.5);
+  let log = d1;
+  for (let d = 11; d <= 30; d++) log = tastyShadowLog(log, payload, `2026-12-${d}`, ownOf, { keep: 5 });
+  assert.deepEqual(log.days.map((x) => x.date), ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"]);
+  assert.deepEqual(tastyShadowLog({ fields: ["old"], days: [{ date: "2026-12-01", names: {} }] }, payload, "2026-12-10", ownOf).days.map((x) => x.date), ["2026-12-10"], "an old shape is started over");
+  const sum = tastyShadowSummary(d1);
+  assert.deepEqual(sum, { days: 1, from: "2026-12-10", to: "2026-12-10", nameDays: 2, medianIvGapPts: 2.5, pctilePairs: 2, pctileFarApart: 2, engineReadTasty: 1 });
+  assert.equal(tastyShadowSummary(null), null);
+});
+
 await ok("grader line: facts in words, nothing for a stale or missing row", () => {
   const line = tastyGraderLine(normalizeMetric(AAPL_METRIC), "2026-12-10");
   assert.match(line, /^IV 27\.6% \(rank 51, percentile 43 of the past year\); 30-day realized 19\.0% \(IV \+8\.5 pts over it\); IV by expiry 12-12 31%, 12-19 25%; beta 1\.12; next report 2027-01-29 after the close$/);
@@ -286,6 +331,23 @@ await ok("live quotes: Yahoo when the quote is missing, stale, halted or crossed
     const row = await makeTastyContractFetcher({ client, yahoo: yahooRow, onEvent: (k) => events.push(k), now: () => NOW })("AAPL", EXP, "call", 310);
     assert.equal(row.yahoo, true, why);
     assert.deepEqual(events, [`fallback-${why}`], why);
+    // The position check's quote_source reads the same events (2026-12-13).
+    const src = liveSourceTracker();
+    clearTastyTokenCache();
+    const client2 = createTastyClient({ creds: parseTastyCredentials(env), fetchImpl: fakeTasty({ quotes }).fetchImpl, env: {}, now: () => NOW });
+    await makeTastyContractFetcher({ client: client2, yahoo: yahooRow, onEvent: src.onEvent, now: () => NOW })("AAPL", EXP, "call", 310);
+    const d = src.describe({ live: true, rowFrom: "live Yahoo" });
+    assert.equal(d.priced_from, "live Yahoo", why);
+    assert.match(d.tastytrade, /^tried; fell back because (?!of an unknown)/, why);
+    assert.equal(src.tastyReads, 1, why);
+  }
+  {
+    const used = liveSourceTracker(); used.onEvent("tasty");
+    assert.deepEqual(used.describe({ rowFrom: "live tastytrade" }), { priced_from: "live tastytrade", tastytrade: "used" });
+    const noLogin = liveSourceTracker(); noLogin.onEvent("fallback-no-login");
+    assert.equal(noLogin.tastyReads, 0, "no quote read is counted when the login failed");
+    assert.equal(noLogin.describe({ rowFrom: null }).priced_from, "none: no live quote and not in the saved chain");
+    assert.equal(liveSourceTracker().describe({ live: false, rowFrom: "saved chain" }).priced_from, "saved chain (live: false)");
   }
   // Two failed calls in a row: tastytrade is skipped for the rest of the run.
   clearTastyTokenCache();
@@ -335,7 +397,9 @@ await ok("MCP get_vol_metrics: Owner only, sorted rows in percent, the checks", 
   const fail = (code, msg) => { throw new ToolError(code, msg); };
   const file = { asOfIso: "2026-12-10T21:00:05.000Z", coverage: { fresh: 2, of: 2, status: "ok" },
     rows: { AAPL: { ...normalizeMetric(AAPL_METRIC), stale: false }, HYG: { ...normalizeMetric(HYG_METRIC), stale: false } },
-    checks: { thinIv: [{ symbol: "HYG", ownN: 7, ownPctile: 80, ivp: 95, ivr: 90 }], earningsFilled: [], earningsSessions: [{ symbol: "AAPL", date: "2027-01-29", session: "PM" }], earningsDisagree: [] } };
+    checks: { thinIv: [{ symbol: "HYG", ownN: 7, ownPctile: 80, ivp: 95, ivr: 90 }], earningsFilled: [], earningsSessions: [{ symbol: "AAPL", date: "2027-01-29", session: "PM" }], earningsDisagree: [], ivMismatch: [{ symbol: "AAPL", own: 0.6, tasty: 0.2755, ratio: 2.18, high: "own" }] },
+    shadow: { keep: 40, fields: TASTY_SHADOW_FIELDS, days: [{ date: "2026-12-10", names: { AAPL: [0.28, 60, 0.2755, 42.9, 140, 0] } }] },
+    shadowSummary: { days: 1, from: "2026-12-10", to: "2026-12-10", nameDays: 1, medianIvGapPts: 0.5, pctilePairs: 1, pctileFarApart: 0, engineReadTasty: 0 } };
   const readKey = async (ctx, key) => { assert.equal(key, TASTY_METRICS_KEY); return { payload: file }; };
   const envelope = (ctx, o) => o;
   const [tool] = brokerTools({ fail, envelope, readKey, normSymbol: (s) => String(s).toUpperCase(), ToolError });
@@ -348,6 +412,11 @@ await ok("MCP get_vol_metrics: Owner only, sorted rows in percent, the checks", 
   assert.deepEqual(aapl.next_report, { date: "2027-01-29", time: "after the close" });
   assert.equal(out.results.checks.thin_own_iv_history.names[0].tastytrade_percentile, 95);
   assert.equal(out.results.checks.earnings_times_filled[0].time, "after the close");
+  assert.deepEqual(out.results.checks.own_iv_vs_tastytrade.names, [{ symbol: "AAPL", own_iv_pct: 60, tastytrade_iv_pct: 27.6, times_apart: 2.18, higher: "own" }]);
+  assert.equal(out.results.side_by_side.summary.median_iv_gap_pts, 0.5);
+  assert.equal(out.results.side_by_side.names, undefined, "daily rows only when names are asked for");
+  const byName = await tool.run({ principal: { owner: true } }, { symbols: ["AAPL"] });
+  assert.deepEqual(byName.results.side_by_side.names.AAPL, [{ date: "2026-12-10", own_iv_pct: 28, own_percentile: 60, tastytrade_iv_pct: 27.6, tastytrade_percentile: 42.9, own_sessions: 140, engines_read: "own" }]);
   const one = await tool.run({ principal: { owner: true } }, { symbols: ["aapl", "zzz"], checks: false });
   assert.deepEqual(one.results.rows.map((r) => r.symbol), ["AAPL"]);
   assert.ok(one.warnings.some((w) => w.startsWith("NOT_IN_FILE")));

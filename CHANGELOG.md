@@ -20,6 +20,22 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-13
+
+### Added
+- **Our IV against tastytrade's** (Owner ask after the broker-data check: "Build them"): each build lists the names where our own 30-day IV and tastytrade's IV for the same ET day are far apart (one at least 1.75 times the other and 15 or more points away), since one side is then likely a bad read. It shows on the Owner vol board (Quant labs), in MCP `get_vol_metrics` (`checks.own_iv_vs_tastytrade`) and as a count in the build log. No new request, no AI.
+- **Side-by-side IV log** in the Owner-only `tastytrade-metrics.json` (`shadow`, `shadowSummary`): one row per ET day for each name with our IV and IV percentile next to tastytrade's and whose percentile the engines read, kept 30 days and carried from the prior file, so the Owner can judge after a few weeks whether the tastytrade inputs agreed with ours. MCP `get_vol_metrics` returns its summary as `side_by_side`, with each named symbol's daily rows. No new request, no AI.
+
+### Changed
+- MCP `evaluate_position` returns `quote_source`: what priced the option (live tastytrade, live Yahoo, the saved chain, or nothing) and, when tastytrade was tried, why it fell back; the tool and `live` descriptions no longer say "live Yahoo" only, `cost` counts the Yahoo calls actually made and adds `live_tastytrade_reads`, and the option's quote IV is now `quote_iv_pct` (was `yahoo_iv_pct`, which also held tastytrade's IV).
+- The engines page's news data check counts a news spike only with a tone read beside it, as the news gate needs, so a 2x ratio on two or three stories is not counted.
+
+### Fixed
+- tastytrade's IV by expiry no longer lists the expiry that settles on the day of the read (the build passes its ET day; the MCP and the Top Picks grader line skip a past expiry too), and its 1970-01-01 placeholder no longer shows as an ex-dividend date.
+- The vol board's "our sessions" count shows the sessions a name has when it has under 10 (it read 0). Engine inputs are unchanged.
+- A 30-day ATM IV sample leaves out an expiry whose at-the-money call and put IVs are more than 2.5 times apart (one side is a bad quote), instead of averaging it into a false IV spike; the next clean expiry sets the read.
+- Alpaca news counts no longer count a covered bank or broker on stories where it is only the analyst (price targets and ratings on other companies), a holder filing a stake notice, or a deal adviser; the story stays in the archive under its tags, marked with `role`, and the Owner headline list files it under its subject.
+
 ## 2026-12-11
 
 ### Added
