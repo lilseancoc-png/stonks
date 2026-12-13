@@ -4,7 +4,7 @@
 //   node scripts/sports-nfl-advanced-smoke.mjs
 import assert from 'node:assert/strict';
 import { normalizeNflDepth, depthStarterFor, latestDepth, loadNflDepth, normalizeNflPlayers, advancedCheck, NFL_ADVANCED, NFL_ADAPTER_VERSION } from '../lib/sports/nflverse.mjs';
-import { advancedZ, advancedSummary, liveDepthFlag, ADVANCED_FACTORS } from '../lib/sports/nfl-advanced.mjs';
+import { advancedZ, advancedSummary, liveDepthFlag, liveDepthSource, ADVANCED_FACTORS } from '../lib/sports/nfl-advanced.mjs';
 import { GAME_FACTORS, FACTOR_STATS, depthStartZ, depthStartShare, SPORTS_MODEL_VERSION } from '../lib/sports/models.mjs';
 import { csvColumns } from '../lib/sports/csv.mjs';
 import { maxBytesFor } from './sports-ingest.mjs';
@@ -49,6 +49,17 @@ eq(liveDepthFlag({ depth: { starter: true, as_of: 'week 3' } }, '2025-10-12'), n
 eq(liveDepthFlag({ depth: { starter: true, as_of: '2025-10-12', prior_starter: false, prior_as_of: '2025-10-11' } }, '2025-10-12'), false, 'a game-day chart is skipped live too; the one before it is read');
 eq(liveDepthFlag({ depth: { starter: true, as_of: '2025-10-12' } }, '2025-10-12'), null, 'only a game-day chart: no adjustment');
 eq(liveDepthFlag({ depth: { prior_starter: true, prior_as_of: '2025-10-08' } }, '2025-10-12'), true, 'listed only on the chart before');
+// Sleeper's same-day depth order (2026-12-13 audit: nflverse's chart lagged a
+// same-day change) wins when read on or before game day and newer than the chart.
+{
+  const sleeper = { players_read_utc: '2025-10-12T14:00:00Z', players: { s1: { pid: '00-1', depth_pos: 'RB', depth_order: 1 }, s2: { pid: '00-2', depth_pos: 'RB', depth_order: 2 } } };
+  eq(liveDepthFlag({ player_id: '00-1', depth: { starter: false, as_of: '2025-10-08' } }, '2025-10-12', sleeper), true, 'same-day Sleeper depth beats an older nflverse chart');
+  eq(liveDepthSource({ player_id: '00-1', depth: { starter: false, as_of: '2025-10-08' } }, '2025-10-12', sleeper).source, 'sleeper');
+  eq(liveDepthFlag({ player_id: '00-2' }, '2025-10-12', sleeper), false, 'no nflverse chart: Sleeper alone');
+  eq(liveDepthFlag({ player_id: '00-1', depth: { starter: false, as_of: '2025-10-01' } }, '2025-10-07', sleeper), false, 'a Sleeper read after game day is never used (the chart before it is)');
+  eq(liveDepthFlag({ player_id: '00-1', depth: { starter: false, as_of: '2025-10-08' } }, '2025-10-12', { ...sleeper, players_read_utc: '2025-10-06T10:00:00Z' }), false, 'an older Sleeper read loses to the newer chart');
+  eq(liveDepthFlag({ player_id: '00-9', depth: { starter: false, as_of: '2025-10-08' } }, '2025-10-12', sleeper), false, 'not on Sleeper: the chart');
+}
 const ld = latestDepth(d);
 eq([ld.as_of, ld.prior_as_of, ld.prior_by.get('00-1')], ['2025-10-08', '2025-10-01', 1], 'the players record keeps the chart before the newest');
 const pl = normalizeNflPlayers([{ gsis_id: '00-1', display_name: 'A B', position: 'WR', position_group: 'WR', status: 'ACT', last_season: '2025', latest_team: 'BUF' }], { keepIds: new Set(['00-1']), season: 2025, depth: ld });

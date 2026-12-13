@@ -3447,6 +3447,8 @@ export function sportsFactory(host, doc, options) {
   function modelLineHtml(i, e) {
     const m = e.model;
     if (!m || m.status !== 'ok') return '<span class="sp-model-line sp-muted">' + escape(modelReason(m, e.sport)) + '</span>';
+    // 2026-12-13: a stat the live record scores worse than a coin flip shows no model chance.
+    if (m.chance_hidden) return '<span class="sp-model-line sp-muted">Model: forecast ' + escape(m.mean) + '. ' + escape(m.chance_hidden.note) + '</span>';
     const S = m.sensitivity || {};
     const push = m.push > 0 ? ' · push ' + pct(m.push) : '';
     return '<span class="sp-model-line">Model: <b>' + pct(m.probability) + '</b> ' + sideWord(e.side) + ' ' + escape(e.threshold) + push + ' ' + qualityBadge(m.quality) +
@@ -4114,7 +4116,7 @@ export function sportsFactory(host, doc, options) {
   function entryCardHtml(e) {
     const st = e.settlement;
     const legs = e.legs.map((l) => '<li><span>' + (isTeamPick(l) ? escape(l.label || teamPickLabel(l)) : escape(l.player_name || l.player_id) + ' · ' + escape(label(l.stat)) + ' ' + sideWord(l.side) + ' ' + escape(l.threshold) + (OFFER_TEXT[l.offer_type] ? ' ' + lineBadge(l.offer_type) + (l.normal_line != null ? ' <span class="sp-muted">normally ' + escape(l.normal_line) + '</span>' : '') : '')) +
-      ' <span class="sp-muted">' + matchupText(l.matchup) + (l.model && l.model.status === 'ok' ? ' · model ' + pct(l.model.probability) : '') + (l.probability != null ? ' · used ' + pct(l.probability) + (l.probability_source ? ' ' + escape(SOURCE_TEXT[l.probability_source] || '') : '') : '') +
+      ' <span class="sp-muted">' + matchupText(l.matchup) + (l.model && l.model.status === 'ok' && l.model.probability != null ? ' · model ' + pct(l.model.probability) : '') + (l.probability != null ? ' · used ' + pct(l.probability) + (l.probability_source ? ' ' + escape(SOURCE_TEXT[l.probability_source] || '') : '') : '') +
       (l.price > 1 ? ' · at ' + escape(oddsText({ decimal: l.price })) : '') + '</span></span>' + legResultHtml(l) + '</li>').join('');
     const money2 = st.state === 'settled' ? '<p class="sp-entry-money">Paid back ' + money(st.gross) + (st.boost_cash ? ' (boost ' + money(st.boost_cash) + ')' : '') + ' · <b class="' + (st.net > 0 ? 'sp-pos' : st.net < 0 ? 'sp-neg' : '') + '">' + signedMoney(st.net) + '</b>' + (st.manual ? ' <span class="sp-muted">entered by hand' + (st.note ? ': ' + escape(st.note) : '') + '</span>' : '') +
         (st.bonus ? ' · bonus credit ' + money(st.bonus.face) + ' <span class="sp-muted">(worth ' + money(st.bonus.value) + ' at ' + Math.round(st.bonus.conversion * 100) + '¢)</span>' : '') + '</p>'

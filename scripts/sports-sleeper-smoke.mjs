@@ -194,7 +194,7 @@ ok(/key: "SPORTS_SLEEPER", scope: "site"/.test(settings) && /SPORTS_SLEEPER: "0"
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_SLEEPER'/.test(scan) && /readSleeper\(\{ sport, prior/.test(scan) && /checkNewsBeforeBooks\(rec,/.test(scan) && /sleeperOn\(\)/.test(scan), 'the props scan reads the switch, the feed and runs the check');
 const rd = read('../lib/sports/read.mjs');
-ok(/load\('sleeper'/.test(rd) && /sleeperGame\(sleeperRec, game/.test(rd) && /sleeperPlayer\(await load\('sleeper'/.test(rd), 'the game and player views load the record');
+ok(/load\('sleeper'/.test(rd) && /sleeperGame\(sleeperRec, game/.test(rd) && /sleeperPlayer\(sleeperRec, player/.test(rd) && /liveDepthFlag\(player, nextGame\?\.local_date, sleeperRec\)/.test(rd), 'the game and player views load the record (the player view once, also for the same-day depth order)');
 ok(/attachSleeperTags\(view,/.test(read('../lib/sports/http.mjs')), 'the board tags its picks (saved with the pick record)');
 const more = read('../lib/mcp/sports-more-tools.mjs');
 ok(/sleeperGame\(sleeperRec, x/.test(more) && /NEWS_BEFORE_BOOKS/.test(more) && /NO_SLEEPER/.test(more) && /sleeperTag\(sleeperRec, c\.player_id/.test(more), 'MCP slate news and the board carry it');
