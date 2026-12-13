@@ -194,6 +194,8 @@ ok(asm.edge === 'none' && asm.return_check.assumed_left_out === 40 && asm.return
 // Pushes return 0 and count; voids do not.
 const pv = recordSummary({ entries: [...RECBET(32, 'win', won(1.9091)), ...RECBET(8, 'loss', { ...at(1.9091), profit: -1 }), ...RECBET(4, 'push', { ...at(1.9091), profit: 0 }), ...RECBET(3, 'void', { ...at(1.9091), profit: 0 })] }).outlier_book;
 ok(pv.return_check.n === 44 && pv.return_check.decided === 40, 'pushes count at 0, voids are left out');
+const few = recordSummary({ entries: [...RECBET(3, 'win', { book: 'dabble', need: 0.577 }), ...RECBET(1, 'loss', { ...at(2), profit: -1 })] }).outlier_book;
+ok(few.edge === 'none' && few.return_check.range.low === -1 && few.return_check.pickem === 3, 'a small record\'s range never reads below -100%');
 ok(E.every((e) => e.chance > 0 && e.chance_source) && ob.chance_check.n === E.filter((e) => e.result === 'win' || e.result === 'loss').length && ob.chance_check.tested === false && /untested/.test(ob.chance_check.note), 'stated chances graded; untested under 300');
 const many = { entries: Array.from({ length: 320 }, (_, i) => ({ id: 'y' + i, date: DATE, copy: 'last', list: 'outlier_book', kind: 'player', book: 'b', need: 0.5238, chance: 0.68, chance_source: i % 2 ? 'curve' : 'same_line', tier: 'better_than_fair', result: i % 2 ? 'win' : 'loss' })) };
 const cc = recordSummary(many).outlier_book.chance_check;
