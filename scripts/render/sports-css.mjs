@@ -640,5 +640,9 @@ div.sp-sleeper { margin: 6px 0; font-size: 13px; line-height: 1.55; }
 .sp-swing { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted-strong); white-space: nowrap; }
 .sp-swing.is-steady { color: var(--pos); border-color: color-mix(in srgb, var(--pos) 50%, transparent); }
 .sp-swing.is-swingy { color: var(--warn, #b7791f); border-color: color-mix(in srgb, var(--warn, #b7791f) 55%, transparent); }
+/* HTML bar rows with a hover / tap readout (data-ch-tip, shared .ch-tip). */
+.sp-section [data-ch-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
+.sp-section [data-ch-tip]:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 6px; }
+.sp-section [data-ch-tip]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 `;
 }

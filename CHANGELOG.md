@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-13
+
+### Added
+
+- Every Sports chart now shows exact values on hover, tap or keyboard focus: the team margin sparkline, the hit-rate, split, leaders and team bars, the CLV "win rate by line move" bars, the Pick Builder break-even meter and the books' range band on the line-move chart. HTML bar rows use a new `data-ch-tip` attribute on the shared chart hover engine, so they work by tap on phones too.
+
 ## 2026-12-11
 
 ### Added
