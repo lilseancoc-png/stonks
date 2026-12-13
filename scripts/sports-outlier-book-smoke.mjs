@@ -177,8 +177,33 @@ ok(E.find((e) => e.kind === 'player' && e.result === 'win').profit > 0.9 && !E.s
 ok(new Set(E.map((e) => e.id)).size === 5 && E.every((e) => e.id.endsWith('|bovada')), 'ids carry the kind and the book');
 const ob = graded.record.summary.outlier_book;
 ok(ob.picks === 5 && ob.by_kind.player && ob.by_book.bovada && ob.edge === 'none' && /^Outlier-book bets: no proven edge/.test(ob.verdict), 'the outlier record apart, no verdict from 5');
-const fake = { entries: Array.from({ length: 40 }, (_, i) => ({ id: 'x' + i, date: DATE, copy: 'last', list: 'outlier_book', kind: 'player', book: 'b', need: 0.5238, tier: 'better_than_fair', result: i < 32 ? 'win' : 'loss' })) };
-ok(recordSummary(fake).outlier_book.edge === 'proven' && recordSummary({ entries: fake.entries.map((e, i) => ({ ...e, result: i < 22 ? 'win' : 'loss' })) }).outlier_book.edge === 'none', 'proven only with 30+ and the whole range above what they needed');
+// The verdict reads the money (2026-12-13): 30+ decided with the whole 95%
+// return range above zero; a book bet at its own price, a pick'em pick at
+// 1/0.577, an assumed price left out.
+const RECBET = (n, result, extra) => Array.from({ length: n }, (_, i) => ({ id: result + JSON.stringify(extra) + i, date: DATE, copy: 'last', list: 'outlier_book', kind: 'player', tier: 'better_than_fair', result, ...extra }));
+const at = (dec) => ({ book: 'bovada', need: Math.round(10000 / dec) / 10000 });
+const won = (dec) => ({ ...at(dec), profit: Math.round((dec - 1) * 10000) / 10000 });
+const fake = { entries: [...RECBET(32, 'win', won(1.9091)), ...RECBET(8, 'loss', { ...at(1.9091), profit: -1 })] };
+const fakeOb = recordSummary(fake).outlier_book;
+ok(fakeOb.edge === 'proven' && /^Outlier-book bets: proven so far, 40 graded returned \+/.test(fakeOb.verdict) && fakeOb.return_check.decided === 40, 'proven: 32-8 at -110 returns well above zero');
+ok(recordSummary({ entries: [...RECBET(22, 'win', won(1.9091)), ...RECBET(18, 'loss', { ...at(1.9091), profit: -1 })] }).outlier_book.edge === 'none', 'not proven: 22-18 at -110, the return range spans zero');
+// The reported bug: 80 wins at 1.20 (+$16) and 20 losses at +500 (-$20) lose
+// 4%; the old average-need rule read it "proven" (need 70.0% < low 71.1%).
+const skew = recordSummary({ entries: [...RECBET(80, 'win', won(1.2)), ...RECBET(20, 'loss', { ...at(6), profit: -1 })] }).outlier_book;
+ok(skew.edge === 'none' && skew.return_check.return_per_dollar === -0.04 && skew.win_rate === 0.8 && skew.need_avg === 0.7 && skew.win_range.low > skew.need_avg && /returned -4% per \$1/.test(skew.verdict), 'a losing record is never proven, even with the win range above the average need');
+for (const lossDec of [1.2, 2, 4, 5, 10]) ok(recordSummary({ entries: [...RECBET(80, 'win', won(1.2)), ...RECBET(20, 'loss', { ...at(lossDec), profit: -1 })] }).outlier_book.edge === 'none', 'no proven at -4% with losses at ' + lossDec);
+// Pick'em picks have no price: counted at a 2-pick Power play's 1/0.577.
+const pk = recordSummary({ entries: [...RECBET(32, 'win', { book: 'dabble', need: 0.577 }), ...RECBET(8, 'loss', { book: 'dabble', need: 0.577 })] }).outlier_book;
+ok(pk.edge === 'proven' && pk.return_check.pickem === 40 && Math.abs(pk.return_check.return_per_dollar - (32 * (1 / 0.577 - 1) - 8) / 40) < 0.001, 'pick\'em picks counted at 1/0.577 a pick');
+ok(recordSummary({ entries: [...RECBET(22, 'win', { book: 'prizepicks', need: 0.577 }), ...RECBET(18, 'loss', { book: 'prizepicks', need: 0.577 })] }).outlier_book.edge === 'none', 'pick\'em 55% (below 57.7%) is not proven');
+// An assumed price (-110, no profit stored) has no return: left out, said.
+const asm = recordSummary({ entries: RECBET(40, 'win', { book: 'draftkings', need: 0.5238 }) }).outlier_book;
+ok(asm.edge === 'none' && asm.return_check.assumed_left_out === 40 && asm.return_check.decided === 0 && /none of the 40 graded has a known payout\. 40 with an assumed price are left out/.test(asm.verdict), 'assumed prices are left out of the verdict');
+// Pushes return 0 and count; voids do not.
+const pv = recordSummary({ entries: [...RECBET(32, 'win', won(1.9091)), ...RECBET(8, 'loss', { ...at(1.9091), profit: -1 }), ...RECBET(4, 'push', { ...at(1.9091), profit: 0 }), ...RECBET(3, 'void', { ...at(1.9091), profit: 0 })] }).outlier_book;
+ok(pv.return_check.n === 44 && pv.return_check.decided === 40, 'pushes count at 0, voids are left out');
+const few = recordSummary({ entries: [...RECBET(3, 'win', { book: 'dabble', need: 0.577 }), ...RECBET(1, 'loss', { ...at(2), profit: -1 })] }).outlier_book;
+ok(few.edge === 'none' && few.return_check.range.low === -1 && few.return_check.pickem === 3, 'a small record\'s range never reads below -100%');
 ok(E.every((e) => e.chance > 0 && e.chance_source) && ob.chance_check.n === E.filter((e) => e.result === 'win' || e.result === 'loss').length && ob.chance_check.tested === false && /untested/.test(ob.chance_check.note), 'stated chances graded; untested under 300');
 const many = { entries: Array.from({ length: 320 }, (_, i) => ({ id: 'y' + i, date: DATE, copy: 'last', list: 'outlier_book', kind: 'player', book: 'b', need: 0.5238, chance: 0.68, chance_source: i % 2 ? 'curve' : 'same_line', tier: 'better_than_fair', result: i % 2 ? 'win' : 'loss' })) };
 const cc = recordSummary(many).outlier_book.chance_check;

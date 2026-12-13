@@ -863,9 +863,14 @@ writes). Research only: never a pick, a model input or an order.
   reason paragraph (template reasons only, $0 AI).
 - **Record.** Frozen and graded with the rest of best bets, on its own:
   `record.summary.outlier_book` (by kind and by book, the average need, the
-  verdict: proven only with 30+ decided and the whole Wilson range above what
-  they needed) and `chance_check` (the stated chance against the share that
-  won, by chance source, judged from 300 graded).
+  verdict) and `chance_check` (the stated chance against the share that won,
+  by chance source, judged from 300 graded). The verdict reads the money, not
+  the win rate (`return_check`, since 2026-12-13): each graded bet's return
+  per $1, a book bet at its own price, a pick'em app pick at a 2-pick 3x Power
+  play's per-pick payout (1/0.577); a bet whose price was assumed (-110) is
+  left out. Proven only with 30+ decided and the whole 95% range of the return
+  above zero. The earlier rule (win range above the bets' average need) could
+  call a losing record proven when the wins paid less than the losses cost.
 - **Switch.** Owner Settings site switch `SPORTS_OUTLIER_BOOK` (Vercel `0`
   too): off drops the list, the tag and the field; the record stays. Test:
   `node scripts/sports-outlier-book-smoke.mjs` (run by
