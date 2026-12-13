@@ -40,7 +40,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -283,6 +283,13 @@ for (const sport of requested ? [requested] : ALL) {
         const f = evidence.failure;
         console.log(`::warning::nba: research recording failed${f ? ` (research=${f.step}/${f.kind})` : ''}; recording the props anyway`);
       }
+    }
+    // A feed the picks need is down: no pick can be recorded, but the pass log
+    // (2026-12-13) notes it per game, so the record says why (best effort).
+    const blocked = !feedsOk ? (sources.lines.state !== 'ok' ? 'lines_unavailable' : 'injuries_unavailable') : sport === 'nba' && sources.reference?.state !== 'ok' ? 'reference_unavailable' : null;
+    if (blocked && sport === 'nba') {
+      const logged = await capturePropPicks({ store, view, clock: Date.now, blocked });
+      console.log(`nba: pass log ${logged.state}; every game blocked: ${blocked}`);
     }
     if (!feedsOk) throw new Error('a current feed is unavailable; NBA outage evidence retained');
     if (sport === 'nba' && sources.reference?.state !== 'ok') throw new Error('NBA reference feed unavailable; outage evidence retained');

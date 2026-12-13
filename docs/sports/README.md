@@ -116,7 +116,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-4` picker** (`nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-5` picker** (`nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose lowest conservative estimate is above 45% (above 50% under
@@ -133,6 +133,40 @@ still lists the team's previous game, a team code or player id mismatch, two
 lineups, posted after tip). A game can have
 zero or one standard leg. The daily slate includes qualifying standard and
 Goblin More offers across different teams and can pass entirely.
+
+**`nba-market-5` (2026-12-13 audit).** From 2026-11-30 to 2026-12-13 the
+selective rules issued no pick in 68 games and the record stopped changing at
+its 2026-11-29 write. Read from the code (the scan logs were not readable
+during the audit, so unverified): every line needs PropLine's confirmed five
+for its exact event and team, read within five minutes, and the hourly scan
+rarely lands between the confirmed five being posted and the tip, so nearly
+every line passed as `lineup_unconfirmed`. Under `nba-market-5` a lineup
+missing for a feed-level reason (`NBA_FEED_MISS` in
+`lib/sports/nba-selection.mjs`: feed down or stale, not posted, team code,
+posted after the start, two lineups) falls back to the latest ESPN injury
+report (already required fresh; a player listed Out or questionable is
+skipped as before). The pick carries `lineup: { source: 'injury_report',
+confirmed: false, miss }`, `lineup_unconfirmed: true` and a "Lineup not
+confirmed" reason line; its expiry follows the injury report, not a lineup
+read. A player missing from a posted lineup, or listed under another id, still
+blocks. Owner Settings switch "NBA lineup fallback"
+(`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
+
+**Pass log and freshness (2026-12-13).** Each NBA scan under the selective
+rules writes, per upcoming game, why it had no pick pair into the prop record
+(`passes`, `nbaGamePassEntry` / `notePasses`): the last check's reason and
+line counts per check, the rebounds/assists picker's reason, scans per reason,
+first and last check; a scan whose PrizePicks, injury or book feed failed logs
+that (`blocked`) before it stops. The record's `checked_utc` is the last scan;
+`updated_utc` stays the last pick or closing line. `propRecordView` returns
+`freshness` (last pick, last write, last scan, `stale` after 2 days for NBA,
+8 for NFL) and `pass_log` (last 14 days by reason, latest 30 games); the
+record page shows both and MCP `sports_get_prop_record` warns `STALE_RECORD`.
+The record (`cohort`) and `nba_research` (`cohort`, `issued_by_rules`) are
+different cohorts: the research collector's first captured pair per game
+under the nba-market rules, graded by the collector, against the record's
+first issued pick per team under every rule set, re-checked for freshness
+when written and skipped on a scan whose book feed failed.
 
 The **Rebounds & assists** toggle uses those same checks and requires
 agreement from a separate player-tracking forecast. It displays qualifying
