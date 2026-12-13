@@ -423,6 +423,11 @@ export function renderSportsCss() {
 .sp-table th.sp-l { text-align: left; }
 .sp-table th.sp-n .sp-th { flex-direction: row-reverse; }
 .sp-table td.is-sorted { font-weight: 600; color: var(--text); }
+/* Props board (2026-12-13): sticky player column, game time under the teams, room for the search box. */
+.sp-ln-table td:nth-child(2), .sp-ln-table th:nth-child(2) { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+.sp-ln-table td { white-space: nowrap; }
+.sp-ln-time { display: block; font-size: 11px; }
+.sp-field-q input { width: 13rem; max-width: 100%; }
 .sp-lead td:nth-child(2), .sp-lead th:nth-child(2), .sp-teamtable td:first-child, .sp-teamtable th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
 .sp-more { margin: 10px 0 4px; }
 .sp-leg-chart { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

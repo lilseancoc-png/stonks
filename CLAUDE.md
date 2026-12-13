@@ -43,7 +43,7 @@ stat the pages, charts, Pick Builder and MCP take comes from one catalog,
 `SPORTS_STATS` in `lib/sports/schema.mjs` (groups Main / Combos / More;
 `model: true` must match `MODEL_SPECS`); combos such as PRA or rush +
 receiving yards are summed from stored stats as rows are read (`statValue`),
-so adding one needs no re-ingest. Each game panel has a Matchup section
+so adding one needs no re-ingest. The **Props board** tab (2026-12-13, op `lines`, `linesBoardView` in `lib/sports/lines-board.mjs`) lists every posted line from `slateBoard` with both sides merged; its stat tab order is `BOOK_STAT_ORDER` (keep it in step with `SPORTS_STATS`, `sports-lines-board-smoke` checks), and its performance sort is the last-10 hit rate on the chosen side. Each game panel has a Matchup section
 (`matchupView`, the two teams before that game with league ranks, what each
 defense allows by position, stored meetings) and each player's average
 against that opponent. Since 2026-11-12 each game panel also has **Team bets**
