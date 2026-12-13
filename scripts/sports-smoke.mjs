@@ -221,4 +221,21 @@ ok(UPDATE_FEATURES.filter((f) => SPORTS_PAGE_IDS.includes(f.id)).every((f) => f.
 const route = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8');
 ok(/req\.query\?\.sports != null[\s\S]{0,120}lib\/sports\/http\.mjs/.test(route), 'Sports rides inside the existing auth function');
 
+
+// --- chart hover / tap readouts ----------------------------------------------
+// Every Sports chart answers a hover or tap with exact values: SVG charts use
+// data-ch, the HTML bar rows use data-ch-tip on the same delegated engine.
+const sportsSrc = sportsFactory.toString();
+ok(app.includes('[data-ch-tip]') && app.includes("'focusin'") && app.includes('function chShowEl('), 'the hover engine reads data-ch-tip rows, by pointer, tap and keyboard');
+ok(/function marginSpark\([^)]*\)[\s\S]{0,1400}hoverAttr\(/.test(sportsSrc), 'the team margin sparkline has hover points');
+for (const [name, re] of [
+  ['hit-rate rows', /Over in ' \+/],
+  ['split blocks', /splitTip = \(name, x\)/],
+  ['leaders bars', /against the average of /],
+  ['team bars', /against the league average/],
+  ['CLV win rate by line move', /'\\nWon ' \+/],
+  ['break-even meter', /Chance all hit/],
+]) ok(re.test(sportsSrc) && sportsSrc.includes('tipAttr('), name + ' show exact values on hover or tap');
+ok(sportsSrc.includes("name: 'Books’ range'") && sportsSrc.includes("'All books at '"), 'the books\' range band on the line chart has hover points');
+
 console.log(`Sports smoke passed (${checks} checks).`);

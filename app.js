@@ -11119,7 +11119,7 @@ function engEvidenceNote(t){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' at twice their usual volume or more' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};
@@ -16355,7 +16355,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
-  var chHover = { svg: null, pts: null, tip: null, line: null, dot: null };
+  var chHover = { svg: null, pts: null, el: null, tip: null, line: null, dot: null };
   function chEnsureNodes(){
     if (chHover.tip) return;
     var tip = document.createElement('div'); tip.className = 'ch-tip'; tip.setAttribute('role', 'status');
@@ -16371,7 +16371,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       chHover.line.style.display = 'none';
       chHover.dot.style.display = 'none';
     }
-    chHover.svg = null; chHover.pts = null;
+    chHover.svg = null; chHover.pts = null; chHover.el = null;
   }
   function chShow(svg, clientX, clientY){
     var pts = (svg === chHover.svg) ? chHover.pts : null;
@@ -16424,21 +16424,39 @@ function scenarioEventPhase(ev, now = Date.now()) {
     chHover.dot.style.display = '';
     chHover.dot.style.left = sp.x + 'px';
     chHover.dot.style.top = sp.y + 'px';
+    chTipAt(String(best[2] || ''), sp.x, sp.y);
+  }
+  // Fill the shared tooltip ('\n' in a label = a line break) and place it
+  // above (x, y), flipping below when clipped at the top and clamped to the
+  // viewport horizontally (flip to the left of the point near the edge).
+  function chTipAt(label, x, y){
+    chEnsureNodes();
     var tip = chHover.tip;
-    var lines = String(best[2] || '').split('\n');
+    var lines = String(label || '').split('\n');
     var htmlOut = '';
     for (var li=0; li<lines.length; li++) htmlOut += '<span class="' + (li ? 'ch-tip-line' : 'ch-tip-lead') + '">' + escapeHtml(lines[li]) + '</span>';
     tip.innerHTML = htmlOut;
     tip.style.display = '';
-    // Above the dot, flipping below when clipped at the top, and clamped to
-    // the viewport horizontally (flip to the left of the dot near the edge).
     var tw = tip.offsetWidth, th = tip.offsetHeight;
-    var vx = sp.x + 12;
-    if (vx + tw > window.innerWidth - 8) vx = Math.max(8, sp.x - tw - 12);
-    var vy = sp.y - th - 12;
-    if (vy < 8) vy = Math.min(window.innerHeight - th - 8, sp.y + 14);
+    var vx = x + 12;
+    if (vx + tw > window.innerWidth - 8) vx = Math.max(8, x - tw - 12);
+    var vy = y - th - 12;
+    if (vy < 8) vy = Math.min(window.innerHeight - th - 8, y + 14);
     tip.style.left = vx + 'px';
     tip.style.top = vy + 'px';
+  }
+  // HTML bar charts (no SVG to snap to): any element carrying
+  // data-ch-tip="label" shows the same tooltip at the pointer's x, above the
+  // element, on hover, tap or keyboard focus. No crosshair or dot.
+  function chShowEl(el, clientX){
+    if (chHover.svg) chHide();
+    chEnsureNodes();
+    chHover.line.style.display = 'none';
+    chHover.dot.style.display = 'none';
+    chHover.el = el;
+    var rect = el.getBoundingClientRect();
+    var x = clientX == null ? rect.left + rect.width / 2 : Math.max(rect.left, Math.min(rect.right, clientX));
+    chTipAt(el.getAttribute('data-ch-tip'), x, rect.top);
   }
   // Retry / Refresh feedback (2026-11-12). Those buttons re-load their data,
   // but when the answer is the same (still no file, or nothing new since the
@@ -16489,13 +16507,24 @@ function scenarioEventPhase(ev, now = Date.now()) {
     function onMove(ev){
       var t = ev.target;
       var svg = (t && t.closest) ? t.closest('svg[data-ch]') : null;
-      if (!svg){ if (chHover.svg) chHide(); return; }
-      chShow(svg, ev.clientX, ev.clientY);
+      if (svg){ if (chHover.el) chHide(); chShow(svg, ev.clientX, ev.clientY); return; }
+      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
+      if (el){ chShowEl(el, ev.clientX); return; }
+      if (chHover.svg || chHover.el) chHide();
     }
+    function onFocus(ev){
+      var t = ev.target;
+      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
+      if (el) chShowEl(el, null);
+      else if (chHover.el) chHide();
+    }
+    function onBlur(){ if (chHover.el) chHide(); }
     // pointermove covers mouse; pointerdown makes a tap show the readout on
     // touch. Scroll/resize invalidate the fixed-position overlay, so hide.
     document.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerdown', onMove, { passive: true });
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
     document.addEventListener('scroll', chHide, { passive: true, capture: true });
     window.addEventListener('resize', chHide);
   })();
@@ -40130,6 +40159,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
         {label:'tastytrade percentile', num:true, cell:r => whole(r.ivp), sort:r => r.ivp},
         {label:'tastytrade rank', num:true, cell:r => whole(r.ivr), sort:r => r.ivr},
       ], thin, 'thin', 'Every name has at least 60 sessions of our own IV history.') +
+      '<h3 class="irr-h">Our IV against tastytrade</h3><p class="hint">Names where our own 30-day IV and the tastytrade IV for the same day are far apart (one is at least 1.75 times the other and 15 or more points away). One side is probably a bad read, often a one-sided or stale option quote; check the chain before trusting either.</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
+        {label:'Our IV', num:true, cell:r => pct(r.own), sort:r => r.own},
+        {label:'tastytrade IV', num:true, cell:r => pct(r.tasty), sort:r => r.tasty},
+        {label:'Times apart', num:true, cell:r => finite(r.ratio) ? r.ratio.toFixed(2) + 'x' : '—', sort:r => r.ratio},
+        {label:'Higher', cell:r => esc(r.high === 'own' ? 'ours' : 'tastytrade'), sort:r => r.high},
+      ], Array.isArray(ck.ivMismatch) ? ck.ivMismatch : [], 'ivmis', 'Our IV and tastytrade agree for every name read today.') +
       '<h3 class="irr-h">Report dates and times</h3><p class="hint">Where our sources (Yahoo, Nasdaq, the Webull backup) have no upcoming report, or no time of day for it, the Top Picks run and the engines use the tastytrade date and time. Dates more than a day apart are listed to check by hand.</p>' +
       table([
         {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
@@ -48007,12 +48044,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
       (more.length ? '<details class="sp-tb-more"><summary>More lines: win by, other totals and team totals (' + more.length + ')</summary><div class="sp-table-wrap"><table class="sp-table sp-tb-table" data-nosort>' + head + '<tbody>' + more.map(row).join('') + '</tbody></table></div></details>' : '');
   }
   // The team numbers behind the forecast, the two teams side by side.
-  function marginSpark(vals) {
+  function marginSpark(vals, who, unit) {
     const v = (vals || []).filter(isNum).slice().reverse();
     if (!v.length) return '<span class="sp-muted">—</span>';
     const W = 74, H = 22, slot = W / 10, top = Math.max(1, ...v.map(Math.abs));
     const mid = H / 2, sc = (H / 2 - 1) / top;
-    return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape('Last ' + v.length + ' margins, oldest to newest: ' + v.map((x) => (x > 0 ? '+' : '') + x).join(', ')) + '">' +
+    const u = unit || 'points';
+    const hov = v.map((x, i) => ({ x: W - (v.length - i) * slot + slot / 2, y: mid - x * sc,
+      label: (who ? String(who).toUpperCase() + ' · ' : '') + 'game ' + (i + 1) + ' of ' + v.length + ' (oldest first)\n' + (x > 0 ? 'Won by ' + x : x < 0 ? 'Lost by ' + Math.abs(x) : 'Tied') + (x ? ' ' + (Math.abs(x) === 1 ? u.replace(/s$/, '') : u) : '') }));
+    return '<svg class="sp-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape('Last ' + v.length + ' margins, oldest to newest: ' + v.map((x) => (x > 0 ? '+' : '') + x).join(', ')) + '"' + hoverAttr(hov) + '>' +
       v.map((x, i) => '<rect class="sp-bar ' + (x > 0 ? 'is-over' : x < 0 ? 'is-under' : 'is-at') + '" x="' + (W - (v.length - i) * slot + 1).toFixed(1) + '" y="' + (x >= 0 ? mid - x * sc : mid).toFixed(1) + '" width="' + (slot - 2).toFixed(1) + '" height="' + Math.max(1, Math.abs(x) * sc).toFixed(1) + '"/>').join('') +
       '<line class="sp-ch-avg" x1="0" x2="' + W + '" y1="' + mid + '" y2="' + mid + '"/></svg>';
   }
@@ -48038,7 +48078,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ['Close games (' + C + ' or fewer)', (t) => nw(X(t).results && X(t).results.close), 'Won-lost in games decided by ' + C + ' ' + (C === 1 ? U.slice(0, -1) : U) + ' or fewer'],
       ['Won · lost by ' + B + '+', (t) => { const r = X(t).results; return r ? r.big_wins + ' · ' + r.big_losses : '—'; }],
       ['Average game total', (t) => escape(f1(X(t).results && X(t).results.avg_total))],
-      ['Last 10 margins', (t) => marginSpark(X(t).results && X(t).results.last10), 'Oldest to newest; green won, red lost'],
+      ['Last 10 margins', (t) => marginSpark(X(t).results && X(t).results.last10, t, U), 'Oldest to newest; green won, red lost'],
       ['Rest before this game', (t) => (X(t).rest_days == null ? '—' : escape(X(t).rest_days) + ' day' + (X(t).rest_days === 1 ? '' : 's')), 'Days since the team’s previous game'],
     ];
     if (lg === 'nba') rows.push(
@@ -48955,6 +48995,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       return '<circle class="' + s.dotCls + '" cx="' + x(p.t).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3.6"/>' +
         (mv != null && opts.labels ? '<text class="sp-ch-val" x="' + x(p.t).toFixed(1) + '" y="' + (y(p.v) + (mv > 0 ? -7 : 14)).toFixed(1) + '" text-anchor="middle">' + escape(signed1(mv)) + '</text>' : '');
     }).join('')).join('');
+    (opts.bands || []).filter((b) => b.name).forEach((b) => b.pts.forEach((p) => { if (isNum(p.lo)) hov.push({ x: x(p.t), y: y(p.hi), label: b.name + ' · ' + lhWhen(new Date(p.t).toISOString()) + '\n' + (p.lo === p.hi ? 'All books at ' + fv(p.lo) : 'Lowest ' + fv(p.lo) + ' · highest ' + fv(p.hi)) }); }));
     series.filter((s) => s.hover).forEach((s) => s.pts.forEach((p) => { if (isNum(p.v)) hov.push({ x: x(p.t), y: y(p.v), label: s.name + ' · ' + lhWhen(new Date(p.t).toISOString()) + '\n' + (opts.fmt ? opts.fmt(p.v) : fv(p.v)) + (p.tip ? '\n' + p.tip : '') }); }));
     const start = opts.start && opts.start > t0 && opts.start <= t1 ? '<line class="sp-ch-avg" x1="' + x(opts.start).toFixed(1) + '" x2="' + x(opts.start).toFixed(1) + '" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/><text class="sp-ch-sub" x="' + (x(opts.start) - 4).toFixed(1) + '" y="' + (f.T + 10) + '" text-anchor="end">start</text>' : '';
     const fmtY = !opts.fmt ? grid : axisTicks(lo, hi, f.narrow ? 4 : 6).map((t) => '<line class="sp-ch-grid" x1="' + f.L + '" x2="' + (f.W - f.R) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>' +
@@ -48974,7 +49015,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (S.demon && S.demon.length) out.push({ name: 'Demon 😈', cls: 'sp-lh-demon', dotCls: 'sp-lh-dot-demon', dots: true, pts: S.demon.map((p) => ({ t: lhMs(p.time_utc), v: p.lines.length ? Math.min(...p.lines) : null, tip: p.lines.length > 1 ? 'all Demon lines: ' + p.lines.join(', ') : '' })) });
     if (S.books_median && S.books_median.length) out.push({ name: 'Books’ median', cls: 'sp-lh-books', dotCls: 'sp-lh-dot-books', dots: true, pts: S.books_median.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.books + ' book' + (p.books === 1 ? '' : 's') + ' · Over ' + lhPct(p.over_no_vig) })) });
     if (S.prizepicks && S.prizepicks.length) out.push({ name: 'PrizePicks', cls: 'sp-lh-pp', dotCls: 'sp-lh-dot-pp', dots: true, pts: S.prizepicks.map((p) => ({ t: lhMs(p.time_utc), v: p.line, tip: p.exact ? 'time from PrizePicks' : 'seen by the hourly scan' })) });
-    return { series: out, band: band.length ? [{ cls: 'sp-lh-band', pts: band }] : [] };
+    return { series: out, band: band.length ? [{ cls: 'sp-lh-band', name: 'Books’ range', pts: band }] : [] };
   }
   function lhOddsSvg(S) {
     const names = Object.keys(S.books || {});
@@ -49098,6 +49139,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // tap readouts use the site's shared engine when the page passes it in
   // (options.hover). Every chart reads only the player's stored games.
   const hoverAttr = (pts) => (options.hover ? options.hover(pts) : '');
+  // HTML bars (no SVG) get the same readout through data-ch-tip: hover, tap
+  // or keyboard focus shows the label ('\n' = a line break). focusable adds
+  // tabindex for a row with nothing else to focus.
+  const tipAttr = (text, focusable) => (options.hover ? ' data-ch-tip="' + escape(text) + '"' + (focusable ? ' tabindex="0"' : '') : '');
   const narrowScreen = () => (host.innerWidth || 1024) < 560;
   const gv = (g, st) => (st === 'minutes' ? g.minutes : g.stats ? g.stats[st] : null);
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -49321,7 +49366,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const rows = lines.map((t) => {
       const over = vals.filter((v) => v > t).length, under = vals.filter((v) => v < t).length, push = n - over - under;
       const po = (over / n) * 100, pu = (under / n) * 100;
-      return '<li class="sp-hit' + (t === D.line ? ' is-line' : '') + '"><span class="sp-hit-t">Over ' + escape(fv(t)) + (t === near ? ' <small>near avg</small>' : '') + '</span>' +
+      const tip = 'Over ' + fv(t) + ' ' + unitWord(D.stat) + (t === D.line ? ' (your line)' : '') + '\nOver in ' + over + ' of ' + n + ' games (' + Math.round(po) + '%)\nUnder in ' + under + ' (' + Math.round(pu) + '%)' + (push ? '\nOn the line in ' + push : '');
+      return '<li class="sp-hit' + (t === D.line ? ' is-line' : '') + '"' + tipAttr(tip, true) + '><span class="sp-hit-t">Over ' + escape(fv(t)) + (t === near ? ' <small>near avg</small>' : '') + '</span>' +
         '<span class="sp-hit-bar" role="img" aria-label="' + over + ' over, ' + under + ' under' + (push ? ', ' + push + ' on the line' : '') + '"><i class="is-over" style="width:' + po.toFixed(1) + '%"></i><i class="is-under" style="width:' + pu.toFixed(1) + '%"></i></span>' +
         '<span class="sp-hit-n"><b>' + over + '/' + n + '</b> ' + Math.round(po) + '%' + (push ? ' <small>' + push + ' push</small>' : '') + '</span></li>';
     }).join('');
@@ -49340,8 +49386,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const max = Math.max(D.ref || 0, ...built.flatMap((g) => g[1].map((x) => x.avg))) || 1;
     const refPct = isNum(D.ref) ? Math.max(0, Math.min(100, (D.ref / max) * 100)) : null;
     const word = isNum(D.line) ? 'over ' + fv(D.line) : 'above avg';
+    const refName = isNum(D.line) ? 'line ' + fv(D.line) : 'average ' + f1(D.ref);
+    const splitTip = (name, x) => x.lab + ' · ' + name + '\nAverage ' + f1(x.avg) + ' ' + unitWord(D.stat) + ' over ' + x.n + ' game' + (x.n === 1 ? '' : 's') +
+      (isNum(D.ref) ? '\n' + signed1(x.avg - D.ref) + ' against the ' + refName + '\n' + x.over + ' of ' + x.n + ' ' + word : '');
     return built.filter((g) => g[1].length).map(([name, rows]) => '<div class="sp-split"><h6>' + escape(name) + '</h6><ul>' + rows.map((x) =>
-      '<li><span class="sp-split-name">' + escape(x.lab) + '</span><span class="sp-split-track"><i class="sp-split-bar ' + sideCls(x.avg, D.ref) + '" style="width:' + Math.max(1, (Math.max(0, x.avg) / max) * 100).toFixed(1) + '%"></i>' +
+      '<li' + tipAttr(splitTip(name, x), true) + '><span class="sp-split-name">' + escape(x.lab) + '</span><span class="sp-split-track"><i class="sp-split-bar ' + sideCls(x.avg, D.ref) + '" style="width:' + Math.max(1, (Math.max(0, x.avg) / max) * 100).toFixed(1) + '%"></i>' +
       (refPct != null ? '<i class="sp-split-ref" style="left:' + refPct.toFixed(1) + '%"></i>' : '') + '</span>' +
       '<span class="sp-split-val"><b>' + escape(f1(x.avg)) + '</b> <small>' + x.n + ' g · ' + x.over + ' ' + escape(word) + '</small></span></li>').join('') + '</ul></div>').join('');
   }
@@ -49669,7 +49718,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (!list.length) return Q.q && ranked.length ? emptyBox('No players match “' + escape(Q.q) + '”.', 'Check the spelling or clear a filter.') : emptyBox('No ' + label(st).toLowerCase() + ' stored for these players.');
       const vals = rows.map((p) => p.values[st]).filter(isNum), a = avgOf(vals), max = Math.max(...list.map((p) => p.values[st]), a, 0) || 1;
       return '<p class="sp-ch-legend"><span><i class="sp-swatch is-over"></i>Above the average of all ' + vals.length + ' players shown</span><span><i class="sp-swatch is-under"></i>Below</span><span><i class="sp-key-line sp-key-avg"></i>Average ' + escape(f1(a)) + '</span></p>' +
-        '<ol class="sp-hbars">' + list.map((p) => '<li><span class="sp-hb-rank">' + rankOf.get(p) + '</span><span class="sp-hb-name"><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.name) + '</button> <small>' + team(p.team) + ' · ' + escape(p.position || '') + '</small></span>' +
+        '<ol class="sp-hbars">' + list.map((p) => '<li' + tipAttr(p.name + ' · ' + String(p.team || '').toUpperCase() + (p.position ? ' · ' + p.position : '') + '\n' + label(st) + ' ' + f1(p.values[st]) + ' ' + per +
+          '\n' + signed1(p.values[st] - a) + ' against the average of ' + vals.length + ' players (' + f1(a) + ')\n#' + rankOf.get(p) + ' of ' + ranked.length + ' · ' + p.games + ' game' + (p.games === 1 ? '' : 's') + ' played' + (p.missed ? ', ' + p.missed + ' missed' : '')) + '><span class="sp-hb-rank">' + rankOf.get(p) + '</span><span class="sp-hb-name"><button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '">' + escape(p.name) + '</button> <small>' + team(p.team) + ' · ' + escape(p.position || '') + '</small></span>' +
           '<span class="sp-hb-track"><i class="sp-hb-bar ' + sideCls(p.values[st], a) + '" style="width:' + ((Math.max(0, p.values[st]) / max) * 100).toFixed(1) + '%"></i><i class="sp-split-ref" style="left:' + Math.max(0, Math.min(100, (a / max) * 100)).toFixed(1) + '%"></i></span>' +
           '<span class="sp-hb-val">' + escape(f1(p.values[st])) + '</span></li>').join('') + '</ol>' +
         '<p class="sp-note">' + (Q.q ? 'Players matching “' + escape(Q.q) + '”, numbered by their rank' : 'Top 20') + ' by ' + escape(label(st).toLowerCase()) + ', ' + escape(per) + '. Select a name for charts and the game log.</p>';
@@ -49729,7 +49779,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       const vals = list.map((t) => teamValue(t, side, st)), a = avgOf(vals), max = Math.max(...vals, a, 0) || 1;
       const what = side === 'for' ? 'scored per game' : side === 'against' ? 'allowed per game' : 'allowed to ' + groupName(lg, side.slice(3)).toLowerCase() + ' per game';
       return '<p class="sp-ch-legend"><span><i class="sp-swatch is-over"></i>Above the league average</span><span><i class="sp-swatch is-under"></i>Below</span><span><i class="sp-key-line sp-key-avg"></i>Average ' + escape(f1(a)) + '</span></p>' +
-        '<ol class="sp-hbars">' + list.map((t, i) => '<li><span class="sp-hb-rank">' + (i + 1) + '</span><span class="sp-hb-name"><button type="button" class="sp-link" data-sp-team-pick="' + escape(t.team) + '">' + team(t.team) + '</button> <small>' + escape(t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')) + '</small></span>' +
+        '<ol class="sp-hbars">' + list.map((t, i) => '<li' + tipAttr(String(t.team || '').toUpperCase() + ' · ' + t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '') + '\n' + label(st) + ' ' + what + ': ' + f1(teamValue(t, side, st)) +
+          '\n' + signed1(teamValue(t, side, st) - a) + ' against the league average (' + f1(a) + ')\n#' + (i + 1) + ' of ' + list.length + ' teams') + '><span class="sp-hb-rank">' + (i + 1) + '</span><span class="sp-hb-name"><button type="button" class="sp-link" data-sp-team-pick="' + escape(t.team) + '">' + team(t.team) + '</button> <small>' + escape(t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')) + '</small></span>' +
           '<span class="sp-hb-track"><i class="sp-hb-bar ' + sideCls(teamValue(t, side, st), a) + '" style="width:' + ((Math.max(0, teamValue(t, side, st)) / max) * 100).toFixed(1) + '%"></i><i class="sp-split-ref" style="left:' + Math.max(0, Math.min(100, (a / max) * 100)).toFixed(1) + '%"></i></span>' +
           '<span class="sp-hb-val">' + escape(f1(teamValue(t, side, st))) + '</span></li>').join('') + '</ol>' +
         '<p class="sp-note">' + escape(label(st)) + ' ' + escape(what) + ', summed over each team’s players.' + (side === 'for' ? '' : ' Higher means the defense gives up more, which favors overs against it.') + ' Select a team to see its players.</p>';
@@ -50070,7 +50121,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const split = [['Moved for us', CL.when_beat], ['Unchanged', CL.when_unchanged], ['Moved against', CL.when_worse]].filter(([, r]) => r && r.n);
     let bars = '';
     if (split.length >= 2) {
-      bars = '<ul class="sp-clv-split">' + split.map(([k, r]) => '<li><span>' + escape(k) + ' <small>' + r.n + '</small></span><span class="sp-clv-track"><i style="width:' + Math.round(r.win_rate * 100) + '%"></i></span><b>' + (r.win_rate * 100).toFixed(0) + '%</b></li>').join('') + '</ul>';
+      bars = '<ul class="sp-clv-split">' + split.map(([k, r]) => '<li' + tipAttr('Line ' + k.toLowerCase() + '\nWon ' + (r.win_rate * 100).toFixed(1) + '% of ' + r.n + ' decided pick' + (r.n === 1 ? '' : 's') + '\n' + Math.round(r.win_rate * r.n) + ' won, ' + (r.n - Math.round(r.win_rate * r.n)) + ' lost', true) + '><span>' + escape(k) + ' <small>' + r.n + '</small></span><span class="sp-clv-track"><i style="width:' + Math.round(r.win_rate * 100) + '%"></i></span><b>' + (r.win_rate * 100).toFixed(0) + '%</b></li>').join('') + '</ul>';
     }
     const lead = CL.median_lead_seconds == null ? '' : ' The closing line was typically seen ' + (CL.median_lead_seconds < 90 ? CL.median_lead_seconds + ' seconds' : Math.round(CL.median_lead_seconds / 60) + ' minutes') + ' before the start.';
     return '<section class="sp-clv-section"><h4>Closing line value</h4><p>' + CL.n + ' picks with a closing line: the saved line beat the close on ' + CL.beat + ', lost to it on ' + CL.worse + ' and matched it on ' + CL.unchanged +
@@ -50940,7 +50991,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const x = (v) => Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1) + '%';
     const ahead = chance >= breakeven;
     const band = range && range.low >= 0 && range.high > range.low ? '<span class="sp-be-band" style="left:' + x(range.low) + ';width:calc(' + x(range.high) + ' - ' + x(range.low) + ')"></span>' : '';
-    return '<div class="sp-be" role="img" aria-label="' + escape('Chance ' + pct(chance) + ' against break-even ' + pct(breakeven)) + '">' +
+    const tip = 'Chance all hit ' + pct(chance) + '\nBreak-even ' + pct(breakeven) + '\n' + (ahead ? 'Above' : 'Short of') + ' break-even by ' + (Math.abs(chance - breakeven) * 100).toFixed(1) + ' pts' +
+      (range && range.low >= 0 && range.high > range.low ? '\nLikely range ' + pct(range.low) + ' to ' + pct(range.high) : '');
+    return '<div class="sp-be" role="img" aria-label="' + escape('Chance ' + pct(chance) + ' against break-even ' + pct(breakeven)) + '"' + tipAttr(tip, true) + '>' +
       '<div class="sp-be-head"><span>Chance all hit <b class="' + (ahead ? 'sp-pos' : 'sp-neg') + '">' + pct(chance) + '</b></span><span>Break-even <b>' + pct(breakeven) + '</b></span></div>' +
       '<div class="sp-be-track">' + band + '<span class="sp-be-fill ' + (ahead ? 'is-ahead' : 'is-behind') + '" style="width:' + x(chance) + '"></span><span class="sp-be-mark" style="left:' + x(breakeven) + '"></span></div>' +
       '<div class="sp-be-scale"><span>0%</span><span>' + (ahead ? 'Above break-even by ' : 'Short of break-even by ') + (Math.abs(chance - breakeven) * 100).toFixed(1) + ' pts</span><span>' + pct(top) + '</span></div></div>';
