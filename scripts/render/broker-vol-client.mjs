@@ -60,6 +60,14 @@ export function brokerVolFactory(host, doc, views, symbolHref, dataUrl, openSymb
         {label:'tastytrade percentile', num:true, cell:r => whole(r.ivp), sort:r => r.ivp},
         {label:'tastytrade rank', num:true, cell:r => whole(r.ivr), sort:r => r.ivr},
       ], thin, 'thin', 'Every name has at least 60 sessions of our own IV history.') +
+      '<h3 class="irr-h">Our IV against tastytrade</h3><p class="hint">Names where our own 30-day IV and the tastytrade IV for the same day are far apart (one is at least 1.75 times the other and 15 or more points away). One side is probably a bad read, often a one-sided or stale option quote; check the chain before trusting either.</p>' +
+      table([
+        {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
+        {label:'Our IV', num:true, cell:r => pct(r.own), sort:r => r.own},
+        {label:'tastytrade IV', num:true, cell:r => pct(r.tasty), sort:r => r.tasty},
+        {label:'Times apart', num:true, cell:r => finite(r.ratio) ? r.ratio.toFixed(2) + 'x' : '—', sort:r => r.ratio},
+        {label:'Higher', cell:r => esc(r.high === 'own' ? 'ours' : 'tastytrade'), sort:r => r.high},
+      ], Array.isArray(ck.ivMismatch) ? ck.ivMismatch : [], 'ivmis', 'Our IV and tastytrade agree for every name read today.') +
       '<h3 class="irr-h">Report dates and times</h3><p class="hint">Where our sources (Yahoo, Nasdaq, the Webull backup) have no upcoming report, or no time of day for it, the Top Picks run and the engines use the tastytrade date and time. Dates more than a day apart are listed to check by hand.</p>' +
       table([
         {label:'Ticker', cell:r => link(r.symbol), sort:r => r.symbol},
