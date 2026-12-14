@@ -988,8 +988,21 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .sp-builder-help[open] .sp-steps { margin-top: 12px; }
 .sp-section .sp-game-table { display: table; width: 100%; min-width: 760px; }
 .sp-spark-cell { width: 12%; }
+/* Phones (2026-12-13 UI audit): the game player table keeps the player names
+   in view while it scrolls sideways, drops the desktop minimum width and
+   draws the ten-game bars at half size (the viewBox scales, so the readout
+   still lines up). */
+.sp-section .sp-game-table td.sp-pl, .sp-section .sp-game-table thead th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
+@media (max-width: 560px) {
+  .sp-section .sp-game-table { min-width: 0; }
+  .sp-section .sp-game-table td.sp-pl { min-width: 7em; max-width: 9em; }
+  .sp-game-table .sp-spark { width: 80px; height: auto; }
+}
 .sp-section .sp-lh-pair svg { max-width: 100% !important; }
 .sp-section [data-sp-game-group][hidden], .sp-bb-grid > [hidden] { display: none; }
+/* A Show section with nothing in it says so (2026-12-13 UI audit). */
+.sp-section [data-sp-game-group] > .sp-sec-empty { display: none; }
+.sp-section [data-sp-game-group]:not(:has(> :not(.sp-sec-empty):not(:empty))) > .sp-sec-empty { display: block; }
 .sp-ctl, .sp-ch-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 0 0 12px; }
 .sp-ctl .sp-field select, .sp-ch-controls .sp-field select { font-size: var(--t-13); padding: 6px 8px; }
 .sp-board > [data-sp-part="view"] > h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }
