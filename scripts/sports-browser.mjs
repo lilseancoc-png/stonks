@@ -489,7 +489,10 @@ try {
         const GP = '#sports-nba-root [data-sp-panel="game"] ';
         const rosterChart = page.locator(GP + '.sp-game-table svg.sp-spark').first();
         const tips = JSON.parse(await rosterChart.getAttribute('data-ch'));
-        assert(tips.length && tips.every(([, , tip]) => /(?:vs |@ ).+\n.+\n.*(PrizePicks line|Pregame PrizePicks)/.test(tip)), 'each bar identifies the game, value and line availability');
+        // Each bar names the game and value; a PrizePicks line note shows only
+        // for games the archive was read for (from 2026-11-11, #1082), so these
+        // fixture games (Nov 2 and before) carry none.
+        assert(tips.length && tips.every(([, , tip]) => /^.+(?:vs |@ ).+\n.+ · .+\n(?:(?:Last recorded|No pregame) PrizePicks line.*\n)?Chart average /.test(tip)), 'each bar identifies the game and value, with a line note only where the archive was read');
         const sectionPicker = page.locator(GP + '[data-sp-game-section]');
         await sectionPicker.selectOption('players');
         assert(!(await page.locator(GP + '[data-sp-game-group="markets"]').isVisible()));
@@ -609,8 +612,13 @@ try {
         checks += 3;
         const nav = page.locator('#sports-nba-root .sp-league-nav');
         await nav.locator('.sp-nav-edit summary').click();
+        // Read the order instead of a fixed index: the Props board view
+        // (#1078) added an eighth view and moved every later one along.
+        const navOrder = async () => nav.locator('[data-sp-view]').evaluateAll((els) => els.map((e) => e.getAttribute('data-sp-view')));
+        const before = (await navOrder()).indexOf('sources');
+        assert(before > 0, 'Data sources is in the league menu');
         await nav.getByRole('button', { name: 'Move Data sources earlier' }).click();
-        assert.equal(await nav.locator('[data-sp-view]').nth(5).getAttribute('data-sp-view'), 'sources');
+        assert.equal((await navOrder()).indexOf('sources'), before - 1, 'Move earlier moves Data sources up one place');
         await nav.getByRole('button', { name: 'Move Data sources later' }).click();
         await nav.locator('.sp-nav-edit summary').click();
         await nav.locator('[data-sp-view="sources"]').click();
@@ -795,8 +803,11 @@ try {
         checks += 4;
       }
       if (id === 'sports-pick-builder') {
-        assert(/Enter the payout/.test(text) && /Paper picks only/.test(text), 'Pick Builder explains the flow');
         const R = '#sports-pick-builder-root ';
+        // The steps sit in a closed "How Pick Builder works" box since #1076,
+        // so innerText leaves them out; read the box's own text.
+        const help = await page.locator(R + '.sp-builder-help').textContent();
+        assert(/How Pick Builder works/.test(text) && /Enter the payout/.test(help) && /Paper picks only/.test(text), 'Pick Builder explains the flow');
         const leg0 = page.locator(R + '[data-sp-leg="0"]');
         await leg0.filter({ hasText: 'Cleared over 24.5' }).waitFor();
         const l0 = await leg0.innerText();
