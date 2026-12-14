@@ -417,6 +417,9 @@ async function rpc(method, params, { headers = auth, extra = {} } = {}) {
       if (k === "items" || (k === "additionalProperties" && typeof v === "object")) checkSchema(v, `${where}[${k}]`);
     }
   };
+  // Name every over-long description at once, not only the first one found.
+  const tooLong = list.body.result.tools.filter((t) => t.description.length > 1024).map((t) => `${t.name} (${t.description.length})`);
+  assert.deepEqual(tooLong, [], `tool descriptions over 1,024 characters: ${tooLong.join(", ")}`);
   for (const t of list.body.result.tools) {
     assert.match(t.name, /^[a-zA-Z0-9_-]{1,64}$/);
     assert.ok(t.description.length <= 1024, `${t.name} description is ${t.description.length} characters`);

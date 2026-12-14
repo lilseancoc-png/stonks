@@ -66,6 +66,11 @@ jobs:
           npm run test:top-picks-watchdog
           node scripts/sports-on-time-smoke.mjs
           npm run test:owner-settings
+      - name: Verify the MCP server
+        # Tool list, auth and the portable 1,024-character tool description
+        # limit. PR #1081 broke it unseen (2026-12-13): only the
+        # report-only Audit workflow ran it. Offline, a few seconds.
+        run: node scripts/mcp-smoke.mjs
       - name: Verify the 2026-11-19 to 11-22 builds
         # Webull data, Owner controls, wide tier, policy news, chance of
         # profit and the journal shipped with tests but no CI step
