@@ -1162,7 +1162,9 @@ through the MCP. No AI call and no new PropLine request.
   2026-12-11 a pricing or extra-books read still over the cap is read again
   as two half-market requests, a half still over it as quarters, and the
   parts are joined (`splitOdds` / `mergeMarketReads`, a moved market keeps
-  its book's update time; log `split_reads=books:2`), and the log shows
+  its book's update time; log `split_reads=books:2`; the game read too since
+  2026-12-14, with the 64 MB room for NBA and NFL, `split_reads=games:2`),
+  and the log shows
   PropLine's daily count,
   `propline_today=`). They are stored apart
   (`xb` in the line history) and never reach a pick, the books' median, the

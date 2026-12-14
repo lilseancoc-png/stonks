@@ -289,6 +289,10 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   assert.equal((await read('nba', ['reference'])).reference.state, 'ok', 'NBA references may exceed the old 16 and 32 MB caps');
   assert.equal((await read('nfl', ['reference'])).reference.state, 'ok', 'NFL references get the same 64 MB room since 2026-12-03');
   assert.equal((await read('mlb', ['reference'])).reference.state, 'unavailable', 'MLB keeps its existing cap');
+  // NBA and NFL game reads get the same 64 MB room since 2026-12-14; MLB's keeps 16 MB.
+  assert.equal((await read('nfl', ['reference', 'game_lines'])).reference.game_lines_state, 'ok', 'NFL game lines may exceed the old 16 MB cap');
+  assert.equal((await read('nba', ['reference', 'game_lines'])).reference.game_lines_state, 'ok', 'NBA game lines get the same room');
+  assert.equal((await read('mlb', ['reference', 'game_lines'])).reference.game_lines_fail_kind, 'too_large', 'MLB game lines keep their cap');
   assert.equal((await read('nba', ['lines'])).lines.state, 'unavailable', 'PrizePicks keeps its existing cap');
   const hugeHeader = async () => new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
   assert.equal((await read('nba', ['reference'], hugeHeader)).reference.state, 'unavailable', 'oversized declared responses are refused');
@@ -360,6 +364,28 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   const allBig = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, parts: ['reference'], fetchImpl: async (u) => { if (String(u).includes('prop-line')) n++; return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } }); } });
   assert.equal(allBig.reference.fail_kind, 'too_large');
   assert.equal(n, 7, 'at most seven requests for a read that stays too big');
+  // The game read gets the same split since 2026-12-14 (NFL's game read went
+  // over its 16 MB cap): a read over the cap is read again as market halves,
+  // spreads + moneylines and totals, and both halves reach the game lines.
+  const gameReads = [];
+  const ml = { key: 'h2h', last_update: at, outcomes: [{ name: event.home_team, price: -150 }, { name: event.away_team, price: 130 }] };
+  const tot = { key: 'totals', last_update: at, outcomes: [{ name: 'Over', point: 228.5, price: -110 }, { name: 'Under', point: 228.5, price: -110 }] };
+  const games = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, parts: ['reference', 'game_lines'], fetchImpl: async (u) => {
+    const url = String(u), ms = marketsOf(url);
+    if (!url.includes('prop-line')) return new Response('[]');
+    if (!ms.some((m) => ['spreads', 'totals', 'h2h'].includes(m))) return new Response(JSON.stringify([event]));
+    gameReads.push(ms);
+    if (ms.length === 3) return new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } });
+    const markets = [ms.includes('h2h') ? ml : null, ms.includes('totals') ? tot : null].filter(Boolean);
+    return new Response(JSON.stringify([{ ...event, bookmakers: [{ key: 'draftkings', markets }, { key: 'fanduel', markets }] }]));
+  } });
+  assert.equal(games.reference.game_lines_state, 'ok', 'an oversized game read is read again in halves');
+  assert.equal(gameReads.length, 3, 'one full game read, then two halves');
+  assert.deepEqual(gameReads.slice(1).map((m) => m.join(',')).sort(), ['spreads,h2h', 'totals'], 'the halves cover every game market once');
+  const gl = games.reference.game_lines[0];
+  assert.equal(gl?.total, 228.5, 'the totals half reaches the game lines');
+  assert.ok(gl?.by_book?.some((b) => b.ml), 'the moneyline half reaches the game lines');
+  assert.deepEqual(games.split_reads, ['games:2'], 'the log names the split game read');
 }
 const failed = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: async () => new Response('{}', { status: 429 }) });
 assert.equal(failed.lines.state, 'rate_limited');
