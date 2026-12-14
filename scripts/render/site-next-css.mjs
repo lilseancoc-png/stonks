@@ -139,6 +139,10 @@ export function renderSiteNextCss() {
   .is-compact .ma-track-table td small.quant-neg { display: inline; margin-left: 5px; font-size: 12px; }
   .is-compact .vt-table td svg { max-height: 18px; }
   .is-compact .vt-table .vt-expand { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+  /* Outside compact mode too (2026-12-14): the earnings week board's row-open
+     buttons were 22 px wide at 390 px, under the 24 px tap target. Height is
+     left to the phone touch-target floor. */
+  .vt-table .vt-expand { width: 24px; min-width: 24px; }
   .is-compact .vt-table button.vt-link { min-height: 24px; min-width: 24px; line-height: 1.3; display: inline-flex; align-items: center; }
 }
 

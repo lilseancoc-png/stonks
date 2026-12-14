@@ -258,6 +258,20 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   assert.equal(playersDown.reference.game_lines_state, 'ok', 'a failed player read leaves the game lines up');
   const rateLimited = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: split(true, 429) });
   assert.equal(rateLimited.reference.game_lines_state, 'rate_limited');
+  // A game read that arrives but cannot be turned into game rows is
+  // `unreadable` with fail kind `parse`, not a network failure (2026-12-14).
+  const unparsable = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, fetchImpl: async (url) => {
+    const u = String(url);
+    if (!u.includes('prop-line')) return new Response(JSON.stringify({ status: 'success', timestamp: at, injuries: [] }), { status: 200 });
+    if (u.endsWith('/lineups')) return new Response(JSON.stringify({ games: [] }));
+    const games = new URL(u).searchParams.get('markets').includes('spreads');
+    return new Response(JSON.stringify(games ? [{ ...event, bookmakers: { not: 'a list' } }] : [event]), { status: 200 });
+  } });
+  assert.equal(unparsable.reference.game_lines_state, 'unreadable', 'a game read that cannot be parsed is unreadable');
+  assert.equal(unparsable.reference.game_lines_fail_kind, 'parse');
+  assert.equal(unparsable.reference.game_lines_http_status, undefined, 'no provider status on a parse failure');
+  assert.deepEqual(unparsable.reference.game_lines, []);
+  assert.equal(unparsable.reference.state, 'ok', 'an unreadable game read leaves the player prices up');
   let skippedCalls = 0;
   const skipped = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, parts: ['lines', 'injuries', 'reference'],
     fetchImpl: async (url) => { if (String(url).includes('prop-line')) skippedCalls++; return split(true, 500)(url); } });

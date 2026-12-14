@@ -231,7 +231,11 @@ for (const sport of requested ? [requested] : ALL) {
     // never fails the run), lines per extra book and per pick'em app in that read
     // (2026-12-11), a books read split in halves after going over its size cap,
     // and PropLine's own count of today's requests.
-    const bookReads = (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
+    // NFL's game lines (read since 2026-12-13) print here on every run too
+    // (2026-12-14): the NFL feeds line below has no game-lines field, so a
+    // failed NFL game read showed only as "unavailable" in Data Health.
+    const nflGameLines = sport === 'nfl' && sources.reference?.game_lines_state ? ` game_lines=${sources.reference.game_lines_state}${code(sources.reference.game_lines_http_status)}${kind(sources.reference.game_lines_fail_kind)}` : '';
+    const bookReads = nflGameLines + (sources.reference?.extra_books_state ? ` extra_books=${sources.reference.extra_books_state}${code(sources.reference.extra_books_http_status)}${kind(sources.reference.extra_books_fail_kind)}` : '')
       + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
       + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
       + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')
