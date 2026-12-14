@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-14
+
+### Fixed
+- **The MCP smoke test passes again, and every PR now runs it** (Owner ask: "is our MCP smoke test broken? Find which merge broke our MCP smoke test"): it had failed since #1081 (2026-12-13), when the `sports_best_bets` description grew to 1,272 characters, and #1082 pushed `sports_get_prop_record` to 1,202, past the 1,024-character limit the smoke holds every tool to so it fits OpenAI, Anthropic and Gemini clients alike. Both are shorter now (986 and 952) with the same fields named, the smoke lists every over-long tool at once instead of stopping at the first, and the PR check (Update Checker verification) runs `node scripts/mcp-smoke.mjs`; until now only the report-only Audit workflow ran it, so the break went unseen. No AI call; no change to picks or to what any tool returns (#1085).
+
 ## 2026-12-13
 
 ### Added
