@@ -163,6 +163,9 @@ export function renderSiteNextCss() {
 .ewb-plan-why { margin: 6px 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--muted-strong); }
 .ewb-plan-why b { color: var(--text-strong); }
 .ewb-table td, .ewb-table th { white-space: nowrap; }
+/* Headers and the number columns' second lines may wrap, so the nine-column Owner board
+   fits a 1440 px screen with wider fallback fonts too (they wrap only when space runs out). */
+.ewb-table th, .ewb-table td.num .vt-sub { white-space: normal; }
 .ewb-table td.ewb-plan-col { white-space: normal; min-width: 120px; }
 .ewb-table td.ewb-stock-col, .ewb-table td.ewb-stock-col .vt-sub { white-space: normal; }
 .ewb-table td.ewb-stock-col .ewb-reported { white-space: nowrap; }
