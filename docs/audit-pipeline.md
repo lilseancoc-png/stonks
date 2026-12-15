@@ -43,7 +43,10 @@ with its areas; each area has at least one scripted or judgment check.
 ## Presets and selection
 
 - `quick` (about 3 minutes): data freshness, engine feeds, open-trade counts,
-  today's Top Picks runs, AI cost, workflows, alert issues, the merged-PR
+  today's Top Picks runs, AI cost, workflows (`ops.workflows` also warns
+  when the Top Picks watchdog or the close-bake fallback had no run start
+  inside its ET window on one of the last three trading days: GitHub's
+  schedule starts them late, and a late run does nothing), alert issues, the merged-PR
   audit and every standing rule with a check of its own.
 - `full`: every scripted check.
 - `deep`: `full` plus the judgment list for a Claude review.

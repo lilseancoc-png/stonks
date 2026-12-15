@@ -17,6 +17,7 @@ import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/thr
 import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
 import { buildCoverage, endpointIdOf } from "../lib/audit/coverage.mjs";
 import { failDetail } from "../lib/audit/util.mjs";
+import { onTimeCheck, ON_TIME_WINDOWS } from "../lib/audit/store.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
@@ -147,6 +148,25 @@ await t("site, GitHub and bench checks skip cleanly when unavailable", async () 
   const other = CHECKS.filter((c) => ["site", "github"].includes(c.where));
   const res = await runChecks({ ...ctx, benchDir: null, has: { ...ctx.has, site: false, github: false } }, other);
   for (const c of other) assert.equal(res[c.id].state, c.id === "ops.workflows" ? res[c.id].state : "skip", `${c.id}: ${res[c.id].finding}`);
+});
+
+await t("ops.workflows: a backup that GitHub started outside its ET window did nothing", () => {
+  // 2026-12-14 (Monday, EST = UTC-5), 11:00 PM ET: the watchdog's and the
+  // close-bake fallback's windows for that day have ended.
+  const now = Date.parse("2026-12-15T04:00:00Z");
+  const run = (iso) => ({ created_at: iso, event: "schedule", conclusion: "success" });
+  // On time Thursday and Friday (11:10 AM ET), 15 hours late for Monday, nothing on time.
+  const wd = onTimeCheck("top-picks-watchdog.yml", [run("2026-12-11T16:10:00Z"), run("2026-12-10T16:10:00Z"), run("2026-12-15T07:00:00Z")], now);
+  assert.deepEqual(wd.due, ["2026-12-14", "2026-12-11", "2026-12-10"]);
+  assert.deepEqual(wd.missed, ["2026-12-14"], "a run the next morning is not inside the window");
+  // Before Monday's window ends, Monday is not due yet: the last three due days are Thu, Fri and Wed.
+  const early = onTimeCheck("top-picks-watchdog.yml", [run("2026-12-11T16:10:00Z"), run("2026-12-10T16:10:00Z"), run("2026-12-09T16:10:00Z")], Date.parse("2026-12-14T17:00:00Z"));
+  assert.deepEqual(early.missed, []);
+  // Saturday's late runs never count; the weekend is never due.
+  const cb = onTimeCheck("close-bake-fallback.yml", [run("2026-12-12T11:52:08Z"), run("2026-12-14T21:25:00Z")], now);
+  assert.deepEqual(cb.missed, ["2026-12-11", "2026-12-10"]);
+  assert.equal(onTimeCheck("daily.yml", [], now), null, "only the windowed backups are checked");
+  assert.deepEqual(Object.keys(ON_TIME_WINDOWS).sort(), ["close-bake-fallback.yml", "top-picks-watchdog.yml"]);
 });
 
 // --- standing rules and the PR audit ----------------------------------------
