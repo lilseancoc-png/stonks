@@ -29796,6 +29796,10 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
   .is-compact .ma-track-table td small.quant-neg { display: inline; margin-left: 5px; font-size: var(--t-12); }
   .is-compact .vt-table td svg { max-height: 18px; }
   .is-compact .vt-table .vt-expand { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+  /* Outside compact mode too (2026-12-14): the earnings week board's row-open
+     buttons were 22 px wide at 390 px, under the 24 px tap target. Height is
+     left to the phone touch-target floor. */
+  .vt-table .vt-expand { width: 24px; min-width: 24px; }
   .is-compact .vt-table button.vt-link { min-height: 24px; min-width: 24px; line-height: 1.3; display: inline-flex; align-items: center; }
 }
 
@@ -29816,6 +29820,9 @@ button[data-refresh-checking] { opacity: .55; cursor: progress; }
 .ewb-plan-why { margin: 6px 0 0; font: 400 var(--t-13)/1.5 var(--font-sans); color: var(--muted-strong); }
 .ewb-plan-why b { color: var(--text-strong); }
 .ewb-table td, .ewb-table th { white-space: nowrap; }
+/* Headers and the number columns' second lines may wrap, so the nine-column Owner board
+   fits a 1440 px screen with wider fallback fonts too (they wrap only when space runs out). */
+.ewb-table th, .ewb-table td.num .vt-sub { white-space: normal; }
 .ewb-table td.ewb-plan-col { white-space: normal; min-width: 120px; }
 .ewb-table td.ewb-stock-col, .ewb-table td.ewb-stock-col .vt-sub { white-space: normal; }
 .ewb-table td.ewb-stock-col .ewb-reported { white-space: nowrap; }
