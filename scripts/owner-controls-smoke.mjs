@@ -564,13 +564,17 @@ await ok("scorecard: splits closed trades by setting and lists avoided names onc
   const d = chain({ act: "avoid", sym: "TSLA", px: 200 }, { act: "lift", sym: "TSLA", px: 180 }, { act: "avoid", sym: "AMD", px: 100 });
   const eng = [{ optionPnlPct: 20, ownerControls: { dial: "safer" } }, { optionPnlPct: -50, ownerControls: { dial: "safer", watch: true } }, { optionPnlPct: 10, entryDate: later(5) }, { optionPnlPct: 5, entryDate: "2020-01-01" }];
   const pk = [{ optionPnlPct: 30, ownerControls: { catalyst: true } }, { optionPnlPct: -10, status: "owner-avoid", entryDate: later(5) }];
-  const s = controlsScorecard(d, { engines: eng, picks: pk });
+  const s = controlsScorecard(d, { engines: eng, picks: pk, nowMs: NOW_MS });
   const g = Object.fromEntries(s.groups.map((x) => [x.key, x]));
   assert.equal(g["dial:safer"].n, 2); assert.equal(g["dial:safer"].avg, -15); assert.equal(g["dial:safer"].winRate, 0.5);
   assert.equal(g["dial:normal"].n, 3, "unstamped trades since the first control count as Normal; older ones are left out");
   assert.equal(g.watch.n, 1); assert.equal(g.catalyst.n, 1); assert.equal(g["owner-avoid"].n, 1);
   assert.deepEqual(s.avoided.map((a) => [a.sym, a.open, a.px, a.pxEnd]), [["AMD", true, 100, null], ["TSLA", false, 200, 180]]);
   assert.equal(s.ready, false);
+  // The 30-day read is measured from the clock it is given, not the machine's,
+  // so this check keeps passing after the fixture's month has gone by.
+  const month = controlsScorecard(d, { engines: eng, picks: pk, nowMs: NOW_MS + 31 * 86400000 });
+  assert.ok(month.days >= 30 && month.ready === true, "30 days after the first control the scorecard is ready");
 });
 
 // ---- the Owner action, end to end ------------------------------------------
