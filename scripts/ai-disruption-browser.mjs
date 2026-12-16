@@ -18,6 +18,12 @@ import { buildScorecard } from '../lib/ai-disruption/scorecard.mjs';
 import { fixtureSeries, fixtureEarnings } from './ai-disruption-fixture.mjs';
 import { TICKERS } from './build.mjs';
 
+// The page counts launches in a trailing 90-day window from the browser's
+// clock, so pin the clock to the fixture's own day (built 2026-11-16).
+// Against the real clock the newest launch for the company the test clicks
+// (2026-09-16) left the window on 2026-12-15 and the Companies tab lost the
+// count it clicks.
+const FIXTURE_NOW = '2026-11-16T16:00:00Z';
 const output = process.env.AI_DISRUPTION_BROWSER_OUT || resolve(tmpdir(), 'stonks-ai-disruption-browser');
 await mkdir(output, { recursive: true });
 
@@ -82,7 +88,7 @@ try {
 
   // Public, desktop, light: every tab and the filters.
   {
-    const s = await openTab(browser, server.base, { tab: 'ai-disruption', width: 1440, height: 1000, theme: 'light' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'ai-disruption', width: 1440, height: 1000, theme: 'light' });
     await s.page.locator('#aid-root .aid-body').waitFor({ timeout: 15000 });
     await settle(s.page, 600);
     check((await s.page.locator('#aid-root .vn-tabs .ui-tab').count()) === 3, 'three public tabs');
@@ -141,7 +147,7 @@ try {
 
   // Public, phone, dark, deep link to one company.
   {
-    const s = await openTab(browser, server.base, { tab: 'ai-disruption', width: 390, height: 844, theme: 'dark', extra: '&company=CRM' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'ai-disruption', width: 390, height: 844, theme: 'dark', extra: '&company=CRM' });
     await s.page.locator('#aid-root .aid-body').waitFor({ timeout: 15000 });
     await settle(s.page, 400);
     check(/Targets CRM/.test(await rootText(s)), 'deep link: ?company= filters the log');
@@ -163,7 +169,7 @@ try {
 
   // Stock page: the strip for a covered company.
   {
-    const s = await openTab(browser, server.base, { tab: 'stock', width: 1280, height: 1000, theme: 'light', extra: '&s=ADBE' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'stock', width: 1280, height: 1000, theme: 'light', extra: '&s=ADBE' });
     await s.page.locator('#stp-aid:not([hidden])').waitFor({ timeout: 15000 });
     const text = await s.page.locator('#stp-aid').innerText();
     check(/AI launches aimed at what it sells/.test(text) && /What Adobe sells that the labs now ship/.test(text), 'stock page: the strip names what the company sells');
@@ -178,7 +184,7 @@ try {
   // Public, file not written yet.
   {
     haveFile = false;
-    const s = await openTab(browser, server.base, { tab: 'ai-disruption', width: 1200, height: 900, theme: 'light' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'ai-disruption', width: 1200, height: 900, theme: 'light' });
     await s.page.waitForFunction(() => /could not load/.test(document.querySelector('#aid-root')?.textContent || ''), null, { timeout: 15000 });
     check(s.errors.length === 0, 'missing file: no page errors');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
@@ -191,7 +197,7 @@ try {
   {
     ownerOn = true;
     server.asks.data.length = 0;
-    const s = await openTab(browser, server.base, { tab: 'ai-disruption', width: 1440, height: 1000, theme: 'light', extra: '&view=review' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'ai-disruption', width: 1440, height: 1000, theme: 'light', extra: '&view=review' });
     await s.page.locator('[data-aid-tab="review"]').waitFor({ timeout: 15000 });
     await s.page.locator('#aid-root .aid-q').waitFor({ timeout: 15000 });
     check((await s.page.locator('#aid-root .vn-tabs .ui-tab').count()) === 5, 'owner: five tabs');
@@ -256,7 +262,7 @@ try {
 
   // Owner, phone, dark: review tab fits.
   {
-    const s = await openTab(browser, server.base, { tab: 'ai-disruption', width: 390, height: 844, theme: 'dark', extra: '&view=review' });
+    const s = await openTab(browser, server.base, { now: FIXTURE_NOW, tab: 'ai-disruption', width: 390, height: 844, theme: 'dark', extra: '&view=review' });
     await s.page.locator('#aid-root .aid-q').waitFor({ timeout: 15000 });
     await s.page.locator('.aid-q [data-aid-act="reject"]').first().waitFor({ timeout: 5000 }).catch(() => {});
     const problems = await pageProblems(s);

@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-16
+
+### Fixed
+- **Two tests that broke because the calendar caught up with them pass again** (Owner's sweep for anything still broken; the 2026-12-16 audit failed `code.smokes` and `code.browser`): `webull-recovery-smoke.mjs` held a test call expiring on the fixed date 2026-12-18, so from 2026-12-16, two sessions before that expiry, the mirror's expiry control rightly moved the trade to `exiting` and the test's `open` check failed; the contract now expires on a Friday about five weeks after the test runs. `ai-disruption-browser.mjs` counts launches in the page's trailing 90-day window from the browser's real clock, and the newest launch the test clicks on (2026-09-16) left that window on 2026-12-15, so the Companies tab had no count to click; every page the test opens now runs on a clock pinned to the fixture's own day (2026-11-16). Test-only changes: no site, engine, pick or AI-cost change.
+
 ## 2026-12-14
 
 ### Fixed

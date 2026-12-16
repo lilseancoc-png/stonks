@@ -16,13 +16,19 @@ const gate = new Promise((r) => { releaseAccount = r; });
 const arrived = new Promise((r) => { holdAccount = r; });
 const put = (key, value) => objects.set(key, { body: JSON.stringify(value), etag: `"${++sequence}"` });
 const now = Date.now(), iso = new Date(now).toISOString();
-const e = { symbol: "NVDA", side: "call", entryDate: iso, contract: { structure: "long", strike: 190, expiry: Date.UTC(2026, 11, 18) / 1000, mid: 5 } };
+// The contract must stay clear of the mirror's expiry control (it starts
+// closing two sessions before expiry), so expire on a Friday about five weeks
+// out instead of a fixed date that the calendar eventually reaches.
+const expDate = new Date(now + 35 * 86400000);
+expDate.setUTCDate(expDate.getUTCDate() + ((5 - expDate.getUTCDay() + 7) % 7));
+const expiryIso = expDate.toISOString().slice(0, 10), expirySec = Date.parse(expiryIso + "T00:00:00Z") / 1000;
+const e = { symbol: "NVDA", side: "call", entryDate: iso, contract: { structure: "long", strike: 190, expiry: expirySec, mid: 5 } };
 const id = pickTradeId(e), coid = clientOrderId(id, "entry", 1);
 put("picks-accuracy.json", { builtAtIso: iso, open: [e], closed: [] });
 const ledger = emptyLedger();
 Object.assign(ledger, { accountId: "PAPER1", goLiveIso: new Date(now - 60000).toISOString(), positionBaseline: { options: {}, equities: {}, capturedAtIso: iso }, trades: {
   [id]: { tradeId: id, symbol: "NVDA", side: "call", structure: "long", state: "entering", requestedQty: 3, engineEntryPrice: 5,
-    legs: [{ side: "BUY", type: "CALL", strike: 190, expiry: "2026-12-18", expirySec: e.contract.expiry }],
+    legs: [{ side: "BUY", type: "CALL", strike: 190, expiry: expiryIso, expirySec: e.contract.expiry }],
     entryAttempts: [{ phase: "entry", n: 1, quantity: 3, clientOrderId: coid, status: "SENT", filledQty: 0, limit: 5 }], exitAttempts: [] },
 } });
 put("webull-paper-ledger.json", ledger);
@@ -49,7 +55,7 @@ globalThis.fetch = async (input, init) => {
       return Response.json([{ account_id: "PAPER1" }]);
     }
     if (u.pathname.endsWith("orders/get")) return Response.json({ data: { orders: [{ status: "FILLED", filled_quantity: "3", filled_price: "5.10", filled_time_at: iso }] } });
-    if (u.pathname.endsWith("positions/list")) return Response.json([{ instrument_type: "OPTION", symbol: "NVDA", quantity: "3", legs: [{ symbol: "NVDA", quantity: "3", option_expire_date: "2026-12-18", option_type: "CALL", option_exercise_price: "190", option_contract_multiplier: "100" }] }]);
+    if (u.pathname.endsWith("positions/list")) return Response.json([{ instrument_type: "OPTION", symbol: "NVDA", quantity: "3", legs: [{ symbol: "NVDA", quantity: "3", option_expire_date: expiryIso, option_type: "CALL", option_exercise_price: "190", option_contract_multiplier: "100" }] }]);
   }
   throw new Error(`Unexpected network request in offline integration test: ${u.origin}${u.pathname}`);
 };
