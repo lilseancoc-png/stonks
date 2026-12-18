@@ -6,7 +6,12 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    - cron: "17,47 * * * *"
+    # The :17 run also probes the live site's functions (once an hour); the
+    # :47 run and every after-workflow run only read workflow results and the
+    # store. Each probe wakes a Vercel function, and the free plan's Fluid
+    # Active CPU allowance is 4 hours a month (2026-12-18).
+    - cron: "17 * * * *"
+    - cron: "47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -40,4 +45,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: node scripts/collect-update-status.mjs
+          # Probe the live site only from the hourly :17 run (see the schedule).
+          PROBE_SITE: ${{ github.event_name == 'schedule' && github.event.schedule == '17 * * * *' && '1' || '0' }}
+        run: |
+          if [ "$PROBE_SITE" = "1" ]; then node scripts/collect-update-status.mjs; else node scripts/collect-update-status.mjs --no-probe; fi
