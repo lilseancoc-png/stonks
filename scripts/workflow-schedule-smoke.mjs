@@ -49,6 +49,8 @@ for (const [name, command, provider] of [
   assert.ok(step.includes("ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}"));
   assert.ok(step.includes("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"));
   assert.ok(step.includes("AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}"));
+  assert.ok(step.includes("OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}"), `${name} must pass the ChatGPT fallback key`);
+  assert.ok(step.includes("AI_OPENAI_FALLBACK: ${{ vars.AI_OPENAI_FALLBACK }}"));
 }
 
 const closeFallback = workflow("close-bake-fallback.yml");

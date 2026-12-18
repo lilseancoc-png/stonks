@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-20
+
+### Added
+- **ChatGPT as a third AI fallback, off until a key is added** (Owner asked to add their ChatGPT key as a backup): when the scheduled AI calls can get no answer from Claude or the Gemini backup, the same request goes to OpenAI (`gpt-6-luna` for the short structured text, `gpt-6.2-sol` for the analysis tier) if the `OPENAI_API_KEY` Actions secret is set. Without the secret nothing changes. Answers keep the same shape, cost is estimated at list price into the same daily caps, the AI-health report counts ChatGPT answers and flags an out-of-credit OpenAI account, and `AI_OPENAI_FALLBACK=0` turns it off. New `scripts/openai-fallback-smoke.mjs` runs in PR CI.
+
 ## 2026-12-18
 
 ### Fixed
