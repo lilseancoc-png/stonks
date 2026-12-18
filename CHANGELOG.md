@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-18
+
+### Fixed
+- **Sports weather tracking and the NBA / NFL reason paragraphs work again in the hourly props scan** (Owner's check of the Dec 18 runs): since the shared Sports read cache (#1091) the scan's `recordLoader` hands back deep-frozen records, and two read-modify-write paths still edited what it returned. `trackWeather` copied the prior `weather.json` only one level deep, then wrote history, observations and grid-point stations into the frozen game entries, so every NFL and soccer pass logged `weather: unavailable (... object is not extensible)`; `freshRecord` now deep-copies the prior record. The reason-paragraph step re-read `sleeper.json` through the same loader (the same frozen object) before putting each Sleeper flag's paragraph on it, so NBA from 14:00 UTC and NFL from 17:00 UTC logged `reason paragraphs unavailable (unexpected error)` and the flags kept their old paragraphs; it now reads an editable copy with `readSportsJson`. The paragraphs themselves were still written to `ai-notes.json`. Tests: `sports-weather-smoke` runs passes on a frozen prior, `sports-ai-notes-smoke` checks the scan's fresh read.
+
 ## 2026-12-16
 
 ### Fixed

@@ -184,6 +184,10 @@ passed += 2;
 const settings = read('../lib/owner-settings.mjs');
 ok(/key: "SPORTS_AI_NOTES", scope: "site"/.test(settings) && /SPORTS_AI_NOTES: "0"/.test(settings) && /"SPORTS_AI_NOTES"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
+// The scan's loader hands back deep-frozen shared records (read-cache.mjs,
+// 2026-12-18): the paragraphs go onto a fresh copy of sleeper.json, never the
+// loaded one (on Dec 18 every NBA and NFL pass failed on this).
+ok(/const fresh = await readSportsJson\(store, sportsKey\('sleeper'/.test(scan) && !/const fresh = await load\('sleeper'/.test(scan), 'the props scan edits a fresh copy of sleeper.json, not the shared frozen one');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_AI_NOTES'/.test(scan) && /writeNotes\(/.test(scan) && /applySleeperNotes\(/.test(scan) && /notesLine\(/.test(scan), 'the props scan writes the paragraphs');
 const wf = read('../.github/workflows/sports-props.yml');
 ok(/ANTHROPIC_API_KEY: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}/.test(wf) && /SPORTS_AI_MAX_USD/.test(wf), 'workflow passes the key and the cap');

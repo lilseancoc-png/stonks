@@ -18,6 +18,7 @@ import {
 import { packRows } from '../lib/sports/rows.mjs';
 import { tagWeather } from '../lib/sports/best-bets.mjs';
 import { attachWeatherTags } from '../lib/sports/weather-splits.mjs';
+import { deepFreeze } from '../lib/sports/read-cache.mjs';
 
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
@@ -180,6 +181,15 @@ ok(two.stats.read === 0 && calls.filter((u) => /open-meteo|weather\.gov\/gridpoi
 calls.length = 0;
 const three = await trackWeather({ sport: 'nfl', upcoming: [cin, nyg], recent, prior: two.rec, fetchImpl: async (u) => fakeFetch(u), now: KICK - 20 * HOUR });
 ok(three.stats.read === 2 && three.rec.games['2026_15_kc_cin'].t24 && !calls.some((u) => /\/points\//.test(u)), 'cadence: re-read inside a day, the day-before read frozen, grid points cached');
+// The scan reads the prior record through the shared read cache, which hands
+// back a deep-frozen copy (lib/sports/read-cache.mjs, 2026-12-18). The pass
+// must not edit it in place: on Dec 18 every NFL and soccer pass failed with
+// "object is not extensible".
+const frozenPrior = deepFreeze(structuredClone(two.rec));
+const fromFrozen = await trackWeather({ sport: 'nfl', upcoming: [cin, nyg], recent, prior: frozenPrior, fetchImpl: async (u) => fakeFetch(u), now: KICK - 20 * HOUR });
+const laterFrozen = await trackWeather({ sport: 'nfl', upcoming: [], recent, prior: deepFreeze(structuredClone(fromFrozen.rec)), fetchImpl: async (u) => fakeFetch(u), now: KICK + 6 * HOUR });
+ok(laterFrozen.stats.failed === 0 && Object.keys(laterFrozen.rec.games).length >= 1, 'a frozen prior record: observing and grading after the game also copy');
+ok(fromFrozen.stats.read === 2 && fromFrozen.rec.games['2026_15_kc_cin'].t24 && Object.isFrozen(frozenPrior.games['2026_15_kc_cin']) && !frozenPrior.games['2026_15_kc_cin'].t24, 'a frozen prior record (the shared read cache) is copied, not edited');
 // Five days on: forgotten, the graded row stays.
 const later = await trackWeather({ sport: 'nfl', upcoming: [], recent: [], prior: three.rec, fetchImpl: async (u) => fakeFetch(u), now: NOW + 6 * 86400e3 });
 ok(!Object.keys(later.rec.games).length && later.rec.graded.length === 1, 'old games forgotten, graded rows kept');

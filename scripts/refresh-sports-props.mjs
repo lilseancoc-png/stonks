@@ -19,7 +19,7 @@ import { updateSignals, gradeSignals, venueSignalsLine, venueSignalsOn } from '.
 import { readVenueGames, venueGamesLine, mergeVenueRows, venueGamesOn, VENUE_RULES, pmUsFeeRate } from '../lib/sports/venue-games.mjs';
 import { readVenueProps, venuePropsLine, venuePropsOn } from '../lib/sports/venue-props.mjs';
 import { fetchJson } from '../lib/sports/prop-sources.mjs';
-import { sportsKey, writeSportsJson } from '../lib/sports/store.mjs';
+import { sportsKey, readSportsJson, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
 import { recordFeedHealth, quotaView } from '../lib/sports/feed-health.mjs';
@@ -133,9 +133,11 @@ async function notesFor(sport, { summary, sources }) {
     ...bestBetItems(sport, summary),
   ];
   const r = await writeNotes({ store, sport, items, client, now: nowMs, siteUsage: notesSiteUsage, siteCap: notesSiteCap, deadline: Date.now() + 75000 });
-  // The flags carry their paragraph in sleeper.json itself.
+  // The flags carry their paragraph in sleeper.json itself. A fresh,
+  // editable copy: `load` returns the shared deep-frozen record
+  // (lib/sports/read-cache.mjs), and the same object again for the same key.
   if (sleeperRec && r.notes) {
-    const fresh = await load('sleeper', { sport }).catch(() => null);
+    const fresh = await readSportsJson(store, sportsKey('sleeper', { sport })).catch(() => null);
     if (fresh && applySleeperNotes(fresh, r.notes, sport, names)) await writeSportsJson(store, sportsKey('sleeper', { sport }), fresh);
   }
   return notesLine(r);
