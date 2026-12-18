@@ -51,7 +51,11 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   // Ask the live site a few signed-out questions (no AI, no provider call):
   // a deployed function that crashes on load answers 500 here even when
   // every workflow and stored file looks fine.
+  // Since 2026-12-18 only the hourly :17 scheduled run probes (each probe
+  // wakes a Vercel function); the other runs keep the last probe's rows,
+  // which carry their own checkedAt time.
   if(probe){try{report.endpoints=await probeEndpoints({fetchImpl,now});}catch{report.endpoints=null;}}
+  else if(previous?.endpoints)report.endpoints=previous.endpoints;
   if(dryRun)return report;
   const cache=new Map();
   try{report.artifacts=await scanPublishedArtifacts(store,cache,Date.parse(now()));}
