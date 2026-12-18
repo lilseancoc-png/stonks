@@ -1,12 +1,14 @@
 // The cross-request Sports record cache (lib/sports/read-cache.mjs,
 // 2026-12-18): unchanged bytes reuse one frozen parsed copy, changed bytes
 // are seen on the next read, stores never share entries, the size cap holds,
-// and SPORTS_READ_CACHE=0 turns it off.
+// and SPORTS_READ_CACHE=0 turns it off. The hourly read (SPORTS_READ_TTL_MS)
+// is checked at the end; the byte checks run with it off.
 import assert from 'node:assert/strict';
-import { cachedParse, deepFreeze, sportsReadCacheStats, CACHE_MAX_BYTES } from '../lib/sports/read-cache.mjs';
-import { readSportsJsonShared, readSportsJson, sportsKey } from '../lib/sports/store.mjs';
+import { cachedParse, deepFreeze, sportsReadCacheStats, sportsReadTtlMs, freshCached, CACHE_MAX_BYTES, DEFAULT_TTL_MS } from '../lib/sports/read-cache.mjs';
+import { readSportsJsonShared, readSportsJson, writeSportsJson, sportsKey } from '../lib/sports/store.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
 
+process.env.SPORTS_READ_TTL_MS = '0';
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 
@@ -72,5 +74,22 @@ ok(first === 1 && CACHE_MAX_BYTES > 0, 'parsed primitives come back as is');
 
 // deepFreeze leaves primitives alone and handles nesting.
 ok(deepFreeze(5) === 5 && Object.isFrozen(deepFreeze({ a: [{ b: 1 }] }).a[0]), 'deepFreeze freezes nested values');
+
+// Hourly read: within the TTL a read skips the store entirely.
+ok(sportsReadTtlMs({ VERCEL: '1' }) === DEFAULT_TTL_MS && DEFAULT_TTL_MS === 3600000, 'on Vercel the default is one hour');
+ok(sportsReadTtlMs({}) === 0, 'off Vercel (tests, local runs) bytes are checked on every read');
+ok(sportsReadTtlMs({ SPORTS_READ_TTL_MS: '0' }) === 0 && sportsReadTtlMs({ SPORTS_READ_TTL_MS: 'x' }) === DEFAULT_TTL_MS, 'the TTL setting parses safely');
+process.env.SPORTS_READ_TTL_MS = String(DEFAULT_TTL_MS);
+const s4 = fakeStore({ [key]: { players: [{ id: 'a' }] } });
+const h1 = await recordLoader(s4)('players', { sport: 'nba' });
+const h2 = await recordLoader(s4)('players', { sport: 'nba' });
+ok(h1 === h2 && s4.reads() === 1, 'a second read within the hour does not touch the store');
+await s4.rawPut(key, JSON.stringify({ players: [{ id: 'z' }] }));
+ok((await recordLoader(s4)('players', { sport: 'nba' })).players[0].id === 'a', 'an outside rewrite waits for the hour to pass');
+ok(freshCached(s4, key, { now: Date.now() + DEFAULT_TTL_MS + 1 }) === undefined, 'past the hour the entry is not fresh');
+await writeSportsJson(s4, key, { players: [{ id: 'w' }] });
+ok((await recordLoader(s4)('players', { sport: 'nba' })).players[0].id === 'w', 'a write in this instance is seen at once');
+ok(freshCached(s4, key, { env: { SPORTS_READ_CACHE: '0', SPORTS_READ_TTL_MS: '3600000' } }) === undefined, 'the kill switch also turns off the hourly read');
+delete process.env.SPORTS_READ_TTL_MS;
 
 console.log(`Sports read cache smoke passed (${checks} checks).`);
