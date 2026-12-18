@@ -309,6 +309,10 @@ jobs:
           AI_PROVIDER: ${{ vars.PREMARKET_AI_PROVIDER || vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_OPENAI_FALLBACK: ${{ vars.AI_OPENAI_FALLBACK }}
+          AI_OPENAI_MODEL: ${{ vars.AI_OPENAI_MODEL }}
+          AI_OPENAI_ANALYSIS_MODEL: ${{ vars.AI_OPENAI_ANALYSIS_MODEL }}
           # Token cap: the code default (10M since 2026-11-30, #964) unless the
           # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
           # AI_DAILY_TOKEN_CAP variable (4M) is no longer read (2026-12-01).
@@ -451,6 +455,10 @@ jobs:
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_OPENAI_FALLBACK: ${{ vars.AI_OPENAI_FALLBACK }}
+          AI_OPENAI_MODEL: ${{ vars.AI_OPENAI_MODEL }}
+          AI_OPENAI_ANALYSIS_MODEL: ${{ vars.AI_OPENAI_ANALYSIS_MODEL }}
           AI_TRANSCRIPT_MODEL: ${{ vars.AI_TRANSCRIPT_MODEL }}
           # Token cap: the code default (10M since 2026-11-30, #964) unless the
           # AI_DAILY_TOKEN_CAP_OVERRIDE repo variable is set. The old
@@ -692,6 +700,10 @@ jobs:
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
           AI_GEMINI_FALLBACK: ${{ vars.AI_GEMINI_FALLBACK }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_OPENAI_FALLBACK: ${{ vars.AI_OPENAI_FALLBACK }}
+          AI_OPENAI_MODEL: ${{ vars.AI_OPENAI_MODEL }}
+          AI_OPENAI_ANALYSIS_MODEL: ${{ vars.AI_OPENAI_ANALYSIS_MODEL }}
           # Funded Tier-1 project: Flash/Flash-Lite carry 1K-4K RPM quotas, so
           # the build's per-minute AI pacer (build.mjs AI_RPM, default 100) can
           # run well above the conservative default without risking 429s. The
