@@ -76,6 +76,21 @@ eq(staleScore.scored[0].pillars.fundamentals.signals.find(s=>s.key==="guidance")
 eq(tickerJudgmentSignature([{...headline,body:"reported revenue increased"}],{}).sig===tickerJudgmentSignature([{...headline,body:"correction: reported revenue declined"}],{}).sig,false);
 eq(supportedCatalyst({date:"2026-11-14",sourceTitle:headline.title},[{...headline,body:"Investor day will be held November 14."}],nowMs)?.sourceUrl,headline.link);
 eq(supportedCatalyst({date:"2026-11-14",sourceTitle:"Invented headline"},[headline],nowMs),null);
+// Next-year dates (2026-12-18): a December build keeps a January event the
+// article dates, with or without the year written out, up to 400 days ahead.
+{
+  const decMs = Date.parse("2026-12-18T15:00:00Z"), decHead = {...headline, title:"Acme sets FDA decision date", publishedAt:"2026-12-18T12:00:00.000Z"};
+  const cat = (date, body) => supportedCatalyst({date, title:"FDA decision", sourceTitle:decHead.title}, [{...decHead, body}], decMs);
+  eq(cat("2027-01-12", "The FDA decision is scheduled for January 12, 2027.")?.sourceUrl, headline.link, "a January date with the year is kept in December");
+  eq(cat("2027-01-12", "The FDA decision is scheduled for January 12.")?.sourceUrl, headline.link, "a January date without the year is kept in December");
+  eq(cat("2027-01-12", "The FDA decision is scheduled for January 12, 2026."), null, "a stated year that disagrees still fails");
+  eq(cat("2026-12-30", "The FDA decision is scheduled for December 30.")?.sourceUrl, headline.link, "this year's dates still pass");
+  eq(cat("2026-12-17", "The FDA decision is scheduled for December 17."), null, "a past date still fails");
+  eq(cat("2028-02-01", "The FDA decision is scheduled for February 1, 2028."), null, "more than 400 days ahead fails");
+  // A month and day with no year is its next occurrence: in December "December 30" is this year, "January 12" next year.
+  eq(cat("2027-12-30", "The FDA decision is scheduled for December 30."), null, "no year: not a year later than its next occurrence");
+  eq(cat("2027-01-12", "The FDA decision is scheduled for 2027-01-12.")?.sourceUrl, headline.link, "an ISO date carries its own year");
+}
 eq(supportedCatalyst({date:"2026-11-14",sourceTitle:headline.title},[headline],nowMs),null);
 eq(supportedCatalyst({date:"2026-11-14",title:"Investor day",sourceTitle:headline.title},[{...headline,body:"A court hearing will be held November 14."}],nowMs),null,"another event's date is not a catalyst citation");
 eq(supportedCatalyst({date:"2026-11-14",title:"Investor day",sourceTitle:headline.title},[{...headline,body:"Investor day will be held 2026-11-140."}],nowMs),null);
