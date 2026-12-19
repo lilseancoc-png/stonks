@@ -69,6 +69,41 @@ try {
   assert.equal(quote.spot, 110);
   assert.equal(quote.change, 15);
   assert.ok(Math.abs(quote.changePct - 15.7894736842) < 1e-6);
+  assert.equal(quote.prevClose, 95, "after hours: measured from the previous close (day plus after hours)");
+  assert.ok(Math.abs(batch.body.quotes[0].changePct - quote.changePct) < 1e-9, "both quote routes agree after hours");
+  // Before the bell (2026-12-18): Yahoo's regularMarketPrice is still the last
+  // close and regularMarketPreviousClose is two closes back. The pre-market move
+  // is measured from the last close, like Premarket movers and the Brief: a
+  // name that closed up 10% yesterday and trades 10% higher pre-market shows
+  // +10%, not +21%.
+  const preQuote = {
+    symbol: "TEST",
+    regularMarketTime: new Date("2026-09-04T20:00:00Z"),
+    marketState: "PRE",
+    regularMarketPrice: 110,
+    regularMarketPreviousClose: 100,
+    regularMarketChange: 10,
+    regularMarketChangePercent: 10,
+    preMarketPrice: 121,
+  };
+  yahooFinance.quote = async (symbols) => (Array.isArray(symbols) ? [preQuote] : preQuote);
+  const pre = await fetchQuote("TEST");
+  const preBatch = mockResponse();
+  await quotesHandler({method:"GET",query:{symbols:"TEST"}}, preBatch);
+  const preRow = preBatch.body.quotes[0];
+  assert.equal(pre.spot, 121);
+  assert.equal(pre.prevClose, 110, "pre-market base is the last close");
+  assert.ok(Math.abs(pre.change - 11) < 1e-9);
+  assert.ok(Math.abs(pre.changePct - 10) < 1e-9, "pre-market % is from the last close, not two closes back");
+  assert.equal(preRow.spot, 121);
+  assert.equal(preRow.prevClose, 110);
+  assert.ok(Math.abs(preRow.changePct - 10) < 1e-9, "/api/quotes uses the same pre-market base");
+  // No pre-market price yet: the regular quote and Yahoo's own day change stand.
+  yahooFinance.quote = async () => ({ ...preQuote, preMarketPrice: undefined });
+  const preNone = await fetchQuote("TEST");
+  assert.equal(preNone.spot, 110);
+  assert.equal(preNone.changePct, 10);
+  assert.equal(preNone.prevClose, 100);
 } finally {
   yahooFinance.quote = originalQuote;
 }
