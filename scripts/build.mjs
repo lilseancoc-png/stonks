@@ -39060,7 +39060,7 @@ FUNDAMENTALS FIELD — {verdict, summary, earningsRecap, positives, negatives}. 
 CATALYSTS FIELD — array of upcoming, ticker-specific corporate events. Each item is {date, title, category, confidence, sourceTitle}.
 - Only use the supplied article material. Do not use background knowledge for event dates.
 - sourceTitle MUST be copied exactly from one supplied headline with a source link. The same headline or supplied summary/excerpt must state the date explicitly. Never invent a date or choose a day from a vague window.
-- date must be YYYY-MM-DD, today or later, within the current calendar year. An unsupported or ambiguous date means omit that event.
+- date must be YYYY-MM-DD, today or later, and no later than December 31 of this year or 30 days from today, whichever is later (so late in the year an event early next year counts). An unsupported or ambiguous date means omit that event.
 - Do not include earnings prints or broad macro events: those have separate calendar sources.
 - category: fda, contract, launch, court, trial, merger, investor, guidance, or other.
 - confidence describes extraction certainty, not probability of the event's outcome. Only include high or medium confidence supported by the supplied material.
