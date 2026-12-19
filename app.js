@@ -29998,11 +29998,27 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (marketState === 'POST' || marketState === 'POSTPOST') return 'After hours · last close';
     return 'Market closed · last close';
   }
+  // Background polls (2026-12-18): one rule for the live pollers that run on
+  // a timer. A hidden browser tab skips the tick. Outside the regular session
+  // (the quotes then only show the last close) a tick polls at most every 5
+  // minutes; from 9:20 ET on a trading day it polls every tick again, so the
+  // opening bell still shows within a tick. Every tick that reaches the site
+  // runs a Vercel function, so a forgotten background tab now costs nothing
+  // and an evening tab about a tenth of what it did.
+  var LIVE_OFF_HOURS_MS = 300000;
+  function livePollDue(lastAt){
+    if (document.hidden) return false;
+    var st = getMarketStatus();
+    if (st.state === 'open') return true;
+    if (st.state === 'pre'){ var et = etNowParts(); if (et && et.hour >= 9 + 20/60) return true; }
+    return !lastAt || Date.now() - lastAt >= LIVE_OFF_HOURS_MS;
+  }
   function createQuotesPoller(opts){
-    var timer = null;
+    var timer = null, lastAt = 0;
     function poll(){
       var syms = (opts.symbols() || []).filter(Boolean);
       if (!syms.length) return;
+      lastAt = Date.now();
       fetch('api/quotes?symbols=' + encodeURIComponent(syms.join(',')), { cache: 'no-store' })
         .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function(json){
@@ -30023,12 +30039,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
         var pane = document.getElementById(opts.paneId);
         if (!pane || pane.hidden) return;
         poll();
-        timer = setInterval(poll, 30000);
+        timer = setInterval(function(){ if (livePollDue(lastAt)) poll(); }, 30000);
       },
       stop: function(){ if (timer){ clearInterval(timer); timer = null; } },
       // Immediate re-poll while running — used when the data the symbol list
       // derives from (e.g. picks.json) finishes loading after start().
-      poke: function(){ if (timer) poll(); },
+      poke: function(){ if (timer && !document.hidden) poll(); },
     };
   }
   function liveStateMark(id, marketState, ok){
@@ -30105,7 +30121,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     onError: function(){ liveStateMark('tickers-live-state', null, false); },
   });
   var tickersVixTimer = null;
+  var tickersVixLast = 0;
   function pollTickerVix(){
+    tickersVixLast = Date.now();
     fetch('api/macro-live', { cache: 'no-store' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){
@@ -30127,7 +30145,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function startTickersLive(){
     tickersLivePoller.start();
-    if (!tickersVixTimer){ pollTickerVix(); tickersVixTimer = setInterval(pollTickerVix, 30000); }
+    if (!tickersVixTimer){ pollTickerVix(); tickersVixTimer = setInterval(function(){ if (livePollDue(tickersVixLast)) pollTickerVix(); }, 30000); }
   }
   function stopTickersLive(){
     tickersLivePoller.stop();
@@ -30509,7 +30527,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   });
   // The macro-tape live poll moved to the Market analysis tab (startMacroTapeLive
   // is started/stopped by selectTab on 'market') — picks live is just the quotes poller.
-  function startPicksLive(){ picksLivePoller.start(); pollPicksMarket(); if(!picksMarketTimer)picksMarketTimer=setInterval(pollPicksMarket,60000); }
+  function startPicksLive(){ picksLivePoller.start(); pollPicksMarket(); if(!picksMarketTimer)picksMarketTimer=setInterval(function(){ if (livePollDue(picksMarketLast)) pollPicksMarket(); },60000); }
   function stopPicksLive(){ picksLivePoller.stop(); if(picksMarketTimer)clearInterval(picksMarketTimer);picksMarketTimer=null; }
   function pokePicksLive(){ picksLivePoller.poke(); }
 
@@ -77881,8 +77899,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (root.matches && root.matches(selector)) { root.remove(); return; }
     root.querySelectorAll(selector).forEach(function(el){ el.remove(); });
   }
+  // The Owner session check (2026-12-18): when the tab comes back into view or
+  // gets focus (at most once a minute) and every 15 minutes while it stays in
+  // view. It used to run every minute in every Owner tab, hidden or not, all
+  // day and night, and each check runs a Vercel function.
+  var OWNER_CHECK_EVERY_MS = 900000, OWNER_CHECK_MIN_GAP_MS = 60000, ownerCheckAt = 0;
   function revalidateOwnerAccess(){
     if (!HAS_OWNER_ACCESS) return;
+    if (Date.now() - ownerCheckAt < OWNER_CHECK_MIN_GAP_MS) return;
+    ownerCheckAt = Date.now();
     fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' })
       .then(function(r){ return r.ok ? r.json() : null; })
       .catch(function(){ return null; })
@@ -77895,7 +77920,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) revalidateOwnerAccess(); });
   window.addEventListener('focus', revalidateOwnerAccess);
-  setInterval(revalidateOwnerAccess, 60000);
+  setInterval(function(){ if (!document.hidden) revalidateOwnerAccess(); }, OWNER_CHECK_EVERY_MS);
   // Home "Your desk": the Owner's own row above Explore by topic. Open-trade
   // marks (picks-open.json), the next scheduled Top Picks run (11:00 and 15:30
   // ET on trading days), trades that need a look (thesis broken, or a mark
@@ -78056,6 +78081,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function watchAlertQuotes(){
     var syms = STOCK_PAGE && STOCK_PAGE.watchlist ? STOCK_PAGE.watchlist() : [];
     if (!syms.length) return Promise.resolve();
+    watchAlertsState.pollAt = Date.now();
     return fetch('api/quotes?symbols=' + encodeURIComponent(syms.join(',')), { cache: 'no-store' })
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
@@ -78078,8 +78104,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       st.ma = res[0]; st.oi = res[1]; st.loaded = true; st.loading = false;
       renderWatchAlerts();
     });
-    // Live prices refresh every two minutes while Home or the stock picker is on screen.
+    // Live prices refresh every two minutes while Home or the stock picker is on
+    // screen and the browser tab is in view (every 5 minutes outside the session).
     if (!st.timer) st.timer = setInterval(function(){
+      if (!livePollDue(st.pollAt)) return;
       var home = document.getElementById('page-pane-home'), stock = document.getElementById('page-pane-stock');
       if ((home && !home.hidden) || (stock && !stock.hidden && document.querySelector('[data-watch-alerts]'))) watchAlertQuotes().then(renderWatchAlerts);
     }, 120000);

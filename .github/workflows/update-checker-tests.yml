@@ -124,6 +124,12 @@ jobs:
         # Offline, a few seconds.
         run: |
           node scripts/running-costs-smoke.mjs
+      - name: Verify background polls
+        # Background polls (2026-12-18): live pollers skip a hidden tab and
+        # slow outside the session; the Owner session check runs every 15
+        # minutes. Offline, under a second.
+        run: |
+          node scripts/live-poll-guard-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1

@@ -48,7 +48,10 @@ close bake dispatch (waits for 16:40 ET), GitHub cron as backup -> scripts/webul
 - **Cursor**: the runner state (`state.json.gz`) keeps each job's queue, the
   per-group call times and 40 days of daily summaries, so a later ping carries
   on where the previous one stopped. A day is `date:phase`; a run before the
-  open or on a closed day saves the previous session.
+  open or on a closed day saves the previous session. A ping saves the cursor
+  every 25 saved records or 30 seconds and at its end; a ping that did no work
+  (the day already done, or every group still waiting) writes nothing and is
+  not counted in `invocations` (2026-12-18, to keep Vercel CPU down).
 
 ## Job interface
 
