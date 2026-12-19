@@ -19,7 +19,7 @@
 import {
   yahooFinance,
   isValidSymbol,
-  selectYahooQuotePrice,
+  yahooQuoteMove,
   withYahooTimeout,
 } from "../lib/yahoo.mjs";
 
@@ -71,24 +71,13 @@ export default async function handler(req, res) {
     const list = Array.isArray(r) ? r : r ? [r] : [];
     const quotes = list
       .map((q) => {
-        const { spot, extended } = selectYahooQuotePrice(q);
-        if (spot == null) return null;
-        const prevClose = q?.regularMarketPreviousClose ?? null;
         // When spot is a selected pre/post-market price, Yahoo's
         // regularMarketChange/Percent (regular-session close vs prior close)
-        // no longer matches the price we're showing. Re-derive off prevClose
-        // so the spot and the % move share one baseline.
-        let change = q?.regularMarketChange ?? null;
-        let changePct = q?.regularMarketChangePercent ?? null;
-        if (extended) {
-          if (prevClose != null && prevClose !== 0) {
-            change = spot - prevClose;
-            changePct = ((spot - prevClose) / prevClose) * 100;
-          } else {
-            change = null;
-            changePct = null;
-          }
-        }
+        // no longer matches the price we're showing; yahooQuoteMove re-derives
+        // it off one base (the last close before the bell), the same rule as
+        // /api/quote, the Brief and Premarket movers.
+        const { spot, prevClose, change, changePct } = yahooQuoteMove(q);
+        if (spot == null) return null;
         return {
           symbol: q?.symbol,
           spot,
