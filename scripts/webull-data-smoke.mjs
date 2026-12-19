@@ -208,8 +208,13 @@ const gz = (store, key) => JSON.parse(gunzipSync(store.m.get(key)).toString("utf
 
   // A second ping the same evening does nothing new.
   const before = client.log.length;
+  const stateKey = webullDataKeys.state(), stateBefore = store.m.get(stateKey);
+  const invBefore = (await readGz(store, stateKey)).invocations;
   r = await runWebullData({ client, store, jobs: WEBULL_DATA_JOBS, nowFn: () => clock.t, options: opts });
   eq([r.more, client.log.length], [false, before], "done day: no more calls");
+  // ... and writes nothing (2026-12-18): one read, no gzip of the state.
+  ok(store.m.get(stateKey) === stateBefore, "done day: the state is not written again");
+  eq(r.day.invocations, invBefore, "done day: an idle ping is not counted as a runner call");
 
   // --- next session: the expiry saver picks up yesterday's registry contracts --------
   clock.t = at("2026-11-20T21:45:00Z");
