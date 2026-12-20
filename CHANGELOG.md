@@ -20,6 +20,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-20
+
+### Fixed
+- **A stock with no volume no longer reads as "OBV falling"** (Owner's math and logic check): with no volume on the bars, on-balance volume sits flat at its own 20-day average, so `taFeatAt` (`lib/technical-analysis.mjs`) read it as under that average: the chart read said "OBV falling" and counted a bearish volume vote, and that read reaches the stock page's Technical read and the Top Picks AI grader's CHART READ line. OBV is now read only when one of the last 20 bars has volume (`volSeen20`); otherwise there is no OBV vote and the read says "no volume data". Every covered stock carries volume, so no live read changes today; the engines' OBV checks keep their behavior. Test: `technical-analysis-smoke` adds a no-volume case.
+- **The Sports grade board averages stated chances over the picks that had one** (same check): `bumpCell` in `lib/sports/best-bets.mjs` summed stated chances and Brier scores only for decided picks that carried a chance, while `boardSummary` divided by every decided pick, so a pick without a chance would have pulled both numbers low. Each cell now counts its chance-carrying picks (`cn`) and divides by that; a cell stored before reads every decided pick, as all of them carried a chance. No live number changes. Test: `sports-grade-board-smoke` adds three checks.
+- **Chance of profit and expected gain skip market holidays** (same check): `sessionsUntil` in `lib/trade-pop.mjs`, which turns an exit date or expiry into trading sessions for the Webull trade stamps and the MCP position check, counted every weekday, so a trade over Christmas and New Year's Day was simulated over two sessions too many (19 instead of 17 from Dec 21 to the Jan 15 expiry). It now counts NYSE sessions from `lib/us-equity-calendar.mjs` (weekdays for a year the table does not list). Display and measurement only; stamps already made stay as they are. Test: `trade-pop-smoke` adds holiday cases.
+
 ## 2026-12-18
 
 ### Fixed

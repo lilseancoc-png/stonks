@@ -87,7 +87,10 @@ ok(stampPopResults(closed) === 1 && closed[0].pop.res.y === 0 && !closed[1].pop 
 ok(stampPopResults(closed) === 0, "second pass changes nothing");
 
 // --- helpers ----------------------------------------------------------------------------
-ok(sessionsUntil("2026-11-20", "2026-11-27") === 5, "weekdays after Friday to next Friday");
+ok(sessionsUntil("2026-12-04", "2026-12-11") === 5, "sessions after Friday to next Friday");
+ok(sessionsUntil("2026-11-20", "2026-11-27") === 4, "Thanksgiving is not a session");
+ok(sessionsUntil("2026-12-21", "2027-01-15") === 17, "Christmas and New Year's Day are not sessions");
+ok(sessionsUntil("2029-01-05", "2029-01-12") === 5, "a year the exchange table does not list counts weekdays");
 ok(sessionsUntil("2026-11-20", "2026-11-20") === 0, "same day: no sessions");
 const chain = { spot: 100, chains: { [String(Math.round(nowSec + 30 * 86400))]: { c: [{ s: 100, iv: 0.32 }], p: [{ s: 100, iv: 0.34 }] } } };
 ok(near(atmIv(chain, nowSec * 1000), 0.33, 0.001), "ATM IV from the per-ticker chain");
@@ -109,11 +112,11 @@ ok(liveWinRate({ ...me, side: "put" }, [[{ ...me, outcome: "win", optionPnlPct: 
 const expiry = Math.round(Date.parse("2026-12-18T12:00:00Z") / 1000);
 const engOpt = { tradeId: "REV-1", engine: "REV", setup: "oversold-bounce", symbol: "AMD", side: "call", entryDate: "2026-11-20T16:00:00Z", entrySpot: 100,
   contract: { structure: "single", optionType: "call", strike: 100, expiry, iv: 0.45, mid: 5, entryFill: 5.2, spreadPct: 4 }, exits: { tp: 50, stop: -60, maxSessions: 15 } };
-const eo = engineTradePop(engOpt, { research, closedLists: [], rfr: 0.045, nowMs: Date.parse(engOpt.entryDate), today: "2026-11-20", exitDay: "2026-12-11" });
+const eo = engineTradePop(engOpt, { research, closedLists: [], rfr: 0.045, nowMs: Date.parse(engOpt.entryDate), today: "2026-11-20", exitDay: "2026-12-14" });
 ok(eo && eo.mod.kind === "option" && eo.mod.sessions === 15 && eo.mod.hw === "session limit", "engine option: the session limit is the horizon");
 ok(eo.mod.entryRatio === 1.04 && eo.mod.haircut === 0.02 && eo.mod.basis === "ask in, bid out", "engine option: booked at the ask and bid");
 ok(eo.src.length === 1 && eo.src[0].cap === POP.historyCap && eo.r === 0.58, "engine option: history test counted as 20 trades");
-const eo2 = engineTradePop({ ...engOpt, exits: { tp: 50, stop: -60, maxSessions: 30 } }, { research, rfr: 0.045, nowMs: Date.parse(engOpt.entryDate), today: "2026-11-20", exitDay: "2026-12-11" });
+const eo2 = engineTradePop({ ...engOpt, exits: { tp: 50, stop: -60, maxSessions: 30 } }, { research, rfr: 0.045, nowMs: Date.parse(engOpt.entryDate), today: "2026-11-20", exitDay: "2026-12-14" });
 ok(eo2.mod.sessions === 15 && eo2.mod.hw === "pre-expiry exit day", `the pre-expiry exit day caps the horizon (${eo2.mod.sessions} ${eo2.mod.hw})`);
 const engShr = { tradeId: "TRD-1", engine: "TRD", setup: "trend", symbol: "SPY", side: "call", entryDate: "2026-11-20T16:00:00Z", entrySpot: 600, contract: { structure: "shares", mid: 600, shares: 80, costPct: 0.1 }, exits: {} };
 const es = engineTradePop(engShr, { chain: { ...chain, spot: 600, chains: { [String(Math.round(nowSec + 30 * 86400))]: { c: [{ s: 600, iv: 0.16 }], p: [{ s: 600, iv: 0.18 }] } } }, rfr: 0.045, nowMs: Date.parse(engShr.entryDate) });

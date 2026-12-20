@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  buildBestBets, foldBoard, gradeBoard, gradeBestBets, boardSummary, gradeLetter, recordSummary,
+  buildBestBets, foldBoard, gradeBoard, gradeBestBets, boardSummary, gradeLetter, recordSummary, bumpCell,
   freezeBestBets, updateBestBetsRecord, bestBetsView, GRADE_BOARD, GRADE_BOARD_VERSION,
 } from '../lib/sports/best-bets.mjs';
 import { sportsKey, readSportsJson } from '../lib/sports/store.mjs';
@@ -111,6 +111,22 @@ ok(inOrder.player.grade_order.state === 'in_order' && inOrder.player.rank_order.
 const outOrder = boardSummary({ days: { [DATE]: { player: { 'grade:A': cell(25, 35, 37), 'grade:B': cell(35, 25, 35), 'fifth:1': cell(25, 35, 37), 'fifth:2': cell(35, 25, 33) } } } });
 ok(outOrder.player.grade_order.state === 'out_of_order' && /not in order/.test(outOrder.player.note), 'a lower grade winning more: not in order');
 ok(boardSummary(null) === null && boardSummary({ days: {} }) === null, 'empty board: no summary');
+// Stated chance and Brier score are averaged over the decided picks that
+// carried a chance (2026-12-20 math check); a cell stored before `cn`
+// counts every decided pick.
+{
+  const day = {};
+  bumpCell(day, 'player', 'grade:A', { result: 'win', chance: 0.6 });
+  bumpCell(day, 'player', 'grade:A', { result: 'loss', chance: 0.6 });
+  bumpCell(day, 'player', 'grade:A', { result: 'win', chance: null });
+  const one = boardSummary({ days: { [DATE]: day } }).player.by_grade.A;
+  ok(one.stated === 0.6 && one.brier === 0.26 && one.wins === 2 && one.losses === 1, `a pick with no chance leaves the stated chance and Brier alone (${one.stated}, ${one.brier})`);
+  const old = { 'grade:A': { n: 2, w: 1, l: 1, p: 0, v: 0, cs: 1.2, bs: 0.52, pr: 0, pn: 0 } };
+  const oldRead = boardSummary({ days: { [DATE]: { player: old } } }).player.by_grade.A;
+  ok(oldRead.stated === 0.6 && oldRead.brier === 0.26, 'a cell stored before the count reads every decided pick');
+  bumpCell({ player: old }, 'player', 'grade:A', { result: 'win', chance: 0.6 });
+  ok(old['grade:A'].cn === 3, `an older cell picks up the count before the new pick (${old['grade:A'].cn})`);
+}
 
 // ---- end to end on a store: the scan freezes the board, the data job grades it
 {
