@@ -104,6 +104,16 @@ ok("chart read: shape, zones on the right side of the price, one-line read", () 
   assert.equal(taSnapshot(walk(40)), null, "needs 60 bars");
 });
 
+ok("chart read: no volume reads as no volume, never as OBV falling (2026-12-20 math check)", () => {
+  const S = walk(300, 3);
+  const withVol = taSnapshot(S);
+  assert.ok(/OBV (rising|falling)/.test(withVol.read), withVol.read);
+  const noVol = taSnapshot({ ...S, v: S.v.map(() => null) });
+  assert.ok(!/OBV/.test(noVol.read) && /no volume data/.test(noVol.read), noVol.read);
+  assert.equal(noVol.volume.obvRising, null);
+  assert.equal(noVol.volume.score, 0);
+});
+
 ok("features: featAt carries the TA fields the engines read", () => {
   const S = walk(400, 5);
   const bars = S.t.map((t, i) => ({ t, o: S.o[i], h: S.h[i], l: S.l[i], c: S.c[i], v: S.v[i] }));
