@@ -20,7 +20,43 @@ export function geminiFallbackEnabled(env = process.env) {
 
 export function hasInsightKey(env = process.env, provider) {
   return Boolean(env[keyName(provider || providerFor(env))]?.trim()) ||
-    (!provider && geminiFallbackEnabled(env));
+    (!provider && (geminiFallbackEnabled(env) || openaiFallbackEnabled(env)));
+}
+
+// ── OpenAI (ChatGPT) as the last fallback (2026-12-18) ──────────────────────
+// On whenever OPENAI_API_KEY is set (AI_OPENAI_FALLBACK=0 turns it off). It
+// sits after Claude and the Gemini backup (or after the Gemini ladder when
+// AI_PROVIDER=gemini), so it only answers when every earlier model failed.
+// Without the key nothing below runs and every call behaves as before.
+// Defaults from OpenAI's model list (2026-12): GPT-6 Luna for the high-volume
+// structured text (the Haiku / Flash-Lite tier), GPT-6.2 Sol for the analysis
+// tier (Sonnet / full Flash). AI_OPENAI_MODEL / AI_OPENAI_ANALYSIS_MODEL
+// override them.
+export const OPENAI_FAST_MODEL_DEFAULT = "gpt-6-luna";
+export const OPENAI_ANALYSIS_MODEL_DEFAULT = "gpt-6.2-sol";
+export function openaiFallbackEnabled(env = process.env) {
+  if (/^(?:0|false|off)$/i.test(String(env.AI_OPENAI_FALLBACK ?? "").trim())) return false;
+  return Boolean(env.OPENAI_API_KEY?.trim());
+}
+export function openaiModels(env = process.env) {
+  return {
+    fast: env.AI_OPENAI_MODEL?.trim() || OPENAI_FAST_MODEL_DEFAULT,
+    analysis: env.AI_OPENAI_ANALYSIS_MODEL?.trim() || OPENAI_ANALYSIS_MODEL_DEFAULT,
+  };
+}
+export function isOpenAiModel(model, env = process.env) {
+  if (typeof model !== "string" || !model) return false;
+  if (/^(?:gpt-|chatgpt-|o\d)/.test(model)) return true;
+  const { fast, analysis } = openaiModels(env);
+  return model === fast || model === analysis;
+}
+// Analysis-tier primaries (Sonnet, full Flash) fall back to the analysis
+// model; everything else (Haiku, Flash-Lite) to the fast one.
+export function openaiFallbackModel(model, env = process.env) {
+  const { fast, analysis } = openaiModels(env);
+  const m = String(model || "");
+  const heavy = m === SONNET || (/^gemini-/.test(m) && /flash/.test(m) && !/lite/.test(m)) || /pro\b/.test(m);
+  return heavy ? analysis : fast;
 }
 
 export function isClaudeModel(model) {
@@ -221,6 +257,167 @@ function claudeBatches(options) {
   };
 }
 
+// ── OpenAI adapter ───────────────────────────────────────────────────────────
+// Takes the same Gemini-shaped request as the Claude adapter and returns the
+// same Gemini-shaped result ({ text, modelVersion, candidates, usageMetadata }),
+// so callers' parsers, caches and cost ledger need no change. Responses API,
+// fetched directly (no SDK). Stored responses are off (store: false).
+// List prices per 1M tokens (OpenAI pricing page, 2026-12). An unknown model
+// is priced at the dearest row so fallback spend is never under-counted.
+export const OPENAI_TOKEN_PRICES = Object.freeze({
+  "gpt-6-luna": { input: 0.10, cached: 0.01, write: 0.125, output: 0.50 },
+  "gpt-6.2-sol": { input: 2.00, cached: 0.10, write: 2.50, output: 10.00 },
+});
+// A web search call is billed per call; priced like Claude's ($10 / 1,000).
+const OPENAI_SEARCH_USD = 0.01;
+const OPENAI_LONG_CONTEXT_TOKENS = 272_000;
+
+function openaiPrice(model) {
+  return OPENAI_TOKEN_PRICES[model] || Object.values(OPENAI_TOKEN_PRICES)
+    .reduce((a, b) => (b.output > a.output ? b : a));
+}
+
+export function openaiUsage(model, usage = {}, searches = 0) {
+  const input = usage.input_tokens || 0; // includes cached tokens
+  const cached = Math.min(input, usage.input_tokens_details?.cached_tokens || 0);
+  const writes = Math.min(input - cached, usage.input_tokens_details?.cache_write_tokens || 0);
+  const output = usage.output_tokens || 0; // includes reasoning tokens
+  const thoughts = Math.min(output, usage.output_tokens_details?.reasoning_tokens || 0);
+  const price = openaiPrice(model);
+  const long = input > OPENAI_LONG_CONTEXT_TOKENS;
+  const inMul = long ? 2 : 1, outMul = long ? 1.5 : 1;
+  const tokenCost = (inMul * (price.input * (input - cached - writes) + price.cached * cached + price.write * writes) +
+    outMul * price.output * output) / 1_000_000;
+  return {
+    promptTokenCount: input, cachedContentTokenCount: cached, candidatesTokenCount: output - thoughts,
+    thoughtsTokenCount: thoughts, totalTokenCount: input + output, searchQueries: searches,
+    estimatedUsd: tokenCost + OPENAI_SEARCH_USD * searches,
+  };
+}
+
+function contentsText(contents) {
+  if (typeof contents === "string") return contents;
+  if (Array.isArray(contents)) return contents.map(contentsText).filter(Boolean).join("\n\n");
+  if (contents && typeof contents === "object") {
+    if (Array.isArray(contents.parts)) return contents.parts.map((p) => (typeof p === "string" ? p : p?.text || "")).join("");
+    if (typeof contents.text === "string") return contents.text;
+  }
+  return "";
+}
+
+// Reasoning room when a job asked for no thinking: the cheaper GPT-6 models
+// take effort "none"; the others need at least "low", whose tokens count
+// against max_output_tokens, so they get extra room to keep the answer whole.
+const OPENAI_REASONING_ROOM = 4000;
+function openaiTakesNoReasoning(model) {
+  return /luna|terra/i.test(model);
+}
+
+export function openaiRequest({ model, contents, config = {}, searchUses }) {
+  if (config.cachedContent) throw new Error("A Gemini cached-content request cannot be sent to OpenAI");
+  const search = Boolean(config.tools?.some((tool) => tool.googleSearch));
+  const thinking = config.thinkingConfig?.thinkingBudget > 0;
+  const effort = thinking ? "medium" : (openaiTakesNoReasoning(model) ? "none" : "low");
+  let instructions = contentsText(config.systemInstruction);
+  if (!config.responseSchema && config.responseMimeType === "application/json") {
+    instructions += "\nReturn only the JSON object specified in the instructions.";
+  }
+  const request = { model, input: contentsText(contents), store: false, reasoning: { effort } };
+  if (instructions.trim()) request.instructions = instructions;
+  if (config.maxOutputTokens) {
+    request.max_output_tokens = config.maxOutputTokens + (effort === "none" ? 0 : OPENAI_REASONING_ROOM);
+  }
+  // Not strict: strict mode needs every property required, which the jobs'
+  // schemas (optional fields, Gemini's nullable) do not follow. The callers'
+  // own parsers still check every answer.
+  if (config.responseSchema) {
+    request.text = { format: { type: "json_schema", name: "result", strict: false, schema: claudeSchema(config.responseSchema) } };
+  }
+  if (search) {
+    request.tools = [{ type: "web_search" }];
+    request.max_tool_calls = Number.isInteger(searchUses) && searchUses > 0 ? Math.min(searchUses, 10) : 3;
+  }
+  return request;
+}
+
+async function openaiFetch({ apiKey, timeout, organization, project }, request) {
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(timeout),
+    headers: {
+      "content-type": "application/json", authorization: "Bearer " + apiKey,
+      ...(organization ? { "openai-organization": organization } : {}),
+      ...(project ? { "openai-project": project } : {}),
+    },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    const type = detail.error?.type || "request_error";
+    const code = detail.error?.code;
+    const retry = response.headers.get("retry-after");
+    const hint = retry && /^\d+(\.\d+)?$/.test(retry) ? ", retry in " + retry + "s" : "";
+    const requestId = response.headers.get("x-request-id");
+    const reference = requestId ? ", request " + requestId : "";
+    // Out of credit or past the billing limit: no retry clears it.
+    const accountLimit = code === "insufficient_quota" || type === "insufficient_quota" ||
+      /billing_hard_limit|billing_not_active/i.test(String(code || ""));
+    const tag = accountLimit ? ", account limit" : "";
+    const error = new Error(`OpenAI HTTP ${response.status} (${type}${code ? "/" + code : ""}${tag}) for model ${request.model}${hint}${reference}`);
+    error.status = response.status;
+    error.retryAfterS = retry && /^\d+(\.\d+)?$/.test(retry) ? Number(retry) : null;
+    error.openaiAccountLimit = accountLimit;
+    throw error;
+  }
+  return response.json();
+}
+
+export function openaiResult(response, { model = response?.model, search = false } = {}) {
+  const output = Array.isArray(response?.output) ? response.output : [];
+  const parts = output.filter((item) => item.type === "message")
+    .flatMap((item) => item.content || []).filter((part) => part.type === "output_text");
+  const text = parts.map((part) => part.text || "").join("");
+  const sources = parts.flatMap((part) => part.annotations || [])
+    .filter((a) => a.type === "url_citation" && /^https?:\/\//i.test(a.url || ""))
+    .map((a) => ({ web: { uri: a.url, title: a.title } }));
+  const searches = output.filter((item) => item.type === "web_search_call").length;
+  const complete = response?.status === "completed";
+  const truncated = response?.status === "incomplete" && response?.incomplete_details?.reason === "max_output_tokens";
+  // Same rule as Claude: a grounded call counts only when it finished, really
+  // searched and cites a source; a plain call keeps partial JSON for the
+  // transcript recovery path.
+  const usable = Boolean(text.trim()) && (search
+    ? complete && searches > 0 && sources.length > 0
+    : complete || truncated);
+  const modelVersion = response?.model || model;
+  return {
+    text: usable ? text : "",
+    modelVersion,
+    candidates: [{
+      finishReason: truncated ? "MAX_TOKENS" : complete ? "STOP" : String(response?.status || "unknown"),
+      groundingMetadata: { groundingChunks: sources },
+    }],
+    usageMetadata: { ...openaiUsage(model, response?.usage, searches), usable },
+  };
+}
+
+export function createOpenAiClient(timeout, env = process.env, fetchImpl = null) {
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) throw new Error("OPENAI_API_KEY is required for the OpenAI fallback");
+  const options = {
+    apiKey, timeout,
+    organization: env.OPENAI_ORG_ID?.trim(), project: env.OPENAI_PROJECT_ID?.trim(),
+  };
+  return {
+    async generateContent(request) {
+      const params = openaiRequest(request);
+      const body = fetchImpl ? await fetchImpl(params) : await openaiFetch(options, params);
+      const result = openaiResult(body, { model: params.model, search: Boolean(params.tools) });
+      console.log(`    ↪ OpenAI fallback answered on ${result.modelVersion}`);
+      return result;
+    },
+  };
+}
+
 // One Claude retry on a plain rate limit (2026-12-03). With the Gemini
 // fallback on, build.mjs sends a Claude 429 straight to Gemini, so a short
 // burst limit used to hand the call to the weaker model. Wait out the
@@ -238,11 +435,33 @@ export function claudeRateLimitWaitMs(error, { fallback = true, env = process.en
 }
 
 export function createInsightClient(timeout, provider) {
+  const explicit = Boolean(provider);
+  // The OpenAI fallback only rides on the default client, like Gemini's: a
+  // caller that names a provider keeps exactly that provider.
+  const openai = !explicit && openaiFallbackEnabled() ? createOpenAiClient(timeout) : null;
+  const primary = createPrimaryClient(timeout, provider, { optional: Boolean(openai) });
+  if (!openai) return primary;
+  return {
+    async generateContent(request) {
+      if (isOpenAiModel(request?.model)) return openai.generateContent(request);
+      if (!primary) throw new Error(INSIGHT_KEY_NAME + " is required for " + INSIGHT_PROVIDER);
+      return primary.generateContent(request);
+    },
+    caches: primary?.caches,
+    batches: primary?.batches,
+  };
+}
+
+function createPrimaryClient(timeout, provider, { optional = false } = {}) {
   const fallback = !provider && INSIGHT_PROVIDER === "claude" && geminiFallbackEnabled();
+  const openaiOn = !provider && openaiFallbackEnabled();
   provider ||= INSIGHT_PROVIDER;
   const name = keyName(provider);
   const apiKey = process.env[name]?.trim();
-  if (!apiKey && !fallback) throw new Error(name + " is required for " + provider);
+  if (!apiKey && !fallback) {
+    if (optional) return null;
+    throw new Error(name + " is required for " + provider);
+  }
   if (provider === "gemini") {
     const { models, caches, batches } = new GoogleGenAI({ apiKey, httpOptions: { timeout } });
     return {
@@ -255,7 +474,7 @@ export function createInsightClient(timeout, provider) {
     };
   }
   const options = { apiKey, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID?.trim(), timeout };
-  const gemini = fallback ? createInsightClient(timeout, "gemini") : null;
+  const gemini = fallback ? createPrimaryClient(timeout, "gemini") : null;
   return {
     async generateContent(request) {
       if (gemini && !isClaudeModel(request.model)) return gemini.generateContent(request);
@@ -264,9 +483,9 @@ export function createInsightClient(timeout, provider) {
       try {
         response = await claudeFetch("", options, params);
       } catch (error) {
-        const wait = claudeRateLimitWaitMs(error, { fallback: Boolean(gemini) });
+        const wait = claudeRateLimitWaitMs(error, { fallback: Boolean(gemini) || openaiOn });
         if (wait == null) throw error;
-        console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(wait / 1000)}s and trying Claude once more before Gemini`);
+        console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(wait / 1000)}s and trying Claude once more before the fallback`);
         await new Promise((resolve) => setTimeout(resolve, wait));
         response = await claudeFetch("", options, params);
       }

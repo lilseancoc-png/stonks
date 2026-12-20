@@ -73,7 +73,8 @@ import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
   CLAUDE_INSIGHT_MODELS, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
-  geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel,
+  geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel, isOpenAiModel, openaiFallbackEnabled,
+  openaiFallbackModel,
 } from "./insight-provider.mjs";
 import YahooFinance from "yahoo-finance2";
 import { expiryCloseEpochSec, greeks, bsPrice, yearsToExpiry, ncdf } from "../lib/greeks.mjs";
@@ -9594,7 +9595,10 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   //    request falls back to the inline calls for the same names right away.
   let inlineItems = parsedItems;
   const batchItems = parsedItems.filter((p) => !retryInline.has(p.item.sym));
-  if (batchItems.length && transcriptBatchEnabled() && !pendingBatch) {
+  // Batches run on Claude or Gemini only. With just the OpenAI key set the
+  // names are summarized inline (on ChatGPT) instead.
+  const batchKeyed = hasInsightKey(process.env, INSIGHT_PROVIDER) || hasInsightKey(process.env, "gemini");
+  if (batchItems.length && transcriptBatchEnabled() && !pendingBatch && batchKeyed) {
     const batchProvider = hasInsightKey(process.env, INSIGHT_PROVIDER) ? INSIGHT_PROVIDER : "gemini";
     const model = batchProvider === INSIGHT_PROVIDER ? AI_TRANSCRIPT_MODEL : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
     const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, batchProvider);
@@ -34841,17 +34845,46 @@ const AI_FALLBACK_CHAINS = {
   "gemini-3.5-flash": ["gemini-3.6-flash", "gemini-flash-latest", "gemini-2.5-flash"],
 };
 const AI_EXTRA_FALLBACKS = (process.env.AI_FALLBACK_MODELS || "").split(",").map((s) => s.trim()).filter(Boolean);
+// OpenAI (ChatGPT) is the last step of every chain when OPENAI_API_KEY is set
+// (scripts/insight-provider.mjs openaiFallbackEnabled); null otherwise, and
+// every chain below is then exactly what it was before 2026-12-18.
+function openaiChainTail(primary) {
+  if (!openaiFallbackEnabled() || isOpenAiModel(primary)) return null;
+  const model = openaiFallbackModel(primary);
+  return DEAD_AI_MODELS.has(model) ? null : model;
+}
+// Claude first, then the Gemini backup, then ChatGPT (2026-12-18). A step
+// keeps its place in the list while it is out (Claude past its account limit,
+// a dead Gemini model), so a try number means the same step for the whole
+// call (2026-12-20 fix): a call whose first try hits the Claude account limit
+// goes to Gemini on its second try instead of skipping straight to ChatGPT.
+// A later call, with Claude already out, tries Gemini on its first two tries
+// and then ChatGPT, as Gemini was retried before ChatGPT was added.
+function claudeFallbackSteps(primary, openai) {
+  const gemini = geminiFallbackEnabled() ? geminiFallbackModel(primary) : null;
+  return [
+    ...(hasInsightKey(process.env, "claude") ? [{ model: primary, out: Boolean(_claudeAccountLimit && DEAD_AI_MODELS.has(primary)) }] : []),
+    ...(gemini ? [{ model: gemini, out: DEAD_AI_MODELS.has(gemini) }] : []),
+    { model: openai, out: false },
+  ];
+}
 function aiModelChain(primary) {
+  const openai = openaiChainTail(primary);
   if (INSIGHT_PROVIDER === "claude") {
-    if (!geminiFallbackEnabled() || !isClaudeModel(primary)) return [primary];
-    const backup = geminiFallbackModel(primary);
-    // Out of credit or past a spend limit (classifyAiError marks both Claude
-    // models): later calls go straight to Gemini instead of failing on Claude
-    // first every time.
-    if (_claudeAccountLimit && DEAD_AI_MODELS.has(primary)) return [backup];
-    return hasInsightKey(process.env, "claude") ? [primary, backup] : [backup];
+    if (!openai) {
+      if (!geminiFallbackEnabled() || !isClaudeModel(primary)) return [primary];
+      const backup = geminiFallbackModel(primary);
+      // Out of credit or past a spend limit (classifyAiError marks both Claude
+      // models): later calls go straight to Gemini instead of failing on Claude
+      // first every time.
+      if (_claudeAccountLimit && DEAD_AI_MODELS.has(primary)) return [backup];
+      return hasInsightKey(process.env, "claude") ? [primary, backup] : [backup];
+    }
+    if (!isClaudeModel(primary)) return [primary, openai];
+    return claudeFallbackSteps(primary, openai).filter((s) => !s.out).map((s) => s.model);
   }
   if (!AI_MODEL_FALLBACK) return [primary];
+  if (openai && !hasInsightKey(process.env, "gemini")) return [openai];
   const chain = [primary, ...(AI_FALLBACK_CHAINS[primary] || []), ...AI_EXTRA_FALLBACKS]
     .filter((m, i, a) => m && a.indexOf(m) === i); // de-dup, keep order
   // Models marked dead this process (a model-level 404 in classifyAiError —
@@ -34864,12 +34897,21 @@ function aiModelChain(primary) {
   // have been a transient upstream glitch and degrading exactly as before
   // beats never trying again.
   const alive = chain.filter((m) => !DEAD_AI_MODELS.has(m) && !aiModelOnCooldown(m));
-  return alive.length ? alive : chain;
+  const ladder = alive.length ? alive : chain;
+  return openai ? [...ladder, openai] : ladder;
 }
 // The model to use on a given 0-based retry attempt: primary first, then walk the
 // fallback chain, clamping at the last entry. Exported so the sibling scanners
 // (scan-unusual / refresh-heatmap) get the same ladder for their AI calls.
 export function aiModelForAttempt(primary, attempt) {
+  const openai = INSIGHT_PROVIDER === "claude" && isClaudeModel(primary) ? openaiChainTail(primary) : null;
+  if (openai) {
+    // Walk the fixed Claude -> Gemini -> ChatGPT steps from this try's place,
+    // past any step that is out. The last step (ChatGPT) is never out here:
+    // openaiChainTail is null once its model is dead.
+    const steps = claudeFallbackSteps(primary, openai);
+    return steps.slice(Math.min(Math.max(0, attempt), steps.length - 1)).find((s) => !s.out).model;
+  }
   const chain = aiModelChain(primary);
   return chain[Math.min(Math.max(0, attempt), chain.length - 1)];
 }
@@ -35236,7 +35278,7 @@ const AI_TOKEN_PRICES = {
 };
 
 export function estimateAiBucketCost(model, bucket) {
-  if (model?.startsWith("claude-")) return bucket?.estimatedUsd ?? null;
+  if (model?.startsWith("claude-") || isOpenAiModel(model)) return bucket?.estimatedUsd ?? null;
   const table = AI_TOKEN_PRICES[model];
   if (!table || !bucket) return null;
   const price = bucket.mode === "batch" ? table.batch : table.inline;
@@ -35290,12 +35332,14 @@ const AI_HEALTH = {
   failAttempts: 0,   // failed attempts (including retries that later succeeded on a fallback)
   byClass: { deadModel: 0, quota: 0, server: 0, network: 0, other: 0 },
   byCallType: {},    // callType -> successful-call count
+  openai: 0,         // successful calls the OpenAI (ChatGPT) fallback answered
 };
 
 export function recordAiUsage({ model, callType, symbol, usage, mode, searchQueries = 0, usable = usage?.usable !== false }) {
   noteAiModelSuccess(model); // a serving model clears its overload strikes/cooldown
   if (usable) {
     AI_HEALTH.ok += 1;
+    if (isOpenAiModel(model)) AI_HEALTH.openai += 1;
     AI_HEALTH.byCallType[callType] = (AI_HEALTH.byCallType[callType] || 0) + 1;
   } else {
     AI_HEALTH.failAttempts += 1;
@@ -35440,10 +35484,18 @@ export function computeAiHealthReport() {
   } else {
     if (_claudeAccountLimit) {
       status = "degraded";
-      reasons.push(`Claude account limit reached (${_claudeAccountLimit}): ${geminiFallbackEnabled() ? "later calls went to Gemini" : "no Gemini fallback, so later Claude calls failed at once"}; add credit or raise the spend limit in the Anthropic Console`);
+      reasons.push(`Claude account limit reached (${_claudeAccountLimit}): ${aiBackupName() ? "later calls went to " + aiBackupName() : "no Gemini fallback, so later Claude calls failed at once"}; add credit or raise the spend limit in the Anthropic Console`);
     } else if (deadModels.length) {
       status = "degraded";
       reasons.push(`unavailable ${INSIGHT_PROVIDER} model(s): ${deadModels.join(", ")}`);
+    }
+    if (_openaiAccountLimit) {
+      status = "degraded";
+      reasons.push(`OpenAI fallback account limit reached (${_openaiAccountLimit}): add credit on the OpenAI billing page`);
+    }
+    // Informational only: a fallback answering is the fallback working.
+    if (AI_HEALTH.openai > 0) {
+      reasons.push(`${AI_HEALTH.openai} call(s) were answered by the ChatGPT fallback`);
     }
     const failRate = attempts ? AI_HEALTH.failAttempts / attempts : 0;
     if (attempts >= 10 && failRate > 0.3) {
@@ -35461,6 +35513,8 @@ export function computeAiHealthReport() {
     byClass: { ...AI_HEALTH.byClass }, byCallType: { ...AI_HEALTH.byCallType },
     deadModels,
     accountLimit: _claudeAccountLimit,
+    openaiAccountLimit: _openaiAccountLimit,
+    openaiAnswers: AI_HEALTH.openai,
     overloadedModels: [...AI_MODELS_EVER_BENCHED],
   };
 }
@@ -35566,6 +35620,14 @@ const DEAD_AI_MODELS = new Set();
 // Set once when the Claude account runs out of credit or hits a spend limit
 // (classifyAiError); the AI health report names it.
 let _claudeAccountLimit = null;
+// Set once when the OpenAI fallback account is out of credit (insufficient_quota).
+let _openaiAccountLimit = null;
+// Plain name of the backup(s) a failed Claude call goes to, for the logs and
+// the AI health report.
+function aiBackupName() {
+  const names = [geminiFallbackEnabled() && "Gemini", openaiFallbackEnabled() && "ChatGPT"].filter(Boolean);
+  return names.join(", then ");
+}
 
 // Overload cooldown — the 503 analog of DEAD_AI_MODELS. A "high demand" 503 is
 // classified transient (correct per call), but when a model is PERSISTENTLY
@@ -35625,16 +35687,28 @@ function classifyAiError(err, attempt, model = null) {
     AI_HEALTH.byClass.quota += 1;
     if (!_claudeAccountLimit) {
       _claudeAccountLimit = `HTTP ${err.status || "?"}`;
-      console.log(`    ⚠ Claude account limit reached (${_claudeAccountLimit}) — ${geminiFallbackEnabled() ? "later calls go to Gemini" : "no Gemini fallback, later Claude calls fail fast"}`);
+      console.log(`    ⚠ Claude account limit reached (${_claudeAccountLimit}) — ${aiBackupName() ? "later calls go to " + aiBackupName() : "no Gemini fallback, later Claude calls fail fast"}`);
     }
     for (const m of CLAUDE_INSIGHT_MODELS) DEAD_AI_MODELS.add(m);
-    return geminiFallbackEnabled() ? 0 : null;
+    return aiBackupName() ? 0 : null;
+  }
+  // The OpenAI fallback's own account is out of credit: drop it for the rest
+  // of the run (aiModelChain leaves a dead OpenAI model off) and stop here.
+  if (err?.openaiAccountLimit) {
+    AI_HEALTH.byClass.quota += 1;
+    if (!_openaiAccountLimit) {
+      _openaiAccountLimit = `HTTP ${err.status || "?"}`;
+      console.log(`    ⚠ OpenAI fallback account limit reached (${_openaiAccountLimit}) — ChatGPT is skipped for the rest of this run`);
+    }
+    if (model) DEAD_AI_MODELS.add(model);
+    return null;
   }
   if (isDeadModel) {
     AI_HEALTH.byClass.deadModel += 1;
     if (model) DEAD_AI_MODELS.add(model);
     return (AI_MODEL_FALLBACK && INSIGHT_PROVIDER === "gemini") ||
-      (isClaudeModel(model) && geminiFallbackEnabled()) ? 250 : null;
+      (isClaudeModel(model) && geminiFallbackEnabled()) ||
+      (openaiFallbackEnabled() && !isOpenAiModel(model)) ? 250 : null;
   }
   const is429 = /\b(429|RESOURCE_EXHAUSTED|quota)\b/i.test(combined);
   const is5xx = (err?.status >= 500 && err.status < 600) ||
@@ -35652,8 +35726,15 @@ function classifyAiError(err, attempt, model = null) {
   if ((is5xx || isNetwork) && model) noteAiModelOverloadStrike(model);
   // Transport, account and capacity failures can retry with Gemini. Refusals
   // and malformed output still go through the job's existing content checks.
-  if (isClaudeModel(model) && geminiFallbackEnabled() &&
+  if (isClaudeModel(model) && (geminiFallbackEnabled() || openaiFallbackEnabled()) &&
       (is429 || is5xx || isNetwork || [401, 402, 403, 408].includes(err?.status))) return 0;
+  // Claude mode's Gemini backup failing the same way goes straight on to
+  // ChatGPT. In Gemini mode a bad Gemini key (401/403) does too; capacity
+  // errors there still walk the Gemini ladder with its backoff first.
+  if (openaiFallbackEnabled() && model && !isClaudeModel(model) && !isOpenAiModel(model) && (
+    [401, 403].includes(err?.status) ||
+    (INSIGHT_PROVIDER === "claude" && (is429 || is5xx || isNetwork || [402, 408].includes(err?.status)))
+  )) return 0;
   if (!is429 && !is5xx && !isNetwork) return null;
   if (is429) {
     const m = msg.match(/retry in ([\d.]+)\s*s/i);
