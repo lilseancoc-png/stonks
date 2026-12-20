@@ -2,7 +2,10 @@
 // 2026-12-18): unchanged bytes reuse one frozen parsed copy, changed bytes
 // are seen on the next read, stores never share entries, the size cap holds,
 // and SPORTS_READ_CACHE=0 turns it off. The hourly read (SPORTS_READ_TTL_MS)
-// is checked at the end; the byte checks run with it off.
+// is checked at the end; the byte checks run with it off. Last, the MCP's
+// per-call read-only wrappers (2026-12-20): they share the wrapped store's
+// cache, a key a wrapper refuses never comes from it, and a payout-log append
+// through the MCP writer is seen by the next MCP read.
 import assert from 'node:assert/strict';
 import { cachedParse, deepFreeze, sportsReadCacheStats, sportsReadTtlMs, freshCached, CACHE_MAX_BYTES, DEFAULT_TTL_MS } from '../lib/sports/read-cache.mjs';
 import { readSportsJsonShared, readSportsJson, writeSportsJson, sportsKey } from '../lib/sports/store.mjs';
@@ -90,6 +93,39 @@ ok(freshCached(s4, key, { now: Date.now() + DEFAULT_TTL_MS + 1 }) === undefined,
 await writeSportsJson(s4, key, { players: [{ id: 'w' }] });
 ok((await recordLoader(s4)('players', { sport: 'nba' })).players[0].id === 'w', 'a write in this instance is seen at once');
 ok(freshCached(s4, key, { env: { SPORTS_READ_CACHE: '0', SPORTS_READ_TTL_MS: '3600000' } }) === undefined, 'the kill switch also turns off the hourly read');
+delete process.env.SPORTS_READ_TTL_MS;
+
+// MCP wrappers: a new wrapper on every call still reuses the parsed record.
+const { sportsReadOnlyStore, sportsPayoutLogWriter, PAYOUT_LOG_KEY } = await import('../lib/mcp/read-only-store.mjs');
+const s5 = fakeStore({ [key]: { players: [{ id: 'm' }] } });
+const hitsBefore = sportsReadCacheStats().hits;
+const m1 = await recordLoader(sportsReadOnlyStore(s5))('players', { sport: 'nba' });
+const m2 = await recordLoader(sportsReadOnlyStore(s5))('players', { sport: 'nba' });
+ok(m1 === m2 && sportsReadCacheStats().hits === hitsBefore + 1, 'two MCP calls (two wrappers) reuse one parsed record');
+ok((await recordLoader(s5)('players', { sport: 'nba' })) === m1, 'Sports pages and MCP calls in one instance share the cache');
+ok(Object.isFrozen(m1) && Object.isFrozen(m1.players[0]), 'the shared record stays deep-frozen for MCP calls');
+ok(s5.reads() === 3, 'with the hourly read off every MCP read still asks the store');
+
+// The wrapper's read guard still runs, also within the hour: a key it
+// refuses is never served from what the site path cached.
+const hidden = sportsKey('players', { sport: 'nba' }).replace(/players\.json$/, 'research/2026/game-1.json');
+for (const ttl of ['0', String(DEFAULT_TTL_MS)]) {
+  process.env.SPORTS_READ_TTL_MS = ttl;
+  const s = fakeStore({ [hidden]: { inputs: 1 } });
+  ok((await readSportsJsonShared(s, hidden)).inputs === 1, `the site path reads and caches a key the MCP may not read (ttl ${ttl})`);
+  await assert.rejects(readSportsJsonShared(sportsReadOnlyStore(s), hidden), (e) => e.code === 'READ_ONLY'); checks++;
+  ok(freshCached(sportsReadOnlyStore(s), hidden) === undefined, `a refused key never comes from the shared cache (ttl ${ttl})`);
+}
+
+// Within the hour, a payout-log append through the MCP writer drops the
+// cached log, so the next MCP read sees the new record.
+process.env.SPORTS_READ_TTL_MS = String(DEFAULT_TTL_MS);
+const s6 = Object.assign(fakeStore({ [PAYOUT_LOG_KEY]: { records: [{ id: 1 }] } }), { withLease: async (_name, fn) => fn() });
+const l1 = await recordLoader(sportsReadOnlyStore(s6))('payout-log');
+await writeSportsJson(sportsPayoutLogWriter(s6), PAYOUT_LOG_KEY, { records: [{ id: 1 }, { id: 2 }] });
+const l2 = await recordLoader(sportsReadOnlyStore(s6))('payout-log');
+ok(l1.records.length === 1 && l2.records.length === 2, 'a payout-log append is seen by the next MCP read');
+ok((await recordLoader(sportsReadOnlyStore(s6))('payout-log')) === l2, 'and is cached again after that read');
 delete process.env.SPORTS_READ_TTL_MS;
 
 console.log(`Sports read cache smoke passed (${checks} checks).`);

@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-20
+
+### Fixed
+- **MCP Sports calls reuse the shared Sports read cache**: the cache from the Vercel CPU cuts (#1091) is keyed by the store object, but the MCP builds a new read-only Sports wrapper on every call (`sportsReadOnlyStore`), so the cache never hit for MCP calls: each one parsed its records again and also paid the new copy-and-freeze step. The MCP's wrappers now share the cache of the store they wrap (`shareReadCache` in `lib/sports/read-cache.mjs`), only for the keys the wrapper may read, so its read guard still runs and a refused key never comes from the cache. Sports pages and MCP calls run in the same function and now share one cache (one size cap instead of two). The payout-log writer shares it for its one key, so an entry logged by `sports_evaluate_entry` drops the cached log and the next `sports_get_payout_log` shows it, also within the hourly read. AI cost: none. Test: `sports-read-cache-smoke` adds MCP wrapper, read-guard and payout-log cases.
+
 ## 2026-12-18
 
 ### Fixed
