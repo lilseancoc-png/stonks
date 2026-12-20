@@ -23,7 +23,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ## 2026-12-20
 
 ### Added
-- **ChatGPT as a third AI fallback, off until a key is added** (Owner asked to add their ChatGPT key as a backup): when the scheduled AI calls can get no answer from Claude or the Gemini backup, the same request goes to OpenAI (`gpt-6-luna` for the short structured text, `gpt-6.2-sol` for the analysis tier) if the `OPENAI_API_KEY` Actions secret is set. Without the secret nothing changes. Answers keep the same shape, cost is estimated at list price into the same daily caps, the AI-health report counts ChatGPT answers and flags an out-of-credit OpenAI account, and `AI_OPENAI_FALLBACK=0` turns it off. New `scripts/openai-fallback-smoke.mjs` runs in PR CI.
+- **ChatGPT as a third AI fallback, off until a key is added** (Owner asked to add their ChatGPT key as a backup): when the scheduled AI calls can get no answer from Claude or the Gemini backup, the same request goes to OpenAI (`gpt-6-luna` for the short structured text, `gpt-6.2-sol` for the analysis tier) if the `OPENAI_API_KEY` Actions secret is set. Without the secret nothing changes. Answers keep the same shape, cost is estimated at list price into the same daily caps, the AI-health report counts ChatGPT answers and flags an out-of-credit OpenAI account, and `AI_OPENAI_FALLBACK=0` turns it off. Each step keeps its place in the retry order (`claudeFallbackSteps` in `scripts/build.mjs`), so a call whose first try hits the Claude account limit goes to Gemini next instead of skipping straight to ChatGPT; later calls in the run start at Gemini. New `scripts/openai-fallback-smoke.mjs` runs in PR CI and covers that case.
 
 ## 2026-12-18
 

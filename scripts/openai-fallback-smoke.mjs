@@ -134,6 +134,36 @@ hosts.length = 0;
 await assert.rejects(createInsightClient(5000, "claude").generateContent({ model: fast, contents: "x", config: {} }), /Claude HTTP 503/);
 assert.deepEqual(hosts, ["api.anthropic.com"]);
 
+// Claude hits its account limit on the first try (2026-12-20 fix): the same
+// call goes to Gemini next, not straight to ChatGPT. The limit sticks for the
+// run, so this runs after the checks that need Claude.
+hosts.length = 0;
+let geminiReply = () => Response.json({
+  candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(brief) }] } }],
+  usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
+});
+globalThis.fetch = async (url, options = {}) => {
+  const target = new URL(url);
+  hosts.push(target.hostname);
+  if (target.hostname === "api.anthropic.com") return Response.json({ error: { type: "billing_error", message: "fixture credit balance is too low" } }, { status: 402 });
+  if (target.hostname === "generativelanguage.googleapis.com") return geminiReply();
+  sent = JSON.parse(options.body);
+  return openaiReply();
+};
+const afterLimit = await generateBrief(client, "morning", "2026-11-02", {});
+assert.equal(afterLimit.model, "gemini-3.6-flash", "the try after the account limit goes to Gemini");
+assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com"]);
+assert.ok(computeAiHealthReport().accountLimit, "the account limit is recorded");
+assert.equal(aiModelForAttempt(analysis, 1), "gemini-3.6-flash", "try 2 of the call that lost Claude is Gemini");
+assert.deepEqual(chain(analysis), ["gemini-3.6-flash", "gpt-6.2-sol"], "later calls skip Claude");
+assert.deepEqual([0, 1, 2, 3].map((a) => aiModelForAttempt(analysis, a)), ["gemini-3.6-flash", "gemini-3.6-flash", "gpt-6.2-sol", "gpt-6.2-sol"],
+  "a later call tries Gemini twice, then ChatGPT");
+// Gemini down as well: ChatGPT still answers, and Claude is not asked again.
+hosts.length = 0;
+geminiReply = () => Response.json({ error: { code: 503, status: "UNAVAILABLE", message: "fixture outage" } }, { status: 503 });
+assert.equal((await generateBrief(client, "morning", "2026-11-02", {})).model, "gpt-6.2-sol");
+assert.ok(!hosts.includes("api.anthropic.com") && hosts.at(-1) === "api.openai.com", "Claude stays skipped and ChatGPT answers last");
+
 // Out of OpenAI credit: tagged, stops retrying, and the health report says so.
 openaiReply = () => Response.json({ error: { type: "insufficient_quota", code: "insufficient_quota", message: "fixture" } }, { status: 429 });
 hosts.length = 0;

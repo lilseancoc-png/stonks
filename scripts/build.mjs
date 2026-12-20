@@ -34853,6 +34853,21 @@ function openaiChainTail(primary) {
   const model = openaiFallbackModel(primary);
   return DEAD_AI_MODELS.has(model) ? null : model;
 }
+// Claude first, then the Gemini backup, then ChatGPT (2026-12-18). A step
+// keeps its place in the list while it is out (Claude past its account limit,
+// a dead Gemini model), so a try number means the same step for the whole
+// call (2026-12-20 fix): a call whose first try hits the Claude account limit
+// goes to Gemini on its second try instead of skipping straight to ChatGPT.
+// A later call, with Claude already out, tries Gemini on its first two tries
+// and then ChatGPT, as Gemini was retried before ChatGPT was added.
+function claudeFallbackSteps(primary, openai) {
+  const gemini = geminiFallbackEnabled() ? geminiFallbackModel(primary) : null;
+  return [
+    ...(hasInsightKey(process.env, "claude") ? [{ model: primary, out: Boolean(_claudeAccountLimit && DEAD_AI_MODELS.has(primary)) }] : []),
+    ...(gemini ? [{ model: gemini, out: DEAD_AI_MODELS.has(gemini) }] : []),
+    { model: openai, out: false },
+  ];
+}
 function aiModelChain(primary) {
   const openai = openaiChainTail(primary);
   if (INSIGHT_PROVIDER === "claude") {
@@ -34866,13 +34881,7 @@ function aiModelChain(primary) {
       return hasInsightKey(process.env, "claude") ? [primary, backup] : [backup];
     }
     if (!isClaudeModel(primary)) return [primary, openai];
-    const gemini = geminiFallbackEnabled() ? geminiFallbackModel(primary) : null;
-    const claudeOk = hasInsightKey(process.env, "claude") && !(_claudeAccountLimit && DEAD_AI_MODELS.has(primary));
-    return [
-      ...(claudeOk ? [primary] : []),
-      ...(gemini && !DEAD_AI_MODELS.has(gemini) ? [gemini] : []),
-      openai,
-    ];
+    return claudeFallbackSteps(primary, openai).filter((s) => !s.out).map((s) => s.model);
   }
   if (!AI_MODEL_FALLBACK) return [primary];
   if (openai && !hasInsightKey(process.env, "gemini")) return [openai];
@@ -34895,6 +34904,14 @@ function aiModelChain(primary) {
 // fallback chain, clamping at the last entry. Exported so the sibling scanners
 // (scan-unusual / refresh-heatmap) get the same ladder for their AI calls.
 export function aiModelForAttempt(primary, attempt) {
+  const openai = INSIGHT_PROVIDER === "claude" && isClaudeModel(primary) ? openaiChainTail(primary) : null;
+  if (openai) {
+    // Walk the fixed Claude -> Gemini -> ChatGPT steps from this try's place,
+    // past any step that is out. The last step (ChatGPT) is never out here:
+    // openaiChainTail is null once its model is dead.
+    const steps = claudeFallbackSteps(primary, openai);
+    return steps.slice(Math.min(Math.max(0, attempt), steps.length - 1)).find((s) => !s.out).model;
+  }
   const chain = aiModelChain(primary);
   return chain[Math.min(Math.max(0, attempt), chain.length - 1)];
 }
