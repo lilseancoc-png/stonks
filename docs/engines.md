@@ -2240,7 +2240,10 @@ month's size for it, once per name per monthly target:
 What the bench said (monthly closes, 2008 to 2026, sizes as live): topping up in
 one go against waiting for turnover made a median $87K more over the next 12
 months and was better in 71% of 214 starts; the worst was $384K less, which is
-what holding more stock into a fall costs. Keeping holdings near their size from
+what holding more stock into a fall costs. That run topped up on all three and
+never trimmed. The rule as built, with trims on two of them, made a median $76K
+more and was better in 68% of starts (worst $379K less); the Trend follower
+alone made $34K of it. Keeping holdings near their size from
 then on helped the Momentum basket (excess Sharpe 0.93 against 0.76, t 3.5) and
 slightly the Rotation (0.44 against 0.35, t 1.5). It did not help the Trend
 follower (0.61 against 0.64), which is why that one only tops up. The price of
