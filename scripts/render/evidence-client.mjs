@@ -140,14 +140,15 @@ export function renderEvidenceJs() {
       default: return '';
     }
   }
-  function evbOutcomesHtml(o){
+  function evbOutcomesHtml(o, rk){
     if (!o || !o.rows) return '<p class="hint">Outcome rows start with the first Top Picks run after this deploys; each horizon fills as its close arrives.</p>';
     var head = '<thead><tr><th scope="col">Group</th><th scope="col" class="num">Names</th><th scope="col" class="num">Hit rate</th><th scope="col" class="num">Avg move, trade side</th></tr></thead>';
     var hz = ['r1', 'r5', 'r10', 'r20'].map(function(k){ return '<tr><td>' + k.slice(1) + ' session' + (k === 'r1' ? '' : 's') + ' later</td>' + evbGroupCell(o.horizons && o.horizons[k]) + '</tr>'; }).join('');
     var bands = ['7+', '4-7', '2-4', '0-2'].map(function(b){ return '<tr><td>Grade ' + b + '</td>' + evbGroupCell(o.bands && o.bands[b]) + '</tr>'; }).join('');
     var mk = ['risk-on', 'neutral', 'risk-off'].map(function(m){ return '<tr><td>' + m.charAt(0).toUpperCase() + m.slice(1) + ' market</td>' + evbGroupCell(o.markets && o.markets[m]) + '</tr>'; }).join('');
     var oc = [['pick', 'Shipped as a pick'], ['gate', 'Turned away by a rule'], ['below-bar', 'Below the trade bar'], ['open', 'Already open']].map(function(p){ return '<tr><td>' + p[1] + '</td>' + evbGroupCell(o.outcomes && o.outcomes[p[0]]) + '</tr>'; }).join('');
-    var ic = o.ic && o.ic.runs ? '<p class="evb-note">Rank skill: across ' + o.ic.runs + ' run' + (o.ic.runs === 1 ? '' : 's') + ' with a 10-day outcome, the grade\\'s rank correlation with the next 10 sessions averages <strong>' + evbNum(o.ic.avg, 3) + '</strong> and is positive in <strong>' + evbRate(o.ic.positiveShare) + '</strong> of runs.</p>' : '<p class="evb-note">Rank skill needs runs whose 10-day outcome has arrived.</p>';
+var ra = rk && rk.adjusted, rr = rk && rk.raw;
+    var ic = o.ic && o.ic.runs ? '<p class="evb-note">Rank skill: ' + (ra ? 'once each name\\'s market beta and sector average are taken out, the grade\\'s rank correlation with the next 10 sessions averages <strong>' + evbNum(ra.avg, 3) + '</strong> (' + (evbT(ra.t) || 'no t yet') + ', ' + ra.indep + ' run day' + (ra.indep === 1 ? '' : 's') + ' that do not overlap) over ' + ra.runs + ' run' + (ra.runs === 1 ? '' : 's') + ', positive in <strong>' + evbRate(ra.positiveShare) + '</strong>. On the raw move, which the two direction skill tests above were set on, it averages ' : 'across ' + o.ic.runs + ' run' + (o.ic.runs === 1 ? '' : 's') + ' with a 10-day outcome, the grade\\'s rank correlation with the raw move over the next 10 sessions averages ') + '<strong>' + evbNum(o.ic.avg, 3) + '</strong>' + (rr && evbT(rr.t) ? ' (' + evbT(rr.t) + ')' : '') + ' and is positive in <strong>' + evbRate(o.ic.positiveShare) + '</strong> of runs.</p>' : '<p class="evb-note">Rank skill needs runs whose 10-day outcome has arrived.</p>';
     var cover = '<p class="evb-note">' + o.rows + ' name-rows from ' + o.runs + ' run' + (o.runs === 1 ? '' : 's') + ' on ' + o.days + ' day' + (o.days === 1 ? '' : 's') + (o.first ? ', ' + escapeHtml(evbDate(o.first)) + ' to ' + escapeHtml(evbDate(o.last)) : '') + '; ' + o.complete + ' have a 10-day outcome. Hit rate = share of names that moved the way the grade pointed; the average is signed the same way. Names graded under 1 are left out of the horizon and market rows.</p>';
     var tbl = function(title, body){ return '<div class="evb-sub"><h4>' + title + '</h4><div class="acc-tscroll"><table class="acc-qtable" data-nosort>' + head + '<tbody>' + body + '</tbody></table></div></div>'; };
     return cover + ic + '<div class="evb-grid">' + tbl('By horizon', hz) + tbl('By grade band (10 sessions)', bands) + tbl('By market type (10 sessions)', mk) + tbl('By what the run did (10 sessions)', oc) + '</div>';
@@ -172,9 +173,12 @@ export function renderEvidenceJs() {
   // rank correlation with forward returns, alone and with the grade held
   // fixed, and the same key on decided trades.
   var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'] };
-  function evbIcCell(v){ return '<td class="num ' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3)) + '</td>'; }
+  function evbT(t){ return t == null || !isFinite(t) ? '' : 't ' + Number(t).toFixed(2); }
+  // A rank correlation and, under it, its t value: a number with no t is only
+  // an average.
+  function evbIcCell(v, t){ return '<td class="num ' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3) + '<div class="evb-q">' + (evbT(t) || 'no t yet') + '</div>') + '</td>'; }
   // Event read (2026-12-04): name-days the key fired, the forward 10-session
-  // return beyond SPY's signed by the key, and the share that went its way.
+  // move after beta and sector signed by the key, and the share that went its way.
   function evbEventCell(ev, sparse){
     if (!ev || !ev.n) return '—';
     var m = ev.signedMean == null ? '—' : (ev.signedMean > 0 ? '+' : '') + Number(ev.signedMean).toFixed(2) + '%';
@@ -190,26 +194,26 @@ export function renderEvidenceJs() {
       var halves = r10.half1 == null ? '—' : (r10.half1 > 0 ? '+' : '') + Number(r10.half1).toFixed(3) + ' / ' + (r10.half2 == null ? '—' : (r10.half2 > 0 ? '+' : '') + Number(r10.half2).toFixed(3));
       return '<tr><td><strong>' + escapeHtml(k.label || k.key) + '</strong><div class="evb-q">' + escapeHtml(k.key) + (k.crowd ? ' · crowd' : k.distress ? ' · distress' : k.odds ? ' · odds' : k.flow ? ' · option flow' : k.webull ? ' · Webull flow' : k.policy ? ' · policy &amp; news' : '') + '</div></td>' +
         '<td class="num">' + (r10.days || 0) + '<div class="evb-q">' + (k.daysLogged || 0) + ' logged</div></td>' +
-        evbIcCell(r5.ic) + evbIcCell(r10.ic) +
-        '<td class="num">' + (r10.t == null ? '—' : Number(r10.t).toFixed(2)) + '</td>' +
+        evbIcCell(r5.ic, r5.t) + evbIcCell(r10.ic, r10.t) +
+        '<td class="num">' + (r10.q == null ? '—' : r10.q < 0.01 ? 'under 1%' : Math.round(r10.q * 100) + '%') + '</td>' +
         '<td class="num">' + (r10.positiveShare == null ? '—' : Math.round(r10.positiveShare * 100) + '%') + '</td>' +
         '<td class="num">' + halves + '</td>' +
-        evbIcCell(r10.partial) +
-        '<td class="num">' + (k.trades && k.trades.n ? k.trades.n + (k.trades.ic == null ? '' : ' · ' + (k.trades.ic > 0 ? '+' : '') + Number(k.trades.ic).toFixed(3)) : '—') + '</td>' +
+        evbIcCell(r10.partial, r10.partialT) +
+        '<td class="num">' + (k.trades && k.trades.n ? k.trades.n + (k.trades.ic == null ? '' : ' · ' + (k.trades.ic > 0 ? '+' : '') + Number(k.trades.ic).toFixed(3) + (evbT(k.trades.t) ? '<div class="evb-q">' + evbT(k.trades.t) + '</div>' : '')) : '—') + '</td>' +
         '<td class="num">' + evbEventCell(k.events, k.sparse) + '</td>' +
         '<td class="num">' + (k.eventTrades && k.eventTrades.n ? k.eventTrades.n + '<div class="evb-q">won ' + (k.eventTrades.winMean == null ? '—' : Number(k.eventTrades.winMean).toFixed(2)) + ' · lost ' + (k.eventTrades.lossMean == null ? '—' : Number(k.eventTrades.lossMean).toFixed(2)) + '</div>' : '—') + '</td>' +
         '<td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td></tr>';
     }).join('');
-    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num">t</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Every name-day the key fired (set and not 0), one per name per 10 sessions: the count, the forward 10-session return beyond SPY signed by the key, the share that went the key’s way and its t statistic. The read for sparse keys the daily rank read cannot measure.">Event days</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
+    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num" title="The chance this read is a false find, given how many keys were measured (Benjamini-Hochberg q value). 10% or less is part of the bar.">False-find chance</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Every name-day the key fired (set and not 0), one per name per 10 sessions: the count, the 10-session move after market and sector signed by the key, the share that went the key’s way and its t statistic. The read for sparse keys the daily rank read cannot measure.">Event days</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
     var gauges = '';
     if (sh.gauges && sh.gauges.length){
       var gRows = sh.gauges.map(function(g){
-        return '<tr><td><strong>' + escapeHtml(g.label || g.key) + '</strong><div class="evb-q">' + escapeHtml(g.key) + '</div></td><td class="num">' + (g.latest == null ? '—' : Number(g.latest).toLocaleString('en-US', { maximumFractionDigits: 2 })) + '<div class="evb-q">' + escapeHtml(evbDate(g.latestDate)) + '</div></td><td class="num">' + (g.n || 0) + '</td>' + evbIcCell(g.rho) + '</tr>';
+        return '<tr><td><strong>' + escapeHtml(g.label || g.key) + '</strong><div class="evb-q">' + escapeHtml(g.key) + '</div></td><td class="num">' + (g.latest == null ? '—' : Number(g.latest).toLocaleString('en-US', { maximumFractionDigits: 2 })) + '<div class="evb-q">' + escapeHtml(evbDate(g.latestDate)) + '</div></td><td class="num">' + (g.n || 0) + '</td>' + evbIcCell(g.rho, g.t) + '</tr>';
       }).join('');
-      gauges = '<div class="evb-sub"><h4>Market gauges vs SPY, next 10 sessions</h4><p class="evb-note">One value per day for the whole market (Cboe put/call, CFTC positioning, margin debt, leveraged-ETF flows, Kalshi, market short volume, GPU and DRAM prices, AI capex, Resembles now) against SPY\\'s forward 10-session return over non-overlapping days. Slow gauges; ' + (sh.days || 0) + ' days cannot judge them, so there is no pass bar here.</p>' +
+      gauges = '<div class="evb-sub"><h4>Market gauges vs SPY, next 10 sessions</h4><p class="evb-note">One value per day for the whole market (Cboe put/call, CFTC positioning, margin debt, leveraged-ETF flows, Kalshi, market short volume, GPU and DRAM prices, AI capex, Resembles now) against SPY\\'s own forward 10-session return (nothing taken out: the market is the target) over non-overlapping days. Slow gauges; ' + (sh.days || 0) + ' days cannot judge them, so there is no pass bar here.</p>' +
         '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th scope="col">Gauge</th><th scope="col" class="num">Latest</th><th scope="col" class="num">Days</th><th scope="col" class="num">Rank corr.</th></tr></thead><tbody>' + gRows + '</tbody></table></div></div>';
     }
-    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and each name\\'s forward return on that day, averaged over every shadow day (the t statistic uses non-overlapping days only); <em>after grade</em> holds the grade total fixed. <em>Event days</em> pools every day a key fired on a name (for sparse keys, marked <em>sparse</em>, that fire on too few names a day for a daily rank). A key clears the bar at ' + (p.days || 40) + '+ days and ' + (p.trades || 30) + '+ trades with a 10-day IC of ' + (p.ic || 0.03) + '+ in both halves and ' + (p.partial || 0.02) + '+ after the grade. Measurement only: nothing is promoted here.</p>' +
+    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and ' + (sh.move === 'raw' ? 'each name\\'s forward return (no SPY closes in this build, so nothing is taken out)' : 'each name\\'s forward move once its own market beta and its sector\\'s average are taken out, the same move the grade research uses') + ', averaged over every shadow day. The t under each number uses only days whose windows do not overlap, so it can be small while the average looks large. <em>After grade</em> holds the grade total fixed. <em>Event days</em> pools every day a key fired on a name (for sparse keys, marked <em>sparse</em>, that fire on too few names a day for a daily rank). A key clears the bar at ' + (p.days || 40) + '+ days and ' + (p.trades || 30) + '+ trades with a 10-day IC of ' + (p.ic || 0.03) + '+, the same sign in both halves, ' + (p.partial || 0.02) + '+ after the grade, a t of ' + (p.t || 2.5) + '+ either way and a false-find chance of ' + Math.round((p.fdr || 0.1) * 100) + '% or less across the ' + (sh.judged || 0) + ' key' + (sh.judged === 1 ? '' : 's') + ' with enough days. Measurement only: nothing is promoted here.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable evb-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' + gauges;
   }
   function renderEvidenceBoard(){
@@ -224,7 +228,7 @@ export function renderEvidenceJs() {
       '<section class="evb-section"><h3>Timeline</h3><p class="evb-note">One bar per test from the day its evidence started to its decision day: a fixed date (solid dot) or the date the current pace reaches the needed count (hollow dot). The filled part is the evidence already in hand.</p>' + evbTimelineSvg(b) + '</section>' +
       '<section class="evb-section"><h3>Tests and gates</h3>' + evbTestsTable(b) + '</section>' +
       '<section class="evb-section"><h3>Shadow signals: candidate inputs</h3>' + evbShadowHtml(b.shadow) + '</section>' +
-      '<section class="evb-section"><h3>What happened after every run</h3>' + evbOutcomesHtml(b.outcomes) + '</section>' +
+      '<section class="evb-section"><h3>What happened after every run</h3>' + evbOutcomesHtml(b.outcomes, b.rankIc) + '</section>' +
       '<section class="evb-section"><h3>Picks against a random book</h3>' + evbControlHtml(b.control) + '</section>' +
       '<section class="evb-section"><h3>Grading the AI grader</h3>' + evbGraderHtml(b.outcomes) + '</section>';
   }
