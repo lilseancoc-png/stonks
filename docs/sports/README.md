@@ -175,8 +175,11 @@ reads the official designation two ways, one row shape:
   request), read by a small PDF text reader built in (Flate streams, object
   streams, ToUnicode maps, the text operators; no dependency) and parsed row
   by row (date, time and matchup carry down; "Last, First" becomes "First
-  Last"; a wrapped reason joins its row; "NOT YET SUBMITTED" teams are
-  counted).
+  Last", lowercase name particles such as "da Silva" kept; a wrapped reason
+  joins its row; "NOT YET SUBMITTED" teams are counted). When a reason wraps,
+  the league's PDF can print its first line above the player's row, so that
+  piece of text lands on the player above: reason text only, never a
+  status.
 
 `overlayOfficial` lays the official rows over ESPN's: for each player the
 report lists for a game not started more than four hours ago, from a report
@@ -185,7 +188,9 @@ way counts only when no later game of his is listed) (ESPN's wording stays
 as `espn_status`, plus `status_source: 'nba_official'`, `official_reason`,
 `official_report_utc`), and players only the official report lists are added
 (`official_only`). A player it leaves out keeps ESPN's status (a team that has
-not filed yet lists nobody). So a player the league lists Available or
+not filed yet lists nobody). One designation is kept per player, his next
+game's: on a day the report lists a player only for tomorrow's game, tonight's
+pick on him reads that status (it can only skip a pick, never add one). So a player the league lists Available or
 Probable plays, and one it lists Out or Doubtful is skipped even when ESPN
 lags. Everything that reads `injuries.reports` gets it: the props board,
 best bets, safe overs, the teammates-out forecast input and the MCP

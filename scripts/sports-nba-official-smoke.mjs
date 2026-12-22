@@ -108,10 +108,15 @@ await check('PDF text reader: Type1 font, Flate stream, one text object per cell
 await check('PDF text reader: 2-byte font with a ToUnicode map, hex TJ arrays', () => {
   expectRows(parseInjuryPdf(cidPdf));
 });
-await check('Row parser: names, suffixes, accents, two teams on one line', () => {
+await check('Row parser: names, suffixes, accents, name particles, two teams on one line', () => {
   const r = parseInjuryReportLines(['12/23/2026 07:30 (ET) DAL@OKC Dallas Mavericks Dončić, Luka Out Injury/Illness - Left Calf; Strain Oklahoma City Thunder Gilgeous-Alexander, Shai Available G League - Two-Way']);
   assert.deepEqual(r.rows.map((x) => [x.name, x.team, x.status]), [['Luka Dončić', 'dal', 'Out'], ['Shai Gilgeous-Alexander', 'okc', 'Available']]);
   assert.equal(r.rows[0].reason, 'Injury/Illness - Left Calf; Strain', 'the next team name ends a reason');
+  // A last name that starts with a lowercase particle (audit 1, 2026-12-22).
+  const pa = parseInjuryReportLines(['12/23/2026 07:30 (ET) ORL@MIA Orlando Magic da Silva, Tristan Out Injury/Illness - Left Ankle; Sprain']);
+  assert.deepEqual(pa.rows.map((x) => [x.name, x.status]), [['Tristan da Silva', 'Out']]);
+  const pv = parseInjuryReportLines(['12/23/2026 07:30 (ET) ORL@MIA Miami Heat van Vleet, Fred Questionable Rest']);
+  assert.deepEqual(pv.rows.map((x) => x.name), ['Fred van Vleet']);
   assert.equal(officialName('Porter Jr.', 'Michael'), 'Michael Porter Jr.');
   assert.equal(teamOfFullName('Los Angeles Clippers'), 'lac');
   assert.equal(teamOfFullName('Golden State Warriors'), 'gs');
