@@ -4,7 +4,7 @@ import { publishedTickerError } from '../lib/published-ticker-contract.mjs';
 import assert from 'node:assert/strict';
 import { readFile,readdir } from 'node:fs/promises';
 import vm from 'node:vm';
-import { UPDATE_FEATURES,UPDATE_STATUS_KEY,MONITORED_WORKFLOWS,inspectFeature,summarizeWorkflowRun,mergeWorkflowReports,assessWorkflows,expectedBuildSlot,heartbeatLimitMinutes,inspectPublishedFeatures,checkFeatureCadence } from '../lib/update-checker.mjs';
+import { cancelledByDesign,UPDATE_FEATURES,UPDATE_STATUS_KEY,MONITORED_WORKFLOWS,inspectFeature,summarizeWorkflowRun,mergeWorkflowReports,assessWorkflows,expectedBuildSlot,heartbeatLimitMinutes,inspectPublishedFeatures,checkFeatureCadence } from '../lib/update-checker.mjs';
 import { inspectWorkflowLog,scanPublishedArtifacts,DIAGNOSTICS_VERSION } from '../lib/update-checker-diagnostics.mjs';
 import { handleUpdateChecker } from '../lib/update-checker-http.mjs';
 import { collectUpdateStatus,RESCAN_PER_PASS } from './collect-update-status.mjs';
@@ -53,6 +53,8 @@ assert.deepEqual(expectedBuildSlot(Date.parse('2026-10-30T14:50:00Z')),{date:'20
 assert.equal(assessWorkflows(healthy,Date.parse('2026-11-02T15:50:00Z')).status,'overdue','missing morning dispatch detected before end of day');
 const active={...healthy.runs[0],id:20,status:'in_progress',conclusion:'pending',startedAt:'2026-11-01T15:00:00Z'};
 assert.equal(assessWorkflows({...healthy,runs:[active,...healthy.runs]},now).status,'stuck');
+assert.notEqual(assessWorkflows({...healthy,runs:[{...active,id:21,workflow:'sports-sunday.yml'},...healthy.runs]},now).status,'stuck','the Sunday keeper sleeps for hours by design');
+assert.equal(cancelledByDesign('sports-sunday.yml','cancelled'),true,'replaced Sunday triggers are cancelled by design');
 assert.equal(assessWorkflows({...healthy,deployment:{state:'error'}},now).status,'deployment');
 assert.equal(assessWorkflows({...healthy,runs:[{...healthy.runs[0],logsChecked:false}]},now).status,'unknown');
 assert.equal(assessWorkflows({...healthy,runs:[{...healthy.runs[0],diagnostics:inspectWorkflowLog('AI health: DOWN')}]},now).status,'degraded');
