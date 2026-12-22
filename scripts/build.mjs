@@ -30217,7 +30217,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
     if (oiRow.putWall && pnum(oiRow.putWall.strike) != null) ob.push(`put wall ${wall(oiRow.putWall)}`);
     if (pnum(oiRow.cpRatio) != null) ob.push(`total OI ${pnum(oiRow.cpRatio).toFixed(2)} C/P`);
     if (pnum(oiRow.score) != null && oiRow.score > 0) ob.push(`gamma-squeeze score ${oiRow.score}/5${oiRow.flagged ? " — flagged" : ""}`);
-    if (ob.length) L.push(`OI POSITIONING (next two weekly expirations and the next monthly${oiRow.scannedAt ? `, as of ${String(oiRow.scannedAt).slice(0, 10)}` : ""}): ${ob.join("; ")} — heavy walls often act as near-term magnets/resistance into expiry.`);
+    if (ob.length) L.push(`OI POSITIONING (next 2 weeklies + next monthly${oiRow.scannedAt ? `, as of ${String(oiRow.scannedAt).slice(0, 10)}` : ""}): ${ob.join("; ")} — heavy walls often act as near-term magnets/resistance into expiry.`);
   }
 
   const fb = [];
