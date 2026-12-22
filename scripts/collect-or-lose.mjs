@@ -192,6 +192,9 @@ async function main() {
       console.log(`Collect-or-lose: opened issue #${made?.number ?? "?"}.`);
       await ping(discordText(final, "open", made?.html_url));
     }
+    // A lost day turns the run red as well, so GitHub's failure email goes out.
+    console.log(`::error::Collect-or-lose: ${final.date} has data that could not be collected; see the data-lost issue.`);
+    process.exitCode = 1;
   } else if (final.alert === "open") {
     const { title, body } = issueText(final, { runUrl, recovered });
     console.log(`Collect-or-lose (dry run): would ${existing ? "update" : "open"} issue "${title}"\n${body}`);
@@ -208,5 +211,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.log(`::warning::Collect-or-lose: ${String(err?.message || err).split("\n")[0]}`);
+  // A check that could not run is not a clean day: fail so it is seen.
+  console.log(`::error::Collect-or-lose: ${String(err?.message || err).split("\n")[0]}`);
+  process.exitCode = 1;
 });
