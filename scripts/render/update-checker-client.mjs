@@ -114,7 +114,8 @@ export function updateCheckerClient(window, document, ctx) {
     finally{window.clearTimeout(timer);if(current===generation){loading=false;render();}}
   }
   async function checkSummary(){
-    if(!ctx.owner() || document.hidden || summaryBusy)return;
+    // The notice sits in the page frame, which a pane inside the site does not show.
+    if(!ctx.owner() || ctx.pane || document.hidden || summaryBusy)return;
     summaryBusy=true;var current=++summarySerial;summaryController=new window.AbortController();var timer=window.setTimeout(function(){if(summaryController)summaryController.abort();},15000);
     try{var value=await request('summary',summaryController.signal);if(value && current===summarySerial && ctx.owner())notice(value.monitor,value.attentionCount);}
     catch(e){if(current===summarySerial && ctx.owner())notice({status:'unknown'});}

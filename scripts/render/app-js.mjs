@@ -51,6 +51,7 @@ import { renderStateBoxJs } from './state-box.mjs';
 import { renderWorkspaceBindings, renderWorkspaceHelpers } from './workspace-js.mjs';
 import { renderWayfindingBindings, renderWayfindingHelpers } from './wayfinding-js.mjs';
 import { renderSplitViewBindings, renderSplitViewHelpers } from './split-view-js.mjs';
+import { renderMissionBindings, renderMissionHelpers } from './mission-control-js.mjs';
 import { renderExportBindings, EXPORT_IMAGE_LIB } from './export-js.mjs';
 import { journalClient } from './journal-client.mjs';
 import { renderRecoveryHelpers } from './recovery-js.mjs';
@@ -123,6 +124,7 @@ ${renderWorkspaceHelpers()}
 ${renderStateBoxJs()}
 ${renderWayfindingHelpers()}
 ${renderSplitViewHelpers()}
+${renderMissionHelpers()}
 ${renderRecoveryHelpers()}
 ${renderChartKitJs()}
 ${renderRangeStatsJs()}
@@ -318,6 +320,8 @@ ${scenarioEventPhase.toString()}
     if (exportBtn) exportBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     var journalBtn = document.getElementById('journal-toggle');
     if (journalBtn) journalBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
+    var missionBtn = document.getElementById('mission-toggle');
+    if (missionBtn) missionBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     // Phone tab bar: the Owner's Trades button (Top picks, Open picks, engines).
     Array.prototype.forEach.call(document.querySelectorAll('[data-tabbar-owner]'), function(b){ b.hidden = !HAS_OWNER_ACCESS; });
   }
@@ -593,7 +597,7 @@ ${scenarioEventPhase.toString()}
       back.className = 'kb-help-backdrop';
       back.innerHTML = '<div class="kb-help" role="dialog" aria-modal="true" aria-labelledby="kb-help-title">' +
         '<h2 id="kb-help-title">Keyboard shortcuts</h2><table><tbody>' +
-        ROWS.map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
+        ROWS.concat(HAS_OWNER_ACCESS && !IS_EMBED ? [[[mac ? '⌥' : 'Alt', 'M'], 'Open or close Mission Control']] : []).map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
         '</tbody></table><button type="button" class="acc-mark-btn kb-help-close">Close</button></div>';
       document.body.appendChild(back);
       document.body.classList.add('kb-help-open');
@@ -4451,12 +4455,13 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
   // home, which made shared URLs look broken.
   var PAGE_TAB_ALIASES = {
+    mission: 'mission-control', missioncontrol: 'mission-control',
     unified: 'unified-signal-engine', signals: 'unified-signal-engine', 'signal-engine': 'unified-signal-engine',
     historical: 'historical-data', history: 'historical-data', 'historical-data': 'historical-data',
     party: 'party-tracker', parties: 'party-tracker', 'party-tracker': 'party-tracker', democrats: 'party-tracker', republicans: 'party-tracker',
@@ -4569,6 +4574,8 @@ ${scenarioEventPhase.toString()}
     // Actionable tabs are internal Owner surfaces. Remove them from URL,
     // history, palette, and click resolution unless both role claims exist.
     if (!HAS_OWNER_ACCESS) valid = valid.filter(function(t){ return !OWNER_TABS[t]; });
+    // A window or split-view side never opens Mission Control inside itself.
+    if (IS_EMBED) valid = valid.filter(function(t){ return t !== 'mission-control'; });
     function resolveTab(t){ return resolvePageTabId(t, valid); }
     // Collapsible sidebar. Desktop (>=1024px, matching the CSS breakpoint):
     // the sidebar pushes the page content, defaults open, and the collapsed
@@ -4632,6 +4639,7 @@ ${scenarioEventPhase.toString()}
 ${renderWorkspaceBindings()}
 ${renderWayfindingBindings()}
 ${renderSplitViewBindings()}
+${renderMissionBindings()}
 ${renderExportBindings()}
     // Owner intuition journal (journal-client.mjs): the right-side notepad.
     var journalPanel = (${journalClient.toString()})(window, document, {
@@ -4936,9 +4944,10 @@ ${renderExportBindings()}
       // Picking a page from the main window (sidebar, search, a link) while
       // split view is on goes back to one full page.
       if (!splitInternalNav && splitIsOn()) splitClose(false);
+      if (name === 'mission-control') mcEnter(nav); else mcLeave();
       exportClose(false);
       resetNavFilter();
-      try { localStorage.setItem('stonks-page-tab', name); } catch (_) {}
+      if (!IN_MISSION) try { localStorage.setItem('stonks-page-tab', name); } catch (_) {}
       var activeBtn = null;
       tabs.forEach(function(btn){
         var sel = btn.getAttribute('data-page-tab') === name;
@@ -6176,7 +6185,7 @@ ${renderExportBindings()}
     if (!state.symbol || !state.currentExp) return;
     renderLiveRefreshIndicator(currentMarketState());
     livePollTimer = setInterval(function(){
-      if (document.hidden) return;
+      if (document.hidden || paneSkipsTurn()) return;
       if (!state.symbol || !state.currentExp){ stopLivePolling(); return; }
       // Keep checking the session while options are closed, so a pre-market
       // visit can discover the opening bell without a ticker change/reload.
@@ -12308,7 +12317,7 @@ ${renderExportBindings()}
   // and an evening tab about a tenth of what it did.
   var LIVE_OFF_HOURS_MS = 300000;
   function livePollDue(lastAt){
-    if (document.hidden) return false;
+    if (document.hidden || paneSkipsTurn()) return false;
     var st = getMarketStatus();
     if (st.state === 'open') return true;
     if (st.state === 'pre'){ var et = etNowParts(); if (et && et.hour >= 9 + 20/60) return true; }
@@ -15020,7 +15029,7 @@ ${renderExportBindings()}
     maybeRefreshMarket('activate');
     if (macroTape.timer) return;
     pollMacroTapeOnce();
-    macroTape.timer = setInterval(function(){ if (!document.hidden) pollMacroTapeOnce(); }, MACRO_TAPE_POLL_MS);
+    macroTape.timer = setInterval(function(){ if (!document.hidden && !paneSkipsTurn()) pollMacroTapeOnce(); }, MACRO_TAPE_POLL_MS);
   }
   function stopMacroTapeLive(){
     if (macroTape.timer){ clearInterval(macroTape.timer); macroTape.timer = null; }
@@ -25870,6 +25879,7 @@ ${renderExportBindings()}
   // ranks, never trade signals (the playbook table in the shell is educational).
   var updateChecker = (${updateCheckerClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
+    pane: IS_EMBED,
     ready: function(){ return takeBoot('api', 'checker-summary'); },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
   });
@@ -37470,7 +37480,7 @@ ${renderExportBindings()}
     var pane = document.getElementById('page-pane-heatmap');
     if (!pane || pane.hidden) return;
     pollHeatmapLiveOnce();
-    heatmapState.livePollTimer = setInterval(pollHeatmapLiveOnce, 30000);
+    heatmapState.livePollTimer = setInterval(function(){ if (!paneSkipsTurn()) pollHeatmapLiveOnce(); }, 30000);
   }
   function stopHeatmapLivePolling(clearOverlay){
     heatmapState.liveRequest++;
@@ -49149,15 +49159,18 @@ ${renderBookRiskJs()}
   // day and night, and each check runs a Vercel function.
   var OWNER_CHECK_EVERY_MS = 900000, OWNER_CHECK_MIN_GAP_MS = 60000, ownerCheckAt = 0;
   function revalidateOwnerAccess(){
-    if (!HAS_OWNER_ACCESS) return;
+    // Mission Control's windows are covered by the main window's check.
+    if (!HAS_OWNER_ACCESS || IN_MISSION) return;
     if (Date.now() - ownerCheckAt < OWNER_CHECK_MIN_GAP_MS) return;
     ownerCheckAt = Date.now();
-    fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' })
+    fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin', headers: mcCheckHeaders() })
       .then(function(r){ return r.ok ? r.json() : null; })
       .catch(function(){ return null; })
       .then(function(me){
-        if (me && me.enabled && me.authed === true && me.trackRecord === true && me.topPicks === true) return;
+        if (me && me.enabled && me.authed === true && me.trackRecord === true && me.topPicks === true) { mcKeepStart(me); return; }
         applyAuth(null); // Hide private content synchronously before reloading.
+        var windows = document.getElementById('mission-control-view');
+        if (windows) windows.remove();
         enforceOwnerUi(document);
         window.location.reload();
       });
@@ -49507,9 +49520,13 @@ ${renderBookRiskJs()}
   }
   var bootTab = '';
   try { bootTab = initialPageTabFromUrl(PAGE_TAB_IDS); } catch (_) {}
-  var authBoot = askSession({ 'X-Mingstreet-Boot': bootTab === 'home' ? 'home' : 'page' })
+  // A Mission Control window takes the main window's answer when it has one.
+  var sharedStart = paneSharedStart();
+  function askStart(){ return askSession({ 'X-Mingstreet-Boot': bootTab === 'home' ? 'home' : 'page' }); }
+  var authBoot = (sharedStart ? sharedStart.catch(function(){ return null; }).then(function(me){ return me || askStart(); }) : askStart())
     .catch(function(){ return askSession({}); })
     .then(function(me){
+      if (bootTab === 'mission-control') mcKeepStart(me);
       if (me && me.boot) OWNER_BOOT = { at: Date.now(), api: me.boot.api || {}, data: me.boot.data || {} };
       applyAuth(me);
     })

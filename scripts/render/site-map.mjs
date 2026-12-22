@@ -130,6 +130,7 @@ export const SITE_SECTIONS = [
   {
     id: 'owner', label: 'Owner · Desk', short: 'Owner', desc: 'The private daily read', owner: true,
     items: [
+      { id: 'mission-control', label: 'Mission Control', alias: 'All windows several pages at once multi view dashboard wall watch', blurb: 'Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.' },
       { id: 'owner-market-brief', hub: 'owner-brief', label: 'Owner Market Brief', alias: 'Private digest outlook predictions scenarios research', blurb: 'The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.' },
       { id: 'narratives', hub: 'owner-brief', label: 'Market themes', alias: 'Narratives', blurb: 'The big stories driving money right now, such as AI spending, and which stocks ride them.' },
       { id: 'market', hub: 'market-risk', label: 'Market analysis', blurb: 'The cross-asset tape, risk barometer and regime history.' },

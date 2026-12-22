@@ -669,7 +669,7 @@ export function renderExportBindings() {
         '<button type="button" class="export-x" data-export-close aria-label="Close export">&times;</button></div>';
       if (!exportParts.length){
         var split = document.body.classList.contains('split-on');
-        exportPanel.innerHTML = head + '<p class="export-empty">' + (split ? 'Close split view first, then export the page you want.' : skip ? 'This page is a guide, so there is no data to export. Open a data page such as Top picks or the track record.' : 'Nothing on this page can be exported yet. Wait for it to finish loading.') + '</p>';
+        exportPanel.innerHTML = head + '<p class="export-empty">' + (split ? 'Close split view first, then export the page you want.' : tab === 'mission-control' ? 'Open a window and choose Full page, then export that page.' : skip ? 'This page is a guide, so there is no data to export. Open a data page such as Top picks or the track record.' : 'Nothing on this page can be exported yet. Wait for it to finish loading.') + '</p>';
         return;
       }
       var parts = exportParts.map(function(p, i){

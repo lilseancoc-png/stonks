@@ -1471,7 +1471,7 @@ async function tool(name, args, opts) {
   // Coverage: every site page is reachable through a tool or a reference note.
   const lf = (await R("list_features", {})).results;
   const feats = lf.features || lf;
-  for (const id of ["compare", "strategies", "running-costs", "owner-settings", "update-checker", "stock"]) {
+  for (const id of ["compare", "strategies", "mission-control", "running-costs", "owner-settings", "update-checker", "stock"]) {
     const f = feats.find((x) => x.id === id);
     assert.ok(f && f.read_with, id + " has a tool");
   }

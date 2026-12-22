@@ -686,7 +686,7 @@ export function journalClient(window, document, ctx) {
   function touchedLately(){ return Date.now() - lastTouch < 1000; }
   function docs(){
     var list = [document];
-    Array.prototype.forEach.call(document.querySelectorAll('iframe.split-frame'), function(f){ try { if (f.contentDocument && f.contentDocument.body) list.push(f.contentDocument); } catch (e) {} });
+    Array.prototype.forEach.call(document.querySelectorAll('iframe.split-frame, .mc-tile:not(.is-off) iframe.mc-frame'), function(f){ try { if (f.contentDocument && f.contentDocument.body) list.push(f.contentDocument); } catch (e) {} });
     return list;
   }
   function startPick(mode){
