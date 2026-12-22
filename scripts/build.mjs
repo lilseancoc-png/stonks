@@ -1945,6 +1945,21 @@ const ANALYST_REVISION_WINDOW_DAYS = 90;
 // modules in a single round trip — we ask for the key valuation / health /
 // growth / margin / cash flow / analyst-target / rating-action slices plus the
 // earnings schedule. Failure is non-fatal: the page still grades options without it.
+// One reported quarter from Yahoo's earningsHistory. Yahoo sends the surprise as
+// a fraction (0.0509 = a 5.09% beat, checked on its own "fmt" text 2026-12-22);
+// everything here keeps percentage points. A quarter with no surprise stays null.
+export function yahooEpsRow(h) {
+  const num = (v) => (typeof v === "number" && isFinite(v) ? v : typeof v?.raw === "number" && isFinite(v.raw) ? v.raw : null);
+  const t = h?.quarter ? (h.quarter instanceof Date ? h.quarter : new Date(h.quarter)) : null;
+  return {
+    date: t && !isNaN(t.getTime()) ? t.toISOString().slice(0, 10) : null,
+    period: h?.period || null,
+    epsActual: num(h?.epsActual),
+    epsEstimate: num(h?.epsEstimate),
+    surprisePct: ehxRound(asPctPoints(num(h?.surprisePercent), "fraction"), 2),
+  };
+}
+
 async function fetchFundamentals(symbol) {
   const modules = [
     "summaryDetail",
@@ -2045,23 +2060,9 @@ async function fetchFundamentals(symbol) {
   let lastQuarter = null;
   const history = Array.isArray(eh.history) ? eh.history : [];
   for (let i = history.length - 1; i >= 0; i--) {
-    const h = history[i];
-    const actual = num(h?.epsActual);
-    if (actual == null) continue;
-    const estimate = num(h?.epsEstimate);
-    const surprisePct = num(h?.surprisePercent);
-    let date = null;
-    if (h.quarter) {
-      const t = h.quarter instanceof Date ? h.quarter : new Date(h.quarter);
-      if (!isNaN(t.getTime())) date = t.toISOString().slice(0, 10);
-    }
-    lastQuarter = {
-      date,
-      period: h.period || null,
-      epsActual: actual,
-      epsEstimate: estimate,
-      surprisePct: asPctPoints(surprisePct, "points"),
-    };
+    const row = yahooEpsRow(history[i]);
+    if (row.epsActual == null) continue;
+    lastQuarter = row;
     break;
   }
 
@@ -2070,22 +2071,9 @@ async function fetchFundamentals(symbol) {
   // any row that has at least one of actual/estimate so blanks can still slot in.
   const earningsHistory = [];
   for (const h of history) {
-    const actual = num(h?.epsActual);
-    const estimate = num(h?.epsEstimate);
-    if (actual == null && estimate == null) continue;
-    let date = null;
-    if (h.quarter) {
-      const t = h.quarter instanceof Date ? h.quarter : new Date(h.quarter);
-      if (!isNaN(t.getTime())) date = t.toISOString().slice(0, 10);
-    }
-    const surprisePct = num(h?.surprisePercent);
-    earningsHistory.push({
-      date,
-      period: h.period || null,
-      epsActual: actual,
-      epsEstimate: estimate,
-      surprisePct: asPctPoints(surprisePct, "points"),
-    });
+    const row = yahooEpsRow(h);
+    if (row.epsActual == null && row.epsEstimate == null) continue;
+    earningsHistory.push(row);
   }
 
   // Next earnings date from calendarEvents.earnings.earningsDate (an array of
@@ -7043,15 +7031,31 @@ const ehxRound = (n, places = 4) => {
 // Decimal fractions such as a stored -0.04 move become -4. Values already in
 // points (|n| > 1) are never multiplied again. Pass sourceHint when the
 // producer is known: "fraction" always ×100, "points" never ×100.
-// Yahoo/Nasdaq EPS surprise fields and stored surprisePct are already points
-// (a 0.8% beat is 0.8) — auto would turn that into 80.
+// Nasdaq's surprise table, Yahoo's earnings-dates feed and stored surprisePct are
+// already points (a 0.8% beat is 0.8), and auto would turn that into 80. Yahoo's
+// quoteSummary earningsHistory is the exception: a fraction (see yahooEpsRow).
+// A missing value (null, undefined, "") is null, never 0.
 export function asPctPoints(value, sourceHint = "auto") {
+  if (value == null || value === "") return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   if (sourceHint === "points") return n;
   if (sourceHint === "fraction") return n * 100;
   if (Math.abs(n) <= 1) return n * 100;
   return n;
+}
+
+// A report whose surprise the source left out was stored as 0, a flat "in line".
+// Rebuild it from actual and estimate when both are there, and blank it when one
+// is missing. A real 0 (actual equals estimate) stays. True when it changed.
+export function repairEpsSurprise(ev) {
+  if (!ev || (ev.surprisePct != null && ev.surprisePct !== 0)) return false;
+  const act = typeof ev.epsActual === "number" && isFinite(ev.epsActual) ? ev.epsActual : null;
+  const est = typeof ev.epsEstimate === "number" && isFinite(ev.epsEstimate) ? ev.epsEstimate : null;
+  const want = act != null && est != null && Math.abs(est) > 1e-9 ? ehxRound(((act - est) / Math.abs(est)) * 100, 2) : null;
+  if (want == null ? ev.surprisePct == null || (act != null && act === est) : ev.surprisePct === 0 && Math.abs(want) < 1) return false;
+  ev.surprisePct = want;
+  return true;
 }
 
 export async function readEarningsEventsHistory() {
@@ -7169,6 +7173,7 @@ async function fetchNasdaqEarningsSurprise(symbol) {
   const parseNum = (v) => {
     if (v == null) return null;
     const s = String(v).replace(/[$,%\s]/g, "").replace(/^\((.*)\)$/, "-$1");
+    if (!s) return null;
     const n = Number(s);
     return Number.isFinite(n) ? n : null;
   };
@@ -7573,6 +7578,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
   let backfilled = 0;
   let resolved = 0;
   let week1Repaired = 0;
+  let epsRepaired = 0;
   let estRescaled = 0;
   await runPooled(syms, EARNINGS_BACKFILL_CONCURRENCY, async (sym) => {
     const data = chains[sym];
@@ -7676,6 +7682,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
     // Week-1 drifts stamped off an in-progress bar before 2026-11-17 are
     // re-read once from the closes the bars still cover.
     week1Repaired += repairEarningsWeek1(entry, data._bars, liveDailyBarDate(data._bars, data.marketState));
+    for (const ev of entry.events) if (repairEpsSurprise(ev)) epsRepaired++;
     // Resolve / refresh passed events.
     const ivEntries = ivHistoryMap?.get?.(sym)?.entries || [];
     const guidanceStampCutoff = etDateKey(new Date(nowMs - EARNINGS_GUIDANCE_STAMP_DAYS * 86400000));
@@ -7775,7 +7782,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
       entry.events = entry.events.slice(-EARNINGS_HISTORY_MAX_EVENTS);
     }
   });
-  console.log(`Earnings history: ${backfilled} tickers backfilled, ${resolved} events resolved/refreshed${week1Repaired ? `, ${week1Repaired} week-1 drift(s) re-read from closing prices` : ""}${estRescaled ? `, ${estRescaled} IV-crush move estimate(s) moved to straddle terms` : ""}.`);
+  console.log(`Earnings history: ${backfilled} tickers backfilled, ${resolved} events resolved/refreshed${week1Repaired ? `, ${week1Repaired} week-1 drift(s) re-read from closing prices` : ""}${epsRepaired ? `, ${epsRepaired} missing EPS surprise(s) rebuilt or blanked` : ""}${estRescaled ? `, ${estRescaled} IV-crush move estimate(s) moved to straddle terms` : ""}.`);
 }
 
 // Session-aware epoch (ms) for an earnings print. A bare date string anchors to
@@ -19609,9 +19616,12 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2026-11-16: the Unusual flow vote reads signed flow (lib/flow-direction.mjs:
 // side of each trade, delta dollars, next-morning OI). FLOW_SIGNED=0 keeps the
 // older vote and the older version tag.
+// 2026-12-22: the Earnings surprise vote reads Yahoo's surprise in the right
+// unit again (yahooEpsRow). Since 2026-09-07 a 20% beat was read as 0.2%, so the
+// vote was 0 for every stock.
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : PICKS_MACRO_CONTEXT ? "2026-11-signed-flow" : "2026-11-signed-flow-no-macro";
+  : PICKS_MACRO_CONTEXT ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
@@ -29026,6 +29036,49 @@ export const LEVERAGED_ETF_SINGLES = {
   NOW:   { bull: { sym: "NOWL", lev: 2, er: 0.015  }, bear: null },
 };
 
+// The other listed daily-reset funds on covered stocks (2026-12-22), as
+// [symbol, daily leverage]. Only the close-of-day rebalance estimate on the
+// Forced Liquidation page reads them (lib/leverage-distress.mjs): it needs every
+// fund, while the ideas above need one per side. Kept to funds of about $10M
+// or more, where a 1% move is worth a trade; tickers, leverage and size
+// checked 2026-12-22 (Snowball Analytics per-stock lists of December 2026,
+// Direxion and Leverage Shares product lists, Defiance LLYX page, TradingView
+// CWVX, P&I NVOX). Yahoo supplies the assets each day.
+export const LEVERAGED_ETF_REBALANCE_MORE = {
+  NVDA: [["NVDU", 2], ["NVDX", 2], ["NVDG", 2], ["NVD", -2], ["NVDQ", -2], ["NVDS", -1.5]],
+  TSLA: [["TSLT", 2], ["TSLR", 2], ["TSLG", 2], ["TSL", 1.25], ["TSLQ", -2], ["TSDD", -2], ["TSLZ", -2]],
+  AAPL: [["AAPB", 2]],
+  MSFT: [["MSFL", 2], ["MSFX", 2]],
+  AMZN: [["AMZZ", 2]],
+  GOOGL: [["GOOX", 2], ["GOU", 2], ["GOOL", 2]],
+  META: [["FBL", 2]],
+  PLTR: [["PTIR", 2], ["PLTG", 2], ["PLTZ", -2]],
+  NFLX: [["NFLU", 2]],
+  MU: [["MULL", 2]],
+  AVGO: [["AVGX", 2], ["AVGG", 2], ["AVGU", 2]],
+  AMD: [["AMUU", 2], ["AMDG", 2], ["DAMD", -2]],
+  TSM: [["TSMU", 2], ["TSMG", 2]],
+  ORCL: [["ORCX", 2]],
+  QCOM: [["QCMU", 2]],
+  LLY: [["LLYX", 2]],
+  HOOD: [["ROBN", 2]],
+  MRVL: [["MVLL", 2]],
+  PANW: [["PANG", 2]],
+  CRWV: [["CRWG", 2], ["CWVX", 2]],
+  // No idea card for these: listed funds only, no bull / bear pair above.
+  SPCX: [["SPCH", 2], ["LOFF", 2], ["SPCF", 2], ["SPAX", 2], ["SPCU", 2], ["SPAL", 2], ["SPCM", 2], ["SSPC", -2]],
+  SNDK: [["SNXX", 2], ["SNDU", 2], ["SNDG", 2], ["SNDQ", -2]],
+  INTC: [["INTW", 2], ["LINT", 2]],
+  DELL: [["DLLL", 2]],
+  BE: [["BEX", 2], ["BEG", 2]],
+  UNH: [["UNHG", 2]],
+  NVO: [["NVOX", 2]],
+  UBER: [["UBRL", 2]],
+  MRNA: [["MRNX", 2]],
+  ADBE: [["ADBG", 2]],
+  CRM: [["CRMG", 2]],
+};
+
 // Sector / index groups. `proxy` is a TRACKED ticker whose own grade joins
 // (and often anchors) the group read; kind drives the card chip. A null side
 // means no verified listed product for that direction (mostly Direxion
@@ -30162,7 +30215,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // resistance zones, one line (about 60 tokens). Context only.
   if (PICKS_GRADER_CHART && typeof t.ta?.read === "string" && t.ta.read) L.push(`CHART READ (code, daily bars): ${t.ta.read.slice(0, 420)}.`);
 
-  // Near-term open-interest map (scanner-owned, front two expirations — exactly
+  // Near-term open-interest map (scanner-owned, next two weeklies and the monthly — exactly
   // the 1–2 week trade window): the strike-level positioning the price-history
   // S/R above can't see. Heavy walls often act as magnets/pinning levels into
   // expiry; the gamma score flags squeeze fuel.
@@ -30174,7 +30227,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
     if (oiRow.putWall && pnum(oiRow.putWall.strike) != null) ob.push(`put wall ${wall(oiRow.putWall)}`);
     if (pnum(oiRow.cpRatio) != null) ob.push(`total OI ${pnum(oiRow.cpRatio).toFixed(2)} C/P`);
     if (pnum(oiRow.score) != null && oiRow.score > 0) ob.push(`gamma-squeeze score ${oiRow.score}/5${oiRow.flagged ? " — flagged" : ""}`);
-    if (ob.length) L.push(`OI POSITIONING (front 2 expirations${oiRow.scannedAt ? `, as of ${String(oiRow.scannedAt).slice(0, 10)}` : ""}): ${ob.join("; ")} — heavy walls often act as near-term magnets/resistance into expiry.`);
+    if (ob.length) L.push(`OI POSITIONING (next 2 weeklies + next monthly${oiRow.scannedAt ? `, as of ${String(oiRow.scannedAt).slice(0, 10)}` : ""}): ${ob.join("; ")} — heavy walls often act as near-term magnets/resistance into expiry.`);
   }
 
   const fb = [];
@@ -36486,13 +36539,10 @@ function briefToolFacts(source, p, kind, nowMs) {
     if (active && !season.provisional) {
       if (active.inSanta && season.santa && !season.santa.provisional && season.santa.avgPct != null) {
         bits.push(`${seasonName} is in the Santa window; past windows averaged ${briefToolPct(season.santa.avgPct)} (n=${season.santa.n})`);
-      } else if (active.inOpexWeek && season.opexWeek?.avgPct != null && season.opexWeek?.outsideAvgPct != null
-          && Math.abs(season.opexWeek.avgPct - season.opexWeek.outsideAvgPct) >= 0.15) {
-        bits.push(`${seasonName} is in expiration week, which has averaged ${briefToolPct(season.opexWeek.avgPct)} versus ${briefToolPct(season.opexWeek.outsideAvgPct)} on other days`);
-      } else if (active.inTurnOfMonth && season.turnOfMonth?.avgPct != null && season.turnOfMonth?.outsideAvgPct != null
-          && Math.abs(season.turnOfMonth.avgPct - season.turnOfMonth.outsideAvgPct) >= 0.1) {
-        bits.push(`${seasonName} is in the turn-of-month window, which has averaged ${briefToolPct(season.turnOfMonth.avgPct)} versus ${briefToolPct(season.turnOfMonth.outsideAvgPct)} outside it`);
       }
+      // Expiration week and turn of month are left out (2026-12-22): neither
+      // has paid since 2006 (the mechanics report's bench test), so the
+      // long-run average misleads. The Pattern lab page still shows both.
     }
     const broken = (pieces.leadLag?.rows || []).filter((row) => row?.broken).slice(0, 2);
     if (broken.length) {
@@ -42330,7 +42380,7 @@ async function main() {
   try {
     leverageDistress = await refreshLeverageDistress({
       prior: priorLeverageDistress.payload, priorState: priorLeverageDistress.state, universe: TICKERS, chains, now: new Date().toISOString(),
-      quoteClient: yahooFinance, cusipMapper: fetchOpenFigiCusipMap, levEtfSingles: LEVERAGED_ETF_SINGLES, groupOf: sectorGroupOf,
+      quoteClient: yahooFinance, cusipMapper: fetchOpenFigiCusipMap, levEtfSingles: LEVERAGED_ETF_SINGLES, levEtfMore: LEVERAGED_ETF_REBALANCE_MORE, groupOf: sectorGroupOf,
       allowBulk: /^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1") || process.env.LEVERAGE_BULK === "1",
     });
     const hf = leverageDistress.payload.hotFunds;
@@ -44366,7 +44416,7 @@ async function main() {
                 // and rating feed attaches `chains[sym].credit` (shape in
                 // lib/price-explain.mjs, fundamental lens 8b).
                 credit: chains[sym]?.credit || null,
-                gex, newsVol, newsEventsOn: NEWS_EVENTS_ON,
+                gex, ats: marketStructure?.bySymbol?.[sym]?.ats || null, newsVol, newsEventsOn: NEWS_EVENTS_ON,
               });
               if (ex) { row.explain = ex; n++; }
             } catch (err) {
