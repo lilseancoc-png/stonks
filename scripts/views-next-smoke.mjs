@@ -90,6 +90,8 @@ ok(!/lockup/i.test(ics) || /estimate/i.test(ics), "lockup ends in the feed say t
   ok(!/ANT share unlock/.test(buildCalendarIcs({ events: ev }, { symbols: ["AAPL"], nowIso: "2026-12-22T12:00:00Z" })), "an unwatched name's unlocks stay out of the feed");
   const rows = unlockRows({ calendar: { events: ev }, held: new Set(["ANT"]), nowIso: "2026-12-30T15:00:00Z" });
   eq(rows.map((r) => [r.sym, r.date, r.daysOut, r.held, r.pctOfFloat]), [["ANT", "2027-01-05", 6, true, 19]], "the event desk lists the unlocks in its two-week window");
+  eq(unlockRows({ calendar: { events: ev }, nowIso: "2027-01-06T01:30:00Z" }).map((r) => [r.date, r.daysOut])[0], ["2027-01-05", 0], "8:30 PM ET on the unlock day still reads that day (the UTC date is already the next day)");
+  eq(unlockRows({ calendar: { events: ev }, nowIso: "2027-01-05T03:00:00Z" }).map((r) => [r.date, r.daysOut])[0], ["2027-01-05", 1], "10 PM ET the night before counts the step as one day out");
   eq(unlockBlock(feed("2027-01-05"), "call")?.startsWith("unlock gate:"), true, "the engines' unlock gate holds back a new long");
   eq(unlockBlock(feed("2027-01-05"), "put"), null, "a put is never held back");
   eq(unlockBlock({ date: "2027-03-01", sessionsOut: 1, shares: 4e8, pctOfFloat: 4 }, "call"), null, "a step under a tenth of the shares trading does not hold back");
