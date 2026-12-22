@@ -288,6 +288,7 @@ console.log(`Sports NBA smoke passed (${checks} checks).`);
 await import('./sports-mlb-soccer-smoke.mjs');
 await import('./sports-nfl-advanced-smoke.mjs');
 await import('./sports-nba-officials-smoke.mjs');
+await import('./sports-nba-official-smoke.mjs');
 await import('./sports-stale-line-smoke.mjs');
 await import('./sports-kalshi-props-smoke.mjs');
 await import('./sports-lines-board-smoke.mjs');
