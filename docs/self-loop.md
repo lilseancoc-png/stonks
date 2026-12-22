@@ -235,7 +235,14 @@ For every input the grade uses (each signal vote, and each pillar score as
 correlation between the vote (bullish positive; a name with no vote counts
 as 0) and the stock's own 5-session move across every name in the run. Read
 over the newest 20 sessions, the newest 60 and all of it, plus all of it on
-10-session moves. Status:
+10-session moves. Since 2026-12-22 the move is the adjusted one, from the run
+day's close with beta x SPY and the sector peers' average taken out
+(`a5` / `a10`, `lib/ic-bar.mjs` `attachAdjustedMoves`; docs/top-picks.md "One
+yardstick"), and every average shows its t on dates that do not overlap. A
+bake without SPY closes falls back to the raw move and says so
+(`diagnosis.move`). Direction, option and honesty reads stay on the move a
+trade earns. Status (an early read: 20 sessions hold four independent dates,
+so a status only names a paper challenger):
 
 | Status | Rule |
 |---|---|
@@ -304,7 +311,7 @@ for:
 The diagnosis picks what to try, in this order: inputs pointing the wrong way
 (mute), rules that cost the book (rule-off), the worst side x market setup
 (skip), the expected-value gate once the count model is past 200 rows and 40 run days, shadow
-inputs whose 10-session rank IC is 0.03 or more over 20+ days with the same
+inputs whose 10-session rank IC (on the adjusted move) is 0.03 or more over 20+ days with the same
 sign in both halves (add, strongest first), inputs that work (up), fading inputs (mute), then the bar one point up and half a
 point down. At most **three** run at once and at most **one** new one starts a
 week (only on the build that writes the weekly report), so the number of things
@@ -403,8 +410,8 @@ part of a code change.
 | Id | Change | How | Who decides |
 |---|---|---|---|
 | S1 | Stated odds on each pick card | the count model's 10-session chance, the option reaching +25% first, and the stated value after costs ("Loop odds" line) | automatic, live only |
-| S3 | Input weights | once a week, after the weekly report: an input whose per-run rank correlation over the newest 60 sessions is 0.03+ with the same sign in both halves (40+ sessions) drifts toward `1 + 5 x average x n / (n + 60)`, inside 0.5x-1.5x, at most 0.1 a week; one no longer proven eases back 0.1 a week | automatic |
-| S4 | Auto-mute | an input whose correlation is -0.03 or worse with both halves negative goes to weight 0; it comes back at 0.5x once both halves are at or above zero with 40+ sessions | automatic |
+| S3 | Input weights | once a week, after the weekly report: an input whose per-run rank correlation over the newest 60 sessions is 0.03+ with the same sign in both halves (40+ sessions), a t of 2.5+ and a pass of the 10% false-discovery check over every input (both since 2026-12-22), drifts toward `1 + 5 x average x n / (n + 60)`, inside 0.5x-1.5x, at most 0.1 a week; one no longer proven eases back 0.1 a week | automatic |
+| S4 | Auto-mute | an input whose correlation is -0.03 or worse with both halves negative, and the same t and false-discovery limits, goes to weight 0; it comes back at 0.5x once both halves are at or above zero with 40+ sessions | automatic |
 | S2 | Expected-value gate | a name whose stated option value after costs is below zero does not open (gate `loop-ev`); offered once the count model has 200 graded rows over 40 run days, never while it is learning | the Owner |
 | C3 | A challenger that passed step 3's check | `mute` (weight 0), `up` (weight 1.5), `bar` (trade bar 3.5-6) or `ev-gate` | the Owner |
 
@@ -494,7 +501,8 @@ ready before 30 sessions (about six weeks) after it started. Better-calibrated
 odds do not by themselves mean more winners: the loop's job is to say how good
 the engine is, honestly, and to find the parts worth changing. Self-tuning
 goes live only when the Owner switches it on (the December 7 date lock was
-lifted on 2026-11-16). A weight moves only for an input proven over
+lifted on 2026-11-16). A weight moves only for an input proven (the bar in
+S3 above, on the move after market and sector) over
 40+ sessions of ledger rows, which the ledger reaches around the second week of
 January 2027, so until then the only live changes possible are the Owner's
 approvals (the value gate, a passed challenger) and the odds on the cards.

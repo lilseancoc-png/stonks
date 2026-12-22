@@ -1885,9 +1885,10 @@ numbers `grades-daily.json` keeps. Nothing scores.
 
 **Measured.** `lib/shadow-research.mjs` runs in every full bake and in
 `regen-picks`: for each logged key, the rank correlation with each name's
-forward 5- and 10-session return on every shadow day (mean over all days,
-halves in date order, a partial correlation with the grade total held fixed,
-and a t-statistic on non-overlapping days), plus the same key on the decided
+**adjusted move** over the next 5 and 10 sessions on every shadow day (mean
+over all days, halves in date order, a partial correlation with the grade
+total held fixed, and a t-statistic on non-overlapping days beside each
+number), plus the same key on the decided
 Top Picks trades that froze it (side-signed value against option P&L). The
 market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
@@ -1896,7 +1897,26 @@ and the board's "Shadow signals" test reads pass / fail from the agreed bar:
 40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
 more with the same sign in both halves, and the same sign at 0.02 or more
 after the grade. A key that clears it is a candidate; the owners promote.
-CLI: `node scripts/diagnose-grade-ic.mjs`. Test: `npm run test:shadow-research`.
+Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
+prints an older offline version on raw returns.)
+
+*One yardstick (2026-12-22, `lib/ic-bar.mjs`).* The adjusted move is the
+stock's return less its own 60-session beta x SPY's, less its sector peers'
+average: the residual the grade research has always scored the grade on
+(`adjustedMovesAt` in `lib/grade-research.mjs`). Until this date shadow keys
+and the loop's inputs were scored on raw returns, which pays a key for picking
+high-beta names in a rising market. The event read uses the same move; market
+gauges still face SPY's own return, and the trade read the option P&L. The bar
+also gained two limits, because in a simulation the old one passed about four
+in ten keys that were pure noise: a **t of 2.5 or more** either way on days
+whose 10-session windows do not overlap, and a **10% false-discovery check**
+(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
+A key that is large and stable but not there yet reads "No clear answer", not
+"Fails". Expect slow verdicts: 40 days hold four windows that do not overlap,
+so most keys need many months. Without SPY closes in a build the table falls
+back to raw returns and says so (`move: "raw"`). The board's rank-skill line
+shows the grade on the same move with its t (`gradeRankIc`); the two dated
+direction-skill tests keep the raw move they were registered on.
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`
