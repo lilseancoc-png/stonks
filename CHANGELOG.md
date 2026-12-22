@@ -20,6 +20,14 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Fixed
+- **A site outage no longer changes how big the engines trade** (whole-site audit): each engine sizes from the Webull account value, and that read stops while the site is paused. After five days without one the engines fell back to small fixed dollar sizes (the Trend follower $50,000 instead of 10% of the account) and lost every percent-of-account limit. The last read now stands for up to 45 days (`NAV.holdDays`, `chooseNav` in `lib/engines/nav-sizing.mjs`; the paper mirror follows the same order, `navForMirror`), unless the Owner typed an account value. A fresh read takes over at once.
+- **Core holdings bought during a site outage reach the Webull paper account** (same audit): the Trend follower, Momentum basket and Multi-asset rotation buy once a month and hold, so a buy made while the mirror was down was logged as missed and never bought. It is now bought once, at the current price, on the first regular-session run back, and labeled as bought late (`coreMissedWhileDown` in `lib/webull-mirror.mjs`; same switch, `WEBULL_CORE_CATCHUP`). Other engines' trades from that stretch stay missed, as before.
+- **Polymarket price history works again** (same audit): Polymarket shut the endpoint the build used on December 11 (HTTP 410), so no Polymarket contract had been given its past prices since. The build now reads the replacement, Data API v2 (`polyHistory` in `lib/prediction/venues.mjs`): half-hour prices for the last 88 days in 15-day pieces, three-hour ones before that, each filed at the end of its bucket so a price is never dated early. Contracts that ended on the 410 are read again once. $0, no AI.
+- **The owner-scope check passes again** (same audit): the list of file fingerprints in `scripts/owner-scope-baseline.json` was not refreshed with #1099's deliberate change to `scripts/build.mjs`.
+
 ## 2026-12-20
 
 ### Added
