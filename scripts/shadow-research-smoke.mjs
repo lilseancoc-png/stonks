@@ -112,6 +112,8 @@ ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "
   for (let i = 70; i < 145; i++) for (let j = 0; j < 36; j++) { const c = ser[`B${j}`].closes; rows.push([dts[i], "11:00", `B${j}`, "call", beta(j), c[i], null, null, null, null, null, (c[i + 10] / c[i] - 1) * 100, null]); }
   const rk = gradeRankIc({ keys, rows }, { series: ser, sectors });
   ok("the grade's rank skill: raw and adjusted side by side, each with a t", rk.raw.avg > 0.4 && Math.abs(rk.adjusted.avg) < 0.12 && rk.raw.t > 2 && rk.adjusted.runs === 75 && rk.adjusted.indep === 8 && gradeRankIc({ keys, rows }, { series: null }).adjusted === null && gradeRankIc(null, {}).raw === null);
+  const dated = buildEvidenceBoard({ outcomes: { keys, rows }, closed: [], builtAtIso: "2026-12-10T16:00:00Z", today: "2026-12-10", rankIc: rk }).tests.find((x) => x.id === "early-look");
+  ok("the dated direction tests show the raw t beside their correlation", dated.read && dated.read.t === rk.raw.t);
 }
 ok("partial Spearman of x with y given z=x is null (nothing left)", partialSpearman([{ x: 1, y: 2, z: 1 }, { x: 2, y: 1, z: 2 }, { x: 3, y: 5, z: 3 }, { x: 4, y: 4, z: 4 }]) === null);
 ok("tradeRead ignores trades without the key", tradeRead([{ side: "call", outcome: "win", optionPnlPct: 5, entrySnapshot: { shadow: {} } }], "plant").n === 0);
