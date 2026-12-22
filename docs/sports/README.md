@@ -1300,8 +1300,10 @@ through the MCP. No AI call and no new PropLine request.
   prices hold more than 15% is graded on its own but left out of the consensus, the player
   outliers and the weekly study's distances (`countedBooks`, `consensusFrom`),
   and stored rows are recounted on every run. A line file that cannot be read
-  leaves its day ungraded for the next run (`dates_unreadable`); a missing file
-  is a day with no lines.
+  leaves its day ungraded for the next run (`dates_unreadable` in the job's
+  status); a missing file is a day with no lines. A file that is damaged for
+  good uses one of the run's 14 days every time until it ages out, so if
+  `dates_unreadable` stays above 0 for three days in a row, look at that file.
   Up to 14 new days a run, 150 days and 30,000 rows kept. **Player
   suggestions** need the model to miss much worse than the books the same way
   in 3+ of his last 10 graded games. **Recalibration plan** per stat: bias
