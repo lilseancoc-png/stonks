@@ -1169,7 +1169,11 @@ export function sportsFactory(host, doc, options) {
     // shown even when ESPN's report cannot be read.
     const nfl = officialHtml(a);
     if (a.state !== 'ok') return '<p class="sp-avail' + (nfl && (a.out || a.unsure) ? ' sp-model-warn' : ' sp-muted') + '">' + (nfl ? 'ESPN injury report' : 'Injury report') + ': ' + (a.state === 'stale' ? 'the latest copy is out of date' : 'not available right now') + '.' + nfl + '</p>';
-    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
+    // NBA since 2026-12-22: the league's own report wins where it lists him.
+    const nbaReport = a.official_report === 'read';
+    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' + (nbaReport ? " or the NBA's official report" : '')
+      : a.status_source === 'nba_official' ? 'Listed <b>' + escape(a.status) + "</b> on the NBA's official injury report" + (a.official_reason || a.detail ? ' (' + escape(a.official_reason || a.detail) + ')' : '') + (a.espn_status && a.espn_status !== a.status ? '; ESPN: ' + escape(a.espn_status) : '')
+      : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
     // NBA entries carry usual minutes; NFL entries targets and carries.
     const withMin = F && F.teammates_out && F.teammates_out.length;
     const nflOut = withMin && F.teammates_out.every((p) => p.minutes == null);
@@ -3011,7 +3015,7 @@ export function sportsFactory(host, doc, options) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-6' ? 'Confirmed roles or injury report with the NBA official report, lowest book above 45% (' + v + ')' : v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
