@@ -196,6 +196,7 @@ try {
       check(/Turn-down watch/i.test(turnText) && /2 of 3/.test(turnText), tag + ' ram: turn card shows the flag and the count (' + turnText.slice(0, 120).replace(/\s+/g, ' ') + ')');
       check(/Korea/.test(turnText) && /Dec 1-20/.test(turnText) && /\+8(\.0)?%/.test(turnText), tag + ' ram: Korea read with its period');
       check((await turn.locator('.rp-turn-sign').count()) === 3, tag + ' ram: three sign tiles');
+      check(/matched chips \(DDR\d[^)]* only\)/.test(turnText), tag + ' ram: the gap tile names the chip kinds it reads');
       check(!/NaN|undefined|null/.test(turnText), tag + ' ram: no raw values on the turn card');
       await turn.locator('[data-rp-section="contract"] summary').click();
       check((await turn.locator('.rp-turn-table tbody tr').count()) === 2, tag + ' ram: two matched chips in the contract table (the module and eTT rows have no match)');

@@ -73,6 +73,8 @@ eq(gap?.pairs.length, 3, "three chips match (the 1Gx16 part has no contract row)
 eq(gap?.pairs.find((p) => p.key === "DDR4|16Gb|2Gx8")?.gapPct, 2.9, "52.50 spot over 51.00 contract = +2.9%");
 eq(gap?.pairs.find((p) => p.key === "DDR4|16Gb|2Gx8")?.gapUsd, 1.5, "gap in dollars");
 eq(gap?.medianPct, 2.9, "median of +3.0, +2.9, +1.8");
+eq(gap?.kinds, [...new Set(gap.pairs.map((p) => p.key.split("|")[0]))].sort(), "the gap names the chip kinds it pairs");
+eq(spotContractGap({ ...spot, items: spot.items.filter((x) => /^DDR4/.test(x.name)) }, contract)?.kinds, ["DDR4"], "DDR4 pairs alone name DDR4 only");
 eq(dramPartKey("DDR4 16Gb (2Gx8) eTT"), null, "eTT chips have no chip key");
 ok(!gap?.pairs.some((p) => /eTT/.test(p.spot)), "no eTT row is paired");
 // TrendForce's free contract table runs a month behind (2H Oct on Dec 22).
@@ -189,10 +191,10 @@ eq([throwing.contract, throwing.korea], [null, null], "a throwing fetcher leaves
 eq((await fetchMemoryTurnInputs({ fetchHtml: async () => "", enabled: false })).skipped, true, "disabled = skipped");
 
 // --- the AI grader line ---
-const ram = { builtAtIso: built, contract: blocks.contract, turn: blocks.turn };
+const ram = { builtAtIso: built, contract: blocks.contract, gap: blocks.gap, turn: blocks.turn };
 const line = memoryGraderLines(ram, "MU", "call", { nowIso: "2026-12-22T15:00:00Z" });
 eq(line.length, 1, "MU gets one line");
-ok(/^MEMORY CYCLE/.test(line[0]) && /Turn-down watch, 2 of 3 signs lit/.test(line[0]) && /2H Dec contract/.test(line[0]) && /\+237\.3% y\/y \(Dec 1-20\)/.test(line[0]) && /call's 1-2 week hold/.test(line[0]), "the line names the flag, the gap, Korea and the hold");
+ok(/^MEMORY CYCLE/.test(line[0]) && /Turn-down watch, 2 of 3 signs lit/.test(line[0]) && /2H Dec contract/.test(line[0]) && /DDR\d[^;]* spot /.test(line[0]) && !/whole DRAM market/.test(line[0]) && /\+237\.3% y\/y \(Dec 1-20\)/.test(line[0]) && /call's 1-2 week hold/.test(line[0]), "the line names the flag, the gap, Korea and the hold");
 ok(line[0].length < 520, `the line stays short (${line[0].length} chars)`);
 eq(memoryGraderLines(ram, "AAPL", "call", { nowIso: "2026-12-22T15:00:00Z" }), [], "non-memory names get no line");
 eq(memoryGraderLines(ram, "MU", "put", { nowIso: "2027-01-05T15:00:00Z" }), [], "a file over 10 days old adds no line");

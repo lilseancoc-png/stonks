@@ -22331,7 +22331,7 @@ ${renderExportBindings()}
       var stateLabel = state === 'unknown' ? 'No data' : state === 'down' ? 'Down sign lit' : state === 'up' ? 'Up sign lit' : 'Not lit';
       var sub = '';
       if (sg.key === 'spot') sub = 'median of the spot table';
-      else if (sg.key === 'gap') sub = gap && gap.pairs ? gap.pairs.length + ' matched chips' + (gap.prevPct != null ? ' · ' + rpTurnPct(gap.prevPct) + ' on ' + escapeHtml(String(gap.prevDate || '')) : '') : (gap && gap.tooOld ? 'contract price too old' : 'no matched chips');
+      else if (sg.key === 'gap') sub = gap && gap.pairs ? gap.pairs.length + ' matched chips' + (Array.isArray(gap.kinds) && gap.kinds.length ? ' (' + escapeHtml(gap.kinds.join(', ')) + ' only)' : '') + (gap.prevPct != null ? ' · ' + rpTurnPct(gap.prevPct) + ' on ' + escapeHtml(String(gap.prevDate || '')) : '') : (gap && gap.tooOld ? 'contract price too old' : 'no matched chips');
       else if (sg.key === 'korea') sub = (sg.period ? escapeHtml(String(sg.period)) : 'latest read') + (sg.before != null ? ' · ' + rpTurnPct(sg.before) + ' mean of the 3 before' : '');
       return '<div class="rp-turn-sign rp-turn-s-' + state + '"><span>' + escapeHtml(sg.label) + '</span><b>' + rpTurnPct(sg.value) + '</b>' +
         '<small>' + escapeHtml(stateLabel) + ' · ' + sub + '</small><p class="rp-turn-rule">' + escapeHtml(sg.rule || '') + '</p></div>';

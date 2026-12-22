@@ -68,7 +68,13 @@ newest read was Dec 1-20 (chip exports $39.3B, +237.3% y/y; all exports
 $78.9B, +83.5%). The monthly release page carries no chip figure, so the
 reader falls back to the newest 10- or 20-day read. With those two signs
 that day the watch read **Upturn watch, 2 of 3** (the spot sign needs the
-stored spot history). A failed read carries the last-good block forward,
+stored spot history). Two limits of that gap: only DDR4 chips pair (the free
+contract table lists no DDR5 chip, and DDR5 16Gb spot averaged $50.17 that
+day with no free contract price to set against it), and a contract seven
+weeks older than the spot read makes the premium larger in a rising market
+than a same-week one would be. The gap block names the chip kinds it reads
+(`kinds`), and the page's sign card and the grader line say them
+("DDR4 spot 31.2% above contract (2H Oct contract)"). A failed read carries the last-good block forward,
 marked `stale`, and the flag then counts only what is fresh.
 
 ## Where it shows
