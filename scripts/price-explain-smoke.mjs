@@ -181,6 +181,11 @@ ok(buildPriceExplain({ row: null, lab, data }) === null, "no row = null");
   ok(/Put open interest is 2x call/.test(nx.lenses.mechanical.factors.find((x) => x.key === "oi").text), "cp ratio under 1 says puts outnumber");
   ok(/shorts pay 22/.test(nx.lenses.mechanical.factors.find((x) => x.key === "perp").text), "negative funding: shorts pay");
   ok(!/0th percentile|nullth|undefinedth/.test(JSON.stringify(nx)), "no fake 0th percentile");
+  const dark = buildPriceExplain({ row, lab, data, spy, peers, ats: { darkPoolPct: 13.6, priorDarkPoolPct: 12.94, weekStartDate: "2026-11-30", publishedDate: "2026-12-14", atsVolume: 1.2e8 }, nowMs: Date.now() }).lenses.mechanical;
+  const df = dark.factors.find((x) => x.key === "ats");
+  ok(df && df.pull === "context" && /13\.6% of its volume in the week of 2026-11-30, against 12\.9% the week before/.test(df.text) && !dark.coverage.missing.includes("Dark-pool share of volume") && !dark.blind.some((b) => /not yet read|No dark-pool share/.test(b)), "the FINRA dark-pool share is shown, as context");
+  ok(ex.lenses.mechanical.coverage.missing.includes("Dark-pool share of volume") && ex.lenses.mechanical.blind.some((b) => /No dark-pool share/.test(b)), "no FINRA row = a named hole");
+  ok(!NOT_COLLECTED.some((x) => /dark pool/i.test(x.what)), "dark-pool volume is no longer listed as not collected");
   ok(!NOT_COLLECTED.some((x) => /gamma|News volume against/.test(x.what)), "gamma and news volume are no longer listed as not collected");
   ok(!/GOOGL|META|SpaceX/.test(JSON.stringify(NOT_COLLECTED)), "no named stock in the static holes list");
   // RSI extremes are context, not a vote.

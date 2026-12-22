@@ -3,7 +3,9 @@
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
 import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
-import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
+import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
+import { backfillGamma, GAMMA_MARKET_KEYS } from "../lib/gamma-history.mjs";
+import { computeGexSummary } from "../lib/gex.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { buildPicksRunRecord } from "../lib/picks-run-archive.mjs";
 import { buildEvidenceBoard } from "../lib/evidence-board.mjs";
@@ -163,6 +165,32 @@ ok("no crowd payload: no gauges, rows unchanged", !("mkt" in buildShadowSignals(
   const v8 = buildShadowSignals(chains, { builtAtIso: "2026-11-19T15:10:00Z", policyNews, marketExtra: { rnw: 2 } });
   ok("v8: Register count, news volume ratio and tone change per name, zero kept as measured", shadowValue(v8, "AAA", "frn") === 2 && shadowValue(v8, "AAA", "nvr") === 3.46 && shadowValue(v8, "AAA", "ntn") === -1.23 && shadowValue(v8, "BBB", "frn") === 0 && shadowValue(v8, "BBB", "nvr") == null);
   ok("v8: presidential documents and news spikes ride the market row beside the other extras", v8.mkt.frp === 3 && v8.mkt.nvs === 5 && v8.mkt.rnw === 2);
+}
+{
+  // ---- version 10: dealer gamma (lib/gamma-history.mjs)
+  const now = "2026-12-22T21:10:00Z", nowMs = Date.parse(now), sec = (d) => String(Date.parse(`${d}T00:00:00Z`) / 1000);
+  const days60 = Array.from({ length: 60 }, (_, i) => ({ t: new Date(nowMs - (60 - i) * 86400000).toISOString().slice(0, 10), c: 100, v: 1e6 }));
+  const near = (c, p) => ({ [sec("2026-12-24")]: { c: [{ s: 100, oi: c, iv: 0.3 }, { s: 110, oi: c, iv: 0.3 }], p: [{ s: 98, oi: p, iv: 0.3 }] } });
+  const ch = { SPY: { spot: 100, _bars: days60, chains: near(50000, 9000) }, AAA: { spot: 100, _bars: days60, chains: near(100, 50000) }, NEW: { spot: 100, _bars: days60.slice(-5), chains: near(100, 100) } };
+  const v10 = buildShadowSignals(ch, { builtAtIso: now });
+  const whole = computeGexSummary(ch.AAA.chains, 100, { now: nowMs });
+  ok("v10: net gamma as % of average dollar volume, signed", shadowValue(v10, "AAA", "gxn") < 0 && Math.abs(shadowValue(v10, "AAA", "gxn") - (whole.net / 1e8) * 100) < 0.006 && shadowValue(v10, "SPY", "gxn") > 0);
+  ok("v10: too few sessions of volume = no per-stock value", shadowValue(v10, "NEW", "gxn") == null);
+  const spy = computeGexSummary(ch.SPY.chains, 100, { now: nowMs });
+  ok("v10: the SPY gauges carry net gamma in $ billions and the distance from the flip price", Math.abs(v10.mkt.gxSpy - spy.net / 1e9) < 0.006 && Math.abs(v10.mkt.gxfSpy - (100 / spy.flip - 1) * 100) < 0.006 && !("gxQqq" in v10.mkt));
+  ok("v10: every gamma key has a label", !!SHADOW_LABELS.gxn && GAMMA_MARKET_KEYS.length === 6 && GAMMA_MARKET_KEYS.every((k) => SHADOW_MARKET_LABELS[k]));
+  // The backfill gives an older day the same numbers from its archived close.
+  const old = (date, extra = {}) => ({ date, totals: {}, shadow: { v: 9, keys: ["im21", "sv"], rows: { AAA: [1.5], SPY: [null, 40] }, mkt: { pc: 0.7 }, ...extra } });
+  const logged = [old("2026-11-30"), old("2026-12-18"), old("2026-12-21"), old("2026-12-22")];
+  const bars21 = { AAA: ch.AAA, SPY: ch.SPY };
+  const asked = [];
+  const archived = { "2026-12-21": { date: "2026-12-21", at: "2026-12-21T21:10:00Z", symbols: { AAA: ch.AAA, SPY: ch.SPY, GONE: { spot: null, chains: {} } } } };
+  const load = async (d) => { asked.push(d); return archived[d] || null; };
+  const filled = await backfillGamma(logged, { today: "2026-12-22", loadChains: load, barsOf: (s) => bars21[s] });
+  const d21 = logged[2].shadow;
+  ok("backfill: only recent earlier days are asked for, only archived ones filled", filled.join() === "2026-12-21" && asked.join() === "2026-12-18,2026-12-21" && logged[1].shadow.keys.length === 2);
+  ok("backfill: the key and values are added and the old ones stay in place", d21.keys.join() === "im21,sv,gxn" && d21.rows.AAA[0] === 1.5 && d21.rows.AAA[1] === null && d21.rows.AAA[2] < 0 && d21.rows.SPY[1] === 40 && d21.mkt.pc === 0.7 && d21.mkt.gxSpy > 0);
+  ok("backfill: a filled day is not read again", (await backfillGamma(logged, { today: "2026-12-22", loadChains: load, barsOf: (s) => bars21[s] })).length === 0 && asked.filter((d) => d === "2026-12-21").length === 1);
 }
 const snap = buildEntrySnapshot({ symbol: "AAA", pillars: {} }, chains.AAA, { shadow: sh });
 ok("entry snapshot v2 copies the crowd keys and the market gauges", snap.v === 2 && snap.shadow.bf === 6.25 && snap.shadow.att === 80 && snap.mkt.pcp === 84);

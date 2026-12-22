@@ -115,6 +115,16 @@ ok("size read: finds smaller moves after high gamma, and nothing in noise", () =
   assert.equal(on.counts.pass + on.counts.fail + on.counts.inconclusive + on.counts.collecting, on.keys.length - 1);
   assert.equal(on.keys.find((k) => k.key === "vrp").size, undefined);
 });
+ok("size read: funds are left out, so an index fund's small leftover move can't pass it", () => {
+  // Ten index-like funds with high gamma that move with the market, in a world where gamma does nothing.
+  const w = sizeWorld(false), r = rng(3), funds = Array.from({ length: 10 }, (_, i) => `F${i}`), { dates, closes } = w.series.SPY;
+  for (const f of funds) w.series[f] = { dates, closes: closes.map((c) => c * (1 + 0.0002 * r())) };
+  for (const d of w.days) for (const f of funds) { d.shadow.rows[f] = [0, 5 + r()]; d.totals[f] = 0; }
+  const size = (sectors) => buildShadowResearch({ ...w, sectors }).keys.find((k) => k.key === "gxn").size;
+  const all = size(null), stocks = size(Object.fromEntries(funds.map((f) => [f, "ETF"])));
+  assert.equal(all.names, 50); assert.ok(all.ic < -0.2 && all.status === "helps", JSON.stringify(all));
+  assert.equal(stocks.names, 40); assert.ok(Math.abs(stocks.ic) < 0.05 && stocks.status === "no-help", JSON.stringify(stocks));
+});
 ok("size read: the status words, and nothing before 40 days", () => {
   const r = { days: 40, ic: -0.08, half1: -0.05, half2: -0.1, t: -3, partial: -0.05 };
   assert.equal(sizeStatus(r, -1), "helps"); assert.equal(sizeStatus({ ...r, days: 39 }, -1), "collecting");

@@ -925,7 +925,7 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   next-two-trading-session defer gate can't see; the nearest event also rides
   the cache signature so a print
   clearing re-grades), the **near-term OI positioning** (the scanner's
-  `oiTrackerRow`, front two expirations: call/put walls with OI, total C/P,
+  `oiTrackerRow`, next two weekly expirations and the next monthly: call/put walls with OI, total C/P,
   gamma-squeeze score, scan stamp), the IV regime **and its momentum** (the
   Trending-IV row: 1d/5d/20d IV change, rising-session streak, trend
   tier/elevated flag), and the deterministic entry-timing
@@ -1957,6 +1957,8 @@ would fail that idea for the wrong reason. So the board scores it against the
 size of the next five sessions' move: the move after market beta and sector are
 taken out, without its sign, over the stock's own usual five-session move (its
 daily standard deviation over the last 20 sessions x the square root of 5).
+Funds are left out: with the market taken out an index fund barely moves
+whatever its gamma, so it would pass the test on its own.
 "Tells move size" needs 40 days, an average rank correlation of -0.05 or lower
 with both halves negative, t -2.5 or lower on days whose windows do not
 overlap, and -0.02 left with `vrp` held fixed (what option prices already say).
@@ -2054,6 +2056,30 @@ notable (`crowdGraderLines`, `GRADER_DISTRESS_NOTABLE`: default chance 5%+,
 pledge stress 50+, half a day of hot-fund volume, a 5%+ rebalance, a cluster
 selloff, any net insider count, 3%+ implied borrow).
 
+## Dealer gamma history, December 22, 2026
+
+The site worked out net dealer gamma at every build and kept none of it, so it
+could not be tested. `lib/shadow-signals.mjs` version 10 logs it
+(`lib/gamma-history.mjs`); it is measured on the Evidence tab and never scored.
+
+- `gxn` per stock: net gamma, the dollar hedging trade a 1% move calls for, in
+  % of the stock's average dollar volume over 20 sessions, signed (+ dealers
+  trade against the move, - with it).
+- `gxSpy`, `gxQqq`, `gxIwm` in the `mkt` row: the same in $ billions.
+  `gxfSpy`, `gxfQqq`, `gxfIwm`: how far the fund is above (+) or below (-) the
+  price where its net gamma turns, in %.
+
+The sign is the usual convention (dealers long calls, short puts). Open
+interest does not say who holds which side. The figure reads the nearest eight
+expirations and the next monthly (`gexExpirations` in `lib/gex.mjs`).
+
+**Backfill.** The archive step of the bake (`scripts/data-archive.mjs`,
+`backfillGamma`) fills logged days of the last 14 that lack the key from their
+archived closing chains, once each. A day whose chains were already cleared to
+the Mac copy stays empty. `lrb` counts every issuer's fund since the same date
+(docs/forced-liquidation.md), so its level steps up; its rank within a day,
+which is what the Evidence tab tests, still compares like with like.
+
 ## Signed option flow, November 16, 2026
 
 The Unusual flow vote used to count flagged calls against flagged puts printed
@@ -2119,7 +2145,7 @@ feeds the Unusual flow vote and the FLO engine (`lib/flow-scan-rules.mjs`):
   inside 14 days, 2,000 past) flagged mostly NVDA, SPY and MU; 49 of 85
   stocks never flagged in 60 scans. A stock's bar is now 1% (0.5% past 14
   days) of its median full-day option volume over its last 10 complete
-  sessions (front two expirations, strikes within 55% of spot; a day counts
+  sessions (the scanned expirations, strikes within 55% of spot; a day counts
   once a scan at 15:00 ET or later recorded it), never above the old bar and
   never below 500 (250). The scanner records each stock's session volume in
   `unusual-history.json` (`dailyVol`, 20 days); a stock keeps the old bar

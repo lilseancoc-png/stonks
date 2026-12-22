@@ -116,7 +116,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-5` picker** (`nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-6` picker** (`nba-market-5` before 2026-12-22, `nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose lowest conservative estimate is above 45% (above 50% under
@@ -151,6 +151,66 @@ confirmed" reason line; its expiry follows the injury report, not a lineup
 read. A player missing from a posted lineup, or listed under another id, still
 blocks. Owner Settings switch "NBA lineup fallback"
 (`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
+
+**`nba-market-6`: the NBA's official injury report (2026-12-22, Owner: "Read
+PropLine official_status (the NBA official injury report), with the NBA
+injury PDFs as backup").** Teams file the official report with the league,
+which since 2025-12-22 posts it every 15 minutes as a PDF
+(`https://ak-static.cms.nba.com/referee/injury/Injury-Report_<date>_<HH>_<MM><AM|PM>.pdf`,
+US Eastern time; a slot with no report answers 403). ESPN's list was the only
+source before, and it can lag a team's filing. `lib/sports/nba-official.mjs`
+reads the official designation two ways, one row shape:
+
+- **PropLine's injury feed** (`/v1/sports/basketball_nba/injuries`, the same
+  key; one more request per NBA source read, so about 24 to 48 a day at the
+  current scan pace): each player's `official_status` (Out, Doubtful,
+  Questionable, Probable, Available), `official_reason`,
+  `official_report_at` and `official_game_at`. Rows with no official status
+  are left out (ESPN's list already has them). A key the feed refuses (401,
+  403 or 404) is not asked again for six hours in the same process, so a warm
+  Vercel instance does not spend a request on every page or MCP read.
+- **The league's PDF** when PropLine refuses, fails or carries no official
+  status: the 15-minute slots of the last two hours, then each hour back to
+  twelve (18 probes and 9 seconds at most, free, no key, no PropLine
+  request), read by a small PDF text reader built in (Flate streams, object
+  streams, ToUnicode maps, the text operators; no dependency) and parsed row
+  by row (date, time and matchup carry down; "Last, First" becomes "First
+  Last", lowercase name particles such as "da Silva" kept; a wrapped reason
+  joins its row; "NOT YET SUBMITTED" teams are counted). When a reason wraps,
+  the league's PDF can print its first line above the player's row, so that
+  piece of text lands on the player above: reason text only, never a
+  status.
+
+`overlayOfficial` lays the official rows over ESPN's: for each player the
+report lists for a game not started more than four hours ago, from a report
+under a day old, his next game's status replaces ESPN's (a game already under
+way counts only when no later game of his is listed) (ESPN's wording stays
+as `espn_status`, plus `status_source: 'nba_official'`, `official_reason`,
+`official_report_utc`), and players only the official report lists are added
+(`official_only`). A player it leaves out keeps ESPN's status (a team that has
+not filed yet lists nobody). One designation is kept per player, his next
+game's: on a day the report lists a player only for tomorrow's game, tonight's
+pick on him reads that status (it can only skip a pick, never add one). So a player the league lists Available or
+Probable plays, and one it lists Out or Doubtful is skipped even when ESPN
+lags. Everything that reads `injuries.reports` gets it: the props board,
+best bets, safe overs, the teammates-out forecast input and the MCP
+(`sports_get_player` and evaluate show `status_source`, `espn_status` and
+`official_report`). The official report never replaces a failed ESPN read:
+ESPN's list also holds players out long term and games the day's report does
+not cover yet, so with ESPN down the board still waits. The injury-report
+lineup fallback names which report it read (`lineup.report`: `nba_official`
+or `espn`); issued picks keep `injury_source` and `official_report_utc`, and
+`availability` rows keep `status_source`. The scan log adds
+`official=<state>:<source>` with counts only (players, matched, changed,
+added, teams not submitted; on the PDF path the PropLine state and probes),
+and Data Health a `nba_official` feed state. Owner Settings switch "NBA
+official injury report" (`SPORTS_NBA_OFFICIAL_INJURIES=0`) goes back to ESPN
+only (`nba-market-5`). The overlay is data, so the other rule sets (3, 4)
+read it too while the switch is on. The PDF reader is checked on PDFs the test
+builds, not on a real league file (the build sandbox cannot reach nba.com):
+the first live reads show in the scan log, and a PDF that reads but yields no
+rows is `unparsed`. No AI. Test `node scripts/sports-nba-official-smoke.mjs`
+(run by `sports-nba-smoke`).
 
 **Pass log and freshness (2026-12-13).** Each NBA scan under the selective
 rules writes, per upcoming game, why it had no pick pair into the prop record
@@ -775,6 +835,19 @@ request, no AI call. Research only: never a pick, a model input or an order.
   questionable listing. Out players are skipped. Tiers: **clears** (3+ books and
   the lowest at 57.7%+), **best of today** (52%+), else not listed. Ten a sport,
   one per player, two per game.
+- **Whole-number lines (2026-12-22, rules `best-bets-3`).** PrizePicks removes
+  a pick that lands exactly on a whole-number line, like a DNP
+  ([help center](https://www.prizepicks.com/help-center/dnps-reboots-and-ties)),
+  so the entry pays as if that pick were never in it. A whole line's chance is
+  therefore the chance of winning among picks that stay in: from the books'
+  landing spot, win outright = Over at line + 0.5, lose = Under at line - 0.5,
+  tie = the rest, and the chance = win / (win + lose) (`wholeLineOver`). A
+  book posting the same whole number keeps its own no-vig chance, since a
+  sportsbook refunds the tie too. The pick carries `push` and `win_outright`,
+  a why line says how often the tie happens, and the page shows "if no tie
+  (tie X%)". Goblin and Demon whole lines read the same way. Before
+  `best-bets-3` a whole line was read as a half-point line, which counted a
+  tie as half a win.
 - **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
   the lowest Demon), priced from the books' median landing spot; only when a
   book line sits within 2 points or one spread of it, whichever is larger. Five
@@ -808,6 +881,12 @@ request, no AI call. Research only: never a pick, a model input or an order.
   frozen and graded pick carries `rules` and its stated `chance`; the record
   summary adds `by_rules`, `chance_check` (stated vs won per list and per
   list:tier:rules) and `paused`.
+- **Grade board (`grade-board-2`, 2026-12-22).** A player line priced by
+  fewer than 3 books grades C at best (`gradeLetter(kind, x, books)`), as the
+  "clears" tier needs 3 books; moneylines grade on their return as before.
+  Each frozen game copy carries its rules version (`v`), the record keeps a
+  day graded under other rules apart (`date|version`), and `boardSummary`
+  counts only days under the current rules, with the rest under `older`.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -1260,7 +1339,11 @@ through the MCP. No AI call and no new PropLine request.
   stale-line flag, the issued record or a model input. Shown like
   PrizePicks: each app's line against the consensus with the books' Over
   chance there (book grid `pickem_apps`, an app 1.5+ points and 12%+ off is
-  listed in `pickem_outliers`); the player page's Books tab and game panel,
+  listed in `pickem_outliers`; since 2026-12-22 an app line unchanged for 2+
+  hours, `PICKEM_LAG_MIN`, while the books moved is marked `lags_books`,
+  listed in `pickem_unconfirmed` instead and read as `stale_risk` on the
+  outlier list, and a line with no `last_seen_at` on either side is
+  `line_checked: false`, "not rechecked" on the Books tab); the player page's Books tab and game panel,
   MCP `sports_compare_books` (sort `pickem`, `PICKEM_FAR` warnings),
   `sports_get_board` (`pickem_apps` per line, `sources.pickem_apps`),
   `sports_line_moves` (`pickem_apps` steps) and `sports_compare_payouts`
@@ -1394,7 +1477,12 @@ AI call and no paid feed.
   against the box scores (`<sport>/stale-lines.json`, the model check's
   `stale_line`). It becomes a pick rule only when the picks that went with a
   stale line have 30+ decided results whose whole 95% range clears the 57.7%
-  break-even; from then a pick against a stale line is dropped. Switch:
+  break-even; from then a pick against a stale line is dropped. Since
+  2026-12-22 (`stale-line-2`) a book step whose two prices carry more than
+  10% of margin together (`wideStep`, a thin exchange ladder) is not counted
+  as a book line; the record re-grades from scratch when the version changes,
+  and only picks flagged under the current version count toward the rule.
+  Switch:
   `SPORTS_STALE_LINE=0`, or the Owner Settings site switch "Sports stale-line
   flag" (also off when line history is off).
 - **Kalshi player props (`lib/sports/kalshi-props.mjs`).** Kalshi's free
@@ -2932,6 +3020,19 @@ Update Checker lists the pages as on-demand.
   the two lines. It is used only within 2 units or 20% of the book line, is
   labeled `anchored` / `book_anchored` with the line it came from, and its gap
   to the model equals the gap at that book line.
+- **Books on different numbers (2026-12-22).** When some books post the
+  slip's line and others only nearby numbers (common for NFL: 25 of 40 lines
+  had no book chance on Dec 16), `pointChance` moves each nearby number to the
+  slip's line by the model's own step (same 2 units / 20% limit), keeps it
+  inside what that book's own lines pin it to, and takes the median over every
+  book (`mixed_model_step`, with `priced_books` / `moved_books`; each moved
+  book reads `moved_by_model_step`). With no model forecast, two or more books
+  on the exact line give the chance (`exact_books_only`). Display, Pick
+  Builder and MCP only: the issued NFL and NBA picks keep their own rules.
+- **NBA Cup final.** The Cup Championship game (`season_type` `CUP`) does not
+  count in the NBA's season totals, so season averages on the player page and
+  route (`seasonSummary`) leave it out (`cup_left_out`); last-N windows keep
+  it.
 - **Real-line warning.** `realLinesCheck` flags a stat from 100 real
   PrizePicks lines when its Brier score is no better than an even 50%
   (`real_lines_check` on forecasts; provisional until 300, the validation gate).
