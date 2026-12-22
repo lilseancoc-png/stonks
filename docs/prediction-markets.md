@@ -66,7 +66,21 @@ needs a workflow env line.
 | Venue | Endpoint | Used for |
 |---|---|---|
 | Kalshi | `https://api.elections.kalshi.com/trade-api/v2` (`/series`, `/events?min_close_ts=…&with_nested_markets=true`, `/markets?tickers=`, `/series/{s}/markets/{t}/candlesticks`, `/historical/markets/{t}/candlesticks` as the fallback for older markets) | Contracts, prices, hourly and daily history, settled release ladders |
-| Polymarket | Gamma (`/events`, `/markets`) and CLOB (`/prices-history`) | Contracts, prices, hourly and daily history |
+| Polymarket | Gamma (`/events`, `/markets`) and the Data API (`https://data-api.polymarket.com/v2/prices-history`, `POLY_DATA`) | Contracts, prices, 30-minute history for the last 88 days, 3-hour history before that |
+
+**Polymarket price history (2026-12-22).** Polymarket retired the CLOB's
+`/prices-history` on 2026-12-11 (HTTP 410), so contracts added after that day
+got no history and missed closes were not filled in. `polyHistory` now reads
+the replacement: `token_id`, `start` / `end` (at most 15 days a request) and
+`bucket_seconds=1800`, or `interval=max&bucket_seconds=10800` for the whole
+life, following `pagination.next_cursor`. Polymarket keeps 30-minute prices for
+at least 90 days, so a new contract's fill is one whole-life read (coarse
+values, charts only) plus up to six 15-day pieces. A bucket is stamped with its
+start; its price is filed at its end, so the 15:30 bucket is the 16:00 ET close
+and nothing is dated before it was known. Only buckets with trades are listed:
+the last price stands until the next trade. The payout point a settled market's
+history ends with is dropped. Fills that ended on the 410 are read again once
+(`backfill.v2`).
 
 Neither venue is reachable from the build sandbox; the first live bake is the
 real check. `lib/source-health.mjs` lists both as sources.
