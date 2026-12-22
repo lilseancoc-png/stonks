@@ -189,6 +189,35 @@ export function renderValuationLabJs() {
       (mrows ? '<h4>Inputs we collect but some names lack</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>Input</th><th>Missing for</th></tr></thead><tbody>' + mrows + '</tbody></table></div>' : '') +
       (nrows ? '<h4>Data the site does not collect yet</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>What and why</th><th>Free source</th></tr></thead><tbody>' + nrows + '</tbody></table></div>' : '') + '</details>';
   }
+  // Reality checks (2026-12-22): the growth the price needs against how often
+  // companies like it delivered that, red flags in its own SEC filings, and
+  // how much of its sales rest on a few customers.
+  var VL_FLAG = { serious: ['Red flag', 'high'], watch: ['Watch', 'medium'], clear: ['Clear', 'ok'], unread: ['Not read yet', 'medium'] };
+  function vlSafeLink(u){ var s = String(u || ''); return s.indexOf('https://') === 0 ? s : ''; }
+  function vlFiledHtml(fl){
+    if (!fl) return '';
+    var lv = VL_FLAG[fl.level] || VL_FLAG.unread;
+    var li = (fl.items || []).map(function(x){
+      var link = vlSafeLink(x.link);
+      return '<li>' + escapeHtml(x.label) + (x.open ? '' : ' <span class="hint">(' + (x.cured ? 'since filed, ' + escapeHtml(x.cured) : 'past') + ')</span>') + ' · ' + escapeHtml(x.form || '') + ' ' + escapeHtml(x.date || '') + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Filing</a>' : '') + (x.quote ? '<div class="vl-news-n">"' + escapeHtml(String(x.quote).slice(0, 320)) + '"</div>' : '') + '</li>';
+    }).join('');
+    return '<h4 class="slp-h4">Its own SEC filings</h4><p><span class="vl-news-imp vl-news-' + lv[1] + '">' + lv[0] + '</span> ' + (li ? '' : escapeHtml(fl.read || '')) + '</p>' + (li ? '<ul class="ql-lines">' + li + '</ul>' : '');
+  }
+  function vlCustomersHtml(c){
+    if (!c || !((c.customers || []).length || (c.groups || []).length)) return '';
+    var rows = (c.customers || []).concat(c.groups || []).map(function(x){ return escapeHtml(x.name) + ' ' + Math.round(x.share * 100) + '%'; }).join(' · ');
+    return '<h4 class="slp-h4">Largest customers</h4><p>' + rows + ' <span class="hint">of revenue, ' + escapeHtml(c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + escapeHtml(c.periodEnd || '') + (vlFin(c.topSum) && c.customers.length > 1 ? ' (together ' + Math.round(c.topSum * 100) + '%)' : '') + '. As named in its ' + escapeHtml(c.form || 'SEC') + ' report; companies must list customers of 10% or more.</span></p>';
+  }
+  function vlChecksHtml(row, a){
+    var o = a.outside, parts = '';
+    if (o && o.lines && o.lines.length){
+      var tag = o.level === 'rare' ? ['Rare', 'high'] : o.level === 'uncommon' ? ['Uncommon', 'medium'] : ['In line with history', 'ok'];
+      parts += '<h4 class="slp-h4">Growth the price needs, against history</h4><p><span class="vl-news-imp vl-news-' + tag[1] + '">' + tag[0] + '</span> <button type="button" class="vl-preset' + (vlState.scenario === 'outside' ? ' vl-on' : '') + '" data-vl-preset="outside" title="Set growth to what the middle company like it went on to do">Try the outside view</button></p><ul class="ql-lines">' +
+        o.lines.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' + (row.outside && row.outside.caveat ? '<p class="hint">Fiscal years since ' + escapeHtml(row.outside.from) + '. ' + escapeHtml(row.outside.caveat) + '</p>' : '');
+    }
+    parts += vlFiledHtml(row.filings) + vlCustomersHtml(row.concentration);
+    return parts ? '<div class="vl-card vl-news" id="vl-checks"><h3 class="vl-h3">Reality checks</h3>' + parts + '</div>' : '';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -575,7 +604,7 @@ export function renderValuationLabJs() {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlChecksHtml(row, a) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +

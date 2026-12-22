@@ -99,6 +99,9 @@ import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
 import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../lib/news-evidence.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
+import { GROWTH_BASE_RATES_PATH, outsideViewEnabled } from "../lib/valuation-base-rates.mjs";
+import { concentrationFacts, pickConcentration, CONCENTRATION_VERSION, CONCENTRATION_REREADS } from "../lib/customer-concentration.mjs";
+import { FILING_FLAGS_KEY, filingFlagsEnabled, refreshFilingFlags, buildFilingFlags } from "../lib/filing-flags.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
@@ -240,6 +243,7 @@ import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructur
 import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVote, flowVotesBySymbol } from "../lib/flow-direction.mjs";
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
+import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
@@ -2244,9 +2248,10 @@ async function fetchFundamentals(symbol) {
         dividends: num(row?.cashDividendsPaid),
         capex: capexQ,
         debtRepay: num(row?.repaymentOfDebt),
+        stockPay: num(row?.stockBasedCompensation),
       };
     })
-    .filter((q) => q.date && (q.ocf != null || q.fcf != null || q.buyback != null || q.dividends != null || q.capex != null || q.debtRepay != null))
+    .filter((q) => q.date && (q.ocf != null || q.fcf != null || q.buyback != null || q.dividends != null || q.capex != null || q.debtRepay != null || q.stockPay != null))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   // Keep the quarterly inputs behind the Top Picks CapEx-quality read. CapEx
@@ -2301,6 +2306,13 @@ async function fetchFundamentals(symbol) {
     if (q.fcf != null) fcfByDate.set(q.date, { date: q.date, value: q.fcf });
   }
   const fcfHistory = [...fcfByDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-12);
+  // Stock pay per quarter, so free cash flow can be read after it
+  // (lib/stock-pay.mjs). Accumulated like the rest.
+  const stockPayHistory = mergeQuarterValues(
+    priorFund?.stockPayHistory,
+    cashflowQuarters.filter((q) => q.stockPay != null).map((q) => ({ date: q.date, value: q.stockPay })),
+  );
+  const stockPay = stockPayOf({ fcfHistory, stockPayHistory, revenueHistory });
 
   // Trailing-4-reported-quarter capital allocation, sign-flipped to positive
   // "cash deployed" dollars (the statement reports outflows negative).
@@ -2521,6 +2533,8 @@ async function fetchFundamentals(symbol) {
     netIncomeHistory,
     netMarginHistory,
     fcfHistory,
+    stockPayHistory,
+    stockPay,
     capexHistory,
     operatingCashFlowHistory,
     capitalAllocation,
@@ -2889,7 +2903,7 @@ function parseXbrlRevenueFacts(xml) {
       facts.push({ concept, contextRef: cm[1], value, currency });
     }
   }
-  return { contexts, facts };
+  return { contexts, facts, customers: concentrationFacts(xml, contexts) };
 }
 
 function periodDays(ctx) {
@@ -3283,6 +3297,7 @@ function pickCompanyAxisBreakdown(facts, contexts, pattern, periodPredicate, tot
 //        ratio, so a quarterly `Product` rollup at ~0.93× of total is
 //        dropped instead of inflating the donut. Re-parse cached accessions.
 const SEGMENT_PARSER_VERSION = 15;
+let _customerRereads = 0;
 
 // Forms we'll try to extract segment data from. 10-K + 10-Q cover
 // US-GAAP filers; 20-F + 6-K cover foreign private issuers (NVO, ASML,
@@ -3367,7 +3382,11 @@ export async function fetchRevenueSegments(symbol) {
   } catch {}
   const cached = existing?.fundamentals?.segments;
   const cacheValid = cached && cached.parserVersion === SEGMENT_PARSER_VERSION;
-  if (cacheValid && cached.fetchedDate === today) return cached;
+  // The largest-customer block (lib/customer-concentration.mjs) came later:
+  // an older cached parse is read again once, a few companies a build, and
+  // keeps serving meanwhile.
+  const wantsCustomers = cacheValid && cached.customersVersion !== CONCENTRATION_VERSION && _customerRereads < CONCENTRATION_REREADS;
+  if (cacheValid && cached.fetchedDate === today && !wantsCustomers) return cached;
 
   // Transient SEC failures (5xx, timeouts, rate limits) must NOT wipe
   // previously-good segment data. Always fall back to cached on errors.
@@ -3385,7 +3404,8 @@ export async function fetchRevenueSegments(symbol) {
   // parsed today. The bake runs ~3x/day but new 10-Q/10-K filings only
   // drop quarterly, so most bakes hit this path.
   const targetAccessions = filings.map((f) => f.accession).join("|");
-  if (cacheValid && cached.sourceAccessions === targetAccessions) {
+  if (wantsCustomers) _customerRereads++;
+  if (cacheValid && cached.sourceAccessions === targetAccessions && !wantsCustomers) {
     return { ...cached, fetchedDate: today };
   }
 
@@ -3562,6 +3582,10 @@ export async function fetchRevenueSegments(symbol) {
   const productAxis = pickAxis(productByPeriodQ, productByPeriodA);
   const geographicAxis = pickAxis(geoByPeriodQ, geoByPeriodA);
 
+  const concentration = pickConcentration(
+    parsedFilings.map(({ filing, parsed }) => ({ filed: filing.filingDate, form: filing.form || null, facts: parsed.customers })),
+    { label: formatMemberName });
+
   if (!productAxis && !geographicAxis) {
     if (_edgarLogCount < 5) {
       console.log(
@@ -3569,7 +3593,11 @@ export async function fetchRevenueSegments(symbol) {
       );
       _edgarLogCount++;
     }
-    return fallback();
+    const prior = fallback();
+    if (prior?.product || prior?.geographic) return { ...prior, ...(concentration ? { concentration } : {}), customersVersion: CONCENTRATION_VERSION };
+    // A one-segment company can still name its large customers: keep that
+    // block alone (every reader checks product / geographic before drawing).
+    if (!concentration) return prior;
   }
 
   // Resolve a representative currency from all parsed facts (dominant ISO).
@@ -3608,6 +3636,8 @@ export async function fetchRevenueSegments(symbol) {
       previousPeriod: geographicAxis.previousPeriod,
       previousTotal: geographicAxis.previousTotal,
     } : null,
+    ...(concentration ? { concentration } : {}),
+    customersVersion: CONCENTRATION_VERSION,
     currency: cur,
     fetchedDate: today,
     sourceAccessions: targetAccessions,
@@ -20431,13 +20461,17 @@ function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = fal
     capexBits.length ? capexBits.join(" · ") : null, capexWhy, capexQuality.available));
 
   // Free cash flow TTM. Score stays the TTM sign; the value string cites the
-  // quarterly FCF track's consistency when the series has accumulated.
-  const fcf = pnumN(f.freeCashFlow);
+  // quarterly FCF track's consistency when the series has accumulated. Since
+  // 2026-12-22 the sign is read AFTER stock pay (lib/stock-pay.mjs): pay in
+  // shares is a cost the statement adds back.
+  const { value: fcf, basis: fcfBasis } = fcfForScore(f);
+  const fcfAfterPay = fcfBasis === "after-stock-pay";
   const fcfHx = Array.isArray(f.fcfHistory) ? f.fcfHistory.filter((x) => pnumN(x?.value) != null) : [];
   const fcfPosQ = fcfHx.filter((x) => Number(x.value) > 0).length;
   const fcfVal = fcf == null ? null
-    : (fcf > 0 ? "positive" : "negative") + (fcfHx.length >= 4 ? ` (${fcfPosQ}/${fcfHx.length}q positive)` : "");
-  out.push(sig("fcf", "Free cash flow", fcf == null ? 0 : fcf > 0 ? 1 : -1, fcfVal, "TTM FCF sign", fcf != null));
+    : (fcf > 0 ? "positive" : "negative") + (fcfAfterPay ? " after stock pay" : "")
+      + (fcfHx.length >= 4 ? ` (${fcfPosQ}/${fcfHx.length}q positive${fcfAfterPay ? " before it" : ""})` : "");
+  out.push(sig("fcf", "Free cash flow", fcf == null ? 0 : fcf > 0 ? 1 : -1, fcfVal, fcfAfterPay ? "TTM FCF sign, stock pay counted as a cost" : "TTM FCF sign", fcf != null));
 
   // Net margin trend and the forward trajectory are no longer scored here:
   // both re-counted inputs this pillar already scores (guidance, revisions,
@@ -30183,7 +30217,8 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   if (pnum(f.targetMeanPrice) != null && spot != null) fb.push(`analyst target $${pnum(f.targetMeanPrice).toFixed(0)} (${pct((pnum(f.targetMeanPrice) / spot - 1) * 100)} vs spot)`);
   const g = d.aiSignals?.guidance?.direction; if (g && g !== "none") fb.push(`guidance ${g}`);
   if (pnum(f.trailingPE) != null) fb.push(`P/E ${pnum(f.trailingPE).toFixed(1)}`);
-  if (pnum(f.freeCashFlow) != null) fb.push(`FCF ${pnum(f.freeCashFlow) >= 0 ? "positive" : "negative"}`);
+  const fcfRead = fcfForScore(f);
+  if (fcfRead.value != null) fb.push(`FCF ${fcfRead.value >= 0 ? "positive" : "negative"}${fcfRead.basis === "after-stock-pay" ? " after stock pay" : ""}`);
   if (pnum(f.shortPercentOfFloat) != null && pnum(f.shortPercentOfFloat) >= 10) fb.push(`short interest ${pnum(f.shortPercentOfFloat).toFixed(0)}% of float`);
   if (pnum(f.dividendYield) != null && pnum(f.dividendYield) > 0) fb.push(`div yield ${pnum(f.dividendYield).toFixed(1)}%`);
   if (pnum(f.beta) != null) fb.push(`beta ${pnum(f.beta).toFixed(2)}`);
@@ -30762,7 +30797,11 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
       const c = F.compute(now, def.inputs);
       let imp = {};
       try { imp = F.implied(now, def.inputs) || {}; } catch { imp = {}; }
-      out = { value: pnum(c?.value), street: pnum(c?.methods?.street?.value), used: Array.isArray(c?.used) ? c.used : [], impliedG1: pnum(imp.g1), inputG1: pnum(c?.inputs?.g1) };
+      // The outside view (2026-12-22): how often companies growing this fast
+      // delivered the growth today's price needs. Null when the switch is off.
+      let view = null;
+      try { view = outsideViewEnabled() ? F.outside(now, def.inputs, imp) : null; } catch { view = null; }
+      out = { value: pnum(c?.value), street: pnum(c?.methods?.street?.value), used: Array.isArray(c?.used) ? c.used : [], impliedG1: pnum(imp.g1), inputG1: pnum(c?.inputs?.g1), outside: view };
     } catch { out = null; }
     calcMemo[sym] = out;
     return out;
@@ -32279,6 +32318,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // whether this call opened under it (Track Record divider + split).
       ...(callReliefEnabled() ? { callReliefVersion: CALL_RELIEF_VERSION } : {}),
       ...(callReliefEnabled() && p.callRelief ? { callRelief: true } : {}),
+      // Free cash flow read after stock pay (lib/stock-pay.mjs, since
+      // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
+      ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).
@@ -42726,6 +42768,36 @@ async function main() {
   }
   // Each stock's people view rides its own per-ticker file (public).
   attachCorporateViews(chains, corporate);
+  // Filing red flags (lib/filing-flags.mjs, 2026-12-22, owner: "implement
+  // 1-4"): late-filing notices, auditor changes and withdrawn statements from
+  // the Leadership collector's filing list, plus one read of each company's
+  // newest 10-Q / 10-K for "controls not effective" and going-concern
+  // sentences (rules only, no AI; once per report). Rides each stock's public
+  // research file as `filingFlags`; the valuation umbrella and the MCP read
+  // it. Changes no grade and blocks nothing. FILING_FLAGS=0 keeps the stored
+  // state and attaches nothing. Non-fatal.
+  let filingFlagsState = await readPriorDataJson(FILING_FLAGS_KEY);
+  if (!filingFlagsEnabled()) console.log("[filing-flags] off (FILING_FLAGS=0)");
+  else if (corporate?.companies) {
+    try {
+      const decisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
+      const flagSyms = TICKERS.filter((s) => SECTORS[s] !== "ETF" && corporate.companies[s]);
+      const nowMs = Date.parse(builtAtIso) || Date.now();
+      const out = await refreshFilingFlags({
+        prior: filingFlagsState, companies: corporate.companies, symbols: flagSyms, userAgent: SEC_USER_AGENT, nowMs,
+        // Three reports at most on the Top Picks runs, twenty on the others.
+        maxDocs: decisionRun ? 3 : 20, deadlineMs: decisionRun ? 15_000 : 75_000,
+      });
+      filingFlagsState = out.state;
+      const blocks = buildFilingFlags(out.state, corporate.companies, flagSyms, { nowMs });
+      const levels = {};
+      for (const [sym, b] of Object.entries(blocks)) { levels[b.level] = (levels[b.level] || 0) + 1; if (chains[sym]) chains[sym].filingFlags = b; }
+      // Counts only: this log is public.
+      console.log(`[filing-flags] ${out.stats.read} report(s) read of ${out.stats.requests} asked, ${out.stats.waiting} waiting; levels ${JSON.stringify(levels)}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s): ${out.stats.errors[0]}` : ""}`);
+    } catch (err) {
+      console.warn(`[filing-flags] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
   // Company credit (lib/company-credit.mjs, 2026-12-01): each covered
   // company's bond spread over Treasuries from the iShares USIG / HYG daily
   // holdings files (once per ET day, plus a backfill of past dates on the
@@ -42867,6 +42939,7 @@ async function main() {
     { staleCopies: staleTickerCopies },
   );
   if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
+  if (filingFlagsState) await writeFile(resolve(DATA_DIR, FILING_FLAGS_KEY), JSON.stringify(filingFlagsState), "utf8").catch((err) => console.warn(`[filing-flags] state not written — ${err.message}`));
   if (tastyMetrics) await writeFile(resolve(DATA_DIR, TASTY_METRICS_KEY), JSON.stringify(tastyMetrics), "utf8").catch(() => console.warn("[tastytrade] file not written"));
   if (schwabMarket) await writeFile(resolve(DATA_DIR, SCHWAB_FILE_KEY), JSON.stringify(schwabMarket), "utf8").catch(() => console.warn("[schwab] file not written"));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
@@ -44234,6 +44307,8 @@ async function main() {
         chains, symbols: TICKERS, sectors: SECTORS, industries: INDUSTRY_OF_TICKER,
         bands: valuationBandsPayload, scenarioEngine, grades: gradesIndex, earningsForecast: forecastForLab,
         growthProfileOf: (sym, label) => { const key = growthProfileKeyFor(sym, label); return key ? { key, ...GROWTH_PROFILES[key] } : null; },
+        // How often companies growing this fast kept it up (2026-12-22).
+        growthBaseRates: outsideViewEnabled() ? JSON.parse(await readFile(resolve(ROOT, GROWTH_BASE_RATES_PATH), "utf8").catch(() => "null")) : null,
         macro: macroBackdrop, rfrPct: Number.isFinite(riskFreeRate?.rate) ? riskFreeRate.rate * 100 : null,
         partyTracker, partyNow: macroPartyOnDate(etDateKey(new Date(builtAtIso))), partyTilt: macroPartyTiltFor, kindEtf: MACRO_KIND_PARTY_ETF, kindOf: macroContextKindOf,
         builtAtIso,
