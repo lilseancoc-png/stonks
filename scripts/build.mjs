@@ -35,7 +35,7 @@ import { topPicksMarket, topPicksMarketSources } from "../lib/top-picks-market.m
 import { callRelief, callReliefEnabled, reliefAssessment, reliefApplies, CALL_RELIEF_VERSION } from "../lib/top-picks-call-relief.mjs";
 import { advanceMarketStudy, marketStudyView, unavailableMarketStudyView, MARKET_STUDY_FILE } from "../lib/top-picks-market-study.mjs";
 import { leveragedEntryPlan, shareEntryPayoff, pickDisplayDecision } from "../lib/research-display.mjs";
-import { buildGradeResearch, emptyGradeResearch, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
+import { buildGradeResearch, emptyGradeResearch, betaBefore, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
 import { dirname, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { buildMacroContext, buildCycleTrail, CARD_LENDER_SYMS, KIND_LABELS as MACRO_KIND_LABELS, fitSentence as macroFitSentence, contextLines as macroContextLines, MACRO_CANDIDATE_FRED, partyOnDate as macroPartyOnDate, partyTiltFor as macroPartyTiltFor, KIND_PARTY_ETF as MACRO_KIND_PARTY_ETF } from "../lib/macro-context.mjs";
@@ -84,7 +84,7 @@ import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/new
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
 import { mlRankerEnabled, mlRankRows, addMlRankToShadow, loadMlModel } from "../lib/ml-ranker.mjs";
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
-import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
+import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, newsPositionPutsEnabled, newsPutRuleVersion, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
@@ -92,7 +92,9 @@ import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
-import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, callSessionOf, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
+import { createReleaseReader, filingTextEnabled, releaseStatsLine } from "../lib/filing-release-text.mjs";
+import { newsReadScoreEnabled, markEventText, scoreNewsReads, newsReadEvidenceTest } from "../lib/news-read-score.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -32140,7 +32142,8 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
     }
     // NEWS AGAINST THE TRADE (lib/news-positions.mjs, 2026-11-29): the
     // company is a buyout target, or a clear thesis killer (a guidance cut or
-    // a restatement / bankruptcy / major legal blow, the price confirming).
+    // a restatement / bankruptcy / major legal blow, the price confirming; for
+    // a put, 2026-12-22, new good news the price confirms).
     // The trade closes through the thesis-broken path, marked closeWhy "news".
     if (!res && opts.newsCloses && typeof opts.newsCloses.get === "function" && opts.newsCloses.has(pickTradeId(e))) {
       const why = opts.newsCloses.get(pickTradeId(e));
@@ -32279,6 +32282,10 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // whether this call opened under it (Track Record divider + split).
       ...(callReliefEnabled() ? { callReliefVersion: CALL_RELIEF_VERSION } : {}),
       ...(callReliefEnabled() && p.callRelief ? { callRelief: true } : {}),
+      // Puts close on confirmed good news (since 2026-12-22,
+      // lib/news-positions.mjs): the rule version while it is on (Track
+      // Record divider). A close under it carries newsClose.rule "good-news".
+      ...(newsPutRuleVersion(process.env) ? { newsPutVersion: newsPutRuleVersion(process.env) } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).
@@ -39555,6 +39562,9 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
     const cleaned = cleanNewsEvents(parsed?.events, { headlines, filings: eventInputs.filings, call: eventInputs.call, builtAtIso: builtAt, isAbout: eventInputs.isAbout, refs: eventInputs.refs });
     const have = new Set(cleaned.events.map((e) => e.title));
     events = { list: [...cleaned.events, ...filingHardEvents(eventInputs.filings, { builtAtIso: builtAt, refs: eventInputs.refs }).filter((e) => !have.has(e.title))], dropped: cleaned.dropped };
+    // Whether the read had each story's text or only its headline, for the
+    // read's own score (lib/news-read-score.mjs).
+    events.list = markEventText(events.list, { headlines, filings: eventInputs.filings });
   }
 
   return { news, judgment, catalysts, events };
@@ -39884,6 +39894,12 @@ let _newsEventCoverage = null;
 export function newsEventCoverageOfRun() { return _newsEventCoverage; }
 function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}) {
   const started = Date.now();
+  // The text of a filing's own press release (lib/filing-release-text.mjs,
+  // 2026-12-22), read only for a stock that is about to get a fresh read.
+  const releases = filingTextEnabled(process.env) ? createReleaseReader({ userAgent: SEC_USER_AGENT }) : null;
+  // The stored report session (before the open / after the close) dates an
+  // after-close call after that day's close (callSessionOf).
+  const earningsStoreReady = readEarningsEventsHistory().catch(() => null);
   let secList = null;
   const secReady = (async () => {
     if (!secEvents) return secPriorEvents || [];
@@ -39894,12 +39910,22 @@ function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}
     return secList;
   })();
   return {
+    releaseStats: releases?.stats || null,
+    // The filing rows with their release text, and the texts to keep in the
+    // read's cache entry (`kept`: accession -> { text, kind }).
+    async withReleaseText(filings, kept) {
+      return releases && filings?.length ? releases.attach(filings, kept || null) : { filings: filings || [], kept: {} };
+    },
     async forSymbol(sym, data, headlines) {
       const fund = SECTORS[sym] === "ETF";
       const filings = fund ? [] : filingsFor(await secReady, sym);
       let call = null;
       if (!fund) {
-        try { call = callChangesFor(JSON.parse(await readFile(resolve(DATA_DIR, `transcript-${sym}.json`), "utf8"))); } catch { call = null; }
+        try {
+          const brief = JSON.parse(await readFile(resolve(DATA_DIR, `transcript-${sym}.json`), "utf8"));
+          const session = callSessionOf(brief?.callDate, { events: (await earningsStoreReady)?.tickers?.[sym]?.events, filings });
+          call = callChangesFor(brief, Date.now(), { session });
+        } catch { call = null; }
       }
       const moves = new Map();
       // Event labels v2 (2026-12-03): a headline that reports a move ("Soars
@@ -40079,6 +40105,10 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
         // publisher + date — the AI prompt knows how to ground a take in that.
         const headlines = await enrichHeadlinesWithBodies(rawHeadlines);
         const withBody = headlines.filter((h) => h.body).length;
+        // A company's own press release under its 8-K line (NEWS_FILING_TEXT).
+        // Texts already read ride the prior cache entry, by accession.
+        const release = eventInputs ? await eventSources.withReleaseText(eventInputs.filings, prior?.filingText) : null;
+        if (release) eventInputs.filings = release.filings;
         const { news, judgment, catalysts, events } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null);
         // Preserve the independent signal extraction across a broader
         // judgment-cache rollover. Its exact signature + age guard decide
@@ -40093,6 +40123,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
         nextCache[sym] = {
           sig, metaSig, titles, headlineContent, spot: data.spot, news, judgment, catalysts,
           ...(events ? { events: events.list } : {}),
+          ...(release && Object.keys(release.kept).length ? { filingText: release.kept } : {}),
           ...priorSignals,
         };
         if (events) {
@@ -40153,6 +40184,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
   if (eventSources) {
     evCov.failed = Math.max(0, evCov.names - evCov.read - (evCov.noNews || 0));
     console.log(`News events: ${evCov.read}/${evCov.names} names read (${evCov.fresh} fresh), ${evCov.events} events, ${evCov.dropped} dropped as unsupported, ${evCov.failed} without a read.`);
+    if (eventSources.releaseStats) console.log(releaseStatsLine(eventSources.releaseStats));
   }
   console.log(`Ticker-judgment cache: ${reused}/${entries.length} reused from the prior build.`);
   console.log(`Ticker-judgment cache misses: ${summarizeTickerJudgmentMisses(missBySym)}.`);
@@ -44670,7 +44702,15 @@ async function main() {
       ].filter(Boolean);
       const actOk = newsPositionActEnabled(process.env) && newsEventsFeed?.state !== "fail";
       if (newsPositionActEnabled(process.env) && !actOk) console.log(`News against open trades: closes held this run (the event read's data check failed: ${newsEventsFeed?.why?.join("; ") || "no detail"}).`);
-      newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), nowIso: builtAtIso, act: actOk });
+      // The good-news rule for puts also reads the move by the stock's own
+      // beta (60 sessions), so a high-beta stock riding a market bounce does
+      // not count as good news confirmed.
+      const betaSeries = seriesFromChains(Object.fromEntries(["SPY", ...new Set(trades.filter((t) => !t.long).map((t) => t.symbol))].map((s) => [s, chains[s]])), { asOf: builtAtIso });
+      const movesOf = (sym, ev) => {
+        const m = eventMoveSince(ev, chains[sym], chains.SPY);
+        return m && betaSeries[sym] ? { ...m, beta: betaBefore(betaSeries[sym], betaSeries.SPY, ev?.at) } : m;
+      };
+      newsPositionCheck = checkNewsPositions({ trades, events: eventsBySym, moves: movesOf, nowIso: builtAtIso, act: actOk, puts: newsPositionPutsEnabled(process.env) });
       const lv = (l) => newsPositionCheck.rows.filter((r) => r.level === l).length;
       // Counts only: this log is public.
       console.log(`News against open trades: ${trades.length} trade(s) checked; ${lv("flag")} flag, ${lv("tighten")} tighten, ${lv("close")} close${newsPositionCheck.closes.size ? ` (${newsPositionCheck.closes.size} to close${refreshTopPicks ? " this run" : " at the next decision run; engine trades at the next engine pass"})` : ""}.`);
@@ -44981,7 +45021,7 @@ async function main() {
       }
       const act = newsPositionActEnabled(process.env);
       const upd = updateNewsPositionLog(newsPositionLogPrev, { rows: newsPositionCheck.rows, open: openNow, closed: closedNow, nowIso: builtAtIso });
-      const summary = newsPositionSummary(upd.log, { act, flags: true });
+      const summary = newsPositionSummary(upd.log, { act, flags: true, puts: newsPositionPutsEnabled(process.env) });
       await writeFile(resolve(DATA_DIR, NEWS_POSITIONS_KEY), JSON.stringify({ ...upd.log, summary }), "utf8");
       newsPositionSummaryToday = summary;
       console.log(`wrote data/${NEWS_POSITIONS_KEY} — ${upd.added} new row(s), ${summary.counts.open} open, ${upd.log.rows.length} logged`);
@@ -44997,7 +45037,7 @@ async function main() {
   // Track Record can show the latest snapshot days. The shadow-signal table
   // (lib/shadow-research.mjs) rides the same file and the evidence board.
   let shadowResearchToday = null;
-  let newsEventLogToday = null, newsEventMeasureToday = null, gradeV2HistoryToday = null, gradeV2MeasureToday = null;
+  let newsEventLogToday = null, newsEventMeasureToday = null, newsReadScoreToday = null, gradeV2HistoryToday = null, gradeV2MeasureToday = null;
   try {
     let dailySnap = { days: [] };
     let picksSnap = null;
@@ -45039,6 +45079,25 @@ async function main() {
       if (eventSecondCheckState) {
         upd.log.secondCheck = eventSecondCheckState;
         if (upd.log.review) upd.log.review = { ...upd.log.review, secondCheck: secondCheckSummary(eventSecondCheckState, process.env, etDateKey(new Date(builtAtIso))) };
+      }
+      // Was the read right? (lib/news-read-score.mjs, 2026-12-22): each new
+      // story's direction against the stock's first two sessions after the
+      // market and sector, and the big moves the read skipped or underrated.
+      // Rides the Owner-only log; measurement only, counts only in this log.
+      if (logOn && newsReadScoreEnabled(process.env)) {
+        try {
+          newsReadScoreToday = scoreNewsReads(upd.log, {
+            prior: newsEventLogPrev?.readScore || null, series: researchSeries, sectors: SECTORS, builtAtIso,
+            sessionOf: (sym, date) => earningsHxStore?.tickers?.[sym]?.events?.find((e) => e?.date === date)?.session || null,
+            isFund: (sym) => SECTORS[sym] === "ETF",
+            headlinesOf: (sym) => chains[sym]?._signalHeadlines || chains[sym]?.news?.headlines || [],
+          });
+          upd.log.readScore = newsReadScoreToday;
+          const o = newsReadScoreToday.overall, b = newsReadScoreToday.blind, m = newsReadScoreToday.bigMoves;
+          console.log(`  · news read score: ${o.n} scored${o.n ? `, ${Math.round(o.rate * 100)}% right (chance ${Math.round(o.chance * 100)}%)` : ""}; ${b.n} read before the reaction${b.n ? `, ${Math.round(b.rate * 100)}% right` : ""}; ${m.n} big move(s), ${m.counts.caught} caught`);
+        } catch (err) {
+          console.warn(`[news-read] score skipped — ${String(err?.message || err).split("\n")[0]}`);
+        }
       }
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
@@ -45177,6 +45236,7 @@ async function main() {
       tradeBar: PICKS_MIN_CONVICTION, gradeModelVersion: GRADE_MODEL_VERSION, structurePolicyVersion: PICKS_STRUCTURE_POLICY_VERSION,
       extraTests: [...(regimeLabPayload?.evidence || []), ...loopTests, ...(webullW3 ? w3EvidenceTests(webullW3, todayEt) : []),
         ...(newsEventMeasureToday ? [newsEventsEvidenceTest(newsEventMeasureToday, { today: todayEt })].filter(Boolean) : []),
+        ...(newsReadScoreToday ? [newsReadEvidenceTest(newsReadScoreToday)].filter(Boolean) : []),
         ...(gradeV2MeasureToday ? [gradeV2EvidenceTest(gradeV2MeasureToday, { model: gradeV2Model })] : [])],
       shadow: shadowResearchToday,
     });

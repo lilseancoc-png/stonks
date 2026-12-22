@@ -37941,6 +37941,8 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
+    { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -37996,6 +37998,8 @@ ${renderExportBindings()}
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
     graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' } },
@@ -42531,7 +42535,7 @@ ${renderExportBindings()}
         '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
     }).join('');
     return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
-      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company, a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) or, for a put, confirmed good news closes a trade; the rest is logged to see what the news was worth.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
   function renderOpenPicks(){
