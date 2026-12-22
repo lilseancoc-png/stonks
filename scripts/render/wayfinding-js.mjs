@@ -137,11 +137,20 @@ export function renderWayfindingBindings() {
       }
       // Leading intro paragraphs (before the card's first real content).
       var kids = Array.prototype.slice.call(card.children);
+      var phone = !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
+      var explained = false;
       for (var i = 0; i < kids.length; i++){
         var k = kids[i];
-        if (k.matches('.card-header, header')) continue;
+        if (k.matches('.card-header, header, .oc-banner')) continue;
         if (k.matches('p.hint')){ about.appendChild(k); moved++; continue; }
-        if (k.matches('details.info-note')){
+        // On a phone the longer intros fold away too, so a page opens on its
+        // content; the one-line summary under the title stays.
+        if (phone && k.matches('p.use-intro')){ about.appendChild(k); moved++; continue; }
+        if (phone && k.matches('.owner-lab-intro')){
+          Array.prototype.forEach.call(k.querySelectorAll(':scope > div > p'), function(p){ about.appendChild(p); moved++; });
+          break;
+        }
+        if (!explained && k.matches('details.info-note')){
           var body = k.querySelector(':scope > .info-note-body');
           var sum = k.querySelector(':scope > summary');
           var h3 = document.createElement('h3');
@@ -151,7 +160,8 @@ export function renderWayfindingBindings() {
           if (body) about.appendChild(body);
           k.remove();
           moved++;
-          break;
+          explained = true;
+          continue;
         }
         break;
       }
@@ -208,7 +218,7 @@ export function renderWayfindingBindings() {
             '<div class="wf-meta"></div></div>' +
           '<nav class="wf-hub ui-tabs" hidden></nav>' +
           '<p class="wf-blurb"></p>' +
-          '<div class="wf-about" role="region" hidden></div>' +
+          '<div class="wf-about" role="region" aria-label="About this page" hidden></div>' +
           '<div class="wf-sibs" role="list"></div>';
         wfAdoptFirstCard(pane, head);
         var builtRow = head.querySelector('.wf-hub');
