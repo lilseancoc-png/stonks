@@ -115,7 +115,8 @@ are covering ≥5% AND the 5-session return is positive; −1 when shares short 
 far against the measured intraday curve, see "Intraday volume read").
 
 **Fundamentals** (slower, but the *event* signals still move fast):
-earnings surprise (±2; not scored when the EPS estimate is under $0.10), EPS
+earnings surprise (±2; not scored when the EPS estimate is under $0.10; see
+"Earnings surprise unit fix"), EPS
 growth and revenue growth (each −2..+2 against the name's **sector norm**, see
 below), analyst price target (+1 only at ≥20% upside, −1 at ≥10%
 downside), analyst rating *changes* (±2), P/E vs sector (±1), guidance
@@ -1303,6 +1304,33 @@ indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker
 reads `bottom-tracker.json`) reads `potential`, `emerging` or `confirmed`
 (`SHOCK_LANE_BOTTOM_STAGES`). New puts that late in a selloff chase a turn.
 `rosterMeta.shockLane` then carries `{ active: false, bottomHeld, reason }`.
+
+## Earnings surprise unit fix, December 22, 2026
+
+Yahoo's `earningsHistory` sends the surprise as a fraction (0.0509 is a 5.09%
+beat). From September 7 the build kept it as if it were already percentage
+points, so a 5.09% beat was stored as 0.05 and a 94% beat as 0.94. While that
+lasted:
+
+- The **earnings surprise** vote (±1 past 10%, ±2 past 25%) and the ±0.5 vote
+  for beats getting larger or smaller were 0 for every stock.
+- The per-stock AI news read, the stock page and Compare showed surprises such
+  as "+0.1%".
+- Grade v2's `revisions` input and the measured record of this vote (Evidence
+  board, self-improving loop) read a flat line, so their numbers for it before
+  December 22 say nothing about the vote.
+
+`yahooEpsRow` in `build.mjs` now reads the row in the right unit. A quarter with
+no surprise stays unknown (`asPctPoints` used to turn a missing value into 0),
+and `repairEpsSurprise` rebuilds the false zeros in `earnings-history.json` from
+actual against estimate, or blanks them when one is missing. The engines and the
+Earnings results page read that store, whose sources (Nasdaq and Yahoo's
+earnings dates) always sent points, so only its false zeros change there.
+
+**What it does to picks:** a stock whose last report beat by more than 10% gains
+1 to 2 points of grade, a miss loses as much, inside the ±5 fundamentals limit.
+`GRADE_MODEL_VERSION` moves to `2026-12-eps-surprise` with a dated Track Record
+divider; the record is not reset. No new AI call. Test: `picks-smoke.mjs`.
 
 ## Price pillar fixes and the entry snapshot, November 6, 2026
 
