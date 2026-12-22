@@ -1945,6 +1945,21 @@ const ANALYST_REVISION_WINDOW_DAYS = 90;
 // modules in a single round trip — we ask for the key valuation / health /
 // growth / margin / cash flow / analyst-target / rating-action slices plus the
 // earnings schedule. Failure is non-fatal: the page still grades options without it.
+// One reported quarter from Yahoo's earningsHistory. Yahoo sends the surprise as
+// a fraction (0.0509 = a 5.09% beat, checked on its own "fmt" text 2026-12-22);
+// everything here keeps percentage points. A quarter with no surprise stays null.
+export function yahooEpsRow(h) {
+  const num = (v) => (typeof v === "number" && isFinite(v) ? v : typeof v?.raw === "number" && isFinite(v.raw) ? v.raw : null);
+  const t = h?.quarter ? (h.quarter instanceof Date ? h.quarter : new Date(h.quarter)) : null;
+  return {
+    date: t && !isNaN(t.getTime()) ? t.toISOString().slice(0, 10) : null,
+    period: h?.period || null,
+    epsActual: num(h?.epsActual),
+    epsEstimate: num(h?.epsEstimate),
+    surprisePct: ehxRound(asPctPoints(num(h?.surprisePercent), "fraction"), 2),
+  };
+}
+
 async function fetchFundamentals(symbol) {
   const modules = [
     "summaryDetail",
@@ -2045,23 +2060,9 @@ async function fetchFundamentals(symbol) {
   let lastQuarter = null;
   const history = Array.isArray(eh.history) ? eh.history : [];
   for (let i = history.length - 1; i >= 0; i--) {
-    const h = history[i];
-    const actual = num(h?.epsActual);
-    if (actual == null) continue;
-    const estimate = num(h?.epsEstimate);
-    const surprisePct = num(h?.surprisePercent);
-    let date = null;
-    if (h.quarter) {
-      const t = h.quarter instanceof Date ? h.quarter : new Date(h.quarter);
-      if (!isNaN(t.getTime())) date = t.toISOString().slice(0, 10);
-    }
-    lastQuarter = {
-      date,
-      period: h.period || null,
-      epsActual: actual,
-      epsEstimate: estimate,
-      surprisePct: asPctPoints(surprisePct, "points"),
-    };
+    const row = yahooEpsRow(history[i]);
+    if (row.epsActual == null) continue;
+    lastQuarter = row;
     break;
   }
 
@@ -2070,22 +2071,9 @@ async function fetchFundamentals(symbol) {
   // any row that has at least one of actual/estimate so blanks can still slot in.
   const earningsHistory = [];
   for (const h of history) {
-    const actual = num(h?.epsActual);
-    const estimate = num(h?.epsEstimate);
-    if (actual == null && estimate == null) continue;
-    let date = null;
-    if (h.quarter) {
-      const t = h.quarter instanceof Date ? h.quarter : new Date(h.quarter);
-      if (!isNaN(t.getTime())) date = t.toISOString().slice(0, 10);
-    }
-    const surprisePct = num(h?.surprisePercent);
-    earningsHistory.push({
-      date,
-      period: h.period || null,
-      epsActual: actual,
-      epsEstimate: estimate,
-      surprisePct: asPctPoints(surprisePct, "points"),
-    });
+    const row = yahooEpsRow(h);
+    if (row.epsActual == null && row.epsEstimate == null) continue;
+    earningsHistory.push(row);
   }
 
   // Next earnings date from calendarEvents.earnings.earningsDate (an array of
@@ -7043,15 +7031,31 @@ const ehxRound = (n, places = 4) => {
 // Decimal fractions such as a stored -0.04 move become -4. Values already in
 // points (|n| > 1) are never multiplied again. Pass sourceHint when the
 // producer is known: "fraction" always ×100, "points" never ×100.
-// Yahoo/Nasdaq EPS surprise fields and stored surprisePct are already points
-// (a 0.8% beat is 0.8) — auto would turn that into 80.
+// Nasdaq's surprise table, Yahoo's earnings-dates feed and stored surprisePct are
+// already points (a 0.8% beat is 0.8), and auto would turn that into 80. Yahoo's
+// quoteSummary earningsHistory is the exception: a fraction (see yahooEpsRow).
+// A missing value (null, undefined, "") is null, never 0.
 export function asPctPoints(value, sourceHint = "auto") {
+  if (value == null || value === "") return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   if (sourceHint === "points") return n;
   if (sourceHint === "fraction") return n * 100;
   if (Math.abs(n) <= 1) return n * 100;
   return n;
+}
+
+// A report whose surprise the source left out was stored as 0, a flat "in line".
+// Rebuild it from actual and estimate when both are there, and blank it when one
+// is missing. A real 0 (actual equals estimate) stays. True when it changed.
+export function repairEpsSurprise(ev) {
+  if (!ev || (ev.surprisePct != null && ev.surprisePct !== 0)) return false;
+  const act = typeof ev.epsActual === "number" && isFinite(ev.epsActual) ? ev.epsActual : null;
+  const est = typeof ev.epsEstimate === "number" && isFinite(ev.epsEstimate) ? ev.epsEstimate : null;
+  const want = act != null && est != null && Math.abs(est) > 1e-9 ? ehxRound(((act - est) / Math.abs(est)) * 100, 2) : null;
+  if (want == null ? ev.surprisePct == null || (act != null && act === est) : ev.surprisePct === 0 && Math.abs(want) < 1) return false;
+  ev.surprisePct = want;
+  return true;
 }
 
 export async function readEarningsEventsHistory() {
@@ -7169,6 +7173,7 @@ async function fetchNasdaqEarningsSurprise(symbol) {
   const parseNum = (v) => {
     if (v == null) return null;
     const s = String(v).replace(/[$,%\s]/g, "").replace(/^\((.*)\)$/, "-$1");
+    if (!s) return null;
     const n = Number(s);
     return Number.isFinite(n) ? n : null;
   };
@@ -7573,6 +7578,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
   let backfilled = 0;
   let resolved = 0;
   let week1Repaired = 0;
+  let epsRepaired = 0;
   let estRescaled = 0;
   await runPooled(syms, EARNINGS_BACKFILL_CONCURRENCY, async (sym) => {
     const data = chains[sym];
@@ -7676,6 +7682,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
     // Week-1 drifts stamped off an in-progress bar before 2026-11-17 are
     // re-read once from the closes the bars still cover.
     week1Repaired += repairEarningsWeek1(entry, data._bars, liveDailyBarDate(data._bars, data.marketState));
+    for (const ev of entry.events) if (repairEpsSurprise(ev)) epsRepaired++;
     // Resolve / refresh passed events.
     const ivEntries = ivHistoryMap?.get?.(sym)?.entries || [];
     const guidanceStampCutoff = etDateKey(new Date(nowMs - EARNINGS_GUIDANCE_STAMP_DAYS * 86400000));
@@ -7775,7 +7782,7 @@ export async function updateEarningsEventsHistory(store, chains, ivHistoryMap) {
       entry.events = entry.events.slice(-EARNINGS_HISTORY_MAX_EVENTS);
     }
   });
-  console.log(`Earnings history: ${backfilled} tickers backfilled, ${resolved} events resolved/refreshed${week1Repaired ? `, ${week1Repaired} week-1 drift(s) re-read from closing prices` : ""}${estRescaled ? `, ${estRescaled} IV-crush move estimate(s) moved to straddle terms` : ""}.`);
+  console.log(`Earnings history: ${backfilled} tickers backfilled, ${resolved} events resolved/refreshed${week1Repaired ? `, ${week1Repaired} week-1 drift(s) re-read from closing prices` : ""}${epsRepaired ? `, ${epsRepaired} missing EPS surprise(s) rebuilt or blanked` : ""}${estRescaled ? `, ${estRescaled} IV-crush move estimate(s) moved to straddle terms` : ""}.`);
 }
 
 // Session-aware epoch (ms) for an earnings print. A bare date string anchors to
@@ -19609,9 +19616,12 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2026-11-16: the Unusual flow vote reads signed flow (lib/flow-direction.mjs:
 // side of each trade, delta dollars, next-morning OI). FLOW_SIGNED=0 keeps the
 // older vote and the older version tag.
+// 2026-12-22: the Earnings surprise vote reads Yahoo's surprise in the right
+// unit again (yahooEpsRow). Since 2026-09-07 a 20% beat was read as 0.2%, so the
+// vote was 0 for every stock.
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : PICKS_MACRO_CONTEXT ? "2026-11-signed-flow" : "2026-11-signed-flow-no-macro";
+  : PICKS_MACRO_CONTEXT ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
