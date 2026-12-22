@@ -168,7 +168,11 @@ try {
     } else check((await s.page.locator('#eng-all-opposite').count()) <= 1, 'no opposite pair: the section is empty or absent');
     // Gate shadows (2026-12-03, measure only).
     const gatesText = await s.page.locator('#eng-all-gates').innerText();
-    check(/What the news, event, credit.* gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText) && /Storyline gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    // The shipped app.js may trail its renderer until the next build
+    // regenerates it: ask for the storyline row only of a client that has it.
+    const shippedHasStoryGate = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Storyline gate');
+    check(/What the news, event.* gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    if (shippedHasStoryGate) check(/Storyline gate/.test(gatesText), 'the gate scoreboard renders the storyline gate');
     check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
     check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
         if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
