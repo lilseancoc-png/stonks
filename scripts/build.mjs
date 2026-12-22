@@ -157,7 +157,7 @@ import { loadQuantLabs, carryQuantLabs, writeQuantLabs, runQuantLabs, loadQuantL
 import { quantValuesOf } from "../lib/labs/factors.mjs";
 import { picksTradePop, stampPopResults, webullPopOutcomes, tradePopEnabled, popRows, popLabSources, loopForecastFor } from "../lib/trade-pop.mjs";
 import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
-import { refreshFilingText } from "../lib/labs/filing-text.mjs";
+import { refreshFilingText, refreshQuarterText } from "../lib/labs/filing-text.mjs";
 import { joinedRows as loopJoinedRows } from "../lib/self-loop/ledger.mjs";
 import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } from "../lib/engines/config.mjs";
 import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
@@ -45420,7 +45420,7 @@ async function main() {
         const oddsForLabs = await readJson("prediction-odds.json");
         const labsState = quantLabsLoaded.state;
         const labStocks = TICKERS.filter((sym) => SECTORS[sym] !== "ETF" && chains?.[sym]);
-        let textWaiting = null;
+        let textWaiting = null, textQWaiting = null;
         const corpForLabs = corporate || priorCorporate || null;
         if (quantLabsTextEnabled() && !refreshTopPicks && corpForLabs?.companies) {
           const text = await refreshFilingText({
@@ -45428,6 +45428,12 @@ async function main() {
             maxNames: Number(process.env.QUANT_LABS_TEXT_NAMES || 3), log: (line) => console.log(line),
           });
           labsState.text = text.store; textWaiting = text.waiting;
+          // The newest 10-Q's risk section against the last full one (fix 7).
+          const quarterText = await refreshQuarterText({
+            prior: labsState.textQ, companies: corpForLabs.companies, symbols: labStocks, userAgent: SEC_USER_AGENT,
+            maxNames: Number(process.env.QUANT_LABS_QUARTER_NAMES || 4), log: (line) => console.log(line),
+          });
+          labsState.textQ = quarterText.store; textQWaiting = quarterText.waiting;
         }
         const lastTotals = (dailyForLabs?.days || []).slice(-1)[0]?.totals || {};
         const seenIds = new Set();
@@ -45478,7 +45484,7 @@ async function main() {
           engines: { open: enginesRecord?.open || [], closed: enginesRecord?.closed || [], names: Object.fromEntries(engineIds.map((id) => [id, strategyEngineName(id)])) },
           loopRows: loopState ? loopJoinedRows(loopState.ledger, picksOutcomesState) : [],
           predictionResolved: oddsForLabs?.resolved || [],
-          earningsStore: earningsHxStore, textWaiting,
+          earningsStore: earningsHxStore, textWaiting, textQWaiting,
           // Earnings Forecast ranges, graded on quarters each range never saw
           // (the history test keeps the rows in the forecast state).
           extraSources: [

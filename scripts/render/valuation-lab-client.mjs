@@ -330,6 +330,12 @@ export function renderValuationLabJs() {
     }).join('');
     var table = '<h4 class="slp-h4">The ' + (ev.factors.length === 7 ? 'seven' : ev.factors.length) + ' factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
+    // How big tighter export rules could be, by who says so (baked at the
+    // lab's own inputs, the other factors at their odds).
+    var pol = (row.umbrella.exposure && row.umbrella.exposure.policy) || {}, ladder = '';
+    if (pol.ladder && pol.ladder.length) ladder = '<h4 class="slp-h4">If export rules tighten: how big, by who says so</h4><div class="acc-tscroll"><table class="acc-qtable vu-rungs" data-nosort><thead><tr><th>Size of the hit</th><th class="num">Share of a year\\'s sales</th><th class="num">Dollars</th><th class="num">Value if it happens</th></tr></thead><tbody>' + pol.ladder.map(function(r){
+      return '<tr><td><b>' + escapeHtml(r.label) + '</b>' + (r.used ? ' <span class="evb-pill evb-s-unclear">Our worse case</span>' : '') + '<div class="vl-detail">' + escapeHtml(r.from || '') + '</div></td><td class="num">' + vlNum(r.share * 100, 1) + '%</td><td class="num">' + (vlFin(r.usd) ? vlBig(r.usd) : '—') + '</td><td class="num">' + (vlFin(r.value) ? vlMoney(r.value) : '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div><p class="vl-cap">Smallest to largest. Values use the lab\\'s own inputs with the other factors at their odds, so they do not move with changes you make here. The SEC split shows where customers are billed, not where the product ends up.</p>';
     // Bridge from clean to ours.
     var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
     var bridge = '<h4 class="slp-h4">From clean to the Mingstreet value</h4><div class="vl-tornado vu-bridge"><div class="vl-tr"><span class="vl-tr-l">Clean value</span><span></span><span class="vl-tr-v">' + vlMoney(ev.clean) + '</span></div>' + ev.bridge.map(function(b){
@@ -351,7 +357,7 @@ export function renderValuationLabJs() {
     var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
     if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
     else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\\'s values are logged and graded against the price 91 days later.';
-    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + bridge + change +
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + ladder + bridge + change +
       '<p class="vl-cap">Odds come from written rules on the build\\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings, and which way rates, spreads, bond sales, capex, sector money and the price are moving). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){

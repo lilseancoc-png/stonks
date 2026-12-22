@@ -21,7 +21,7 @@ import { evaluateFactors, publicFactorRows, exposures, gradeVsFactors, foldPanel
 import { pressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { evaluateUniverse, UNIVERSE_FACTORS } from "../lib/labs/factor-universe.mjs";
 import { universeFixture } from "./fixtures/factor-universe.mjs";
-import { htmlToLines, riskSection, sectionOf, compareSections, refreshFilingText, buildFilingLab, archiveUrl, FILING_TEXT_VERSION } from "../lib/labs/filing-text.mjs";
+import { htmlToLines, riskSection, sectionOf, compareSections, refreshFilingText, refreshQuarterText, buildFilingLab, buildQuarterLab, archiveUrl, FILING_TEXT_VERSION } from "../lib/labs/filing-text.mjs";
 import { runQuantLabs, loadQuantLabs, writeQuantLabs, carryQuantLabs, quantLabsEnabled, quantLabsTextEnabled, QUANT_LABS_KEY, QUANT_LABS_STATE_KEY } from "../lib/labs/index.mjs";
 
 let checks = 0;
@@ -144,14 +144,23 @@ export function quantLabsFixture() {
   const text = {};
   symbols.slice(0, 12).forEach((s, i) => { text[s] = { acc: `0000000000-26-${i}`, prevAcc: `0000000000-25-${i}`, form: "10-K", filed: "2026-02-10", prevFiled: "2025-02-11", at: "2026-11-10T15:00:00.000Z", sim: Math.round((0.99 - i * 0.02) * 1000) / 1000, added: i * 3, removed: i, paragraphs: 120, addedShare: Math.round((i * 3 / 120) * 1000) / 1000, words: 9000 + i * 400, wordsChg: i * 2.5, newTerms: i > 6 ? ["tariffs", "export"] : [], goneTerms: i > 8 ? ["pandemic"] : [], sample: i > 6 ? ["A new paragraph about export controls and what they could mean for sales next year."] : [] }; });
   text[symbols[13]] = { failedAcc: "0000000000-26-99", at: "2026-11-10T15:00:00.000Z", why: "no risk section found" };
+  // The newest 10-Qs: one that grew, one listing new risks only, a short note,
+  // one that could not be compared, the rest saying nothing changed.
+  const textQ = {};
+  symbols.slice(0, 9).forEach((s, i) => {
+    const row = { acc: `0000000000-26-1${i}`, form: "10-Q", filed: `2026-11-0${9 - i}`, at: "2026-11-10T15:00:00.000Z", words: 40 };
+    const cmp = { prevAcc: `0000000000-26-0${i}`, prevForm: i === 1 ? "10-K" : "10-Q", prevFiled: "2026-08-05", added: 18, addedShare: 0.31, removed: 1, sim: 0.82, paragraphs: 58, wordsChg: 145.3, newTerms: ["forfeiture", "indictment"], goneTerms: [], sample: ["We may face fines, penalties or forfeiture as a result of investigations into sales made through third parties."] };
+    textQ[s] = i === 0 ? { ...row, ...cmp, words: 13020, mode: "compared" } : i === 1 ? { ...row, ...cmp, words: 2400, mode: "partial", wordsChg: null, removed: null, sim: null } : i === 2 ? { ...row, words: 310, mode: "short", sample: ["The following risk factor updates the one in our annual report: tariffs on imported parts have risen."] } : { ...row, mode: "same" };
+  });
+  textQ[symbols[14]] = { failedAcc: "0000000000-26-98", at: "2026-11-10T15:00:00.000Z", why: "no risk section found" };
   const ctx = {
-    state: { text }, prior: null, research, builtAtIso: `${today}T21:10:00.000Z`, today,
+    state: { text, textQ }, prior: null, research, builtAtIso: `${today}T21:10:00.000Z`, today,
     spx: market.bars, fred: market.fred, symbols, optionSymbols: [...symbols, "SPY", "QQQ", "IWM"],
     barsOf: (s) => bars[s] || [], ivOf: (s) => ivs[s] || [], fundamentalsOf: (s) => funds[s] || null,
     gradesDaily: { days }, grades: Object.fromEntries(Object.entries(days[days.length - 1].totals).map(([k, total]) => [k, { total }])),
     record: { open, closed, baseline: { closed: closed.map((c) => ({ ...c, optionPnlPct: Math.round(c.optionPnlPct / 2) })) } },
     engines: { open: [], closed: engClosed, names: { tec: "Technicals", rev: "Reversion" } },
-    loopRows, predictionResolved, earningsStore, textWaiting: 17,
+    loopRows, predictionResolved, earningsStore, textWaiting: 17, textQWaiting: 6,
   };
   const t0 = Date.now();
   const run = runQuantLabs(ctx);
@@ -462,6 +471,56 @@ async function main() {
     const lab = buildFilingLab(two.store, { symbols: Object.keys(companies), waiting: 0 });
     eq(lab.read, 4, "compared reports listed"); eq(lab.failed.map((f) => f.s), ["DDD"], "failed reads listed"); ok(lab.rows[0].sim <= lab.rows[lab.rows.length - 1].sim, "least similar first");
     eq(lab.rows.find((r) => r.s === "BBB").flag, "copied", "a copied section is flagged");
+  }
+  // --- quarterly report text (look-ahead fix 7) ----------------------------------------------------------
+  {
+    const words = "revenue supply demand customers litigation privacy security europe pricing hiring inflation currency patents contracts partners weather outages".split(" ");
+    const letters = "abcdefghijklmnopqrstuvwxyz";
+    const made = (n) => { let w = "", v = n + 7; for (let k = 0; k < 6; k++) { w += letters[v % 26]; v = Math.floor(v / 26) + 3 * k + 11; } return w; };
+    const paras = (from, n) => Array.from({ length: n }, (_, i) => `<p>${[...Array.from({ length: 24 }, (_, k) => made((from + i) * 97 + k * 31)), ...words.slice(i % 12, (i % 12) + 3)].join(" ")}</p>`);
+    const q = (body) => `<html><body><p>Item 1A. Risk Factors</p><p>44</p><p>Item 2. Unregistered Sales of Equity Securities and Use of Proceeds</p><p>45</p><h2>Item 2. Management's Discussion and Analysis</h2><p>Sales rose.</p><h2>PART II</h2><h2>Item 1. Legal Proceedings</h2><p>See Note 9.</p><h2>Item 1A. Risk Factors</h2>${body}<h2>Item 2. Unregistered Sales of Equity Securities and Use of Proceeds</h2>${paras(900, 60).join("")}<h2>Item 6. Exhibits</h2><p>SIGNATURES</p></body></html>`;
+    const k = (body) => `<html><body><h2>Item 1A. Risk Factors</h2>${body}<h2>Item 1B. Unresolved Staff Comments</h2></body></html>`;
+    const small = paras(0, 40), grown = [...small, ...paras(200, 60)];
+    eq(riskSection(htmlToLines(q(small.join(""))), "10-Q")?.length, 40, "a 10-Q's risk section ends at Part II, Item 2");
+    const pages = {
+      "grew-now": q(grown.join("")), "grew-old": q(small.join("")),
+      "same-now": q("<p>There have been no material changes to the risk factors in our Annual Report on Form 10-K.</p>"),
+      "note-now": q("<p>The following updates our annual report. New tariffs on imported parts have raised our costs and may raise them further this year.</p>"),
+      "part-now": q(paras(500, 36).join("")), "part-old": q("<p>There were no material changes in our risk factors.</p>"), "part-k": k(paras(0, 160).join("")),
+      "none-now": "<html><body><p>Cover page only.</p></body></html>",
+    };
+    const rep = (form, filed, name) => ({ form, filed, acc: `acc-${name}`, file: `${name}.htm` });
+    const co = (cik, ...reports) => ({ cik: String(cik), sub: { flags: { reports } } });
+    const companies = {
+      GREW: co(1, rep("10-Q", "2026-12-09", "grew-now"), rep("10-Q", "2026-08-27", "grew-old")),
+      SAME: co(2, rep("10-Q", "2026-11-05", "same-now"), rep("10-Q", "2026-08-05", "grew-old")),
+      NOTE: co(3, rep("10-Q", "2026-11-04", "note-now")),
+      PART: co(4, rep("10-Q", "2026-11-03", "part-now"), rep("10-Q", "2026-08-03", "part-old"), rep("10-K", "2026-02-03", "part-k")),
+      NONE: co(5, rep("10-Q", "2026-11-02", "none-now"), rep("10-K", "2026-02-03", "part-k")),
+      ANNU: co(6, rep("20-F", "2026-04-02", "part-k")),
+      BARE: { cik: "7", sub: {} },
+    };
+    const asked = [], syms = Object.keys(companies);
+    const fetchImpl = async (url) => { asked.push(url); const f = url.split("/").pop().replace(".htm", ""); return { ok: !!pages[f], status: pages[f] ? 200 : 404, text: async () => pages[f] || "" }; };
+    const first = await refreshQuarterText({ companies, symbols: syms, fetchImpl, maxNames: 1, gapMs: 0 });
+    ok(first.store.GREW?.mode === "compared" && first.run.read === 1 && first.waiting === 4, "the newest filing is read first, within the per-build allowance");
+    ok(first.store.GREW.wordsChg === 150 && first.store.GREW.added === 60 && first.store.GREW.prevForm === "10-Q" && first.store.GREW.words > 2600, "length change and new paragraphs against the last 10-Q");
+    const all = await refreshQuarterText({ prior: first.store, companies, symbols: syms, fetchImpl, maxNames: 9, gapMs: 0 });
+    eq([all.store.SAME.mode, all.store.NOTE.mode, all.store.PART.mode], ["same", "short", "partial"], "no changes, a short note, and a list of changes only");
+    ok(!asked.some((u) => /\/2\/.*grew-old/.test(u)), "a report that says nothing changed needs no second download");
+    ok(all.store.PART.prevForm === "10-K" && all.store.PART.wordsChg === null && all.store.PART.added === 36, "a list of changes is set against the annual report, with no length change claimed");
+    ok(/tariffs/.test(all.store.NOTE.sample[0]) && all.store.NONE.failedAcc && !all.store.ANNU && !all.store.BARE, "a short note is quoted; a page with no risk section fails; annual-only filers and companies with no list are skipped");
+    ok(asked.every((u) => u.startsWith("https://www.sec.gov/Archives/edgar/data/")), "SEC archive links only");
+    const again = await refreshQuarterText({ prior: all.store, companies, symbols: syms, fetchImpl, maxNames: 9, gapMs: 0 });
+    eq(again.run.requests, 0, "each 10-Q is read once; a failed one waits a week");
+    let threw = false; try { await refreshQuarterText({ companies, symbols: ["GREW"], fetchImpl: async () => { throw new Error("offline"); }, gapMs: 0 }); } catch { threw = true; }
+    ok(!threw, "a network failure never throws into the build");
+    const lab = buildQuarterLab(all.store, { symbols: syms, waiting: 0 });
+    eq(lab.rows.slice(0, 2).map((r) => `${r.s}:${r.flag}`), ["GREW:grew", "PART:new"], "grown sections first, then new risks"); eq(lab.failed.map((f) => f.s), ["NONE"], "failed reads listed");
+    ok(lab.summary.same === 1 && lab.rows.filter((r) => r.mode === "same").every((r) => r.flag === null), "no change, no flag");
+    const pq = p.filings.quarter;
+    ok(pq.read === 9 && pq.waiting === 6 && pq.summary.grew === 1 && pq.summary.fresh === 1 && pq.summary.same === 6, "the page block carries the quarterly reports");
+    ok(fx.state.textQ && Object.keys(fx.state.textQ).length === 10, "the store is kept in the state");
   }
   const fil = p.filings;
   eq(fil.read, 12, "the fixture's compared reports"); eq(fil.waiting, 17, "still to read"); eq(fil.failed.length, 1, "a failed read is listed");
