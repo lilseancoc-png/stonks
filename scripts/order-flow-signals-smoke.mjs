@@ -3,9 +3,9 @@
 // (lib/shadow-move-size.mjs) and the read-only gamma-wall check
 // (lib/engines/gamma-wall-check.mjs). Run by engines-smoke. No network.
 import assert from "node:assert/strict";
-import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS } from "../lib/option-stock-volume.mjs";
+import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS, OS_WANT } from "../lib/option-stock-volume.mjs";
 import { buildShadowSignals, SHADOW_KEYS, SHADOW_LABELS, SHADOW_SIGNAL_VERSION } from "../lib/shadow-signals.mjs";
-import { buildShadowResearch, partialSpearman, SHADOW_PASS } from "../lib/shadow-research.mjs";
+import { buildShadowResearch, keyStatus, partialSpearman, SHADOW_PASS } from "../lib/shadow-research.mjs";
 import { moveSizeRead, sizeStatus, usualMove, SIZE_KEYS } from "../lib/shadow-move-size.mjs";
 import { gammaWallCheck, wallCases, WALL_CHECK_SESSIONS, WALL_CHECK_MIN } from "../lib/engines/gamma-wall-check.mjs";
 import { publicChainFilePayload } from "./build.mjs";
@@ -65,6 +65,17 @@ ok("the shadow block carries both keys last, with the session they cover; the in
   assert.equal(buildShadowSignals({ AAA: { spot: 160, _bars: bars } }, { builtAtIso: CLOSE }).osDay, undefined);
   const pub = publicChainFilePayload({ symbol: "AAA", spot: 160, chains: {}, _bars: [], _optVol: { contracts: 5 }, _fetchedAt: CLOSE });
   assert.ok(!JSON.stringify(pub).includes("_optVol") && !("_fetchedAt" in pub));
+});
+
+ok("O/S clears the bar only the way the idea said: low is bullish", () => {
+  const read = (s) => ({ 10: { days: 60, ic: 0.05 * s, half1: 0.05 * s, half2: 0.04 * s, partial: 0.05 * s, t: 4 * s, p: 0.0001, q: 0.001 } });
+  assert.equal(keyStatus(read(-1), { n: 40 }, SHADOW_PASS, OS_WANT), "pass"); assert.equal(keyStatus(read(1), { n: 40 }, SHADOW_PASS, OS_WANT), "fail");
+  assert.equal(keyStatus(read(1), { n: 40 }), "pass", "a key with no stated side is judged as before");
+  const r = rng(11), dates = weekdays("2026-08-03", 60), names = Array.from({ length: 24 }, (_, i) => `O${i}`), series = {};
+  for (const s of ["SPY", ...names]) { let p = 100; series[s] = { dates, closes: dates.map(() => (p *= 1 + gauss(r) / 100)) }; }
+  const days = dates.slice(0, 45).map((date) => ({ date, totals: Object.fromEntries(names.map((s) => [s, gauss(r)])), shadow: { v: 12, keys: ["vrp", "osr"], rows: Object.fromEntries(names.map((s) => [s, [gauss(r), 5 + r() * 20]])) } }));
+  const out = buildShadowResearch({ days, series }), k = out.keys.find((x) => x.key === "osr");
+  assert.equal(k.want, -1); assert.equal(k.events, null, "no event read: every value is over 0"); assert.ok(out.keys.find((x) => x.key === "vrp").events);
 });
 
 // ---- the move-size read --------------------------------------------------------

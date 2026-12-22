@@ -44938,11 +44938,11 @@ async function main() {
           callRelief: callRelief(macroBackdrop?.macroRegime, regimeHistoryPrev?.days || [], builtAtIso),
           stockPicks: stockPicksForEngines,
           wideMomentum: priorWideState?.bars?.dates && Array.isArray(priorWideState?.members?.list) ? { bars: priorWideState.bars, members: priorWideState.members.list.map((m) => m?.t).filter(Boolean) } : null,
-          historyNow: historyStandingNow,
-          marketRisk: marketRiskNow,
           // The logged days (each stock's call wall that day) for the
           // read-only gamma-wall check (lib/engines/gamma-wall-check.mjs).
           wallDays: gradesDailyPrev?.days || [],
+          historyNow: historyStandingNow,
+          marketRisk: marketRiskNow,
         });
         if (enginesRun.skipped) {
           // Outside market hours (a forced build): nothing marked or opened.

@@ -1937,6 +1937,9 @@ research asked for: against other names, and against the stock itself.
   names the session.
 - Only contracts whose last trade was that session count, because Yahoo keeps
   showing an old volume until a contract trades again.
+- The side is fixed in advance (`OS_WANT`): a read where high O/S does better
+  fails instead of clearing the bar. O/S has no event-day column, because it is
+  over zero every day.
 - Funds are left out. The bake reads up to 14 expirations a name, so a name
   with more has its far-dated volume left out every day alike.
 - No history is filled in: the saved chains keep strikes within 50% of the
