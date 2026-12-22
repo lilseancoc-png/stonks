@@ -46,7 +46,7 @@ not all 85 covered names.
 | Macro | MAC | SPY, QQQ, IWM, TLT, GLD, EWY, KWEB | Rates, the dollar, financial conditions, the VIX curve, and the reaction to Fed, CPI and jobs days | 21-70 days, 0.50 delta | +30% / -40%, 12 sessions | 3 |
 | Technicals | TEC | every covered name | Price and volume only: trend pullbacks, range breakouts and breakdowns, squeeze breaks | 30-90 days, 0.70 delta | +30% / -40%, 15 sessions | 5 |
 | Fundamentals | FUN | stocks | One standing rank of every covered stock on earnings power, quality and price; calls on the best, puts on the worst, swapped only when a holding leaves its third | 75-200 days, 0.62 delta | +50% / -40%, 60 sessions, or the stock leaves its third of the rank | 8 (3 calls, 5 puts; 5 with 2 puts before 2026-11-20) |
-| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall, short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
+| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall (sold at 3 ATR, not at the wall, since 2026-12-22), short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
 | Reversion | REV | every covered name | Washouts in long-term uptrends, spikes in long-term downtrends, capitulation days | 14-45 days, 0.60 delta | +30% / -35%, 5 sessions | 4 |
 | Downside puts | DWN | stocks | Puts only, only while the Top Picks market tape reads risk-off or severe: stocks that just lost their 200-day (falling 50-day, weaker than SPY over three months), scored up by the bubble tracker, hikes priced and a souring news spike (live test since 2026-11-20) | 30-70 days, 0.50 delta | +50% / -40%, 20 sessions, or a close 0.5 ATR back over the 200-day | 4 |
 | Trend follower | TRD | SPY, QQQ, TLT | Core: at each monthly check, the stronger of SPY and QQQ over 12 months if it beat T-bills, else TLT if it beat T-bills, else cash | $50,000 of shares | Swapped at the monthly check only | 1 |
@@ -2874,6 +2874,62 @@ Test: `node scripts/engines-webull-settle-smoke.mjs` (run by engines-smoke).
 minimum of the time, $10,000 (`WEBULL_STOCK_MIN_USD`, label "shares-min").
 Since per-engine NAV sizing (2026-12-02) the minimum is $1,000
 (`NAV.minOrderUsd`), so this no longer moves a normal order.
+
+## Order flow clean-up (2026-12-22)
+
+Owner ask ("implement 5-7", the order flow research of 2026-12-20). One dated
+rules step on the Flow engine (step 24, `ORDER_FLOW_PACK`, key `|orderflow:`)
+with two switches, plus one read-only check. No AI call and no new download.
+Nothing here reads or changes a Top Pick, and open trades keep the target they
+were opened with.
+
+**FINRA short-sale volume scores nothing** (`ENGINES_FLOW_NO_SHORT_VOL`, on).
+The short squeeze gave 3 points for a high short-sale volume, and the one flow
+score (`flowScore`) took half a vote off for heavy shorting. Both are zero.
+FINRA's daily file counts how sales were marked, and most short-marked volume
+is market makers filling buy orders, so it shows neither bearish bets nor a
+coming squeeze. The squeeze keeps its short interest, shorts covering, price,
+volume and borrow parts. In the flow score the read still counts as a read
+(value 0), so the number of reads and the bar of 65 do not move. The number is
+still logged as `sv` and `svz`, so it can earn its way back.
+
+**The gamma set-up sells at 3 ATR** (`ENGINES_FLOW_WALL_3ATR`, on). The set-up
+buys a stock within 4% under its call wall (the strike with the most open
+calls). Its shares used to sell at the wall; now they use the book's usual
+target, 3 ATR over the entry. The entry rule, the 2 ATR stop and the 20-session
+limit are unchanged. This is a real rule change with its own switch, separate
+from the check below. The reasons:
+
+- 13 pre-market scans, May 27 to June 12, 2026: 68% of 147 stocks within 4%
+  under their wall (50 names) reached it within 7 sessions, against 70% of the
+  other covered stocks for a level the same number of ATRs away. With a gamma
+  score of 3 or more: 65% of 51 against 72%. No pull in either.
+- The wall sat about 0.75 ATR over the price on average, against a 2 ATR stop.
+  Over 110,000 stock-days since 2006, a 0.75 ATR target with that stop made
+  +0.28% a trade and a 3 ATR target +0.79% (a gap of 0.51 points by month,
+  t 4.9). That is any stock on any day, not gamma set-ups.
+- Against it: on the 51 gamma cases themselves the wall target lost less (-0.65%
+  a trade against -3.53%), because those weeks fell. The scan sample is small,
+  overlapping and from one stretch of market, and the bars leave out delisted
+  names. That is why the check keeps counting.
+
+While the flow-score paper trial runs, Flow's own long set-ups are shadow
+trades, so for now the new target shows on those.
+
+**The call-wall check** (`lib/engines/gamma-wall-check.mjs`, `wallCheck` in
+`engines.json`, All engines tab "Do call walls pull the price?"). A read only:
+it opens, closes, sizes and re-targets nothing. Each case is one stock on one
+day, from that day's close. It asks whether a later high touches the wall
+within 7 sessions, and compares that with the share of the other covered
+stocks (20 or more, funds left out) whose highs rose the same number of their
+own ATRs over the same sessions. A stock counts once per 7 sessions. Two rows:
+the set-up's own trades, real and shadow (an answer from 30 cases), and every
+logged stock within 4% under its wall since 2026-11-23, when the wall rule
+changed (from 100). "More often" needs 5 points and t 2 across stocks.
+
+The same request added two test signals and the move-size read for dealer
+gamma: docs/top-picks.md "Order flow test signals". Test:
+`node scripts/order-flow-signals-smoke.mjs` (run by engines-smoke).
 
 ## Not in scope
 

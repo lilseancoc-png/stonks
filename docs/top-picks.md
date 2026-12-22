@@ -1916,6 +1916,49 @@ snapshot) on the Owner-only
 reads `crowd.json` from disk for the same context. Nothing here feeds a
 grade point; the direction-skill test on Dec 7 comes first.
 
+## Order flow test signals, December 22, 2026
+
+Three additions to the shadow log and its Evidence board table, from the order
+flow research of 2026-12-20. All three are measured only: no grade, gate, pick
+or engine reads them. No AI call and no new download.
+
+**Option-to-stock volume (O/S), keys `osr` and `osd`** (shadow version 12,
+`lib/option-stock-volume.mjs`). `osr` is a stock's option volume for one
+session over every strike the bake downloads (contracts x 100) as a % of its
+share volume. `osd` is that number against the stock's own average over its
+last 20 logged sessions (10 needed). The low side is the bullish side: Johnson
+and So (2012, Journal of Financial Economics) found US stocks with the lowest
+O/S beat those with the highest over the next week. The board ranks `osr`
+across stocks on the same day, so the two keys are the two comparisons the
+research asked for: against other names, and against the stock itself.
+
+- Only a finished session is logged, read at least five minutes after its
+  close. A build during the day carries the session before; the block's `osDay`
+  names the session.
+- Only contracts whose last trade was that session count, because Yahoo keeps
+  showing an old volume until a contract trades again.
+- Funds are left out. The bake reads up to 14 expirations a name, so a name
+  with more has its far-dated volume left out every day alike.
+- No history is filled in: the saved chains keep strikes within 50% of the
+  price and carry no trade date per contract, so past days would not match.
+
+**Dealer gamma is scored on move size, key `gxn`**
+(`lib/shadow-move-size.mjs`; the key itself comes from
+`lib/gamma-history.mjs`). When dealers hold positive gamma they trade against
+the move, so the stock should move less, up or down alike. A direction test
+would fail that idea for the wrong reason. So the board scores it against the
+size of the next five sessions' move: the move after market beta and sector are
+taken out, without its sign, over the stock's own usual five-session move (its
+daily standard deviation over the last 20 sessions x the square root of 5).
+"Tells move size" needs 40 days, an average rank correlation of -0.05 or lower
+with both halves negative, t -2.5 or lower on days whose windows do not
+overlap, and -0.02 left with `vrp` held fixed (what option prices already say).
+It never counts among the keys that pass or fail the direction bar.
+
+FINRA short-sale volume (`sv`, `svz`) stays logged; the Flow engine stopped
+scoring it the same day (docs/engines.md "Order flow clean-up"). Test:
+`node scripts/order-flow-signals-smoke.mjs`.
+
 ## Self-improving loop, November 9, 2026
 
 The loop (`lib/self-loop/`, spec [`docs/self-loop.md`](self-loop.md)) writes

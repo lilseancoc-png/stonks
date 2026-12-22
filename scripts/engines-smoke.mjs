@@ -1032,7 +1032,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "flowNoShortVol"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "flowNoShortVol", "flowWallTarget"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -3478,6 +3478,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The Webull settles and hand-close adoption (2026-12-11) the same way.
   const ws = spawnSync(process.execPath, [new URL("./engines-webull-settle-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (ws.status !== 0) { console.log("FAIL engines webull settle smoke"); process.exitCode = 1; }
+  // The order flow signals (2026-12-22: O/S, the gamma size read, the wall check).
+  const of = spawnSync(process.execPath, [new URL("./order-flow-signals-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (of.status !== 0) { console.log("FAIL order flow signals smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------
@@ -4801,13 +4804,13 @@ ok("order flow clean-up: FINRA short-sale volume scores nothing in Flow, stays l
   assert.match(d.help, /Changes no Top Pick/);
   // The rules step: Flow only, dated 2026-12-22, logged once.
   const r = ENGINES.flow.rules;
-  assert.match(r.note, /^New rules \(order flow clean-up\)/); assert.equal(r.date, "2026-12-22"); assert.match(r.key, /\|orderflow:flowNoShortVol$/); assert.equal(r.n, r.before.n + 1);
+  assert.match(r.note, /^New rules \(order flow clean-up\)/); assert.equal(r.date, "2026-12-22"); assert.match(r.key, /\|orderflow:flowNoShortVol,flowWallTarget$/); assert.equal(r.n, r.before.n + 1);
   for (const id of ENGINE_IDS.filter((x) => x !== "flow")) assert.doesNotMatch(ENGINES[id].rules?.key || "", /orderflow/, id);
   const es = newEngineState(ENGINES.flow); es.rules = r.n - 1; es.rulesKey = r.before.key;
   const made = adoptRules(es, ENGINES.flow, "2026-12-22");
   assert.equal(made.text, r.note); assert.equal(adoptRules(es, ENGINES.flow, "2026-12-22"), null, "once");
   const off = engineSpecs({ flowNoShortVol: false }).flow;
-  assert.equal(off.shortVolPoints, true); assert.match(off.rules.key, /\|orderflow:$/); assert.notEqual(ENGINES.flow.shortVolPoints, true);
+  assert.equal(off.shortVolPoints, true); assert.match(off.rules.key, /\|orderflow:flowWallTarget$/); assert.notEqual(ENGINES.flow.shortVolPoints, true);
   // The short squeeze: the same score with and without heavy short-sale volume; off, three points and the reason come back.
   const sqv = (z, over = {}) => V("HHH", baseF({ ret5: 0.09, volRatio: 2 }), { live: { flow: { nBull: 0, nBear: 0, bullUsd: 0, bearUsd: 0, siPct: 22, covering: true, borrowTight: true, shortVolZ: z, ...over } } });
   const one = (v, ctx) => evalFlow(v, ctx).find((c) => c.setup === "short-squeeze");
@@ -4826,6 +4829,28 @@ ok("order flow clean-up: FINRA short-sale volume scores nothing in Flow, stays l
   assert.ok(!run(engineSpecs({ flowNoShortVol: false })).opened.some((t) => t.setup === "flow-score"));
   const log = (specs) => stepBook(emptyState(), emptyRecord(), honestInput({ FFF: V("FFF", pullF({ ret5: -0.02 }), { live: { flow: fs.live.flow } }) }, { engines: ["technicals"], ...(specs ? { specs } : {}) })).opened[0]?.flowVote;
   assert.deepEqual(log(), { score: 65, n: 2 }); assert.deepEqual(log(engineSpecs({ flowNoShortVol: false })), { score: 53, n: 2 });
+});
+ok("order flow clean-up: the gamma set-up keeps its entry and sells at the usual 3 ATR; one switch brings the call wall back", () => {
+  assert.equal(engineSwitches({}).fixes.flowWallTarget, true);
+  for (const v of ["0", "off", "false", "no"]) assert.equal(engineSwitches({ ENGINES_FLOW_WALL_3ATR: v }).fixes.flowWallTarget, false);
+  const d = ownerSettingDef("ENGINES_FLOW_WALL_3ATR");
+  assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build"); assert.match(d.help, /Changes no Top Pick/);
+  const off = engineSpecs({ flowWallTarget: false }).flow;
+  assert.equal(off.wallTarget, true); assert.notEqual(ENGINES.flow.wallTarget, true); assert.match(off.rules.key, /\|orderflow:flowNoShortVol$/);
+  assert.match(ENGINES.flow.setups["gamma-wall"].how, /target 3 ATR over the entry/); assert.match(off.setups["gamma-wall"].how, /target the call wall/);
+  assert.equal(off.setups["gamma-wall"].calls, "shares", "only the wording changes in the setup itself"); assert.equal(off.setups["gamma-wall"].label, ENGINES.flow.setups["gamma-wall"].label);
+  // The same candidate, with and without the wall as its target; the wall stays on the trade's facts.
+  const gv = V("GMW", baseF({ c: 100, sma50: 96, atr: 2 }), { spot: 100.4, live: { flow: { signed: true, nBull: 4, nBear: 1, bullUsd: 9e4, bearUsd: 1e4, bullPrem: 5e4, bearPrem: 1e4, gamma: 4, callWall: 102 } } });
+  const one = (ctx) => evalFlow(gv, ctx).find((c) => c.setup === "gamma-wall");
+  const now = one(), was = one({ wallTarget: true });
+  assert.ok(now && was); assert.equal(now.score, was.score); assert.equal(now.targetLevel ?? null, null); assert.equal(was.targetLevel, 102); assert.equal(now.facts.callWall, 102);
+  // Through the book (flow score trial off, so the set-up trades for itself).
+  const trials = { ...engineSwitches({}).trials, flowScore: false };
+  const run = (fixes) => stepBook(emptyState(), emptyRecord(), honestInput({ GMW: gv }, { engines: ["flow"], shares: true, specs: engineSpecs(fixes, trials) })).opened.find((t) => t.setup === "gamma-wall" && isSharesTrade(t));
+  const a = run({}), b = run({ flowWallTarget: false });
+  assert.ok(a && b, "a share trade opens either way");
+  const px = Number(a.contract.mid);
+  assert.equal(a.targetLevel, Math.round((px + 6) * 100) / 100); assert.equal(b.targetLevel, 102); assert.equal(a.stopLevel, b.stopLevel); assert.equal(a.facts.callWall, 102);
 });
 ok("Fundamentals shares only: the top of the rank buys shares only, the bottom-of-rank puts are retired, open trades keep their exits", () => {
   // The switch and Owner Settings.

@@ -22,6 +22,15 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-22
 
+### Added
+- **Option-to-stock volume is a test signal** (Owner picked order flow research item 5): each finished session the bake logs a stock's option volume over every strike it downloads against its share volume, and that number against the stock's own 20-session average (shadow keys `osr` and `osd`, version 12, `lib/option-stock-volume.mjs`; low is the bullish side). Shown on the Evidence board, never scored. No AI call, no new download.
+- **Dealer gamma is tested on the size of the next five days' move, not its direction** (item 6): `lib/shadow-move-size.mjs` scores the logged gamma key against how far each stock moves after market and sector are taken out, over its own usual move. Shown on the Evidence board, never scored.
+- **The engines page counts how often call walls are reached** (item 6): "Do call walls pull the price?" sets stocks near their call wall against other stocks and a level the same distance away over 7 sessions (`lib/engines/gamma-wall-check.mjs`). A count only; it changes no trade.
+
+### Changed
+- **The Flow engine's gamma set-up sells its shares at the usual 3 ATR target, not at the call wall** (item 6): in 13 scans from May 27 to June 12, 2026, 68% of stocks near their wall reached it within 7 sessions against 70% for other stocks at the same distance. The entry rule is unchanged. Owner Settings `ENGINES_FLOW_WALL_3ATR` (off = the wall again); only new trades.
+- **FINRA short-sale volume no longer scores in the Flow engine** (item 7): the short squeeze's +3 points and the flow score's -0.5 vote are zero, because most of that volume is market makers filling buy orders. It stays logged as a test signal. Owner Settings `ENGINES_FLOW_NO_SHORT_VOL` (off = the points come back); only new trades. $0 a day in AI cost for all of items 5 to 7.
+
 ### Fixed
 - **The strategy engines count trading sessions, not weekdays, around holidays** (Owner's second math and logic check): the report countdown (`sessionsApart` in `lib/engines/earn.mjs`), the re-entry cooldown and dip-ladder window (`lib/engines/book.mjs`) and the learning pause and hold (`lib/engines/learn.mjs`) counted NYSE holidays as sessions, so on the Thursday before MLK Day a Tuesday report read three sessions away instead of two and slipped past Reversion's two-session stand-aside, and the run-in window (4 to 9 sessions) and the six-session report check were off by a day around holidays. They now share one counter with the trade chances, `sessionsBetween` / `addSessions` in `lib/us-equity-calendar.mjs` (weekdays for a year past the table). Entry timing near a holiday only; no AI call.
 - **The morning Brief after a Monday holiday finds Friday's after-close reports** (same check): `previousSessionKey` in `lib/brief-extended-hours.mjs` steps back to the last NYSE session (`previousTradingDate`) instead of the last weekday, which was the holiday itself.
