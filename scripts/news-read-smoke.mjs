@@ -143,6 +143,28 @@ await test("trimming helpers", () => {
   assert.ok(trimRelease(Array(80).fill("A sentence about the business that is long enough to count here.")).length <= RELEASE_LIMITS.other);
 });
 
+// The shapes real results releases came in (55 recent filings, 2026-12-22).
+await test("a results release keeps its headline and its guidance", () => {
+  const talk = Array(50).fill("The company described its products and its customers at some length in this paragraph.");
+  const out = trimRelease([
+    "EXHIBIT 99.1", "Contacts:", "Pat Example", "Investor Relations", "ir@example.com", "(408) 555-0199",
+    "ACME CORP. REPORTS RECORD RESULTS FOR THE FIRST QUARTER", "Revenue of $63.6 billion, up 366% from a year ago",
+    ...talk, "“Results came in above the high end of our guidance, up 40%,” said the chief executive.",
+    "Total revenue 63,610 54,230 13,640 361,000", "Business Outlook", "The following table gives guidance for the second quarter:",
+    "Revenue $68.0 billion ± $1.5 billion $68.0 billion", "Conference Call", "The webcast starts at 2:30 p.m.", "About Acme Corp, Inc.", "Acme makes things.",
+  ], { results: true }).split("\n");
+  assert.equal(out[0], "ACME CORP. REPORTS RECORD RESULTS FOR THE FIRST QUARTER", "the contact block above the headline is dropped");
+  const at = out.indexOf("[...]");
+  assert.deepEqual(out.slice(at + 1), ["Business Outlook", "The following table gives guidance for the second quarter:", "Revenue $68.0 billion ± $1.5 billion $68.0 billion"], "the section, not the passing mention, its table row kept, the call notice and the small print dropped");
+  assert.ok(!out.some((l) => /63,610|@|555/.test(l)));
+  assert.ok(out.join("\n").length <= RELEASE_LIMITS.results);
+  // No section: the sentence that states it, even inside the call notice.
+  const pulled = trimRelease(["Acme Announces First Quarter Results", ...talk, "Acme will not host a conference call and is withdrawing its previously issued financial guidance."], { results: true });
+  assert.match(pulled, /withdrawing its previously issued financial guidance\.$/);
+  // Neither: the lead alone.
+  assert.ok(!trimRelease(["Acme Announces First Quarter Results", ...talk], { results: true }).includes("[...]"));
+});
+
 await test("the text sits under its filing line and never in the cache key", () => {
   const plain = { filings: [filing(), filing({ accession: "0001234567-26-000098", title: "Acme files an 8-K: Other events (Item 8.01)" })], call: null };
   const withText = { ...plain, filings: [{ ...plain.filings[0], text: "Line one\nLine two", textKind: "release" }, plain.filings[1]] };

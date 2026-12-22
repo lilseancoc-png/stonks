@@ -51,9 +51,12 @@ now finds the release attached to a filing (exhibit 99.1 in the filing's index
 on SEC EDGAR, else another 99, else the filing's own item text), trims it and
 puts it on the filing row as `text`; `eventInputsBlock` prints it under that
 filing's line. Items 2.02, 1.01, 2.05, 5.02, 7.01 and 8.01 only, the newest two
-filings a stock. A results release keeps its lead plus its outlook (3,600
-characters at most), anything else 2,000; table rows, contacts, safe-harbor and
-statement pages are dropped.
+filings a stock. A results release keeps its lead plus its outlook section with
+that section's table rows (3,600 characters at most; the section is found by its
+heading, else by the sentence that states or withdraws guidance), anything else
+2,000; other table rows, contacts, call notices, safe-harbor and statement pages
+are dropped. Checked on 55 filings of 32 large companies (October 20 to December
+18, 2026): all 55 gave text, 40 from a release and 15 from the filing itself.
 
 - It is fetched only for a stock that is about to get a fresh read, and it is
   **not** in the cache key (`eventInputsKey`), so a late or failed download
@@ -551,10 +554,11 @@ The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
 events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
 plus about $0.05 to $0.10 once per check version for the answer-key run.
 
-Press-release text (2026-12-22): no new call. A read that has one carries about
-500 to 900 more input tokens (at most two filings, about 1,800). On Haiku that
-is under $0.0002 a read, about $0.01 a trading day and about $0.02 on a peak
-earnings day. SEC downloads are free. The after-close timing, the read score and
+Press-release text (2026-12-22): no new call. Measured on the same 55 filings, a
+text is about 650 input tokens on average (870 for a results release, 400 for
+the rest). On Haiku ($0.10 a million) that is under $0.0002 a read: about $0.01 a
+trading day, up to about $0.03 in the peak earnings week when nearly every read
+has one. SEC downloads are free. The after-close timing, the read score and
 the put close are rules only: $0.
 
 ## Tests
