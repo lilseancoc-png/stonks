@@ -159,6 +159,25 @@ ok("Momentum trims: the newest lot goes first, part of the next is sold, and the
   assert.equal(corePeakUsd([{ entryDate: "2027-01-04T16:00:00Z", contract: { structure: "shares", shares: 100, mid: 10 }, scale: { why: "resize", parts: [{ at: "2027-02-01T16:00:00Z", qty: 60 }] } }, { entryDate: "2027-02-01T16:00:00Z", contract: { structure: "shares", shares: 60, mid: 10 } }]), 1000, "money sold down is not counted as still held");
 });
 
+ok("a stock split on the day of the monthly check is not read as a holding that shrank", () => {
+  const fresh = () => { const state = emptyState(), record = emptyRecord(), M = { engines: ["momentum"] }; run(state, record, momViews("2026-11"), "2026-12-01T16:00:00.000Z", { ...M, specs: flat(base), navPlan: null }); run(state, record, momViews("2026-12"), JAN4, M); return { state, record, M }; };
+  const day = (sym, k) => ({ splitBars: (s) => [{ t: "2027-01-04", c: s === sym ? 100 / k : 100 }, { t: "2027-01-29", c: s === sym ? 100 / k : 100 }] });
+  // 4-for-1 with the history already adjusted: 1,000 shares become 4,000 at $25.
+  let { state, record, M } = fresh();
+  let out = run(state, record, momViews("2027-01", { S00: 25 }), "2027-02-01T16:00:00.000Z", { ...M, ...day("S00", 4) });
+  assert.equal(out.opened.length + out.closed.length + out.trimmed.length, 0); assert.equal(held(record, "momentum", "S00"), 4000); assert.equal(state.engines.momentum.core.sized.S00.act, "keep");
+  // The same gap not confirmed yet: the holding is not marked, so it is not judged either.
+  ({ state, record, M } = fresh());
+  out = run(state, record, momViews("2027-01", { S00: 27 }), "2027-02-01T16:00:00.000Z", { ...M, splitBars: () => [{ t: "2027-01-04", c: 100 }, { t: "2027-01-29", c: 100 }] });
+  assert.equal(out.opened.length, 0); assert.equal(state.engines.momentum.core.sized.S00, undefined);
+  // A split after a part sale: what was sold is counted in the new shares too.
+  ({ state, record, M } = fresh());
+  run(state, record, momViews("2027-01", { S00: 200 }), "2027-02-01T16:00:00.000Z", M); assert.equal(held(record, "momentum", "S00"), 500);
+  const t = record.open.find((x) => x.symbol === "S00" && x.scale), usd = tradeUsd(t);
+  run(state, record, momViews("2027-01", { S00: 50 }), "2027-02-03T16:00:00.000Z", { ...M, splitBars: (s) => [{ t: "2027-02-01", c: s === "S00" ? 50 : 100 }, { t: "2027-02-02", c: s === "S00" ? 50 : 100 }] });
+  assert.equal(held(record, "momentum", "S00"), 2000); assert.deepEqual([t.scale.qty, t.scale.of, t.scale.parts[0].qty, t.scale.px], [2000, 3880, 2000, 50]); assert.ok(Math.abs(tradeUsd(t) - usd) < 2);
+});
+
 ok("switching it does not re-read the month's target, and a redone read keeps the verdicts", () => {
   const { state, record } = oldTrend(), es = state.engines.trend;
   es.core.rulesKey = null; // as stored before the rule existed
