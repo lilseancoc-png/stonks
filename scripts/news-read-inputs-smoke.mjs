@@ -115,14 +115,24 @@ await ok("story memory: tagged stories only, capped, pruned, filled back a few d
 
 await ok("the bake: both switches on, then both off (the read exactly as before)", () => {
   const run = (env) => { const r = spawnSync(process.execPath, [SELF, "bake"], { encoding: "utf8", env: { ...process.env, ...env } }); assert.equal(r.status, 0, `${r.stdout.slice(-1500)}\n${r.stderr.slice(-3000)}`); return JSON.parse(r.stdout.split("\n").find((l) => l.startsWith("RESULT ")).slice(7)); };
-  const on = run({ NEWS_READ_STORIES: "1", NEWS_FACT_CHECK: "1" }), off = run({ NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" });
+  const on = run({ NEWS_READ_STORIES: "1", NEWS_FACT_CHECK: "1" }), open = run({ NEWS_STORIES_PUBLIC: "1" }), off = run({ NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" });
   // On: the stored story is in the message, the old CEO fact is asked about, corrected and gone.
   assert.match(on.message, /· stored story\) Nvidia sets CEO Jensen Huang's pay/); assert.match(on.message, /Standing facts/); assert.match(on.system, /SUPERSEDED FIELD/); assert.match(on.system, /ARTICLE ORDER AND STORED STORIES/);
   assert.ok(on.schema.includes("superseded")); assert.equal(on.corrections.length, 1); assert.doesNotMatch(on.paragraph, /resigned/); assert.match(on.paragraph, /China shipments/);
   assert.equal(on.events.length, 1, "the event that repeats the overturned fact is dropped"); assert.match(on.events[0].title, /China shipments/);
   assert.ok(on.headlines.length >= 5 && on.headlines.every((h) => !/stored\.example|fiscal\.ai/.test(JSON.stringify(h))), "no stored story on the page"); assert.ok(!on.sources.includes("fiscal.ai"));
   assert.equal(on.reusedCalls, 0, "an unchanged slate is reused, no second call");
+  // A fact only the stored story has leaves the public text for the Owner note,
+  // whatever the model wrote; the correction says it rests on an Owner story.
+  assert.match(on.system, /PUBLIC TEXT AND OWNER NOTE/); assert.ok(on.schema.includes("ownerNote"));
+  assert.doesNotMatch(on.paragraph, /pay terms|\$50 million|reinstated/); assert.match(on.ownerNote, /Huang is back as CEO[\s\S]*\$50 million/); assert.equal(on.corrections[0].by.stored, true);
+  assert.equal(on.judgment.summary, "Margins are wide."); assert.deepEqual(on.judgment.negatives, ["Forward P/E of 30."]);
+  assert.ok(!JSON.stringify(on.public).includes("50 million"), "nothing of it in the public record");
+  assert.match(on.reusedNote, /\$50 million/, "a reused read keeps its note");
+  // NEWS_STORIES_PUBLIC on: the text stands as written, no note is asked for.
+  assert.match(open.paragraph, /\$50 million/); assert.equal(open.ownerNote, ""); assert.ok(!open.schema.includes("ownerNote")); assert.doesNotMatch(open.system, /OWNER NOTE/);
   // Off: five newest public headlines, no new instruction, field or block.
+  assert.ok(!off.schema.includes("ownerNote")); assert.doesNotMatch(off.system, /OWNER NOTE/); assert.equal(off.ownerNote, "");
   assert.doesNotMatch(off.message, /stored story|Standing facts|Corrected facts/); assert.doesNotMatch(off.system, /SUPERSEDED|STORED STORIES/); assert.ok(!off.schema.includes("superseded"));
   assert.equal(off.headlines.length, 5); assert.match(off.paragraph, /resigned/); assert.deepEqual(off.corrections, []); assert.equal(off.events.length, 2);
 });
@@ -144,18 +154,20 @@ async function bake() {
     if (!/api\.anthropic\.com/.test(u)) return new Response("", { status: 404 });
     const req = JSON.parse(opts.body); asked.push(req);
     const answer = {
-      news: { paragraph: "Nvidia halted some China shipments after new export curbs. Jensen Huang resigned as CEO and an interim chief runs the company.", sentiment: "bearish" },
+      news: { paragraph: "Nvidia halted some China shipments after new export curbs. Jensen Huang resigned as CEO and an interim chief runs the company. The board approved pay terms worth $50 million.", sentiment: "bearish" },
+      fundamentals: { verdict: "strong", summary: "Margins are wide.", earningsRecap: "", positives: ["Profit margin of 55%."], negatives: ["Forward P/E of 30.", "The new pay terms cost $50 million."] },
       catalysts: [],
       events: ["Nvidia Corp halts some China shipments after export curbs", "Nvidia Corp CEO Jensen Huang resigned as chief executive"].map((t) => ({ sourceTitle: t, source: t, title: t, type: /CEO/.test(t) ? "management" : "regulatory", detail: t, novelty: "new", surprise: -1, horizon: "quarters", confidence: "high", movedAlready: false, hits: "revenue" })),
     };
+    if (JSON.stringify(req).includes("OWNER NOTE")) answer.news.ownerNote = "Jensen Huang is back as CEO.";
     if (JSON.stringify(req).includes("SUPERSEDED FIELD")) answer.superseded = [{ fact: "F1", now: "Jensen Huang was reinstated as CEO after the board review", source: "N1" }];
     return new Response(JSON.stringify({ model: req.model, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(answer) }], usage: { input_tokens: 100, output_tokens: 50 } }), { status: 200, headers: { "content-type": "application/json" } });
   };
   const B = await import("./build.mjs");
   const art = (id, h, t, s) => ({ id, h, s, body: "", t, src: "fiscal.ai", url: `https://stored.example/${id}`, sym: ["NVDA"] });
-  const days = new Map([[iso(1).slice(0, 10), { articles: [art(1, "Nvidia sets CEO Jensen Huang's pay after his return", iso(1), "The board approved new terms.")] }]]);
+  const days = new Map([[iso(1).slice(0, 10), { articles: [art(1, "Nvidia sets CEO Jensen Huang's pay after his return", iso(1), "The board approved new terms worth $50 million.")] }]]);
   const memory = updateMemory(null, new Map([[iso(1).slice(0, 10), { articles: [art(9, "Nvidia reinstates Jensen Huang as CEO after board review", iso(0, 3), "Huang is back as chief executive.")] }]]), { nowMs: NOW }).memory;
-  const chains = () => ({ NVDA: { spot: 100, fundamentals: { name: "NVIDIA Corporation" }, _bars: [] }, SPY: { spot: 500, fundamentals: { name: "SPDR S&P 500 ETF" }, _bars: [] } });
+  const chains = () => ({ NVDA: { spot: 100, fundamentals: { name: "NVIDIA Corporation", forwardPE: 30, profitMargin: 0.55 }, _bars: [] }, SPY: { spot: 500, fundamentals: { name: "SPDR S&P 500 ETF" }, _bars: [] } });
   const prior = { NVDA: { sig: "old", news: { paragraph: "Nvidia's Jensen Huang resigned as CEO on November 10 and an interim chief runs the company.", sentiment: "bearish", builtAt: iso(0, 6) }, titles: [], spot: 100 } };
   const corrections = {};
   const opts = { secEvents: Promise.resolve([]), secPriorEvents: [], stories: Promise.resolve({ stories: storiesBySymbol(days, { nowMs: NOW }), memory }), corrections, eventRows: () => [] };
@@ -163,12 +175,13 @@ async function bake() {
   const cache = await B.attachTickerJudgments(first, {}, prior, opts);
   const req = asked[asked.length - 1], n = asked.length;
   const again = chains(); delete again.SPY;
-  await B.attachTickerJudgments(again, {}, cache, opts);
+  const next = await B.attachTickerJudgments(again, {}, cache, opts);
   console.log = log;
   const d = first.NVDA;
   console.log("RESULT " + JSON.stringify({
     message: JSON.stringify(req.messages).replace(/\\"/g, '"'), system: JSON.stringify(req.system), schema: JSON.stringify(req.output_config || req.output_format || req.tools || {}), paragraph: d.news?.paragraph || "", headlines: d.news?.headlines || [], sources: d.news?.sources || [],
     events: d._newsEvents?.list || [], corrections: corrections.NVDA || [], reusedCalls: asked.length - n,
+    ownerNote: cache.NVDA.ownerNote || "", reusedNote: again.NVDA.news?.builtAt === d.news?.builtAt ? next.NVDA.ownerNote || "" : "", judgment: d.fundamentals.judgment || {}, public: { news: d.news, fundamentals: d.fundamentals, catalysts: d.catalysts },
   }));
   process.exit(0);
 }

@@ -89,6 +89,7 @@ import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs"
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+import { newsStoriesPublic, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
 import { STORY_MEMORY_KEY, readMemory as readStoryMemory, updateMemory as updateStoryMemory, seedMemory as seedStoryMemory } from "../lib/news-story-memory.mjs";
@@ -39276,7 +39277,10 @@ const COMBINED_SYSTEM_PROMPT_EVENTS = NEWS_EVENTS_ON
 // before.
 const NEWS_READ_STORIES_ON = newsReadStoriesOn(process.env);
 const NEWS_FACT_CHECK_ON = newsFactCheckOn(process.env);
-const NEWS_READ_EXTRA_PROMPT = [NEWS_READ_STORIES_ON ? READ_STORIES_PROMPT : "", NEWS_FACT_CHECK_ON ? SUPERSEDED_PROMPT : ""].filter(Boolean).join("\n\n");
+// Facts only a stored story reports stay out of the public text and go to an
+// Owner note (lib/news-public-text.mjs), unless NEWS_STORIES_PUBLIC is on.
+const NEWS_PUBLIC_SPLIT_ON = (NEWS_READ_STORIES_ON || NEWS_FACT_CHECK_ON) && !newsStoriesPublic(process.env);
+const NEWS_READ_EXTRA_PROMPT = [NEWS_READ_STORIES_ON ? READ_STORIES_PROMPT : "", NEWS_FACT_CHECK_ON ? SUPERSEDED_PROMPT : "", NEWS_PUBLIC_SPLIT_ON ? PUBLIC_TEXT_PROMPT : ""].filter(Boolean).join("\n\n");
 const COMBINED_SYSTEM_PROMPT = NEWS_READ_EXTRA_PROMPT
   ? COMBINED_SYSTEM_PROMPT_EVENTS.replace("WORKED EXAMPLES —", () => NEWS_READ_EXTRA_PROMPT + "\n\nWORKED EXAMPLES —")
   : COMBINED_SYSTEM_PROMPT_EVENTS;
@@ -39334,6 +39338,10 @@ if (NEWS_FACT_CHECK_ON) {
   TICKER_JUDGMENT_SCHEMA.properties.superseded = SUPERSEDED_SCHEMA;
   TICKER_JUDGMENT_SCHEMA.required = [...TICKER_JUDGMENT_SCHEMA.required, "superseded"];
 }
+if (NEWS_PUBLIC_SPLIT_ON) {
+  TICKER_JUDGMENT_SCHEMA.properties.news.properties.ownerNote = { type: "string" };
+  TICKER_JUDGMENT_SCHEMA.properties.news.required = ["paragraph", "sentiment", "ownerNote"];
+}
 
 // eventInputs (NEWS_EVENTS on): { filings, call, moves: Map title -> move }
 // from attachTickerJudgments; null sends the message exactly as before.
@@ -39347,8 +39355,10 @@ export function lastNewsReadBlock(lastRead) {
   return `\n\nLast read${at ? ` (${at} UTC` : " ("}${lastRead.sentiment ? `, sentiment ${lastRead.sentiment}` : ""}): ${text.slice(0, 900)}`;
 }
 // newsOpts (2026-12-22): { check, corrections } for the superseded-facts
-// check and { publicRows } for the page's list when the read also saw stored
-// stories (lib/news-read-inputs.mjs); null = the read as it was.
+// check, { publicRows } for the page's list when the read also saw stored
+// stories (lib/news-read-inputs.mjs) and { publicSlate }, every public
+// headline of the name, for the public text check (lib/news-public-text.mjs);
+// null = the read as it was.
 export async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null, newsOpts = null) {
   // Articles arrive from enrichHeadlinesWithBodies. Items with a body got
   // a successful publisher-URL fetch (or a usable RSS description); items
@@ -39387,9 +39397,9 @@ export async function generateTickerJudgment(ai, symbol, spot, headlines, fundam
     userMessage += `\n\nFundamentals snapshot:\n${formatFundamentalsForPrompt(symbol, spot, fundamentals)}`;
   }
   const corrections = newsOpts?.corrections || [];
-  if (eventInputs) userMessage += eventInputsBlock(corrections.length ? { ...eventInputs, call: annotateCall(eventInputs.call, corrections) } : eventInputs);
+  if (eventInputs) userMessage += eventInputsBlock(corrections.length ? { ...eventInputs, call: annotateCall(eventInputs.call, corrections, { markOwner: NEWS_PUBLIC_SPLIT_ON }) } : eventInputs);
   if (NEWS_DEEPER_ON) userMessage += lastNewsReadBlock(lastRead);
-  if (NEWS_FACT_CHECK_ON) userMessage += factCheckBlock(newsOpts?.check || null, corrections);
+  if (NEWS_FACT_CHECK_ON) userMessage += factCheckBlock(newsOpts?.check || null, corrections, { markOwner: NEWS_PUBLIC_SPLIT_ON });
 
   const judgmentSchema = TICKER_JUDGMENT_SCHEMA;
   // Implicit prompt caching (2026-11-08): the shared ~2,900-token instruction
@@ -39446,8 +39456,8 @@ export async function generateTickerJudgment(ai, symbol, spot, headlines, fundam
             // +600 for the events array (at most six short items).
             // Thinking counts against the ceiling, so it gets its own room
             // when it is on (NEWS_THINKING_EXTRA_TOKENS).
-            // +300 for up to four superseded facts.
-            maxOutputTokens: (eventInputs ? 2400 : 1800) + (NEWS_FACT_CHECK_ON ? 300 : 0) + (think ? NEWS_THINKING_EXTRA_TOKENS : 0),
+            // +300 for up to four superseded facts, +150 for the Owner note.
+            maxOutputTokens: (eventInputs ? 2400 : 1800) + (NEWS_FACT_CHECK_ON ? 300 : 0) + (NEWS_PUBLIC_SPLIT_ON ? 150 : 0) + (think ? NEWS_THINKING_EXTRA_TOKENS : 0),
             responseMimeType: "application/json",
             responseSchema: judgmentSchema,
             thinkingConfig: { thinkingBudget: think ? 1024 : 0 },
@@ -39600,14 +39610,32 @@ export async function generateTickerJudgment(ai, symbol, spot, headlines, fundam
   if (NEWS_FACT_CHECK_ON) {
     const found = checkSuperseded(parsed?.superseded, newsOpts?.check || null, { nowIso: builtAt });
     const all = addCorrections(corrections, found.corrections);
-    const cut = dropStaleSentences(news.paragraph, all);
+    const cut = dropStaleSentences(news.paragraph, all, { mayEmpty: NEWS_PUBLIC_SPLIT_ON });
     if (cut.dropped) news.paragraph = cut.text;
     const ev = events ? dropStaleEvents(events.list, all) : null;
     if (ev?.dropped) events.list = ev.events;
     factCheck = { asked: newsOpts?.check?.facts?.length || 0, corrections: all, found: found.corrections.length, refused: found.dropped, reasons: found.reasons, sentences: cut.dropped, events: ev?.dropped || 0 };
   }
 
-  return { news, judgment, catalysts, events, factCheck };
+  // Last, on the finished text: what only an Owner-only story reports leaves
+  // the public fields for the Owner note. Catalysts need no pass: each one's
+  // title and date must stand in a public headline (supportedCatalyst).
+  let ownerNote = null, heldBack = 0;
+  if (NEWS_PUBLIC_SPLIT_ON) {
+    const corpus = readCorpus({
+      headlines, publicRows: [...pageRows, ...(newsOpts?.publicSlate || [])], check: newsOpts?.check || null, corrections: factCheck?.corrections || corrections,
+      about: `${symbol} ${fundamentals?.name || ""}`,
+      context: [includeFundamentals ? formatFundamentalsForPrompt(symbol, spot, fundamentals) : "", eventInputs ? eventInputsBlock(eventInputs) : "", lastNewsReadBlock(lastRead),
+        ...(eventInputs ? headlines.map((h) => moveText(eventInputs.moves?.get(h.title))) : [])],
+    });
+    const wrote = news.paragraph || String(parsed?.news?.paragraph || "").trim();
+    const split = keepPublic({ paragraph: news.paragraph, ownerNote: parsed?.news?.ownerNote, judgment }, corpus);
+    news.paragraph = split.paragraph || (wrote ? NOTHING_PUBLIC : "");
+    judgment = split.judgment;
+    ownerNote = split.ownerNote || null; heldBack = split.held;
+  }
+
+  return { news, judgment, catalysts, events, factCheck, ownerNote, heldBack };
 }
 
 // Periodic progress heartbeat. Each AI phase fans out via Promise.all against
@@ -39997,7 +40025,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
   // made so far; this pass adds its own to eventOpts.corrections.
   const storyInputs = (NEWS_READ_STORIES_ON || NEWS_FACT_CHECK_ON) && eventOpts.stories ? await eventOpts.stories : null;
   const corrections = NEWS_FACT_CHECK_ON ? (eventOpts.corrections || {}) : {};
-  const readCov = { stories: 0, withStories: 0, storedRows: 0, asked: 0, facts: 0, found: 0, refused: 0, sentences: 0, events: 0 };
+  const readCov = { stories: 0, withStories: 0, storedRows: 0, asked: 0, facts: 0, found: 0, refused: 0, sentences: 0, events: 0, notes: 0, held: 0 };
   const evCov = { names: entries.length, read: 0, fresh: 0, events: 0, dropped: 0, failed: 0, at: new Date().toISOString() };
   _newsEventCoverage = NEWS_EVENTS_ON ? evCov : null;
   const missBySym = new Map();
@@ -40149,7 +40177,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
         const withBody = headlines.filter((h) => h.body).length;
         let newsOpts = null;
         if (picked) {
-          newsOpts = { publicRows: publicHeadlines(headlines, picked.ranked) };
+          newsOpts = { publicRows: publicHeadlines(headlines, picked.ranked), publicSlate: rawHeadlines };
           const stored = headlines.filter((h) => h.stored || h.storedBody).length;
           readCov.stories += stories.length; readCov.storedRows += stored; if (stored) readCov.withStories += 1;
         }
@@ -40162,11 +40190,13 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
           newsOpts = { ...(newsOpts || {}), check, corrections: mine };
           if (check) { readCov.asked += 1; readCov.facts += check.facts.length; }
         }
-        const { news, judgment, catalysts, events, factCheck } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null, newsOpts);
+        const { news, judgment, catalysts, events, factCheck, ownerNote, heldBack } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null, newsOpts);
         if (factCheck) {
           if (factCheck.corrections.length) corrections[sym] = factCheck.corrections;
           readCov.found += factCheck.found; readCov.refused += factCheck.refused; readCov.sentences += factCheck.sentences; readCov.events += factCheck.events;
         }
+        if (ownerNote) readCov.notes += 1;
+        readCov.held += heldBack;
         // Preserve the independent signal extraction across a broader
         // judgment-cache rollover. Its exact signature + age guard decide
         // whether attachAiContractGuidance may reuse it.
@@ -40180,6 +40210,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
         nextCache[sym] = {
           sig, metaSig, titles, headlineContent, spot: data.spot, news, judgment, catalysts,
           ...(events ? { events: events.list } : {}),
+          ...(ownerNote ? { ownerNote } : {}),
           ...priorSignals,
         };
         if (events) {
@@ -40244,6 +40275,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
   // Counts only: this log is public.
   if (NEWS_READ_STORIES_ON) console.log(`News read inputs: ${readCov.withStories} fresh reads used ${readCov.storedRows} stored stories (${readCov.stories} on file)${storyInputs ? "" : "; stored stories not ready"}.`);
   if (NEWS_FACT_CHECK_ON) console.log(`Superseded facts: ${readCov.facts} facts checked in ${readCov.asked} reads, ${readCov.found} overturned, ${readCov.refused} answers refused, ${readCov.sentences} sentence(s) and ${readCov.events} event(s) taken out.`);
+  if (NEWS_PUBLIC_SPLIT_ON) console.log(`Public news text: ${readCov.notes} Owner note(s), ${readCov.held} sentence(s) held back from the public text.`);
   console.log(`Ticker-judgment cache: ${reused}/${entries.length} reused from the prior build.`);
   console.log(`Ticker-judgment cache misses: ${summarizeTickerJudgmentMisses(missBySym)}.`);
   return nextCache;
@@ -45256,6 +45288,10 @@ async function main() {
       file = { ...storylinesToday, log: upd.log, measure: measureStorylines(upd.log) };
       console.log(`  · storylines: ${upd.added} logged, ${upd.filled} outcome(s) filled, ${file.measure.n} of ${file.measure.pass.n} counted toward the bar`);
     }
+    // What the public news text leaves out (lib/news-public-text.mjs): the
+    // current reads' Owner notes, replaced every bake.
+    const notes = NEWS_PUBLIC_SPLIT_ON ? ownerNotes(tickerJudgmentCacheNext, { nowMs: Date.parse(builtAtIso) || Date.now() }) : {};
+    if (file || Object.keys(notes).length) file = { ...(file || readStorylines(storylinesPrev)), notes };
     if (file) await writeFile(resolve(DATA_DIR, STORYLINES_KEY), JSON.stringify(file), "utf8");
   } catch (err) {
     console.warn(`[storylines] not written: ${String(err?.message || err).split("\n")[0]}`);

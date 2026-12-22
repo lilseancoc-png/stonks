@@ -25,6 +25,7 @@ const file = () => ({
     ADBE: line('ADBE', 'settled', 2, [thread('deal', 'Deals', 'settled', 2, [item(9, 'Synthetic deal closes')])]),
   },
   corrections: { NVDA: [{ id: 'c1', sym: 'NVDA', fact: 'The synthetic chief resigned in the autumn', now: 'The synthetic chief is back in the job', by: { title: 'Synthetic board reinstates its chief', at: at(20) }, at: at(1) }] },
+  notes: { NVDA: { text: 'A synthetic wire story says shipments resume in March.', at: at(0), tone: 'neutral' } },
   measure: { pass: { n: 30, horizon: 10, t: -2 }, status: 'collecting', n: 4, mean: -1.2, t: -0.6, logged: 9 },
 });
 let owner = true;
@@ -44,6 +45,7 @@ try {
     check(/Getting worse/i.test(text) && /Major/i.test(text), 'Owner: status and severity: ' + text);
     check(/20%/.test(text) && /the company/.test(text) && /Hearing/.test(text), 'Owner: the figures with who said them, and the next date');
     check(/back in the job/.test(text), 'Owner: the overturned fact shows');
+    check(/Left out of the public news text/i.test(text) && /shipments resume in March/.test(text), 'Owner: what the public text leaves out');
     check(/4 of 30 scored/.test(text), 'Owner: the record so far');
     check(!/Synthetic deal closes/.test(text), 'Owner: settled stories stay out at first');
     await s.page.locator(root).screenshot({ path: resolve(output, 'storylines-1440-light.png') });
