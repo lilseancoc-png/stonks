@@ -205,7 +205,7 @@ export function renderValuationLabJs() {
   }
   function vlCustomersHtml(c){
     if (!c || !((c.customers || []).length || (c.groups || []).length)) return '';
-    var rows = (c.customers || []).concat(c.groups || []).map(function(x){ return escapeHtml(x.name) + ' ' + Math.round(x.share * 100) + '%'; }).join(' · ');
+    var rows = (c.customers || []).concat(c.groups || []).map(function(x){ return escapeHtml(x.name) + ' ' + Math.round(x.share * 100) + '%' + (x.segment ? ' (' + escapeHtml(x.segment) + ')' : ''); }).join(' · ');
     return '<h4 class="slp-h4">Largest customers</h4><p>' + rows + ' <span class="hint">of revenue, ' + escapeHtml(c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + escapeHtml(c.periodEnd || '') + (vlFin(c.topSum) && c.customers.length > 1 ? ' (together ' + Math.round(c.topSum * 100) + '%)' : '') + '. As named in its ' + escapeHtml(c.form || 'SEC') + ' report; companies must list customers of 10% or more.</span></p>';
   }
   function vlChecksHtml(row, a){
