@@ -2898,14 +2898,14 @@ news (`engineStorylines` in `lib/news-storylines.mjs`, spec
 old. In `consider()` after the news, event and credit gates, `storyBlock` holds
 back a new call or long shares when the story is **major** (severity 3); the
 skipped trade is a shadow trade of the gate kind `story` ("Storyline gate" on
-the gate scoreboard) and closes as `gate-cleared` once the story stops
-escalating. A **serious** one (severity 2) buys the new long at half size
+the gate scoreboard) and closes as `gate-cleared` when the engine later opens
+the trade for real. A **serious** one (severity 2) buys the new long at half size
 (`storySizeMult`, `STORY_GATE.mult` 0.5, never under one contract or share),
 after the tape and credit steps; paper trials keep their lot. Puts, core
 engines and trades already open are never touched. A story with no new item in
 5 days no longer counts. New trades carry `story` (status, severity, subject).
 A failed `news-events` data check sets the feed to null for that run. The
-engines page health has `storylines` (names, escalating, blocked).
+engines page health has `storylines` (names in the feed, how many are major).
 
 No history test: the storylines start with this feature, so the gate is judged
 live on its shadow trades. Off: the storyline never holds back or sizes a

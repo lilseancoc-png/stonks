@@ -47,8 +47,8 @@ await ok("rules: severity, settled, quiet and developing", () => {
   assert.equal(threadStatus([it(1, { impact: "high" }), it(9)], "probe", { nowMs }).status, "escalating");
   const end = it(1, { title: "Regulator closes probe", settles: true, surprise: 1 });
   assert.equal(threadStatus([end, it(9)], "probe", { nowMs }).status, "settled"); assert.notEqual(threadStatus([it(0.2, { impact: "high" }), end, it(9)], "probe", { nowMs }).status, "settled", "new bad news reopens it");
-  for (const t of ["Nvidia settles patent suit", "SEC drops probe into Nvidia", "Judge dismisses case against Nvidia", "Nvidia completes acquisition of Arm"]) assert.ok(settlesMatter(t), t);
-  for (const t of ["Nvidia seeks to dismiss the case", "Nvidia may settle with the SEC", "Regulators could close the probe", "Judge refuses to dismiss case"]) assert.ok(!settlesMatter(t), t);
+  for (const t of ["Nvidia settles patent suit", "SEC drops probe into Nvidia", "Judge dismisses case against Nvidia", "Nvidia completes acquisition of Arm", "Adobe and Figma terminate their merger", "SEC ends investigation into Coinbase", "FTC closes antitrust probe of Microsoft", "Court throws out lawsuit against Meta", "Judge approves Google settlement in privacy case", "Boeing closes $5 billion Spirit deal"]) assert.ok(settlesMatter(t), t);
+  for (const t of ["Nvidia seeks to dismiss the case", "Nvidia may settle with the SEC", "Regulators could close the probe", "Judge refuses to dismiss case", "Shares closed lower after merger vote", "AMD drops as case against it proceeds", "Company ended talks as investigation widened", "Oil settles at $62", "Boeing to complete Spirit acquisition in January", "DOJ considers dropping case against Boeing"]) assert.ok(!settlesMatter(t), t);
 });
 
 await ok("items: superseded, off topic, opinion and low-confidence rows never count", () => {

@@ -565,9 +565,9 @@ rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
 The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
 events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
 plus about $0.05 to $0.10 once per check version for the answer-key run.
-Section 6 (2026-12-22): better inputs about $0.10 to $0.35 a trading day (longer
-messages and some more fresh reads, Haiku), the superseded-facts check about
-$0.01 to $0.03 (no new call), the storyline read about $0.08 to $0.12 (Sonnet,
+Section 6 (2026-12-22): better inputs about $0.15 to $0.40 a trading day (longer
+messages and 60 to 110 more fresh reads, Haiku), the superseded-facts check
+about $0.03 to $0.07 (no new call), the storyline read about $0.08 to $0.12 (Sonnet,
 capped at 3 calls and $0.30 a day), and one re-read of every name on the first
 build (about $0.20).
 

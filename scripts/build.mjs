@@ -41839,10 +41839,6 @@ async function main() {
   for (const key of ["webull-paper-ledger.json", "webull-track-record-reset.json"]) {
     try { eventLedgerBuffers[key] = await readFile(resolve(DATA_DIR, key)); } catch { /* none yet */ }
   }
-  // The log's rows as every reader sees them this run: labeled again by the
-  // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
-  // each stock's revenue and market value. The stored log keeps the rows as
-  // logged. Built on first use, after the chains are in.
   // Story memory, corrections and storylines (2026-12-22, lib/news-story-
   // memory.mjs, news-facts.mjs, news-storylines.mjs; all Owner-only, all
   // accumulate): read before the wipe, written after it with the event log.
@@ -41878,6 +41874,10 @@ async function main() {
     console.warn(`[news read] stored stories skipped: ${String(err?.message || err).split("\n")[0].slice(0, 160)}`);
     return null;
   }) : null;
+  // The log's rows as every reader sees them this run: labeled again by the
+  // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
+  // each stock's revenue and market value. The stored log keeps the rows as
+  // logged. Built on first use, after the chains are in.
   let newsLogRowsMemo = null;
   const newsLogRowsNow = () => {
     if (newsLogRowsMemo) return newsLogRowsMemo;
@@ -44945,7 +44945,7 @@ async function main() {
     newsEvents: engineNewsEvents,
     // Storyline pack (2026-12-22, Owner Settings ENGINES_STORYLINE_GATE):
     // names whose storyline is escalating on bad news. Major: no new long;
-    // serious: half size (config.mjs storylineBlock). Nothing when the event
+    // serious: half size (config.mjs storyBlock). Nothing when the event
     // read failed its data check this build.
     storylines: storylinesToday && newsEventsFeed?.state !== "fail" ? engineStorylines(storylinesToday, { nowMs: Date.parse(builtAtIso) }) : null,
     // Company credit pack (2026-12-01, Owner Settings ENGINES_CREDIT_GATE):

@@ -86,6 +86,9 @@ await ok("facts: a standing fact is checked against newer stories and corrected 
     const r = checkSuperseded([bad], check); assert.equal(r.corrections.length, 0); assert.match(r.reasons[0], why);
   }
   assert.ok(statesOldFact("Jensen Huang resigned as CEO in November", c)); assert.ok(!statesOldFact("Nvidia launches a new chip", c));
+  for (const t of ["After resigning in November, Huang was reinstated as CEO.", "Nvidia's CFO resigned on Monday.", "CEO Jensen Huang said demand is strong."]) assert.ok(!statesOldFact(t, c), t);
+  const g = { subject: "guidance", fact: "Intel raised its full-year revenue guidance to $58 billion in October.", now: "Intel cut its full-year revenue guidance to $52 billion" };
+  assert.ok(statesOldFact("Intel raised its full-year guidance to $58 billion.", g)); for (const t of ["Intel raised its dividend.", "Intel cut its full-year revenue guidance to $52 billion on weak demand."]) assert.ok(!statesOldFact(t, g), t);
   // The read, the events, the log and the call lose the old version; new news stays.
   const cut = dropStaleSentences(`${RESIGNED} Demand for its chips stays strong.`, [c]); assert.equal(cut.dropped, 1); assert.equal(cut.text, "Demand for its chips stays strong.");
   assert.equal(dropStaleSentences(RESIGNED, [c]).text, RESIGNED, "never emptied");
