@@ -774,7 +774,7 @@ export function renderStockPageJs() {
         if (typeof after === 'function') { try { after(); } catch (_) {} }
       }).catch(function(){
         if (token !== state.token) return;
-        body.innerHTML = '<p class="stp-empty">This section could not load. Try again in a moment.</p>';
+        stateInto(body, 'failed', { name: 'This section', key: 'stock-section', retry: paintTab });
       });
     }
     // --- chatter vs price -----------------------------------------------------

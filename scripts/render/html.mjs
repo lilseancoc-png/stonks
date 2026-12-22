@@ -564,6 +564,7 @@ export function trackRecordSection() {
         </div>
       </form>
     </dialog>
+    <div id="acc-load-state" hidden></div>
     <div class="acc-tabs" role="tablist" aria-label="Track record view">
       <button type="button" class="acc-tab" role="tab" aria-selected="true" aria-controls="acc-pane-summary" id="acc-tab-summary" data-acc-tab="summary">Summary</button>
       <button type="button" class="acc-tab" role="tab" aria-selected="false" aria-controls="acc-pane-recap" id="acc-tab-recap" data-acc-tab="recap">Week&nbsp;recap</button>
@@ -2359,6 +2360,7 @@ ${i18nHeadScript()}
 </nav>
 </aside>
 <main id="main-content" tabindex="-1">
+<div id="start-failed" hidden></div>
   <div class="page-pane" id="page-pane-home" role="region" aria-labelledby="page-tab-home">
     <section class="landing-hero">
       <div class="landing-hero-main">

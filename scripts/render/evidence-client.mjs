@@ -215,7 +215,7 @@ export function renderEvidenceJs() {
   function renderEvidenceBoard(){
     var root = $('evidence-board-root'); if (!root) return;
     var b = evbState.data;
-    if (!b){ root.innerHTML = '<p class="hint">' + (evbState.error ? 'The evidence board could not be loaded (' + escapeHtml(evbState.error) + '). It is written by every full build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!b){ stateInto(root, evbState.error === 'not written yet' ? 'empty' : evbState.error ? 'failed' : 'loading', { name: 'Evidence board', detail: evbState.error === 'not written yet' ? 'It is written by every full build.' : evbState.error, retry: evbState.error && function(){ loadEvidenceBoard(true); } }); return; }
     var counts = b.counts || {};
     var chips = Object.keys(EVB_STATUS).filter(function(k){ return counts[k]; }).map(function(k){ return '<span class="evb-chip ' + EVB_STATUS[k][1] + '">' + counts[k] + ' ' + EVB_STATUS[k][0].toLowerCase() + '</span>'; }).join('');
     var nextTest = b.next ? (b.tests || []).filter(function(t){ return t.id === b.next.id; })[0] : null;
@@ -274,7 +274,7 @@ export function renderEvidenceJs() {
   function renderCostHistory(){
     var root = $('cost-history-root'); if (!root) return;
     var h = costState.data;
-    if (!h){ root.innerHTML = '<p class="hint">' + (costState.error ? 'The cost ledger could not be loaded (' + escapeHtml(costState.error) + '). It is written with every build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!h){ stateInto(root, costState.error === 'not written yet' ? 'empty' : costState.error ? 'failed' : 'loading', { name: 'Cost ledger', detail: costState.error === 'not written yet' ? 'It is written by every full build.' : costState.error, retry: costState.error && function(){ loadCostHistory(true); } }); return; }
     var s = costSummary(h);
     if (!s){ root.innerHTML = '<p class="hint">No priced days yet.</p>'; return; }
     var lead = '<p class="evb-note">Estimated spend by AI provider, including input, output, and web searches. Gemini grounding is estimated at the overage rate. Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' budget (set it on Owner · Admin → Running costs). ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';

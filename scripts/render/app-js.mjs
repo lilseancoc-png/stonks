@@ -46,6 +46,7 @@ import { liquidationPledgeDisclosure, liquidationEvidenceKey } from '../../lib/f
 import { LIQUIDATION_EVIDENCE_VERSION } from '../../lib/forced-liquidation.mjs';
 import { unifiedSignalClientFactory } from './unified-signal-client.mjs';
 import { unifiedSignalDisplayFactory } from '../../lib/unified-signal-display.mjs';
+import { renderStateBoxJs } from './state-box.mjs';
 import { renderWorkspaceBindings, renderWorkspaceHelpers } from './workspace-js.mjs';
 import { renderWayfindingBindings, renderWayfindingHelpers } from './wayfinding-js.mjs';
 import { renderSplitViewBindings, renderSplitViewHelpers } from './split-view-js.mjs';
@@ -118,6 +119,7 @@ export function renderAppJs() {
 (function(){
 ${renderI18nJs(i18nVersion())}
 ${renderWorkspaceHelpers()}
+${renderStateBoxJs()}
 ${renderWayfindingHelpers()}
 ${renderSplitViewHelpers()}
 ${renderRecoveryHelpers()}
@@ -20550,17 +20552,17 @@ ${renderExportBindings()}
     fetch(dataUrl('earnings-tracker.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ earningsState.data = (j && typeof j === 'object') ? j : { seasons: [] }; earningsState.loading = false; renderEarningsTracker(); })
-      .catch(function(){ earningsState.data = { seasons: [], loadError: true }; earningsState.loading = false; renderEarningsTracker(); });
+      .catch(function(){ loadFailed(earningsState, { seasons: [], loadError: true }); earningsState.loading = false; renderEarningsTracker(); });
   }
   function renderEarningsTracker(){
     var root = $('earnings-root'); var empty = $('earnings-empty'); var eye = $('earnings-eyebrow');
     if (!root) return;
     var d = earningsState.data;
-    if (!d){ root.textContent = 'Loading earnings tracker…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Earnings tracker' }); return; }
     var seasons = Array.isArray(d.seasons) ? d.seasons : [];
     if (!seasons.length){
       root.innerHTML = '';
-      if (empty){ empty.hidden = false; empty.textContent = d.loadError ? 'Could not load earnings tracker data.' : 'Earnings tracker data will appear after the next daily build refresh.'; }
+      if (empty){ stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Earnings tracker', detail: d.loadError ? '' : 'It fills in after the next daily build.', retry: d.loadError && loadEarningsTracker }); }
       return;
     }
     if (empty) empty.hidden = true;
@@ -21272,6 +21274,10 @@ ${renderExportBindings()}
       .then(function(j){ callsState.idx = (j && typeof j === 'object') ? j : { calls: {} }; callsState.loading = false; renderEarningsCalls(); })
       .catch(function(){ callsState.idx = { calls: {}, loadError: true }; callsState.loading = false; renderEarningsCalls(); });
   }
+  function eclCallFailed(sym){
+    return stateHtml('failed', { name: sym + ' call brief', key: 'call-brief', detail: 'A new call can take one more build to appear.',
+      retry: function(){ delete callsState.details[sym]; loadEarningsCallDetail(sym); renderEarningsCalls(); } });
+  }
   function loadEarningsCallDetail(sym){
     if (callsState.details[sym] || callsState.detailLoading === sym){ renderEarningsCalls(); return; }
     callsState.detailLoading = sym;
@@ -21569,7 +21575,7 @@ ${renderExportBindings()}
     var root = $('calls-root'); var empty = $('calls-empty'); var eye = $('calls-eyebrow');
     if (!root) return;
     var idx = callsState.idx;
-    if (!idx){ root.textContent = 'Loading earnings calls…'; return; }
+    if (!idx){ stateInto(root, 'loading', { name: 'Earnings calls' }); return; }
     var entries = [];
     var callsMap = idx.calls && typeof idx.calls === 'object' ? idx.calls : {};
     for (var sym in callsMap){
@@ -21578,10 +21584,7 @@ ${renderExportBindings()}
     if (!entries.length){
       root.innerHTML = '';
       if (empty){
-        empty.hidden = false;
-        empty.textContent = idx.loadError
-          ? 'Could not load earnings-call data.'
-          : 'Earnings-call summaries appear here as transcripts are published — the first batch lands over the next few builds.';
+        stateInto(empty, idx.loadError ? 'failed' : 'empty', { name: 'Earnings calls', detail: idx.loadError ? '' : 'Summaries appear here as transcripts are published.', retry: idx.loadError && loadEarningsCalls });
       }
       return;
     }
@@ -21593,7 +21596,7 @@ ${renderExportBindings()}
       if (!det){
         root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button><p class="ecl-dim ecl-note">Loading ' + escapeHtml(callsState.sym) + ' call brief…</p>';
       } else if (det.loadError){
-        root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button><p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(callsState.sym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>';
+        root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button>' + eclCallFailed(callsState.sym);
       } else {
         root.innerHTML = renderEarningsCallDetail(det);
       }
@@ -21656,15 +21659,14 @@ ${renderExportBindings()}
     var root = $('calls-root'); var empty = $('calls-empty'); var eye = $('calls-eyebrow');
     if (!root) return;
     var idx = callsState.idx;
-    if (!idx){ root.textContent = 'Loading earnings calls…'; return; }
+    if (!idx){ stateInto(root, 'loading', { name: 'Earnings calls' }); return; }
     var entries = [];
     var callsMap = idx.calls && typeof idx.calls === 'object' ? idx.calls : {};
     for (var sym in callsMap) if (callsMap.hasOwnProperty(sym) && callsMap[sym]) entries.push(callsMap[sym]);
     if (!entries.length){
       root.innerHTML = '';
       if (empty){
-        empty.hidden = false;
-        empty.textContent = idx.loadError ? 'Could not load earnings-call data.' : 'Earnings-call summaries appear here as transcripts are published — the first batch lands over the next few builds.';
+        stateInto(empty, idx.loadError ? 'failed' : 'empty', { name: 'Earnings calls', detail: idx.loadError ? '' : 'Summaries appear here as transcripts are published.', retry: idx.loadError && loadEarningsCalls });
       }
       return;
     }
@@ -21673,7 +21675,7 @@ ${renderExportBindings()}
     if (callsState.sym){
       var det = callsState.details[callsState.sym];
       if (!det) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button><p class="ecl-dim ecl-note">Loading ' + escapeHtml(callsState.sym) + ' call brief…</p>';
-      else if (det.loadError) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button><p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(callsState.sym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>';
+      else if (det.loadError) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button>' + eclCallFailed(callsState.sym);
       else root.innerHTML = renderEarningsCallDetail(det);
     } else {
       var annotated = entries.map(function(e){ return { entry:e, signal:eclSignal(e), stamp:String(e.callDate || ''), age:earningsCallAge(e), report:callReportContext(e,callsState.reports) }; });
@@ -21758,7 +21760,7 @@ ${renderExportBindings()}
         }).join('');
         var sd = callsState.details[splitSym];
         var pane = !sd ? '<p class="ecl-dim ecl-note">Loading ' + escapeHtml(splitSym) + ' call brief…</p>'
-          : sd.loadError ? '<p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(splitSym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>'
+          : sd.loadError ? eclCallFailed(splitSym)
           : renderEarningsCallDetail(sd);
         splitBody = '<div class="ecl-split"><nav class="ecl-rail" aria-label="Earnings calls">' + rail + more + '</nav><div class="ecl-pane" aria-live="polite">' + pane + '</div></div>';
       }
@@ -21894,7 +21896,8 @@ ${renderExportBindings()}
   function renderMaTracker(){
     var root = $('ma-tracker-root'); var empty = $('ma-tracker-empty'); var eye = $('ma-tracker-eyebrow');
     if (!root) return; var d = maTrackerState.data;
-    if (!d){ root.textContent = maTrackerState.loading ? 'Loading moving-average tracker…' : 'Moving-average tracker unavailable.'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Moving averages' }); return; }
+    if (d.loadError){ root.hidden = false; if (empty) empty.hidden = true; stateInto(root, 'failed', { name: 'Moving averages', retry: loadMaTracker }); return; }
     var rows = maTrackerCandidates();
     if (!HAS_OWNER_ACCESS) rows.sort(function(a,b){ return a.absDistancePct - b.absDistancePct || a.symbol.localeCompare(b.symbol); });
     if (eye) eye.textContent = rows.length + ' levels · ' + new Set(rows.map(function(row){ return row.symbol; })).size + ' stocks' + (maTrackerState.marketState === 'REGULAR' ? ' · live' : ' · build prices');
@@ -21917,7 +21920,7 @@ ${renderExportBindings()}
     root.innerHTML = summary + leaders + '<p class="ma-track-note"><b>Interpretation:</b> ranking measures evidence of an approaching cross; it does not estimate the probability that a cross will hold. Confirm with a daily close and volume before acting.</p>' + table + maTrackerAllHtml();
   }
   function loadMaTracker(){
-    if (maTrackerState.data || maTrackerState.loading){ renderMaTracker(); return; }
+    if ((maTrackerState.data && !maTrackerState.data.loadError) || maTrackerState.loading){ renderMaTracker(); return; }
     maTrackerState.loading = true;
     fetch(dataUrl('ma-tracker.json'), { cache: 'no-cache' }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ maTrackerState.data = j && typeof j === 'object' ? j : { tickers: [] }; maTrackerState.loading = false; renderMaTracker(); if (maTrackerLivePoller) maTrackerLivePoller.poke(); })
@@ -21998,19 +22001,20 @@ ${renderExportBindings()}
     fetch(dataUrl('ai-capex.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ aiCapexState.data = (j && typeof j === 'object') ? j : { companies: [] }; aiCapexState.loading = false; renderAiCapex(); })
-      .catch(function(){ aiCapexState.data = { companies: [], loadError: true }; aiCapexState.loading = false; renderAiCapex(); });
+      .catch(function(){ loadFailed(aiCapexState, { companies: [], loadError: true }); aiCapexState.loading = false; renderAiCapex(); });
   }
   function renderAiCapex(){
     var root = $('ai-capex-root'); var empty = $('ai-capex-empty'); var eye = $('ai-capex-eyebrow');
     if (!root) return;
     var d = aiCapexState.data;
-    if (!d){ root.textContent = 'Loading AI CapEx…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'AI CapEx' }); return; }
     var cos = Array.isArray(d.companies) ? d.companies : [];
     if (!cos.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="cx-empty-desk"><span class="cx-desk-kicker">AI buildout desk</span><h3>' + (d.loadError ? 'The CapEx snapshot could not be loaded' : 'No CapEx snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer an AI spending cycle from missing data. Use the live market and company earnings evidence until the SEC filing snapshot returns.' : 'The next successful daily build will restore the aggregate spending, revenue-burden and supplier read-through checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'AI CapEx', detail: 'Do not infer an AI spending cycle from missing data.', retry: loadAiCapex });
+      else root.innerHTML = '<section class="cx-empty-desk"><span class="cx-desk-kicker">AI buildout desk</span><h3>' + 'No CapEx snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful daily build will restore the aggregate spending, revenue-burden and supplier read-through checks.' + '</p>' +
         '<div class="cx-actions"><button type="button" class="cx-action cx-action-primary" data-cx-tab="heatmap">Open Heatmap</button><button type="button" class="cx-action" data-cx-tab="calls">Open Earnings calls</button></div></section>';
       bindAiCapexActions(root);
       return;
@@ -22331,21 +22335,22 @@ ${renderExportBindings()}
     fetch(dataUrl('ram-prices.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ ramPricesState.data = (j && typeof j === 'object') ? j : {}; ramPricesState.loading = false; renderRamPrices(); })
-      .catch(function(){ ramPricesState.data = { loadError: true }; ramPricesState.loading = false; renderRamPrices(); });
+      .catch(function(){ loadFailed(ramPricesState, { loadError: true }); ramPricesState.loading = false; renderRamPrices(); });
   }
   function renderRamPrices(){
     if (WEEKLY_ALT_TABS[freshnessActiveTab]) renderFreshness();
     var root = $('ram-prices-root'); var empty = $('ram-prices-empty'); var eye = $('ram-prices-eyebrow');
     if (!root) return;
     var d = ramPricesState.data;
-    if (!d){ root.textContent = 'Loading RAM prices…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'RAM prices' }); return; }
     var spot = d.spot && Array.isArray(d.spot.items) && d.spot.items.length ? d.spot : null;
     var retail = d.retail && Array.isArray(d.retail.categories) && d.retail.categories.length ? d.retail : null;
     if (!spot && !retail){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="rp-empty-desk"><span class="rp-desk-kicker">Memory-cycle desk</span><h3>' + (d.loadError ? 'The RAM price snapshot could not be loaded' : 'No RAM price snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer a tightening or easing cycle from missing data. Use current earnings and market evidence until both price layers return.' : 'The next successful Friday scan will restore wholesale, retail and category-breadth checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'RAM prices', detail: 'Do not infer a tightening or easing cycle from missing data.', retry: loadRamPrices });
+      else root.innerHTML = '<section class="rp-empty-desk"><span class="rp-desk-kicker">Memory-cycle desk</span><h3>' + 'No RAM price snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful Friday scan will restore wholesale, retail and category-breadth checks.' + '</p>' +
         '<div class="rp-actions"><button type="button" class="rp-action rp-action-primary" data-rp-tab="calls">Open Earnings calls</button></div></section>';
       bindRamPriceActions(root);
       return;
@@ -22754,7 +22759,7 @@ ${renderExportBindings()}
         renderAcceleratorPrices();
       })
       .catch(function(){
-        acceleratorPricesState.data = { loadError:true };
+        loadFailed(acceleratorPricesState, { loadError:true });
         acceleratorPricesState.loading = false;
         renderAcceleratorPrices();
       });
@@ -22766,13 +22771,14 @@ ${renderExportBindings()}
     var empty = $('accelerator-prices-empty');
     if (!root) return;
     var data = acceleratorPricesState.data;
-    if (!data){ root.textContent = 'Loading GPU cloud prices...'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'GPU cloud prices' }); return; }
     var benchmarks = Array.isArray(data.benchmarks) ? data.benchmarks : [];
     if (!benchmarks.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable / no compute read';
-      root.innerHTML = '<section class="ap-empty-desk"><span>Compute-cost desk</span><h3>' +
-        (data.loadError ? 'The accelerator snapshot could not be loaded' : 'No accelerator prices are available yet') +
+      if (data.loadError) stateInto(root, 'failed', { name: 'GPU cloud prices', detail: 'Do not infer capacity tightening or easing from missing marketplace data.', retry: loadAcceleratorPrices });
+      else root.innerHTML = '<section class="ap-empty-desk"><span>Compute-cost desk</span><h3>' +
+        'No accelerator prices are available yet' +
         '</h3><p>Do not infer capacity tightening or easing from missing marketplace data. The next Friday scan will retry every provider independently.</p></section>';
       return;
     }
@@ -22997,19 +23003,20 @@ ${renderExportBindings()}
     fetch(dataUrl('central-bank-gold.json'), { cache:'no-cache' })
       .then(function(response){ if (!response.ok) throw new Error('HTTP ' + response.status); return response.json(); })
       .then(function(data){ centralBankGoldState.data = data && typeof data === 'object' ? data : {}; centralBankGoldState.loading = false; centralBankGoldState.fetchedAt = Date.now(); renderCentralBankGold(); })
-      .catch(function(){ centralBankGoldState.data = { loadError:true, countries:[], demand:[] }; centralBankGoldState.loading = false; renderCentralBankGold(); });
+      .catch(function(){ loadFailed(centralBankGoldState, { loadError:true, countries:[], demand:[] }); centralBankGoldState.loading = false; renderCentralBankGold(); });
   }
   function renderCentralBankGold(){
     var root = $('central-bank-gold-root');
     var eye = $('central-bank-gold-eyebrow');
     if (!root) return;
     var data = centralBankGoldState.data;
-    if (!data){ root.textContent = 'Loading central-bank gold data...'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'Central bank gold' }); return; }
     var countries = Array.isArray(data.countries) ? data.countries : [];
     var demand = Array.isArray(data.demand) ? data.demand : [];
     if (!countries.length && !demand.length){
       if (eye) eye.textContent = 'Unavailable | no signal';
-      root.innerHTML = '<section class="cbg-unavailable"><span>Official-sector gold desk</span><h3>' + (data.loadError ? 'The snapshot could not be loaded' : 'No central-bank gold snapshot is available yet') + '</h3><p>Do not infer demand or reserve changes from missing data. The next successful full build will restore this desk.</p></section>';
+      if (data.loadError) stateInto(root, 'failed', { name: 'Central bank gold', detail: 'Do not infer demand or reserve changes from missing data.', retry: loadCentralBankGold });
+      else root.innerHTML = '<section class="cbg-unavailable"><span>Official-sector gold desk</span><h3>' + 'No central-bank gold snapshot is available yet' + '</h3><p>Do not infer demand or reserve changes from missing data. The next successful full build will restore this desk.</p></section>';
       return;
     }
     var summary = data.summary || {};
@@ -23105,14 +23112,14 @@ ${renderExportBindings()}
         searchInterestState.data = (j && typeof j === 'object') ? j : { rows: [] };
         searchInterestState.loading = false; searchInterestState.fetchedAt = Date.now(); renderSearchInterest();
       })
-      .catch(function(){ searchInterestState.data = { rows: [], loadError: true }; searchInterestState.loading = false; renderSearchInterest(); });
+      .catch(function(){ loadFailed(searchInterestState, { rows: [], loadError: true }); searchInterestState.loading = false; renderSearchInterest(); });
   }
   function renderSearchInterest(){
     if (WEEKLY_ALT_TABS[freshnessActiveTab]) renderFreshness();
     var root = $('search-interest-root'); var empty = $('search-interest-empty'); var eye = $('search-interest-eyebrow');
     if (!root) return;
     var d = searchInterestState.data;
-    if (!d){ root.textContent = 'Loading search interest...'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Search interest' }); return; }
     // The desk is theme-only. This also suppresses ticker rows from a legacy
     // snapshot while the private-store producer rolls over to the new schema.
     var rows = Array.isArray(d.rows) ? d.rows.filter(function(row){
@@ -23121,8 +23128,9 @@ ${renderExportBindings()}
     if (!rows.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable | no signal';
-      root.innerHTML = '<section class="si-empty-desk"><span>Attention desk</span><h3>' +
-        (d.loadError ? 'The search-interest snapshot could not be loaded' : 'No search-interest snapshot is available yet') +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Search interest', detail: 'Do not infer public participation from missing data.', retry: loadSearchInterest });
+      else root.innerHTML = '<section class="si-empty-desk"><span>Attention desk</span><h3>' +
+        'No search-interest snapshot is available yet' +
         '</h3><p>Do not infer public participation from missing data. The next successful weekly Trends refresh will restore theme coverage.</p></section>';
       return;
     }
@@ -23848,17 +23856,17 @@ ${renderExportBindings()}
         renderBottomTracker();
         if (typeof mrRender === 'function') mrRender();
       })
-      .catch(function(){ bottomTrackerState.data = { loadError: true }; bottomTrackerState.loading = false; renderBottomTracker(); if (typeof mrRender === 'function') mrRender(); });
+      .catch(function(){ loadFailed(bottomTrackerState, { loadError: true }); bottomTrackerState.loading = false; renderBottomTracker(); if (typeof mrRender === 'function') mrRender(); });
   }
   function renderBottomTracker(){
     var root = $('bottom-tracker-root');
     var eye = $('bottom-tracker-eyebrow');
     if (!root) return;
     var d = bottomTrackerState.data;
-    if (!d){ root.textContent = 'Loading bottom tracker…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Market bottom' }); return; }
     if (d.loadError || !d.verdict){
       if (eye) eye.textContent = 'Unavailable';
-      root.innerHTML = '<p class="btm-empty">' + (d.loadError ? 'The bottom tracker could not be loaded. A missing file is not an all-clear.' : 'The bottom tracker appears after the next daily build.') + '</p>';
+      stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'Market bottom', detail: d.loadError ? 'A missing file is not an all-clear.' : 'It fills in after the next daily build.', retry: d.loadError && loadBottomTracker });
       return;
     }
     if (eye) eye.textContent = (d.asOf ? 'As of ' + d.asOf : 'Latest build');
@@ -23962,19 +23970,20 @@ ${renderExportBindings()}
         commoditiesState.fetchedAt = Date.now();
         renderCommodities();
       })
-      .catch(function(){ commoditiesState.data = { loadError: true }; commoditiesState.loading = false; renderCommodities(); });
+      .catch(function(){ loadFailed(commoditiesState, { loadError: true }); commoditiesState.loading = false; renderCommodities(); });
   }
   function renderCommodities(){
     var root = $('commodities-root'); var empty = $('commodities-empty'); var eye = $('commodities-eyebrow');
     if (!root) return;
     var d = commoditiesState.data;
-    if (!d){ root.textContent = 'Loading commodities…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Commodities' }); return; }
     var items = Array.isArray(d.items) ? d.items : [];
     if (!items.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="cmd-empty-desk"><span class="cmd-desk-kicker">Equity impact desk</span><h3>' + (d.loadError ? 'The commodity snapshot could not be loaded' : 'No commodity snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer input-cost pressure or demand from missing data. Use the live market and company earnings evidence until the commodity map returns.' : 'The next successful daily build will restore the ranked sleeves and equity-impact checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Commodities', detail: 'Do not infer input-cost pressure or demand from missing data.', retry: loadCommodities });
+      else root.innerHTML = '<section class="cmd-empty-desk"><span class="cmd-desk-kicker">Equity impact desk</span><h3>' + 'No commodity snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful daily build will restore the ranked sleeves and equity-impact checks.' + '</p>' +
         '<div class="cmd-actions"><button type="button" class="cmd-action cmd-action-primary" data-cmd-tab="calls">Open Earnings calls</button></div></section>';
       bindCommodityActions(root);
       return;
@@ -24153,7 +24162,7 @@ ${renderExportBindings()}
     fetch(dataUrl('capital-raises.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ capitalRaisesState.data = (j && typeof j === 'object') ? j : { events: [] }; capitalRaisesState.loading = false; renderCapitalRaises(); })
-      .catch(function(){ capitalRaisesState.data = { events: [], loadError: true }; capitalRaisesState.loading = false; renderCapitalRaises(); });
+      .catch(function(){ loadFailed(capitalRaisesState, { events: [], loadError: true }); capitalRaisesState.loading = false; renderCapitalRaises(); });
   }
   var CR_SORTS = [['newest', 'Newest'], ['amount', 'Largest stated amount'], ['ticker', 'Ticker A–Z']];
   var crSortBound = false, crLedgerOpen = false;
@@ -24167,13 +24176,14 @@ ${renderExportBindings()}
     if (!root) return;
     renderCapTimeline();
     var d = capitalRaisesState.data;
-    if (!d){ root.textContent = 'Loading capital raises…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Capital raises' }); return; }
     var ev = Array.isArray(d.events) ? d.events : [];
     var freshness = crFreshness(d, ev);
     if (!ev.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = d.loadError ? 'load unavailable' : freshness.label.toLowerCase() + ' · 0 flags';
-      root.innerHTML = '<section class="cr-empty-desk">' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Capital raises', detail: 'Do not infer a clean capital structure from a failed read.', retry: loadCapitalRaises });
+      else root.innerHTML = '<section class="cr-empty-desk">' +
         '<span class="cr-desk-kicker">' + (d.loadError ? 'Data unavailable' : 'Clear scan') + '</span>' +
         '<h3>' + (d.loadError ? 'Capital-event data could not load' : 'No financing headline needs action') + '</h3>' +
         '<p>' + (d.loadError ? 'Do not infer a clean capital structure from a failed read. Use the broader market and earnings workflows while this feed recovers.' : 'No recent issuer-confirmed raise, debt, convertible or buyback headline was flagged. Keep the scan in context with current earnings and market risk.') + '</p>' +
@@ -24445,7 +24455,7 @@ ${renderExportBindings()}
     var root = $('cap-timeline-root'); var eye = $('cap-timeline-eyebrow');
     if (!root) return;
     var crD = capitalRaisesState.data, icD = ipoCreditState.data;
-    if (!crD && !icD){ root.textContent = 'Loading the timeline…'; return; }
+    if (!crD && !icD){ stateInto(root, 'loading', { name: 'Timeline' }); return; }
     if (!capTlState.bound){
       capTlState.bound = true;
       root.addEventListener('click', function(ev){
@@ -24683,19 +24693,19 @@ ${renderExportBindings()}
     fetch(dataUrl('pending-buyouts.json'), { cache:'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ pendingBuyoutsState.data = j && typeof j === 'object' ? j : {}; pendingBuyoutsState.loading = false; renderPendingBuyouts(); })
-      .catch(function(){ pendingBuyoutsState.data = { loadError:true, deals:[] }; pendingBuyoutsState.loading = false; renderPendingBuyouts(); });
+      .catch(function(){ loadFailed(pendingBuyoutsState, { loadError:true, deals:[] }); pendingBuyoutsState.loading = false; renderPendingBuyouts(); });
   }
   function renderPendingBuyouts(){
     var root = $('pending-buyouts-root'), empty = $('pending-buyouts-empty'), eye = $('pending-buyouts-eyebrow'), summary = $('pending-buyouts-summary');
     if (!root) return;
     pbBindControls();
     var data = pendingBuyoutsState.data;
-    if (!data){ root.textContent = pendingBuyoutsState.loading ? 'Loading pending buyouts…' : 'Open the tab to load pending buyouts.'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'Pending buyouts' }); return; }
     if (data.loadError){
       if (eye) eye.textContent = 'load unavailable';
       if (summary) summary.innerHTML = '';
       if (empty) empty.hidden = true;
-      root.innerHTML = '<div class="pb-load-error"><b>Buyout data could not load.</b><span>Do not infer that there are no pending deals. Verify current terms through company filings while the feed recovers.</span></div>';
+      stateInto(root, 'failed', { name: 'Pending buyouts', detail: 'Do not infer that there are no pending deals.', retry: loadPendingBuyouts });
       return;
     }
     var all = Array.isArray(data.deals) ? data.deals.slice() : [];
@@ -24962,18 +24972,19 @@ ${renderExportBindings()}
     fetch(dataUrl('ipo-credit.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ ipoCreditState.data = (j && typeof j === 'object') ? j : {}; ipoCreditState.loading = false; renderIpoCredit(); })
-      .catch(function(){ ipoCreditState.data = { loadError: true }; ipoCreditState.loading = false; renderIpoCredit(); });
+      .catch(function(){ loadFailed(ipoCreditState, { loadError: true }); ipoCreditState.loading = false; renderIpoCredit(); });
   }
   function renderIpoCredit(){
     var root = $('ipo-credit-root'); var empty = $('ipo-credit-empty'); var eye = $('ipo-credit-eyebrow');
     if (!root) return;
     renderCapTimeline();
     var d = ipoCreditState.data;
-    if (!d){ root.textContent = 'Loading IPOs & credit…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'IPOs & credit' }); return; }
     if (d.loadError || (!d.ipos && !d.raises && !d.credit)){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = d.loadError ? 'load unavailable' : 'awaiting first composite';
-      root.innerHTML = '<section class="ic-empty-desk"><span class="ic-decision-kicker">' + (d.loadError ? 'Data unavailable' : 'Awaiting coverage') + '</span>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'IPOs & credit', detail: 'Do not infer an open or closed funding window from a failed read.', retry: loadIpoCredit });
+      else root.innerHTML = '<section class="ic-empty-desk"><span class="ic-decision-kicker">' + (d.loadError ? 'Data unavailable' : 'Awaiting coverage') + '</span>' +
         '<h3>' + (d.loadError ? 'Funding-regime data could not load' : 'No capital-availability composite yet') + '</h3>' +
         '<p>' + (d.loadError ? 'Do not infer an open or closed funding window from a failed read. Use the broader market, rates, and issuer-level event workflows while this feed recovers.' : 'The IPO, bond, and bank-funding channels need to populate before this desk can classify the capital window.') + '</p>' +
         '<div class="ic-actions"><button type="button" class="ic-action ic-action-primary" data-ic-tab="bonds-usd">Open Bonds &amp; USD</button><button type="button" class="ic-action" data-ic-tab="capital-raises">Open Capital raises</button></div></section>';
@@ -25516,7 +25527,7 @@ ${renderExportBindings()}
         spilloverState.fetchedAt = Date.now();
         renderSpillover();
       })
-      .catch(function(){ spilloverState.data = { loadError: true }; spilloverState.loading = false; renderSpillover(); });
+      .catch(function(){ loadFailed(spilloverState, { loadError: true }); spilloverState.loading = false; renderSpillover(); });
   }
   function spillSymLink(sym){
     var s = String(sym || '').toUpperCase();
@@ -25627,10 +25638,11 @@ ${renderExportBindings()}
     var eyebrow = document.getElementById('spillover-eyebrow');
     if (!root) return;
     var d = spilloverState.data;
-    if (!d){ root.textContent = 'Loading event spillover…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Event spillover' }); return; }
     var pairs = Array.isArray(d.pairs) ? d.pairs : [];
     if (d.loadError || !pairs.length){
-      root.innerHTML = ''; root.hidden = true; if (empty) empty.hidden = false;
+      if (empty) empty.hidden = true;
+      stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'Event spillover', detail: d.loadError ? '' : 'It fills in after the next daily build.', retry: d.loadError && loadSpillover });
       if (eyebrow) eyebrow.textContent = '';
       return;
     }
@@ -26203,7 +26215,7 @@ ${renderExportBindings()}
     var advancedPanel = root.querySelector('#quant-advanced');
     var advancedOpen = advancedPanel && advancedPanel.open;
     var d = quantState.data;
-    if (!d){ root.textContent = 'Loading research…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Quant Lab' }); return; }
     var hasAny = ['sigma','vrp','pairs','surface','confluence','ped','dispersion','regime'].some(function(key){ return d[key] && typeof d[key] === 'object'; });
     if (d.loadError || !hasAny){
       root.innerHTML = ''; root.hidden = true;
@@ -26211,10 +26223,7 @@ ${renderExportBindings()}
       // "will appear after the next build" copy hid a 404/401 as if the data
       // simply hadn't been generated.
       if (empty){
-        empty.hidden = false;
-        empty.textContent = d.loadError
-          ? 'Could not load Quant Lab data' + (d.loadErrorDetail ? ' (' + d.loadErrorDetail + ')' : '') + '. Use Refresh research to retry.'
-          : 'No research snapshot is available yet. Diagnostics can still be used.';
+        stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Quant Lab', detail: d.loadError ? (d.loadErrorDetail || '') : 'No research snapshot is available yet. Diagnostics can still be used.', retry: d.loadError && loadQuantResearch });
       }
       if (eye) eye.textContent = '';
       return;
@@ -26576,17 +26585,17 @@ ${renderExportBindings()}
         ivTrendState.fetchedAt = Date.now();
         renderIvTrend();
       })
-      .catch(function(){ ivTrendState.data = { loadError: true }; ivTrendState.loading = false; renderIvTrend(); });
+      .catch(function(){ loadFailed(ivTrendState, { loadError: true }); ivTrendState.loading = false; renderIvTrend(); });
   }
   function renderIvTrend(){
     var root = $('iv-trend-root'); var empty = $('iv-trend-empty'); var eye = $('iv-trend-eyebrow');
     if (!root) return;
     var d = ivTrendState.data;
-    if (!d){ root.textContent = 'Loading Trending IV…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Trending IV' }); return; }
     var all = Array.isArray(d.tickers) ? d.tickers : [];
     if (!all.length){
       root.innerHTML = '';
-      if (empty){ empty.hidden = false; empty.textContent = d.loadError ? 'Could not load Trending-IV data.' : 'Trending-IV data will appear after the next daily build refresh (needs ~a month of IV history per name).'; }
+      if (empty){ stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Trending IV', detail: d.loadError ? '' : 'It needs about a month of IV history per name.', retry: d.loadError && loadIvTrend }); }
       return;
     }
     if (empty) empty.hidden = true;
@@ -27072,12 +27081,12 @@ ${renderExportBindings()}
     if (!root) return;
     var data = leapsState.data;
     if (leapsState.loading && !data){
-      root.innerHTML = '<p class="leaps-empty">Loading LEAPS scores…</p>';
+      stateInto(root, 'loading', { name: 'LEAPS scores' });
       return;
     }
     if (!data || data.loadError){
       if (eyebrow) eyebrow.textContent = '';
-      root.innerHTML = '<p class="leaps-empty">LEAPS scores are unavailable. They publish with the 11:00 and 15:30 ET Top Picks runs.</p>';
+      stateInto(root, 'failed', { name: 'LEAPS scores', detail: 'They publish with the 11:00 and 15:30 ET Top Picks runs.', retry: loadLeaps });
       return;
     }
     var picks = Array.isArray(data.picks) ? data.picks : [];
@@ -27151,7 +27160,7 @@ ${renderExportBindings()}
         leapsState.fetchedAt = Date.now();
         renderLeaps();
       })
-      .catch(function(){ leapsState.data = { loadError: true }; leapsState.loading = false; renderLeaps(); });
+      .catch(function(){ loadFailed(leapsState, { loadError: true }); leapsState.loading = false; renderLeaps(); });
   }
   // One cross-desk direction check for the Owner desks. Stock picks, Sector
   // rotation, LEAPS and Leveraged ETFs each tag a name when Top Picks holds an
@@ -27219,7 +27228,7 @@ ${renderExportBindings()}
         renderStocks();
         renderOwnerDca();
       })
-      .catch(function(){ stocksState.data = { loadError: true }; stocksState.loading = false; renderStocks(); renderOwnerDca(); });
+      .catch(function(){ loadFailed(stocksState, { loadError: true }); stocksState.loading = false; renderStocks(); renderOwnerDca(); });
   }
   // Close-price sparkline (~6 months, downsampled at bake time) with the
   // shared data-ch hover. Tone follows the window's net direction.
@@ -27723,8 +27732,8 @@ ${renderExportBindings()}
     var root = $('owner-dca-root');
     if (!root) return;
     var d = stocksState.data;
-    if (!d){ root.innerHTML = '<p class="owner-tool-loading">Loading personalized DCA sizing&hellip;</p>'; return; }
-    if (d.loadError || !d.dca){ root.innerHTML = '<p class="owner-tool-loading">Personalized DCA sizing is unavailable right now.</p>'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'DCA sizing' }); return; }
+    if (d.loadError || !d.dca){ stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'DCA sizing', retry: d.loadError && loadStocks }); return; }
     root.innerHTML = stkDcaBlock(d, true);
     bindDcaBase(root);
     bindBriefChips(root);
@@ -27733,9 +27742,9 @@ ${renderExportBindings()}
     var root = $('stocks-root'); var eye = $('stocks-eyebrow');
     if (!root) return;
     var d = stocksState.data;
-    if (!d){ root.textContent = 'Loading stock picks…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Stock Picks' }); return; }
     if (d.loadError && !Array.isArray(d.candidates)){
-      root.innerHTML = '<p class="stk-empty">Could not load Stock Picks data. It appears after the next scheduled build.</p>';
+      stateInto(root, 'failed', { name: 'Stock Picks', retry: loadStocks });
       return;
     }
     var rows = Array.isArray(d.candidates) ? d.candidates : [];
@@ -29356,10 +29365,9 @@ ${renderExportBindings()}
       }
     }
     root.classList.add('rot-root');
-    if (rotationState.loading && !rotationState.data){ root.innerHTML = '<p class="rot-empty">Loading sector-rotation screen&hellip;</p>'; renderOwnerRotationSizing(); return; }
+    if (rotationState.loading && !rotationState.data){ stateInto(root, 'loading', { name: 'Sector Rotation' }); renderOwnerRotationSizing(); return; }
     if (rotationState.error && !rotationState.data){
-      root.innerHTML = '<div class="rot-empty rot-error"><b>Sector Rotation is unavailable right now.</b><span>The premium data request failed; no stale candidate is being presented as current. Use Retry below.</span></div>';
-      appendWorkspaceRetry(root.firstElementChild, loadSectorRotation);
+      stateInto(root, 'failed', { name: 'Sector Rotation', detail: 'No stale candidate is being presented as current.', retry: loadSectorRotation });
       renderOwnerRotationSizing();
       return;
     }
@@ -29428,8 +29436,8 @@ ${renderExportBindings()}
   function renderOwnerRotationSizing(){
     var root = $('owner-rotation-root');
     if (!root) return;
-    if (rotationState.loading && !rotationState.data){ root.innerHTML = '<p class="owner-tool-loading">Loading Sector Rotation sizing&hellip;</p>'; return; }
-    if (rotationState.error && !rotationState.data){ root.innerHTML = '<p class="owner-tool-loading">Sector Rotation sizing is unavailable right now.</p>'; return; }
+    if (rotationState.loading && !rotationState.data){ stateInto(root, 'loading', { name: 'Sector Rotation sizing' }); return; }
+    if (rotationState.error && !rotationState.data){ stateInto(root, 'failed', { name: 'Sector Rotation sizing', retry: loadSectorRotation }); return; }
     var d = rotationState.data || {};
     var candidates = (Array.isArray(d.candidates) ? d.candidates : []).filter(function(c){ return rotRecoveryStatus(c) !== 'reject'; });
     var thresholds = d.thresholds && typeof d.thresholds === 'object' ? d.thresholds : {};
@@ -29564,7 +29572,7 @@ ${renderExportBindings()}
         renderLevEtf();
         loadLevQuotes();
       })
-      .catch(function(){ levState.data = { loadError: true }; levState.loading = false; renderLevEtf(); });
+      .catch(function(){ loadFailed(levState, { loadError: true }); levState.loading = false; renderLevEtf(); });
   }
   // One batched live-quote call for every instrument on the page (ideas +
   // watch rows that name an ETF) PLUS each idea's underlying/proxy symbol —
@@ -29993,9 +30001,9 @@ ${renderExportBindings()}
     var root = $('levetf-root'); var eye = $('levetf-eyebrow');
     if (!root) return;
     var d = levState.data;
-    if (!d){ root.textContent = 'Loading leveraged ETF screen…'; renderOwnerLevSizing(); return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Leveraged ETFs' }); renderOwnerLevSizing(); return; }
     if (d.loadError && !Array.isArray(d.ideas)){
-      root.innerHTML = '<p class="lev-empty">Could not load the Leveraged ETFs data. It appears after the next scheduled build.</p>';
+      stateInto(root, 'failed', { name: 'Leveraged ETFs', retry: loadLevEtf });
       renderOwnerLevSizing();
       return;
     }
@@ -30046,8 +30054,8 @@ ${renderExportBindings()}
     var root = $('owner-lev-root');
     if (!root) return;
     var d = levState.data;
-    if (!d){ root.innerHTML = '<p class="owner-tool-loading">Loading leveraged-ETF sizing&hellip;</p>'; return; }
-    if (d.loadError && !Array.isArray(d.ideas)){ root.innerHTML = '<p class="owner-tool-loading">Leveraged-ETF sizing is unavailable right now.</p>'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Leveraged ETF sizing' }); return; }
+    if (d.loadError && !Array.isArray(d.ideas)){ stateInto(root, 'failed', { name: 'Leveraged ETF sizing', retry: loadLevEtf }); return; }
     var ideas = Array.isArray(d.ideas) ? d.ideas : [];
     var rows = ideas.map(function(i){
       var decision = levDecision(i);
@@ -30569,8 +30577,8 @@ ${renderExportBindings()}
     var root = document.getElementById('brief-root');
     var eyebrow = document.getElementById('brief-eyebrow');
     if (!root) return;
-    if (briefState.loading && !briefState.data){ root.innerHTML = '<p class="brief-empty">Loading brief…</p>'; return; }
-    if (briefState.error && !briefState.data){ root.innerHTML = '<p class="brief-empty">Brief unavailable right now — try again shortly.</p>'; return; }
+    if (briefState.loading && !briefState.data){ stateInto(root, 'loading', { name: 'Brief' }); return; }
+    if (briefState.error && !briefState.data){ stateInto(root, 'failed', { name: 'Brief', retry: loadBrief }); return; }
     var data = briefState.data || {};
     // One rolling card, refreshed at the scheduled Brief windows. Fall back to the legacy
     // { morning, afternoon } shape (latest wins) so a pre-cutover briefs.json
@@ -30911,11 +30919,11 @@ ${renderExportBindings()}
     if (!root) return;
     bindNewsFeedControls();
     if (newsFeedState.loading && !newsFeedState.data){
-      root.innerHTML = '<p class="news-feed-status">Loading the latest headline slate…</p>';
+      stateInto(root, 'loading', { name: 'News' });
       if (empty) empty.hidden = true; if (more) more.hidden = true; return;
     }
     if (newsFeedState.error && !newsFeedState.data){
-      root.innerHTML = '<p class="news-feed-status news-feed-error">News is unavailable right now. Re-open the tab to retry.</p>';
+      stateInto(root, 'failed', { name: 'News', retry: loadNewsFeed });
       if (empty) empty.hidden = true; if (more) more.hidden = true; return;
     }
     populateNewsFeedOptions();
@@ -31046,7 +31054,7 @@ ${renderExportBindings()}
         riskStackNote();
       })
       .catch(function(){
-        overnightState.data = { markets: {}, map: {}, regions: [], broad: [], tone: null, loadError: true };
+        loadFailed(overnightState, { markets: {}, map: {}, regions: [], broad: [], tone: null, loadError: true });
         overnightState.loading = false;
         renderOvernight();
         refreshOvernightWidgets();
@@ -31648,9 +31656,9 @@ ${renderExportBindings()}
     if (!root) return;
     var d = overnightState.data;
     var horizon = overnightState.horizon || '1d';
-    if (overnightState.loading && !d){ root.textContent = 'Loading overnight markets…'; return; }
+    if (overnightState.loading && !d){ stateInto(root, 'loading', { name: 'Overnight markets' }); return; }
     if (!d || !d.markets || !Object.keys(d.markets).length){
-      root.innerHTML = '<p class="overnight-empty">' + (d && d.loadError ? 'Couldn’t load overnight market data.' : 'Overnight market data will populate on the next market build.') + '</p>';
+      stateInto(root, d && d.loadError ? 'failed' : 'empty', { name: 'Overnight markets', detail: d && d.loadError ? '' : 'It fills in on the next market build.', retry: d && d.loadError && loadOvernight });
       if (decisionEl) decisionEl.innerHTML = '';
       if (broadEl) broadEl.innerHTML = '';
       if (eyebrow) eyebrow.textContent = '';
@@ -31914,7 +31922,7 @@ ${renderExportBindings()}
         renderCalendarConsumers();
       })
       .catch(function(){
-        calendarState.data = { events: [], loadError: true };
+        loadFailed(calendarState, { events: [], loadError: true });
         calendarState.loading = false;
         renderCalendarConsumers();
       });
@@ -32344,7 +32352,7 @@ ${renderExportBindings()}
   function renderCalendarCoverage(data){
     var host = $('calendar-coverage');
     if (!host) return;
-    if (data.loadError){ host.hidden = false; host.innerHTML = '<p>Calendar could not be loaded. Event coverage is unavailable.</p>'; return; }
+    if (data.loadError){ stateInto(host, 'failed', { name: 'Calendar', detail: 'Event coverage is unavailable.', retry: loadCalendar }); return; }
     var c = data.coverage || {}, health = calendarHealth(data);
     var missing = c.earningsMissing || [];
     var sources = Object.entries(c.officialSources || {}).map(function(entry){ return calendarSourceLabel(entry[0]) + ': ' + (entry[1] ? 'loaded' : 'unavailable'); });
@@ -33615,7 +33623,7 @@ ${renderExportBindings()}
       } else {
         var whatA = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
         agendaBody = '<div class="cal-detail cal-detail-empty">' +
-          (data.loadError ? 'Couldn’t load the calendar — refresh the page to try again.' : 'No ' + whatA + 'events in the next 14 days. Switch to Month to look further out.') +
+          (data.loadError ? 'No events to show until the calendar loads.' : 'No ' + whatA + 'events in the next 14 days. Switch to Month to look further out.') +
         '</div>';
       }
       root.innerHTML = agendaBar + agendaBody;
@@ -33674,7 +33682,7 @@ ${renderExportBindings()}
       var what = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
       detail = '<div class="cal-detail cal-detail-empty">' +
         (data.loadError
-          ? 'Couldn’t load the calendar — refresh the page to try again.'
+          ? 'No events to show until the calendar loads.'
           : 'No ' + what + 'events in ' + escapeHtml(fmtCalendarMonth(viewYm)) + '.') +
       '</div>';
     } else {
@@ -34271,7 +34279,7 @@ ${renderExportBindings()}
       return;
     }
     if (indexCalState.error && !days.length){
-      root.innerHTML = '<div class="idx-cal-empty">Couldn’t load daily index moves — refresh the page to try again.</div>';
+      stateInto(root, 'failed', { name: 'Daily index moves', retry: loadIndexCal });
       if (eyebrow) eyebrow.textContent = '';
       return;
     }
@@ -35924,7 +35932,7 @@ ${renderExportBindings()}
         riskStackNote();
       })
       .catch(function(){
-        heatmapState.data = { tickers: [], loadError: true };
+        loadFailed(heatmapState, { tickers: [], loadError: true });
         heatmapState.loading = false;
         renderHeatmap();
         riskStackNote();
@@ -36846,10 +36854,10 @@ ${renderExportBindings()}
       root.hidden = false;
       var alt0 = $('heatmap-alt'); if (alt0) alt0.hidden = true;
       root.classList.add('is-empty');
-      root.textContent = !isWideSrc
-        ? (data.loadError ? 'Heatmap data unavailable — re-open this tab to try again.' : 'No tickers to plot yet — the next daily build will populate this view.')
+      if (data.loadError) stateInto(root, 'failed', isWideSrc ? { name: 'The wide list', detail: 'Tracked still works.', retry: function(){ heatmapState.wide = null; loadHeatmapWide(); renderHeatmap(); } } : { name: 'Heatmap', retry: loadHeatmap });
+      else root.textContent = !isWideSrc
+        ? 'No tickers to plot yet — the next daily build will populate this view.'
         : data.off ? 'The wide list is turned off right now (Owner Settings, Data & desks). Switch back to Tracked to see our names.'
-        : data.loadError ? 'The wide list could not be loaded. Switch back to Tracked, or re-open this tab to try again.'
         : 'The wide list has not been built yet. It fills in after the next post-close update; Tracked still works.';
       if (eyebrow) eyebrow.textContent = '';
       renderHeatmapBreadth();
@@ -40533,6 +40541,7 @@ ${renderExportBindings()}
     var d = accuracyState.data || {};
     var closed = Array.isArray(d.closed) ? d.closed : [];
     var open = Array.isArray(d.open) ? d.open : [];
+    if (d.loadError){ accPaneSummary('acc-sum-summary', []); box.innerHTML = ''; return; } // #acc-load-state says why
     var rep = buildEngineReport(closed);
     var m = rep.m, L = rep.losses.length, W = rep.wins.length;
     var lead = '<p class="hint acc-an-lead">A rules-based read on how the picks engine is actually performing — computed from the resolved record (open positions excluded), no AI. Option P&amp;L is modeled, not realized fills.</p>';
@@ -40680,6 +40689,7 @@ ${renderExportBindings()}
       '<div class="acc-ctl"><span class="acc-ctl-lbl">Trades</span>' + accSeg('dataset', 'acc-ds-sc', accView.dataset, [{ value:'closed', label:'Resolved only' }, { value:'all', label:'Incl. open marks' }]) + '</div>' +
       '<div class="acc-ctl"><span class="acc-ctl-lbl">$ basis</span>' + accSeg('basis', 'acc-bs-sc', basis, [{ value:'notional', label:'$10k / trade' }, { value:'environment', label:'Market-sized' }, { value:'contract', label:'Per contract' }]) + '</div>' +
     '</div>';
+    if (!m.n && accuracyState.data && accuracyState.data.loadError){ accPaneSummary('acc-sum-scorecard', []); box.innerHTML = ''; return; }
     if (!m.n){ accPaneSummary('acc-sum-scorecard', []); box.innerHTML = toggles + '<p class="muted acc-an-note">No resolved trades yet — profitability metrics appear once picks start closing.' + accDatasetTip() + '</p>'; return; }
     var envMix = accEnvironmentMix(accDecided(trades));
     var basisTip = basis === 'notional' ? 'Assuming $' + ACC_NOTIONAL.toLocaleString() + ' bought per trade.'
@@ -42415,7 +42425,7 @@ ${renderExportBindings()}
         openPicksState.data = (j && typeof j === 'object') ? j : { open: [] };
         if (freshnessActiveTab === 'open-picks') renderFreshness();
       })
-      .catch(function(){ openPicksState.data = { open: [], loadError: true }; })
+      .catch(function(){ loadFailed(openPicksState, { open: [], loadError: true }); })
       .then(function(){ openPicksState.loading = false; renderOpenPicks(); });
   }
   // A note at the top of Open picks when the latest Top Picks run did not
@@ -42570,7 +42580,7 @@ ${renderExportBindings()}
     var d = openPicksState.data || {};
     var open = Array.isArray(d.open) ? d.open : [];
     if (d.loadError){
-      root.innerHTML = '<p class="muted">Couldn’t load the open picks. Re-open this tab to try again.</p>';
+      stateInto(root, 'failed', { name: 'Open picks', retry: loadOpenPicks });
       if (eyebrow) eyebrow.textContent = '';
       accPaneSummary('open-picks-sum', []);
       return;
@@ -42646,7 +42656,7 @@ ${renderBookRiskJs()}
     var el = $('acc-recap'); if (!el) return;
     var d = accuracyState.data;
     if (!d) { el.textContent = 'Loading the week…'; return; }
-    if (d.loadError) { el.innerHTML = '<p class="muted">Couldn’t load the track record. Re-open this tab to try again.</p>'; return; }
+    if (d.loadError) { el.innerHTML = ''; return; }
     var r = WEEK_RECAP.build(d, { weekOf: recapView.weekOf });
     if (!r) { el.innerHTML = ''; return; }
     var t = r.record;
@@ -42702,6 +42712,9 @@ ${renderBookRiskJs()}
     var emptyEl = $('accuracy-empty');
     var eyebrow = $('accuracy-eyebrow');
     var d = accuracyState.data || {};
+    var loadState = $('acc-load-state');
+    if (d.loadError) stateInto(loadState, 'failed', { name: 'Track record', detail: 'Nothing was changed. The numbers return when it loads.', retry: loadAccuracy });
+    else if (loadState){ loadState.hidden = true; loadState.innerHTML = ''; }
     var marketPolicySlot = $('an-market-policy');
     if (marketPolicySlot) {
       var horizon = marketPolicySlot.getAttribute('data-horizon') || '10';
@@ -42763,10 +42776,8 @@ ${renderBookRiskJs()}
     renderWebullEquity();
     renderWebullBreakdown();
     if (d.loadError){
-      // Surface the error on the default (Scorecard) pane — accuracy-root now
-      // lives in the hidden Picks pane, so an error written only there would be
-      // invisible until the user clicked over.
-      if (statsEl) statsEl.innerHTML = '<p class="muted">Couldn’t load the track record. Re-open this tab to try again.</p>';
+      // #acc-load-state above the sub-tabs says it, so it shows on every one.
+      if (statsEl) statsEl.innerHTML = '';
       root.innerHTML = '';
       if (eyebrow) eyebrow.textContent = '';
       accPaneSummary('acc-sum-picks', []);
@@ -46359,9 +46370,8 @@ ${renderBookRiskJs()}
         var rmE = data.rosterMeta || null;
         empty.dataset.state = data.loadError ? 'error' : staleBuild ? 'stale' : 'empty';
         var nHeld = ((rmE && rmE.eliteGated && rmE.eliteGated.length) || 0) + ((rmE && rmE.safetyGated && rmE.safetyGated.length) || 0);
-        empty.textContent = data.loadError
-          ? 'Couldn’t load picks — re-open this tab to try again.'
-          : staleBuild
+        if (data.loadError) stateInto(empty, 'failed', { name: 'Top Picks', retry: loadPicks });
+        else empty.textContent = staleBuild
             ? 'No current Top Picks roster — the last carried snapshot is stale and has been withheld. Cash is a position; wait for a fresh build.'
           : (rmE && (rmE.eliteOnly || rmE.safetyFilter))
             ? ('No top picks today — nothing cleared the safety bar' + (nHeld ? ' (' + nHeld + ' name' + (nHeld === 1 ? '' : 's') + ' graded high but the data didn’t show a strong enough chance of profit, so held back)' : '') + '. A top pick only lists when the odds of making money are clearly in your favour — most days that is nothing, and cash is a position.')
@@ -49495,19 +49505,26 @@ ${renderBookRiskJs()}
     })
     .catch(function(){ applyAuth(null); });
   var bootP = [authBoot];
+  // Without a start-up file, pages such as Narratives, Options flow and Market
+  // mood look empty, as if the site had nothing to say. Say what happened.
+  function startFilesMissing(){
+    if (navigator.onLine === false) return; // the offline line covers it
+    stateInto(document.getElementById('start-failed'), 'failed', { name: 'Today’s data', key: 'start-files',
+      detail: 'Themes, options flow, stock prices and market mood can look empty until it loads.', retry: function(){ window.location.reload(); } });
+  }
   if (MANIFEST && MANIFEST.deferred) {
     bootP.push(
       authBoot.then(function(){
         return bootJson('manifest-free.json')
-          .then(function(ext){ if (ext) applyManifest(ext); })
-          .catch(function(){});
+          .then(function(ext){ if (ext) applyManifest(ext); else startFilesMissing(); })
+          .catch(startFilesMissing);
       })
     );
     bootP.push(
       authBoot.then(function(){
         return bootJson('manifest.json')
-          .then(function(ext){ if (ext) applyManifest(ext); })
-          .catch(function(){});
+          .then(function(ext){ if (ext) applyManifest(ext); else startFilesMissing(); })
+          .catch(startFilesMissing);
       })
     );
   }

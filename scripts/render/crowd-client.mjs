@@ -311,7 +311,7 @@ export function renderCrowdJs() {
     var root = document.getElementById('crowd-root'); if (!root) return;
     var d = crowdState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (crowdState.error ? 'The crowd page could not load. The next full build writes it; try again later.' : 'Loading crowd and positioning data…') + '</p>';
+      stateInto(root, crowdState.error ? 'failed' : 'loading', { name: 'Crowd & positioning', retry: crowdState.error && function(){ loadCrowd(true); } });
       return;
     }
     var asof = document.getElementById('crowd-asof');

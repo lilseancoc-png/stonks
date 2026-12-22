@@ -165,7 +165,7 @@ try {
     haveFile = false;
     const s = await openLabs({ width: 1200, height: 900, theme: 'light' });
     await s.page.waitForFunction(() => /No labs file yet|not available/.test(document.querySelector('#owner-labs-status')?.textContent || ''), null, { timeout: 15000 });
-    check(/could not be loaded/.test(await s.page.locator('#quant-labs-root').innerText()), 'a missing file shows one hint, not a broken page');
+    check(/could not be loaded|Nothing to show yet/.test(await s.page.locator('#quant-labs-root').innerText()), 'a missing file shows one hint, not a broken page');
     check(s.errors.length === 0, 'no page errors on a missing file');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));

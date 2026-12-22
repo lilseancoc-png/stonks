@@ -160,7 +160,7 @@ export function renderViewsNextJs() {
     mmState.breadthCharts.forEach(function(h){ try { h.destroy(); } catch (_) {} });
     mmState.breadthCharts = [];
     if (!d){
-      root.innerHTML = '<p class="mm-empty">' + (mmState.error ? 'The market map could not load. It is written by the next full build; try again later.' : 'Loading the market map…') + '</p>';
+      stateInto(root, mmState.error ? 'failed' : 'loading', { name: 'Market map', retry: mmState.error && function(){ loadMarketMap(); } });
       return;
     }
     var asof = document.getElementById('mm-asof');
@@ -577,7 +577,7 @@ export function renderViewsNextJs() {
     var root = document.getElementById('wc-root');
     if (!root) return;
     var d = wcState.data;
-    if (!d){ root.innerHTML = '<p class="wc-empty">' + (wcState.error ? 'What changed could not load. The next full build writes it.' : 'Loading what changed…') + '</p>'; return; }
+    if (!d){ stateInto(root, wcState.error ? 'failed' : 'loading', { name: 'What changed', retry: wcState.error && function(){ wcState.error = false; loadWhatsChanged(); } }); return; }
     var asof = document.getElementById('wc-asof');
     if (asof) asof.textContent = d.builtAtIso ? 'Built ' + vnWhen(d.builtAtIso) : '';
     var items = (d.items || []).slice();
@@ -722,7 +722,7 @@ export function renderViewsNextJs() {
     var root = document.getElementById('pd-root');
     if (!root) return;
     var D = pdState.days;
-    if (!D){ root.innerHTML = '<p class="pd-empty">' + (pdState.error ? 'Past days could not load. The next full build writes it.' : 'Loading past days…') + '</p>'; return; }
+    if (!D){ stateInto(root, pdState.error ? 'failed' : 'loading', { name: 'Past days', retry: pdState.error && function(){ pdState.error = false; loadPastDays(); } }); return; }
     var dates = D.dates;
     var i = dates.indexOf(pdState.date);
     if (i < 0){ i = dates.length - 1; pdState.date = dates[i]; }

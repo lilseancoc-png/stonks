@@ -195,7 +195,7 @@ export function renderOwnerControlsJs() {
     if (!HAS_OWNER_ACCESS){ box.hidden = true; box.innerHTML = ''; return; }
     var d = OC.data;
     box.hidden = false;
-    if (!d){ box.innerHTML = '<p class="oc-empty">' + (OC.error ? 'The controls couldn’t load. Try again in a moment.' : 'Loading the controls…') + '</p>'; return; }
+    if (!d){ stateInto(box, OC.error ? 'failed' : 'loading', { name: 'Owner controls', detail: OC.error ? 'A failed read does not change what is saved.' : '', retry: OC.error && function(){ ocLoad(true); } }); return; }
     var dis = OC.saving ? ' disabled' : '';
     var dials = (d.dials || []).map(function(x){ return '<button type="button" class="oc-pill' + (x.level === d.dial.level ? ' is-on' : '') + (x.level !== 'normal' ? ' is-' + x.level : '') + '" data-oc-act="dial" data-oc-level="' + x.level + '" aria-pressed="' + (x.level === d.dial.level ? 'true' : 'false') + '" title="' + ocEsc(x.help) + '"' + dis + '>' + ocEsc(x.label) + '</button>'; }).join('');
     var lim = d.limits || {};
