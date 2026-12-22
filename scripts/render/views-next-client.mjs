@@ -30,6 +30,10 @@ export function renderViewsNextJs() {
       .then(function(j){ VN.cache[ck] = j; delete VN.pending[ck]; return j; });
     return VN.pending[ck];
   }
+  // A failed read is remembered as null, so a page that redraws does not ask
+  // again and again. A click on Try again forgets the failures first
+  // (initRefreshFeedback in app-js.mjs), or the button would get the same null.
+  function vnForgetFailed(){ for (var ck in VN.cache) if (VN.cache[ck] === null) delete VN.cache[ck]; }
   // 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st, 22nd.
   function vnOrd(n){
     var k = Math.round(Number(n));

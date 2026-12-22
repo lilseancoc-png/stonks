@@ -46,6 +46,7 @@ import { liquidationPledgeDisclosure, liquidationEvidenceKey } from '../../lib/f
 import { LIQUIDATION_EVIDENCE_VERSION } from '../../lib/forced-liquidation.mjs';
 import { unifiedSignalClientFactory } from './unified-signal-client.mjs';
 import { unifiedSignalDisplayFactory } from '../../lib/unified-signal-display.mjs';
+import { renderSinceLookJs } from './since-look-client.mjs';
 import { renderStateBoxJs } from './state-box.mjs';
 import { renderWorkspaceBindings, renderWorkspaceHelpers } from './workspace-js.mjs';
 import { renderWayfindingBindings, renderWayfindingHelpers } from './wayfinding-js.mjs';
@@ -146,6 +147,7 @@ ${renderValuationLabJs()}
 ${renderEnginesJs()}
 ${renderOwnerControlsJs()}
 ${renderOwnerInsightJs()}
+${renderSinceLookJs()}
 ${renderTradePopJs()}
 ${calendarSourceLabel.toString()}
 ${calendarScheduleFallbackUsable.toString()}
@@ -1090,6 +1092,7 @@ ${scenarioEventPhase.toString()}
       if (!btn || btn.disabled || btn.hasAttribute('data-own-feedback')) return;
       var text = (btn.textContent || '').trim();
       if (!LABEL.test(text) || text.length > 40) return;
+      vnForgetFailed();
       var scope = btn.closest('.page-pane') || document.body, key = sig(btn);
       btn.setAttribute('data-refresh-checking', '');
       btn.setAttribute('aria-busy', 'true');
@@ -49275,6 +49278,7 @@ ${renderBookRiskJs()}
     if (WEEK_RECAP.recapReady()) tiles.push(homeDeskTile('track', 'Week recap', 'Ready', 'opens, closes, the biggest miss and the busiest rule').replace('data-go="track"', 'data-go="track" data-acc-pref="recap"'));
     grid.setAttribute('data-count', String(tiles.length));
     grid.innerHTML = tiles.join('');
+    renderSinceLook();
     sec.hidden = false;
   }
   // A Home tile can open a Track Record sub-tab (after the page switch).
@@ -49399,15 +49403,21 @@ ${renderBookRiskJs()}
     if (!HAS_OWNER_ACCESS) { renderHomeDesk(); return; }
     renderHomeDesk();
     Promise.all([bootJson('picks-open.json'), bootJson('owner-market-brief.json')]).then(function(res){
-      homeDeskState.open = res[0];
-      homeDeskState.brief = res[1];
+      // A later read that fails keeps what is on screen.
+      homeDeskState.open = res[0] || homeDeskState.open;
+      homeDeskState.brief = res[1] || homeDeskState.brief;
       homeDeskState.loaded = true;
+      if (res[1]) sinceLook();
       renderHomeDesk();
     });
     // The next-run countdown ticks while Home is on screen.
     if (!homeDeskState.timer) homeDeskState.timer = setInterval(function(){
       var home = document.getElementById('page-pane-home');
-      if (home && !home.hidden && homeDeskState.loaded) renderHomeDesk();
+      if (!home || home.hidden || document.hidden || !homeDeskState.loaded) return;
+      // Back after a while: read the desk again, so the card has what changed.
+      if (sinceVisit && Date.now() - sinceVisit.last > SINCE_LOOK.GAP_MS){ sinceVisit.last = Date.now(); loadHomeDesk(); return; }
+      if (sinceVisit) sinceLook();
+      renderHomeDesk();
     }, 60000);
   }
   document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) whenHomeOpens(loadHomeDesk); });

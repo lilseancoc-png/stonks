@@ -139,6 +139,8 @@ jobs:
           node scripts/deploy-assets-smoke.mjs
           node scripts/a11y-smoke.mjs
           node scripts/owner-boot-smoke.mjs
+          node scripts/state-box-smoke.mjs
+          node scripts/since-look-smoke.mjs
       - name: Verify ChatGPT fallback
         # ChatGPT fallback (2026-12-18): off without OPENAI_API_KEY, chain order,
         # request and result shapes, cost and account-limit handling against a
@@ -165,3 +167,4 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/running-costs-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/site-ui-browser.mjs

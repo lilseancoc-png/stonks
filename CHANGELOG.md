@@ -22,12 +22,18 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-22
 
+### Added
+- **"Since you last looked" on the Owner's Home desk** (site review): one card lists the trades opened and closed, news flags, grade moves of 2 points or more and Owner Control changes since the last visit on that device (the last 24 hours on a first visit), with "Mark as seen". Each full build writes the last 14 days into the Owner brief (`lib/since-look.mjs`, `recent` in `owner-market-brief.json`), so it needs no new request and no AI call. Owner only; off with Owner Settings `HOME_SINCE_LOOK`.
+- **One loading, failed and empty message across the site, with "Try again"** (site review): about 76 places each had their own wording, several said "nothing here" when the read had failed, and many had no way to retry. They now share `scripts/render/state-box.mjs`; a failed background refresh keeps the last good data on screen, and if the start-up files cannot be read the page says so once at the top.
+
 ### Changed
+- **Long page intros fold under "About this page" on phones** (site review): Open picks starts its first trade at about 330 px instead of 590 px. Computers are unchanged.
 - **The site calls itself Mingstreet everywhere** (Owner's pick from the site review): the header, browser titles, share cards, sign-in page, Terms and the four translations said "stonks" while the home-screen app and the address said Mingstreet. Saved settings, private-store names and page addresses keep their old internal names.
 
 ### Perf
 - **A data build no longer makes every visitor download `app.js` again** (site review): the risk-free rate was baked into that file, so 21 of the 23 bot rewrites from Dec 14 to 18 changed nothing else and still gave it a new address. The rate now sits in the page's inline manifest (`lib/render-risk-free-rate.mjs`) and `renderAppJs()` takes no data.
 - **`app.js` and `styles.css` ship about a quarter smaller**: the deploy step (`scripts/prepare-vercel.mjs`, `lib/deploy-assets.mjs`) writes minified copies to `public/` only (compressed: 1.39 to 1.07 MB and 234 to 175 KB). The committed files stay readable, any problem ships them as they are, and `MINIFY_ASSETS=0` turns it off. New build-time package: `esbuild`.
+- **An Owner page load makes 6 server calls on Home instead of 14** (site review): sign-in, view settings, the brief, open picks and the other small Owner files now come back in one read (`lib/owner-boot.mjs`, the `X-Mingstreet-Boot` header on `/api/auth/me`), and data only Home shows waits until Home is open. Same Owner gate and `private, no-store`; off with `OWNER_BOOT=0` in Vercel, and each file is read on its own if the joint read fails.
 
 ### Fixed
 - **The sidebar works with a screen reader, and the light theme is readable everywhere** (site review): the page list was marked up as a tab strip whose tabs sat inside folding groups, which gave 419 accessibility errors on desktop; it is now a list of page buttons with the open page marked. Light-theme text colours (muted, accent, green, red, amber, blue) were between 3.9 and 4.4 to 1 on the page background and now read at 4.5 to 1 or better, gold buttons use the right text colour in both themes, and Home tiles, risk desks and the phone bar no longer have labels that hid their values. `scripts/a11y-smoke.mjs` keeps it that way.

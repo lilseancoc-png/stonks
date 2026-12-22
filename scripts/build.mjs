@@ -188,6 +188,7 @@ import { createFileEvidenceStore, loadEvidenceWindow, runEvidenceRecord } from "
 import { ownerBriefCalendar, ownerBriefRunsOn } from '../lib/owner-market-brief.mjs';
 import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
 import { deskControls, webullFillSummary } from '../lib/owner-desk-state.mjs';
+import { deskRecent, sinceLookEnabled } from '../lib/since-look.mjs';
 import { BRIEF_ACCESS_POLICY_VERSION } from "../lib/public-data-policy.mjs";
 import { buildBriefExtendedHours, extendedSessionForKind } from "../lib/brief-extended-hours.mjs";
 import { contentAssetVersion } from "../lib/asset-version.mjs";
@@ -45799,6 +45800,14 @@ async function main() {
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
     ownerDeskForBrief.dataChecks = compactChecks(engineDataChecks);
+    // Home's "Since you last looked" card (lib/since-look.mjs): the last two
+    // weeks of trades opened and closed, grade moves and news flags.
+    if (sinceLookEnabled()) try {
+      const [picks, engines, grades, news] = await Promise.all([PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY, GRADES_HISTORY_FILE, NEWS_POSITIONS_KEY].map((key) => readFile(resolve(DATA_DIR, key), "utf8").then(JSON.parse).catch(() => null)));
+      ownerDeskForBrief.recent = deskRecent({ picks, engines, grades, news }, { nowMs: ownerBriefNow.getTime() });
+    } catch (err) {
+      console.warn(`[owner-brief] recent changes for Home skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
     const ownerBrief = await publishOwnerMarketBrief({ dataDir: DATA_DIR, builtAtIso: ownerBriefNow.toISOString(), publicScan, publicCore, previous: priorOwnerMarketBrief, desk: ownerDeskForBrief });
     console.log(`wrote data/owner-market-brief.json — ${ownerBrief.ideas.length} research priorities; no extra model calls`);
   } catch (err) {

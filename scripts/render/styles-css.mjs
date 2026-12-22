@@ -9,6 +9,7 @@ import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
 import {topPicksMarketCss} from './top-picks-market-css.mjs';
 import { renderOwnershipExplorerCss } from './ownership-explorer-css.mjs';
+import { renderSinceLookCss } from './since-look-client.mjs';
 import { renderStateBoxCss } from './state-box.mjs';
 import { renderWorkspaceCss } from './workspace-css.mjs';
 import { renderWayfindingCss } from './wayfinding-css.mjs';
@@ -25227,6 +25228,7 @@ svg[data-ch]{ cursor: crosshair; touch-action: pan-y; pointer-events: all; }
 }
 ${renderWorkspaceCss()}
 ${renderStateBoxCss()}
+${renderSinceLookCss()}
 ${renderViewsCss()}
 ${renderWayfindingCss()}
 ${renderDataDisplayCss()}
