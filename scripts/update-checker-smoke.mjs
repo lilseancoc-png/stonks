@@ -122,6 +122,18 @@ assert.equal(missing.runs[0].logsChecked,false,'other log failures stay unverifi
 let calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:502};},store,dryRun:true,retryDelayMs:1}),/502/);assert.equal(calls,2,'a second 502 fails: one retry only');
 calls=0;await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>{calls++;return {ok:false,status:404};},store,dryRun:true,retryDelayMs:1}),/404/);assert.equal(calls,1,'a 4xx is not retried');}
 await assert.rejects(collectUpdateStatus({repo,token:'fixture',fetchImpl:async()=>({ok:false,status:403}),store}),/403/);assert.equal(writes,1);
+// The live-site check runs about once an hour (2026-12-22): any run makes one
+// once the last is an hour old, not only the :17 scheduled run, which GitHub
+// often starts hours late.
+{const keep=saved,at0=Date.parse(clock)+60000;let hits=0;const siteFetch=async url=>{if(String(url).startsWith('https://api.github.com/'))return fakeFetch(url);hits++;return {ok:true,status:200,headers:{get:()=>'application/json'},text:async()=>'{}',json:async()=>({}),arrayBuffer:async()=>new ArrayBuffer(0)};};
+const runAt=async(min,extra={})=>{hits=0;const t=new Date(at0+min*60000).toISOString();const r=await collectUpdateStatus({repo,token:'fixture',fetchImpl:siteFetch,store,now:()=>t,...extra});return {hits,checkedAt:r.endpoints?.checkedAt,t};};
+saved={...keep};delete saved.endpoints;
+let r=await runAt(0);assert(r.hits>0 && r.checkedAt===r.t,'no stored check: a run without the probe flag makes one');const first=r.t;
+r=await runAt(59);assert.equal(r.hits,0,'under an hour old: not asked again');assert.equal(r.checkedAt,first,'and the last rows are kept with their own time');
+r=await runAt(60);assert(r.hits>0 && r.checkedAt===r.t,'an hour old: asked again');
+r=await runAt(65,{probe:true});assert(r.hits>0,'the scheduled run always asks');
+r=await runAt(500,{dryRun:true});assert.equal(r.hits,0,'a dry run without the flag never asks the site');
+saved=keep;writes=1;}
 // A run kept from before a log-rule change is read again with the current rule
 // (2026-12-04: an audit.yml run kept a "publication" match on "fail=0").
 {const prev=JSON.parse(JSON.stringify(saved));const oldRun=fixtureRun({id:4242,path:'audit.yml',conclusion:'success',jobs:[{id:4243,name:'audit',status:'completed',conclusion:'success',steps:[]}],created:'2026-10-30T19:00:00Z'});

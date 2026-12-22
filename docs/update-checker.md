@@ -13,6 +13,11 @@ Discord, GitHub issue, or chat notifications are sent by this feature.
 build. It detects failed, cancelled, timed-out, queued and running jobs; missed
 full-build slots; a stale monitor heartbeat; degraded diagnostics inside green
 runs; and GitHub's Vercel deployment status for the current `main` revision.
+It also asks the live site a few signed-out questions
+(`lib/update-checker-endpoints.mjs`) about once an hour: on the :17 run, and on
+any other run once the last answers are an hour old (`PROBE_EVERY_MS`), because
+GitHub starts most :17 runs late. Runs in between keep the last answers with
+their own time.
 
 The five full-build slots are 10:00, 11:00, 13:30, 15:30 and 16:10 ET. A missing
 successful publication becomes overdue 45 minutes after its slot. The shared

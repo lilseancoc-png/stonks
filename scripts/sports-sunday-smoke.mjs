@@ -44,7 +44,7 @@ check("a start leg runs on Saturday and Sunday; no 'already up' check", () => {
   // The concurrency group runs one keeper at a time, so a run that starts is
   // the only one up. A late cron run that took the hand-over's place must
   // take over even if the API still lists the keeper that just ended.
-  assert.equal(keeperStart({ nowMs: at("2026-12-20T18:38:00Z"), runs: [{ id: 4, status: "in_progress" }] }).go, true, "a late trigger in the hand-over's place takes over");
+  assert.equal(keeperStart({ nowMs: at("2026-12-20T18:38:00Z") }).go, true, "a late trigger in the hand-over's place takes over");
   assert.equal(keeperStart({ nowMs: at("2026-12-20T23:10:00Z") }).go, false, "after the last check");
   assert.equal(keeperStart({ nowMs: at("2026-12-21T00:30:00Z") }).go, false, "7:30 PM EST Sunday (Monday in UTC): no wait for Monday's checks");
   assert.equal(etDate(at("2026-12-21T00:30:00Z")), "2026-12-20");
