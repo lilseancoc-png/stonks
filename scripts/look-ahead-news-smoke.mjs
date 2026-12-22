@@ -5,6 +5,7 @@
 // news-pipeline-smoke). The NVIDIA case is the fixture: titles are shortened,
 // the filings' words are paraphrased, prices are made up.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   applyFilingRead, applyFilingReads, accessionOf, seriousNews, relabelEvent, impactOf, assignStories, onePerStory, reviewList, engineEvents, longEvents, storyEventsFor,
   pricedCheck, pricedMoveText, filingHardEvents, eventLabelsV3On, EVENT_LABELS_VERSION, eventInputsBlock, eventInputsKey, cleanNewsEvents,
@@ -192,5 +193,14 @@ test("the grader line and the engine gate say what was taken off", () => {
   assert.match(eventBlock([{ type: "legal", surprise: -2, label: "Legal", title: "Charged", priced: "no", ownPct: -0.4, vs: "SMH", at: NOW }], "long"), /stock -0\.4% against SMH since blocks new longs/);
   assert.match(eventBlock([{ type: "legal", surprise: -2, label: "Legal", title: "Charged", priced: "no", afterSpyPct: -1, at: NOW }], "long"), /-1% after SPY since/);
 });
+
+// The grader reads "priced in" against the group, so new trades carry a tag.
+await (async () => {
+  const { PICKS_GRADER_CONTEXT_VERSION } = await import("../lib/top-picks-config.mjs");
+  assert.match(PICKS_GRADER_CONTEXT_VERSION, /^2026-12-22-full:.*\bgroup$/);
+  const app = await readFile(new URL("./render/app-js.mjs", import.meta.url), "utf8");
+  assert.ok(app.includes(`'${PICKS_GRADER_CONTEXT_VERSION}': {`), "the Track Record has a note for this exact stamp");
+  passed++;
+})();
 
 console.log(`look-ahead-news-smoke: ${passed} passed`);

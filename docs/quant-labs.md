@@ -114,6 +114,25 @@ Other labs and desks can add a source by passing `extraSources` in the build
 context. The Earnings Forecast ranges are the first user
 (`forecastCalibrationSources` in `lib/earnings-forecast-lab.mjs`).
 
+#### Forward calls (`lib/forward-calls.mjs`, 2026-12-22)
+
+What the site says about dates ahead, written down the day it was said and graded once the
+date has passed (Owner-only `forward-calls.json`, read before the wipe; no AI, no request):
+
+| Source | Kind | Sampled |
+|---|---|---|
+| Option prices: the 80% range, 10% down and 10% up, 30 and 90 days out | range / chance | one per stock per 28 / 91 days |
+| Option prices: closing below, and touching, the level shown | chance | same |
+| Growth the price needs less what analysts expect, against the next 91 days after SPY | score | one per stock per 91 days |
+| The umbrella's gap to the price, against the same 91 days | score | same |
+| The umbrella's demand-breaks odds, against a 2%+ cut to next year's EPS | score | same |
+| The event desk's implied move, against the move that came | range | each event |
+
+Samples for one stock never overlap; different stocks in one block still move together, so
+the count overstates how much was learned. A split is allowed for with the logged close.
+Switch `FORWARD_CALLS` (Research): off logs nothing new and keeps grading what is open.
+Test: `node scripts/forward-calls-smoke.mjs`.
+
 ### 3. Factors (`factors.mjs`)
 
 - **Factor ranks.** Each covered stock's rank (0 to 99) on seven price factors
@@ -272,7 +291,7 @@ History result (2026-11-16 run, 144 symbols, forecasts from 2016 to 2026): GARCH
 This is a second opinion beside the site's one "are options expensive" rule
 (`lib/iv-richness.mjs`). It does not replace it and nothing reads it.
 
-### 5. Annual reports (`filing-text.mjs`)
+### 5. Company reports (`filing-text.mjs`)
 
 How much a company rewrote the Risk Factors section of its newest annual
 report (10-K, or 20-F for foreign filers) against the year before: similarity,
@@ -284,6 +303,22 @@ The list of filings comes from the Leadership collector's stored submissions
 annual report. Three companies per build (`QUANT_LABS_TEXT_NAMES`), never on a
 Top Picks run, `www.sec.gov` only, with the declared `SEC_USER_AGENT`. A failed
 read is recorded and retried after a week; nothing throws into the build.
+
+**Quarterly reports** (`refreshQuarterText`, 2026-12-22). A company that adds pages of new
+risks between annual reports says so in its 10-Q first (NVIDIA's Q3 report took its risk
+section from about 5,300 words to over 13,000). The newest 10-Q's risk section (Part II, Item
+1A) is read once, latest filed first, four companies per build (`QUANT_LABS_QUARTER_NAMES`),
+under the same rules and switch. Each reads as one of:
+
+- **Says nothing material changed**: most 10-Qs; no second download.
+- **Short note**: under 800 words, quoted.
+- **Compared**: set against the last report with a full risk section. "Grew" = a quarter or
+  more longer; "New risks" = five or more new paragraphs that are a tenth of the section.
+- **Lists changes only**: under half the length of that report, so no length change is
+  claimed; five new paragraphs flag it.
+
+The list comes from `sub.flags.reports`; results are kept in the state's `textQ`. A reading
+aid: nothing scores it.
 
 ### 6. Registry (`registry.mjs`)
 
@@ -345,8 +380,8 @@ Both are on the Owner Settings page (no repo variable, no workflow edit):
 - **Quant labs** (`QUANT_LABS`, Research tab, big impact): off carries both
   files forward untouched. Days while it is off are missing from the stated
   chance log and the weekly factor panel.
-- **Annual report text (SEC)** (`QUANT_LABS_TEXT`, Data & desks): off stops the
-  SEC document reads and keeps the comparisons already made.
+- **Report text (SEC)** (`QUANT_LABS_TEXT`, Data & desks): off stops the
+  SEC document reads (annual and quarterly) and keeps the comparisons already made.
 
 ## Tests
 

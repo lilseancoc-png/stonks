@@ -264,6 +264,18 @@ within 4 days is new or changed: about $0.02 to $0.04 a call, $0.03 to $0.10 a
 trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
 `node scripts/event-desk-smoke.mjs` (run by event-labels-smoke), a fake model.
 
+**Company events** (2026-12-22, `lib/company-event-cards.mjs`, kind `company`, switch
+`COMPANY_EVENT_CARDS`): the desk also carries the other dates the market can see coming for
+open trades, Top Picks and the watch list, at most 10: Congress hearings
+([policy-news.md](policy-news.md)), federal rules that take effect or close for comments,
+quarterly and annual reports that are due or already late (`FILING_DAYS`, `GRACE_DAYS`), court
+dates from cited news, and the calendar's other dated company events. Each card carries
+`implied`: the move the stock's own options hold through that date and, when an expiry sits
+close to it, the part priced for the event itself (`eventMove`). It is a size, never a
+direction. The journal keeps them (a postponed event is dropped), the written read covers
+them after the macro and earnings cards inside the same daily limit (about $0.01 a day more),
+and the suggestions and engines skip them. Test: `node scripts/company-events-smoke.mjs`.
+
 ### Event suggestions (event desk build D, 2026-12-03; engines trade them, 2026-12-04)
 
 `lib/event-suggest.mjs`, `event-desk.json` `suggest` (Owner-only). Plain
@@ -403,7 +415,9 @@ filing is read once more because its filing line changed).
   the full move, or when the first two sessions made it and at least half has
   held; **partly** at half; **against** at half the other way. The event keeps
   `ownPct`, `vs`, `reactPct` beside the old `afterSpyPct`. With too little
-  history the check falls back to the move after SPY.
+  history the check falls back to the move after SPY. When the whole group moved,
+  the wording carries the group's own move ("+3.1% against SMH, which moved +8.7%"), so a
+  small move of its own does not read as "the market ignored it".
 
 The long reading for the shadow grade v2 (`gradeV2Long`) and the open-position
 flags (`lib/news-positions.mjs`) stay on the older move, so what they are being
