@@ -74,12 +74,12 @@ ok("clock: before 12:00 ET on a full session only; half days, holidays and weeke
   assert.equal(optionMorning(Date.parse("2026-07-14T15:59:00Z")), true); assert.equal(optionMorning(Date.parse("2026-07-14T16:00:00Z")), false);
   assert.equal(nextTradingDate("2026-12-24"), "2026-12-28"); assert.equal(previousTradingDate("2026-12-28"), "2026-12-24"); assert.equal(nextTradingDate(END), DAY);
 });
-ok("switches: both on unless set off, both on the Owner Settings page", () => {
-  assert.equal(sw.optionMidday, true); assert.equal(sw.closeEntry, true);
-  assert.equal(engineSwitches({ ENGINES_OPTION_MIDDAY: "0" }).optionMidday, false); assert.equal(engineSwitches({ ENGINES_CLOSE_ENTRY: "off" }).closeEntry, false);
-  for (const key of ["ENGINES_OPTION_MIDDAY", "ENGINES_CLOSE_ENTRY"]) {
+ok("switches: midday options on unless set off, close entries off unless set on, both on the Owner Settings page", () => {
+  assert.equal(sw.optionMidday, true); assert.equal(sw.closeEntry, false);
+  assert.equal(engineSwitches({ ENGINES_OPTION_MIDDAY: "0" }).optionMidday, false); assert.equal(engineSwitches({ ENGINES_CLOSE_ENTRY: "off" }).closeEntry, false); assert.equal(engineSwitches({ ENGINES_CLOSE_ENTRY: "1" }).closeEntry, true);
+  for (const [key, on] of [["ENGINES_OPTION_MIDDAY", true], ["ENGINES_CLOSE_ENTRY", false]]) {
     const d = ownerSettingDef(key);
-    assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build" && d.group === "Strategy engines", key); assert.match(d.help, /Changes no Top Pick/, key);
+    assert.ok(d && d.kind === "switch" && d.default === on && d.scope === "build" && d.group === "Strategy engines", key); assert.match(d.help, /Changes no Top Pick/, key);
   }
   assert.deepEqual(Object.keys(CLOSE_ENTRY_SETUPS), ["reversion"]);
   for (const k of CLOSE_ENTRY_SETUPS.reversion) assert.equal(ENGINES.reversion.setups[k]?.calls, "shares", k);
@@ -321,9 +321,9 @@ ok("live hook: 10:00 opens no option, marks open ones for the mirror, and 16:10 
     return { builtAtIso: at(DAY, hhmm), chains: { BBB: { spot, chains: chainFor(spot, ms) } }, tickers: ["BBB"], barsOf: (s) => (s === "BBB" ? today : []), env, afterClose: hhmm === "16:10", macroState: "neutral", regime: { cell: "up-calm" } }; };
   const run = (hhmm, env, open = []) => { const loaded = { record: { ...emptyRecord(), open }, state: emptyState() }; const r = runEngines({ loaded, ...input(hhmm, env) }); assert.ok(!r.skipped, r.skipped); return loaded.record; };
   const cl = (rec) => rec.open.filter((t) => t.setup === "channel-low");
-  const got = cl(run("16:10", {})); assert.equal(got.length, 1, "bought at the close"); assert.equal(got[0].closeEntry, true); assert.equal(got[0].signalKey, `BBB|channel-low|${DAY}`);
-  assert.equal(cl(run("16:10", { ENGINES_CLOSE_ENTRY: "0" })).length, 0, "off: waits for the next morning"); assert.equal(cl(run("15:30", {})).length, 0, "never before the close");
-  assert.equal(cl(run("16:10", { ENGINES_EXTENDED: "exits" })).length, 0, "a run that only manages opens nothing");
+  const CE = { ENGINES_CLOSE_ENTRY: "1" }, got = cl(run("16:10", CE)); assert.equal(got.length, 1, "bought at the close"); assert.equal(got[0].closeEntry, true); assert.equal(got[0].signalKey, `BBB|channel-low|${DAY}`);
+  assert.equal(cl(run("16:10", {})).length, 0, "off by default: waits for the next morning"); assert.equal(cl(run("15:30", CE)).length, 0, "never before the close");
+  assert.equal(cl(run("16:10", { ...CE, ENGINES_EXTENDED: "exits" })).length, 0, "a run that only manages opens nothing");
   const held = () => heldOption({ symbol: "BBB", tradeId: "REV:BBB-C-x", sessions: 1, exits: {}, contract: { ...pickContract({ spot, chains: chainFor(spot, chainMs) }, "call", contractFor(LIVE.reversion, "oversold-bounce"), { nowMs: chainMs }), qty: 1 } });
   const on = run("10:00", {}, [held()]).open.find((t) => t.tradeId === "REV:BBB-C-x"); assert.equal(on?.middayExit, true);
   const off = run("10:00", { ENGINES_OPTION_MIDDAY: "0" }, [{ ...held(), middayExit: true }]).open.find((t) => t.tradeId === "REV:BBB-C-x"); assert.ok(off); assert.equal(off.middayExit, undefined);
@@ -333,12 +333,14 @@ ok("each switch gets one dated line in the change log when it goes on or off, an
   const spot = 100, loaded = { record: emptyRecord(), state: emptyState() };
   const go = (hhmm, env = {}) => { const r = runEngines({ loaded, builtAtIso: at(DAY, hhmm), chains: { BBB: { spot, chains: chainFor(spot, Date.parse(at(DAY, hhmm))) } }, tickers: ["BBB"], barsOf: () => [], env, macroState: "neutral", regime: { cell: "up-calm" } }); assert.ok(!r.skipped, r.skipped);
     return loaded.state.changesLog.filter((c) => c.kind === "timing" && c.iso === at(DAY, hhmm)); };
-  const first = go("10:00"); assert.ok(first.some((c) => c.engine === "reversion" && /16:10 ET/.test(c.text))); assert.equal(first.filter((c) => /from the 12:00 ET run/.test(c.text)).length, SIGNAL_IDS.length); assert.ok(first.every((c) => c.engine && !c.v));
+  const first = go("10:00"); assert.ok(!first.some((c) => /16:10 ET/.test(c.text)), "off from the start: nothing to say"); assert.equal(first.filter((c) => /from the 12:00 ET run/.test(c.text)).length, SIGNAL_IDS.length); assert.ok(first.every((c) => c.engine && !c.v));
   assert.equal(go("11:00").length, 0, "said once");
   const off = go("12:00", { ENGINES_OPTION_MIDDAY: "0" }); assert.equal(off.length, SIGNAL_IDS.length); assert.ok(off.every((c) => /at every run again/.test(c.text)));
   assert.equal(go("13:30").length, SIGNAL_IDS.length, "back on");
+  const ce = go("14:30", { ENGINES_CLOSE_ENTRY: "1" }); assert.equal(ce.length, 1); assert.equal(ce[0].engine, "reversion"); assert.match(ce[0].text, /16:10 ET/);
+  const ceOff = go("15:30"); assert.equal(ceOff.length, 1); assert.match(ceOff[0].text, /morning after again/);
   const never = { record: emptyRecord(), state: emptyState() };
-  runEngines({ loaded: never, builtAtIso: at(DAY, "10:00"), chains: { BBB: { spot, chains: {} } }, tickers: ["BBB"], barsOf: () => [], env: { ENGINES_OPTION_MIDDAY: "0", ENGINES_CLOSE_ENTRY: "0" } });
+  runEngines({ loaded: never, builtAtIso: at(DAY, "10:00"), chains: { BBB: { spot, chains: {} } }, tickers: ["BBB"], barsOf: () => [], env: { ENGINES_OPTION_MIDDAY: "0" } });
   assert.equal(never.state.changesLog.filter((c) => c.kind === "timing").length, 0, "switched off from the start: nothing to say");
 });
 

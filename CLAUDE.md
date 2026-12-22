@@ -809,10 +809,12 @@ targets and event exits never do; a day late they close at once). A "both"
 signal buys its shares half in the morning (`optionLater`) and its option half
 from noon on its half of the budget (`legOf`, linked as `twin` / `twinOf`);
 open options carry `middayExit`, which holds the Webull mirror's expiry close
-to noon too. At the 16:10 ET run the setups in `CLOSE_ENTRY_SETUPS` (the
-channel-low trial) are read on that day's finished bar (`buildCloseViews`,
-`closeEntry`). Owner Settings `ENGINES_OPTION_MIDDAY`, `ENGINES_CLOSE_ENTRY`
-(both on); not rules steps, never passed by the history test; no AI. Test
+to noon too. With `ENGINES_CLOSE_ENTRY` on (off by default: its measured gain
+came from trades picked with the next open in hand), the setups in
+`CLOSE_ENTRY_SETUPS` (the channel-low trial) are read at the 16:10 ET run on
+that day's finished bar (`buildCloseViews`, `closeEntry`). Owner Settings
+`ENGINES_OPTION_MIDDAY` (on), `ENGINES_CLOSE_ENTRY` (off); not rules steps,
+never passed by the history test; no AI. Test
 `node scripts/engines-midday-smoke.mjs` (run by engines-smoke).
 
 Switches: Owner Settings `ENGINES_EVERY_RUN` (on) and `ENGINES_EXTENDED`
