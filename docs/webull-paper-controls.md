@@ -634,6 +634,12 @@ session means the order is not placed, not that it is placed at CORE.
 only) or `off` (regular hours only); overnight is sell-only in every mode,
 because the paper account's overnight prices read about 15 minutes late.
 
+**Midday options (2026-12-22).** An engine option trade marked `middayExit`
+(`ENGINES_OPTION_MIDDAY`) starts the mirror's own expiry close at 12:00 ET on
+its close day instead of the first morning run; a day late it closes at once.
+Top Picks trades keep the first run of the day. See `docs/engines.md` "Midday
+options and close entries".
+
 **Prices.** Outside regular hours `makeWebullStockFetcher` reads the stock
 snapshot with `extend_hour_required` and `overnight_required` and prices from
 `extendedQuote`: the night book from the `ovn_*` fields, pre-market and
