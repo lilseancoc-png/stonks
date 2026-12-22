@@ -89,6 +89,10 @@ import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs"
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
+import { newsFactCheckOn, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
+import { STORY_MEMORY_KEY, readMemory as readStoryMemory, updateMemory as updateStoryMemory, seedMemory as seedStoryMemory } from "../lib/news-story-memory.mjs";
+import { STORYLINES_KEY, newsStorylinesOn, readStorylines, buildStorylines, storylineReadPass, engineStorylines, applyRead as applyStorylineRead, updateStorylineLog, measureStorylines, storylineCounts, storylineDayUse } from "../lib/news-storylines.mjs";
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
@@ -170,6 +174,7 @@ import { foldOwnNews, ownNewsRead } from "../lib/policy-news/own-news.mjs";
 import { alpacaNewsRead } from "../lib/policy-news/alpaca-news.mjs";
 import { updateAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles, alpacaSummary, ALPACA_STATE_KEY } from "../lib/alpaca/index.mjs";
 import { alpacaDesk } from "../lib/alpaca/market.mjs";
+import { createAlpacaClient } from "../lib/alpaca/client.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, capexDoubtOn, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
@@ -38122,9 +38127,9 @@ async function fetchArticleBody(url) {
 // deterministic macro paragraph just because publishers block GHA IPs.
 const ARTICLE_FETCH_CONCURRENCY = 3;
 const ARTICLE_FETCH_TOP = 5;
-async function enrichHeadlinesWithBodies(headlines) {
+async function enrichHeadlinesWithBodies(headlines, top = ARTICLE_FETCH_TOP) {
   if (!headlines.length) return [];
-  const slice = headlines.slice(0, ARTICLE_FETCH_TOP);
+  const slice = headlines.slice(0, top);
   // Headlines from the Yahoo RSS path already arrive with a `body` (the
   // RSS <description>). Those are kept as-is; we only spend HTTP fetches
   // on items that don't have body text yet (the legacy yahooFinance.search()
@@ -38133,7 +38138,7 @@ async function enrichHeadlinesWithBodies(headlines) {
   const out = slice.map((h) => ({ ...h }));
   const needsFetch = [];
   for (let i = 0; i < out.length; i++) {
-    if (!out[i].body && out[i].link) needsFetch.push(i);
+    if (!out[i].body && out[i].link && !out[i].stored) needsFetch.push(i);
   }
   if (!needsFetch.length) return out;
   let cursor = 0;
@@ -39250,11 +39255,25 @@ const NEWS_PARAGRAPH_RULE_DEEPER = "- paragraph: ONE paragraph, 3-5 sentences, p
 const COMBINED_SYSTEM_PROMPT_NEWS = NEWS_DEEPER_ON
   ? COMBINED_SYSTEM_PROMPT_BASE.replace(NEWS_PARAGRAPH_RULE, NEWS_PARAGRAPH_RULE_DEEPER)
   : COMBINED_SYSTEM_PROMPT_BASE;
-const COMBINED_SYSTEM_PROMPT = NEWS_EVENTS_ON
+const COMBINED_SYSTEM_PROMPT_EVENTS = NEWS_EVENTS_ON
   ? COMBINED_SYSTEM_PROMPT_NEWS
       .replace('The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field).', 'The "catalysts" field is ALWAYS present (it is an array — empty array when no qualifying catalysts exist; never omit the field). The "events" field is ALWAYS present too (an array, empty when the material holds no company event); the worked examples below predate it and leave it out, but your output must include it.')
       .replace("WORKED EXAMPLES —", NEWS_EVENTS_PROMPT + "\n\nWORKED EXAMPLES —")
   : COMBINED_SYSTEM_PROMPT_NEWS;
+// Better inputs and the superseded-facts check (2026-12-22, owner "Implement
+// 1-3"; docs/news-pipeline.md "Better inputs, superseded facts and
+// storylines"). NEWS_READ_STORIES: the read gets the name's stored Alpaca
+// stories beside the public headlines, ranked by relevance, 8 slots
+// (lib/news-read-inputs.mjs). NEWS_FACT_CHECK: older facts are checked against
+// newer items and the ones overturned are dropped (lib/news-facts.mjs). Each
+// switch at 0 sends the instructions, the schema and the message exactly as
+// before.
+const NEWS_READ_STORIES_ON = newsReadStoriesOn(process.env);
+const NEWS_FACT_CHECK_ON = newsFactCheckOn(process.env);
+const NEWS_READ_EXTRA_PROMPT = [NEWS_READ_STORIES_ON ? READ_STORIES_PROMPT : "", NEWS_FACT_CHECK_ON ? SUPERSEDED_PROMPT : ""].filter(Boolean).join("\n\n");
+const COMBINED_SYSTEM_PROMPT = NEWS_READ_EXTRA_PROMPT
+  ? COMBINED_SYSTEM_PROMPT_EVENTS.replace("WORKED EXAMPLES —", () => NEWS_READ_EXTRA_PROMPT + "\n\nWORKED EXAMPLES —")
+  : COMBINED_SYSTEM_PROMPT_EVENTS;
 
 const CATALYST_CATEGORIES = ["fda", "contract", "launch", "court", "trial", "merger", "investor", "guidance", "other"];
 const TICKER_JUDGMENT_SCHEMA = {
@@ -39305,6 +39324,10 @@ if (NEWS_EVENTS_ON) {
   TICKER_JUDGMENT_SCHEMA.properties.events = NEWS_EVENTS_SCHEMA;
   TICKER_JUDGMENT_SCHEMA.required = ["news", "catalysts", "events"];
 }
+if (NEWS_FACT_CHECK_ON) {
+  TICKER_JUDGMENT_SCHEMA.properties.superseded = SUPERSEDED_SCHEMA;
+  TICKER_JUDGMENT_SCHEMA.required = [...TICKER_JUDGMENT_SCHEMA.required, "superseded"];
+}
 
 // eventInputs (NEWS_EVENTS on): { filings, call, moves: Map title -> move }
 // from attachTickerJudgments; null sends the message exactly as before.
@@ -39317,7 +39340,10 @@ export function lastNewsReadBlock(lastRead) {
   const at = String(lastRead.builtAt || "").slice(0, 16).replace("T", " ");
   return `\n\nLast read${at ? ` (${at} UTC` : " ("}${lastRead.sentiment ? `, sentiment ${lastRead.sentiment}` : ""}): ${text.slice(0, 900)}`;
 }
-async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null) {
+// newsOpts (2026-12-22): { check, corrections } for the superseded-facts
+// check and { publicRows } for the page's list when the read also saw stored
+// stories (lib/news-read-inputs.mjs); null = the read as it was.
+async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null, newsOpts = null) {
   // Articles arrive from enrichHeadlinesWithBodies. Items with a body got
   // a successful publisher-URL fetch (or a usable RSS description); items
   // without a body are headline-only — the publisher fetch failed (common
@@ -39334,7 +39360,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
           // stock is marked, so the read does not build an event on it.
           let other = "";
           if (eventInputs && typeof eventInputs.isAbout === "function") { try { other = eventInputs.isAbout(h) === false ? " · may be about another company" : ""; } catch { other = ""; } }
-          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${src}${other}) ${h.title}${move}`;
+          const head = `${i + 1}. [${h.publishedAt || "unknown date"}] (${src}${h.stored ? " · stored story" : ""}${other}) ${h.title}${move}`;
           return h.body
             ? `${head}\n   ${h.contentKind === "article-excerpt" ? "ARTICLE EXCERPT" : "SUMMARY"} (${h.bodyPublisher || h.publisher || "unknown source"}): ${h.body}`
             : head;
@@ -39354,8 +39380,10 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
     // the noise floor and worth it for keeping the helper unchanged.
     userMessage += `\n\nFundamentals snapshot:\n${formatFundamentalsForPrompt(symbol, spot, fundamentals)}`;
   }
-  if (eventInputs) userMessage += eventInputsBlock(eventInputs);
+  const corrections = newsOpts?.corrections || [];
+  if (eventInputs) userMessage += eventInputsBlock(corrections.length ? { ...eventInputs, call: annotateCall(eventInputs.call, corrections) } : eventInputs);
   if (NEWS_DEEPER_ON) userMessage += lastNewsReadBlock(lastRead);
+  if (NEWS_FACT_CHECK_ON) userMessage += factCheckBlock(newsOpts?.check || null, corrections);
 
   const judgmentSchema = TICKER_JUDGMENT_SCHEMA;
   // Implicit prompt caching (2026-11-08): the shared ~2,900-token instruction
@@ -39412,7 +39440,8 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
             // +600 for the events array (at most six short items).
             // Thinking counts against the ceiling, so it gets its own room
             // when it is on (NEWS_THINKING_EXTRA_TOKENS).
-            maxOutputTokens: (eventInputs ? 2400 : 1800) + (think ? NEWS_THINKING_EXTRA_TOKENS : 0),
+            // +300 for up to four superseded facts.
+            maxOutputTokens: (eventInputs ? 2400 : 1800) + (NEWS_FACT_CHECK_ON ? 300 : 0) + (think ? NEWS_THINKING_EXTRA_TOKENS : 0),
             responseMimeType: "application/json",
             responseSchema: judgmentSchema,
             thinkingConfig: { thinkingBudget: think ? 1024 : 0 },
@@ -39456,9 +39485,10 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
   // sentiment, headlines, sources, builtAt). Source ordering mirrors the
   // reputable-first headline list so the UI keeps showing the same
   // "Sources: Reuters · Bloomberg · ..." string it did before.
+  const pageRows = newsOpts?.publicRows || headlines;
   const sources = [];
   const seenPub = new Set();
-  for (const h of headlines) {
+  for (const h of pageRows) {
     const p = (h.publisher || "").trim();
     if (!p) continue;
     const key = p.toLowerCase();
@@ -39470,7 +39500,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
   const news = {
     paragraph: String(parsed?.news?.paragraph || "").trim(),
     sentiment: ["bullish", "bearish", "neutral", "uncertain"].includes(parsed?.news?.sentiment) ? parsed.news.sentiment : "uncertain",
-    headlines: headlines.map((h) => ({
+    headlines: pageRows.map((h) => ({
       title: h.title,
       publisher: h.publisher || null,
       publishedAt: h.publishedAt || null,
@@ -39538,7 +39568,7 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
     const category = CATALYST_CATEGORIES.includes(c?.category) ? c.category : "other";
     if (!["high", "medium"].includes(c?.confidence)) continue;
     const confidence = c.confidence;
-    const support = supportedCatalyst(c, headlines);
+    const support = supportedCatalyst(c, pageRows);
     if (!support) continue;
     const key = date + "|" + category + "|" + title.toLowerCase();
     if (seenCatalystKeys.has(key)) continue;
@@ -39557,7 +39587,21 @@ async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals,
     events = { list: [...cleaned.events, ...filingHardEvents(eventInputs.filings, { builtAtIso: builtAt, refs: eventInputs.refs }).filter((e) => !have.has(e.title))], dropped: cleaned.dropped };
   }
 
-  return { news, judgment, catalysts, events };
+  // The superseded-facts check: the answers that code can confirm become
+  // corrections; an old fact they overturn is taken out of the paragraph and
+  // off the event list, whatever the model wrote.
+  let factCheck = null;
+  if (NEWS_FACT_CHECK_ON) {
+    const found = checkSuperseded(parsed?.superseded, newsOpts?.check || null, { nowIso: builtAt });
+    const all = addCorrections(corrections, found.corrections);
+    const cut = dropStaleSentences(news.paragraph, all);
+    if (cut.dropped) news.paragraph = cut.text;
+    const ev = events ? dropStaleEvents(events.list, all) : null;
+    if (ev?.dropped) events.list = ev.events;
+    factCheck = { asked: newsOpts?.check?.facts?.length || 0, corrections: all, found: found.corrections.length, refused: found.dropped, reasons: found.reasons, sentences: cut.dropped, events: ev?.dropped || 0 };
+  }
+
+  return { news, judgment, catalysts, events, factCheck };
 }
 
 // Periodic progress heartbeat. Each AI phase fans out via Promise.all against
@@ -39882,6 +39926,10 @@ async function writeTickerJudgmentCache(cache) {
 const SEC_EVENT_WAIT_MS = Number(process.env.NEWS_EVENTS_SEC_WAIT_MS) || 30000;
 let _newsEventCoverage = null;
 export function newsEventCoverageOfRun() { return _newsEventCoverage; }
+let _newsReadCoverage = null;
+// How long the read waits for this build's Alpaca stories before it goes on
+// with the stored days alone.
+const NEWS_STORIES_WAIT_MS = 20000;
 function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}) {
   const started = Date.now();
   let secList = null;
@@ -39940,6 +39988,11 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
   const nextCache = {};
   let reused = 0;
   const eventSources = NEWS_EVENTS_ON ? makeEventSources(chains, eventOpts) : null;
+  // The stored stories and the story memory (main()), and the corrections
+  // made so far; this pass adds its own to eventOpts.corrections.
+  const storyInputs = (NEWS_READ_STORIES_ON || NEWS_FACT_CHECK_ON) && eventOpts.stories ? await eventOpts.stories : null;
+  const corrections = NEWS_FACT_CHECK_ON ? (eventOpts.corrections || {}) : {};
+  const readCov = { stories: 0, withStories: 0, storedRows: 0, asked: 0, facts: 0, found: 0, refused: 0, sentences: 0, events: 0 };
   const evCov = { names: entries.length, read: 0, fresh: 0, events: 0, dropped: 0, failed: 0, at: new Date().toISOString() };
   _newsEventCoverage = NEWS_EVENTS_ON ? evCov : null;
   const missBySym = new Map();
@@ -40002,10 +40055,16 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
         // tolerance) + same slow fundamentals facts + spot within the drift
         // band ⇒ reuse the prior build's judgment and skip both the
         // body-enrichment fetches and the Gemini call.
-        const eventInputs = eventSources ? await eventSources.forSymbol(sym, data, rawHeadlines) : null;
-        const { sig, metaSig, titles, fundHash, headlineContent } = tickerJudgmentSignature(rawHeadlines, data.fundamentals, eventInputs?.key || "");
-        const prior = AI_TICKER_CACHE ? priorCache[sym] : null;
         const materialSubject = { symbol: sym, name: data.fundamentals?.name || null };
+        // The name's stored stories beside the public slate, ranked by
+        // relevance (NEWS_READ_STORIES). Funds have none.
+        const stories = NEWS_READ_STORIES_ON && SECTORS[sym] !== "ETF" ? storyInputs?.stories?.get(sym) || [] : [];
+        const joined = NEWS_READ_STORIES_ON ? joinStories(rawHeadlines, stories) : rawHeadlines;
+        const extraStories = joined.filter((r) => r.stored);
+        const eventInputs = eventSources ? await eventSources.forSymbol(sym, data, joined) : null;
+        const { sig, metaSig, titles, fundHash, headlineContent } = tickerJudgmentSignature(NEWS_READ_STORIES_ON ? cacheRows(rawHeadlines, extraStories) : rawHeadlines, data.fundamentals, eventInputs?.key || "");
+        const prior = AI_TICKER_CACHE ? priorCache[sym] : null;
+        const materialTitles = NEWS_READ_STORIES_ON ? forcingTitles(rawHeadlines, extraStories) : titles;
         const spotOk = prior &&
           Number.isFinite(prior.spot) && prior.spot > 0 && Number.isFinite(data.spot) &&
           Math.abs(data.spot - prior.spot) / prior.spot <= TICKER_JUDGMENT_SPOT_DRIFT;
@@ -40020,7 +40079,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
           ) {
             const cachedTitles = new Set(prior.titles);
             const freshCount = titles.filter((t) => !cachedTitles.has(t)).length;
-            const materialFresh = newMaterialAiHeadlineCount(prior.titles, titles, materialSubject);
+            const materialFresh = newMaterialAiHeadlineCount(prior.titles, materialTitles, materialSubject);
             if (freshCount <= TICKER_JUDGMENT_NEWS_TOLERANCE && materialFresh === 0) {
               reuseWhy = `${freshCount} new headline(s) within tolerance ${TICKER_JUDGMENT_NEWS_TOLERANCE}`;
             }
@@ -40037,7 +40096,8 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
             // Event labels v2: a reused read's events are labeled again by
             // today's rules (no AI; EVENT_LABELS_V2=0: the ne2 labels).
             const reusedEvents = prior.events.map((e) => (e?.src?.kind === "call" || e?.src?.kind === "filing" ? { ...e, novelty: eventNovelty(e.src.kind, e.at, evCov.at, e.novelty) } : e));
-            data._newsEvents = { list: relabelEvents(reusedEvents, { refs: { revenue: Number(data?.fundamentals?.revenue) || null, marketCap: Number(data?.fundamentals?.marketCap) || null } }), fresh: false };
+            const kept = NEWS_FACT_CHECK_ON ? dropStaleEvents(reusedEvents, corrections[sym] || []).events : reusedEvents;
+            data._newsEvents = { list: relabelEvents(kept, { refs: { revenue: Number(data?.fundamentals?.revenue) || null, marketCap: Number(data?.fundamentals?.marketCap) || null } }), fresh: false };
             evCov.read += 1;
             evCov.events += prior.events.length;
           }
@@ -40053,7 +40113,7 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
           let miss = { reason: "other", driftPct: null };
           try {
             const materialFresh = prior && Array.isArray(prior.titles)
-              ? newMaterialAiHeadlineCount(prior.titles, titles, materialSubject)
+              ? newMaterialAiHeadlineCount(prior.titles, materialTitles, materialSubject)
               : 0;
             miss = classifyTickerJudgmentMiss({
               prior,
@@ -40077,9 +40137,31 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
         // headline. When the fetch fails (which is most of the time on GHA
         // egress IPs) the headline still passes through with title +
         // publisher + date — the AI prompt knows how to ground a take in that.
-        const headlines = await enrichHeadlinesWithBodies(rawHeadlines);
+        const picked = NEWS_READ_STORIES_ON
+          ? pickReadRows(joined, { names: (t) => headlineIsAboutSubject(t, materialSubject), material: isMaterialAiHeadline })
+          : null;
+        const headlines = await enrichHeadlinesWithBodies(picked ? picked.rows : rawHeadlines, picked ? READ_SLOTS : ARTICLE_FETCH_TOP);
         const withBody = headlines.filter((h) => h.body).length;
-        const { news, judgment, catalysts, events } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null);
+        let newsOpts = null;
+        if (picked) {
+          newsOpts = { publicRows: publicHeadlines(headlines, picked.ranked) };
+          const stored = headlines.filter((h) => h.stored || h.storedBody).length;
+          readCov.stories += stories.length; readCov.storedRows += stored; if (stored) readCov.withStories += 1;
+        }
+        if (NEWS_FACT_CHECK_ON) {
+          const mine = corrections[sym] || [];
+          const check = buildFactCheck({
+            sym, lastRead: NEWS_DEEPER_ON ? prior?.news || null : null, call: eventInputs?.call || null, filings: eventInputs?.filings || [],
+            rows: headlines, eventRows: eventOpts.eventRows?.() || [], memory: storyInputs?.memory?.syms?.[sym] || [], corrections: mine,
+          });
+          newsOpts = { ...(newsOpts || {}), check, corrections: mine };
+          if (check) { readCov.asked += 1; readCov.facts += check.facts.length; }
+        }
+        const { news, judgment, catalysts, events, factCheck } = await generateTickerJudgment(ai, sym, data.spot, headlines, data.fundamentals, eventInputs, prior?.news || null, newsOpts);
+        if (factCheck) {
+          if (factCheck.corrections.length) corrections[sym] = factCheck.corrections;
+          readCov.found += factCheck.found; readCov.refused += factCheck.refused; readCov.sentences += factCheck.sentences; readCov.events += factCheck.events;
+        }
         // Preserve the independent signal extraction across a broader
         // judgment-cache rollover. Its exact signature + age guard decide
         // whether attachAiContractGuidance may reuse it.
@@ -40154,6 +40236,10 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
     evCov.failed = Math.max(0, evCov.names - evCov.read - (evCov.noNews || 0));
     console.log(`News events: ${evCov.read}/${evCov.names} names read (${evCov.fresh} fresh), ${evCov.events} events, ${evCov.dropped} dropped as unsupported, ${evCov.failed} without a read.`);
   }
+  // Counts only: this log is public.
+  if (NEWS_READ_STORIES_ON) console.log(`News read inputs: ${readCov.withStories} fresh reads used ${readCov.storedRows} stored stories (${readCov.stories} on file)${storyInputs ? "" : "; stored stories not ready"}.`);
+  if (NEWS_FACT_CHECK_ON) console.log(`Superseded facts: ${readCov.facts} facts checked in ${readCov.asked} reads, ${readCov.found} overturned, ${readCov.refused} answers refused, ${readCov.sentences} sentence(s) and ${readCov.events} event(s) taken out.`);
+  _newsReadCoverage = { ...readCov, at: new Date().toISOString() };
   console.log(`Ticker-judgment cache: ${reused}/${entries.length} reused from the prior build.`);
   console.log(`Ticker-judgment cache misses: ${summarizeTickerJudgmentMisses(missBySym)}.`);
   return nextCache;
@@ -41753,6 +41839,41 @@ async function main() {
   // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
   // each stock's revenue and market value. The stored log keeps the rows as
   // logged. Built on first use, after the chains are in.
+  // Story memory, corrections and storylines (2026-12-22, lib/news-story-
+  // memory.mjs, news-facts.mjs, news-storylines.mjs; all Owner-only, all
+  // accumulate): read before the wipe, written after it with the event log.
+  // The stored stories the read uses are the prior day files plus this
+  // build's Alpaca read when it is done within NEWS_STORIES_WAIT_MS; the
+  // memory's older days are filled in a few a build, never on a Top Picks
+  // build.
+  const storyMemoryPrev = await readPriorDataJson(STORY_MEMORY_KEY);
+  const storylinesPrev = await readPriorDataJson(STORYLINES_KEY);
+  const newsCorrections = pruneCorrections(readCorrections(readStorylines(storylinesPrev).corrections));
+  let storyMemoryNext = storyMemoryPrev;
+  const useStoryMemory = NEWS_FACT_CHECK_ON || newsStorylinesOn(process.env);
+  const newsStoriesPromise = NEWS_READ_STORIES_ON || useStoryMemory ? (async () => {
+    const timeout = new Promise((r) => { const t = setTimeout(() => r(null), NEWS_STORIES_WAIT_MS); t.unref?.(); });
+    const run = await Promise.race([alpacaPromise, timeout]);
+    const days = new Map([...(alpacaPriorDays || new Map()), ...(run?.days instanceof Map ? run.days : new Map())]);
+    let memory = readStoryMemory(storyMemoryPrev);
+    if (useStoryMemory) {
+      const symbols = TICKERS.filter((s) => SECTORS[s] !== "ETF");
+      memory = updateStoryMemory(memory, days, { symbols }).memory;
+      if (!alpacaDecisionRun && !memory.seed.done && !/^(?:0|false|off|no)$/i.test(process.env.ALPACA || "1")) {
+        const client = createAlpacaClient({ env: process.env, maxCalls: 60 });
+        if (client.ok) {
+          const got = await seedStoryMemory(memory, client, { symbols, budgetMs: 25000 });
+          memory = got.memory;
+          console.log(`[story memory] ${got.days} older day(s) read, ${got.added} stories added${got.error ? ` (${got.error})` : ""}`);
+        }
+      }
+      storyMemoryNext = memory;
+    }
+    return { stories: storiesBySymbol(days), memory };
+  })().catch((err) => {
+    console.warn(`[news read] stored stories skipped: ${String(err?.message || err).split("\n")[0].slice(0, 160)}`);
+    return null;
+  }) : null;
   let newsLogRowsMemo = null;
   const newsLogRowsNow = () => {
     if (newsLogRowsMemo) return newsLogRowsMemo;
@@ -41761,6 +41882,9 @@ async function main() {
     // Event desk build B: the second check's verdicts ride along, and lower
     // a label only once the check has passed the answer key.
     if (eventSecondCheckState) newsLogRowsMemo = applySecondChecks(newsLogRowsMemo, eventSecondCheckState, { apply: eventSecondCheckApply });
+    // An event whose fact newer news overturned is off every reader's list
+    // (it stays in the stored log, marked superseded).
+    if (NEWS_FACT_CHECK_ON) newsLogRowsMemo = markSuperseded(newsLogRowsMemo, newsCorrections).rows.filter((r) => !r.superseded);
     return newsLogRowsMemo;
   };
   let eventSecondCheckState = null, eventSecondCheckApply = false;
@@ -41801,7 +41925,11 @@ async function main() {
     tickerJudgmentCacheNext = await attachTickerJudgments(chains, macroBackdrop, tickerJudgmentCachePrev, {
       secEvents: secEventsForRead,
       secPriorEvents: freeNewsPrior?.sources?.["sec-8k"]?.events || [],
+      stories: newsStoriesPromise,
+      corrections: newsCorrections,
+      eventRows: newsLogRowsNow,
     });
+    newsLogRowsMemo = null; // this pass may have corrected older facts
   } else {
     await attachAiNewsTakes(chains, macroBackdrop);
     // No explicit cooldown — acquireAiSlot() is shared across passes, so the
@@ -44653,6 +44781,41 @@ async function main() {
   for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) newsEventsCurrent[sym] = d._newsEvents.list;
   let newsEventsFeed = null;
   try { newsEventsFeed = newsEventCoverageOfRun() ? checkNewsEvents({ today: etDateKey(new Date(builtAtIso)), coverage: newsEventCoverageOfRun(), events: newsEventsCurrent }) : null; } catch { newsEventsFeed = null; }
+  // Company storylines (lib/news-storylines.mjs, 2026-12-22): each name's
+  // events and stories joined across days by subject, with a status and a
+  // severity by rule. The analysis model reads only a serious open storyline
+  // with something new in it, at most three names a day, and never on a Top
+  // Picks build (it would hold the picks back). Owner page, MCP and the
+  // engines' storyline gate; no pick or grade reads it. Written after the
+  // event log below.
+  let storylinesToday = null;
+  if (newsStorylinesOn(process.env)) {
+    try {
+      const today = etDateKey(new Date(builtAtIso));
+      const prior = readStorylines(storylinesPrev);
+      const names = Object.fromEntries(Object.entries(chains).map(([sym, d]) => [sym, d?.fundamentals?.name || null]).filter(([, n]) => n));
+      const built = buildStorylines({
+        symbols: Object.keys(chains).filter((sym) => SECTORS[sym] !== "ETF"), prior, rows: newsLogRowsNow(), currentBySym: newsEventsCurrent,
+        memory: readStoryMemory(storyMemoryNext).syms, names, nowMs: Date.parse(builtAtIso),
+      });
+      const held = new Set([...(picksAccuracyPrev?.open || []).map((e) => e.symbol), ...(enginesLoaded?.record?.open || []).map((t) => t.sym || t.symbol)].filter(Boolean));
+      const pass = refreshTopPicks ? { reads: {}, calls: 0, usd: 0, kept: 0, dropped: 0, skipped: "Top Picks build", error: null } : await storylineReadPass({
+        state: prior, lines: built.lines, itemsOf: (sym) => built.items[sym], today, held, corrections: newsCorrections, env: process.env, model: EVENT_CHECK_MODEL,
+        deps: hasInsightKey() ? { client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError, costOf: eventAiCostOf } : null,
+      });
+      for (const [sym, read] of Object.entries(pass.reads)) built.lines[sym].read = read;
+      const lines = Object.fromEntries(Object.entries(built.lines).map(([sym, l]) => [sym, applyStorylineRead(l, { today, nowMs: Date.parse(builtAtIso) })]));
+      const used = storylineDayUse(prior, today);
+      const days = Object.fromEntries(Object.entries({ ...prior.days, [today]: { calls: used.calls + pass.calls, usd: Math.round((used.usd + pass.usd) * 1e4) / 1e4 } }).sort(([a], [b]) => a.localeCompare(b)).slice(-60));
+      storylinesToday = { ...prior, updatedAt: builtAtIso, lines, corrections: newsCorrections, days, ai: { calls: pass.calls, skipped: pass.skipped, error: pass.error } };
+      const c = storylineCounts(lines);
+      // Counts only: this log is public.
+      console.log(`Storylines: ${c.names} names (${c.escalating} escalating, ${c.developing} developing, ${c.settled} settled; ${c.serious} serious); ${pass.calls} model read(s), ~$${pass.usd.toFixed(3)}, ${pass.dropped} answer(s) without a matching quote${pass.skipped ? ` (${pass.skipped})` : ""}${pass.error ? ` (${pass.error})` : ""}`);
+    } catch (err) {
+      storylinesToday = null;
+      console.warn(`[storylines] skipped: ${String(err?.message || err).split("\n")[0].slice(0, 200)}`);
+    }
+  }
   if (newsPositionsOn) {
     try {
       const nowCut = Date.parse(builtAtIso) - 4 * 86400000;
@@ -44776,6 +44939,11 @@ async function main() {
     // check (engineEvents above); a new trade against one the market has not
     // priced yet waits (eventBlock in lib/engines/config.mjs).
     newsEvents: engineNewsEvents,
+    // Storyline pack (2026-12-22, Owner Settings ENGINES_STORYLINE_GATE):
+    // names whose storyline is escalating on bad news. Major: no new long;
+    // serious: half size (config.mjs storylineBlock). Nothing when the event
+    // read failed its data check this build.
+    storylines: storylinesToday && newsEventsFeed?.state !== "fail" ? engineStorylines(storylinesToday, { nowMs: Date.parse(builtAtIso) }) : null,
     // Company credit pack (2026-12-01, Owner Settings ENGINES_CREDIT_GATE):
     // each stock's own bond spread read (lib/company-credit.mjs). Distress
     // holds back a new long; a warning halves its size (config.mjs creditBlock).
@@ -45040,6 +45208,8 @@ async function main() {
         upd.log.secondCheck = eventSecondCheckState;
         if (upd.log.review) upd.log.review = { ...upd.log.review, secondCheck: secondCheckSummary(eventSecondCheckState, process.env, etDateKey(new Date(builtAtIso))) };
       }
+      // Rows whose fact a newer item overturned stay on file, marked.
+      if (NEWS_FACT_CHECK_ON) upd.log.rows = markSuperseded(upd.log.rows, newsCorrections).rows;
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
       newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });
@@ -45067,6 +45237,25 @@ async function main() {
     const message = String(err?.message || err).split("\n")[0];
     console.warn(`[research] grade-research failed — ${message}`);
     try { await writeGradeResearchFile(DATA_DIR, emptyGradeResearch(builtAtIso, message)); } catch { /* freshness still prefers a file; the warn above is the signal */ }
+  }
+  // Story memory and storylines (Owner-only, accumulate): the storyline log
+  // gets its rows and their later moves here, where the closes are in. With
+  // storylines off the file still carries the corrections the news read keeps.
+  try {
+    if (storyMemoryNext) await writeFile(resolve(DATA_DIR, STORY_MEMORY_KEY), JSON.stringify(storyMemoryNext), "utf8");
+  } catch (err) { console.warn(`[story memory] not written: ${String(err?.message || err).split("\n")[0]}`); }
+  try {
+    let file = storylinesToday || (storylinesPrev || Object.keys(newsCorrections).length ? { ...readStorylines(storylinesPrev), corrections: newsCorrections } : null);
+    if (storylinesToday) {
+      const today = etDateKey(new Date(builtAtIso));
+      const upd = updateStorylineLog(storylinesToday.log, { lines: storylinesToday.lines, priorLines: readStorylines(storylinesPrev).lines, today, nowIso: builtAtIso, series: seriesFromChains(chains, { asOf: builtAtIso }), sectors: SECTORS });
+      file = { ...storylinesToday, log: upd.log, measure: measureStorylines(upd.log) };
+      console.log(`  · storylines: ${upd.added} logged, ${upd.filled} outcome(s) filled, ${file.measure.n} of ${file.measure.pass.n} counted toward the bar`);
+    }
+    if (file) await writeFile(resolve(DATA_DIR, STORYLINES_KEY), JSON.stringify(file), "utf8");
+  } catch (err) {
+    console.warn(`[storylines] not written: ${String(err?.message || err).split("\n")[0]}`);
+    if (storylinesPrev) { try { await writeFile(resolve(DATA_DIR, STORYLINES_KEY), JSON.stringify(storylinesPrev), "utf8"); } catch { /* the prior copy stays in the store */ } }
   }
   // Outcomes + evidence board (lib/picks-outcomes.mjs, lib/evidence-board.mjs).
   // Self-improving loop (lib/self-loop/index.mjs): model the planned option

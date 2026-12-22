@@ -4,6 +4,7 @@ import { ownerTradesCss } from './owner-trades-client.mjs';
 import { runningCostsCss } from './running-costs-client.mjs';
 import { dataArchiveCss } from './data-archive-client.mjs';
 import { eventDeskCss } from './event-desk-client.mjs';
+import { storylinesCss } from './storylines-client.mjs';
 import { contactCss } from './contact-client.mjs';
 import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
@@ -60,6 +61,7 @@ ${ownerTradesCss}
 ${runningCostsCss}
 ${dataArchiveCss}
 ${eventDeskCss}
+${storylinesCss}
 ${contactCss}
 ${ownerMarketBriefCss()}
 ${renderOwnershipExplorerCss()}

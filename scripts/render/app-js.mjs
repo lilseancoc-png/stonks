@@ -4,6 +4,7 @@ import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
 import { dataArchiveClient } from './data-archive-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
+import { storylinesClient } from './storylines-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
@@ -311,6 +312,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
+    if (!HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -4999,6 +5001,7 @@ ${renderExportBindings()}
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -25871,6 +25874,12 @@ ${renderExportBindings()}
   var eventDesk = (${eventDeskClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
+  });
+  // Company storylines on Open picks (scripts/render/storylines-client.mjs,
+  // lib/news-storylines.mjs): one running story per company. Display only.
+  var companyStorylines = (${storylinesClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (${contactClient.toString()})(window, document, {
