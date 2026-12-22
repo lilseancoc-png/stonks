@@ -190,6 +190,29 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }
   await rm(dir, { recursive: true, force: true });
 }
 
+// --- the dealer-gamma history fills recent days from their archived closes ----------
+{
+  const { readFile: rf } = await import("node:fs/promises");
+  const objs = new Map([[archiveKey("chains", "2026-12-02"), packArchive({ kind: "chains", date: "2026-12-02", at: "2026-12-02T21:10:00Z", symbols: { SPY: { spot: 600, chains: { 1797552000: { c: [{ s: 610, oi: 1e5, iv: 0.15 }], p: [{ s: 590, oi: 2e4, iv: 0.15 }] } } } } })]]);
+  const store = {
+    rawGet: async (k) => objs.get(k) ?? null, rawPut: async (k, b) => { objs.set(k, Buffer.from(b)); }, rawDel: async (k) => { objs.delete(k); },
+    rawList: async (p) => [...objs].filter(([k]) => k.startsWith(p)).map(([k, v]) => ({ key: k, size: v.length, uploadedAt: "t" })),
+  };
+  const dir = await mkdtemp(join(tmpdir(), "da-gamma-"));
+  const t = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10));
+  await writeFile(join(dir, "SPY.json"), JSON.stringify({ spot: 600, priceSeries: { t, c: t.map(() => 600), v: t.map(() => 1e6) } }));
+  await writeFile(join(dir, "grades-daily.json"), JSON.stringify({ days: [{ date: "2026-12-02", totals: {}, shadow: { v: 9, keys: ["sv"], rows: { SPY: [41] } } }] }));
+  const row = async () => JSON.parse(await rf(join(dir, "grades-daily.json"), "utf8")).days[0].shadow;
+  const run = (write) => runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: "2026-12-03T21:15:00Z", log: () => {}, write });
+  await run(false);
+  eq((await row()).keys, ["sv"], "a dry run leaves the grade rows alone");
+  const res = await run(true);
+  const d = await row();
+  eq(res.filter((x) => x.kind === "gamma"), [], "the gamma step did not fail");
+  ok(d.keys.join() === "sv,gxn" && d.rows.SPY[0] === 41 && d.rows.SPY[1] > 0 && d.mkt.gxSpy > 0, "yesterday's dealer gamma is filled from its archived close");
+  await rm(dir, { recursive: true, force: true });
+}
+
 // --- closed-trade archives: nothing dropped, nothing doubled -------------------------
 {
   const key = (t) => t.id;

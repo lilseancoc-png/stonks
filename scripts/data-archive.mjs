@@ -19,11 +19,12 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   archiveOn, archiveFlow, archiveGrades, archiveNews, archiveChains, archiveSignal, archiveBackups, archiveStatus,
-  isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
+  archiveKey, unpackArchive, isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { archiveSiteAndStocks, archiveRuns } from "../lib/data-archive-site.mjs";
 import { readPruned, guardCleared, clearWithReceipt, ensureReceiptToken, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
 import { etClock } from "../lib/us-equity-calendar.mjs";
+import { backfillGamma } from "../lib/gamma-history.mjs";
 
 export const DATA_ARCHIVE_STATUS_KEY = "data-archive-status.json";
 const TICKER_FILE = /^[A-Z][A-Z0-9.]{0,9}\.json$/;
@@ -64,6 +65,19 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
       const hit = r.find((x) => x.state === "written" || x.state === "unchanged");
       chainsIn = hit ? hit.kind : null;
       return r;
+    });
+    // The dealer-gamma history (lib/gamma-history.mjs, 2026-12-22): recent
+    // days logged before it existed are filled from the archived closes, once.
+    // Here because this step has the store and runs before the flush.
+    await step("gamma", async () => {
+      const daily = await readJson(dataDir, "grades-daily.json");
+      const filled = await backfillGamma(daily?.days, {
+        today: etClock(Date.parse(nowIso)).date, barsOf: (sym) => perTicker[sym],
+        loadChains: async (date) => { const b = await store.rawGet(archiveKey("chains", date)); return b == null ? null : unpackArchive(b); },
+      });
+      if (!filled.length) return;
+      if (write) await writeFile(resolve(dataDir, "grades-daily.json"), JSON.stringify(daily), "utf8");
+      log(`gamma history: ${filled.length} day(s) filled from the archived closes (${filled.join(", ")})`);
     });
     const unified = await readJson(dataDir, "unified-signal.json");
     if (unified) await step("unified-signal", () => archiveSignal(target, log, { nowIso, unified }));
