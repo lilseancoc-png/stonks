@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Sunday game-day keeper (GitHub side). See lib/sports-sunday.mjs.
+// Weekend game-day keeper (GitHub side). See lib/sports-sunday.mjs.
 //
-// Stays up on Sunday and runs scripts/sports-on-time.mjs once an hour at :37
+// Stays up on Saturday and Sunday and runs scripts/sports-on-time.mjs once an hour at :37
 // UTC from 13:37 to 22:37, which dispatches only an overdue props scan, NBA
 // research capture or data refresh. Hands over to a fresh run of
 // sports-sunday.yml (leg "continue") before GitHub's 6-hour job limit.
 //
 // Never fails the job: every error is a warning and exit 0.
 // Env: GH_TOKEN (or GITHUB_TOKEN), GITHUB_API_URL, GITHUB_REPOSITORY,
-// GITHUB_RUN_ID (set by Actions). SPORTS_SUNDAY = on (default) | off.
+// (set by Actions). SPORTS_SUNDAY = on (default) | off.
 // SPORTS_SUNDAY_LEG = start (default) | continue. SPORTS_SUNDAY_FORCE=1 runs
 // on any weekday (manual test). SPORTS_SUNDAY_DRY_RUN=1 prints the plan,
 // sleeps nothing and dispatches nothing. SPORTS_ON_TIME_REF = branch to
@@ -22,7 +22,6 @@ const env = process.env;
 const api = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
 const repo = env.GITHUB_REPOSITORY || "";
 const token = env.GH_TOKEN || env.GITHUB_TOKEN || "";
-const selfId = env.GITHUB_RUN_ID || null;
 const leg = String(env.SPORTS_SUNDAY_LEG || "start").trim() === "continue" ? "continue" : "start";
 const force = env.SPORTS_SUNDAY_FORCE === "1";
 const dryRun = env.SPORTS_SUNDAY_DRY_RUN === "1";
@@ -60,19 +59,7 @@ async function main() {
   if (!repo || !token) { console.log("::warning::Sports Sunday keeper: no GitHub token or repository; skipped."); return; }
   const startedMs = Date.now();
 
-  let runs = [];
-  if (leg === "start") {
-    try {
-      const listed = await gh(`/repos/${repo}/actions/workflows/sports-sunday.yml/runs?per_page=20`);
-      runs = (listed?.workflow_runs || []).map((r) => ({ id: r.id, created_at: r.created_at, status: r.status, conclusion: r.conclusion }));
-    } catch (err) {
-      // Unknown history: stay up. Two keepers at once is harmless (the
-      // concurrency group runs one at a time and the on-time check skips a
-      // scan that started in the last 40 minutes).
-      console.log(`::warning::Sports Sunday keeper: could not read keeper runs (${err.message}); staying up.`);
-    }
-  }
-  const start = keeperStart({ nowMs: startedMs, runs, selfId, leg, force });
+  const start = keeperStart({ nowMs: startedMs, leg, force });
   console.log(`Sports Sunday keeper (${leg}): ${start.go ? "up" : "not needed"} (${start.reason}).`);
   if (!start.go) return;
 

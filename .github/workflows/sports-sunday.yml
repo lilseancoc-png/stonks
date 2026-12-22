@@ -1,9 +1,10 @@
-name: Sports Sunday game day
+name: Sports weekend game day
 
-# Sunday game-day keeper for the Owner Sports scans (2026-12-22,
+# Saturday and Sunday game-day keeper for the Owner Sports scans (2026-12-22,
 # lib/sports-sunday.mjs). GitHub's cron drops most scheduled runs, and on
 # weekends neither on-time job runs, so on Sunday 2026-12-13 no props scan ran
-# from 12:43 AM to 6:05 PM ET. Thirty morning triggers make sure one lands;
+# from 12:43 AM to 6:05 PM ET (Saturday 2026-12-19: 4:37 AM to 1:47 PM). Thirty
+# morning triggers each day make sure one lands;
 # the first that runs stays up and, once an hour at :37 UTC from 13:37 to
 # 22:37, runs scripts/sports-on-time.mjs, which dispatches only an overdue
 # props scan, NBA research capture or data refresh. Before GitHub's 6-hour
@@ -15,15 +16,15 @@ name: Sports Sunday game day
 # only here; no AI. Off: repo variable SPORTS_SUNDAY=off.
 on:
   schedule:
-    - cron: "7,17,27,37,47,57 12-16 * * 0"
+    - cron: "7,17,27,37,47,57 12-16 * * 0,6"
   workflow_dispatch:
     inputs:
       leg:
-        description: "start (checks whether a keeper already ran today) or continue (hand-over)"
+        description: "start (a trigger) or continue (hand-over by the keeper)"
         required: false
         default: "start"
       force:
-        description: "1 = run on a weekday too (manual test)"
+        description: "1 = run on a weekday (Monday to Friday) too (manual test)"
         required: false
         default: "0"
 
@@ -54,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
-      - name: Keep the Sunday sports scans on time
+      - name: Keep the weekend sports scans on time
         env:
           GH_TOKEN: ${{ github.token }}
           SPORTS_SUNDAY: ${{ vars.SPORTS_SUNDAY || 'on' }}
