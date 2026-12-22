@@ -278,6 +278,37 @@ share a two-minute cache. The visible page refreshes every two minutes;
 manual refresh uses that same cache. Hidden pages stop polling. Provider
 quota/access/outage errors get explicit empty states, without stale picks.
 
+**Saved board (2026-12-22, `lib/sports/saved-board.mjs`, `saved-board-1`).**
+Until then every open of a props page, and every poll while it stayed open
+(the NBA page forced a fresh feed read every 30 seconds to five minutes),
+rebuilt the whole board on Vercel: PropLine, the model over every line, the
+line history and archive writes and the pick record. Now each full props scan
+saves the board it already built (`<sport>/props-board.json`: the view the
+page gets, without its internal indexes, after the picks and the NBA research
+snapshot are recorded, with the outlier-book tags added on a copy) and the
+page serves that copy: one store read, no PropLine request, nothing written.
+Sleeper, weather and the reason paragraphs are added at each serve from their
+own records (they are left out of the saved copy, so a dropped tag never
+lingers). The copy is served only while it fits: the same rules (the NBA
+picker version, NFL book picks, the stale-line, outlier-book, Kalshi-ladder
+and line-history switches; `boardRules`), the Pacific zone the scan builds in
+(the page's default) and today's date there, at most 90 minutes old, and for
+NBA no Owner-entered payout in force (that board is priced for one Owner).
+Otherwise the page builds the board live as before. "Refresh lines &
+injuries" always builds live with a forced feed read and saves its board too
+(`by: page`; a slower, older build never replaces a newer copy), so the next
+poll shows it. Polls never force a feed read: they look for a newer board
+every two minutes (`refresh_after_utc`). The board says where it came from
+("Board from the props scan at 3:31 PM (12 min ago)"). Each pick keeps its
+own deadline: an NBA pick needs prices under five minutes old, so on an older
+copy it shows "Prices checked at ..." and the add, evaluate and slate buttons
+wait for a refresh; between scans the board is as of the last scan. Owner
+Settings site switch `SPORTS_SAVED_BOARD` (off = every open and poll builds
+the board live, polls unforced). No AI, no new request; it removes most
+page-side PropLine reads and rebuilds. Test: `node
+scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
+`scripts/sports-props-browser.mjs`.
+
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
 full-game, main, standard offers. NBA slate mode also accepts explicitly
