@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Changed
+- **Engine options trade from noon** (Owner picked this from the entry timing research): on our saved option chains the same contract's bid-ask spread was 1.33x its early-afternoon width at the 10:00 ET build and 1.10x at 11:00, back to normal by 12:00, and most engine options opened and closed in the morning. The signal engines now buy options from the 12:00 ET run on, and an option that reaches its time limit or its days-to-expiry exit in the morning is sold at the 12:00 run that day (the Webull paper mirror's own expiry close waits the same way). A signal that buys shares and a call buys the shares in the morning and the call at noon if the signal still holds, on the same one budget. Shares, stops, targets, news and event exits, the earnings straddle, event desk trades and half days are unchanged. Owner Settings `ENGINES_OPTION_MIDDAY`, on. Changes no Top Pick; no AI call.
+- **The channel-low paper trial buys at the close** (same research): the first night after its signal made most of the early gain in the 2007-2026 history, and the engine bought the next morning. Reversion now reads that setup on the day's finished bar at the 16:10 ET run and buys its shares then; a stock that reports today or tonight stands aside. Owner Settings `ENGINES_CLOSE_ENTRY`, on. Changes no Top Pick; no AI call.
+
 ## 2026-12-20
 
 ### Added

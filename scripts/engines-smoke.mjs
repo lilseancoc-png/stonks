@@ -3450,6 +3450,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The Webull settles and hand-close adoption (2026-12-11) the same way.
   const ws = spawnSync(process.execPath, [new URL("./engines-webull-settle-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (ws.status !== 0) { console.log("FAIL engines webull settle smoke"); process.exitCode = 1; }
+  // Midday options and close entries (2026-12-22) the same way.
+  const md = spawnSync(process.execPath, [new URL("./engines-midday-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (md.status !== 0) { console.log("FAIL engines midday smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------
@@ -4843,7 +4846,8 @@ ok("entry EV gate: a live run stamps the same expected gain the trade's chance-o
   for (const t of swapped) { assert.equal(t.evGate.action, "shares", t.tradeId); assert.ok(isSharesTrade(t), t.tradeId); }
   const exemptAll = (x) => { const eng = {}; for (const id of SIGNAL_IDS) eng[id] = { n: 300, bySetup: Object.keys(ENGINES[id].setups).map((key) => ({ key, avg: 7, n: 300 })) }; x.research = { ...x.research, learningOff: { engines: eng } }; };
   const loaded = { record: emptyRecord(), state: emptyState() };
-  runEngines({ loaded, ...fixture(NOW_AM, { tweak: exemptAll }) });
+  // Options open from the 12:00 ET run (midday options, 2026-12-22).
+  runEngines({ loaded, ...fixture("2026-11-16T17:05:00.000Z", { tweak: exemptAll }) });
   const opts = loaded.record.open.filter((t) => !isSharesTrade(t) && t.evGate);
   assert.ok(opts.length >= 1, "the fixture opens at least one option trade");
   for (const t of opts) { assert.equal(t.evGate.ev, t.pop?.eg?.ev, t.tradeId); assert.match(t.evGate.exempt || "", /history test/, t.tradeId); }

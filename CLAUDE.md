@@ -801,6 +801,20 @@ bake applied. The mirror puts the session on the order
 (`buildOrder`'s `tradingSession`, stock only) and prices off the extended
 book (`lib/webull-quotes.mjs`, `session`); resting stop orders stay CORE-only.
 
+**Midday options and close entries (2026-12-22, owner, docs/engines.md):**
+before 12:00 ET on a full session (`optionMorning` in
+`lib/us-equity-calendar.mjs`) no signal-engine option opens and an option's
+time limit and days-to-expiry exit wait (`optionWait` in `stepBook`; stops,
+targets and event exits never do; a day late they close at once). A "both"
+signal buys its shares half in the morning (`optionLater`) and its option half
+from noon on its half of the budget (`legOf`, linked as `twin` / `twinOf`);
+open options carry `middayExit`, which holds the Webull mirror's expiry close
+to noon too. At the 16:10 ET run the setups in `CLOSE_ENTRY_SETUPS` (the
+channel-low trial) are read on that day's finished bar (`buildCloseViews`,
+`closeEntry`). Owner Settings `ENGINES_OPTION_MIDDAY`, `ENGINES_CLOSE_ENTRY`
+(both on); not rules steps, never passed by the history test; no AI. Test
+`node scripts/engines-midday-smoke.mjs` (run by engines-smoke).
+
 Switches: Owner Settings `ENGINES_EVERY_RUN` (on) and `ENGINES_EXTENDED`
 (`entries` default / `exits` / `off`), repo variable `ENGINES_CLOCK=off` for
 the timer. Cost: the two new builds add about $0.10-0.25 each (news-read cache
