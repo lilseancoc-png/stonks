@@ -12,7 +12,8 @@ import {
 } from "../lib/news-events.mjs";
 import { makeStoryMoves, storyMovesOn, MARKET_ONLY_TYPES } from "../lib/story-move.mjs";
 import { newsGraderLines } from "../lib/grader-context.mjs";
-import { eventBlock } from "../lib/engines/config.mjs";
+import { eventBlock, engineSpecs } from "../lib/engines/config.mjs";
+import { inputNotes } from "../lib/engines/index.mjs";
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`ok - ${name}`); };
@@ -192,6 +193,16 @@ test("the grader line and the engine gate say what was taken off", () => {
   assert.equal(L.length, 2, "a call against unpriced bad news is asked about");
   assert.match(eventBlock([{ type: "legal", surprise: -2, label: "Legal", title: "Charged", priced: "no", ownPct: -0.4, vs: "SMH", at: NOW }], "long"), /stock -0\.4% against SMH since blocks new longs/);
   assert.match(eventBlock([{ type: "legal", surprise: -2, label: "Legal", title: "Charged", priced: "no", afterSpyPct: -1, at: NOW }], "long"), /-1% after SPY since/);
+});
+
+test("the engines' change list gets one dated line, once, and again when the switch changes", () => {
+  const state = {}, specs = engineSpecs();
+  const first = inputNotes(state, specs, {});
+  assert.deepEqual(first.map((c) => c.engine).sort(), Object.entries(specs).filter(([, x]) => !x.core && x.eventGate !== false).map(([id]) => id).sort());
+  assert.ok(first.length >= 7 && first.every((c) => c.kind === "input" && /after the market and its group/.test(c.text)));
+  assert.deepEqual(inputNotes(state, specs, {}), [], "logged once");
+  assert.match(inputNotes(state, specs, { EVENT_PRICED_GROUP: "0" })[0].text, /back to judging/);
+  assert.deepEqual(inputNotes({}, specs, { EVENT_PRICED_GROUP: "0" }), [], "never on: nothing to say");
 });
 
 // The grader reads "priced in" against the group, so new trades carry a tag.
