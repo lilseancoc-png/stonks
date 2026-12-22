@@ -48260,7 +48260,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // shown even when ESPN's report cannot be read.
     const nfl = officialHtml(a);
     if (a.state !== 'ok') return '<p class="sp-avail' + (nfl && (a.out || a.unsure) ? ' sp-model-warn' : ' sp-muted') + '">' + (nfl ? 'ESPN injury report' : 'Injury report') + ': ' + (a.state === 'stale' ? 'the latest copy is out of date' : 'not available right now') + '.' + nfl + '</p>';
-    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
+    // NBA since 2026-12-22: the league's own report wins where it lists him.
+    const nbaReport = a.official_report === 'read';
+    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' + (nbaReport ? " or the NBA's official report" : '')
+      : a.status_source === 'nba_official' ? 'Listed <b>' + escape(a.status) + "</b> on the NBA's official injury report" + (a.official_reason || a.detail ? ' (' + escape(a.official_reason || a.detail) + ')' : '') + (a.espn_status && a.espn_status !== a.status ? '; ESPN: ' + escape(a.espn_status) : '')
+      : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
     // NBA entries carry usual minutes; NFL entries targets and carries.
     const withMin = F && F.teammates_out && F.teammates_out.length;
     const nflOut = withMin && F.teammates_out.every((p) => p.minutes == null);
@@ -48557,9 +48561,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function playerTilesHtml(P, lg) {
     const season = latestSeason(P), list = playedGames(P).filter((g) => g.season === season);
     if (!list.length) return '';
+    // The NBA Cup final does not count toward season totals (as on the
+    // Player stats table); the last 5 and the bars keep every game played.
+    const seasonList = lg === 'nba' ? list.filter((g) => g.season_type !== 'CUP') : list, cupOut = list.length - seasonList.length;
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
-      const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
+      const a = avgStat(seasonList, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
       const games = list.filter((g) => isNum(gv(g, st))).slice(0, 10);
       const recent = games.map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
@@ -48567,7 +48574,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
         ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st), st, games) + '</div>';
-    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
+    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + seasonList.length + ' game' + (seasonList.length === 1 ? '' : 's') + ' played' + (cupOut ? ' (the NBA Cup final left out, as in the NBA’s season totals)' : '') + '. Bars: the last 10, green above their average.</p>';
   }
   function nextGameBoxHtml(P, lg) {
     const G = P.next_game, U = (P.upcoming || [])[0];
@@ -48757,7 +48764,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       isNum(a.consensus_over) ? 'books Over ' + lhPct(a.consensus_over) : '', (a.alt_rungs || []).length ? (a.alt_rungs.length + ' other line' + (a.alt_rungs.length === 1 ? '' : 's')) : ''].filter(Boolean).join(' · ');
     return '<tr' + (a.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(a.name || bookName(a.book)) + ' <small class="sp-muted">pick’em app, line only</small></td><td class="sp-n">' + escape(fv(a.line)) + '</td>' +
       '<td class="sp-n">' + escape(appSide(a, 'over')) + '</td><td class="sp-n">' + escape(appSide(a, 'under')) + '</td><td colspan="2" class="sp-muted">' + escape(notes) + '</td>' +
-      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') + '</td></tr>';
+      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') +
+      (a.outlier_unconfirmed ? ' <small class="sp-muted" title="This app’s line has not changed for 2+ hours while the books moved; it may no longer be up.">unconfirmed</small>' : a.line_checked === false ? ' <small class="sp-muted" title="The feed sends no last-seen time for this app’s line.">not rechecked</small>' : '') + '</td></tr>';
   }
   function bookGridTableHtml(x) {
     const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
@@ -50039,7 +50047,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
-      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' + (p.push != null ? ' if no tie (tie ' + pct(p.push) + ')' : '') : '')
         : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
@@ -50098,7 +50106,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-6' ? 'Confirmed roles or injury report with the NBA official report, lowest book above 45% (' + v + ')' : v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
@@ -70225,7 +70233,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // text, and "Copy all" copies exactly what the feed link shows). Change one,
   // change the other. Ids and times are always ET so the tab matches the feed.
   var TL_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var TL_CLOSE_REASON = { 'hit-tp-prem':'take-profit hit', 'trail-stop':'trail stop', 'hit-stop-prem':'premium stop hit', 'hit-stop-under':'stock stop hit', 'thesis-broken':'thesis broken', 'event-review':'closed at the post-event review', 'shock-time':'post-shock time limit', 'time-limit':'held its sessions (hold exit)', 'theta-stop':'theta stop', 'expired':'contract expired', 'dropped':'name left the universe', 'left-coverage':'name left coverage (not counted in the record)', 'owner-avoid':'closed by your Avoid control', 'news-close':'closed on news (a buyout or a thesis-breaking event)', 'never-trade':'closed: on the never-trade list' };
+  // The feed's own labels (lib/pick-trade-text.mjs CLOSE_REASON), so Copy all
+  // and the feed name a close the same way (2026-12-22 math check: four drifted).
+  var TL_CLOSE_REASON = {"hit-tp-prem":"take-profit hit","trail-stop":"trail stop","hit-stop-prem":"premium stop hit","hit-stop-under":"stock stop hit","thesis-broken":"thesis broken","theta-stop":"theta stop","event-review":"event review (grade faded after the event)","shock-time":"post-shock time limit (10 sessions)","time-limit":"hold time limit (held its sessions)","expired":"contract expired","dropped":"name left the universe","left-coverage":"name left coverage (not counted in the record)","owner-avoid":"closed by the owner's Avoid","news-close":"closed on news (a buyout or a thesis-breaking event)","never-trade":"closed: on the never-trade list"};
   var TL_RULE = '============================================================';
   var TL_LABEL_W = 10;
   var tlFmt = null;
