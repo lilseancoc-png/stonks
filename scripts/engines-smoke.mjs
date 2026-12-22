@@ -26,7 +26,8 @@ import { SIZE_WEIGHTS, premiumMaxQty, sideMaxPremiumUsd } from "../lib/engines/c
 import { isRetiredCand, fearRead } from "../lib/engines/signals.mjs";
 import { newEngineState, observe, adapt, adoptRules, LEARN, learnView } from "../lib/engines/learn.mjs";
 import { standRank, rankView, RANK } from "../lib/engines/rank.mjs";
-import { prepareReports, earnView, fundCore } from "../lib/engines/earn.mjs";
+import { prepareReports, earnView, fundCore, sessionsApart } from "../lib/engines/earn.mjs";
+import { sessionsBetween, addSessions } from "../lib/us-equity-calendar.mjs";
 import { buildMacro, fearReading } from "../lib/engines/macro.mjs";
 import { engineStats, summarize, scoreBand, tradeUsd, flatTradeUsd } from "../lib/engines/record.mjs";
 import { runBacktest, publicResult } from "../lib/engines/backtest.mjs";
@@ -533,6 +534,24 @@ ok("report list: store fractions become percent; reaction measured from bars", (
   const am = earnView(P, i, prepareReports([{ date: lastBar, session: "AM", epsActual: 1, epsEstimate: 0.9 }]), { today: TODAY });
   assert.equal(am.reacting, null); assert.equal(am.last.date, lastBar); assert.equal(am.last.sessionsSince, 0);
   assert.equal(e.reacting, null);
+});
+ok("session counts skip NYSE holidays (2026-12-22 math check)", () => {
+  // From Thursday Jan 14 2027 a report on Tuesday Jan 19 (after MLK Day) is
+  // two sessions out, so the two-session stand-aside holds; a weekday count
+  // said three. Signed both ways; weekdays past the exchange table.
+  assert.equal(sessionsApart("2027-01-14", "2027-01-19"), 2);
+  assert.equal(sessionsApart("2027-01-19", "2027-01-14"), -2);
+  assert.equal(sessionsApart("2027-01-14", "2027-01-14"), 0);
+  assert.equal(sessionsApart("2029-03-01", "2029-03-08"), 5);
+  assert.equal(sessionsApart("bad", "2027-01-14"), null);
+  // The cooldown and hold counters (sessionsBetween) and the learning pause
+  // end (addSessions) read the same table.
+  assert.equal(sessionsBetween("2026-11-20", "2026-11-27"), 4, "Thanksgiving is not a session");
+  assert.equal(sessionsBetween("2026-12-21", "2027-01-15"), 17);
+  assert.equal(addSessions("2027-01-14", 5), "2027-01-22", "a five-session pause from Jan 14 runs past MLK Day");
+  assert.equal(addSessions("2029-03-01", 5), "2029-03-08");
+  assert.equal(addSessions("2027-01-14", 0), "2027-01-14");
+  assert.equal(addSessions("bad", 3), null);
 });
 ok("macro factors respect publication lags", () => {
   // Daily series through Tuesday Nov 17: a Monday Nov 16 decision must read
