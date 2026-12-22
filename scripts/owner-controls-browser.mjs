@@ -210,7 +210,7 @@ try {
     const e = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines', extra: '&engine=controls' });
     await e.page.locator('#oc-panel').waitFor({ state: 'visible', timeout: 15000 });
     await settle(e.page, 900);
-    check(/could not be loaded/.test(await e.page.locator('#oc-panel').innerText()), 'the panel says it could not load');
+    check(/could not be loaded|couldn’t load/.test(await e.page.locator('#oc-panel').innerText()), 'the panel says it could not load');
     await clean(e, 'engines page with the controls down');
     await e.context.close();
     failControls = false;

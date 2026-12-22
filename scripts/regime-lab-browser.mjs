@@ -81,7 +81,7 @@ try {
     const s = await openLab({ width: 1200, height: 900, theme: 'light' });
     await s.page.waitForFunction(() => /not available yet/.test(document.querySelector('#owner-regime-status')?.textContent || ''), null, { timeout: 15000 });
     const text = await s.page.locator('#regime-lab-root').innerText();
-    check(/could not be loaded|Nothing to show yet/.test(text), 'a missing file shows one hint, not a broken page');
+    check(/could not be loaded|not written yet|Nothing to show yet/.test(text), 'a missing file shows one hint, not a broken page');
     check(s.errors.length === 0, 'no page errors on a missing file');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));

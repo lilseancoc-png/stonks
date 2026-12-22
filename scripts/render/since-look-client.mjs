@@ -17,6 +17,8 @@ export function renderSinceLookJs() {
     var next = SINCE_LOOK.visit(saved, Date.now());
     // Storage blocked: every read is a first look, so keep the first one's start.
     if (!sinceVisit || !next.first) sinceVisit = next; else sinceVisit.last = next.last;
+    var brief = homeDeskState.brief, recent = brief && brief.desk && brief.desk.recent;
+    if (recent && Array.isArray(recent.rows)) sinceVisit.cur = SINCE_LOOK.ids(recent); else if (saved && saved.cur) sinceVisit.cur = saved.cur;
     sinceSave();
   }
   function sinceAgo(ms){
@@ -39,7 +41,7 @@ export function renderSinceLookJs() {
     // No list yet (the first full build writes it) or the switch is off.
     if (!HAS_OWNER_ACCESS || !sinceVisit || !recent || !Array.isArray(recent.rows)){ box.hidden = true; box.innerHTML = ''; box.__html = ''; return; }
     var base = Math.max(sinceVisit.base, Date.parse(recent.from) || 0);
-    var got = SINCE_LOOK.pick(recent, OC.data && OC.data.log, base);
+    var got = SINCE_LOOK.pick(recent, OC.data && OC.data.log, base, sinceVisit.seen);
     var when = formatDisplayInstant(new Date(base), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
     var trade = function(r){ return sinceSym(r.s) + ' ' + escapeHtml(r.side) + (r.pct == null ? '' : ' <b class="' + (r.pct >= 0 ? 'sig-pos' : 'sig-neg') + '">' + escapeHtml(accPct(r.pct)) + '</b>') + ' <small>' + escapeHtml(sinceBy(r)) + '</small>'; };
     var rows = sinceGroup(got.closed, 'trade closed', 'trades closed', 'track', '', trade) +
@@ -59,7 +61,7 @@ export function renderSinceLookJs() {
   function num1(v){ return v == null ? 'new' : (v > 0 ? '+' : '') + Number(v).toFixed(1); }
   document.addEventListener('click', function(ev){
     if (!sinceVisit || !(ev.target && ev.target.closest && ev.target.closest('[data-since-done]'))) return;
-    sinceVisit = { base: Date.now(), last: Date.now(), first: false };
+    sinceVisit = { base: Date.now(), last: Date.now(), first: false, seen: sinceVisit.cur, cur: sinceVisit.cur };
     sinceSave();
     renderSinceLook();
   });
