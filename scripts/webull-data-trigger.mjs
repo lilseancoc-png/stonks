@@ -10,8 +10,16 @@
 // EVENT_NAME + TRIGGER_SCHEDULE (the workflow's event and cron line, for the
 // daylight-saving route), WEBULL_DATA_STRICT=1 (fail the job when the day
 // did not finish or the runner kept failing).
+//
+// Since 2026-12-22 the runner can run right here on the GitHub runner
+// (lib/webull-data/local.mjs): when WEBULL_APP_KEY / WEBULL_APP_SECRET (and
+// the four R2_* store values) are set as Actions secrets, it probes Webull
+// once and runs the same jobs under the same store lease, so a paused Vercel
+// site no longer loses the day. If Webull refuses the runner, the Vercel
+// pings below take over. WEBULL_DATA_RUNNER = auto (default) | github | vercel.
 import { webullDataTriggerToken } from "../lib/webull-data/trigger.mjs";
 import { sessionForDate, etClock } from "../lib/us-equity-calendar.mjs";
+import { runnerMode, localKeys, hasStoreEnv, runnerSwitches, runnerOptions, probeWebull, refusedError, runLocalLoop } from "../lib/webull-data/local.mjs";
 
 // The two UTC crons cover 16:40 ET in both daylight and standard time; only
 // the one that matches today's offset runs. A late GitHub start keeps its
@@ -60,24 +68,49 @@ export const LABELS = ["calls", "chain-contracts", "spot-missing", "snapshot-nam
 const fmtCounts = (c = {}) => LABELS.filter((k) => c[k]).map((k) => `${k} ${Number(c[k]) || 0}`).join(", ") || "none";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function main() {
-  const route = routeRun({ eventName: process.env.EVENT_NAME || "workflow_dispatch", schedule: process.env.TRIGGER_SCHEDULE });
-  console.log(`Webull data: ${route.why}.`);
-  if (!route.run) return;
-  const secret = process.env.R2_SECRET_ACCESS_KEY || "";
-  const strict = process.env.WEBULL_DATA_STRICT === "1";
-  if (!secret) { console.log("Webull data: no store secret, skipped."); if (strict) process.exitCode = 1; return; }
-  const base = process.env.WEBULL_DATA_URL || "https://mingstreet.app/api/auth/webull-data";
-  const backfill = ["0", "1"].includes(process.env.WEBULL_DATA_BACKFILL) ? process.env.WEBULL_DATA_BACKFILL : "";
-  const url = backfill ? `${base}?backfill=${backfill}` : base;
-  if (process.env.WEBULL_DATA_WAIT === "1") {
-    const left = waitMinutes();
-    if (left > 0) {
-      console.log(`Webull data: waiting ${left} min for 40 minutes after the close.`);
-      while (waitMinutes() > 0) await sleep(15000);
-    }
+// The day's closing lines, the same for either path.
+function report(label, { done, steps, last }) {
+  const day = last?.day || {};
+  console.log(`Webull data${label}: ${done ? "done" : "stopped before done"} after ${steps} ${label ? "steps" : "pings"}. Day ${last?.date || "?"} ${last?.phase || ""}: ${fmtCounts(day.counts)}; runner calls ${day.invocations ?? "?"}, runner time ${Math.round((day.msUsed || 0) / 1000)} s.`);
+  const missLabels = Object.entries(day.misses || {}).map(([k, v]) => `${String(k).slice(0, 50)} ${Number(v) || 0}`).join(", ");
+  if (missLabels) console.log(`Webull data${label}: misses (${missLabels}).`);
+}
+
+// Run the jobs on this machine. Returns the loop's outcome, or { handOver }
+// when the Vercel path should do the day instead.
+async function runOnRunner({ keys, deadline, backfill }) {
+  const label = " (GitHub runner)";
+  const [{ createStore }, { createWebullClient }, { runWebullData }, { WEBULL_DATA_JOBS }, settings] = await Promise.all([
+    import("../lib/datastore.mjs"), import("../lib/webull-client.mjs"), import("../lib/webull-data/runner.mjs"),
+    import("../lib/webull-data/jobs/index.mjs"), import("../lib/owner-settings.mjs")]);
+  const store = createStore();
+  if (typeof store.withLease !== "function") return { handOver: "this store has no lease" };
+  let overrides = {};
+  try { overrides = settings.runtimeEnvOverrides(await store.get(settings.OWNER_SETTINGS_KEY)); }
+  catch { console.log(`Webull data${label}: could not read the saved Owner Settings; using the env switches.`); }
+  const switches = runnerSwitches(WEBULL_DATA_JOBS, process.env, overrides);
+  if (!switches.WEBULL_DATA) { console.log(`Webull data${label}: not run (runner off).`); return { done: true, steps: 0, failures: 0, last: null }; }
+  const client = createWebullClient({ ...keys, timeoutMs: 10000 });
+  // One cheap call first: a refusal here leaves the day's state untouched.
+  let probe = null;
+  for (let i = 0; i < 3; i++) {
+    probe = await probeWebull(client);
+    if (probe.ok || probe.refused) break;
+    await sleep(10000);
   }
-  const deadline = Date.now() + Math.max(1, Math.min(55, Number(process.env.WEBULL_DATA_MINUTES) || 50)) * 60000;
+  if (!probe.ok) {
+    console.log(`Webull data${label}: Webull ${probe.refused ? "refused" : "did not answer"} the first call (${probe.status ? `status ${probe.status}` : probe.code || "no status"}).`);
+    return { handOver: probe.refused ? "Webull refused the GitHub runner" : "Webull did not answer the GitHub runner" };
+  }
+  console.log(`Webull data${label}: Webull answered; running the jobs here.`);
+  const options = runnerOptions(process.env, backfill);
+  return runLocalLoop({
+    runStep: () => store.withLease("webull-data", (guard) => runWebullData({ client, store, jobs: WEBULL_DATA_JOBS, guard, options, switchOn: (k) => switches[k] !== false })),
+    deadline, sleep, log: (m) => console.log(m), fmtCounts,
+  });
+}
+
+async function pingVercel({ secret, url, deadline }) {
   const token = webullDataTriggerToken(secret);
   let pings = 0, failures = 0, last = null, done = false;
   while (Date.now() < deadline) {
@@ -108,11 +141,53 @@ async function main() {
     if (body?.more === false) { done = true; break; }
     await sleep(Math.max(2000, Math.min(60000, Number(body?.waitMs) || 2000)));
   }
-  const day = last?.day || {};
-  console.log(`Webull data: ${done ? "done" : "stopped before done"} after ${pings} pings. Day ${last?.date || "?"} ${last?.phase || ""}: ${fmtCounts(day.counts)}; runner calls ${day.invocations ?? "?"}, runner time ${Math.round((day.msUsed || 0) / 1000)} s.`);
-  const missLabels = Object.entries(day.misses || {}).map(([k, v]) => `${String(k).slice(0, 50)} ${Number(v) || 0}`).join(", ");
-  if (missLabels) console.log(`Webull data: misses (${missLabels}).`);
-  if (strict && (!done || failures)) process.exitCode = 1;
+  return { done, steps: pings, failures, last };
+}
+
+async function main() {
+  const route = routeRun({ eventName: process.env.EVENT_NAME || "workflow_dispatch", schedule: process.env.TRIGGER_SCHEDULE });
+  console.log(`Webull data: ${route.why}.`);
+  if (!route.run) return;
+  const secret = process.env.R2_SECRET_ACCESS_KEY || "";
+  const strict = process.env.WEBULL_DATA_STRICT === "1";
+  if (!secret) { console.log("Webull data: no store secret, skipped."); if (strict) process.exitCode = 1; return; }
+  const base = process.env.WEBULL_DATA_URL || "https://mingstreet.app/api/auth/webull-data";
+  const backfill = ["0", "1"].includes(process.env.WEBULL_DATA_BACKFILL) ? process.env.WEBULL_DATA_BACKFILL : "";
+  const url = backfill ? `${base}?backfill=${backfill}` : base;
+  if (process.env.WEBULL_DATA_WAIT === "1") {
+    const left = waitMinutes();
+    if (left > 0) {
+      console.log(`Webull data: waiting ${left} min for 40 minutes after the close.`);
+      while (waitMinutes() > 0) await sleep(15000);
+    }
+  }
+  const deadline = Date.now() + Math.max(1, Math.min(55, Number(process.env.WEBULL_DATA_MINUTES) || 50)) * 60000;
+  const mode = runnerMode();
+  const keys = localKeys();
+  if (mode !== "vercel" && keys && hasStoreEnv()) {
+    let local;
+    try { local = await runOnRunner({ keys, deadline, backfill }); }
+    catch (err) {
+      console.log(`Webull data (GitHub runner): could not start (${err?.name || "error"}${err?.code ? `, ${String(err.code).slice(0, 40)}` : ""}).`);
+      local = { handOver: refusedError(err) ? "Webull refused the GitHub runner" : "the GitHub runner could not start" };
+    }
+    if (!local.handOver) {
+      report(" (GitHub runner)", local);
+      if (strict && (!local.done || local.failures)) process.exitCode = 1;
+      return;
+    }
+    if (mode === "github") { console.log(`Webull data (GitHub runner): ${local.handOver}; WEBULL_DATA_RUNNER=github, so no Vercel fallback.`); if (strict) process.exitCode = 1; return; }
+    console.log(`Webull data: ${local.handOver}; pinging the Vercel runner instead.`);
+  } else if (mode === "github") {
+    console.log("Webull data: WEBULL_DATA_RUNNER=github needs the Webull keys and the four R2 store values as secrets; skipped.");
+    if (strict) process.exitCode = 1;
+    return;
+  } else if (mode !== "vercel") {
+    console.log(`Webull data: ${keys ? "no full store login here" : "no Webull keys on this runner"}; pinging the Vercel runner.`);
+  }
+  const out = await pingVercel({ secret, url, deadline });
+  report("", out);
+  if (strict && (!out.done || out.failures)) process.exitCode = 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

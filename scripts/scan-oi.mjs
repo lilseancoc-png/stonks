@@ -39,6 +39,7 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS } from "./build.mjs";
 import { expiryCloseEpochSec } from "../lib/greeks.mjs";
 import { concentratedNearMoneyCall, oiWall } from "../lib/gamma-squeeze.mjs";
@@ -135,7 +136,7 @@ const FETCH_RETRIES = 3;
 const FETCH_BACKOFF_MS = [1000, 3000, 8000];
 const YAHOO_CALL_TIMEOUT_MS = 12000;
 
-const yahooFinance = new YahooFinance({
+const yahooRaw = new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -145,6 +146,10 @@ const yahooFinance = new YahooFinance({
     },
   },
 });
+// Lockout breaker (lib/yahoo-session.mjs): a failed crumb request no longer
+// fails every later call in this run; after repeated crumb/429 errors it
+// pauses, starts a fresh session and probes once.
+const { client: yahooFinance } = yahooClientWithBreaker(yahooRaw, { label: "Yahoo" });
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));

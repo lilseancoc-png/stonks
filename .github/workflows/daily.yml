@@ -90,6 +90,7 @@ jobs:
       refresh_swing_desks: ${{ steps.route.outputs.refresh_swing_desks }}
       refresh_brief: ${{ steps.route.outputs.refresh_brief }}
       refresh_narratives: ${{ steps.route.outputs.refresh_narratives }}
+      evening: ${{ steps.route.outputs.evening }}
     steps:
       # Only the NYSE holiday / half-day table (lib/us-equity-calendar.mjs, the
       # same one the Top Picks watchdog reads), so the router can skip market
@@ -147,6 +148,20 @@ jobs:
           ET_MIN=$((10#$ET_HOUR * 60 + 10#$ET_MINUTE))
           LABEL=$(TZ=America/New_York date -d "$CREATED_AT" '+%F %R %Z')
           ET_DATE=$(TZ=America/New_York date -d "$CREATED_AT" +%F)
+          # A dispatch GitHub received 1-5 minutes after its slot (cron-job.org
+          # or GitHub running late) routes as that slot instead of ending as a
+          # green no-op (2026-12-22). Keep the 5 equal to ROUTER_LATE_MAX_MIN in
+          # lib/top-picks-watchdog.mjs, which reads slots by the same rule.
+          # The 08:30 Brief already takes 08:15-08:45; engine slots route by
+          # the engine_slot input, not the minute.
+          for SLOT_MIN in 540 600 660 810 930 970 1140; do
+            LATE_MIN=$((ET_MIN - SLOT_MIN))
+            if [ "$LATE_MIN" -gt 0 ] && [ "$LATE_MIN" -le 5 ]; then
+              echo "::notice::Dispatch received $LATE_MIN min after the $((SLOT_MIN / 60)):$(printf '%02d' $((SLOT_MIN % 60))) ET slot; routing it as that slot."
+              ET_MIN=$SLOT_MIN
+              break
+            fi
+          done
           # NYSE session for the dispatch date: "closed" (weekend or market
           # holiday), the close minute (960, or 780 on a half day), or
           # "unknown" when the table has no row for the year (fail open).
@@ -219,6 +234,10 @@ jobs:
           elif [ "$ET_DAY" -le 5 ] && { [ "$ET_MIN" -eq 540 ] || [ "$ET_MIN" -eq 1140 ]; }; then
             echo "mode=transcripts" >> "$GITHUB_OUTPUT"
             echo "Dispatch at $LABEL routes to the earnings-call transcript pass."
+            if [ "$ET_MIN" -eq 1140 ]; then
+              # The 19:00 ET slot also starts the evening collect-or-lose check.
+              echo "evening=true" >> "$GITHUB_OUTPUT"
+            fi
           elif [ "${ENGINE_SLOT:-false}" = "true" ]; then
             # Engines only, and only inside the regular session: a slot that
             # arrives late (after the bell, or on a half day) is a no-op, and
@@ -386,6 +405,35 @@ jobs:
           fi
           git commit -m "chore: pre-market brief $(date -u +%Y-%m-%dT%H:%MZ)"
           git push origin "HEAD:$BRANCH"
+
+  # Same-evening collect-or-lose check (lib/collect-or-lose.mjs, 2026-12-22):
+  # the 19:00 ET dispatch arrives on time from cron-job.org, so it starts
+  # collect-or-lose.yml, which re-runs a failed close bake, flow scan, OI scan
+  # or Webull data save once and files a data-lost issue for what stays
+  # missing. Its own workflow and queue: run inside this one it would wait on
+  # re-runs that wait on this run's stonks-data-commit queue.
+  collect-or-lose:
+    needs: route
+    if: ${{ needs.route.outputs.evening == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start the evening collect-or-lose check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d "$(jq -cn --arg ref "$REF" '{ref:$ref}')" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/collect-or-lose.yml/dispatches"
+          echo "Evening collect-or-lose check dispatched on $REF."
 
   transcripts:
     needs: route
@@ -933,11 +981,26 @@ jobs:
         run: node scripts/regen-static.mjs
 
       - name: Ensure source revision is still current
+        # A build refused here first keeps its raw option chains in the dated
+        # archive (chains or chains-intraday, never published), so a mid-run
+        # merge no longer loses the day's chains (2026-12-22). The build's own
+        # output stays refused; builds are not re-run (that would spend AI).
+        env:
+          PRIVATE_DATA_ENABLED: ${{ vars.PRIVATE_DATA_ENABLED }}
+          DATA_ARCHIVE: ${{ vars.DATA_ARCHIVE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           set -euo pipefail
           BRANCH="${GITHUB_REF_NAME:-main}"
           git fetch origin "$BRANCH"
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BRANCH")" ]; then
+            if [ "${PRIVATE_DATA_ENABLED:-}" = "1" ]; then
+              echo "Keeping this build's raw option chains in the dated archive before refusing."
+              timeout 300 node scripts/data-archive.mjs --owner=bake --only=chains || echo "::warning::Could not keep the raw chains."
+            fi
             echo "::error::Source branch moved while this build was running. Refusing to publish data generated by stale code."
             exit 1
           fi
