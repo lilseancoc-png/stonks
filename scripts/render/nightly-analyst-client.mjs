@@ -38,16 +38,23 @@ export function nightlyAnalystClient(window, document, ctx) {
   function lineChart(c){
     var xs = [], seen = {};
     c.series.forEach(function(sr){ sr.points.forEach(function(p){ if (!seen[p[0]]) { seen[p[0]] = 1; xs.push(p[0]); } }); });
-    xs.sort();
     if (xs.length < 2) return '';
+    var dated = xs.every(function(x){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x); });
+    if (dated) xs.sort(); // other labels keep the order the note gave them
     var series = c.series.map(function(sr, i){
       var map = {}; sr.points.forEach(function(p){ map[p[0]] = p[1]; });
       return { name: sr.name, cls: 'ln-s' + i, values: xs.map(function(x){ return Object.prototype.hasOwnProperty.call(map, x) ? map[x] : null; }), dots: xs.length <= 20 };
     });
-    var dated = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(xs[0]);
     var labels = xs.map(function(x){ if (!dated) return x; try { return new Date(x + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return x; } });
     var f = fmt(c.unit);
-    var svg = ctx.lineSvgHtml({ labels: labels, series: series, yFmt: f, valueFmt: f, zero: true, h: 220, ariaLabel: c.title });
+    // The axis: through zero when a value is negative, from zero when the
+    // values are spread out, and around the values when they sit close together
+    // (an account value would be a flat line on a zero axis).
+    var vals = []; series.forEach(function(sr){ sr.values.forEach(function(v){ if (v != null) vals.push(v); }); });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var o = { labels: labels, series: series, yFmt: f, valueFmt: f, h: 220, ariaLabel: c.title, xEvery: Math.max(1, Math.ceil(xs.length / (window.innerWidth && window.innerWidth < 560 ? 4 : 8))) };
+    if (lo < 0) o.zero = true; else if (lo < hi * 0.6) o.yRange = [0, hi * 1.08];
+    var svg = ctx.lineSvgHtml(o);
     return svg ? svg + (series.length > 1 ? ctx.lineLegendHtml(series) : '') : '';
   }
   function barChart(c){
@@ -57,7 +64,8 @@ export function nightlyAnalystClient(window, document, ctx) {
     if (!(max > 0)) max = 1;
     var neg = pts.some(function(p){ return p[1] < 0; });
     var f = fmt(c.unit);
-    return '<div class="na-bars' + (neg ? ' na-bars-neg' : '') + '" role="list" aria-label="' + esc(c.title) + '">' + pts.map(function(p){
+    var wide = 0; pts.forEach(function(p){ wide = Math.max(wide, f(p[1]).length); });
+    return '<div class="na-bars' + (neg ? ' na-bars-neg' : '') + '" style="--na-v:' + (wide * 0.66).toFixed(2) + 'em" role="list" aria-label="' + esc(c.title) + '">' + pts.map(function(p){
       var w = Math.max(1, Math.round(Math.abs(p[1]) / max * 100));
       var bar = '<span class="na-bar ' + (p[1] < 0 ? 'na-bar-neg' : 'na-bar-pos') + '" style="width:' + (neg ? w / 2 : w) + '%' + (neg ? (p[1] < 0 ? ';margin-left:' + (50 - w / 2) + '%' : ';margin-left:50%') : '') + '"></span>';
       return '<div class="na-bar-row" role="listitem" tabindex="0" data-ch-tip="' + esc(p[0] + NL + f(p[1])) + '"><span class="na-bar-k">' + esc(p[0]) + '</span><span class="na-bar-track">' + bar + '</span><span class="na-bar-v">' + esc(f(p[1])) + '</span></div>';
@@ -165,7 +173,7 @@ export const nightlyAnalystCss = `
 .na-chart .ln-svg { width: 100%; height: auto; }
 .na-chart-note { font-size: 12px; margin: 6px 0 0; }
 .na-bars { display: grid; gap: 4px; }
-.na-bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; gap: 8px; align-items: center; font-size: 12px; border-radius: 4px; }
+.na-bar-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr var(--na-v, auto); gap: 8px; align-items: center; font-size: 12px; border-radius: 4px; }
 .na-bar-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .na-bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .na-bar-track { position: relative; height: 12px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }

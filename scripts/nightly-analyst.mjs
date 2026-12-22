@@ -90,7 +90,7 @@ const merged = mergeAnalystFile(prior, run, { date: decision.date, nowMs, model:
 await writeFile(resolve(DATA_DIR, ANALYST_KEY), JSON.stringify(merged), "utf8");
 await setOutput("written", "true");
 if (spent) await setOutput("spent", "true");
-const note = merged.notes[0]?.date === decision.date ? merged.notes[0] : null;
+const note = run.status === "ok" ? merged.notes[0] : null;
 console.log(
   `nightly-analyst: ${run.status}, ${run.turns || 0} request(s), ${run.codeRuns || 0} code run(s), ` +
   `$${(Number(run.usd) || 0).toFixed(4)}` +
