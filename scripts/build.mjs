@@ -236,6 +236,7 @@ import { cleanHistoricalBars, cleanLongBars, confirmedMarketBars } from "../lib/
 import { HISTORICAL_MARKETS, HISTORICAL_SOURCE_KEY } from "../lib/historical-sources.mjs";
 import { readForecastState, readForecastFiles, restoreForecastFiles, prepareEarningsForecast, writeEarningsForecast } from './refresh-earnings-forecast.mjs';
 import { forecastCalibrationSources } from '../lib/earnings-forecast-lab.mjs';
+import { annualEstimate, epsRevision } from '../lib/estimate-history.mjs';
 import { forcedLiquidationContext } from "../lib/forced-liquidation.mjs";
 import { buyoutContextFor } from "../lib/pending-buyout-guard.mjs";
 import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
@@ -2494,6 +2495,14 @@ async function fetchFundamentals(symbol) {
       if (pct30 == null || pct90 == null) return null;
       return { period: "0y", pct30, pct90 };
     })(),
+    // The year after (2026-12-22, lib/estimate-history.mjs): next year's EPS
+    // estimate against 7, 30, 60 and 90 days ago, and both years' EPS and
+    // sales estimates with their range and analyst count. Not a grade input.
+    nyEpsRevision: epsRevision(ty1, "+1y"),
+    annualEstimates: (() => {
+      const y = annualEstimate(ty), n = annualEstimate(ty1);
+      return y || n ? { y, n } : null;
+    })(),
     // Estimate revisions (2026-11-08): how many analysts raised or lowered
     // their EPS estimate for the current quarter / fiscal year in the last 7,
     // 30 and 90 days, and the estimate's own path vs 7/30/60/90 days ago.
@@ -2512,8 +2521,8 @@ async function fetchFundamentals(symbol) {
         const chg = (ago) => (ago != null && Math.abs(ago) >= 0.05 ? Math.round(((cur - ago) / Math.abs(ago)) * 10000) / 100 : null);
         return { current: cur, d7: chg(num(t["7daysAgo"])), d30: chg(num(t["30daysAgo"])), d60: chg(num(t["60daysAgo"])), d90: chg(num(t["90daysAgo"])) };
       };
-      const out = { q: rev(tq), y: rev(ty), qPath: path(tq), yPath: path(ty) };
-      return out.q || out.y || out.qPath || out.yPath ? out : null;
+      const out = { q: rev(tq), y: rev(ty), n: rev(ty1), qPath: path(tq), yPath: path(ty), nPath: path(ty1) };
+      return out.q || out.y || out.n || out.qPath || out.yPath || out.nPath ? out : null;
     })(),
     lastQuarter,
     earningsHistory: earningsHistory.slice(-8),
@@ -41760,7 +41769,12 @@ async function main() {
   // rules), so a reinstatement or a pay filing logged as an exit before the
   // site read the filing itself is corrected wherever the log is read.
   const priorCorporate = await readPriorDataJson(CORPORATE_STRUCTURE_KEY);
-  const filingKindOf = (acc, sym) => (acc && sym ? priorCorporate?.companies?.[sym]?.eightK?.[acc]?.read || null : null);
+  const filingKindOf = (acc, sym) => {
+    if (!acc || !sym) return null;
+    // The Leadership data's own read, else the SEC feed's (last 7 days).
+    return priorCorporate?.companies?.[sym]?.eightK?.[acc]?.read
+      || (freeNewsPrior?.sources?.["sec-8k"]?.events || []).find((e) => e?.facts?.accession === acc)?.facts?.leadership?.kind || null;
+  };
   // How far a stock moved on one story (lib/story-move.mjs): from the story's
   // first report, after the market and its group (the tracked sector fund, or
   // the covered names of its group). Read by the review list, the engines'
@@ -44252,6 +44266,8 @@ async function main() {
       const lab = buildValuationLab({
         chains, symbols: TICKERS, sectors: SECTORS, industries: INDUSTRY_OF_TICKER,
         bands: valuationBandsPayload, scenarioEngine, grades: gradesIndex, earningsForecast: forecastForLab,
+        // Both years' estimates as saved each day (lib/estimate-history.mjs).
+        estimates: (earningsForecastPrepared?.state || priorEarningsForecast)?.estimates || null,
         growthProfileOf: (sym, label) => { const key = growthProfileKeyFor(sym, label); return key ? { key, ...GROWTH_PROFILES[key] } : null; },
         macro: macroBackdrop, rfrPct: Number.isFinite(riskFreeRate?.rate) ? riskFreeRate.rate * 100 : null,
         partyTracker, partyNow: macroPartyOnDate(etDateKey(new Date(builtAtIso))), partyTilt: macroPartyTiltFor, kindEtf: MACRO_KIND_PARTY_ETF, kindOf: macroContextKindOf,

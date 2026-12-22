@@ -466,7 +466,9 @@ export function renderValuationLabJs() {
     var bt = st.beats || {}, beatRows = (bt.last || []).map(function(b){ return '<tr><td>' + escapeHtml(String(b.date).slice(0, 7)) + '</td><td class="num">' + vlMoney(b.estimate) + '</td><td class="num">' + vlMoney(b.actual) + '</td><td class="num ' + vlGapCls(b.surprisePct) + '">' + vlPct(b.surprisePct) + '</td></tr>'; }).join('');
     var chips = [];
     if (bt.longRun && bt.longRun.n) chips.push('Beat ' + bt.longRun.beat + ' of ' + bt.longRun.n + ' since ' + String(bt.longRun.since || '').slice(0, 4));
-    if (vlFin(an.revision30)) chips.push('EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
+    if (vlFin(an.nextRevision30)) chips.push('Next year EPS estimate ' + vlPct(an.nextRevision30) + ' in 30 days' + (vlFin(an.nextRevision90) ? ', ' + vlPct(an.nextRevision90) + ' in 90' : '') + (vlFin(an.nextUp30) || vlFin(an.nextDown30) ? ' (' + (an.nextUp30 || 0) + ' raised, ' + (an.nextDown30 || 0) + ' cut)' : ''));
+    if (vlFin(an.nextSales30)) chips.push('Next year sales estimate ' + vlPct(an.nextSales30) + ' in 30 days' + (vlFin(an.nextSales90) ? ', ' + vlPct(an.nextSales90) + ' in 90' : ''));
+    if (vlFin(an.revision30)) chips.push('This year EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
     if (vlFin(an.up30) || vlFin(an.down30)) chips.push((an.up30 || 0) + ' raised, ' + (an.down30 || 0) + ' cut (30 days)');
     if (vlFin(an.upgrades) || vlFin(an.downgrades)) chips.push((an.upgrades || 0) + ' upgrades, ' + (an.downgrades || 0) + ' downgrades' + (an.ratingWindowDays ? ' (' + an.ratingWindowDays + ' days)' : ''));
     if (row.street && vlFin(row.street.mean)) chips.push('Target ' + vlMoney(row.street.low) + ' / ' + vlMoney(row.street.mean) + ' / ' + vlMoney(row.street.high) + (row.street.n ? ' · ' + row.street.n + ' analysts' : '') + (row.street.source === 'webull-backup' ? ' · backup source (Webull)' : ''));
