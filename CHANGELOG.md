@@ -41,6 +41,19 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - **The stale-line flag ignores exchange quotes with a wide margin** (`stale-line-2`): a book step whose two prices add up to more than 10% of margin (a thin exchange ladder) no longer counts as a book line for the stale-line test (`wideStep` in `lib/sports/stale-line.mjs`). The record re-grades itself from scratch under the new rules, and picks flagged under the old rules no longer count toward the pick rule's 30 decided picks.
 - **The NBA Cup final is left out of season averages**, as the NBA leaves it out of its season totals: the player page's season tiles and the player route's season summary (`seasonSummary` in `lib/sports/read.mjs`) skip the Cup Championship game (`cup_left_out` counts it); last-5 / last-10 windows still include it.
 - **A pick'em app line that may be gone is no longer called an outlier**: an app line (Sleeper, Dabble, ParlayPlay, Pick6, Underdog) unchanged for 2+ hours while the books moved is marked `lags_books` and listed as unconfirmed (`pickem_unconfirmed`) instead of joining the outlier list, and an outlier bet at such a line reads `stale_risk` (tier "check line"); PrizePicks keeps its exemption because its line rarely moves. A line the feed sends without a last-seen time is marked `line_checked: false` ("not rechecked" on the Books table).
+- **The Odds & EV calculator's fair parlay odds count ties** (audit of PRs 1068 to 1084 and 1017 to 1033): when a leg can push (land exactly on the line and return the stake), the fair price now multiplies each leg's own fair odds. Two 50% legs that push 5% of the time are fair at +261; the page said +300. The expected return, the verdict and the stake size were already right.
+- **Schwab price history returns up to 400 bars, as it promises** (same audit): a second limit cut every answer to 200, about half a day of one-minute bars.
+- **The Schwab step's log counts the index mover lists it read** (same audit): it said 4 for 3, because the time stamp was counted as a list.
+- **The game-day report leaves out a team's record and margin before its first game** (same audit): it printed "average margin +null" on opening day.
+- **The outlier-book record shows one return per $1** (same audit): `return_check` holds it. A second figure beside it left out the pick'em bets, so the two could disagree.
+- **January's jobs, CPI and PPI dates stay on the calendar** (same audit): the dates we keep for when the Bureau of Labor Statistics refuses our reads were compared with its site on December 22 and all match. The next check is due before January 21 (it was January 9).
+- **The engines page says where its news counts come from** (same audit): GDELT first, then Alpaca and our own count. It named GDELT only.
+
+### Removed
+- **Unused code** (same audit): `PICKEM_APPS_VERSION` and `PRICE_NOTE` in `lib/sports/pickem-apps.mjs`, `NBA_LINEUP_MISS` in `lib/sports/nba-lineups.mjs`, and `breakeven_all_win` in the calculator's pick'em answer. Nothing read them.
+
+### Docs
+- **`CLAUDE.md` matches the code** (same audit): ten strategy engines, not nine, and Best bets prices spreads and totals at each book's own price when one is stored.
 
 ## 2026-12-20
 

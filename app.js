@@ -11113,13 +11113,14 @@ function engEvidenceNote(t){
     return '<p class="evb-note" id="eng-data-guard">Automatic data checks skipped at this run: ' + parts.join('; ') + '. The rules that read a skipped feed treat it as no reading.</p>';
   }
   // News data check (2026-11-24): the news gate on every signal engine and
-  // Downside's souring-news points read GDELT news volume; a stock with no
+  // Downside's souring-news points read news volume (GDELT, then Alpaca, then
+  // our own headline count since 2026-12-13); a stock with no
   // fresh read is never blocked or scored, so show how many had one.
   function engNewsHealthHtml(hl){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT, with Alpaca and our own count as backups) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};
@@ -48557,9 +48558,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function playerTilesHtml(P, lg) {
     const season = latestSeason(P), list = playedGames(P).filter((g) => g.season === season);
     if (!list.length) return '';
+    // The NBA Cup final does not count toward season totals (as on the
+    // Player stats table); the last 5 and the bars keep every game played.
+    const seasonList = lg === 'nba' ? list.filter((g) => g.season_type !== 'CUP') : list, cupOut = list.length - seasonList.length;
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
-      const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
+      const a = avgStat(seasonList, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
       const games = list.filter((g) => isNum(gv(g, st))).slice(0, 10);
       const recent = games.map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
@@ -48567,7 +48571,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
         ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st), st, games) + '</div>';
-    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
+    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + seasonList.length + ' game' + (seasonList.length === 1 ? '' : 's') + ' played' + (cupOut ? ' (the NBA Cup final left out, as in the NBA’s season totals)' : '') + '. Bars: the last 10, green above their average.</p>';
   }
   function nextGameBoxHtml(P, lg) {
     const G = P.next_game, U = (P.upcoming || [])[0];
@@ -48757,7 +48761,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       isNum(a.consensus_over) ? 'books Over ' + lhPct(a.consensus_over) : '', (a.alt_rungs || []).length ? (a.alt_rungs.length + ' other line' + (a.alt_rungs.length === 1 ? '' : 's')) : ''].filter(Boolean).join(' · ');
     return '<tr' + (a.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(a.name || bookName(a.book)) + ' <small class="sp-muted">pick’em app, line only</small></td><td class="sp-n">' + escape(fv(a.line)) + '</td>' +
       '<td class="sp-n">' + escape(appSide(a, 'over')) + '</td><td class="sp-n">' + escape(appSide(a, 'under')) + '</td><td colspan="2" class="sp-muted">' + escape(notes) + '</td>' +
-      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') + '</td></tr>';
+      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') +
+      (a.outlier_unconfirmed ? ' <small class="sp-muted" title="This app’s line has not changed for 2+ hours while the books moved; it may no longer be up.">unconfirmed</small>' : a.line_checked === false ? ' <small class="sp-muted" title="The feed sends no last-seen time for this app’s line.">not rechecked</small>' : '') + '</td></tr>';
   }
   function bookGridTableHtml(x) {
     const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
@@ -50039,7 +50044,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
-      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' + (p.push != null ? ' if no tie (tie ' + pct(p.push) + ')' : '') : '')
         : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
@@ -52648,7 +52653,6 @@ function scenarioEventPhase(ev, now = Date.now()) {
       decimal: r(dec, 4), american: americanOf(dec), implied: r(1 / dec, 6),
       boosted_decimal: b > 0 ? r(top, 4) : null, boosted_american: b > 0 ? americanOf(top) : null,
       stake: r(S, 2), to_win: r(S * (top - 1), 2), payout: r(S * top, 2),
-      breakeven_all_win: r(1 / top, 6),
     };
     if (parsed.some((l) => l.chance == null)) return Object.assign(out, { status: 'needs_chances', note: 'Add a chance to every leg for the expected profit.' });
     // Every combination of win / push / lose for unrelated legs (at most 3^12).
@@ -52672,7 +52676,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (lose > 0) rows.set(0, (rows.get(0) || 0) + lose);
     const list = [...rows].map(([R, p]) => [p, R]);
     const gross = list.reduce((a, [p, R]) => a + p * R, 0);
-    const fairDec = 1 / allWin;
+    // The odds at which this parlay breaks even: each leg's own fair price
+    // (a push gives the stake back, so (1 - push) / win), multiplied. With no
+    // push chance this is 1 / the chance all win.
+    const fairDec = parsed.reduce((a, l) => a * (l.chance > 0 ? (1 - l.push) / l.chance : Infinity), 1);
     return Object.assign(out, {
       status: 'priced', method: 'independent',
       chance_all_win: r(allWin, 6), chance_some_push: r(noLoss - allWin, 6), chance_lose: r(lose, 6),

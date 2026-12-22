@@ -604,6 +604,13 @@ await ok("fix: results are capped and say so", async () => {
   const out = await tools.schwab_price_history.run({ principal: { owner: true }, now: () => NOW }, { symbol: "AAPL" });
   assert.ok(Buffer.byteLength(JSON.stringify(out.results)) <= 48 * 1024 + 1024, "under the cap");
   assert.ok(out.warnings.some((w) => w.startsWith("TRIMMED")));
+  // A whole session of one-minute bars (390) comes back, not the first 200 (2026-12-22).
+  const day = Array.from({ length: 450 }, (_, i) => ({ datetime: NOW - (449 - i) * 60_000, open: 101.25, high: 101.5, low: 101.1, close: 101.4, volume: 12345 + i }));
+  const dayTools = Object.fromEntries(schwabTools({ fail: tfail, envelope: tenv, ToolError: TE, boundedJson, clientFor: async () => ({ client: { ...fakeClient, priceHistory: async () => day }, status: { state: "connected" } }) }).map((t) => [t.name, t]));
+  const full = await dayTools.schwab_price_history.run({ principal: { owner: true }, now: () => NOW }, { symbol: "AAPL" });
+  assert.equal(full.results.bars.length, 400, "the newest 400 bars");
+  assert.equal(full.results.bars.at(-1).volume ?? full.results.bars.at(-1).v, 12345 + 449, "ending on the newest");
+  assert.deepEqual(full.warnings.filter((w) => w.startsWith("TRIMMED")), ["TRIMMED: the last 400 of 450 bars."], "cut once, at 400");
 });
 
 await ok("fix: the MCP reads the sign-in through a reader that can't write", async () => {
