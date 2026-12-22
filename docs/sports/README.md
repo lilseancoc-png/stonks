@@ -166,7 +166,9 @@ reads the official designation two ways, one row shape:
   current scan pace): each player's `official_status` (Out, Doubtful,
   Questionable, Probable, Available), `official_reason`,
   `official_report_at` and `official_game_at`. Rows with no official status
-  are left out (ESPN's list already has them).
+  are left out (ESPN's list already has them). A key the feed refuses (401,
+  403 or 404) is not asked again for six hours in the same process, so a warm
+  Vercel instance does not spend a request on every page or MCP read.
 - **The league's PDF** when PropLine refuses, fails or carries no official
   status: the 15-minute slots of the last two hours, then each hour back to
   twelve (18 probes and 9 seconds at most, free, no key, no PropLine
@@ -178,7 +180,8 @@ reads the official designation two ways, one row shape:
 
 `overlayOfficial` lays the official rows over ESPN's: for each player the
 report lists for a game not started more than four hours ago, from a report
-under a day old, his next game's status replaces ESPN's (ESPN's wording stays
+under a day old, his next game's status replaces ESPN's (a game already under
+way counts only when no later game of his is listed) (ESPN's wording stays
 as `espn_status`, plus `status_source: 'nba_official'`, `official_reason`,
 `official_report_utc`), and players only the official report lists are added
 (`official_only`). A player it leaves out keeps ESPN's status (a team that has

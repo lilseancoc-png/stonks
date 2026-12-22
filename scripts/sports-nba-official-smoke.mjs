@@ -191,6 +191,17 @@ await check('Overlay: the next game first, finished games and old reports left o
   assert.equal(by['Jayson Tatum'].status, 'Out', 'a report over a day old is not used');
   assert.equal(counts.stale, 2);
 });
+await check('Overlay: a game under way yields to his next one', () => {
+  // now = 2026-12-22 19:45Z; the game that tipped at 18:00Z is under way.
+  const rows = [
+    { name: 'Tyler Herro', team: 'mia', status: 'Out', game_utc: '2026-12-22T18:00:00Z', report_utc: '2026-12-22T17:30:00Z' },
+    { name: 'Tyler Herro', team: 'mia', status: 'Probable', game_utc: '2026-12-23T23:00:00Z', report_utc: '2026-12-22T19:30:00Z' },
+    { name: 'Jayson Tatum', team: 'bos', status: 'Out', game_utc: '2026-12-22T18:00:00Z', report_utc: '2026-12-22T17:30:00Z' },
+  ];
+  const by = Object.fromEntries(overlayOfficial(espnReports, { state: 'ok', rows }, now).reports.map((r) => [r.name, r]));
+  assert.equal(by['Tyler Herro'].status, 'Probable', 'the next game, not the one being played');
+  assert.equal(by['Jayson Tatum'].status, 'Out', 'with no later game listed the one under way still counts');
+});
 
 // The loader: PropLine first, the PDF when PropLine fails or has no official
 // status, ESPN alone when both fail; nothing when the switch is off.
@@ -222,10 +233,29 @@ await check('Loader: PropLine refused, the league PDF stands in', async () => {
   const l = loader(() => new Response('{}', { status: 403 }), (u) => (u.endsWith('_02_30PM.pdf') ? new Response(simplePdf, { status: 200 }) : new Response('no', { status: 403 })));
   const s = await l.run();
   assert.equal(s.injuries.official.state, 'ok'); assert.equal(s.injuries.official.source, 'nba_pdf');
-  assert.equal(s.injuries.official.propline_state, 'unavailable'); assert.equal(s.injuries.official.propline_http_status, 403);
+  assert.equal(s.injuries.official.propline_state, 'refused'); assert.equal(s.injuries.official.propline_http_status, 403);
   assert.equal(s.injuries.reports.find((r) => r.name === 'Tyler Herro').status, 'Available', 'the PDF lists Herro Available');
   assert.ok(s.injuries.reports.some((r) => r.name === 'LaMelo Ball' && r.status === 'Out' && r.official_only));
   assert.equal(l.calls.pdf, 2, '2:45 PM not posted yet, 2:30 PM read');
+});
+await check('Loader: a refused key is not asked again for six hours in one process', async () => {
+  // Only the real fetch is cached, so stand a stub in for the global fetch.
+  const realFetch = globalThis.fetch;
+  let propline = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('espn')) return new Response(JSON.stringify(espnBody), { status: 200 });
+    if (u.startsWith(PROPLINE_INJURIES_URL)) { propline++; return new Response('{}', { status: 403 }); }
+    return new Response('no', { status: 403 });
+  };
+  try {
+    const read = (at) => loadPropSources({ sport: 'nba', now: at, env: { PROPLINE_API_KEY: 'refused-key' }, parts: ['injuries'] });
+    const a = await read(now), b = await read(now + 10 * 60000), c = await read(now + 7 * 3600000);
+    assert.equal(a.injuries.official.propline_state, 'refused');
+    assert.equal(b.injuries.official.propline_state, 'refused', 'still refused ten minutes later');
+    assert.equal(propline, 2, 'asked at the start and again after six hours, not in between');
+    assert.equal(c.injuries.official.propline_http_status, 403);
+  } finally { globalThis.fetch = realFetch; }
 });
 await check('Loader: PropLine with no official status also falls back to the PDF', async () => {
   const l = loader(() => new Response(JSON.stringify({ sport: 'basketball_nba', count: 1, players: [propLineBody.players[3]] }), { status: 200 }), () => new Response('no', { status: 403 }));
