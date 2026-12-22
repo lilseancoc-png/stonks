@@ -70225,7 +70225,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // text, and "Copy all" copies exactly what the feed link shows). Change one,
   // change the other. Ids and times are always ET so the tab matches the feed.
   var TL_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var TL_CLOSE_REASON = { 'hit-tp-prem':'take-profit hit', 'trail-stop':'trail stop', 'hit-stop-prem':'premium stop hit', 'hit-stop-under':'stock stop hit', 'thesis-broken':'thesis broken', 'event-review':'closed at the post-event review', 'shock-time':'post-shock time limit', 'time-limit':'held its sessions (hold exit)', 'theta-stop':'theta stop', 'expired':'contract expired', 'dropped':'name left the universe', 'left-coverage':'name left coverage (not counted in the record)', 'owner-avoid':'closed by your Avoid control', 'news-close':'closed on news (a buyout or a thesis-breaking event)', 'never-trade':'closed: on the never-trade list' };
+  // The feed's own labels (lib/pick-trade-text.mjs CLOSE_REASON), so Copy all
+  // and the feed name a close the same way (2026-12-22 math check: four drifted).
+  var TL_CLOSE_REASON = {"hit-tp-prem":"take-profit hit","trail-stop":"trail stop","hit-stop-prem":"premium stop hit","hit-stop-under":"stock stop hit","thesis-broken":"thesis broken","theta-stop":"theta stop","event-review":"event review (grade faded after the event)","shock-time":"post-shock time limit (10 sessions)","time-limit":"hold time limit (held its sessions)","expired":"contract expired","dropped":"name left the universe","left-coverage":"name left coverage (not counted in the record)","owner-avoid":"closed by the owner's Avoid","news-close":"closed on news (a buyout or a thesis-breaking event)","never-trade":"closed: on the never-trade list"};
   var TL_RULE = '============================================================';
   var TL_LABEL_W = 10;
   var tlFmt = null;
