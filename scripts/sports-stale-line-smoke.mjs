@@ -36,6 +36,19 @@ eq(staleLineOf({ pp: [[T('15:00'), 24.5], [T('16:00'), null]], bk: moved.bk }), 
 // The history starts after PrizePicks set its line: the first steps seen.
 f = staleLineOf({ pp: [[T('12:00'), 24.5]], bk: moved.bk });
 eq([f.state, f.then_from], ['stale', 'first_seen'], 'books first seen after PrizePicks set its line');
+// 2026-12-22 (stale-line-2): a thin exchange quote (both prices known, more
+// than 10 points of margin) is not one of "the books".
+{
+  const wide = (t, line, p) => [T(t), line, -300, -150, p]; // 75% + 60% = 35 points of margin
+  const thin = { pp: [[T('15:00'), 24.5]], bk: { dk: bk([['14:50', 24.5, 0.5], ['17:00', 24.5, 0.5]]), fd: bk([['14:55', 24.5, 0.5], ['17:10', 24.5, 0.5]]), maluach: [[T('14:50'), 24.5, -110, -110, 0.5], wide('17:20', 27.5, 0.7)] } };
+  const t = staleLineOf(thin);
+  eq([t.state, t.books_line, t.books], ['fresh', 24.5, 2], 'a book whose newest step is too wide is left out, so it does not move the books');
+  ok(STALE_LINE_VERSION === 'stale-line-2' && STALE_LINE.maxHold === 0.10, 'version stale-line-2 with a 10-point margin cut');
+  const onlyWide = { pp: [[T('15:00'), 24.5]], bk: { dk: [wide('14:50', 26.5, 0.6)], fd: bk([['14:55', 24.5, 0.5]]) } };
+  eq(staleLineOf(onlyWide).state, 'unknown', 'a book with only wide steps does not count toward the 2 books');
+  const oneSided = { pp: [[T('15:00'), 24.5]], bk: { dk: [[T('14:50'), 24.5, -110, null, 0.5], [T('17:00'), 26, -110, null, 0.5]], fd: bk([['14:55', 24.5, 0.5], ['17:10', 25.5, 0.5]]) } };
+  eq(staleLineOf(oneSided).state, 'stale', 'a step with one price is kept (no margin to read)');
+}
 eq(staleSide({ side: 'over', stale_line: { state: 'stale', favors: 'over' } }), 'with', 'with');
 eq(staleSide({ side: 'under', stale_line: { state: 'stale', favors: 'over' } }), 'against', 'against');
 eq(staleSide({ side: 'under', stale_line: { state: 'apart' } }), 'apart', 'apart');
@@ -90,6 +103,10 @@ eq([out.check.rule.state, out.check.rule.against.graded, out.check.rule.against.
 eq(out.record.graded_dates, [DATE, '2026-12-04'], 'each finished date is marked graded (a day with no games too)');
 const again = await updateStaleLineRecord({ store: st, sport: 'nba', games, rows, prior: out.record, propPicks: issued, now: Date.parse('2026-12-05T15:00:00Z') });
 eq([again.run.dates_read, again.record.entries.length], [0, 2], 'a graded date is not read again; entries kept');
+const oldRules = await updateStaleLineRecord({ store: st, sport: 'nba', games, rows, prior: { ...out.record, version: 'stale-line-1' }, propPicks: issued, now: Date.parse('2026-12-05T15:00:00Z') });
+eq([oldRules.run.dates_read > 0, oldRules.record.version, oldRules.record.entries.length], [true, STALE_LINE_VERSION, 2], 'a record graded under stale-line-1 is graded again under the new rule');
+const oldFlags = await updateStaleLineRecord({ store: st, sport: 'nba', games, rows, prior: out.record, propPicks: issued.map((p) => ({ ...p, stale_line: { ...p.stale_line, version: 'stale-line-1' } })), now: Date.parse('2026-12-05T15:00:00Z') });
+eq([oldFlags.check.rule.against.graded, oldFlags.check.rule.with.graded], [0, 0], 'issued picks flagged under stale-line-1 do not count toward the rule');
 // A day with a game still to finish waits (up to 3 days).
 const wait = await updateStaleLineRecord({ store: st, sport: 'nba', games: [{ ...games[0], status: 'scheduled' }], rows, prior: null, propPicks: [], now: Date.parse('2026-12-04T15:00:00Z') });
 eq([wait.record.graded_dates.length, wait.record.entries.length], [0, 0], 'unfinished day waits');

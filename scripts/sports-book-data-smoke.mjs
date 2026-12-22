@@ -4,7 +4,7 @@
 // NBA.com request headers. Made-up quotes only; no credentials or network.
 import assert from 'node:assert/strict';
 import { normalizeQuotes, normalizeNBAQuotes, nbaMarketForProp, NBA_BOOKS, NFL_BOOKS } from '../lib/sports/nba-market.mjs';
-import { bookPriceForLine, bookVsModel, anchoredPrice } from '../lib/sports/book-price.mjs';
+import { bookPriceForLine, bookVsModel, anchoredPrice, pointChance } from '../lib/sports/book-price.mjs';
 import { loadPropSources } from '../lib/sports/prop-sources.mjs';
 import { realLinesCheck, REAL_WARN_MIN, forecastStat } from '../lib/sports/models.mjs';
 import { headersFor } from './sports-ingest.mjs';
@@ -123,4 +123,47 @@ const nflEvent = ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
   assert.ok(/Mozilla/.test(h['User-Agent']));
   assert.equal(headersFor('https://github.com/sportsdataverse/hoopR-nba-data/x.csv')['User-Agent'], 'stonks-sports-research (private, non-commercial)');
 }
+// --- 2026-12-22: NFL books on different numbers still give one chance ---------------------
+// Dec 16: 25 of 40 NFL lines showed no book chance, because one book posting
+// 64.5 / 69.5 while the others posted the slip's 66.5 left only a range.
+{
+  const mixed = ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
+    ['draftkings', [['player_reception_yds', pair('Fixture Wideout', 66.5, -120, 100)]]],
+    ['fanduel', [['player_reception_yds', pair('Fixture Wideout', 66.5, -115, -105)]]],
+    ['hardrock', [['player_reception_yds', pair('Fixture Wideout', 64.5, -130, 110)], ['player_reception_yds', pair('Fixture Wideout', 69.5, 120, -150)]]],
+  ]);
+  const q = normalizeQuotes([mixed], now, 'nfl');
+  const game = { start_utc: start, home_team: 'kc', away_team: 'den' };
+  const reference = { state: 'ok', quotes: q };
+  const leg = { sport: 'nfl', player_name: 'Fixture Wideout', stat: 'receiving_yards', side: 'over', threshold: 66.5 };
+  const exact = q.filter((x) => x.threshold === 66.5).map((x) => x.over_probability).sort((a, b) => a - b);
+  const plain = bookPriceForLine(leg, game, reference, now);
+  assert.equal(plain.method, 'exact_books_only', 'no model: the two books on 66.5 give the chance');
+  assert.ok(Math.abs(plain.chance - (exact[0] + exact[1]) / 2) < 1e-4, 'their median');
+  assert.equal(plain.books.find((b) => b.book === 'hardrock').chance, null, 'the book on other numbers stays a range without a model');
+  assert.ok(plain.low != null && plain.high != null, 'the range is still there');
+  const overAt = (t) => Math.max(0, Math.min(1, 0.5 - (t - 66.5) * 0.02));
+  const moved = bookPriceForLine(leg, game, reference, now, { overAt });
+  const hr = moved.books.find((b) => b.book === 'hardrock');
+  assert.equal(moved.method, 'mixed_model_step');
+  assert.deepEqual([moved.priced_books, moved.moved_books], [3, 1], 'three books priced, one moved');
+  assert.equal(hr.method, 'moved_by_model_step');
+  assert.ok(hr.chance >= hr.low - 1e-9 && hr.chance <= hr.high + 1e-9, 'a moved chance stays inside that book’s own lines');
+  const all = [exact[0], exact[1], hr.chance].sort((a, b) => a - b);
+  assert.ok(Math.abs(moved.chance - all[1]) < 1e-4, 'the median of all three');
+  // Under on the same slip: one minus the moved Over, clipped the same way.
+  const under = bookPriceForLine({ ...leg, side: 'under' }, game, reference, now, { overAt });
+  assert.ok(under.chance > 0 && under.chance < 1 && Math.abs(under.chance + moved.chance - 1) < 0.05, 'the Under prices off the same books');
+  // One exact book and one on other numbers, no model: fewer than two points, no chance.
+  const one = normalizeQuotes([ev('football_nfl', 'Kansas City Chiefs', 'Denver Broncos', [
+    ['draftkings', [['player_reception_yds', pair('Fixture Wideout', 66.5, -120, 100)]]],
+    ['hardrock', [['player_reception_yds', pair('Fixture Wideout', 64.5, -130, 110)], ['player_reception_yds', pair('Fixture Wideout', 69.5, 120, -150)]]],
+  ])], now, 'nfl');
+  assert.equal(bookPriceForLine(leg, game, { state: 'ok', quotes: one }, now).chance, null, 'one exact book alone gives no chance');
+  // A quote too far to move is not used.
+  assert.equal(pointChance(leg, { books: [{ method: 'monotone_bound', low: 0, high: 1, lower_quote: { threshold: 120.5, over_probability: 0.1 } }, { method: 'exact', probability: 0.5 }] }, overAt), null, 'a book line 54 yards away is not moved');
+  // Exact lines alone still use the market's own exact median (unchanged path).
+  assert.equal(bookPriceForLine({ ...leg, threshold: 64.5 }, game, { state: 'ok', quotes: normalizeQuotes([nflEvent], now, 'nfl') }, now).method, 'exact', 'all books on the line: unchanged');
+}
+
 console.log('sports-book-data-smoke: ok');
