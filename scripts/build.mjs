@@ -40545,7 +40545,10 @@ function formatPoolLine(scope, publisher, title, publishedAt) {
   return `- ${scope} [${date}] (${pub}) "${clipHeadlineTitle(title)}"`;
 }
 
-function buildNarrativeRiskDigest(chains, riskInputs = {}) {
+// A missing EPS surprise (null, undefined, "") is unknown, never 0%.
+const knownSurprise = (v) => (v == null || String(v).trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+export function buildNarrativeRiskDigest(chains, riskInputs = {}) {
   const lines = [];
   for (const [sym, data] of Object.entries(chains || {})) {
     const next = data?.earningsHx?.next;
@@ -40556,8 +40559,9 @@ function buildNarrativeRiskDigest(chains, riskInputs = {}) {
     const ev = evs.length ? evs[evs.length - 1] : null;
     if (ev?.date) {
       const age = Math.floor((Date.now() - Date.parse(`${ev.date}T00:00:00Z`)) / 86400000);
-      if (age >= 0 && age <= NARRATIVE_EARNINGS_POST_DAYS && (Number.isFinite(Number(ev.surprisePct)) || ev.guidanceSrc === "call")) {
-        lines.push(`- EARNINGS ${sym}: ${ev.date} EPS surprise ${Number.isFinite(Number(ev.surprisePct)) ? Number(ev.surprisePct).toFixed(1) + "%" : "n/a"}; official-call guidance ${ev.guidanceSrc === "call" ? ev.guidance : "unavailable"}.`);
+      const surprise = knownSurprise(ev.surprisePct);
+      if (age >= 0 && age <= NARRATIVE_EARNINGS_POST_DAYS && (surprise != null || ev.guidanceSrc === "call")) {
+        lines.push(`- EARNINGS ${sym}: ${ev.date} EPS surprise ${surprise != null ? surprise.toFixed(1) + "%" : "n/a"}; official-call guidance ${ev.guidanceSrc === "call" ? ev.guidance : "unavailable"}.`);
       }
     }
     const si = data?.fundamentals?.shortInterest;
