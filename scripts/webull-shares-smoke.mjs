@@ -291,6 +291,40 @@ await ok("catch-up: the Trend follower's lot bought before share orders went liv
   assert.equal(ownerSettingDef("WEBULL_CORE_CATCHUP").default, true);
 });
 
+await ok("catch-up: a core holding bought while the site was down is bought once when it is back; a signal trade stays missed", async () => {
+  const DOWN = "2026-11-12T20:30:00.000Z", BOUGHT = "2026-11-17T16:00:00.000Z";
+  const mom = shr("momentum", "MOMX", 20, { tradeId: "MOM:MOMX-S-11/17/26-11:00", entryDate: BOUGHT, optionPnlPct: 2 });
+  const rev = shr("reversion", "REVX", 20, { tradeId: "REV:REVX-S-11/17/26-11:00", entryDate: BOUGHT, optionPnlPct: 2 });
+  const ledger0 = (o = {}) => ({ version: 2, goLiveIso: "2026-11-01T14:00:00.000Z", sharesGoLiveIso: "2026-11-01T14:00:00.000Z", lastRunIso: DOWN, accountId: "PAPER1", trades: {}, runs: [], ...o });
+  let wb = fakeWebull();
+  const go = (rows, ledger, { nowMs = T0, sizing = live(), closed = false } = {}) => run({ client: wb, accountId: "PAPER1", sizing, nowMs, ledger, acc: mergeEngineTrades(accOf(), closed ? engOf([], rows.map((e) => closedRow(e))) : engOf(rows), ledger, { shares: true }) });
+  let { ledger } = await go([mom, rev], ledger0());
+  assert.equal(ledger.trades[mom.tradeId].engineEntryPrice, 153, "at today's mark, not the price of the day it was missed");
+  assert.equal(ledger.trades[mom.tradeId].catchUp.why, "site-down");
+  assert.ok(ledger.trades[mom.tradeId].labels.some((l) => /^Bought late: the engine bought it on 2026-11-17, while the site was down/.test(l)));
+  assert.ok(!ledger.trades[rev.tradeId].catchUp); assert.notEqual(ledger.trades[rev.tradeId].state, "entering");
+  assert.deepEqual(wb.placed.map((o) => o.symbol), ["MOMX"]);
+  ({ ledger } = await go([mom, rev], ledger, { nowMs: T0 + 3 * MIN }));
+  assert.equal(wb.placed.filter((o) => o.side === "BUY").length, 1, "once only");
+  // Back after the close: held over, then bought at the next regular session.
+  wb = fakeWebull();
+  ({ ledger } = await go([mom], ledger0(), { nowMs: Date.parse("2026-11-18T22:00:00Z") }));
+  assert.ok(!ledger.trades[mom.tradeId]); assert.ok(ledger.coreLate[mom.tradeId]); assert.equal(wb.placed.length, 0);
+  ({ ledger } = await go([mom], ledger));
+  assert.deepEqual(wb.placed.map((o) => o.symbol), ["MOMX"]); assert.equal(ledger.coreLate, undefined);
+  // Held over and sold by the engine before then: never bought.
+  wb = fakeWebull();
+  ({ ledger } = await go([mom], ledger0(), { nowMs: Date.parse("2026-11-18T22:00:00Z") }));
+  ({ ledger } = await go([mom], ledger, { closed: true }));
+  assert.equal(wb.placed.length, 0); assert.equal(ledger.trades[mom.tradeId].state, "missed"); assert.equal(ledger.coreLate, undefined);
+  // The mirror ran after the engine bought it (so it was not down), a first run, or the switch off: no late buy.
+  for (const [why, l, o] of [["mirror was running", ledger0({ lastRunIso: "2026-11-17T17:00:00.000Z" })], ["first run", ledger0({ lastRunIso: null })], ["switched off", ledger0(), { sizing: live({ coreCatchUp: false }) }]]) {
+    wb = fakeWebull();
+    const out = await go([mom], l, o);
+    assert.equal(wb.placed.length, 0, why); assert.ok(!out.ledger.trades[mom.tradeId]?.catchUp, why);
+  }
+});
+
 // --- 4. End to end -----------------------------------------------------------------
 await ok("shares: an engine share trade is bought as stock, held, reconciled and sold whole", async () => {
   const wb = fakeWebull();

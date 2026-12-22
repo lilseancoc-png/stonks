@@ -1,12 +1,12 @@
 {
   "note": "Fingerprints for scripts/owner-scope-smoke.mjs. Update with --update only for a deliberate change, and say why in the PR.",
   "files": {
-    "scripts/build.mjs": "abb2d8fd61f1adc64367941930c9bcdfbc35cddc2e71f9e1133426b4f91ddcd0",
+    "scripts/build.mjs": "4695134cbca79e53cc5ef58ccd5456b742d249a6b5ef6eeee6c17f2e6ef091b0",
     "lib/top-picks-config.mjs": "18cffd46ae600777b8040417298a0f7df5d40a22aa180816fb2e6a6285326b61",
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
     "lib/data-ownership.mjs": "47e092b2bf7eadc4799f353b4b41057cf299f64a86ee375ec882e6f79415f56a",
     "scripts/sync-data.mjs": "55fd3b2454f230de3827048d24a699d764d57b2b2c521c845ae9204aa7f375cd",
-    "lib/webull-mirror.mjs": "eafdb939d496f80dbb1edf61e210c88ef4bd57b4449d96a110bb23a6bda82336",
+    "lib/webull-mirror.mjs": "b6eb4d38bd4c6c8578ff95e228b69c5e9f40d543875b6e9fe8cfc88c413bbf53",
     "lib/grade-research.mjs": "2da93e738a8a0cb503ec24a53a8f95a91963ad1297d6cf6ce73c61b7ce38d43b"
   },
   "calculators": {
@@ -23,7 +23,7 @@
     "computeTermStructure": "7ff7ef5d84570db0912ab0b187e1a571c83aa31b95dd34d0a8e6f0edfc3c18fa",
     "computeLiveMacroRegime": "272695300382f45245065480b63434de5dbdaadcbbf23dbe969df0045d3d703a",
     "computeGexFlip": "3c267bc3483dab4ac871e70ff319cf819684bc30cb2b706b6a70d610fbff7ba7",
-    "computeGex": "eb9b4f334efd5d3b6c896a18cac55154696bcc8ab979ef96316779b9e22038d0",
+    "computeGex": "5b2e402115e4092e41944f2937dc705df8056f7880a540d90147977973f7d309",
     "maTrackerScore": "5cb2eb551fd1283b892692d7c4a98a12db860888a8e4906229bfa26d36fbaf49",
     "heatmapSquarify": "3588c8bd76335235904311020e07c2956c1f6f1702fe95261b01f852280cf4df",
     "heatmapColorParts": "b7ea306b8a011007ad913d1fa049b4d730f2d0200833fd35f26c4128d12c2fc6"
