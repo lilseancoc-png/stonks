@@ -2237,23 +2237,27 @@ month's size for it, once per name per monthly target:
 - The rules step is dated 2026-12-22 on the three engines; switching it does
   not re-read the month's target.
 
-What the bench said (monthly closes, 2008 to 2026, sizes as live): topping up
-in one go against waiting for turnover made a median $87K more over the next
-12 months and was better in 71% of 214 starts; the worst was $384K less, which
-is what holding more stock into a fall costs. Keeping holdings near their size
-from then on helped the Momentum basket (excess Sharpe 0.93 against 0.76, t
-3.5) and slightly the Rotation (0.44 against 0.35, t 1.5). It did not help the
-Trend follower (0.61 against 0.64), which is why that one only tops up. The
-price of trimming is dollars: winners that would have run past their size are
-cut, so on a constant $10M the Momentum basket made $4.90M instead of $5.59M
-over 19 years and the Rotation $1.48M instead of $1.55M, with the worst drop
-of the account from each falling from 5.4% to 3.2% and from 3.2% to 2.2%. The
-built rule was run through the engines' own code over 2007 to 2026 and lands
-within 0.1% of the simulation on all three. Prices are the day's open with
-0.1% round-trip cost, the covered names are today's list (which flatters the
-Momentum basket), so read the comparison between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
-Strategy engines → Bring core holdings to the month's size. Test:
-`node scripts/core-rebalance-smoke.mjs`.
+What the bench said (monthly closes, 2008 to 2026, sizes as live): topping up in
+one go against waiting for turnover made a median $87K more over the next 12
+months and was better in 71% of 214 starts; the worst was $384K less, which is
+what holding more stock into a fall costs. Keeping holdings near their size from
+then on helped the Momentum basket (excess Sharpe 0.93 against 0.76, t 3.5) and
+slightly the Rotation (0.44 against 0.35, t 1.5). It did not help the Trend
+follower (0.61 against 0.64), which is why that one only tops up. The price of
+trimming is dollars: winners that would have run past their size are cut, so on
+a constant $10M the Momentum basket made $4.90M instead of $5.59M over 19 years
+and the Rotation $1.48M instead of $1.55M. What it buys is smaller drops. A
+second test in separate code (daily prices, 19 check days, S&P 500 members as
+they were then) put the worst drop as a share of the account, averaged over the
+days, at 4.7% instead of 9.3% for the Momentum basket and 2.9% instead of 3.8%
+for the Rotation, smaller on all 19 days; on today's covered names the Momentum
+basket's is 4.2% instead of 12.2%. The built rule was run through the engines'
+own code over 2007 to 2026 and lands within 0.1% of the simulation on all three.
+Prices are the day's open with 0.1% round-trip cost, the covered names are
+today's list (which flatters the Momentum basket), so read the comparison
+between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
+Strategy engines → Bring core holdings to the month's size. Test: `node
+scripts/core-rebalance-smoke.mjs`.
 
 ## Strategy review pack (2026-12-02)
 
