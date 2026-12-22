@@ -10,7 +10,7 @@ import { launchBrowser, openTab, pageProblems, ROOT, settle, startSiteServer } f
 // The shipped page files may trail their renderer until the next build
 // commits them (a PR never carries a render), so there is nothing to test yet.
 const [app, html] = await Promise.all(['app.js', 'index.html'].map((f) => readFile(ROOT + f, 'utf8')));
-if (!app.includes('vnForgetFailed') || !html.includes('landing-desk-since')) {
+if (!app.includes('stonks-home-last-look') || !html.includes('landing-desk-since')) {
   console.log('NOTE site-ui-browser: the shipped page files trail their renderer; the next build regenerates them. Skipped.');
   process.exit(0);
 }
