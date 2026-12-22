@@ -87,7 +87,7 @@ async function main() {
     // history", "Sports stale-line flag", "Soccer closing-odds check", and
     // since 2026-12-11 "Sports probability ranges"): read
     // once; an env value already set wins; an unreadable file leaves them on.
-    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS', 'SPORTS_DISTRIBUTIONS'];
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PROPLINE_BUDGET'];
     if (SITE_KEYS.some((k) => process.env[k] == null)) {
       try {
         const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
