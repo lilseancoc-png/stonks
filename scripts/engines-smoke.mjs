@@ -849,7 +849,7 @@ ok("book: the rule change reaches a running engine once, as a logged version bum
   // Since 2026-11-21 the VIX and rates pack also reaches Momentum, and the
   // logic audit fixes reach Downside puts (rules 2); the Trend follower and
   // the rotation stay on their first rules.
-  assert.deepEqual(out.changes.map((c) => c.engine), [...FIXED_IDS, "downside", "momentum"], "the Trend follower and the rotation start on their first rules");
+  assert.deepEqual(out.changes.map((c) => c.engine), [...FIXED_IDS, "downside", "trend", "momentum", "rotation"], "every engine but the ones on their first rules (the core three have the monthly resize since 2026-12-22)");
   assert.match(out.changes.find((c) => c.engine === "downside").text, /logic audit fixes/);
   assert.ok(out.changes.filter((c) => FIXED_IDS.includes(c.engine) && c.engine !== "fundamentals").every((c) => /shares/.test(c.text)));
   assert.ok(out.changes.filter((c) => c.engine === "momentum").every((c) => /VIX and rates pack/.test(c.text)));
@@ -1023,7 +1023,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "coreResize"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -3652,16 +3652,18 @@ ok("VIX and rates pack: switches, Owner Settings, rules step and the page's swit
   // The newest step on every signal engine and on Momentum and Rotation, dated 2026-11-21; Trend untouched.
   for (const id of [...FIXED_IDS.filter((x) => x !== "reversion"), "momentum"]) {
     // (The logic audit fixes, also 2026-11-21, sit on top of the signal engines.)
-    const r = preAudit(ENGINES[id].rules);
+    // (The core rebalance of 2026-12-22 sits on top of Momentum.)
+    const r = id === "momentum" ? ENGINES[id].rules.before : preAudit(ENGINES[id].rules);
     assert.equal(r.date, "2026-11-21", id); assert.match(r.note, /^New rules \(VIX and rates pack\)/, id); assert.match(r.key, /\|hedge:[a-zA-Z,]+$/, id);
   }
-  assert.match(ENGINES.momentum.rules.note, /non-tech sector funds.*35%/);
-  for (const id of ["trend", "rotation"]) { assert.equal(ENGINES[id].rules.key ?? null, null, id); assert.equal(ENGINES[id].rules.n, 1, id); }
+  assert.match(ENGINES.momentum.rules.before.note, /non-tech sector funds.*35%/);
+  for (const id of ["trend", "rotation"]) { assert.equal(ENGINES[id].rules.before.key ?? null, null, id); assert.equal(ENGINES[id].rules.before.n, 1, id); }
   assert.doesNotMatch(ENGINES.reversion.rules.key, /hedge/); assert.equal(ENGINES.rotation.volTarget, undefined);
   // A running Momentum on its first rules takes the pack once.
-  const es = newEngineState(ENGINES.momentum); es.rules = 1; delete es.rulesKey;
-  const made = adoptRules(es, ENGINES.momentum, TODAY);
-  assert.equal(made.kind, "rules"); assert.match(made.text, /VIX and rates pack/); assert.equal(es.rules, 2); assert.equal(adoptRules(es, ENGINES.momentum, TODAY), null);
+  const mom = engineSpecs({ coreResize: false }).momentum;
+  const es = newEngineState(mom); es.rules = 1; delete es.rulesKey;
+  const made = adoptRules(es, mom, TODAY);
+  assert.equal(made.kind, "rules"); assert.match(made.text, /VIX and rates pack/); assert.equal(es.rules, 2); assert.equal(adoptRules(es, mom, TODAY), null);
   // Switching one off on Momentum is a logged change; Rotation does not hear about the sector switch.
   const off = engineSpecs({ momSectors: false });
   assert.equal(off.momentum.sectorSwitch, false); assert.notEqual(off.momentum.rules.key, ENGINES.momentum.rules.key);
@@ -4896,4 +4898,6 @@ ok("engines page (2026-12-11): a core engine's money put in is the most it held 
   assert.equal(c.open, 3);
   assert.deepEqual(c.slotUse, { used: 1, twins: 1, trials: 1, pooled: 0, openUsd: 300 });
 });
+// The monthly resize of core holdings (2026-12-22) has its own file.
+await import("./core-rebalance-smoke.mjs");
 console.log(`${passed} engine checks passed${process.exitCode ? " (with failures)" : ""}`);
