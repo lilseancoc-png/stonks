@@ -2,15 +2,20 @@ import assert from "node:assert/strict";
 import {
   buildBriefExtendedHours,
   briefEarningsInWindow,
-  previousWeekdayKey,
+  previousSessionKey,
   quoteExtendedMove,
 } from "../lib/brief-extended-hours.mjs";
 import { gatherBriefSignals, briefUserMessage } from "./build.mjs";
 
 // Monday 2026-10-19. Friday 2026-10-16 is the previous session.
 const today = "2026-10-19";
-assert.equal(previousWeekdayKey(today), "2026-10-16");
-assert.equal(previousWeekdayKey("2026-10-21"), "2026-10-20");
+assert.equal(previousSessionKey(today), "2026-10-16");
+assert.equal(previousSessionKey("2026-10-21"), "2026-10-20");
+// NYSE holidays are not sessions: the Tuesday after MLK Day reaches back to
+// Friday, the Monday after Good Friday to Thursday; past the table, weekdays.
+assert.equal(previousSessionKey("2027-01-19"), "2027-01-15");
+assert.equal(previousSessionKey("2027-03-29"), "2027-03-25");
+assert.equal(previousSessionKey("2029-03-06"), "2029-03-05");
 
 const preTime = new Date("2026-10-19T12:15:00Z"); // 08:15 ET
 const friday = new Date("2026-10-16T20:00:00Z");
