@@ -88,6 +88,8 @@ export function renderStockPageJs() {
     }
     function watchFailed(){ watchSync.state = 'error'; repaintWatch(false); }
     function watchRequest(method, body){
+      var ready = method === 'GET' ? takeBoot('api', 'owner-watchlist') : null;
+      if (ready) return Promise.resolve(ready);
       return fetch('/api/auth/owner-watchlist', method === 'GET' ? { cache: 'no-store', credentials: 'same-origin' } :
         { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function(r){ return r.ok ? r.json() : null; });
@@ -469,6 +471,7 @@ export function renderStockPageJs() {
         (big8.length ? '<h3 class="stp-h3">Largest companies</h3>' + tiles(big8) : '') +
         '<h3 class="stp-h3">Every stock A to Z</h3>' + tiles(list);
       bindSearch(root);
+      if (HAS_OWNER_ACCESS && !watchAlertsState.loaded && root.querySelector('[data-watch-alerts]')) loadWatchAlerts();
     }
     function searchBox(){
       return '<form class="stp-search" role="search" data-stock-search>' +

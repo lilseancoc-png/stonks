@@ -326,6 +326,34 @@ ${scenarioEventPhase.toString()}
     var clean = String(key || '').replace(/^\\/+/, '');
     return GATE_ON ? '/api/auth/me?data=' + encodeURIComponent(clean) + (HAS_OWNER_ACCESS ? '&owner=1' : '') : 'data/' + clean;
   }
+  // What the one Owner start-up read brought back (lib/owner-boot.mjs). Each
+  // part is used once, in place of its own request, and only in the first
+  // minute, so a page opened later still asks for the current copy. null means
+  // the part was not sent: the caller makes its own request, as it always did.
+  var OWNER_BOOT = null;
+  function takeBoot(kind, name){
+    var b = HAS_OWNER_ACCESS && OWNER_BOOT ? OWNER_BOOT : null;
+    var box = b && Date.now() - b.at < 60000 ? b[kind] : null;
+    if (!box || !Object.prototype.hasOwnProperty.call(box, name)) return null;
+    var v = box[name];
+    delete box[name];
+    return v && typeof v === 'object' ? v : null;
+  }
+  // A stored file as JSON, or null: from the start-up read when it has it.
+  function bootJson(key){
+    var ready = takeBoot('data', key);
+    if (ready) return Promise.resolve(ready);
+    return fetch(dataUrl(key), { cache: 'no-cache', credentials: 'same-origin' })
+      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  }
+  // Reads only Home shows: they run when Home opens, not on every page.
+  var homeOpen = false, homeWaiting = [];
+  function whenHomeOpens(fn){ if (homeOpen) fn(); else homeWaiting.push(fn); }
+  document.addEventListener('stonks-page-shown', function(ev){
+    if (homeOpen || !ev.detail || ev.detail.tab !== 'home') return;
+    homeOpen = true;
+    homeWaiting.splice(0).forEach(function(fn){ try { fn(); } catch (_) {} });
+  });
   // industry -> parent sector, derived from INDUSTRIES_BY_SECTOR for tab routing.
   var SECTOR_OF_INDUSTRY = (function(){
     var m = {};
@@ -5161,7 +5189,8 @@ ${renderExportBindings()}
       // Picks count — async fetch the small picks.json. Skipped without the
       // Top Picks role (the landing card is removed at boot and the fetch
       // would just 401).
-      if (HAS_TOP_PICKS) fetch('/api/auth/top-picks', { cache: 'no-cache',signal:AbortSignal.timeout(15000) })
+      // These three fill Home tiles only, so they wait for Home to open.
+      if (HAS_TOP_PICKS) whenHomeOpens(function(){ fetch('/api/auth/top-picks', { cache: 'no-cache',signal:AbortSignal.timeout(15000) })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j || !Array.isArray(j.picks)) return;
@@ -5169,20 +5198,20 @@ ${renderExportBindings()}
           setText('land-stat-picks', readyCount + ' ready');
           setText('land-sub-picks', (j.picks.length - readyCount) + ' watching');
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // 13F period — async fetch (tiny header read).
-      fetch(dataUrl('13f.json'), { cache: 'no-cache' })
+      whenHomeOpens(function(){ fetch(dataUrl('13f.json'), { cache: 'no-cache' })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j) return;
           if (j.period) setText('land-stat-f13', j.period);
           if (j.periodEnd) setText('land-sub-f13', 'period end ' + j.periodEnd);
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // Streaks — async fetch and show the green/red split (≥2-day runs).
-      fetch(dataUrl('streaks.json'), { cache: 'no-cache' })
+      whenHomeOpens(function(){ fetch(dataUrl('streaks.json'), { cache: 'no-cache' })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j || !Array.isArray(j.tickers)) return;
@@ -5196,7 +5225,7 @@ ${renderExportBindings()}
           setText('land-stat-streaks', g + '↑ / ' + rd + '↓');
           setText('land-sub-streaks', 'active runs (≥2d)');
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // "At a glance" fills whole rows: the grid takes its column count from
       // the tiles left after the role gate.
@@ -25826,6 +25855,7 @@ ${renderExportBindings()}
   // ranks, never trade signals (the playbook table in the shell is educational).
   var updateChecker = (${updateCheckerClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
+    ready: function(){ return takeBoot('api', 'checker-summary'); },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
   });
   // Owner Settings page (lib/owner-settings.mjs, /api/auth/owner-settings).
@@ -48849,9 +48879,9 @@ ${renderBookRiskJs()}
     bindCsvExports();
     bindCmdPalette();
     bindPinCompare();
-    // Prefetch overnight correlations so the Grade tab's per-ticker peer read
-    // is ready the moment a contract is graded (and the Overnight tab is warm).
-    if (typeof loadOvernight === 'function') loadOvernight();
+    // The overnight file (correlations.json) is not prefetched: Overnight,
+    // Market analysis, Risk analysis and the Grade tab's peer read each load it
+    // when they open.
 
     // Bind to the OPTION-TYPE group specifically. The page has several
     // [role="radiogroup"] elements (calendar/flow/volume filters) that sort
@@ -49313,7 +49343,7 @@ ${renderBookRiskJs()}
       if ((home && !home.hidden) || (stock && !stock.hidden && document.querySelector('[data-watch-alerts]'))) watchAlertQuotes().then(renderWatchAlerts);
     }, 120000);
   }
-  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) loadWatchAlerts(); });
+  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) whenHomeOpens(loadWatchAlerts); });
   document.addEventListener('stonks-watchlist-changed', function(){ if (HAS_OWNER_ACCESS && watchAlertsState.loaded) watchAlertQuotes().then(renderWatchAlerts); else renderWatchAlerts(); });
   // Calendar subscribe (.ics): watchlist earnings plus the CPI and jobs
   // reports and FOMC decisions (lib/calendar-ics.mjs, served by
@@ -49358,11 +49388,7 @@ ${renderBookRiskJs()}
   function loadHomeDesk(){
     if (!HAS_OWNER_ACCESS) { renderHomeDesk(); return; }
     renderHomeDesk();
-    var pOpen = fetch(dataUrl('picks-open.json'), { cache: 'no-cache' })
-      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
-    var pBrief = fetch(dataUrl('owner-market-brief.json'), { cache: 'no-cache', credentials: 'same-origin' })
-      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
-    Promise.all([pOpen, pBrief]).then(function(res){
+    Promise.all([bootJson('picks-open.json'), bootJson('owner-market-brief.json')]).then(function(res){
       homeDeskState.open = res[0];
       homeDeskState.brief = res[1];
       homeDeskState.loaded = true;
@@ -49374,7 +49400,7 @@ ${renderBookRiskJs()}
       if (home && !home.hidden && homeDeskState.loaded) renderHomeDesk();
     }, 60000);
   }
-  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) loadHomeDesk(); });
+  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) whenHomeOpens(loadHomeDesk); });
   function startApp(){
     var go = function(){
       enforceOwnerUi(document);
@@ -49451,24 +49477,35 @@ ${renderBookRiskJs()}
   // Boot: resolve membership + merge the manifest sidecars BEFORE first paint so
   // selectTab() sees the Owner claims and both public manifest sidecars are
   // present before first paint.
-  var authBoot = fetch('/api/auth/me', { cache: 'no-store' })
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(applyAuth)
+  // The session check also asks for what every Owner page needs, so an Owner
+  // page starts with one call instead of about 16 (lib/owner-boot.mjs). The
+  // server ignores the header for everyone else. An answer that can't be read
+  // is asked for again without it.
+  function askSession(headers){
+    return fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin', headers: headers })
+      .then(function(r){ return r.ok ? r.json() : null; });
+  }
+  var bootTab = '';
+  try { bootTab = initialPageTabFromUrl(PAGE_TAB_IDS); } catch (_) {}
+  var authBoot = askSession({ 'X-Mingstreet-Boot': bootTab === 'home' ? 'home' : 'page' })
+    .catch(function(){ return askSession({}); })
+    .then(function(me){
+      if (me && me.boot) OWNER_BOOT = { at: Date.now(), api: me.boot.api || {}, data: me.boot.data || {} };
+      applyAuth(me);
+    })
     .catch(function(){ applyAuth(null); });
   var bootP = [authBoot];
   if (MANIFEST && MANIFEST.deferred) {
     bootP.push(
       authBoot.then(function(){
-        return fetch(dataUrl('manifest-free.json'), { cache: 'no-cache' })
-          .then(function(r){ return r.ok ? r.json() : null; })
+        return bootJson('manifest-free.json')
           .then(function(ext){ if (ext) applyManifest(ext); })
           .catch(function(){});
       })
     );
     bootP.push(
       authBoot.then(function(){
-        return fetch(dataUrl('manifest.json'), { cache: 'no-cache' })
-          .then(function(r){ return r.ok ? r.json() : null; })
+        return bootJson('manifest.json')
           .then(function(ext){ if (ext) applyManifest(ext); })
           .catch(function(){});
       })

@@ -42,8 +42,9 @@ export function renderOwnerControlsJs() {
     if (!HAS_OWNER_ACCESS) return;
     if (OC.loading || (OC.data && !force)) { ocRenderAll(); return; }
     OC.loading = true;
-    fetch('/api/auth/owner-controls', { cache: 'no-store', credentials: 'same-origin' })
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    var ready = takeBoot('api', 'owner-controls');
+    (ready ? Promise.resolve(ready) : fetch('/api/auth/owner-controls', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
       .then(function(j){ if (!ocValid(j)) throw new Error('bad reply'); OC.data = j; OC.error = null; })
       .catch(function(){ OC.error = 'load'; })
       .then(function(){ OC.loading = false; ocRenderAll(); });

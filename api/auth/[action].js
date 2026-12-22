@@ -476,14 +476,36 @@ async function me(req, res) {
   if (!process.env.SESSION_SECRET) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
   const session = await getSession(req).catch(() => null);
   if (!session) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
-  return res.status(200).json({
+  const answer = {
     authed: true,
     enabled,
     name: session.name || null,
     sub: session.sub || null,
     trackRecord: session.tr === true,
     topPicks: session.tp === true,
-  });
+  };
+  // The Owner's one start-up read: the same answer plus the files and small
+  // reads every Owner page needs (lib/owner-boot.mjs). Any problem answers the
+  // plain session check, and the page asks for each part itself.
+  if (enabled && answer.trackRecord && answer.topPicks && req.method === "GET") {
+    try {
+      const boot = await import("../../lib/owner-boot.mjs");
+      const want = boot.bootWanted(req);
+      if (want && boot.ownerBootEnabled()) {
+        const [{ store }, checker] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/update-checker-http.mjs")]);
+        const body = await boot.ownerBootBody({
+          req, session: answer, want, store,
+          handlers: { "owner-controls": ownerControlsRoute, "owner-watchlist": ownerWatchlist, "checker-summary": checker.handleUpdateChecker },
+        });
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.statusCode = 200;
+        return res.end(body);
+      }
+    } catch (err) {
+      console.error("owner boot failed", { message: String(err?.message || err) });
+    }
+  }
+  return res.status(200).json(answer);
 }
 
 // --- private picks feed ------------------------------------------------------

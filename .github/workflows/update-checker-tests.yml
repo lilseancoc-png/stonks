@@ -138,6 +138,7 @@ jobs:
         run: |
           node scripts/deploy-assets-smoke.mjs
           node scripts/a11y-smoke.mjs
+          node scripts/owner-boot-smoke.mjs
       - name: Verify ChatGPT fallback
         # ChatGPT fallback (2026-12-18): off without OPENAI_API_KEY, chain order,
         # request and result shapes, cost and account-limit handling against a
