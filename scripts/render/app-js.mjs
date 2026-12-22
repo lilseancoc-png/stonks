@@ -37925,6 +37925,9 @@ ${renderExportBindings()}
     // Unusual-flow scan rules behind the flow vote (opening half hour, a bar
     // per stock), stamped from 2026-11-17.
     { key:'flowscan', get:function(e){ return (e && e.flowScanVersion) || ''; } },
+    // What the per-stock news read is given (stored company stories, the
+    // superseded-facts check), stamped from 2026-12-22.
+    { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },
     // AI final grader mode (live / off / keyless), stamped from 2026-11-08.
@@ -37992,6 +37995,12 @@ ${renderExportBindings()}
       '2026-11-22-open': { note:'Flow tape reads sides again (Yahoo delay allowed for); opening half hour counted, one volume bar' },
       '2026-11-22-bars': { note:'Flow tape reads sides again (Yahoo delay allowed for); each stock its own bar, opening half hour not counted' },
       '2026-11-22-tag': { note:'Flow tape reads sides again (Yahoo delay allowed for); both flow scan switches off' }
+    },
+    // No fixed dates: each version's divider dates from its first trade.
+    newsread: {
+      '2026-12-22': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance) and drops facts newer news has overturned, so the news vote can change' },
+      '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
+      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
     },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },

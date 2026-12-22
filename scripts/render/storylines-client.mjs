@@ -23,6 +23,11 @@ export function storylinesClient(window, document, ctx) {
     if (!isFinite(t)) return '—';
     try { return new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }); } catch (e) { return String(v).slice(0, 10); }
   }
+  function stamp(v){
+    var t = Date.parse(v || '');
+    if (!isFinite(t)) return '—';
+    try { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return esc(v); }
+  }
   function statusText(l){ return l.status === 'escalating' && !(l.dir < 0) ? 'Moving fast' : STATUS[l.status] || l.status; }
   function rows(){
     var lines = file && file.lines || {}, out = [];
@@ -36,7 +41,7 @@ export function storylinesClient(window, document, ctx) {
     if (view === 'open') return all.filter(function(l){ return l.status !== 'settled'; });
     return all;
   }
-  function source(x){ return '<span class="os-muted">' + esc(x.src || 'source not named') + ', ' + day(x.at) + '</span>'; }
+  function source(x){ return '<span class="os-muted">' + esc(x.src || 'source not named') + (x.at ? ', ' + day(x.at) : '') + '</span>'; }
   function lineHtml(l){
     var r = l.read || null, old = r && l.by !== 'read' && r.status && r.status !== l.status;
     var threads = (l.threads || []).map(function(t){
@@ -65,9 +70,9 @@ export function storylinesClient(window, document, ctx) {
   }
   function measureHtml(){
     var m = file.measure;
-    if (!m) return '';
+    if (!m || !m.pass) return '';
     var word = m.status === 'pass' ? 'The bar is met.' : m.status === 'fail' ? 'The bar is not met.' : 'Still collecting.';
-    return '<p class="os-muted sl-foot">Record toward grade use: ' + esc(m.n) + ' of ' + esc(m.pass && m.pass.n) + ' scored' + (typeof m.mean === 'number' ? ', average ' + (m.mean > 0 ? '+' : '') + esc(m.mean) + '% over ' + esc(m.pass.horizon) + ' sessions after the market and the sector' : '') + '. ' + word + '</p>';
+    return '<p class="os-muted sl-foot">Record toward grade use: ' + esc(m.n) + ' of ' + esc(m.pass.n) + ' scored' + (typeof m.mean === 'number' ? ', average ' + (m.mean > 0 ? '+' : '') + esc(m.mean) + '% over ' + esc(m.pass.horizon) + ' sessions after the market and the sector' : '') + '. ' + word + '</p>';
   }
   function render(){
     var root = document.getElementById('storylines-root');
@@ -78,12 +83,12 @@ export function storylinesClient(window, document, ctx) {
     var all = rows(), list = pick(all);
     var tabs = [['serious', 'Serious'], ['open', 'All open'], ['all', 'With settled']].map(function(t){
       var n = t[0] === 'serious' ? all.filter(function(l){ return l.status !== 'settled' && l.severity >= 2; }).length : t[0] === 'open' ? all.filter(function(l){ return l.status !== 'settled'; }).length : all.length;
-      return '<button type="button" class="btn' + (view === t[0] ? '' : ' btn-ghost') + '" data-sl-view="' + t[0] + '" aria-pressed="' + (view === t[0]) + '">' + t[1] + ' (' + n + ')</button>';
+      return '<button type="button" data-sl-view="' + t[0] + '" aria-pressed="' + (view === t[0]) + '">' + t[1] + ' (' + n + ')</button>';
     }).join('');
     root.innerHTML = '<div class="sl-tabs" role="group" aria-label="Which storylines">' + tabs + '</div>' +
       (list.length ? list.map(lineHtml).join('') : '<p class="hint">' + (all.length ? 'No storyline here right now.' : 'No storylines yet. They appear after the next site build.') + '</p>') +
       '<h4 class="ed-h4">Facts newer news has overturned</h4>' + correctionsHtml() + measureHtml() +
-      '<p class="os-muted sl-foot">Built ' + esc(file.updatedAt || '—') + '.</p>';
+      '<p class="os-muted sl-foot">Built ' + stamp(file.updatedAt) + '.</p>';
   }
   document.addEventListener('click', function(ev){
     var b = ev.target && ev.target.closest ? ev.target.closest('[data-sl-view]') : null;
@@ -97,7 +102,8 @@ export function storylinesClient(window, document, ctx) {
     var gen = ++generation;
     loading = true; error = ''; render();
     ctx.fetchData('news-storylines.json').then(function(d){ if (gen === generation) file = d || null; }).catch(function(){ if (gen === generation) error = 'No storylines yet. They appear after the next site build.'; })
-      .then(function(){ if (gen !== generation) return; loading = false; render(); });
+      .then(function(){ if (gen !== generation) return; loading = false; render(); })
+      .catch(function(){ file = null; error = 'The storylines could not be shown.'; render(); });
   }
   function reset(){ generation++; file = null; error = ''; loading = false; view = 'serious'; var root = document.getElementById('storylines-root'); if (root) root.innerHTML = ''; }
   return { load: load, reset: reset };
@@ -106,6 +112,8 @@ export function storylinesClient(window, document, ctx) {
 export const storylinesCss = `
 #storylines-section { max-width: 1080px; }
 .sl-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.sl-tabs button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px/1.4 var(--font-sans); cursor: pointer; }
+.sl-tabs button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-strong); border-color: var(--accent); }
 .sl-line { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
 .sl-line summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; cursor: pointer; font-size: 13px; line-height: 1.45; min-height: 24px; }
 .sl-sym { font-weight: 700; min-width: 48px; }

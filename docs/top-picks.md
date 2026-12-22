@@ -2082,6 +2082,16 @@ Record draws a dated divider. Both switches default on and are Owner Settings
 A workflow env value also works, but `unusual-flow.yml` passes none today.
 Not tested on history: the scan keeps no past chains, so the effect is read
 forward. Test: `node scripts/flow-scan-rules-smoke.mjs`.
+## News read inputs, December 22, 2026
+
+The news catalyst vote reads the per-stock news read's sentiment. Since
+2026-12-22 that read gets the company's stored stories, relevance-ranked, eight
+instead of the five newest headlines, and drops facts newer news has overturned
+(docs/news-pipeline.md section 6; Owner Settings `NEWS_READ_STORIES`,
+`NEWS_FACT_CHECK`, both on). The vote's rule and weight are unchanged, so the
+grade version stays; new record trades carry `newsReadVersion` and the Track
+Record draws a dated divider.
+
 ## Intraday volume read, November 17, 2026
 
 The `unusualVolume` vote (±1 when volume runs at 1.3× or more of normal with a

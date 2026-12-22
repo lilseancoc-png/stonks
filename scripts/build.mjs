@@ -90,7 +90,7 @@ import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
-import { newsFactCheckOn, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
+import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
 import { STORY_MEMORY_KEY, readMemory as readStoryMemory, updateMemory as updateStoryMemory, seedMemory as seedStoryMemory } from "../lib/news-story-memory.mjs";
 import { STORYLINES_KEY, newsStorylinesOn, readStorylines, buildStorylines, storylineReadPass, engineStorylines, applyRead as applyStorylineRead, updateStorylineLog, measureStorylines, storylineCounts, storylineDayUse } from "../lib/news-storylines.mjs";
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
@@ -19623,6 +19623,9 @@ export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
 // Read from the same env the scanner uses (Owner Settings FLOW_OPEN_WINDOW /
 // FLOW_STOCK_BARS).
 export const FLOW_SCAN_VERSION = flowScanVersion(process.env);
+// The news read behind the news catalyst vote: stored company stories and the
+// superseded-facts check (lib/news-facts.mjs, 2026-12-22). Same grade formula.
+export const NEWS_READ_VERSION = newsReadVersion(process.env);
 // Signal keys the grade no longer scores. Open trades whose entry drivers
 // include them skip those keys in the thesis re-score (see the thesis check
 // in updatePicksAccuracyFile).
@@ -32268,6 +32271,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // since 2026-11-17: the opening half hour and a bar per stock), so the
       // Track Record draws a divider. Absent while both scan switches are off.
       ...(FLOW_SCAN_VERSION ? { flowScanVersion: FLOW_SCAN_VERSION } : {}),
+      // What the per-stock news read is given (since 2026-12-22); unset while
+      // NEWS_READ_STORIES and NEWS_FACT_CHECK are both off.
+      ...(NEWS_READ_VERSION ? { newsReadVersion: NEWS_READ_VERSION } : {}),
       // Option-structure rule set (singles by default since 2026-11-07),
       // stamped so the Track Record draws a divider. Unset while
       // PICKS_SINGLES_DEFAULT=0 (the earlier engine mix).
@@ -39343,7 +39349,7 @@ export function lastNewsReadBlock(lastRead) {
 // newsOpts (2026-12-22): { check, corrections } for the superseded-facts
 // check and { publicRows } for the page's list when the read also saw stored
 // stories (lib/news-read-inputs.mjs); null = the read as it was.
-async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null, newsOpts = null) {
+export async function generateTickerJudgment(ai, symbol, spot, headlines, fundamentals, eventInputs = null, lastRead = null, newsOpts = null) {
   // Articles arrive from enrichHeadlinesWithBodies. Items with a body got
   // a successful publisher-URL fetch (or a usable RSS description); items
   // without a body are headline-only — the publisher fetch failed (common
@@ -39926,7 +39932,6 @@ async function writeTickerJudgmentCache(cache) {
 const SEC_EVENT_WAIT_MS = Number(process.env.NEWS_EVENTS_SEC_WAIT_MS) || 30000;
 let _newsEventCoverage = null;
 export function newsEventCoverageOfRun() { return _newsEventCoverage; }
-let _newsReadCoverage = null;
 // How long the read waits for this build's Alpaca stories before it goes on
 // with the stored days alone.
 const NEWS_STORIES_WAIT_MS = 20000;
@@ -39972,7 +39977,7 @@ function makeEventSources(chains, { secEvents = null, secPriorEvents = [] } = {}
   };
 }
 
-async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eventOpts = {}) {
+export async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eventOpts = {}) {
   if (!hasInsightKey()) {
     console.log(`No ${INSIGHT_KEY_NAME} set — fetching straight headlines for the News desk; skipping AI ticker judgments.`);
     await collectNewsFeedHeadlinesOnly(chains);
@@ -40239,7 +40244,6 @@ async function attachTickerJudgments(chains, macroBackdrop, priorCache = {}, eve
   // Counts only: this log is public.
   if (NEWS_READ_STORIES_ON) console.log(`News read inputs: ${readCov.withStories} fresh reads used ${readCov.storedRows} stored stories (${readCov.stories} on file)${storyInputs ? "" : "; stored stories not ready"}.`);
   if (NEWS_FACT_CHECK_ON) console.log(`Superseded facts: ${readCov.facts} facts checked in ${readCov.asked} reads, ${readCov.found} overturned, ${readCov.refused} answers refused, ${readCov.sentences} sentence(s) and ${readCov.events} event(s) taken out.`);
-  _newsReadCoverage = { ...readCov, at: new Date().toISOString() };
   console.log(`Ticker-judgment cache: ${reused}/${entries.length} reused from the prior build.`);
   console.log(`Ticker-judgment cache misses: ${summarizeTickerJudgmentMisses(missBySym)}.`);
   return nextCache;

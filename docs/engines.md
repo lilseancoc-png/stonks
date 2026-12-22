@@ -2875,6 +2875,29 @@ minimum of the time, $10,000 (`WEBULL_STOCK_MIN_USD`, label "shares-min").
 Since per-engine NAV sizing (2026-12-02) the minimum is $1,000
 (`NAV.minOrderUsd`), so this no longer moves a normal order.
 
+## Storyline pack (2026-12-22)
+
+`ENGINE_FIXES` step 22 (`STORY_PACK`, tag `story`, the newest layer), every
+signal engine and Downside, Owner Settings `ENGINES_STORYLINE_GATE` (on). The
+bake hands `runEngines` the company storylines that are getting worse on bad
+news (`engineStorylines` in `lib/news-storylines.mjs`, spec
+[`news-pipeline.md`](news-pipeline.md) section 6), from a file under 30 hours
+old. In `consider()` after the news, event and credit gates, `storyBlock` holds
+back a new call or long shares when the story is **major** (severity 3); the
+skipped trade is a shadow trade of the gate kind `story` ("Storyline gate" on
+the gate scoreboard) and closes as `gate-cleared` once the story stops
+escalating. A **serious** one (severity 2) buys the new long at half size
+(`storySizeMult`, `STORY_GATE.mult` 0.5, never under one contract or share),
+after the tape and credit steps; paper trials keep their lot. Puts, core
+engines and trades already open are never touched. A story with no new item in
+5 days no longer counts. New trades carry `story` (status, severity, subject).
+A failed `news-events` data check sets the feed to null for that run. The
+engines page health has `storylines` (names, escalating, blocked).
+
+No history test: the storylines start with this feature, so the gate is judged
+live on its shadow trades. Off: the storyline never holds back or sizes a
+trade; the rules step is the key only. $0 AI in the engines.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.

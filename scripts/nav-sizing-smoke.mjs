@@ -102,8 +102,9 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // The theme cap on the account (2026-12-04): 10% of the account, a dated
   // step on the six signal engines only, none with the switch off.
   assert.equal(plan.caps.themeUsd, Math.round(plan.nav * 0.1));
-  assert.match(sp.reversion.rules.note, /theme cap on the account/, "the newest step (dated 2026-12-04, after the base's 2026-12-04 trial)");
-  assert.equal(sp.reversion.rules.date, "2026-12-04");
+  const themeStep = sp.reversion.rules.date > "2026-12-04" ? sp.reversion.rules.before : sp.reversion.rules; // under the storyline step (2026-12-22)
+  assert.match(themeStep.note, /theme cap on the account/, "the newest step of its day (dated 2026-12-04, after the base's 2026-12-04 trial)");
+  assert.equal(themeStep.date, "2026-12-04");
   const themeIn = (r) => { for (let x = r; x; x = x.before) if (/theme cap on the account/.test(x.note || "")) return true; return false; };
   for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion"]) assert.ok(themeIn(sp[id].rules), `${id} gets the theme step`);
   assert.ok(!themeIn(sp.downside.rules), "Downside (puts) no theme step");
