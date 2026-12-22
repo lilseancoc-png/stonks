@@ -30,6 +30,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Changed
 - **Stock pay counts as a cost** (same ask, changes picks): free cash flow is read after stock-based pay for the same four quarters (`lib/stock-pay.mjs`) in the Top Picks free cash flow vote (±1) and the grader's line, the Fundamentals engine's rank (rules step 21; it re-ranks once) and the Valuation lab's cash-flow margin. A company without both numbers keeps the reported figure. New trades carry `stockPayVersion` (dated Track Record divider); the Factor lab logs both new inputs. Switch `FCF_AFTER_STOCK_PAY`. No AI cost.
 
+### Fixed
+- **The strategy engines count trading sessions, not weekdays, around holidays** (Owner's second math and logic check): the report countdown (`sessionsApart` in `lib/engines/earn.mjs`), the re-entry cooldown and dip-ladder window (`lib/engines/book.mjs`) and the learning pause and hold (`lib/engines/learn.mjs`) counted NYSE holidays as sessions, so on the Thursday before MLK Day a Tuesday report read three sessions away instead of two and slipped past Reversion's two-session stand-aside, and the run-in window (4 to 9 sessions) and the six-session report check were off by a day around holidays. They now share one counter with the trade chances, `sessionsBetween` / `addSessions` in `lib/us-equity-calendar.mjs` (weekdays for a year past the table). Entry timing near a holiday only; no AI call.
+- **The morning Brief after a Monday holiday finds Friday's after-close reports** (same check): `previousSessionKey` in `lib/brief-extended-hours.mjs` steps back to the last NYSE session (`previousTradingDate`) instead of the last weekday, which was the holiday itself.
+- **Open picks "Copy all" names a close the same way as the picks feed** (same check): the page kept its own copy of the close reasons and four had drifted (event review, post-shock time limit, hold time limit, Avoid); it now embeds the feed's `CLOSE_REASON` from `lib/pick-trade-text.mjs`.
+- **The Owner scope check passes again**: #1099 changed `scripts/build.mjs` without refreshing `scripts/owner-scope-baseline.json`, so `owner-scope-smoke.mjs` failed on main; the list is updated (no code change).
+
 ## 2026-12-20
 
 ### Added
