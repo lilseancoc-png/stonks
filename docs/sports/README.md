@@ -401,10 +401,13 @@ team panels keep the last archived line), the NBA research collector reads
 nothing, and the data job's NBA tracking refresh reads at most 12 games. From
 95% (`stop`) it also leaves out NBA lineups and the data job skips the
 tracking refresh. PrizePicks lines, the sportsbook player prices and injuries
-always read, so picks keep their inputs; the 10% left is for the Owner's
-board and the MCP. The scan log prints `propline_sent=` and `budget=` per
+always read; the 10% left is for the Owner's board and the MCP. At 95% NBA
+picks lose one input: with no lineup read the miss reads as a feed outage
+(`feed_down`), so the injury-report stand-in applies and each pick is marked
+lineup-unconfirmed, but the starting role is unknown and the "confirmed
+inactive" skip is not available. The scan log prints `propline_sent=` and `budget=` per
 sport, and a line naming what it left out; the MCP's `get_data_health`
-shows each sport's requests today and its level (`sports_feeds.propline_by_sport`). No new request, no AI call, no pick input changes. Owner
+shows each sport's requests today and its level (`sports_feeds.propline_by_sport`). No new request, no AI call, and no pick input changes below 95%. Owner
 Settings site switch `SPORTS_PROPLINE_BUDGET` (off = every read, as before).
 Test: `node scripts/sports-propline-budget-smoke.mjs` (run by
 `sports-props-smoke`).
