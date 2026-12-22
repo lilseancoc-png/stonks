@@ -11876,7 +11876,7 @@ export function capexCohortYoy(companies) {
 // reported print date) and `fetchFxBars` (currency → Yahoo "<CUR>=X" daily
 // bars) keep guidance and stale-SEC names current; all three are optional and
 // free (no AI, no paid source).
-export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null } = {}) {
+export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null, reuseSecSameDay = true } = {}) {
   const companies = [];
   const missing = [];
   const fxCache = new Map();
@@ -11913,7 +11913,23 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
       return null;
     }
   })();
-  for (const ticker of AI_CAPEX_TICKERS) {
+  // SEC's capex and revenue facts change only when a company files, so they
+  // are read once per ET day (2026-12-22; about 60 SEC calls a build before).
+  // Later builds that day reuse the morning's companies and rebuild only the
+  // guidance, the outlook and the totals, which read this build's briefs and
+  // closes. A carried (stale) copy or a changed name list reads SEC again.
+  const secDay = etDateKey(new Date(Date.parse(builtAtIso) || Date.now()));
+  const priorNames = new Set([...(prior?.companies || []).map((c) => c.ticker), ...(prior?.missing || [])]);
+  const reuseSec = reuseSecSameDay && prior && !prior.stale && prior.secReadDate === secDay
+    && Array.isArray(prior.companies) && prior.companies.length > 0
+    && AI_CAPEX_TICKERS.every((t) => priorNames.has(t));
+  // A name SEC did not answer for is asked again every build.
+  if (reuseSec) {
+    for (const c of prior.companies) if (AI_CAPEX_TICKERS.includes(c.ticker)) companies.push({ ...c, guidance: null });
+    console.log(`  · AI CapEx: SEC facts already read today (${secDay}); reusing ${companies.length} companies`);
+  }
+  const reused = new Set(companies.map((c) => c.ticker));
+  for (const ticker of AI_CAPEX_TICKERS.filter((t) => !reused.has(t))) {
     const cik = cikMap ? cikMap.get(ticker) : null;
     if (!cik) { missing.push(ticker); continue; }
     let reduced = { annual: [], ttm: null };
@@ -12123,7 +12139,7 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
   };
   // Rank companies by latest-FY spend (biggest spenders first) for the table.
   companies.sort((a, b) => b.fyLatest.val - a.fyLatest.val);
-  return { builtAtIso, companies, totals, missing, stale: false };
+  return { builtAtIso, secReadDate: reuseSec ? prior.secReadDate : secDay, ...(reuseSec ? { secReused: true } : {}), companies, totals, missing, stale: false };
 }
 
 async function readPriorAiCapex() {
@@ -42122,8 +42138,9 @@ async function main() {
   }
   // The 19:00 ET after-hours read (scripts/earnings-after-hours.mjs, job-owned,
   // read before the wipe): each priced evening move goes on its print.
+  const earningsAfterHoursFile = await readPriorDataJson(EARNINGS_AFTER_HOURS_KEY);
   try {
-    const { stamped } = stampAfterHoursReads(earningsHxStore, await readPriorDataJson(EARNINGS_AFTER_HOURS_KEY));
+    const { stamped } = stampAfterHoursReads(earningsHxStore, earningsAfterHoursFile);
     if (stamped) console.log(`Earnings history: ${stamped} after-hours move(s) from the 19:00 ET read stamped on their prints`);
   } catch (err) {
     console.log(`After-hours earnings read not folded in: ${err.message}`);
@@ -45623,6 +45640,8 @@ async function main() {
     // after the data wipe, so it was always reported missing; use the copy read
     // before the wipe (audit 2026-11-12).
     if (!sourcePayloads.has(OVERNIGHT_PREOPEN_KEY) && overnightPreopenFile) sourcePayloads.set(OVERNIGHT_PREOPEN_KEY, { payload: overnightPreopenFile });
+    // Same for the 19:00 ET after-hours earnings read (2026-12-22).
+    if (!sourcePayloads.has(EARNINGS_AFTER_HOURS_KEY) && earningsAfterHoursFile) sourcePayloads.set(EARNINGS_AFTER_HOURS_KEY, { payload: earningsAfterHoursFile });
     // The Webull data logs are request-time files read before the wipe
     // (webullW3): report the newest session each holds. A log switched off
     // in Owner Settings reads as written with no date; one that is on but

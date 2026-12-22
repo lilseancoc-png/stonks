@@ -8,7 +8,9 @@
 // the data queue one after another, waiting for each); then opens or updates
 // one GitHub issue labeled data-lost when something is still missing (the
 // email), pings DISCORD_ALERT_WEBHOOK_URL when that secret is set, and closes
-// the issue after a clean day. Never fails its job: errors are warnings.
+// the issue after a clean day. The job turns red when it opens or refreshes
+// that issue (so GitHub emails the failure too) and on its own crash; a
+// failed GitHub read along the way is only a warning.
 //
 // Env: GH_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SERVER_URL,
 // GITHUB_RUN_ID (set by Actions); COLLECT_OR_LOSE = on (default) | alert

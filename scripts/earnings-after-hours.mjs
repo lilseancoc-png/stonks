@@ -7,13 +7,15 @@
 // entry into data/earnings-after-hours.json. The next bake stamps each move
 // onto its print in the earnings history. Free Yahoo data only; no AI.
 //
-// Usage: node scripts/earnings-after-hours.mjs [--force] [--now=ISO]
-//   --force  run outside 17:00-21:59 ET on a trading day (testing only; the
-//            entry is marked forced, the freshness check refuses it and the
-//            bake never stamps it)
-// When GITHUB_OUTPUT is set, a written file adds `written=true` to it.
+// Usage: node scripts/earnings-after-hours.mjs [--force] [--now=ISO] [--marker=FILE]
+//   --force   run outside 17:00-21:59 ET on a trading day (testing only; the
+//             entry is marked forced, the freshness check refuses it and the
+//             bake never stamps it)
+//   --marker  a file to create once the read is written, so the workflow
+//             checks and pushes only a fresh read (the hydrated copy of the
+//             file is already on disk before this runs)
 
-import { readFile, writeFile, mkdir, readdir, appendFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
@@ -47,6 +49,7 @@ async function main() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");
   const nowArg = args.find((a) => a.startsWith("--now="));
+  const markerArg = args.find((a) => a.startsWith("--marker="));
   const nowMs = nowArg ? Date.parse(nowArg.slice(6)) : Date.now();
   if (!Number.isFinite(nowMs)) throw new Error("invalid --now");
   const clock = etClock(nowMs);
@@ -72,8 +75,10 @@ async function main() {
   const file = mergeAfterHoursFile(prior, entry, { builtAtIso: new Date().toISOString() });
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(resolve(DATA_DIR, EARNINGS_AFTER_HOURS_KEY), JSON.stringify(file), "utf8");
-  if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, "written=true\n");
-  // Public log: counts only.
+  if (markerArg) await writeFile(resolve(markerArg.slice(9)), capturedAtIso, "utf8");
+  // Public log: counts only. Reporters with no price at all usually mean the
+  // quote call failed; say so, so the run log shows it.
+  if (entry.reporters.length && !entry.priced) console.log(`::warning::after-hours earnings read: no after-hours price for any of ${entry.reporters.length} reporter(s).`);
   console.log(`after-hours earnings read ${clock.date}: ${entry.reporters.length} after-close reporter(s), ${entry.priced} priced, ${entry.pending} with no after-hours print yet; ${Object.keys(chains).length} names read, ${file.days.length} evening(s) kept.`);
 }
 

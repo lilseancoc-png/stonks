@@ -20,6 +20,25 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **Same-evening "collect or lose" check** (Owner's data collection review): after the 19:00 ET Daily dispatch, `scripts/collect-or-lose.mjs` (`lib/collect-or-lose.mjs`, workflow `collect-or-lose.yml`, own queue) checks that today's close bake, after-close flow scan, evening OI scan and Webull data save ran and saved, re-runs each one that did not, once (the close bake as a titled "Close bake recovery" run, only while it can still be rebuilt), and opens one `data-lost` issue (dates, job names and run links only) and turns the run red when a day's data could not be collected, so GitHub emails it; closed on the next clean evening. Repo variable `COLLECT_OR_LOSE` on / alert / off. Test `node scripts/collect-or-lose-smoke.mjs`.
+- **7 PM ET after-hours read for after-close reporters**: the 19:00 ET transcripts run reads one batched Yahoo quote for that day's after-close reporters plus SPY / QQQ / IWM (`scripts/earnings-after-hours.mjs`, `lib/earnings-after-hours.mjs`, Owner-internal `earnings-after-hours.json`, scanner owner `overnight`, freshness-checked before its push), and the next bake stamps each print's close-to-7 PM move as `ahMovePct` in the earnings history; the stock page's earnings table shows it as "After hours". No AI. Test `node scripts/earnings-after-hours-smoke.mjs`.
+- **Webull data saver can run on the GitHub runner** (`lib/webull-data/local.mjs`, `WEBULL_DATA_RUNNER` auto / github / vercel): with `WEBULL_APP_KEY` / `WEBULL_APP_SECRET` as Actions secrets the 16:40 ET job saves option bars and snapshots straight to the store instead of through the paused Vercel route.
+
+### Changed
+- **A Yahoo crumb lockout stops the run's Yahoo calls for a cool-down** (`lib/yahoo-session.mjs`): repeated 429 / crumb refusals in a short window trip one shared breaker in the bake and the scanners, which waits and tries once more instead of firing hundreds of refused calls (Dec 17's close build sent 249 in 55 seconds and got 0 of 83). Test `node scripts/yahoo-lockout-smoke.mjs`.
+- **The Daily router takes a dispatch up to 5 minutes late** for its slot (it matched the exact minute, so a late cron-job.org call skipped green); the Top Picks watchdog counts the same window (`ROUTER_LATE_MAX_MIN`).
+- **Kalshi's market list is read to its end across builds**: a list longer than the page cap goes on from its cursor next build, up to six tries a day (`kalshiOpenEvents`, `KALSHI_DISCOVERY_TRIES`).
+- **Flow and OI scans keep their raw data when "main moved" stops the commit** (`scripts/scan-on-current-main.sh`), and the close bake archives its chains before it refuses to publish.
+- **AI CapEx reads SEC once per ET day**: later builds reuse the morning's company facts (about 60 SEC calls a build before) and rebuild only the guidance, outlook and totals; a name SEC did not answer is asked again every build.
+- **Source health counts refused reads on the prediction markets**: each venue block carries `errors` and `firstError`, and Kalshi `cutShort` while the day's list is not read to its end; the Kalshi and Polymarket rows read partial from 5 refused reads (Polymarket's price history answered HTTP 410 for days while the row read ok).
+
+### Fixed
+- **The stock page's earnings implied move reads as a percent**: the earnings minis and the next-report callout showed the stored fraction (±0.07 as ±0.1%).
+- **The Valuation lab's StockTwits line says the count is out of a 30-post sample**, as the stock page already does.
+
 ## 2026-12-20
 
 ### Added

@@ -391,6 +391,11 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   ok('after six tries in a day the cut-short listing stands', tryDates.slice(0, 4).every((d) => d !== etDate(NOW)) && tryDates[4] === etDate(NOW) && !dn.state.discoveryTries && !dn.state.kalshiListing);
   const full = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch });
   ok('a complete listing is read once a day', full.state.discoveredDate === etDate(NOW) && !full.state.discoveryTries);
+  // Source health sees refused reads and a list cut short (2026-12-22).
+  ok('a cut-short list and its refused page are counted for source health', d1.status.venues.kalshi.cutShort === true && d1.status.venues.kalshi.errors >= 1);
+  ok('a complete list is not flagged', !full.status.venues.kalshi.cutShort && full.status.venues.kalshi.errors === 0);
+  const pubCut = buildPredictionPublic(d1.state, d1.status, { nowMs: NOW });
+  ok('the public venue block carries the count and the flag', pubCut.venues.kalshi.cutShort === true && pubCut.venues.kalshi.errors >= 1 && /^kalshi: /.test(pubCut.venues.kalshi.firstError || ''));
   // A listing longer than the page cap goes on from its cursor next build
   // (same min_close_ts), and the day is read once the list ends.
   const longLog = [];

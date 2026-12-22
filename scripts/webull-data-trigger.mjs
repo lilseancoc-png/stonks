@@ -183,7 +183,7 @@ async function main() {
     if (strict) process.exitCode = 1;
     return;
   } else if (mode !== "vercel") {
-    console.log(`Webull data: ${keys ? "no full store login here" : "no Webull keys on this runner"}; pinging the Vercel runner.`);
+    console.log(`Webull data: ${keys ? "no full store login here" : "no Webull keys on this runner yet (Actions secrets WEBULL_APP_KEY and WEBULL_APP_SECRET)"}; pinging the Vercel runner.`);
   }
   const out = await pingVercel({ secret, url, deadline });
   report("", out);
