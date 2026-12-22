@@ -116,7 +116,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-5` picker** (`nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-6` picker** (`nba-market-5` before 2026-12-22, `nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose lowest conservative estimate is above 45% (above 50% under
@@ -151,6 +151,66 @@ confirmed" reason line; its expiry follows the injury report, not a lineup
 read. A player missing from a posted lineup, or listed under another id, still
 blocks. Owner Settings switch "NBA lineup fallback"
 (`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
+
+**`nba-market-6`: the NBA's official injury report (2026-12-22, Owner: "Read
+PropLine official_status (the NBA official injury report), with the NBA
+injury PDFs as backup").** Teams file the official report with the league,
+which since 2025-12-22 posts it every 15 minutes as a PDF
+(`https://ak-static.cms.nba.com/referee/injury/Injury-Report_<date>_<HH>_<MM><AM|PM>.pdf`,
+US Eastern time; a slot with no report answers 403). ESPN's list was the only
+source before, and it can lag a team's filing. `lib/sports/nba-official.mjs`
+reads the official designation two ways, one row shape:
+
+- **PropLine's injury feed** (`/v1/sports/basketball_nba/injuries`, the same
+  key; one more request per NBA source read, so about 24 to 48 a day at the
+  current scan pace): each player's `official_status` (Out, Doubtful,
+  Questionable, Probable, Available), `official_reason`,
+  `official_report_at` and `official_game_at`. Rows with no official status
+  are left out (ESPN's list already has them). A key the feed refuses (401,
+  403 or 404) is not asked again for six hours in the same process, so a warm
+  Vercel instance does not spend a request on every page or MCP read.
+- **The league's PDF** when PropLine refuses, fails or carries no official
+  status: the 15-minute slots of the last two hours, then each hour back to
+  twelve (18 probes and 9 seconds at most, free, no key, no PropLine
+  request), read by a small PDF text reader built in (Flate streams, object
+  streams, ToUnicode maps, the text operators; no dependency) and parsed row
+  by row (date, time and matchup carry down; "Last, First" becomes "First
+  Last", lowercase name particles such as "da Silva" kept; a wrapped reason
+  joins its row; "NOT YET SUBMITTED" teams are counted). When a reason wraps,
+  the league's PDF can print its first line above the player's row, so that
+  piece of text lands on the player above: reason text only, never a
+  status.
+
+`overlayOfficial` lays the official rows over ESPN's: for each player the
+report lists for a game not started more than four hours ago, from a report
+under a day old, his next game's status replaces ESPN's (a game already under
+way counts only when no later game of his is listed) (ESPN's wording stays
+as `espn_status`, plus `status_source: 'nba_official'`, `official_reason`,
+`official_report_utc`), and players only the official report lists are added
+(`official_only`). A player it leaves out keeps ESPN's status (a team that has
+not filed yet lists nobody). One designation is kept per player, his next
+game's: on a day the report lists a player only for tomorrow's game, tonight's
+pick on him reads that status (it can only skip a pick, never add one). So a player the league lists Available or
+Probable plays, and one it lists Out or Doubtful is skipped even when ESPN
+lags. Everything that reads `injuries.reports` gets it: the props board,
+best bets, safe overs, the teammates-out forecast input and the MCP
+(`sports_get_player` and evaluate show `status_source`, `espn_status` and
+`official_report`). The official report never replaces a failed ESPN read:
+ESPN's list also holds players out long term and games the day's report does
+not cover yet, so with ESPN down the board still waits. The injury-report
+lineup fallback names which report it read (`lineup.report`: `nba_official`
+or `espn`); issued picks keep `injury_source` and `official_report_utc`, and
+`availability` rows keep `status_source`. The scan log adds
+`official=<state>:<source>` with counts only (players, matched, changed,
+added, teams not submitted; on the PDF path the PropLine state and probes),
+and Data Health a `nba_official` feed state. Owner Settings switch "NBA
+official injury report" (`SPORTS_NBA_OFFICIAL_INJURIES=0`) goes back to ESPN
+only (`nba-market-5`). The overlay is data, so the other rule sets (3, 4)
+read it too while the switch is on. The PDF reader is checked on PDFs the test
+builds, not on a real league file (the build sandbox cannot reach nba.com):
+the first live reads show in the scan log, and a PDF that reads but yields no
+rows is `unparsed`. No AI. Test `node scripts/sports-nba-official-smoke.mjs`
+(run by `sports-nba-smoke`).
 
 **Pass log and freshness (2026-12-13).** Each NBA scan under the selective
 rules writes, per upcoming game, why it had no pick pair into the prop record
