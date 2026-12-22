@@ -23,6 +23,7 @@ import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } fro
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
 import { i18nPickerHtml, i18nHeadScript } from './i18n-client.mjs';
+import { shellRiskFreeRate } from '../../lib/render-risk-free-rate.mjs';
 import { enginesSection } from './engines-client.mjs';
 import { ownerControlsBanner, ownerControlsPanel } from './owner-controls-client.mjs';
 
@@ -2124,7 +2125,7 @@ function strategiesSection() {
   </section>`;
 }
 
-export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sectorOverviews = {}, recentlyEnded = [], macroHeadlines = [], unusual = null, spots = {}, fearGreed = null, macro = null, volumeFlags = null, marketBackdrop = null, nextFomcDates = [], oi = null, assetVersion = null, assetVersions = null, renderedAtIso = null, dataDir = null }) {
+export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sectorOverviews = {}, recentlyEnded = [], macroHeadlines = [], unusual = null, spots = {}, fearGreed = null, macro = null, volumeFlags = null, marketBackdrop = null, nextFomcDates = [], oi = null, riskFreeRate = null, assetVersion = null, assetVersions = null, renderedAtIso = null, dataDir = null }) {
   const tickerCount = symbols.length;
   // Backfill industry on narratives loaded from older trends.json snapshots
   // (pre-taxonomy builds didn't tag one). Also accept legacy `triggers` as
@@ -2197,6 +2198,9 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
     oiMeta: oi
       ? { scannedAt: oi.scannedAt || null, scanType: oi.scanType || null }
       : null,
+    // The calculators' risk-free rate. It moves on most builds, so it lives
+    // here and not in app.js, which visitors keep until its code changes.
+    riskFreeRate: shellRiskFreeRate(riskFreeRate),
   };
   let inlineManifest;
   if (dataDir) {
@@ -2224,7 +2228,7 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
-<title>stonks</title>
+<title>Mingstreet</title>
 <meta name="description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2234,10 +2238,10 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta property="og:type" content="website">
-<meta property="og:title" content="stonks">
+<meta property="og:title" content="Mingstreet">
 <meta property="og:description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="stonks">
+<meta name="twitter:title" content="Mingstreet">
 <meta name="twitter:description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2255,12 +2259,12 @@ ${i18nHeadScript()}
     <button id="side-nav-toggle" class="icon-btn side-nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="true" aria-controls="side-nav">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
-    <a class="brand" href="/" aria-label="stonks home">
+    <a class="brand" href="/" aria-label="Mingstreet home">
       <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
         <circle cx="11" cy="11" r="3.3" fill="currentColor"/>
         <circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.4 2.6" opacity="0.55"/>
       </svg>
-      <span class="brand-word">stonks</span>
+      <span class="brand-word">Mingstreet</span>
     </a>
     </div>
     <nav class="site-nav">
@@ -2273,7 +2277,7 @@ ${i18nHeadScript()}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.25.5c1.6.4 2.9 1 4.1 1.8a13.5 13.5 0 0 0-11.5 0c1.2-.8 2.6-1.4 4.1-1.8L11.6 3A19.8 19.8 0 0 0 6.7 4.4 20.6 20.6 0 0 0 3 18.6 19.9 19.9 0 0 0 8 21l.6-.9c-.9-.3-1.7-.7-2.4-1.2.2-.1.4-.3.6-.4a14.2 14.2 0 0 0 12.4 0c.2.1.4.3.6.4-.7.5-1.5.9-2.4 1.2l.6.9a19.9 19.9 0 0 0 5-2.4 20.6 20.6 0 0 0-3.7-14.2ZM9 15.3c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
         <span>Join Discord</span>
       </a>
-      <a class="donate-btn" href="${KO_FI_URL}" target="_blank" rel="noopener" aria-label="Support stonks on Ko-fi" title="Support stonks on Ko-fi">
+      <a class="donate-btn" href="${KO_FI_URL}" target="_blank" rel="noopener" aria-label="Support Mingstreet on Ko-fi" title="Support Mingstreet on Ko-fi">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M7.5 11.5c1-1.4 3-1.4 4 0 1-1.4 3-1.4 4 0 0 2.2-2 3.5-4 4.7-2-1.2-4-2.5-4-4.7Z"/></svg>
         <span>Support</span>
       </a>
@@ -3185,7 +3189,7 @@ ${i18nHeadScript()}
   <div>Built <span id="footer-built-time" class="muted" data-built-at="${builtAtIso}">checking&hellip;</span></div>
   <div class="muted">All analytical and editorial content is AI-generated or algorithmically produced and may be wrong. Verify independently. Data: third-party sources. For information only — not investment advice.</div>
   <div><a class="foot-discord" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Discuss the research in our Discord</a></div>
-  <div><a class="foot-support" href="${KO_FI_URL}" target="_blank" rel="noopener">Support stonks on Ko-fi</a></div>
+  <div><a class="foot-support" href="${KO_FI_URL}" target="_blank" rel="noopener">Support Mingstreet on Ko-fi</a></div>
   <div><a href="/?tab=privacy">Privacy Policy</a> · <a href="/?tab=terms">Terms of Use</a> · <a href="/?tab=glossary">Words used on this site</a> · <a href="/?tab=contact">Send us a message</a> · <button type="button" class="link-btn foot-kb" data-kb-help>Keyboard shortcuts</button></div>
   <div class="muted foot-credit">Price charts by <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts&trade;</a>, Copyright &copy; 2025 TradingView, Inc.</div>
 </footer>

@@ -42887,7 +42887,7 @@ async function main() {
     }
   }
   const css = renderStylesCss();
-  const js = renderAppJs({ riskFreeRate });
+  const js = renderAppJs();
   const streaksJs = await readFile(resolve(ROOT, "js", "streaks.js"), "utf8");
   const html = renderHtml({
     symbols,
@@ -42905,6 +42905,7 @@ async function main() {
     marketBackdrop,
     nextFomcDates,
     oi: oiTracker,
+    riskFreeRate,
     dataDir: DATA_DIR,
     renderedAtIso: builtAtIso,
     assetVersions: {

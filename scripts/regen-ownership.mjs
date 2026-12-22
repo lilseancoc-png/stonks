@@ -10,9 +10,7 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 
 const root = new URL('../', import.meta.url);
 const [originalApp, originalCss, originalHtml] = await Promise.all(['app.js', 'styles.css', 'index.html'].map(f => readFile(new URL(f, root), 'utf8')));
-const rate = originalApp.match(/var RFR = ([^;]+);/)?.[1], meta = originalApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert(rate && meta, 'existing rate provenance required');
-const rendered = renderAppJs({ riskFreeRate: Number(rate), riskFreeRateMeta: JSON.parse(meta) });
+const rendered = renderAppJs();
 const first = '  // --- 13F filings tab ', last = '  // --- Fear & Greed tab ';
 function section(text) {
   const start = text.indexOf(first), end = text.indexOf(last, start);

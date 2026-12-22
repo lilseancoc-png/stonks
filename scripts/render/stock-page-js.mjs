@@ -440,7 +440,7 @@ export function renderStockPageJs() {
       if (t) t.textContent = title;
       var b = pane.querySelector('.wf-blurb');
       if (b) b.textContent = blurb || '';
-      try { document.title = title + ' · stonks'; } catch (_) {}
+      try { document.title = title + ' · Mingstreet'; } catch (_) {}
     }
     function pickTiles(syms){
       return '<div class="stp-pick-grid">' + syms.map(function(s){

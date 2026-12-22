@@ -22,6 +22,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-22
 
+### Changed
+- **The site calls itself Mingstreet everywhere** (Owner's pick from the site review): the header, browser titles, share cards, sign-in page, Terms and the four translations said "stonks" while the home-screen app and the address said Mingstreet. Saved settings, private-store names and page addresses keep their old internal names.
+
+### Perf
+- **A data build no longer makes every visitor download `app.js` again** (site review): the risk-free rate was baked into that file, so 21 of the 23 bot rewrites from Dec 14 to 18 changed nothing else and still gave it a new address. The rate now sits in the page's inline manifest (`lib/render-risk-free-rate.mjs`) and `renderAppJs()` takes no data.
+- **`app.js` and `styles.css` ship about a quarter smaller**: the deploy step (`scripts/prepare-vercel.mjs`, `lib/deploy-assets.mjs`) writes minified copies to `public/` only (compressed: 1.39 to 1.07 MB and 234 to 175 KB). The committed files stay readable, any problem ships them as they are, and `MINIFY_ASSETS=0` turns it off. New build-time package: `esbuild`.
+
 ### Fixed
 - **The strategy engines count trading sessions, not weekdays, around holidays** (Owner's second math and logic check): the report countdown (`sessionsApart` in `lib/engines/earn.mjs`), the re-entry cooldown and dip-ladder window (`lib/engines/book.mjs`) and the learning pause and hold (`lib/engines/learn.mjs`) counted NYSE holidays as sessions, so on the Thursday before MLK Day a Tuesday report read three sessions away instead of two and slipped past Reversion's two-session stand-aside, and the run-in window (4 to 9 sessions) and the six-session report check were off by a day around holidays. They now share one counter with the trade chances, `sessionsBetween` / `addSessions` in `lib/us-equity-calendar.mjs` (weekdays for a year past the table). Entry timing near a holiday only; no AI call.
 - **The morning Brief after a Monday holiday finds Friday's after-close reports** (same check): `previousSessionKey` in `lib/brief-extended-hours.mjs` steps back to the last NYSE session (`previousTradingDate`) instead of the last weekday, which was the holiday itself.
