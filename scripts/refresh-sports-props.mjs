@@ -22,7 +22,8 @@ import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, readSportsJson, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
-import { recordFeedHealth, quotaView } from '../lib/sports/feed-health.mjs';
+import { recordFeedHealth, quotaView, loadFeedHealth } from '../lib/sports/feed-health.mjs';
+import { budgetFor, partsAfterBudget, budgetLine } from '../lib/sports/propline-budget.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
 import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
@@ -41,7 +42,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_PROPLINE_BUDGET'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -219,7 +220,17 @@ for (const sport of requested ? [requested] : ALL) {
     // moneylines read only rides with it (loadPropSources' gameLinesJob).
     // Leaving it out meant no soccer game line was ever archived.
     const pmRate = venueRec?.state === 'ok' ? pmUsFeeRate(venueRec) : null;
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), ...(pmRate != null ? { feeRates: { polymarket_us: pmRate } } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
+    // PropLine request budget (2026-12-22, lib/sports/propline-budget.mjs):
+    // the day's count from the last scans decides which display-only reads
+    // this one leaves out; the NBA research collector reads nothing once the
+    // key is low. Lines, injuries and player prices always read.
+    const budget = budgetFor(await loadFeedHealth(store).catch(() => null), sport, { research: !gameLines });
+    if (budget.level !== 'ok' && budget.level !== 'off') console.log(budgetLine(sport, budget));
+    if (budget.skip_all) continue;
+    const wanted = ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])];
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), ...(pmRate != null ? { feeRates: { polymarket_us: pmRate } } : {}),
+      parts: partsAfterBudget(wanted, budget), ...(budget.drop.includes('extra_books') ? { skip: ['extra_books'] } : {}) });
+    sources.propline_budget = { level: budget.level, drop: budget.drop };
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     if (sources?.injuries?.state === 'ok') injuriesRead = sources.injuries;
     sourcesRead = sources;
@@ -241,7 +252,8 @@ for (const sport of requested ? [requested] : ALL) {
       + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
       + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
       + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')
-      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '');
+      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '')
+      + (Number.isFinite(sources.propline_requests) ? ` propline_sent=${sources.propline_requests}` : '') + ` budget=${budget.level}`;
     feeds = `${retried} lines=${sources.lines?.state || '?'}${code(sources.lines?.http_status)} injuries=${sources.injuries?.state || '?'}` + (sport === 'nba'
       || sport === 'mlb' || sport === 'soccer'
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
