@@ -65,6 +65,15 @@ try {
     check((await s.page.locator('#crowd-root table tbody tr').count()) >= 5, 'perps: stock rows');
     check(/Stock perpetuals on Kalshi/.test(await s.page.locator('#crowd-root').innerText()), 'perps: Kalshi section');
     check((await s.page.locator('#crowd-root .crd-sub table tbody tr').count()) >= 5, 'perps: Kalshi stock rows');
+    {
+      // Kalshi quotes per 0.02-share contract; the page shows per-share marks
+      // and names its index perp by Kalshi's own title.
+      const kText = await s.page.locator('#crowd-root .crd-sub').filter({ hasText: 'Stock perpetuals on Kalshi' }).first().innerText();
+      check(/US500/.test(kText) && /Kalshi index/.test(kText), 'perps: Kalshi index named by its own title');
+      const marks = [...kText.matchAll(/\$(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+      check(marks.length >= 5 && marks.some((v) => v > 20), 'perps: Kalshi marks are per share, not per contract');
+      check(!/\bSPX\b/.test(kText), 'perps: the Kalshi index is never labeled SPX');
+    }
     check(!server.asks.data.includes(CROWD_OWNER_KEY), 'public: crowd-owner.json was never requested');
     check(server.asks.data.includes(CROWD_KEY), 'public: crowd.json was requested');
     // The chosen tab is remembered across a reload.

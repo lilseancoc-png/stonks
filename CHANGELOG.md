@@ -20,6 +20,17 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **ANT (Anthropic) is back on the tracked list** (Owner: "add 1-4" from the emerging-markets research): its options began trading Nov 23 and it joined the Nasdaq-100 Dec 21, so it gets the full bake, grade, news read and chain like the other 83 names, and leaves the wide tier's extras. About $0.015-0.02 of AI a trading day.
+- **Real share-unlock dates from the prospectus**: a hand-kept table (`LOCKUP_SCHEDULES` in `lib/market-dates.mjs`) puts every step of Anthropic's lock-up release on the Calendar, the .ics feed, the event desk's new Share unlocks table and MCP `get_event_risk`, instead of one 180-day estimate; each step is sized against the shares already trading. The strategy engines hold back new longs from two sessions before a step that frees a tenth or more of them (shadow-tracked as the `unlock` gate; Owner Settings `ENGINES_UNLOCK_GATE`). No AI.
+- **Kalshi stock perps on the Crowd & positioning page**: Kalshi's US stock perpetual futures (mark against the last US close, daily funding, open interest) are read every bake and before the open, shown on the Perps tab, logged as shadow keys `kpg` / `kpf` and flagged against open trades they go against. Logged only; nothing trades them. No AI.
+- **Memory turn watch on the RAM prices page**: the Friday read adds TrendForce's DRAM contract prices and Korea Customs' early chip-export figures, and three fixed signs (spot over 30 days, spot premium over contract, Korean chip exports) give a turn-down or upturn watch on a new card, two shadow gauges and one context line in the AI grader for MU, SNDK and WDC (Owner Settings `PICKS_GRADER_MEMORY`, about $0.003 a day at most). See `docs/memory-turn.md`.
+
+### Changed
+- **Shadow signals version 11** (`kpg`, `kpf`, `dramCg`, `krChip`) and the AI grader context stamp `2026-12-22-full:...,memory`, with a dated Track Record divider.
+
 ## 2026-12-20
 
 ### Added

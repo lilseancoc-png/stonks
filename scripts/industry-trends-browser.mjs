@@ -50,12 +50,17 @@ const ram = buildRamPricesPayload({
   builtAtIso: iso(scanMs),
   spot: { updatedAt: dateOf(scanMs) + ' 10:00', items: [
     { name: 'DDR5 16Gb (2Gx8) 4800/5600', sessionAvg: 30, sessionHigh: 31, sessionLow: 29, dailyChangePct: 1 },
+    { name: 'DDR4 16Gb (2Gx8) 3200', sessionAvg: 55, sessionHigh: 56, sessionLow: 54, dailyChangePct: 0.5 },
+    { name: 'DDR4 16Gb (2Gx8) eTT', sessionAvg: 10.3, sessionHigh: 10.5, sessionLow: 10.1, dailyChangePct: 0 },
     { name: 'DDR4 8Gb (1Gx8) 3200', sessionAvg: 5, sessionHigh: 5.2, sessionLow: 4.9, dailyChangePct: -1 },
   ] },
   // Memory turn watch (2026-12-22): spot barely over contract and Korea's
   // chip exports slowing, so two of three signs light a turn-down watch.
+  // Rows as TrendForce's free contract table lists them (checked live that
+  // day): DDR4 chips and modules, no DDR5 chip row; the eTT spot row is
+  // never paired.
   contract: { sourceName: 'TrendForce DRAM contract', sourceUrl: 'https://www.trendforce.com/price/dram/dram_contract', period: '2H Dec', updatedAt: dateOf(scanMs) + ' 15:00', items: [
-    { name: 'DDR5 16Gb 2Gx8', high: 31, low: 28, avg: 29.5, changePct: 1.2, key: 'DDR5|16Gb|2Gx8' },
+    { name: 'DDR4 16Gb 2Gx8', high: 56, low: 52, avg: 54, changePct: 1.2, key: 'DDR4|16Gb|2Gx8' },
     { name: 'DDR4 8Gb 1Gx8', high: 5.1, low: 4.8, avg: 4.95, changePct: -0.5, key: 'DDR4|8Gb|1Gx8' },
     { name: 'DDR5 8GB SO-DIMM', high: 175, low: 160, avg: 165, changePct: 24.06, key: null },
   ] },
@@ -193,7 +198,7 @@ try {
       check((await turn.locator('.rp-turn-sign').count()) === 3, tag + ' ram: three sign tiles');
       check(!/NaN|undefined|null/.test(turnText), tag + ' ram: no raw values on the turn card');
       await turn.locator('[data-rp-section="contract"] summary').click();
-      check((await turn.locator('.rp-turn-table tbody tr').count()) === 2, tag + ' ram: two matched chips in the contract table (the module row has no chip match)');
+      check((await turn.locator('.rp-turn-table tbody tr').count()) === 2, tag + ' ram: two matched chips in the contract table (the module and eTT rows have no match)');
       const problems = await pageProblems(s);
       check(problems.length === 0, tag + ' ram: ' + problems.join(' | '));
       await s.page.screenshot({ path: resolve(output, 'ram-' + tag + '.png'), fullPage: true });

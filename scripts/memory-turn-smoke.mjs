@@ -62,6 +62,10 @@ const spot = {
     { name: "DDR4 16Gb (2Gx8)3200", sessionAvg: 52.5, m1Pct: -12.5 },
     { name: "DDR4 16Gb (1Gx16)3200", sessionAvg: 50, m1Pct: -11 },
     { name: "DDR4 8Gb (1Gx8) 3200", sessionAvg: 28.0, m1Pct: -6 },
+    // Lower-grade "eTT" chips (live 2026-12-22: $10.31 against $66) are
+    // never set against a contract price.
+    { name: "DDR4 16Gb (2Gx8) eTT", sessionAvg: 10.3, m1Pct: -2 },
+    { name: "DDR5 16Gb (2Gx8) eTT", sessionAvg: 30, m1Pct: -1 },
   ],
 };
 const gap = spotContractGap(spot, contract);
@@ -69,8 +73,12 @@ eq(gap?.pairs.length, 3, "three chips match (the 1Gx16 part has no contract row)
 eq(gap?.pairs.find((p) => p.key === "DDR4|16Gb|2Gx8")?.gapPct, 2.9, "52.50 spot over 51.00 contract = +2.9%");
 eq(gap?.pairs.find((p) => p.key === "DDR4|16Gb|2Gx8")?.gapUsd, 1.5, "gap in dollars");
 eq(gap?.medianPct, 2.9, "median of +3.0, +2.9, +1.8");
-const oldContract = { ...contract, updatedAt: "2026-10-30 15:00" };
-ok(spotContractGap(spot, oldContract)?.tooOld === true, "a contract 47 days older than spot is too old for a gap");
+eq(dramPartKey("DDR4 16Gb (2Gx8) eTT"), null, "eTT chips have no chip key");
+ok(!gap?.pairs.some((p) => /eTT/.test(p.spot)), "no eTT row is paired");
+// TrendForce's free contract table runs a month behind (2H Oct on Dec 22).
+ok(spotContractGap({ ...spot, updatedAt: "2026-12-22 18:10" }, { ...contract, updatedAt: "2026-10-30 15:00" })?.pairs.length === 3, "a contract 53 days old still gives a premium");
+const oldContract = { ...contract, updatedAt: "2026-10-01 15:00" };
+ok(spotContractGap(spot, oldContract)?.tooOld === true, "a contract 76 days older than spot is too old for a gap");
 eq(gmt8Ms("2026-12-16 08:00"), Date.UTC(2026, 11, 16, 0, 0), "GMT+8 time to UTC");
 
 // --- Korea periods and the list ---
