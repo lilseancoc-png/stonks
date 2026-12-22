@@ -1240,7 +1240,7 @@ Everything is data the build already holds in memory at a Top Picks run.
 | Macro | FRED 10-year and 2-year yields, the curve, fed funds, Chicago Fed financial conditions, the trade-weighted dollar, CPI, unemployment, the recession flag; the VIX curve; Fed, CPI and jobs dates; fund bars and chains |
 | Earnings | The stored report list (dates, sessions, EPS, surprise, guidance, implied move), reactions and run-ins from bars, the shared IV band |
 | Fundamentals | EPS growth and the beat record from the report list, estimate revisions, margins, cash flow, debt, forward P/E against the sector group, analyst targets |
-| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, FINRA short-sale volume, borrow, the hourly volume read |
+| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, borrow, the hourly volume read (FINRA short-sale volume is logged only since 2026-12-22, see "Order flow clean-up") |
 
 Every engine also gets the option chain, and every trade is stamped with the
 Regime Lab market type and the macro backdrop (Fed policy, inflation,
