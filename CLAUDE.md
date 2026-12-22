@@ -62,7 +62,13 @@ workflows hours late, so since 2026-11-20 the hourly flow scan and every Daily
 dispatch run `scripts/sports-on-time.mjs` (`lib/sports-on-time.mjs`), which
 dispatches only an overdue props scan, NBA research capture or data refresh;
 the crons stay as the evening and weekend backup (`SPORTS_ON_TIME=off` repo
-variable turns it off; test `node scripts/sports-on-time-smoke.mjs`). Records are JSON in
+variable turns it off; test `node scripts/sports-on-time-smoke.mjs`); since
+2026-12-22 a weekend keeper (`sports-sunday.yml`, `lib/sports-sunday.mjs`,
+Saturday and Sunday) stays up from the first morning trigger that lands and runs the same
+check hourly at :37 from 13:37 to 22:37 UTC, handing over to a follow-up run
+before the 6-hour job limit (`SPORTS_SUNDAY=off` repo variable; test
+`node scripts/sports-sunday-smoke.mjs`; the Update checker allows it 6 hours,
+`LONG_RUN_MINUTES`, and treats its replaced triggers as cancelled by design). Records are JSON in
 `_stonks/sports/v1/` (raw internal prefix, never published or synced), written
 by the `sports-data.yml` job, twice a day since 2026-11-11 (13:20 and 22:30
 UTC; `scripts/sports-ingest.mjs`, one shared ingest in `lib/sports/ingest.mjs`;
