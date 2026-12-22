@@ -36,14 +36,38 @@ await ok("account value: fresh read, stale read, fallback, none", () => {
   assert.equal(fresh.nav, 9990000); assert.equal(fresh.source, "webull");
   const stale = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - 4 * DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
   assert.equal(stale.nav, 9990000, "a Friday read is used at a Tuesday bake after a Monday holiday");
-  const old = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - 6 * DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
-  assert.equal(old.nav, null); assert.match(old.why, new RegExp(`more than ${NAV.maxAgeDays} days old`));
+  const old = chooseNav({ account: { nav: 9990000, asOf: new Date(NOW - (NAV.holdDays + 1) * DAY).toISOString() }, nowMs: NOW, today: "2026-12-02" });
+  assert.equal(old.nav, null); assert.match(old.why, new RegExp(`more than ${NAV.holdDays} days old`));
   // Thursday 2026-12-31 15:30 ET read, Monday 2027-01-04 10:00 ET bake (New Year's Day closed).
   const ny = chooseNav({ account: { nav: 9990000, asOf: "2026-12-31T20:30:00Z" }, nowMs: Date.parse("2027-01-04T15:00:00Z"), today: "2027-01-04" });
   assert.equal(ny.nav, 9990000, "Thursday to Monday over a holiday keeps the account value");
   const fb = chooseNav({ account: null, fallback: 30000000, nowMs: NOW, today: "2026-12-02" });
   assert.equal(fb.nav, 30000000); assert.equal(fb.source, "setting");
   assert.equal(chooseNav({ nowMs: NOW }).nav, null);
+});
+
+await ok("account value: the last read stands while the site is down", () => {
+  // The site was paused on 2026-12-17; the mirror's last read was that afternoon.
+  const asOf = "2026-12-17T20:30:00Z", prev = { used: 9990000, source: "webull", asOf };
+  const at = (iso, extra = {}) => chooseNav({ account: { nav: 9990000, asOf }, prev, nowMs: Date.parse(iso), today: iso.slice(0, 10), ...extra });
+  const day6 = at("2026-12-23T15:00:00Z");
+  assert.equal(day6.nav, 9990000, "day six: same sizing, not the fixed dollars"); assert.equal(day6.held, true); assert.equal(day6.source, "webull"); assert.equal(day6.asOf, asOf);
+  assert.match(day6.why, /No new Webull account read for 5 days/);
+  assert.equal(at("2027-01-04T15:00:00Z").nav, 9990000, "January's core reads too");
+  assert.equal(at("2027-02-01T15:00:00Z").nav, null, "not for ever");
+  const set = at("2026-12-23T15:00:00Z", { fallback: 12000000 });
+  assert.equal(set.nav, 12000000, "an Owner Settings value comes before an old read"); assert.equal(set.source, "setting");
+  // A jump that never got its second day does not slip in as the held value.
+  const pend = chooseNav({ account: { nav: 30000000, asOf }, prev: { ...prev, pending: { nav: 30000000, day: "2026-12-17" } }, nowMs: Date.parse("2026-12-23T15:00:00Z"), today: "2026-12-23" });
+  assert.equal(pend.nav, 9990000);
+  // Back up: a fresh read takes over at once.
+  const back = chooseNav({ account: { nav: 10100000, asOf: "2027-01-16T15:05:00Z" }, prev: day6.state, nowMs: Date.parse("2027-01-16T16:00:00Z"), today: "2027-01-16" });
+  assert.equal(back.nav, 10100000); assert.equal(back.held, undefined); assert.equal(back.why, undefined);
+  // The mirror's first run after the pause sizes from the same value.
+  const nav = { on: true, scale: 1, fallback: null };
+  const m = navForMirror({ account: { nav: 9990000, asOf } }, nav, Date.parse("2027-01-15T15:00:00Z"));
+  assert.equal(m.nav, 9990000); assert.equal(m.held, true);
+  assert.equal(navForMirror({ account: { nav: 9990000, asOf } }, nav, Date.parse("2027-02-15T15:00:00Z")), null);
 });
 
 await ok("account value: a big jump waits for a second day", () => {
