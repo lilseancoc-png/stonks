@@ -180,7 +180,12 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   // in, and the picks say the lineup was not confirmed.
   {
     const fallback = await normal(l, nbaSelectiveVersion({}));
-    assert.equal(fallback.rank_version, 'nba-market-5');
+    assert.equal(fallback.rank_version, 'nba-market-6');
+    assert.ok(fallback.games[0].picks.every((p) => p.lineup.report === 'espn'), 'no official read: the fallback says ESPN');
+    // nba-market-6 (2026-12-22): with the NBA's official report laid over
+    // ESPN's, the fallback names it.
+    const withOfficial = await normal({ ...l, injuries: { ...l.injuries, official: { state: 'ok', source: 'propline', report_utc: l.injuries.observed_utc } } }, 'nba-market-6');
+    assert.ok(withOfficial.games[0].picks.length === 2 && withOfficial.games[0].picks.every((p) => p.lineup.report === 'nba_official'));
     assert.equal(fallback.games[0].picks.length, 2, 'a missing lineup feed no longer passes every game');
     assert.ok(fallback.games[0].picks.every((p) => p.lineup_unconfirmed === true && p.lineup.source === 'injury_report' && p.lineup.confirmed === false && p.lineup.miss === 'feed_down'));
     assert.ok(fallback.games[0].picks.every((p) => p.evidence.some((e) => e.label === 'Lineup not confirmed')));
@@ -225,7 +230,7 @@ const view = () => recommendationsView({ selective: false, load: recordLoader(st
   // Looser price check (2026-12-04): the switch off puts the 50% rules back.
   const strict = await recommendationsView({ load: recordLoader(trackingStore), sport: 'nba', now, tz: 'America/Los_Angeles', sources: l, nbaVersion: nbaSelectiveVersion({ SPORTS_NBA_LOOSE_FLOOR: '0' }) });
   assert.equal(strict.rank_version, 'nba-market-3', 'the switch off goes back to nba-market-3');
-  assert.equal(nbaSelectiveVersion({}), 'nba-market-5');
+  assert.equal(nbaSelectiveVersion({}), 'nba-market-6');
   assert.equal(nbaMarketFloor('nba-market-3'), 0.5); assert.equal(nbaMarketFloor('nba-market-4'), 0.45);
   {
     const near = { lineup: { role: 'starter' }, role: { risk_flags: [] }, features: {}, market: { state: 'supported', low: 0.47 } };
