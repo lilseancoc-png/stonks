@@ -75,9 +75,10 @@ the same first build as #948) and each event also carries:
   call had them too), legal lines, financial rows and capital-allocation lines
   join the call block, so a risk said only on the call can become an event.
 
-**Priced in** (`pricedCheck`): the stock's move after SPY since the event
-against what a surprise that size usually moves it: 1.5 daily moves (20-day)
-per surprise point, at least 2% a point. **yes** at the full move in the
+**Priced in** (`pricedCheck`; rule replaced 2026-12-22, see "What the filing
+says, stories and priced in v3" below): the stock's move after SPY since the
+event against what a surprise that size usually moves it: 1.5 daily moves
+(20-day) per surprise point, at least 2% a point. **yes** at the full move in the
 event's direction, **partly** at half, **against** when it went the other way
 by half, **no** otherwise, **unclear** with no direction or no move to read.
 The read's own `priced` guess is kept beside it (`readPriced`).
@@ -353,6 +354,62 @@ and keeps scoring the logged ones. `ENGINES_EVENT_DESK` (auto / approved /
 off) decides whether the engines trade them. MCP `get_event_desk` returns them as
 `suggestions`. Cost $0 (no AI, no network). Test:
 `node scripts/event-suggest-smoke.mjs` (run by event-labels-smoke).
+
+
+## What the filing says, stories and priced in v3 (2026-12-22)
+
+From the NVIDIA case: the Nov 23 reinstatement filing and the Dec 9 pay filing
+were both logged as "Huang resigns" (-2), one earnings call was 24 of the 64
+logged items, the criminal charges and the late 10-Q read medium, and
+"priced in" took only SPY off each headline's move. Rules only, no AI call, no
+prompt change (no re-read of every stock; a stock with a fresh item 5.02
+filing is read once more because its filing line changed).
+
+- **The filing's own words** (`NEWS_FILING_READ`, `lib/sec-filing-news.mjs`):
+  each item 5.02 filing is opened once (at most 10 a pass, 3 tries) and read
+  by `leadershipRead` (`lib/corporate-structure/eightk.mjs`): `reinstate`,
+  `change`, `depart`, `appoint`, `pay` or `unclear`, with the sentence it came
+  from. Sentences dated more than 12 days before the filing, or "previously
+  disclosed", are background. The title names it ("Executive pay only, nobody
+  joins or leaves (Item 5.02)") and the read's input carries the sentence.
+  `applyFilingRead` corrects an event that contradicts it (a pay filing is
+  never a leadership change; a reinstatement or appointment is never an exit)
+  and keeps what the read said in `readSaid`. Stored rows are corrected where
+  the log is read (`applyFilingReads`), from the Leadership data's own read of
+  the same filing; the file is not rewritten.
+- **Late filings**: NT 10-Q, NT 10-K and NT 20-F notices are filing events
+  (`eventClass: "late-filing"`, `hard`, -1, high, needs review).
+- **Labels el3** (`EVENT_LABELS_V3`, needs v2; `seriousNews`): criminal charges
+  against the company or its leaders, a late SEC filing, and a company's or
+  filing's words that a loss could be material read high and needs review.
+  Opinions, guesses, low confidence, dropped charges and a story about someone
+  outside the company are left as v2 has them.
+- **Stories** (`assignStories`): `story` is one real event: every item from one
+  filing; every item from one call and the earnings and guidance headlines
+  within 3 days of it; management headlines within 3 days of a 5.02 filing;
+  every type one article was split into; and headlines of one type within 3
+  days that share most of their words. `firstAt` is its first report. The
+  review list shows one item per story (`also` = the rest), the engines get one
+  per story and direction, the grader one line per story and direction.
+- **Priced in v3** (`EVENT_PRICED_GROUP`, `lib/story-move.mjs`): the move runs
+  from the close before the story's first report and is split the way the
+  Valuation lab splits a move (`splitFit` in `lib/price-explain.mjs`): beta x
+  SPY, then the group beyond the market (the tracked sector fund, SMH for
+  chips, or else the equal-weight group of at least 3 covered names).
+  Regulatory and macro stories take off the market only, since they move the
+  whole group. A call after the close starts from that day's close. The bar is
+  one of the stock's usual OWN daily moves per surprise point (floor 1%),
+  growing with the square root of the sessions past the first two. **yes** at
+  the full move, or when the first two sessions made it and at least half has
+  held; **partly** at half; **against** at half the other way. The event keeps
+  `ownPct`, `vs`, `reactPct` beside the old `afterSpyPct`. With too little
+  history the check falls back to the move after SPY.
+
+The long reading for the shadow grade v2 (`gradeV2Long`) and the open-position
+flags (`lib/news-positions.mjs`) stay on the older move, so what they are being
+measured with does not change part way.
+
+Tests: `node scripts/look-ahead-news-smoke.mjs`.
 
 ## 2. News event log (Owner-only)
 

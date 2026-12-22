@@ -198,7 +198,7 @@ export function renderValuationLabJs() {
       var head = '<span class="vl-news-imp vl-news-' + escapeHtml(n.impact || 'medium') + '">' + escapeHtml(n.impact === 'high' ? 'High impact' : 'Medium impact') + '</span>' + (n.review ? '<span class="vl-news-rev">Needs review</span>' : '') +
         ' <b>' + escapeHtml(n.label || n.type || 'News') + '</b>' + (vlFin(n.surprise) ? ' (surprise ' + (n.surprise > 0 ? '+' : '') + n.surprise + ')' : '') + (when ? ' · ' + escapeHtml(when) : '');
       var what = n.detail || n.title || '';
-      if (vlFin(pr.afterSpyPct)) bits.push('Stock ' + vlPct(pr.afterSpyPct) + ' after SPY since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
+      if (vlFin(pr.ownPct) || vlFin(pr.afterSpyPct)) bits.push('Stock ' + (vlFin(pr.ownPct) ? vlPct(pr.ownPct) + (pr.vs === 'the market' || !pr.vs ? ' after the market' : ' against ' + pr.vs) : vlPct(pr.afterSpyPct) + ' after SPY') + ' since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
       if (n.preset && vlFin(n.modelMovePct)) bits.push('Matching input change moves the model value ' + vlPct(n.modelMovePct) + ' (to ' + vlMoney(n.valueWith) + ').');
       if (n.why && n.why.length) bits.push('Why flagged: ' + n.why.join('; ') + '.');
       var okLink = n.link && (String(n.link).toLowerCase().indexOf('https://') === 0 || String(n.link).toLowerCase().indexOf('http://') === 0);

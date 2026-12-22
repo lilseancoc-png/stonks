@@ -423,3 +423,4 @@ test("the two new files are Owner-only and read before the wipe", () => {
 
 console.log(`news-pipeline-smoke: ${passed} passed`);
 await import("./event-labels-smoke.mjs");
+await import("./look-ahead-news-smoke.mjs");

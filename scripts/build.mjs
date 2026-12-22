@@ -92,7 +92,9 @@ import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
-import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset, applyFilingReads, storyEventsFor } from "../lib/news-events.mjs";
+// Priced in per story, after the market and the stock's own group (2026-12-22).
+import { makeStoryMoves } from "../lib/story-move.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -30740,12 +30742,13 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
   const dataOf = {};
   for (const r of Array.isArray(scored) ? scored : []) if (r?.sym && r.data) dataOf[r.sym] = r.data;
   const spy = gi.spy || dataOf.SPY || null;
+  const moveFor = (sym, ev, data = dataOf[sym]) => (typeof gi.moveOf === "function" ? gi.moveOf(sym, ev) : eventMoveSince(ev, data, spy));
   let longBySym = null;
   const longFor = (sym) => {
     if (!longBySym) {
       try {
         longBySym = Array.isArray(gi.newsLogRows) && gi.newsLogRows.length
-          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => eventMoveSince(ev, dataOf[s], spy), volOf: (s) => dailyVolPct(dataOf[s]) })
+          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => moveFor(s, ev), volOf: (s) => dailyVolPct(dataOf[s]) })
           : {};
       } catch { longBySym = {}; }
     }
@@ -30772,8 +30775,8 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     if (!r?.sym) return "";
     const L = [];
     if (on.news) L.push(...safe(() => newsGraderLines(r, side, {
-      events: r.data?._newsEvents?.list || [], long: longFor(r.sym),
-      moveOf: (ev) => eventMoveSince(ev, r.data, spy), volPct: dailyVolPct(r.data), nowMs,
+      events: storyEventsFor(r.sym, r.data?._newsEvents?.list || [], gi.newsLogRows || []), long: longFor(r.sym),
+      moveOf: (ev) => moveFor(r.sym, ev, r.data), volPct: dailyVolPct(r.data), nowMs,
     })));
     if (on.valuation) {
       const row = gi.valuation?.rows?.[r.sym] || null;
@@ -41753,10 +41756,25 @@ async function main() {
   // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
   // each stock's revenue and market value. The stored log keeps the rows as
   // logged. Built on first use, after the chains are in.
+  // What each item 5.02 filing says (lib/corporate-structure/eightk.mjs, by
+  // rules), so a reinstatement or a pay filing logged as an exit before the
+  // site read the filing itself is corrected wherever the log is read.
+  const priorCorporate = await readPriorDataJson(CORPORATE_STRUCTURE_KEY);
+  const filingKindOf = (acc, sym) => (acc && sym ? priorCorporate?.companies?.[sym]?.eightK?.[acc]?.read || null : null);
+  // How far a stock moved on one story (lib/story-move.mjs): from the story's
+  // first report, after the market and its group (the tracked sector fund, or
+  // the covered names of its group). Read by the review list, the engines'
+  // event gate and the AI grader's news lines.
+  let storyMovesMemo = null;
+  const storyMoveOf = (sym, ev) => (storyMovesMemo ||= makeStoryMoves({
+    dataOf: (s) => chains?.[s] || null, spy: chains?.SPY || null,
+    groupOf: (s) => { const g = SPILLOVER_GROUP_OF.get(s); return g ? { label: g.label, etf: g.etf, members: g.members } : null; },
+    sessionOf: (s, d) => (chains?.[s]?.earningsHx?.events || []).find((x) => String(x?.date || "").slice(0, 10) === d)?.session || null,
+  }))(sym, ev);
   let newsLogRowsMemo = null;
   const newsLogRowsNow = () => {
     if (newsLogRowsMemo) return newsLogRowsMemo;
-    const rows = readNewsEventLog(newsEventLogPrev).rows;
+    const rows = applyFilingReads(readNewsEventLog(newsEventLogPrev).rows, filingKindOf);
     newsLogRowsMemo = relabelEvents(rows, { refsOf: (sym) => ({ revenue: Number(chains?.[sym]?.fundamentals?.revenue) || null, marketCap: Number(chains?.[sym]?.fundamentals?.marketCap) || null }) });
     // Event desk build B: the second check's verdicts ride along, and lower
     // a label only once the check has passed the answer key.
@@ -42148,7 +42166,6 @@ async function main() {
   const priorHistoryRhymesOwner = await readPriorDataJson(HISTORY_RHYMES_OWNER_KEY);
   // Corporate structure (lib/corporate-structure/): the SEC people data
   // accumulates across builds, so it is read before the wipe.
-  const priorCorporate = await readPriorDataJson(CORPORATE_STRUCTURE_KEY);
   // Pending-buyout terms and rumor rows have independent last-good lanes, so
   // snapshot the prior payload before writeChainFiles replaces data/.
   const priorPendingBuyouts = await readPriorPendingBuyouts();
@@ -43935,7 +43952,9 @@ async function main() {
   const gradeV2LongEvents = () => {
     if (gradeV2Long !== undefined) return gradeV2Long;
     try {
-      gradeV2Long = longEvents({ rows: newsLogRowsNow(), nowIso: builtAtIso, moveOf: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]) });
+      // Kept on the rule this shadow grade is being measured with (every item,
+      // the move after SPY), so its January review reads one definition.
+      gradeV2Long = longEvents({ rows: newsLogRowsNow(), nowIso: builtAtIso, moveOf: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]), stories: false });
     } catch { gradeV2Long = null; }
     return gradeV2Long;
   };
@@ -43982,7 +44001,7 @@ async function main() {
     // inputs for the news events, valuation, market-risk and engines blocks.
     // Each block has its own PICKS_GRADER_* switch; context only.
     graderInputs: (() => {
-      const gi = { spy: chains.SPY || null };
+      const gi = { spy: chains.SPY || null, moveOf: storyMoveOf };
       if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = newsLogRowsNow(); } catch { gi.newsLogRows = null; } }
       if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
       if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
@@ -44199,7 +44218,7 @@ async function main() {
   // Big news, labeled and priced (labeling audit, 2026-11-29, lib/news-events
   // ne2): the high-impact and needs-review events still in force (this bake's
   // reads plus the event log), each with its priced-in check (the stock's
-  // move after SPY since the event against what a surprise that size usually
+  // own move since the story broke against what a surprise that size usually
   // moves it) and the Leadership tab check. Read by the Valuation lab (news
   // presets), the Owner brief, the event log file and the strategy engines'
   // event gate (engineEvents). Rules only; no AI, no fetch.
@@ -44209,7 +44228,7 @@ async function main() {
     for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
     const priorRows = newsLogRowsNow();
     const corporate = Object.fromEntries(Object.entries(chains).filter(([, d]) => d?.corporate && !d.corporate.fund).map(([s, d]) => [s, d.corporate]));
-    const moveOf = (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY);
+    const moveOf = storyMoveOf;
     const volOf = (sym) => dailyVolPct(chains[sym]);
     newsReviewNow = reviewList({ current, rows: priorRows, nowIso: builtAtIso, corporate, moveOf, volOf });
     engineNewsEvents = engineEvents({ current, rows: priorRows, nowIso: builtAtIso, moveOf, volOf });
@@ -45793,7 +45812,7 @@ async function main() {
     // price has taken each in.
     ownerDeskForBrief.newsReview = newsReviewNow ? {
       count: newsReviewNow.count, needsReview: newsReviewNow.needsReview,
-      items: newsReviewNow.items.slice(0, 8).map((x) => ({ sym: x.sym, label: x.label, surprise: x.surprise, title: x.title, at: x.at, review: x.review, priced: x.priced?.state || null, afterSpyPct: x.priced?.afterSpyPct ?? null, conflict: x.conflict?.what || null })),
+      items: newsReviewNow.items.slice(0, 8).map((x) => ({ sym: x.sym, label: x.label, surprise: x.surprise, title: x.title, at: x.at, review: x.review, priced: x.priced?.state || null, afterSpyPct: x.priced?.afterSpyPct ?? null, ...(Number.isFinite(x.priced?.ownPct) ? { ownPct: x.priced.ownPct, vs: x.priced.vs } : {}), conflict: x.conflict?.what || null })),
     } : null;
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
