@@ -55,13 +55,20 @@ charts, finite numbers, bounded text lengths. The page escapes all of it.
 ## Cost
 
 About $0.15 to $0.50 a trading night at list prices ($2 per million tokens in,
-$10 out); the real figure for each run is on the page. Three limits:
+$10 out); the real figure for each run is on the page. The limits:
 
 1. `AI_ANALYST_MAX_USD` ($0.50 by default): no further request starts once the
    night's spend reaches it. The request already running can finish past it.
-2. The site's own daily token, call and dollar caps. The analyst uses the bulk
-   tier, so it stops before the narratives and Briefs do.
-3. `AI_NIGHTLY_ANALYST` off: no request at all.
+2. What is left of the Owners' budget for the US Eastern day (`nightlyCap`,
+   $6 by default). After a $5.70 day the run may start requests until $0.30 is
+   spent; with under $0.10 left it does not run and the page says why. The
+   site's own caps count by UTC day, and in winter 19:00 ET is already the next
+   UTC day, so without this check the evening could pass the day's budget.
+3. The site's daily token, call and dollar caps. The analyst uses the bulk
+   tier, so it stops before the narratives and Briefs do. In winter its cost
+   counts toward the next UTC day's caps and the $5.50 upgrade guard, like the
+   transcript run it follows.
+4. `AI_NIGHTLY_ANALYST` off: no request at all.
 
 Every request is booked in `ai-usage.json` as `nightly-analyst` ("Nightly AI
 analyst" on Running costs).

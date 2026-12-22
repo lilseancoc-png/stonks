@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import {
   ANALYST_KEY, ANALYST_CALL_TYPE, ANALYST_MODEL, ANALYST_LIMITS, analystSettings, analystDecision, flatRecord,
-  buildDayPack, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote,
+  buildDayPack, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote, nightlyCap,
 } from "../lib/nightly-analyst.mjs";
 import { isPremiumKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -40,6 +40,16 @@ eq(decide({ prior: { notes: [{ date: "2026-12-18" }], runs: [] } }).run, true, "
 for (const env of [{ ...ENV, AI_NIGHTLY_ANALYST: "0" }, { ...ENV, AI_PROVIDER: "" }, { ...ENV, ANTHROPIC_API_KEY: "" }, { ...ENV, AI_ANALYST_MAX_USD: "0" }]) {
   eq(decide({ settings: analystSettings(env), force: true }).run, false, "force never skips the switch, provider, key or cap");
 }
+
+// The day's budget: the site's caps count by UTC day, and 19:00 ET is the next
+// UTC day in winter, so the Eastern day's own spend is what decides.
+const day = (usd) => ({ dates: {}, etCost: { "2026-12-21": { usd } } });
+const cap = (usd, over = {}) => nightlyCap({ maxUsd: 0.5, budgetUsd: 6, usage: day(usd), date: "2026-12-21", ...over });
+eq([cap(3).capUsd, cap(3).ok], [0.5, true], "a normal day leaves the full cap");
+eq([cap(5.7).capUsd, cap(5.7).ok], [0.3, true], "a hot day leaves only what is left of $6");
+eq([cap(5.95).ok, cap(6.4).ok], [false, false], "no room, no run");
+eq([cap(9, { budgetUsd: 0 }).capUsd, cap(9, { budgetUsd: 0 }).ok], [0.5, true], "a budget of 0 means no daily limit, as in the build");
+eq([cap(1, { maxUsd: 0.05 }).ok, cap(1, { maxUsd: 0 }).ok], [true, false], "a small Owner cap still runs, 0 does not");
 
 // --- the day pack ----------------------------------------------------------------
 const files = {

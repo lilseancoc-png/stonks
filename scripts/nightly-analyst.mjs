@@ -16,7 +16,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ANALYST_KEY, ANALYST_CALL_TYPE, analystSettings, analystDecision, buildDayPack,
-  runAnalyst, mergeAnalystFile, parseAnalystFile,
+  runAnalyst, mergeAnalystFile, parseAnalystFile, nightlyCap,
 } from "../lib/nightly-analyst.mjs";
 
 const DATA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "data");
@@ -66,11 +66,13 @@ if (!pack.engines && !pack.topPicks) {
   const build = await import("./build.mjs");
   const { claudeUsage } = await import("./insight-provider.mjs");
   await build.loadAiUsageState();
-  run = await runAnalyst(pack, {
+  const room = nightlyCap({ maxUsd: settings.maxUsd, budgetUsd: build.aiUsdCapFrom(process.env), usage: files.usage, date: decision.date });
+  console.log(`nightly-analyst: day's AI spend $${room.spentUsd.toFixed(2)} of $${room.budgetUsd.toFixed(2)}, tonight's cap $${room.capUsd.toFixed(2)}`);
+  run = !room.ok ? { status: "over-cap", usd: 0, turns: 0, why: "the day's AI budget was used up" } : await runAnalyst(pack, {
     apiKey: String(process.env.ANTHROPIC_API_KEY || "").trim(),
     workspaceId: String(process.env.ANTHROPIC_WORKSPACE_ID || "").trim() || undefined,
     model: settings.model,
-    maxUsd: settings.maxUsd,
+    maxUsd: room.capUsd,
     usageOf: (model, usage) => claudeUsage(model, usage, false),
     // The site's daily AI budget: bulk tier, so the analyst is the first
     // caller to stop when the day runs hot and never takes the headroom kept
@@ -91,7 +93,7 @@ if (spent) await setOutput("spent", "true");
 const note = merged.notes[0]?.date === decision.date ? merged.notes[0] : null;
 console.log(
   `nightly-analyst: ${run.status}, ${run.turns || 0} request(s), ${run.codeRuns || 0} code run(s), ` +
-  `$${(Number(run.usd) || 0).toFixed(4)} (cap $${settings.maxUsd.toFixed(2)})` +
+  `$${(Number(run.usd) || 0).toFixed(4)}` +
   (note ? `, ${note.findings.length} finding(s), ${note.charts.length} chart(s)` : "") +
   (run.status === "ok" ? "" : `; ${run.why}`),
 );
