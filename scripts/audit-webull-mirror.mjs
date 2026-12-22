@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 const scripts = [
   "webull-open-picks-smoke.mjs", "r2-lease-smoke.mjs", "webull-mirror-smoke.mjs", "webull-execution-smoke.mjs",
   "webull-grouped-smoke.mjs", "webull-legacy-fill-smoke.mjs", "webull-recovery-smoke.mjs", "webull-view-smoke.mjs",
-  "webull-window-smoke.mjs", "picks-smoke.mjs", "top-picks-guards-smoke.mjs", "entry-policy-smoke.mjs",
+  "webull-window-smoke.mjs", "webull-stuck-sale-smoke.mjs", "picks-smoke.mjs", "top-picks-guards-smoke.mjs", "entry-policy-smoke.mjs",
   "top-picks-market-smoke.mjs", "track-record-fills-smoke.mjs", "track-record-reset-smoke.mjs",
   "yahoo-retry-smoke.mjs", "data-hydration-smoke.mjs", "private-store-smoke.mjs",
   "workflow-schedule-smoke.mjs", "party-tracker-smoke.mjs", "api-smoke.mjs",

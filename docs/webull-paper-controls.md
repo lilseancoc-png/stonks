@@ -71,6 +71,29 @@ order short of the 12-exits-a-day review and keeps that order working, and a
 step with no positive price (a zero bid) leaves the working order in place
 instead of cancelling it.
 
+**A stuck sale (`WEBULL_SALE_HOLD`, 2026-12-22).** After 12 exit tries in one
+session (refused or unfilled) the trade is marked for review
+(`EXIT_TRIES_USED`), or `EOD_EXIT_UNFILLED` when the session ends first; the
+next session tries the sale again. Before this date the 12-tries review had
+no code, so it never cleared, and it stopped every new buy in the account
+even after the sale filled. Now:
+
+- The review clears by itself once the position is sold. A saved review from
+  before the change is recognised by its note and its 12 tries, and recoded.
+- It holds new buys in the same stock only (`saleReviewOnly`): the other
+  stocks keep trading, and a build window keeps following up on their orders.
+  The run still counts the alert, so the workflow stays red until it is sold.
+- Every new buy still stops when any order's outcome is unknown, a cancel is
+  unconfirmed, the holdings differ from Webull, or the review is of another
+  kind.
+- Webull's own answer (HTTP status, code, short text with account and
+  order IDs masked) is kept on the attempt as `brokerError` (Owner test data) and quoted
+  in the trade's note. The public workflow log only says "order refused by
+  Webull", apart from "submission not acknowledged" (no answer, outcome
+  unknown).
+
+Off = one stuck sale holds every new buy, as before; the review still clears.
+
 **Resting stops (`WEBULL_SHARE_GUARD`).** Each open engine share trade with
 an engine stop under its last price keeps a broker STOP_LOSS sell order at
 Webull for its whole open count at that stop (`buildStopOrder`: EQUITY,
@@ -204,7 +227,8 @@ the JSON trades and both CSVs (`setup`, before `engine` and `made_by`). A share
 trade's exit reference is the stock's own closing price on the record
 (`exitMid`), not the after-cost result. Each run's summary counts errors by a
 fixed kind (`errorKinds`: order status unavailable, positions unavailable,
-positions not readable, cancel unconfirmed, submission not acknowledged) and
+positions not readable, cancel unconfirmed, submission not acknowledged, order
+refused by Webull) and
 says why a window is still pending (`pendingKinds`). The build-window and
 end-of-day trigger scripts print these labels, never a ticker or an ID. "Entry
 order working inside its price allowance" is the normal state of the ladder:
@@ -270,8 +294,9 @@ timestamp evidence. Earlier partial-fill values cannot stand in for the larger
 fill. Aggregate completion times remain unknown if any contributing attempt
 lacks its fill timestamp. Active and recent terminal orders can refresh missing
 metadata; an unavailable optional metadata request does not invalidate confirmed
-holdings or block an authorized exit. Only the specific resolved cancellation
-or missing-price review clears automatically; unrelated reviews remain.
+holdings or block an authorized exit. Only the specific resolved cancellation,
+missing-price or stuck-sale review clears automatically; unrelated reviews
+remain.
 
 Decisions blocked by unavailable quotes or invalid net prices remain stored,
 even when no broker order was sent. The final missed-entry reason, tracker
