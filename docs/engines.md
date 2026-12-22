@@ -2899,9 +2899,12 @@ were opened with.
 **FINRA short-sale volume scores nothing** (`ENGINES_FLOW_NO_SHORT_VOL`, on).
 The short squeeze gave 3 points for a high short-sale volume, and the one flow
 score (`flowScore`) took half a vote off for heavy shorting. Both are zero.
-FINRA's daily file counts how sales were marked, and most short-marked volume
-is market makers filling buy orders, so it shows neither bearish bets nor a
-coming squeeze. The squeeze keeps its short interest, shorts covering, price,
+FINRA's daily file counts how sales were marked, so it mixes in market makers'
+own short sales. The two halves have different support. In published tests of
+this same file (Wang, Yan and Zheng, Journal of Financial Economics, 2020)
+heavy short volume came before slightly lower returns, so 3 bullish points had
+the wrong sign. The bearish vote had the right sign, but the effect in large
+stocks is 0.01% to 0.02% a day, too small for half a vote. The squeeze keeps its short interest, shorts covering, price,
 volume and borrow parts. In the flow score the read still counts as a read
 (value 0), so the number of reads and the bar of 65 do not move. The number is
 still logged as `sv` and `svz`, so it can earn its way back.
