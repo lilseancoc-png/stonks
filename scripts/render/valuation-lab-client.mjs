@@ -333,7 +333,7 @@ export function renderValuationLabJs() {
     // How big tighter export rules could be, by who says so (baked at the
     // lab's own inputs, the other factors at their odds).
     var pol = (row.umbrella.exposure && row.umbrella.exposure.policy) || {}, ladder = '';
-    if (pol.ladder && pol.ladder.length) ladder = '<h4 class="slp-h4">If export rules tighten: how big, by who says so</h4><div class="acc-tscroll"><table class="acc-qtable vu-rungs" data-nosort><thead><tr><th>Size of the hit</th><th class="num">Share of a year\\'s sales</th><th class="num">Dollars</th><th class="num">Value if it happens</th></tr></thead><tbody>' + pol.ladder.map(function(r){
+    if (pol.ladder && pol.ladder.length) ladder = '<h4 class="slp-h4">If export rules tighten: how big, by who says so</h4><div class="acc-tscroll"><table class="acc-qtable vu-rungs" data-nosort><thead><tr><th>Size of the hit</th><th class="num">Share of sales</th><th class="num">Dollars</th><th class="num">Value then</th></tr></thead><tbody>' + pol.ladder.map(function(r){
       return '<tr><td><b>' + escapeHtml(r.label) + '</b>' + (r.used ? ' <span class="evb-pill evb-s-unclear">Our worse case</span>' : '') + '<div class="vl-detail">' + escapeHtml(r.from || '') + '</div></td><td class="num">' + vlNum(r.share * 100, 1) + '%</td><td class="num">' + (vlFin(r.usd) ? vlBig(r.usd) : '—') + '</td><td class="num">' + (vlFin(r.value) ? vlMoney(r.value) : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div><p class="vl-cap">Smallest to largest. Values use the lab\\'s own inputs with the other factors at their odds, so they do not move with changes you make here. The SEC split shows where customers are billed, not where the product ends up.</p>';
     // Bridge from clean to ours.
