@@ -49,9 +49,17 @@ const retailDates = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => dateOf(scanMs - (7 - i) 
 const ram = buildRamPricesPayload({
   builtAtIso: iso(scanMs),
   spot: { updatedAt: dateOf(scanMs) + ' 10:00', items: [
-    { name: 'DDR5 16Gb', sessionAvg: 30, sessionHigh: 31, sessionLow: 29, dailyChangePct: 1 },
-    { name: 'DDR4 8Gb', sessionAvg: 5, sessionHigh: 5.2, sessionLow: 4.9, dailyChangePct: -1 },
+    { name: 'DDR5 16Gb (2Gx8) 4800/5600', sessionAvg: 30, sessionHigh: 31, sessionLow: 29, dailyChangePct: 1 },
+    { name: 'DDR4 8Gb (1Gx8) 3200', sessionAvg: 5, sessionHigh: 5.2, sessionLow: 4.9, dailyChangePct: -1 },
   ] },
+  // Memory turn watch (2026-12-22): spot barely over contract and Korea's
+  // chip exports slowing, so two of three signs light a turn-down watch.
+  contract: { sourceName: 'TrendForce DRAM contract', sourceUrl: 'https://www.trendforce.com/price/dram/dram_contract', period: '2H Dec', updatedAt: dateOf(scanMs) + ' 15:00', items: [
+    { name: 'DDR5 16Gb 2Gx8', high: 31, low: 28, avg: 29.5, changePct: 1.2, key: 'DDR5|16Gb|2Gx8' },
+    { name: 'DDR4 8Gb 1Gx8', high: 5.1, low: 4.8, avg: 4.95, changePct: -0.5, key: 'DDR4|8Gb|1Gx8' },
+    { name: 'DDR5 8GB SO-DIMM', high: 175, low: 160, avg: 165, changePct: 24.06, key: null },
+  ] },
+  korea: { period: { start: '2026-12-01', end: dateOf(scanMs - 2 * DAY), kind: 'days', label: 'Dec 1-20' }, chipYoyPct: 8, chipUsdB: 39.3, totalUsdB: 78.9, totalYoyPct: 4.1, url: 'https://eiec.kdi.re.kr/policy/materialView.do?num=291724', title: '2026년 12월 1일 ~ 12월 20일 수출입 현황 [잠정치]' },
   retail: { sourceName: 'WhereIsMyRam (US retail)', sourceUrl: 'https://example.com', market: { inStock: 900, weekPct: 1, monthPct: 4 }, categories: [
     { label: 'DDR5 · 2×16 GB', minPrice: 120, avgPrice: 140, stocks: 300, weekPct: 1, monthPct: 4, history: retailDates.map((d, i) => ({ d, min: 100 + i * 3, avg: 120 + i * 3 })) },
     { label: 'DDR5 · 2×32 GB', minPrice: 230, avgPrice: 260, stocks: 200, weekPct: 1, monthPct: 4, history: retailDates.map((d, i) => ({ d, min: 200 + i * 4, avg: 230 + i * 4 })) },
@@ -177,6 +185,15 @@ try {
       await settle(s.page, 500);
       const text = await s.page.locator('#ram-prices-root').innerText();
       check(!/Reference only/.test(text), tag + ' ram: four-day-old weekly scan is not reference-only');
+      const turn = s.page.locator('#ram-prices-root [data-rp-turn]');
+      check((await turn.count()) === 1, tag + ' ram: one memory turn card');
+      const turnText = await turn.innerText();
+      check(/Turn-down watch/i.test(turnText) && /2 of 3/.test(turnText), tag + ' ram: turn card shows the flag and the count (' + turnText.slice(0, 120).replace(/\s+/g, ' ') + ')');
+      check(/Korea/.test(turnText) && /Dec 1-20/.test(turnText) && /\+8(\.0)?%/.test(turnText), tag + ' ram: Korea read with its period');
+      check((await turn.locator('.rp-turn-sign').count()) === 3, tag + ' ram: three sign tiles');
+      check(!/NaN|undefined|null/.test(turnText), tag + ' ram: no raw values on the turn card');
+      await turn.locator('[data-rp-section="contract"] summary').click();
+      check((await turn.locator('.rp-turn-table tbody tr').count()) === 2, tag + ' ram: two matched chips in the contract table (the module row has no chip match)');
       const problems = await pageProblems(s);
       check(problems.length === 0, tag + ' ram: ' + problems.join(' | '));
       await s.page.screenshot({ path: resolve(output, 'ram-' + tag + '.png'), fullPage: true });

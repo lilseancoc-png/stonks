@@ -3,7 +3,7 @@
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
 import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
-import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
+import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_SIGNAL_VERSION, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { buildPicksRunRecord } from "../lib/picks-run-archive.mjs";
 import { buildEvidenceBoard } from "../lib/evidence-board.mjs";
@@ -93,7 +93,7 @@ const crowd = {
 };
 const chains = { AAA: { spot: 160, _bars: bars }, BBB: { spot: 50, _bars: bars } };
 const sh = buildShadowSignals(chains, { builtAtIso: "2026-11-09T16:10:00Z", crowd });
-ok("v9 keys carry the crowd keys and the rows use them", sh.v === 9 && sh.keys.length === SHADOW_KEYS.length && shadowValue(sh, "AAA", "sv") === 55.5 && shadowValue(sh, "AAA", "bf") === 6.25 && shadowValue(sh, "AAA", "pgp") === -2.5);
+ok("current-version keys carry the crowd keys and the rows use them", sh.v === SHADOW_SIGNAL_VERSION && sh.v >= 9 && sh.keys.length === SHADOW_KEYS.length && shadowValue(sh, "AAA", "sv") === 55.5 && shadowValue(sh, "AAA", "bf") === 6.25 && shadowValue(sh, "AAA", "pgp") === -2.5);
 ok("attention is the mean percentile of the three attention reads", shadowValue(sh, "AAA", "att") === 80);
 ok("a name without a crowd row leaves the crowd keys empty", shadowValue(sh, "BBB", "bf") == null && shadowValue(sh, "BBB", "sv") === 40);
 ok("market gauges ride the block once", sh.mkt && sh.mkt.pc === 0.72 && sh.mkt.pcp === 84 && sh.mkt.cotEsZ === -1.4 && sh.mkt.mdYoy === 18.2 && sh.mkt.levBull5 === 1.2e9 && sh.mkt.kxWid === 2.44 && sh.mkt.kxRec === 20 && sh.mkt.svm === 47.3);
