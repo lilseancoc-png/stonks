@@ -2243,9 +2243,15 @@ in one go against waiting for turnover made a median $87K more over the next
 is what holding more stock into a fall costs. Keeping holdings near their size
 from then on helped the Momentum basket (excess Sharpe 0.93 against 0.76, t
 3.5) and slightly the Rotation (0.44 against 0.35, t 1.5). It did not help the
-Trend follower (0.61 against 0.64), which is why that one only tops up. These
-are index and sector funds bought at the close with no slippage, so read them
-as a direction, not a forecast. $0 AI. Off: Owner Settings → Data & desks →
+Trend follower (0.61 against 0.64), which is why that one only tops up. The
+price of trimming is dollars: winners that would have run past their size are
+cut, so on a constant $10M the Momentum basket made $4.90M instead of $5.59M
+over 19 years and the Rotation $1.48M instead of $1.55M, with the worst drop
+of the account from each falling from 5.4% to 3.2% and from 3.2% to 2.2%. The
+built rule was run through the engines' own code over 2007 to 2026 and lands
+within 0.1% of the simulation on all three. Prices are the day's open with
+0.1% round-trip cost, the covered names are today's list (which flatters the
+Momentum basket), so read the comparison between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
 Strategy engines → Bring core holdings to the month's size. Test:
 `node scripts/core-rebalance-smoke.mjs`.
 
