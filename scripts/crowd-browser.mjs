@@ -63,6 +63,8 @@ try {
     await s.page.locator('[data-crowd-tab="perps"]').click();
     await settle(s.page, 400);
     check((await s.page.locator('#crowd-root table tbody tr').count()) >= 5, 'perps: stock rows');
+    check(/Stock perpetuals on Kalshi/.test(await s.page.locator('#crowd-root').innerText()), 'perps: Kalshi section');
+    check((await s.page.locator('#crowd-root .crd-sub table tbody tr').count()) >= 5, 'perps: Kalshi stock rows');
     check(!server.asks.data.includes(CROWD_OWNER_KEY), 'public: crowd-owner.json was never requested');
     check(server.asks.data.includes(CROWD_KEY), 'public: crowd.json was requested');
     // The chosen tab is remembered across a reload.

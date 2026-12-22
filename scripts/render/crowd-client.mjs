@@ -276,7 +276,32 @@ export function renderCrowdJs() {
     var totals = '<p class="crd-fact">' + (p.covered || 0) + ' covered stocks have a perp; open interest across them ' + crowdUsd(p.totalOiUsd) + (p.dexes ? '; venues read: ' + p.dexes.map(function(x){ return escapeHtml(x.dex) + ' (' + x.assets + ')'; }).join(', ') : '') + (pre && p.preopen.asOf ? '; pre-open snapshot ' + escapeHtml(vnWhen(p.preopen.asOf)) : '') + '.</p>';
     return h + totals + VIEWS.tableHtml(cols, stocks, { key: 'crowd-perps', empty: 'No covered stock has a listed perp.' }) +
       (indexes.length ? '<h4 class="crd-h4">Index perps</h4>' + VIEWS.tableHtml(cols, indexes, { key: 'crowd-perps-idx', tall: false, empty: '' }) : '') +
-      '<p class="crd-note">These contracts trade around the clock on a crypto venue against an oracle of the stock price, so the gap to the last US close is the weekend and overnight move that market is pricing. Funding is what the crowded side pays every hour to stay in. Small open interest means a few traders can move it.</p>';
+      '<p class="crd-note">These contracts trade around the clock on a crypto venue against an oracle of the stock price, so the gap to the last US close is the weekend and overnight move that market is pricing. Funding is what the crowded side pays every hour to stay in. Small open interest means a few traders can move it.</p>' +
+      crowdKalshiPerpsHtml(d);
+  }
+  // Kalshi's stock perps (2026-12-22): a US, CFTC-regulated venue, read the
+  // same way, shown apart because funding is daily, not hourly.
+  function crowdKalshiPerpsHtml(d){
+    var p = d.kalshiPerps;
+    var h = '<div class="crd-sub">' + crowdHead('Stock perpetuals on Kalshi', p, p && p.note);
+    if (!p || !p.bySymbol) return h + crowdEmpty('No Kalshi perps read yet. The first live builds show which covered stocks Kalshi lists.') + '</div>';
+    var rows = Object.keys(p.bySymbol).map(function(s){ return p.bySymbol[s]; });
+    var pre = p.preopen && p.preopen.bySymbol ? p.preopen.bySymbol : null;
+    var cols = [
+      { label: 'Name', cell: function(r){ return r.isIndex ? '<b>' + escapeHtml(r.symbol) + '</b>' : vnSym(r.symbol); }, sort: function(r){ return r.symbol; } },
+      { label: 'Perp mark', num: true, cell: function(r){ return r.markPx == null ? '—' : '$' + Number(r.markPx).toFixed(2); }, sort: function(r){ return r.markPx; } },
+      { label: 'vs last US close', num: true, title: 'Perp mark against the stock\\'s last confirmed daily close', cell: function(r){ return vnChg(r.vsRefClosePct, 2) + (r.refClose != null ? ' <small class="crd-dim">$' + Number(r.refClose).toFixed(2) + '</small>' : ''); }, sort: function(r){ return r.vsRefClosePct; } },
+      { label: 'Pre-open today', num: true, title: 'Where the perp stood at about 09:00 ET against the prior close', cell: function(r){ var q = pre && pre[r.symbol]; return q ? vnChg(q.vsRefClosePct, 2) : '<span class="vt-na">—</span>'; }, sort: function(r){ var q = pre && pre[r.symbol]; return q ? q.vsRefClosePct : null; } },
+      { label: 'Funding, last day', num: true, title: 'The latest daily funding rate, % of the mark; positive means longs pay shorts', cell: function(r){ return r.fundingPct == null ? '<span class="vt-na">—</span>' : (r.fundingPct > 0 ? '+' : '') + vnNum(r.fundingPct, 3) + '%'; }, sort: function(r){ return r.fundingPct; } },
+      { label: 'Funding, 5-day average', num: true, cell: function(r){ return r.fundingAvg5Pct == null ? '<span class="vt-na">—</span>' : (r.fundingAvg5Pct > 0 ? '+' : '') + vnNum(r.fundingAvg5Pct, 3) + '%'; }, sort: function(r){ return r.fundingAvg5Pct; } },
+      { label: 'Open interest', num: true, cell: function(r){ return crowdUsd(r.oiUsd); }, sort: function(r){ return r.oiUsd; } },
+      { label: 'Volume, 24h', num: true, cell: function(r){ return crowdUsd(r.dayVolumeUsd); }, sort: function(r){ return r.dayVolumeUsd; } },
+      { label: 'Mark vs stock', num: true, title: 'Perp mark against the stock price Kalshi marks it to', cell: function(r){ return vnChg(r.premiumPct, 3); }, sort: function(r){ return r.premiumPct; } },
+      { label: 'Mark, recent builds', nosort: true, cell: function(r){ return crowdSpark(r.history, 1, function(v){ return '$' + Number(v).toFixed(2); }, r.symbol + ' Kalshi perp mark'); } },
+    ];
+    var totals = '<p class="crd-fact">' + (p.covered || 0) + ' covered stocks have a Kalshi perp (' + (p.markets || 0) + ' listed in all); open interest across them ' + crowdUsd(p.totalOiUsd) + (pre && p.preopen.asOf ? '; pre-open snapshot ' + escapeHtml(vnWhen(p.preopen.asOf)) : '') + '.</p>';
+    return h + totals + VIEWS.tableHtml(cols, rows, { key: 'crowd-kperps', empty: 'No covered stock has a Kalshi perp.' }) +
+      '<p class="crd-note">Kalshi\\'s perps trade from Sunday 6 PM to Friday 5 PM ET, so the gap to the last US close is the overnight and weekend move its traders are pricing. Funding is paid once a day at the US close by the side the perp leans to. These are facts only; the site does not trade them.</p></div>';
   }
 
   // ---- Page ----

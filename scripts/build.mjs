@@ -87,7 +87,7 @@ import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGrader
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
-import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
+import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
@@ -106,7 +106,7 @@ import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTot
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
 import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLevelsLate, mergeMacroLevels, repairMacroHistory, previousMacroClose, closesByDate } from "../lib/macro-levels.mjs";
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
-import { marketStructureCalendarEvents, ipoListingsFrom } from "../lib/market-dates.mjs";
+import { marketStructureCalendarEvents, ipoListingsFrom, LOCKUP_SCHEDULES, unlockGateFeed } from "../lib/market-dates.mjs";
 import { buildFedLiquidity } from "../lib/fed-liquidity.mjs";
 import { buildMarketMap, MARKET_MAP_FILE, barsOf as marketMapBarsOf } from "../lib/market-map.mjs";
 import { runWideTier, wideTierEnabled, WIDE_TIER_KEY, WIDE_TIER_STATE_KEY, WIDE_QUOTE_FIELDS, WIDE_LIMITS, fetchWideListText, carryIntraday, unusualSymbols, barsFor as wideBarsFor } from "../lib/wide-tier.mjs";
@@ -244,6 +244,7 @@ import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
 import { buildHistoryStanding, historyGraderLines, HISTORY_SERIES } from "../lib/history-standing.mjs";
+import { buildMemoryBlocks, fetchMemoryTurnInputs, memoryGraderLines } from "../lib/memory-turn.mjs";
 import { PICKS_MAX_PER_SECTOR, PICKS_MAX_NEW_PER_FACTOR_RUN, PICKS_CAPS_VERSION, factorOfSectorLabel, exposureCapBlock, countExposure } from "../lib/top-picks-caps.mjs";
 import { TOP_PICKS_MODE_KEY, readTopPicksModeDoc, marketModeForRun, marketModeBlocks, topPicksModeFactory } from "../lib/top-picks-mode.mjs";
 import { isNeverTrade, isSharesOnly } from "../lib/never-trade.mjs";
@@ -365,9 +366,11 @@ export const TICKERS = [
   // 2026-11-19) joined the same day but was taken back out on 2026-11-22
   // (user decision): with no listed options its chain fetch failed every
   // build, so it had no grade, engine read or forecast and only held a slot.
-  // Add "ANT" back here once its options list; its SECTORS / industry labels,
-  // name maps and the wide heat map (WIDE_EXTRAS) keep it in the meantime.
-  "UBER",
+  // Back on 2026-12-22 (user decision, the emerging-markets list): its
+  // options began trading Nov 23 and it joined the Nasdaq-100 on Dec 21, so
+  // it left the wide heat map's WIDE_EXTRAS the same day. Its share-unlock
+  // dates come from the prospectus (LOCKUP_SCHEDULES in lib/market-dates.mjs).
+  "UBER", "ANT",
   // Added back 2026-12-01 (user decision, universe add-back list): Disney and
   // Boeing. Both have deep option markets and widen the list beyond tech
   // (media and aerospace). DIS left WIDE_EXTRAS the same day.
@@ -9850,6 +9853,18 @@ export function upcomingEarningsList(chains, todayIso, daysAhead = CALENDAR_DAYS
   return out;
 }
 
+// Report dates for the names with a prospectus unlock table: the calendar's
+// earnings rows first, then each name's stored next print.
+export function lockupResultsFrom(events, chains) {
+  const out = {};
+  for (const sym of Object.keys(LOCKUP_SCHEDULES)) {
+    const rows = (events || []).filter((e) => e?.type === "earnings" && e.symbol === sym && /^\d{4}-\d{2}-\d{2}$/.test(e.date || "")).map((e) => ({ date: e.date, session: e.session || null }));
+    const next = chains?.[sym]?.earningsHx?.next;
+    if (next?.date && !rows.some((r) => r.date === next.date)) rows.push({ date: String(next.date).slice(0, 10), session: next.session || null });
+    if (rows.length) out[sym] = rows;
+  }
+  return out;
+}
 export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras) {
   chains = Object.fromEntries(Object.entries(chains || {}).filter(([sym]) => TICKERS.includes(sym)));
   const todayIso = new Date(builtAtIso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -10138,9 +10153,11 @@ export function buildCalendarPayload(chains, macroHeadlines, builtAtIso, extras)
   applyEmploymentPrintsToReports(events, macroHeadlines);
 
   events.push(...marketSessionCalendarEvents(startMs, cutoffMs), ...scheduledPolicyCalendarEvents(startMs, cutoffMs));
-  // Options expirations, index rebalances, VIX expiry and estimated IPO
-  // lockup ends (lib/market-dates.mjs). Rule-based; no fetch.
-  events.push(...marketStructureCalendarEvents(startMs, cutoffMs, { ipos: extras?.ipoListings || [] }));
+  // Options expirations, index rebalances, VIX expiry, prospectus share
+  // unlocks and estimated IPO lockup ends (lib/market-dates.mjs). Rule-based;
+  // no fetch. An unlock step that hangs on a results release is dated from
+  // the company's report date (the calendar's earnings row, else earningsHx).
+  events.push(...marketStructureCalendarEvents(startMs, cutoffMs, { ipos: extras?.ipoListings || [], results: lockupResultsFrom(events, chains) }));
   const dedupedEvents = dedupeCalendarEvents(calendarEventsForUniverse(events, TICKERS));
   dedupedEvents.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.symbol || a.title || "").localeCompare(b.symbol || b.title || "")));
   const officialFallbacks={...(officialCalendar.fallbacks || {})};
@@ -12401,7 +12418,7 @@ export function buildRamRetailComposite(categories) {
   return out;
 }
 
-export function buildRamPricesPayload({ spot, retail, prior = null, builtAtIso }) {
+export function buildRamPricesPayload({ spot, retail, contract = null, korea = null, prior = null, builtAtIso }) {
   // The ET day comes from the build's own time stamp (the real clock only when
   // none is given), so a fixed-date test or a re-run files the point on its day.
   const builtMs = Date.parse(builtAtIso);
@@ -12454,16 +12471,23 @@ export function buildRamPricesPayload({ spot, retail, prior = null, builtAtIso }
   } else if (prior?.retail) {
     retailBlock = { ...prior.retail, stale: true };
   }
+  // MEMORY TURN WATCH (2026-12-22, lib/memory-turn.mjs): the DRAM contract
+  // table, the spot premium over contract, Korea's chip exports and the one
+  // turn flag. Each part carries its prior copy, marked stale, on a miss.
+  const memory = buildMemoryBlocks({ spot: spotBlock, contract, korea, prior, builtAtIso });
   if (!spotBlock && !retailBlock) {
-    return prior ? { ...prior, builtAtIso, stale: true } : { builtAtIso, spot: null, retail: null, stale: true };
+    return prior ? { ...prior, ...memory, builtAtIso, stale: true } : { builtAtIso, spot: null, retail: null, ...memory, stale: true };
   }
-  return { builtAtIso, spot: spotBlock, retail: retailBlock, stale: !!((spotBlock?.stale ?? true) && (retailBlock?.stale ?? true)) };
+  return { builtAtIso, spot: spotBlock, retail: retailBlock, ...memory, stale: !!((spotBlock?.stale ?? true) && (retailBlock?.stale ?? true)) };
 }
 
 export async function writeRamPricesFile(builtAtIso, prior = null) {
   const spot = await fetchRamSpot();
   const retail = await fetchRamRetail();
-  const payload = buildRamPricesPayload({ spot, retail, prior, builtAtIso });
+  // The memory turn watch's two slower reads (DRAM contract, Korea chip
+  // exports) ride the same page fetcher; each fails alone.
+  const memoryInputs = await fetchMemoryTurnInputs({ fetchHtml: fetchRamSourceHtml });
+  const payload = buildRamPricesPayload({ spot, retail, contract: memoryInputs.contract, korea: memoryInputs.korea, prior, builtAtIso });
   const json = JSON.stringify(payload);
   await writeFile(resolve(DATA_DIR, "ram-prices.json"), json, "utf8");
   return {
@@ -12473,6 +12497,12 @@ export async function writeRamPricesFile(builtAtIso, prior = null) {
     stale: !!payload.stale,
     spotStale: !!payload.spot?.stale,
     retailStale: !!payload.retail?.stale,
+    contractItems: payload.contract?.items?.length || 0,
+    contractStale: !!payload.contract?.stale,
+    gapPairs: payload.gap?.pairs?.length || 0,
+    koreaRead: payload.korea?.label || null,
+    koreaStale: !!payload.korea?.stale,
+    turnFlag: payload.turn?.flag || null,
   };
 }
 
@@ -19367,7 +19397,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -19390,7 +19420,7 @@ export {
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -30732,8 +30762,9 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     news: env.news ?? PICKS_GRADER_NEWS, valuation: env.valuation ?? PICKS_GRADER_VALUATION,
     market: env.market ?? PICKS_GRADER_MARKET, engines: env.engines ?? PICKS_GRADER_ENGINES,
     history: env.history ?? PICKS_GRADER_HISTORY,
+    memory: env.memory ?? PICKS_GRADER_MEMORY,
   };
-  if (!on.news && !on.valuation && !on.market && !on.engines && !on.history) return () => "";
+  if (!on.news && !on.valuation && !on.market && !on.engines && !on.history && !on.memory) return () => "";
   const gi = opts.graderInputs || {};
   const nowIso = opts.builtAtIso || new Date().toISOString();
   const nowMs = Date.parse(nowIso) || Date.now();
@@ -30781,6 +30812,7 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     }
     if (on.market) L.push(...safe(() => marketGraderLines(side, { regime: opts.regimeLab?.today || null, risk: gi.marketRisk || null })));
     if (on.history && gi.history) L.push(...safe(() => historyGraderLines(gi.history, side)));
+    if (on.memory && gi.memory) L.push(...safe(() => memoryGraderLines(gi.memory, r.sym, side, { nowIso })));
     if (on.engines && gi.engines) L.push(...safe(() => enginesGraderLines(r, side, {
       open: gi.engines.open, closed: gi.engines.closed, rank: gi.engines.rank,
       nameOf: (id) => strategyEngineName(id) || id, isShares: engineIsSharesTrade, nowMs,
@@ -41876,7 +41908,8 @@ async function main() {
       // written by scripts/overnight-preopen.mjs; read again later for the
       // overnight log, so this read costs one small file).
       const preopenFileForCrowd = await readPriorDataJson(OVERNIGHT_PREOPEN_KEY);
-      const preopenForCrowd = preopenFileForCrowd?.perps?.asOf && etDateKey(new Date(preopenFileForCrowd.perps.asOf)) === etDateKey() ? preopenFileForCrowd : null;
+      const preopenToday = (blk) => !!blk?.asOf && etDateKey(new Date(blk.asOf)) === etDateKey();
+      const preopenForCrowd = preopenToday(preopenFileForCrowd?.perps) || preopenToday(preopenFileForCrowd?.kalshiPerps) ? preopenFileForCrowd : null;
       crowdPayload = await buildCrowdPayload({
         prior: priorCrowd, symbols: TICKERS, chains, todayEt: etDateKey(), nowIso: new Date().toISOString(),
         levSingles: LEVERAGED_ETF_SINGLES, levGroups: LEVERAGED_ETF_GROUPS, preopen: preopenForCrowd,
@@ -43987,6 +44020,9 @@ async function main() {
       if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
       if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
       if (PICKS_GRADER_HISTORY && historyStandingNow?.rows?.length) gi.history = historyStandingNow;
+      // Memory turn watch (PICKS_GRADER_MEMORY): the Friday ram-prices.json
+      // read before the wipe; memory makers only, context only.
+      if (PICKS_GRADER_MEMORY) { try { gi.memory = JSON.parse(weeklyAltCarry["ram-prices.json"] || "null"); } catch { gi.memory = null; } }
       if (PICKS_GRADER_ENGINES && enginesLoaded?.record && !enginesLoaded.skip) gi.engines = { open: enginesLoaded.record.open || [], closed: enginesLoaded.record.closed || [], rank: enginesLoaded.state?.engines?.fundamentals?.rank || null };
       return gi;
     })(),
@@ -44780,6 +44816,11 @@ async function main() {
     // each stock's own bond spread read (lib/company-credit.mjs). Distress
     // holds back a new long; a warning halves its size (config.mjs creditBlock).
     credit: companyCreditBlocks ? creditFeed(companyCreditBlocks) : null,
+    // Share unlocks (2026-12-22, Owner Settings ENGINES_UNLOCK_GATE, on): a
+    // prospectus unlock step on the calendar within two sessions
+    // (lib/market-dates.mjs unlockGateFeed). One that frees a tenth or more
+    // of the shares trading holds back a new long (config.mjs unlockBlock).
+    unlocks: /^(?:0|false|off|no)$/i.test(String(process.env.ENGINES_UNLOCK_GATE ?? "").trim()) ? null : unlockGateFeed(calendarInfo?.payload?.events || [], etDateKey(new Date(builtAtIso))),
     // BAMLH0A0HYM2 (2026-12-02): high-yield spreads for Macro's HYG credit trial.
     fred: Object.fromEntries(["DGS10", "DGS2", "T10Y2Y", "DFF", "NFCI", "DTWEXBGS", "CPIAUCSL", "UNRATE", "USREC", "BAMLH0A0HYM2"].map((id) => [id, enginesFeedFred(id)])),
     vix: regimeLabVolSeries(historicalSourceCache, "VIXCLS", globalMarkets?.["^VIX"]),
@@ -45359,7 +45400,11 @@ async function main() {
       for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) for (const t of (await readJson(key))?.open || []) if (t?.symbol) held.add(t.symbol);
       for (const p of (await readJson(PICKS_FILE))?.picks || []) if (p?.symbol) picksNamed.add(p.symbol);
       const odds = await readJson(PREDICTION_KEY);
-      const cards = buildEventCards({ calendar: await readJson(CALENDAR_FILE), odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, nowIso });
+      const calendarNow = await readJson(CALENDAR_FILE);
+      const cards = buildEventCards({ calendar: calendarNow, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, nowIso });
+      // Share unlocks from a prospectus table (lib/market-dates.mjs), listed
+      // beside the cards (no card, no AI).
+      const unlocks = eventUnlockRows({ calendar: calendarNow, held, picks: picksNamed, nowIso });
       const cap = eventsUsdCap(process.env);
       const spent = eventDeskDayUse(eventDeskPrev, today).usd + secondCheckDayUse(eventSecondCheckState, today).usd;
       const aiOn = hasInsightKey();
@@ -45377,7 +45422,7 @@ async function main() {
       const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.filter((c) => c.sym).map((c) => c.sym), ...(eventDeskPrev?.journal || []).filter((e) => e?.sym).map((e) => e.sym)]);
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
-      const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls });
+      const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls, unlocks });
       // Build D: defined-risk suggestions for the Owner to approve, every one
       // logged and scored at its exit. No AI; places nothing. The protect
       // rule reprices the paper book at Webull held sizes (the MCP's own
@@ -45422,7 +45467,7 @@ async function main() {
       }
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
       // Counts only: this log is public.
-      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s)`);
+      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s); ${unlocks.length} share unlock(s)`);
     } else if (eventDeskPrev) {
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8");
     }
