@@ -1928,7 +1928,11 @@ session over every strike the bake downloads (contracts x 100) as a % of its
 share volume. `osd` is that number against the stock's own average over its
 last 20 logged sessions (10 needed). The low side is the bullish side: Johnson
 and So (2012, Journal of Financial Economics) found US stocks with the lowest
-O/S beat those with the highest over the next week. The board ranks `osr`
+O/S beat those with the highest over the next week. Expect little: in the Open
+Source Asset Pricing rebuild of that signal (monthly, smallest companies left
+out) low minus high made 0.63% a month in 1996-2010 (t 1.7) and 0.08% from 2011
+to September 2025 (t 0.4). So it is logged, and earns points only on its own
+record. The board ranks `osr`
 across stocks on the same day, so the two keys are the two comparisons the
 research asked for: against other names, and against the stock itself.
 
