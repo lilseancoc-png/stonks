@@ -1538,6 +1538,8 @@ async function tool(name, args, opts) {
   assert.match((await err("check_position", { symbol: "TSLA", kind: "call", quantity: "2", cost: "4.2" })).message, /strike and expiry/);
   assert.match((await err("check_position", { symbol: "TSLA", kind: "call", quantity: "2", cost: "4.2", strike: "250", expiry: "Jan 15" })).message, /YYYY-MM-DD/);
   assert.match((await err("compare_side_by_side", { symbols: "AAPL" }, pub)).message, /2 to 6/);
+  assert.match((await err("compare_side_by_side", { symbols: "AAPL, aapl" }, pub)).message, /2 to 6 different/, "repeats count once");
+  assert.match((await get("check_stock", { symbol: "AAPL" }, pub)).body.result.messages[0].content.text, /bars 260/, "a year of bars for the 200-day average");
   assert.match((await err("sports_check_entry", { sport: "nba", picks: "x".repeat(401) })).message, /400/);
   const pos = (await get("check_position", { symbol: "tsla", kind: "Call", quantity: "2", cost: "$4.20", strike: "250", expiry: "2027-01-15" })).body.result.messages[0].content.text;
   assert.match(pos, /2 TSLA 250 calls expiring 2027-01-15 at 4.20/);
