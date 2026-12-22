@@ -336,8 +336,23 @@ workflow's newest runs and dispatches the props scan or the research capture
 when its hour is in the plan and nothing started in the last 40 minutes, and
 the data refresh when its 13:20 or 22:30 UTC slot (20 minutes' grace) has no
 run yet (`lib/sports-on-time.mjs`). That covers 13:30 to 00:00 UTC on
-weekdays; evenings and weekends still rely on the crons. It fills missed
-slots only, so PropLine use stays within the planned counts above (at most
+weekdays; evenings and weekends still rely on the crons. Since 2026-12-22
+Sundays have a keeper of their own (`.github/workflows/sports-sunday.yml`,
+`lib/sports-sunday.mjs`): GitHub dropped every Sunday props scan between
+05:43 and 23:05 UTC on 2026-12-13, so 30 Sunday-morning triggers (every 10
+minutes, 12:07-16:57 UTC) try to start one run, the first that gets in stays
+up, sleeps, and runs the same on-time check at :37 past each hour from 13:37
+to 22:37 UTC (9:37 AM to 6:37 PM ET in winter). Before GitHub's 6-hour job
+limit it starts its own follow-up and stops. Later triggers wait their
+turn (GitHub keeps one waiting and cancels the older); one that gets in after
+a keeper ended takes over from that hour and at worst repeats that hour's
+check, which dispatches nothing that started in the last 40 minutes. It adds no AI call and no new
+script logic (the check is `scripts/sports-on-time.mjs`), and on an NFL
+Sunday it adds roughly 50 to 110 PropLine requests. `SPORTS_SUNDAY=off`
+(repo variable) turns it off; test `node scripts/sports-sunday-smoke.mjs`.
+The Update checker counts the keeper as stuck only after 6 hours
+(`LONG_RUN_MINUTES`) and its replaced triggers as cancelled by design
+(`CANCEL_BY_DESIGN`). It fills missed slots only, so PropLine use stays within the planned counts above (at most
 about twice that if a late cron run lands right after a dispatch).
 `SPORTS_ON_TIME=off` (repo variable) turns it off. Since
 2026-11-17 a failed or busy research capture no longer stops the props

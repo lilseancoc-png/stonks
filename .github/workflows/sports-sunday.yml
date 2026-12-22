@@ -1,0 +1,65 @@
+name: Sports Sunday game day
+
+# Sunday game-day keeper for the Owner Sports scans (2026-12-22,
+# lib/sports-sunday.mjs). GitHub's cron drops most scheduled runs, and on
+# weekends neither on-time job runs, so on Sunday 2026-12-13 no props scan ran
+# from 12:43 AM to 6:05 PM ET. Thirty morning triggers make sure one lands;
+# the first that runs stays up and, once an hour at :37 UTC from 13:37 to
+# 22:37, runs scripts/sports-on-time.mjs, which dispatches only an overdue
+# props scan, NBA research capture or data refresh. Before GitHub's 6-hour
+# job limit it hands over to a fresh run of this workflow (leg "continue").
+# Later triggers wait their turn (GitHub keeps one waiting and cancels the
+# older); one that gets in after a keeper ended takes over from that hour. The evening scans from 23:05 UTC stay
+# with cron-job.org. Each dispatched scan spends the same PropLine requests a
+# planned cron run would (about 2 to 9 of the free 1,000 a day). GitHub API
+# only here; no AI. Off: repo variable SPORTS_SUNDAY=off.
+on:
+  schedule:
+    - cron: "7,17,27,37,47,57 12-16 * * 0"
+  workflow_dispatch:
+    inputs:
+      leg:
+        description: "start (checks whether a keeper already ran today) or continue (hand-over)"
+        required: false
+        default: "start"
+      force:
+        description: "1 = run on a weekday too (manual test)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stonks-sports-sunday
+  cancel-in-progress: false
+
+jobs:
+  keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/sports-sunday.mjs
+            scripts/sports-on-time.mjs
+            lib/sports-sunday.mjs
+            lib/sports-on-time.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Keep the Sunday sports scans on time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPORTS_SUNDAY: ${{ vars.SPORTS_SUNDAY || 'on' }}
+          SPORTS_ON_TIME: ${{ vars.SPORTS_ON_TIME || 'on' }}
+          SPORTS_ON_TIME_REF: ${{ github.event.repository.default_branch }}
+          SPORTS_SUNDAY_LEG: ${{ github.event.inputs.leg || 'start' }}
+          SPORTS_SUNDAY_FORCE: ${{ github.event.inputs.force || '0' }}
+        run: node scripts/sports-sunday.mjs

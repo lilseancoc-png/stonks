@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **Sunday props scans** (Owner asked for a Sunday scan): GitHub dropped every Sunday props scan between 05:43 and 23:05 UTC on 2026-12-13, so NFL Sundays had no daytime lines. A new workflow, `sports-sunday.yml`, starts once from 30 Sunday-morning triggers and stays up, running the existing on-time check (`scripts/sports-on-time.mjs`) at :37 past every hour from 13:37 to 22:37 UTC, and hands over to a follow-up run before GitHub's 6-hour limit (`lib/sports-sunday.mjs`); a trigger that gets in after a keeper ended takes over from that hour. No AI call; roughly 50 to 110 extra PropLine requests on a Sunday. The Update checker lists it and allows it 6 hours before calling it stuck and treats its replaced triggers as cancelled by design. `SPORTS_SUNDAY=off` (repo variable) turns it off; test `node scripts/sports-sunday-smoke.mjs`.
+
 ## 2026-12-20
 
 ### Added
