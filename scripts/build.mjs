@@ -87,7 +87,8 @@ import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGrader
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
-import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
+import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
+import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
@@ -45521,7 +45522,22 @@ async function main() {
       for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) for (const t of (await readJson(key))?.open || []) if (t?.symbol) held.add(t.symbol);
       for (const p of (await readJson(PICKS_FILE))?.picks || []) if (p?.symbol) picksNamed.add(p.symbol);
       const odds = await readJson(PREDICTION_KEY);
-      const cards = buildEventCards({ calendar: await readJson(CALENDAR_FILE), odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, nowIso });
+      // Company events (lib/company-event-cards.mjs): hearings, rules, filing
+      // deadlines, court dates and dated company events for held, Top Picks
+      // and watched names, with the option-priced move through each date.
+      const deskCalendar = await readJson(CALENDAR_FILE);
+      let companyCards = [];
+      if (companyEventCardsOn(process.env)) {
+        try {
+          companyCards = companyEventCards({
+            held, picks: picksNamed, watch: ownerControlsRun.watch || new Set(), nowMs: Date.parse(nowIso), today,
+            curvesOf: (sym) => optionCurves.get(sym) || null, startMsOf: eventStartMs,
+            hearings: policyNewsState?.hearings?.rows || [], docs: policyNewsState?.fr?.docs || [], calendar: deskCalendar,
+            companies: corporate?.companies || null, fundamentals: Object.fromEntries(Object.entries(chains).map(([s, d]) => [s, d?.fundamentals || null])),
+          });
+        } catch (err) { console.warn(`[event-desk] company events skipped — ${String(err?.message || err).split("\n")[0]}`); }
+      }
+      const cards = buildEventCards({ calendar: deskCalendar, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, company: companyCards, nowIso });
       const cap = eventsUsdCap(process.env);
       const spent = eventDeskDayUse(eventDeskPrev, today).usd + secondCheckDayUse(eventSecondCheckState, today).usd;
       const aiOn = hasInsightKey();
@@ -45536,7 +45552,7 @@ async function main() {
         const live = liveDailyBarDate(d._bars, d.marketState);
         return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, c: b.c }));
       };
-      const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.filter((c) => c.sym).map((c) => c.sym), ...(eventDeskPrev?.journal || []).filter((e) => e?.sym).map((e) => e.sym)]);
+      const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.flatMap((c) => c.syms || (c.sym ? [c.sym] : [])), ...(eventDeskPrev?.journal || []).flatMap((e) => e?.syms || (e?.sym ? [e.sym] : []))]);
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
       const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls });
@@ -45584,7 +45600,7 @@ async function main() {
       }
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
       // Counts only: this log is public.
-      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s)`);
+      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s) (${companyCards.length} company), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s)`);
     } else if (eventDeskPrev) {
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8");
     }
