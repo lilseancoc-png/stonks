@@ -206,8 +206,11 @@ the free tier's million a month.
 - **Unified Signal forward record** (`lib/unified-signal-record.mjs`,
   `unified-signal-record.json`, Owner-only): the day's first decision per name,
   scored 10 trading days later against SPY close to close, summarized by state
-  and direction with a t-stat once 30+ days are in. Shown on the Unified Signal
-  page as "Forward record: did these calls beat SPY?".
+  and direction. The t-stat counts only call days at least 10 sessions apart
+  (`periods`), because closer ones share most of the same moves; "Beats SPY" or
+  "Lags SPY" needs 30+ scored calls, 8+ separate periods (about four months)
+  and a t of 2 (since 2026-12-22). Shown on the Unified Signal page as
+  "Forward record: did these calls beat SPY?".
 - **Evidence board event read** (`eventRead` in `lib/shadow-research.mjs`): a
   sparse signal (one that fires on few days) is judged on the days it fired
   (signed mean, hit rate, t) instead of a daily IC full of zeros; the board
