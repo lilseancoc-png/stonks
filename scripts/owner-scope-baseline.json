@@ -1,7 +1,7 @@
 {
   "note": "Fingerprints for scripts/owner-scope-smoke.mjs. Update with --update only for a deliberate change, and say why in the PR.",
   "files": {
-    "scripts/build.mjs": "78f8f9812798dfef8abddd82f5505d76040cf198d15a3d9904eb6cd8117de1e2",
+    "scripts/build.mjs": "672ac0336cd45e0d210dd440fcc9caf43e5a325b06744093eb8427ddede12815",
     "lib/top-picks-config.mjs": "f912874bd42460544108e8e777cfcba1fd9d27215a9f28ba16e01f634e25e58b",
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
     "lib/data-ownership.mjs": "0afa4f4e007a55a0af3b8938b51fc8dc21151f1318b1f9eaaaf38bfe0a3b559c",
