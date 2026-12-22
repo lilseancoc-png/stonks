@@ -2282,7 +2282,8 @@ cash-flow statement the build already reads (no new request).
 
 - The free cash flow vote (±1) reads the figure after stock pay. A company
   whose cash flow is positive only because staff are paid in shares moves from
-  +1 to -1, two points on the fundamentals pillar; most names do not change.
+  +1 to -1, two points on the fundamentals pillar. Nothing changes for a
+  company whose cash flow is bigger than its stock pay.
 - The AI grader's one-word free cash flow read (positive or negative) follows
   the same figure and says so.
 - A company whose four newest quarters do not carry both numbers (many foreign
@@ -2290,10 +2291,14 @@ cash-flow statement the build already reads (no new request).
   gets no vote.
 - The Fundamentals engine's rank (docs/engines.md) and the Valuation lab's
   cash-flow margin (docs/valuation-lab.md) use the same number.
+- Three yes/no checks keep the reported figure: the capital spending vote's
+  extra penalty for negative cash flow, the Stock Picks quality gate and the
+  Sector Rotation recovery gate. The two gates also ask for a positive net
+  margin, which already counts stock pay as an expense.
 
 New record trades carry `stockPayVersion`, and the Track Record draws a dated
 divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
-`FCF_AFTER_STOCK_PAY` (off = the reported figure everywhere). No AI call. Tests:
+`FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
 `node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
