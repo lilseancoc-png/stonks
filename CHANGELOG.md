@@ -20,6 +20,20 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **Month-end rebalance paper trial on Macro** (Owner, from the market mechanics report): funds that hold a fixed stock and bond mix sell the side that led the month and buy the other into the month's close. At the 15:30 ET run on the month's third-to-last session Macro buys $25,000 of TLT when SPY's month to date is 3.45 points or more ahead of TLT's, or of SPY when it is 0.96 points or more behind, and sells on the last session. On daily closes from 2006 to October 2026 the two legs made +0.50% and +0.53%. Shares only, its own slot, no learning; Owner Settings `ENGINES_TRIAL_MONTH_END`. No AI. (`lib/engines/month-end.mjs`)
+- **Dealer gamma is saved every build** (same report): net dealer gamma for each stock, and for SPY, QQQ and IWM with the distance from the price where it turns, now sits in the daily grade log and is tested on the Evidence tab. It scores nothing. The archive step fills in up to 14 earlier days from the saved closing option chains. (`lib/gamma-history.mjs`, `scripts/data-archive.mjs`)
+
+### Changed
+- **The price breakdown shows the dark-pool share of volume** instead of saying the site does not read it: FINRA's weekly figure and the week before, as context, on the Valuation lab's "Why it trades here". (`lib/price-explain.mjs`)
+- **The leveraged ETF rebalance estimate counts every issuer's fund of about $10M or more** (65 more funds on 31 stocks, 11 of them new to the table, such as SNDK, INTC and SpaceX). It read one bull and one bear fund per stock, so NVDA's estimate left out six of its eight. (`LEVERAGED_ETF_REBALANCE_MORE`)
+
+### Fixed
+- **The option scanners read the expirations that matter** (same report): the open-interest tracker and the unusual-flow scan took the first two expirations in Yahoo's list, which on NVDA, TSLA, AAPL and the other names with Monday and Wednesday expiries are thin dailies. On Dec 11 the tracker read 3.4% of NVDA's open interest and its call/put balance came out on the wrong side. Both now pick by date: the next two week-end expirations plus the next monthly. The gamma walls also always include the next monthly, on the server and in the browser. Flags are only raised on a chain the earlier scan had read, so the switch raises no false ones. Track Record divider `2026-12-22`. (`lib/scan-expirations.mjs`, `lib/gex.mjs`)
+- **The Market Brief no longer cites expiration week or turn of month**: neither has paid since 2006, so the long-run averages misled. The Pattern lab page still shows both.
+
 ## 2026-12-20
 
 ### Added

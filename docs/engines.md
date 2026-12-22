@@ -1653,6 +1653,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_TRIAL_BIG_ORDER` | Owner Settings → Data & desks | Unset / on = Flow's Webull big-order paper trial buys shares (own 3 slots, one a run, 10 sessions). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_OPTION_SURGE` | Owner Settings → Data & desks | Unset / on = Flow's option-call surge paper trial buys shares. `0` = retired for new trades |
 | `ENGINES_TRIAL_STRADDLE` | Owner Settings → Data & desks | Unset / on = the Earnings engine's straddle paper trial buys a call and a put before a report when past moves are 1.15x+ the straddle's price (2 a day, 4 open, sold at the 11:00 run on the reaction day). `0` = retired for new trades (open ones are still sold on schedule). Runs with `ENGINES_SHARES=0` too |
+| `ENGINES_TRIAL_MONTH_END` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = Macro's month-end rebalance paper trial buys $25,000 of TLT or SPY shares on the month's third-to-last session (own slot, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_RUNIN_BY_IV` | Owner Settings → Data & desks | Unset / on = the earnings run-in buys shares when options are rich or very rich. `0` = calls, and very rich skips |
 | `ENGINES_CONV_NO_SCORE` | Owner Settings → Data & desks | Unset / on = Reversion's and Macro's size leaves the setup score out. `0` = the score part is back |
 | `ENGINES_FUN_PUTS5` | Owner Settings → Data & desks | Unset / on = Fundamentals holds up to 3 calls and 5 puts (8 slots). `0` = 5 slots, 2 puts. Read only while `ENGINES_FUN_PUTS_DOWN` is off |
@@ -2874,6 +2875,40 @@ Test: `node scripts/engines-webull-settle-smoke.mjs` (run by engines-smoke).
 minimum of the time, $10,000 (`WEBULL_STOCK_MIN_USD`, label "shares-min").
 Since per-engine NAV sizing (2026-12-02) the minimum is $1,000
 (`NAV.minOrderUsd`), so this no longer moves a normal order.
+
+## Month-end rebalance trial (2026-12-22)
+
+Owner ask ("implement 1-3" from the market mechanics report). Pension and
+target-date funds hold fixed shares of stocks and bonds. When one side has
+beaten the other during a month they sell some of it and buy the other into the
+month's close. Macro's paper trial `month-end` buys the side they should be
+buying (`lib/engines/month-end.mjs`, constants `MONTH_END` in `config.mjs`):
+
+- **When:** the 15:30 ET run on the month's third-to-last session (the last
+  hour before the close; any run on a half day). No other run opens it.
+- **What:** SPY's month to date less TLT's, from last month's final close to
+  the price now, payouts added back. 3.45 points or more ahead: $25,000 of TLT.
+  0.96 points or more behind: $25,000 of SPY. In between: nothing.
+- **Out:** the first run from 15:00 ET on the month's last session, status
+  `month-end`, whatever it shows. No stop or target. A trade with no quote
+  waits a day, then closes at its last mark; three sessions is the backstop.
+- **Its own slot** (`apart`, ID suffix `-ME`), shares only, no learning, no
+  Allocator, about eight trades a year. Reaches the Webull paper account like
+  any engine share trade.
+
+**Test.** SPY and TLT daily closes with dividends, 2006 to October 2026, bought
+at the third-to-last close and sold at the last: TLT +0.50% after stocks had
+led (t 3.6), SPY +0.53% after they had lagged (t 2.5). The cutoffs are that
+sample's own thirds, so expect less live. Buying SPY puts after stocks had led
+was left out: SPY was flat over those two sessions in 2016-2026. The site's
+history test does not run the trial (its entries are morning entries).
+
+**Payouts.** The tested closes include dividends and the engine's do not, so
+`payoutPct` adds one usual TLT payout (0.37%) from February to November, two in
+December, none in January, and SPY's (0.28%) in each quarter's last month.
+
+Rules step 27 on Macro (key `|trials8:`). Owner Settings
+`ENGINES_TRIAL_MONTH_END`. No AI call, no new fetch.
 
 ## Not in scope
 

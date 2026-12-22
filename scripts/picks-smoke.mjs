@@ -2033,7 +2033,7 @@ ok("classify: moderate grade + weak thesis → idea / watch", classifyPick(5, "w
   ok("prompt: macro calendar inside the trade horizon rides",
     /MACRO CALENDAR/.test(msg) && /CPI 2026-07-22 \(6d\)/.test(msg) && /FOMC decision 2026-07-29 \(13d\)/.test(msg));
   ok("prompt: OI walls + gamma score ride",
-    /OI POSITIONING \(front 2 expirations, as of 2026-07-16\)/.test(msg) && /call wall \$110 \(18,400 OI\)/.test(msg) && /put wall \$90 \(9,100 OI\)/.test(msg) && /total OI 1\.42 C\/P/.test(msg) && /gamma-squeeze score 3\/5/.test(msg));
+    /OI POSITIONING \(next two weekly expirations and the next monthly, as of 2026-07-16\)/.test(msg) && /call wall \$110 \(18,400 OI\)/.test(msg) && /put wall \$90 \(9,100 OI\)/.test(msg) && /total OI 1\.42 C\/P/.test(msg) && /gamma-squeeze score 3\/5/.test(msg));
   ok("prompt: IV momentum rides",
     /IV MOMENTUM: 1d \+2\.1%, 5d \+11\.4%, 20d \+18\.9%/.test(msg) && /4 straight rising sessions/.test(msg) && /"trending" trend tier/.test(msg));
   // Omission behavior: no extras / no OI row → the new lines are absent (old
