@@ -30049,7 +30049,8 @@ export function shadowRowFor(shadow, sym) {
 }
 export function crowdGraderLines(r, side, gauges = null, shadowRow = null) {
   const L = [];
-  const n = (v, d = 2) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : null);
+  // Number(null) is 0, so a missing reading must be left out here, not shown as 0.
+  const n = (v, d = 2) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v).toFixed(d));
   if (gauges && typeof gauges === "object") {
     const parts = [];
     if (n(gauges.cotEsLevZ) != null) parts.push(`CFTC leveraged funds net S&P 500 futures z ${n(gauges.cotEsLevZ, 1)} (3y; ${gauges.cotEsLevZ <= -1 ? "crowded short, squeeze-prone" : gauges.cotEsLevZ >= 1 ? "crowded long, air-pocket risk" : "unremarkable"})`);

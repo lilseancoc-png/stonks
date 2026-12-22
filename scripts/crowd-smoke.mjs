@@ -715,6 +715,23 @@ ok("grader lines add credit and forced-selling facts only when notable", () => {
   assert.match(src, /PICKS_CROWD_GRADER \? crowdGraderBlock\(r, side, graderCrowd, shadowRowFor\(opts\.shadow, r\.sym\)\) : ""/, "only behind the crowd-grader switch");
 });
 
+ok("grader lines leave out a missing reading instead of showing 0", () => {
+  const G = ["cotEsLevZ", "cotEsAmZ", "cotNqLevZ", "putCallEquity", "putCallEquityZ", "marginDebtYoyPct", "shortVolumeMarketPct"];
+  const C = ["sv", "svz", "bf", "att", "pf"];
+  const fill = (keys, v) => Object.fromEntries(keys.map((k) => [k, v]));
+  for (const none of [null, undefined, "", NaN]) {
+    assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: fill(C, none) }, "call", fill(G, none)), [], `every reading ${String(none)}`);
+  }
+  assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: {} }, "put", {}), []);
+  // The live shape since 2026-11-13: the borrow read is off, the rest is there.
+  assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: { ...fill(C, null), sv: 48.2, svz: null } }, "put", null), ["CROWD ON XYZ — FINRA short-volume share 48.2%."]);
+  // A real zero still counts as a reading.
+  const zero = crowdGraderLines({ sym: "XYZ", crowd: fill(C, 0) }, "call", fill(G, 0));
+  assert.equal(zero.length, 2);
+  assert.match(zero[0], /net S&P 500 futures z 0\.0 \(3y; unremarkable\)/);
+  assert.match(zero[1], /IBKR borrow fee 0\.0%\/yr/);
+});
+
 for (const [name, fn] of asyncTests) {
   try { await fn(); passed++; console.log(`  ✓ ${name}`); } catch (err) { console.error(`  ✗ ${name}\n    ${err.stack?.split("\n").slice(0, 3).join("\n    ")}`); process.exitCode = 1; }
 }
