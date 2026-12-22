@@ -1685,6 +1685,8 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_LIVE_VIX` | Owner Settings → Data & desks | Unset / on = on the run day the engines' market read (`buildMacro`) uses the day's VIX and VIX3M quote from the bake's macro backdrop, only when that quote is stamped today; `0` / off = the prior close, as before. The history test always reads the prior close. A plain switch, not a rules step (2026-11-22). |
 | `ENGINES_EVERY_RUN` | Owner Settings → Data & desks | Added 2026-12-07. Unset / on = every in-session build (10:00, 11:00, 12:00, 13:30, 14:30, 15:30 ET) is a full engine run: marks, exits, learning and new trades. `0` / off = new trades at 11:00 and 15:30 only, the other builds manage open trades (as before 2026-12-07) |
 | `ENGINES_EXTENDED` | Owner Settings → Data & desks | Added 2026-12-07. `entries` (default) = the 16:10 build and the pre-market passes open and close share trades, after-hours and pre-market passes sell. `exits` = the extended passes sell only. `off` = regular hours only. Overnight (20:00-04:00 ET) is always sell-only; options, puts and core engines never trade outside 09:30-16:00 |
+| `ENGINES_OPTION_MIDDAY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = engine option trades open from the 12:00 ET run, and an option's time limit and days-to-expiry exit wait for it that day. `0` / off = options trade at every run. See "Midday options and close entries" below |
+| `ENGINES_CLOSE_ENTRY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / off = Reversion's channel-low paper trial buys the next morning. `1` / on = it buys its shares at the 16:10 ET run on that day's finished bar; needs `ENGINES_EXTENDED=entries` |
 | `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
@@ -2664,6 +2666,67 @@ what the $5,000 contract ceiling buys on a high-priced stock (MU was
 Moving the option stop to 0% or +5% once up 40% did not help (the exits
 review, Claude Doc "Engine exits and fills review (Dec 2026)").
 Tests: `node scripts/engines-smoke.mjs` ("Fundamentals shares only").
+
+## Midday options and close entries (2026-12-22)
+
+The owner picked two changes from the entry timing research (Claude Doc
+"Anomalies, entry timing and market structure",
+https://claude.ai/artifact/F7HYFZNnv9xxQcqDQbDAUN). Both change when the book
+acts, not a setup, a bar, a size or an exit level, so neither is a rules
+step. The history test runs on daily bars and passes neither, so its results
+do not move. No Top Pick, grade or Track Record row changes. No AI call and no
+download.
+
+**Midday options (`ENGINES_OPTION_MIDDAY`, on).** On our saved chains of
+December 10 and 11 (83 names, 54,151 contract-days) the same contract's
+bid-ask spread was 1.33x its 13:30 ET width at the 10:00 build, 1.10x at
+11:00, 1.01x at 12:00 and 1.00x at 14:30 and 15:30. The record books the ask
+in and the bid out, so that is about 0.7 points of premium on each side.
+Two days of chains is a small sample; both days, every expiry group and every
+delta group agreed. Before 12:00 ET on a full trading day
+(`optionMorning`, `lib/us-equity-calendar.mjs`):
+
+- No signal-engine option opens. An option-only signal is neither shadowed nor
+  marked seen, so the 12:00 run reads it again with fresh prices. The same
+  goes for a signal a rule holds back whose shadow trade would buy an option.
+- A signal that buys an option and a shares twin buys the shares half in the
+  morning (`optionLater`) and the option half at the first run from 12:00 that
+  day, on its half of the same budget. The two are then linked as usual
+  (`twin` / `twinOf`), take one slot, and the option half counts toward the
+  book's run limit only. If the signal is gone by then, the price has run, the
+  options have turned rich or the entry EV gate says no, the shares half stays
+  alone at its half budget. If the morning run already finds no option worth
+  buying, the shares take the whole budget at once, as before.
+- An option that reaches its time limit or its days-to-expiry exit day waits
+  for the 12:00 run. If that run is missed the next run closes it, and a day
+  late it closes at the first run. Stops, targets, stock stops, news, event,
+  report and thesis exits never wait.
+- Open option trades carry `middayExit` while the switch is on, and the Webull
+  mirror then holds its own expiry close until 12:00 ET on that day too.
+- Share trades, core holdings, the earnings straddle and event desk trades
+  keep their times. A 13:00 ET half day is unchanged.
+
+**Close entries (`ENGINES_CLOSE_ENTRY`, off by default).** The research first
+read the night after a channel-low signal as 0.24% better than other stocks (t
+3.3). That count used only the trades the history test had opened, and the test
+picks its trades with the next morning's open in hand: it drops a name that
+opens down more than 0.75 ATR and ranks one that opens up higher. The night
+being measured had chosen the sample. Counted on every channel-low signal on
+the same stocks, priced at the signal day's close, the night is +0.04% (t 0.9,
+967 signals), -0.01% away from reports, and +0.03% (t 2.0) across the S&P 500
+as it was at the time. An after-hours order costs about 0.05% to 0.10%, so the
+switch ships off and the trial keeps buying the next morning.
+
+With the switch on, the setups in `CLOSE_ENTRY_SETUPS` are read on the day's
+finished bar at the 16:10 ET after-close run (`buildCloseViews`) and bought in
+shares then. The signal key is the one the next morning would give, so a name
+is never bought twice, and one the 16:10 run could not take (no slot, a stop on
+new trades, no bar for today yet) is still open to the next morning. A stock
+near its own report stands aside by the next morning's rule, and one that
+reported today or reports tonight always does. Trades carry `closeEntry`. No
+other setup reads today's bar.
+
+Tests: `node scripts/engines-midday-smoke.mjs` (run by engines-smoke).
 
 ## Extended hours: the 23/5 schedule (2026-12-07)
 
