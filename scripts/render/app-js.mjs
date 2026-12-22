@@ -3,6 +3,7 @@ import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.m
 import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
 import { dataArchiveClient } from './data-archive-client.mjs';
+import { nightlyAnalystClient } from './nightly-analyst-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
@@ -309,6 +310,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
+    if (!HAS_OWNER_ACCESS && typeof nightlyAnalyst !== 'undefined') nightlyAnalyst.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
@@ -4424,7 +4426,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4971,6 +4973,7 @@ ${renderExportBindings()}
       if (name === 'my-trades') ownerTrades.load();
       if (name === 'running-costs') runningCosts.load();
       if (name === 'data-archive') dataArchive.load();
+      if (name === 'nightly-analyst') nightlyAnalyst.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -25864,6 +25867,14 @@ ${renderExportBindings()}
     owner: function(){ return HAS_OWNER_ACCESS; },
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
     holidays: MARKET_HOLIDAYS
+  });
+  // Nightly analyst page (lib/nightly-analyst.mjs, docs/nightly-analyst.md):
+  // the note the evening AI run writes from the day's records. Display only.
+  var nightlyAnalyst = (${nightlyAnalystClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    lineSvgHtml: lineSvgHtml,
+    lineLegendHtml: lineLegendHtml
   });
   // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
   // suggestions with Approve / Skip (records the choice only), record, journal.

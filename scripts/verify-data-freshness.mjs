@@ -12,6 +12,7 @@ import { isStaleTickerCopy, STALE_COPY_MAX_DAYS } from '../lib/stale-ticker-copy
 //   node scripts/verify-data-freshness.mjs --owner=transcripts
 //   node scripts/verify-data-freshness.mjs --owner=search-interest
 //   node scripts/verify-data-freshness.mjs --owner=overnight
+//   node scripts/verify-data-freshness.mjs --owner=analyst
 //   node scripts/verify-data-freshness.mjs --self-test
 
 import { appendFile, mkdtemp, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
@@ -929,6 +930,21 @@ async function auditOvernight({ report, dataDir, runStartedAt, now }) {
   else pass(report, `overnight-preopen.json: ${call.date} call ${tone.label} (${tone.present}/5 groups) captured ${call.capturedAtIso}`);
 }
 
+// The nightly AI analyst's file must be stamped by this run and carry
+// today's run line (a failed run is still publishable: it keeps the last good
+// note and says why tonight's did not land). Owner-only, never public.
+async function auditAnalyst({ report, dataDir, runStartedAt, now }) {
+  const payload = await requireStampedFile(report, dataDir, "nightly-analyst.json", null, runStartedAt, now, ["builtAtIso"]);
+  if (!payload) return;
+  const run = payload.lastRun;
+  if (!run || typeof run !== "object") return fail(report, "nightly-analyst.json: missing lastRun");
+  if (run.date !== etDateKey(now)) fail(report, `nightly-analyst.json: run is for ${run.date || "an unknown date"}, not ${etDateKey(now)}`);
+  requireRunStamp(report, "nightly-analyst.json lastRun", run.atIso, runStartedAt, now);
+  if (!Array.isArray(payload.notes)) return fail(report, "nightly-analyst.json: notes must be a list");
+  if (run.status === "ok" && payload.notes[0]?.date !== run.date) fail(report, "nightly-analyst.json: an ok run must lead the notes");
+  else pass(report, `nightly-analyst.json: ${run.date} run ${run.status}, ${payload.notes.length} note(s) kept`);
+}
+
 async function auditBrief({ report, dataDir, runStartedAt, now }) {
   const payload = await requireStampedFile(
     report,
@@ -984,8 +1000,8 @@ export async function auditFreshness({
   now = new Date(),
   expectedSymbols = TICKERS,
 } = {}) {
-  if (!["bake", "unusual", "oi", "brief", "search-interest", "transcripts", "overnight"].includes(owner)) {
-    throw new Error("owner must be bake|unusual|oi|brief|search-interest|transcripts|overnight");
+  if (!["bake", "unusual", "oi", "brief", "search-interest", "transcripts", "overnight", "analyst"].includes(owner)) {
+    throw new Error("owner must be bake|unusual|oi|brief|search-interest|transcripts|overnight|analyst");
   }
   const startMs = validMs(runStartedAt);
   if (startMs == null) {
@@ -999,6 +1015,7 @@ export async function auditFreshness({
   else if (owner === "brief") await auditBrief({ report, dataDir, runStartedAt: start, now });
   else if (owner === "transcripts") await auditTranscripts({ report, dataDir, runStartedAt: start, now });
   else if (owner === "overnight") await auditOvernight({ report, dataDir, runStartedAt: start, now });
+  else if (owner === "analyst") await auditAnalyst({ report, dataDir, runStartedAt: start, now });
   else await auditSearchInterest({ report, dataDir, runStartedAt: start, now });
   return report;
 }
@@ -1467,6 +1484,25 @@ async function selfTest() {
     await write("overnight-preopen.json", overnightCall("2026-07-30T13:20:00.000Z", { date: "2026-07-29" }));
     if (!(await auditFreshness(overnightOpts)).errors.some((m) => m.includes("not 2026-07-30"))) {
       throw new Error("self-test expected a prior-day overnight call to fail");
+    }
+    const analystStart = new Date("2026-07-30T23:00:00.000Z");
+    const analystOpts = { owner: "analyst", dataDir: dir, runStartedAt: analystStart.toISOString(), now: new Date("2026-07-30T23:20:00.000Z"), expectedSymbols: ["TEST"] };
+    const analystFile = (atIso, date = "2026-07-30", status = "ok") => ({
+      v: 1, builtAtIso: atIso, lastRun: { date, atIso, status, usd: 0.2, turns: 2 },
+      notes: status === "ok" ? [{ date, headline: "h", findings: [] }] : [], runs: [],
+    });
+    await write("nightly-analyst.json", analystFile("2026-07-30T23:15:00.000Z"));
+    const analystReport = await auditFreshness(analystOpts);
+    if (analystReport.errors.length) throw new Error(renderReport(analystReport));
+    await write("nightly-analyst.json", analystFile("2026-07-30T23:15:00.000Z", "2026-07-30", "failed"));
+    if ((await auditFreshness(analystOpts)).errors.length) throw new Error("self-test expected a failed analyst run to stay publishable");
+    await write("nightly-analyst.json", analystFile("2026-07-30T22:00:00.000Z"));
+    if (!(await auditFreshness(analystOpts)).errors.some((m) => m.includes("predates this run"))) {
+      throw new Error("self-test expected an analyst file from an earlier run to fail");
+    }
+    await write("nightly-analyst.json", analystFile("2026-07-30T23:15:00.000Z", "2026-07-29"));
+    if (!(await auditFreshness(analystOpts)).errors.some((m) => m.includes("not 2026-07-30"))) {
+      throw new Error("self-test expected a prior-day analyst run to fail");
     }
     await write("briefs.json", { builtAtIso: stamp });
     await write("ai-usage.json", {});

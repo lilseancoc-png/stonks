@@ -35134,7 +35134,7 @@ function aiSlotTier(opts) {
   if (opts?.pickLevel === true) return "pick";
   return "bulk";
 }
-function acquireAiSlot(opts = {}) {
+export function acquireAiSlot(opts = {}) {
   const priority = opts.reserved === true;
   const tier = aiSlotTier(opts);
   const prev = _aiSlotChain;

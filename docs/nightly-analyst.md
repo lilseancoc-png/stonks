@@ -1,0 +1,84 @@
+# Nightly AI analyst (2026-12-22)
+
+Owner · Desk → **Owner brief → Nightly analyst** (`?tab=nightly-analyst`). Once
+per trading night one Claude Sonnet run reads the day's records, does its own
+arithmetic with code, and leaves a short note: a headline, a summary, up to
+five findings and up to five charts.
+
+**Report only.** Nothing reads the note. It changes no pick, grade, gate,
+engine, order or setting, and it is not passed to any other AI call.
+
+## When it runs
+
+A step at the end of the 19:00 ET transcript job in `daily.yml`, after that
+job has published its transcripts and AI ledger. `analystDecision` skips it:
+
+- before 17:00 ET (so the 09:00 ET transcript run never starts it),
+- on a weekend or NYSE holiday (half days run),
+- when tonight's note is already saved,
+- when the switch is off, the cap is 0, there is no Anthropic key, or
+  `AI_PROVIDER` is not `claude` (code execution is a Claude tool).
+
+The step can never fail the job or hold back the transcripts. A failed night is
+logged in the file and shown above the last good note.
+
+## What it reads
+
+`buildDayPack` in `lib/nightly-analyst.mjs` makes one compact JSON file from
+stored records. There is no new download.
+
+| Section | Source | Window |
+|---|---|---|
+| Strategy engine trades | `engines-record.json` | open, plus closes from the last 30 days |
+| Top Picks record | `picks-accuracy.json` | open, plus closes from the last 30 days |
+| Unified Signal forward record | `unified-signal-record.json` | 45 days |
+| Webull paper trades and fills | `webull-paper-ledger.json` | 30 days |
+| Data feeds and engine data checks | `source-health.json` | latest |
+| AI spend | `ai-cost-history.json`, `ai-usage.json` | 30 days |
+| Market close line | `heatmap.json` | latest |
+
+`flatRecord` drops every field whose name contains order, account, client,
+broker, token, secret or ends in key, so no order or account number is sent.
+The rows go up as a file for the code tool; the prompt only describes the
+sections and field names. The uploaded file is deleted when the run ends.
+
+## The run
+
+`runAnalyst` sends one Messages API request to Claude Sonnet 5.5 at medium
+effort with the code execution tool. A paused turn resumes in the same
+container, at most four requests a night. If Sonnet declines the request, the
+API may answer with Sonnet 5 at the same price.
+
+`cleanNote` keeps only the known shape: known severities and areas, line or bar
+charts, finite numbers, bounded text lengths. The page escapes all of it.
+
+## Cost
+
+About $0.15 to $0.50 a trading night at list prices ($2 per million tokens in,
+$10 out); the real figure for each run is on the page. Three limits:
+
+1. `AI_ANALYST_MAX_USD` ($0.50 by default): no further request starts once the
+   night's spend reaches it. The request already running can finish past it.
+2. The site's own daily token, call and dollar caps. The analyst uses the bulk
+   tier, so it stops before the narratives and Briefs do.
+3. `AI_NIGHTLY_ANALYST` off: no request at all.
+
+Every request is booked in `ai-usage.json` as `nightly-analyst` ("Nightly AI
+analyst" on Running costs).
+
+## Files and code
+
+- `nightly-analyst.json`: Owner-only, written only by this step (owner
+  `analyst` in `lib/data-ownership.mjs`). It keeps 14 notes and 40 runs. No
+  build pushes or deletes it. `verify-data-freshness.mjs --owner=analyst`
+  checks it before the push.
+- `lib/nightly-analyst.mjs`: pack, prompt, request loop, note checks, saved
+  file.
+- `scripts/nightly-analyst.mjs`: the step. `--dry-run` prints the pack's counts
+  with no AI call; `--force` skips the time, trading-day and once-a-night
+  checks only. Its log prints counts, states and dollars, never the note's
+  words, because Actions logs are public.
+- `scripts/render/nightly-analyst-client.mjs`: the page.
+- Owner Settings → AI & cost → Nightly analyst: the switch and the cap.
+- Test: `node scripts/nightly-analyst-smoke.mjs` (offline, Update Checker CI
+  job).

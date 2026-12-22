@@ -20,6 +20,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **Nightly AI analyst** (Owner: "Add the nightly AI analyst that does 1 scan"): once per trading night, after the 19:00 ET transcript run, one Claude Sonnet run reads the day's records (engine trades, Top Picks record, Unified Signal record, Webull paper fills, data checks, AI spend), works the numbers with code and leaves an Owner-only note with up to five findings and five charts (Owner brief → Nightly analyst). Report only: nothing reads it into a pick, grade, engine or order. About $0.15 to $0.50 a trading night inside the $6 daily budget, stopped at `AI_ANALYST_MAX_USD` ($0.50); off with `AI_NIGHTLY_ANALYST` (Owner Settings, AI & cost). `docs/nightly-analyst.md`, test `nightly-analyst-smoke`.
+
 ## 2026-12-20
 
 ### Added
