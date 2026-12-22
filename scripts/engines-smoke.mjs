@@ -52,6 +52,7 @@ import { reviewView } from "../lib/engines/index.mjs";
 import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
+import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
@@ -161,7 +162,14 @@ const FIXED_IDS = SIGNAL_IDS.filter((id) => !ENGINES[id].ownRules);
 // and `preDesk` does that first.
 // Fundamentals shares only (2026-12-07, Fundamentals only, key |funshares:)
 // sits on top of all of them: `preFun` takes it off, and `preEv` does that first.
-const preFun = (r0) => {
+// The month-end trial (2026-12-22, Macro only, key |trials8:) sits on top of
+// that: `preMonth` takes it off, and `preFun` does that first.
+const preMonth = (r) => {
+  if (!r || !/\|trials8:[^|]*$/.test(r.key || "")) return r;
+  return r.before && /^New rules: a paper trial is added/.test(r.note || "") && r.date === "2026-12-22" ? r.before : { ...r, key: r.key.replace(/\|trials8:[^|]*$/, "") };
+};
+const preFun = (rIn) => {
+  const r0 = preMonth(rIn);
   if (!r0) return r0;
   if (r0.before && /^New rules \(Fundamentals shares only\)/.test(r0.note || "")) return r0.before;
   return /\|funshares:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|funshares:[^|]*$/, "") } : r0;
@@ -1128,8 +1136,8 @@ ok("fixes: each one changes only its own setups, and off puts them back", () => 
   // (The bigger budget and more room, 2026-12-01, is not a switch either: one more on top.)
   // (The strategy review pack's paper trials, 2026-12-02, are a rules step of their own on Flow, Macro and Fundamentals.)
   // (The technical analysis paper trials, 2026-12-04, are a rules step of their own on Technicals and Reversion,
-  // and the event desk trades, the same day, one on Earnings and Macro.)
-  for (const id of FIXED_IDS) assert.equal(allOff[id].rules.n, (hasTrial(id) ? 3 : 2) + (id === "flow" || id === "macro" || id === "earnings" ? 1 : 0) + 1 + (id === "macro" || id === "reversion" ? 1 : 0) + 1 + (id === "flow" || id === "macro" || id === "fundamentals" ? 1 : 0) + (id === "technicals" || id === "reversion" ? 1 : 0) + (id === "earnings" || id === "macro" ? 1 : 0), id);
+  // and the event desk trades, the same day, one on Earnings and Macro; the month-end trial, 2026-12-22, one on Macro.)
+  for (const id of FIXED_IDS) assert.equal(allOff[id].rules.n, (hasTrial(id) ? 3 : 2) + (id === "flow" || id === "macro" || id === "earnings" ? 1 : 0) + 1 + (id === "macro" || id === "reversion" ? 1 : 0) + 1 + (id === "flow" || id === "macro" || id === "fundamentals" ? 1 : 0) + (id === "technicals" || id === "reversion" ? 1 : 0) + (id === "earnings" || id === "macro" ? 1 : 0) + (id === "macro" ? 1 : 0), id);
   for (const id of FIXED_IDS) assert.match(preReview(allOff[id].rules).note, /^New rules \(bigger budget and more room\)/, id);
   for (const id of FIXED_IDS) assert.match(preEvent(allOff[id].rules).note, /^New rules \(more trades a run\)/, id);
   assert.equal(preRun(allOff.downside.rules).n, 1, "Downside puts goes back to its own first rules"); assert.equal(preRun(allOff.downside.rules).note, ENGINES.downside.firstRules.note); assert.equal(preTrade(ENGINES.downside.rules).before, ENGINES.downside.firstRules, "the logic audit fixes sit on its first rules"); assert.equal(allOff.downside.newsGate, false, "but the news gate switch still reaches it");
@@ -1246,7 +1254,7 @@ ok("fixes: the record splits where a rule changes, including a switch flipped in
 });
 ok("paper trial: the RSI(2) dip buys shares, sells back above the 5-day average, and has its own switch", () => {
   // Registry: the RSI(2) trial on Reversion, shares only, labeled unproven, rules 4 on top of the fixes.
-  assert.deepEqual(ENGINE_TRIAL_IDS, ["rsi2Dip", "fearIndex", "bigOrder", "optionSurge", "vixRollover", "straddle", "flowScore", "hygCredit", "qualityDip", "fibPullback", "channelLow", "eventProtect", "eventAfter"]);
+  assert.deepEqual(ENGINE_TRIAL_IDS, ["rsi2Dip", "fearIndex", "bigOrder", "optionSurge", "vixRollover", "straddle", "flowScore", "hygCredit", "qualityDip", "fibPullback", "channelLow", "eventProtect", "eventAfter", "monthEnd"]);
   const st = ENGINES.reversion.setups["rsi2-dip"];
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   // (The honest paper trades sit on top as rules 5: the trial is rules 4.)
@@ -1331,7 +1339,7 @@ ok("paper trial: index funds after extreme fear buy shares for 20 sessions, deci
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.equal(st.levels, false); assert.equal(st.exits.maxSessions, 20);
   assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   const macR = peel(ENGINES.macro.rules);
-  assert.equal(ENGINES.macro.rules.n, 26, "the entry EV gate on top (the event desk trades 25, one budget per signal 24, the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
+  assert.equal(ENGINES.macro.rules.n, 27, "the month-end paper trial on top (the entry EV gate 26, the event desk trades 25, one budget per signal 24, the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
   assert.equal(ownerSettingDef("ENGINES_TRIAL_FEAR_INDEX")?.default, true);
   assert.equal(engineSwitches({}).trials.fearIndex, true);
   assert.equal(engineSwitches({ ENGINES_TRIAL_FEAR_INDEX: "off" }).trials.fearIndex, false);
@@ -3472,6 +3480,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The Webull settles and hand-close adoption (2026-12-11) the same way.
   const ws = spawnSync(process.execPath, [new URL("./engines-webull-settle-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (ws.status !== 0) { console.log("FAIL engines webull settle smoke"); process.exitCode = 1; }
+  // Midday options and close entries (2026-12-22) the same way.
+  const md = spawnSync(process.execPath, [new URL("./engines-midday-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (md.status !== 0) { console.log("FAIL engines midday smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------
@@ -4865,7 +4876,8 @@ ok("entry EV gate: a live run stamps the same expected gain the trade's chance-o
   for (const t of swapped) { assert.equal(t.evGate.action, "shares", t.tradeId); assert.ok(isSharesTrade(t), t.tradeId); }
   const exemptAll = (x) => { const eng = {}; for (const id of SIGNAL_IDS) eng[id] = { n: 300, bySetup: Object.keys(ENGINES[id].setups).map((key) => ({ key, avg: 7, n: 300 })) }; x.research = { ...x.research, learningOff: { engines: eng } }; };
   const loaded = { record: emptyRecord(), state: emptyState() };
-  runEngines({ loaded, ...fixture(NOW_AM, { tweak: exemptAll }) });
+  // Options open from the 12:00 ET run (midday options, 2026-12-22).
+  runEngines({ loaded, ...fixture("2026-11-16T17:05:00.000Z", { tweak: exemptAll }) });
   const opts = loaded.record.open.filter((t) => !isSharesTrade(t) && t.evGate);
   assert.ok(opts.length >= 1, "the fixture opens at least one option trade");
   for (const t of opts) { assert.equal(t.evGate.ev, t.pop?.eg?.ev, t.tradeId); assert.match(t.evGate.exempt || "", /history test/, t.tradeId); }
@@ -4898,5 +4910,42 @@ ok("engines page (2026-12-11): a core engine's money put in is the most it held 
   const c = v.compare.find((x) => x.id === "technicals");
   assert.equal(c.open, 3);
   assert.deepEqual(c.slotUse, { used: 1, twins: 1, trials: 1, pooled: 0, openUsd: 300 });
+});
+ok("month-end rebalance trial (2026-12-22): window, read, one lot, sold on the month's last session", () => {
+  const ms = (iso) => Date.parse(iso);
+  // December 2026: 29, 30 and 31 are the last sessions; the 15:30 ET run on the 29th enters.
+  assert.deepEqual(monthEndWindow(ms("2026-12-29T20:31:00Z")), { sellDate: "2026-12-31", sellAtMs: ms("2026-12-31T20:00:00Z") });
+  for (const iso of ["2026-12-29T16:00:00Z", "2026-12-29T21:10:00Z", "2026-12-28T20:31:00Z", "2026-12-30T20:31:00Z", "2030-12-27T20:31:00Z"]) assert.equal(monthEndWindow(ms(iso)), null, iso);
+  // Daylight time, and a half day inside the window (Nov 27, 2026): Nov 25 enters, Nov 30 sells.
+  assert.deepEqual(monthEndWindow(ms("2026-06-26T19:31:00Z")), { sellDate: "2026-06-30", sellAtMs: ms("2026-06-30T19:00:00Z") });
+  assert.deepEqual(monthEndWindow(ms("2026-11-25T20:31:00Z")), { sellDate: "2026-11-30", sellAtMs: ms("2026-11-30T20:00:00Z") });
+  // Payouts: TLT none in January, two in December; SPY in each quarter's last month.
+  assert.deepEqual([1, 2, 12].map((m) => payoutPct("TLT", m)), [0, 0.37, 0.74]); assert.deepEqual([11, 12].map((m) => payoutPct("SPY", m)), [0, 0.28]);
+  const day = "2026-12-29", at = "2026-12-29T20:31:00.000Z";
+  const fund = (sym, spot, prev = 100, m = "2026-11") => V(sym, baseF({ c: spot, date: "2026-12-28" }), { isEtf: true, spot, mo: [{ m, d: "2026-11-30", c: prev }] });
+  const run = (views, over = {}) => ({ ...CTX, date: day, byId: views, macro: null, setups: ENGINES.macro.setups, monthEnd: monthEndWindow(ms(at)), ...over });
+  const hits = (views, over) => evalMacro(run(views, over)).filter((c) => c.setup === "month-end");
+  const led = { SPY: fund("SPY", 104), TLT: fund("TLT", 99) }, lag = { SPY: fund("SPY", 98), TLT: fund("TLT", 99) };
+  const hit = hits(led);
+  assert.equal(hit.length, 1); assert.equal(hit[0].symbol, "TLT"); assert.equal(hit[0].side, "call"); assert.deepEqual(hit[0].facts, { spyMtdPct: 4.28, tltMtdPct: -0.26, gapPct: 4.54 });
+  assert.match(hit[0].reasons[0], /stocks lead bonds by 4\.54 points \(3\.45 or more\)/);
+  assert.equal(hits(lag)[0].symbol, "SPY"); assert.equal(hits({ SPY: fund("SPY", 100), TLT: fund("TLT", 99) }).length, 0, "inside the cutoffs");
+  assert.equal(hits(led, { monthEnd: null }).length, 0, "any other run"); assert.equal(hits(led, { retired: new Set(["month-end"]) }).length, 0, "switched off");
+  assert.equal(hits({ ...led, SPY: fund("SPY", 104, 100, "2026-10") }).length, 0, "no close for last month: no read");
+  // Through the book: $25,000 of TLT, held past the 15:30 runs, sold on Dec 31 at or after 15:00 ET.
+  const book = (views, nowIso, today) => bookInput(views, { engines: ["macro"], shares: true, nowIso, today, late: true, ctx: run(views) });
+  const st = emptyState(), rec = emptyRecord();
+  const out = stepBook(st, rec, book(led, at, day)), tr = out.opened.find((x) => x.setup === "month-end");
+  assert.ok(tr && tr.trial && isSharesTrade(tr) && /-ME$/.test(tr.tradeId), JSON.stringify(out.candidates.macro));
+  assert.ok(Math.abs(positionUsd(tr.contract) - 25000) <= tr.contract.mid); assert.equal(tr.sellDate, "2026-12-31"); assert.equal(tr.stopLevel, null); assert.equal(tr.targetLevel, null);
+  assert.ok(tradeLedger(tr).inv.some((x) => /sold on the month's last session \(2026-12-31\)/.test(x.text)));
+  const later = (nowIso, today) => stepBook(st, rec, { ...book(led, nowIso, today), marksOnly: true, engines: ["macro"] }).closed.map((t) => t.status);
+  assert.deepEqual(later("2026-12-30T20:31:00.000Z", "2026-12-30"), []); assert.deepEqual(later("2026-12-31T19:31:00.000Z", "2026-12-31"), [], "not at the 14:30 run");
+  assert.deepEqual(later("2026-12-31T20:31:00.000Z", "2026-12-31"), ["month-end"]); assert.equal(CLOSE_LABEL["month-end"], "sold on the month's last session");
+  // Registry: a Macro paper trial with its own switch, the newest rules layer.
+  const t = ENGINE_TRIALS.find((x) => x.id === "monthEnd"), r = ENGINES.macro.rules;
+  assert.deepEqual([t.engine, t.setup, t.layer, t.date], ["macro", "month-end", "month", "2026-12-22"]); assert.match(r.key, /\|trials8:monthEnd$/); assert.equal(r.n, r.before.n + 1);
+  assert.equal(engineSwitches({}).trials.monthEnd, true); assert.equal(engineSwitches({ ENGINES_TRIAL_MONTH_END: "off" }).trials.monthEnd, false); assert.equal(engineSwitches({ ENGINES_SHARES: "0" }).trials.monthEnd, false);
+  assert.equal(engineSpecs(undefined, { monthEnd: false }).macro.setups["month-end"].retired, true); assert.equal(ownerSettingDef("ENGINES_TRIAL_MONTH_END")?.default, true);
 });
 console.log(`${passed} engine checks passed${process.exitCode ? " (with failures)" : ""}`);
