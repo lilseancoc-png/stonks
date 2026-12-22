@@ -15,6 +15,7 @@ import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle
 import { valuationPayload } from './valuation-lab-smoke.mjs';
 import { VALUATION_LAB_KEY, valuationLabFactory } from '../lib/valuation-lab.mjs';
 import { buildPriceExplain, explainHoles } from '../lib/price-explain.mjs';
+import { OPTION_ODDS_NOTE } from '../lib/option-odds.mjs';
 
 const output = process.env.VALUATION_LAB_BROWSER_OUT || resolve(tmpdir(), 'stonks-valuation-lab-browser');
 await mkdir(output, { recursive: true });
@@ -35,6 +36,12 @@ const payload = valuationPayload({ newsReview: { MEGA: [NEWS_ITEM] }, newsPreset
     news: { paragraph: 'Shares rose after a large customer order; investors weighed heavier spending.', sentiment: 'bullish', builtAt: '2026-11-16T14:00:00Z', headlines: [{ publisher: 'Yahoo' }] } };
   row.explain = buildPriceExplain({ row, lab: valuationLabFactory(), data, spy, nowMs: Date.parse('2026-11-17T12:00:00Z') });
   payload.explainHoles = explainHoles(payload.rows);
+  // What the market has priced (2026-12-22): the gap lines and the odds table.
+  const S = row.spot;
+  row.gap = { v: 1, kind: 'eps', needs: -14, analysts: 72, gapPts: 86, verdict: 'much-less', gpuRent: { url: 'https://example.com/rent', line: 'GPU demand, from Polymarket: an H200 is priced to rent for $5.25 an hour in Jan 2027 and $4.50 in Jun 2027 (down 14%).' }, lines: ["Today's price needs earnings to shrink about 14% a year for three years; analysts expect +72% next fiscal year. The market is pricing in much less than analysts expect.", 'GPU demand, from Polymarket: an H200 is priced to rent for $5.25 an hour in Jan 2027 and $4.50 in Jun 2027 (down 14%).'] };
+  row.odds = { v: 1, spot: S, expiries: ['2026-12-18', '2027-02-19', '2027-06-18', '2027-12-17'].map((date, i) => ({ date, days: 31 + 90 * i, ivPct: 55, strikes: 30, movePct: 12 + 6 * i, lo: S * (0.85 - 0.1 * i), mid: S * 0.98, hi: S * (1.15 + 0.12 * i) })),
+    levels: [{ id: 'bear', label: "This lab's bear case", price: S * 0.7, side: 'below', awayPct: -30, odds: [{ past: 0.004, touch: 0.01 }, { past: 0.08, touch: 0.16 }, { past: 0.17, touch: 0.34 }, null] }, { id: 'target-mean', label: 'Average analyst target', price: S * 1.4, side: 'above', awayPct: 40, odds: [null, { past: 0.03, touch: 0.06 }, { past: 0.1, touch: 0.2 }, { past: 0.18, touch: 0.36 }] }] };
+  payload.oddsNote = OPTION_ODDS_NOTE;
 }
 let owner = true, haveFile = true;
 const server = await startSiteServer({ owner: () => owner, data: (key) => (key === VALUATION_LAB_KEY ? (haveFile ? payload : null) : null) });
@@ -75,6 +82,12 @@ try {
     check(/Where our data is thin/.test(exText) && (await s.page.locator('#vl-out details.vlx-holes').count()) === 1, vp.name + ': the holes table');
     check(!JUNK.test(exText), vp.name + ': no raw values in the breakdown');
     await s.page.locator('#vl-out .vlx').screenshot({ path: resolve(output, `${vp.name}-why.png`) });
+    // What the market has priced: the gap in words, the odds with unread cells dashed.
+    const outText = await s.page.locator('#vl-outlook').innerText();
+    check(/What the market has priced/.test(outText) && /Priced for far less/.test(outText) && /shrink about 14% a year/.test(outText), vp.name + ': the expectations gap');
+    check((await s.page.locator('#vl-outlook .vl-odds tbody tr').count()) === 3 && /under 1%/.test(outText) && /touches it: 16%/.test(outText) && /a premium for fear/.test(outText), vp.name + ': odds from option prices');
+    check((await s.page.locator('#vl-outlook a[href="https://example.com/rent"]').count()) === 1, vp.name + ': the rental market link');
+    await s.page.locator('#vl-outlook').screenshot({ path: resolve(output, `${vp.name}-outlook.png`) });
     // Big news since the last report: shown with its labels, never applied by itself.
     const newsText = await s.page.locator('#vl-out .vl-news').innerText();
     check(/Big news since the last report/.test(newsText) && /High impact/.test(newsText) && /Needs review/.test(newsText) && /partly priced in/.test(newsText) && /about \$5B of revenue/.test(newsText), vp.name + ': big news card with its labels');

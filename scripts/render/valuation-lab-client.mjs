@@ -218,6 +218,31 @@ export function renderValuationLabJs() {
     parts += vlFiledHtml(row.filings) + vlCustomersHtml(row.concentration);
     return parts ? '<div class="vl-card vl-news" id="vl-checks"><h3 class="vl-h3">Reality checks</h3>' + parts + '</div>' : '';
   }
+  // What the market has priced (2026-12-22): the growth today's price needs
+  // beside the analysts' and the company's own guide, and the chances option
+  // prices put on this stock's key prices.
+  var VL_GAP = { 'much-less': ['Priced for far less', 'medium'], less: ['Priced for a little less', 'ok'], same: ['In line', 'ok'], more: ['Priced for a little more', 'ok'], 'much-more': ['Priced for far more', 'high'] };
+  function vlChance(p){ return !vlFin(p) ? '—' : p < 0.01 ? 'under 1%' : p > 0.99 ? 'over 99%' : Math.round(p * 100) + '%'; }
+  function vlWhole(x){ return vlFin(x) && x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : vlMoney(x); }
+  function vlDay(iso){ var d = new Date(String(iso) + 'T12:00:00Z'); return isFinite(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''; }
+  function vlOutlookHtml(row){
+    var g = row.gap, o = row.odds, html = '';
+    if (!g && !o) return '';
+    if (g){
+      var t = VL_GAP[g.verdict];
+      html += (t ? '<p><span class="vl-news-imp vl-news-' + t[1] + '">' + t[0] + '</span></p>' : '') + '<ul class="ql-lines">' + (g.lines || []).map(function(x){
+        var link = g.gpuRent && x === g.gpuRent.line ? vlSafeLink(g.gpuRent.url) : '';
+        return '<li>' + escapeHtml(x) + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Market</a>' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    if (o && (o.expiries || []).length){
+      html += '<h4 class="slp-h4">Odds from option prices</h4><div class="acc-tscroll"><table class="acc-qtable vu-table vl-odds" data-nosort><thead><tr><th scope="col">Price</th>' + o.expiries.map(function(e){ return '<th scope="col" class="num">By ' + escapeHtml(vlDay(e.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td><b>Range covering 80%</b></td>' + o.expiries.map(function(e){ return '<td class="num">' + (vlFin(e.lo) && vlFin(e.hi) ? vlWhole(e.lo) + ' to ' + vlWhole(e.hi) : '—') + '<small>usual move ±' + vlNum(e.movePct, 0) + '%</small></td>'; }).join('') + '</tr>' +
+        (o.levels || []).map(function(l){ return '<tr><td><b>' + (l.side === 'below' ? 'Below ' : 'Above ') + vlWhole(l.price) + '</b><div class="vl-detail">' + escapeHtml(l.label) + ', ' + vlPct(l.awayPct, 0) + ' from here</div></td>' + l.odds.map(function(x){ return '<td class="num">' + (x ? vlChance(x.past) + '<small>touches it: ' + vlChance(x.touch) + '</small>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="hint">The chance of closing past each price on that date, and of touching it on the way (about twice that). ' + escapeHtml(vlState.data && vlState.data.oddsNote || '') + '</p>';
+    }
+    return '<div class="vl-card" id="vl-outlook"><h3 class="vl-h3">What the market has priced</h3>' + html + '</div>';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -606,7 +631,7 @@ export function renderValuationLabJs() {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlChecksHtml(row, a) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlOutlookHtml(row) + vlChecksHtml(row, a) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +

@@ -95,6 +95,9 @@ import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset, applyFilingReads, storyEventsFor } from "../lib/news-events.mjs";
 // Priced in per story, after the market and the stock's own group (2026-12-22).
 import { makeStoryMoves } from "../lib/story-move.mjs";
+import { oddsCurves, optionOdds, optionOddsOn } from "../lib/option-odds.mjs";
+import { attachOutlook, companyGuide, expectationsGapOn } from "../lib/expectations-gap.mjs";
+import { gpuRentRead, GPU_RENT_SYMBOLS } from "../lib/gpu-rent.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
 import { parseNewsRss } from "../lib/news-rss.mjs";
 import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
@@ -42950,6 +42953,38 @@ async function main() {
     console.log("[schwab] off (SCHWAB=0)");
     schwabMarket = schwabOffPayload(Date.parse(builtAtIso) || Date.now());
   }
+  // Odds from option prices (look-ahead fix 6, 2026-12-22,
+  // lib/option-odds.mjs): the chance each stock's options put on its key
+  // prices, on the stock page and, with this lab's own bear prices, on the
+  // Valuation lab. The curves are read once here and kept for the lab, the
+  // event desk and the forward-call log. No AI, no fetch. OPTION_ODDS=0 = off.
+  const optionCurves = new Map();
+  if (optionOddsOn()) {
+    const nowSec = (Date.parse(builtAtIso) || Date.now()) / 1000, r = riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE;
+    let n = 0;
+    for (const [sym, data] of Object.entries(chains)) {
+      delete data.optionOdds;
+      try {
+        const curves = oddsCurves(data, { nowSec, r });
+        optionCurves.set(sym, curves);
+        const o = optionOdds(data, { nowSec, r, curves });
+        if (o) { data.optionOdds = { asOf: builtAtIso, ...o }; n++; }
+      } catch { /* the stock page stands without them */ }
+    }
+    console.log(`Option-implied odds: ${n} of ${Object.keys(chains).length} names`);
+  } else for (const data of Object.values(chains)) delete data.optionOdds;
+  // Each company's own sales guide from its last call brief (fix 3), read
+  // before the wipe.
+  const companyGuides = {};
+  if (expectationsGapOn()) {
+    for (const sym of Object.keys(chains)) {
+      if (SECTORS[sym] === "ETF") continue;
+      try {
+        const g = companyGuide(JSON.parse(await readFile(resolve(DATA_DIR, transcriptKeyForSym(sym)), "utf8")), chains[sym]?.fundamentals);
+        if (g) companyGuides[sym] = g;
+      } catch { /* no brief on disk */ }
+    }
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -44428,6 +44463,23 @@ async function main() {
       } else {
         console.log("[valuation-umbrella] off (VALUATION_UMBRELLA=0)");
         if (valuationUmbrellaPrev) await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(valuationUmbrellaPrev), "utf8").catch(() => {});
+      }
+      // What the market has priced (look-ahead fixes 3 and 6, 2026-12-22):
+      // option-implied odds at each stock's key prices and the growth its
+      // price needs beside the analysts' and the company's own guide. Display
+      // only. No AI, no fetch. EXPECTATIONS_GAP=0 / OPTION_ODDS=0 = off.
+      try {
+        const nowMs = Date.parse(builtAtIso) || Date.now();
+        const gapOn = expectationsGapOn();
+        const rent = gapOn ? gpuRentRead(predictionRun?.state || predictionPrior?.state || null, { nowMs }) : null;
+        const o = attachOutlook(lab, valuationLabFactory(), {
+          chains, rate: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, nowMs, gapOn,
+          curvesOf: (sym) => optionCurves.get(sym) || null, guideOf: (sym) => companyGuides[sym] || null,
+          gpuRentOf: (sym) => (GPU_RENT_SYMBOLS.includes(sym) ? rent : null),
+        });
+        console.log(`[outlook] odds on ${o.odds} names, expectations gap on ${o.gaps} (${Object.keys(companyGuides).length} company guide(s))${rent ? `, GPU rent ladder read (${rent.ladders})` : ""}`);
+      } catch (err) {
+        console.warn(`[outlook] skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
       if (process.env.VALUATION_EXPLAIN !== "0") {
         try {
