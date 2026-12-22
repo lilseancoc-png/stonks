@@ -136,7 +136,9 @@ context. The Earnings Forecast ranges are the first user
   misses in the last four reports, the Valuation lab's gap and the growth
   the price implies (`valuation-lab.json`), and AI launch pressure over 91
   days (`pressureAt` in `lib/ai-disruption/scorecard.mjs` on this build's
-  launch log). An input no stock has that week is not stored, and the
+  launch log). Two more since 2026-12-22 (`lib/stock-pay.mjs`): free cash flow
+  yield after stock pay (`fcfPay`) and low stock pay against revenue
+  (`stockPay`). An input no stock has that week is not stored, and the
   backfilled weeks carry none, so nothing is made up. They are listed apart
   ("Logged weekly since 28 Nov 2026") and join the skill table once a
   snapshot has one (`logged: true`, `since`); the 21-session skill starts to

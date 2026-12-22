@@ -512,4 +512,13 @@ async function main() {
   console.log(`quant labs smoke passed (${checks} checks, fixture ${fx.ms} ms)`);
 }
 
-if (process.argv[1] && /quant-labs-smoke\.mjs$/.test(process.argv[1])) await main();
+if (process.argv[1] && /quant-labs-smoke\.mjs$/.test(process.argv[1])) {
+  await main();
+  // The Valuation lab's reality checks and the filing red flags (2026-12-22),
+  // each in its own process.
+  const { spawnSync } = await import("node:child_process");
+  for (const f of ["filing-flags-smoke.mjs", "reality-checks-smoke.mjs"]) {
+    const r = spawnSync(process.execPath, [new URL(`./${f}`, import.meta.url).pathname], { stdio: "inherit" });
+    if (r.status !== 0) process.exitCode = 1;
+  }
+}

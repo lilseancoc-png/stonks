@@ -20,6 +20,16 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Added
+- **Red flags in a company's own SEC filings** (Owner: "implement 1-4" from the fundamentals review): late-filing notices, an auditor change, past statements withdrawn, and a newest report that says its controls are not effective or that it may not keep going (`lib/filing-flags.mjs`; the filing list comes from the Leadership collector, one download per new report, rules only). Shown on the stock page's Grade tab, the Valuation lab and the MCP (`FILING_RED_FLAG`); an open problem puts 0.9 points on the return investors ask for in the umbrella's legal and governance worse case. Blocks no pick. Switch `FILING_FLAGS`.
+- **The growth a price needs, against history** (same ask): the Valuation lab says how often S&P 500 companies growing as fast went on to deliver the sales growth today's price needs (`lib/valuation-base-rates.mjs`, `research/valuation/growth-base-rates.json`, aggregates only), with an "Outside view on growth" environment; the MCP's `value_stock` returns it and the Top Picks AI grader's valuation line gets one clause (stamp `2026-12-22-full:...,outside`, a dated Track Record divider; about 30 tokens a graded name, under $0.01 a day). Switch `VALUATION_OUTSIDE_VIEW`.
+- **Sales at risk and largest customers** (same ask): when a labeled regulatory or legal report states an amount of sales at risk, the Valuation umbrella's policy worse case uses it if it is larger than the China share rule (sales billed in one country can end up in another), and the lab, the stock page and the MCP show the customers of 10% or more named in the newest report (`lib/customer-concentration.mjs`). Umbrella version 3.
+
+### Changed
+- **Stock pay counts as a cost** (same ask, changes picks): free cash flow is read after stock-based pay for the same four quarters (`lib/stock-pay.mjs`) in the Top Picks free cash flow vote (±1) and the grader's line, the Fundamentals engine's rank (rules step 21; it re-ranks once) and the Valuation lab's cash-flow margin. A company without both numbers keeps the reported figure. New trades carry `stockPayVersion` (dated Track Record divider); the Factor lab logs both new inputs. Switch `FCF_AFTER_STOCK_PAY`. No AI cost.
+
 ## 2026-12-20
 
 ### Added
