@@ -37,7 +37,7 @@ import {
   applyPickSizing, buildTopPicksPayload,
   canDiff13FFirmSnapshot, findLatestTwo13Fs, mergeForm4TransactionRows,
   asPctPoints, stockQualityGate, computeStreakForTicker, confirmedDailyBars,
-  capexCohortYoy, earningsEpsVerdict,
+  capexCohortYoy, earningsEpsVerdict, yahooEpsRow, repairEpsSurprise,
   freshMajorContractStatus, fiveSessionReturnPct, aiReserveBlocks, ensureTickerCoverage, GRADE_MODEL_VERSION,
   reconcileLevEtfLog, levEtfEntryInUniverse,
   scoreAllTickers, openPickPrecheck, prioritizeAiSlots, structuralVeto, aiGraderCandidates,
@@ -2596,6 +2596,30 @@ ok("asPctPoints: a value already in points is left alone", asPctPoints(-4) === -
 ok("asPctPoints: |x| > 2 is never multiplied again", asPctPoints(3) === 3 && asPctPoints(-25) === -25);
 ok("asPctPoints: explicit fraction hint always ×100", asPctPoints(0.04, "fraction") === 4);
 ok("asPctPoints: explicit points hint never ×100", asPctPoints(0.8, "points") === 0.8);
+ok("asPctPoints: a missing value is null, never 0",
+  [null, undefined, ""].every((v) => ["auto", "points", "fraction"].every((h) => asPctPoints(v, h) === null)) && asPctPoints(0, "points") === 0);
+{
+  // Rows as Yahoo sends them (GOOG and BABA, read 2026-05-29: fmt "94.30%" and "-24.55%").
+  const beat = yahooEpsRow({ quarter: new Date("2026-03-31T00:00:00Z"), period: "-1q", epsActual: 5.11, epsEstimate: 2.62989, surprisePercent: 0.943 });
+  const miss = yahooEpsRow({ quarter: "2025-09-30T00:00:00.000Z", epsActual: 4.36, epsEstimate: 5.78, surprisePercent: -0.2455 });
+  ok("Yahoo EPS row: the surprise comes as a fraction and is kept in points", beat.surprisePct === 94.3 && miss.surprisePct === -24.55 && beat.date === "2026-03-31");
+  ok("Yahoo EPS row: the stated surprise agrees with actual against estimate",
+    [beat, miss].every((r) => Math.abs((r.epsActual / r.epsEstimate - 1) * 100 - r.surprisePct) < 0.1));
+  ok("Yahoo EPS row: a quarter with no surprise stays unknown",
+    yahooEpsRow({ epsActual: 1, epsEstimate: null }).surprisePct === null && yahooEpsRow(null).epsActual === null);
+}
+{
+  const fix = (ev) => { const e = { ...ev }; return [repairEpsSurprise(e), e.surprisePct]; };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok("EPS surprise repair: a false 0 is rebuilt from actual and estimate", same(fix({ epsActual: 1.2, epsEstimate: 1, surprisePct: 0 }), [true, 20]));
+  ok("EPS surprise repair: a missing one is filled the same way, on a loss too", same(fix({ epsActual: -0.5, epsEstimate: -0.4, surprisePct: null }), [true, -25]));
+  ok("EPS surprise repair: a 0 with no estimate is blanked", same(fix({ epsActual: 1.2, epsEstimate: null, surprisePct: 0 }), [true, null]));
+  ok("EPS surprise repair: a real 0, a rounding gap and a stated surprise are left alone",
+    same(fix({ epsActual: 1, epsEstimate: 1, surprisePct: 0 }), [false, 0]) && same(fix({ epsActual: 1.005, epsEstimate: 1, surprisePct: 0 }), [false, 0])
+    && same(fix({ epsActual: 1.2, epsEstimate: 1, surprisePct: 18 }), [false, 18]) && same(fix({ epsActual: 0, epsEstimate: 0, surprisePct: 0 }), [false, 0]));
+  ok("earnings verdict: a report with no stated surprise reads actual against estimate",
+    earningsEpsVerdict({ epsActual: 1.2, epsEstimate: 1, surprisePct: null }) === "beat" && earningsEpsVerdict({ surprisePct: null }) === null);
+}
 ok("earnings verdict: a 0.8 point surprise stays in line, not an 80% beat",
   earningsEpsVerdict({ surprisePct: 0.8 }) === "inline");
 ok("earnings verdict: a −4 point miss is a miss",
@@ -2693,6 +2717,10 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   ok("signals v2: surprise on a <$0.10 EPS estimate is not scored", sigOf(tiny, "fundamentals", "earningsSurprise")?.score === 0);
   const real = gradeOne(mkTicker({ fundamentals: { earningsHistory: [{ date: inEtDays(-20), epsActual: 1.4, epsEstimate: 1.0, surprisePct: 40 }] } }));
   ok("signals v2: surprise on a normal EPS base still scores", sigOf(real, "fundamentals", "earningsSurprise")?.score === 2);
+  const fromYahoo = (surprisePercent, epsActual) => sigOf(gradeOne(mkTicker({ fundamentals: { earningsHistory: [yahooEpsRow({ quarter: inEtDays(-40), epsActual, epsEstimate: 1, surprisePercent })] } })), "fundamentals", "earningsSurprise");
+  ok("signals v2: Yahoo's own rows vote (+2 over 25%, +1 over 10%, 0 inside, -1 and -2 below)",
+    [[0.4, 1.4, 2], [0.12, 1.12, 1], [0.05, 1.05, 0], [-0.15, 0.85, -1], [-0.3, 0.7, -2]].every(([p, a, want]) => fromYahoo(p, a)?.score === want) && fromYahoo(0.4, 1.4)?.value === "+40%");
+  ok("signals v2: a report with no surprise does not vote or read +0%", fromYahoo(null, 1.4)?.score === 0 && fromYahoo(null, 1.4)?.value == null);
 }
 // --- 2026-10-20 sector growth norms (lib/sector-growth.mjs) ------------------
 {
@@ -2731,7 +2759,7 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0";
     const want = !flowOn ? (macroOn ? "2026-11-macro-context" : "2026-11-price-pillar")
-      : macroOn ? "2026-11-signed-flow" : "2026-11-signed-flow-no-macro";
+      : macroOn ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
     ok(`grade version is ${want}`, GRADE_MODEL_VERSION === want);
   }
 }
