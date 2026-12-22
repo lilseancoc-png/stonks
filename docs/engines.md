@@ -2909,6 +2909,12 @@ volume and borrow parts. In the flow score the read still counts as a read
 (value 0), so the number of reads and the bar of 65 do not move. The number is
 still logged as `sv` and `svz`, so it can earn its way back.
 
+The `flowVote` stamp comes from the same score and sits on every signal
+engine's trades, so it means something slightly different from this step on.
+Any later study of `flowVote` must keep trades from before and after apart, by
+entry date: only Flow's rules number moves here, so the other engines' rules
+numbers do not mark the change.
+
 **The gamma set-up sells at 3 ATR** (`ENGINES_FLOW_WALL_3ATR`, on). The set-up
 buys a stock within 4% under its call wall (the strike with the most open
 calls). Its shares used to sell at the wall; now they use the book's usual
