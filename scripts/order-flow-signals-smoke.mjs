@@ -3,6 +3,7 @@
 // (lib/shadow-move-size.mjs) and the read-only gamma-wall check
 // (lib/engines/gamma-wall-check.mjs). Run by engines-smoke. No network.
 import assert from "node:assert/strict";
+import { addCandidates } from "../lib/self-loop/challengers.mjs";
 import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS, OS_WANT } from "../lib/option-stock-volume.mjs";
 import { buildShadowSignals, SHADOW_KEYS, SHADOW_LABELS, SHADOW_SIGNAL_VERSION } from "../lib/shadow-signals.mjs";
 import { buildShadowResearch, keyStatus, partialSpearman, SHADOW_PASS } from "../lib/shadow-research.mjs";
@@ -76,6 +77,13 @@ ok("O/S clears the bar only the way the idea said: low is bullish", () => {
   const days = dates.slice(0, 45).map((date) => ({ date, totals: Object.fromEntries(names.map((s) => [s, gauss(r)])), shadow: { v: 12, keys: ["vrp", "osr"], rows: Object.fromEntries(names.map((s) => [s, [gauss(r), 5 + r() * 20]])) } }));
   const out = buildShadowResearch({ days, series }), k = out.keys.find((x) => x.key === "osr");
   assert.equal(k.want, -1); assert.equal(k.events, null, "no event read: every value is over 0"); assert.ok(out.keys.find((x) => x.key === "vrp").events);
+});
+
+ok("the loop's paper test skips a size key and never tries O/S the wrong way round", () => {
+  const read = (s) => ({ 10: { days: 60, ic: 0.06 * s, half1: 0.06 * s, half2: 0.05 * s } });
+  const got = (k) => addCandidates({ keys: [k] }).map((c) => c.value);
+  assert.deepEqual(got({ key: "osr", want: -1, read: read(-1) }), [-1]); assert.deepEqual(got({ key: "osr", want: -1, read: read(1) }), []);
+  assert.deepEqual(got({ key: "vrp", read: read(1) }), [1]); assert.deepEqual(got({ key: "vrp", size: { days: 60 }, read: read(1) }), []);
 });
 
 // ---- the move-size read --------------------------------------------------------

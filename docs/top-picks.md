@@ -1956,7 +1956,8 @@ daily standard deviation over the last 20 sessions x the square root of 5).
 "Tells move size" needs 40 days, an average rank correlation of -0.05 or lower
 with both halves negative, t -2.5 or lower on days whose windows do not
 overlap, and -0.02 left with `vrp` held fixed (what option prices already say).
-It never counts among the keys that pass or fail the direction bar.
+It never counts among the keys that pass or fail the direction bar, and the
+self-improving loop's "add an input" paper test skips it.
 
 FINRA short-sale volume (`sv`, `svz`) stays logged; the Flow engine stopped
 scoring it the same day (docs/engines.md "Order flow clean-up"). Test:
