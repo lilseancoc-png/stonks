@@ -115,7 +115,8 @@ are covering ≥5% AND the 5-session return is positive; −1 when shares short 
 far against the measured intraday curve, see "Intraday volume read").
 
 **Fundamentals** (slower, but the *event* signals still move fast):
-earnings surprise (±2; not scored when the EPS estimate is under $0.10), EPS
+earnings surprise (±2; not scored when the EPS estimate is under $0.10; see
+"Earnings surprise unit fix"), EPS
 growth and revenue growth (each −2..+2 against the name's **sector norm**, see
 below), analyst price target (+1 only at ≥20% upside, −1 at ≥10%
 downside), analyst rating *changes* (±2), P/E vs sector (±1), guidance
@@ -925,7 +926,7 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   next-two-trading-session defer gate can't see; the nearest event also rides
   the cache signature so a print
   clearing re-grades), the **near-term OI positioning** (the scanner's
-  `oiTrackerRow`, front two expirations: call/put walls with OI, total C/P,
+  `oiTrackerRow`, next two weekly expirations and the next monthly: call/put walls with OI, total C/P,
   gamma-squeeze score, scan stamp), the IV regime **and its momentum** (the
   Trending-IV row: 1d/5d/20d IV change, rising-session streak, trend
   tier/elevated flag), and the deterministic entry-timing
@@ -1302,6 +1303,33 @@ indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker
 reads `bottom-tracker.json`) reads `potential`, `emerging` or `confirmed`
 (`SHOCK_LANE_BOTTOM_STAGES`). New puts that late in a selloff chase a turn.
 `rosterMeta.shockLane` then carries `{ active: false, bottomHeld, reason }`.
+
+## Earnings surprise unit fix, December 22, 2026
+
+Yahoo's `earningsHistory` sends the surprise as a fraction (0.0509 is a 5.09%
+beat). From September 7 the build kept it as if it were already percentage
+points, so a 5.09% beat was stored as 0.05 and a 94% beat as 0.94. While that
+lasted:
+
+- The **earnings surprise** vote (±1 past 10%, ±2 past 25%) and the ±0.5 vote
+  for beats getting larger or smaller were 0 for every stock.
+- The per-stock AI news read, the stock page and Compare showed surprises such
+  as "+0.1%".
+- Grade v2's `revisions` input and the measured record of this vote (Evidence
+  board, self-improving loop) read a flat line, so their numbers for it before
+  December 22 say nothing about the vote.
+
+`yahooEpsRow` in `build.mjs` now reads the row in the right unit. A quarter with
+no surprise stays unknown (`asPctPoints` used to turn a missing value into 0),
+and `repairEpsSurprise` rebuilds the false zeros in `earnings-history.json` from
+actual against estimate, or blanks them when one is missing. The engines and the
+Earnings results page read that store, whose sources (Nasdaq and Yahoo's
+earnings dates) always sent points, so only its false zeros change there.
+
+**What it does to picks:** a stock whose last report beat by more than 10% gains
+1 to 2 points of grade, a miss loses as much, inside the ±5 fundamentals limit.
+`GRADE_MODEL_VERSION` moves to `2026-12-eps-surprise` with a dated Track Record
+divider; the record is not reset. No new AI call. Test: `picks-smoke.mjs`.
 
 ## Price pillar fixes and the entry snapshot, November 6, 2026
 
@@ -2003,6 +2031,30 @@ notable (`crowdGraderLines`, `GRADER_DISTRESS_NOTABLE`: default chance 5%+,
 pledge stress 50+, half a day of hot-fund volume, a 5%+ rebalance, a cluster
 selloff, any net insider count, 3%+ implied borrow).
 
+## Dealer gamma history, December 22, 2026
+
+The site worked out net dealer gamma at every build and kept none of it, so it
+could not be tested. `lib/shadow-signals.mjs` version 10 logs it
+(`lib/gamma-history.mjs`); it is measured on the Evidence tab and never scored.
+
+- `gxn` per stock: net gamma, the dollar hedging trade a 1% move calls for, in
+  % of the stock's average dollar volume over 20 sessions, signed (+ dealers
+  trade against the move, - with it).
+- `gxSpy`, `gxQqq`, `gxIwm` in the `mkt` row: the same in $ billions.
+  `gxfSpy`, `gxfQqq`, `gxfIwm`: how far the fund is above (+) or below (-) the
+  price where its net gamma turns, in %.
+
+The sign is the usual convention (dealers long calls, short puts). Open
+interest does not say who holds which side. The figure reads the nearest eight
+expirations and the next monthly (`gexExpirations` in `lib/gex.mjs`).
+
+**Backfill.** The archive step of the bake (`scripts/data-archive.mjs`,
+`backfillGamma`) fills logged days of the last 14 that lack the key from their
+archived closing chains, once each. A day whose chains were already cleared to
+the Mac copy stays empty. `lrb` counts every issuer's fund since the same date
+(docs/forced-liquidation.md), so its level steps up; its rank within a day,
+which is what the Evidence tab tests, still compares like with like.
+
 ## Signed option flow, November 16, 2026
 
 The Unusual flow vote used to count flagged calls against flagged puts printed
@@ -2068,7 +2120,7 @@ feeds the Unusual flow vote and the FLO engine (`lib/flow-scan-rules.mjs`):
   inside 14 days, 2,000 past) flagged mostly NVDA, SPY and MU; 49 of 85
   stocks never flagged in 60 scans. A stock's bar is now 1% (0.5% past 14
   days) of its median full-day option volume over its last 10 complete
-  sessions (front two expirations, strikes within 55% of spot; a day counts
+  sessions (the scanned expirations, strikes within 55% of spot; a day counts
   once a scan at 15:00 ET or later recorded it), never above the old bar and
   never below 500 (250). The scanner records each stock's session volume in
   `unusual-history.json` (`dailyVol`, 20 days); a stock keeps the old bar
