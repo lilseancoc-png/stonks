@@ -31,7 +31,9 @@ import { distributionsOn } from '../lib/sports/distribution.mjs';
 import { trackWeather, weatherTrackLine, weatherOn, WEATHER_SPORTS, WEATHER_RULES } from '../lib/sports/weather-track.mjs';
 import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
-import { slateGameDay } from '../lib/mcp/sports-more-tools.mjs';
+import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
+import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
+import { bestBetsView } from '../lib/sports/best-bets.mjs';
 import { readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
 import { COST_BUDGET_DEFAULT } from '../lib/running-costs.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
@@ -43,7 +45,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_SAVED_BOARD'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -391,6 +393,17 @@ for (const sport of requested ? [requested] : ALL) {
     if (gameLines && aiNotesOn()) {
       const line = await notesFor(sport, { summary: bestSummary, sources: sourcesRead }).catch(() => 'reason paragraphs unavailable (unexpected error)');
       console.log(`${sport}: ${line}`);
+    }
+    // The heavy Owner MCP answers (board, safe overs, game day, best bets),
+    // built once from this scan's feed read with the tools' own code and
+    // saved for the MCP and the Props board tab (lib/sports/mcp-slate.mjs,
+    // 2026-12-22). After the reason paragraphs, so game day carries them.
+    // No new request, no AI. Counts only in the log.
+    if (gameLines && sourcesRead && mcpSlateOn()) {
+      try {
+        const rec = await buildMcpSlate({ sport, now: Date.now(), store, env: process.env, sources: sourcesRead, builders: { slateBoard, slateSafeOvers, slateGameDay, bestBetsView, recordLoader } });
+        console.log(mcpSlateLine(sport, rec, await writeMcpSlate(store, sport, rec)));
+      } catch (err) { console.log(`${sport}: saved MCP slate not written (${String(err?.message || err).split('\n')[0].slice(0, 80)})`); }
     }
   }
 }

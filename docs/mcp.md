@@ -300,6 +300,7 @@ cookies can't act as MCP tokens.
 | `MCP_PUBLIC_ACCESS=1` | Allow tokenless use of public tools (see above) |
 | `MCP_OWNER_KEY` | Optional Owner key (32+ characters) for clients without OAuth; unset = off (see Connect, way 3) |
 | `MCP_PUBLIC_ORIGIN` | Override the issuer/resource origin (normally derived from the request host) |
+| `SPORTS_MCP_SLATE=0` | The heavy Sports tools (`sports_get_board`, `sports_safe_overs`, `sports_game_day`, `sports_best_bets`, `sports_build_entry`) build every answer live instead of serving the props scan's saved copy (`<sport>/mcp-slate.json`, 2026-12-22, `lib/sports/mcp-slate.mjs`; served only when a live build would match, with `served_from` and a `SAVED_SLATE` warning; `fresh: true` reads live per call). Also an Owner Settings site switch |
 
 Required and already set: `PRIVATE_DATA_ENABLED=1`, the R2 keys, `SESSION_SECRET`, the `DISCORD_*` owner
 variables. No Discord app change is needed.

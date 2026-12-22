@@ -309,6 +309,32 @@ page-side PropLine reads and rebuilds. Test: `node
 scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
 `scripts/sports-props-browser.mjs`.
 
+**Saved MCP slate (2026-12-22, `lib/sports/mcp-slate.mjs`, `mcp-slate-1`).**
+The heaviest Sports MCP answers (`sports_get_board`, `sports_safe_overs`,
+`sports_game_day`, `sports_best_bets`, `sports_build_entry`) and the Props
+board tab rebuilt the slate on Vercel at every call: a fresh PropLine read,
+the 14 MB line history and the model over every line (about 175 ms of CPU for
+the history parse alone). Now each full props scan also saves those answers,
+built from the scan's own feed read, into `<sport>/mcp-slate.json` (board for
+36 hours, safe overs and game day at the default 10-game window, best bets),
+and a call is served from that copy only when a live build would give the same
+answer: the same rules (`slateRules`: the NBA picker version, NFL book picks
+and 18 Sports switches), at most 90 minutes old, no newer data job run
+(`status.last_success_utc`), today's date in ET, built from feeds that read
+(`feedsOk`; a failed read is built live so it retries), the call's arguments
+inside what was saved (a longer board window, another stat or `min_hits`, a
+smaller `overs_per_game` or a best-bets `limit` build live), and every game
+the live build would show still in the copy (games that start drop out;
+`next_start_utc` says where the copy ends). Best bets is served only while
+none of its ranked games has started. A served answer carries `served_from`
+(`props_scan`, `saved_utc`, `age_minutes`) and a `SAVED_SLATE` warning; every
+tool takes `fresh: true` to read the feeds now. The Props board tab shows "by
+the hourly props scan (N min ago)", and Refresh lines builds live
+(`refresh=1`). Owner Settings site switch `SPORTS_MCP_SLATE` (off = every call
+builds live). No AI, no new PropLine request; one more store write per sport a
+scan. The copy is a cache, so the data archive skips it. Test: `node
+scripts/sports-mcp-smoke.mjs`.
+
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
 full-game, main, standard offers. NBA slate mode also accepts explicitly
