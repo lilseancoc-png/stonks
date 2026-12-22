@@ -62,7 +62,7 @@ export function renderWorkspaceBindings() {
     }
     function syncWorkspacePins(){
       if (!pinButton || !pinnedList) return;
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var current = active && active.getAttribute('data-page-tab');
       var isPinned = pinnedIds.indexOf(current) >= 0;
       pinButton.textContent = isPinned ? 'Unpin this page' : 'Pin this page';
@@ -93,7 +93,7 @@ export function renderWorkspaceBindings() {
       syncWorkspacePins();
     }
     if (pinButton) pinButton.addEventListener('click', function(){
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var id = active && active.getAttribute('data-page-tab');
       if (!workspaceDestination(id)) return;
       if (pinnedIds.indexOf(id) >= 0) pinnedIds = pinnedIds.filter(function(pin){ return pin !== id; });

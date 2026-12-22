@@ -4519,6 +4519,11 @@ ${scenarioEventPhase.toString()}
       lastAnalyticsTabPath = path;
     } catch (_) {}
   }
+  // The sidebar is a list of page buttons, not a tab widget: the open page is
+  // the one with aria-current="page".
+  function markPageTab(btn, on){
+    if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+  }
   // Sidebar page tabs (Home / Tickers / Narratives / … / Terms). The active
   // tab is mirrored into ?tab= so bookmarks and back/forward resume the view.
   function bindPageTabs(){
@@ -4904,7 +4909,7 @@ ${renderExportBindings()}
       var activeBtn = null;
       tabs.forEach(function(btn){
         var sel = btn.getAttribute('data-page-tab') === name;
-        btn.setAttribute('aria-selected', sel ? 'true' : 'false');
+        markPageTab(btn, sel);
         if (sel) activeBtn = btn;
         var paneId = btn.getAttribute('aria-controls');
         var pane = paneId ? document.getElementById(paneId) : null;
@@ -49147,7 +49152,7 @@ ${renderBookRiskJs()}
     return null;
   }
   function homeDeskTile(go, label, stat, sub, statCls){
-    return '<button type="button" class="landing-glance-tile" data-go="' + go + '" aria-label="Open ' + escapeHtml(label) + '">' +
+    return '<button type="button" class="landing-glance-tile" data-go="' + go + '">' +
       '<span class="landing-glance-label">' + escapeHtml(label) + '</span>' +
       '<b class="landing-glance-stat' + (statCls ? ' ' + statCls : '') + '">' + stat + '</b>' +
       '<small class="landing-glance-sub">' + sub + '</small></button>';
@@ -49413,7 +49418,7 @@ ${renderBookRiskJs()}
       var preBtns = document.querySelectorAll('[data-page-tab]');
       for (var pbi = 0; pbi < preBtns.length; pbi++) {
         var preSel = preBtns[pbi].getAttribute('data-page-tab') === preTab;
-        preBtns[pbi].setAttribute('aria-selected', preSel ? 'true' : 'false');
+        markPageTab(preBtns[pbi], preSel);
         var prePaneId = preBtns[pbi].getAttribute('aria-controls');
         var prePane = prePaneId ? document.getElementById(prePaneId) : null;
         if (prePane) prePane.hidden = !preSel;

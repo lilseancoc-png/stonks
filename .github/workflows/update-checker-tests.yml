@@ -133,9 +133,11 @@ jobs:
       - name: Verify the deployed page files
         # Smaller app.js and styles.css copies for the deploy (2026-12-22):
         # they parse, get their own cache address, and any problem ships the
-        # readable file. Offline, a few seconds.
+        # readable file. Then the page shell's screen-reader and contrast
+        # rules. Offline, a few seconds.
         run: |
           node scripts/deploy-assets-smoke.mjs
+          node scripts/a11y-smoke.mjs
       - name: Verify ChatGPT fallback
         # ChatGPT fallback (2026-12-18): off without OPENAI_API_KEY, chain order,
         # request and result shapes, cost and account-limit handling against a

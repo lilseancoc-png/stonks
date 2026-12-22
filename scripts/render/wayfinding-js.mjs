@@ -91,7 +91,12 @@ export function renderWayfindingBindings() {
     // The hub's sidebar entry stays lit while any of its pages is open.
     function wfSyncHubNav(hub){
       document.querySelectorAll('[data-hub-lead]').forEach(function(b){
-        b.classList.toggle('is-hub-on', !!hub && b.getAttribute('data-hub') === hub);
+        var on = !!hub && b.getAttribute('data-hub') === hub;
+        b.classList.toggle('is-hub-on', on);
+        // Inside a hub the open page's own button is out of the sidebar, so
+        // its visible entry carries the "you are here" mark for screen readers.
+        if (b.getAttribute('aria-current') === 'page') return;
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       });
     }
     function wfVisibleSections(){
@@ -334,7 +339,7 @@ export function renderWayfindingBindings() {
     var recentList = document.getElementById('workspace-recent-list');
     function renderRecent(){
       if (!recentList) return;
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var current = active ? active.getAttribute('data-page-tab') : '';
       var html = wfReadRecent().filter(function(entry){
         var kind = entry.slice(0, 4), id = entry.slice(4);

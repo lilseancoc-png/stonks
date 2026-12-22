@@ -37,7 +37,7 @@ export const DOC_THEME_OVERRIDE = `
   --line:var(--border);
   --line2:var(--border-strong);
   --ink:var(--text-strong);
-  --faint:color-mix(in srgb, var(--muted) 70%, transparent);
+  --faint:var(--muted);
   --gold:var(--accent);
   --gold-dim:var(--accent-line);
   --call:var(--pos);
@@ -426,7 +426,7 @@ export const DOC_PAGES = {
   <!-- 03 GREEKS -->
   <section id="manual-greeks">
     <div class="shead"><span class="snum">03</span><h2>The Greeks</h2><p>what moves your option's price</p></div>
-    <div class="tablewrap">
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Greeks table">
       <table>
         <thead><tr><th>Greek</th><th>Measures</th><th>What it means for a buyer</th><th>Hook</th></tr></thead>
         <tbody>

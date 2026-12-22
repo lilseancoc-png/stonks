@@ -51,7 +51,7 @@ export function renderExportBindings() {
     var EXPORT_SOURCES = ${JSON.stringify(EXPORT_SOURCES)};
     function exportOwner(){ return HAS_OWNER_ACCESS && !IS_EMBED; }
     function exportTabNow(){
-      var a = document.querySelector('[data-page-tab][aria-controls][aria-selected="true"]');
+      var a = document.querySelector('[data-page-tab][aria-controls][aria-current="page"]');
       return a ? a.getAttribute('data-page-tab') : 'home';
     }
     function exportPaneOf(tab){
