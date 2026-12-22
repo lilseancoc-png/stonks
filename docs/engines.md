@@ -2898,8 +2898,11 @@ days after the prospectus date (Dec 15, Jan 5, Jan 19 and Feb 2), then
 steps after each results release through the Q3 2027 report. The table is
 hand-kept in `LOCKUP_SCHEDULES` (`lib/market-dates.mjs`, with the 424B4 link
 and the date it was checked) and replaces the old 180-day estimate for that
-name; steps that hang on a results date are dated once the calendar has the
-report (`lockupStepsFor`, `fullTradingDayAfter` for "second full trading day
+name. It was checked on 2026-12-22 against two reports that quote the 424B4's
+table (ValueAdd VC and Money365), plus the day arithmetic for the four dated
+steps, not read from the SEC copy itself, which is too long to read whole from
+the build sandbox; re-check it against the filing when one is at hand. The
+steps that hang on a results date are dated once the calendar has the report (`lockupStepsFor`, `fullTradingDayAfter` for "second full trading day
 after the results"). Each step's size is measured against the shares already
 able to trade (`unlockImportance`: a tenth or more is high, 3% medium).
 
