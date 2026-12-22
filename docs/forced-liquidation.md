@@ -78,7 +78,7 @@ Every current, confirmed pledge gets a 0–100 stress score that does not need l
 
 ## ETF rebalance
 
-Single-stock leveraged and inverse ETFs from the Leveraged ETFs registry must trade `L × (L − 1) × assets × the stock's daily return` near the close. The **ETF rebalance** view estimates that trade for each tracked stock with a listed product, in dollars, shares and share of 20-day average volume. Fund assets come from one Yahoo summary read per product per ET day, reused for 10 days. During the session the figure is "if it closed here".
+Single-stock leveraged and inverse ETFs must trade `L × (L − 1) × assets × the stock's daily return` near the close. The **ETF rebalance** view estimates that trade for each tracked stock with a listed product, in dollars, shares and share of 20-day average volume. The fund list is the Leveraged ETFs registry (one bull and one bear per stock) plus `LEVERAGED_ETF_REBALANCE_MORE` in `scripts/build.mjs`: every other daily-reset fund of about $10M or more, checked 2026-12-22 (NVDA has eight funds here, the registry alone had two). Rows before that date undercount. Fund assets come from one Yahoo summary read per product per ET day, four at a time, reused for 10 days. During the session the figure is "if it closed here".
 
 ## Cluster selloffs (shadow)
 
