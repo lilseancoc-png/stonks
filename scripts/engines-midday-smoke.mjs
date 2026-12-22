@@ -8,7 +8,7 @@
 // Run: node scripts/engines-midday-smoke.mjs (engines-smoke runs it too).
 import assert from "node:assert/strict";
 import { optionMorning, previousTradingDate, nextTradingDate } from "../lib/us-equity-calendar.mjs";
-import { ENGINES, BOOK, CLOSE_ENTRY_SETUPS, contractFor, engineSwitches, engineSpecs, isSharesTrade } from "../lib/engines/config.mjs";
+import { ENGINES, SIGNAL_IDS, BOOK, CLOSE_ENTRY_SETUPS, contractFor, engineSwitches, engineSpecs, isSharesTrade } from "../lib/engines/config.mjs";
 import { stepBook, emptyRecord, emptyState } from "../lib/engines/book.mjs";
 import { evalReversion } from "../lib/engines/signals.mjs";
 import { pickContract, quoteContract, expiryExitDate, positionUsd } from "../lib/engines/contracts.mjs";
@@ -327,6 +327,19 @@ ok("live hook: 10:00 opens no option, marks open ones for the mirror, and 16:10 
   const held = () => heldOption({ symbol: "BBB", tradeId: "REV:BBB-C-x", sessions: 1, exits: {}, contract: { ...pickContract({ spot, chains: chainFor(spot, chainMs) }, "call", contractFor(LIVE.reversion, "oversold-bounce"), { nowMs: chainMs }), qty: 1 } });
   const on = run("10:00", {}, [held()]).open.find((t) => t.tradeId === "REV:BBB-C-x"); assert.equal(on?.middayExit, true);
   const off = run("10:00", { ENGINES_OPTION_MIDDAY: "0" }, [{ ...held(), middayExit: true }]).open.find((t) => t.tradeId === "REV:BBB-C-x"); assert.ok(off); assert.equal(off.middayExit, undefined);
+});
+
+ok("each switch gets one dated line in the change log when it goes on or off, and no rules step", () => {
+  const spot = 100, loaded = { record: emptyRecord(), state: emptyState() };
+  const go = (hhmm, env = {}) => { const r = runEngines({ loaded, builtAtIso: at(DAY, hhmm), chains: { BBB: { spot, chains: chainFor(spot, Date.parse(at(DAY, hhmm))) } }, tickers: ["BBB"], barsOf: () => [], env, macroState: "neutral", regime: { cell: "up-calm" } }); assert.ok(!r.skipped, r.skipped);
+    return loaded.state.changesLog.filter((c) => c.kind === "timing" && c.iso === at(DAY, hhmm)); };
+  const first = go("10:00"); assert.ok(first.some((c) => c.engine === "reversion" && /16:10 ET/.test(c.text))); assert.equal(first.filter((c) => /from the 12:00 ET run/.test(c.text)).length, SIGNAL_IDS.length); assert.ok(first.every((c) => c.engine && !c.v));
+  assert.equal(go("11:00").length, 0, "said once");
+  const off = go("12:00", { ENGINES_OPTION_MIDDAY: "0" }); assert.equal(off.length, SIGNAL_IDS.length); assert.ok(off.every((c) => /at every run again/.test(c.text)));
+  assert.equal(go("13:30").length, SIGNAL_IDS.length, "back on");
+  const never = { record: emptyRecord(), state: emptyState() };
+  runEngines({ loaded: never, builtAtIso: at(DAY, "10:00"), chains: { BBB: { spot, chains: {} } }, tickers: ["BBB"], barsOf: () => [], env: { ENGINES_OPTION_MIDDAY: "0", ENGINES_CLOSE_ENTRY: "0" } });
+  assert.equal(never.state.changesLog.filter((c) => c.kind === "timing").length, 0, "switched off from the start: nothing to say");
 });
 
 console.log(`engines midday smoke ${process.exitCode ? "FAILED" : "passed"} (${n} checks)`);
