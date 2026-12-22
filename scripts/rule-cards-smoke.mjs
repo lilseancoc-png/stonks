@@ -71,7 +71,9 @@ ok(cardView("technicals", step(), "2027-05-01", [{ ...card, decided: { date: "20
   const rules = { n: 99, date: "2027-01-05", note: "New rules (tighter stop).", before: ENGINES.technicals.rules };
   const view = buildEnginesView({ record: { open: [], closed: [] }, state: emptyState(), ctx: {}, builtAtIso: "2027-01-06T16:00:00Z", specs: { ...ENGINES, technicals: { ...ENGINES.technicals, rules } } });
   const steps = view.engines.find((e) => e.id === "technicals").rules.steps;
-  ok(steps.at(-1).card.missing === true && steps.filter((s) => s.date < RULE_CARDS_SINCE).every((s) => !("card" in s)), "the page file carries the card on the step");
+  const first = buildEnginesView({ record: { open: [], closed: [] }, state: emptyState(), ctx: {}, builtAtIso: "2027-01-06T16:00:00Z", specs: { ...ENGINES, technicals: { ...ENGINES.technicals, rules: { n: 1, date: "2027-01-05", note: "First rules." } } } });
+  ok(first.engines.find((e) => e.id === "technicals").rules.steps.length === 1, "a new engine's first rules show with their card");
+  ok(steps[0].n === 2 && steps.at(-1).card.missing === true && steps.filter((s) => s.date < RULE_CARDS_SINCE).every((s) => !("card" in s)), "the page file carries the card on the step");
 }
 eq(cardFor("macro", step(), [card]), null, "a card counts only on its own engines");
 

@@ -1912,8 +1912,10 @@ in ten keys that were pure noise: a **t of 2.5 or more** either way on days
 whose 10-session windows do not overlap, and a **10% false-discovery check**
 (Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
 A key that is large and stable but not there yet reads "No clear answer", not
-"Fails". Expect slow verdicts: 40 days hold four windows that do not overlap,
-so most keys need many months. Without SPY closes in a build the table falls
+"Fails". The price is slow verdicts: 40 days hold four windows that do not
+overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
+keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
+days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
 back to raw returns and says so (`move: "raw"`). The board's rank-skill line
 shows the grade on the same move with its t (`gradeRankIc`); the two dated
 direction-skill tests keep the raw move they were registered on.
