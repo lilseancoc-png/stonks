@@ -98,11 +98,15 @@ export function fakeFetch(url) {
       return Promise.resolve(polyEvents.flatMap((e) => e.markets).filter((m) => ids.includes(String(m.id))));
     }
   }
-  if (u.hostname.includes('clob')) {
-    const start = Number(q.get('startTs')), end = Number(q.get('endTs')), fid = Number(q.get('fidelity')) * 60;
-    const out = [];
-    for (let t = Math.ceil(start / fid) * fid; t <= end; t += fid) out.push({ t, p: path(q.get('market'), t) });
-    return Promise.resolve({ history: out });
+  // Polymarket's Data API v2: at most 15 days a start / end request, buckets
+  // stamped with their start, and the same refusals the real one gives.
+  if (u.hostname === 'data-api.polymarket.com' && u.pathname === '/v2/prices-history') {
+    const token = q.get('token_id'), sec = Number(q.get('bucket_seconds')), max = q.get('interval') === 'max';
+    const end = max ? Math.floor(NOW / 1000) : Number(q.get('end')), start = max ? end - 200 * 86400 : Number(q.get('start'));
+    if (!token || !(sec >= 60 && sec <= 86400) || !(start > 0) || (!max && end - start > 15 * 86400)) return Promise.reject(Object.assign(new Error('HTTP 400'), { status: 400 }));
+    const data = [];
+    for (let t = Math.ceil(start / sec) * sec; t + sec <= end; t += sec) data.push({ timestamp: t, price: path(token, t + sec), resolution_seconds: sec });
+    return Promise.resolve({ data, pagination: { has_more: false, next_cursor: null, limit: 10000, offset: 0 } });
   }
   return Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 }));
 }
