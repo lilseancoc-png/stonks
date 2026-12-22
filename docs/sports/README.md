@@ -775,6 +775,19 @@ request, no AI call. Research only: never a pick, a model input or an order.
   questionable listing. Out players are skipped. Tiers: **clears** (3+ books and
   the lowest at 57.7%+), **best of today** (52%+), else not listed. Ten a sport,
   one per player, two per game.
+- **Whole-number lines (2026-12-22, rules `best-bets-3`).** PrizePicks removes
+  a pick that lands exactly on a whole-number line, like a DNP
+  ([help center](https://www.prizepicks.com/help-center/dnps-reboots-and-ties)),
+  so the entry pays as if that pick were never in it. A whole line's chance is
+  therefore the chance of winning among picks that stay in: from the books'
+  landing spot, win outright = Over at line + 0.5, lose = Under at line - 0.5,
+  tie = the rest, and the chance = win / (win + lose) (`wholeLineOver`). A
+  book posting the same whole number keeps its own no-vig chance, since a
+  sportsbook refunds the tie too. The pick carries `push` and `win_outright`,
+  a why line says how often the tie happens, and the page shows "if no tie
+  (tie X%)". Goblin and Demon whole lines read the same way. Before
+  `best-bets-3` a whole line was read as a half-point line, which counted a
+  tie as half a win.
 - **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
   the lowest Demon), priced from the books' median landing spot; only when a
   book line sits within 2 points or one spread of it, whichever is larger. Five
@@ -808,6 +821,12 @@ request, no AI call. Research only: never a pick, a model input or an order.
   frozen and graded pick carries `rules` and its stated `chance`; the record
   summary adds `by_rules`, `chance_check` (stated vs won per list and per
   list:tier:rules) and `paused`.
+- **Grade board (`grade-board-2`, 2026-12-22).** A player line priced by
+  fewer than 3 books grades C at best (`gradeLetter(kind, x, books)`), as the
+  "clears" tier needs 3 books; moneylines grade on their return as before.
+  Each frozen game copy carries its rules version (`v`), the record keeps a
+  day graded under other rules apart (`date|version`), and `boardSummary`
+  counts only days under the current rules, with the rest under `older`.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -1260,7 +1279,11 @@ through the MCP. No AI call and no new PropLine request.
   stale-line flag, the issued record or a model input. Shown like
   PrizePicks: each app's line against the consensus with the books' Over
   chance there (book grid `pickem_apps`, an app 1.5+ points and 12%+ off is
-  listed in `pickem_outliers`); the player page's Books tab and game panel,
+  listed in `pickem_outliers`; since 2026-12-22 an app line unchanged for 2+
+  hours, `PICKEM_LAG_MIN`, while the books moved is marked `lags_books`,
+  listed in `pickem_unconfirmed` instead and read as `stale_risk` on the
+  outlier list, and a line with no `last_seen_at` on either side is
+  `line_checked: false`, "not rechecked" on the Books tab); the player page's Books tab and game panel,
   MCP `sports_compare_books` (sort `pickem`, `PICKEM_FAR` warnings),
   `sports_get_board` (`pickem_apps` per line, `sources.pickem_apps`),
   `sports_line_moves` (`pickem_apps` steps) and `sports_compare_payouts`
@@ -1394,7 +1417,12 @@ AI call and no paid feed.
   against the box scores (`<sport>/stale-lines.json`, the model check's
   `stale_line`). It becomes a pick rule only when the picks that went with a
   stale line have 30+ decided results whose whole 95% range clears the 57.7%
-  break-even; from then a pick against a stale line is dropped. Switch:
+  break-even; from then a pick against a stale line is dropped. Since
+  2026-12-22 (`stale-line-2`) a book step whose two prices carry more than
+  10% of margin together (`wideStep`, a thin exchange ladder) is not counted
+  as a book line; the record re-grades from scratch when the version changes,
+  and only picks flagged under the current version count toward the rule.
+  Switch:
   `SPORTS_STALE_LINE=0`, or the Owner Settings site switch "Sports stale-line
   flag" (also off when line history is off).
 - **Kalshi player props (`lib/sports/kalshi-props.mjs`).** Kalshi's free
@@ -2932,6 +2960,19 @@ Update Checker lists the pages as on-demand.
   the two lines. It is used only within 2 units or 20% of the book line, is
   labeled `anchored` / `book_anchored` with the line it came from, and its gap
   to the model equals the gap at that book line.
+- **Books on different numbers (2026-12-22).** When some books post the
+  slip's line and others only nearby numbers (common for NFL: 25 of 40 lines
+  had no book chance on Dec 16), `pointChance` moves each nearby number to the
+  slip's line by the model's own step (same 2 units / 20% limit), keeps it
+  inside what that book's own lines pin it to, and takes the median over every
+  book (`mixed_model_step`, with `priced_books` / `moved_books`; each moved
+  book reads `moved_by_model_step`). With no model forecast, two or more books
+  on the exact line give the chance (`exact_books_only`). Display, Pick
+  Builder and MCP only: the issued NFL and NBA picks keep their own rules.
+- **NBA Cup final.** The Cup Championship game (`season_type` `CUP`) does not
+  count in the NBA's season totals, so season averages on the player page and
+  route (`seasonSummary`) leave it out (`cup_left_out`); last-N windows keep
+  it.
 - **Real-line warning.** `realLinesCheck` flags a stat from 100 real
   PrizePicks lines when its Brier score is no better than an even 50%
   (`real_lines_check` on forecasts; provisional until 300, the validation gate).
