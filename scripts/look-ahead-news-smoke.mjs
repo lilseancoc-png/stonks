@@ -176,6 +176,10 @@ test("switches and words", () => {
   assert.equal(off.own, undefined);
   assert.equal(pricedMoveText({ ownPct: -3.2, vs: "SMH" }), "-3.2% against SMH");
   assert.equal(pricedMoveText({ ownPct: 1, vs: "the market" }), "+1.0% after the market");
+  const whole = pricedCheck({ surprise: 1 }, { stock: 8.4, spy: 0.2, group: 8, own: 0.4, react: 0.4, sessions: 1, ownVol: 2, vs: "SMH" });
+  assert.equal(whole.state, "no");
+  assert.equal(pricedMoveText(whole), "+0.4% against SMH, which moved +8.0%", "a story that moved the whole group says so");
+  assert.equal(pricedCheck({ surprise: 1 }, { stock: 1, spy: 0, group: 0.5, own: 0.5, sessions: 1, ownVol: 2, vs: "SMH" }).groupPct, undefined);
   assert.equal(pricedMoveText({ afterSpyPct: 1 }), "+1.0% after SPY");
 });
 
