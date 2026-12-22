@@ -9753,7 +9753,7 @@ function calendarReportGroup(ev) {
   if (/\badp\b/.test(title)) return null;
   if (/^(?:core-)?cpi-|consumer price index|\bcpi\b/.test(subtype + " " + title)) return "cpi";
   if (/^ppi-|producer price index|\bppi\b/.test(subtype + " " + title)) return "ppi";
-  if (/^(?:nfp|unrate)\b|employment situation|non-farm|nonfarm|unemployment rate/.test(subtype + " " + title)) return "employment";
+  if (/^(?:nfp|unrate)\b|employment situation(?! of veterans)|non-farm|nonfarm|unemployment rate/.test(subtype + " " + title)) return "employment";
   if (/^jolts\b|job openings and labor turnover/.test(subtype + " " + title)) return "jolts";
   if (/^core-pce-|personal income and outlays/.test(subtype + " " + title)) return "pce";
   if (/^durable-goods-|durable goods orders|advance report on durable goods/.test(subtype + " " + title)) return "durables";

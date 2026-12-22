@@ -251,6 +251,8 @@ try {
   assert.deepEqual(month(live.empSit, '2027-05'), ['2027-05-07'], 'two official dates in one month decide nothing');
   assert.deepEqual(month(live.empSit, '2027-06'), ['2027-06-04'], 'an unofficial row decides nothing');
   assert.equal(live.empSit.length, 24, 'still one jobs report a month');
+  const veterans = [row('2027-03-18', 'Employment Situation of Veterans (Annual)')];
+  assert.deepEqual(month(at('2027-03-10T15:00:00Z', veterans).empSit, '2027-03'), ['2027-03-05'], 'the yearly veterans report never moves the jobs report');
 
   const originalFetch = globalThis.fetch;
   let reports;
