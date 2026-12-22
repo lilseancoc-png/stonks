@@ -37,6 +37,10 @@ const settings = analystSettings(process.env);
 const prior = parseAnalystFile(await readJson(ANALYST_KEY));
 const decision = analystDecision({ nowMs, prior, settings: dryRun ? { ...settings, on: true, provider: "claude", hasKey: true } : settings, force: force || dryRun });
 if (!decision.run) {
+  if (decision.stampOff) {
+    await writeFile(resolve(DATA_DIR, ANALYST_KEY), JSON.stringify(mergeAnalystFile(prior, { status: "off", why: decision.why }, { date: decision.date, nowMs })), "utf8");
+    await setOutput("written", "true");
+  }
   console.log(`nightly-analyst: skipped (${decision.why})`);
   process.exit(0);
 }

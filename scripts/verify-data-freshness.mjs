@@ -1496,6 +1496,8 @@ async function selfTest() {
     if (analystReport.errors.length) throw new Error(renderReport(analystReport));
     await write("nightly-analyst.json", analystFile("2026-07-30T23:15:00.000Z", "2026-07-30", "failed"));
     if ((await auditFreshness(analystOpts)).errors.length) throw new Error("self-test expected a failed analyst run to stay publishable");
+    await write("nightly-analyst.json", analystFile("2026-07-30T23:15:00.000Z", "2026-07-30", "off"));
+    if ((await auditFreshness(analystOpts)).errors.length) throw new Error("self-test expected a switched-off analyst to stay publishable");
     await write("nightly-analyst.json", analystFile("2026-07-30T22:00:00.000Z"));
     if (!(await auditFreshness(analystOpts)).errors.some((m) => m.includes("predates this run"))) {
       throw new Error("self-test expected an analyst file from an earlier run to fail");

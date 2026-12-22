@@ -113,7 +113,9 @@ export function nightlyAnalystClient(window, document, ctx) {
     for (var i = 0; i < notes.length; i++) if (notes[i].date === shown) note = notes[i];
     if (!note) note = notes[0] || null;
     var warn = '';
-    if (last && last.status !== 'ok' && (!notes[0] || notes[0].date !== last.date)) {
+    if (last && last.status === 'off') {
+      warn = '<p class="na-warn">The nightly run is off' + (last.why ? ' (' + esc(last.why) + ')' : '') + '.' + (notes[0] ? ' Showing the last note.' : '') + '</p>';
+    } else if (last && last.status !== 'ok' && (!notes[0] || notes[0].date !== last.date)) {
       warn = '<p class="na-warn">The ' + esc(day(last.date)) + ' run did not finish' + (last.why ? ' (' + esc(last.why) + ')' : '') + '.' + (notes[0] ? ' Showing the last note that did.' : '') + '</p>';
     }
     var picker = notes.length > 1 ? '<div class="na-days" role="group" aria-label="Earlier notes">' + notes.map(function(n){

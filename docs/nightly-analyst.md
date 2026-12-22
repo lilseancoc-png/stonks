@@ -20,7 +20,10 @@ job has published its transcripts and AI ledger. `analystDecision` skips it:
   `AI_PROVIDER` is not `claude` (code execution is a Claude tool).
 
 The step can never fail the job or hold back the transcripts. A failed night is
-logged in the file and shown above the last good note.
+logged in the file and shown above the last good note. While the analyst is
+off (last line of the list), each trading evening only stamps the file as off:
+no AI call, the notes stay, the page says why, and the Update Checker does not
+call it late.
 
 ## What it reads
 
@@ -38,7 +41,8 @@ stored records. There is no new download.
 | Market close line | `heatmap.json` | latest |
 
 `flatRecord` drops every field whose name contains order, account, client,
-broker, token, secret or ends in key, so no order or account number is sent.
+broker, token, secret or ends in key, and masks an order or account number
+inside a sentence, so none is sent.
 The rows go up as a file for the code tool; the prompt only describes the
 sections and field names. The uploaded file is deleted when the run ends.
 
@@ -48,6 +52,12 @@ sections and field names. The uploaded file is deleted when the run ends.
 effort with the code execution tool. A paused turn resumes in the same
 container, at most four requests a night. If Sonnet declines the request, the
 API may answer with Sonnet 5 at the same price.
+
+The answer is streamed (`readMessageStream`), because a run takes longer than
+one plain request may stay open. Three minutes with no data, or 15 minutes in
+all, ends the run; the workflow step stops at 18. A busy API (HTTP 429 or 5xx)
+that answered nothing is asked once more after 30 seconds. An answer that breaks
+part way is not retried, and the tokens that arrived are still booked.
 
 `cleanNote` keeps only the known shape: known severities and areas, line or bar
 charts, finite numbers, bounded text lengths. The page escapes all of it.
