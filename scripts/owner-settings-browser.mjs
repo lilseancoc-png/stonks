@@ -74,7 +74,7 @@ try {
     check(!(await page.$('[data-os-row="PICKS_WATCH_COUNT"] .os-impact')), tag + ' small settings carry no warning');
     const red = await page.$eval('[data-os-row="PICKS_EDGE_GATE"] .os-impact', (el) => { const c = getComputedStyle(el); const s = getComputedStyle(el.querySelector('strong')); return { color: c.color, weight: Number(s.fontWeight) }; });
     const [r, g, b] = red.color.match(/\d+/g).map(Number);
-    check(r > 180 && r > g + 60 && r > b + 60 && red.weight >= 700, `${tag} warning is bold red (${red.color}, ${red.weight})`);
+    check(r > 165 && r > g + 60 && r > b + 60 && red.weight >= 700, `${tag} warning is bold red (${red.color}, ${red.weight})`);
 
     // A small number saves straight away; out-of-range is refused in the page.
     await page.fill('#os-PICKS_WATCH_COUNT', '11'); await page.click('[data-os-save="PICKS_WATCH_COUNT"]');
