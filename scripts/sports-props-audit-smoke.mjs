@@ -84,7 +84,9 @@ try {
   const params = { sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-cache-boundary' } };
   assert.equal((await loadPropSources(params)).lines.lines.length, 1);
   assert.equal((await loadPropSources({ ...params, now: now + 60000 })).lines.lines.length, 0);
-  assert.equal(fetches, 6, 'NBA reuses its five bulk PropLine reads (the extra books have their own since 2026-12-10) and injury cache but still closes started events');
+  // 8 since 2026-12-22: the PropLine injury feed (official report) and, as
+  // this fixture's feed has no official status, one probe of the league PDF.
+  assert.equal(fetches, 8, 'NBA reuses its five bulk PropLine reads (the extra books have their own since 2026-12-10), the injury cache and the official report read, but still closes started events');
   // Kalshi's NBA ladders ride the cached reference read: one read per series, not per call.
   assert.equal(kalshiReads, 4, 'Kalshi props share the reference cache');
 } finally { globalThis.fetch = originalFetch; }
