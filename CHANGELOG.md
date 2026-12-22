@@ -20,6 +20,18 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-22
+
+### Changed
+- **Best bets read whole-number lines the way PrizePicks pays them** (rules `best-bets-3`; Owner's Dec 16 bug list): PrizePicks removes a pick that lands exactly on a whole-number line, like a DNP ([help center](https://www.prizepicks.com/help-center/dnps-reboots-and-ties)), so a whole line's chance is now the chance of the pick winning among picks that stay in, with the tie chance and the outright win chance beside it (`wholeLineOver` in `lib/sports/best-bets.mjs`, `push` / `win_outright` on the pick, a why line, and "if no tie (tie X%)" on the page). Goblin and Demon whole lines read the same way. A book that posts the same whole number keeps its own no-vig chance, since a sportsbook refunds the tie too. Tiers and grades move only on whole-number lines.
+- **The grade board gives A or B only with three or more books** (`grade-board-2`): a player line priced by one or two books grades C at best, as best bets already needed three books for its "clears" tier. Graded days are kept apart by rules version, so the board's summary counts only days graded under the current rules and lists the older ones as "graded under older grade rules" (`older` in `boardSummary`).
+
+### Fixed
+- **NFL lines where the books post different numbers get a book chance** (25 of 40 NFL lines had none on Dec 16): when some books post the slip's line and others post nearby numbers, each nearby number is moved to the slip's line by the model's own step, kept inside what that book's own lines allow, and the median of every book is the chance (`pointChance` in `lib/sports/book-price.mjs`, method `mixed_model_step`, `priced_books` / `moved_books`). Without a model forecast, two or more books on the exact line give the chance (`exact_books_only`). This is shown on the Pick Builder, the player page and the MCP; issued NFL and NBA picks still use the books' exact-line rules, so no pick changes.
+- **The stale-line flag ignores exchange quotes with a wide margin** (`stale-line-2`): a book step whose two prices add up to more than 10% of margin (a thin exchange ladder) no longer counts as a book line for the stale-line test (`wideStep` in `lib/sports/stale-line.mjs`). The record re-grades itself from scratch under the new rules, and picks flagged under the old rules no longer count toward the pick rule's 30 decided picks.
+- **The NBA Cup final is left out of season averages**, as the NBA leaves it out of its season totals: the player page's season tiles and the player route's season summary (`seasonSummary` in `lib/sports/read.mjs`) skip the Cup Championship game (`cup_left_out` counts it); last-5 / last-10 windows still include it.
+- **A pick'em app line that may be gone is no longer called an outlier**: an app line (Sleeper, Dabble, ParlayPlay, Pick6, Underdog) unchanged for 2+ hours while the books moved is marked `lags_books` and listed as unconfirmed (`pickem_unconfirmed`) instead of joining the outlier list, and an outlier bet at such a line reads `stale_risk` (tier "check line"); PrizePicks keeps its exemption because its line rarely moves. A line the feed sends without a last-seen time is marked `line_checked: false` ("not rechecked" on the Books table).
+
 ## 2026-12-20
 
 ### Added
