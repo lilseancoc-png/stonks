@@ -87,6 +87,7 @@ import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGrader
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
+import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSources } from "../lib/forward-calls.mjs";
 import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
 import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
@@ -41797,6 +41798,9 @@ async function main() {
   // Event desk cards and journal (lib/event-desk.mjs, Owner-only, the
   // journal accumulates): read before the wipe, written after the odds files.
   const eventDeskPrev = await readPriorDataJson(EVENT_DESK_KEY);
+  // Forward calls log (lib/forward-calls.mjs): what the site said about dates
+  // ahead, graded when they pass. Read before the wipe like the rest.
+  const forwardCallsPrev = await readPriorDataJson(FORWARD_CALLS_KEY);
   // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
   // skip (request-time, hydrated) and the Webull held sizes for the protect
   // rule (the ledger and its report reset, both request-time), read before
@@ -42960,6 +42964,7 @@ async function main() {
   // Valuation lab. The curves are read once here and kept for the lab, the
   // event desk and the forward-call log. No AI, no fetch. OPTION_ODDS=0 = off.
   const optionCurves = new Map();
+  const forwardViews = {};
   if (optionOddsOn()) {
     const nowSec = (Date.parse(builtAtIso) || Date.now()) / 1000, r = riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE;
     let n = 0;
@@ -44478,6 +44483,11 @@ async function main() {
           curvesOf: (sym) => optionCurves.get(sym) || null, guideOf: (sym) => companyGuides[sym] || null,
           gpuRentOf: (sym) => (GPU_RENT_SYMBOLS.includes(sym) ? rent : null),
         });
+        // What the forward calls log keeps of each row (graded in 91 days).
+        for (const row of Object.values(lab.rows || {})) {
+          const worth = row.umbrella?.base?.today, demand = row.umbrella?.odds?.demand?.worse;
+          forwardViews[row.symbol] = { gapPts: row.gap?.gapPts ?? null, valueGapPct: worth > 0 && row.spot > 0 ? Math.round((worth / row.spot - 1) * 1000) / 10 : null, demandWorse: Number.isFinite(demand) ? demand : null };
+        }
         console.log(`[outlook] odds on ${o.odds} names, expectations gap on ${o.gaps} (${Object.keys(companyGuides).length} company guide(s))${rent ? `, GPU rent ladder read (${rent.ladders})` : ""}`);
       } catch (err) {
         console.warn(`[outlook] skipped — ${String(err?.message || err).split("\n")[0]}`);
@@ -45362,6 +45372,35 @@ async function main() {
     try { accNow = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no record yet */ }
     await runLoopBake(accNow);
   }
+  // Confirmed daily closes of one stock (a session still trading is left out).
+  const closedBarsOf = (sym) => {
+    const d = chains[sym];
+    if (!Array.isArray(d?._bars)) return [];
+    const live = liveDailyBarDate(d._bars, d.marketState);
+    return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, h: b.h, l: b.l, c: b.c }));
+  };
+  // Forward calls log (lib/forward-calls.mjs, 2026-12-22, Owner-only
+  // forward-calls.json): the option odds, the expectations gap, the
+  // umbrella's value and its demand odds, written down once per stock per
+  // period on a trading day and graded when their date passes, in the
+  // Calibration lab below. No AI, no fetch; changes nothing. FORWARD_CALLS=0
+  // logs nothing new and keeps grading.
+  let forwardCallsState = forwardCallsPrev;
+  try {
+    const today = etDateKey(new Date(builtAtIso)), yearOf = (sym, end) => { const a = chains[sym]?.fundamentals?.annualEstimates; return [a?.n, a?.y].find((x) => x && x.end === end) || null; };
+    const out = updateForwardCalls(forwardCallsPrev, {
+      today, nowIso: builtAtIso, symbols: Object.keys(chains), barsOf: closedBarsOf, spotOf: (sym) => chains[sym]?.spot ?? null,
+      curvesOf: (sym) => optionCurves.get(sym) || null, levelsOf: (sym) => chains[sym]?.optionOdds?.levels || [],
+      viewOf: (sym) => forwardViews[sym] || null, estimateOf: (sym) => chains[sym]?.fundamentals?.annualEstimates?.n || null, estimateAt: (sym, end) => yearOf(sym, end)?.eps ?? null,
+      // Today's session has a price, so the chains are today's too.
+      sessionOn: chains.SPY?._bars?.at(-1)?.t === today, logOn: forwardCallsOn(process.env),
+    });
+    forwardCallsState = out.state;
+    console.log(`[forward-calls] ${out.stats.logged} logged, ${out.stats.graded} graded, ${out.state.open.length} waiting, ${out.state.done.length} graded in all${out.stats.lapsed ? `, ${out.stats.lapsed} let go` : ""}`);
+  } catch (err) {
+    console.warn(`[forward-calls] skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
+  if (forwardCallsState) await writeFile(resolve(DATA_DIR, FORWARD_CALLS_KEY), JSON.stringify(forwardCallsState), "utf8").catch((err) => console.warn(`[forward-calls] write failed — ${String(err?.message || err).split("\n")[0]}`));
   // Quant labs (lib/labs/index.mjs): Owner-only measurement, written after the
   // record, the engines, the outcomes and the loop so it reads this build's
   // copies. Nothing here feeds a grade, a gate, a pick or the Track Record.
@@ -45448,6 +45487,8 @@ async function main() {
             ...popLabSources(popRows({ flagship: allClosed, engines: enginesRecord?.closed || [] })),
             // Grade v2's two stated chances (logged challenger).
             ...(gradeV2HistoryToday ? gradeV2CalibrationSources(gradeV2HistoryToday) : []),
+            // What the site said about dates ahead (lib/forward-calls.mjs).
+            ...(forwardCallsState ? forwardCallSources(forwardCallsState, { journal: eventDeskPrev?.journal || [], barsOf: closedBarsOf }) : []),
           ],
         });
         for (const line of labsRun.lines) console.log(line);
@@ -45546,12 +45587,7 @@ async function main() {
         deps: aiOn ? { client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError, costOf: eventAiCostOf } : null,
       });
       // Confirmed daily closes only: a session still trading is left out.
-      const barsOf = (sym) => {
-        const d = chains[sym];
-        if (!Array.isArray(d?._bars)) return [];
-        const live = liveDailyBarDate(d._bars, d.marketState);
-        return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, c: b.c }));
-      };
+      const barsOf = (sym) => closedBarsOf(sym).map((b) => ({ t: b.t, c: b.c }));
       const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.flatMap((c) => c.syms || (c.sym ? [c.sym] : [])), ...(eventDeskPrev?.journal || []).flatMap((e) => e?.syms || (e?.sym ? [e.sym] : []))]);
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
