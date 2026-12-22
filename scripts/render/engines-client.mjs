@@ -917,10 +917,13 @@ function engEvidenceNote(t){
   // of each holding it kept.
   function engCoreSizedHtml(h){
     var s = h.sized || {}, usd = function(x){ return '$' + Math.round(Number(x) || 0).toLocaleString('en-US'); };
-    var rows = (h.hold || []).filter(function(k){ return s[k] && s[k].act !== 'new'; }).map(function(k){
+    var held = (h.hold || []).filter(function(k){ return s[k] && s[k].act !== 'new'; }), kept = held.filter(function(k){ return s[k].act === 'keep'; });
+    // Several left alone read as one short line; a single one shows its dollars.
+    var rows = held.filter(function(k){ return kept.length < 2 || s[k].act !== 'keep'; }).map(function(k){
       var x = s[k], n = Math.abs(x.shares || 0), was = usd(x.heldUsd) + ' held, ' + usd(x.lotUsd) + ' a holding';
       return '<b>' + escapeHtml(k) + '</b> ' + (x.act === 'keep' ? 'kept (' + was + ')' : !x.done ? (x.act === 'add' ? 'to be topped up' : 'to be trimmed') + ' (' + was + ')' : !n ? 'back in range (' + was + ')' : (x.act === 'add' ? 'topped up by ' : 'trimmed by ') + n.toLocaleString('en-US') + (n === 1 ? ' share' : ' shares') + ' (' + was + ' before)');
     });
+    if (kept.length > 1) rows.push((rows.length ? 'the other ' : '') + kept.length + ' were close enough to ' + usd(s[kept[0]].lotUsd) + ' to leave alone (' + escapeHtml(kept.join(', ')) + ')');
     return rows.length ? '<p class="evb-note"><b>Size of the holdings it kept:</b> ' + rows.join(', ') + '.</p>' : '';
   }
   // The rule in one line, on each core engine's rules tab.
