@@ -246,6 +246,9 @@ const ev = U.evaluate(nv, dn);
   const worse = ev.factors.find((x) => x.key === "policy").states.find((x) => x.id === "worse").value;
   close(L2[0].value, worse, 0.02, "the rung in use gives the same value as the worse case");
   ok(L2[1].value < L2[0].value, "a bigger share at risk is worth less");
+  // A split that never names China: the rule of thumb, never "0% of sales".
+  const noChina = umbrellaExposure({ row: { ...nv, news: [] }, ctx: {}, segments: { geographic: [{ name: "United States", value: 60 }, { name: "Asia Pacific", value: 40 }] } }).exposure.policy;
+  ok(noChina.atRisk === 0.05 && noChina.atRiskFrom === "rule" && noChina.ladder.map((r) => r.id).join() === "rule,asia" && noChina.ladder[0].used && /No China line/.test(noChina.note), "no China line in the split: 5% rule of thumb, shown as its own rung");
   ok(!mega.umbrella.exposure.policy.ladder, "no export exposure and no sized report: no ladder");
   // Legal: the newest report's own words, no bad news needed.
   const base = { ...nv, news: [], filings: { items: [], legalPossible: { quote: "Fines are reasonably possible and could be material.", form: "10-Q", filed: "2026-12-09" } } };

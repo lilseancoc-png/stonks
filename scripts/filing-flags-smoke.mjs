@@ -124,6 +124,19 @@ ok("a failed read is kept as failed and tried again a day later, three times at 
   const b = filingFlagsFor(companies.ACME, prior.docs.ACME, { nowMs: NOW });
   assert.equal(b.level, "unread"); assert.equal(b.controls, null);
 });
+ok("a version 1 read keeps its flag while its report waits for the new read, and after that read fails", async () => {
+  const acc = "0000000001-26-000900";
+  const companies = { ACME: company([["10-Q", "2026-11-20", acc, "q3.htm"]]) };
+  const v1 = { version: 1, docs: { ACME: { at: "2026-12-01T00:00:00Z", scans: { [acc]: { form: "10-Q", filed: "2026-11-20", at: "2026-12-01T00:00:00Z", controls: "not-effective", controlsQuote: "Not effective.", goingConcern: false } } } } };
+  const wait = await refreshFilingFlags({ prior: v1, companies, symbols: ["ACME"], fetchImpl: null, gapMs: 0, maxDocs: 0, nowMs: NOW });
+  assert.equal(wait.stats.waiting, 1); assert.equal(filingFlagsFor(companies.ACME, wait.state.docs.ACME, { nowMs: NOW }).weaknessOpen, true);
+  let prior = v1, asked = 0;
+  const down = async () => { asked += 1; return { ok: false, status: 503, headers: new Headers(), text: async () => "" }; };
+  for (let i = 0; i < 5; i++) prior = (await refreshFilingFlags({ prior, companies, symbols: ["ACME"], fetchImpl: down, gapMs: 0, nowMs: NOW + i * 86400000 })).state;
+  assert.equal(asked, 3, "three tries at the new read, then it is left alone"); assert.equal(filingFlagsFor(companies.ACME, prior.docs.ACME, { nowMs: NOW }).weaknessOpen, true);
+  const good = await refreshFilingFlags({ prior: v1, companies, symbols: ["ACME"], fetchImpl: async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => doc("", p("Our disclosure controls and procedures were effective.")) }), gapMs: 0, nowMs: NOW });
+  assert.equal(good.stats.read, 1); assert.notEqual(good.state.docs.ACME.scans[acc].legalPossible, undefined);
+});
 ok("levels: clear, watch, a report still late, and no list yet", () => {
   const scans = { "0000000001-26-000900": { controls: "effective", goingConcern: false, filed: "2026-11-20", form: "10-Q" } };
   const clean = [["10-Q", "2026-11-20", "0000000001-26-000900", "q3.htm"]];

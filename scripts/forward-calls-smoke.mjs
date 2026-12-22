@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Forward calls log (fix 8 of the look-ahead review): one sample per stock
-// per period, graded in the units it was said in, and the Calibration lab
-// rows. No network. Run: node scripts/forward-calls-smoke.mjs
+// Forward calls log (fix 8 of the look-ahead review): samples of one stock
+// never overlap, each is graded in the units it was said in, and the
+// Calibration lab rows. No network. Run: node scripts/forward-calls-smoke.mjs
 import assert from "node:assert/strict";
 import { updateForwardCalls, forwardCallSources, eventMoveRows, forwardCallsOn, FORWARD_CALLS_KEY } from "../lib/forward-calls.mjs";
 import { scoreSource } from "../lib/labs/calibration.mjs";
@@ -32,9 +32,11 @@ test("logs one 30-day, one 90-day and one 91-day view; nothing outside a session
   assert.equal(updateForwardCalls(null, ctx({ logOn: false })).stats.logged, 0);
   assert.equal(updateForwardCalls(null, ctx({ spotOf: (s) => (s === "ABC" ? 250 : 600) })).stats.logged, 0, "a price far from the last close is not logged");
 });
-test("the same period never logs twice; the next one does", () => {
+test("no new sample until the last one's date has passed", () => {
+  assert.equal(updateForwardCalls(first.state, ctx()).stats.logged, 0, "a second build the same day");
   assert.equal(updateForwardCalls(first.state, ctx({ today: add(T0, 1) })).stats.logged, 0);
-  const later = add(T0, 28), l = { ABC: series("2026-12-01", add(later, -1), () => 100), SPY: series("2026-12-01", add(later, -1), () => 600) };
+  assert.equal(updateForwardCalls(first.state, ctx({ today: add(T0, 29), symbols: ["ABC"], barsOf: (s) => flat[s].map((b) => ({ ...b, t: add(b.t, 28) })) })).stats.logged, 0, "one day before the 30-day sample's expiry");
+  const later = add(T0, 30), l = { ABC: series("2026-12-01", add(later, -1), () => 100), SPY: series("2026-12-01", add(later, -1), () => 600) };
   const next = updateForwardCalls(first.state, ctx({ today: later, barsOf: (s) => l[s], curvesOf: () => [{ ...curve(30), date: add(later, 30) }], viewOf: () => null }));
   assert.deepEqual(next.state.open.filter((e) => e.on === later).map((e) => e.h), [30, 30]);
 });
