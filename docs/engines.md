@@ -2169,10 +2169,16 @@ The account value is the Webull paper account's net liquidation value
 (`total_net_liquidation_value` in the balance reply, `parseAccountValue`),
 saved in the ledger as `account: { nav, cash, asOf }` by every mirror run
 that reads the balance, plus one read at the end of a run when the saved
-value is over 12 hours old. The engines use it when under 5 days old (`NAV.maxAgeDays`; 5 so a Friday read still counts on the Tuesday after a long weekend); a jump
+value is over 12 hours old. The engines use it when under 5 days old (`NAV.maxAgeDays`; 5 so a Friday read
+still counts on the Tuesday after a long weekend); a jump
 outside 0.5x to 2x of the last value used waits until it is read again on a
 later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
-else the fixed-dollar sizing exactly as before. The first engine run after
+else the last read for up to 45 days (`NAV.holdDays`, `held`, 2026-12-22: the
+mirror runs on the site, so while the site is paused nothing saves a new value,
+and on day six the engines would have dropped to the fixed dollars, $50,000 for
+a Trend lot instead of 10% of the account, and lost every % cap; the page says
+how old the value is); else the fixed-dollar sizing exactly as before. The
+mirror's own sizing follows the same order (`navForMirror`). The first engine run after
 the deploy has no saved value yet and sizes as before.
 
 Rules: one dated step on every engine it reaches (`navSpecs`, date
@@ -2341,7 +2347,14 @@ was never bought there. While it is still held, the mirror buys it once in a
 regular session at the engine's mark now (`coreCatchUpOk`,
 `applyCoreCatchUp`, `CORE_CATCH_UP = ["trend"]`); the ledger trade keeps
 `catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label. A
-missed catch-up stays missed. One combined SPY order for Trend and the
+missed catch-up stays missed. Since 2026-12-22 the same switch also catches up
+a holding of any core engine (Trend follower, Momentum basket, Multi-asset
+rotation) bought while no mirror run came for its whole entry session, as in
+the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
+`catchUp.why: "site-down"`): the core engines buy once a month and hold, so the
+account would otherwise sit out the month. It is bought once, at the mark on
+the first regular-session run back; signal trades from that stretch stay
+missed. One combined SPY order for Trend and the
 Multi-asset rotation was not built: Webull already holds the shares as one
 SPY position, separate stock orders cost the same, and one order would mix
 the two engines' fills and exits.
