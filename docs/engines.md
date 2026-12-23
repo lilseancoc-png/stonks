@@ -2218,9 +2218,13 @@ one of them; the skipped trade is a shadow trade. It is read the way the theme
 cap is: it holds back the next buy once the money already in is at the cap, so
 one trade can carry it a little over. Each group keeps its own 10% cap. Puts,
 funds, paper trials and the core engines are not held back and do not count;
-the page shows the core engines' own tech holdings beside it. In the history
-test it held back 40 of 4,345 trades, which made -0.06% on average: it costs
-little, and it is not there to earn more.
+the page shows the core engines' own tech holdings beside it. On the bench at
+live sizes (2007 to 2026, engines with a price history only) it took the
+highest share of the account in tech longs from 32% to 23%, and on the 30 days
+the Nasdaq 100 fell 1% or more while they were over 20% the average loss from
+$68,000 to $62,000. It is not free: what it held back did about as well as what
+it let through, and the signal engines made about $25,000 a year less on $10M
+(t -0.9, so it could be luck). It is there for a tech selloff, not to earn more.
 
 **Bad-day estimate** (`lib/engines/bad-day.mjs`, math in `lib/book-risk.mjs`
 `badDayOf`). What the whole paper book (Top Picks and every engine, options
@@ -2234,10 +2238,11 @@ Two readings, and the larger one counts:
    over their size across the year.
 
 The second only ever raises the number. Before 2027-01-13 the site showed the
-first alone, which reads low in a rough patch: on the core engines' own book,
-2007 to 2026, it was passed on 6.9% of days where 5% were expected and 9.5% of
-volatile ones, against 5.2% and 5.4% for the larger of the two. The average
-estimate is about 10% higher. The daily moves are the bars the build already
+first alone, which reads low in a rough patch: on the engines' whole book at
+live sizes, 5,002 days from 2007 to 2026, it was passed on 6.6% of days where
+5% were expected and on 9.1% of days with VIX at 20 or more, against 5.0% (both
+before and from 2017) and 6.3% for the larger of the two. The average estimate
+is about 8% higher. The daily moves are the bars the build already
 holds, finished sessions only; nothing is downloaded. The Owner's Book risk
 panel, `get_book_exposure` and this read the same function.
 
@@ -2258,9 +2263,10 @@ opens. Not held back:
   whole risk budget, so they are held back.
 
 No account value, no daily moves, or moves more than two sessions old: no
-limit, and the page says why. The 2% is a judgment call: with every cap full
-the book would be over it on 15% of days, and the core holdings alone peaked at
-1.13%.
+limit, and the page says why. The 2% is a judgment call. On the bench the book
+was over it on 2% of days, 1% with the two limits on; what the limit held back
+lost 6% a trade on average (207 trades, most of them in 2020 and 2021, so few
+separate episodes), and the signal engines' profit was no lower with it.
 
 **Its score** (`state.badDay`, `stepBadDay`). The day's last estimate and the
 trades behind it are kept, and once the next session has closed those trades
