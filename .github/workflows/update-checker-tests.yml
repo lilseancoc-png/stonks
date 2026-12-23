@@ -145,6 +145,12 @@ jobs:
         # fake API. Offline, a few seconds.
         run: |
           node scripts/openai-fallback-smoke.mjs
+      - name: Verify nightly AI analyst
+        # Nightly AI analyst (2026-12-22): when it runs, what goes in the day
+        # pack (never an order or account field), the spending cap and the
+        # page, against a fake API. Offline, under a second.
+        run: |
+          node scripts/nightly-analyst-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1

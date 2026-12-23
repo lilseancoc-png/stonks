@@ -28,7 +28,7 @@ export const SITE_HUBS = {
   'ai-hub': { label: 'AI tracker', blurb: 'What big tech spends on AI and what the AI labs ship.' },
   'chip-prices': { label: 'Chip & AI prices', blurb: 'Memory chip prices and GPU rental prices, two weekly reads on the chip cycle.' },
   guides: { label: 'Guides', blurb: 'Plain-English guides to options, chart patterns, market words and when the data updates.' },
-  'owner-brief': { label: 'Owner brief', blurb: 'The private daily read and the market themes behind it.' },
+  'owner-brief': { label: 'Owner brief', blurb: 'The private daily read, the market themes behind it and the nightly AI note.' },
   'market-risk': { label: 'Market risk', blurb: 'Every market risk read in one place, with one line on where they agree and why they can differ.' },
   'idea-desks': { label: 'Idea desks', blurb: 'LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing.' },
   'research-labs': { label: 'Research labs', blurb: 'Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop.' },
@@ -132,6 +132,7 @@ export const SITE_SECTIONS = [
     items: [
       { id: 'owner-market-brief', hub: 'owner-brief', label: 'Owner Market Brief', alias: 'Private digest outlook predictions scenarios research', blurb: 'The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.' },
       { id: 'narratives', hub: 'owner-brief', label: 'Market themes', alias: 'Narratives', blurb: 'The big stories driving money right now, such as AI spending, and which stocks ride them.' },
+      { id: 'nightly-analyst', hub: 'owner-brief', label: 'Nightly analyst', alias: 'AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings', blurb: 'Each trading evening an AI reads the day\'s trades, fills, data checks and AI spend, and writes a short note with charts.' },
       { id: 'market', hub: 'market-risk', label: 'Market analysis', blurb: 'The cross-asset tape, risk barometer and regime history.' },
       { id: 'risk', hub: 'market-risk', label: 'Risk analysis', blurb: 'Seven risk desks read together, with the reason when they disagree.' },
       { id: 'bottom-tracker', hub: 'market-risk', label: 'Bottom tracker', blurb: 'Signs the market is washing out and turning.' },
