@@ -26,6 +26,7 @@ import { mirrorHealth } from "../lib/webull-mirror-health.mjs";
 import { fillPnlPct } from "../lib/track-record-fills.mjs";
 import { webullAnalyticsFactory } from "../lib/webull-analytics.mjs";
 import { ENGINES } from "../lib/engines/config.mjs";
+import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 
 const RISK = Number(process.env.WB_RISK_USD || 2000);
@@ -302,7 +303,11 @@ await ok("catch-up: a core holding bought while the site was down is bought once
   assert.equal(ledger.trades[mom.tradeId].engineEntryPrice, 153, "at today's mark, not the price of the day it was missed");
   assert.equal(ledger.trades[mom.tradeId].catchUp.why, "site-down");
   assert.ok(ledger.trades[mom.tradeId].labels.some((l) => /^Bought late: the engine bought it on 2026-11-17, while the site was down/.test(l)));
-  assert.ok(!ledger.trades[rev.tradeId].catchUp); assert.notEqual(ledger.trades[rev.tradeId].state, "entering");
+  assert.ok(!ledger.trades[rev.tradeId].catchUp); assert.equal(ledger.trades[rev.tradeId].state, "missed");
+  // The signal trade is marked, so the engine record keeps it (2026-12-22, owner).
+  assert.deepEqual(ledger.trades[rev.tradeId].siteDown, { lastRunIso: DOWN, sinceIso: new Date(T0).toISOString() });
+  assert.match(ledger.trades[rev.tradeId].note, /site was down until its entry session ended/); assert.ok(!ledger.trades[mom.tradeId].siteDown);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).size, 0, "the record is not told to drop it");
   assert.deepEqual(wb.placed.map((o) => o.symbol), ["MOMX"]);
   ({ ledger } = await go([mom, rev], ledger, { nowMs: T0 + 3 * MIN }));
   assert.equal(wb.placed.filter((o) => o.side === "BUY").length, 1, "once only");
@@ -323,6 +328,21 @@ await ok("catch-up: a core holding bought while the site was down is bought once
     const out = await go([mom], l, o);
     assert.equal(wb.placed.length, 0, why); assert.ok(!out.ledger.trades[mom.tradeId]?.catchUp, why);
   }
+  // A signal trade missed while the mirror was running is an ordinary miss: not marked, and settled as before.
+  wb = fakeWebull();
+  ({ ledger } = await go([rev], ledger0({ lastRunIso: "2026-11-17T17:00:00.000Z" })));
+  assert.equal(ledger.trades[rev.tradeId].state, "missed"); assert.equal(ledger.trades[rev.tradeId].siteDown, undefined);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).get(rev.tradeId)?.kind, "missed");
+  // Back within the same session: bought as usual, never marked.
+  wb = fakeWebull();
+  const today = shr("reversion", "REVY", 20, { tradeId: "REV:REVY-S-11/19/26-11:00", entryDate: new Date(T0 - 30 * MIN).toISOString(), optionPnlPct: 0 });
+  ({ ledger } = await go([today], ledger0()));
+  assert.equal(ledger.trades[today.tradeId].siteDown, undefined); assert.deepEqual(wb.placed.map((o) => o.symbol), ["REVY"]);
+  // Back the same evening, after that session closed: marked, missed and kept.
+  wb = fakeWebull();
+  ({ ledger } = await go([today], ledger0(), { nowMs: Date.parse("2026-11-19T22:00:00Z") }));
+  assert.equal(ledger.trades[today.tradeId].state, "missed"); assert.ok(ledger.trades[today.tradeId].siteDown); assert.equal(wb.placed.length, 0);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).size, 0);
 });
 
 // --- 4. End to end -----------------------------------------------------------------
@@ -921,6 +941,25 @@ await ok("resting stop: a working GTC stop rides through the close and the next 
   ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc(), ledger, nowMs: DAY2, execution: EXEC }));
   assert.equal(wb.placed.filter((o) => o.order_type === "STOP_LOSS").length, 1, "the GTC stop is still the one working");
   assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+});
+await ok("stuck sale: a refused share sale holds its own stock only, and clears once sold (WEBULL_SALE_HOLD)", async () => {
+  const wb = fakeWebull(), s = shr("flow", "STK", 40, { stopLevel: 140, lastSpot: STOCK }), n = shr("technicals", "NEW", 10), same = shr("macro", "STK", 10);
+  const execution = { ...EXEC, saleHold: true }, place = wb.placeOrder; let refuse = true, refused = 0;
+  wb.placeOrder = async (acct, list) => { if (refuse && list[0].side === "SELL" && list[0].order_type !== "STOP_LOSS") { refused++; throw Object.assign(new Error("refused"), { status: 417 }); } return place(acct, list); };
+  let ledger = await boughtShares(wb, s, execution), summary, at = DAY2;
+  const acc = (open = []) => mergeEngineTrades(accOf([], [], BUILT2), engOf(open, [closedRow(s, { exitMid: STOCK })], BUILT2), ledger, { shares: true });
+  const go = async (open) => { ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc(open), ledger, nowMs: at, execution })); at += 3 * MIN; };
+  for (let i = 0; i < 13; i++) await go();
+  const t = () => ledger.trades[s.tradeId];
+  assert.equal(refused, 12); assert.equal(t().reviewCode, "EXIT_TRIES_USED"); assert.equal(t().openQty, 40);
+  const fresh = (x) => ({ ...x, entryDate: BUILT2 });
+  await go([fresh(n), fresh(same)]);
+  assert.equal(wb.placed.filter((o) => o.symbol === "NEW" && o.side === "BUY").length, 1, "another stock is bought");
+  assert.equal(wb.placed.filter((o) => o.symbol === "STK" && o.side === "BUY").length, 1, "no second buy in the stuck stock");
+  assert.equal(summary.alerts, 1);
+  refuse = false; at = DAY2 + 72 * H; await go(); wb.fillOpen(); await go();
+  assert.equal(t().state, "closed"); assert.equal(t().needsReview, false);
+  assert.ok(noShort(wb));
 });
 await ok("resting stop: it comes off before the engine's exit order goes out", async () => {
   const wb = fakeWebull(), s = shr("technicals", "SXT", 40, { stopLevel: 140, lastSpot: STOCK });

@@ -14,7 +14,7 @@ import { quoteContract } from "../lib/engines/contracts.mjs";
 import { NOT_COUNTED, CLOSE_LABEL, engineSwitches } from "../lib/engines/config.mjs";
 import { counted } from "../lib/engines/scorecard.mjs";
 import { newTrade, updateQuantities, adoptOwnerHandCloses, orderIdPrefix } from "../lib/webull-mirror.mjs";
-import { reconcilePositions, contractKey } from "../lib/webull-reconciliation.mjs";
+import { reconcilePositions } from "../lib/webull-reconciliation.mjs";
 
 let n = 0, failed = 0;
 function ok(name, fn) {
@@ -46,6 +46,12 @@ ok("a working, unconfirmed, filled, manual or reviewed miss does not settle", ()
   assert.equal(webullSettleOf(missedLedger({ filledQty: 1 }), NOW_MS), null);
   assert.equal(webullSettleOf(missedLedger({ entrySource: "manual" }), NOW_MS), null);
   assert.equal(webullSettleOf(missedLedger({ needsReview: true }), NOW_MS), null);
+});
+ok("a trade opened while the site was down stays on the record; one that was tried still settles", () => {
+  const siteDown = { lastRunIso: "2026-12-04T21:30:00.000Z", sinceIso: NOW };
+  assert.equal(webullSettleOf(missedLedger({ siteDown, entryAttempts: [] }), NOW_MS), null);
+  assert.equal(webullSettleOf(missedLedger({ siteDown }), NOW_MS)?.kind, "missed");
+  assert.equal(webullSettleOf(missedLedger({ entryAttempts: [] }), NOW_MS)?.kind, "missed", "an ordinary miss with no order sent settles as before");
 });
 ok("Top Picks trades and other states are never named", () => {
   const { engine, ...flag } = missedLedger(); void engine;
@@ -131,6 +137,55 @@ ok("left coverage stays left coverage; core engines and unnamed trades are untou
   record.open = [putTrade({ tradeId: "T5" })];
   stepBook(state, record, input(chain(1.0, 1.1), { webullSettle: null }));
   assert.equal(record.closed.length, 0);
+});
+
+ok("a trade held back by a stuck sale stays open, and one already closed as missed is put back", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04", at = (kind) => ({ webullSettle: new Map([[id, { kind, at: "x" }]]) });
+  record.open = [putTrade()];
+  stepBook(state, record, input(chain(1.0, 1.1), at("held")));
+  assert.equal(record.open.length, 1); assert.equal(record.closed.length, 0);
+  const before = structuredClone(record.open[0]);
+  stepBook(state, record, input(chain(1.0, 1.1), at("missed")));
+  assert.equal(record.closed[0].status, "webull-missed");
+  const out = stepBook(state, record, input(chain(1.0, 1.1), at("held")));
+  assert.equal(record.closed.length, 0); assert.equal(record.open.length, 1); assert.equal(out.putBack.length, 1); assert.equal(out.opened.length, 0);
+  const t = record.open[0], { putBack, ...rest } = t;
+  assert.deepEqual(putBack, { at: NOW, offSince: NOW });
+  for (const k of ["entryDate", "entrySpot", "contract", "exits", "optionPnlPct", "fill"]) assert.deepEqual(rest[k], before[k], k);
+  for (const k of ["status", "outcome", "exitDate", "exitMid", "webullSettle"]) assert.equal(k in t, false, k);
+  // It then ends by its own rules, and counts.
+  stepBook(state, record, input(chain(0.2, 0.3), at("held")));
+  assert.equal(record.closed.length, 1); assert.equal(record.closed[0].outcome, "loss"); assert.equal(counted(record.closed[0]), true);
+  stepBook(state, record, input(chain(0.2, 0.3), at("held")));
+  assert.equal(record.open.length, 0, "a trade that ended by its own rules is never put back");
+});
+ok("the sessions a trade was off the record count toward its time limit", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04", at = (kind, day) => ({ nowIso: `${day}T16:04:00.000Z`, today: day, webullSettle: new Map([[id, { kind, at: "x" }]]) });
+  record.open = [putTrade({ sessions: 1, lastMarkDate: "2026-12-10", exits: { tp: 50, stop: -50, maxSessions: 7 } })];
+  stepBook(state, record, input(chain(1.0, 1.1), at("missed", "2026-12-11")));
+  assert.equal(record.closed[0].sessions, 2);
+  // Back on Thursday the 17th: Dec 14, 15, 16 and 17 are four more sessions.
+  stepBook(state, record, input(chain(1.0, 1.1), at("held", "2026-12-17")));
+  assert.equal(record.open[0].sessions, 6);
+  stepBook(state, record, input(chain(1.0, 1.1), at("held", "2026-12-18")));
+  assert.equal(record.closed[0].status, "time");
+});
+ok("an option and its share twin are both put back, and so are two held buys of one stock", () => {
+  const state = emptyState(), record = emptyRecord(), later = "2026-11-23T16:04:00.000Z";
+  const list = [putTrade({ tradeId: "A" }), putTrade({ tradeId: "B", twin: "A" }), putTrade({ tradeId: "C", entryDate: later })];
+  const map = (kind) => ({ webullSettle: new Map(list.map((t) => [t.tradeId, { kind }])) });
+  record.open = structuredClone(list);
+  stepBook(state, record, input(chain(1.0, 1.1), map("missed"))); assert.equal(record.closed.length, 3);
+  stepBook(state, record, input(chain(1.0, 1.1), map("held")));
+  assert.deepEqual(record.open.map((t) => t.tradeId).sort(), ["A", "B", "C"]); assert.equal(record.closed.length, 0);
+});
+ok("a closed miss is not put back when the engine holds that stock again", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04";
+  record.open = [putTrade()];
+  stepBook(state, record, input(chain(1.0, 1.1), { webullSettle: new Map([[id, { kind: "missed" }]]) }));
+  record.open = [putTrade({ tradeId: "FUN:NKE-P-12/10/26-11:04", entryDate: "2026-12-10T16:04:00.000Z" })];
+  stepBook(state, record, input(chain(1.0, 1.1), { webullSettle: new Map([[id, { kind: "held" }]]) }));
+  assert.deepEqual(record.open.map((t) => t.tradeId), ["FUN:NKE-P-12/10/26-11:04"]); assert.equal(record.closed.length, 1);
 });
 
 // --- the mirror adopts an Owner's hand sale ---------------------------------------------------------

@@ -17,7 +17,7 @@ import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/thr
 import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
 import { buildCoverage, endpointIdOf } from "../lib/audit/coverage.mjs";
 import { failDetail } from "../lib/audit/util.mjs";
-import { onTimeCheck, ON_TIME_WINDOWS } from "../lib/audit/store.mjs";
+import { onTimeCheck, ON_TIME_WINDOWS, dataPopulation, picksTrackRecord } from "../lib/audit/store.mjs";
 
 let failures = 0, passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}`); } };
@@ -143,6 +143,33 @@ await t("planted faults are caught", () => {
   assert.equal(r("psych.overrides").state, "warn");
   assert.equal(r("psych.journal").state, "warn");
   assert.equal(r("integrity.crosscheck").state, "warn"); assert.ok(has("integrity.crosscheck", /AAPL/));
+});
+// Two false alarms of 2026-12-22: neither state is a fault.
+const folder = async (files, results = {}) => {
+  const d = await mkdtemp(join(tmpdir(), "audit-case-"));
+  try {
+    for (const [k, v] of Object.entries(files)) await writeFile(join(d, k), JSON.stringify(v));
+    const c = await createContext({ store: dirStore(d), now: NOW, site: false, github: null, githubOk: false, previous: { finishedAt: iso(48), commit: "abc", results } });
+    return { population: await dataPopulation(c), record: files["picks-accuracy.json"] ? await picksTrackRecord(c) : null };
+  } finally { await rm(d, { recursive: true, force: true }); }
+};
+await t("trades moved to the record's archive are not a shrinking record", async () => {
+  const rec = (closedN, archiveN) => { const rows = closed.map((c) => { const { gradeModelVersion, ...x } = c; void gradeModelVersion; return x; }); return { builtAtIso: iso(5), open: [], closed: rows.slice(0, closedN), archive: rows.slice(closedN, closedN + archiveN), stats: {} }; };
+  const prev = { "picks.track-record": { state: "pass", counts: { closed: 30 } } };
+  const moved = (await folder({ "picks-accuracy.json": rec(20, 10) }, prev)).record;
+  assert.ok(!moved.items?.some((i) => i.subject === "closed"), JSON.stringify(moved.items)); assert.equal(moved.counts.closed, 30); assert.equal(moved.counts.archived, 10);
+  const lost = (await folder({ "picks-accuracy.json": rec(20, 9) }, prev)).record;
+  assert.equal(lost.state, "fail"); assert.ok(lost.items.some((i) => /fell from 30 to 29/.test(i.detail)));
+});
+await t("an empty earnings board fails only when the calendar lists reports in its window", async () => {
+  const day = (n) => new Date(NOW + n * 86400000).toISOString().slice(0, 10);
+  const board = { builtAtIso: iso(5), from: day(0), to: day(10), rows: [] };
+  const read = async (events) => (await folder({ "earnings-week.json": board, "calendar.json": { builtAtIso: iso(5), events } }, { "data.population": { state: "pass", counts: { "earnings-week.json:rows": 12 } } })).population.items.find((i) => i.subject === "earnings-week.json:rows");
+  const ev = (symbol, n) => ({ type: "earnings", symbol, date: day(n) });
+  assert.equal((await read([ev("NKE", 14), { type: "macro", date: day(3) }])).state, "pass");
+  assert.equal((await read([ev("NKE", 3)])).state, "warn");
+  const bad = await read([ev("NKE", 3), ev("MU", 5)]);
+  assert.equal(bad.state, "fail"); assert.match(bad.detail, /calendar lists 2 covered reports/);
 });
 await t("site, GitHub and bench checks skip cleanly when unavailable", async () => {
   const other = CHECKS.filter((c) => ["site", "github"].includes(c.where));

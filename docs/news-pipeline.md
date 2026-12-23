@@ -11,9 +11,14 @@ thesis killers and only through the exits that already exist.
 |---|---|---|---|
 | Structured news events | `lib/news-events.mjs` | `NEWS_EVENTS` (AI & cost) | rides `data/<SYM>.json` (`_newsEvents`, internal) |
 | News event log | `lib/news-events.mjs` | `NEWS_EVENT_LOG` (Data & desks) | Owner `news-events.json` |
-| News against open trades | `lib/news-positions.mjs` | `NEWS_POSITION_FLAGS`, `NEWS_POSITION_ACT` | Owner `news-positions.json` |
+| News against open trades | `lib/news-positions.mjs` | `NEWS_POSITION_FLAGS`, `NEWS_POSITION_ACT`, `NEWS_POSITION_PUTS` | Owner `news-positions.json` |
+| Press-release text (2026-12-22) | `lib/filing-release-text.mjs` | `NEWS_FILING_TEXT` (AI & cost) | kept texts ride `ticker-judgment-cache.json` |
+| News read score (2026-12-22) | `lib/news-read-score.mjs` | `NEWS_READ_SCORE` (Data & desks) | `readScore` in Owner `news-events.json` |
 | One story across sources | `lib/news-feed.mjs` (`mergeSameStories`) | `NEWS_STORY_MERGE` (Data & desks) | none |
 | Grade v2 challenger | `lib/grade-v2.mjs` | `GRADE_V2` (Research) | shadow keys in the existing files |
+| Better inputs for the read (2026-12-22) | `lib/news-read-inputs.mjs` | `NEWS_READ_STORIES` (AI & cost) | none |
+| Superseded facts (2026-12-22) | `lib/news-facts.mjs`, `lib/news-story-memory.mjs`, `lib/news-subjects.mjs` | `NEWS_FACT_CHECK` (AI & cost) | Owner `news-story-memory.json` |
+| Company storylines (2026-12-22) | `lib/news-storylines.mjs` | `NEWS_STORYLINES`, `NEWS_STORYLINES_AI`, `ENGINES_STORYLINE_GATE` | Owner `news-storylines.json` |
 
 ## 1. Structured news events
 
@@ -41,6 +46,38 @@ clamps the numbers and adds `hard` for a restatement or bankruptcy 8-K item
 that a name re-reads only when its evidence changes, as before. The Claude path
 and the Gemini fallback send the same schema. `NEWS_EVENTS=0` sends the old
 instructions and schema byte for byte, so the old cache keeps matching.
+
+### Press-release text and after-close calls (2026-12-22)
+
+The read used to see an 8-K only as its item list. `lib/filing-release-text.mjs`
+now finds the release attached to a filing (exhibit 99.1 in the filing's index
+on SEC EDGAR, else another 99, else the filing's own item text), trims it and
+puts it on the filing row as `text`; `eventInputsBlock` prints it under that
+filing's line. Items 2.02, 1.01, 2.05, 5.02, 7.01 and 8.01 only, the newest two
+filings a stock. A results release keeps its lead plus its outlook section with
+that section's table rows (3,600 characters at most; the section is found by its
+heading, else by the sentence that states or withdraws guidance), anything else
+2,000; other table rows, contacts, call notices, safe-harbor and statement pages
+are dropped. Checked on 55 filings of 32 large companies (October 20 to December
+18, 2026): all 55 gave text, 40 from a release and 15 from the filing itself.
+
+- It is fetched only for a stock that is about to get a fresh read, and it is
+  **not** in the cache key (`eventInputsKey`), so a late or failed download
+  never re-reads a stock.
+- One request at a time, 250 ms apart, beside the SEC pass; a filing holds its read 40 s
+  at most and the pass 150 s; a 403, 429 or rate page stops the asking for the
+  build. No text means the filing line alone, as before.
+- Kept by accession number on the stock's read-cache entry, so each filing is
+  downloaded once. An empty result is kept too; a failure is not.
+
+An earnings call has a date but no time, and every call was dated midday, so
+the reaction to an after-close report was measured from the close before the
+report's own session. `callSessionOf` reads the stored report session
+(`earnings-history.json`), else the time SEC accepted that day's results 8-K,
+and `callChangesFor` dates an after-close call 16:05 New York time on its day
+(`afterCloseIso`). `callDate` and the cache key are unchanged. With no session
+known the call stays at midday. The new time also lets a call made after a
+trade opened that afternoon count as news for that trade.
 
 ### Impact, needs review and priced in (ne2, labeling audit, 2026-11-29)
 
@@ -373,6 +410,38 @@ with 30+. Since 2026-12-23, before any type had 30 events, it also takes a t of
 (`newsEventsEvidenceTest`, start 2026-11-30). **Nothing feeds the grade until a
 type passes and the Owner says yes.**
 
+### Was the read right? (2026-12-22, measurement only)
+
+`scoreNewsReads` (`lib/news-read-score.mjs`) runs after the log is filled and
+rides it as `readScore`. It asks two things of stored rows and daily closes:
+
+- **Agreement.** Each new story with a direction (no industry, off-topic or
+  superseded rows) against the stock's first two sessions that could react to
+  it, from `residualMovesOn` (beta × SPY and the sector out). The base close
+  follows the story's New York time (`baseDateOf`; a title that reports a move
+  is read from before that move). Several stories on one stock in one window
+  are one outcome, scored as the strongest. The share right is compared with
+  chance: the share of all covered stocks that moved that way over the same
+  sessions, with a 95% range. Split by kind of news, source, confidence,
+  impact, size, direction, and whether the read had the story's text
+  (`src.text`, stamped by `markEventText` from 2026-12-22) or only a headline.
+  Under 30 outcomes a split says "collecting"; the splits are many, so one that
+  clears chance on its own is a lead to follow, not a finding.
+- **Big moves.** Each covered stock's session of the last ten that moved 4%+
+  and 2.5+ of its own daily moves after the market and sector: did the read
+  have a story on the right side rated above low? `caught`, `underrated`,
+  `no-direction`, `backwards` or `skipped`, with that day's headlines, 200 at
+  most. With no story for that session, the session before's count, since a
+  story is scored over two sessions. What was not caught is the list of candidates for the label answer key
+  (`research/events/label-answer-key.json`); a person adds them.
+
+The read is shown how far a stock has moved since each headline, so a read made
+after the reaction can lean on the answer. `blind` scores only stories read
+before the first reaction session opened, and the Evidence board row "News read
+accuracy" (`newsReadEvidenceTest`, 60 such outcomes) judges that figure alone.
+The MCP's `get_event_risk` returns the score to the Owner as `news_read_score`.
+No grade, gate, exit or pick reads it. `NEWS_READ_SCORE=0` scores nothing.
+
 A data check (`checkNewsEvents` in `lib/data-checks.mjs`, feed `news-events`)
 fails when under half the names were read, or when half or more of 8+ names
 carry a new −2 event at once (a broken read). The Update Checker, the Owner
@@ -396,6 +465,16 @@ ignored; low confidence is ignored):
     SPY. Closes calls and shares.
   - `integrity`: a restatement or bankruptcy 8-K item, or a new −2 legal event,
     high confidence, price confirming. Closes calls and shares.
+  - `good-news` (2026-12-22, owner): the mirror for puts. A new event of a
+    substantive type (guidance, deal, regulatory, legal, management, earnings,
+    contract, product) with a surprise of +1 or more, high confidence, and the
+    stock up 2%+ after SPY both by the plain count and by its own beta
+    (`betaBefore`, 60 sessions), so a high-beta stock riding a market bounce
+    does not count. Closes puts. A protective put (`event-protect`) or an
+    earnings straddle leg is not a bet against the stock and is only flagged
+    (`tradeIsHedge`, the same marks the net-the-book rule skips).
+    `NEWS_POSITION_PUTS=0` turns this rule alone off: the event is flagged or
+    tightened as before.
 
 A close goes through the existing paths at the next decision run's mark: a Top
 Pick as `thesis-broken` (`closeWhy: "news"`), an engine trade as `news-close`
@@ -403,6 +482,16 @@ Pick as `thesis-broken` (`closeWhy: "news"`), an engine trade as `news-close`
 the news-event data check fails. `NEWS_POSITION_ACT=0` keeps the checks and the
 log but closes nothing (a close-level row reads "would close").
 `NEWS_POSITION_FLAGS=0` stops the checks and the log.
+
+The good-news close is a news close, not an engine rule: like the others it
+takes the `news-close` path, which the engines' learning, loser brake and
+cooldown skip, so it is no new rules step. Each close names its rule
+(`newsClose.rule`), and new Top Picks trades carry `newsPutVersion`
+(`2026-12-22-news-put`) so the Track Record draws a dated divider. A closed put
+never resizes another trade: a call opened at half size because the put was
+held keeps that size, as when the put closes on its own stop, and the theme cap
+counts longs only. An engine does not reopen the put from the same signal
+(`signalKey`).
 
 Shown to the Owner as an Owner brief finding (`desk:news-positions`) and a
 "News on open trades" panel on Open picks (each row tagged flag / tighten / close), and to an Owner MCP client as `get_feature` `picks` dataset `news`. The bake log
@@ -462,6 +551,129 @@ second −0.001). Earnings-surprise drift against a same-days basket of reporter
 `research/grade-v2/results/latest.json`. Events and flow have no history, so the
 live log is the only test of them.
 
+## 6. Better inputs, superseded facts and storylines (2026-12-22)
+
+From the narrative and sentiment research of 2026-12-20: on December 10 and 11
+all 14 stock news reads of NVDA said its CEO had resigned, three weeks after he
+was reinstated, and 12 of the 14 called the tone neutral during the export
+probe. The read was given the five newest public headlines (often lists about
+other companies) and carried its own old facts forward. Three parts, five
+Owner Settings switches, all on; every switch off is the earlier behavior byte
+for byte.
+
+### Better inputs for the read (`NEWS_READ_STORIES`, `lib/news-read-inputs.mjs`)
+
+- **Stored stories.** The name's own Alpaca stories of the last 4 days
+  (docs/alpaca.md; summary plus the start of the text, 700 characters) join
+  the public headlines. Stories go only to the companies they are about
+  (`newsSubjects`: a bank that only wrote the note is not a subject). A story
+  both have is listed once: the public row gains the stored text.
+- **Order.** Rows that name the company in the headline or the text come
+  first; lists, recaps, opinion pieces and "may / could" headlines last. Then
+  the newest first. Eight rows (`READ_SLOTS`) in place of five.
+- **A new company story can cause a fresh read**; an analyst's note alone
+  cannot, so the number of reads stays close to before.
+- **Owner-only data stays Owner-only.** Alpaca's stories never reach a public
+  page: `publicHeadlines` / `publicRow` give the page the public rows with
+  their own text, `sources` names only public publishers, and a stored story
+  is never a catalyst's date evidence. The paragraph written from them is
+  Owner-only too (next part).
+- The bake waits up to 20 seconds for this build's stories
+  (`NEWS_STORIES_WAIT_MS`), then goes on with the stored days.
+
+### Facts only Alpaca reports (`NEWS_STORIES_IN_TEXT`, `lib/news-public-text.mjs`)
+
+On (the default), the paragraph and the fundamentals fields may state a fact that
+only a stored story reports. That text is Owner-only: `lib/public-data-policy.mjs`
+drops `news`, `catalysts` and every `judgment` from what a signed-out visitor is
+sent (`news-public-text-smoke` pins it), and the text is what the Top Picks
+grader and the market themes read. If it is ever shown to the public, turn the
+switch off first; Alpaca's terms for that have not been checked. While it is off:
+
+- **The read is told** to keep a fact only those sources report out of the
+  paragraph and the fundamentals fields and to put it in `news.ownerNote` (60
+  words). The tone and the events use every source. Corrections that rest on a
+  stored story are marked "owner-only" in the message.
+- **Code checks the finished text** sentence by sentence (`heldBackReason`):
+  a figure, a name, a subject (leadership, a probe, a deal ...), a change of
+  state or a set of words that a stored story has and no public source has moves
+  the sentence to the note, with any sentence that leans on it ("That ...").
+  Public sources are every public headline and article text of the name, the
+  fundamentals snapshot, the filings, the call lines and the last read. When
+  nothing is left the paragraph is one fixed line (`NOTHING_PUBLIC`).
+- **It compares words, so it is not a proof.** On two sets of made-up sentences
+  it was not written against, it caught 22 of 28 rewordings on first sight (25 with
+  the rules added since) and held back none of 43 harmless sentences. The
+  build log counts the notes and the sentences held back.
+- **The note** rides the read's cache entry and is listed as `notes` in the
+  Owner file `news-storylines.json`: under "Company storylines" on Open picks
+  and as `kept_out_of_paragraph` in `get_storylines`. No grade, grader or Top
+  Pick reads it, so off costs them those facts.
+
+### Superseded facts (`NEWS_FACT_CHECK`, `lib/news-facts.mjs`)
+
+- **Story memory** (`lib/news-story-memory.mjs`, Owner file
+  `news-story-memory.json`): the last 60 days of stories on a subject that
+  matters here (`lib/news-subjects.mjs`: leadership, probes, export rules,
+  accounting, guidance, deals, lawsuits, ...), 40 a company at most, headline
+  and 240 characters. Filled back 45 days, a few days a build, never on a Top
+  Picks run.
+- **The question.** Before each read, up to 9 standing facts (its last read,
+  the last earnings call, big events in the log, earlier corrections) are
+  listed beside the newer stories and filings on the same subject. Nothing
+  newer on the subject = nothing is asked. The model answers in a new
+  `superseded[]` field on the same call: which fact, what is true now, which
+  item says so.
+- **Code checks every answer** (`checkSuperseded`): the fact and the item must
+  exist, share a subject, the item must be newer, and every figure and most of
+  the words in the new version must be in the item. A refused answer changes
+  nothing.
+- **What a confirmed correction does**, for 120 days: the sentence that states
+  the old fact leaves the read, an event that repeats it is dropped, the old
+  row in `news-events.json` is marked `superseded` (kept in the file, still
+  measured, no longer read by the engine gates, the grader's events, grade v2
+  or the storylines) and the call lines say "no longer true". A newer story
+  that says it happened again is new news and is never dropped.
+
+New record trades carry `newsReadVersion` and the Track Record draws a dated
+divider (`newsread` in `ACC_RULE_NOTES`), because the read's sentiment feeds
+the news catalyst vote.
+
+### Company storylines (`NEWS_STORYLINES`, `lib/news-storylines.mjs`)
+
+One running story per company in the Owner file `news-storylines.json`.
+
+- **Items**: event log rows (not superseded, off topic, opinion or low
+  confidence) and stored stories of the last 45 days, joined by subject into
+  threads. A thread opens on a real event, or on two days of stories on a
+  serious subject.
+- **Status** (rules): `escalating` = fresh bad news in the last 5 days on a
+  matter already running, or three or more bad items coming faster than the 5
+  days before; `settled` = the newest word says it ended (closed, dismissed,
+  settled, completed, reinstated) or 21 quiet days; `developing` = the rest.
+  The first news of a matter is never an escalation.
+- **Severity** (rules): 3 major (a filing or label that names a serious event,
+  a high-impact surprise of 2, or high impact with three days of news), 2
+  serious, 1 minor.
+- **Sonnet read** (`NEWS_STORYLINES_AI`, call label `storyline-read`): only
+  open stories of severity 2 or 3 with news in the last 4 days, held names
+  first, one read a company a day and only on new items, at most 3 calls and
+  $0.30 a day, never on a Top Picks build. It writes a short summary, the
+  figures being argued over with who said them, the next dates, and may move
+  the severity by one. A figure or date is kept only with an exact quote from
+  the item that holds it; a summary with a figure not in the items is dropped.
+  Bad news after the item it quotes puts the rules back in charge, and a read
+  is worth 4 days.
+- **Who reads it**: the Open picks section "Company storylines", the Owner MCP
+  tool `get_storylines`, and the engines' storyline gate (docs/engines.md
+  "Storyline pack"). No grade or Top Pick reads it.
+- **Record**: each time a story starts to escalate or settles, a row is logged
+  (once in 14 days a company and status) and measured over 1, 5, 10 and 20
+  sessions after the market and the sector. The bar for a grade use, written
+  before the first row: 30 or more escalations on bad news, below zero in both
+  halves of the record over 10 sessions, t value -2 or lower, and the Owner's
+  yes.
+
 ## Cost
 
 AI: the per-stock read returns about 600 more output tokens per fresh read and a
@@ -475,9 +687,22 @@ rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
 The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
 events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
 plus about $0.05 to $0.10 once per check version for the answer-key run.
+Section 6 (2026-12-22): better inputs about $0.15 to $0.40 a trading day (longer
+messages and 60 to 110 more fresh reads, Haiku), the superseded-facts check
+about $0.03 to $0.07 (no new call), the Owner note about $0.02 (up to 150 more
+output tokens a fresh read), the storyline read about $0.08 to $0.12 (Sonnet,
+capped at 3 calls and $0.30 a day), and one re-read of every name on the first
+build (about $0.20).
+
+Press-release text (2026-12-22): no new call. Measured on the same 55 filings, a
+text is about 650 input tokens on average (870 for a results release, 400 for
+the rest). On Haiku ($0.10 a million) that is under $0.0002 a read: about $0.01 a
+trading day, up to about $0.03 in the peak earnings week when nearly every read
+has one. SEC downloads are free. The after-close timing, the read score and
+the put close are rules only: $0.
 
 ## Tests
 
-`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
+`node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs` and `news-read-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
-`picks-smoke`, `engines-smoke` and `shadow-research-smoke`.
+`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (who is sent the text, and the check behind `NEWS_STORIES_IN_TEXT` off, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark).

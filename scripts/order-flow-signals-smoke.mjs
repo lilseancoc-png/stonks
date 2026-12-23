@@ -58,11 +58,11 @@ ok("during a session: the part day is never logged; the finished session comes f
   // A chain stamped with today's volume but read before the close is refused too.
   assert.equal(optionStockReads({ AAA: chain(4000, 4e5, "2026-12-22T20:59:00Z") }, [], { nowMs: Date.parse(CLOSE) }), null);
 });
-ok("the shadow block carries both keys last, with the session they cover; the in-memory tally never reaches the public file", () => {
-  assert.equal(SHADOW_SIGNAL_VERSION, 12); assert.deepEqual(SHADOW_KEYS.slice(-2), OS_KEYS); for (const k of OS_KEYS) assert.match(SHADOW_LABELS[k], /low = bullish/);
+ok("the shadow block carries both keys, with the session they cover; the in-memory tally never reaches the public file", () => {
+  assert.ok(SHADOW_SIGNAL_VERSION >= 12); { const at = SHADOW_KEYS.indexOf(OS_KEYS[0]); assert.deepEqual(SHADOW_KEYS.slice(at, at + OS_KEYS.length), OS_KEYS); } for (const k of OS_KEYS) assert.match(SHADOW_LABELS[k], /low = bullish/);
   const bars = Array.from({ length: 60 }, (_, i) => ({ c: 100 + i }));
   const b = buildShadowSignals({ AAA: { spot: 160, _bars: bars }, BBB: { spot: 50, _bars: bars } }, { builtAtIso: CLOSE, optionStock: { day: "2026-12-22", rows: { AAA: { osr: 20, osd: 100 } } } });
-  assert.equal(b.osDay, "2026-12-22"); assert.deepEqual(b.rows.AAA.slice(-2), [20, 100]); assert.deepEqual(b.rows.BBB.slice(-2), [null, null]);
+  assert.equal(b.osDay, "2026-12-22"); const os = (row) => OS_KEYS.map((k) => row[b.keys.indexOf(k)] ?? null); assert.deepEqual(os(b.rows.AAA), [20, 100]); assert.deepEqual(os(b.rows.BBB), [null, null]);
   assert.equal(buildShadowSignals({ AAA: { spot: 160, _bars: bars } }, { builtAtIso: CLOSE }).osDay, undefined);
   const pub = publicChainFilePayload({ symbol: "AAA", spot: 160, chains: {}, _bars: [], _optVol: { contracts: 5 }, _fetchedAt: CLOSE });
   assert.ok(!JSON.stringify(pub).includes("_optVol") && !("_fetchedAt" in pub));
