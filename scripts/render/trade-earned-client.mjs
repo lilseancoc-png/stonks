@@ -76,25 +76,33 @@ export function renderTradeEarnedJs() {
     return engDetails('Trade by trade (newest ' + Math.min(rows.length, 60) + ' of ' + rows.length + ')', VIEWS.tableHtml(cols, rows.slice(0, 60), { key: key, tall: true, empty: 'No split trades yet.' }));
   }
   var ERN_LEAD = 'Every closed trade’s result split into what the market did, what our list did, what its sector did and what is left for the pick itself. The parts add up to the result.';
-  function ernFoot(rows){
-    var d = ernState.data, notes = [];
+  // Options closed on a model price can't say what volatility or the spread did.
+  function ernModel(books){
+    var mod = 0;
+    books.forEach(function(b){ mod += (ernState.data.model || {})[b] || 0; });
+    return !mod ? '' : (mod + (books.length > 1 ? '' : books[0] === 'picks' ? ' Top Picks' : ' engine') + (mod === 1 ? ' option was' : ' options were') + ' closed on a model price, not a market quote, and ' + (mod === 1 ? 'is' : 'are') + ' left out');
+  }
+  function ernFoot(rows, books){
+    var d = ernState.data, notes = [], mod = ernModel(books);
+    if (mod) notes.push(mod);
     var daily = rows.filter(function(r){ return r.basis === 'daily'; }).length;
     if (daily) notes.push(daily + ' of ' + rows.length + ' use the day’s open or close for the market and the list, because the site did not save prices at that run');
-    var est = rows.filter(function(r){ return r.px === 'est'; }).length, model = rows.filter(function(r){ return r.px === 'model'; }).length;
+    var est = rows.filter(function(r){ return r.px === 'est'; }).length;
     if (est) notes.push(est + ' option exits had no closing quote on file, so half the entry spread stands in for the cost of selling');
-    if (model) notes.push(model + ' option results are model marks');
     if (d.waiting) notes.push('site-wide, ' + d.waiting + (d.waiting === 1 ? ' trade waits' : ' trades wait') + ' for daily closes');
     if ((d.skipped || []).length) notes.push('site-wide, ' + d.skipped.length + (d.skipped.length === 1 ? ' trade' : ' trades') + ' could not be split');
     return '<p class="evb-note">Each number is the average over the closed trades. Trades opened in the same week count as one when judging luck. Records only: nothing here changes a trade or a pick.' + (notes.length ? ' ' + notes.map(function(n){ return escapeHtml(n.charAt(0).toUpperCase() + n.slice(1)); }).join('. ') + '.' : '') + '</p>';
   }
+  function ernNone(books){ var mod = ernModel(books); return '<p class="hint">No closed trade to split yet.' + (mod ? ' ' + escapeHtml(mod) + '.' : '') + '</p>'; }
   function ernEngineHtml(id){
     ernLoad();
     var wait = ernWait(); if (wait) return wait;
     var all = id === 'all';
     var groups = ernState.data.summary.groups.filter(function(g){ return all ? true : g.book === 'engine' && g.engine === id; });
     var rows = (ernState.data.rows || []).filter(function(r){ return all ? true : r.book === 'engine' && r.engine === id; });
-    if (!groups.length) return '<p class="hint">No closed trade to split yet.</p>';
-    return '<p class="evb-note">' + ERN_LEAD + '</p>' + ernTables(groups, all) + (all ? '' : ernTradeList(rows, 'eng-earned-' + id)) + ernFoot(rows);
+    var books = all ? ['engine', 'picks'] : ['engine'];
+    if (!groups.length) return ernNone(books);
+    return '<p class="evb-note">' + ERN_LEAD + '</p>' + ernTables(groups, all) + (all ? '' : ernTradeList(rows, 'eng-earned-' + id)) + ernFoot(rows, books);
   }
   // Top Picks, on the Track Record's Breakdowns.
   function ernRenderPicks(){
@@ -108,9 +116,9 @@ export function renderTradeEarnedJs() {
       var d = accuracyState.data || {}, seen = {};
       (d.closed || []).concat(d.archive || []).forEach(function(e){ seen[tlTradeId(e)] = 1; });
       var shown = rows.filter(function(r){ return seen[r.id]; }), gone = rows.length - shown.length;
-      body = !groups.length ? '<p class="hint">No closed trade to split yet.</p>'
-        : '<p class="evb-note">' + ERN_LEAD + ' Each option is also scored beside the same exposure in shares: the shares its delta stood for at entry (sold short for a put, for comparison only). Results are at the real bid and ask when the trade has them.</p>' +
-          ernTables(groups, false) + ernTradeList(shown, 'acc-earned') + (gone ? '<p class="evb-note">The averages include ' + gone + (gone === 1 ? ' trade' : ' trades') + ' no longer in this report.</p>' : '') + ernFoot(rows);
+      body = !groups.length ? ernNone(['picks'])
+        : '<p class="evb-note">' + ERN_LEAD + ' Each option is also scored beside the same exposure in shares: the shares its delta stood for at entry (sold short for a put, for comparison only). Results are at the real bid and ask.</p>' +
+          ernTables(groups, false) + ernTradeList(shown, 'acc-earned') + (gone ? '<p class="evb-note">The averages include ' + gone + (gone === 1 ? ' trade' : ' trades') + ' no longer in this report.</p>' : '') + ernFoot(rows, ['picks']);
     }
     box.innerHTML = '<section class="evb-section slp-section ern-picks" id="acc-earned"><h3>What each trade really earned</h3>' + body + '</section>';
     if (VIEWS && VIEWS.rescan) VIEWS.rescan();

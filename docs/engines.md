@@ -3193,7 +3193,7 @@ parts that made it, and the parts always add up to the trade's result:
 | Market | the stock's own 60-session beta before entry x what SPY did over the hold |
 | Our list | what the average stock on our list did after its own beta (the traded stock left out) |
 | Sector | what the other stocks of its sector group (`lib/sector-groups.mjs`) did on top of the list |
-| The pick itself | the rest of the stock's move |
+| The pick itself | the rest of the stock's move: the adjusted move the grade and the shadow signals are scored on (`adjustedMovesAt`), read over the trade's own hours |
 | Curve | options: the gain or loss from the exposure changing as the stock moved (gamma) |
 | Time decay | options: what the passing days took |
 | Volatility | options: what the change in implied volatility added or took |
@@ -3211,10 +3211,11 @@ keeps each run's price of every name (as a ratio to the prior close) while an
 open trade was bought in that run. Older trades use the day's open (before
 12:45 ET) or close and are marked `basis: "daily"`. A trade with no finished
 bar yet waits up to 10 days, then is set aside with the reason. Top Picks are
-split at the real bid and ask result (`realFillPnlPct`) when they have one,
-with the record's own result beside it. The option model holds rates at 4.5%;
-what it can't reach (no volatility fits the price) sits in Volatility and the
-row says `ivRest`.
+split at the real bid and ask result (`realFillPnlPct`), with the record's own
+result beside it. An option closed on a model price (or a pick with no real
+fill) says nothing about volatility or the spread, so it is counted (`model`)
+and not split. The option model holds rates at 4.5%; what it can't reach (no
+volatility fits the price) sits in Volatility and the row says `ivRest`.
 
 *Reading it.* The verdict is on "The pick itself": 30 closed trades over 8
 entry weeks, then a t of 2.5 (`IC_BAR`) with one vote per entry week. Options

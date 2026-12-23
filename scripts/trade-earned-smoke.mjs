@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { bsPrice, yearsToExpiry } from "../lib/greeks.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
+import { adjustedMovesAt } from "../lib/grade-research.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { sessionForDate } from "../lib/us-equity-calendar.mjs";
@@ -50,7 +51,7 @@ function market(extra = () => 0, upTo = days.length) {
 const OPEN = "14:30:00.000Z", CLOSE = "20:30:00.000Z", NOW = `${days[89]}T22:00:00.000Z`;
 const I0 = 70, I1 = 78, DIN = days[I0], DOUT = days[I1];
 const px = (chains, s, i, leg = "c") => chains[s]._bars[i][leg];
-const move = (chains, s, a = I0, b = I1) => (px(chains, s, b) / px(chains, s, a, "o") - 1) * 100;
+const move = (chains, s, a = I0, b = I1, from = "o") => (px(chains, s, b) / px(chains, s, a, from) - 1) * 100;
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 const expiry = Date.parse("2027-01-15T00:00:00Z") / 1000;
 const T = (iso, exp = expiry) => yearsToExpiry(exp, Date.parse(iso) / 1000);
@@ -94,6 +95,12 @@ const only = (res) => { assert.equal(res.file.rows.length, 1, JSON.stringify(res
   const a = market(), b = market((s, i) => (i >= I0 && s === "S09" ? spyMoves[i].day * 3 : 0));
   const beta = (m) => only(run(m, { closed: [shareTrade(m, "S09")] })).beta;
   assert.equal(beta(a), beta(b)); checks++;
+  // One yardstick: from a Friday close, "the pick itself" is the adjusted move
+  // the grade, the shadow signals and the news log are scored on.
+  const prices = pricesFromChains(b), D = days.findIndex((d, i) => i >= 66 && new Date(`${d}T12:00:00Z`).getUTCDay() === 5), sat = new Date(Date.parse(`${days[D]}T16:00:00Z`) + 86400000).toISOString();
+  const theirs = adjustedMovesAt(days[D], prices, prices.SPY, Object.fromEntries(STOCKS.map((s) => [s, groupOf(s)])), 5, STOCKS), split = makeMover({ prices, groupOf });
+  ok(theirs.size === 28, "the grade research scores all 28 stocks");
+  for (const s of STOCKS) near(split(s, move(b, s, D, D + 5, "c"), sat, `${days[D + 5]}T${CLOSE}`).parts.left, theirs.get(s).residual, 1e-9, `${s}: the same number`);
   // Not even the entry day's own close, which comes after the entry.
   const big = [...days.keys()].slice(I0).reduce((x, i) => (Math.abs(spyMoves[i].day) > Math.abs(spyMoves[x].day) ? i : x), I0), late = market((s, i) => (i === big && s === "S09" ? 0.25 : 0));
   const on = (m, i) => only(run(m, { closed: [shareTrade(m, "GLD", { symbol: "S09", entryDate: `${days[i]}T${OPEN}`, exitDate: `${days[i + 2]}T${CLOSE}`, contract: { structure: "shares", mid: px(m, "S09", i, "o"), shares: 1, costPct: 0.1 }, optionPnlPct: r1((px(m, "S09", i + 2) / px(m, "S09", i, "o") - 1) * 100 - 0.1), exitMid: null })] })).beta;
@@ -160,8 +167,10 @@ function pick(s, structure, { real = true, outIso = `${DOUT}T${CLOSE}`, i1 = I1,
       : { structure: "long", strike: K, expiry, iv, mid: r2(mid0), bid: full[0].bid, ask: full[0].ask };
   return { ...base, contract, optionPnlPct: pct(model1, r2(mid0)), ...(real ? { realFillPnlPct: pct(real1, touch), realFillBasis: "quote" } : {}), ...over };
 }
-const pickTrades = [pick("S01", "call"), pick("S02", "put"), pick("S03", "debit"), pick("S04", "credit"), pick("S06", "call", { real: false }), pick("S07", "put", { real: false }),
-  pick("S08", "call", { over: { scaleOut: { pnlPct: 25, date: `${days[73]}T${CLOSE}` }, optionPnlPct: 18.3 } })];
+const pickTrades = [pick("S01", "call"), pick("S02", "put"), pick("S03", "debit"), pick("S04", "credit"), pick("S06", "put"), pick("S07", "bear")];
+// Closed on a model price, or no bid and ask kept: nothing real to split.
+const modelPicks = [pick("S08", "call", { real: false }), pick("S09", "put", { over: { realFillBasis: "model" } }), pick("S13", "call", { over: { scaleOut: { pnlPct: 25, date: `${days[73]}T${CLOSE}` }, optionPnlPct: 18.3 } })];
+const modelEngine = [optionTrade(m, "S15", "call", { over: { tradeId: "REV:S15-MODEL", markSource: "model" } })];
 const archived = pick("S10", "call", { over: { archived: true } }); delete archived.contract.iv; archived.contract = { structure: "long", strike: archived.contract.strike, expiry, mid: archived.contract.mid, bid: archived.contract.bid, ask: archived.contract.ask };
 {
   // Closed on this very run: the closing quote is in the chain.
@@ -174,11 +183,13 @@ const archived = pick("S10", "call", { over: { archived: true } }); delete archi
   const s = "S16", ex = Date.parse(`${DOUT}T00:00:00Z`) / 1000, s0 = r2(px(m, s, I0, "o")), s1 = r2(px(m, s, I1)), K = Math.floor(Math.min(s0, s1) * 0.96), mid = r2(bsPrice("call", s0, K, T(`${DIN}T${OPEN}`, ex), 0.42)), worth = r2(s1 - K), ask = r2(mid + 0.05);
   pickTrades.push({ ...pick(s, "call"), status: "expired", exitDate: `${DOUT}T21:05:00.000Z`, contract: { structure: "long", strike: K, expiry: ex, iv: 0.42, mid, bid: r2(mid - 0.05), ask }, optionPnlPct: r1((worth / mid - 1) * 100), realFillPnlPct: r1((worth / ask - 1) * 100), realFillBasis: "settle" });
 }
-const engines = { open: [{ ...shareTrade(m, "S21", { tradeId: "TEC:S21-OPEN" }), entryDate: NOW, exitDate: null }], closed: engineTrades }, picks = { open: [], closed: pickTrades, archive: [archived] };
+const engines = { open: [{ ...shareTrade(m, "S21", { tradeId: "TEC:S21-OPEN" }), entryDate: NOW, exitDate: null }], closed: [...engineTrades, ...modelEngine] }, picks = { open: [], closed: [...pickTrades, ...modelPicks], archive: [archived] };
 const before = JSON.stringify([engines, picks]);
 const full = run(m, engines, picks);
 {
-  const all = [...engineTrades.map((t) => ["engine", t.tradeId, t.optionPnlPct]), ...[...pickTrades, archived].map((e) => ["picks", pickTradeId(e), e.scaleOut || e.realFillPnlPct == null ? e.optionPnlPct : e.realFillPnlPct])];
+  const all = [...engineTrades.map((t) => ["engine", t.tradeId, t.optionPnlPct]), ...[...pickTrades, archived].map((e) => ["picks", pickTradeId(e), e.realFillPnlPct])];
+  assert.deepEqual(full.file.model, { engine: 1, picks: 3 }, "options closed on a model price are counted, not split"); checks++;
+  assert.deepEqual(run(m, null, null, full.file).file.model, { engine: 1, picks: 3 }, "and the count stays when a record can't be read"); checks++;
   assert.deepEqual(full.file.skipped, [], "nothing set aside"); checks++;
   assert.equal(full.file.rows.length, all.length); checks++;
   for (const [book, id, result] of all) {
@@ -200,7 +211,6 @@ const full = run(m, engines, picks);
   const put = full.file.rows.find((r) => r.symbol === "S02" && r.book === "picks"), id = (s) => full.file.rows.find((r) => r.symbol === s && r.book === "picks");
   ok(put.lev < 0 && Math.sign(put.parts.market) === -Math.sign(put.spy), "a put earns from the other side of the market");
   ok(put.record != null && put.px === "est", "a Top Pick keeps the record's own result beside the real fill");
-  ok(id("S06").px === "model" && Math.abs(id("S06").parts.vol) < 0.3 && Math.abs(id("S06").parts.cost) < 0.01, "a model mark has no volatility or cost part");
   const live = id("S12");
   ok(live.px === "quote", "a pick closed on this run reads its closing quote");
   near(live.iv[1], 0.36, 0.01, "and finds the volatility it was sold at");

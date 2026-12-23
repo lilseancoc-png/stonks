@@ -43,7 +43,7 @@ const pickRows = [
 ];
 const all = [...engineRows, ...pickRows].sort((a, b) => Date.parse(b.exitDate) - Date.parse(a.exitDate));
 let owner = true, written = true;
-const file = { version: TRADE_EARNED_VERSION, builtAtIso: nowIso, rows: all, skipped: [{ why: 'x' }], runs: [], waiting: 2, summary: summarizeEarned(all) };
+const file = { version: TRADE_EARNED_VERSION, builtAtIso: nowIso, rows: all, skipped: [{ why: 'x' }], runs: [], waiting: 2, model: { engine: 1, picks: 3 }, summary: summarizeEarned(all) };
 const server = await startSiteServer({
   owner: () => owner,
   data: (key) => {
@@ -86,7 +86,7 @@ try {
       check(/Technicals/.test(text) && /Momentum/.test(text) && /Top Picks calls/.test(text) && /Paper trials/.test(text), name + ': every engine, Top Picks and the trials: ' + text.slice(0, 400));
       check(/Too early \(4 of 30\)|Too early \(2 of 30\)/.test(text) && /Not proven/.test(text), name + ': a small sample reads too early');
       check(/Options behind/.test(text), name + ': 211 calls behind the same shares get a verdict');
-      check(/2 trades wait for daily closes/.test(text) && /1 trade could not be split/.test(text), name + ': what is missing is said');
+      check(/2 trades wait for daily closes/.test(text) && /1 trade could not be split/.test(text) && /4 options were closed on a model price/.test(text), name + ': what is missing is said');
       await addsUp(s.page, '#eng-all-earned', name + ': the shown parts add up to the shown result');
       await clean(s, name + ' all engines');
       await box.screenshot({ path: resolve(output, `all-engines-${name}.png`) });
@@ -116,6 +116,7 @@ try {
       check(/Same exposure in shares/i.test(text) && /Calls/.test(text) && /Puts/.test(text), name + ' Top Picks: calls and puts apart, each beside the same shares');
       check(!/Technicals/.test(text), name + ' Top Picks: no engine trade');
       check(/The averages include 210 trades no longer in this report/.test(text), name + ' Top Picks: trades not in the report are counted out loud');
+      check(/3 Top Picks options were closed on a model price/.test(text), name + ' Top Picks: what is left out is said');
       await box.locator('details summary').click();
       check(await box.locator('.vt-table tbody tr').count() === 4 && /on the record/.test(await box.innerText()), name + ' Top Picks: the list keeps to this report, with the record’s own number');
       await addsUp(s.page, '#acc-earned', name + ' Top Picks: the parts add up');
