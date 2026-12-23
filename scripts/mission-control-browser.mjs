@@ -193,6 +193,15 @@ async function spacesAndEditing() {
     }, null, { timeout: 9000 });
   }
   check(true, 'the Heatmap window stays on its map when the text size changes');
+  // Something that arrives late above the map does not leave it off its map.
+  await p.waitForTimeout(2200);
+  const map = () => p.evaluate(() => { const f = [...document.querySelectorAll('.mc-tile:not(.is-off) iframe')].find((x) => /tab=heatmap/.test(x.contentWindow.location.search)); return Math.round(f.contentDocument.getElementById('heatmap-root').getBoundingClientRect().top); });
+  await p.evaluate(() => { const d = [...document.querySelectorAll('.mc-tile:not(.is-off) iframe')].find((x) => /tab=heatmap/.test(x.contentWindow.location.search)).contentDocument, late = d.createElement('div'); d.documentElement.style.overflowAnchor = 'none'; late.style.height = '90px'; const pane = d.getElementById('heatmap-root').closest('.page-pane'); pane.prepend(late); });
+  check(Math.abs(await map() - 12) > 40, 'the map is pushed down');
+  await p.locator('[data-mc-size="l"]').click();
+  await p.waitForTimeout(700);
+  check(Math.abs(await map() - 12) < 4, 'and put back at the next change of size');
+  await p.locator('[data-mc-size="m"]').click();
   // Split view and Mission Control never show together.
   await p.locator('#split-toggle').click();
   await p.waitForTimeout(300);

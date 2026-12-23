@@ -384,7 +384,7 @@ export function renderMissionBindings() {
         if (q && mcTabOf(q) !== mcTabOf(t.win.q)) t.win.y = null;
         if (q) t.win.q = q;
         // An open window is wider, so its place on the page means nothing here.
-        if (!t.scroll && t.id !== mcOpenId) t.win.y = mcAtStart(t) ? null : Math.round(fw.scrollY) || null;
+        if (!t.scroll && t.id !== mcOpenId) t.win.y = mcPinned(t) ? null : Math.round(fw.scrollY) || null;
       } catch (_) {}
     }
     // Put a window back where it was left. Its data arrives after the page does,
@@ -399,16 +399,25 @@ export function renderMissionBindings() {
     function mcAtStart(t){
       try { var top = mcStartTop(t); return top >= 0 && Math.abs(t.frame.contentWindow.scrollY - top) < 4; } catch (_) { return false; }
     }
+    // Still meant to be on its picture: nobody has scrolled it, even if something
+    // that arrived late has pushed the picture down.
+    function mcPinned(t){
+      try { return mcAtStart(t) || (!t.moved && t.win.y == null && mcStartTop(t) >= 0); } catch (_) { return false; }
+    }
     function mcScrollBack(t){
-      var w = t.frame.contentWindow, tries = 0;
+      var w = t.frame.contentWindow, tries = 0, held = 0, put = -1;
       clearInterval(t.scroll);
       t.scroll = null;
       if (!t.win.y && !MC_START_AT[mcTabOf(t.win.q)]) return;
+      if (t.win.y == null) t.moved = false;
       t.scroll = setInterval(function(){
         try {
-          var at = t.win.y == null ? mcStartTop(t) : t.win.y;
-          if (at >= 0) w.scrollTo({ top: at, behavior: 'instant' });
-          if (++tries < 32 && !(at >= 0 && Math.abs(w.scrollY - at) < 3)) return;
+          var at = t.win.y == null ? mcStartTop(t) : t.win.y, y = w.scrollY;
+          // Once open it is the reader's to scroll.
+          var mine = t.id !== mcOpenId || put < 0 || Math.abs(y - put) < 3 || Math.abs(y - at) < 3;
+          if (mine && at >= 0) { w.scrollTo({ top: at, behavior: 'instant' }); put = w.scrollY; }
+          held = at >= 0 && Math.abs(put - at) < 3 ? held + 1 : 0;
+          if (mine && ++tries < 32 && held < 6) return;
         } catch (_) {}
         clearInterval(t.scroll);
         t.scroll = null;
@@ -455,6 +464,7 @@ export function renderMissionBindings() {
       if (mcIsOn()) mcCurWins().forEach(function(w){ here[w.id] = 1; });
       Object.keys(mcTiles).forEach(function(id){ var t = mcTiles[id]; if (!here[id] && t.off && Date.now() - t.off > keep) mcDrop(t); });
       if (mcIsOn()) mcFresh();
+      if (mcIsOn() && !mcOpenId) mcCurWins().forEach(function(w){ var t = mcTiles[w.id]; if (t && t.state === 'ready' && !t.scroll && mcPinned(t) && !mcAtStart(t)) mcScrollBack(t); });
       if (!Object.keys(mcTiles).length) { clearInterval(mcSweep); mcSweep = null; }
     }
     function mcDrop(t){
@@ -489,7 +499,7 @@ export function renderMissionBindings() {
       var vw = open ? w : Math.max(390, Math.round(w / MC_SCALE[mcSize]));
       // A new width moves everything on the page: a picture that was in place
       // is put back in place.
-      var pinned = t.vw && t.vw !== vw && t.state === 'ready' && !t.scroll && mcAtStart(t);
+      var pinned = t.vw && t.vw !== vw && t.state === 'ready' && !t.scroll && (t.id === mcOpenId ? mcAtStart(t) : mcPinned(t));
       t.k = w / vw;
       t.vw = vw;
       t.frame.style.width = vw + 'px';
@@ -556,7 +566,7 @@ export function renderMissionBindings() {
     }
     // The page inside a small window scrolls under the wheel or a finger.
     function mcBindScroll(t, hit){
-      function by(px){ clearInterval(t.scroll); t.scroll = null; try { t.frame.contentWindow.scrollBy({ top: px / t.k, left: 0, behavior: 'instant' }); } catch (_) {} }
+      function by(px){ clearInterval(t.scroll); t.scroll = null; t.moved = true; try { t.frame.contentWindow.scrollBy({ top: px / t.k, left: 0, behavior: 'instant' }); } catch (_) {} }
       hit.addEventListener('wheel', function(ev){
         if (ev.ctrlKey || !t.frame) return;
         ev.preventDefault();
@@ -668,11 +678,11 @@ export function renderMissionBindings() {
     function mcPutAway(t){
       var y = -1, spot = null;
       try { y = t.frame.contentWindow.scrollY; } catch (_) {}
-      if (y < 5) t.win.y = null;
+      if (y < 5 || mcAtStart(t)) t.win.y = null;
       else if (!(Math.abs(y - t.put) < 5 && t.from === mcTabOf(t.win.q))) spot = mcSpot(t, 0.5, 0.1);
       mcTrim(t, true);
       return function(){
-        if (spot) { mcToSpot(t, spot); return; }
+        if (spot) { clearInterval(t.scroll); t.scroll = null; t.moved = true; mcToSpot(t, spot); return; }
         if (t.win.y || MC_START_AT[mcTabOf(t.win.q)]) mcScrollBack(t);
         else try { t.frame.contentWindow.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) {}
       };
@@ -692,10 +702,10 @@ export function renderMissionBindings() {
     function mcJump(id, quiet, at){
       var w = mcWinById(id);
       if (!w || mcOpenId === id) return;
-      var t = mcTile(w), from = mcOpenId ? null : t.el.getBoundingClientRect(), prev = mcOpenId && mcTiles[mcOpenId], back = null, spot = null;
+      var t = mcTile(w), from = mcOpenId ? null : t.el.getBoundingClientRect(), prev = mcOpenId && mcTiles[mcOpenId], back = null, spot = null, home = t.state === 'ready' && mcPinned(t);
       mcPicker(false);
       if (prev) { mcReadAddress(prev); prev.box.inert = true; back = mcPutAway(prev); }
-      if (t.state === 'ready') { mcReadAddress(t); if (!mcAtStart(t)) spot = mcSpot(t, at ? at.x : 0.5, at ? at.y : 0.1); }
+      if (t.state === 'ready') { mcReadAddress(t); clearInterval(t.scroll); t.scroll = null; if (!home) spot = mcSpot(t, at ? at.x : 0.5, at ? at.y : 0.1); }
       t.from = mcTabOf(w.q);
       t.put = -9;
       mcOpenId = id;
@@ -705,6 +715,7 @@ export function renderMissionBindings() {
       mcModes();
       if (back) back();
       mcToSpot(t, spot);
+      if (home && !t.scroll) mcScrollBack(t);
       mcPump();
       t.box.inert = false;
       t.el.classList.add('is-moving');
