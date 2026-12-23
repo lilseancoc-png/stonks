@@ -1,12 +1,12 @@
-// Smoke test: a figure we do not have is left out of the AI grader's facts,
-// never read as a real zero (PICKS_GRADER_SKIP_MISSING, docs/top-picks.md
-// "Missing figures", 2027-01-06). Offline, no AI, no network.
+// Smoke test: a figure we do not have is left out of the AI grader's facts and
+// the short interest vote, never read as a real zero (PICKS_GRADER_SKIP_MISSING,
+// docs/top-picks.md "Missing figures", 2027-01-06). Offline, no AI, no network.
 // Run: node scripts/grader-missing-figures-smoke.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildThesisUserMessage, graderContextBuilder } from "./build.mjs";
+import { buildThesisUserMessage, graderContextBuilder, shortInterestVote, shortFloatGaps } from "./build.mjs";
 import { PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION } from "../lib/top-picks-config.mjs";
 import { OWNER_SETTINGS } from "../lib/owner-settings.mjs";
 
@@ -165,6 +165,47 @@ t("peer reports: a missing typical move is left out, and the second estimate is 
   const fc = (revenue) => graderContextBuilder({ skipMissing: true, earningsForecast: { companies: [{ symbol: "FULL", forecast: { status: "ok", outputs: { revenue, eps: 1 } } }] } })("FULL").earningsForecast;
   assert.equal(fc(null), undefined, "a forecast with no sales figure is no forecast");
   assert.ok(fc(2.5e9));
+});
+
+// The grade's short interest vote (same switch). `si` is FINRA's row, `f` what
+// Yahoo gave; the bars rise 5% over the last five sessions.
+const recent = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+const finra = (o = {}) => ({ source: "FINRA", settlementDate: recent, sharesShort: 120, priorSharesShort: 100, changePct: 20, daysToCover: 2, percentFloat: null, ...o });
+const name = (si, f = {}) => ({ spot: 105, fundamentals: { ...f, ...(si ? { shortInterest: si } : {}) }, _bars: [100, 101, 102, 103, 104, 105].map((c) => ({ c })) });
+
+t("short interest: no share-of-float figure, no vote (a fund)", () => {
+  const fund = name(finra(), { shortPercentOfFloat: null });
+  const now = shortInterestVote(fund, true), old = shortInterestVote(fund, false);
+  assert.deepEqual([now.vote, now.ok, now.value], [0, false, null]);
+  assert.match(now.note, /no vote/);
+  assert.deepEqual([old.vote, old.ok], [-1, true], "the old vote took the point");
+  assert.match(old.value, /^0% float/);
+});
+
+t("short interest: Yahoo's figure is used when FINRA's row has none", () => {
+  const covering = name(finra({ sharesShort: 80, changePct: -20 }), { shortPercentOfFloat: 22 });
+  assert.equal(shortInterestVote(covering, true).vote, 1);
+  assert.match(shortInterestVote(covering, true).value, /^22% float/);
+  assert.equal(shortInterestVote(covering, false).vote, 0, "the old vote could never give the point");
+  assert.equal(shortInterestVote(name(finra(), { shortPercentOfFloat: 22 }), true).vote, -1, "shorts building still costs the point");
+  // A missing share count is not shorts covering.
+  assert.equal(shortInterestVote(name(finra({ sharesShort: null, changePct: null }), { shortPercentOfFloat: 22 }), true).vote, 0);
+});
+
+t("short interest: a name with FINRA's figure votes as before, a real zero counts, an old report does not", () => {
+  for (const pf of [0, 3, 15, 40]) for (const now of [70, 97, 100, 104, 130]) for (const d of [name(finra({ percentFloat: pf, sharesShort: now, changePct: now - 100 })), name(null, { shortPercentOfFloat: pf, sharesShort: now, sharesShortPriorMonth: 100, shortRatio: 2, dateShortInterest: recent })]) {
+    assert.deepEqual(shortInterestVote(d, true), shortInterestVote(d, false));
+    assert.equal(shortInterestVote(d, true).ok, true);
+  }
+  for (const d of [name(finra({ percentFloat: 20, settlementDate: "2026-01-15" })), name(null), {}, null]) {
+    assert.deepEqual(shortInterestVote(d, true), shortInterestVote(d, false));
+    assert.equal(shortInterestVote(d, true).ok, false);
+  }
+});
+
+t("short interest: the build log counts funds and stocks, never names", () => {
+  const chains = { SPY: name(finra()), DRAM: name(finra({ sharesShort: 90 })), NVDA: name(finra({ percentFloat: 1.2 })), ANT: name(finra({ sharesShort: 100 })), QQQ: name(null) };
+  assert.deepEqual(shortFloatGaps(chains), { funds: 2, stocks: 1, lifted: 1 });
 });
 
 t("the switch, its Owner Settings row, the stamp and the dated note", () => {

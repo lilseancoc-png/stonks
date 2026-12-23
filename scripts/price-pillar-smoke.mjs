@@ -13,7 +13,7 @@ import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import {
   buildGradesIndex, buildTopPicks, buildThesisUserMessage, graderContextBuilder, priorSupportResistance,
-  buildPickForecast, RETIRED_SIGNAL_KEYS, GRADE_MODEL_VERSION, etDateKey,
+  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, etDateKey,
 } from './build.mjs';
 
 let checks = 0;
@@ -215,6 +215,34 @@ try {
     assert.equal(after.open.length, 1, JSON.stringify(after.closed?.[0]?.status));
     assert.notEqual(after.open[0].thesisStatus?.verdict, 'broken');
     assert.equal(after.open[0].thesisStatus?.driversTotal, 0);
+  });
+  await check('record: a fund put opened on short interest alone stays open when that vote has no figure', async () => {
+    // Paid exactly what the Put is worth now, so its mark is flat and only the thesis check can close it.
+    const run = async (signal, minutes) => {
+      const state = structuredClone(first), e = state.open[0], c = { ...e.contract, structure: 'long', mid: 1 };
+      c.mid = 1 + engine.markOptionToMarket({ side: 'put', contract: c }, { spot: data.spot }) / 100;
+      Object.assign(e, { symbol: 'SPY', side: 'put', cut: null, vehicleCut: null, scaleOut: null, optionPnlPct: 0, optHiPct: 0, optLoPct: 0, contract: c, thesis: { ...(e.thesis || {}), driverKeys: ['shortInterest'], stopSpot: null } });
+      delete e.exitPolicy;
+      const grade = { total: -5, drivers: [{ key: 'smaStack', score: -1 }], pillars: { mechanicals: { signals: [signal] } } };
+      await engine.updatePicksAccuracyFile({ SPY: { spot: data.spot } }, new Date(ms + minutes * 60000).toISOString(), state, { SPY: grade }, { enrollNewPicks: false });
+      return JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8'));
+    };
+    const kept = await run({ key: 'shortInterest', score: 0, available: false }, 2);
+    assert.equal(kept.open.length, 1, JSON.stringify(kept.closed?.[0]?.status));
+    assert.equal(kept.open[0].thesisStatus.driversTotal, 0);
+    assert.notEqual(kept.open[0].thesisStatus.verdict, 'broken');
+    // The vote has a figure and has gone quiet: the trade closes, as before.
+    const quiet = await run({ key: 'shortInterest', score: 0, available: true }, 3);
+    assert.equal(quiet.open.length, 0);
+    assert.equal(quiet.closed[0].status, 'thesis-broken');
+  });
+  await check('record: the short interest reason counts again with a figure, or with the switch off', () => {
+    const g = (available) => ({ pillars: { mechanicals: { signals: [{ key: 'shortInterest', available }] } } }), keys = ['shortInterest', 'smaStack', 'macd'];
+    assert.deepEqual(thesisDriverKeys(keys, g(false), true), ['smaStack']);
+    assert.deepEqual(thesisDriverKeys(keys, g(true), true), ['shortInterest', 'smaStack']);
+    assert.deepEqual(thesisDriverKeys(keys, g(false), false), ['shortInterest', 'smaStack'], 'switch off = as before');
+    assert.deepEqual(thesisDriverKeys(keys, null), ['shortInterest', 'smaStack']);
+    assert.deepEqual(thesisDriverKeys(undefined, g(false)), []);
   });
 } finally { await rm(storage, { recursive: true, force: true }); }
 

@@ -128,7 +128,7 @@ or conviction.
 
 - unusual option flow: `+1` at an aggressive call/put ratio of 1.5 or more, `-1` only at 0.5 or less;
 - open-interest call/put skew: `+1` above 1.5, `-1` only below 0.5;
-- short interest: `+1` only when at least 15% of float is short, shorts are covering, and the 5-session return is positive; `-1` when shares short rise 5% or more;
+- short interest: `+1` only when at least 15% of float is short, shorts are covering, and the 5-session return is positive; `-1` when shares short rise 5% or more; no vote without a share-of-float figure, so none on funds;
 - unusual stock volume plus direction: `±1`.
 
 ### Fundamentals
