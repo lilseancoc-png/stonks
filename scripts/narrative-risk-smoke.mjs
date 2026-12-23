@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyNarrativeRiskOverlays } from "./build.mjs";
+import { applyNarrativeRiskOverlays, buildNarrativeRiskDigest } from "./build.mjs";
 
 const NOW = Date.parse("2026-08-14T16:00:00Z");
 const baseNarrative = (extra = {}) => ({
@@ -126,6 +126,20 @@ const event = (symbol, surprisePct, guidance = "lowered", guidanceSrc = "call") 
   const carried = applyNarrativeRiskOverlays([baseNarrative()], overviews, { chains: {}, previousHistory: prior, nowMs: Date.parse("2026-08-15T16:00:00Z") });
   assert.equal(carried.narratives[0].riskState, "fading", "sticky reversal conflict must stay locked through the headline window");
   assert.equal(carried.narratives[0].riskDays, 2, "consecutive risk days must annotate the 90-day trail");
+}
+
+// The narrative prompt's earnings lines: a surprise not posted yet is "n/a",
+// never 0.0%, and without one the line needs guidance from the call itself.
+{
+  const date = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const digest = (ev) => buildNarrativeRiskDigest({ NVDA: { earningsHx: { events: [{ date, ...ev }] } } });
+  for (const missing of [null, undefined, ""]) {
+    assert.doesNotMatch(digest({ surprisePct: missing }), /EARNINGS/, "no surprise and no call guidance: no line");
+    assert.doesNotMatch(digest({ surprisePct: missing, guidance: "raised", guidanceSrc: "news" }), /EARNINGS/, "guidance read from news is not the call's");
+    assert.match(digest({ surprisePct: missing, guidance: "raised", guidanceSrc: "call" }), /EPS surprise n\/a; official-call guidance raised\./);
+  }
+  assert.match(digest({ surprisePct: 0 }), /EPS surprise 0\.0%; official-call guidance unavailable\./, "a real 0 stays 0");
+  assert.match(digest({ surprisePct: "-4.26" }), /EPS surprise -4\.3%/);
 }
 
 console.log("narrative risk smoke: all checks passed");
