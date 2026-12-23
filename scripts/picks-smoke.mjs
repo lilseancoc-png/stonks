@@ -2003,7 +2003,7 @@ ok("classify: moderate grade + weak thesis → idea / watch", classifyPick(5, "w
   const d = mkTicker({ spot: 100 });
   d.earningsHx = {
     events: [{ date: "2026-04-30", surprisePct: 6.2, movePct: 4.1 }],
-    next: { date: "2026-08-05", session: "PM", daysUntil: 26, impliedMovePct: 7.5 },
+    next: { date: "2026-08-05", session: "PM", daysUntil: 26, impliedMovePct: 0.075 }, // stored as a fraction
   };
   d.capitalRaise = { kind: "buyback", title: "Board authorizes $5B buyback" };
   const r = {
@@ -2049,11 +2049,11 @@ ok("classify: moderate grade + weak thesis → idea / watch", classifyPick(5, "w
   ok("prompt: drift line absent when the print is beyond the window", !/PRE-EARNINGS DRIFT/.test(msg));
   d.earningsHx = {
     events: [
-      { date: "2025-10-29", pre10Pct: -3.0, pre15Pct: -4.0 },
-      { date: "2026-01-28", pre10Pct: 2.0, pre15Pct: 3.1 },
-      { date: "2026-04-30", surprisePct: 6.2, movePct: 4.1, pre10Pct: 1.2, pre15Pct: 2.5 },
+      { date: "2025-10-29", pre10Pct: -0.03, pre15Pct: -0.04 },
+      { date: "2026-01-28", pre10Pct: 0.02, pre15Pct: 0.031 },
+      { date: "2026-04-30", surprisePct: 6.2, movePct: 4.1, pre10Pct: 0.012, pre15Pct: 0.025 },
     ],
-    next: { date: "2026-08-05", session: "PM", daysUntil: 12, impliedMovePct: 7.5, pre10Pct: 1.0, pre15Pct: 1.9 },
+    next: { date: "2026-08-05", session: "PM", daysUntil: 12, impliedMovePct: 0.075, pre10Pct: 0.01, pre15Pct: 0.019 },
   };
   const msgDrift = buildThesisUserMessage(r, "call", null);
   ok("prompt: pre-earnings drift rides when the print is inside the window",
