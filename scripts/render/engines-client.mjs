@@ -1076,10 +1076,13 @@ function engEvidenceNote(t){
       return r.json();
     }).then(function(j){
       engState.mirror = j && typeof j === 'object' ? j : null; engState.mirrorAt = Date.now(); engState.mirrorLoading = false; renderEngines();
+      // The controls show the automatic Stop's counts of the day from it.
+      if (engState.sel === 'controls' && typeof ocMirrorLoaded === 'function') ocMirrorLoaded();
     }).catch(function(err){
       engState.mirrorLoading = false; engState.mirrorAt = Date.now();
       engState.mirrorError = err && err.status === 404 ? 'not available here' : String((err && err.message) || err || 'failed');
       renderEngines();
+      if (engState.sel === 'controls' && typeof ocMirrorLoaded === 'function') ocMirrorLoaded();
     });
   }
   function engOrderPrefix(t){ var a = (t && t.attempts) || []; for (var i = 0; i < a.length; i++) if (a[i] && a[i].orderPrefix) return a[i].orderPrefix; return ''; }
@@ -1405,6 +1408,30 @@ function engEvidenceNote(t){
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
       '<p class="evb-note">An option also buys at most ' + (C.oiPct || 10) + '% of its open interest. A share trade with a report inside its hold counts at least 1.25x the stock’s typical report move as its risk a share.</p>';
   }
+  // Limits for the whole book (2027-01-13): the bad-day estimate against its
+  // limit, its own score, and the three tech groups together.
+  function engBookLimitsHtml(b, t){
+    if (b.error) return '<p class="hint">Could not be read (' + escapeHtml(b.error) + ').</p>';
+    function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
+    function pc(v){ return v == null || !isFinite(v) ? '—' : slpNum(v, 1) + '%'; }
+    var state = function(label, tone){ return '<div>' + engPill(label, tone) + '</div>'; };
+    var row = function(name, st, usd, pct, cap, dim){ return '<tr><td class="l' + (dim ? ' crd-dim' : '') + '">' + name + st + '</td><td class="num">' + (dim ? d0(usd) : '<b>' + d0(usd) + '</b>') + '</td><td class="num">' + pc(pct) + '</td><td class="num">' + pc(cap) + '</td></tr>'; };
+    var rows = row('Bad day on the whole book (1 in 20)', !b.ok ? state('No reading', 'evb-s-collect') : b.on === false ? state('Shown only: this limit is off', 'evb-s-collect') : b.limitUsd == null ? state('Not applied', 'evb-s-collect') : b.over ? state('Over: no new buys', 'evb-s-fail') : state('Under', 'evb-s-pass'), b.ok ? b.usd : null, b.ok ? b.pct : null, b.on === false ? null : b.limitPct);
+    // The tech cap is off by default (Owner, 23 December 2026): the row then
+    // only shows the size, with no limit beside it.
+    if (t) rows += row('Three tech groups, engine longs', t.on === false ? state('Shown only: this cap is off', 'evb-s-collect') : t.capUsd == null ? state('Not applied', 'evb-s-collect') : t.atCap ? state('At the cap: no new tech long', 'evb-s-fail') : state('Under', 'evb-s-pass'), t.usd, t.pctNav, t.on === false ? null : t.capPct) +
+      (t.coreUsd ? row('Tech stocks the core engines hold' + (t.on === false ? '' : ' (not in the cap)'), '', t.coreUsd, t.corePctNav, null, true) : '');
+    var s = b.score || {};
+    var notes = [];
+    if (b.ok) notes.push('The bad day counts ' + b.trades + ' open trade' + (b.trades === 1 ? '' : 's') + ', Top Picks and the core engines included, at ' + (b.sizes === 'webull' ? 'the size Webull holds' : 'each record’s own size (the Webull ledger was not read)') + '. It is the larger of last year’s days replayed on them (' + d0(b.replayUsd) + ') and the same replay scaled to recent swings (' + slpNum(b.scale, 2) + ' times the year’s).');
+    if (b.why) notes.push((b.ok ? 'Note: ' : 'No estimate at the last run: ') + b.why + '. Nothing is held back.');
+    if (b.on !== false) notes.push('While it is over the limit, a signal engine opens nothing new except hedges and Reversion’s dip buys. Exits, paper trials and the core engines are never held back.' + (b.held ? ' Held back at the last run: ' + b.held + '.' : ''));
+    if (s.days) notes.push('How it has done: the book lost more than the estimate on ' + s.misses + ' of ' + s.days + ' day' + (s.days === 1 ? '' : 's') + ' since ' + engDay(s.from) + '; about ' + slpNum(s.expected, 1) + ' expected. Against the year’s replay alone it would have been ' + s.missesReplay + '.' + (s.review ? ' That is ' + s.reviewAt + ' or more in ' + s.window + ' days, so the formula is due another look.' : ''));
+    else notes.push('Its own score starts once a day’s trades have been through the next session.');
+    var miss = (s.recent || []).map(function(r){ return engDay(r.date) + ' (' + d0(-r.pnl) + ' lost against ' + d0(r.est) + ')'; }).join(', ');
+    if (miss) notes.push('Latest of those days: ' + miss + '.');
+    return slpTable([['Limit', 'l'], ['Now', 1], ['Of the account', 1], ['Limit', 1]], rows) + notes.map(function(n){ return '<p class="evb-note">' + escapeHtml(n) + '</p>'; }).join('');
+  }
   // The Open cell of a signal engine (2026-12-11): trades holding a slot of
   // the slots it may use, then what rides outside the slots (shares twins,
   // paper trials, a setup's own pool) and the open result of every open
@@ -1499,6 +1526,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
       slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing, d)) +
+      (d.badDay ? slpSection('eng-all-limits', 'Limits for the whole book', engBookLimitsHtml(d.badDay, d.review && d.review.tech)) : '') +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       engReviewNowHtml(d) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
@@ -1745,6 +1773,7 @@ function engEvidenceNote(t){
     var pg = $('page-pane-engines'); if (pg) pg.setAttribute('data-eng-view', engState.sel);
     if (engState.sel === 'controls'){
       pane.innerHTML = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Owner</span><h2 class="card-title">Controls</h2><p class="picks-intro">Stop new trades, the Risk dial, Avoid and Watch, the account limits and the change log. They apply to Top Picks, every engine and the Webull paper account.</p></div></header>';
+      engLoadMirror(false);
       return;
     }
     var d = engState.data;

@@ -97,6 +97,7 @@ jobs:
           node scripts/trade-pop-smoke.mjs
           node scripts/journal-smoke.mjs
           node scripts/owner-controls-smoke.mjs
+          node scripts/auto-stop-smoke.mjs
           node scripts/owner-desk-smoke.mjs
           node scripts/webull-data-smoke.mjs
           node scripts/webull-w3-smoke.mjs
@@ -124,6 +125,9 @@ jobs:
           node scripts/data-checks-smoke.mjs
           node scripts/top-picks-review-smoke.mjs
           node scripts/daily-bar-gaps-smoke.mjs
+          # Limits for the whole book (2027-01-13): the bad-day estimate, its
+          # limit, the tech cap (off by default) and the daily loss count.
+          node scripts/book-limits-smoke.mjs
       - name: Verify the news pipeline and grade v2
         # Structured news events, the event log, news against open trades,
         # the one-story merge and the grade v2 challenger (2026-11-29).

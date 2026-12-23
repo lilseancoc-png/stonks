@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { expiryExitDate as expiryExitDateOf } from "../lib/engines/contracts.mjs";
-import { ENGINES, ENGINE_IDS, SIGNAL_IDS, CORE_IDS, BOOK, MACRO_ETFS, FLAGSHIP, CLOSE_LABEL, ENGINE_FIXES, ENGINE_FIX_IDS, ENGINE_TRIALS, ENGINE_TRIAL_IDS, engineSwitches, engineSpecs, evGateRead, EV_GATE, newsBlock, eventBlock, creditBlock, storyBlock, storySizeMult, STORY_GATE, creditSizeMult, CREDIT_GATE, EVENT_GATE_STATES, tapeRead, NEWS_GATE, engineByTag, engineName, instrumentFor, isSharesTrade, contractFor, exitsFor, RUN_LIMIT_BEFORE, ROOM_BEFORE, ROOM_NOW } from "../lib/engines/config.mjs";
+import { ENGINES as LIVE_ENGINES, ENGINE_IDS, SIGNAL_IDS, CORE_IDS, BOOK, MACRO_ETFS, FLAGSHIP, CLOSE_LABEL, ENGINE_FIXES, ENGINE_FIX_IDS, ENGINE_TRIALS, ENGINE_TRIAL_IDS, engineSwitches, engineSpecs as liveSpecs, evGateRead, EV_GATE, newsBlock, eventBlock, creditBlock, creditSizeMult, CREDIT_GATE, EVENT_GATE_STATES, tapeRead, NEWS_GATE, engineByTag, engineName, instrumentFor, isSharesTrade, contractFor, exitsFor, RUN_LIMIT_BEFORE, ROOM_BEFORE, ROOM_NOW, storyBlock, storySizeMult, STORY_GATE } from "../lib/engines/config.mjs";
 import { precompute, featAt, toColumns, barDate, monthEnds } from "../lib/engines/features.mjs";
 import { trendRead, momentumRead, rotationRead, standCore, evalCore, ret12, ret12skip1, avg10 } from "../lib/engines/core.mjs";
 import { HEDGE, vixTrack, hedgePauseWhy, isTechName, basketVol, volScale, auxView, BOUNCE, bounceSkipWhy, breadthUnder50 } from "../lib/engines/hedge.mjs";
@@ -56,6 +56,19 @@ import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
+// Limits for the whole book (2027-01-13): the estimate, its score and the
+// daily loss stop's count; the limits inside a run are tested below.
+import "./book-limits-smoke.mjs";
+
+// The rules-step tests below were written one pack at a time, each reading the
+// chain from the top. The limits for the whole book (2027-01-13) sit on top of
+// every signal engine and Downside puts, so these tests read the registry with
+// that one step taken off; its own tests (book-limits-smoke.mjs) read it whole.
+const underLimits = (r) => (r && /^New rules \(limits for the whole book\)/.test(r.note || "") && r.before ? r.before : r && /\|booklimits:[^|]*$/.test(r.key || "") ? { ...r, key: r.key.replace(/\|booklimits:[^|]*$/, "") } : r);
+const onceEach = (fn, seen = new WeakMap()) => (o) => { if (!seen.has(o)) seen.set(o, fn(o)); return seen.get(o); }; // the same object in, the same object out
+const oneOff = onceEach((s) => (s.rules && underLimits(s.rules) !== s.rules ? Object.freeze({ ...s, rules: underLimits(s.rules) }) : s));
+const offLimits = onceEach((specs) => Object.freeze(Object.fromEntries(Object.entries(specs).map(([id, s]) => [id, oneOff(s)]))));
+const ENGINES = offLimits(LIVE_ENGINES), engineSpecs = (...a) => offLimits(liveSpecs(...a));
 
 let passed = 0;
 const ok = (name, fn) => { try { fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
@@ -1054,10 +1067,11 @@ ok("shares: learning counts a share result 5x and says so; the page splits them 
 
 // ---- the money-leak fixes (2026-11-17) ---------------------------------------
 const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd20: 3, z20: -2.3, rsi2: 4, move5Atr: -3, downStreak: 4, rangePos: 0.6, l: 89, ...over });
-// Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
-const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
-ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate"]);
+// Off by default: the rate-hike pause (owner, 2026-11-22), scale-out and the
+// tech cap (owner, 2026-12-23). Every other fix is on.
+const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut", "techCap"]);
+ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause, scale-out and the tech cap", () => {
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate", "techCap", "badDayLimit"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -1256,14 +1270,14 @@ ok("fixes: the record splits where a rule changes, including a switch flipped in
   assert.equal(adoptRules(es3, ENGINES.reversion, TODAY), null); assert.equal(es3.rulesKey, ENGINES.reversion.rules.key); assert.equal(es3.v, 1);
   // Flipping the bounce fix off is a logged change on Reversion only, and so is flipping it back.
   const state = emptyState();
-  stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"] }));
+  stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"], specs: ENGINES }));
   let out = stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"], specs: engineSpecs({ bounce: false }), fixesOff: ["bounce"] }));
   assert.deepEqual(out.changes.map((c) => c.engine), ["reversion"]);
   assert.match(out.changes[0].text, /^Rule changes switched in Owner Settings\. On now: .*retired/); assert.doesNotMatch(out.changes[0].text, /0\.3 delta/);
   assert.equal(state.engines.reversion.v, 2); assert.equal(state.engines.reversion.log[0].kind, "rules");
   out = stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"], specs: engineSpecs({ bounce: false }), fixesOff: ["bounce"] }));
   assert.equal(out.changes.length, 0, "logged once");
-  out = stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"] }));
+  out = stepBook(state, emptyRecord(), bookInput({}, { engines: ["technicals", "reversion"], specs: ENGINES }));
   assert.deepEqual(out.changes.map((c) => c.engine), ["reversion"]); assert.match(out.changes[0].text, /0\.3 delta/); assert.equal(state.engines.reversion.v, 3);
   // Every fix off on an engine: back to rules 2's setups, logged, rules number kept.
   const allOff = Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, false]));
@@ -1471,7 +1485,7 @@ ok("fixes: live against the history test, setup by setup, from the current rules
   assert.deepEqual(view.fixes.map((f) => [f.id, f.on]), ENGINE_FIX_IDS.map((id) => [id, id !== "bounce" && !DEFAULT_OFF_FIXES.has(id)]));
   assert.equal(view.book.optionUsd, 2000);
   const rev = view.engines.find((e) => e.id === "reversion");
-  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce", "scaleOut"], "the hike pause never reaches Reversion; scale-out is off by default");
+  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce", "scaleOut"], "the hike pause never reaches Reversion; scale-out is off by default, and the tech cap (off too) is not a difference from the history test, which has no account value");
   assert.equal(rev.setups.find((r) => r.key === "oversold-bounce").contract, null, "with the fix off the bounce has the engine's contract");
   assert.equal(rev.setups.find((r) => r.key === "overbought-fade").state, "retired");
   const on = buildEnginesView({ record: { open: [], closed: [] }, state: emptyState(), ctx: CTX, builtAtIso: NOW_AM });
@@ -4614,6 +4628,68 @@ ok("theme cap on the account (Owner 2026-12-04): with an account value a group's
   assert.equal(rv.theme.basis, "account"); assert.equal(rv.theme.navCapUsd, 1000000); assert.equal(rv.theme.navCapPct, 10);
   assert.equal(rv.theme.groups[0].atCap, false); assert.ok(rv.theme.groups[0].pctNav < 10);
   assert.equal(reviewView({ record: rec, views: v1 }).theme.basis, "engine-longs");
+});
+ok("tech cap (2027-01-13): the three tech groups together against 20% of the account, each keeping its own cap", () => {
+  const G = (sym, group, f = pullF(), x = {}) => V(sym, f, { group, ...x });
+  const v1 = { M1: G("M1", "Mega-cap tech"), S1: G("S1", "Semis & hardware"), W1: G("W1", "Software & IT services"), B1: G("B1", "Banks") };
+  const big = navPlanOf({ nav: 10000000 }), tiny = { ...big, caps: { ...big.caps, techUsd: 1 } };
+  assert.equal(big.caps.techUsd, 2000000);
+  const seeded = (extra = {}) => { const st = emptyState(), rec = emptyRecord(); stepBook(st, rec, honestInput({ M1: v1.M1 }, { engines: ["technicals"], navPlan: tiny, ...extra })); assert.equal(rec.open.length, 1); return [st, rec]; };
+  const pm = (o = {}) => honestInput(v1, { engines: ["technicals"], navPlan: tiny, nowIso: NOW_PM, late: true, ...o });
+  // Mega-cap tech is held: semis and software are held back too, banks open.
+  const [st, rec] = seeded(), r = stepBook(st, rec, pm()), opened = r.opened.map((t) => t.symbol);
+  assert.deepEqual(opened, ["B1"], JSON.stringify(r.candidates.technicals.map((c) => [c.symbol, c.why])));
+  for (const sym of ["S1", "W1"]) assert.match(r.candidates.technicals.find((c) => c.symbol === sym).why, /^tech cap: the three tech groups already hold \$[\d,]+ of open engine longs, [\d.]+% of the account \(cap \$1, 0%\) \(tracked as a shadow trade\)$/);
+  // A $10M account's $2M is far away: nothing held. Off, or no account value: nothing held.
+  for (const o of [{ navPlan: big }, { navPlan: null }, { specs: engineSpecs({ techCap: false }) }]) {
+    const [s2, r2] = seeded(), x = stepBook(s2, r2, pm(o));
+    assert.ok(!x.candidates.technicals.some((c) => /tech cap/.test(c.why || "")) && x.opened.some((t) => t.symbol === "S1"), JSON.stringify(Object.keys(o)));
+  }
+  // As shipped (Owner 2026-12-23, "Only the 2% limit"): with nothing set in
+  // Owner Settings the cap holds nothing back, however full it is, while the
+  // bad-day limit still does. Set to on, it holds.
+  const specsOf = (env) => { const s = engineSwitches(env); return engineSpecs(s.fixes, s.trials, s.inst, s.maxQty, s.putMaxQty, s.caps, s.leads); };
+  const asShipped = (env, o = {}) => { const [s, r1] = seeded(), specs = specsOf(env); return stepBook(s, r1, pm({ specs, ...o })); };
+  const def = asShipped({});
+  assert.ok(["S1", "W1"].some((sym) => def.opened.some((t) => t.symbol === sym)) && !Object.values(def.candidates).flat().some((c) => /tech cap/.test(c.why || "")), JSON.stringify(def.candidates.technicals.map((c) => [c.symbol, c.why])));
+  assert.ok(asShipped({ ENGINES_TECH_CAP: "1" }).candidates.technicals.some((c) => /^tech cap/.test(c.why || "")));
+  const held = asShipped({}, { badDay: { ok: true, read: () => ({ ok: true, usd: 900000, moveOn: () => -0.02 }) } });
+  assert.equal(held.opened.length, 0); assert.ok(held.candidates.technicals.every((c) => !/tech cap/.test(c.why || "")) && held.candidates.technicals.some((c) => /^bad-day limit/.test(c.why || "")));
+  // A tech fund, a put and a core holding do not fill it.
+  for (const over of [{ side: "put", contract: { optionType: "put", mid: 5, qty: 10 } }, { engine: "momentum" }]) {
+    const [s3, r3] = seeded(); Object.assign(r3.open[0], over);
+    const x3 = stepBook(s3, r3, pm()); // the first tech buy of the run opens, and only then is the tiny cap full
+    assert.equal(x3.opened.filter((t) => ["S1", "W1"].includes(t.symbol)).length, 1, JSON.stringify(over));
+  }
+  // The page's row: the groups together, the core engines' tech beside them.
+  const two = { open: [rec.open[0], { ...rec.open[0], tradeId: "core", engine: "momentum" }] };
+  const t = reviewView({ record: two, views: v1, navPlan: big }).tech, usd = Math.round(positionUsd(rec.open[0].contract));
+  assert.equal(t.usd, usd); assert.equal(t.coreUsd, usd); assert.equal(t.capUsd, 2000000); assert.equal(t.capPct, 20); assert.equal(t.atCap, false); assert.equal(t.on, true);
+  assert.equal(reviewView({ record: two, views: v1, navPlan: tiny }).tech.atCap, true); assert.equal(reviewView({ record: two, views: v1 }).tech.capUsd, null);
+});
+ok("bad-day limit (2027-01-13): over 2% of the account no new buy but a hedge or a Reversion dip buy, read again after each trade", () => {
+  const plan = navPlanOf({ nav: 10000000 });
+  assert.equal(plan.caps.badDayUsd, 200000);
+  const v1 = { S1: V("S1", pullF()), S2: V("S2", pullF()), S3: V("S3", pullF()) };
+  // A stand-in for the reader: `usd` by the number of trades open.
+  const reader = (usdOf, mv = -0.02) => ({ ok: true, reads: 0, read(open) { this.reads++; return { ok: true, usd: usdOf(open.length), moveOn: () => mv }; } });
+  const run = (o) => { const st = emptyState(), rec = emptyRecord(); return stepBook(st, rec, honestInput(v1, { engines: ["technicals"], navPlan: plan, ...o })); };
+  const n = run({}).opened.length; assert.ok(n >= 2);
+  const over = run({ badDay: reader(() => 250000) });
+  assert.equal(over.opened.length, 0); assert.equal(over.badDayHeld, 3); assert.ok(over.shadowOpened > 0);
+  assert.match(over.candidates.technicals[0].why, /^bad-day limit: a 1-in-20 bad day on the whole book is \$250,000, 2\.5% of the account \(limit \$200,000, 2%\)/);
+  assert.equal(run({ badDay: reader(() => 199999) }).opened.length, n, "under it");
+  // The first buy takes the book over: the second is held back in the same run.
+  const step = reader((k) => (k ? 250000 : 150000));
+  const one = run({ badDay: step }); assert.equal(one.opened.length, 1); assert.equal(step.reads, 2, "read once for the empty book, once after the buy");
+  // A stock that rises on the book's worst days is a hedge.
+  assert.equal(run({ badDay: reader(() => 250000, 0.01) }).opened.length, n);
+  // Off, no account value, no reading: nothing is held back. A reader that throws is noted, not fatal.
+  for (const o of [{ specs: engineSpecs({ badDayLimit: false }) }, { navPlan: null }, { badDay: { ok: false, why: "x" } }]) assert.equal(run({ badDay: reader(() => 250000), ...o }).opened.length, n, JSON.stringify(Object.keys(o)));
+  const bad = run({ badDay: { ok: true, read() { throw new Error("no bars"); } } }); assert.equal(bad.opened.length, n); assert.ok(bad.errors.some((e) => /bad-day estimate: no bars/.test(e)));
+  // Reversion buys the dip with the estimate at its highest, by design.
+  const dip = stepBook(emptyState(), emptyRecord(), honestInput({ CCC: V("CCC", WASHOUT()) }, { engines: ["reversion"], navPlan: plan, badDay: reader(() => 900000) }));
+  assert.equal(dip.opened.length, 1);
 });
 ok("review pack: options rich or very rich against their own history buy the shares only on a call-plus-twin engine", () => {
   const both = engineSpecs(undefined, undefined, { reversion: "both" });

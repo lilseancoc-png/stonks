@@ -24671,7 +24671,7 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
       meta.ownerControlHeld.push(r.sym);
       entry.now = false; entry.signal = "wait-owner"; entry.basis = "owner-control";
       entry.trigger = null; entry.zone = null;
-      entry.headline = ownerCtl.stop ? "Held back — new trades are stopped by the owner. Resume on the Strategy engines page controls to allow them."
+      entry.headline = ownerCtl.stop ? `Held back — new trades are stopped by ${ownerCtl.stopAuto ? "the automatic Stop" : "the owner"}. Resume on the Strategy engines page controls to allow them.`
         : `Held back — ${r.sym} is on the owner's avoid list. Lift it in the controls to allow new trades.`;
     }
     const shockPut = !tactical && side === "put" && eventPlay?.kind === "shock" && shockLane.active;
@@ -45602,8 +45602,14 @@ async function main() {
         try { accForEngines = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no flagship record this run */ }
         const cpiDates = historicalSourceCache?.releases?.cpi?.dates || [], jobsDates = historicalSourceCache?.releases?.jobs?.dates || [];
         const yearNow = Number(etDateKey(new Date(builtAtIso)).slice(0, 4));
+        // What the Webull paper account holds of each trade, so the engines'
+        // bad-day estimate reads the same book the Owner's Book risk panel
+        // does (lib/engines/bad-day.mjs). No ledger: each record's own size.
+        let heldSizesForEngines = null;
+        try { heldSizesForEngines = await bookSizesReader({ get: async (key) => eventLedgerBuffers[key] ?? null }).heldSizes(); } catch { /* record sizes stand in */ }
         const enginesRun = runEngines({
           loaded: enginesLoaded,
+          heldSizes: heldSizesForEngines,
           // The event desk's ideas from the previous bake (read before the
           // wipe) and the Owner's approve / skip choices: the Earnings and
           // Macro engines trade them on paper (lib/engines/event-desk-trades.mjs,

@@ -57,6 +57,23 @@ export function renderOwnerControlsJs() {
       .catch(function(err){ OC.msg = { ok: false, text: 'Couldn’t save: ' + (err && err.message ? err.message : 'try again') + '.' }; })
       .then(function(){ OC.saving = false; ocRenderAll(); });
   }
+  // The automatic Stop (lib/auto-stop.mjs): why it pressed, and its state.
+  function ocStopWhy(d){ return d.stop && d.stop.auto && d.stop.note ? ': ' + ocEsc(d.stop.note) : ''; }
+  function ocAutoStopHtml(d){
+    var a = d.autoStop;
+    if (!a) return '';
+    if (!a.on || d.enabled === false) return '<p class="oc-note" data-oc-autostop><b>Automatic Stop: off.</b> Only you can stop new trades. <a href="?tab=owner-settings">Owner Settings → Account limits &rarr;</a></p>';
+    var engS = typeof engState !== 'undefined' ? engState : null, m = engS && engS.mirror ? engS.mirror.autoStop : null;
+    var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    var now = m && m.date === today ? 'Today' + (m.sinceIso ? ' since you resumed' : '') + ': <b>' + m.trades + '</b> of ' + a.newTrades + ' new trades, <b>' + m.refused + '</b> of ' + a.refused + ' refused orders, account ' + (m.downPct == null ? 'not read yet' : '<b>' + (m.downPct > 0 ? 'down ' : m.downPct < 0 ? 'up ' : '') + Math.abs(m.downPct).toFixed(2) + '%</b>') + ' <span class="muted">(' + ocEsc(ocWhen(m.checkedIso, false)) + ')</span>.' : m || (engS && engS.mirror) ? 'It has not checked today yet.' : engS && engS.mirrorLoading ? 'Loading today’s counts…' : engS && engS.mirrorError ? 'Today’s counts couldn’t load.' : '';
+    return '<p class="oc-note" data-oc-autostop><b>Automatic Stop: on.</b> It presses this button for you on a day with ' + a.newTrades + ' new trades (the monthly rebalance not counted), ' + a.refused + ' different orders refused by Webull, or the account down ' + a.downPct + '%. ' + now + ' <a href="?tab=owner-settings">Turn it off in Owner Settings → Account limits &rarr;</a></p>';
+  }
+  // The counts arrive after the panel: only their line is drawn again, so a
+  // form the Owner is filling in keeps its text.
+  function ocMirrorLoaded(){
+    var el = document.querySelector('#oc-panel [data-oc-autostop]');
+    if (el && OC.data) el.outerHTML = ocAutoStopHtml(OC.data);
+  }
   function ocSummary(d){
     var bits = [];
     if (d.dial && d.dial.level !== 'normal') bits.push('Risk dial <b>' + ocEsc(d.dial.label) + '</b> until ' + ocEsc(ocWhen(d.dial.until)));
@@ -79,7 +96,7 @@ export function renderOwnerControlsJs() {
     if (d.enabled === false) return '<span class="oc-b-line"><b class="oc-b-title">Owner controls are off</b> in Owner Settings (Account limits tab). Nothing saved here applies: trades open as if no control were set. The account limits still apply.</span><span class="oc-b-act"><a class="oc-b-link" href="?tab=owner-settings">Owner Settings &rarr;</a></span>';
     var bits = ocSummary(d);
     var head = d.stop
-      ? '<b class="oc-b-title">New trades are stopped.</b> Since ' + ocEsc(ocWhen(d.stop.at)) + (d.stop.by ? ' by ' + ocEsc(d.stop.by) : '') + '. No new Top Picks record trades, engine trades or Webull paper opens. Exits keep running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade).'
+      ? '<b class="oc-b-title">New trades are stopped.</b> Since ' + ocEsc(ocWhen(d.stop.at)) + (d.stop.by ? ' by ' + ocEsc(d.stop.by) : '') + ocStopWhy(d) + '. No new Top Picks record trades, engine trades or Webull paper opens. Exits keep running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade).'
       : bits.length ? '<b class="oc-b-title">Controls in force:</b> ' + bits.join(' · ') + '.' : '<span class="muted">Owner controls: none in force.</span>';
     return '<span class="oc-b-line">' + head + (d.stop && bits.length ? ' <span class="muted">' + bits.join(' · ') + '.</span>' : '') + '</span><span class="oc-b-act">' + btn + link + '</span>';
   }
@@ -206,7 +223,7 @@ export function renderOwnerControlsJs() {
       (d.enabled === false ? '<p class="oc-msg is-bad">Owner controls are off in Owner Settings (Account limits tab). You can still change them here, but nothing applies to Top Picks, the engines or the Webull paper account until the switch is back on.</p>' : '') +
       (OC.msg ? '<p class="oc-msg ' + (OC.msg.ok ? 'is-ok' : 'is-bad') + '" role="status">' + ocEsc(OC.msg.text) + '</p>' : '') +
       '<div class="oc-grid">' +
-        '<div class="oc-cell oc-cell-stop' + (d.stop ? ' is-stop' : '') + '"><h3 class="oc-h3">Stop new trades</h3><p class="oc-note">' + (d.stop ? '<b>On</b> since ' + ocEsc(ocWhen(d.stop.at)) + (d.stop.by ? ' by ' + ocEsc(d.stop.by) : '') + '. No new Top Picks record trades, engine trades or Webull paper opens; exits keep running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade).' : 'Off. One click stops new Top Picks record trades, engine trades and Webull paper opens. Exits keep running.') + '</p>' +
+        '<div class="oc-cell oc-cell-stop' + (d.stop ? ' is-stop' : '') + '"><h3 class="oc-h3">Stop new trades</h3><p class="oc-note">' + (d.stop ? '<b>On</b> since ' + ocEsc(ocWhen(d.stop.at)) + (d.stop.by ? ' by ' + ocEsc(d.stop.by) : '') + ocStopWhy(d) + '. No new Top Picks record trades, engine trades or Webull paper opens; exits keep running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade).' : 'Off. One click stops new Top Picks record trades, engine trades and Webull paper opens. Exits keep running.') + '</p>' + ocAutoStopHtml(d) +
           (d.stop ? '<button type="button" class="oc-btn oc-btn-go" data-oc-act="resume"' + dis + '>Resume new trades</button>' : '<button type="button" class="oc-btn oc-btn-stop" data-oc-act="stop"' + dis + '>Stop new trades</button>') + '</div>' +
         '<div class="oc-cell"><h3 class="oc-h3">Risk dial</h3><div class="oc-pills" role="group" aria-label="Risk dial">' + dials + '</div><p class="oc-note">' + ocEsc(d.dial.help) + (d.dial.level !== 'normal' ? ' Until ' + ocEsc(ocWhen(d.dial.until)) + '.' : ' A change lasts until ' + ocEsc(ocWhen(d.nextDialUntil)) + ' (Friday’s close), then goes back to Normal.') + ' Not tied to fear.</p></div>' +
       '</div>' +

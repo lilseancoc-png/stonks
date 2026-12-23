@@ -21,6 +21,7 @@ import { mirrorTradeId } from '../lib/webull-mirror.mjs';
 import { picksTradePop } from '../lib/trade-pop.mjs';
 import { navPlan, navView, NAV } from '../lib/engines/nav-sizing.mjs';
 import { gateScoreboard } from '../lib/engines/gate-shadow.mjs';
+import { badDayView } from '../lib/engines/bad-day.mjs';
 
 const output = process.env.ENGINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-engines-browser');
 await mkdir(output, { recursive: true });
@@ -49,6 +50,14 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
 // the page block is the one a $10M account would write.
 assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
 view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
+// Limits for the whole book (2027-01-13): the fixture has no account value,
+// so the page payload gets the block a $10M account 0.3% over the limit would
+// write, with a scored history, and the three tech groups past the size of
+// their cap, which is off by default (Owner, 2026-12-23).
+assert.ok(view.badDay && !view.badDay.error && view.badDay.limitUsd == null, 'the page file carries the bad-day block (no account value in the fixture)');
+view.badDay = badDayView({ last: { date: '2026-11-20', ok: true, usd: 231400, replay: 172800, scale: 1.339, by: 'swings', trades: 41, to: '2026-11-19', sizes: 'webull' },
+  rows: Array.from({ length: 60 }, (_, i) => ({ date: '2026-09-01', next: '2026-11-0' + (1 + (i % 9)), est: 150000, replay: 120000, pnl: i % 20 === 3 ? -163200 : i % 20 === 7 ? -131000 : 9000, miss: i % 20 === 3, missReplay: i % 20 === 3 || i % 20 === 7 })) },
+  { on: true, plan: navPlan({ nav: 10_000_000 }), held: 2 });
 // The strategy review pack (2026-12-02): the fixture's walk has no extreme
 // fear, no sector group over the cap and no wide tier, so the page payload
 // gets an active put brake, a group at the theme cap, a high-yield read and a
@@ -57,6 +66,7 @@ view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view
 assert.ok(view.review && !view.review.error && view.review.putBrake && view.review.theme, 'the page file carries the review block');
 view.review = { ...view.review, putBrake: { on: true, below: 20, read: { score: 12, asOf: '2026-11-21', source: 'CNN' }, why: null, active: true },
   theme: { on: true, capPct: 25, minOpen: 4, openLongs: 6, usd: 1400000, basis: 'account', nav: 10000000, navCapUsd: 1000000, navCapPct: 10, groups: [{ group: 'Technology', usd: 1200000, pct: 86, pctNav: 12, atCap: true }, { group: 'Financials', usd: 200000, pct: 14, pctNav: 2, atCap: false }] },
+  tech: { on: false, groups: ['Mega-cap tech', 'Semis & hardware', 'Software & IT services'], usd: 2041000, pctNav: 20.4, coreUsd: 1500000, corePctNav: 15, capUsd: 2000000, capPct: 20, atCap: true },
   hy: { oas: 3.6, date: '2026-11-19', peak63: 5, p80: 4.1, sd: 0.6, chg20: -0.4, ease: true } };
 view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-11-20', names: 518, skipped: null,
   wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
@@ -115,6 +125,8 @@ const server = await startSiteServer({
   },
 });
 const shippedHasWalls = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Do call walls pull the price?');
+const shippedHasLimits = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('function engBookLimitsHtml(');
+if (!shippedHasLimits) console.log('NOTE shipped app.js trails its renderer (limits for the whole book); the next build regenerates it');
 const browser = await launchBrowser();
 let checks = 0;
 const check = (test, label) => { assert.ok(test, label); checks++; };
@@ -249,6 +261,15 @@ try {
     const navText = await s.page.locator('#eng-all-nav').innerText();
     check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$1,000,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
     check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
+    // Limits for the whole book (2027-01-13).
+    if (shippedHasLimits) {
+      const lt = await s.page.locator('#eng-all-limits').innerText();
+      check(/\$231,400/.test(lt) && /2\.3%/.test(lt) && /Over: no new buys/.test(lt) && /\$172,800/.test(lt) && /1\.34 times/.test(lt), 'the limits section shows the bad day against 2% of the account and both readings behind it');
+      check(/\$2,041,000/.test(lt) && /20\.4%/.test(lt) && /Shown only: this cap is off/.test(lt) && !/no new tech long/.test(lt) && !/20\.0%/.test(lt) && /\$1,500,000/.test(lt), 'the three tech groups together with no limit beside them (the tech cap is off by default), and the core engines\' own tech');
+      check(/lost more than the estimate on 3 of 60 days/.test(lt) && /about 3\.0 expected/.test(lt) && /it would have been 6/.test(lt) && /Held back at the last run: 2/.test(lt), 'how the estimate has done, beside the year\'s replay alone');
+      check((await s.page.locator('#eng-all-limits tbody tr').count()) === 3, 'three rows: the bad day, the three tech groups, the core tech');
+      await s.page.locator('#eng-all-limits').screenshot({ path: resolve(output, 'limits-1440.png') });
+    }
     // The strategy review pack's live reads (2026-12-02).
     { const rn = await s.page.locator('#eng-all-review-now').innerText();
       check(/CNN fear and greed 12/.test(rn) && /No new engine put while it is under 20/.test(rn), 'All engines shows the put brake holding with the reading');
@@ -746,6 +767,11 @@ try {
       await s.page.locator('#eng-all-gates').screenshot({ path: resolve(output, 'gate-shadows-390-dark.png') });
       const wideG = await s.page.locator('#eng-all-gates').evaluate((el) => el.scrollWidth - el.clientWidth);
       check(wideG <= 1, 'phone: the gate scoreboard fits its width (' + wideG + 'px)');
+    }
+    if (shippedHasLimits) {
+      await s.page.locator('#eng-all-limits').screenshot({ path: resolve(output, 'limits-390-dark.png') });
+      const wideL = await s.page.locator('#eng-all-limits').evaluate((el) => el.scrollWidth - el.clientWidth);
+      check(wideL <= 1, 'phone: the limits section fits its width (' + wideL + 'px)');
     }
     if (shippedHasWalls) {
       await s.page.locator('#eng-all-wall').screenshot({ path: resolve(output, 'call-walls-390-dark.png') });

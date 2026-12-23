@@ -126,6 +126,12 @@ const putPos = (id, symbol, K, q, iv, years, src = "Top Picks") => ({ id, symbol
   ok(A.crisis.var95 >= A.smooth.var95 - 1e-6, "moving together never lowers a long book's risk");
   ok(A.nEff > 1 && A.nEff < 4, `diversification reads as a few bets (${A.nEff.toFixed(2)})`);
   ok(A.hist.var95 > 0 && A.hist.cvar95 >= A.hist.var95, "tail average is at least the 1-in-20 loss");
+  // The number used (2027-01-13): the larger of the replay and the replay
+  // scaled to recent swings; the engines' short read gives the same one.
+  const B = BR.badDay([sharesPos("s", "AAA", 20000), callPos("c", "BBB", 105, 3, 0.45, 0.2)], days), A2 = BR.analyze([sharesPos("s", "AAA", 20000), callPos("c", "BBB", 105, 3, 0.45, 0.2)], days, {});
+  near(B.usd, A2.badDay.usd, 1e-9, "one bad day for the panel and the engines"); near(A2.badDay.replay, A2.hist.var95, 1e-9, "its first reading is the replay");
+  near(B.usd, Math.max(B.replay, B.replay * B.scale), 1e-9, "the larger of the two"); ok(B.usd >= B.replay, "never under the replay");
+  ok(B.moveOn("AAA") < 0 && B.moveOn("NOPE") === null, "a held stock fell on the book's worst days; one with no moves has no read");
 }
 {
   ok(!BR.analyze([], days).ok && BR.analyze([sharesPos("s", "SPY", 1)], { dates: [], bySym: {} }).why === "no-returns", "no trades or no SPY: no analysis");

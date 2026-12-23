@@ -11,7 +11,7 @@ Added 2026-11-19 (engine roadmap, thread 4). Owner only. Code:
 
 | Control | What it does | Ends |
 |---|---|---|
-| **Stop new trades** | No new Top Picks record trades, no new strategy-engine trades (not even shadow trades), no new Webull paper opens. Every exit keeps running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade). Confirm box. | When the Owner resumes |
+| **Stop new trades** (pressed by the Owner, or by the automatic Stop below) | No new Top Picks record trades, no new strategy-engine trades (not even shadow trades), no new Webull paper opens. Every exit keeps running. The LEAPS, Leveraged ETFs and Sector rotation paper logs keep logging (they never trade). Confirm box. | When the Owner resumes |
 | **Avoid** a stock | No new entry on it in any engine or in Top Picks. With "close its open trades" (confirm box), every open trade on it opened before the avoid closes at the next 11:00 or 15:30 ET run, as the counted status `owner-avoid`. | When lifted, or on an optional end date |
 | **Watch closely** | The stock goes to the front of each signal engine's queue and first among the ready names for Top Picks' six AI review slots. No bar is lowered. | Five sessions, counting today until the close (`watchUntil`) |
 | **Flag a catalyst** | One line (optional stock, text, date) shown on Top Picks, Open picks, the engines page and Owner Settings until its date. Display only. Trades on that stock are stamped `catalyst` for the scorecard. | Its date |
@@ -28,6 +28,56 @@ and USO, plus the shares-only names DRAM, KWEB and EWY) sits beside Avoid on the
 always on (also with `OWNER_CONTROLS` off) and read-only here and in Owner
 Settings. See `docs/engines.md` "Never-trade list".
 
+## The automatic Stop
+
+Since 2027-01-13 (the owner's pick on 2026-12-23, `lib/auto-stop.mjs`) Stop new
+trades presses itself on a day that looks broken. Any one of these, counted for
+one New York day:
+
+| Limit | What counts | Most seen, Oct 21 to Dec 22, 2026 |
+|---|---|---|
+| 30 new trades | trades opened today on the engines' record and the Top Picks record, open or already closed. The core engines (Trend, Momentum, Rotation) are left out: they buy at the monthly rebalance. | 13 |
+| 5 different refused orders | one trade's buy, its sale or its resting stop that Webull refused. Repeat tries of one order count once (on Dec 16 one sale was refused 21 times). An order sent while the market was shut, or never sent, is not a refusal; a refused good-till-cancelled stop counts only when its day-only form is refused too. | 1 |
+| The account down 2% (about $200,000) | the account value the engines size from, so the Owner's own hand trades are out of it while `NAV_WITHOUT_OWNER` is on, against the last reading of the trading day before. After an outage of a trading day or more the day starts at its own first reading. | closed trades lost at most $3,603 in a day |
+
+What happens then is the Owner's own Stop: no new Top Picks record
+trades, engine trades or Webull buys, sales and resting stops keep running, and
+it stays on, over days, until the Owner presses Resume. The banner, the panel,
+the change log, the Owner brief and the MCP say that the automatic Stop pressed
+it and why. After a Resume (or an Undo of a Stop) the three counts start again
+from that moment, so what the Owner has already seen can't press it twice. A
+Stop the Owner pressed is never changed by it.
+
+One thing is stricter than the Owner's own Stop, which lets buys already in
+progress through (the owner's pick, 2026-12-22). Under the automatic Stop a buy
+the mirror took in earlier with no order working at Webull (never sent, or its
+last one refused) is not sent, then or after a Resume: it ends as not bought,
+with the reason. A buy with an order working goes on, a part fill keeps its
+part, and a buy Webull never confirmed is only looked up until the Resume.
+
+- **Where it runs.** In the Webull mirror (`runWebullMirror` input `autoStop`,
+  wired in `api/auth/[action].js`): once before a run takes in new trades, so on
+  a bad day none of that run's new trades is bought, and once after its orders,
+  so five refusals in one run press it at once. The runs follow the 11:00 and
+  15:30 ET builds and the engine builds. The bake reads the saved Stop at its
+  next build. With the site down nothing runs it, and nothing reaches Webull.
+- **A 2% loss is read twice** in the same run, with the Owner's trades at
+  today's prices, before it presses anything, so one bad number does nothing (a
+  wrong price Webull repeats in both readings would still press it). A reading
+  that fails skips only this limit for that run and logs a warning.
+- **Off switch:** Owner Settings -> Account limits -> Automatic Stop
+  (`OWNER_AUTO_HALT`, on by default, a Vercel value wins), read live at the next
+  mirror run. It also does nothing while `OWNER_CONTROLS` is off, because no
+  Stop would hold then. Turning it off does not lift a Stop it already pressed.
+- **Kept on the ledger** as `autoStop` (date, the value the day started from,
+  the three counts), shown on the Controls panel. The run's public log says only
+  that the Stop is on, with no count and no amount.
+- **Least tested:** the 2% limit. Only 1.4% of the account was invested on
+  2026-12-01. The risk research puts such a day at about five a year if every
+  engine were full.
+
+Test: `node scripts/auto-stop-smoke.mjs`.
+
 ## Account limits
 
 Five Owner Settings numbers (Owner Settings → **Account limits**, beside the
@@ -39,10 +89,23 @@ its own confirm box:
 | Setting | Engines | Webull paper mirror |
 |---|---|---|
 | `ACCOUNT_LIMIT_OPEN_USD` | open option premium (signal and core option trades, at cost) plus the new trade must stay under it | open premium in the paper account (both records) plus the new order |
-| `ACCOUNT_LIMIT_DAY_LOSS_USD` | signal engines: today's closed results plus the open book's move since the day's first run; at or past it, no new signal trade that day | today's realized result from paper close fills |
+| `ACCOUNT_LIMIT_DAY_LOSS_USD` | the signal engines' result today: trades closed today plus how far the open ones have moved since the day's first run (`signalDayPnl`, `lib/engines/day-loss.mjs`); at or past it, no new signal trade that day | the same number, read off the engines' record; at or past it, no new signal-engine or Top Picks buy that day |
 | `ACCOUNT_LIMIT_NAME_USD` | money in one stock across every engine's open trades (options and shares, at cost) plus the new trade | the same in the paper account |
 | `ACCOUNT_LIMIT_NEW_PER_DAY` | new signal-engine trades opened today (ET) | new paper opens today (skipped and missed ones not counted) |
 | `ACCOUNT_LIMIT_SHARES_USD` | open engine stock at cost (every share trade, core holding and paper trial) plus the new share trade; option trades are not held by it | live stock lots in the paper account at fill price plus the new stock order (held at the default even when the saved settings cannot be read) |
+
+The daily loss stop counted different trades on the two sides until 2027-01-13:
+the engines counted their open and closed signal trades, the Webull mirror
+every paper close (core holdings and Top Picks included) and no open trade. Now
+both read one number. The marks a day starts from sit on the engines' record
+(`record.day`: `start`, each open trade's result before the day's first run,
+and `last`, its result at the end of the latest run, which is the next day's
+start). Core holdings and Top Picks are not in it, and the core engines'
+monthly buys are no longer held back by it at Webull. A trade opened by the
+latest run counts nothing yet, because an option is marked at the bid it could
+be sold for and would read as a loss before it has moved. With no engine record
+in hand the mirror falls back to the signal engines' trades closed at Webull
+today.
 
 The bake reads them through the Owner Settings preload (a repo variable,
 when set, wins). The mirror and the page read the saved setting from the
@@ -120,10 +183,12 @@ scripts/owner-desk-smoke.mjs`, `node scripts/owner-desk-browser.mjs`.
 ## Storage and access
 
 `owner-controls.json`: Owner-only (`lib/premium-keys.mjs`),
-request-time-owned (`REQUEST_TIME_EXCLUSIVE_KEYS`), written only by `POST
+request-time-owned (`REQUEST_TIME_EXCLUSIVE_KEYS`), written by `POST
 /api/auth/owner-controls` (Owner session, same-origin, store lease
 `owner-controls`; a change that needs the confirm box is refused without
-`confirm: true`). The page reads `GET` on the same route; the undo snapshots
+`confirm: true`) and, since 2027-01-13, by the Webull mirror when the automatic
+Stop presses (same lease; it can only add that Stop, and the page can't ask for
+it). The page reads `GET` on the same route; the undo snapshots
 stay on the server. The MCP lists it as `picks` dataset `controls`. A missing
 or unreadable file reads as no control, so a bad file can never stop or
 resize a trade.
@@ -134,7 +199,9 @@ No AI call, no new serverless function, no new workflow, no new outside
 download. Added store reads: one `owner-controls.json` and one
 `owner-settings.json` read per Webull mirror run, one per page load and save,
 one stock file read on an Avoid or Lift click, and two record reads when the
-scorecard is opened. The bake reads its already-hydrated copy (and the
+scorecard is opened. The automatic Stop adds one Webull account-balance read
+per mirror run (free, inside the call limit; a second balance and a positions
+read only when the first shows a 2% loss). The bake reads its already-hydrated copy (and the
 Webull ledger once, before the wipe, for the Owner brief). The picks feed and
 the MCP's `get_top_picks` each add two small reads (`owner-controls.json`,
 `owner-settings.json`) per call.
@@ -149,6 +216,8 @@ reads it through the Owner Settings preload (`controlsEnabled`, a repo
 variable wins); the mirror and the page read the saved setting
 (`controlsEnabledFromSettings`, a Vercel value wins). The account limits are
 not part of it: each is off at 0.
+
+The automatic Stop has its own switch beside it (`OWNER_AUTO_HALT`, default on).
 
 Every control is also off by default, and Resume, Lift, Stop watching,
 Remove, Normal and Undo turn each one off.
