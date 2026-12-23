@@ -191,6 +191,7 @@ ok(recordSummary({ entries: [...RECBET(22, 'win', won(1.9091)), ...RECBET(18, 'l
 // 4%; the old average-need rule read it "proven" (need 70.0% < low 71.1%).
 const skew = recordSummary({ entries: [...RECBET(80, 'win', won(1.2)), ...RECBET(20, 'loss', { ...at(6), profit: -1 })] }).outlier_book;
 ok(skew.edge === 'none' && skew.return_check.return_per_dollar === -0.04 && skew.win_rate === 0.8 && skew.need_avg === 0.7 && skew.win_range.low > skew.need_avg && /returned -4% per \$1/.test(skew.verdict), 'a losing record is never proven, even with the win range above the average need');
+ok(!('return_per_dollar' in skew) && !('priced' in skew), 'one return per $1 on the record, in return_check');
 for (const lossDec of [1.2, 2, 4, 5, 10]) ok(recordSummary({ entries: [...RECBET(80, 'win', won(1.2)), ...RECBET(20, 'loss', { ...at(lossDec), profit: -1 })] }).outlier_book.edge === 'none', 'no proven at -4% with losses at ' + lossDec);
 // Pick'em picks have no price: counted at a 2-pick Power play's 1/0.577.
 const pk = recordSummary({ entries: [...RECBET(32, 'win', { book: 'dabble', need: 0.577 }), ...RECBET(8, 'loss', { book: 'dabble', need: 0.577 })] }).outlier_book;

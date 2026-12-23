@@ -70,6 +70,16 @@ export async function crowdFixture({ symbols = TICKERS, nowIso = CROWD_FIXTURE_N
   const ctxs = perpNames.map((s) => { const spot = chains[s].spot; const mark = spot * (1 + (r() - 0.5) * 0.04); return { funding: String(((r() - 0.5) * 0.0002).toFixed(7)), openInterest: String(Math.round(1000 + r() * 50000)), prevDayPx: String((spot * (1 + (r() - 0.5) * 0.02)).toFixed(2)), dayNtlVlm: String(Math.round(1e6 + r() * 5e7)), premium: String(((mark / spot - 1) * 0.3).toFixed(5)), oraclePx: String(spot.toFixed(2)), markPx: String(mark.toFixed(2)), midPx: String(mark.toFixed(2)) }; })
     .concat([{ funding: "0.0000125", openInterest: "120", prevDayPx: "6900", dayNtlVlm: "2000000", premium: "0.0001", oraclePx: "6950", markPx: "6951" }]);
 
+  // Kalshi stock perps (2026-12-22): a few covered names in the live shape
+  // (checked that day): "KX<SYM>PERP", prices per 0.02-share contract, plus
+  // one Kalshi index perp. Fixed values, not r(), so the other fixture data
+  // keep their numbers.
+  const kNames = perpNames.slice(0, 7);
+  const perContract = (v) => (v * 0.02).toFixed(4);
+  const kalshiPerpMarkets = { markets: kNames.map((s, i) => { const spot = chains[s].spot; const mark = spot * (1 + ((i % 5) - 2) * 0.007); return { ticker: `KX${s}PERP`, title: s, underlying_ticker: s, asset_class: "Equities", contract_size: "0.020000", underlying_multiplier: "1.000000", status: "active", price: perContract(mark), bid: perContract(mark * 0.999), ask: perContract(mark * 1.001), settlement_mark_price: { price: perContract(mark) }, reference_price: { price: perContract(spot) }, open_interest_notional_value_dollars: String(2e6 + i * 5e6), volume_24h_notional_value_dollars: String(1e6 + i * 2e6), funding_limit_unit: "percentage", schedule: { is_open: true } }; })
+    .concat([{ ticker: "KXUS500PERP", title: "US500", underlying_ticker: "MQ5CT", asset_class: "Indices", contract_size: "0.001000", underlying_multiplier: "1.000000", status: "active", price: "12.8950", settlement_mark_price: { price: "12.8950" }, reference_price: { price: "12.8940" }, open_interest_notional_value_dollars: "4696727" }])
+    .concat([{ ticker: "KXBTCPERP", title: "Bitcoin perpetual", status: "active", price: "90000" }]) };
+  const kalshiPerpFunding = { funding_rates: kNames.flatMap((s, i) => [0, 1, 2, 3, 4].map((d) => ({ market_ticker: `KX${s}PERP`, funding_time: new Date(Date.parse(nowIso) - (d + 1) * 86400000).toISOString(), funding_rate: (((i + d) % 7) - 3) * 0.0002 }))) };
   const text = async (url) => {
     if (url.includes("CNMSshvol")) return shortFile(url.match(/CNMSshvol(\d{8})/)[1].replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"));
     if (url.includes("cboe.com")) return cboe;
@@ -86,6 +96,8 @@ export async function crowdFixture({ symbols = TICKERS, nowIso = CROWD_FIXTURE_N
       return { items };
     }
     if (url.includes("stocktwits")) return { symbols: ["TSLA", "GME", "NVDA", "AMC", "PLTR", "SOFI"].map((s) => ({ symbol: s, title: `${s} Inc`, watchlist_count: Math.round(1e5 + r() * 1e6) })) };
+    if (url.includes("kalshi") && url.includes("/margin/markets")) return kalshiPerpMarkets;
+    if (url.includes("kalshi") && url.includes("/margin/funding_rates")) return kalshiPerpFunding;
     if (url.includes("kalshi")) return url.includes("KXINX") ? kalshiInx : url.includes("KXCPI&") || url.includes("KXCPI&status") || /series_ticker=KXCPI&/.test(url) ? kalshiCpi : url.includes("KXPAYROLLS") ? kalshiJobs : url.includes("KXRECSSNBER") ? kalshiRec : { events: [] };
     if (url.includes("hyperliquid")) { const b = JSON.parse(opts.body); return b.type === "perpDexs" ? [null, { name: "xyz", full_name: "trade.xyz" }] : [meta, ctxs]; }
     throw new Error("offline");
