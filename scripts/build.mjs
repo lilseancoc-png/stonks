@@ -41091,7 +41091,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
     const finishReason = response?.candidates?.[0]?.finishReason || "unknown";
     const usage = response?.usageMetadata || {};
     const usageStr = `prompt=${usage.promptTokenCount ?? "?"} thoughts=${usage.thoughtsTokenCount ?? 0} output=${usage.candidatesTokenCount ?? "?"} total=${usage.totalTokenCount ?? "?"}`;
-    console.log(`    ⚠ narrative JSON parse failed (${/position \d+/.exec(parseErr.message)?.[0] || parseErr.name}) — finishReason=${finishReason} · ${usageStr}. ${jsonText.length} characters came back.`);
+    console.log(`    ⚠ narrative JSON parse failed (${/position \d+/.exec(parseErr.message)?.[0] || "not valid JSON"}) — finishReason=${finishReason} · ${usageStr}. ${jsonText.length} characters came back.`);
     throw parseErr;
   }
   const validSymbols = new Set(Object.keys(chains));
