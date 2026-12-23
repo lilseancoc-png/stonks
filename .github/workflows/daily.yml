@@ -919,6 +919,9 @@ jobs:
           # degrades gracefully — see fetchFredSeries in scripts/build.mjs.
           # Free key at https://fred.stlouisfed.org/docs/api/api_key.html.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          # Optional: House hearings for the event desk (lib/congress-hearings.mjs).
+          # Free key at https://api.congress.gov/sign-up/; without it only the Senate's schedule is read.
+          CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           # Optional: when set, OpenFIGI batches use the authenticated
           # rate limit (250 req/min, 100 jobs/req → ~25k mappings/min)
           # instead of the unauthenticated 25 req/min cap. Without it,
@@ -926,6 +929,10 @@ jobs:
           # OPENFIGI_MAX_BATCHES_UNAUTH in scripts/build.mjs. Free key
           # at https://www.openfigi.com/api.
           OPENFIGI_API_KEY: ${{ secrets.OPENFIGI_API_KEY }}
+          # Blind check of the AI grader (lib/grader-check.mjs, one-time test):
+          # the grader's finished questions are copied here, outside data/, for
+          # the last step of this job. The build never reads the file back.
+          GRADER_CHECK_CAPTURE: ${{ runner.temp }}/grader-check-capture.json
         # The preload copies the Owner Settings page values (hydrated
         # data/owner-settings.json, lib/owner-settings.mjs) into the env
         # first. A repo variable set above wins over the page.
@@ -1322,3 +1329,43 @@ jobs:
           WATCHDOG_CURRENT_RUN_ID: ${{ github.run_id }}
           WATCHDOG_CURRENT_PUBLISHED: ${{ steps.flush.outcome == 'success' || steps.legacy_commit.outcome == 'success' }}
         run: node scripts/top-picks-watchdog.mjs
+
+      - name: Blind check of the AI grader
+        # 2026-12-23 (lib/grader-check.mjs, docs/grader-check.md): a one-time
+        # test, about $6 in all. Every build saves the questions it asked the
+        # Top Picks grader; the build after the close asks them again with our
+        # grade hidden and with the direction flipped. It runs last, after the
+        # data and the site are published, so it can't change or delay either.
+        # The script holds the money limits: $6 in total, $1.50 a day, and never
+        # past the $5.50 daily guard. Owner Settings AI_GRADER_CHECK turns it
+        # off; it also stops by itself when it has enough answers. The log
+        # prints counts, dollars and averages, never a ticker. A failure never
+        # fails the job.
+        id: grader_check
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.flush.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
+          GRADER_CHECK_CAPTURE: ${{ runner.temp }}/grader-check-capture.json
+        run: node scripts/grader-check.mjs
+
+      - name: Push the blind check's answers
+        # The Owner-only file plus the AI cost ledger it added to (owner
+        # "grader-check", overlay only).
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.grader_check.outputs.written == 'true' }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/sync-data.mjs push --owner=grader-check

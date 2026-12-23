@@ -1085,6 +1085,19 @@ export function renderStockPageJs() {
       }
       return null;
     }
+    // Odds from option prices (lib/option-odds.mjs, 2026-12-22): the chance of
+    // closing past each key price, and of touching it, by each date.
+    function optionOddsHtml(o){
+      if (!o || !(o.expiries || []).length) return '';
+      function chance(p){ return p == null ? '—' : p < 0.01 ? 'under 1%' : p > 0.99 ? 'over 99%' : Math.round(p * 100) + '%'; }
+      function dayOf(iso){ return new Date(String(iso) + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); }
+      function whole(x){ return x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : money(x); }
+      return '<section class="stp-sec" id="stp-opt-odds"><h3 class="stp-h3">Odds from option prices</h3><div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr><th scope="col">Price</th>' +
+        o.expiries.map(function(e){ return '<th scope="col" class="num">By ' + escapeHtml(dayOf(e.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td>Range covering 80%</td>' + o.expiries.map(function(e){ return '<td class="num">' + (e.lo != null && e.hi != null ? whole(e.lo) + ' to ' + whole(e.hi) : '—') + '</td>'; }).join('') + '</tr>' +
+        (o.levels || []).map(function(l){ return '<tr><td>' + (l.side === 'below' ? 'Below ' : 'Above ') + whole(l.price) + '<br><span class="stp-stat-sub">' + escapeHtml(l.label) + '</span></td>' + l.odds.map(function(x){ return '<td class="num">' + (x ? chance(x.past) + '<br><span class="stp-stat-sub">touches it: ' + chance(x.touch) + '</span>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="stp-src">The chance of closing past each price on that date, and of touching it on the way (about twice that). This is what option prices say, not a forecast: they hold a premium for fear, so big drops look more likely than they have been on average.' + (o.asOf ? ' As of ' + escapeHtml(ago(o.asOf)) + '.' : '') + '</p></section>';
+    }
     function tabOptions(){
       var d = state.data || {};
       var sym = state.sym;
@@ -1098,6 +1111,7 @@ export function renderStockPageJs() {
         '<div class="stp-stat"><span class="stp-stat-k">Expected move</span><b>' + (em ? '±' + num(em.pct, 1) + '%' : '—') + '</b>' +
           (em ? '<span class="stp-stat-sub">by ' + escapeHtml(new Date(em.exp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })) + ' (about ' + money(em.dollars) + ')</span>' : '') + '</div>' +
       '</div>';
+      html += optionOddsHtml(d.optionOdds);
       html += '<section class="stp-sec"><h3 class="stp-h3">Where the open contracts are</h3><div id="stp-grid">' + chainGridHtml(d) + '</div></section>';
       return oiData().then(function(oi){
         var row = (oi.tickers || []).filter(function(r){ return r && r.symbol === sym; })[0];

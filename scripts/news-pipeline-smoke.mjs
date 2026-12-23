@@ -468,6 +468,7 @@ test("the two new files are Owner-only and read before the wipe", () => {
 
 console.log(`news-pipeline-smoke: ${passed} passed`);
 await import("./event-labels-smoke.mjs");
+await import("./look-ahead-news-smoke.mjs");
 // Better inputs for the read, superseded facts and company storylines (2026-12-22).
 await import("./news-read-inputs-smoke.mjs");
 await import("./news-public-text-smoke.mjs");
