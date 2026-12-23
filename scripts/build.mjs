@@ -254,6 +254,7 @@ import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVo
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
+import { STAKE_GAINS_VERSION, STAKE_COMPANIES, stakeGainsEnabled, stakeGainsOf, stakeReadDue, stakeNotes, newerFiled, coreFundamentals, coreReports } from "../lib/stake-gains.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
@@ -2439,7 +2440,7 @@ async function fetchFundamentals(symbol) {
     }
   }
 
-  return {
+  const fundamentals = {
     // Prefer longName: Yahoo caps shortName at ~30 chars, which truncates
     // names like "Taiwan Semiconductor Manufacturing Company Limited" mid-word
     // and leaks into the 13F biggest-positions list.
@@ -2578,6 +2579,34 @@ async function fetchFundamentals(symbol) {
     floatShares: num(ks.floatShares),
     sharesOutstanding: num(ks.sharesOutstanding),
   };
+  // Amazon, Alphabet, Nvidia and Microsoft only: the gain on their stakes in
+  // other companies, so the scoring can read profit without it
+  // (lib/stake-gains.mjs).
+  if (STAKE_COMPANIES[symbol]) {
+    fundamentals.stakeGains = await fetchStakeGains(symbol, fundamentals, priorFund?.stakeGains || null, num(pr.regularMarketPrice));
+  }
+  return fundamentals;
+}
+
+// The stake gains block: the typed quarters plus any newer one from the
+// company's own filing. Three small SEC reads when a new quarter is out and
+// not filed yet, else once a week; a failed read keeps what the last build had.
+async function fetchStakeGains(symbol, fundamentals, prior, price) {
+  let { extra = [], checkedAt = null, problem = null } = prior || {};
+  if (stakeGainsEnabled() && stakeReadDue(symbol, fundamentals, prior)) {
+    const { cik, tag } = STAKE_COMPANIES[symbol];
+    const [gain, eps, shares] = await Promise.all([
+      fetchCompanyConcept(cik, tag, "USD"),
+      fetchCompanyConcept(cik, "EarningsPerShareDiluted", "USD/shares"),
+      fetchCompanyConcept(cik, "WeightedAverageNumberOfDilutedSharesOutstanding", "shares"),
+    ]);
+    const read = newerFiled(symbol, { gain, eps, shares });
+    problem = read.problem;
+    if (!read.unread) checkedAt = new Date().toISOString();
+    if (!problem) extra = read.rows;
+    console.log(problem ? `  ⚠ ${symbol} stake gains: ${problem}` : `  ${symbol} stake gains: the filed line matches, ${extra.length} quarter${extra.length === 1 ? "" : "s"} newer than the table`);
+  }
+  return stakeGainsOf(symbol, fundamentals, { extra, checkedAt, problem, price });
 }
 
 let _cikMap = null;
@@ -11795,8 +11824,10 @@ const AI_CAPEX_REVENUE_CONCEPTS_BY_TICKER = {
 };
 
 // SEC companyconcept REST API — every reported value for ONE us-gaap concept.
-// Returns the units.USD array (or [] on any failure — graceful).
-async function fetchCompanyConceptUsd(cik, concept) {
+// Returns the array for one unit (USD by default; EPS files under
+// "USD/shares", share counts under "shares"), or [] on any failure — graceful.
+const fetchCompanyConceptUsd = (cik, concept) => fetchCompanyConcept(cik, concept, "USD");
+async function fetchCompanyConcept(cik, concept, unit = "USD") {
   const padded = String(cik).padStart(10, "0");
   const taxonomy = concept?.taxonomy || "us-gaap";
   const name = concept?.name || String(concept || "");
@@ -11805,8 +11836,8 @@ async function fetchCompanyConceptUsd(cik, concept) {
     const res = await fetch(url, { headers: { "user-agent": SEC_USER_AGENT, accept: "application/json" }, signal: AbortSignal.timeout(20000) });
     if (!res.ok) return [];
     const data = await res.json();
-    const usd = data?.units?.USD;
-    return Array.isArray(usd) ? usd : [];
+    const rows = data?.units?.[unit];
+    return Array.isArray(rows) ? rows : [];
   } catch { return []; }
 }
 
@@ -20206,7 +20237,7 @@ function sectorMedianPEs(chains) {
   const bySector = {};
   for (const data of Object.values(chains)) {
     const sec = data?.fundamentals?.sector;
-    const pe = pnum(data?.fundamentals?.trailingPE);
+    const pe = pnum(coreFundamentals(data?.fundamentals)?.trailingPE);
     if (!sec || pe == null || pe <= 0 || pe > 200) continue;
     (bySector[sec] ||= []).push(pe);
   }
@@ -20266,7 +20297,7 @@ function sig(key, label, score, value, note, available = true) {
 // separate grade. Returns dir:"steady" score:0 when there isn't enough forward
 // signal (so it never invents a trajectory from one data point).
 function computeFundamentalsTrajectory(data, nowMs = Date.now()) {
-  const f = data?.fundamentals || {};
+  const f = coreFundamentals(data?.fundamentals) || {};
   const votes = [];
   const add = (v, why) => { if (v) votes.push({ v, why }); };
   const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -20363,7 +20394,12 @@ export function freshMajorContractStatus(data, nowMs = Date.now()) {
 }
 
 function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = false, opts = {}) {
-  const f = data?.fundamentals || {};
+  // Growth, surprise, P/E and the year's estimate without the gains on stakes
+  // in other companies (lib/stake-gains.mjs: AMZN, GOOGL, NVDA, MSFT; every
+  // other stock's figures pass through untouched). `stake` says what changed.
+  const f = coreFundamentals(data?.fundamentals) || {};
+  const stake = stakeNotes(data?.fundamentals);
+  const withStake = (text, key) => { const n = stake?.wait || stake?.[key]; return n ? [text, n].filter(Boolean).join(" · ") : text; };
   const nowMs = opts.asOfIso && Number.isFinite(Date.parse(opts.asOfIso)) ? Date.parse(opts.asOfIso) : Date.now();
   const out = [];
 
@@ -20394,7 +20430,7 @@ function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = fal
       surp = tinyBase ? 0 : p > 25 ? 2 : p > 10 ? 1 : p < -25 ? -2 : p < -10 ? -1 : 0;
     }
   }
-  out.push(sig("earningsSurprise", "Earnings surprise", surp, surpVal, "Latest reported beat/miss", last != null));
+  out.push(sig("earningsSurprise", "Earnings surprise", surp, surpVal, withStake("Latest reported beat/miss", "surprise"), last != null));
 
   // EPS / revenue growth YoY, judged against the name's sector norm
   // (lib/sector-growth.mjs: in-line band, -1 below it, -2 well below, with a
@@ -20408,13 +20444,13 @@ function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = fal
     revYoy: rev, epsYoy: eps, fundamentals: f, asOfMs: nowMsGrowth,
   });
   if (growth) {
-    out.push({ ...sig("epsGrowth", "EPS growth (YoY)", growth.eps.score, growth.eps.value, growth.eps.note, growth.eps.available),
+    out.push({ ...sig("epsGrowth", "EPS growth (YoY)", growth.eps.score, growth.eps.value, withStake(growth.eps.note, "growth"), growth.eps.available),
       growthProfile: growth.profileKey, growthVerdict: growth.eps.verdict });
     out.push({ ...sig("revGrowth", "Revenue growth (YoY)", growth.rev.score, growth.rev.value, growth.rev.note, growth.rev.available),
       growthProfile: growth.profileKey, growthVerdict: growth.rev.verdict });
   } else {
     out.push(sig("epsGrowth", "EPS growth (YoY)", eps == null ? 0 : eps >= 30 ? 2 : eps >= 10 ? 1 : eps < -25 ? -2 : 0,
-      eps == null ? null : r1(eps) + "%", "Trailing EPS vs year ago", eps != null));
+      eps == null ? null : r1(eps) + "%", withStake("Trailing EPS vs year ago", "growth"), eps != null));
     out.push(sig("revGrowth", "Revenue growth (YoY)", rev == null ? 0 : rev >= 20 ? 2 : rev >= 8 ? 1 : rev < -20 ? -2 : 0,
       rev == null ? null : r1(rev) + "%", "Trailing revenue vs year ago", rev != null));
   }
@@ -20443,7 +20479,7 @@ function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = fal
     if (pe <= medPE * 0.8) peScore = 1;
     else if (pe >= medPE * 1.5 && (eps == null || eps < 5)) peScore = -1;
   }
-  out.push(sig("pe", "P/E vs sector", peScore, peVal, "Cheap/expensive vs sector median", peOk));
+  out.push(sig("pe", "P/E vs sector", peScore, peVal, withStake("Cheap/expensive vs sector median", "pe"), peOk));
 
   // Guidance (AI-read, with the dividend/buyback guard upstream).
   const rawGuidance = data?.aiSignals?.guidance || null;
@@ -25807,7 +25843,7 @@ function stockRet10(spot, hist) {
 export const STOCK_QUALITY_REQUIRED = ["profit", "debt", "margins", "revenue"];
 
 export function stockQualityGate(data) {
-  const f = data?.fundamentals || {};
+  const f = coreFundamentals(data?.fundamentals) || {};
   const checks = [];
 
   // Consistently profitable — every available field must be non-negative.
@@ -26090,7 +26126,7 @@ export function stockTrackedPeers(chains, sym) {
 
 export function buildStockChecklist(sym, data, grade, sectorPE, traps, peers) {
   const optionalNumber = x => typeof x === "number" || (typeof x === "string" && x.trim()) ? pnumN(x) : null;
-  const f = data?.fundamentals || {};
+  const f = coreFundamentals(data?.fundamentals) || {};
   const j = f.judgment || null;
   const spot = optionalNumber(data?.spot);
   const item = (q, status, a) => ({ q, status, a });
@@ -27075,7 +27111,7 @@ function sectorRotationScale(value, lo, hi, points) {
 // deliberately separate from the statistical washout score: missing evidence
 // can remain visible for research, but cannot become a qualified recovery.
 export function buildSectorRotationRecoveryProfile(data, grade, builtAtIso, opts = {}) {
-  const f = data?.fundamentals || {};
+  const f = coreFundamentals(data?.fundamentals) || {};
   const add = (rows, key, detail) => {
     if (!rows.some((row) => row.key === key)) rows.push({ key, detail });
   };
@@ -30318,11 +30354,16 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   }
 
   const fb = [];
-  if (pct(f.earningsGrowthYoy) != null) fb.push(`EPS growth ${pct(f.earningsGrowthYoy)} YoY`);
+  // Growth and P/E without the gains on stakes in other companies, with the
+  // reported figure beside them (lib/stake-gains.mjs; four companies).
+  const core = coreFundamentals(f), stake = stakeNotes(f), beside = (key) => (stake?.[key] ? ` (${stake[key]})` : "");
+  if (stake?.wait) {
+    if (f.earningsGrowthYoy != null) fb.push(`EPS growth ${pct(f.earningsGrowthYoy)} YoY reported, which may hold a gain on stakes in other companies (the filing is not in yet)`);
+  } else if (pct(core.earningsGrowthYoy) != null) fb.push(`EPS growth ${pct(core.earningsGrowthYoy)} YoY${beside("growth")}`);
   if (pct(f.revenueGrowthYoy) != null) fb.push(`revenue ${pct(f.revenueGrowthYoy)} YoY`);
   if (pnum(f.targetMeanPrice) != null && spot != null) fb.push(`analyst target $${pnum(f.targetMeanPrice).toFixed(0)} (${pct((pnum(f.targetMeanPrice) / spot - 1) * 100)} vs spot)`);
   const g = d.aiSignals?.guidance?.direction; if (g && g !== "none") fb.push(`guidance ${g}`);
-  if (pnum(f.trailingPE) != null) fb.push(`P/E ${pnum(f.trailingPE).toFixed(1)}`);
+  if (pnum(core.trailingPE) != null && (core === f || core.trailingPE != null)) fb.push(`P/E ${pnum(core.trailingPE).toFixed(1)}${beside("pe")}`);
   const fcfRead = fcfForScore(f);
   if (fcfRead.value != null) fb.push(`FCF ${fcfRead.value >= 0 ? "positive" : "negative"}${fcfRead.basis === "after-stock-pay" ? " after stock pay" : ""}`);
   if (pnum(f.shortPercentOfFloat) != null && pnum(f.shortPercentOfFloat) >= 10) fb.push(`short interest ${pnum(f.shortPercentOfFloat).toFixed(0)}% of float`);
@@ -30351,8 +30392,8 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // straddle-implied move when the market is already pricing one.
   const hx = d.earningsHx;
   if (hx && Array.isArray(hx.events) && hx.events.length) {
-    const evs = hx.events.slice(-4).map((e) =>
-      `${String(e.date).slice(0, 10)}: ${e.surprisePct != null ? `EPS surprise ${pct(asPctPoints(e.surprisePct, "points"))}` : "surprise n/a"}${e.movePct != null ? `, stock ${pct(asPctPoints(e.movePct))} next session` : ""}`);
+    const evs = hx.events.slice(-4).map((e) => ({ e, c: coreReports(sym, [e], f.stakeGains)[0] || { surprisePct: null } })).map(({ e, c }) =>
+      `${String(e.date).slice(0, 10)}: ${c.surprisePct != null ? `EPS surprise ${pct(asPctPoints(c.surprisePct, "points"))}${c !== e ? " without stake gains" : ""}` : "surprise n/a"}${e.movePct != null ? `, stock ${pct(asPctPoints(e.movePct))} next session` : ""}`);
     L.push(`EARNINGS TRACK RECORD: ${evs.join(" | ")}.`);
   }
   if (hx && hx.next && hx.next.date) {
@@ -32428,6 +32469,10 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Free cash flow read after stock pay (lib/stock-pay.mjs, since
       // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
       ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
+      // Company profit without gains on stakes in other companies
+      // (lib/stake-gains.mjs): Track Record divider. Unset with
+      // PROFIT_WITHOUT_STAKE_GAINS=0.
+      ...(stakeGainsEnabled() ? { stakeGainsVersion: STAKE_GAINS_VERSION } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).
@@ -39064,7 +39109,11 @@ const FUNDAMENTALS_SYSTEM_PROMPT =
   "{\"verdict\":\"strong\"|\"mixed\"|\"weak\",\"summary\":\"...\",\"earningsRecap\":\"...\",\"positives\":[\"...\"],\"negatives\":[\"...\"]} " +
   "— no markdown fences, no prose before or after the JSON.";
 
-function formatFundamentalsForPrompt(symbol, spot, f) {
+function formatFundamentalsForPrompt(symbol, spot, reported) {
+  // Four companies: growth, surprise and P/E without the gains on their stakes
+  // in other companies, the reported figure beside them (lib/stake-gains.mjs).
+  const f = coreFundamentals(reported), stake = stakeNotes(reported);
+  const beside = (text, key) => (stake?.[key] && text !== "n/a" ? `${text} (${stake[key]})` : text);
   const fmtNum = (n, d = 2) => (n == null || !isFinite(n) ? "n/a" : Number(n).toFixed(d));
   const fmtPct = (n) => (n == null || !isFinite(n) ? "n/a" : `${Number(n).toFixed(1)}%`);
   const fmtBig = (n) => {
@@ -39092,7 +39141,7 @@ function formatFundamentalsForPrompt(symbol, spot, f) {
     for (const [k, v] of kept) lines.push(`  ${k}: ${v}`);
   };
   section("Valuation:", [
-    ["Trailing P/E", fmtNum(f.trailingPE)],
+    ["Trailing P/E", beside(fmtNum(f.trailingPE), "pe")],
     ["Forward P/E", fmtNum(f.forwardPE)],
     ["PEG ratio", fmtNum(f.pegRatio)],
     ["Price/Book", fmtNum(f.priceToBook)],
@@ -39100,7 +39149,7 @@ function formatFundamentalsForPrompt(symbol, spot, f) {
   ]);
   section("Growth (YoY):", [
     ["Revenue growth", fmtPct(f.revenueGrowthYoy)],
-    ["Earnings growth", fmtPct(f.earningsGrowthYoy)],
+    ["Earnings growth", beside(fmtPct(f.earningsGrowthYoy), "growth")],
     ["Quarterly earnings growth", fmtPct(f.earningsQuarterlyGrowthYoy)],
     ["Analyst growth est, current Q", f.growthEstimateCurQ != null ? fmtPct(f.growthEstimateCurQ) : "n/a"],
     ["Analyst growth est, current FY", f.growthEstimateCurY != null ? fmtPct(f.growthEstimateCurY) : "n/a"],
@@ -39153,8 +39202,9 @@ function formatFundamentalsForPrompt(symbol, spot, f) {
     const lq = f.lastQuarter;
     earningsRows.push(`  Last reported (${lq.period || "?"} ${lq.date || ""}): EPS actual ${fmtNum(lq.epsActual)} ` +
       `vs estimate ${fmtNum(lq.epsEstimate)} ` +
-      `(surprise ${lq.surprisePct != null ? fmtPct(lq.surprisePct) : "n/a"})`);
+      `(surprise ${lq.surprisePct != null ? fmtPct(lq.surprisePct) : "n/a"}${stake?.surprise ? `; ${stake.surprise}` : ""})`);
   }
+  if (stake) earningsRows.push(`  Reported profit, profit margin and return on equity include gains or losses on stakes in other companies: ${fmtBig(reported.stakeGains.pretax)} before tax in the quarter to ${reported.stakeGains.asOf}${stake.wait ? "; the newest quarter's is not filed yet" : ""}`);
   if (f.nextEarningsDate) earningsRows.push(`  Next earnings date: ${f.nextEarningsDate}`);
   if (earningsRows.length) {
     lines.push("");
@@ -45595,7 +45645,7 @@ async function main() {
             return regimeLabBars(long ? { ...chain, _bars: chain._patternBars } : chain, labNow);
           },
           ivOf: (sym) => ivHistory?.get?.(sym)?.entries || [],
-          fundamentalsOf: (sym) => chains?.[sym]?.fundamentals || null, quantOf,
+          fundamentalsOf: (sym) => coreFundamentals(chains?.[sym]?.fundamentals) || null, quantOf,
           gradesDaily: dailyForLabs, grades: Object.fromEntries(Object.entries(lastTotals).map(([sym, total]) => [sym, { total }])),
           record: { open: accForLabs?.open || [], closed: allClosed, baseline: accForLabs?.baseline || null },
           engines: { open: enginesRecord?.open || [], closed: enginesRecord?.closed || [], names: Object.fromEntries(engineIds.map((id) => [id, strategyEngineName(id)])) },

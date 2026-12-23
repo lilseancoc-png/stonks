@@ -164,7 +164,15 @@ const FIXED_IDS = SIGNAL_IDS.filter((id) => !ENGINES[id].ownRules);
 // sits on top of all of them: `preFun` takes it off, and `preEv` does that first.
 // The order flow clean-up (2026-12-22, Flow only, key |orderflow:) sits on
 // top of everything: `preOrder` takes it off, and `preFun` does that first.
-const preOrder = (r0) => {
+// Profit without stake gains (2027-01-20, Fundamentals only, key |stakegain:)
+// sits on top of that: `preStake` takes it off, and `preOrder` does that first.
+const preStake = (r0) => {
+  if (!r0) return r0;
+  if (r0.before && /^New rules \(profit without stake gains\)/.test(r0.note || "")) return r0.before;
+  return /\|stakegain:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|stakegain:[^|]*$/, "") } : r0;
+};
+const preOrder = (rIn) => {
+  const r0 = preStake(rIn);
   if (!r0) return r0;
   if (r0.before && /^New rules \(order flow clean-up\)/.test(r0.note || "")) return r0.before;
   return /\|orderflow:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|orderflow:[^|]*$/, "") } : r0;
@@ -177,7 +185,8 @@ const preMonth = (r) => {
 };
 // Stock pay as a cost (2026-12-22, Fundamentals only, key |stockpay:) sits on
 // top of both: `prePay` takes it off, and `preFun` does that second.
-const prePay = (r0) => {
+const prePay = (rIn) => {
+  const r0 = preStake(rIn);
   if (!r0) return r0;
   if (r0.before && /^New rules \(stock pay counted as a cost\)/.test(r0.note || "")) return r0.before;
   return /\|stockpay:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|stockpay:[^|]*$/, "") } : r0;
@@ -1049,7 +1058,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "funStakeGain", "flowNoShortVol", "flowWallTarget", "coreResize"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -1062,7 +1071,7 @@ ok("fixes: the Owner Settings switches, all on by default but the rate-hike paus
     for (const v of ["1", "on", "true"]) assert.equal(engineSwitches({ [f.env]: v }).fixes[f.id], true, `${f.env}=${v}`);
     assert.equal(engineSwitches({ [f.env]: "" }).fixes[f.id], !DEFAULT_OFF_FIXES.has(f.id), `${f.env} unset`);
     const def = ownerSettingDef(f.env);
-    assert.ok(def && def.kind === "switch" && def.default === !DEFAULT_OFF_FIXES.has(f.id) && def.group === (f.id === "funStockPay" ? "Engine" : "Strategy engines") && def.scope === "build", f.env);
+    assert.ok(def && def.kind === "switch" && def.default === !DEFAULT_OFF_FIXES.has(f.id) && def.group === (["funStockPay", "funStakeGain"].includes(f.id) ? "Engine" : "Strategy engines") && def.scope === "build", f.env);
     assert.ok(f.engines.length && f.engines.every((id) => ENGINE_IDS.includes(id)), f.id);
   }
   assert.equal(engineSwitches({ ENGINES_FIX_SIZE: "0" }).optionUsd, null, "size off: one contract, as before");
@@ -4017,7 +4026,7 @@ ok("quantamental pack: switches, Owner Settings, the rules step and the idea on 
   // A running engine logs the step once.
   const es = newEngineState(ENGINES.fundamentals); es.rules = r.n - 1; es.rulesKey = r.before.key;
   const made = adoptRules(es, ENGINES.fundamentals, "2026-11-28");
-  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${preCredit(ENGINES.fundamentals.rules).note} ${preManage(ENGINES.fundamentals.rules).note} ${preRoom(ENGINES.fundamentals.rules).note} ${preReview(ENGINES.fundamentals.rules).note} ${ENGINES.fundamentals.rules.before.before.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.note} ${ENGINES.fundamentals.rules.before.note} ${ENGINES.fundamentals.rules.note}`); assert.equal(es.rules, ENGINES.fundamentals.rules.n);
+  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${preCredit(ENGINES.fundamentals.rules).note} ${preManage(ENGINES.fundamentals.rules).note} ${preRoom(ENGINES.fundamentals.rules).note} ${preReview(ENGINES.fundamentals.rules).note} ${ENGINES.fundamentals.rules.before.before.before.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.before.note} ${ENGINES.fundamentals.rules.before.before.note} ${ENGINES.fundamentals.rules.before.note} ${ENGINES.fundamentals.rules.note}`); assert.equal(es.rules, ENGINES.fundamentals.rules.n);
   assert.equal(adoptRules(es, ENGINES.fundamentals, "2026-11-28"), null, "once");
   // The idea follows the rules in force.
   assert.match(FUNP.fundamentals.idea, /\(weighted 60 \/ 30 \/ 10\)\. Buys shares in the five best names it can buy and puts on the five worst that are in a downtrend, in longer-dated options/, "five a side since 2026-12-01");
@@ -4892,12 +4901,12 @@ ok("Fundamentals shares only: the top of the rank buys shares only, the bottom-o
   // Every instrument choice still buys shares while it is on.
   for (const ins of ["options", "both", "shares", "default"]) assert.equal(instrumentFor(engineSpecs(sw.fixes, sw.trials, { ...sw.inst, fundamentals: ins }).fundamentals, "rank-top", "call"), "shares", ins);
   // The rules step: Fundamentals only, dated 2026-12-07, logged once.
-  const r = prePay(live.fundamentals.rules);
+  const r = prePay(live.fundamentals.rules), pay = preStake(live.fundamentals.rules);
   assert.match(r.note, /^New rules \(Fundamentals shares only\)/); assert.equal(r.date, "2026-12-07"); assert.match(r.key, /\|funshares:funSharesOnly$/); assert.equal(r.n, r.before.n + 1);
   for (const id of SIGNAL_IDS.filter((x) => x !== "fundamentals")) assert.doesNotMatch(ENGINES[id].rules.key || "", /funshares/, id);
   const es = newEngineState(live.fundamentals); es.rules = r.n - 1; es.rulesKey = r.before.key;
   const made = adoptRules(es, live.fundamentals, "2026-12-07");
-  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${live.fundamentals.rules.note}`); assert.equal(adoptRules(es, live.fundamentals, "2026-12-07"), null, "once");
+  assert.equal(made.kind, "rules"); assert.equal(made.text, `${r.note} ${pay.note} ${live.fundamentals.rules.note}`); assert.equal(adoptRules(es, live.fundamentals, "2026-12-07"), null, "once");
   // Off: the instrument choice and the downtrend puts come back, logged as a switch.
   const offSw = engineSwitches({ ENGINES_FUN_SHARES_ONLY: "0" }), off = engineSpecs(offSw.fixes, offSw.trials, offSw.inst).fundamentals;
   assert.equal(instrumentFor(off, "rank-top", "call"), "both"); assert.ok(!off.setups["rank-bottom"].retired); assert.equal(off.setups["rank-bottom"].needDowntrend, true);
@@ -4934,11 +4943,11 @@ ok("stock pay as a cost: the rank reads free cash flow after stock pay, a flip r
   for (const v of ["0", "off", "false", "no"]) assert.equal(engineSwitches({ FCF_AFTER_STOCK_PAY: v }).fixes.funStockPay, false, v);
   const d = ownerSettingDef("FCF_AFTER_STOCK_PAY");
   assert.ok(d && d.kind === "switch" && d.default === true && d.picks === true && d.scope === "build" && d.impact === "high" && d.warn);
-  const r = ENGINES.fundamentals.rules;
+  const r = preStake(ENGINES.fundamentals.rules);
   assert.match(r.note, /^New rules \(stock pay counted as a cost\)/); assert.equal(r.date, "2026-12-22"); assert.match(r.key, /\|stockpay:funStockPay$/); assert.equal(r.n, r.before.n + 1);
   for (const id of ENGINE_IDS.filter((x) => x !== "fundamentals")) assert.doesNotMatch(ENGINES[id].rules?.key || "", /stockpay/, id);
   const off = engineSpecs({ funStockPay: false });
-  assert.equal(off.fundamentals.stockPay, false); assert.match(off.fundamentals.rules.key, /\|stockpay:$/); assert.match(off.fundamentals.rules.switchNote, /Stock pay counts as a cost.*is switched off/);
+  assert.equal(off.fundamentals.stockPay, false); assert.match(preStake(off.fundamentals.rules).key, /\|stockpay:$/); assert.match(off.fundamentals.rules.switchNote, /Stock pay counts as a cost.*is switched off/);
   assert.deepEqual(off.reversion, ENGINES.reversion);
   // Two stocks with the same reported cash flow yield; one pays its staff in shares.
   const views = fundViews(), syms = Object.keys(views);
@@ -4952,6 +4961,25 @@ ok("stock pay as a cost: the rank reads free cash flow after stock pay, a flip r
   // A stock without the four matching quarters keeps the reported figure.
   delete views[paid].fund.live.stockPay;
   assert.equal(standRank(newEngineState(ENGINES.fundamentals), views, { today: TODAY, stockPay: true }).rows[paid].q, flipped);
+});
+ok("profit without stake gains: the rank reads the four companies' growth without them, only their rows refresh, off puts the reported figures back", () => {
+  assert.equal(engineSwitches({}).fixes.funStakeGain, true);
+  for (const v of ["0", "off", "false", "no"]) assert.equal(engineSwitches({ PROFIT_WITHOUT_STAKE_GAINS: v }).fixes.funStakeGain, false, v);
+  const r = ENGINES.fundamentals.rules;
+  assert.match(r.note, /^New rules \(profit without stake gains\)/); assert.match(r.key, /\|stakegain:funStakeGain$/); assert.equal(r.n, r.before.n + 1); assert.ok(r.date > r.before.date);
+  for (const id of ENGINE_IDS.filter((x) => x !== "fundamentals")) assert.doesNotMatch(ENGINES[id].rules?.key || "", /stakegain/, id);
+  const off = engineSpecs({ funStakeGain: false });
+  assert.equal(ENGINES.fundamentals.stakeGains, true); assert.equal(off.fundamentals.stakeGains, false); assert.match(off.fundamentals.rules.key, /\|stakegain:$/); assert.match(off.fundamentals.rules.switchNote, /Profit without stake gains.*is switched off/);
+  assert.deepEqual(off.reversion, ENGINES.reversion); assert.deepEqual(off.earnings, ENGINES.earnings);
+  // One company whose reported growth is mostly a gain on a stake.
+  const views = fundViews(), syms = Object.keys(views), one = syms[5], core = views[one].fund.core;
+  views[one] = { ...views[one], fund: { ...views[one].fund, core: { ...core, epsYoy: 190 }, own: { ...core, epsYoy: -40 } } };
+  const es = newEngineState(ENGINES.fundamentals), was = structuredClone(standRank(es, views, { today: "2026-11-16", stakeGains: false }).rows);
+  assert.equal(was[one].facts.epsYoy, 190); assert.equal(was[one].stake, undefined);
+  const now = standRank(es, views, { today: "2026-11-17" }).rows;
+  assert.equal(now[one].facts.epsYoy, -40); assert.equal(now[one].facts.stake, true); assert.ok(now[one].e < was[one].e);
+  for (const s of syms) assert.equal(now[s].asOf, s === one ? "2026-11-17" : "2026-11-16", s);
+  assert.equal(standRank(es, views, { today: "2026-11-18", stakeGains: false }).rows[one].facts.epsYoy, 190);
 });
 ok("entry EV gate: switch, Owner Settings, the rules step on the signal engines and Downside only", () => {
   assert.equal(engineSwitches({}).fixes.evGate, true); assert.equal(engineSwitches({ ENGINES_EV_GATE: "0" }).fixes.evGate, false);

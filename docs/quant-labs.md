@@ -158,7 +158,10 @@ Test: `node scripts/forward-calls-smoke.mjs`.
   launch log). Three more since 2026-12-22 (`lib/stock-pay.mjs`): free cash
   flow yield after stock pay (`fcfPay`), the reported yield on the same stocks
   and quarters (`fcfRep`, so the two can be compared; dollar reporters only)
-  and low stock pay against revenue (`stockPay`). An input no stock has that
+  and low stock pay against revenue (`stockPay`). Since 2027-01-20 the profit
+  margin (and the trailing P/E, used only without a forward one) of Amazon,
+  Alphabet, Nvidia and Microsoft leaves out gains on stakes in other companies
+  (`lib/stake-gains.mjs`). An input no stock has that
   week is not stored, and the
   backfilled weeks carry none, so nothing is made up. They are listed apart
   ("Logged weekly since 28 Nov 2026") and join the skill table once a

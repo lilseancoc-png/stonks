@@ -574,7 +574,7 @@ export function renderStockPageJs() {
       var nextTxt = next && next.date ? dateLabel(next.date) + (next.session === 'AM' ? ' · before open' : next.session === 'PM' ? ' · after close' : '') : (f.nextEarningsDate ? dateLabel(f.nextEarningsDate) : '—');
       var cells = [
         ['Market value', big(f.marketCap)],
-        ['P/E (last 12 months)', f.trailingPE != null ? num(f.trailingPE, 1) : '—'],
+        ['P/E (last 12 months)', f.trailingPE != null ? num(f.trailingPE, 1) + (f.stakeGains && !f.stakeGains.pending && f.stakeGains.peCore != null ? ' · ' + num(f.stakeGains.peCore, 1) + ' without stake gains' : '') : '—'],
         ['P/E (next 12 months)', f.forwardPE != null ? num(f.forwardPE, 1) : '—'],
         ['Average volume (20 days)', count(avgVol)],
         // Yahoo's growth, margin and yield fields are already percentages.
