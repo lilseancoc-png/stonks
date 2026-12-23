@@ -29,9 +29,10 @@ process.env.AI_PROVIDER = "claude";
 process.env.AI_BRIEF_MODEL = "gemini-fixture";
 process.env.AI_TRANSCRIPT_THINK = "512";
 process.env.CLAUDE_RPM = "600"; // one slot every 100 ms, so the pacing check is quick
+process.env.AI_CLAUDE_PACING = "1"; // read once by build.mjs; off again after the pacing check
 process.env.ANTHROPIC_WORKSPACE_ID = " workspace-fixture ";
 delete process.env.ANTHROPIC_API_KEY;
-const { claudeRateLimitWaitMs, createInsightClient, geminiFallbackModel, hasInsightKey, insightModel } = await import("./insight-provider.mjs");
+const { claudePacingOn, claudeRateLimitWaitMs, createInsightClient, geminiFallbackModel, hasInsightKey, insightModel } = await import("./insight-provider.mjs");
 assert.equal(hasInsightKey(), false, "Google credentials cannot activate Claude");
 assert.throws(() => createInsightClient(5000), /ANTHROPIC_API_KEY/);
 process.env.ANTHROPIC_API_KEY = " fixture-claude ";
@@ -182,10 +183,15 @@ const appJs = await readFile(new URL("./render/app-js.mjs", import.meta.url), "u
 assert.ok(appJs.includes("key:'storymodel'") && appJs.includes(`storymodel: { '${STORY_MODEL_VERSION}': { note:`));
 assert.equal(compactClosedForArchive({ symbol: "A", storyModelVersion: STORY_MODEL_VERSION }).storyModelVersion, STORY_MODEL_VERSION);
 
-// Claude calls start one at a time, evenly (AI_CLAUDE_PACING, on by default).
+// With AI_CLAUDE_PACING on, Claude calls start one at a time, evenly. It is off
+// by default: it changes which model reads some stock news.
 const starts = [];
 await Promise.all(Array.from({ length: 5 }, () => acquireAiSlot().then(() => starts.push(Date.now()))));
 for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 90, "slots are spread, not a burst");
+delete process.env.AI_CLAUDE_PACING;
+assert.deepEqual(["", "0", "off", "1", "on"].map((AI_CLAUDE_PACING) => claudePacingOn({ AI_CLAUDE_PACING })), [false, false, false, true, true]);
+assert.equal(claudePacingOn({}), false);
+assert.equal(ownerSettingDef("AI_CLAUDE_PACING").default, false, "off until the Owner says yes");
 // The upgrade guard: on under the guard, off at or past it, 0 = no guard.
 assert.equal(aiUpgradeGuardFrom({}), 5.5);
 assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "" }), 5.5);
@@ -391,10 +397,13 @@ firstResponse = Response.json({ content: [{ type: "text", text: JSON.stringify(b
 assert.equal((await generateBrief(routed, "morning", "2026-11-02", {})).model, writing);
 assert.deepEqual(hosts, ["api.anthropic.com"]);
 // A short Claude rate limit (2026-12-03): wait out the retry-after and try
-// Claude again, up to three times (2026-12-23), before Gemini. A wait over
-// 30 s, or a fourth 429, goes on to Gemini.
-assert.deepEqual([0, 1, 2, 3].map((attempt) => claudeRateLimitWaitMs({ status: 429, retryAfterS: null }, { env: {}, attempt })), [5000, 10000, 20000, null]);
-assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 15 }, { env: {}, attempt: 1 }), 15000, "a longer retry-after wins");
+// Claude once more before Gemini, or up to three times with AI_CLAUDE_PACING
+// on. A wait over 30 s, or a 429 after the last try, goes on to Gemini.
+const paced = { AI_CLAUDE_PACING: "1" };
+assert.deepEqual([0, 1, 2, 3].map((attempt) => claudeRateLimitWaitMs({ status: 429, retryAfterS: null }, { env: {}, attempt })), [5000, null, null, null]);
+assert.deepEqual([0, 1, 2, 3].map((attempt) => claudeRateLimitWaitMs({ status: 429, retryAfterS: null }, { env: paced, attempt })), [5000, 10000, 20000, null]);
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 15 }, { env: paced, attempt: 1 }), 15000, "a longer retry-after wins");
+assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2 }, { env: { ...paced, AI_CLAUDE_429_RETRY: "0" } }), null, "the retry switch still wins");
 assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 2 }, { env: {} }), 2000);
 assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: null }, { env: {} }), 5000);
 assert.equal(claudeRateLimitWaitMs({ status: 429, retryAfterS: 0 }, { env: {} }), 1000);

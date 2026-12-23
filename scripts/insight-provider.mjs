@@ -475,20 +475,28 @@ export function createOpenAiClient(timeout, env = process.env, fetchImpl = null)
   };
 }
 
-// Claude retries on a plain rate limit (2026-12-03; three since 2026-12-23).
-// With the Gemini fallback on, build.mjs sends a Claude 429 straight to
-// Gemini, so a short burst limit used to hand the call to the weaker model.
-// Wait out the retry-after (5 s when the header is missing) and try Claude
-// again; the second and third waits are at least 10 and 20 s. One retry was
-// not enough: calls refused together all waited the same 5 s and 33 of 56 were
-// refused again (12 builds, Dec 21-22), so each wait is also stretched by a
-// random 0-50%. A wait over 30 s, an account or spend limit, or a fourth 429
+// Even pacing (Owner Settings AI_CLAUDE_PACING, off by default until the Owner
+// says yes, because it moves some stock news reads from Gemini to Claude and
+// the grade reads those): build.mjs starts Claude calls evenly instead of in
+// bursts, and a busy Claude is asked again three times instead of once.
+export function claudePacingOn(env = process.env) {
+  return /^(?:1|true|on)$/i.test(String(env.AI_CLAUDE_PACING ?? "").trim());
+}
+// One Claude retry on a plain rate limit (2026-12-03). With the Gemini
+// fallback on, build.mjs sends a Claude 429 straight to Gemini, so a short
+// burst limit used to hand the call to the weaker model. Wait out the
+// retry-after (5 s when the header is missing) and try Claude again. With even
+// pacing on there are two more, after at least 10 and 20 s, because calls
+// refused together all waited the same 5 s and 33 of 56 were refused again
+// (12 builds, Dec 21-22); each wait is then also stretched by a random 0-50%.
+// A wait over 30 s, an account or spend limit, or a 429 after the last try
 // still goes to Gemini as before. Without the fallback, build.mjs's own
 // backoff retries. AI_CLAUDE_429_RETRY=0 turns it off.
 export const CLAUDE_429_MAX_WAIT_S = 30;
 const CLAUDE_429_WAITS_S = [5, 10, 20];
+function claude429Tries(env = process.env) { return claudePacingOn(env) ? CLAUDE_429_WAITS_S.length : 1; }
 export function claudeRateLimitWaitMs(error, { fallback = true, env = process.env, attempt = 0 } = {}) {
-  if (!fallback || error?.status !== 429 || error?.accountLimit || attempt >= CLAUDE_429_WAITS_S.length) return null;
+  if (!fallback || error?.status !== 429 || error?.accountLimit || attempt >= claude429Tries(env)) return null;
   if (/^(?:0|false|off)$/i.test(String(env.AI_CLAUDE_429_RETRY ?? "").trim())) return null;
   const asked = Number.isFinite(error.retryAfterS) ? error.retryAfterS : CLAUDE_429_WAITS_S[0];
   if (asked > CLAUDE_429_MAX_WAIT_S) return null;
@@ -502,8 +510,8 @@ async function claudeSend(options, params, fallback) {
     } catch (error) {
       const wait = claudeRateLimitWaitMs(error, { fallback, attempt });
       if (wait == null) throw error;
-      const spread = Math.round(wait * (1 + Math.random() / 2));
-      console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(spread / 1000)}s and trying Claude again before the fallback (${attempt + 1}/${CLAUDE_429_WAITS_S.length})`);
+      const spread = claudePacingOn() ? Math.round(wait * (1 + Math.random() / 2)) : wait;
+      console.log(`    ⌛ Claude rate limit on ${params.model}; waiting ${Math.round(spread / 1000)}s and trying Claude again before the fallback (${attempt + 1}/${claude429Tries()})`);
       await new Promise((resolve) => setTimeout(resolve, spread));
     }
   }

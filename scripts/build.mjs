@@ -72,7 +72,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
-  CLAUDE_ANALYSIS_MODEL, CLAUDE_INSIGHT_MODELS, CLAUDE_WRITEUP_MODEL, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  CLAUDE_ANALYSIS_MODEL, CLAUDE_INSIGHT_MODELS, CLAUDE_WRITEUP_MODEL, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, claudePacingOn, createInsightClient, geminiFallbackEnabled,
   geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel, isOpenAiModel, openaiFallbackEnabled,
   openaiFallbackModel,
 } from "./insight-provider.mjs";
@@ -35294,12 +35294,12 @@ const AI_RPM = INSIGHT_PROVIDER === "claude"
   : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
-// Under Claude the slots are also spread evenly (one every 2 s at 30 a minute)
-// since 2026-12-23. The window alone let 30 calls start in the same instant,
-// which Anthropic's limiter refused: 56 rate limits in 12 builds, 33 of them
-// again after the wait, so those news reads went to Gemini. AI_CLAUDE_PACING=0
-// (Owner Settings, AI & cost) goes back to bursts.
-const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && !/^(?:0|false|off)$/i.test(String(process.env.AI_CLAUDE_PACING ?? "").trim())
+// With AI_CLAUDE_PACING on (Owner Settings, AI & cost; off by default) the
+// slots are also spread evenly under Claude, one every 2 s at 30 a minute. The
+// window alone lets 30 calls start in the same instant, which Anthropic's
+// limiter refuses: 56 rate limits in 12 builds, 33 of them again after the
+// wait, so those news reads went to Gemini.
+const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && claudePacingOn()
   ? Math.floor(AI_WINDOW_MS / AI_RPM)
   : 0;
 // Hard DAILY token + request ceilings (across all models sharing
