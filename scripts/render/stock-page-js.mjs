@@ -822,7 +822,8 @@ export function renderStockPageJs() {
       var W = 168, H = 92, P = 6;
       var cards = list.map(function(e){
         var path = e.path;
-        var im = e.impliedMovePct != null ? Number(e.impliedMovePct) : e.impliedMoveEstPct != null ? Number(e.impliedMoveEstPct) : null;
+        // The implied move is stored as a fraction (0.065 = ±6.5%), like movePct.
+        var im = e.impliedMovePct != null ? Number(e.impliedMovePct) * 100 : e.impliedMoveEstPct != null ? Number(e.impliedMoveEstPct) * 100 : null;
         var vals = path.filter(function(v){ return v != null; }).map(function(v){ return v * 100; });
         var top = Math.max(2, Math.max.apply(null, vals.map(Math.abs)), im || 0) * 1.12;
         function X(i){ return P + i * (W - 2 * P) / (path.length - 1); }
@@ -1025,16 +1026,23 @@ export function renderStockPageJs() {
         html += '<div class="stp-callout"><b>Next report: ' + escapeHtml(dateLabel(next.date)) + '</b>' +
           (next.session === 'AM' ? ' before the open' : next.session === 'PM' ? ' after the close' : '') +
           (next.daysUntil != null ? ' · in ' + escapeHtml(String(next.daysUntil)) + ' days' : '') +
-          (next.impliedMovePct != null ? ' · options price a move of about ±' + num(next.impliedMovePct, 1) + '%' : '') + '</div>';
+          (next.impliedMovePct != null ? ' · options price a move of about ±' + num(next.impliedMovePct * 100, 1) + '%' : '') + '</div>';
       }
       if (events.length){
+        // The 19:00 ET after-hours read (since 2026-12-22): shown only once a
+        // listed report has one, so older rows stay a four-number table.
+        var hasAh = events.some(function(e){ return e.ahMovePct != null; });
         html += '<section class="stp-sec"><h3 class="stp-h3">Last ' + events.length + ' reports</h3><div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr>' +
-          '<th scope="col">Date</th><th scope="col" class="num">EPS</th><th scope="col" class="num">Estimate</th><th scope="col" class="num">Surprise</th><th scope="col" class="num">Next-day move</th></tr></thead><tbody>' +
+          '<th scope="col">Date</th><th scope="col" class="num">EPS</th><th scope="col" class="num">Estimate</th><th scope="col" class="num">Surprise</th>' +
+          (hasAh ? '<th scope="col" class="num"><span data-tip="Move from the close to 7 PM ET on the report evening, for reports after the close">After hours</span></th>' : '') +
+          '<th scope="col" class="num">Next-day move</th></tr></thead><tbody>' +
           events.map(function(e){
-            // movePct / gapPct are stored as fractions (0.0325 = +3.25%).
+            // movePct / gapPct / ahMovePct are stored as fractions (0.0325 = +3.25%).
             var move = e.movePct != null ? e.movePct * 100 : (e.gapPct != null ? e.gapPct * 100 : null);
             return '<tr><td>' + escapeHtml(dateLabel(e.date)) + '</td><td class="num">' + (e.epsActual != null ? num(e.epsActual) : '—') + '</td><td class="num">' + (e.epsEstimate != null ? num(e.epsEstimate) : '—') + '</td>' +
-              '<td class="num">' + chg(e.surprisePct, 1) + '</td><td class="num">' + chg(move, 1) + '</td></tr>';
+              '<td class="num">' + chg(e.surprisePct, 1) + '</td>' +
+              (hasAh ? '<td class="num">' + chg(e.ahMovePct != null ? e.ahMovePct * 100 : null, 1) + '</td>' : '') +
+              '<td class="num">' + chg(move, 1) + '</td></tr>';
           }).join('') + '</tbody></table></div></section>';
       }
       html += earningsMinisHtml(events);
@@ -1114,7 +1122,7 @@ export function renderStockPageJs() {
             (row.cpRatio != null ? '<div class="stp-wall"><span>Calls per put</span><b>' + num(row.cpRatio, 2) + '</b><small>' + count(row.callOiTotal) + ' calls · ' + count(row.putOiTotal) + ' puts</small></div>' : '') +
             '</div>' +
             (Array.isArray(row.reasons) && row.reasons.length ? '<ul class="stp-bullets">' + row.reasons.slice(0, 4).map(function(r){ return '<li>' + escapeHtml(r.label || '') + '</li>'; }).join('') + '</ul>' : '') +
-            '<p class="stp-src">Front two expirations' + (oi.scannedAt ? ' · ' + escapeHtml(ago(oi.scannedAt)) : '') + ' · <a href="?tab=oi" data-go-tab="oi">Open Options walls</a></p></section>';
+            '<p class="stp-src">Next two weekly expirations and the next monthly' + (oi.scannedAt ? ' · ' + escapeHtml(ago(oi.scannedAt)) : '') + ' · <a href="?tab=oi" data-go-tab="oi">Open Options walls</a></p></section>';
         }
         var flow = (UNUSUAL && Array.isArray(UNUSUAL.tickers) ? UNUSUAL.tickers : []).filter(function(t){ return t && t.symbol === sym; })[0];
         var contracts = flow && Array.isArray(flow.contracts) ? flow.contracts.slice(0, 8) : [];

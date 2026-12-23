@@ -977,13 +977,13 @@ Heatmap sector streak is a breadth visualization. It is not the Sector Rotation 
 
 ### Unusual Flow
 
-The scanner checks the front two expirations and contracts roughly 5–50% out of the money.
+The scanner checks the nearest expiration, the next two weekly ones and the next monthly (`lib/scan-expirations.mjs`), and contracts roughly 5–50% out of the money.
 
 Baseline flag:
 
 - volume greater than open interest;
 - volume increase versus the prior hourly snapshot;
-- increase at least the stock's own bar: 1% of its median full-day option volume over its last 10 complete sessions (front two expirations, strikes within 55% of spot) for DTE up to 14, 0.5% otherwise, never above 4,000 / 2,000 and never below 500 / 250. A stock with fewer than 5 complete sessions on file keeps the flat 4,000 / 2,000 (`lib/flow-scan-rules.mjs`, switch `FLOW_STOCK_BARS`).
+- increase at least the stock's own bar: 1% of its median full-day option volume over its last 10 complete sessions (the scanned expirations, strikes within 55% of spot) for DTE up to 14, 0.5% otherwise, never above 4,000 / 2,000 and never below 500 / 250. A stock with fewer than 5 complete sessions on file keeps the flat 4,000 / 2,000 (`lib/flow-scan-rules.mjs`, switch `FLOW_STOCK_BARS`).
 
 The 9:00 ET scan is before the open, so the first in-session scan (normally 10:00 ET, up to 11:30) has no same-day snapshot to compare with. A contract that has traded since the 9:30 open counts all of today's volume and is labeled "since the open"; a contract that has not traded today still carries yesterday's total and is not measured (switch `FLOW_OPEN_WINDOW`). Both switches default on, with an Owner Settings override. Last-trade location is labeled at ask, above mid, mid, below mid, or bid. Same-day observations accumulate, and a seven-day repeat log marks recurring contracts after at least two appearances. Each explanation is deterministic prose rebuilt from that observation's current volume, open interest, hourly delta, tape, DTE, moneyness, IV, and premium. It makes no unsupported catalyst or direction claim and has no AI cost or stale contract-note cache.
 
@@ -1025,7 +1025,7 @@ Calls are assumed positive dealer gamma and puts negative. This is a convention,
 
 ### Near-term OI tracker
 
-Twice daily, the tracker scans the front two expirations and a strike band within about ±60% of spot, retaining the top 12 OI strikes.
+Twice daily, the tracker scans the next two weekly expirations, the next monthly and a strike band within about ±60% of spot, retaining the top 12 OI strikes.
 
 Large OI begins around 1,000 contracts; daily changes are highlighted around +30%/+100%.
 

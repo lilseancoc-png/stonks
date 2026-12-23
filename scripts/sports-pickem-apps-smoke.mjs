@@ -8,7 +8,7 @@
 // sports-book-grid-smoke.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizePickemLines, multiplierOf, appLean, appView, appRowsFromSeries, appSteps, appLinesFor, pickemCounts, pickemCountsLine, pickemAppsFor, pickemAppsOn,
+import { normalizePickemLines, multiplierOf, appLean, appView, appRowsFromSeries, appSteps, appLinesFor, pickemCounts, pickemCountsLine, pickemAppsFor, pickemAppsOn, PICKEM_LAG_MIN,
   PICKEM_APPS, PRICE_MEANING } from '../lib/sports/pickem-apps.mjs';
 import { gridExtraBooks, buildBookGrid, DFS_BOOKS, BOOK_NAMES } from '../lib/sports/book-grid.mjs';
 import { recordLineHistory, readLineHistory, seriesView, FIELDS } from '../lib/sports/line-history.mjs';
@@ -200,6 +200,28 @@ ok(V.players[0].pickem_apps?.length === 3, 'the slate view carries the app lines
   ok(/Dabble posts Jalen Brunson at 22.5/.test(why[0]) && /Dabble’s own payout can differ/.test(why[2]), 'the reason names the app line and says its payout can differ: ' + why[0]);
   const pulled = outlierPlayerBets({ sport: 'nba', s: { ...s, pk: { dabble: [[T(1), 22.5, -120, 120], [T(2), null]] } }, stat: 'points', model: null, now: T0 + 3600000 });
   ok(!pulled.bets.some((x) => x.book === 'dabble'), 'a pulled app line is no bet');
+}
+
+// ---- 7b. 2026-12-22: an app line not confirmed as still up -----------------------
+{
+  const T = (m) => new Date(T0 + m * 60000).toISOString();
+  // PropLine sends no last_seen_at on Sleeper's rows: the line is not confirmed.
+  const noSeen = book('sleeper', [{ name: 'Over', description: 'Jalen Brunson', point: 25.5, price: -125, line_type: 'main' }, { name: 'Under', description: 'Jalen Brunson', point: 25.5, price: 100, line_type: 'main' }]);
+  const nr = normalizePickemLines([event([noSeen, dabble])], NOW, 'nba');
+  eq([nr.find((r) => r.book === 'sleeper').line_checked, nr.find((r) => r.book === 'dabble').line_checked], [false, undefined], 'a row with no last_seen_at on either side is marked line_checked: false');
+  eq(appLinesFor(nr, { player_name: 'Jalen Brunson', stat: 'points', start_utc: START, threshold: 25.5 }).find((x) => x.app === 'sleeper').line_checked, false, 'and the board line carries it');
+  // An app line unchanged 2+ hours while the books moved lags them.
+  const s = { bk: { draftkings: [[T(1), 26.5, -110, -110, 0.5], [T(1 + PICKEM_LAG_MIN + 10), 26.5, -115, -105, 0.52]], fanduel: [[T(1), 26.5, -110, -110, 0.5]], betmgm: [[T(1), 26.5, -110, -110, 0.5]] },
+    pk: { sleeper: [[T(1), 22.5, -125, 100]], dabble: [[T(PICKEM_LAG_MIN), 22.5, -120, 120]] }, md: [[T(1), 27.5, 27]] };
+  const ar = appRowsFromSeries(s);
+  eq(ar.map((a) => [a.book, a.changed_utc, !!a.lags_books]), [['sleeper', T(1), true], ['dabble', T(PICKEM_LAG_MIN), false]], 'the app that last moved 2h+ before the books lags them; the one that moved since does not');
+  const g = buildBookGrid({ stat: 'points', rows: [26.5, 26.5, 26.5].map((line, i) => ({ book: ['draftkings', 'fanduel', 'betmgm'][i], line, over_price: -110, under_price: -110, over_no_vig: 0.5 })), sd: { sd: 6, sd_source: 'model' }, apps: ar });
+  eq([g.pickem_outliers?.map((x) => x.app), g.pickem_unconfirmed?.map((x) => x.app)], [['dabble'], ['sleeper']], 'a far line that lags the books is kept off the outlier list, as unconfirmed');
+  const o = outlierPlayerBets({ sport: 'nba', s, stat: 'points', model: null, now: T0 + 4 * 3600000 });
+  const sl = o.bets.find((x) => x.book === 'sleeper'), da = o.bets.find((x) => x.book === 'dabble');
+  ok(sl && sl.stale_risk === true && da && da.stale_risk === false, 'outlier bets: a lagging app line reads stale_risk (tier check_line), one that moved since does not');
+  const pp = outlierPlayerBets({ sport: 'nba', s: { ...s, pk: {}, pp: [[T(1), 22.5]] }, stat: 'points', model: null, now: T0 + 4 * 3600000 }).bets.find((x) => x.book === 'prizepicks');
+  ok(pp && pp.stale_risk === false, 'PrizePicks’ own line is never stale (it rarely moves)');
 }
 
 // ---- 8. Payout comparison: each app's line on a pick, no guessed payout ----------
