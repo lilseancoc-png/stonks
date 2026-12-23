@@ -529,3 +529,5 @@ console.log('Sports props smoke passed (feed normalization, ranking, injuries, t
 await import('./sports-nfl-book-picks-smoke.mjs');
 // The props scan's saved board, served by the page until Refresh (2026-12-22).
 await import('./sports-saved-board-smoke.mjs');
+// PropLine request budget per sport (2026-12-22).
+await import('./sports-propline-budget-smoke.mjs');

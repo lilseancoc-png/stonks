@@ -300,3 +300,4 @@ await import('./sports-ai-notes-smoke.mjs');
 await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
 await import('./sports-grade-board-smoke.mjs');
+await import('./sports-best-bets-clv-smoke.mjs');

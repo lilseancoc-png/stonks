@@ -434,7 +434,42 @@ about 90 a day. `.github/workflows/nba-prop-research.yml` captures NBA
 research evidence at :22 and :52 from 16:22 to 03:52 UTC, 24 runs a day,
 each eight minutes before a possible on-the-hour or half-hour tip-off;
 three requests a run is 72 a day. That totals about 162 of the free 1,000
-PropLine requests a day before tracking refreshes and interactive use. Until
+PropLine requests a day before tracking refreshes and interactive use.
+Those counts are from 2026-11-17 and are out of date. Measured from the scan
+logs (PropLine's own `X-Daily-Used` count, 2026-12-22): a scan spends about 4
+requests per sport it reads (lines, book prices, game lines, extra books;
+NBA adds lineups and the official injury report), the key reached about 313
+on 2026-12-21 (NBA, NFL and soccer, evening scans every 30 minutes) and about
+750 on 2026-12-11, its highest. MLB adds a fourth sport from late March, so
+the scans now keep to a budget (below).
+
+**PropLine request budget (2026-12-22, `lib/sports/propline-budget.mjs`,
+`propline-budget-1`).** Before it asks for anything, each scheduled scan reads
+the day's count from `markets/feed-health.json` (the highest `X-Daily-Used`
+any sport saw on its last scan that UTC day, so it lags by one scan) and each
+sport's own requests today (`propline_spent`, the sum of its scans'
+`propline_requests`). Under 75% of the day's limit every read goes out as
+before. From 75% (`tight`), or once a sport is past its own share (NBA 35%,
+NFL 25%, MLB 20%, soccer 10%) while the key is past 60%, the scan leaves out
+the extra-books request (Underdog, Polymarket US, Hard Rock and the pick'em
+apps: book grid and line history only, never a pick). From 88% (`low`) it
+also leaves out the game spreads, totals and moneylines (best bets and the
+team panels keep the last archived line), the NBA research collector reads
+nothing, and the data job's NBA tracking refresh reads at most 12 games. From
+95% (`stop`) it also leaves out NBA lineups and the data job skips the
+tracking refresh. PrizePicks lines, the sportsbook player prices and injuries
+always read; the 10% left is for the Owner's board and the MCP. At 95% NBA
+picks lose one input: with no lineup read the miss reads as a feed outage
+(`feed_down`), so the injury-report stand-in applies and each pick is marked
+lineup-unconfirmed, but the starting role is unknown and the "confirmed
+inactive" skip is not available. The scan log prints `propline_sent=` and `budget=` per
+sport, and a line naming what it left out; the MCP's `get_data_health`
+shows each sport's requests today and its level (`sports_feeds.propline_by_sport`). No new request, no AI call, and no pick input changes below 95%. Owner
+Settings site switch `SPORTS_PROPLINE_BUDGET` (off = every read, as before).
+Test: `node scripts/sports-propline-budget-smoke.mjs` (run by
+`sports-props-smoke`).
+
+Until
 2026-11-30 the research record's closing-line value counted only a capture
 within ten minutes of the start, which no capture met (0 of 173 games: the
 on-time dispatch lands on the hour and the backup cron starts hours late), so
@@ -956,10 +991,36 @@ request, no AI call. Research only: never a pick, a model input or an order.
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
   needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
   until then every view says there is no proven edge.
+- **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
+  pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
+  when its copy was frozen and at the game's start, with the same measure
+  both times so the two are comparable (`closingRead`): a player line is the
+  median of the books' Over chance at our line (the book itself left out for
+  a book prop), plus how far PrizePicks' line (or the book's) moved for us in
+  points (none for Goblins / Demons); a moneyline is the median of the other
+  books' no-vig chance; a spread or total is the books' consensus landing
+  spot and our line's chance on it, plus the points it moved. A priced pick
+  also keeps its return per $1 at the closing chance (`ret`; none at an
+  assumed -110). Each graded entry carries `clv` (`then`, `close`, `pts`,
+  `ret`, `n` books, `age` = minutes between the game's last line change and
+  the start); `clvRead` calls it beat / worse / even (a 0.5-point move in
+  chance is even) and stale when the close was last seen 4+ hours before the
+  start, which the summaries leave out. `record.summary.closing` (also read by
+  the page and `sports_best_bets` as `record.closing`) has per list, for the
+  last copy and the first apart: reads, beat / worse / even, the average move
+  and line points, the return at the close and the win rate when the pick beat
+  or lost the close, plus a plain note. The grade board's cells add the same
+  counts (`kn`, `kb`, `kw`, `km`, `kr`, `ks`) and `boardSummary` shows them flat
+  per grade and fifth (`closing_n`, `closing_beat_rate`, `closing_move`,
+  `return_at_close`). Line-history files are read only for days with
+  ungraded picks of final games, at most 8 (`closingDates`); a record graded
+  before keeps its entries without `clv`. Record and display only: no pick,
+  tier or grade reads it. No new request, no AI call.
 - **Switch.** Owner Settings site switch `SPORTS_BEST_BETS` (Vercel `0` too):
   off hides the view and the tool and stops new copies and grading; the record
   stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
-  `sports-sleeper-smoke`), plus the MCP and browser checks.
+  `sports-sleeper-smoke`; it runs `sports-best-bets-clv-smoke`), plus the MCP
+  and browser checks.
 
 ## Outlier-book bets (2026-12-11)
 
@@ -3117,8 +3178,9 @@ included, on a public repo's free minutes), a few more R2 writes a day (the inju
 the game spreads and totals in the line archive), up to 16 small NBA.com
 file reads per NBA run. Since 2026-11-12 the NBA game lines are one more
 PropLine request per hourly props scan (15 a day; the research
-collector skips it, so the baseline is about 125 of the free 1,000 a day since
-the 2026-11-17 cadence cut), and the
+collector skips it, so the baseline was about 125 of the free 1,000 a day after
+the 2026-11-17 cadence cut; measured 2026-12-21 about 313 and on 2026-12-11
+about 750, see the PropLine request budget above), and the
 team model refit adds a few seconds and one R2 write per league per run. The
 PropLine feed (free key) is read by the props board and, since 2026-11-11, by
 the MCP tools above; all share one two-minute cache per request, so a burst
@@ -3135,7 +3197,9 @@ jobs twice a day (MLB a few minutes, soccer up to 30 on its first runs, then a
 few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
 new match summaries a run, and, in season, at most about 225 more PropLine
 requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
-game in the next 36 hours), so the worst case is about 350 of the free 1,000.
+game in the next 36 hours). That 2026-12-01 worst case of about 350 is out
+of date (the key reached about 750 on 2026-12-11), so the scans keep to the
+PropLine request budget above.
 The NBA data build (2026-12-03) adds no AI call and no paid feed: at most 8
 free Kalshi reads per NBA reference read (about 120 a day from the hourly
 scan, plus Owner board opens, all in its two-minute cache), up to 60 small
