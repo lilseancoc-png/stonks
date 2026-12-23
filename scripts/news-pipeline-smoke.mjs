@@ -132,16 +132,31 @@ test("event log: one row per event, residual moves fill once the closes exist, m
   assert.equal(countedEvents(rows, { spyDates: ser.SPY.dates }).length, 1);
 });
 
-test("measurement: a type passes only with 30+, the same sign in both halves and BH q <= 0.10", () => {
+test("measurement: a type passes only with 30+, the same sign in both halves, t 3 and BH q <= 0.10, judged once", () => {
   const rows = [];
   for (let i = 0; i < 40; i++) {
     const d = new Date(Date.parse("2026-01-05T12:00:00Z") + i * 7 * 86400000).toISOString().slice(0, 10);
     rows.push({ id: `g${i}`, sym: `S${i % 9}`, seen: d, type: "guidance", novelty: "new", confidence: "high", surprise: 1, m: { 10: { raw: 2, res: 1.5 + (i % 3) * 0.1 } } });
     rows.push({ id: `p${i}`, sym: `S${i % 9}`, seen: d, type: "product", novelty: "new", confidence: "high", surprise: 1, m: { 10: { raw: 0, res: i < 20 ? 1 : -1 } } });
   }
-  const m = measureNewsEvents({ rows });
-  assert.equal(m.types.find((t) => t.type === "guidance").status, "pass");
-  assert.equal(m.types.find((t) => t.type === "product").status, "fail");
+  // Judged once (lib/pass-rule.mjs): on the first daily build with 126 trading
+  // days between a type's first and last counted event, and never again.
+  const cal = [];
+  for (let d = Date.parse("2026-01-01T12:00:00Z"); cal.length < 300; d += 86400000) if (new Date(d).getUTCDay() % 6) cal.push(new Date(d).toISOString().slice(0, 10));
+  const book = {}, at = (today, judge = true) => measureNewsEvents({ rows: rows.filter((r) => r.seen < today) }, { spyDates: cal, verdicts: book, judge, today });
+  const of = (m, type) => m.types.find((t) => t.type === type);
+  const early = at("2026-06-15");
+  assert.equal(of(early, "guidance").n, 23); assert.equal(of(early, "guidance").status, "collecting", "under 30 events");
+  const page = at("2026-08-15", false);
+  assert.equal(of(page, "guidance").status, "watch", "a page that only reads never judges"); assert.equal(page.counts.watch, 1); assert.deepEqual(book, {});
+  const day = at("2026-08-15");
+  assert.equal(of(day, "guidance").status, "pass"); assert.equal(of(day, "product").status, "fail"); assert.equal(of(day, "guidance").direction, "with the surprise");
+  assert.equal(book["news:guidance"][0].on, "2026-08-15"); assert.ok(book["news:guidance"][0].days >= 126 && book["news:guidance"][0].t >= 3);
+  const kept = JSON.stringify(book["news:guidance"]), test1 = newsEventsEvidenceTest(day, {});
+  assert.equal(test1.verdict, "pass"); assert.deepEqual(test1.read.passing, ["guidance"]);
+  for (const r of rows) if (r.type === "guidance" && r.seen > "2026-08-15") r.m["10"].res = -9;
+  assert.equal(of(at("2026-10-20"), "guidance").status, "pass"); assert.equal(JSON.stringify(book["news:guidance"]), kept, "a verdict is never worked out again");
+  assert.ok(of(at("2026-10-20"), "product").n < 12, "a type that failed starts over on the events after its verdict");
 });
 
 // --- news against open trades ---------------------------------------------------------
@@ -399,7 +414,7 @@ test("grade v2 refit: learning until enough rows, fitted after, no look-ahead, s
   assert.ok(meas.days >= GRADE_V2_FIT.minDays && meas.ic.all.v2 != null);
   const ev = gradeV2EvidenceTest(meas, { model: m });
   assert.equal(ev.id, "grade-v2"); assert.equal(ev.lane, "signals");
-  assert.ok(["pass", "fail", "ready", "collecting", "waiting"].includes(ev.status));
+  assert.equal(ev.status, "collecting"); assert.equal(ev.progress.need, 126); assert.equal(meas.verdict, undefined, "a read without the 126 days decides nothing");
   const cal = gradeV2CalibrationSources(hist);
   assert.equal(cal.length, 2); assert.ok(cal[0].rows.every((r) => r.p >= 0 && r.p <= 1 && (r.y === 0 || r.y === 1)));
 });

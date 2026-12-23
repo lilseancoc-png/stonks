@@ -1923,9 +1923,10 @@ market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
 Evidence board (`evidence-board.json` `shadow`, drawn under the tests table),
 and the board's "Shadow signals" test reads pass / fail from the agreed bar:
-40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
-more with the same sign in both halves, and the same sign at 0.02 or more
-after the grade. A key that clears it is a candidate; the owners promote.
+30 or more decided trades, a 10-day IC of 0.03 or more with the same sign in
+both halves, and the same sign at 0.02 or more after the grade, read once on
+126 days (the one pass rule, below). A key that clears it is a candidate; the
+owners promote.
 Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
 prints an older offline version on raw returns.)
 
@@ -1937,17 +1938,60 @@ and the loop's inputs were scored on raw returns, which pays a key for picking
 high-beta names in a rising market. The event read uses the same move; market
 gauges still face SPY's own return, and the trade read the option P&L. The bar
 also gained two limits, because in a simulation the old one passed about four
-in ten keys that were pure noise: a **t of 2.5 or more** either way on days
-whose 10-session windows do not overlap, and a **10% false-discovery check**
-(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
-A key that is large and stable but not there yet reads "No clear answer", not
-"Fails". The price is slow verdicts: 40 days hold four windows that do not
-overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
-keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
-days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
+in ten keys that were pure noise: a **t value** either way on days whose
+10-session windows do not overlap (2.5 then, 3 since the next day), and a **10%
+false-discovery check** (Benjamini-Hochberg, Student t p values) over every key
+with 40 or more days. A key that is large and stable but not proven reads "No
+clear answer", not "Fails". Without SPY closes in a build the table falls
 back to raw returns and says so (`move: "raw"`). The board's rank-skill line
 shows the grade on the same move with its t (`gradeRankIc`); the two dated
 direction-skill tests keep the raw move they were registered on.
+
+*The one pass rule (2026-12-23, `lib/pass-rule.mjs`).* One rule for everything
+that is logged or run on paper first and may later move a pick or a live rule:
+
+| Step | What it takes | What it does |
+|---|---|---|
+| Watch | the test's whole bar at a t of **2.5** | worth a look; moves nothing |
+| Pass | the same bar at a t of **3**, on **126 trading days** of results | may move a pick, with the Owner's yes where the test asks for one |
+| Judged once | on the first daily build that has those 126 days, whatever the read says that day | the verdict is stored with its date and never worked out again |
+| Another try | new days only, four tries at most | a pass, or a fourth verdict, ends the test |
+
+It covers the shadow keys (`shadow:<key>`), dealer gamma's size test
+(`size:gxn`), grade v2 (`grade-v2`) and the news event types (`news:<type>`),
+whose verdicts sit in `grades-daily.json` under `verdicts`, beside the rows they
+were read from; the loop's inputs and challengers (`docs/self-loop.md`); and the
+engine variants (`docs/engines.md`). Each keeps its other conditions. Only the
+daily build judges, never `regen-picks`, a build without SPY closes or a page.
+Shadow blocks are kept 160 days instead of 130 so a test's 126 days and their
+10-day results fit.
+
+Why: a test read again at every build is settled by its first lucky day.
+Measured on made-up data in which nothing predicts anything (2026-12-23; the
+share of random signals that pass):
+
+| Test | Before, first look | Before, at some build in about six months | Now, on its date |
+|---|---|---|---|
+| Shadow keys, rule until 2026-12-22 (720 keys) | 27% | 60% | |
+| Shadow keys, t 2.5 rule of 2026-12-22, each key on its own | 4.2% | 18.6% | 0.6% |
+| The same with the false-discovery check over 60 keys | | 1.4% | 0.1% |
+| News event types (2,000) | 5.6% | 14.3% | 0.6% |
+| Grade v2 (300) | 1.7% | 6.7% | 0% |
+| Loop inputs (520) | 0.2% | 5.2% | 0.2% |
+| Loop challengers (400) | 0.8% | 4.0% | 0% |
+| Engine variants, "ahead" (1,000) | | 4.9% | 0.2% |
+
+Over all four tries a shadow key on its own passes 2.2% of the time (0.3% with
+the check) and a loop input 2.5%. Between 0.4% and 7% show "watch" at some build
+before their date.
+
+The price is that a real signal is found late or not at all: 126 days hold
+about 12 windows that do not overlap, so a key with a true IC of 0.05 reads a t
+near 1.2 on average and will usually end as "No clear answer". A key that has
+history should be judged on the bench. The first shadow keys started on
+2026-10-26, so their first verdicts come around mid-May 2027. Tests:
+`scripts/pass-rule-smoke.mjs` (random signals through the real code of every
+test, run by `engines-smoke.mjs` on every pull request).
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`

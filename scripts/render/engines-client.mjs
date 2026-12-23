@@ -727,7 +727,7 @@ function engEvidenceNote(t){
     var readLine = function(r, what){
       if (!r) return '';
       if (r.state === 'too-few') return '<p class="hint">' + what + ': too few closed trades to tell yet. A read needs ' + r.need + ' closed trades both sized up and sized down (' + r.up + ' and ' + r.down + ' so far).</p>';
-      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down). A few dozen trades can still be luck.</p>';
+      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down).</p>';
     };
     var o = b.options || {}, sh = b.shares || {};
     var multTable = function(x){ return (x.bands || []).some(function(y){ return y.n; }) ? slpTable(head, (x.bands || []).map(bandRow).join('')) : ''; };
@@ -1669,11 +1669,11 @@ function engEvidenceNote(t){
   function engProjectedHtml(r){
     var p = r.projected;
     if (!p || r.kind === 'sizing') return '';
-    if (p.done) return '<li><b>Read:</b> it has its paired closes</li>';
-    if (!p.date) return '<li><b>Projected read:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
-    return '<li><b>Projected read:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
+    if (p.done) return '';
+    if (!p.date) return '<li><b>Enough paired closes:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
+    return '<li><b>Enough paired closes:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
   }
-  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
+  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], watch: ['Watch', 'evb-s-ready'], 'too-few': ['Too few to tell', 'evb-s-unclear'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
   function engExperimentsHtml(d){
     var vv = d.variants;
     if (!vv || vv.error) return '<p class="hint">The experiments could not be built' + (vv && vv.error ? ' (' + escapeHtml(vv.error) + ')' : '') + '.</p>';
@@ -1694,7 +1694,7 @@ function engEvidenceNote(t){
     }).join('');
     var runs = (vv.runs || []).length ? slpTable([['Run'], ['Variants', 1], ['Opened', 1], ['Closed', 1], ['Errors', 'l']], vv.runs.map(function(x){ return '<tr><td>' + escapeHtml(rglEt(x.iso)) + '</td><td class="num">' + (x.ran || 0) + '</td><td class="num">' + (x.opened || 0) + '</td><td class="num">' + (x.closed || 0) + '</td><td class="l">' + ((x.errors || []).length ? '<span class="sig-neg">' + x.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No variant run logged yet.</p>';
     return '<p class="evb-lead">' + (vv.enabled ? engPill('Running', 'evb-s-pass') : engPill('Off', 'evb-s-fail')) + ' Each variant is a copy of one engine with one thing changed, run on paper beside it at every Top Picks run on the same data. A variant is never sent to Webull, never learns, and never touches the live record, the Allocator or Top Picks. It is compared with the live engine signal by signal: a trade only one of them took counts as $0 for the other, except for a variant that changes how a trade is made (options or shares, the contract, the stop), which is read only on signals both took.</p>' +
-      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. A verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.holmT || 2.4) + ' or more (raised because several are tested at once); each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
+      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. Each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare, and is judged once, when that time is up: a verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.t || 3) + ' or more. Before that, a t of ' + (R.watchT || 2.5) + ' either way is only worth watching. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
       '<div class="eng-vars">' + (cards || '<p class="hint">No variant is registered.</p>') + '</div>' +
       slpSection('eng-var-runs', 'Variant runs', runs);
   }

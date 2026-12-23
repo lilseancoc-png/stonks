@@ -42,7 +42,7 @@ import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { isNeverTrade, isSharesOnly, neverTradeView, NEVER_TRADE, SHARES_ONLY } from "../lib/never-trade.mjs";
 import { BRAKE, brakeRead, brakeMult, brakeObserve, brakeSeed, brakeView, brakePrior, emptyBrake } from "../lib/engines/brake.mjs";
 import { buildScorecard, SCORECARD, weekOf, weeksBetween, sharpeOf, worstDrop } from "../lib/engines/scorecard.mjs";
-import { VARIANTS, VARIANT_LIMITS, validateVariants, variantSpec, runVariants, pairedRead, variantsView, variantEnds } from "../lib/engines/variants.mjs";
+import { VARIANTS, VARIANT_LIMITS, validateVariants, variantSpec, runVariants, pairedRead, judgeVariants, variantsView, variantEnds } from "../lib/engines/variants.mjs";
 // The strategy review pack (2026-12-02).
 import { REVIEW } from "../lib/engines/config.mjs";
 import { flowScore } from "../lib/engines/signals.mjs";
@@ -1809,6 +1809,8 @@ ok("contract cap: an Owner Settings number from 1 to 200, and a size-bucket read
   // Too few on one side: no verdict.
   const few = sizingCompare(rows.slice(0, 6), []).buckets.options.read;
   assert.equal(few.state, "too-few"); assert.equal(few.need, SIZE_READ_MIN);
+  // 200 a side (lib/pass-rule.mjs, 2026-12-23): one trade short is no answer.
+  assert.equal(SIZE_READ_MIN, 200); assert.equal(sizingCompare(rows.slice(1, 2 * SIZE_READ_MIN), []).buckets.options.read.state, "too-few");
   // A worse sized-up group reads as hurting.
   const flip = sizingCompare(rows.slice(0, 2 * SIZE_READ_MIN).map((r) => ({ ...r, optionPnlPct: -r.optionPnlPct })), []).buckets.options.read;
   assert.equal(flip.state, "hurts");
@@ -3292,7 +3294,7 @@ ok("exit pack: Reversion and Macro options hold for their sessions with no targe
 });
 ok("variants: the registry stays inside its limits, each changes one thing with a stated hypothesis", () => {
   assert.deepEqual(validateVariants(), []);
-  assert.deepEqual({ ...VARIANT_LIMITS }, { perEngine: 3, total: 20, minPaired: 30, holmT: 2.4, months: 6, closedKept: 300 });
+  assert.deepEqual({ ...VARIANT_LIMITS }, { perEngine: 3, total: 20, minPaired: 30, t: 3, watchT: 2.5, months: 6, settleDays: 60, closedKept: 300 });
   assert.deepEqual(VARIANTS.map((v) => v.id), ["TEC-bar65", "TEC-stop2.5", "REV-rsi2-7500", "MAC-riskoff-aside", "FUN-top-calls", "DWN-budget75",
     "DWN-timeonly", "FLO-loose", "FLO-fade-puts", "ERN-gap-drift", "MAC-fixed-exits", "REV-fixed-exits", "TEC-target"]);
   const four = [...VARIANTS, { ...VARIANTS[0], id: "TEC-x" }];
@@ -3456,7 +3458,7 @@ ok("variants: a time-only book buys the parent's count and holds what the parent
   assert.equal(record.closed[0]?.status, "take-profit"); assert.equal(book.record.open.length, 1); assert.equal(book.record.closed.length, 0);
   assert.ok(!record.open.concat(record.closed).some((t) => /~/.test(t.tradeId)), "no variant trade in the live record");
 });
-ok("variants: the paired read counts a signal one book skipped as $0, waits for open trades, and needs 30 pairs and t 2.4", () => {
+ok("variants: the paired read counts a signal one book skipped as $0, and waits for open trades", () => {
   const v = { id: "T", engine: "technicals", scope: null, started: "2026-11-21", kind: "behavior" };
   const since = "2026-11-21T00:00:00Z";
   const par = [SC("technicals", "2026-11-24", 10, { signalKey: "a", entryDate: "2026-11-21T16:00:00Z" }), SC("technicals", "2026-11-24", -10, { signalKey: "b", entryDate: "2026-11-21T16:00:00Z" }),
@@ -3480,6 +3482,33 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   const row = variantsView({}, rec, { today: "2026-11-24", list: [sz] }).rows[0];
   assert.equal(row.kind, "sizing"); assert.equal(row.parent.n, 1, "only trades opened since it started"); assert.equal(row.parent.usd, 100); assert.equal(row.variant.usd, 150); assert.equal(row.status, "collecting");
 });
+ok("variants: judged once, after the end date, at t 3; before it the read is only worth watching", () => {
+  const v = { id: "T", engine: "technicals", scope: null, started: "2026-01-02", kind: "behavior", change: "x", hypothesis: "y", promoteIf: "z" }, ends = variantEnds(v);
+  assert.equal(ends, "2026-07-04");
+  const day = (i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10);
+  // Pair i: the variant beats the parent by `gap` points, give or take `spread`.
+  const world = (n, gap, spread, extra = []) => {
+    const mk = (i, pnl, o = {}) => SC("technicals", day(i + 5), pnl, { signalKey: `k${i}`, entryDate: day(i) + "T16:00:00Z", ...o });
+    const record = { open: extra.filter((t) => !t.exitDate), closed: Array.from({ length: n }, (_, i) => mk(i, 0)).concat(extra.filter((t) => t.exitDate)) };
+    return { record, state: { variants: { books: { T: { since: "2026-01-02T00:00:00Z", record: { open: [], closed: Array.from({ length: n }, (_, i) => mk(i, gap + (i % 2 ? spread : -spread))) } } } } } };
+  };
+  const at = (w, today) => { judgeVariants(w.state, w.record, { today, list: [v] }); return variantsView(w.state, w.record, { today, list: [v] }).rows[0]; };
+  const good = world(40, 5, 8), before = at(good, ends);
+  assert.equal(before.status, "watch", before.label); assert.match(before.label, /judged once, after 2026-07-04/); assert.equal(good.state.variants.verdicts, undefined, "not on its last day");
+  const after = at(good, "2026-07-05");
+  assert.equal(after.status, "ahead"); assert.ok(good.state.variants.verdicts.T.t >= 3); assert.equal(good.state.variants.verdicts.T.on, "2026-07-05");
+  // The verdict stands whatever the books say later, and only once is it given.
+  good.state.variants.books.T.record.closed.forEach((t) => { t.optionPnlPct = -50; });
+  assert.deepEqual(judgeVariants(good.state, good.record, { today: "2026-08-20", list: [v] }), []); assert.equal(at(good, "2026-08-20").status, "ahead");
+  assert.equal(at(world(40, 3, 8), "2026-07-05").status, "no-difference", "t 2.4, the old bar, is no longer enough");
+  assert.equal(at(world(40, 3.3, 8), ends).status, "watch"); assert.equal(at(world(40, 1, 8), ends).status, "collecting");
+  assert.equal(at(world(40, -5, 8), "2026-07-05").status, "behind"); assert.equal(at(world(29, 5, 8), "2026-07-05").status, "too-few");
+  // A pair still open holds the verdict up to 60 days; a parent trade opened
+  // after the end date is not one the variant skipped.
+  const late = [{ ...SC("technicals", "2026-07-10", 0, { signalKey: "o", entryDate: "2026-07-01T16:00:00Z" }), exitDate: null }, SC("technicals", "2026-07-20", 60, { signalKey: "after", entryDate: "2026-07-06T16:00:00Z" })];
+  const held = world(40, 5, 8, late);
+  assert.equal(at(held, "2026-07-21").status, "ended"); assert.equal(at(held, "2026-09-03").status, "ahead"); assert.equal(held.state.variants.verdicts.T.n, 40);
+});
 // The stock split guard (2026-11-20) keeps its checks in its own file; CI
 // runs them through this one.
 {
@@ -3501,6 +3530,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The order flow signals (2026-12-22: O/S, the gamma size read, the wall check).
   const of = spawnSync(process.execPath, [new URL("./order-flow-signals-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (of.status !== 0) { console.log("FAIL order flow signals smoke"); process.exitCode = 1; }
+  // The one pass rule (2026-12-23): random signals pass at most 1 time in 20.
+  const pr = spawnSync(process.execPath, [new URL("./pass-rule-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (pr.status !== 0) { console.log("FAIL pass rule smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------

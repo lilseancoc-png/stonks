@@ -247,6 +247,7 @@ import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
+import { parseVerdicts } from "../lib/pass-rule.mjs";
 import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
@@ -19736,7 +19737,10 @@ const GRADES_DAILY_FILE = "grades-daily.json";
 // One row per ET day. 280 covers a trading year plus a short buffer, so the
 // public grade chart can average a 1-year return. Older rows are dropped.
 const GRADES_DAILY_MAX_DAYS = 280;
-const GRADES_DAILY_SHADOW_DAYS = 130;
+// A test signal is judged on 126 days whose 10-session result is in
+// (lib/pass-rule.mjs), so 136 rows at least; the rest is room for days a
+// signal missed or a judging day that waits for its trades.
+const GRADES_DAILY_SHADOW_DAYS = 160;
 const REGIME_HISTORY_FILE = "regime-history.json";
 const REGIME_HISTORY_MAX_DAYS = 180;
 // Daily index-close calendar (SPY/QQQ/IWM red/green + close-to-close %change per
@@ -31124,8 +31128,10 @@ export function diffGradesHistory(prev, gradesIndex, builtAtIso) {
 }
 
 export async function readGradesDaily() {
-  try { const raw = await readFile(resolve(DATA_DIR, GRADES_DAILY_FILE), "utf8"); const p = JSON.parse(raw); return { days: Array.isArray(p.days) ? p.days : [] }; } catch { return { days: [] }; }
+  try { const raw = await readFile(resolve(DATA_DIR, GRADES_DAILY_FILE), "utf8"); const p = JSON.parse(raw); return { days: Array.isArray(p.days) ? p.days : [], verdicts: parseVerdicts(p.verdicts) }; } catch { return { days: [] }; }
 }
+// `verdicts` (lib/pass-rule.mjs) are the test verdicts given on these rows; they
+// are carried as they are and only the research step adds one.
 // `shadow` (lib/shadow-signals.mjs) rides the day's row so the IC script can
 // test candidate signals before any of them may score. A caller without it
 // (regen-picks) keeps the day's existing shadow block. Only the newest
@@ -31142,7 +31148,8 @@ export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) 
   days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const kept = days.slice(-GRADES_DAILY_MAX_DAYS);
   const cut = kept.length - GRADES_DAILY_SHADOW_DAYS;
-  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)) };
+  const verdicts = parseVerdicts(prev?.verdicts);
+  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
 }
 export async function writeGradesDaily(payload) {
   const json = JSON.stringify(payload);
@@ -45192,6 +45199,11 @@ async function main() {
     try { picksSnap = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no enrolled book yet */ }
     const researchSeries = seriesFromChains(chains, { asOf: builtAtIso });
     adjustedSeriesToday = researchSeries;
+    // The verdicts already given (lib/pass-rule.mjs): each test is judged once,
+    // on the build that has its 126 days, and the book goes back into
+    // grades-daily.json when this build added one.
+    const verdictDay = etDateKey(new Date(builtAtIso));
+    const verdictBook = parseVerdicts(dailySnap.verdicts), verdictsWere = JSON.stringify(verdictBook);
     const research = buildGradeResearch({
       days: dailySnap.days || [],
       series: researchSeries,
@@ -45200,9 +45212,9 @@ async function main() {
       builtAtIso,
     });
     try {
-      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [] });
+      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [], verdicts: verdictBook, judge: true, today: verdictDay });
       research.shadow = shadowResearchToday;
-      console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} clear the bar, ${shadowResearchToday.counts.collecting} collecting`);
+      console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} passed, ${shadowResearchToday.counts.watch} to watch, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
       console.warn(`[research] shadow research skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
@@ -45230,7 +45242,7 @@ async function main() {
       }
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
-      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });
+      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null, verdicts: verdictBook, judge: true, today: verdictDay });
       research.newsEvents = newsEventMeasureToday;
       console.log(`  · news events: ${upd.added} added, ${upd.filled} outcome(s) filled, ${upd.log.rows.length} logged, ${newsEventMeasureToday.counted} counted${logOn ? "" : " (NEWS_EVENT_LOG=0, file carried)"}`);
     } catch (err) {
@@ -45242,12 +45254,16 @@ async function main() {
     if (gradeV2Enabled()) {
       try {
         gradeV2HistoryToday = gradeV2History(dailySnap.days || [], { series: researchSeries, sectors: SECTORS });
-        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday);
+        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday, { verdicts: verdictBook, judge: true, today: verdictDay });
         research.gradeV2 = { ...gradeV2MeasureToday, model: gradeV2Model ? { state: gradeV2Model.state, rows: gradeV2Model.rows, days: gradeV2Model.days, up: gradeV2Model.up, beat: gradeV2Model.beat } : null };
         console.log(`  · grade v2: ${gradeV2MeasureToday.days} graded day(s), ${gradeV2MeasureToday.rows} name-day(s), ${gradeV2MeasureToday.status}`);
       } catch (err) {
         console.warn(`[grade-v2] research skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
+    }
+    if (JSON.stringify(verdictBook) !== verdictsWere) {
+      await writeGradesDaily({ ...dailySnap, verdicts: verdictBook });
+      console.log(`  · pass rule: ${Object.values(verdictBook).flat().filter((v) => v.on === verdictDay).length} verdict(s) given today, stored in grades-daily.json`);
     }
     const info = await writeGradeResearchFile(DATA_DIR, research);
     console.log(`wrote data/grade-research.json — ${info.days} snapshot day(s), ${info.bytes} bytes${info.established ? ", five-session research threshold met" : ""}`);

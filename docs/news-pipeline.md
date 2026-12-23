@@ -366,7 +366,10 @@ one name inside three sessions count once. 400 days, 6,000 rows at most.
 `measureNewsEvents` reads each type against a bar written before the first row:
 30+ counted events, the 10-session residual (signed by the surprise) the same
 sign in both halves, and a Benjamini-Hochberg q of 0.10 or less across the types
-with 30+. The Owner Lab Evidence board shows it as "News events"
+with 30+. Since 2026-12-23, before any type had 30 events, it also takes a t of
+3 or more, and each type is judged once, when its events span 126 trading days
+(the one pass rule, docs/top-picks.md); the same bar at t 2.5 before that reads
+"watch". The Owner Lab Evidence board shows it as "News events"
 (`newsEventsEvidenceTest`, start 2026-11-30). **Nothing feeds the grade until a
 type passes and the Owner says yes.**
 
@@ -442,8 +445,12 @@ Evidence board row "Grade v2" (`gradeV2EvidenceTest`) and two Calibration lab
 sources (`grade-v2-up`, `grade-v2-beat`) score it.
 
 **Pass bar** (set before logging): the daily rank IC of `g2b` beats today's
-grade by 0.03+ in both halves over 40+ graded days, both chances within 0.05 of
-what happened, and the bench trial-adjusted bar. Review 2027-01-15.
+grade by 0.03+ in both halves, both chances within 0.05 of what happened, and
+the bench trial-adjusted bar. It was to be read at 40 graded days on 2027-01-15.
+Since 2026-12-23, before any read was in, it follows the one pass rule
+(docs/top-picks.md): judged once, on 126 graded days, with a t of 3 or more on
+the daily gain (one day in ten). That is about mid-June 2027. From 40 days on
+the same bar at t 2.5 reads "watch".
 
 **Bench result (2026-11-29, Claude-side, not a pass):** on 611 names
 2006-2026 the price half's 10-day IC was −0.011 for today's technicals and
