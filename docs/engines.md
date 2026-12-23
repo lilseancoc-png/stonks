@@ -1909,8 +1909,10 @@ Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
 (`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
 confidence, not an analyst note, an industry story or "other"; from the last 3
 days, or 14 for news the read says lasts quarters) with its priced-in check:
-the stock's move after SPY since the event against 1.5 daily moves per
-surprise point (at least 2% a point). In `consider()` after the GDELT news
+the stock's own move since the story's first report, after the market and
+its group (`lib/story-move.mjs`, 2026-12-22), against one of its usual own
+daily moves per surprise point (at least 1% a point); every item about one
+story counts once. In `consider()` after the GDELT news
 gate, `eventBlock` holds back a new long against bad news and a new put
 against good news while the check reads **no** or **partly**; once the move
 has happened (yes), went the other way (against) or cannot be read (unclear)
@@ -2515,7 +2517,7 @@ Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
   Allocator or the loser brake, so tracking it cannot change a real trade.
 
 **The scoreboard** (`gateScoreboard`, `gates` in `engines.json`, All engines
-tab "What the news, event and credit gates skipped"): every engine's shadow
+tab "What the news, event, credit, unlock and storyline gates skipped"): every engine's shadow
 trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
 still open / cleared later, by engine, and options and shares apart (closed,
 won, average %, and a read once 20 of a kind have closed: the skipped trades
@@ -3227,6 +3229,29 @@ Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
 trades on every covered stock logged within 4% under its call wall should do
 0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
 more, and it is read on 2027-12-15.
+
+## Storyline pack (2026-12-22)
+
+`ENGINE_FIXES` step 22 (`STORY_PACK`, tag `story`, the newest layer), every
+signal engine and Downside, Owner Settings `ENGINES_STORYLINE_GATE` (on). The
+bake hands `runEngines` the company storylines that are getting worse on bad
+news (`engineStorylines` in `lib/news-storylines.mjs`, spec
+[`news-pipeline.md`](news-pipeline.md) section 6), from a file under 30 hours
+old. In `consider()` after the news, event and credit gates, `storyBlock` holds
+back a new call or long shares when the story is **major** (severity 3); the
+skipped trade is a shadow trade of the gate kind `story` ("Storyline gate" on
+the gate scoreboard) and closes as `gate-cleared` when the engine later opens
+the trade for real. A **serious** one (severity 2) buys the new long at half size
+(`storySizeMult`, `STORY_GATE.mult` 0.5, never under one contract or share),
+after the tape and credit steps; paper trials keep their lot. Puts, core
+engines and trades already open are never touched. A story with no new item in
+5 days no longer counts. New trades carry `story` (status, severity, subject).
+A failed `news-events` data check sets the feed to null for that run. The
+engines page health has `storylines` (names in the feed, how many are major).
+
+No history test: the storylines start with this feature, so the gate is judged
+live on its shadow trades. Off: the storyline never holds back or sizes a
+trade; the rules step is the key only. $0 AI in the engines.
 
 ## Not in scope
 
