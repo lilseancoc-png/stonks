@@ -31,7 +31,7 @@ export function renderTradeEarnedJs() {
     return '';
   }
   function ernGroupName(g){ return g.group === 'shares' ? 'Shares' : g.group === 'put' ? 'Puts' : 'Calls'; }
-  function ernVerdict(map, v, n, need){ var r = map[v] || map.early; return engPill(r[0] + (v === 'early' && n < need ? ' (' + n + ' of ' + need + ')' : ''), r[1]); }
+  function ernVerdict(map, v, n, need){ var r = map[v] || map.early; return engPill(r[0], r[1]) + (v === 'early' && n < need ? '<div class="crd-dim">' + n + ' of ' + need + ' trades</div>' : ''); }
   // One table for one kind of trade. Shares are % of the share price, options
   // % of the premium, so the two never share a table.
   function ernTable(groups, opt, named){
