@@ -65,7 +65,7 @@ export async function runSchwabRead({ env = process.env, store = null, fetchImpl
   // own run (a file from an earlier run is marked stale).
   const runId = schwabRunId(env);
   if (runId) res.payload.runId = runId;
-  log(`[schwab] ${res.stats.fresh}/${res.stats.of} quotes read, ${res.stats.carried} carried; movers for ${Object.keys(res.payload.movers || {}).length} index(es); ${res.stats.calls} call(s)${res.payload.error ? `; ${res.payload.error}` : ""}`);
+  log(`[schwab] ${res.stats.fresh}/${res.stats.of} quotes read, ${res.stats.carried} carried; movers for ${Object.keys(res.payload.movers || {}).filter((k) => k !== "asOf").length} index(es); ${res.stats.calls} call(s)${res.payload.error ? `; ${res.payload.error}` : ""}`);
   if (client?.stats?.errors?.length) log(`[schwab] first error: ${client.stats.errors[0]}`);
   return res.payload;
 }

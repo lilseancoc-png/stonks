@@ -121,6 +121,7 @@ jobs:
         # Offline, a few seconds.
         run: |
           node scripts/news-pipeline-smoke.mjs
+          node scripts/news-read-smoke.mjs
       - name: Verify the Owner's hand-placed trades
         # My trades (2026-11-29): hand Webull orders found by order ID, kept
         # out of every engine record, and never pausing engine orders.
