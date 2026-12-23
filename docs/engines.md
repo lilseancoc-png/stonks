@@ -2324,31 +2324,39 @@ Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
 What the test said (the engines' own code, not a copy: one engine on its own
 money, 5 basis points a side, fills at the next open, 2007-04-02 to
 2026-11-20). The limit was set before the run: within 0.25 point a year of the
-average of all 19 check days, with a worst drop no deeper.
+average of all 19 check days, with a worst drop no deeper. Each engine ran with
+the sizing it has when the account value is known: Momentum with its 35%
+volatility target, the Rotation with its 15% target, the Trend follower at the
+steady 85% it gets on January 4, 2027.
 
 | | Range by check day | Average day | Four parts | Worst drop, average day | Four parts | |
 |---|---|---|---|---|---|---|
 | Momentum, S&P 500 members at the time | 6.85% to 14.18% | 10.62% | 10.70% | -38.4% | -38.1% | pass |
 | Momentum, our own list (hindsight) | 23.49% to 29.49% | 26.32% | 26.41% | -35.1% | -32.4% | pass |
-| Rotation | 9.32% to 11.68% | 10.37% | 10.39% | -32.6% | -31.9% | pass |
-| Trend follower | 11.60% to 13.86% | 12.83% | 13.15% | -30.2% | -29.1% | 0.32 off, miss |
+| Rotation | 8.18% to 10.98% | 9.32% | 9.08% | -26.2% | -24.8% | 0.24 under, a narrow pass |
+| Trend follower | 10.28% to 12.29% | 11.37% | 11.65% | -26.2% | -25.1% | 0.27 over, a narrow miss |
 
 The Trend follower landed just past the limit, on the good side, so it keeps
 one check a month. Two things to know before moving it: its day now, the
-month-end, did best of all 19 (13.86% a year), which is luck and not a reason to
+month-end, did best of all 19 (12.29% a year), which is luck and not a reason to
 stay, but it does mean the parts would have earned less than that day did; and
-four parts starting one to three sessions later landed 0.06 below to 0.53 above
-the average (three parts on days 4, 9 and 14: 0.25 below).
+four parts starting one to three sessions later landed 0.09 below to 0.46 above
+the average.
 
-A year of one check day lands on average 5.7 points from the
-average day on Momentum and 3.5 on the Rotation; a year of the parts 1.6 and
-1.2. Do not read the small gaps above as precision: parts starting one or two
-sessions later made 9.67% and 11.82% on Momentum. The parts are not expected to
-earn more, and turnover is the same (4.3 times a year on Momentum either way),
-in about four times as many smaller orders. With the parts' code on the
-month-end day alone, all four runs made the same trades as the old code to the
-share. Delisted S&P 500 members have no prices, so levels lean high; the
-comparison between check days is less affected.
+A year of one check day lands on average 5.7 points from the average day on
+Momentum, 2.7 on the Rotation and 2.2 on the Trend follower; a year of the parts
+1.6, 1.0 and 1.0. Do not read the small gaps in the table as precision: parts
+starting one or two sessions later made 9.67% and 11.82% on Momentum, and on the
+Rotation the three other starts landed 0.04 below to 0.16 above the average. The
+parts are not expected to earn more, and turnover is the same (4.3 times a year
+on Momentum either way), in about four times as many smaller orders. With the
+parts' code on the month-end day alone, every run made the same trades as the
+old code to the share. Delisted S&P 500 members have no prices, so levels lean
+high; the comparison between check days is less affected.
+
+A first round had left out the 15% volatility target on the Rotation and the
+Trend follower. Without it they landed 0.02 and 0.32 above their average day, so
+the two verdicts are the same.
 
 The site's own history test and recent replay follow the same dates, so they
 keep one monthly check until January 11, 2027. Top Picks is not touched. $0 AI.
