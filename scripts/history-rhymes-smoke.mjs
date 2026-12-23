@@ -18,7 +18,7 @@ import { SOURCE_KEYS } from '../lib/site-catalog/feature-sources.mjs';
 import { FEATURE_DATASETS } from '../lib/mcp/tools.mjs';
 import { buildOwnerMarketBrief, OWNER_BRIEF_SOURCES } from '../lib/owner-market-brief.mjs';
 import { ownerBriefFixture } from './fixtures/owner-market-brief.mjs';
-import { buildShadowSignals } from '../lib/shadow-signals.mjs';
+import { buildShadowSignals, SHADOW_SIGNAL_VERSION } from '../lib/shadow-signals.mjs';
 
 // ---- the Merton model ---------------------------------------------------
 {
@@ -410,7 +410,7 @@ const summary = historyRhymesSummary(rhymes);
   const defaultChance = Object.fromEntries([...owner.buildout, ...owner.others].filter((x) => x.model).map((x) => [x.symbol, x.model.pdPct]));
   const sh = buildShadowSignals(chains, { builtAtIso, defaultChance, buildout: summary });
   const at = (sym, k) => sh.rows[sym]?.[sh.keys.indexOf(k)];
-  assert.equal(sh.v, 10);
+  assert.equal(sh.v, SHADOW_SIGNAL_VERSION);
   assert.equal(at('CRWV', 'epd'), Math.round(defaultChance.CRWV * 100) / 100, 'epd logged for a name with a model read');
   assert.equal(at('AAPL', 'epd') ?? null, null, 'no model read, no epd');
   assert.equal(sh.mkt?.bsl, summary.score, 'buildout score logged in the market row');
@@ -475,6 +475,15 @@ console.log(`history-rhymes smoke: ok (AI buildout ${rhymes.now.score} of ${rhym
   assert.match(sp(up).now, /For 2027, in the builders' own words: 3 up \(MSFT, META, AMZN\)\. .*still plan to spend more/);
   assert.deepEqual(up.now.bust, { score: 2, known: 4, counted: 4, total: 4 });
   assert.equal(up.now.stage.id, 'late');
+  // Nobody has spoken and nothing outside is recent: unknown, never clear (2026-12-22).
+  const none = { up: [], slowing: [], flat: [], down: [] };
+  const quiet = plan({ year: 2028, companiesDown: false, companies: none, outside: out0 });
+  assert.equal(sp(quiet).status, 'unknown');
+  assert.match(sp(quiet).now, /No builder has spoken about 2028 yet and no outside forecast is logged in the last 60 days/);
+  assert.equal(quiet.now.bust.known, 3);
+  const raise = plan({ year: 2028, companiesDown: false, companies: none, outside: { ...out0, raises: 1 } });
+  assert.equal(sp(raise).status, 'clear');
+  assert.match(sp(raise).now, /Raises outnumber cuts and delays\. Dollar guides for 2028/); assert.doesNotMatch(sp(raise).now, /plan to spend more/);
   // Outside cuts outnumber raises: partly; a builder saying down: partly.
   assert.equal(sp(plan({ year: 2027, companiesDown: false, companies: { up: ['MSFT'], slowing: [], flat: [], down: [] }, outside: { ...out0, cuts: 2, raises: 1 } })).status, 'partial');
   assert.equal(sp(plan({ year: 2027, companiesDown: false, companies: { up: ['MSFT', 'META'], slowing: [], flat: [], down: ['ORCL'] }, outside: out0 })).status, 'partial');

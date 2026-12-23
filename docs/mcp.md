@@ -1,11 +1,20 @@
 # Mingstreet MCP server
 
 Mingstreet exposes its research to AI apps (ChatGPT, Claude, Claude Code, Cursor, the MCP Inspector, or any
-other MCP client) at:
+other MCP client) at two addresses:
 
 ```
-https://mingstreet.app/mcp
+https://mingstreet.app/mcp          stocks, options, the paper book and every site page
+https://mingstreet.app/mcp/sports   the Owner Sports tools (NBA, NFL, MLB, soccer)
 ```
+
+Since 2026-12-23 the 28 `sports_*` tools, their two prompts and the game-day card live only at `/mcp/sports`,
+so an app that connects for stocks no longer loads about 70 KB of Sports tool descriptions (the full list was
+about 141 KB, Sports a little over half of it). Add each address as its own connector. One Discord sign-in
+works for both: the token's audience is `<origin>/mcp` either way. Owner Settings → Live site → **MCP Sports
+on its own address** (`MCP_SPLIT_SPORTS`, on) turned off puts the Sports tools back on `/mcp` as well;
+`/mcp/sports` keeps working either way. A Sports tool called at `/mcp` answers "Unknown tool here: … is on the
+Sports server at …/mcp/sports" (and the other way round), but only to a caller who may use that tool.
 
 It is **read-only**, makes **zero AI calls**, and is **Owner-only by default**. The AI app signs in with the
 same Discord owner role as the site's Owner login. Code: `lib/mcp/`. Tests: `node scripts/mcp-smoke.mjs` and
@@ -19,7 +28,8 @@ offers `search`/`fetch` for apps that only use those two tools.
 
 ## Connect
 
-The same address works everywhere: `https://mingstreet.app/mcp`. Pick the way your app supports.
+The same addresses work everywhere: `https://mingstreet.app/mcp` and, for Sports, `https://mingstreet.app/mcp/sports`
+(add it the same way, as a second connector, e.g. named `mingstreet-sports`). Pick the way your app supports.
 
 ### 1. Remote connector with sign-in (most apps, recommended)
 
@@ -45,7 +55,8 @@ The server offers ten ready-made asks (`prompts/list`; `lib/mcp/prompts.mjs`), w
 a prompt menu. A prompt is only text: it names the tools to call, in order, and what to report. It runs nothing,
 reads nothing and costs nothing; your app's model then calls the tools as usual. A prompt is listed only when every
 tool it names is in your tool list, so signed-out callers see only the public ones and a switched-off section
-(`SPORTS_ENABLED=0`, `MCP_POSITION_EVAL=0`, `MCP_BOOK_EXPOSURE=0`) hides its prompts too.
+(`SPORTS_ENABLED=0`, `MCP_POSITION_EVAL=0`, `MCP_BOOK_EXPOSURE=0`) hides its prompts too. The two Sports prompts are
+listed at `/mcp/sports`, with the Sports tools (2026-12-23).
 
 | Prompt | Who | Arguments | Tools it names |
 |---|---|---|---|
@@ -67,11 +78,32 @@ exist). `completion/complete` fills in sport, kind and view. Every prompt asks t
 `warnings`, and says it is research, not advice, and that nothing can be placed from here. The pick'em prompt never
 makes up a payout.
 The server version (`serverInfo.version` in `initialize` / `server/discover`, and the server card) ends in a short
-hash of the whole tool and prompt catalog (`1.3.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
-whenever a tool or prompt is added, removed or changed, and an app that caches the tool list by version re-reads it. The
+hash of the whole tool, prompt and card catalog (`1.5.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
+whenever a tool, prompt or card is added, removed or changed, and an app that caches the tool list by version re-reads it. The
 server is stateless, so it never sends `list_changed` notifications (`listChanged: false`).
 On the consent page, check the app name and the address it will return you to. Press **Continue with Discord**
 only if you started the connection yourself.
+
+### Answer cards (2026-12-22)
+
+In chat apps that support the MCP Apps extension (`io.modelcontextprotocol/ui`), three answers come with a drawn card
+(`lib/mcp/apps.mjs`, browser code `lib/mcp/app-cards-client.mjs`):
+
+| Card | Tool | Who |
+|---|---|---|
+| `ui://mingstreet/price-chart.html` | get_price_history | everyone |
+| `ui://mingstreet/position-check.html` | evaluate_position | Owner |
+| `ui://mingstreet/game-day.html` | sports_game_day | Owner |
+
+The tool's definition carries `_meta.ui.resourceUri` (and the older `ui/resourceUri`). The app reads the card once
+(`resources/read`, `text/html;profile=mcp-app`), draws it in a sandboxed frame and hands it the tool's normal result.
+The card holds no data, only drawing code, so it can never show more than the answer the model reads. It declares
+no outside domains (the default MCP Apps content policy: no network), makes no request, calls no tool, opens no link
+and writes every value as text. Apps without the extension ignore `_meta` and keep the text answer. A card is listed
+and readable only when its tool is in your tool list, so Owner cards never reach a signed-out caller (a hidden card
+answers `-32002` like one that doesn't exist). Owner Settings → Live site → **MCP answer cards** (`MCP_APPS=0`) drops
+the cards and links and keeps the text answers. Browser test: `node scripts/mcp-apps-browser.mjs` (needs Playwright;
+a test page plays the chat app).
 
 ### 2. Desktop apps that only run local (stdio) servers
 
@@ -109,7 +141,9 @@ never works. Comparison is constant-time (`ownerKeyMatches` in `lib/mcp/oauth.mj
 
 - `https://mingstreet.app/.well-known/mcp.json` (also `/.well-known/mcp/server-card.json`): a public server card
   with the endpoint, transport, protocol versions and how to sign in. It names no tools.
-- Opening `https://mingstreet.app/mcp` in a browser shows a short "add this to your AI app" page.
+- The card lists the Sports address under `related` (with its own protected-resource metadata URL).
+- Opening `https://mingstreet.app/mcp` or `/mcp/sports` in a browser shows a short "add this to your AI app"
+  page that names the other address.
 - `401` replies carry `WWW-Authenticate` with the protected-resource metadata URL, which is how MCP clients
   find the sign-in.
 
@@ -144,7 +178,7 @@ never works. Comparison is constant-time (`ownerKeyMatches` in `lib/mcp/oauth.mj
 | `get_trade_instructions` | owner | `buildTradeInstructions` (`lib/trade-instructions.mjs`) over the live `picks-accuracy.json` (not the on-site wipe view) and the Owner controls: every Top Picks open and every close of the last 7 days as order-ready fields for an agent that places trades with its own broker connector (closes first: the record's, newest first, then expiry exits; then opens). The record holds a contract until it expires, so an open trade also gets a CLOSE with `reason` `expiry_exit` from two trading sessions before its expiration (the Webull mirror's rule, `expiryControl`; `exit_from` is that date and `act_by` the expiry session's close; past the known calendar, from 3 days out), with the same `trade_id` as its OPEN; `since` never hides one. Each has `kind` (OPEN / CLOSE), `trade_id`, `action` (`buy_to_open`, `sell_to_open`, `sell_to_close`, `buy_to_close`, `none` for an expired contract), `symbol`, `structure` (single / debit_vertical / credit_vertical), `option_type`, `expiry`, `strike` or `long_strike` / `short_strike`, `occ_symbol` (singles), `legs` with their own OCC symbols and sides as this instruction trades them (an OPEN in opening direction, a CLOSE reversed), `quantity` 1, `order_type` limit, `price` (`engine` = Mingstreet's per-share model price, `start`, `worst` and `worst_is` max for buys / min for sells, 5% from the engine price, on a step valid for every option: $0.05 under $3, $0.10 from $3), `if_unfilled` (`skip` for opens; closes step to the bid, or ask for a buyback, before the close), `act_by` (an OPEN is valid until its own session's close, 16:00 or 13:00 ET; a CLOSE has none), `days_to_expiry`, `expiry_warning`, and `agent_placeable` with `blocked_by` codes (`multi_leg`, `expired`, `reopened` (a CLOSE whose contract a newer Top Picks trade bought again, so closing would sell that trade), `expires_soon` under 3 days or inside the expiry exit, `act_by_passed`, `session_unknown`, `feed_stale`, `run_in_progress`, `new_trades_stopped`, `owner_closing`, `owner_avoid`, `never_trade`, `shares_only`, `no_price`). The top level carries `feed` (`fresh` / `run_in_progress` / `missed` / `unknown` for the latest 11:00 or 15:30 ET slot, `check_again_at`, `next_run_at`), `rules` (codes), `counts`. Filters `kind`, `since`, `placeable_only`. Every string is a code, date, symbol or ID (the smoke test checks there is no prose). Top Picks only. The same JSON is the picks feed's `&format=json` |
 | `stress_book` | owner | The same paper book as `get_book_exposure` (2026-12-02, `lib/mcp/book-tools.mjs`) under a market move: a grid of S&P 500 moves (-20%, -10%, -5%, -2%, +2%, +5%) with implied volatility rising 1 point per 1% fall and easing 0.5 per 1% rise, your own move (`spy_move_pct`, `iv_change_points`, `days_forward`), the Book risk panel's past sell-off replays (`replays`, `lib/book-risk-crashes.mjs`), and the loss by engine and the `worst` trades. Every trade is repriced by the Book risk panel's own code (`pnlOf`, `replay`); stock moves are SPY's times each name's one-year beta. Hidden with `MCP_BOOK_EXPOSURE` off |
 | `get_event_desk` | owner | The event desk (2026-12-03, event desk build C, `lib/event-desk.mjs` cards, `lib/mcp/book-tools.mjs` tool): a card for each Fed decision, CPI, jobs report and core PCE in the next two weeks and for the earnings of every stock Top Picks or an engine holds or Top Picks names, from `event-desk.json`: the market's guess (Kalshi middle and central 80% range, Fed cut / hike odds), past S&P 500 release-day moves (Pattern lab) and recent releases with their surprise, or the implied move against the stock's past prints with beat / miss reactions and the median IV drop; scenarios (typical and big moves) with the paper book's dollars per scenario at read time (`bookEffect`: stress_book's `pnlOf` and IV rule for macro, only that stock with the IV drop for earnings), by engine and the `worst` trades; the optional written read; and the event journal (what the desk said before, what happened after) with `journal_summary`. `suggestions` (build D, `lib/event-suggest.mjs`): the live defined-risk ideas (protect with bought puts, capped premium sale, cheap shown only, stand aside, a SPY reaction trade in shares or a bought option) with legs or shares, cost, worst loss, exit time, `vehicleWhy`, `visibility`, the Owner's approve / skip, `engineTrade` (the paper trade the Earnings or Macro engine made from it, since 2026-12-04), `engine_mode` (`ENGINES_EVENT_DESK`) and each kind's scored `record` (`byVehicle`); the tool itself places nothing. Filters `kind`, `symbol`, `days`, `book`, `journal`. With `MCP_BOOK_EXPOSURE` off the cards come without dollars (`BOOK_OFF`); the tool stays listed |
-| `get_storylines` | owner | Company storylines (2026-12-22, `lib/mcp/storyline-tools.mjs` over `news-storylines.json`, docs/news-pipeline.md section 6): one running story per company with its status (escalating, developing, settled), severity (1 minor, 2 serious, 3 major) and threads by subject, plus, for the ones Sonnet has read, a summary, the figures being argued over with who said them and the exact quote, and the next dates; also the older facts newer news has overturned, the facts the public news text leaves out because only stored Alpaca stories report them (`not_on_public_page`), and the record so far. `symbol` gives one company in full; without it the open stories of severity 2 and up, worst first (`status`, `min_severity`, `limit`). A symbol with nothing says `NONE`; a file over 36 hours old says `STALE` |
+| `get_storylines` | owner | Company storylines (2026-12-22, `lib/mcp/storyline-tools.mjs` over `news-storylines.json`, docs/news-pipeline.md section 6): one running story per company with its status (escalating, developing, settled), severity (1 minor, 2 serious, 3 major) and threads by subject, plus, for the ones Sonnet has read, a summary, the figures being argued over with who said them and the exact quote, and the next dates; also the older facts newer news has overturned, any facts kept out of the news paragraph because only stored Alpaca stories report them (`kept_out_of_paragraph`, empty while `NEWS_STORIES_IN_TEXT` is on, the default), and the record so far. `symbol` gives one company in full; without it the open stories of severity 2 and up, worst first (`status`, `min_severity`, `limit`). A symbol with nothing says `NONE`; a file over 36 hours old says `STALE` |
 | `get_house_view` | owner | One read of the whole desk (2026-12-02, `lib/mcp/stock-more-tools.mjs`): the Owner brief's headline, priorities, top findings and scenarios (`owner-market-brief.json`), the market tape, the market-risk reads (Bottom tracker verdict, Quant labs fall and recovery odds, both Booms & busts stages), the open book by side (Top Picks and engines), Owner controls, the Top Picks market mode and the engine data checks; files it could not read are listed in `missing` |
 | `scan_options` | any | `iv-trending.json` as a screener: IV band, tier, percentile and 5-day change ranges, earnings within / not within N days, sector; sorted by percentile, z, 5-day change, score, implied move or IV. The Owner also gets each name's grade |
 | `get_event_risk` | any | What could move named stocks in the next `days` (default 10): the next report with implied and past moves (`earnings-week.json`, `calendar.json`), company calendar events, macro releases at or above `macro_importance`, and linked prediction lines (`prediction-odds.json` `bySymbol`). With no symbols the Owner gets the open book; anyone else gets the market calendar and the reports ahead. The Owner also gets big news waiting for review (`news-events.json`) |
@@ -291,6 +325,9 @@ accident.
 Mingstreet acts as both the resource server and a minimal authorization server, and it stores nothing:
 
 - `/.well-known/oauth-protected-resource[/mcp]`: `resource = <origin>/mcp`, authorization server = `<origin>`.
+  `/.well-known/oauth-protected-resource/mcp/sports`: `resource = <origin>/mcp/sports`, `resource_name`
+  "Mingstreet Sports", the same authorization server (clients check that the resource matches the server URL).
+  A sign-in may ask for either resource (`resourceAllowed`); the token's audience is `<origin>/mcp` for both.
 - `/.well-known/oauth-authorization-server` (also served at `/.well-known/openid-configuration`, with or
   without a `/mcp` suffix or prefix): S256 PKCE, `none`, `client_secret_post` and `client_secret_basic` client
   auth, `iss` returned on redirect.
@@ -329,11 +366,13 @@ cookies can't act as MCP tokens.
 | `MCP_PUBLIC_ACCESS=1` | Allow tokenless use of public tools (see above) |
 | `MCP_OWNER_KEY` | Optional Owner key (32+ characters) for clients without OAuth; unset = off (see Connect, way 3) |
 | `MCP_PUBLIC_ORIGIN` | Override the issuer/resource origin (normally derived from the request host) |
+| `MCP_SPLIT_SPORTS=0` | Put the `sports_*` tools, prompts and game-day card back on `/mcp` too (2026-12-23); `/mcp/sports` still answers. Also an Owner Settings site switch |
+| `SPORTS_MCP_SLATE=0` | The heavy Sports tools (`sports_get_board`, `sports_safe_overs`, `sports_game_day`, `sports_best_bets`, `sports_build_entry`) build every answer live instead of serving the props scan's saved copy (`<sport>/mcp-slate.json`, 2026-12-22, `lib/sports/mcp-slate.mjs`; served only when a live build would match, with `served_from` and a `SAVED_SLATE` warning; `fresh: true` reads live per call). Also an Owner Settings site switch |
 
 Required and already set: `PRIVATE_DATA_ENABLED=1`, the R2 keys, `SESSION_SECRET`, the `DISCORD_*` owner
 variables. No Discord app change is needed.
 
-- **Routing.** `vercel.json` rewrites `/mcp`, `/mcp/`, `/.well-known/oauth-*`, `/.well-known/openid-configuration`,
+- **Routing.** `vercel.json` rewrites `/mcp`, `/mcp/`, `/mcp/sports` (to `mcp?scope=sports`), `/.well-known/oauth-*` (with or without `/mcp/sports`), `/.well-known/openid-configuration`,
   `/.well-known/mcp.json`, `/.well-known/mcp/server-card.json` and `/oauth/*` to `api/auth/[action].js`
   (`mcp`, `mcp-meta`, `mcp-oauth`), so the MCP uses no extra serverless function (Hobby limit 12). The handler routes by `req.query.action` and falls
   back to the request path (`mcpRouteOf`), so it works whichever form of the URL Vercel passes after a rewrite.
@@ -342,8 +381,8 @@ variables. No Discord app change is needed.
   2025-06-18 / 2025-11-25 (`initialize` negotiates). `GET /mcp` returns 405 because there is no server push (a
   browser asking for HTML gets the info page). JSON-RPC batches (up to 20 messages, at most 4 tool calls) are answered
   one reply per request. A client whose `Accept` lists only `text/event-stream` gets the reply as one SSE `message` event;
-  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/templates/list`
-  answer empty lists; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
+  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/read` serve the answer cards (see "Answer cards" below);
+  `resources/templates/list` answers an empty list; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
   serve the prompts (see "Prompts" below). Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
   http from another host is refused. This is safe because auth is a bearer token the client holds, never a
   cookie the browser adds; a page without a token gets 401.

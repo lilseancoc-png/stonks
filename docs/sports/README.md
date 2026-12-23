@@ -278,6 +278,63 @@ share a two-minute cache. The visible page refreshes every two minutes;
 manual refresh uses that same cache. Hidden pages stop polling. Provider
 quota/access/outage errors get explicit empty states, without stale picks.
 
+**Saved board (2026-12-22, `lib/sports/saved-board.mjs`, `saved-board-1`).**
+Until then every open of a props page, and every poll while it stayed open
+(the NBA page forced a fresh feed read every 30 seconds to five minutes),
+rebuilt the whole board on Vercel: PropLine, the model over every line, the
+line history and archive writes and the pick record. Now each full props scan
+saves the board it already built (`<sport>/props-board.json`: the view the
+page gets, without its internal indexes, after the picks and the NBA research
+snapshot are recorded, with the outlier-book tags added on a copy) and the
+page serves that copy: one store read, no PropLine request, nothing written.
+Sleeper, weather and the reason paragraphs are added at each serve from their
+own records (they are left out of the saved copy, so a dropped tag never
+lingers). The copy is served only while it fits: the same rules (the NBA
+picker version, NFL book picks, the stale-line, outlier-book, Kalshi-ladder
+and line-history switches; `boardRules`), the Pacific zone the scan builds in
+(the page's default) and today's date there, at most 90 minutes old, and for
+NBA no Owner-entered payout in force (that board is priced for one Owner).
+Otherwise the page builds the board live as before. "Refresh lines &
+injuries" always builds live with a forced feed read and saves its board too
+(`by: page`; a slower, older build never replaces a newer copy), so the next
+poll shows it. Polls never force a feed read: they look for a newer board
+every two minutes (`refresh_after_utc`). The board says where it came from
+("Board from the props scan at 3:31 PM (12 min ago)"). Each pick keeps its
+own deadline: an NBA pick needs prices under five minutes old, so on an older
+copy it shows "Prices checked at ..." and the add, evaluate and slate buttons
+wait for a refresh; between scans the board is as of the last scan. Owner
+Settings site switch `SPORTS_SAVED_BOARD` (off = every open and poll builds
+the board live, polls unforced). No AI, no new request; it removes most
+page-side PropLine reads and rebuilds. Test: `node
+scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
+`scripts/sports-props-browser.mjs`.
+
+**Saved MCP slate (2026-12-22, `lib/sports/mcp-slate.mjs`, `mcp-slate-1`).**
+The heaviest Sports MCP answers (`sports_get_board`, `sports_safe_overs`,
+`sports_game_day`, `sports_best_bets`, `sports_build_entry`) and the Props
+board tab rebuilt the slate on Vercel at every call: a fresh PropLine read,
+the 14 MB line history and the model over every line (about 175 ms of CPU for
+the history parse alone). Now each full props scan also saves those answers,
+built from the scan's own feed read, into `<sport>/mcp-slate.json` (board for
+36 hours, safe overs and game day at the default 10-game window, best bets),
+and a call is served from that copy only when a live build would give the same
+answer: the same rules (`slateRules`: the NBA picker version, NFL book picks
+and 18 Sports switches), at most 90 minutes old, no newer data job run
+(`status.last_success_utc`), today's date in ET, built from feeds that read
+(`feedsOk`; a failed read is built live so it retries), the call's arguments
+inside what was saved (a longer board window, another stat or `min_hits`, a
+smaller `overs_per_game` or a best-bets `limit` build live), and every game
+the live build would show still in the copy (games that start drop out;
+`next_start_utc` says where the copy ends). Best bets is served only while
+none of its ranked games has started. A served answer carries `served_from`
+(`props_scan`, `saved_utc`, `age_minutes`) and a `SAVED_SLATE` warning; every
+tool takes `fresh: true` to read the feeds now. The Props board tab shows "by
+the hourly props scan (N min ago)", and Refresh lines builds live
+(`refresh=1`). Owner Settings site switch `SPORTS_MCP_SLATE` (off = every call
+builds live). No AI, no new PropLine request; one more store write per sport a
+scan. The copy is a cache, so the data archive skips it. Test: `node
+scripts/sports-mcp-smoke.mjs`.
+
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
 full-game, main, standard offers. NBA slate mode also accepts explicitly
@@ -1363,6 +1420,14 @@ through the MCP. No AI call and no new PropLine request.
   book's last step at or before the start, the consensus, PrizePicks' line,
   our model and the last 10 against the final stat (mae, bias, Brier and log
   loss of the Over call), and each book's game lines (total, margin, win).
+  The consensus follows the page's 15% rule (since 2026-12-22): a book whose two
+  prices hold more than 15% is graded on its own but left out of the consensus, the player
+  outliers and the weekly study's distances (`countedBooks`, `consensusFrom`),
+  and stored rows are recounted on every run. A line file that cannot be read
+  leaves its day ungraded for the next run (`dates_unreadable` in the job's
+  status); a missing file is a day with no lines. A file that is damaged for
+  good uses one of the run's 14 days every time until it ages out, so if
+  `dates_unreadable` stays above 0 for three days in a row, look at that file.
   Up to 14 new days a run, 150 days and 30,000 rows kept. **Player
   suggestions** need the model to miss much worse than the books the same way
   in 3+ of his last 10 graded games. **Recalibration plan** per stat: bias
@@ -1848,6 +1913,18 @@ the project at 12).
   A request the owner can fix (a bad line, a started game, a missing payout)
   comes back as 400 / 403 / 404 / 409 with a short reason the page shows.
   Anything else is a plain 502 with no detail.
+
+### Shared read cache (2026-12-18)
+
+Read-only views (the Sports pages, the props board and the MCP) load their
+records through `recordLoader`, which keeps the parsed copy in the serverless
+instance (`lib/sports/read-cache.mjs`). On Vercel a record read in the last
+hour is reused without a store read, so a page can show data up to an hour old;
+after that the bytes are fetched and parsed again only when they changed. A
+write in the same instance drops its record at once. Cached records are
+deep-frozen, so code that edits one must load it with `readSportsJson`. Vercel
+settings: `SPORTS_READ_TTL_MS` (default 3600000; `0` checks the bytes on every
+read) and `SPORTS_READ_CACHE=0` (off).
 
 ## Storage
 
@@ -2948,7 +3025,7 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp`, docs/mcp.md) has nine Owner-only Sports tools (all
+The Mingstreet MCP (`/mcp/sports` since 2026-12-23, `/mcp` before; docs/mcp.md) has nine Owner-only Sports tools (all
 four leagues since 2026-12-01) in
 `lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,

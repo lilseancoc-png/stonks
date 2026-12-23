@@ -1,9 +1,10 @@
-// What the public news text may say (2026-12-22, lib/news-public-text.mjs):
+// Who is sent the text of the news read, and the check that holds back facts only Alpaca reports (2026-12-22, lib/news-public-text.mjs):
 //   node scripts/news-public-text-smoke.mjs   (also run by news-pipeline-smoke)
 // Made-up sources and sentences; no network, no AI. The wiring in the real
 // read is tested by news-read-inputs-smoke.
 import assert from "node:assert/strict";
-import { textCorpus, heldBackReason, splitPublicText, readCorpus, keepPublic, ownerNotes, newsStoriesPublic, NOTHING_PUBLIC, OWNER_NOTE_MAX } from "../lib/news-public-text.mjs";
+import { textCorpus, heldBackReason, splitPublicText, readCorpus, keepPublic, ownerNotes, newsStoriesInText, NOTHING_PUBLIC, OWNER_NOTE_MAX } from "../lib/news-public-text.mjs";
+import { publicDataPayload } from "../lib/public-data-policy.mjs";
 import { factCheckBlock, annotateCall, dropStaleSentences } from "../lib/news-facts.mjs";
 
 let passed = 0;
@@ -77,10 +78,19 @@ ok("the fields: paragraph, fundamentals and note; never empty, never a leftover"
   assert.equal(dropStaleSentences("Jensen Huang resigned as CEO.", [c]).dropped, 0); assert.deepEqual(dropStaleSentences("Jensen Huang resigned as CEO.", [c], { mayEmpty: true }), { text: "", dropped: 1 });
 });
 
-ok("notes for the Owner file: current reads only; the switch is off by default", () => {
+ok("notes for the Owner file: current reads only; holding facts back is off by default", () => {
   const now = Date.parse("2026-12-22T20:00:00Z"), at = (d) => new Date(now - d * 86400000).toISOString();
   const notes = ownerNotes({ NVDA: { ownerNote: "a", news: { builtAt: at(0), sentiment: "bearish" } }, AMD: { ownerNote: "b", news: { builtAt: at(5) } }, MU: { news: { builtAt: at(0) } }, TSM: null }, { nowMs: now });
   assert.deepEqual(notes, { NVDA: { text: "a", at: at(0), tone: "bearish" } }); assert.deepEqual(ownerNotes(null), {});
-  assert.ok(!newsStoriesPublic({}) && !newsStoriesPublic({ NEWS_STORIES_PUBLIC: "0" }) && newsStoriesPublic({ NEWS_STORIES_PUBLIC: "1" }));
+  assert.ok(newsStoriesInText({}) && newsStoriesInText({ NEWS_STORIES_IN_TEXT: "1" }) && !newsStoriesInText({ NEWS_STORIES_IN_TEXT: "0" }));
+});
+
+// The default rests on this: if it ever fails, the paragraph has become public
+// and NEWS_STORIES_IN_TEXT must default to off before that ships.
+ok("a signed-out visitor is never sent the text the read writes", () => {
+  const file = { symbol: "NVDA", spot: 1, news: { paragraph: "ONLY-ALPACA", sentiment: "bearish", headlines: [{ title: "x" }] }, catalysts: [{ title: "ONLY-ALPACA" }], fundamentals: { forwardPE: 30, judgment: { summary: "ONLY-ALPACA" } }, valuation: { judgment: { summary: "ONLY-ALPACA" } } };
+  const sent = publicDataPayload("NVDA.json", file);
+  assert.equal(sent.spot, 1); assert.equal(sent.fundamentals.forwardPE, 30); assert.doesNotMatch(JSON.stringify(sent), /ONLY-ALPACA|bearish/);
+  assert.equal(file.news.paragraph, "ONLY-ALPACA", "the Owner's copy keeps it");
 });
 console.log(`news-public-text-smoke: ${passed} passed${process.exitCode ? " (with failures)" : ""}`);

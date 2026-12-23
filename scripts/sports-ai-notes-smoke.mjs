@@ -159,6 +159,8 @@ ok(r.written === 1 && calls.length === 1 && /Team names you may use: KC = Kansas
 ok(checkNote('The Kansas City Chiefs visit.', nfl.facts).why === 'name' && checkNote('In Buffalo the Chiefs give 61%.', nfl.facts, [['kc', fullName('kc')], ['buf', fullName('buf')]]).ok, 'a name nobody offered is still rejected');
 const sixers = [['phi', teamNamer('nba')('phi')]];
 ok(checkNote('The Philadelphia 76ers give 61%.', [...bi.facts], sixers).ok && checkNote('He scored 76 of them.', [...bi.facts], sixers).why === 'number', 'the 76 in 76ers is a name, not a number');
+ok(checkNote("On Wednesday the Packers face the Bills, and Jacobs' last 10 games lean over 71.5.", ['Josh Jacobs Over 71.5 rush + rec yards', 'GB @ BUF | Wed Dec 23, 8:15 PM ET', 'last 10 games: 7 of 10'], [['gb', 'Green Bay Packers'], ['buf', 'Buffalo Bills']]).ok, "a weekday the facts shorten and a name ending in s' both pass");
+ok(!checkNote('The game moved to Sunday.', ['GB @ BUF | Wed Dec 23, 8:15 PM ET']).ok, 'a weekday the facts do not hold still fails');
 ok(teamNamer('soccer', { teams: { 1: { code: 'ars', name: 'Arsenal' } } })('ARS') === 'Arsenal' && teamNamer('soccer', null)('ars') === null, 'soccer clubs come from the players record');
 calls.length = 0;
 r = await writeNotes({ store: mem, sport: 'nba', items: [moved], client: client('The books give 66% here.'), env: {}, now: NOW, siteUsage: usage, siteCap: 6 });

@@ -4,16 +4,16 @@
 // every key below is made up.
 // Run: node scripts/alpaca-smoke.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { splitAlpacaSecret, alpacaCredentials, createAlpacaClient, alpacaOn } from "../lib/alpaca/client.mjs";
 import {
-  normalizeArticle, newsDayDoc, bucketByEtDate, etMidnightMs, etDayBounds, etDateOf, addDays, htmlToText, newsDayKey,
+  normalizeArticle, newsDayDoc, bucketByEtDate, etMidnightMs, etDayBounds, etDateOf, addDays, newsDayKey,
   NEWS_ARCHIVE_START, mergeArticles, querySymbols, newsFirmRole, newsSubjects, recentHeadlines,
 } from "../lib/alpaca/news.mjs";
 import {
-  updateAlpaca, alpacaSwitches, liveWindow, cleanAlpaca, emptyAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles,
+  updateAlpaca, alpacaSwitches, liveWindow, cleanAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles,
   hydratedNewsDates, ALPACA_STATE_KEY,
 } from "../lib/alpaca/index.mjs";
 import { normalizeMovers, foldMoversHistory, repeatActives, normalizeCorpAction, corpActionNote, corpActionsFor, alpacaDesk } from "../lib/alpaca/market.mjs";
@@ -190,6 +190,7 @@ ok("the split note says options adjust", /4-for-1 split, ex 2026-12-20: share co
 
 // Write and read the files back the way the bake does.
 const dir = mkdtempSync(join(tmpdir(), "alpaca-smoke-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const written = await writeAlpacaFiles(dir, { state: run1.state, days: run1.days });
 ok("the state file and one file per day are written", written.includes(ALPACA_STATE_KEY) && written.includes(newsDayKey("2026-12-10")) && written.length === 1 + run1.days.size);
 const prior = await readAlpacaPrior(dir);
@@ -251,7 +252,6 @@ const runMoversOff = await updateAlpaca({ prior: null, nowMs: NOW1, symbols: COV
 ok("each part has its own switch", !runMoversOff.ran.news && !runMoversOff.ran.movers && !runMoversOff.ran.corp && runMoversOff.calls === 0);
 
 // ---- 5. counts rules and the engines' news rows -------------------------------------
-const nowS = Math.floor(NOW1 / 1000);
 ok("touching read stretches join", eq2(addSpan([[100, 200]], 230, 300, 400), [[100, 300]]) && spanCovers([[100, 300]], 120, 280));
 const roleFold = foldAlpacaCounts(null, [
   { id: 11, t: new Date(NOW1 - 3600000).toISOString(), h: "Goldman Sachs Adjusts Price Target on Apple", sym: ["GS", "AAPL"], role: { GS: "analyst" } },
@@ -397,6 +397,7 @@ ok("OCC symbols as Alpaca writes them", occOf("AAPL", "2024-03-15", "CALL", 175)
 {
   // The command line, end to end, against a fake Alpaca loaded before it runs.
   const root = mkdtempSync(join(tmpdir(), "alpaca-history-"));
+  process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   const stub = join(root, "stub.mjs");
   writeFileSync(stub, `
 const bar = (t, c) => ({ t, o: c, h: c, l: c, c, v: 100, n: 5, vw: c });
@@ -443,5 +444,4 @@ ok("build.mjs makes no Alpaca request itself (requests live in lib/alpaca)", !/f
 const wf = readFileSync(new URL("../.github/workflows/daily.yml", import.meta.url), "utf8");
 ok("the Daily build gets the key as a secret", /ALPACA_API_KEY: \$\{\{ secrets\.ALPACA_API_KEY \}\}/.test(wf));
 
-writeFileSync(join(dir, "done"), "ok");
 console.log(`alpaca-smoke: ${n} passed`);
