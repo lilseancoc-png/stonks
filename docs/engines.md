@@ -2211,30 +2211,38 @@ the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
 
 Build 5 of the research build list, approved by the Owner on 2026-12-22. The
 caps above look at one trade, one stock or one sector group at a time. These
-two look at the whole paper book. Both need an account value ("Per-engine NAV
-sizing"); with none, and in the history test, neither applies. One dated rules
-step (30, key `|booklimits:`) on the six signal engines and Downside puts. $0
+two look at the whole paper book. **The bad-day limit is on; the tech cap is
+built but off by default, the Owner's choice of 2026-12-23** ("Only the 2%
+limit"). Both need an account value ("Per-engine NAV sizing"); with none, and
+in the history test, neither applies. One dated rules step (30, key
+`|booklimits:`) on the engines a limit that is on touches: with the defaults
+that is Earnings, Macro, Technicals, Fundamentals, Flow and Downside puts.
+Reversion is only under the tech cap, so while the cap is off it has no such
+step, its rules key stays as it was and its record is not split (`quietOff`). $0
 AI. Test: `node scripts/book-limits-smoke.mjs` (the estimate, its score, the
 daily loss stop), `scripts/engines-smoke.mjs` (the two limits inside a run).
 
-**Tech cap** (`ENGINES_TECH_CAP`, `techCap`, `techWhyFor` in `book.mjs`).
-Mega-cap tech, Semis & hardware and Software & IT services (`TECH_GROUPS`)
-fall together, and with a 10% cap each (the theme cap) they could reach 30% of
-the account. While their open signal-engine longs together already cost
-`NAV.techPct` (20%, $2.0M at $10M), no engine opens another long on a stock in
-one of them; the skipped trade is a shadow trade. It is read the way the theme
-cap is: it holds back the next buy once the money already in is at the cap, so
-one trade can carry it a little over. Each group keeps its own 10% cap. Puts,
+**Tech cap, off by default** (`ENGINES_TECH_CAP`, `techCap`, `techWhyFor` in
+`book.mjs`). Mega-cap tech, Semis & hardware and Software & IT services
+(`TECH_GROUPS`) fall together, and with a 10% cap each (the theme cap) they can
+reach 30% of the account. Switched on: while their open signal-engine longs
+together already cost `NAV.techPct` (20%, $2.0M at $10M), no engine opens
+another long on a stock in one of them; the skipped trade is a shadow trade. It
+is read the way the theme cap is: it holds back the next buy once the money
+already in is at the cap, so one trade can carry it a little over. Each group keeps its own 10% cap. Puts,
 funds, paper trials and the core engines are not held back and do not count;
-the page shows the core engines' own tech holdings beside it. On the bench at
-live sizes (2007 to 2026, engines with a price history only) it took the
-highest share of the account in tech longs from 32% to 23%, and on the 30 days
-the Nasdaq 100 fell 1% or more while they were over 20% the average loss from
-$68,000 to $62,000. It is not free: what it held back did about as well as what
-it let through, and over 19 monthly check days the engines made about $11,000 a
-year less on $10M (t -2.6, less on 16 of the 19) while their worst drop went
-from 11.6% to 11.5% of the account. On S&P 500 members of the time it was never
-reached. It is there for a tech selloff, not to earn more.
+the page shows the core engines' own tech holdings beside it. Off, the page
+still shows what the three groups hold, with no limit beside it.
+
+Why it is off: it cost profit nearly every time and barely cut losses. Over 19
+monthly check days the engines made $11,173 a year less with it on $10M (t
+-2.6, less on 16 of the 19), and their average worst drop only went from 11.6%
+to 11.5% of the account. What it held back did about as well as what it let
+through, and on S&P 500 members of the time it was never reached. What it does
+do: on the bench at live sizes (2007 to 2026, engines with a price history
+only) it took the highest share of the account in tech longs from 32% to 23%,
+and on the 30 days the Nasdaq 100 fell 1% or more while they were over 20% the
+average loss from $68,000 to $62,000.
 
 **Bad-day estimate** (`lib/engines/bad-day.mjs`, math in `lib/book-risk.mjs`
 `badDayOf`). What the whole paper book (Top Picks and every engine, options
@@ -2273,7 +2281,8 @@ opens. Not held back:
   whole risk budget, so they are held back.
 
 No account value, no daily moves, or moves more than two sessions old: no
-limit, and the page says why. The 2% is a judgment call. On the bench the book
+limit, and the page says why. The 2% is a judgment call, a precaution that is
+**not shown to cut losses dependably**. On the bench the book
 was over it on 2% of days, 1% with the two limits on; what the limit held back
 lost 6% a trade on average (207 trades, most of them in 2020 and 2021, so few
 separate episodes). Over 19 monthly check days it changed neither the profit
@@ -2405,7 +2414,8 @@ a $10M account; `caps.themeUsd`), with no minimum count; a dated rules step on
 the six signal engines (`NAV.themeDate`, added in `navSpecs`). With no account
 value the share-of-longs rule above still applies. `reviewView` shows both
 (`basis`, `navCapUsd`, each group's `pctNav`). Since 2027-01-13 the three
-tech groups also share one 20% cap ("Limits for the whole book").
+tech groups can also share one 20% cap, off by default ("Limits for the whole
+book").
 
 **Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:
 stepped buying on deeper dips). When Reversion holds a washout or

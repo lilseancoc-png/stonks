@@ -126,7 +126,7 @@ jobs:
           node scripts/top-picks-review-smoke.mjs
           node scripts/daily-bar-gaps-smoke.mjs
           # Limits for the whole book (2027-01-13): the bad-day estimate, its
-          # limit, the tech cap and the daily loss count.
+          # limit, the tech cap (off by default) and the daily loss count.
           node scripts/book-limits-smoke.mjs
       - name: Verify the news pipeline and grade v2
         # Structured news events, the event log, news against open trades,

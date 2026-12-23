@@ -1414,17 +1414,18 @@ function engEvidenceNote(t){
     if (b.error) return '<p class="hint">Could not be read (' + escapeHtml(b.error) + ').</p>';
     function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
     function pc(v){ return v == null || !isFinite(v) ? '—' : slpNum(v, 1) + '%'; }
-    var off = function(on){ return on === false ? ' ' + engPill('Switched off', 'evb-s-fail') : ''; };
     var state = function(label, tone){ return '<div>' + engPill(label, tone) + '</div>'; };
     var row = function(name, st, usd, pct, cap, dim){ return '<tr><td class="l' + (dim ? ' crd-dim' : '') + '">' + name + st + '</td><td class="num">' + (dim ? d0(usd) : '<b>' + d0(usd) + '</b>') + '</td><td class="num">' + pc(pct) + '</td><td class="num">' + pc(cap) + '</td></tr>'; };
-    var rows = row('Bad day on the whole book (1 in 20)' + off(b.on), !b.ok ? state('No reading', 'evb-s-collect') : b.limitUsd == null ? state('Not applied', 'evb-s-collect') : b.over ? state('Over: no new buys', 'evb-s-fail') : state('Under', 'evb-s-pass'), b.ok ? b.usd : null, b.ok ? b.pct : null, b.limitPct);
-    if (t) rows += row('Three tech groups, engine longs' + off(t.on), t.capUsd == null ? state('Not applied', 'evb-s-collect') : t.atCap ? state('At the cap: no new tech long', 'evb-s-fail') : state('Under', 'evb-s-pass'), t.usd, t.pctNav, t.capPct) +
-      (t.coreUsd ? row('Tech stocks the core engines hold (not in the cap)', '', t.coreUsd, t.corePctNav, null, true) : '');
+    var rows = row('Bad day on the whole book (1 in 20)', !b.ok ? state('No reading', 'evb-s-collect') : b.on === false ? state('Shown only: this limit is off', 'evb-s-collect') : b.limitUsd == null ? state('Not applied', 'evb-s-collect') : b.over ? state('Over: no new buys', 'evb-s-fail') : state('Under', 'evb-s-pass'), b.ok ? b.usd : null, b.ok ? b.pct : null, b.on === false ? null : b.limitPct);
+    // The tech cap is off by default (Owner, 23 December 2026): the row then
+    // only shows the size, with no limit beside it.
+    if (t) rows += row('Three tech groups, engine longs', t.on === false ? state('Shown only: this cap is off', 'evb-s-collect') : t.capUsd == null ? state('Not applied', 'evb-s-collect') : t.atCap ? state('At the cap: no new tech long', 'evb-s-fail') : state('Under', 'evb-s-pass'), t.usd, t.pctNav, t.on === false ? null : t.capPct) +
+      (t.coreUsd ? row('Tech stocks the core engines hold' + (t.on === false ? '' : ' (not in the cap)'), '', t.coreUsd, t.corePctNav, null, true) : '');
     var s = b.score || {};
     var notes = [];
     if (b.ok) notes.push('The bad day counts ' + b.trades + ' open trade' + (b.trades === 1 ? '' : 's') + ', Top Picks and the core engines included, at ' + (b.sizes === 'webull' ? 'the size Webull holds' : 'each record’s own size (the Webull ledger was not read)') + '. It is the larger of last year’s days replayed on them (' + d0(b.replayUsd) + ') and the same replay scaled to recent swings (' + slpNum(b.scale, 2) + ' times the year’s).');
     if (b.why) notes.push((b.ok ? 'Note: ' : 'No estimate at the last run: ') + b.why + '. Nothing is held back.');
-    notes.push('While it is over the limit, a signal engine opens nothing new except hedges and Reversion’s dip buys. Exits, paper trials and the core engines are never held back.' + (b.held ? ' Held back at the last run: ' + b.held + '.' : ''));
+    if (b.on !== false) notes.push('While it is over the limit, a signal engine opens nothing new except hedges and Reversion’s dip buys. Exits, paper trials and the core engines are never held back.' + (b.held ? ' Held back at the last run: ' + b.held + '.' : ''));
     if (s.days) notes.push('How it has done: the book lost more than the estimate on ' + s.misses + ' of ' + s.days + ' day' + (s.days === 1 ? '' : 's') + ' since ' + engDay(s.from) + '; about ' + slpNum(s.expected, 1) + ' expected. Against the year’s replay alone it would have been ' + s.missesReplay + '.' + (s.review ? ' That is ' + s.reviewAt + ' or more in ' + s.window + ' days, so the formula is due another look.' : ''));
     else notes.push('Its own score starts once a day’s trades have been through the next session.');
     var miss = (s.recent || []).map(function(r){ return engDay(r.date) + ' (' + d0(-r.pnl) + ' lost against ' + d0(r.est) + ')'; }).join(', ');

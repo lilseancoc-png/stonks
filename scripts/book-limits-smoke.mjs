@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { BAD_DAY, dailyMoves, badDayReader, badDayWhy, dayResult, stepBadDay, badDayView } from "../lib/engines/bad-day.mjs";
 import { dayStart, openDay, closeDay, signalDayPnl } from "../lib/engines/day-loss.mjs";
 import { ENGINES, engineSwitches, engineSpecs, ENGINE_FIXES } from "../lib/engines/config.mjs";
+import { newEngineState, adoptRules } from "../lib/engines/learn.mjs";
 import { NAV, navPlan } from "../lib/engines/nav-sizing.mjs";
 import { TECH_GROUPS } from "../lib/engines/hedge.mjs";
 import { mirrorOpenGate, activeControls, accountLimits } from "../lib/owner-controls.mjs";
@@ -175,10 +176,16 @@ ok("the Webull side reads the engines' number: it stops signal and Top Picks buy
   assert.equal(g(1000, null, { symbol: "N", engine: "flow" }), null, "no record in hand: the engines' own closes at Webull, none here");
 });
 
-ok("switches: both on by default, off in Owner Settings, one dated step each engine; the loss stop stays off", () => {
-  const sw = engineSwitches({}).fixes; assert.ok(sw.techCap && sw.badDayLimit);
-  const off = engineSwitches({ ENGINES_TECH_CAP: "0", ENGINES_BOOK_LIMIT: "off" }).fixes; assert.ok(!off.techCap && !off.badDayLimit);
-  for (const key of ["ENGINES_TECH_CAP", "ENGINES_BOOK_LIMIT"]) { const d = ownerSettingDef(key); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build" && d.group === "Strategy engines", key); }
+ok("switches: the bad-day limit on and the tech cap off by default (Owner, 2026-12-23), each its own switch; the loss stop stays off", () => {
+  const sw = engineSwitches({}).fixes; assert.equal(sw.badDayLimit, true); assert.equal(sw.techCap, false);
+  // Only a clear yes turns the cap on; an empty or odd value leaves it off, and only a clear no turns the limit off.
+  for (const v of ["1", "on", "true"]) assert.equal(engineSwitches({ ENGINES_TECH_CAP: v }).fixes.techCap, true, v);
+  for (const v of ["", "0", "off", "maybe", undefined]) { const f = engineSwitches({ ENGINES_TECH_CAP: v }).fixes; assert.equal(f.techCap, false, String(v)); assert.equal(f.badDayLimit, true); }
+  assert.equal(engineSwitches({ ENGINES_BOOK_LIMIT: "off" }).fixes.badDayLimit, false);
+  for (const [key, on] of [["ENGINES_TECH_CAP", false], ["ENGINES_BOOK_LIMIT", true]]) { const d = ownerSettingDef(key); assert.ok(d && d.kind === "switch" && d.default === on && d.scope === "build" && d.group === "Strategy engines", key); }
+  // Both switches' help says what the tests found.
+  assert.match(ownerSettingDef("ENGINES_TECH_CAP").help, /off by the Owner's choice/); assert.match(ownerSettingDef("ENGINES_TECH_CAP").help, /\$11,173 a year less.*less profit on 16 of 19/);
+  assert.match(ownerSettingDef("ENGINES_BOOK_LIMIT").help, /not shown to cut losses dependably/);
   assert.equal(ownerSettingDef("ACCOUNT_LIMIT_DAY_LOSS_USD").default, 0); assert.equal(accountLimits({}).dayLossUsd, null); assert.equal(accountLimits({}).newPerDay, null);
   assert.deepEqual([...ENGINE_FIXES.find((f) => f.id === "badDayLimit").engines], [...BAD_DAY.engines]);
   const specs = engineSpecs({ techCap: false, badDayLimit: false });
@@ -187,6 +194,25 @@ ok("switches: both on by default, off in Owner Settings, one dated step each eng
   const chain = (r) => { const out = []; for (let x = r; x; x = x.before) out.push(x); return out; };
   for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion", "downside"]) assert.equal(chain(ENGINES[id].rules).filter((x) => /^New rules \(limits for the whole book\)/.test(x.note || "")).length, 1, id);
   for (const id of ["trend", "momentum", "rotation"]) assert.ok(!chain(ENGINES[id].rules).some((x) => /limits for the whole book/.test(x.note || "")), id);
+});
+
+ok("as shipped: the step names the bad-day limit alone, and Reversion, which only the tech cap touches, sees no rules change", () => {
+  const specsOf = (env) => { const s = engineSwitches(env); return engineSpecs(s.fixes, s.trials, s.inst, s.maxQty, s.putMaxQty, s.caps, s.leads); };
+  const shipped = specsOf({}), capOn = specsOf({ ENGINES_TECH_CAP: "1" }), none = specsOf({ ENGINES_BOOK_LIMIT: "0" });
+  for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "downside"]) {
+    const r = shipped[id].rules;
+    assert.match(r.note, /^New rules \(limits for the whole book\): with sizes set from the account, no new buy while a 1-in-20 bad day/, id); assert.doesNotMatch(r.note, /tech/, id);
+    assert.equal(r.date, "2027-01-13"); assert.equal(shipped[id].badDayLimit, undefined, id); assert.notEqual(shipped[id].techCap, true, id);
+  }
+  // The day it goes live: the engines under the limit log one change;
+  // Reversion's rules number, key and record stay as they were.
+  const before = (id) => ({ ...newEngineState(shipped[id]), rules: none[id].rules.n, rulesKey: none[id].rules.key });
+  assert.equal(adoptRules(before("technicals"), shipped.technicals, "2027-01-13").kind, "rules");
+  const rev = before("reversion"); assert.ok(!/booklimits/.test(rev.rulesKey));
+  assert.equal(adoptRules(rev, shipped.reversion, "2027-01-13"), null); assert.equal(rev.rulesFrom, undefined); assert.equal(rev.log.length, 0);
+  // Switching the cap on, then off again, is logged each time.
+  assert.match(adoptRules(rev, capOn.reversion, "2027-02-01").text, /three tech groups/);
+  assert.match(adoptRules(rev, shipped.reversion, "2027-02-02").text, /Tech cap: .* is switched off/);
 });
 
 console.log(`book limits smoke: ${passed} checks passed${process.exitCode ? " (with failures)" : ""}`);

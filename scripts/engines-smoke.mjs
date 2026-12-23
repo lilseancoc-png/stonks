@@ -1067,9 +1067,10 @@ ok("shares: learning counts a share result 5x and says so; the page splits them 
 
 // ---- the money-leak fixes (2026-11-17) ---------------------------------------
 const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd20: 3, z20: -2.3, rsi2: 4, move5Atr: -3, downStreak: 4, rangePos: 0.6, l: 89, ...over });
-// Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
-const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
-ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
+// Off by default: the rate-hike pause (owner, 2026-11-22), scale-out and the
+// tech cap (owner, 2026-12-23). Every other fix is on.
+const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut", "techCap"]);
+ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause, scale-out and the tech cap", () => {
   assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate", "techCap", "badDayLimit"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
@@ -1484,7 +1485,7 @@ ok("fixes: live against the history test, setup by setup, from the current rules
   assert.deepEqual(view.fixes.map((f) => [f.id, f.on]), ENGINE_FIX_IDS.map((id) => [id, id !== "bounce" && !DEFAULT_OFF_FIXES.has(id)]));
   assert.equal(view.book.optionUsd, 2000);
   const rev = view.engines.find((e) => e.id === "reversion");
-  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce", "scaleOut"], "the hike pause never reaches Reversion; scale-out is off by default");
+  assert.equal(rev.vsHistory.rows.length > 0, true); assert.deepEqual(rev.fixesOff, ["bounce", "scaleOut"], "the hike pause never reaches Reversion; scale-out is off by default, and the tech cap (off too) is not a difference from the history test, which has no account value");
   assert.equal(rev.setups.find((r) => r.key === "oversold-bounce").contract, null, "with the fix off the bounce has the engine's contract");
   assert.equal(rev.setups.find((r) => r.key === "overbought-fade").state, "retired");
   const on = buildEnginesView({ record: { open: [], closed: [] }, state: emptyState(), ctx: CTX, builtAtIso: NOW_AM });
@@ -4644,6 +4645,16 @@ ok("tech cap (2027-01-13): the three tech groups together against 20% of the acc
     const [s2, r2] = seeded(), x = stepBook(s2, r2, pm(o));
     assert.ok(!x.candidates.technicals.some((c) => /tech cap/.test(c.why || "")) && x.opened.some((t) => t.symbol === "S1"), JSON.stringify(Object.keys(o)));
   }
+  // As shipped (Owner 2026-12-23, "Only the 2% limit"): with nothing set in
+  // Owner Settings the cap holds nothing back, however full it is, while the
+  // bad-day limit still does. Set to on, it holds.
+  const specsOf = (env) => { const s = engineSwitches(env); return engineSpecs(s.fixes, s.trials, s.inst, s.maxQty, s.putMaxQty, s.caps, s.leads); };
+  const asShipped = (env, o = {}) => { const [s, r1] = seeded(), specs = specsOf(env); return stepBook(s, r1, pm({ specs, ...o })); };
+  const def = asShipped({});
+  assert.ok(["S1", "W1"].some((sym) => def.opened.some((t) => t.symbol === sym)) && !Object.values(def.candidates).flat().some((c) => /tech cap/.test(c.why || "")), JSON.stringify(def.candidates.technicals.map((c) => [c.symbol, c.why])));
+  assert.ok(asShipped({ ENGINES_TECH_CAP: "1" }).candidates.technicals.some((c) => /^tech cap/.test(c.why || "")));
+  const held = asShipped({}, { badDay: { ok: true, read: () => ({ ok: true, usd: 900000, moveOn: () => -0.02 }) } });
+  assert.equal(held.opened.length, 0); assert.ok(held.candidates.technicals.every((c) => !/tech cap/.test(c.why || "")) && held.candidates.technicals.some((c) => /^bad-day limit/.test(c.why || "")));
   // A tech fund, a put and a core holding do not fill it.
   for (const over of [{ side: "put", contract: { optionType: "put", mid: 5, qty: 10 } }, { engine: "momentum" }]) {
     const [s3, r3] = seeded(); Object.assign(r3.open[0], over);
