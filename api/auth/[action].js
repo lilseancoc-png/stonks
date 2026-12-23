@@ -1838,7 +1838,16 @@ async function webullMirror(req, res) {
           const { NAV } = await import("../../lib/engines/nav-sizing.mjs");
           limits = { ...limits, sharesUsd: Math.round((navNow.nav * NAV.stockPct) / 100), any: true };
         }
-        openGate = oc.mirrorOpenGate(active, limits, { nowMs });
+        // The daily loss stop reads the same number the engines read, off the
+        // record in hand (lib/engines/day-loss.mjs, 2026-12-23).
+        let engineDay = null, isCore = () => false;
+        if (limits.dayLossUsd != null) {
+          const [{ signalDayPnl }, { ENGINES }, { etClock }] = await Promise.all([
+            import("../../lib/engines/day-loss.mjs"), import("../../lib/engines/config.mjs"), import("../../lib/us-equity-calendar.mjs")]);
+          isCore = (id) => !!ENGINES[id]?.core;
+          if (enginesRecord) engineDay = signalDayPnl(enginesRecord, etClock(nowMs).date, { enteredAt: enginesRecord.builtAtIso || null });
+        }
+        openGate = oc.mirrorOpenGate(active, limits, { nowMs, engineDay, isCore });
       } catch (err) {
         console.error("owner controls read failed", { message: String(err?.message || err) });
         // The default account limits still hold (the $1,000,000 open engine

@@ -22,8 +22,14 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+
+- Limits for the whole paper book, on Strategy engines (Owner). **Tech cap:** no signal engine opens another tech long while mega-cap tech, semis and hardware, and software together already hold 20% of the account in open engine longs (each keeps its own 10% cap, so they could reach 30% before). **Bad-day limit:** no new signal-engine buy while a 1-in-20 bad day on the whole book is over 2% of the account; exits, hedges, Reversion's dip buys, paper trials and the core engines' monthly holdings are not held back. Skipped trades are kept as shadow trades. Each has its own switch in Owner Settings (Data & desks → Strategy engines), both on, and neither applies without an account value. A new block on All engines shows both against their limits, and how often the book has lost more than the estimate. No AI. Test: `node scripts/book-limits-smoke.mjs`.
+
 ### Changed
 
+- The 1-in-20 bad day (Book risk on Open picks, and `get_book_exposure` in the MCP) is now the larger of two readings: last year's days replayed on today's trades, as before, and the same scaled up when the book has been swinging more than its year. The old one alone read low in rough markets: 9.5% of volatile days were worse than it, where 5% should be; the larger of the two, 5.4%. Both are shown.
+- The daily loss stop (Owner Settings → Account limits, still off) counts the same trades on the engine side and at Webull: the signal engines' result today, closed and open. Webull used to count only its own closed trades, core holdings and Top Picks included.
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
 - The 19 MCP tool descriptions that sat near the 1,024-character limit are shorter (now 646 to 789 characters), and the server instructions no longer say NBA / NFL only or miss the newer tools.
 

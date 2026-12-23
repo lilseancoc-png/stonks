@@ -183,7 +183,7 @@ export function ownerTradesClient(window, document, ctx) {
     if (!book) return '<p class="os-muted">' + (bookOpen ? 'Nothing open to measure.' : '') + '</p>';
     var b = book.book; if (!b) return '<p class="os-muted">Nothing open to measure.</p>';
     var tiles = [['Net stock exposure', usd(b.net_delta_usd, true), 'delta $'], ['In S&P 500 dollars', usd(b.sp500_usd, true), 'beta-weighted'], ['Gross exposure', usd(b.gross_delta_usd), ''],
-      ['Decay a day / week', usd(b.decay_per_day_usd, true) + ' / ' + usd(b.decay_per_week_usd, true), 'options'], ['Per vol point', usd(b.vega_per_vol_point_usd, true), ''], ['1-in-20 bad day', usd(b.bad_day_1_in_20_usd, true), 'last year’s moves']];
+      ['Decay a day / week', usd(b.decay_per_day_usd, true) + ' / ' + usd(b.decay_per_week_usd, true), 'options'], ['Per vol point', usd(b.vega_per_vol_point_usd, true), ''], ['1-in-20 bad day', usd(b.bad_day_1_in_20_usd, true), 'last year’s moves, more in a rough patch']];
     var html = '<div class="ot-stats">' + tiles.map(function(t){ return '<div class="ot-stat"><div class="ot-stat-k">' + esc(t[0]) + '</div><div class="ot-stat-v">' + esc(t[1]) + '</div>' + (t[2] ? '<div class="ot-stat-s">' + esc(t[2]) + '</div>' : '') + '</div>'; }).join('') + '</div>';
     var rows = Array.isArray(b.by_stock) ? b.by_stock : [];
     if (rows.length) html += '<div class="ot-wrap"><table class="ot-table"><thead><tr><th>Stock</th><th class="num">Your delta $</th><th class="num">Engines’ delta $</th><th>Trades</th></tr></thead><tbody>' + rows.map(function(r){

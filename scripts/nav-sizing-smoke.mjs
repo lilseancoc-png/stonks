@@ -110,6 +110,7 @@ await ok("plan: each engine's dollars, core lots and caps at $10M", () => {
   assert.equal(plan.core.rotation.lotUsd, 300000);
   assert.equal(plan.topPicksUsd, 10000);
   assert.deepEqual([plan.caps.sharePosUsd, plan.caps.optionPremUsd, plan.caps.nameUsd, plan.caps.openRiskUsd, plan.caps.premiumUsd, plan.caps.stockUsd, plan.caps.cashFloorUsd], [300000, 50000, 500000, 600000, 1000000, 7500000, 1500000]);
+  assert.deepEqual([plan.caps.techUsd, plan.caps.badDayUsd], [2000000, 200000], "limits for the whole book (2026-12-23)");
   const half = navPlan({ nav: 10000000, scale: 0.5, factors: { by: { macro: { f: 1.5 } } } });
   assert.equal(half.engines.macro.budgetUsd, 15000, "0.20% x 1.5 x 0.5");
   assert.equal(navPlan({ nav: 5000 }), null, "under the floor = no plan");
@@ -126,8 +127,10 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // The theme cap on the account (2026-12-04): 10% of the account, a dated
   // step on the six signal engines only, none with the switch off.
   assert.equal(plan.caps.themeUsd, Math.round(plan.nav * 0.1));
-  assert.match(sp.reversion.rules.note, /theme cap on the account/, "the newest step (dated 2026-12-04, after the base's 2026-12-04 trial)");
-  assert.equal(sp.reversion.rules.date, "2026-12-04");
+  // (Later-dated steps, such as the limits for the whole book of 2026-12-23, sit above it.)
+  let themeStep = sp.reversion.rules; while (themeStep && themeStep.date > "2026-12-04") themeStep = themeStep.before;
+  assert.match(themeStep.note, /theme cap on the account/, "the newest step of its day (dated 2026-12-04, after the base's 2026-12-04 trial)");
+  assert.equal(themeStep.date, "2026-12-04");
   const themeIn = (r) => { for (let x = r; x; x = x.before) if (/theme cap on the account/.test(x.note || "")) return true; return false; };
   for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion"]) assert.ok(themeIn(sp[id].rules), `${id} gets the theme step`);
   assert.ok(!themeIn(sp.downside.rules), "Downside (puts) no theme step");

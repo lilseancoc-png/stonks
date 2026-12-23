@@ -39,10 +39,23 @@ its own confirm box:
 | Setting | Engines | Webull paper mirror |
 |---|---|---|
 | `ACCOUNT_LIMIT_OPEN_USD` | open option premium (signal and core option trades, at cost) plus the new trade must stay under it | open premium in the paper account (both records) plus the new order |
-| `ACCOUNT_LIMIT_DAY_LOSS_USD` | signal engines: today's closed results plus the open book's move since the day's first run; at or past it, no new signal trade that day | today's realized result from paper close fills |
+| `ACCOUNT_LIMIT_DAY_LOSS_USD` | the signal engines' result today: trades closed today plus how far the open ones have moved since the day's first run (`signalDayPnl`, `lib/engines/day-loss.mjs`); at or past it, no new signal trade that day | the same number, read off the engines' record; at or past it, no new signal-engine or Top Picks buy that day |
 | `ACCOUNT_LIMIT_NAME_USD` | money in one stock across every engine's open trades (options and shares, at cost) plus the new trade | the same in the paper account |
 | `ACCOUNT_LIMIT_NEW_PER_DAY` | new signal-engine trades opened today (ET) | new paper opens today (skipped and missed ones not counted) |
 | `ACCOUNT_LIMIT_SHARES_USD` | open engine stock at cost (every share trade, core holding and paper trial) plus the new share trade; option trades are not held by it | live stock lots in the paper account at fill price plus the new stock order (held at the default even when the saved settings cannot be read) |
+
+The daily loss stop counted different trades on the two sides until 2026-12-23:
+the engines counted their open and closed signal trades, the Webull mirror
+every paper close (core holdings and Top Picks included) and no open trade. Now
+both read one number. The marks a day starts from sit on the engines' record
+(`record.day`: `start`, each open trade's result before the day's first run,
+and `last`, its result at the end of the latest run, which is the next day's
+start). Core holdings and Top Picks are not in it, and the core engines'
+monthly buys are no longer held back by it at Webull. A trade opened by the
+latest run counts nothing yet, because an option is marked at the bid it could
+be sold for and would read as a loss before it has moved. With no engine record
+in hand the mirror falls back to the signal engines' trades closed at Webull
+today.
 
 The bake reads them through the Owner Settings preload (a repo variable,
 when set, wins). The mirror and the page read the saved setting from the

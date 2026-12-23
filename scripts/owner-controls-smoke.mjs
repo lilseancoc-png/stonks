@@ -267,8 +267,15 @@ await ok("mirror gate: Stop, Avoid and each account limit hold a new Webull open
   const gate = (env) => mirrorOpenGate(none, accountLimits(env), { nowMs: NOW_MS })(e, ledger, t);
   assert.match(gate({ ACCOUNT_LIMIT_NEW_PER_DAY: "2" }), /2 new trades a day/, "b and c opened today; the skipped d does not count");
   assert.equal(gate({ ACCOUNT_LIMIT_NEW_PER_DAY: "3" }), null);
+  // The daily loss stop reads the engines' own number for today (2026-12-23,
+  // lib/engines/day-loss.mjs); with no engine record in hand, the engine
+  // trades closed at Webull today. A Top Picks close (c) never counts.
+  assert.equal(gate({ ACCOUNT_LIMIT_DAY_LOSS_USD: "1" }), null, "c is a Top Picks trade");
+  ledger.trades.c.engine = "flow";
   assert.match(gate({ ACCOUNT_LIMIT_DAY_LOSS_USD: "600" }), /daily loss stop/, "c lost $600 on two contracts today");
   assert.equal(gate({ ACCOUNT_LIMIT_DAY_LOSS_USD: "601" }), null);
+  const both = (engineDay) => mirrorOpenGate(none, accountLimits({ ACCOUNT_LIMIT_DAY_LOSS_USD: "600" }), { nowMs: NOW_MS, engineDay })(e, ledger, t);
+  assert.equal(both(-599), null, "the engines' number wins over the closes here"); assert.match(both(-600), /daily loss stop/);
   assert.match(gate({ ACCOUNT_LIMIT_OPEN_USD: "1299" }), /open premium cap/, "$800 open + $500 new");
   assert.equal(gate({ ACCOUNT_LIMIT_OPEN_USD: "1300" }), null);
   assert.match(gate({ ACCOUNT_LIMIT_NAME_USD: "899" }), /cap on NEW/, "$400 held + $500 new");
@@ -281,7 +288,7 @@ await ok("mirror gate: share lots are priced per share, stay out of the option p
   const ledger = { trades: {
     s1: lot({ id: "s1", symbol: "SSS", engineEntryIso: later(-60 * 24) }),
     o1: ledgerTrade({ id: "o1", symbol: "OOO", engineEntryIso: later(-60 * 24) }),
-    s2: lot({ id: "s2", symbol: "XXX", state: "closed", openQty: 0, engineEntryIso: later(-60 * 24), closeFillIso: later(-10), closeFillPrice: 149, filledQty: 20, closedQty: 20 }),
+    s2: lot({ id: "s2", symbol: "XXX", engine: "technicals", state: "closed", openQty: 0, engineEntryIso: later(-60 * 24), closeFillIso: later(-10), closeFillPrice: 149, filledQty: 20, closedQty: 20 }),
   } };
   const g = (env, e, t) => mirrorOpenGate(none, accountLimits(env), { nowMs: NOW_MS })(e, ledger, t);
   const newShares = { structure: "shares", instrument: "stock", engineEntryPrice: 150, requestedQty: 20 };
@@ -468,7 +475,7 @@ await ok("book: the daily loss stop counts today's change from the first run's m
   const syms = symsN(NAMES), vs = views(syms);
   const st = emptyState(), rec = emptyRecord();
   stepBook(st, rec, bookInput(vs, { controls: ctlAt(null, BOOK_AM, accountLimits({ ACCOUNT_LIMIT_DAY_LOSS_USD: "100" })) }));
-  assert.equal(st.day.date, BOOK_TODAY);
+  assert.equal(rec.day.date, BOOK_TODAY); assert.equal(st.day, undefined, "kept on the record, where the Webull side reads it");
   assert.ok(rec.open.length >= 1);
   // Mark everything down 60% by the afternoon: the stop holds back new trades.
   const pm = "2026-11-16T20:30:00.000Z", ms = Date.parse(pm);

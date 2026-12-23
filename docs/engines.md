@@ -2158,7 +2158,8 @@ known (`lib/engines/nav-sizing.mjs`):
 - Per-trade caps: one share position 3% of the account; one option's premium
   0.5%; at most 10% of the contract's open interest (`sizing.oiPct`, `capBy:
   "open interest"`). The 200 / 100 contract caps stay.
-- Book caps (`navLimitWhy`, signal engines; engine stock counts core too):
+- Book caps (`navLimitWhy`, signal engines; engine stock counts core too; two
+  more on the whole book in "Limits for the whole book" below):
   one stock 5%, open risk (each open signal trade's risk at entry) 6%, option
   premium held 10%, engine stock 75% unless the Owner set
   `ACCOUNT_LIMIT_SHARES_USD` (then that cap applies, as before). Paper trials
@@ -2195,6 +2196,80 @@ Honest note: no per-engine weighting beat flat sizing in past tests; the
 budgets follow each engine's risk shape, not a measured edge. $0 AI. Off:
 Owner Settings → Data & desks → Strategy engines → Size engine trades from
 the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
+
+## Limits for the whole book (2026-12-23)
+
+Build 5 of the research build list, approved by the Owner on 2026-12-22. The
+caps above look at one trade, one stock or one sector group at a time. These
+two look at the whole paper book. Both need an account value ("Per-engine NAV
+sizing"); with none, and in the history test, neither applies. One dated rules
+step (30, key `|booklimits:`) on the six signal engines and Downside puts. $0
+AI. Test: `node scripts/book-limits-smoke.mjs` (the estimate, its score, the
+daily loss stop), `scripts/engines-smoke.mjs` (the two limits inside a run).
+
+**Tech cap** (`ENGINES_TECH_CAP`, `techCap`, `techWhyFor` in `book.mjs`).
+Mega-cap tech, Semis & hardware and Software & IT services (`TECH_GROUPS`)
+fall together, and with a 10% cap each (the theme cap) they could reach 30% of
+the account. While their open signal-engine longs together already cost
+`NAV.techPct` (20%, $2.0M at $10M), no engine opens another long on a stock in
+one of them; the skipped trade is a shadow trade. It is read the way the theme
+cap is: it holds back the next buy once the money already in is at the cap, so
+one trade can carry it a little over. Each group keeps its own 10% cap. Puts,
+funds, paper trials and the core engines are not held back and do not count;
+the page shows the core engines' own tech holdings beside it. In the history
+test it held back 40 of 4,345 trades, which made -0.06% on average: it costs
+little, and it is not there to earn more.
+
+**Bad-day estimate** (`lib/engines/bad-day.mjs`, math in `lib/book-risk.mjs`
+`badDayOf`). What the whole paper book (Top Picks and every engine, options
+and shares, at the size the Webull ledger holds) would lose on a 1-in-20 day.
+Two readings, and the larger one counts:
+
+1. the last year's daily moves on today's trades, every option repriced: the
+   13th worst of about 250 days;
+2. the same number scaled to how much the book has been swinging lately: the
+   recent size of those replayed daily results (each day back weighs 6% less)
+   over their size across the year.
+
+The second only ever raises the number. Before 2026-12-23 the site showed the
+first alone, which reads low in a rough patch: on the core engines' own book,
+2007 to 2026, it was passed on 6.9% of days where 5% were expected and 9.5% of
+volatile ones, against 5.2% and 5.4% for the larger of the two. The average
+estimate is about 10% higher. The daily moves are the bars the build already
+holds, finished sessions only; nothing is downloaded. The Owner's Book risk
+panel, `get_book_exposure` and this read the same function.
+
+**Bad-day limit** (`ENGINES_BOOK_LIMIT`, `badDayLimit`, `badDayWhy`). While the
+estimate is over `NAV.badDayPct` of the account (2%, $200,000 at $10M),
+Earnings, Macro, Technicals, Fundamentals, Flow and Downside open nothing new;
+the skipped trade is a shadow trade. It is read again after every trade a run
+opens. Not held back:
+
+- exits, ever;
+- a hedge: a trade that would have gained on the book's worst replayed days (a
+  put on a stock that fell on them, a fund that rose), and the event desk's
+  protect puts;
+- Reversion. It buys after sharp falls, which is when the estimate is highest,
+  and in the history test the days after panics were its best trades;
+- paper trials (small fixed lots) and the core engines' monthly holdings, which
+  do count in the estimate. The event desk's reaction trades are sized on a
+  whole risk budget, so they are held back.
+
+No account value, no daily moves, or moves more than two sessions old: no
+limit, and the page says why. The 2% is a judgment call: with every cap full
+the book would be over it on 15% of days, and the core holdings alone peaked at
+1.13%.
+
+**Its score** (`state.badDay`, `stepBadDay`). The day's last estimate and the
+trades behind it are kept, and once the next session has closed those trades
+are run through that session's own moves. A loss past the estimate is a miss;
+about 12 or 13 in 250 days are expected, and 20 asks for another look at the
+formula. The year's replay alone is scored beside it. Shown on All engines
+under "Limits for the whole book" (`view.badDay`, `view.review.tech`).
+
+**The daily loss stop's count** moved to `lib/engines/day-loss.mjs`, so the
+engines and the Webull mirror read one number: docs/owner-controls.md
+"Account limits". The stop itself is still off unless the Owner sets it.
 
 ## Core rebalance (2026-12-22)
 
@@ -2309,7 +2384,8 @@ signal-engine long cost against the account, `NAV.themePct` (10%, so $1.0M at
 a $10M account; `caps.themeUsd`), with no minimum count; a dated rules step on
 the six signal engines (`NAV.themeDate`, added in `navSpecs`). With no account
 value the share-of-longs rule above still applies. `reviewView` shows both
-(`basis`, `navCapUsd`, each group's `pctNav`).
+(`basis`, `navCapUsd`, each group's `pctNav`). Since 2026-12-23 the three
+tech groups also share one 20% cap ("Limits for the whole book").
 
 **Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:
 stepped buying on deeper dips). When Reversion holds a washout or
