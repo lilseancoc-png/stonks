@@ -76,7 +76,7 @@ const gsh = (sym, why, pnl, extra = {}) => ({ symbol: sym, side: 'put', setup: '
 view.gates = gateScoreboard({ engines: {
   fundamentals: { shadow: { open: [gsh('NVDA', 'news gate: a news spike with a brightening tone (4x its usual news volume, tone +1.5) blocks new puts', -4, { exitDate: null, status: null })],
     closed: [gsh('AMD', 'event gate: guidance cut (surprise -2, high impact) not priced in yet blocks new longs', 12, { side: 'call', status: 'gate-cleared', clearedBy: 'FUN:AMD-C-11/19/26-11:00', gateHold: true })] } },
-  reversion: { shadow: { open: [], closed: [gsh('MU', 'credit gate: its bonds read as distress (1250bp over Treasuries) blocks new longs', -20, { side: 'call', contract: { structure: 'shares', shares: 10, mid: 100 } })] } },
+  reversion: { shadow: { open: [gsh('AVGO', 'story gate: a major story getting worse (Investigations) blocks new longs', -2, { side: 'call', exitDate: null, status: null })], closed: [gsh('MU', 'credit gate: its bonds read as distress (1250bp over Treasuries) blocks new longs', -20, { side: 'call', contract: { structure: 'shares', shares: 10, mid: 100 } })] } },
 } }, { enabled: true });
 const stamped = view.engines.find((e) => e.id === 'technicals').open[0];
 assert.ok(stamped, 'the fixture has an open Technicals trade');
@@ -189,7 +189,11 @@ try {
     }
     // Gate shadows (2026-12-03, measure only).
     const gatesText = await s.page.locator('#eng-all-gates').innerText();
-    check(/What the news, event and credit gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    // The shipped app.js may trail its renderer until the next build
+    // regenerates it: ask for the storyline row only of a client that has it.
+    const shippedHasStoryGate = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Storyline gate');
+    check(/What the news, event.* gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
+    if (shippedHasStoryGate) check(/Storyline gate/.test(gatesText), 'the gate scoreboard renders the storyline gate');
     check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
     check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
         if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');

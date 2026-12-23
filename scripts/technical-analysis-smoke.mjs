@@ -134,7 +134,9 @@ ok("paper trials: each switch retires its setup; on by default; the rules note b
   assert.equal(S.technicals.setups["fib-pullback"].trial, true);
   assert.equal(S.reversion.setups["channel-low"].trial, true);
   // The entry EV gate (rules step 19, 2026-12-04) sits on top of the trials.
-  const preEv = (r) => (/\|ev:[^|]*$/.test(r?.key || "") ? r.before : r);
+  // The storyline pack (step 22, 2026-12-22) on top of that.
+  const preStory = (r) => (/\|story:[^|]*$/.test(r?.key || "") ? r.before : r);
+  const preEv = (r) => { const x = preStory(r); return /\|ev:[^|]*$/.test(x?.key || "") ? x.before : x; };
   assert.match(preEv(S.technicals.rules).key, /\|trials6:fibPullback$/);
   assert.match(preEv(S.reversion.rules).key, /\|trials6:channelLow$/);
   assert.ok(!/FIB_BENCH|CHL_BENCH/.test(preEv(S.technicals.rules).note + preEv(S.reversion.rules).note), "bench placeholders filled");
