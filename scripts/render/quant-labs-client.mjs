@@ -13,7 +13,7 @@ export function renderQuantLabsJs() {
   return `
   // ---- Quant labs (Owner page) -----------------------------------------------
   var qlState = { data: null, fetchedAt: 0, error: null, pending: null };
-  var QL_TABS = [['summary', 'Summary'], ['odds', 'Market odds'], ['calibration', 'Calibration'], ['factors', 'Factors'], ['vol', 'Volatility'], ['filings', 'Annual reports'], ['registry', 'Registry']];
+  var QL_TABS = [['summary', 'Summary'], ['odds', 'Market odds'], ['calibration', 'Calibration'], ['factors', 'Factors'], ['vol', 'Volatility'], ['filings', 'Company reports'], ['registry', 'Registry']];
   var QL_STATUS = { working: ['Working', 'evb-s-pass'], weak: ['Weak', 'evb-s-unclear'], 'no-skill': ['No skill', 'evb-s-fail'], thin: ['Too few cases', 'evb-s-collect'] };
   var QL_CAL = {
     chance: { good: ['Honest and useful', 'evb-s-pass'], flat: ['Honest, adds little', 'evb-s-unclear'], over: ['States too high', 'evb-s-fail'], under: ['States too low', 'evb-s-fail'], uneven: ['Uneven', 'evb-s-unclear'], worse: ['Worse than the average', 'evb-s-fail'], few: ['Collecting', 'evb-s-collect'] },
@@ -48,7 +48,7 @@ export function renderQuantLabsJs() {
   // ---- Summary ---------------------------------------------------------------
   function qlSummaryHtml(d){
     var card = d.card || null, cal = (d.calibration && d.calibration.summary) || {}, reg = (d.registry && d.registry.summary) || {};
-    var vol = d.vol || {}, fil = d.filings || {}, fac = d.factors || {};
+    var vol = d.vol || {}, fil = d.filings || {}, qr = fil.quarter || {}, fac = d.factors || {};
     var six = null; ((card && card.fall) || []).forEach(function(t){ if (t.id === 'fall10_6m') six = t; });
     var kpis = [
       ['10%+ fall within 6 months', six ? qlFrac(six.p) + ' <small>normal ' + qlFrac(six.base) + '</small>' : '—', 'Chance the S&P 500 closes 10% or more below its latest close within 6 months, against how often that happened since 1962'],
@@ -68,9 +68,9 @@ export function renderQuantLabsJs() {
     ((hist && hist.rows) || []).forEach(function(r){ if (r.verdict === 'holds') passed++; });
     lines.push('<li>' + qlJump('factors', 'Factors') + ': ' + (hist ? passed + ' of ' + hist.rows.length + ' price factors passed the history test on the covered stocks (bar: t ' + slpNum(hist.tBar, 2) + ' after ' + hist.trials + ' tries).' : 'no history test on the covered stocks on file yet.') + (fac.universe && fac.universe.factors ? ' On the 500 largest US companies, ' + qlUniversePassed(fac.universe).length + ' of ' + fac.universe.factors.length + ' factors held up.' : '') + (fac.gradeVs && fac.gradeVs.status === 'ok' ? ' Factors explain ' + qlFrac(fac.gradeVs.r2) + ' of today\\'s grade.' : '') + '</li>');
     lines.push('<li>' + qlJump('vol', 'Volatility') + ': ' + (vol.status === 'ok' ? 'forecast model ' + escapeHtml(QL_MODEL[vol.model] || vol.model) + '; the median stock\\'s options sit ' + slpPts(vol.summary && vol.summary.medianPremium) + ' points against the forecast.' : 'not available yet.') + '</li>');
-    lines.push('<li>' + qlJump('filings', 'Annual reports') + ': ' + (fil.read ? fil.read + ' compared with the year before, ' + ((fil.summary && fil.summary.rewritten) || 0) + ' with a rewritten risk section.' : 'collecting, a few companies per build.') + '</li>');
+    lines.push('<li>' + qlJump('filings', 'Company reports') + ': ' + (fil.read ? fil.read + ' annual reports compared with the year before, ' + ((fil.summary && fil.summary.rewritten) || 0) + ' with a rewritten risk section.' : 'annual reports are being collected, a few companies per build.') + (qr.read ? ' ' + qr.read + ' newest quarterly reports read: ' + ((qr.summary && qr.summary.grew) || 0) + ' with a longer risk section, ' + ((qr.summary && qr.summary.fresh) || 0) + ' with new risks.' : '') + '</li>');
     lines.push('<li>' + qlJump('registry', 'Registry') + ': ' + (reg.holds || 0) + ' of ' + (reg.total || 0) + ' trade books hold up once the number of things tried is counted; ' + (reg.losing || 0) + ' are losing.</li>');
-    return '<p class="evb-lead">Six measurement labs, rebuilt on every full build with no AI call. Each one answers a plain question: how likely is a market fall, are the site\\'s stated chances honest, what do the grade and the trades lean on, are options priced over or under the moves to come, what changed in the annual reports, and which results would survive counting every attempt.</p>' +
+    return '<p class="evb-lead">Six measurement labs, rebuilt on every full build with no AI call. Each one answers a plain question: how likely is a market fall, are the site\\'s stated chances honest, what do the grade and the trades lean on, are options priced over or under the moves to come, what changed in the annual and quarterly reports, and which results would survive counting every attempt.</p>' +
       slpKpis(kpis) + '<ul class="ql-lines">' + lines.join('') + '</ul>';
   }
 
@@ -365,16 +365,40 @@ export function renderQuantLabsJs() {
       (v.tradesMatched ? '<p class="evb-note">Closed Top Picks single options by the premium on the day they opened (' + v.tradesMatched + ' matched):</p>' + slpTable([['Premium at entry'], ['Trades', 1], ['Won', 1], ['Average result', 1]], bands) : '<p class="evb-note">No closed single-option trade has a premium on its entry day yet.</p>');
   }
 
-  // ---- Annual reports --------------------------------------------------------
-  function qlFilingDetail(r){
+  // ---- Company reports: quarterly, then annual -------------------------------
+  function qlFilingDetail(r, quarterly){
     var out = '';
-    if (r.newTerms && r.newTerms.length) out += '<p class="evb-note"><strong>Words that are new this year:</strong> ' + escapeHtml(r.newTerms.join(', ')) + '</p>';
+    if (r.newTerms && r.newTerms.length) out += '<p class="evb-note"><strong>Words that are new' + (quarterly ? '' : ' this year') + ':</strong> ' + escapeHtml(r.newTerms.join(', ')) + '</p>';
     if (r.goneTerms && r.goneTerms.length) out += '<p class="evb-note"><strong>Words that dropped out:</strong> ' + escapeHtml(r.goneTerms.join(', ')) + '</p>';
-    if (r.sample && r.sample.length) out += '<p class="evb-note"><strong>New paragraphs (opening words):</strong></p><ul class="ql-lines">' + r.sample.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>';
+    if (r.sample && r.sample.length) out += '<p class="evb-note"><strong>' + (r.mode === 'short' ? 'What it says (opening words):' : 'New paragraphs (opening words):') + '</strong></p><ul class="ql-lines">' + r.sample.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>';
     return out;
+  }
+  // The newest 10-Q's risk section against the last report with a full one.
+  var QL_QMODE = { same: 'Says nothing material changed', short: 'Short note of changes', partial: 'Lists changes only' };
+  function qlQuarterHtml(q){
+    if (!q) return '';
+    var head = qlH('Newest quarterly reports') + '<p class="evb-note">A company that adds pages of new risks between annual reports says so here first. This compares each covered company\\'s newest quarterly report with its last annual report and the quarterly reports since, with no AI.</p>';
+    var failed = (q.failed && q.failed.length) ? '<p class="evb-note">Could not be compared: ' + escapeHtml(q.failed.map(function(x){ return x.s + (x.why ? ' (' + x.why + ')' : ''); }).join(', ')) + '.</p>' : '';
+    if (!q.rows || !q.rows.length) return head + '<p class="hint">Collecting: each build reads a few companies\\' newest 10-Q from the SEC' + (q.waiting != null ? ' (' + q.waiting + ' still to read)' : '') + '.</p>' + failed;
+    var sum = q.summary || {};
+    function detail(r){ return qlFilingDetail(r, true); }
+    var cols = [
+      { label: '', nosort: true, cell: function(r){ return detail(r) ? VIEWS.expandHtml('Show what changed') : ''; } },
+      { label: 'Stock', cell: function(r){ return '<b>' + escapeHtml(r.s) + '</b>'; }, sort: function(r){ return r.s; } },
+      { label: 'Flag', cell: function(r){ return r.flag === 'grew' ? qlPill(['Grew', 'evb-s-unclear']) : r.flag === 'new' ? qlPill(['New risks', 'evb-s-unclear']) : ''; }, sort: function(r){ return r.flag || ''; } },
+      { label: 'Filed', cell: function(r){ return escapeHtml(evbDate(r.filed)); }, sort: function(r){ return r.filed; } },
+      { label: 'Risk section', cell: function(r){ return QL_QMODE[r.mode] ? escapeHtml(QL_QMODE[r.mode]) : 'Against the ' + escapeHtml(r.prevForm || '') + ' of ' + escapeHtml(evbDate(r.prevFiled)); }, sort: function(r){ return r.mode; } },
+      { label: 'Length', num: true, title: 'Words in the risk section, and the change from the report it is set against', cell: function(r){ return r.mode === 'same' ? '—' : (r.words || 0).toLocaleString('en-US') + (r.wordsChg == null ? '' : ' <span class="crd-dim">' + slpPts(r.wordsChg, 0) + '%</span>'); }, sort: function(r){ return r.wordsChg == null ? -1000 : r.wordsChg; } },
+      { label: 'New paragraphs', num: true, title: 'Paragraphs with no close match in the last annual report or any quarterly report since, and their share of the section', cell: function(r){ return r.added == null ? '—' : r.added + ' <span class="crd-dim">' + qlFrac(r.addedShare) + '</span>'; }, sort: function(r){ return r.added == null ? -1 : r.added; } },
+    ];
+    return head + slpKpis([['Quarterly reports read', String(q.read || 0)], ['Grew', String(sum.grew || 0), 'The whole risk section is at least a quarter longer than the last whole one'], ['New risks', String(sum.fresh || 0), 'Five or more new paragraphs'], ['Nothing changed', String(sum.same || 0), 'The report says no risk factor changed materially'], ['Still to read', q.waiting == null ? '—' : String(q.waiting)]]) +
+      VIEWS.tableHtml(cols, q.rows, { key: 'ql-quarter', tall: q.rows.length > 16, cls: 'ql-table', empty: 'No quarterly reports read yet.', detail: detail }) + failed;
   }
   function qlFilingsHtml(d){
     var f = d.filings || {};
+    return qlStale(f) + qlQuarterHtml(f.quarter) + (f.quarter ? qlH('Annual reports') : '') + qlAnnualHtml(f);
+  }
+  function qlAnnualHtml(f){
     var lead = '<p class="evb-lead">Companies mostly copy last year\\'s risk section into this year\\'s annual report. When one rewrites it, something changed. This lab compares the two newest annual reports for each covered company, word for word, with no AI.</p>';
     if (!f.rows || !f.rows.length){
       return lead + '<p class="hint">Collecting: the build reads a few companies\\' reports from the SEC each time it runs' + (f.waiting != null ? ' (' + f.waiting + ' still to read)' : '') + '. The first comparisons appear after the next builds.</p>' +
@@ -391,7 +415,7 @@ export function renderQuantLabsJs() {
       { label: 'Length', num: true, title: 'Words in the risk section, and the change from last year', cell: function(r){ return (r.words || 0).toLocaleString('en-US') + ' <span class="' + slpSign(r.wordsChg) + '">' + (r.wordsChg == null ? '' : slpPts(r.wordsChg, 0) + '%') + '</span>'; }, sort: function(r){ return r.words; } },
       { label: 'Flag', cell: function(r){ return r.flag === 'rewritten' ? qlPill(['Rewritten', 'evb-s-unclear']) : r.flag === 'copied' ? qlPill(['Copied', 'evb-s-collect']) : ''; }, sort: function(r){ return r.flag || ''; } },
     ];
-    return qlStale(f) + lead +
+    return lead +
       slpKpis([['Reports compared', String(f.read || 0)], ['Median similarity', qlFrac(sum.medianSim)], ['Rewritten', String(sum.rewritten || 0), 'Among the least similar fifth, with a tenth or more of the paragraphs new'], ['Copied', String(sum.copied || 0), 'Almost no new paragraphs'], ['Still to read', f.waiting == null ? '—' : String(f.waiting)]]) +
       VIEWS.tableHtml(cols, f.rows, { key: 'ql-filings', tall: f.rows.length > 16, cls: 'ql-table', empty: 'No reports compared yet.', detail: qlFilingDetail }) +
       '<p class="evb-note">Whether a rewritten risk section is followed by weaker returns is a known research finding in large samples; it is not proven here. With 85 companies and one report a year each, this is a reading aid, not a signal.</p>';

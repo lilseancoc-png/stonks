@@ -18,7 +18,9 @@ import { ownerSettingsSection } from './owner-settings-client.mjs';
 import { ownerTradesSection } from './owner-trades-client.mjs';
 import { runningCostsSection } from './running-costs-client.mjs';
 import { dataArchiveSection } from './data-archive-client.mjs';
+import { nightlyAnalystSection } from './nightly-analyst-client.mjs';
 import { eventDeskSection } from './event-desk-client.mjs';
+import { storylinesSection } from './storylines-client.mjs';
 import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } from './site-map.mjs';
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
@@ -63,6 +65,7 @@ const SIDE_NAV_ICONS = {
   'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
+  'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
   'pending-buyouts': '<rect x="2" y="5" width="8" height="14" rx="2"/><rect x="14" y="5" width="8" height="14" rx="2"/><path d="M7 12h10m-3-3 3 3-3 3"/>',
   home: '<path d="m3 9.8 9-7.3 9 7.3V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20Z"/><path d="M9.5 21.5V14h5v7.5"/>',
   brief: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V6"/><path d="M18 14h-8M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>',
@@ -1071,7 +1074,7 @@ function spilloverSection() {
 function quantLabsSection() {
   return `<section class="card" id="quant-labs-section">
     <header class="card-header"><h2 class="card-title">Quant labs</h2><span class="card-eyebrow">Owner · measurement only</span></header>
-    <div class="owner-lab-intro"><div><h3>How likely, how honest, and would it survive a recount?</h3><p>The chance of a 10% or 20% market fall and of a recovery, fitted on S&amp;P 500 history since 1962; a check of every chance, score and range the site states against what happened; what the grade and the trades lean on; each stock's volatility forecast against its option prices; what changed in the annual reports; and a registry that counts every attempt behind a result. No AI. Nothing here changes a pick, a grade or the Track Record.</p></div><button type="button" class="book-more" data-owner-labs-refresh>Refresh labs</button></div>
+    <div class="owner-lab-intro"><div><h3>How likely, how honest, and would it survive a recount?</h3><p>The chance of a 10% or 20% market fall and of a recovery, fitted on S&amp;P 500 history since 1962; a check of every chance, score and range the site states against what happened; what the grade and the trades lean on; each stock's volatility forecast against its option prices; what changed in the annual and quarterly reports; and a registry that counts every attempt behind a result. No AI. Nothing here changes a pick, a grade or the Track Record.</p></div><button type="button" class="book-more" data-owner-labs-refresh>Refresh labs</button></div>
     <p class="hint" id="owner-labs-status" role="status" aria-live="polite">The labs load on first open.</p>
     <div id="quant-labs-root" class="evb-root rgl-root slp-root ql-root"></div>
   </section>`;
@@ -1393,7 +1396,7 @@ function unusualFlowSection() {
       <span class="card-eyebrow" id="flow-eyebrow" aria-live="polite"></span>
     </header>
     <div id="flow-body" class="flow-body">
-      <div data-owner-only>${infoNote('What counts as unusual flow?', `<p>Discovery stays broad: 5–50% OTM contracts with vol &gt; OI that picked up at least the stock&rsquo;s own bar this hour remain visible as block/sweep candidates. The bar is 1% of the stock&rsquo;s normal full-day option volume for contracts expiring within 2 weeks (0.5% further out), between 500 and 4,000 contracts (250 to 2,000 further out); a stock with under a week of history uses 4,000 / 2,000. The first scan after the 9:30 open counts each contract&rsquo;s volume since the open. The <strong>decision queue</strong> is stricter: it credits only ask/above-ask execution, requires material premium (normally $100k, or $50k when repeated, or $25k when aggressive demand spans multiple strikes), rejects quoted spreads wider than 35% of midpoint, and demands extra support for far-OTM or penny contracts. Midpoint prints remain evidence but are not called directional, and an old or closed-session scan is never called executable. Each chip shows <strong>volume-to-OI</strong> and hourly premium; 🔥 ×N marks repeats over five trading days. A single hour&rsquo;s flags are a <strong>small sample</strong> &mdash; treat one print as a watch, not a confirmed positioning shift. FINRA ATS volume is shown as a <strong>secondary, delayed context signal</strong> with dark-pool share of matching weekly consolidated volume and week-over-week change; it never changes the live flow direction or actionability call. Flow is a watchlist input, not an entry: calls can be sold, puts can be hedges, and every read still needs confirmation from the underlying price, volume, and structure. Hourly scan, front 2 expirations.</p>`)}</div>
+      <div data-owner-only>${infoNote('What counts as unusual flow?', `<p>Discovery stays broad: 5–50% OTM contracts with vol &gt; OI that picked up at least the stock&rsquo;s own bar this hour remain visible as block/sweep candidates. The bar is 1% of the stock&rsquo;s normal full-day option volume for contracts expiring within 2 weeks (0.5% further out), between 500 and 4,000 contracts (250 to 2,000 further out); a stock with under a week of history uses 4,000 / 2,000. The first scan after the 9:30 open counts each contract&rsquo;s volume since the open. The <strong>decision queue</strong> is stricter: it credits only ask/above-ask execution, requires material premium (normally $100k, or $50k when repeated, or $25k when aggressive demand spans multiple strikes), rejects quoted spreads wider than 35% of midpoint, and demands extra support for far-OTM or penny contracts. Midpoint prints remain evidence but are not called directional, and an old or closed-session scan is never called executable. Each chip shows <strong>volume-to-OI</strong> and hourly premium; 🔥 ×N marks repeats over five trading days. A single hour&rsquo;s flags are a <strong>small sample</strong> &mdash; treat one print as a watch, not a confirmed positioning shift. FINRA ATS volume is shown as a <strong>secondary, delayed context signal</strong> with dark-pool share of matching weekly consolidated volume and week-over-week change; it never changes the live flow direction or actionability call. Flow is a watchlist input, not an entry: calls can be sold, puts can be hedges, and every read still needs confirmation from the underlying price, volume, and structure. Hourly scan of the nearest expiration, the next two weekly ones and the next monthly.</p>`)}</div>
       <div id="flow-decision" class="flow-decision" aria-live="polite"></div>
       <div class="flow-controls" role="toolbar" aria-label="Filter unusual flow">
         <label class="flow-search">
@@ -1478,7 +1481,7 @@ function gexSection() {
       <span class="card-eyebrow" id="gex-eyebrow" aria-live="polite"></span>
     </header>
     ${infoNote('What is gamma exposure (GEX)?', `<p>This is an open-interest-based <strong>GEX proxy</strong> per strike and expiration: <code>Γ × OI × 100 × spot² × 1%</code>, with Black-Scholes gamma computed from each contract's implied vol. The display applies the conventional call-positive / put-negative convention, so a cell is call GEX minus put GEX. That convention is useful for locating concentrations, walls, and a model-implied flip, but <strong>open interest does not reveal whether dealers are actually long or short each contract</strong>. The sign is therefore a scenario proxy, not observed dealer inventory. It is a snapshot of listed OI at one scan, not a time series and not a dealer-inventory count.</p>
-      <p>Rows are strikes centered on spot; columns are expirations, near-term first, and <strong>Net&nbsp;Σ proxy</strong> sums the shown expirations. The largest call- and put-side gamma concentrations form the <strong>gamma call wall</strong> (<span class="gex-key-pos">CW</span>) and <strong>gamma put wall</strong> (<span class="gex-key-neg">PW</span>). The open-interest tracker below has its own <strong>OI walls</strong>: the strikes with the most open contracts in the front two expirations. The two can name different strikes because gamma weighs each contract by how close it is to spot and to expiry, across eight expirations. A <span class="gex-key-pos">positive proxy</span> carries a stabilizing/pinning bias under the conventional sign assumption; a <span class="gex-key-neg">negative proxy</span> carries an amplifying bias. Confirm those scenarios with actual price and share volume rather than treating the sign as fact. OI is end-of-session data published the next morning; only spot refreshes intraday.</p>`)}
+      <p>Rows are strikes centered on spot; columns are expirations, near-term first, and <strong>Net&nbsp;Σ proxy</strong> sums the shown expirations. The largest call- and put-side gamma concentrations form the <strong>gamma call wall</strong> (<span class="gex-key-pos">CW</span>) and <strong>gamma put wall</strong> (<span class="gex-key-neg">PW</span>). The open-interest tracker below has its own <strong>OI walls</strong>: the strikes with the most open contracts in the next two weekly expirations and the next monthly. The two can name different strikes because gamma weighs each contract by how close it is to spot and to expiry, across eight expirations. A <span class="gex-key-pos">positive proxy</span> carries a stabilizing/pinning bias under the conventional sign assumption; a <span class="gex-key-neg">negative proxy</span> carries an amplifying bias. Confirm those scenarios with actual price and share volume rather than treating the sign as fact. OI is end-of-session data published the next morning; only spot refreshes intraday.</p>`)}
     <div class="gex-controls" role="toolbar" aria-label="Gamma exposure controls">
       <div class="gex-control gex-control-ticker">
         <span class="gex-control-label" id="gex-symbol-label">Ticker</span>
@@ -1517,7 +1520,7 @@ function oiTrackerSection() {
   // Card shell only — per-ticker rows render client-side from
   // data/oi-tracker.json, lazy-fetched on tab entry (populated by
   // scripts/scan-oi.mjs; the manifest carries only oiMeta). Twice-daily scan,
-  // front 2 expirations (this week + next week).
+  // the next two weekly expirations and the next monthly.
   return `<section class="card oi-card" id="oi-section">
     <header class="card-header oi-card-header">
       <button type="button" id="oi-collapse" class="oi-collapse-btn" aria-expanded="true" aria-controls="oi-body" title="Collapse section">
@@ -2488,6 +2491,9 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-owner-market-brief" role="region" aria-labelledby="page-tab-owner-market-brief" hidden>
     ${ownerMarketBriefSection()}
   </div>
+  <div class="page-pane" id="page-pane-nightly-analyst" role="region" aria-labelledby="page-tab-nightly-analyst" hidden>
+    ${nightlyAnalystSection()}
+  </div>
   <div class="page-pane" id="page-pane-market" role="region" aria-labelledby="page-tab-market" hidden>
   <div class="mr-line" data-mr-line="market" role="region" aria-label="Market risk reads" hidden></div>
   ${marketAnalysisSection()}
@@ -2540,6 +2546,7 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-open-picks" role="region" aria-labelledby="page-tab-open-picks" hidden>
   ${openPicksSection()}
   ${eventDeskSection()}
+  ${storylinesSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="position" aria-labelledby="owner-tool-position-title">
       <header class="owner-suite-head">
         <div><span>Private tool</span><h3 id="owner-tool-position-title">Check a position you hold</h3></div>

@@ -189,6 +189,60 @@ export function renderValuationLabJs() {
       (mrows ? '<h4>Inputs we collect but some names lack</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>Input</th><th>Missing for</th></tr></thead><tbody>' + mrows + '</tbody></table></div>' : '') +
       (nrows ? '<h4>Data the site does not collect yet</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>What and why</th><th>Free source</th></tr></thead><tbody>' + nrows + '</tbody></table></div>' : '') + '</details>';
   }
+  // Reality checks (2026-12-22): the growth the price needs against how often
+  // companies like it delivered that, red flags in its own SEC filings, and
+  // how much of its sales rest on a few customers.
+  var VL_FLAG = { serious: ['Red flag', 'high'], watch: ['Watch', 'medium'], clear: ['Clear', 'ok'], unread: ['Not read yet', 'medium'] };
+  function vlSafeLink(u){ var s = String(u || ''); return s.indexOf('https://') === 0 ? s : ''; }
+  function vlFiledHtml(fl){
+    if (!fl) return '';
+    var lv = VL_FLAG[fl.level] || VL_FLAG.unread;
+    var li = (fl.items || []).map(function(x){
+      var link = vlSafeLink(x.link);
+      return '<li>' + escapeHtml(x.label) + (x.open ? '' : ' <span class="hint">(' + (x.cured ? 'since filed, ' + escapeHtml(x.cured) : 'past') + ')</span>') + ' · ' + escapeHtml(x.form || '') + ' ' + escapeHtml(x.date || '') + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Filing</a>' : '') + (x.quote ? '<div class="vl-news-n">"' + escapeHtml(String(x.quote).slice(0, 320)) + '"</div>' : '') + '</li>';
+    }).join('');
+    return '<h4 class="slp-h4">Its own SEC filings</h4><p><span class="vl-news-imp vl-news-' + lv[1] + '">' + lv[0] + '</span> ' + (li ? '' : escapeHtml(fl.read || '')) + '</p>' + (li ? '<ul class="ql-lines">' + li + '</ul>' : '');
+  }
+  function vlCustomersHtml(c){
+    if (!c || !((c.customers || []).length || (c.groups || []).length)) return '';
+    var rows = (c.customers || []).concat(c.groups || []).map(function(x){ return escapeHtml(x.name) + ' ' + Math.round(x.share * 100) + '%' + (x.segment ? ' (' + escapeHtml(x.segment) + ')' : ''); }).join(' · ');
+    return '<h4 class="slp-h4">Largest customers</h4><p>' + rows + ' <span class="hint">of revenue, ' + escapeHtml(c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + escapeHtml(c.periodEnd || '') + (vlFin(c.topSum) && c.customers.length > 1 ? ' (together ' + Math.round(c.topSum * 100) + '%)' : '') + '. As named in its ' + escapeHtml(c.form || 'SEC') + ' report; companies must list customers of 10% or more.</span></p>';
+  }
+  function vlChecksHtml(row, a){
+    var o = a.outside, parts = '';
+    if (o && o.lines && o.lines.length){
+      var tag = o.level === 'rare' ? ['Rare', 'high'] : o.level === 'uncommon' ? ['Uncommon', 'medium'] : ['In line with history', 'ok'];
+      parts += '<h4 class="slp-h4">Growth the price needs, against history</h4><p><span class="vl-news-imp vl-news-' + tag[1] + '">' + tag[0] + '</span> <button type="button" class="vl-preset' + (vlState.scenario === 'outside' ? ' vl-on' : '') + '" data-vl-preset="outside" title="Set growth to what the middle company like it went on to do">Try the outside view</button></p><ul class="ql-lines">' +
+        o.lines.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' + (row.outside && row.outside.caveat ? '<p class="hint">Fiscal years since ' + escapeHtml(row.outside.from) + '. ' + escapeHtml(row.outside.caveat) + '</p>' : '');
+    }
+    parts += vlFiledHtml(row.filings) + vlCustomersHtml(row.concentration);
+    return parts ? '<div class="vl-card vl-news" id="vl-checks"><h3 class="vl-h3">Reality checks</h3>' + parts + '</div>' : '';
+  }
+  // What the market has priced (2026-12-22): the growth today's price needs
+  // beside the analysts' and the company's own guide, and the chances option
+  // prices put on this stock's key prices.
+  var VL_GAP = { 'much-less': ['Priced for far less', 'medium'], less: ['Priced for a little less', 'ok'], same: ['In line', 'ok'], more: ['Priced for a little more', 'ok'], 'much-more': ['Priced for far more', 'high'] };
+  function vlChance(p){ return !vlFin(p) ? '—' : p < 0.01 ? 'under 1%' : p > 0.99 ? 'over 99%' : Math.round(p * 100) + '%'; }
+  function vlWhole(x){ return vlFin(x) && x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : vlMoney(x); }
+  function vlDay(iso){ var d = new Date(String(iso) + 'T12:00:00Z'); return isFinite(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''; }
+  function vlOutlookHtml(row){
+    var g = row.gap, o = row.odds, html = '';
+    if (!g && !o) return '';
+    if (g){
+      var t = VL_GAP[g.verdict];
+      html += (t ? '<p><span class="vl-news-imp vl-news-' + t[1] + '">' + t[0] + '</span></p>' : '') + '<ul class="ql-lines">' + (g.lines || []).map(function(x){
+        var link = g.gpuRent && x === g.gpuRent.line ? vlSafeLink(g.gpuRent.url) : '';
+        return '<li>' + escapeHtml(x) + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Market</a>' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    if (o && (o.expiries || []).length){
+      html += '<h4 class="slp-h4">Odds from option prices</h4><div class="acc-tscroll"><table class="acc-qtable vu-table vl-odds" data-nosort><thead><tr><th scope="col">Price</th>' + o.expiries.map(function(e){ return '<th scope="col" class="num">By ' + escapeHtml(vlDay(e.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td><b>Range covering 80%</b></td>' + o.expiries.map(function(e){ return '<td class="num">' + (vlFin(e.lo) && vlFin(e.hi) ? vlWhole(e.lo) + ' to ' + vlWhole(e.hi) : '—') + '<small>usual move ±' + vlNum(e.movePct, 0) + '%</small></td>'; }).join('') + '</tr>' +
+        (o.levels || []).map(function(l){ return '<tr><td><b>' + (l.side === 'below' ? 'Below ' : 'Above ') + vlWhole(l.price) + '</b><div class="vl-detail">' + escapeHtml(l.label) + ', ' + vlPct(l.awayPct, 0) + ' from here</div></td>' + l.odds.map(function(x){ return '<td class="num">' + (x ? vlChance(x.past) + '<small>touches it: ' + vlChance(x.touch) + '</small>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="hint">The chance of closing past each price on that date, and of touching it on the way (about twice that). ' + escapeHtml(vlState.data && vlState.data.oddsNote || '') + '</p>';
+    }
+    return '<div class="vl-card" id="vl-outlook"><h3 class="vl-h3">What the market has priced</h3>' + html + '</div>';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -198,7 +252,7 @@ export function renderValuationLabJs() {
       var head = '<span class="vl-news-imp vl-news-' + escapeHtml(n.impact || 'medium') + '">' + escapeHtml(n.impact === 'high' ? 'High impact' : 'Medium impact') + '</span>' + (n.review ? '<span class="vl-news-rev">Needs review</span>' : '') +
         ' <b>' + escapeHtml(n.label || n.type || 'News') + '</b>' + (vlFin(n.surprise) ? ' (surprise ' + (n.surprise > 0 ? '+' : '') + n.surprise + ')' : '') + (when ? ' · ' + escapeHtml(when) : '');
       var what = n.detail || n.title || '';
-      if (vlFin(pr.afterSpyPct)) bits.push('Stock ' + vlPct(pr.afterSpyPct) + ' after SPY since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
+      if (vlFin(pr.ownPct) || vlFin(pr.afterSpyPct)) bits.push('Stock ' + (vlFin(pr.ownPct) ? vlPct(pr.ownPct) + (pr.vs === 'the market' || !pr.vs ? ' after the market' : ' against ' + pr.vs + (vlFin(pr.groupPct) ? ' (which moved ' + vlPct(pr.groupPct) + ')' : '')) : vlPct(pr.afterSpyPct) + ' after SPY') + ' since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
       if (n.preset && vlFin(n.modelMovePct)) bits.push('Matching input change moves the model value ' + vlPct(n.modelMovePct) + ' (to ' + vlMoney(n.valueWith) + ').');
       if (n.why && n.why.length) bits.push('Why flagged: ' + n.why.join('; ') + '.');
       var okLink = n.link && (String(n.link).toLowerCase().indexOf('https://') === 0 || String(n.link).toLowerCase().indexOf('http://') === 0);
@@ -276,6 +330,12 @@ export function renderValuationLabJs() {
     }).join('');
     var table = '<h4 class="slp-h4">The ' + (ev.factors.length === 7 ? 'seven' : ev.factors.length) + ' factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
+    // How big tighter export rules could be, by who says so (baked at the
+    // lab's own inputs, the other factors at their odds).
+    var pol = (row.umbrella.exposure && row.umbrella.exposure.policy) || {}, ladder = '';
+    if (pol.ladder && pol.ladder.length) ladder = '<h4 class="slp-h4">If export rules tighten: how big, by who says so</h4><div class="acc-tscroll"><table class="acc-qtable vu-rungs" data-nosort><thead><tr><th>Size of the hit</th><th class="num">Share of sales</th><th class="num">Dollars</th><th class="num">Value then</th></tr></thead><tbody>' + pol.ladder.map(function(r){
+      return '<tr><td><b>' + escapeHtml(r.label) + '</b>' + (r.used ? ' <span class="evb-pill evb-s-unclear">Our worse case</span>' : '') + '<div class="vl-detail">' + escapeHtml(r.from || '') + '</div></td><td class="num">' + vlNum(r.share * 100, 1) + '%</td><td class="num">' + (vlFin(r.usd) ? vlBig(r.usd) : '—') + '</td><td class="num">' + (vlFin(r.value) ? vlMoney(r.value) : '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div><p class="vl-cap">Smallest to largest. Values use the lab\\'s own inputs with the other factors at their odds, so they do not move with changes you make here. The SEC split shows where customers are billed, not where the product ends up.</p>';
     // Bridge from clean to ours.
     var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
     var bridge = '<h4 class="slp-h4">From clean to the Mingstreet value</h4><div class="vl-tornado vu-bridge"><div class="vl-tr"><span class="vl-tr-l">Clean value</span><span></span><span class="vl-tr-v">' + vlMoney(ev.clean) + '</span></div>' + ev.bridge.map(function(b){
@@ -297,7 +357,7 @@ export function renderValuationLabJs() {
     var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
     if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
     else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\\'s values are logged and graded against the price 91 days later.';
-    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + bridge + change +
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + ladder + bridge + change +
       '<p class="vl-cap">Odds come from written rules on the build\\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings, and which way rates, spreads, bond sales, capex, sector money and the price are moving). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){
@@ -466,7 +526,9 @@ export function renderValuationLabJs() {
     var bt = st.beats || {}, beatRows = (bt.last || []).map(function(b){ return '<tr><td>' + escapeHtml(String(b.date).slice(0, 7)) + '</td><td class="num">' + vlMoney(b.estimate) + '</td><td class="num">' + vlMoney(b.actual) + '</td><td class="num ' + vlGapCls(b.surprisePct) + '">' + vlPct(b.surprisePct) + '</td></tr>'; }).join('');
     var chips = [];
     if (bt.longRun && bt.longRun.n) chips.push('Beat ' + bt.longRun.beat + ' of ' + bt.longRun.n + ' since ' + String(bt.longRun.since || '').slice(0, 4));
-    if (vlFin(an.revision30)) chips.push('EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
+    if (vlFin(an.nextRevision30)) chips.push('Next year EPS estimate ' + vlPct(an.nextRevision30) + ' in 30 days' + (vlFin(an.nextRevision90) ? ', ' + vlPct(an.nextRevision90) + ' in 90' : '') + (vlFin(an.nextUp30) || vlFin(an.nextDown30) ? ' (' + (an.nextUp30 || 0) + ' raised, ' + (an.nextDown30 || 0) + ' cut)' : ''));
+    if (vlFin(an.nextSales30)) chips.push('Next year sales estimate ' + vlPct(an.nextSales30) + ' in 30 days' + (vlFin(an.nextSales90) ? ', ' + vlPct(an.nextSales90) + ' in 90' : ''));
+    if (vlFin(an.revision30)) chips.push('This year EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
     if (vlFin(an.up30) || vlFin(an.down30)) chips.push((an.up30 || 0) + ' raised, ' + (an.down30 || 0) + ' cut (30 days)');
     if (vlFin(an.upgrades) || vlFin(an.downgrades)) chips.push((an.upgrades || 0) + ' upgrades, ' + (an.downgrades || 0) + ' downgrades' + (an.ratingWindowDays ? ' (' + an.ratingWindowDays + ' days)' : ''));
     if (row.street && vlFin(row.street.mean)) chips.push('Target ' + vlMoney(row.street.low) + ' / ' + vlMoney(row.street.mean) + ' / ' + vlMoney(row.street.high) + (row.street.n ? ' · ' + row.street.n + ' analysts' : '') + (row.street.source === 'webull-backup' ? ' · backup source (Webull)' : ''));
@@ -575,7 +637,7 @@ export function renderValuationLabJs() {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlOutlookHtml(row) + vlChecksHtml(row, a) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +

@@ -9,6 +9,7 @@ import { buildTopPicks, buildGradesIndex, gradeTradeCut, PICKS_MIN_CONVICTION, P
 import { appendScenarioHistory, buildScenarioEngine } from "../lib/scenario-engine.mjs";
 import { buildGradeResearch, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
+import { parseVerdicts } from "../lib/pass-rule.mjs";
 import { marketGauges } from "../lib/crowd/index.mjs";
 import { readForcedLiquidation } from './refresh-forced-liquidation.mjs';
 import { publishUnifiedSignal } from "./publish-unified-signal.mjs";
@@ -558,7 +559,7 @@ try {
     picks: picksSnap,
     builtAtIso,
   });
-  try { research.shadow = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, closed: picksSnap?.closed || [] }); } catch (err) { console.warn(`shadow research skipped — ${String(err?.message || err).split("\n")[0]}`); }
+  try { research.shadow = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [], verdicts: parseVerdicts(dailySnap.verdicts) }); } catch (err) { console.warn(`shadow research skipped — ${String(err?.message || err).split("\n")[0]}`); }
   const info = await writeGradeResearchFile(DATA_DIR, research);
   console.log(`Updated grade-research.json — ${info.days} snapshot day(s).`);
 } catch (err) {

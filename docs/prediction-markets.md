@@ -85,6 +85,13 @@ history ends with is dropped. Fills that ended on the 410 are read again once
 Neither venue is reachable from the build sandbox; the first live bake is the
 real check. `lib/source-health.mjs` lists both as sources.
 
+**GPU rent ladders (2026-12-22).** Both venues list ladders on what an hour of a rented
+data center GPU will cost ("H200 average rental price in January 2027?"). The link rules
+`gpu-rent-up` and `gpu-rent-down` (`lib/prediction/catalog.mjs`) tie them to NVDA and AMD, and
+`lib/gpu-rent.mjs` reads the price each "ends above" ladder stands for (where its chance
+crosses 50%), now, 30 days ago and for the next date. Shown in the Valuation lab's
+expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engine reads it.
+
 ## Files
 
 | Key | Access | What |

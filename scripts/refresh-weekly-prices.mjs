@@ -40,6 +40,10 @@ async function main() {
     `${ram.retailCats} retail categories${ram.retailStale ? " [stale]" : ""}, ${ram.bytes} bytes`,
   );
   console.log(
+    `memory turn watch - ${ram.contractItems} contract items${ram.contractStale ? " [stale]" : ""}, ` +
+    `${ram.gapPairs} spot/contract pairs, Korea read ${ram.koreaRead || "none"}${ram.koreaStale ? " [stale]" : ""}, flag ${ram.turnFlag || "none"}`,
+  );
+  console.log(
     `wrote data/accelerator-prices.json - ${accelerators.freshSources}/${accelerators.sources} sources fresh, ` +
     `${accelerators.models} models, ${accelerators.quotes} quotes, ${accelerators.bytes} bytes` +
     `${accelerators.staleSources.length ? ` [stale: ${accelerators.staleSources.join(",")}]` : ""}`,

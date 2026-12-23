@@ -177,6 +177,8 @@ export function renderSelfLoopJs() {
     return k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
   }
   function slpIc(v){ return '<span class="' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : slpPts(v, 3)) + '</span>'; }
+  // A rank correlation with its t under it (lib/ic-bar.mjs).
+  function slpIcT(x){ return slpIc(x && x.avg) + (x && x.avg != null ? '<div class="crd-dim">' + (x.t == null ? 'no t yet' : 't ' + slpNum(x.t, 2)) + '</div>' : ''); }
   function slpReportHtml(d){
     var reps = (d.reports || []).slice().reverse();
     if (!reps.length) return '<p class="hint">The first weekly report is written after the Friday close (16:00 ET), or at the next build if that one is missed.</p>';
@@ -206,21 +208,22 @@ export function renderSelfLoopJs() {
     if (!list.length) return '<p class="hint">Needs runs whose 5-session moves are in.</p>';
     var body = list.map(function(x){
       var st = SLP_INPUT_STATUS[x.status] || SLP_INPUT_STATUS.quiet;
-      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIc(x.w20 && x.w20.avg) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIc(x.w60 && x.w60.avg) + '</td><td class="num">' + slpIc(x.all && x.all.avg) + '</td><td class="num">' + slpIc(x.all10 && x.all10.avg) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
+      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIcT(x.w20) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIcT(x.w60) + '</td><td class="num">' + slpIcT(x.all) + '</td><td class="num">' + slpIcT(x.all10) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
     }).join('');
-    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\\'s next 5-session move across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20.</p>' +
+    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\\'s next 5-session move' + ((d.diagnosis || {}).move === 'adjusted' ? ', once its market beta and its sector\\'s average are taken out,' : '') + ' across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20. These are early reads that only pick what to test on paper. The t under each number counts only dates whose windows do not overlap; self-tuning needs 40 sessions, a t of 2.5 or more and a pass of the false-discovery check over every input before it moves a weight.</p>' +
       slpTable([['Input'], ['Status'], ['Last 20', 1], ['Runs above 0', 1], ['Last 60', 1], ['All, 5 sessions', 1], ['All, 10 sessions', 1], ['Sessions', 1]], body);
   }
   function slpMarketsHtml(d){
     var m = (d.diagnosis && d.diagnosis.markets) || {};
     function rows(list){
       return (list || []).map(function(g){
-        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIc(g.rank && g.rank.avg) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
+        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIcT(g.rank) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
       }).join('');
     }
-    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1, 'The grade\\'s rank correlation with the 10-session move after market and sector'], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    function flipRead(x, k){ var b = (x.by || {})[k] || {}; return k + (b.avg == null ? '' : ' (' + slpPts(b.avg, 3) + (b.t == null ? '' : ', t ' + slpNum(b.t, 2)) + ')'); }
     var flips = (m.inputs || []).filter(function(x){ return x.flips; });
-    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
+    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.map(function(k){ return flipRead(x, k); }).join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.map(function(k){ return flipRead(x, k); }).join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
     return '<p class="evb-lead">The same reads split by the market type at the run and by the Regime Lab cell, so a part of the engine that only works in one kind of market shows up.</p>' +
       (m.byMarket && m.byMarket.length ? slpTable(head, rows(m.byMarket)) : '<p class="hint">No market types logged yet.</p>') +
       (m.byCell && m.byCell.length ? '<details class="rgl-details slp-details"><summary>By Regime Lab cell</summary>' + slpTable(head, rows(m.byCell)) + '</details>' : '') +
@@ -239,17 +242,17 @@ export function renderSelfLoopJs() {
   }
   // ---- Step 3: challengers (C1-C4) ----
   var SLP_CH_STATUS = { running: ['Running', 'evb-s-collect'], ready: ['Passed the check', 'evb-s-pass'], 'no-edge': ['No edge', 'evb-s-unclear'] };
-  var SLP_CHECKS = [['sessions', '30+ sessions'], ['trades', '40+ trades'], ['edge', '2+ points better'], ['halves', 'Both halves'], ['holdout', 'Newest fifth'], ['dropTop3', 'Without its best 3'], ['doubleCost', 'Costs doubled'], ['t', 't above the bar']];
+  var SLP_CHECKS = [['sessions', '126 sessions finished'], ['trades', '40+ trades'], ['edge', '2+ points better'], ['halves', 'Both halves'], ['holdout', 'Newest fifth'], ['dropTop3', 'Without its best 3'], ['doubleCost', 'Costs doubled'], ['t', 't above the bar']];
   function slpChallengersHtml(d){
     var c = d.challengers;
     if (!c) return '<p class="hint">Challengers start with the weekly reports.</p>';
-    var lead = '<p class="evb-lead">Each challenger is one small change from a fixed menu, picked from the weekly report: mute an input, lean harder on one, move the trade bar, keep only names with a positive stated option value, switch off a rule, or skip a side in a market type. It is judged only on runs after it started, on the same modeled options as a replica of the current rules (' + (c.replica ? c.replica.trades + ' trades, average ' + slpPts(c.replica.avg) + ' points' : 'no trades yet') + '). ' + c.trials + ' tried so far, so a passing t value must be ' + slpNum(c.tNeed, 2) + ' or more. Passing is a recommendation, never a change.</p>';
+    var lead = '<p class="evb-lead">Each challenger is one small change from a fixed menu, picked from the weekly report: mute an input, lean harder on one, move the trade bar, keep only names with a positive stated option value, switch off a rule, or skip a side in a market type. It is judged only on runs after it started, on the same modeled options as a replica of the current rules (' + (c.replica ? c.replica.trades + ' trades, average ' + slpPts(c.replica.avg) + ' points' : 'no trades yet') + '). ' + c.trials + ' tried so far, so a passing t value must be ' + slpNum(c.tNeed, 2) + ' or more. Each is judged once, on the trades of its first 126 sessions, about 20 sessions after the last of them opened; one that is behind after 30 sessions is dropped early. Passing is a recommendation, never a change.</p>';
     var run = c.running || [];
     var runHtml = run.length ? run.map(function(x){
-      var st = SLP_CH_STATUS[x.status] || SLP_CH_STATUS.running;
+      var st = x.watch ? ['Watch', 'evb-s-ready'] : SLP_CH_STATUS[x.status] || SLP_CH_STATUS.running;
       var checks = SLP_CHECKS.map(function(k){ var okv = x.checks && x.checks[k[0]]; return '<span class="slp-check ' + (okv ? 'is-ok' : 'is-no') + '">' + (okv ? '✓' : '·') + ' ' + k[1] + '</span>'; }).join('');
       return '<div class="slp-ch"><div class="slp-ch-head"><b>' + escapeHtml(x.label) + '</b> <span class="evb-pill ' + st[1] + '">' + st[0] + '</span></div>' +
-        '<div class="crd-dim">Started ' + escapeHtml(evbDate(x.start)) + ' · ' + x.sessions + ' sessions · ' + x.trades + ' trades against ' + x.baseTrades + ' for the replica · ' + (x.live ? 'step 4 can apply it' : escapeHtml(x.setting || '')) + '</div>' +
+        '<div class="crd-dim">Started ' + escapeHtml(evbDate(x.start)) + ' · ' + x.sessions + (c.needSessions ? ' of ' + c.needSessions : '') + ' sessions · ' + x.trades + ' trades against ' + x.baseTrades + ' for the replica · ' + (x.live ? 'step 4 can apply it' : escapeHtml(x.setting || '')) + '</div>' +
         slpKpis([['Its average', slpPts(x.avg)], ['Replica', slpPts(x.baseAvg)], ['Better by', '<span class="' + slpSign(x.diff) + '">' + slpPts(x.diff) + '</span>'], ['Halves', (x.halves || []).map(function(h){ return slpPts(h); }).join(' / ')], ['t', slpNum(x.t, 2) + ' of ' + slpNum(x.tNeed, 2)]]) +
         '<div class="slp-checks">' + checks + '</div></div>';
     }).join('') : '<p class="hint">No challenger is running. The next weekly report starts one if the menu has a candidate.</p>';
@@ -275,7 +278,7 @@ export function renderSelfLoopJs() {
     if (!t) return '<p class="hint">Self-tuning starts with the next full build.</p>';
     var m = SLP_TUNE_MODE[t.mode] || SLP_TUNE_MODE.shadow;
     var L = t.limits || {};
-    var lead = '<p class="evb-lead">The only part of the loop that can change a live pick. Automatic, logged and undoable: input weights that drift toward what has lined up with the move (' + slpNum(L.wMin, 1) + 'x to ' + slpNum(L.wMax, 1) + 'x, at most ' + slpNum(L.wStep, 1) + ' a week, only after ' + (L.inputSessions || 40) + '+ sessions), a mute for an input that pointed the wrong way in both halves of the last 60 sessions, and the stated odds on each pick card. Waiting for your OK: the expected-value gate and any challenger that passed its check. All weights together move a name by at most ' + slpNum(L.maxDelta, 0) + ' points and never flip its side. ' + escapeHtml(m[2]) + '</p>';
+    var lead = '<p class="evb-lead">The only part of the loop that can change a live pick. Automatic, logged and undoable: input weights that drift toward what has lined up with the move (' + slpNum(L.wMin, 1) + 'x to ' + slpNum(L.wMax, 1) + 'x, at most ' + slpNum(L.wStep, 1) + ' a week), a mute for an input that points the wrong way, and the stated odds on each pick card. Each input is judged once every ' + (L.inputSessions || 126) + ' sessions, at a t of ' + (L.inputT || 3) + ' or more, and that verdict holds until the next. Waiting for your OK: the expected-value gate and any challenger that passed its check. All weights together move a name by at most ' + slpNum(L.maxDelta, 0) + ' points and never flip its side. ' + escapeHtml(m[2]) + '</p>';
     var state = t.live ? 'Live since ' + escapeHtml(evbDate(t.liveSince)) : t.mode === 'on' ? 'Switched on; starts ' + escapeHtml(evbDate(t.floor)) : t.mode === 'shadow' ? 'Shadow' : 'Off';
     var cur = t.current || {};
     var frozen = t.frozen ? '<div class="slp-alert" role="status"><b>Frozen since ' + escapeHtml(evbDate(t.frozen.since)) + ':</b> ' + escapeHtml(t.frozen.why) + '. No new self-changes until it clears; trading goes on and the market mode stays your brake.</div>' : '';

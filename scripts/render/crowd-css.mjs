@@ -5,6 +5,7 @@ export function renderCrowdCss() {
   return `
 /* ---- Crowd & positioning ------------------------------------------------- */
 .crd-body { display: grid; gap: 14px; margin-top: 10px; }
+.crd-sub { min-width: 0; margin-top: 18px; }
 .crd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 10px 0 4px; }
 .crd-head h3 { margin: 0; font: 650 15px/1.3 var(--font-sans); color: var(--text-strong); }
 .crd-h4 { margin: 12px 0 4px; font: 650 13px/1.3 var(--font-sans); color: var(--muted-strong); text-transform: uppercase; letter-spacing: .04em; }

@@ -16,12 +16,14 @@ import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { fetchOvernightSeries } from "../lib/overnight-fetch.mjs";
 import { buildOvernightCall, etParts } from "../lib/overnight-inputs.mjs";
 import { OVERNIGHT_PREOPEN_KEY, OVERNIGHT_LOG_KEY } from "../lib/overnight-log.mjs";
 import { buildBriefExtendedHours } from "../lib/brief-extended-hours.mjs";
 import { fetchBriefExtendedQuotes, TICKERS } from "./build.mjs";
 import { fetchPerps } from "../lib/crowd/perps.mjs";
+import { fetchKalshiPerps } from "../lib/crowd/kalshi-perps.mjs";
 import { refClosesFromChains } from "../lib/crowd/index.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -61,11 +63,12 @@ async function main() {
     return;
   }
   const callDate = etParts(nowMs).date;
-  const yahooFinance = new YahooFinance({
+  // Lockout breaker (lib/yahoo-session.mjs): pause, fresh session, one probe.
+  const { client: yahooFinance } = yahooClientWithBreaker(new YahooFinance({
     suppressNotices: ["yahooSurvey"],
     validation: { logErrors: false },
     fetchOptions: { headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" } },
-  });
+  }), { label: "Yahoo", pauseMs: 60_000 });
   const { series, failed } = await fetchOvernightSeries(yahooFinance, { nowMs, intradayDays: 6 });
   const calendar = await readJson("calendar.json");
   const log = await readJson(OVERNIGHT_LOG_KEY);
@@ -90,8 +93,10 @@ async function main() {
   // each covered name against its last US close before the bell. One public
   // read, no key; the bake copies it into crowd.json as `perps.preopen`.
   let perps = null;
+  let kalshiPerps = null;
+  let chainsForPerps = null;
   try {
-    const chainsForPerps = await readChains();
+    chainsForPerps = await readChains();
     const syms = Object.keys(chainsForPerps);
     const got = await fetchPerps({ prior: null, symbols: syms, refCloses: refClosesFromChains(chainsForPerps, syms), nowIso: new Date(nowMs).toISOString() });
     if (got?.ok) {
@@ -106,8 +111,28 @@ async function main() {
   } catch (err) {
     console.log(`    ⚠ pre-open perps skipped: ${String(err?.message || err).split("\n")[0]}`);
   }
+  // The same 09:00 ET read for Kalshi's stock perps (lib/crowd/kalshi-perps.mjs,
+  // two public reads, no key); the bake copies it into crowd.json as
+  // `kalshiPerps.preopen`. CROWD_KALSHI_PERPS=0 skips it.
+  if (chainsForPerps && !/^(?:0|false|off|no)$/i.test(String(process.env.CROWD_KALSHI_PERPS ?? "").trim())) {
+    try {
+      const syms = Object.keys(chainsForPerps);
+      const got = await fetchKalshiPerps({ prior: null, symbols: syms, refCloses: refClosesFromChains(chainsForPerps, syms), nowIso: new Date(nowMs).toISOString() });
+      if (got?.ok) {
+        kalshiPerps = {
+          asOf: got.asOf,
+          covered: got.covered,
+          bySymbol: Object.fromEntries(Object.entries(got.bySymbol).map(([sym, r]) => [sym, { markPx: r.markPx, refClose: r.refClose ?? null, vsRefClosePct: r.vsRefClosePct ?? null, fundingPct: r.fundingPct ?? null, oiUsd: r.oiUsd ?? null, ticker: r.ticker, isIndex: !!r.isIndex }])),
+        };
+      } else {
+        console.log(`    ⚠ pre-open Kalshi perps skipped: ${got?.error || "no data"}`);
+      }
+    } catch (err) {
+      console.log(`    ⚠ pre-open Kalshi perps skipped: ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
   await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(resolve(DATA_DIR, OVERNIGHT_PREOPEN_KEY), JSON.stringify({ builtAtIso: new Date().toISOString(), call, ...(perps ? { perps } : {}) }), "utf8");
+  await writeFile(resolve(DATA_DIR, OVERNIGHT_PREOPEN_KEY), JSON.stringify({ builtAtIso: new Date().toISOString(), call, ...(perps ? { perps } : {}), ...(kalshiPerps ? { kalshiPerps } : {}) }), "utf8");
   const t = call.tone;
   console.log(`overnight pre-open ${callDate}: ${t.label} (score ${t.score}, ${t.present}/5 groups), gap call ${t.gap.call} ${t.gap.movePct ?? ""}%, session ${call.session.call}; ${t.excluded.length} stale input(s); ${call.events.length} event flag(s)`);
 }

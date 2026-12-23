@@ -19,7 +19,7 @@ const { view } = selfLoopFixture();
 assert.ok(view?.latest?.rows?.length, 'fixture has estimates');
 
 const liveView = { ...view, tune: tuneViewFixture() };
-assert.ok(liveView.tune.live && liveView.tune.waiting.length >= 2, 'the live tuning fixture has items waiting');
+assert.ok(liveView.tune.live && liveView.tune.waiting.length >= 2 && liveView.tune.versions.length >= 2, 'the live tuning fixture has items waiting and a version to undo');
 let owner = true, haveFile = true, live = false;
 const server = await startSiteServer({
   owner: () => owner,

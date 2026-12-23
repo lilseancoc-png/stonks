@@ -186,7 +186,7 @@ assert.equal(sources.lines.lines.length, 1);
 assert.equal(sources.injuries.state, 'ok');
 assert.ok(calls.every((c) => !c.url.includes('fixture-secret')), 'key travels in a header, never in a URL');
 assert.ok(!JSON.stringify(sources).includes('fixture-secret'), 'key never reaches the response');
-assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA uses five bulk requests (PrizePicks, book players, book games, the extra books, lineups), never one per game');
+assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 6, 'NBA uses six bulk requests (PrizePicks, book players, book games, the extra books, lineups and, since 2026-12-22, the injury feed for the official report), never one per game');
 {
   // 2026-12-10: the book grid's extra books (Underdog, Polymarket US, Hard
   // Rock) have ONE request of their own; riding the pricing books' player
@@ -204,7 +204,7 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   assert.equal(sources.reference.extra_books_state, 'ok');
   let offCalls = 0;
   await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret', SPORTS_UNDERDOG: '0' }, fetchImpl: async (u, o) => { if (String(u).includes('prop-line')) offCalls++; return fetchImpl(u, o); } });
-  assert.equal(offCalls, 4, 'SPORTS_UNDERDOG=0 spends no extra-books request');
+  assert.equal(offCalls, 5, 'SPORTS_UNDERDOG=0 spends no extra-books request (the five: PrizePicks, book players, book games, lineups, the injury feed)');
   // An extra-books read over its cap leaves the pricing books and the game
   // lines up; the grid just lacks the extra books.
   const extraTooBig = async (u, o) => (String(u).includes('prop-line') && booksOf(String(u)).includes('underdog') ? new Response('[]', { headers: { 'content-length': String(65 * 1024 * 1024) } }) : fetchImpl(u, o));
@@ -275,7 +275,7 @@ assert.equal(calls.filter((c) => c.url.includes('prop-line')).length, 5, 'NBA us
   let skippedCalls = 0;
   const skipped = await loadPropSources({ sport: 'nba', now, env: { PROPLINE_API_KEY: 'fixture-secret' }, parts: ['lines', 'injuries', 'reference'],
     fetchImpl: async (url) => { if (String(url).includes('prop-line')) skippedCalls++; return split(true, 500)(url); } });
-  assert.equal(skippedCalls, 3, 'leaving game_lines out of parts saves the game request (PrizePicks, book players, extra books)');
+  assert.equal(skippedCalls, 4, 'leaving game_lines out of parts saves the game request (PrizePicks, book players, extra books, the injury feed)');
   assert.equal(skipped.reference.game_lines_state, 'skipped');
   assert.equal(skipped.reference.state, 'ok');
 }
@@ -527,3 +527,7 @@ assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule n
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
 // NFL picks from the books' prices and the No edge label (2026-11-30).
 await import('./sports-nfl-book-picks-smoke.mjs');
+// The props scan's saved board, served by the page until Refresh (2026-12-22).
+await import('./sports-saved-board-smoke.mjs');
+// PropLine request budget per sport (2026-12-22).
+await import('./sports-propline-budget-smoke.mjs');

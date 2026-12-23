@@ -48,7 +48,7 @@ earnings) 35/0/35/15/0/0/0/15.
 - **Odds for the range:** chance of a recession (Kalshi's recession market from the Crowd
   desk, else 15%). Only the range of outcomes uses it.
 
-## Environments (28)
+## Environments (29)
 
 One click sets several inputs at once (added to the current defaults; the note says what
 moved). Quick: defaults, bear, bull, rates ±100bp, recession. Economy: soft landing,
@@ -56,6 +56,8 @@ stagflation, boom, deflation scare. Rates and the Fed: cutting cycle, higher for
 bond selloff. Market mood: bubble, bear market (S&P −20%), credit crunch. Policy and
 politics: tariff escalation, trade deal, tax cut to 15%, tax hike to 28%, Democratic or
 Republican sweep, and the two split governments. Oil and the dollar: oil ±40%, dollar ±8%.
+History: the outside view on growth (see "Reality checks"), offered only for a stock with a
+growth record to match.
 
 The party scenarios read the Party tracker (`party-tracker.json`): the stock's sector ETF
 (`KIND_PARTY_ETF`) return against the S&P 500 a year while each party held each branch,
@@ -107,6 +109,39 @@ prices imply (IV from `ivRank`). The table of every covered stock uses 200 draws
   options' implied move, the usual earnings-day move, a model far from the analysts'
   target and which growth input explains it.
 
+### Next fiscal year (2026-12-22, `lib/estimate-history.mjs`)
+
+What a stock is worth hangs on the year after this one, so the story also carries next
+year's EPS now and 7, 30, 60 and 90 days ago with how many analysts raised or cut it
+(Yahoo's own trend). Yahoo keeps no history of its sales estimates, so both years' sales
+and EPS are saved whenever they change (`estimates` in `earnings-forecast-state.json`,
+Owner-only); the 30 and 90 day sales changes fill in as that history builds. The umbrella's
+demand factor reads next year's EPS change, falling back to this year's. No request, no AI.
+
+## What the price expects, and odds from option prices (2026-12-22)
+
+The `#vl-outlook` card under the headline numbers, two reads that change nothing else:
+
+- **Expectations gap** (`lib/expectations-gap.mjs`): the growth today's price needs (the
+  lab run backwards), beside what analysts expect for next fiscal year, what the company
+  guided to on its last call, and what the options' low case would need (the price with a
+  10% chance of closing below, about a year out). Points of growth: under ten says little.
+  A dollar guide for next fiscal year is set against what analysts expect for this one. A
+  guide stated against the quarter before, or for a period that can not be placed, is left out.
+  For NVDA and AMD it adds what Polymarket and Kalshi say an hour of a rented H200 will
+  cost (`lib/gpu-rent.mjs`).
+- **Odds from option prices** (`lib/option-odds.mjs`): the chance of closing below or
+  above a price and of touching it, and the range options cover 80% of the time, per
+  expiry. Out-of-the-money quotes with a live bid and ask become volatilities (Black-76 on
+  the implied forward), and the slope of the put price against the strike is the chance.
+  Prices outside the quoted strikes are not read. These are market prices, fear premium
+  included, not forecasts. Also on the stock page's Options tab.
+
+Both are in `value_stock`, are logged daily and are graded in the Calibration lab
+([quant-labs.md](quant-labs.md) "Forward calls"). Tests: `node
+scripts/option-odds-smoke.mjs`, `node scripts/expectations-gap-smoke.mjs`, `node
+scripts/estimate-history-smoke.mjs`.
+
 ## The gap read
 
 - **What today's price assumes** (solved by bisection, everything else held): first-year
@@ -127,6 +162,48 @@ Also on the page: a football field (each method's value and its range across rat
 the blend, and a table of every covered stock at defaults with the share of draws worth
 more than the price.
 
+## Reality checks (2026-12-22)
+
+One card under the headline numbers, three questions the model cannot answer about itself.
+Each part is left out when its data is missing.
+
+**Stock pay is a cost** (`lib/stock-pay.mjs`, switch `FCF_AFTER_STOCK_PAY`). Not on the card,
+but in the cash-flow method's starting margin: free cash flow for the last four quarters less
+stock-based pay for the same four quarters. The reported figure adds pay in shares back, and
+the lab holds the share count flat, so the cost was nowhere. The source line under the FCF
+margin says which figure is used. A company whose four newest quarters do not carry both
+numbers keeps the reported one. In an investment phase only capital spending comes back into
+the margin, not the stock pay.
+
+**Growth the price needs, against history** (`lib/valuation-base-rates.mjs`, switch
+`VALUATION_OUTSIDE_VIEW`). The lab solves for the sales growth today's price needs and states
+it as an average a year over five years, because the first-year rate fades. It then looks up
+how often S&P 500 companies that were growing as fast delivered that or better, and does the
+same for your own growth inputs. Under 10% reads Rare, under 30% Uncommon. "Try the outside
+view" sets the first-year growth, the years of fade and EPS growth to what the middle company
+went on to do. The table, `research/valuation/growth-base-rates.json`, holds aggregates only
+(no company is named): first-filed annual revenue since fiscal 2009, a company counted only
+while it was in the index when it filed. Five starting speeds, plus companies growing 25% or
+more on $25B+ of sales; a group under 30 cases is not used. Companies that failed or were
+bought are missing, so the record is a little too kind, and one company can count in several
+years. Rebuild it by hand with `node scripts/growth-base-rates.mjs` on files kept outside the
+repo. The Top Picks AI grader's valuation line gets one clause of it (docs/top-picks.md).
+
+**Its own SEC filings** (`lib/filing-flags.mjs`, switch `FILING_FLAGS`, sources in
+docs/corporate-structure.md "Red flags in a company's own filings"): a late-filing notice, a
+changed auditor, past statements withdrawn, and a newest report that says its controls are not
+effective or that it may not keep going, each with its filing link.
+
+**Largest customers** (`lib/customer-concentration.mjs`): the customers and shares of revenue a
+company tags in its newest quarterly or annual report (companies must list customers of 10% or
+more, usually without names). A share filed for the whole company wins over one filed inside a
+segment; shares that add to more than all of revenue are not summed.
+
+The stock page's Grade tab (Fundamentals) shows the filing check and the largest customers;
+the MCP's `value_stock` returns `outside_view`, `filing_flags` and `largest_customers`, and
+`get_stock` the last two. No AI call. Test: `node scripts/reality-checks-smoke.mjs` and
+`node scripts/filing-flags-smoke.mjs` (both also run by `quant-labs-smoke`).
+
 ## The umbrella (2026-11-30)
 
 The lab values a stock on the analysts' path with today's 10-year yield; every policy,
@@ -138,8 +215,8 @@ factors over it, each with states that move the lab's own inputs, and odds for e
 |---|---|---|---|
 | Rates path | +50bp, spread +0.25 | -50bp, spread -0.25 | every stock |
 | Financing squeeze | spread +1.5 x e, risk premium +0.75 x e (suppliers and power: growth -3 x e) | spread and premium -0.25 x e | e by Booms & busts role (borrower 1, power 0.8, supplier 0.7, spender 0.35, user 0.3), else leverage; banks 0.5; +0.2 with a 5%+ default chance |
-| Policy and export rules | chip export names: lose 60% of the China + Hong Kong revenue share (SEC split); importers: 0.75 pts of revenue in tariff cost; domestic-rule names: earnings -5% | win back half the China share as growth; +1 pt growth; earnings +2% | names on a Federal Register topic, with tagged rules, linked prediction lines or regulatory news, or 30%+ foreign sales |
-| Legal and governance | a cash loss per share beyond what is booked (largest of the SEC reasonably possible loss (the estimate, or the top of the range less the reserve), the reserve again, a sized news item, or 1% of market value for unsized legal news; capped at 25%); risk premium +0.25 for a leadership problem | risk premium -0.15 (overhang) | names with an SEC legal figure or legal / leadership news |
+| Policy and export rules | chip export names: lose the whole China + Hong Kong revenue share (SEC split; 60% of it before version 4); importers: 0.75 pts of revenue in tariff cost; domestic-rule names: earnings -5% | win back half the China share as growth; +1 pt growth; earnings +2% | names on a Federal Register topic, with tagged rules, linked prediction lines or regulatory news, or 30%+ foreign sales |
+| Legal and governance | a cash loss per share beyond what is booked (largest of the SEC reasonably possible loss (the estimate, or the top of the range less the reserve), the reserve again, a sized news item, or 1% of market value for unsized bad legal news or the newest report's own warning of a material loss; capped at 25%); risk premium +0.25 for a leadership problem | risk premium -0.15 (overhang) | names with an SEC legal figure or legal / leadership news |
 | Demand and margins | growth and EPS growth -max(5, 60%), earnings -10% to -35%, margin -3 pts | "beats": +3 pts growth, +1 pt margin | every stock |
 | Geopolitical tail | earnings -40% x e, risk premium +1.5 x e | none | TSM (e 1), names the Taiwan prediction rule links (0.6), chip exporters in the supplier role or with 10%+ Taiwan revenue (0.5) |
 
@@ -178,6 +255,44 @@ clean, lifted, the analysts' low / mean / high), the price against our values, w
 price implies about the worries and growth, which case the analysts' mean is closest to,
 the options' range, and where we sit (between the market and the analysts, below both,
 or above both).
+
+Since 2026-12-22 (`VALUATION_UMBRELLA_VERSION` 3; `umbrellaCheck` keeps versions apart):
+
+- **Sales at risk from a sized report** (`revenueAtRisk`). The SEC split says where customers
+  are billed, not where the product ends up, so the China line can miss sales routed through
+  another country. When a labeled regulatory or legal event states an amount of revenue or
+  guidance at risk, the policy factor's worse case uses the larger of that share of a year's
+  revenue and the China rule (a quarter's amount counts four times; at most half of revenue;
+  under 0.5% is ignored). What the foreign-sales input cannot carry comes off first-year
+  growth, at most 30 points. A legal item adds 10 to the policy odds. Such an amount no longer
+  also counts as a legal bill.
+- **Filing red flags** (`governanceFromFlags`, `FILING_FLAG_RULES`). Controls said to be not
+  effective, doubt about keeping going, withdrawn statements or a report still late put 0.9
+  points on the return investors ask for in the legal and governance worse case, in place of
+  0.25: about what research on companies reporting control problems has found they pay. A
+  changed auditor alone keeps 0.25. The odds of that case rise by 8, 10, 8, 6 and 4 points
+  (controls, doubt, withdrawn, late, auditor), at most 20 together. The sizes are set by rule,
+  not measured here.
+- **Largest customers** are a line of evidence under demand and margins. They do not move the
+  odds.
+
+Version 4, same day (the look-ahead build):
+
+- **A ladder instead of one rule of thumb** (`policyLadder`). "China times 0.6" was one
+  number nobody had stated. Chip export names and any name with a sized report now show up
+  to five sizes of a year's sales, smallest first, each with its dollars and what the stock
+  would be worth: the company's own number, what analysts have cut from next fiscal year's
+  sales in 90 days (30 when that is all there is), the largest outside report, every
+  customer billed in China and Hong Kong, and every customer billed in Asia (a ceiling). The
+  worse case takes the China line, or a sized report when it is larger, and the page marks
+  it. A share the foreign-sales input cannot carry comes off first-year growth.
+- **The filing's own warning** (`legalPossibleRead` in `lib/filing-flags.mjs`,
+  `FILING_FLAGS_VERSION` 2). When the newest report calls legal losses or fines reasonably
+  possible and possibly material without a size, the legal worse case takes 1% of market
+  value. Before, that needed bad legal news first. A denial, the accounting policy line
+  ("we disclose a loss when ...") and tax lines do not count. It is not a red flag.
+- A late-filing notice counts once: as the red flag when the filing list has it, else as
+  legal news.
 
 - Bake: `attachUmbrella` joins `row.umbrella` (exposure, odds, evidence, baked values)
   onto every `valuation-lab.json` row after `buildValuationLab`, plus a file-level
@@ -433,7 +548,8 @@ check.
 - MCP: `value_stock` (Owner) runs the same code with optional `inputs`, `weights` and
   `scenario`, and returns the range and the story too (`scenario` in the result is null
   when the one asked for does not exist for that stock).
-- Display only: nothing here feeds a grade, a gate, a pick or the Track Record.
+- Display only: nothing here feeds a grade, a gate or the Track Record. The Top Picks AI
+  grader reads the lab's value and the umbrella as context (docs/top-picks.md).
 - Tests: `node scripts/valuation-lab-smoke.mjs` (includes 400 rows with blank, zero,
   negative or junk fields: no throw, no raw values in the text), `node
   scripts/valuation-lab-browser.mjs`.

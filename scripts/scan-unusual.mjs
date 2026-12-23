@@ -38,8 +38,10 @@ import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS, loadAiUsageState, writeAiUsageState } from "./build.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
+import { pickScanExpirations } from "../lib/scan-expirations.mjs";
 import { greeks as bsGreeks, bsPrice, yearsToExpiry } from "../lib/greeks.mjs";
 import { buildFlowExplanation } from "../lib/flow-explanation.mjs";
 import { tapeTag, stalePrint, contractDelta, lastTradeMs as flowLastTradeMs, joinNextDayOi, FLOW_DIRECTION_VERSION } from "../lib/flow-direction.mjs";
@@ -80,10 +82,10 @@ const DATA_DIR = resolve(ROOT, "data");
 // Strike scan band is wider than the OTM-flag band so we still see a few
 // ITM strikes for context, but only OTM 5–50% can actually flag.
 const STRIKE_BAND = 0.55;
-// Front two expirations per ticker. The vast majority of high-volume unusual
-// flow concentrates in the front two expiries; scanning the 3rd added a Yahoo
-// call + a 250ms gap per ticker for rare further-dated flags. (Was 3.)
-const FRONT_EXPIRATIONS = 2;
+// Expirations per ticker: the nearest one (it arrives with the quote), the
+// next two week-end expirations and the next monthly (lib/scan-expirations.mjs).
+// Until 2026-12-22 this took the first two on the list, which are thin Monday
+// and Wednesday dailies on the biggest names.
 const OTM_MIN = 0.05;
 const OTM_MAX = 0.50;
 // The volume bars live in lib/flow-scan-rules.mjs (per stock since
@@ -135,7 +137,7 @@ const VOLUME_HISTORY_FILE = "volume-history.json";
 const VOLUME_HISTORY_MAX_SNAPSHOTS = 10;
 const MARKET_STRUCTURE_FILE = "market-structure.json";
 
-const yahooFinance = new YahooFinance({
+const yahooRaw = new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -145,6 +147,10 @@ const yahooFinance = new YahooFinance({
     },
   },
 });
+// Lockout breaker (lib/yahoo-session.mjs): a failed crumb request no longer
+// fails every later call in this run; after repeated crumb/429 errors it
+// pauses, starts a fresh session and probes once.
+const { client: yahooFinance } = yahooClientWithBreaker(yahooRaw, { label: "Yahoo" });
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -228,7 +234,7 @@ function buildCandidate(symbol, side, c, expSec, scannedAt, spot, prevVolLookup,
   const lastTradeMs = flowLastTradeMs(c.lastTradeDate);
   let prevVol = prevVolLookup
     ? (prevVolLookup.get(`${symbol}|${side}|${strike}|${expSec}`)
-      ?? (prevVolLookup.coveredSymbols?.has(symbol) ? 0 : null))
+      ?? (prevVolLookup.covered?.has(`${symbol}|${expSec}`) ? 0 : null))
     : null;
   // First in-session scan of the day (no same-day snapshot at all): a
   // contract that has traded today counts every contract since the open.
@@ -442,19 +448,25 @@ function buildPrevVolLookup(history, todayKey) {
   }
   if (!last) return null;
   const map = new Map();
-  // Symbols the prior snapshot actually covered: a contract ABSENT from a
-  // covered symbol's rows was below the HISTORY_MIN_VOL floor last hour, so
-  // its baseline is ~0 (bounded above by the floor) — NOT unknown. Without
-  // this, a contract going ~0 → 10,000 in one hour (the archetypal informed
-  // block) had no baseline and could never flag on its burst hour. A symbol
-  // absent entirely (its fetch failed last scan) stays unknown — no flag.
-  const syms = new Set();
+  // Chains (symbol and expiration) the prior snapshot actually covered: a
+  // contract ABSENT from a covered chain's rows was below the
+  // HISTORY_MIN_VOL floor last hour, so its baseline is ~0 (bounded above by
+  // the floor) — NOT unknown. Without this, a contract going ~0 → 10,000 in
+  // one hour (the archetypal informed block) had no baseline and could never
+  // flag on its burst hour. A chain the last scan did not read (its fetch
+  // failed, or the scan did not pick that expiration yet) stays unknown — no
+  // flag; until 2026-12-22 this was per symbol, so its whole day of volume
+  // read as one hour.
+  const covered = new Set();
+  for (const [symbol, secs] of Object.entries(last.expiries || {})) {
+    for (const sec of secs || []) covered.add(`${symbol}|${sec}`);
+  }
   for (const h of last.contracts) {
     if (h.symbol == null || h.strike == null || h.expSec == null) continue;
-    syms.add(h.symbol);
+    covered.add(`${h.symbol}|${h.expSec}`);
     map.set(`${h.symbol}|${h.side}|${h.strike}|${h.expSec}`, h.vol ?? 0);
   }
-  map.coveredSymbols = syms;
+  map.covered = covered;
   return map;
 }
 
@@ -482,14 +494,18 @@ async function scanTicker(symbol, scannedAt, prevVolLookup, nowMs, ctx = {}) {
   const inBand = (c) => c.strike != null && c.strike >= minK && c.strike <= maxK;
 
   const expirationDates = Array.isArray(first.expirationDates) ? first.expirationDates : [];
-  const expirations = expirationDates.slice(0, FRONT_EXPIRATIONS);
+  // Picked as of the start of the day, so the set holds for every scan of a
+  // session (the 16:00 ET one too: today's chain settles at that minute).
+  const expirations = pickScanExpirations(expirationDates, ctx.todayKey ? Date.parse(`${ctx.todayKey}T00:00:00Z`) : nowMs);
 
   const candidates = [];
+  const expiries = [];
   const firstEntry = first.options?.[0];
   const firstExpSec = firstEntry?.expirationDate
     ? Math.round(new Date(firstEntry.expirationDate).getTime() / 1000)
     : null;
   const scanEntry = (entry, expSec) => {
+    expiries.push(expSec);
     for (const c of entry.calls || []) {
       if (!inBand(c)) continue;
       const rec = buildCandidate(symbol, "call", c, expSec, scannedAt, spot, prevVolLookup, nowMs, ctx);
@@ -503,8 +519,8 @@ async function scanTicker(symbol, scannedAt, prevVolLookup, nowMs, ctx = {}) {
   };
   if (firstEntry && firstExpSec) scanEntry(firstEntry, firstExpSec);
 
-  for (let i = 1; i < expirations.length; i++) {
-    const d = expirations[i];
+  for (const d of expirations) {
+    if (Math.round(d.getTime() / 1000) === firstExpSec) continue;
     await sleep(POLITENESS_MS);
     try {
       const r = await fetchOptionsWithRetry(symbol, { date: d });
@@ -521,7 +537,7 @@ async function scanTicker(symbol, scannedAt, prevVolLookup, nowMs, ctx = {}) {
 
   const hits = candidates.filter((c) => c.flagged);
   hits.sort((a, b) => (b.deltaVol ?? 0) - (a.deltaVol ?? 0));
-  return { symbol, spot, marketState, cumVol, prevClose, dayHigh, dayLow, changePct, hits, candidates };
+  return { symbol, spot, marketState, cumVol, prevClose, dayHigh, dayLow, changePct, hits, candidates, expiries };
 }
 
 // ---------------------------------------------------------------------------
@@ -1279,6 +1295,7 @@ async function main() {
   let relativeBarCount = 0;
   const tickerRows = [];
   const allCandidates = [];
+  const scannedExpiries = {};
   // Underlying-level scan results for the volume + S/R break pass. Populated
   // for every ticker we successfully fetched, regardless of whether any
   // options-flow hits were flagged.
@@ -1290,7 +1307,7 @@ async function main() {
   // Bounded worker pool — matches the daily build's TICKER_CONCURRENCY (now 6)
   // against the identical Yahoo options() endpoint, restoring the "track the
   // build" invariant this comment describes (it drifted to 4 when the build was
-  // bumped 4→6). Each scan ticker fetches only FRONT_EXPIRATIONS=2 chains with
+  // bumped 4→6). Each scan ticker fetches 2-4 chains with
   // the same POLITENESS_MS pacing, so at 6 workers the aggregate options() rate
   // is ~17 req/s — *below* the build's empirically-clean ~18 req/s on this same
   // endpoint and runner IP — and the two workflows never run concurrently (the
@@ -1322,6 +1339,7 @@ async function main() {
             if (tradedThisSession(Date.parse(c.lastTradeAt || ""), todayKey)) sessionVol += c.vol ?? 0;
           }
           sessionVolBySymbol.set(symbol, sessionVol);
+          scannedExpiries[symbol] = result.expiries;
           if (!firstMarketState && result.marketState) firstMarketState = result.marketState;
           volumeScanResults.push({
             symbol: result.symbol,
@@ -1514,6 +1532,9 @@ async function main() {
     // etMin lets buildPrevVolLookup skip pre-open snapshots next run (legacy
     // snapshots without it are treated as not-usable and age out in one scan).
     etMin: etMinutesSinceOpen(new Date(scannedAt)),
+    // The chains this scan read, so the next one knows a missing contract
+    // had almost no volume rather than no reading (buildPrevVolLookup).
+    expiries: scannedExpiries,
     contracts: allCandidates.map((c) => ({
       symbol: c.symbol,
       side: c.side,

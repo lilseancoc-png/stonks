@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { valuationLabFactory, VALUATION_LAB_KEY } from "../lib/valuation-lab.mjs";
 import {
   valuationUmbrellaFactory, valuationUmbrellaEnabled, umbrellaExposure, umbrellaContext, attachUmbrella, geoShares, linkedLines, frDocsFor,
-  fetchLegalFrames, legalPeriods, legalDue, updateUmbrellaLog, umbrellaCheck, VALUATION_UMBRELLA_KEY, FINANCING_ROLE_EXPOSURE,
+  policyLadder, VALUATION_UMBRELLA_VERSION, fetchLegalFrames, legalPeriods, legalDue, updateUmbrellaLog, umbrellaCheck, VALUATION_UMBRELLA_KEY, FINANCING_ROLE_EXPOSURE,
 } from "../lib/valuation-umbrella.mjs";
 import { isPremiumKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -177,7 +177,7 @@ const ev = U.evaluate(nv, dn);
   ok(u.odds.rates.worse > u.odds.rates.lifted && u.why.rates.some((x) => /2-year yield sits 0.73/.test(x)) && u.why.rates.some((x) => /hike/.test(x)) && u.why.rates.some((x) => /CPI/.test(x)), "rates: hikes priced, a hike line and hot CPI tilt to higher for longer");
   ok(u.exposure.financing.exposure === FINANCING_ROLE_EXPOSURE.supplier && u.exposure.financing.demandLinked, "financing: the supplier role");
   ok(u.odds.financing.worse >= 15 + 8 + 15 && u.why.financing.some((x) => /Bust signs/.test(x)), "financing: widening spreads and bust signs raise the odds");
-  ok(u.exposure.policy.topics.includes("chips-export") && Math.abs(u.exposure.policy.atRisk - 0.078) < 1e-9 && Math.abs(u.exposure.policy.regain - 0.065) < 1e-9, "policy: China share drives revenue at risk and regained");
+  ok(u.exposure.policy.topics.includes("chips-export") && Math.abs(u.exposure.policy.atRisk - 0.13) < 1e-9 && u.exposure.policy.atRiskFrom === "china" && Math.abs(u.exposure.policy.regain - 0.065) < 1e-9, "policy: China share drives revenue at risk and regained");
   ok(u.why.policy.some((x) => /Federal Register: 1 rule/.test(x)), "policy: one Federal Register doc in 90 days (the old one is left out)");
   ok(u.why.policy.some((x) => /Made-up export curbs line/.test(x)) && !u.why.policy.some((x) => /Settled line/.test(x)), "policy: open linked line counted, settled one not");
   ok(u.why.policy.some((x) => /Watch: "Made-up government stake line"/.test(x)), "policy: a company line with no set direction is shown to watch");
@@ -232,6 +232,35 @@ const ev = U.evaluate(nv, dn);
   ok(frDocsFor(FR, "NVDA", NOW).length === 1 && frDocsFor(null, "NVDA", NOW).length === 0, "Federal Register docs in 90 days");
 }
 
+// ---- The policy ladder and the filing's own warning of a loss (fix 7) --------
+{
+  const g = geoShares(CHIP_SEGMENTS);
+  ok(Math.abs(g.asia - 0.4) < 1e-9 && geoShares({ geographic: [{ name: "Americas", value: 60 }, { name: "Asia Pacific", value: 40 }] }).asia === 0.4 && geoShares(null).asia === null, "revenue split: every Asian line");
+  const amt = (n) => ({ type: "regulatory", surprise: -2, hits: "revenue", period: "year", ...n });
+  const lad = policyLadder({ geo: g, revenue: 200e9, analysts: { nextSales90: -3.2, nextSales30: -1 }, news: [amt({ title: "Company says about 1%", amountUsdM: 2000, source: "SEC EDGAR" }), amt({ title: "Analyst says a fifth", amountUsdM: 40000, source: "CNBC" })] });
+  ok(lad.map((r) => r.id).join() === "company,consensus,china,report,asia", "rungs from the smallest claim to the largest, each from its own source");
+  ok(lad[0].share === 0.01 && lad[1].share === 0.032 && lad[1].usd === 6.4e9 && lad[3].share === 0.2 && lad[4].share === 0.4, "shares and dollars of a year's sales");
+  ok(!policyLadder({ geo: g, revenue: null, analysts: { nextSales90: 4 } }).some((r) => r.id === "consensus" || r.usd != null), "a raised estimate is no rung; no revenue, no dollars");
+  const L2 = nv.umbrella.exposure.policy.ladder;
+  ok(L2 && L2.map((r) => r.id).join() === "china,asia" && L2[0].used && !L2[1].used && L2.every((r) => Number.isFinite(r.value)), "the chip name's ladder is baked with a value per rung, the one in use marked");
+  const worse = ev.factors.find((x) => x.key === "policy").states.find((x) => x.id === "worse").value;
+  close(L2[0].value, worse, 0.02, "the rung in use gives the same value as the worse case");
+  ok(L2[1].value < L2[0].value, "a bigger share at risk is worth less");
+  // A split that never names China: the rule of thumb, never "0% of sales".
+  const noChina = umbrellaExposure({ row: { ...nv, news: [] }, ctx: {}, segments: { geographic: [{ name: "United States", value: 60 }, { name: "Asia Pacific", value: 40 }] } }).exposure.policy;
+  ok(noChina.atRisk === 0.05 && noChina.atRiskFrom === "rule" && noChina.ladder.map((r) => r.id).join() === "rule,asia" && noChina.ladder[0].used && /No China line/.test(noChina.note), "no China line in the split: 5% rule of thumb, shown as its own rung");
+  ok(!mega.umbrella.exposure.policy.ladder, "no export exposure and no sized report: no ladder");
+  // Legal: the newest report's own words, no bad news needed.
+  const base = { ...nv, news: [], filings: { items: [], legalPossible: { quote: "Fines are reasonably possible and could be material.", form: "10-Q", filed: "2026-12-09" } } };
+  const said = umbrellaExposure({ row: base, ctx: {} });
+  ok(said.exposure.legal.applies && said.exposure.legal.worseUsd === Math.round(0.01 * nv.facts.marketCap) && said.why.legal.some((x) => /filed 2026-12-09 calls legal losses/.test(x)), "a filing that says a loss could be material takes 1% of market value");
+  ok(umbrellaExposure({ row: base, ctx: {}, legal: { possibleHighUsd: 4e9 } }).exposure.legal.worseUsd === 4e9, "a stated size replaces the 1%");
+  const lateNews = [{ type: "legal", surprise: -1, hard: "late-filing", label: "Lawsuit or investigation", title: "Told the SEC a report will be late" }];
+  const lateRow = { ...nv, news: lateNews, filings: { items: [{ kind: "late", open: true, date: "2026-12-04", label: "Late" }] } };
+  const once = umbrellaExposure({ row: lateRow, ctx: {} }), alone = umbrellaExposure({ row: { ...lateRow, filings: null }, ctx: {} });
+  ok(once.exposure.legal.worseUsd === 0 && once.exposure.legal.governance && alone.exposure.legal.worseUsd > 0, "a late-filing notice counts once: as the red flag when the filing list has it, else as legal news");
+}
+
 // ---- SEC loss contingencies ---------------------------------------------------
 {
   ok(JSON.stringify(legalPeriods(NOW)) === JSON.stringify(["CY2026Q3I", "CY2026Q2I"]), "the two latest quarter ends with 10-Qs filed");
@@ -271,7 +300,7 @@ const ev = U.evaluate(nv, dn);
   const ck = umbrellaCheck(st, { nowMs: Date.parse("2026-11-02T20:00:00Z") });
   ok(ck.status === "checked" && ck.pairs === Object.keys(payload.rows).length && ck.medianMissPct.mingstreet === 0, "a price that lands on the Mingstreet value scores a zero miss");
   ok(ck.medianMissPct.noChange > 0 && ck.direction && ck.direction.hitPct === 100, "no-change misses; direction right");
-  ok(ck.byVersion && ck.byVersion["2"] && ck.byVersion["2"].pairs === ck.pairs, "the check splits rows by umbrella version, so a rule change is checked on its own");
+  ok(ck.byVersion && ck.byVersion[VALUATION_UMBRELLA_VERSION] && ck.byVersion[VALUATION_UMBRELLA_VERSION].pairs === ck.pairs, "the check splits rows by umbrella version, so a rule change is checked on its own");
   st = updateUmbrellaLog(st, later, { nowMs: Date.parse("2028-01-02T15:00:00Z") });
   ok(!st.log["2026-08-03"], "days past the keep window drop out");
   ok(umbrellaCheck({}, {}).status === "collecting", "empty log");
