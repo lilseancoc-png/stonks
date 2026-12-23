@@ -153,7 +153,7 @@
     "preview:webull": "node scripts/webull-review-preview.mjs",
     "regen:webull": "node scripts/regen-webull.mjs",
     "test:webull-browser": "node scripts/webull-execution-browser.mjs",
-    "test:webull-mirror": "node scripts/webull-open-picks-smoke.mjs && node scripts/r2-lease-smoke.mjs && node scripts/webull-mirror-smoke.mjs && node scripts/webull-execution-smoke.mjs && node scripts/webull-grouped-smoke.mjs && node scripts/webull-legacy-fill-smoke.mjs && node scripts/webull-recovery-smoke.mjs && node scripts/webull-view-smoke.mjs && node scripts/webull-window-smoke.mjs",
+    "test:webull-mirror": "node scripts/webull-open-picks-smoke.mjs && node scripts/r2-lease-smoke.mjs && node scripts/webull-mirror-smoke.mjs && node scripts/webull-execution-smoke.mjs && node scripts/webull-grouped-smoke.mjs && node scripts/webull-legacy-fill-smoke.mjs && node scripts/webull-recovery-smoke.mjs && node scripts/webull-view-smoke.mjs && node scripts/webull-window-smoke.mjs && node scripts/webull-stuck-sale-smoke.mjs",
     "test:iv-richness": "node scripts/iv-richness-smoke.mjs",
     "test:sector-groups": "node scripts/sector-groups-smoke.mjs",
     "test:picks": "node scripts/picks-smoke.mjs && PICKS_SINGLES_DEFAULT=0 node scripts/picks-smoke.mjs",

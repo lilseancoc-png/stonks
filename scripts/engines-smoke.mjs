@@ -2943,7 +2943,17 @@ ok("gate shadows: the scoreboard reads each gate's skipped trades, options and s
   assert.equal(k.event.open, 1); assert.equal(k.event.options.closed, 0);
   assert.equal(k.credit.shares.closed, 1); assert.equal(k.credit.shares.read, "too-few"); assert.equal(k.credit.byEngine[0].engine, "technicals");
   assert.equal(GATE_READ_MIN, 20);
-  assert.deepEqual(gateScoreboard({}).kinds.map((x) => x.held), [0, 0, 0, 0]);
+  assert.deepEqual(gateScoreboard({}).kinds.map((x) => x.held), [0, 0, 0, 0, 0], "news, event, credit, and since 2026-12-22 unlock and story");
+});
+// ---- unlock gate (2026-12-22) -------------------------------------------------
+ok("unlock gate: a big prospectus share unlock within two sessions holds back a new long, never a put", () => {
+  const ul = (pct, extra = {}) => ({ live: { iv: { band: "normal" }, unlock: { date: "2027-01-05", sessionsOut: 1, shares: 303e6, pctOfFloat: pct, importance: "high", ...extra } } });
+  const run = (extra) => stepBook(emptyState(), emptyRecord(), honestInput({ UUU: V("UUU", WASHOUT(), extra) }, { engines: ["reversion"] }));
+  const big = run(ul(19));
+  assert.equal(big.opened.length, 0); assert.equal(big.shadowOpened, 1);
+  assert.match(big.candidates.reversion.find((x) => x.symbol === "UUU").why, /^unlock gate: up to 303M shares \(19% of those trading\) may be sold in 1 session \(2027-01-05\) blocks new longs/);
+  assert.equal(run(ul(4)).opened.length, 1, "a step under a tenth of the shares trading does not hold back");
+  assert.equal(run({}).opened.length, 1, "no unlock row, no hold back");
 });
 // ---- company credit pack (2026-12-01) ----------------------------------------
 ok("company credit pack: distress holds back a long, a warning halves it, puts and no-bond names untouched", () => {

@@ -268,16 +268,31 @@ eq([csvField(1.5), csvField(null), csvField('say "hi", ok'), csvField(-0)], ["1.
   eq([news.held, news.options.closed, news.options.wins, news.options.avgPct, news.options.archived], [6, 4, 2, 2, 3], "scoreboard adds the kept trade to the totals: (10-4+3-1)/4 = 2.0");
 }
 
-// --- Unified Signal record: t over days, not rows ------------------------------------------
+// --- Unified Signal record: t over separate days, not rows or overlapping days --------------
 {
   const { summarizeUnifiedRecord } = await import("../lib/unified-signal-record.mjs");
-  const rows = [];
-  const ex = { "2026-01-02": [1, 3], "2026-01-05": [2, 2], "2026-01-06": [-1, 1], "2026-01-07": [4, 0] };
-  for (const [d, list] of Object.entries(ex)) list.forEach((e, j) => rows.push([d, "S" + j, "eligible", "bullish", 5, 100, e, 0, e]));
+  const { addSessions } = await import("../lib/us-equity-calendar.mjs");
+  const row = (d, j, e, dir = "bullish") => [d, "S" + j, "eligible", dir, 5, 100, e, 0, e];
+  // Four call days exactly 10 sessions apart (the Martin Luther King and Presidents holidays between them).
+  const days = ["2026-01-02"]; while (days.length < 4) days.push(addSessions(days[days.length - 1], 10));
+  const ex = [[1, 3], [2, 2], [-1, 1], [4, 0]];
+  const rows = days.flatMap((d, i) => ex[i].map((e, j) => row(d, j, e)));
   const all = summarizeUnifiedRecord(rows).all;
-  eq([all.mean, all.days, all.t], [1.5, 4, 3], "day averages 2, 2, 0, 2: mean 1.5, sd 1, t = 1.5 / (1 / sqrt 4) = 3");
+  eq([all.mean, all.days, all.periods, all.t], [1.5, 4, 4, 3], "day averages 2, 2, 0, 2: mean 1.5, sd 1, t = 1.5 / (1 / sqrt 4) = 3");
   const bear = summarizeUnifiedRecord(rows.map((r) => { const c = r.slice(); c[3] = "bearish"; return c; })).all;
   eq(bear.mean, -1.5, "a bearish call that beat SPY scores negative");
+  // The days in between share most of the same 10 sessions: they join the average, never the t.
+  const more = summarizeUnifiedRecord([...rows, row(addSessions(days[0], 1), 0, 9), row(addSessions(days[0], 9), 0, 9)]).all;
+  eq([more.days, more.periods, more.t], [6, 4, 3], "a call day under 10 sessions after the last counted one adds nothing to the t");
+  // 40 calls on 7 separate days is still collecting; the 8th gives a read.
+  const long = ["2026-01-02"]; while (long.length < 8) long.push(addSessions(long[long.length - 1], 10));
+  const many = long.flatMap((d, i) => Array.from({ length: 6 }, (_, j) => row(d, j, 2 + (i % 2))));
+  eq(summarizeUnifiedRecord(many.slice(0, 42)).all.read, "too-few", "7 separate periods: no label yet");
+  eq([summarizeUnifiedRecord(many).all.read, summarizeUnifiedRecord(many.map((r) => { const c = r.slice(); c[3] = "bearish"; return c; })).all.read], ["beats", "lags"], "8 separate periods and a t past 2: labeled, either way");
+  // 30 days in a row are only 3 separate periods, however high the plain t.
+  const run = []; let d = "2026-01-02"; for (let i = 0; i < 30; i++) { run.push(row(d, 0, 2 + (i % 2)), row(d, 1, 2)); d = addSessions(d, 1); }
+  const streak = summarizeUnifiedRecord(run).all;
+  eq([streak.days, streak.periods, streak.read], [30, 3, "too-few"], "30 days in a row are 3 separate periods");
 }
 
 // --- the Mac copy and the drive copy, end to end -------------------------------------------

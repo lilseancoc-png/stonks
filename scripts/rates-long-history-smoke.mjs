@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RANGE_STATS, rangeStats, rangeStanding, sliceRows, rangeStatsFactory } from '../lib/range-stats.mjs';
-import { buildRatesLongHistory, ratesLongRows, decodeSeedSeries, monthIndex, monthAt, recessionRanges, RATES_LONG_SEED, RATES_LONG_KEY } from '../lib/rates-long-history.mjs';
+import { RANGE_STATS, rangeStats, rangeStanding, rangeStatsFactory } from '../lib/range-stats.mjs';
+import { buildRatesLongHistory, decodeSeedSeries, monthIndex, monthAt, recessionRanges, RATES_LONG_SEED, RATES_LONG_KEY } from '../lib/rates-long-history.mjs';
 import { renderRangeStatsJs } from './render/range-stats-js.mjs';
 import { renderRatesLongJs } from './render/rates-long-client.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
@@ -42,7 +42,7 @@ assert.equal(modeOf([5.85, 5.85, 5.9, 5.75, 5.8], 0.1).value, 5.9, '5.85 rounds 
 assert.equal(modeOf([5.75, 5.75, 5.8, 5.85], 0.1).value, 5.8, '5.75 rounds up to 5.8');
 assert.ok(Object.is(modeOf([-0.04, -0.04, 0.2], 0.1).value, 0), 'a mode at zero is 0, not -0');
 // Range edges are inclusive; month labels count as the first.
-assert.equal(sliceRows(rows, '2001-02', '2001-04').length, 3);
+assert.equal(RANGE_STATS.slice(rows, '2001-02', '2001-04').length, 3);
 assert.equal(rangeStats(rows, { from: '2001-02-01', to: '2001-04-30' }).n, 3);
 assert.equal(rangeStats(rows, { from: '2030-01' }).n, 0, 'empty range is n 0, not a throw');
 // Percentile of a value inside the range (mid-rank).
@@ -83,6 +83,8 @@ const fred = {
 const file = buildRatesLongHistory({ fred, seed, builtAtIso: '2026-12-10T15:00:00Z' });
 assert.ok(file && file.series.length >= 3, 'builds lines');
 assert.equal(file.start, '1857-01');
+// One line's rows [{ t: 'YYYY-MM', v }], as the page's chart reads them.
+const ratesLongRows = (f, key) => { const s = f.series.find((x) => x.key === key); return s.values.flatMap((v, i) => (v == null ? [] : [{ t: monthAt(s.offset + i, f.start), v }])); };
 const policy = ratesLongRows(file, 'policy');
 assert.equal(policy[0].t, '1914-11', 'policy line starts with the New York Fed discount rate');
 assert.ok(policy.some((r) => r.t === '2012-06' && Math.abs(r.v - 0.1) < 1e-6), 'DFF months averaged in');
