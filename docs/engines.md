@@ -3021,6 +3021,17 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   began on 17 December 2026. The mirror marks it `siteDown`
   (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
   the record and counts.
+  The same goes for a trade a stuck sale kept from being sent
+  (`lib/webull-sale-hold.mjs`, 2026-12-22; see
+  [`webull-paper-controls.md`](webull-paper-controls.md) "A stuck sale"). The
+  mirror marks it `saleHold`, and the map names it `held`. From 16 December
+  2026 the old account-wide hold had already led to such trades being closed
+  as `webull-missed`; `stepBook` puts those back (`reopenTrade`, `t.putBack`)
+  with their own entry and exits, marked at that run's price, the sessions
+  they were off counted toward their time limit. A stop or target crossed in
+  between therefore closes at the first price after, not the price that
+  crossed it. A trade is not put back if its engine has bought the stock again
+  since.
 - `owner-hand-close`: the mirror adopted the Owner's own sale of the trade's
   contract as its exit (`adoptOwnerHandCloses`, see
   [`owner-trades.md`](owner-trades.md)); the record closes at that sale

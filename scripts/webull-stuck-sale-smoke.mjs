@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { runWebullMirror, saleReviewOnly, resolveOrderReview, brokerErrorOf, describeReviewKinds, ledgerToTestTrades } from "../lib/webull-mirror.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
+import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 
 const EXP = Date.UTC(2027, 2, 19) / 1000;
 const ACCOUNT = "PAPER";
@@ -124,6 +125,34 @@ await ok("a sale still unfilled at the close is held the same way, and clears wh
   const b = pick("BBB", "2026-12-17T15:10:00Z"); await w.run("2026-12-17T15:12:00Z", [b], [SOLD]); assert.equal(w.buys("BBB"), 1);
   w.refuse.clear(); await w.run("2026-12-17T15:20:00Z", [b], [SOLD]); w.fill("2026-12-17T15:20:05Z"); await w.run("2026-12-17T15:23:00Z", [b], [SOLD]);
   assert.equal(w.of(AAA).state, "closed"); assert.equal(w.of(AAA).needsReview, false);
+});
+
+await ok("engine trades the hold kept from being sent stay on the record; real misses do not", async () => {
+  const off = { ...ON, saleHold: false }, { w } = await stuck({ execution: off });
+  // Dec 16, 2 PM ET: two new trades are held; Webull has no order for either.
+  const b = pick("BBB", "2026-12-16T19:00:00Z"), c = pick("CCC", "2026-12-16T19:00:00Z");
+  await w.run("2026-12-16T19:02:00Z", [b, c], [SOLD], off); await w.run("2026-12-16T21:05:00Z", [b, c], [SOLD], off);
+  assert.equal(w.buys("BBB") + w.buys("CCC"), 0); assert.equal(w.of(b).state, "missed"); assert.ok(w.of(b).saleHold);
+  const NOW = Date.parse("2026-12-18T15:00:00Z"), kinds = (L) => Object.fromEntries([...webullSettleMap(L, NOW)].map(([k, v]) => [k.slice(0, 3), v.kind]));
+  for (const t of [w.of(b), w.of(c)]) t.engine = "flow";
+  assert.deepEqual(kinds(w.L), { BBB: "held", CCC: "held" });
+  // The same ledger as the old code left it on Dec 17: no stamp, no code. One
+  // trade had a quote problem, one an order, one was entered the day before.
+  const old = structuredClone(w.L), of = (s) => Object.values(old.trades).find((t) => t.symbol === s); delete old.saleHoldStampedIso;
+  for (const t of Object.values(old.trades)) { delete t.saleHold; if (t.symbol === "AAA") { t.reviewCode = null; t.note = "Exit still unfilled after 12 attempts this session; check Webull. Last DAY order remains monitored."; } }
+  const like = (s, o) => { old.trades[s] = { ...structuredClone(of("CCC")), tradeId: s, symbol: s, ...o }; };
+  like("DDD", { lastExecutionBlock: { phase: "entry", reason: "Quote unavailable; no order sent." } });
+  like("EEE", { entryAttempts: [{ phase: "entry", status: "CANCELLED", filledQty: 0, quantity: 1 }] });
+  like("FFF", { engineEntryIso: "2026-12-15T19:00:00Z" });
+  like("GGG", { note: "Webull does not list this contract as tradable: x; no order sent." });
+  const want = { BBB: "held", CCC: "held", DDD: "missed", EEE: "missed", FFF: "missed", GGG: "missed" };
+  assert.deepEqual(kinds(old), want);
+  // The first run with this code writes the stamp, so it holds after the sale goes through.
+  w.L = old; w.refuse.clear(); await w.run("2026-12-17T15:12:00Z", [], [SOLD]); w.fill("2026-12-17T15:12:05Z"); await w.run("2026-12-17T15:15:00Z", [], [SOLD]);
+  assert.equal(w.of(AAA).state, "closed"); assert.ok(w.L.saleHoldStampedIso); assert.deepEqual(kinds(w.L), want);
+  // Without a stuck sale nothing is held.
+  for (const t of Object.values(old.trades)) { delete t.saleHold; if (t.symbol === "AAA") t.needsReview = false; } delete old.saleHoldStampedIso;
+  assert.equal(Object.values(kinds(old)).includes("held"), false);
 });
 
 await ok("only a sale's own review counts: a cancel or an order in doubt does not", () => {

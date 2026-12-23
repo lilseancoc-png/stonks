@@ -6,7 +6,7 @@
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
     "lib/data-ownership.mjs": "e1cd177d4ed2ef3e793ec72d3faa19f854bd5fc64a95f1633016d2b6a7e72201",
     "scripts/sync-data.mjs": "55fd3b2454f230de3827048d24a699d764d57b2b2c521c845ae9204aa7f375cd",
-    "lib/webull-mirror.mjs": "bff853bd06d5da376f8bc7afeff93b8dcac56e2e7e251e8ae69771540883f78c",
+    "lib/webull-mirror.mjs": "1ce2596043d125cc8289868592ac128a202cb843bc2a427cd011b9b70e580d57",
     "lib/grade-research.mjs": "0ce4df93ae1d9036543c0b7390a0bbedfd1b6af82ed09996d9b0dbb1b3c19916"
   },
   "calculators": {

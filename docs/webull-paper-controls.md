@@ -86,11 +86,17 @@ even after the sale filled. Now:
 - Every new buy still stops when any order's outcome is unknown, a cancel is
   unconfirmed, the holdings differ from Webull, or the review is of another
   kind.
-- Webull's own answer (HTTP status, code, short text with account and
-  order IDs masked) is kept on the attempt as `brokerError` (Owner test data) and quoted
-  in the trade's note. The public workflow log only says "order refused by
-  Webull", apart from "submission not acknowledged" (no answer, outcome
+- Webull's own answer (HTTP status, code, short text with account and order
+  IDs masked) is kept on the attempt as `brokerError` (Owner test data) and
+  quoted in the trade's note. The public workflow log only says "order refused
+  by Webull", apart from "submission not acknowledged" (no answer, outcome
   unknown).
+- An engine trade that was never sent because of the hold stays on its
+  engine's record and counts, as one opened while the site was down does
+  (`saleHold`, `lib/webull-sale-hold.mjs`; [`engines.md`](engines.md) "Webull
+  settles the record"). The trades the old rule held from 16 December 2026 are
+  found once from the ledger: never tried, no quote problem, and their entry
+  session ended while the sale was already marked.
 
 Off = one stuck sale holds every new buy, as before; the review still clears.
 
