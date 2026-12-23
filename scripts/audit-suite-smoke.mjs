@@ -244,6 +244,7 @@ await t("coverage: reads are booked to the check that made them", async () => {
   assert.equal(normalizeDataKey("picks-run-{DATE}.json"), "picks-run-<date>.json");
   assert.equal(endpointIdOf("/.well-known/oauth-authorization-server"), "/api/auth/mcp-meta");
   assert.equal(endpointIdOf("/api/data/manifest.json"), "/api/data");
+  assert.equal(endpointIdOf("/mcp/sports"), "/api/auth/mcp", "the Sports MCP address is the MCP function");
 });
 await t("coverage map: inventory, live and test touches, earlier runs, never", async () => {
   const at = "2026-12-01T02:00:00.000Z", before = "2026-11-28T02:00:00.000Z", stale = "2026-10-01T02:00:00.000Z";

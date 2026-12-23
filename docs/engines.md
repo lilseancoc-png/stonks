@@ -46,7 +46,7 @@ not all 85 covered names.
 | Macro | MAC | SPY, QQQ, IWM, TLT, GLD, EWY, KWEB | Rates, the dollar, financial conditions, the VIX curve, and the reaction to Fed, CPI and jobs days | 21-70 days, 0.50 delta | +30% / -40%, 12 sessions | 3 |
 | Technicals | TEC | every covered name | Price and volume only: trend pullbacks, range breakouts and breakdowns, squeeze breaks | 30-90 days, 0.70 delta | +30% / -40%, 15 sessions | 5 |
 | Fundamentals | FUN | stocks | One standing rank of every covered stock on earnings power, quality and price; calls on the best, puts on the worst, swapped only when a holding leaves its third | 75-200 days, 0.62 delta | +50% / -40%, 60 sessions, or the stock leaves its third of the rank | 8 (3 calls, 5 puts; 5 with 2 puts before 2026-11-20) |
-| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall, short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
+| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall (sold at 3 ATR, not at the wall, since 2026-12-22), short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
 | Reversion | REV | every covered name | Washouts in long-term uptrends, spikes in long-term downtrends, capitulation days | 14-45 days, 0.60 delta | +30% / -35%, 5 sessions | 4 |
 | Downside puts | DWN | stocks | Puts only, only while the Top Picks market tape reads risk-off or severe: stocks that just lost their 200-day (falling 50-day, weaker than SPY over three months), scored up by the bubble tracker, hikes priced and a souring news spike (live test since 2026-11-20) | 30-70 days, 0.50 delta | +50% / -40%, 20 sessions, or a close 0.5 ATR back over the 200-day | 4 |
 | Trend follower | TRD | SPY, QQQ, TLT | Core: at each monthly check, the stronger of SPY and QQQ over 12 months if it beat T-bills, else TLT if it beat T-bills, else cash | $50,000 of shares | Swapped at the monthly check only | 1 |
@@ -1240,7 +1240,7 @@ Everything is data the build already holds in memory at a Top Picks run.
 | Macro | FRED 10-year and 2-year yields, the curve, fed funds, Chicago Fed financial conditions, the trade-weighted dollar, CPI, unemployment, the recession flag; the VIX curve; Fed, CPI and jobs dates; fund bars and chains |
 | Earnings | The stored report list (dates, sessions, EPS, surprise, guidance, implied move), reactions and run-ins from bars, the shared IV band |
 | Fundamentals | EPS growth and the beat record from the report list, estimate revisions, margins, cash flow, debt, forward P/E against the sector group, analyst targets |
-| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, FINRA short-sale volume, borrow, the hourly volume read |
+| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, borrow, the hourly volume read (FINRA short-sale volume is logged only since 2026-12-22, see "Order flow clean-up") |
 
 Every engine also gets the option chain, and every trade is stamped with the
 Regime Lab market type and the macro backdrop (Fed policy, inflation,
@@ -2153,7 +2153,8 @@ known (`lib/engines/nav-sizing.mjs`):
 - Core sleeves: Trend 10% of the account, Momentum 1% a name, Rotation 3% a
   fund; Trend and Rotation are cut at each monthly read to a 15% yearly
   volatility target (Momentum keeps its 35% basket target). New holdings take
-  the new lot at the next monthly read.
+  the new lot at the next monthly read; a holding that stays in the target is
+  brought to it once a month from January 2027 ("Core rebalance" below).
 - Per-trade caps: one share position 3% of the account; one option's premium
   0.5%; at most 10% of the contract's open interest (`sizing.oiPct`, `capBy:
   "open interest"`). The 200 / 100 contract caps stay.
@@ -2186,13 +2187,83 @@ the deploy has no saved value yet and sizes as before.
 
 Rules: one dated step on every engine it reaches (`navSpecs`, date
 2026-12-02, key unchanged, so a running engine logs one rules change). Trades
-already open keep their size. The history test and the recent replay never
+already open keep their size (core holdings since 2026-12-22: "Core
+rebalance" below). The history test and the recent replay never
 pass an account value, so they are unchanged. The engines page's All engines
 tab shows the plan ("Trade size from the account", `view.navSizing`).
 Honest note: no per-engine weighting beat flat sizing in past tests; the
 budgets follow each engine's risk shape, not a measured edge. $0 AI. Off:
 Owner Settings → Data & desks → Strategy engines → Size engine trades from
 the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
+
+## Core rebalance (2026-12-22)
+
+The account sizing above changed only what a core engine buys next. A holding
+the monthly check keeps stayed at the lot it was bought with, so three weeks
+after the change the Trend follower still held $49,760 of SPY against a sleeve
+of 10% of a $9.96M account. In the bench (every month since 2008 as a start)
+the old lots took a median of 11 months to turn over by themselves.
+
+With Owner Settings `ENGINES_CORE_RESIZE` on (the default) and an account
+value known, each core engine compares what it holds of a name with this
+month's size for it, once per name per monthly target:
+
+| | Tops up when under by more than | Sells back when over by more than |
+|---|---|---|
+| Trend follower | 20% | never |
+| Momentum basket | 20% | 20% |
+| Rotation | 20% | 20% |
+
+- **When.** The first target it acts on is December 2026's, read on the first
+  session of January 2027 (`CORE_RESIZE.from`). The verdict is stored with the
+  target (`es.core.sized[symbol]`: `new`, `keep`, `add` or `trim`), so a price
+  move later in the month does nothing. A change under $1,000 is left alone.
+- **Buying more** opens a second lot of the same name (`topUpOf` = the first
+  lot, trade ID ending `-T`), so both keep their own entry price and the
+  record needs no averaging. A top-up takes no slot, counts under no per-run
+  limit and is never a shadow trade. A pause, an Owner stop, an account cap or
+  the cash floor holds it back like any entry, and it is tried again on the
+  next entry run that month.
+- **Selling back** takes the newest lot first: whole lots close as `resize`
+  ("sold back to the month's size"), then part of the next one
+  (`sellCorePart`). A lot can be sold down in more than one month: `t.scale`
+  keeps the total (`qty`), each sale (`parts`), the count (`n`) and
+  `why: "resize"`, and the trade's result blends what was sold with what is
+  still held. The mirror sends each later sale as one more partial sell
+  (`trimStep`).
+- **When the check drops a name** every lot closes as `rotate`, as before.
+- **Comparison with SPY.** The holdings-against-SPY line used one starting
+  amount. It now runs in stretches (`stepCoreBench`, `bench.steps`): a new one
+  starts when the money at work grows by more than a quarter, SPY is measured
+  on the same dollars over the same dates, and the percentages are chained.
+  Without that, $50,000 of early gains would be read against $1M.
+- The rules step is dated 2026-12-22 on the three engines; switching it does
+  not re-read the month's target.
+
+What the bench said (monthly closes, 2008 to 2026, sizes as live): topping up in
+one go against waiting for turnover made a median $87K more over the next 12
+months and was better in 71% of 214 starts; the worst was $384K less, which is
+what holding more stock into a fall costs. That run topped up on all three and
+never trimmed. The rule as built, with trims on two of them, made a median $76K
+more and was better in 68% of starts (worst $379K less); the Trend follower
+alone made $34K of it. Keeping holdings near their size from
+then on helped the Momentum basket (excess Sharpe 0.93 against 0.76, t 3.5) and
+slightly the Rotation (0.44 against 0.35, t 1.5). It did not help the Trend
+follower (0.61 against 0.64), which is why that one only tops up. The price of
+trimming is dollars: winners that would have run past their size are cut, so on
+a constant $10M the Momentum basket made $4.90M instead of $5.59M over 19 years
+and the Rotation $1.48M instead of $1.55M. What it buys is smaller drops. A
+second test in separate code (daily prices, 19 check days, S&P 500 members as
+they were then) put the worst drop as a share of the account, averaged over the
+days, at 4.7% instead of 9.3% for the Momentum basket and 2.9% instead of 3.8%
+for the Rotation, smaller on all 19 days; on today's covered names the Momentum
+basket's is 4.2% instead of 12.2%. The built rule was run through the engines'
+own code over 2007 to 2026 and lands within 0.1% of the simulation on all three.
+Prices are the day's open with 0.1% round-trip cost, the covered names are
+today's list (which flatters the Momentum basket), so read the comparison
+between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
+Strategy engines → Bring core holdings to the month's size. Test: `node
+scripts/core-rebalance-smoke.mjs`.
 
 ## Strategy review pack (2026-12-02)
 
@@ -3031,6 +3102,76 @@ The Setups and learning tab prints each card under its step, with "Decision
 due" once the date has come. When it is read, add `decided: { date, verdict:
 "keep" | "change" | "drop", read }` and leave the other fields as they were
 written. A card changes nothing an engine does: no pick, size or exit reads it.
+
+## Order flow clean-up (2026-12-22)
+
+Owner ask ("implement 5-7", the order flow research of 2026-12-20). One dated
+rules step on the Flow engine (step 24, `ORDER_FLOW_PACK`, key `|orderflow:`)
+with two switches, plus one read-only check. No AI call and no new download.
+Nothing here reads or changes a Top Pick, and open trades keep the target they
+were opened with.
+
+**FINRA short-sale volume scores nothing** (`ENGINES_FLOW_NO_SHORT_VOL`, on).
+The short squeeze gave 3 points for a high short-sale volume, and the one flow
+score (`flowScore`) took half a vote off for heavy shorting. Both are zero.
+FINRA's daily file counts how sales were marked, so it mixes in market makers'
+own short sales. The two halves have different support. In published tests of
+this same file (Wang, Yan and Zheng, Journal of Financial Economics, 2020)
+heavy short volume came before slightly lower returns, so 3 bullish points had
+the wrong sign. The bearish vote had the right sign, but the effect in large
+stocks is 0.01% to 0.02% a day, too small for half a vote. The squeeze keeps its short interest, shorts covering, price,
+volume and borrow parts. In the flow score the read still counts as a read
+(value 0), so the number of reads and the bar of 65 do not move. The number is
+still logged as `sv` and `svz`, so it can earn its way back.
+
+The `flowVote` stamp comes from the same score and sits on every signal
+engine's trades, so it means something slightly different from this step on.
+Any later study of `flowVote` must keep trades from before and after apart, by
+entry date: only Flow's rules number moves here, so the other engines' rules
+numbers do not mark the change.
+
+**The gamma set-up sells at 3 ATR** (`ENGINES_FLOW_WALL_3ATR`, on). The set-up
+buys a stock within 4% under its call wall (the strike with the most open
+calls). Its shares used to sell at the wall; now they use the book's usual
+target, 3 ATR over the entry. The entry rule, the 2 ATR stop and the 20-session
+limit are unchanged. This is a real rule change with its own switch, separate
+from the check below. The reasons:
+
+- 13 pre-market scans, May 27 to June 12, 2026: 68% of 147 stocks within 4%
+  under their wall (50 names) reached it within 7 sessions, against 70% of the
+  other covered stocks for a level the same number of ATRs away. With a gamma
+  score of 3 or more: 65% of 51 against 72%. No pull in either.
+- The wall sat about 0.75 ATR over the price on average, against a 2 ATR stop.
+  Over 110,000 stock-days since 2006, a 0.75 ATR target with that stop made
+  +0.28% a trade and a 3 ATR target +0.79% (a gap of 0.51 points by month,
+  t 4.9). That is any stock on any day, not gamma set-ups.
+- Against it: on the 51 gamma cases themselves the wall target lost less (-0.65%
+  a trade against -3.53%), because those weeks fell. The scan sample is small,
+  overlapping and from one stretch of market, and the bars leave out delisted
+  names. That is why the check keeps counting.
+
+While the flow-score paper trial runs, Flow's own long set-ups are shadow
+trades, so for now the new target shows on those.
+
+**The call-wall check** (`lib/engines/gamma-wall-check.mjs`, `wallCheck` in
+`engines.json`, All engines tab "Do call walls pull the price?"). A read only:
+it opens, closes, sizes and re-targets nothing. Each case is one stock on one
+day, from that day's close. It asks whether a later high touches the wall
+within 7 sessions, and compares that with the share of the other covered
+stocks (20 or more, funds left out) whose highs rose the same number of their
+own ATRs over the same sessions. A stock counts once per 7 sessions. Two rows:
+the set-up's own trades, real and shadow (an answer from 30 cases), and every
+logged stock within 4% under its wall since 2026-11-23, when the wall rule
+changed (from 100). "More often" needs 5 points and t 2 across stocks.
+
+The same request added two test signals and the move-size read for dealer
+gamma: docs/top-picks.md "Order flow test signals". Test:
+`node scripts/order-flow-signals-smoke.mjs` (run by engines-smoke).
+
+Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
+trades on every covered stock logged within 4% under its call wall should do
+0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
+more, and it is read on 2027-12-15.
 
 ## Not in scope
 

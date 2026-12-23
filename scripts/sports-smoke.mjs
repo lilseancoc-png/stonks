@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sportsEnabled } from '../lib/sports/access.mjs';
-import { handleSportsRequest, sportsStatus, sameOrigin } from '../lib/sports/http.mjs';
+import { handleSportsRequest, sportsStatus, sameOrigin, linesScanStatus } from '../lib/sports/http.mjs';
 import { sportsDayWindow, activeDayOf, zonedMidnightUtc, localDate, resolveTimeZone, SPORTS_DEFAULT_TIME_ZONE } from '../lib/sports/time.mjs';
 import { MODEL_SPECS } from '../lib/sports/models.mjs';
 import { validateGame, validatePlayer, validatePlayerGame, validateMarketObservation, marketSeriesKey, statIds, statValue, SPORTS_STATS, STAT_GROUPS } from '../lib/sports/schema.mjs';
@@ -85,6 +85,22 @@ ok(sameOrigin({ headers: { 'sec-fetch-site': 'same-origin' } }) && !sameOrigin({
   eq(broken.sources.nfl.state, 'not_connected', 'a store outage degrades to not connected, not a crash');
   const garbage = await sportsStatus({ store: memStore({ [sportsKey('status', { sport: 'nba' })]: { state: 'pwned' } }) });
   eq(garbage.sources.nba.state, 'unknown', 'unrecognized job states are not trusted');
+}
+{
+  // The data chip reads the props scan too (Dec 16 check, 2026-12-23): a
+  // games feed that is fine no longer hides a scan whose lines did not load.
+  const now = Date.parse('2026-12-21T18:00:00Z');
+  const health = { schema_version: 1, sports: {
+    nba: { scanned_utc: '2026-12-21T17:05:00Z', states: { lines: 'failed' }, last_ok_utc: { lines: '2026-12-20T23:05:00Z' } },
+    nfl: { scanned_utc: '2026-12-19T12:00:00Z', states: { lines: 'ok' }, last_ok_utc: { lines: '2026-12-19T12:00:00Z' } } } };
+  const store = memStore({ [sportsKey('feed-health')]: health, [sportsKey('status', { sport: 'nba' })]: { state: 'ok', last_success_utc: '2026-12-21T13:20:00Z' } });
+  const s = await sportsStatus({ store, now });
+  eq(s.sources.nba.lines_scan, { scanned_utc: '2026-12-21T17:05:00Z', lines: 'failed', lines_ok_utc: '2026-12-20T23:05:00Z', stale: false }, 'the status names a scan whose lines failed');
+  eq(s.sources.nfl.lines_scan.stale, true, 'a scan over 20 hours old reads stale');
+  eq(s.sources.mlb.lines_scan, null, 'a sport with no scan record carries none');
+  eq(linesScanStatus(health.sports.nfl, now, 'soccer').stale, false, 'soccer and MLB skip idle scans, so age alone is not stale');
+  eq(linesScanStatus({ scanned_utc: 'soon', states: { lines: 'ok' } }, now), null, 'a bad scan time is not trusted');
+  eq(linesScanStatus({ scanned_utc: '2026-12-21T17:05:00Z', states: { lines: '<b>x</b>' } }, now).lines, null, 'an odd state word is dropped');
 }
 
 // --- storage namespace --------------------------------------------------------
@@ -214,6 +230,35 @@ ok(app.includes("document.querySelectorAll('[data-role-group=\"owner\"]')"), 'bo
 ok(!/localStorage\.setItem\(TZ_KEY, (?!tz\))/.test(app), 'only the chosen time zone is stored in localStorage');
 const storageWrites = sportsFactory.toString().match(/(local|session)Storage\.setItem\([A-Z_]+/g) || [];
 eq(storageWrites, ['localStorage.setItem(TZ_KEY', 'sessionStorage.setItem(DRAFT_KEY'], 'the browser keeps only the zone and the unsaved draft');
+{
+  // Dec 16 check leftovers (2026-12-23): the data chip names a failed line
+  // scan, an empty Best bets day links the next one, and MLB / soccer team
+  // stats say runs and goals.
+  const T = sportsFactory({}, { addEventListener() {}, getElementById() { return null; } }, {}).pageTest;
+  const src = { sport: 'nba', state: 'ok', last_success_utc: '2026-12-21T13:20:00Z', seasons: [2026] };
+  const failed = T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'failed', lines_ok_utc: '2026-12-20T23:05:00Z', stale: false } }, 'America/New_York');
+  ok(failed.includes('sp-state-degraded') && failed.includes('PrizePicks lines did not load in the last scan') && failed.includes('last good lines Dec 20'), 'the chip names a line scan that failed');
+  const old = T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-19T12:00:00Z', lines: 'ok', stale: true } }, 'America/New_York');
+  ok(old.includes('sp-state-degraded') && old.includes('PrizePicks lines last read Dec 19'), 'and one that is old');
+  const fine = T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'ok', stale: false } }, 'America/New_York');
+  ok(fine.includes('sp-state-ok') && !fine.includes('PrizePicks lines'), 'a good scan adds nothing but the hover line');
+  ok(T.dataChip({ ...src, lines_scan: { scanned_utc: '2026-12-21T17:05:00Z', lines: 'skipped', stale: false } }, 'America/New_York').includes('sp-state-ok'), 'a skipped read is quiet');
+  const L = T.league('nfl');
+  L.best = { state: 'ok', games: 0, next_day: '2026-12-25' };
+  const empty = T.bestBetsHtml('nfl');
+  ok(empty.includes('No game left today.') && empty.includes('data-sp-bb-day="2026-12-25"') && empty.includes('Dec 25’s list') && !empty.includes('Back to today'), 'an empty day offers the next day with games');
+  L.bestDate = '2026-12-25'; L.best = { state: 'ok', games: 0 };
+  const later = T.bestBetsHtml('nfl');
+  ok(later.includes('No game left on ') && later.includes('data-sp-bb-day=""') && later.includes('Back to today'), 'a later day offers the way back');
+  const teams = [{ team: 'lad', wins: 1, losses: 0, ties: 0, games: 1, home: '1-0', away: '0-0', points_for: 5, points_against: 3, last10: '1-0', streak: 'W1', for: {}, against: {}, against_by: {} }];
+  for (const [lg, word, short] of [['mlb', 'Runs', 'Runs/g'], ['soccer', 'Goals', 'Goals/g'], ['nba', 'Points', 'Pts/g']]) {
+    const Q = T.league(lg).teams;
+    Q.data = { teams, groups: [] }; Q.mode = 'table';
+    const html = T.teamsBody(lg);
+    ok(html.includes('>' + short + '<') && html.includes(word + ' scored per game') && html.includes('Records and ' + word.toLowerCase() + ' from final scores'), lg + ' team stats name the score as ' + word.toLowerCase());
+  }
+  ok(!/O\.wins \+ ' wins|LP\.wins \+ ' wins|R\.wins \+ ' wins/.test(sportsFactory.toString()), 'one win is not "1 wins"');
+}
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 ok(/<details class="side-nav-group" data-nav-group="sports" data-role-group="owner" open hidden>/.test(html), 'the Sports group ships hidden until the Owner check');
 for (const id of SPORTS_PAGE_IDS) ok(html.includes('id="page-pane-' + id + '"') && html.includes('id="' + id + '-root"'), id + ' pane ships');
