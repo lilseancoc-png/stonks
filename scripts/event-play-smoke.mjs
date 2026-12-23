@@ -12,7 +12,9 @@ import {
 } from '../lib/event-play.mjs';
 import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
-import { buildTopPicks, etDateKey, PICKS_SINGLES_DEFAULT } from './build.mjs';
+import { buildTopPicks, buildMacroCalendarAhead, computeEntryTiming, computeIvCostContribution, computeMacroEventRisk, computeMacroRegime, etDateKey, selectStrategy, PICKS_SINGLES_DEFAULT } from './build.mjs';
+import { PPI_RULE_VERSION, isPpiReport, nearestMacroEvent, ppiOldRead, ppiWaitOn } from '../lib/ppi-wait.mjs';
+import { buildPicksRunRecord } from '../lib/picks-run-archive.mjs';
 import { applyOwnerControlsRequest, activeControls } from '../lib/owner-controls.mjs';
 
 let checks = 0;
@@ -162,6 +164,120 @@ await check('roster: a call into FOMC against a risk-off tape keeps the event wa
   assert(!p[0] || !p[0].eventPlay);
 });
 
+// --- Producer prices: no automatic wait (lib/ppi-wait.mjs) --------------------
+// Wed Jan 13 2027: PPI on Thu Jan 14, CPI on Fri Jan 15 (made-up dates).
+const ppiDay = '2027-01-13', ppiNow = new Date('2027-01-13T16:00:00Z');
+const report = (subtype, date, title) => ({ subtype, date, title });
+const PPI = report('ppi-mom', '2027-01-14', 'PPI (MoM)'), CPI = report('cpi-mom', '2027-01-15', 'CPI (MoM)');
+const risk = (reports, ppiWait, meetings = []) => computeMacroEventRisk({}, meetings, reports, ppiDay, ppiNow, { ppiWait });
+
+await check('producer prices: the switch is off by default and only 1 / on turns the wait back on', () => {
+  for (const v of [undefined, '', '0', 'off', 'false']) assert.equal(ppiWaitOn({ PICKS_PPI_WAIT: v }), false);
+  for (const v of ['1', 'on', ' TRUE ']) assert.equal(ppiWaitOn({ PICKS_PPI_WAIT: v }), true);
+  assert.deepEqual(['ppi-mom', 'ppi-yoy', 'core-ppi-mom', 'ppi', 'cpi-mom', 'nfp', 'ppix', null].map(isPpiReport), [true, true, true, true, false, false, false, false]);
+});
+
+await check('producer prices: no event risk on their own, and the report the old rule named is kept', () => {
+  const old = risk([PPI], true);
+  assert.deepEqual([old.active, old.label, old.date, old.sessionsOut, 'ppi' in old], [true, 'PPI (MoM)', '2027-01-14', 1, false]);
+  const now = risk([PPI], false);
+  assert.equal(now.active, false);
+  assert.deepEqual(now.ppi, { label: 'PPI (MoM)', date: '2027-01-14', daysOut: 1, sessionsOut: 1, topProb: null, alwaysDefer: true });
+  assert.deepEqual(nearestMacroEvent(now), { ...now.ppi, active: true }, 'the other readers get the same event as before');
+});
+
+await check('producer prices: CPI, jobs and Fed waits stay, also when a producer price report comes first', () => {
+  const jobs = report('nfp', '2027-01-15', 'Nonfarm Payrolls');
+  for (const [ev, meetings] of [[CPI, []], [jobs, []], [null, [{ date: '2027-01-15' }]]]) {
+    const alone = risk(ev ? [ev] : [], false, meetings);
+    assert.equal(alone.active, true);
+    assert.deepEqual(alone, risk(ev ? [ev] : [], true, meetings), 'without a producer price report both rules agree');
+    const both = risk([PPI, ...(ev ? [ev] : [])], false, meetings);
+    assert.deepEqual([both.active, both.date, both.sessionsOut, both.ppi.date], [true, '2027-01-15', 2, '2027-01-14']);
+    assert.equal(risk([PPI, ...(ev ? [ev] : [])], true, meetings).date, '2027-01-14', 'the old rule stopped at the nearer report');
+  }
+  const cpiFirst = risk([report('cpi-mom', '2027-01-14', 'CPI (MoM)'), report('ppi-mom', '2027-01-15', 'PPI (MoM)')], false);
+  assert.deepEqual([cpiFirst.date, 'ppi' in cpiFirst], ['2027-01-14', false], 'nothing to log when the old rule named the CPI report');
+  assert.deepEqual(buildMacroCalendarAhead([], [PPI, CPI], ppiDay).map((e) => e.label), ['PPI', 'CPI'], 'the AI grader still sees both');
+});
+
+await check('producer prices: what the old rule would have done, per side and tape', () => {
+  const er = risk([PPI], false);
+  const read = (over = {}) => ppiOldRead({ eventRisk: er, side: 'call', regime: 'neutral', ...over });
+  assert.deepEqual(read(), { version: PPI_RULE_VERSION, date: '2027-01-14', sessionsOut: 1, old: 'through' });
+  assert.equal(read({ side: 'put' }).old, 'wait');
+  assert.equal(read({ regime: 'risk-off' }).old, 'wait');
+  assert.equal(read({ side: 'put', regime: 'severe' }).old, 'through');
+  assert.equal(read({ fightsTape: true }).old, 'wait');
+  assert.equal(read({ eventAware: false }).old, 'wait');
+  assert.equal(read({ eventRisk: { ...er, ppi: { ...er.ppi, sessionsOut: 3 } } }), null, 'three sessions out the old rule did not wait');
+  assert.equal(read({ eventRisk: risk([PPI, CPI], false) }), null, 'CPI in the same window waits under both rules');
+  assert.equal(read({ eventRisk: risk([CPI], false) }), null);
+  assert.equal(read({ eventRisk: null }), null);
+});
+
+await check('producer prices: the entry gate lets go, the grade and the structure choice do not move', () => {
+  const er = risk([PPI], false), old = risk([PPI], true);
+  const time = (eventRisk) => computeEntryTiming('call', data, data.spot, { eventRisk, regime: 'risk-off', topPicksPolicy: true });
+  const held = time(old), free = time(er);
+  assert.equal(held.hardWait, 'event');
+  assert.equal(free.hardWait, null);
+  assert.equal(free.eventPlay ?? null, null, 'no event tag, so no event cap and no review');
+  assert.equal(free.ppiRule.old, 'wait');
+  assert.equal('ppiRule' in held, false);
+  assert.equal('ppiRule' in computeEntryTiming('call', data, data.spot, { eventRisk: er, regime: 'risk-off' }), false, 'only Top Picks logs it');
+  // An inverted IV curve costs the grade half a point unless an event explains
+  // it: a producer price report still does, as before.
+  const inverted = { ...data, fundamentals: {}, ivRank: { pctile: 50, z: 0, iv: 0.3 }, ivSurface: { termZ: -3, termSlope: -0.1 } };
+  const ivCost = (eventRisk) => computeIvCostContribution(inverted, null, { eventRisk, asOfIso: now });
+  assert.equal(ivCost({ active: false }).termPenalty, -0.5);
+  assert.equal(ivCost(old).termPenalty, 0);
+  assert.deepEqual(ivCost(er), ivCost(old));
+  // Very rich options sell a credit spread, but never into a scheduled report.
+  const veryRich = { ...structuredClone(row), data: { ...data, ivRank: { pctile: 95, z: 2.5, iv: 0.6 }, ivSurface: null, technicals: { ...data.technicals, volRegime: { rv30: 0.4 } } } };
+  const structure = (eventRisk) => selectStrategy(veryRich, 'call', { thesisTier: 'strong', eventRisk });
+  assert.equal(structure({ active: false }).type, 'credit');
+  assert.equal(structure(old).type, 'debit');
+  assert.deepEqual(structure(er), structure(old));
+});
+
+await check('producer prices: the market tape reads the same Fed axis as before', () => {
+  const tape = (eventRisk) => computeMacroRegime({ eventRisk }, null).axes.fed;
+  const meetings = [{ date: '2027-01-15' }];
+  assert.deepEqual(tape(risk([PPI], false, meetings)), tape(risk([PPI], true, meetings)));
+  assert.equal(tape(risk([], false, meetings)).score, -1, 'a Fed decision on its own still leans the axis');
+});
+
+const ppiRisk = { active: false, ppi: { label: 'PPI (MoM)', date: eventDate, daysOut: 1, sessionsOut: 1, topProb: null, alwaysDefer: true } };
+const ppiRoster = (eventRisk, state = 'risk-off') => buildTopPicks({ FIXTURE: data }, [], null, null, { macroRegime: macro(state), eventRisk }, null, .045,
+  { preScored: { scored: [structuredClone(row)], peerIndex: {}, regimeBand: state }, marketAssessment: topPicksMarket.assess({ macroRegime: macro(state), asOf: now }), aiThesisMap: { 'FIXTURE:call': aiThesis }, builtAtIso: now });
+const ppiBuilt = ppiRoster(ppiRisk, 'neutral');
+await check('producer prices: the roster opens the pick, untagged, and says what the old rule would have done', () => {
+  const p = ppiBuilt[0];
+  assert.equal(p.group, 'actionable');
+  assert.equal(p.eventPlay ?? null, null);
+  assert.deepEqual(p.ppiRule, { version: PPI_RULE_VERSION, date: eventDate, sessionsOut: 1, old: 'through' });
+  assert.deepEqual(ppiBuilt.rosterMeta.eventPlays, []);
+  assert.deepEqual(ppiBuilt.rosterMeta.ppiWaitLifted, []);
+  assert.deepEqual(ppiBuilt.rosterMeta.ppiRule, { version: PPI_RULE_VERSION, ...ppiRisk.ppi });
+  assert.equal(roster().rosterMeta.ppiRule, null, 'nothing logged away from a producer price report');
+  const archived = buildPicksRunRecord({ builtAtIso: now, scored: [{ sym: 'AAPL', side: 'call', total: row.total, data, timing: { state: 'go', ppiRule: p.ppiRule } }], picks: ppiBuilt });
+  assert.equal(archived.rows[0].tm.ppi, 'through', 'the run archive keeps it per name');
+});
+
+await check('producer prices: a put on a neutral tape opens, and is listed as one the old rule would have held', () => {
+  const mirrored = { ...data, _bars: data._bars.map((b) => ({ ...b, o: 1e4 / b.o, c: 1e4 / b.c, h: 1e4 / b.l, l: 1e4 / b.h })) };
+  const putRow = { ...structuredClone(row), side: 'put', total: -12, data: mirrored, recommendation: { tier: 'strong-put', label: 'Strong Put', conviction: 'Very High' },
+    pillars: Object.fromEntries(Object.entries(row.pillars).map(([k, v]) => [k, { score: -v.score, signals: v.signals.map((x) => ({ ...x, score: -x.score })) }])) };
+  const run = (eventRisk) => buildTopPicks({ FIXTURE: mirrored }, [], null, null, { macroRegime: macro(), eventRisk }, null, .045,
+    { preScored: { scored: [structuredClone(putRow)], peerIndex: {}, regimeBand: 'neutral' }, marketAssessment: assess(), aiThesisMap: { 'FIXTURE:put': aiThesis }, builtAtIso: now });
+  const after = run(ppiRisk), before = run({ ...ppiRisk.ppi, active: true });
+  assert.deepEqual([after[0]?.side, after[0]?.group, after[0]?.ppiRule?.old], ['put', 'actionable', 'wait']);
+  assert.deepEqual(after.rosterMeta.ppiWaitLifted, ['FIXTURE']);
+  assert.equal(before.filter((x) => x.group === 'actionable').length, 0, 'the old rule held it');
+  assert.deepEqual(before.rosterMeta.ppiWaitLifted, []);
+});
+
 // --- Track record: enrollment tag, review exit, shock limit ------------------
 const storage = await mkdtemp(join(tmpdir(), 'event-play-'));
 try {
@@ -184,6 +300,23 @@ try {
     assert.equal(first.open[0].entryTimingVersion, 5);
     // The option-structure rule is stamped only while singles are the default.
     assert.equal(first.open[0].structurePolicyVersion, PICKS_SINGLES_DEFAULT ? '2026-11-singles-default' : undefined);
+  });
+  await check('record: every trade carries the producer price rule, and one opened before the report what the old rule said', async () => {
+    assert.equal(first.open[0].ppiRuleVersion, PPI_RULE_VERSION);
+    assert.equal(first.open[0].ppiRule, undefined);
+    const enroll = async (picksNow) => {
+      await writeFile(join(storage, 'data/picks.json'), JSON.stringify({ builtAtIso: now, rosterMeta: ppiBuilt.rosterMeta, picks: picksNow }));
+      await engine.updatePicksAccuracyFile(chains, now, { open: [], closed: [] });
+      return JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8')).open[0];
+    };
+    const opened = ppiBuilt.map((p) => ({ ...p, symbol: 'AAPL', ppiRule: { ...p.ppiRule, old: 'wait' } }));
+    const trade = await enroll(opened);
+    assert.deepEqual(trade.ppiRule, { version: PPI_RULE_VERSION, date: eventDate, sessionsOut: 1, old: 'wait' });
+    assert.equal(trade.eventPlay, undefined);
+    process.env.PICKS_PPI_WAIT = '1';
+    const back = await enroll(opened);
+    delete process.env.PICKS_PPI_WAIT;
+    assert.deepEqual([back.ppiRuleVersion, back.ppiRule], [undefined, undefined], 'with the wait back on nothing is stamped');
   });
   const driverKeys = first.open[0].thesis?.driverKeys || [];
   const grade = (total) => ({ AAPL: { total, drivers: driverKeys.map((key) => ({ key, score: 1 })) } });

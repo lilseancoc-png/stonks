@@ -11,7 +11,7 @@
 export function eventDeskSection() {
   return `<section class="card" id="event-desk-section" data-owner-only>
     <header class="card-header"><h2 class="card-title">Event desk</h2></header>
-    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE and the earnings of held and Top Picks names in the next two weeks: the market's guess, how markets moved before, and the desk's ideas, options or shares, whichever fits the event, never short stock or an uncapped sale. The Earnings and Macro engines trade the protect and reaction ideas on paper when the event is one we can see clearly (a known time and enough past data; Owner Settings, Strategy engines: every such idea unless you skip it, only approved ones, or off); the iron condor is placed by hand. Every idea is scored at its exit whether it trades or not. Nothing here changes a Top Pick. Dollars on the book: MCP get_event_desk.</p>
+    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE and the earnings of held and Top Picks names in the next two weeks: the market's guess, how markets moved before, and the desk's ideas, options or shares, whichever fits the event, never short stock or an uncapped sale. The Earnings engine trades the protect ideas on paper when the event is one we can see clearly (a known time and enough past data; Owner Settings, Strategy engines: every such idea unless you skip it, only approved ones, or off); a reaction trade is logged and scored, not traded, unless its own switch there is turned off; the iron condor is placed by hand. Every idea is scored at its exit whether it trades or not. Nothing here changes a Top Pick. Dollars on the book: MCP get_event_desk.</p>
     <div id="event-desk-root" aria-live="polite"></div>
   </section>`;
 }
@@ -74,10 +74,11 @@ export function eventDeskClient(window, document, ctx) {
       var status = r ? (r.status === 'proving' ? 'proving, ' + r.n + ' of 20 scored' : r.status === 'positive' ? 'positive record over ' + r.n : r.status === 'paused' ? 'paused' : 'shown only') : '';
       var mode = sg.engineMode || 'auto', et = s.engineTrade;
       var who = s.placedBy ? (et ? 'Traded on paper by the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ': ' + esc(et.tradeId) + ' (' + esc(et.qty) + ' ' + esc(et.unit) + (et.open ? ', open; Skip now does not close it' : ', closed') + ')'
+          : s.logOnly ? 'Logged and scored, not traded: an engine could only buy this after most of the move.'
           : mode === 'off' ? 'Engine trading of event ideas is off.' : s.visibility && !s.visibility.ok ? 'Not traded: not enough visibility (' + esc(s.visibility.why) + ').' : act === 'skip' ? 'Skipped: the ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' will not trade it.'
           : mode === 'approved' && act !== 'approve' ? 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper once you approve.' : 'The ' + esc(ENGINES[s.placedBy] || s.placedBy) + ' trades it on paper at its next run (11:00 or 15:30 ET).')
         : (sp ? 'Placed by hand.' : '');
-      var btns = (sp || sh) ? '<div class="ed-act">' + (act ? '<span class="ed-tag ed-' + esc(act) + '">' + (act === 'approve' ? (s.placedBy ? 'Approved' : 'Approved: place it yourself') : 'Skipped') + '</span>' : '') +
+      var btns = (sp || sh) && !s.logOnly ? '<div class="ed-act">' + (act ? '<span class="ed-tag ed-' + esc(act) + '">' + (act === 'approve' ? (s.placedBy ? 'Approved' : 'Approved: place it yourself') : 'Skipped') + '</span>' : '') +
         (act !== 'approve' ? '<button type="button" class="btn" data-ed-act="approve" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Approve</button>' : '') +
         (act !== 'skip' ? '<button type="button" class="btn btn-ghost" data-ed-act="skip" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Skip</button>' : '') +
         (act ? '<button type="button" class="btn btn-ghost" data-ed-act="clear" data-ed-id="' + esc(s.id) + '"' + (busy ? ' disabled' : '') + '>Undo</button>' : '') + '</div>' : '';

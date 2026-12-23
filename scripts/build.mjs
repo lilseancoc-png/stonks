@@ -33,6 +33,7 @@ import { writeFile, readFile, mkdir, rm, readdir, appendFile, rename } from "nod
 import { marketAnalysis } from "../lib/market-analysis.mjs";
 import { topPicksMarket, topPicksMarketSources } from "../lib/top-picks-market.mjs";
 import { callRelief, callReliefEnabled, reliefAssessment, reliefApplies, CALL_RELIEF_VERSION } from "../lib/top-picks-call-relief.mjs";
+import { PPI_RULE_VERSION, ppiWaitOn, isPpiReport, nearestMacroEvent, ppiOldRead } from "../lib/ppi-wait.mjs";
 import { advanceMarketStudy, marketStudyView, unavailableMarketStudyView, MARKET_STUDY_FILE } from "../lib/top-picks-market-study.mjs";
 import { leveragedEntryPlan, shareEntryPayoff, pickDisplayDecision } from "../lib/research-display.mjs";
 import { buildGradeResearch, emptyGradeResearch, betaBefore, seriesFromChains, writeGradeResearchFile } from "../lib/grade-research.mjs";
@@ -88,7 +89,7 @@ import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, n
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
-import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+import { deskTradesById, eventDeskMode, logOnlyKinds } from "../lib/engines/event-desk-trades.mjs";
 import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
@@ -170,7 +171,7 @@ import { OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
 const OWNER_SETTINGS_REPORT = (() => { try { const r = JSON.parse(process.env.OWNER_SETTINGS_REPORT || "null"); return r && typeof r === "object" ? r : null; } catch { return null; } })();
 import { buildCrowdPayload, buildCrowdOwner, readCrowdPrior, writeCrowdFiles, marketGauges, crowdScoresForRow, CROWD_KEY, CROWD_OWNER_KEY } from "../lib/crowd/index.mjs";
 import { loadEngineFiles, carryEngineFiles, writeEngineFiles, runEngines, sessionPatchView, loadEnginesResearch, flagshipCompare, enginesEnabled, ENGINES_RECORD_KEY, ENGINES_STATE_KEY, ENGINES_VIEW_KEY } from "../lib/engines/index.mjs";
-import { engineSwitches } from "../lib/engines/config.mjs";
+import { engineSpecs, engineSwitches } from "../lib/engines/config.mjs";
 import { HEDGE as ENGINES_HEDGE } from "../lib/engines/hedge.mjs";
 import { firstFridays as enginesFirstFridays } from "../lib/engines/macro.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
@@ -19298,8 +19299,13 @@ export function attachPredictionTrends(pmFomc, history, todayIso) {
 //  2. ODDS-GATED events — any OTHER release whose prediction-market top outcome is
 //     priced below PICKS_EVENT_RISK_MAX_PROB (a coin-flip the crowd can't call).
 //
+// Producer prices (PPI) count on neither path since 2026-12-30 (lib/ppi-wait.mjs,
+// owner decision; PICKS_PPI_WAIT=1 brings the wait back): options barely price
+// that report. When the old rule would have named one, it is kept as `ppi`.
+//
 // Returns { active, label, daysOut, sessionsOut, topProb, alwaysDefer } or
-// { active:false }.
+// { active:false }, plus `ppi` (same fields) when the old rule would have
+// answered with a producer price report.
 const PICKS_EVENT_RISK = process.env.PICKS_EVENT_RISK !== "0";
 // Carry the nearest major event through the full seven-day scoring window.
 // computeEntryTiming distinguishes a hard next-two-trading-session wait from
@@ -19313,6 +19319,8 @@ const PICKS_EVENT_RISK_MAX_PROB = Number(process.env.PICKS_EVENT_RISK_MAX_PROB ?
 const PICKS_FOMC_ALWAYS_DEFER = process.env.PICKS_FOMC_ALWAYS_DEFER !== "0";
 // The report subtypes major enough to be guaranteed vol events (CPI/PPI/payrolls).
 // The lower-impact prints (unemployment rate, JOLTS) stay on the odds-gated path.
+// PPI stays in the set for the AI grader's macro calendar; computeMacroEventRisk
+// leaves it out of the entry gate unless PICKS_PPI_WAIT=1.
 const ALWAYS_DEFER_REPORT_SUBTYPES = new Set([
   "cpi-mom", "cpi-yoy", "core-cpi-mom", "core-cpi-yoy", "ppi-mom", "nfp",
 ]);
@@ -19332,7 +19340,7 @@ const PICKS_EVENT_NO_NAKED_LONG = process.env.PICKS_EVENT_NO_NAKED_LONG !== "0";
 const EVENT_RELEASE_ET_MIN = { jolts: 600, fomc: 840 };
 const EVENT_RELEASE_ET_MIN_DEFAULT = 510; // 8:30 ET
 const EVENT_RESOLVED_BUFFER_MIN = 15;
-export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents, todayIso, nowDate = new Date()) {
+export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents, todayIso, nowDate = new Date(), { ppiWait = ppiWaitOn() } = {}) {
   if (!PICKS_EVENT_RISK) return { active: false };
   const nowMs = Date.parse(todayIso + "T00:00:00Z");
   if (!Number.isFinite(nowMs)) return { active: false };
@@ -19395,12 +19403,23 @@ export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents,
     // the FOMC, with the crowd odds kept only for the card. Lesser releases stay on
     // the odds-gated path (skipped here when there's no uncertain prediction market).
     if (PICKS_FOMC_ALWAYS_DEFER && ev && ALWAYS_DEFER_REPORT_SUBTYPES.has(ev.subtype)) {
-      candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, alwaysDefer: true });
+      candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, alwaysDefer: true, ppi: isPpiReport(ev.subtype) });
       continue;
     }
     if (oddsProb == null) continue;
-    candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb });
+    candidates.push({ label: ev.title || "Macro release", date: ev.date, topProb: oddsProb, ppi: isPpiReport(ev?.subtype) });
   }
+  const old = pickNearestMacroEvent(candidates, todayIso, nowMs);
+  if (ppiWait || !old?.ppi) return publicMacroEvent(old) || { active: false };
+  const { active, ...skipped } = publicMacroEvent(old);
+  return { ...(publicMacroEvent(pickNearestMacroEvent(candidates.filter((c) => !c.ppi), todayIso, nowMs)) || { active: false }), ppi: skipped };
+}
+const publicMacroEvent = (e) => {
+  if (!e) return null;
+  const { ppi, ...rest } = e;
+  return rest;
+};
+function pickNearestMacroEvent(candidates, todayIso, nowMs) {
   let best = null;
   for (const c of candidates) {
     const ms = Date.parse(c.date + "T00:00:00Z");
@@ -19412,10 +19431,10 @@ export function computeMacroEventRisk(predictionMarkets, meetings, reportEvents,
     // (scheduled FOMC / major prints) fire regardless of how confident the odds are.
     if (!c.alwaysDefer && !(Number.isFinite(c.topProb) && c.topProb < PICKS_EVENT_RISK_MAX_PROB)) continue;
     if (!best || sessionsOut < best.sessionsOut || (sessionsOut === best.sessionsOut && daysOut < best.daysOut)) {
-      best = { active: true, label: c.label, date: c.date, daysOut, sessionsOut, topProb: c.topProb, alwaysDefer: !!c.alwaysDefer };
+      best = { active: true, label: c.label, date: c.date, daysOut, sessionsOut, topProb: c.topProb, alwaysDefer: !!c.alwaysDefer, ppi: !!c.ppi };
     }
   }
-  return best || { active: false };
+  return best;
 }
 
 // Forward macro-calendar look-ahead for the AI final grader. The execution gate
@@ -21212,6 +21231,10 @@ export function computeEntryTiming(side, data, spot, opts = {}) {
       reasons.push(`- ${eventRisk.label || "major macro event"} in ${Math.round(eventSessions)} trading sessions${PICKS_EVENT_SOFT_BLOCKS ? "" : " (noted; entry not held back)"}`);
     }
   }
+  // What the old producer price wait would have done with this name (a log
+  // field, lib/ppi-wait.mjs); nothing below reads it.
+  const ppiRule = opts.topPicksPolicy
+    ? ppiOldRead({ eventRisk, side, regime, fightsTape, eventAware, hardSessions: PICKS_TIMING_EVENT_HARD_DAYS }) : null;
   const ed = data?.fundamentals?.nextEarningsDate ? etDaysUntil(data.fundamentals.nextEarningsDate) : null;
   const earningsSessions = data?.fundamentals?.nextEarningsDate
     ? tradingSessionsBetween(etDateKey(), data.fundamentals.nextEarningsDate)
@@ -21475,6 +21498,7 @@ export function computeEntryTiming(side, data, spot, opts = {}) {
     executionOnly: true,
     deferKind, hardVeto, hardWait, fightsTape, crowdedAligned,
     ...(eventAware ? { eventPlay, eventReads } : {}),
+    ...(ppiRule ? { ppiRule } : {}),
     extensionTier, setupKind, headline, reasons, components, structure,
     readiness: {
       score, bar: PICKS_ENTRY_READY_BAR, independentFamilies, directionConfirmed,
@@ -21520,7 +21544,7 @@ export function computeIvCostContribution(data, universe = null, opts = {}) {
     ? etDaysUntil(data.fundamentals.nextEarningsDate, referenceNow)
     : null;
   const earningsLoaded = earnDays != null && earnDays >= 0 && earnDays <= QUANT_TERM_EVENT_DAYS;
-  const macroLoaded = opts?.eventRisk?.active === true;
+  const macroLoaded = nearestMacroEvent(opts?.eventRisk)?.active === true;
   const termExplained = earningsLoaded || macroLoaded;
   const termInverted = !termExplained && ((termZ != null && termZ <= -1.5) || (termSlope != null && termSlope <= -0.03));
   const termPenalty = termInverted ? -0.5 : 0;
@@ -21984,7 +22008,7 @@ export function computeMacroRegime(macroBackdrop, fedwatchHistory = null, narrat
   // --- Fed-path axis (FedWatch hawkish repricing + imminent FOMC event risk) --
   {
     const drift = fedHawkishDrift(fedwatchHistory);
-    const er = macroBackdrop.eventRisk;
+    const er = nearestMacroEvent(macroBackdrop.eventRisk);
     const fomcNear = er && er.active && /fomc/i.test(String(er.label || "")) && pnum(er.daysOut) != null && er.daysOut <= PICKS_MACRO_FOMC_NEAR_DAYS;
     let s = 0, label = "no Fed-path data";
     if (drift != null) {
@@ -23053,7 +23077,7 @@ export function selectStrategy(r, side, opts = {}) {
     && (side === "put" ? skew25 >= PICKS_SKEW_ADVERSE_RAW : skew25 <= -PICKS_SKEW_ADVERSE_RAW);
   const adverseSkew = adverseSkewByZ || adverseSkewByRaw;
   const skewBasis = adverseSkewByZ ? (relSkew ? "vs-market-z" : "history-z") : adverseSkewByRaw ? "raw-fallback" : null;
-  const eventImminent = !!(opts.eventRisk && opts.eventRisk.active);
+  const eventImminent = nearestMacroEvent(opts.eventRisk)?.active === true;
   const earningsInWindow = !!opts.earningsInWindow;
   // IV reads come from the site's one "expensive options" rule
   // (lib/iv-richness.mjs). Very rich (>= 90th percentile and IV above 30-day
@@ -24377,6 +24401,10 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
   meta.eventPlays = [];
   meta.eventCapped = [];
   meta.eventWaits = [];
+  // Producer prices no longer hold a pick (lib/ppi-wait.mjs): the report the old
+  // rule would have named, and the picks of this run it would have held.
+  meta.ppiRule = macroBackdrop?.eventRisk?.ppi ? { version: PPI_RULE_VERSION, ...macroBackdrop.eventRisk.ppi } : null;
+  meta.ppiWaitLifted = [];
   meta.shockLane = shockLane.active ? { active: true, state: shockLane.state, indexesScore: shockLane.indexesScore, reason: shockLane.reason }
     : shockLane.bottomHeld ? { active: false, state: shockLane.state, bottomHeld: shockLane.bottomHeld, reason: shockLane.reason } : null;
   meta.eventLimits = PICKS_EVENT_AWARE ? { ...EVENT_PLAY_LIMITS, openWeek: eventCounts.week, shockOpen: eventCounts.shockOpen } : null;
@@ -24729,12 +24757,14 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
     if (marketLane) { pickObj.marketLane = marketLane; pickObj.actionableBar = marketLaneBar(marketLane, strongBar); }
     // Call relief: the call took the base bar on a long rates-and-oil risk-off.
     if (side === "call" && r.callRelief && !tactical) pickObj.callRelief = true;
+    if (r.timing?.ppiRule) pickObj.ppiRule = r.timing.ppiRule;
     picks.push(pickObj);
     if (group === "actionable") {
       actN++; traceGate(r, side, "picked");
       // Opened only because of the market-side lane (below the plain strong bar).
       if (marketLane === "with" && Math.abs(pnum(r.total) ?? 0) < strongBar) meta.marketLaneOpened.push({ sym: r.sym, side, total: r2(pnum(r.total) ?? 0) });
       if (eventPlay) { eventPlayCountAdd(eventPlay, eventCounts); meta.eventPlays.push({ sym: r.sym, side, kind: eventPlay.kind, label: eventPlay.label, date: eventPlay.date }); }
+      if (r.timing?.ppiRule?.old === "wait") meta.ppiWaitLifted.push(r.sym);
     } else watchN++;
   }
   meta.turnedAway = turnedAway;
@@ -32506,6 +32536,11 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // lib/news-positions.mjs): the rule version while it is on (Track
       // Record divider). A close under it carries newsClose.rule "good-news".
       ...(newsPutRuleVersion(process.env) ? { newsPutVersion: newsPutRuleVersion(process.env) } : {}),
+      // No wait before producer prices (lib/ppi-wait.mjs, since 2026-12-30): the
+      // rule version while the wait is off, and, on a trade opened inside the
+      // two sessions before one, what the old rule would have done with it.
+      ...(ppiWaitOn() ? {} : { ppiRuleVersion: PPI_RULE_VERSION }),
+      ...(!ppiWaitOn() && p.ppiRule ? { ppiRule: { ...p.ppiRule } } : {}),
       // Free cash flow read after stock pay (lib/stock-pay.mjs, since
       // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
       ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
@@ -44067,6 +44102,7 @@ async function main() {
       const er = macroBackdrop.eventRisk;
       console.log(`  · macro event-risk: ${er.label} in ${er.daysOut}d (top ~${Math.round((er.topProb > 1.5 ? er.topProb / 100 : er.topProb) * 100)}%) — entries deferred`);
     }
+    if (macroBackdrop.eventRisk?.ppi) console.log(`  · producer prices in ${macroBackdrop.eventRisk.ppi.daysOut}d: no wait (the old rule would have named it)`);
     // Forward macro-calendar look-ahead for the AI final grader's prompt (the
     // hard defer gate above only sees 5 days; the thesis gets the full ~2-week
     // trade horizon — FOMC + major prints the position will ride through).
@@ -45995,7 +46031,7 @@ async function main() {
         // Which engine trade each idea became (the engines ran earlier in this bake).
         let deskTrades = null;
         try { const rec = JSON.parse(await readFile(resolve(DATA_DIR, "engines-record.json"), "utf8")); deskTrades = deskTradesById(rec); } catch { deskTrades = null; }
-        file.suggest = suggestView(suggestions, logOut, { trades: deskTrades, mode: eventDeskMode(process.env) });
+        file.suggest = suggestView(suggestions, logOut, { trades: deskTrades, mode: eventDeskMode(process.env), logOnly: logOnlyKinds(engineSpecs(engineSwitches(process.env).fixes)) });
         console.log(`  · event desk suggestions: ${suggestions.length} live, ${logOut.added} new, ${logOut.scored} scored this run${suggestOn(process.env) ? "" : " (EVENTS_SUGGEST off: scoring only)"}${bookNote}`);
       } catch (err) {
         if (eventDeskPrev?.suggest) file.suggest = eventDeskPrev.suggest;

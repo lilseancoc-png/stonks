@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-30
+
+### Changed
+- **New picks no longer wait for producer prices** (Owner's yes on build 39 of the December build list): Top Picks held every new pick for the two sessions before a producer price report, but one-day S&P 500 options priced only 2 to 7% more for that day from 2022 to 2026, against 20 to 36% for inflation, Fed and jobs days, whose waits stay. In 2026 the gate held 87 of 244 sessions at 11:00 ET; without this report it is 71. Grades, the spread choice and the market tape are unchanged, the AI grader still sees the report on its calendar, and each run, pick and trade keeps what the old rule would have done. New trades carry a dated Track Record divider. Owner Settings `PICKS_PPI_WAIT` brings the wait back. No new AI call.
+- **The Macro engine only logs the event desk's reaction trade** (same yes): after an inflation or jobs surprise the desk still writes its SPY idea down at its price and scores it at 11:00 ET the next day, but the engine no longer buys it, because it could only buy at 11:00 ET, after most of the move. Replayed on past reports it won 1 of 10, which is too few to prove it loses, so the log goes on. A dated rules step on Macro with a rule card; protective puts are untouched. Owner Settings `ENGINES_REACTION_LOG_ONLY` (off trades it again). $0 AI.
+
 ## 2026-12-23
 
 ### Added

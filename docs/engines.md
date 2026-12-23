@@ -2621,7 +2621,8 @@ live run passes `input.eventDesk`; never in the history test or a variant).
   report (calls when the book is short it through puts), as many as it takes
   to offset the position at a 0.5 delta each but at most one risk budget of
   premium.
-- **Reaction -> Macro**, setup `event-after` (trial `eventAfter`, 1 slot):
+- **Reaction -> Macro**, setup `event-after` (trial `eventAfter`, 1 slot;
+  logged and scored, not traded, since 2026-12-30, see below):
   after a CPI or jobs surprise with a 75%+ one-way SPY record, SPY shares
   (way up with SPY's options rich: about one risk budget to a stop two typical
   release-day moves down, at most $250,000), else one SPY call (up) or put
@@ -2633,8 +2634,8 @@ live run passes `input.eventDesk`; never in the history test or a variant).
 **Which ideas trade.** The bake reads the previous build's `event-desk.json`
 before the wipe (at most 6 hours old) and the Owner's
 `event-desk-decisions.json`; `runEngines` runs before this build's desk, so a
-CPI idea from the 10:00 ET build trades at 11:00, and a protect idea from
-the 13:30 ET build at 15:30. Only ideas with `visibility.ok` trade (the
+protect idea from the 13:30 ET build trades at 15:30 (and a CPI idea from the
+10:00 ET build traded at 11:00 while the reaction trade was on). Only ideas with `visibility.ok` trade (the
 report time known, 6+ past prints, a largest past move and an implied move;
 a reaction idea's own measured rule). Owner Settings `ENGINES_EVENT_DESK`:
 `auto` (default: every such idea unless the Owner skipped it), `approved`
@@ -2669,6 +2670,32 @@ The desk's view names the trade each idea became (`deskTradesById` ->
 
 No AI call, no new fetch, no new order code. Test:
 `node scripts/engines-event-desk-smoke.mjs` (run by engines-smoke).
+
+### The reaction trade is logged, not traded (2026-12-30)
+
+Owner decision, 2026-12-22 (build 39 of the December build list). The desk
+still writes its SPY reaction idea down at its price when it first sees the
+surprise and scores it at the 11:00 ET run of the next session. The Macro
+engine no longer trades it.
+
+**Why.** The report is out at 08:30 ET, the desk first sees it at the 10:00 ET
+build and the engine could buy at 11:00, when most of the move is over.
+Replaying the rule on past reports (February 2024 to November 2026, from SPY's
+open on the day to the next open) gave ten ideas: one won, and the average was
+-0.35% of SPY's price. With the Kalshi guess read right (2026-12-23) it is two
+of ten and -0.45%. Ten cases cannot prove that it loses, so the log goes on.
+
+**The rule.** `EVENT_RULES_PACK` in `lib/engines/config.mjs` (step 27, key
+`|eventrules:reactionLogged`, Macro only) marks the setup `logOnly: true`, and
+`openEventTrades` skips a log-only setup with the reason "logged and scored, not
+traded". Protect ideas on the Earnings engine are untouched. The Strategy
+engines page shows the setup as "Logged, not traded", and the desk's card and
+`get_event_desk` say the same and offer no Approve. An open reaction trade keeps
+its own exit. The rule card is `reactionlog` in `lib/engines/rule-cards.mjs`
+(decision date 2028-06-16, because the idea comes up about four times a year).
+Owner Settings `ENGINES_REACTION_LOG_ONLY` (Data & desks, Strategy engines; on):
+off trades it again as `ENGINES_EVENT_DESK` allows, and a change is a dated
+rules step.
 
 ## Entry EV gate (built 2026-12-02, live 2026-12-04)
 
