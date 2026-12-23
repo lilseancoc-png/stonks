@@ -178,7 +178,7 @@ export function renderPredictionJs() {
     var cs = d.consensus || {};
     var up = cs.upcoming || [], recent = cs.recent || [];
     var h = '<div class="crd-head"><h3>What traders expect from the next releases</h3></div>' +
-      '<p class="crd-lede">Kalshi lists a ladder of yes/no contracts for each release (above 0.2%, above 0.3% and so on). The level where the ladder crosses 50% is the market’s middle guess; the 10% and 90% crossings bound an 80% range.</p>';
+      '<p class="crd-lede">Kalshi lists a ladder of yes/no contracts for each release (above 0.2%, above 0.3% and so on). The level where the ladder crosses 50% is the market’s middle guess; the 10% and 90% crossings bound an 80% range. CPI and unemployment come out in tenths, so “above 0.3%” pays only from 0.4%, and we read its price as the chance of more than 0.35%.</p>';
     if (!up.length) h += pmkEmpty('No open release ladder right now.');
     else h += VIEWS.tableHtml([
       { label: 'Release', cell: function(u){ return '<b>' + escapeHtml(u.label) + '</b>' + (u.title && u.title !== u.label ? '<div class="crd-dim">' + escapeHtml(u.title) + '</div>' : ''); }, sort: function(u){ return u.label; } },

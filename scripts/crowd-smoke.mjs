@@ -13,7 +13,7 @@ import { parseWikiRows, fetchWikipedia, WIKI_TITLES, parseTitleResolution } from
 import { levFundList, quoteRead, fetchLevFlows, assetFlowUsd, flowsFrom } from "../lib/crowd/lev-flows.mjs";
 import { parseTrending, fetchStocktwitsCrowd, watchersFromChain } from "../lib/crowd/stocktwits.mjs";
 import { parseMarginPage, summarizeMargin, fetchMarginDebt, monthKey } from "../lib/crowd/margin-debt.mjs";
-import { compactMarket, rangeDistribution, thresholdLadder, buildKalshiSeries, fetchKalshi } from "../lib/crowd/kalshi.mjs";
+import { KALSHI_SERIES, compactMarket, rangeDistribution, thresholdLadder, buildKalshiSeries, fetchKalshi } from "../lib/crowd/kalshi.mjs";
 import { perpRows, fetchPerps, baseSymbol } from "../lib/crowd/perps.mjs";
 import { buildCrowdPayload, buildCrowdOwner, buildSymbolRollup, crowdScoresForRow, CROWD_SOURCE_IDS, sessionDatesFromChain, refClosesFromChains } from "../lib/crowd/index.mjs";
 import { publicDataPayload } from "../lib/public-data-policy.mjs";
@@ -443,6 +443,34 @@ ok("Kalshi threshold ladder finds the median", () => {
   const l = thresholdLadder(markets);
   assert.equal(l.levels, 3);
   assert.ok(l.median > 0.3 && l.median < 0.4, String(l.median));
+});
+ok("CPI comes out in tenths, so a 0.1 step reads its ladder half a step up", () => {
+  const markets = [[0.2, "0.90"], [0.3, "0.60"], [0.4, "0.22"]].map(([f, p]) => compactMarket({ ticker: `T${f}`, strike_type: "greater", floor_strike: f, yes_bid_dollars: p, yes_ask_dollars: p }));
+  const plain = thresholdLadder(markets);
+  const l = thresholdLadder(markets, 0.1);
+  assert.ok(Math.abs(l.median - plain.median - 0.05) < 1e-9, `${plain.median} -> ${l.median}`);
+  assert.deepEqual(l.rows.map((r) => r.at), [0.25, 0.35, 0.45]);
+  assert.deepEqual(l.rows.map((r) => r.level), [0.2, 0.3, 0.4], "the level stays as the contract words it");
+  assert.equal(plain.rows[0].at, undefined);
+  const cpi = KALSHI_SERIES.find((d) => d.ticker === "KXCPI");
+  const ev = [{ event_ticker: "KXCPI-26DEC", title: "CPI", markets: markets.map((m) => ({ ticker: m.ticker, strike_type: "greater", floor_strike: m.floor, close_time: "2027-01-13T13:29:00Z", yes_bid_dollars: String(m.prob), yes_ask_dollars: String(m.prob) })) }];
+  assert.equal(buildKalshiSeries(cpi, ev)[0].ladder.median, l.median, "the CPI series carries the step");
+});
+okAsync("Kalshi history kept at the old reading moves up half a step once", async () => {
+  const def = KALSHI_SERIES.find((d) => d.ticker === "KXU3");
+  const { step, ...oldDef } = def;
+  const body = { events: [{ event_ticker: "KXU3-26DEC", title: "Unemployment", markets: [[4.1, "0.80"], [4.2, "0.20"]].map(([f, p]) => ({ ticker: `U${f}`, strike_type: "greater", floor_strike: f, close_time: "2027-01-08T13:29:00Z", yes_bid_dollars: p, yes_ask_dollars: p })) }] };
+  const prior = { series: { KXU3: { ...oldDef, ok: true, events: [], history: [["2026-11-05", 4.15, 10], ["2026-11-06", null, 10]] } } };
+  const first = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
+  assert.deepEqual(first.series.KXU3.history, [["2026-11-05", 4.2, 10], ["2026-11-06", null, 10], [TODAY, 4.2, first.series.KXU3.history[2][2]]]);
+  assert.equal(first.series.KXU3.step, step);
+  const second = await fetchKalshi({ prior: first, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
+  assert.deepEqual(second.series.KXU3.history, first.series.KXU3.history, "a second build leaves it alone");
+  const failed = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => { throw new Error("down"); }, series: [def] });
+  assert.equal(failed.series.KXU3.history[0][1], 4.15, "a failed read keeps the old line and its missing step together");
+  assert.equal(failed.series.KXU3.step, undefined);
+  const later = await fetchKalshi({ prior: failed, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => body, series: [def] });
+  assert.equal(later.series.KXU3.history[0][1], 4.2, "so the next good read still moves it");
 });
 ok("Kalshi live shapes: fixed-point counts, x.9999 strikes, tails, claims and recession odds", () => {
   const m = compactMarket({ ticker: "T", strike_type: "greater", floor_strike: 7699.9999, yes_bid_dollars: "0.10", yes_ask_dollars: "0.14", volume_fp: "2540.03", open_interest_fp: "1786.01" });

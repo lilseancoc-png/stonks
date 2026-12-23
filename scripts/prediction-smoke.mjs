@@ -4,11 +4,12 @@
 // documented response shapes. node scripts/prediction-smoke.mjs
 import assert from 'node:assert/strict';
 import { classifyTheme, themeFor, linksFor, companyMatches, leaderTerms, titleSimilarity, THEME_CAPS, withoutDeadlines, isExcludedContract } from '../lib/prediction/catalog.mjs';
+import { splitLevel, printStepOf } from '../lib/crowd/kalshi.mjs';
 import { kalshiProb, polyQuote, kalshiCandleProb, createClient } from '../lib/prediction/venues.mjs';
 import { kalshiCandidates, polyCandidates, pickFromEvent, selectContracts } from '../lib/prediction/select.mjs';
 import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries, hourlySeries } from '../lib/prediction/history.mjs';
 import { analyzeReactions, bhAdjust, signFlipP, findJumps, mergeJumps, familyCut, corrP, tTwoSidedP } from '../lib/prediction/reactions.mjs';
-import { ladderRead, actualFromSettled, settleConsensus, consensusRows, consensusTest, expectedFromSnaps } from '../lib/prediction/consensus.mjs';
+import { ladderRead, actualFromSettled, settleConsensus, snapshotConsensus, consensusRows, consensusTest, consensusPublic, expectedFromSnaps, readingCheck } from '../lib/prediction/consensus.mjs';
 import { updatePredictionState, bakeMaxMs, BAKE_MAX_MS, BAKE_MAX_MS_DECISION, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, fedNextDecision, provenSign, predictionContextFor, predictionGraderLines, pricesFromChains, PREDICTION_KEY, PREDICTION_OWNER_KEY, PREDICTION_STATE_KEY } from '../lib/prediction/index.mjs';
 import { isPremiumKey } from '../lib/premium-keys.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
@@ -87,7 +88,8 @@ ok('every call stays inside the budget', status.calls <= 400 && callLog.length =
 ok('new contracts are backfilled with hourly history', state.contracts['K:KXTARIFFCN-26-T60'].backfill.done && dailySeries(state.contracts['K:KXTARIFFCN-26-T60']).length > 150);
 ok('backfilled days are exact 16:00 ET closes', dailyAt(state.contracts['P:9001'], '2026-11-12')?.q === 1);
 ok('both venues read fresh', status.venues.kalshi.ok && status.venues.polymarket.ok);
-ok('the settled CPI ladders give an actual number', state.consensus.events['KXCPI-26M1']?.actual === 0.25);
+// Settled "above 0.2" yes and "above 0.3" no: the published number was 0.3.
+ok('the settled CPI ladders give the published number', state.consensus.events['KXCPI-26M1']?.actual === 0.3);
 ok('CPI history guesses come from hourly prices', Number.isFinite(state.consensus.events['KXCPI-26M1']?.expected));
 ok('the open CPI release keeps a guess snapshot', state.consensus.events['KXCPI-26DEC']?.snaps?.length === 1);
 ok('the Fed decision keeps cut minus hike', Math.abs(state.consensus.events['KXFEDDECISION-26DEC'].snaps[0][2] - 0.4) < 0.02);
@@ -110,7 +112,7 @@ const pub = buildPredictionPublic(second.state, second.status, { nowMs: NOW + 36
 ok('public payload carries themes with contracts', pub.themes.find((t) => t.id === 'geopolitics').contracts.some((c) => c.id === 'P:9001'));
 ok('public contracts carry a 30-day line and stock links', pub.themes.flatMap((t) => t.contracts).every((c) => c.spark.length === 30 && Array.isArray(c.links)));
 ok('bySymbol lists NVDA', pub.bySymbol.NVDA?.some((x) => x.id === 'K:KXNVDACEO-26-JH'));
-ok('the upcoming CPI release shows the market guess', pub.consensus.upcoming.some((u) => u.series === 'KXCPI' && Math.abs(u.expected - 0.28) < 0.03));
+ok('the upcoming CPI release shows the market guess', pub.consensus.upcoming.some((u) => u.series === 'KXCPI' && Math.abs(u.expected - 0.3278) < 0.001));
 ok('recent releases show guess and actual', pub.consensus.recent.length === 3 && pub.consensus.recent.every((x) => Number.isFinite(x.actual) && Number.isFinite(x.expected)));
 ok('public payload is not an Owner key', !isPremiumKey(PREDICTION_KEY));
 ok('owner and state payloads are Owner keys', isPremiumKey(PREDICTION_OWNER_KEY) && isPremiumKey(PREDICTION_STATE_KEY));
@@ -610,6 +612,59 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const first = calls; settled = true;
   await settleConsensus(st, client, { nowMs: at + 3.5 * 3600000 });
   ok('the next bake reads only the waiting series and gets the actual', calls === first + 1 && st.consensus.events['KXCPI-26NOV'].actual === 0.4 && st.consensus.settledCheck.KXCPI === '2026-12-10');
+}
+
+// 2026-12-23: CPI and unemployment come out in tenths, so "above 0.3" pays from
+// 0.4 and its price speaks for 0.35. Read at 0.3 the guess was half a step low.
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  ok('a level on a publishable number splits half a step from it', near(splitLevel(0.3, 'greater', 0.1), 0.35) && near(splitLevel(0.3, 'greater_or_equal', 0.1), 0.25) && near(splitLevel(0.3, 'less', 0.1), 0.25) && near(splitLevel(0.3, 'less_or_equal', 0.1), 0.35));
+  ok('Kalshi levels such as 4.099999 and 0.2999 count as on the number, and negatives work', near(splitLevel(4.099999, 'greater', 0.1), 4.15) && near(splitLevel(-0.1, 'greater', 0.1), -0.05) && near(splitLevel(0, 'greater', 0.1), 0.05));
+  ok('a level already between two numbers stays, and so does any level without a step', near(splitLevel(4.25, 'greater', 0.1), 4.25) && near(splitLevel(4.25, 'less', 0.1), 4.25) && splitLevel(143, 'greater') === 143 && splitLevel(null, 'greater', 0.1) === null);
+  ok('only CPI, core CPI and unemployment have a step', ['KXCPI', 'KXCPICOREYOY', 'KXU3'].every((s) => printStepOf(s) === 0.1) && ['KXPAYROLLS', 'KXJOBLESSCLAIMS', 'KXINX', 'KXFEDDECISION', undefined].every((s) => printStepOf(s) === 0));
+
+  const lad = [{ floor: 0.2, strikeType: 'greater', prob: 0.9 }, { floor: 0.3, strikeType: 'greater', prob: 0.5 }, { floor: 0.4, strikeType: 'greater', prob: 0.1 }];
+  const read = ladderRead(lad, 0.1);
+  ok('the stepped read moves the guess and its range up half a step', near(read.median, 0.35) && near(read.lo, 0.25) && near(read.hi, 0.45) && near(read.shift, 0.05) && ladderRead(lad).shift === undefined);
+  const flat = [0.1, 0.2, 0.3, 0.4].map((f) => ({ floor: f, cap: null, strikeType: 'greater', prob: 0.3 }));
+  ok('a ladder with no 50% crossing moves by the same half step', ladderRead(flat).median != null && near(ladderRead(flat, 0.1).median - ladderRead(flat).median, 0.05));
+
+  const yes = (f) => ({ strike_type: 'greater', floor_strike: f, result: 'yes' }), no = (f) => ({ strike_type: 'greater', floor_strike: f, result: 'no' });
+  ok('a settled ladder gives the published number', actualFromSettled([yes(0.3), no(0.4)], { series: 'KXCPI' }) === 0.4 && actualFromSettled([yes(0.3)], { series: 'KXCPI' }) === 0.4 && actualFromSettled([no(0.1)], { series: 'KXCPI' }) === 0.1);
+  ok('a result Kalshi wrote as "Above 2.3%" is read from the ladder: 2.4', actualFromSettled([{ ...yes(2.3), expiration_value: 'Above 2.3%' }, { ...no(2.4), expiration_value: 'Above 2.3%' }], { series: 'KXCPICOREYOY' }) === 2.4);
+  ok('payrolls keep the middle of the gap', actualFromSettled([{ strike_type: 'greater', floor_strike: 100000, result: 'yes' }, { strike_type: 'greater', floor_strike: 125000, result: 'no' }], { series: 'KXPAYROLLS', scale: 1000 }) === 112.5);
+
+  // Stored guesses: one with no shift was read the old way and is corrected
+  // where it is read, once; one with a shift is taken as it is.
+  const old = expectedFromSnaps({ series: 'KXCPI', closeTime: iso(NOW), snaps: [[NOW - 7200000, 0.29, 0.2, 0.4]] });
+  ok('an old stored guess is corrected when it is read', near(old.value, 0.34) && near(old.lo, 0.25) && near(old.hi, 0.45) && near(old.shift, 0.05));
+  const fresh = expectedFromSnaps({ series: 'KXCPI', closeTime: iso(NOW), snaps: [[NOW - 7200000, 0.34, 0.25, null, 0.05]] });
+  ok('a new stored guess is not moved twice', fresh.value === 0.34 && fresh.lo === 0.25 && fresh.hi === null);
+  const pay = expectedFromSnaps({ series: 'KXPAYROLLS', closeTime: iso(NOW), snaps: [[NOW - 7200000, 120, 60, 180]] });
+  ok('a payrolls guess is not moved', pay.value === 120 && pay.shift === 0);
+
+  const day = (d) => `${d}T13:30:00Z`;
+  const st = { consensus: { events: {
+    A: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-09-11'), expected: 0.29, expectedLo: 0.2, expectedHi: 0.38, actual: 0.4, snaps: [] },
+    B: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-08-12'), expected: 0.25, expectedLo: 0.16, expectedHi: 0.34, expectedShift: 0.05, actual: 0.2, snaps: [] },
+    C: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-07-14'), expected: 0.25, actual: 0.25, snaps: [] },
+    P: { series: 'KXPAYROLLS', kind: 'macro', closeTime: day('2026-09-04'), expected: 120, actual: 143, snaps: [] },
+    F: { series: 'KXFEDDECISION', kind: 'fed', closeTime: day('2026-09-16'), actual: 0, snaps: [[Date.parse(day('2026-09-15')), 0.4]] },
+  } } };
+  const rows = Object.fromEntries(consensusRows(st).map((x) => [x.event, x]));
+  ok('the September CPI guess reads 0.34, with the old 0.29 beside it', near(rows.A.expected, 0.34) && near(rows.A.surprise, 0.06) && near(rows.A.hi, 0.43) && near(rows.A.old.expected, 0.29) && near(rows.A.old.surprise, 0.11) && Number.isFinite(rows.A.old.z));
+  ok('a guess stored the new way stays, and its old reading is half a step under', near(rows.B.expected, 0.25) && near(rows.B.old.expected, 0.2) && near(rows.B.surprise, -0.05));
+  ok('a stored result between two publishable numbers becomes the published one', rows.C.actual === 0.3 && near(rows.C.surprise, 0));
+  ok('payrolls and the Fed have no second reading', rows.P.expected === 120 && !rows.P.old && !rows.F.old && rows.F.z === -1.6);
+  const chk = readingCheck(Object.values(rows));
+  ok('the Owner check compares both readings on the stepped releases only', chk.n === 3 && near(chk.now.avgMiss, 0.0033) && near(chk.old.avgMiss, 0.0533) && chk.now.insideN === 2 && chk.now.insidePct === 100 && chk.old.insidePct === 50);
+  const pubRecent = consensusPublic(st, { rows: consensusRows(st), nowMs: NOW }).recent;
+  ok('the public file carries the corrected guess and not the comparison', pubRecent.some((x) => near(x.expected, 0.34)) && pubRecent.every((x) => x.old === undefined));
+
+  const snapState = { consensus: { events: {} } };
+  snapshotConsensus(snapState, { nowMs: NOW, crowdKalshi: { series: { KXCPI: { ok: true, events: [{ eventTicker: 'KXCPI-27JAN', closeTime: iso(NOW + 5 * DAY), markets: lad.map((m) => ({ ...m, cap: null })) }] }, KXPAYROLLS: { ok: true, events: [{ eventTicker: 'KXPAYROLLS-27JAN', closeTime: iso(NOW + 5 * DAY), markets: [{ floor: 100, strikeType: 'greater', prob: 0.6 }, { floor: 125, strikeType: 'greater', prob: 0.4 }] }] } } } });
+  const cpiSnap = snapState.consensus.events['KXCPI-27JAN'].snaps[0], paySnap = snapState.consensus.events['KXPAYROLLS-27JAN'].snaps[0];
+  ok('each bake stores the corrected guess with its shift; payrolls store none', near(cpiSnap[1], 0.35) && near(cpiSnap[4], 0.05) && paySnap[1] === 112.5 && paySnap.length === 4);
 }
 
 console.log(`prediction-smoke: ${passed} checks passed`);

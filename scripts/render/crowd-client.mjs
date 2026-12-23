@@ -229,7 +229,7 @@ export function renderCrowdJs() {
         var p = r.probAbove != null ? r.probAbove : r.prob;
         var lbl = r.probAbove != null ? 'above ' + r.level : (r.title || r.level);
         return '<div class="crd-dist-row"><span class="crd-dist-label">' + escapeHtml(String(lbl)) + (def.unit && r.probAbove != null ? escapeHtml(def.unit === 'k' ? 'k' : def.unit) : '') + '</span><span class="crd-dist-bar"><i style="width:' + (p * 100).toFixed(1) + '%"></i></span><span class="crd-dist-p">' + Math.round(p * 100) + '%</span></div>';
-      }).join('') + '</div>' + (ev.ladder.median != null ? '<p class="crd-fact">Market-implied median about <b>' + escapeHtml(String(ev.ladder.median)) + (def.unit === 'k' ? 'k' : def.unit || '') + '</b>.</p>' : '') : crowdEmpty('No priced levels.');
+      }).join('') + '</div>' + (ev.ladder.median != null ? '<p class="crd-fact">Market-implied median about <b>' + escapeHtml(String(ev.ladder.median)) + (def.unit === 'k' ? 'k' : def.unit || '') + '</b>.' + (def.step ? ' This report comes out in tenths, so “above ' + rows[0].level + def.unit + '” pays only from ' + (rows[0].level + def.step).toFixed(1) + def.unit + '.' : '') + '</p>' : '') : crowdEmpty('No priced levels.');
     }
     return '<div class="crd-event"><div class="crd-event-head"><b>' + escapeHtml(ev.title || def.label) + '</b>' + (ev.subTitle ? ' <span class="crd-dim">' + escapeHtml(ev.subTitle) + '</span>' : '') + '<span class="crd-event-meta">' + when + ' ' + vol + '</span></div>' + body + '</div>';
   }
