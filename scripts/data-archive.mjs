@@ -4,6 +4,9 @@
 //   node scripts/data-archive.mjs --owner=bake     # after a Daily build, before its flush
 //   node scripts/data-archive.mjs --owner=unusual  # after an unusual-flow scan
 //   add --dry to read and report without writing
+//   add --only=chains (a comma list of steps) to run only those steps: a
+//   Daily build refused because main moved keeps its raw option chains this
+//   way before it fails (2026-12-22); nothing else, no status file.
 //
 // Reads the local data/ folder the run just wrote; writes only under
 // `_stonks/archive/v1/` (raw, never published) plus, for the bake, the
@@ -30,9 +33,11 @@ async function readJson(dir, name) {
   try { return JSON.parse(await readFile(resolve(dir, name), "utf8")); } catch { return null; }
 }
 
-export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true, clearStartDate }) {
+export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true, clearStartDate, only = null }) {
   const results = [];
+  const keep = only && only.length ? new Set(only) : null;
   const step = async (name, fn) => {
+    if (keep && !keep.has(name)) return;
     try { const r = await fn(); if (Array.isArray(r)) results.push(...r); }
     catch (err) { log(`archive ${name}: skipped (${String(err?.message || err).split("\n")[0]})`); results.push({ kind: name, state: "failed" }); }
   };
@@ -138,7 +143,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try { const { createStore } = await import("../lib/datastore.mjs"); store = createStore(); }
   catch (err) { console.error(`archive: no store (${String(err?.message || err).split("\n")[0]})`); process.exit(1); }
   if (typeof store.rawGet !== "function" || typeof store.rawPut !== "function") { console.log("archive: this store has no raw access; nothing to do."); process.exit(0); }
-  const res = await runDataArchive({ store, dataDir: resolve(process.cwd(), "data"), owner, write: !args.includes("--dry") });
+  const onlyArg = args.find((a) => a.startsWith("--only="));
+  const only = onlyArg ? onlyArg.slice(7).split(",").map((x) => x.trim()).filter(Boolean) : null;
+  const res = await runDataArchive({ store, dataDir: resolve(process.cwd(), "data"), owner, write: !args.includes("--dry"), only });
   const failed = res.filter((x) => x.state === "failed").length;
   console.log(`archive done: ${res.filter((x) => x.state === "written").length} written, ${res.filter((x) => x.state === "unchanged").length} unchanged, ${failed} failed`);
 }

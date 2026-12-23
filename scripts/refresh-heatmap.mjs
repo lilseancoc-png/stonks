@@ -25,6 +25,7 @@ import { writeFile, readFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS, SECTORS, computeSectorRotation } from "./build.mjs";
 import { cumFracExpected, etMinutesSinceOpen } from "../lib/volume-flags.mjs";
 import { updatePremarketMovers } from "../lib/premarket-movers.mjs";
@@ -54,7 +55,7 @@ const EOD_SECTOR_PICKS = 3;
 
 // Mirror the desktop-UA shim used in lib/yahoo.mjs and scripts/build.mjs
 // so the consent-cookie + crumb handshake works from a GitHub runner.
-const yahooFinance = new YahooFinance({
+const yahooRaw = new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -64,6 +65,10 @@ const yahooFinance = new YahooFinance({
     },
   },
 });
+// Lockout breaker (lib/yahoo-session.mjs): a failed crumb request no longer
+// fails every later call in this run; after repeated crumb/429 errors it
+// pauses, starts a fresh session and probes once.
+const { client: yahooFinance } = yahooClientWithBreaker(yahooRaw, { label: "Yahoo", threshold: 2, pauseMs: 30_000 });
 
 // yahoo-finance2's quote() can take a batch but starts to throttle past
 // ~50–60 symbols per call. Splitting keeps each request comfortably below
