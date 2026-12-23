@@ -2324,9 +2324,14 @@ Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
 - The rules step is 28, dated 2027-01-11, on the two engines; switching it does
   not re-read a target. Before January 11 the code does exactly what it did.
 - With no account value known the lots are the small fixed dollars, and a part's
-  quarter ($750 on Momentum) can be less than one share, which buys none; at
-  Webull the stock order minimum would lift such an order. The last account
-  value is kept for 45 days, so this needs a long outage.
+  quarter ($750 on Momentum) can be less than one share, which buys none. At
+  Webull the smallest stock order ($10,000) would lift such a quarter to
+  $10,000, more than the whole $3,000 lot. The last account value is kept for 45
+  days, so this needs a long outage.
+- A lot bought late at Webull (the site was down when the engine bought it) is
+  bought at the shares the record still holds: parts already sold are neither
+  bought nor sold there (`coreStillHeld`, `catchUp.soldBefore` in
+  `lib/webull-mirror.mjs`).
 - The history test's portfolio line counts a lot sold in part for what is left.
 - The account's stock cap counts what a lot in parts still holds, not its full
   first cost (`navLimitWhy`).
