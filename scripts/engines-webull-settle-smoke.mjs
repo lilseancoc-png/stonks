@@ -14,7 +14,7 @@ import { quoteContract } from "../lib/engines/contracts.mjs";
 import { NOT_COUNTED, CLOSE_LABEL, engineSwitches } from "../lib/engines/config.mjs";
 import { counted } from "../lib/engines/scorecard.mjs";
 import { newTrade, updateQuantities, adoptOwnerHandCloses, orderIdPrefix } from "../lib/webull-mirror.mjs";
-import { reconcilePositions, contractKey } from "../lib/webull-reconciliation.mjs";
+import { reconcilePositions } from "../lib/webull-reconciliation.mjs";
 
 let n = 0, failed = 0;
 function ok(name, fn) {
@@ -46,6 +46,12 @@ ok("a working, unconfirmed, filled, manual or reviewed miss does not settle", ()
   assert.equal(webullSettleOf(missedLedger({ filledQty: 1 }), NOW_MS), null);
   assert.equal(webullSettleOf(missedLedger({ entrySource: "manual" }), NOW_MS), null);
   assert.equal(webullSettleOf(missedLedger({ needsReview: true }), NOW_MS), null);
+});
+ok("a trade opened while the site was down stays on the record; one that was tried still settles", () => {
+  const siteDown = { lastRunIso: "2026-12-04T21:30:00.000Z", sinceIso: NOW };
+  assert.equal(webullSettleOf(missedLedger({ siteDown, entryAttempts: [] }), NOW_MS), null);
+  assert.equal(webullSettleOf(missedLedger({ siteDown }), NOW_MS)?.kind, "missed");
+  assert.equal(webullSettleOf(missedLedger({ entryAttempts: [] }), NOW_MS)?.kind, "missed", "an ordinary miss with no order sent settles as before");
 });
 ok("Top Picks trades and other states are never named", () => {
   const { engine, ...flag } = missedLedger(); void engine;

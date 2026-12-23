@@ -9804,7 +9804,7 @@ function calendarReportGroup(ev) {
   if (/\badp\b/.test(title)) return null;
   if (/^(?:core-)?cpi-|consumer price index|\bcpi\b/.test(subtype + " " + title)) return "cpi";
   if (/^ppi-|producer price index|\bppi\b/.test(subtype + " " + title)) return "ppi";
-  if (/^(?:nfp|unrate)\b|employment situation|non-farm|nonfarm|unemployment rate/.test(subtype + " " + title)) return "employment";
+  if (/^(?:nfp|unrate)\b|employment situation(?! of veterans)|non-farm|nonfarm|unemployment rate/.test(subtype + " " + title)) return "employment";
   if (/^jolts\b|job openings and labor turnover/.test(subtype + " " + title)) return "jolts";
   if (/^core-pce-|personal income and outlays/.test(subtype + " " + title)) return "pce";
   if (/^durable-goods-|durable goods orders|advance report on durable goods/.test(subtype + " " + title)) return "durables";
@@ -16929,10 +16929,9 @@ function computeReleaseSchedule(year) {
     while (holidays.has(isoUtcDate(d)) || d.getUTCDay() === 0 || d.getUTCDay() === 6) {
       d = new Date(d.getTime() - 86400000);
     }
-    // Don't let the step-back cross into the prior month (the rare New-Year's-Day
-    // first-Friday case — January's jobs report is delayed, not pulled into
-    // December); fall back to the plain first Friday there.
-    if (d.getUTCMonth() !== m) d = firstFriday;
+    // When the first Friday is New Year's Day the report comes a week later
+    // (January 8 in 2010, 2016, 2021 and 2027), never on the holiday itself.
+    if (d.getUTCMonth() !== m) d = nthWeekdayOfMonth(year, m, 5, 2);
     empSit.push(isoUtcDate(d));
   }
   const jolts = [];
@@ -16957,10 +16956,54 @@ function computeReleaseSchedule(year) {
   return { empSit, cpi, ppi, jolts, ism, gdp, pce, durables };
 }
 
+// The publisher's own date for each report month, keyed "group|YYYY-MM": the
+// live official calendar first, then BLS's hand-checked table (which also has
+// the days of this month that already passed). A month with two dates, an
+// estimated row and BLS's state-level reports say nothing here.
+const SCHEDULE_REPORT_GROUPS = { empSit: "employment", cpi: "cpi", ppi: "ppi", jolts: "jolts", ism: "ism-mfg", pce: "pce", durables: "durables" };
+function officialReportDates(officialEvents) {
+  const read = (rows) => {
+    const months = new Map();
+    for (const ev of Array.isArray(rows) ? rows : []) {
+      if (ev?.type !== "report" || ev.scheduleEstimated || !(ev.official || ev.scheduleSource)) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ev.date || "")) || /\bstate\b/i.test(String(ev.title || ""))) continue;
+      const group = calendarReportGroup(ev);
+      if (!group) continue;
+      const key = group + "|" + ev.date.slice(0, 7);
+      if (!months.has(key)) months.set(key, new Set());
+      months.get(key).add(ev.date);
+    }
+    return months;
+  };
+  const dates = new Map();
+  for (const [key, set] of [...read(blsPublishedScheduleEvents()), ...read(officialEvents)]) {
+    if (set.size === 1) dates.set(key, [...set][0]);
+    else dates.delete(key);
+  }
+  return dates;
+}
+
 // Combine current + next year so the rest-of-year calendar window survives a
 // year boundary cleanly (the late-December floor in calendarCutoffMs spills
 // into next January, so next year's release dates must be available too).
-function buildReleaseSchedule(asOf) {
+// Official dates replace the rule's (2026-12-22): Top Picks' event wait, its
+// AI grader and the Brief read these rows, and only the Calendar page had the
+// official dates, so January's jobs report sat on New Year's Day for them.
+export function buildReleaseSchedule(asOf, officialEvents = []) {
+  const official = officialReportDates(officialEvents);
+  const schedule = ruleReleaseSchedule(asOf);
+  for (const [name, group] of Object.entries(SCHEDULE_REPORT_GROUPS)) {
+    const perMonth = new Map();
+    for (const date of schedule[name]) perMonth.set(date.slice(0, 7), (perMonth.get(date.slice(0, 7)) || 0) + 1);
+    schedule[name] = schedule[name].map((date) => {
+      const month = date.slice(0, 7);
+      return perMonth.get(month) === 1 ? official.get(group + "|" + month) || date : date;
+    });
+  }
+  return schedule;
+}
+
+function ruleReleaseSchedule(asOf) {
   const yearNow = asOf.getUTCFullYear();
   const a = computeReleaseSchedule(yearNow);
   const b = computeReleaseSchedule(yearNow + 1);
@@ -17470,7 +17513,9 @@ export function macroReleaseSourceLabel(seriesSource, hasSeriesData, hasForexFac
   return sources.join(" · ") || (noSeries ? "ISM" : "Schedule only");
 }
 
-export async function fetchMacroReleases(startMs, cutoffMs, asOfMs = Date.now()) {
+// `officialCalendar` is fetchOfficialCalendarEvents' result (or its promise):
+// its dates win over the schedule rules.
+export async function fetchMacroReleases(startMs, cutoffMs, asOfMs = Date.now(), { officialCalendar = null } = {}) {
   const uniqueSeries = Array.from(new Set(ECON_REPORTS.map((r) => r.series).filter(Boolean)));
   // Map FRED series id → BLS series id for the per-id fallback. Only one
   // BLS id per FRED id (CPIAUCSL/CPILFESL each appear twice in
@@ -17515,7 +17560,8 @@ export async function fetchMacroReleases(startMs, cutoffMs, asOfMs = Date.now())
   ]);
   const asOf = Number.isFinite(Number(asOfMs)) ? new Date(asOfMs) : new Date();
   const todayIso = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate())).toISOString().slice(0, 10);
-  const schedule = buildReleaseSchedule(new Date(Number.isFinite(Number(asOfMs)) ? asOfMs : Date.now()));
+  const officialEvents = (await Promise.resolve(officialCalendar).catch(() => null))?.events;
+  const schedule = buildReleaseSchedule(new Date(Number.isFinite(Number(asOfMs)) ? asOfMs : Date.now()), officialEvents);
 
   // Index ForexFactory events by subtype + date so we can attach
   // Consensus / Forecast / fast-Actual to each scheduled release row.
@@ -42583,7 +42629,10 @@ async function main() {
   const cutoffMs = calendarCutoffMs(todayMs);
   const todayIsoEarly = new Date(todayMs).toISOString().slice(0, 10);
   console.log("Fetching macro releases (BLS primary · FRED fallback · ForexFactory consensus)…");
-  const reportEventsAll = await fetchMacroReleases(todayMs - MACRO_RELEASE_LOOKBACK_DAYS * 86400000, cutoffMs);
+  // The official calendars start here so the report rows carry their dates;
+  // the calendar batch far below reuses the same read.
+  const officialCalendarRead = fetchOfficialCalendarEvents(todayMs, cutoffMs);
+  const reportEventsAll = await fetchMacroReleases(todayMs - MACRO_RELEASE_LOOKBACK_DAYS * 86400000, cutoffMs, Date.now(), { officialCalendar: officialCalendarRead });
   const reportEvents = reportEventsAll.filter((r) => String(r.date) >= todayIsoEarly);
   reportEvents.sourceStatus = reportEventsAll.sourceStatus;
   const macroReleaseReads = buildMacroReleaseReads(reportEventsAll, todayIsoEarly);
@@ -43643,7 +43692,7 @@ async function main() {
     fetchEffectiveFedFundsRate(),
     fetchFomcSchedule(),
     fetchNasdaqEarningsSessions(todayMs, calDays, earnSessionDates),
-    fetchOfficialCalendarEvents(todayMs, cutoffMs),
+    officialCalendarRead,
     fetchCompanyCalendar({symbols:TICKERS,startMs:todayMs,cutoffMs,prior:priorCalendar?.companyCalendar}),
   ]);
   if (fedRate) console.log(`  · Fed Funds ${fedRate.rate}% as of ${fedRate.asOf}`);
