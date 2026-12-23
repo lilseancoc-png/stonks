@@ -408,8 +408,10 @@ the conviction multiplier could rarely move it.
   1.1x) and option trades by contracts bought (1-2, 3-5, 6-10, 11-17, 18-25),
   each with its win rate, average result in % and dollars
   (`sizingCompare` → `buckets`). It reads "helps" or "hurts" only once both
-  the sized-up and the sized-down groups have `SIZE_READ_MIN` (20) closed
-  trades. Labeled tests (one contract) are left out.
+  the sized-up and the sized-down groups have `SIZE_READ_MIN` (200) closed
+  trades. It was 20 until 2026-12-23: option results are so spread out that 20
+  a side names a winner by luck, and about 180 a side give even odds of seeing
+  a real gap of 10 points. Labeled tests (one contract) are left out.
 - **Top Picks at Webull** have their own cap, `WEBULL_PICKS_MAX_QTY` (Owner
   Settings → Account limits, 1 to 200, default 200 since 2026-11-23; a Vercel
   value wins), held under `WEBULL_PICKS_MAX_PREMIUM_USD` ($200,000) and, for
@@ -717,10 +719,16 @@ no new download. The rules part is one dated step on every signal engine
   arrive after it started. Closed variant trades drop their reasons, signal
   facts, marks and size notes to keep `engines-state.json` small. Sizing
   variants are recomputed from the live record (the sleeve at another size,
-  with the whole book's Sharpe and worst drop beside it). A verdict needs 30
-  paired closes and t 2.4 or more (raised for testing several at once); each
+  with the whole book's Sharpe and worst drop beside it). Each
   runs six months (up to 12 when its signals are rare), then manages its
-  open trades and opens none. Adopting one
+  open trades and opens none. It is judged **once** (the one pass rule,
+  `lib/pass-rule.mjs`, 2026-12-23): on the first run after its end date with no
+  pair still open, or 60 days after it. "Ahead" needs 30 paired closes and a t
+  of 3 or more, "behind" a t of -3 or less; anything else is no clear
+  difference, and under 30 pairs is too few to tell. The verdict and its date
+  stay in `state.variants.verdicts` and the engine's change log. Before that day
+  a t of 2.5 either way reads "Watch". (Until then it was read again at every
+  run from the 30th pair on, at t 2.4.) Adopting one
   is the Owner's call and a new rules version. At most 3 per engine and about
   20 in all. Starter set (from 2026-11-21):
 
@@ -1909,8 +1917,10 @@ Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
 (`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
 confidence, not an analyst note, an industry story or "other"; from the last 3
 days, or 14 for news the read says lasts quarters) with its priced-in check:
-the stock's move after SPY since the event against 1.5 daily moves per
-surprise point (at least 2% a point). In `consider()` after the GDELT news
+the stock's own move since the story's first report, after the market and
+its group (`lib/story-move.mjs`, 2026-12-22), against one of its usual own
+daily moves per surprise point (at least 1% a point); every item about one
+story counts once. In `consider()` after the GDELT news
 gate, `eventBlock` holds back a new long against bad news and a new put
 against good news while the check reads **no** or **partly**; once the move
 has happened (yes), went the other way (against) or cannot be read (unclear)
@@ -2615,9 +2625,9 @@ Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
 tab "What the news, event, credit, unlock and storyline gates skipped"): every engine's shadow
 trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
 still open / cleared later, by engine, and options and shares apart (closed,
-won, average %, and a read once 20 of a kind have closed: the skipped trades
-lost on average = the gate helped; made money = it cost the engine those
-trades). Off: Fundamentals is looked at again next run with no shadow trade,
+won, average %, and a read once `GATE_READ_MIN` (200) of a kind have closed,
+20 until 2026-12-23: the skipped trades lost on average = the gate helped; made
+money = it cost the engine those trades). Off: Fundamentals is looked at again next run with no shadow trade,
 as before; the scoreboard still reads the other engines. No rules step (no
 real trade changes), no AI call, no new fetch; nothing reads or changes a Top
 Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
@@ -3215,7 +3225,8 @@ rule in Owner Settings.
 The Setups and learning tab prints each card under its step, with "Decision
 due" once the date has come. When it is read, add `decided: { date, verdict:
 "keep" | "change" | "drop", read }` and leave the other fields as they were
-written. A card changes nothing an engine does: no pick, size or exit reads it.
+written. A card is read once, on its date and not before (the one pass rule,
+`lib/pass-rule.mjs`): the check refuses a `decided` dated before `decide`. A card changes nothing an engine does: no pick, size or exit reads it.
 
 ## Share unlock gate (2026-12-22)
 

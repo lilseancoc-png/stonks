@@ -27,7 +27,7 @@
 // The Mac keeps --keep-days of dated files; an older one is deleted from the
 // Mac ONLY when scripts/archive-to-drive.mjs has copied and verified it on a
 // drive. Nothing is ever deleted from the store.
-import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
@@ -50,7 +50,9 @@ export async function readManifest(dir) {
 // Days (ET) between two YYYY-MM-DD dates.
 const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
 
-export async function runExport({ store, dir, keepDays = 90, site = true, dry = false, nowIso = new Date().toISOString(), log = console.log }) {
+// `workers` files are read at once (1 on the Mac; the restore drill,
+// scripts/site-down-drill.mjs, uses more to copy the whole store quickly).
+export async function runExport({ store, dir, keepDays = 90, site = true, dry = false, nowIso = new Date().toISOString(), log = console.log, workers = 1, csv = true }) {
   const m = await readManifest(dir);
   const todo = [];
   // 1. Private records, every path except publication internals.
@@ -60,37 +62,54 @@ export async function runExport({ store, dir, keepDays = 90, site = true, dry = 
   if (site) {
     for (const o of await store.list("")) todo.push({ id: "site:" + o.key, key: o.key, size: Number(o.size) || 0, uploadedAt: o.uploadedAt || null, path: "site/current/" + safePath(o.key), read: () => store.get(o.key) });
   }
+  // A file the store no longer lists stays in this copy, marked with the day
+  // it was first missing, so a restore can say how many there are.
+  if (!dry) {
+    const listed = new Set(todo.map((t) => t.id));
+    for (const [id, o] of Object.entries(m.objects)) {
+      if (listed.has(id)) delete o.goneIso;
+      else if (site || id.startsWith("raw:")) o.goneIso ||= nowIso;
+    }
+  }
   let copied = 0, same = 0, failed = 0, bytes = 0;
-  for (const t of todo) {
+  const copyOne = async (t) => {
     const prev = m.objects[t.id];
     // Same size and upload time = same object. A key the store lists with no
     // upload time (the small request-time Owner files) is read again each run.
-    if (prev && t.uploadedAt && prev.size === t.size && prev.uploadedAt === t.uploadedAt && (prev.pruned || prev.sha256)) { same++; continue; }
-    if (dry) { log(`(dry) would copy ${t.path} ${t.size} B`); continue; }
+    if (prev && t.uploadedAt && prev.size === t.size && prev.uploadedAt === t.uploadedAt && (prev.pruned || prev.sha256)) { same++; return; }
+    if (dry) { log(`(dry) would copy ${t.path} ${t.size} B`); return; }
     try {
       const body = await t.read();
-      if (body == null) continue;
+      if (body == null) return;
       const buf = Buffer.from(body);
-      const file = join(dir, t.path);
+      const file = join(dir, t.path), part = `${file}.part`;
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, buf);
-      // Verify: what is on disk hashes to what was received, and a gzip opens.
-      const back = await readFile(file);
-      const h = sha256(buf);
-      if (sha256(back) !== h) throw new Error("checksum mismatch on disk");
-      if (/\.gz$/.test(t.path) || (buf[0] === 0x1f && buf[1] === 0x8b)) gunzipSync(back);
+      // Written beside the copy already here and swapped in only once checked,
+      // so a failed download never costs the last good copy.
+      let h;
+      try {
+        await writeFile(part, buf);
+        // Verify: what is on disk hashes to what was received, and a gzip opens.
+        const back = await readFile(part);
+        h = sha256(buf);
+        if (sha256(back) !== h) throw new Error("checksum mismatch on disk");
+        if (/\.gz$/.test(t.path) || (buf[0] === 0x1f && buf[1] === 0x8b)) gunzipSync(back);
+        await rename(part, file);
+      } catch (err) { await rm(part, { force: true }).catch(() => {}); throw err; }
       m.objects[t.id] = { key: t.key, path: t.path, size: t.size, uploadedAt: t.uploadedAt, sha256: h, copiedAtIso: nowIso, onDrive: false };
       copied++; bytes += buf.length;
       // The dated archive also gets CSVs for browsing.
       const p = t.id.startsWith("raw:") ? parseArchiveKey(t.key) : null;
-      if (p) await writeDayCsv(dir, m, p, buf, t.path);
+      if (p && csv) await writeDayCsv(dir, m, p, buf, t.path);
     } catch (err) {
       failed++;
       log(`copy failed: ${t.path} (${String(err?.message || err).split("\n")[0]})`);
-      await rm(join(dir, t.path), { force: true }).catch(() => {});
-      delete m.objects[t.id];
     }
-  }
+  };
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, Math.floor(workers) || 1) }, async () => {
+    while (next < todo.length) await copyOne(todo[next++]);
+  }));
   // 3. Mac retention: dated files past keepDays, only once safe on a drive.
   let pruned = 0;
   if (!dry && keepDays > 0) {

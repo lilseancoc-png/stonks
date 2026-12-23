@@ -833,7 +833,7 @@ ok("grader lines add credit and forced-selling facts only when notable", () => {
   assert.ok(!/hot funds hold|borrow/.test(L[0]), "small readings are left out");
   assert.equal(crowdGraderLines({ sym: "CALM" }, "put", null, shadowRowFor(shadow, "CALM")).length, 0, "nothing notable, no line");
   const src = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
-  assert.match(src, /PICKS_CROWD_GRADER \? crowdGraderBlock\(r, side, graderCrowd, shadowRowFor\(opts\.shadow, r\.sym\)\) : ""/, "only behind the crowd-grader switch");
+  assert.match(src, /PICKS_CROWD_GRADER \? crowdGraderBlock\(r, tradeSide, graderCrowd, shadowRowFor\(opts\.shadow, r\.sym\)\) : ""/, "only behind the crowd-grader switch");
 });
 
 ok("grader lines leave out a missing reading instead of showing 0", () => {

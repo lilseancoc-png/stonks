@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {
   NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_TYPES, newsEventsEnabled, cleanNewsEvents, filingHardEvents, filingsFor, callChangesFor,
-  eventInputsBlock, eventInputsKey, moveSince, moveText, updateNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, countedEvents,
+  eventInputsBlock, eventInputsKey, moveSince, moveText, updateNewsEventLog, trimEventRows, measureNewsEvents, newsEventsEvidenceTest, countedEvents,
   impactOf, withImpact, pricedCheck, dailyVolPct, reviewList, engineEvents, longEvents, valuationPreset, eventNovelty, NEWS_EVENTS_VERSION,
 } from "../lib/news-events.mjs";
 import { eventBlock } from "../lib/engines/config.mjs";
@@ -126,22 +126,67 @@ test("event log: one row per event, residual moves fill once the closes exist, m
   assert.equal(m.counted, 1);
   assert.equal(m.types.find((t) => t.type === "guidance").status, "collecting");
   const t = newsEventsEvidenceTest(m, {});
+  assert.equal(newsEventsEvidenceTest(m, { today: "2026-12-23", projectDate: ({ need }) => (need === 126 ? "2027-06-11" : "2027-01-20") }).projected, "2027-06-11", "the later of its events and its days");
   assert.equal(t.id, "news-events"); assert.equal(t.lane, "signals"); assert.equal(t.status, "collecting");
   // A repeat the next session is the same cluster.
   const rows = [{ ...row }, { ...row, id: "x", seen: "2026-10-07" }];
   assert.equal(countedEvents(rows, { spyDates: ser.SPY.dates }).length, 1);
 });
 
-test("measurement: a type passes only with 30+, the same sign in both halves and BH q <= 0.10", () => {
+test("measurement: a type passes only with 30+, the same sign in both halves, t 3 and BH q <= 0.10, judged once", () => {
   const rows = [];
   for (let i = 0; i < 40; i++) {
     const d = new Date(Date.parse("2026-01-05T12:00:00Z") + i * 7 * 86400000).toISOString().slice(0, 10);
     rows.push({ id: `g${i}`, sym: `S${i % 9}`, seen: d, type: "guidance", novelty: "new", confidence: "high", surprise: 1, m: { 10: { raw: 2, res: 1.5 + (i % 3) * 0.1 } } });
     rows.push({ id: `p${i}`, sym: `S${i % 9}`, seen: d, type: "product", novelty: "new", confidence: "high", surprise: 1, m: { 10: { raw: 0, res: i < 20 ? 1 : -1 } } });
   }
-  const m = measureNewsEvents({ rows });
-  assert.equal(m.types.find((t) => t.type === "guidance").status, "pass");
-  assert.equal(m.types.find((t) => t.type === "product").status, "fail");
+  // Judged once (lib/pass-rule.mjs): on the first daily build with 126 trading
+  // days between a type's first and last counted event, and never again.
+  const cal = [];
+  for (let d = Date.parse("2026-01-01T12:00:00Z"); cal.length < 300; d += 86400000) if (new Date(d).getUTCDay() % 6) cal.push(new Date(d).toISOString().slice(0, 10));
+  const book = {}, at = (today, judge = true) => measureNewsEvents({ rows: rows.filter((r) => r.seen < today) }, { spyDates: cal, verdicts: book, judge, today });
+  const of = (m, type) => m.types.find((t) => t.type === type);
+  const early = at("2026-06-15");
+  assert.equal(of(early, "guidance").n, 23); assert.equal(of(early, "guidance").status, "collecting", "under 30 events");
+  const page = at("2026-08-15", false);
+  assert.equal(of(page, "guidance").status, "watch", "a page that only reads never judges"); assert.equal(page.counts.watch, 1); assert.deepEqual(book, {});
+  const day = at("2026-08-15");
+  assert.equal(of(day, "guidance").status, "pass"); assert.equal(of(day, "product").status, "fail"); assert.equal(of(day, "guidance").direction, "with the surprise");
+  assert.equal(book["news:guidance"][0].on, "2026-08-15"); assert.ok(book["news:guidance"][0].days >= 126 && book["news:guidance"][0].t >= 3);
+  const kept = JSON.stringify(book["news:guidance"]), test1 = newsEventsEvidenceTest(day, {});
+  assert.equal(test1.verdict, "pass"); assert.deepEqual(test1.read.passing, ["guidance"]);
+  for (const r of rows) if (r.type === "guidance" && r.seen > "2026-08-15") r.m["10"].res = -9;
+  assert.equal(of(at("2026-10-20"), "guidance").status, "pass"); assert.equal(JSON.stringify(book["news:guidance"]), kept, "a verdict is never worked out again");
+  assert.ok(of(at("2026-10-20"), "product").n < 12, "a type that failed starts over on the events after its verdict");
+});
+
+// The live rate (December 2026): about 266 rows a trading day, 69 of them new
+// with a direction. A 6,000-row cap held 22 trading days of that, so no type
+// could ever span its 126.
+test("event log: at the live rate a type still gets its 126 days, and the readers their 90", () => {
+  const cal = [];
+  for (let d = Date.parse("2026-11-30T12:00:00Z"); cal.length < 190; d += 86400000) if (new Date(d).getUTCDay() % 6) cal.push(new Date(d).toISOString().slice(0, 10));
+  const today = cal[180], rows = [];
+  cal.slice(0, 180).forEach((seen, i) => {
+    for (let j = 0; j < 266; j++) {
+      const can = j < 69;
+      rows.push({ id: `S${j}|x|${i}`, sym: `S${j}`, seen, at: `${seen}T12:00:00Z`, seenAt: `${seen}T15:00:00Z`, type: NEWS_EVENT_TYPES[j % 11], novelty: can ? "new" : "known", confidence: "high", surprise: can || j % 2 ? 1 : 0, impact: "high", horizon: "quarters", title: `Story ${i}-${j}`, detail: "a line", why: ["a reason"], src: { kind: "headline", tier: "wire", text: true, link: "https://example.com/x" }, m: i < 170 ? { 10: { raw: 0, res: ((i * 7 + j * 13) % 9) - 4 } } : {} });
+    }
+  });
+  const { log } = updateNewsEventLog({ rows }, { builtAtIso: `${today}T16:00:00Z`, today, series: {}, sectors: {} });
+  const back90 = new Date(Date.parse(`${today}T12:00:00Z`) - 90 * 86400000).toISOString().slice(0, 10);
+  assert.equal(log.rows.filter((r) => r.seen >= back90).length, rows.filter((r) => r.seen >= back90).length, "every row of the last 90 days stays");
+  assert.ok(log.rows.filter((r) => r.seen >= back90).every((r) => r.detail && r.src.link), "and stays whole");
+  const old = log.rows.filter((r) => r.seen < back90);
+  assert.equal(old.length, rows.filter((r) => r.seen < back90 && r.novelty === "new").length, "older ones only when a measure can score them");
+  assert.ok(old.every((r) => !r.detail && !r.why && !r.src.link && r.title && r.src.kind && r.src.text === true && r.m), "without the long text");
+  const book = {}, m = measureNewsEvents(log, { spyDates: cal, verdicts: book, judge: true, today });
+  assert.ok(m.types.every((t) => t.days >= 126 && t.verdict), "every type is judged");
+  assert.equal(JSON.stringify(trimEventRows(log.rows, today)), JSON.stringify(log.rows), "trimming again changes nothing");
+  // Past the size guard the oldest rows no measure can score go first.
+  const tight = trimEventRows(rows.slice(-600), today, { maxRows: 300 });
+  assert.equal(tight.length, 300); assert.equal(tight.filter((r) => r.novelty === "new").length, rows.slice(-600).filter((r) => r.novelty === "new").length);
+  assert.equal(trimEventRows([{ ...rows[0], seen: "2025-01-02" }], today).length, 0, "nothing past 400 days");
 });
 
 // --- news against open trades ---------------------------------------------------------
@@ -399,7 +444,7 @@ test("grade v2 refit: learning until enough rows, fitted after, no look-ahead, s
   assert.ok(meas.days >= GRADE_V2_FIT.minDays && meas.ic.all.v2 != null);
   const ev = gradeV2EvidenceTest(meas, { model: m });
   assert.equal(ev.id, "grade-v2"); assert.equal(ev.lane, "signals");
-  assert.ok(["pass", "fail", "ready", "collecting", "waiting"].includes(ev.status));
+  assert.equal(ev.status, "collecting"); assert.equal(ev.progress.need, 126); assert.equal(meas.verdict, undefined, "a read without the 126 days decides nothing");
   const cal = gradeV2CalibrationSources(hist);
   assert.equal(cal.length, 2); assert.ok(cal[0].rows.every((r) => r.p >= 0 && r.p <= 1 && (r.y === 0 || r.y === 1)));
 });
@@ -423,6 +468,7 @@ test("the two new files are Owner-only and read before the wipe", () => {
 
 console.log(`news-pipeline-smoke: ${passed} passed`);
 await import("./event-labels-smoke.mjs");
+await import("./look-ahead-news-smoke.mjs");
 // Better inputs for the read, superseded facts and company storylines (2026-12-22).
 await import("./news-read-inputs-smoke.mjs");
 await import("./news-public-text-smoke.mjs");
