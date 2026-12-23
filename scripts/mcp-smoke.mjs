@@ -1490,4 +1490,97 @@ async function tool(name, args, opts) {
   assert.equal(writeAttempts.length, 0, "no store writes");
 }
 
+// ---- prompts (2026-12-22) ----
+{
+  const { PROMPTS, promptsFor } = await import("../lib/mcp/prompts.mjs");
+  const { TOOLS: ALL } = await import("../lib/mcp/tools.mjs");
+  const allNames = new Set(ALL.map((t) => t.name));
+  for (const p of PROMPTS) for (const t of p.tools) assert.ok(allNames.has(t), `${p.name} names a real tool: ${t}`);
+  assert.equal(new Set(PROMPTS.map((p) => p.name)).size, PROMPTS.length, "prompt names are unique");
+  for (const p of PROMPTS) assert.ok(!allNames.has(p.name), `${p.name} does not reuse a tool name`);
+  const pKey = "p".repeat(20) + randomBytes(16).toString("hex");
+  const po = { headers: { authorization: `Bearer ${pKey}` }, extra: { MCP_OWNER_KEY: pKey } };
+  const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
+  const ownerList = (await rpc("prompts/list", {}, po)).body.result.prompts;
+  assert.equal(ownerList.length, PROMPTS.length, "the Owner sees every prompt");
+  for (const p of ownerList) {
+    assert.ok(p.name && p.title && p.description && Array.isArray(p.arguments), p.name);
+    for (const a of p.arguments) assert.deepEqual(Object.keys(a).sort(), ["description", "name", "required"], "no internal fields leak");
+  }
+  const pubList = (await rpc("prompts/list", {}, pub)).body.result.prompts.map((p) => p.name);
+  assert.deepEqual(pubList.sort(), ["check_stock", "compare_side_by_side", "price_options_idea"], "public callers see only the public prompts");
+  // Signed out with public access off: no prompts at all (401 like tools/list).
+  assert.equal((await rpc("prompts/list", {}, { headers: {} })).statusCode, 401);
+  // A switch that removes a tool hides the prompts that need it.
+  const noSports = (await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, SPORTS_ENABLED: "0" } })).body.result.prompts.map((p) => p.name);
+  assert.ok(!noSports.some((n) => n.startsWith("sports_")), "SPORTS_ENABLED=0 hides the sports prompts");
+  assert.ok(noSports.includes("morning_desk"));
+  const noPos = (await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, MCP_POSITION_EVAL: "0" } })).body.result.prompts.map((p) => p.name);
+  assert.ok(!noPos.includes("check_position"), "MCP_POSITION_EVAL=0 hides check_position");
+  // promptsFor is the same filter: a tool list without stress_book drops book_risk.
+  assert.ok(!promptsFor(ALL.filter((t) => t.name !== "stress_book")).some((p) => p.name === "book_risk"));
+
+  // prompts/get
+  const get = (name, args, opts = po) => rpc("prompts/get", { name, arguments: args }, opts);
+  const ok = await get("check_stock", { symbol: " $aapl " }, pub);
+  assert.equal(ok.statusCode, 200);
+  const msg = ok.body.result.messages;
+  assert.equal(msg.length, 1);
+  assert.equal(msg[0].role, "user");
+  assert.equal(msg[0].content.type, "text");
+  assert.match(msg[0].content.text, /AAPL/);
+  assert.match(msg[0].content.text, /as_of/);
+  assert.match(msg[0].content.text, /not investment advice/);
+  for (const p of PROMPTS) for (const t of p.tools) {
+    const args = Object.fromEntries(p.arguments.filter((a) => a.required).map((a) => [a.name, { symbol: "MSFT", symbols: "AAPL, MSFT", sport: "nfl", kind: "shares", number: "10", view: "up", text: "Mahomes passing yards over 250.5", date: "2027-01-15" }[a.kind]]));
+    const r = await get(p.name, args);
+    assert.ok(r.body.result, `${p.name}: ${JSON.stringify(r.body).slice(0, 200)}`);
+    assert.ok(r.body.result.messages[0].content.text.includes(t), `${p.name} text names ${t}`);
+  }
+  const err = async (name, args, opts = po) => (await get(name, args, opts)).body.error;
+  assert.equal((await err("morning_desk", {}, pub)).code, -32602, "an Owner prompt is unknown to a public caller");
+  assert.equal((await err("morning_desk", {}, pub)).message, (await err("no_such_prompt", {}, pub)).message.replace("no_such_prompt", "morning_desk"), "same answer as a prompt that does not exist");
+  assert.match((await err("check_stock", {}, pub)).message, /Missing argument: symbol/);
+  assert.match((await err("check_stock", { symbol: "not a ticker!" }, pub)).message, /symbol/);
+  assert.match((await err("check_stock", { symbol: "AAPL", extra: "x" }, pub)).message, /Unknown argument/);
+  assert.match((await err("check_stock", { symbol: { a: 1 } }, pub)).message, /must be text/);
+  assert.match((await err("sports_slate", { sport: "nhl" })).message, /sport/);
+  assert.match((await err("check_position", { symbol: "TSLA", kind: "call", quantity: "2", cost: "4.2" })).message, /strike and expiry/);
+  assert.match((await err("check_position", { symbol: "TSLA", kind: "call", quantity: "2", cost: "4.2", strike: "250", expiry: "Jan 15" })).message, /YYYY-MM-DD/);
+  assert.match((await err("compare_side_by_side", { symbols: "AAPL" }, pub)).message, /2 to 6/);
+  assert.match((await err("compare_side_by_side", { symbols: "AAPL, aapl" }, pub)).message, /2 to 6 different/, "repeats count once");
+  assert.match((await get("check_stock", { symbol: "AAPL" }, pub)).body.result.messages[0].content.text, /bars 260/, "a year of bars for the 200-day average");
+  assert.match((await err("sports_check_entry", { sport: "nba", picks: "x".repeat(401) })).message, /400/);
+  const pos = (await get("check_position", { symbol: "tsla", kind: "Call", quantity: "2", cost: "$4.20", strike: "250", expiry: "2027-01-15" })).body.result.messages[0].content.text;
+  assert.match(pos, /2 TSLA 250 calls expiring 2027-01-15 at 4.20/);
+  assert.match(pos, /strike 250, expiry 2027-01-15/);
+  const shares = (await get("check_position", { symbol: "TSLA", kind: "stock", quantity: "10", cost: "200" })).body.result.messages[0].content.text;
+  assert.match(shares, /10 shares of TSLA/);
+  assert.ok(!/strike/.test(shares.split("2)")[0].split("1)")[1]), "shares pass no strike");
+  const entry = (await get("sports_check_entry", { sport: "NBA", picks: "Jokic points over 26.5\nMurray assists over 6.5" })).body.result.messages[0].content.text;
+  assert.match(entry, /"Jokic points over 26\.5 Murray assists over 6\.5"/, "control characters become spaces");
+  assert.match(entry, /do not invent a payout/);
+  assert.ok(!/sports_weather/.test((await get("sports_slate", { sport: "nba" })).body.result.messages[0].content.text), "NBA is indoors: no weather step");
+  // The Mcp-Name header is checked for prompts/get too.
+  const badHeader = await rpc("prompts/get", { name: "check_stock", arguments: { symbol: "AAPL" } }, { headers: { ...pub.headers, "mcp-name": "book_risk" }, extra: pub.extra });
+  assert.equal(badHeader.statusCode, 400);
+
+  // completion/complete
+  const comp = async (name, arg, value, opts = po) => (await rpc("completion/complete", { ref: { type: "ref/prompt", name }, argument: { name: arg, value } }, opts)).body.result.completion;
+  assert.deepEqual((await comp("sports_slate", "sport", "n")).values, ["nba", "nfl"]);
+  assert.deepEqual((await comp("check_position", "kind", "")).values, ["call", "put", "shares"]);
+  assert.deepEqual((await comp("price_options_idea", "view", "d", pub)).values, ["down"]);
+  assert.deepEqual((await comp("check_stock", "symbol", "A", pub)).values, [], "free arguments get no list");
+  assert.deepEqual((await comp("sports_slate", "sport", "n", pub)).values, [], "a hidden prompt completes nothing");
+  assert.deepEqual((await rpc("completion/complete", { ref: { type: "ref/resource", uri: "x" }, argument: { name: "a", value: "" } }, po)).body.result.completion.values, []);
+
+  // The catalog hash covers prompts.
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS, PROMPTS.slice(1)), "removing a prompt changes the hash");
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS, PROMPTS.map((p, i) => (i === 0 ? { ...p, description: p.description + " " } : p))), "a changed prompt changes the hash");
+  assert.equal(toolCatalogHash(), toolCatalogHash(TOOLS, [...PROMPTS].reverse()), "prompt order does not change the hash");
+  const init = (await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } }, po)).body.result;
+  assert.deepEqual(init.capabilities.prompts, { listChanged: false });
+  assert.equal(writeAttempts.length, 0, "prompts write nothing");
+}
+
 console.log("mcp-smoke: ok");

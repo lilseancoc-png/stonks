@@ -38,9 +38,37 @@ registration) and refreshes its own sign-in.
 | **Le Chat (Mistral), Copilot Studio, the MCP Inspector, others** | Add a remote / HTTP (Streamable HTTP) MCP server with the URL above and OAuth. Clients that ask for a client secret get one at registration (`client_secret_post` or `client_secret_basic`) |
 
 After a server update that adds tools, refresh or reconnect the connector so the app re-reads the tool list.
+
+### Prompts (2026-12-22)
+
+The server offers ten ready-made asks (`prompts/list`; `lib/mcp/prompts.mjs`), which apps show as slash commands or
+a prompt menu. A prompt is only text: it names the tools to call, in order, and what to report. It runs nothing,
+reads nothing and costs nothing; your app's model then calls the tools as usual. A prompt is listed only when every
+tool it names is in your tool list, so signed-out callers see only the public ones and a switched-off section
+(`SPORTS_ENABLED=0`, `MCP_POSITION_EVAL=0`, `MCP_BOOK_EXPOSURE=0`) hides its prompts too.
+
+| Prompt | Who | Arguments | Tools it names |
+|---|---|---|---|
+| `check_stock` | everyone | symbol | get_price_history, get_earnings_setup, get_event_risk, get_option_chain |
+| `price_options_idea` | everyone | symbol, view (up / down / flat), by_date | get_option_chain, price_strategy, get_event_risk, get_earnings_setup |
+| `compare_side_by_side` | everyone | symbols (2 to 6) | compare_stocks, get_event_risk |
+| `morning_desk` | Owner | none | whats_changed_for_me, get_house_view, get_top_picks, get_event_desk, get_data_health |
+| `why_no_picks` | Owner | none | get_near_misses, get_top_picks, get_house_view |
+| `check_position` | Owner | symbol, kind, quantity, cost, strike, expiry | evaluate_position, get_event_risk, get_book_exposure |
+| `book_risk` | Owner | none | get_book_exposure, stress_book |
+| `stock_deep_dive` | Owner | symbol | get_stock, value_stock, get_earnings_setup, get_event_risk |
+| `sports_slate` | Owner | sport | sports_game_day, sports_best_bets, sports_get_slate_news, sports_weather |
+| `sports_check_entry` | Owner | sport, picks, payout | sports_find_players, sports_evaluate_entry, sports_compare_payouts |
+
+`prompts/get` checks each argument before writing it into the text (tickers match the same rule as the tools, sport,
+kind and view are fixed lists, dates are YYYY-MM-DD, free text is one line under 400 characters) and answers
+`-32602` for a missing or bad argument, or for a prompt you can't see (the same answer as for one that doesn't
+exist). `completion/complete` fills in sport, kind and view. Every prompt asks the model to report `as_of` and
+`warnings`, and says it is research, not advice, and that nothing can be placed from here. The pick'em prompt never
+makes up a payout.
 The server version (`serverInfo.version` in `initialize` / `server/discover`, and the server card) ends in a short
-hash of the whole tool catalog (`1.2.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
-whenever a tool is added, removed or changed, and an app that caches the tool list by version re-reads it. The
+hash of the whole tool and prompt catalog (`1.3.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
+whenever a tool or prompt is added, removed or changed, and an app that caches the tool list by version re-reads it. The
 server is stateless, so it never sends `list_changed` notifications (`listChanged: false`).
 On the consent page, check the app name and the address it will return you to. Press **Continue with Discord**
 only if you started the connection yourself.
@@ -314,8 +342,9 @@ variables. No Discord app change is needed.
   2025-06-18 / 2025-11-25 (`initialize` negotiates). `GET /mcp` returns 405 because there is no server push (a
   browser asking for HTML gets the info page). JSON-RPC batches (up to 20 messages, at most 4 tool calls) are answered
   one reply per request. A client whose `Accept` lists only `text/event-stream` gets the reply as one SSE `message` event;
-  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list`, `resources/templates/list` and
-  `prompts/list` answer empty lists; `logging/setLevel` and `completion/complete` answer empty results. Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
+  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/templates/list`
+  answer empty lists; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
+  serve the prompts (see "Prompts" below). Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
   http from another host is refused. This is safe because auth is a bearer token the client holds, never a
   cookie the browser adds; a page without a token gets 401.
 - **Deploy gotcha (2026-11-20).** Vercel packs only the files its tracer can see from each function's imports. A file
