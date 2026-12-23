@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildBestBets, rankPlayerLine, rankAltLines, rankBookProp, rankMoneyline, rankGameLine, bestBetsText, foldFreeze, gradeBestBets, gradePick,
   recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION, BEST_BETS_RULES, compactPick, freezeBestBets, updateBestBetsRecord, bestBetsView,
+  nextGameDay,
 } from '../lib/sports/best-bets.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
@@ -83,6 +84,24 @@ ok(gob.line === 18.5 && gob.side === 'over' && gob.chance > 0.7, 'Goblin: the on
 ok(dem.line === 23.5 && dem.chance < 0.55, 'Demon: the lowest demon line');
 ok(/Goblin lines pay less/.test(gob.why[1]) && /Demon lines pay more/.test(dem.why[1]), 'payout notes');
 ok(!rankAltLines({ sport: 'nba', s: { ...s1, gb: [[T(1), [9.5]]], dm: [] }, stat: 'points', model: null }).length, 'a Goblin 13 points from any book line is not priced');
+
+// ---- 2026-12-22 (best-bets-3): a whole-number line can tie. PrizePicks
+// removes a tied pick, so the chance counts the picks that do not tie (as the
+// record grades them), with the tie and the outright win chance beside it.
+{
+  const whole = { pp: [[T(1), 4]], bk: { draftkings: [[T(1), 3.5, -150, 120, 0.6]], fanduel: [[T(1), 4.5, 130, -160, 0.4]], betmgm: [[T(1), 3.5, -145, 118, 0.59]] } };
+  const w = rankPlayerLine({ sport: 'nfl', s: whole, stat: 'receptions', model: null, now: NOW });
+  ok(w && w.line === 4 && w.push > 0.1 && w.push < 0.3, 'whole line 4: the tie chance (exactly 4) is stated');
+  ok(Math.abs(w.win_outright - w.chance * (1 - w.push)) < 0.002 && w.win_outright < w.chance, 'the outright win chance is the decided chance times no tie');
+  ok(w.why.some((x) => /wins outright/.test(x) && /tie that removes the pick/.test(x)), 'the why names the tie');
+  const half = rankPlayerLine({ sport: 'nfl', s: { ...whole, pp: [[T(1), 4.5]] }, stat: 'receptions', model: null, now: NOW });
+  ok(half && half.push == null && half.win_outright == null, 'a half line never ties');
+  const same = rankPlayerLine({ sport: 'nfl', s: { pp: [[T(1), 4]], bk: { draftkings: [[T(1), 4, -120, 100, 0.53]], fanduel: [[T(1), 4, -118, -102, 0.52]], betmgm: [[T(1), 4, -125, 105, 0.54]] } }, stat: 'receptions', model: null, now: NOW });
+  ok(same && same.side === 'over' && Math.abs(same.lowest - 0.52) < 1e-9, 'books posting the same whole line keep their own no-vig chance (books refund a tie too)');
+  const ga = rankAltLines({ sport: 'nfl', s: { ...whole, pp: [[T(1), 4.5]], gb: [[T(1), [3]]], dm: [] }, stat: 'receptions', model: null });
+  const g3 = ga.find((a) => a.list === 'goblin');
+  ok(g3 && g3.line === 3 && g3.push > 0 && g3.win_outright < g3.chance && /removes the pick/.test(g3.why[0]), 'a whole Goblin line states its tie too');
+}
 
 // ---- sportsbook props
 const bp = rankBookProp({ s: file.series['g1|p5|points'], now: NOW });
@@ -219,16 +238,16 @@ ok(summ.edge === 'none' && /^No proven edge/.test(summ.verdict) && summ.first_co
 // 2026-12-13: the rules and the stated chance ride on each frozen and graded pick.
 {
   const lp = f1.rec.days[DATE].first.picks;
-  ok(lp.every((p) => p.rules === BEST_BETS_RULES) && BEST_BETS_RULES === 'best-bets-2', 'every frozen pick carries the rules it was made under');
+  ok(lp.every((p) => p.rules === BEST_BETS_RULES) && BEST_BETS_RULES === 'best-bets-3', 'every frozen pick carries the rules it was made under');
   ok(lp.filter((p) => ['moneyline', 'spread', 'total'].includes(p.list)).every((p) => typeof p.chance === 'number'), 'every frozen game pick carries its stated chance');
   ok(lp.some((p) => p.list === 'total' && p.paused_tier === 'better_than_fair'), 'a paused total keeps its paused tier on the frozen copy');
   const ge = g.record.entries.filter((e) => ['moneyline', 'spread', 'total'].includes(e.list));
-  ok(ge.length && ge.every((e) => e.rules === 'best-bets-2' && typeof e.chance === 'number' && e.book), 'graded game picks keep rules, stated chance and book');
+  ok(ge.length && ge.every((e) => e.rules === 'best-bets-3' && typeof e.chance === 'number' && e.book), 'graded game picks keep rules, stated chance and book');
   ok(g.record.entries.some((e) => e.paused_tier === 'better_than_fair'), 'graded paused totals are kept apart');
   const cc = g.record.summary.chance_check;
   ok(cc?.by_list?.total?.n >= 1 && typeof cc.by_list.total.stated === 'number' && typeof cc.by_list.total.won === 'number', 'summary: stated vs won per list');
   ok(Object.keys(cc.by_tier).every((k) => k.split(':').length === 3), 'summary: stated vs won per list, tier and rules');
-  ok(Object.keys(g.record.summary.by_rules).some((k) => k.endsWith(':best-bets-2')) && g.record.summary.paused['total:better_than_fair'], 'summary: by rules and the paused tally');
+  ok(Object.keys(g.record.summary.by_rules).some((k) => k.endsWith(':best-bets-3')) && g.record.summary.paused['total:better_than_fair'], 'summary: by rules and the paused tally');
   const oldRec = { entries: [{ id: 'o1', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'loss' }, { id: 'o2', date: DATE, copy: 'last', list: 'total', tier: 'better_than_fair', result: 'win', chance: 0.55 }] };
   const os = recordSummary(oldRec);
   ok(os.by_rules['total:better_than_fair:best-bets-1'].picks === 2 && os.chance_check.by_list.total.n === 1, 'an old entry reads as best-bets-1; no stated chance, left out of the check');
@@ -260,6 +279,21 @@ ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole ra
   ok(up.state === 'ok' && up.added > 0 && up.record.summary && up.record.sport === 'nba', 'the data job grades the frozen copies');
 }
 
+// ---- an empty day points at the next one (Dec 16 check, 2026-12-23)
+{
+  const later = [
+    { game_id: 'n1', status: 'final', start_utc: '2026-12-12T00:30:00Z' },
+    { game_id: 'n2', status: 'postponed', start_utc: '2026-12-13T00:30:00Z' },
+    { game_id: 'n3', status: 'scheduled', start_utc: '2026-12-15T00:30:00Z' },
+    { game_id: 'n4', status: 'scheduled', start_utc: '2026-12-14T03:00:00Z' },
+    { game_id: 'n5', status: 'scheduled', start_utc: '2026-12-30T00:30:00Z' },
+  ];
+  // n4 starts 10 PM ET on Dec 13: the ET date wins, not the UTC one.
+  ok(nextGameDay(later, '2026-12-11', NOW) === '2026-12-13', 'the next ET day with a game to come, finals and postponed games skipped');
+  ok(nextGameDay(later.filter((g) => g.game_id === 'n5'), '2026-12-11', NOW) === null, 'nothing within 10 days: no link');
+  ok(nextGameDay([{ status: 'scheduled', start_utc: 'soon' }], '2026-12-11', NOW) === null, 'a bad start time is skipped');
+}
+
 // ---- switch and wiring
 ok(bestBetsOn({}) && !bestBetsOn({ SPORTS_BEST_BETS: '0' }), 'switch');
 ok(sportsKey('best-bets', { sport: 'nba' }).endsWith('nba/best-bets.json') && sportsKey('best-bets-record', { sport: 'nfl' }).endsWith('nfl/best-bets-record.json'), 'store kinds');
@@ -282,3 +316,4 @@ await import('./sports-ai-notes-smoke.mjs');
 await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
 await import('./sports-grade-board-smoke.mjs');
+await import('./sports-best-bets-clv-smoke.mjs');

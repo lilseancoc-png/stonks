@@ -158,8 +158,12 @@ export function sportsFactory(host, doc, options) {
     if (src.latest_game_date) parts.push('latest game ' + escape(fmtDay(src.latest_game_date)));
     const behind = src.finals_behind && src.finals_behind.games > 0 && src.finals_behind.oldest_date && Date.parse(src.finals_behind.oldest_date + 'T12:00:00Z') < Date.now() - 1.5 * 864e5;
     if (behind) parts.push(escape(src.finals_behind.games + ' finished games missing'));
-    const title = connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet';
-    return '<span class="sp-data-chip sp-state-' + escape(behind && src.state === 'ok' ? 'degraded' : src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
+    // The PrizePicks line scan runs apart from the games job (2026-12-23):
+    // name it when it is old or its line feed did not answer.
+    const scan = src.lines_scan, scanOff = !!(scan && (scan.stale || (scan.lines && ['ok', 'skipped', 'off', 'not_configured'].indexOf(scan.lines) < 0)));
+    if (scan && scanOff) parts.push(escape(scan.stale ? 'PrizePicks lines last read ' + fmtWhen(scan.scanned_utc, tz) : 'PrizePicks lines did not load in the last scan'));
+    const title = (connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet') + (scan ? '. Last line scan ' + fmtWhen(scan.scanned_utc, tz) + (scan.lines_ok_utc ? ', last good lines ' + fmtWhen(scan.lines_ok_utc, tz) : '') : '');
+    return '<span class="sp-data-chip sp-state-' + escape((behind || scanOff) && src.state === 'ok' ? 'degraded' : src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
   }
 
   function sourceCard(src, tz) {
@@ -394,13 +398,22 @@ export function sportsFactory(host, doc, options) {
     return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
       (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' 👺 Goblin' + (S.lines.demon_count != null ? ' + ' + S.lines.demon_count + ' 😈 Demon' : '') : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
       '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a>' + (S.injuries.none ? ' · no free injury report for this league, so availability is not checked' : ' · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
-      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
+      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + savedNoteHtml(lg, P) + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
       (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
       (books ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh sportsbook quotes checked. A pick needs its line priced by at least three books.' : S.reference?.message || 'Sportsbook prices are unavailable; NFL picks wait for them.') + '</p>' : '') +
       (selective ? '<p class="sp-note">' + (S.lineups.state === 'ok' ? S.lineups.teams + ' confirmed team lineups' : 'Confirmed lineup feed unavailable') + ' · tracking history from ' + (S.tracking?.games || 0) + ' games.</p>' : '') +
-      '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Refreshes before quotes expire, at least every 2 minutes while visible.' : 'Each pair needs one player from each team; uncovered slots stay open. Refreshes every 2 minutes while this page is visible.') + '</p>' +
+      '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Looks for a newer board every 2 minutes while visible; Refresh lines & injuries reads the feeds now.' : 'Each pair needs one player from each team; uncovered slots stay open. Looks for a newer board every 2 minutes while this page is visible; Refresh lines & injuries reads the feeds now.') + '</p>' +
       '<p class="sp-note">' + escape(P.tracking?.state === 'ok' ? 'Track record saves the first pair per game. Live rankings can change; the recorded lines and reasoning stay fixed.' : P.tracking?.message || 'Recording status unavailable.') + ' <button type="button" class="sp-link" data-sp-view="record">View prop track record</button></p>' +
       picker + (L.propsMsg ? '<p role="status">' + escape(L.propsMsg) + ' <button type="button" class="sp-link" data-sp-goto="' + BUILDER + '">Open Pick Builder</button></p>' : '') + '</div>';
+  }
+  // The saved board (lib/sports/saved-board.mjs): when and by what it was
+  // built. Only Refresh reads the feeds again.
+  function savedAgo(P) { return Math.max(0, Math.round((Date.now() - Date.parse(P.saved.saved_utc)) / 60000)); }
+  function savedNoteHtml(lg, P) {
+    if (!P.saved) return '';
+    const n = savedAgo(P), ago = n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago';
+    return '<p class="sp-note" data-sp-saved>Board from ' + (P.saved.by === 'page' ? 'the last refresh' : 'the props scan') + ' at ' + escape(fmtClock(P.saved.saved_utc, zone())) + ' (' + ago + '). Refresh lines & injuries reads the feeds now' +
+      (lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
   }
   function nbaSlateRow(day, id) {
     const S = league('nba').props?.slates?.find((s) => s.day === day);
@@ -491,7 +504,7 @@ export function sportsFactory(host, doc, options) {
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">' + (P.saved ? 'Prices checked at ' + escape(fmtClock(P.saved.saved_utc, zone())) + '. Refresh lines & injuries to check them again; adding or evaluating waits for that.' : 'Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.') + '</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -1169,7 +1182,11 @@ export function sportsFactory(host, doc, options) {
     // shown even when ESPN's report cannot be read.
     const nfl = officialHtml(a);
     if (a.state !== 'ok') return '<p class="sp-avail' + (nfl && (a.out || a.unsure) ? ' sp-model-warn' : ' sp-muted') + '">' + (nfl ? 'ESPN injury report' : 'Injury report') + ': ' + (a.state === 'stale' ? 'the latest copy is out of date' : 'not available right now') + '.' + nfl + '</p>';
-    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
+    // NBA since 2026-12-22: the league's own report wins where it lists him.
+    const nbaReport = a.official_report === 'read';
+    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' + (nbaReport ? " or the NBA's official report" : '')
+      : a.status_source === 'nba_official' ? 'Listed <b>' + escape(a.status) + "</b> on the NBA's official injury report" + (a.official_reason || a.detail ? ' (' + escape(a.official_reason || a.detail) + ')' : '') + (a.espn_status && a.espn_status !== a.status ? '; ESPN: ' + escape(a.espn_status) : '')
+      : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
     // NBA entries carry usual minutes; NFL entries targets and carries.
     const withMin = F && F.teammates_out && F.teammates_out.length;
     const nflOut = withMin && F.teammates_out.every((p) => p.minutes == null);
@@ -1466,9 +1483,12 @@ export function sportsFactory(host, doc, options) {
   function playerTilesHtml(P, lg) {
     const season = latestSeason(P), list = playedGames(P).filter((g) => g.season === season);
     if (!list.length) return '';
+    // The NBA Cup final does not count toward season totals (as on the
+    // Player stats table); the last 5 and the bars keep every game played.
+    const seasonList = lg === 'nba' ? list.filter((g) => g.season_type !== 'CUP') : list, cupOut = list.length - seasonList.length;
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
-      const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
+      const a = avgStat(seasonList, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
       const games = list.filter((g) => isNum(gv(g, st))).slice(0, 10);
       const recent = games.map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
@@ -1476,7 +1496,7 @@ export function sportsFactory(host, doc, options) {
         // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
         ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st), st, games) + '</div>';
-    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
+    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + seasonList.length + ' game' + (seasonList.length === 1 ? '' : 's') + ' played' + (cupOut ? ' (the NBA Cup final left out, as in the NBA’s season totals)' : '') + '. Bars: the last 10, green above their average.</p>';
   }
   function nextGameBoxHtml(P, lg) {
     const G = P.next_game, U = (P.upcoming || [])[0];
@@ -1565,7 +1585,7 @@ export function sportsFactory(host, doc, options) {
         '<td class="sp-n">' + (u.rest_days == null ? '—' : escape(u.rest_days) + 'd') + (u.opponent_rest_days != null ? ' <small class="sp-muted">opp ' + escape(u.opponent_rest_days) + 'd</small>' : '') + '</td>' +
         '<td class="sp-n">' + linesText(u.lines) + '</td><td class="sp-n">' + (isNum(u.win_chance) ? '<b>' + pct0(u.win_chance) + '</b>' : '—') + '</td>' +
         '<td class="sp-n">' + (O ? '<span class="sp-nw">' + escape(O.record) + '</span> <small class="sp-muted">' + (O.last_season ? escape(seasonLabel(lg, O.season)) : 'L10 ' + escape(O.last10)) + '</small>' : '—') + '</td>' +
-        '<td class="sp-n">' + (O ? escape(f1(O.points_against)) + rankTip(O.points_against_rank, O.teams, 'Points allowed') : '—') + '</td>' +
+        '<td class="sp-n">' + (O ? escape(f1(O.points_against)) + rankTip(O.points_against_rank, O.teams, scoreWord(lg) + ' allowed') : '—') + '</td>' +
         gst.map((st) => '<td class="sp-n">' + (O && O.allowed[st] != null ? escape(f1(O.allowed[st])) + rankTip(O.allowed_rank[st], O.teams, label(st) + ' allowed to ' + String(grp).toLowerCase()) + toughTag(O.allowed_rank[st], O.teams) : '—') + '</td>').join('') +
         '<td class="sp-n">' + (u.vs ? ks.map((st) => escape(SHORT[st] || st) + ' ' + escape(f1(u.vs.values[st]))).join(' · ') + ' <small class="sp-muted">' + u.vs.games + 'g</small>' : '<span class="sp-muted">never</span>') + '</td>' +
         '<td><button type="button" class="sp-link" data-sp-pp-game="' + escape(u.game_id) + '">Open game</button></td></tr>';
@@ -1666,7 +1686,8 @@ export function sportsFactory(host, doc, options) {
       isNum(a.consensus_over) ? 'books Over ' + lhPct(a.consensus_over) : '', (a.alt_rungs || []).length ? (a.alt_rungs.length + ' other line' + (a.alt_rungs.length === 1 ? '' : 's')) : ''].filter(Boolean).join(' · ');
     return '<tr' + (a.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(a.name || bookName(a.book)) + ' <small class="sp-muted">pick’em app, line only</small></td><td class="sp-n">' + escape(fv(a.line)) + '</td>' +
       '<td class="sp-n">' + escape(appSide(a, 'over')) + '</td><td class="sp-n">' + escape(appSide(a, 'under')) + '</td><td colspan="2" class="sp-muted">' + escape(notes) + '</td>' +
-      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') + '</td></tr>';
+      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') +
+      (a.outlier_unconfirmed ? ' <small class="sp-muted" title="This app’s line has not changed for 2+ hours while the books moved; it may no longer be up.">unconfirmed</small>' : a.line_checked === false ? ' <small class="sp-muted" title="The feed sends no last-seen time for this app’s line.">not rechecked</small>' : '') + '</td></tr>';
   }
   function bookGridTableHtml(x) {
     const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
@@ -2741,8 +2762,10 @@ export function sportsFactory(host, doc, options) {
     }
     const th = (k, t, title, cls) => sortTh('data-sp-tsort', k, t, Q.sort, Q.dir, title, cls);
     const sorted = sortList(D.teams, (t) => teamValue(t, Q.sort, st), Q.dir);
+    // Runs for MLB, goals for soccer, points otherwise (Dec 16 check, 2026-12-23).
+    const sw = scoreWord(lg), short = sw === 'Points' ? 'Pts' : sw;
     return '<div class="sp-table-wrap"><table class="sp-table sp-teamtable" data-nosort><thead><tr>' + th('team', 'Team', null, 'sp-l') + '<th>Record</th>' + th('win_pct', 'Win %') + '<th>Home</th><th>Away</th><th>Last 10</th><th>Streak</th>' +
-      th('points_for', 'Pts/g', 'Points scored per game (final scores)') + th('points_against', 'Opp/g', 'Points allowed per game (final scores)') + th('diff', 'Diff', 'Point difference per game') +
+      th('points_for', short + '/g', sw + ' scored per game (final scores)') + th('points_against', 'Opp/g', sw + ' allowed per game (final scores)') + th('diff', 'Diff', sw.slice(0, -1) + ' difference per game') +
       th('for', s + ' for', label(st) + ' by the team per game') + th('against', s + ' allowed', label(st) + ' allowed per game') +
       D.groups.map((g) => th('to:' + g, 'to ' + g, label(st) + ' allowed to ' + groupName(lg, g).toLowerCase() + ' per game')).join('') + '</tr></thead><tbody>' +
       sorted.map((t) => {
@@ -2752,7 +2775,7 @@ export function sportsFactory(host, doc, options) {
           '<td class="sp-n">' + escape(f1(t.points_for)) + '</td><td class="sp-n">' + escape(f1(t.points_against)) + '</td><td class="sp-n ' + (diff > 0 ? 'sp-pos' : diff < 0 ? 'sp-neg' : '') + '">' + (diff == null ? '—' : (diff > 0 ? '+' : diff < 0 ? '−' : '') + escape(f1(Math.abs(diff)))) + '</td>' +
           '<td class="sp-n">' + escape(f1(t.for[st])) + '</td><td class="sp-n">' + escape(f1(t.against[st])) + '</td>' + D.groups.map((g) => '<td class="sp-n">' + escape(f1((t.against_by[g] || {})[st])) + '</td>').join('') + '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="sp-note">Records and points from final scores. Stat columns are per game, summed over each side’s players' + (lg === 'nfl' ? ' (a player on the field with no stat counts as zero)' : '') + '. “to G” is what opponents at that position put up. Select a column to sort, a team to see its players.</p>';
+      '<p class="sp-note">Records and ' + sw.toLowerCase() + ' from final scores. Stat columns are per game, summed over each side’s players' + (lg === 'nfl' ? ' (a player on the field with no stat counts as zero)' : '') + '. “to G” is what opponents at that position put up. Select a column to sort, a team to see its players.</p>';
   }
 
   // ---- Props board (2026-12-13) -------------------------------------------
@@ -2811,11 +2834,13 @@ export function sportsFactory(host, doc, options) {
     const names = D.team_names || {}, g = games.get(r.g) || {};
     return (r._h = fold([r.n, r.t, r.o, names[r.t], names[r.o], g.matchup, g.away_team && g.home_team ? g.away_team + ' at ' + g.home_team : '', label(r.s), SHORT[r.s], r.k].join(' | ')));
   }
-  function loadLines(page, lg) {
+  // fresh: Refresh lines reads the feeds now; a plain open takes the hourly
+  // props scan's saved board when it fits (lib/sports/mcp-slate.mjs).
+  function loadLines(page, lg, fresh) {
     const N = league(lg).lines, seq = ++N.seq;
     N.err = null; N.pending = true;
     if (league(lg).view === 'lines') paint(page, 'ln-refresh', lnRefreshHtml(N));
-    api('lines', { sport: lg }).then((data) => {
+    api('lines', fresh ? { sport: lg, refresh: 1 } : { sport: lg }).then((data) => {
       if (seq !== N.seq) return;
       N.data = data; N.order = {};
       (data.stat_order || []).forEach((st, i) => { N.order[st] = i; });
@@ -2824,6 +2849,7 @@ export function sportsFactory(host, doc, options) {
     }, (err) => { if (seq === N.seq) N.err = err; })
       .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); } });
   }
+  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n + ' min ago'; }
   function lnRefreshHtml(N) {
     return '<button type="button" class="sp-btn" data-sp-ln-refresh' + (N.pending ? ' disabled' : '') + '>' + (N.pending ? 'Reading lines…' : 'Refresh lines') + '</button>';
   }
@@ -2881,7 +2907,7 @@ export function sportsFactory(host, doc, options) {
       th('avg', 'L10 avg', 'Average over the last 10 games') + th('margin', '+/− line', 'Last-10 average past the line on the ' + sideWord + ' side') +
       th('model', 'Model', 'Mingstreet’s model chance of ' + sideWord) + th('books', 'Books', 'Sportsbooks’ chance of ' + sideWord + ', vig removed, with the number of books') + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       (sorted.length > shown.length ? '<button type="button" class="sp-btn sp-more" data-sp-ln-all>Show all ' + sorted.length + ' lines</button>' : '') +
-      '<p class="sp-note">PrizePicks lines read ' + escape(fmtTime(D.generated_utc, tz)) + (D.truncated ? ', first ' + D.rows.length + ' of ' + D.truncated : '') + '. Hit counts, the model and the books are for the ' + sideWord + ' side; switch to see the other. ' +
+      '<p class="sp-note">PrizePicks lines read ' + escape(fmtTime(D.generated_utc, tz)) + (D.saved ? ' by the hourly props scan (' + escape(lnAgo(D.saved.age_minutes)) + '; Refresh lines reads them now)' : '') + (D.truncated ? ', first ' + D.rows.length + ' of ' + D.truncated : '') + '. Hit counts, the model and the books are for the ' + sideWord + ' side; switch to see the other. ' +
       'Performance ranks by how often the player went past this line in the last 10 games, then the last 20, then how far the last-10 average sits past the line. A push counts as a miss. Nothing here is a pick; open a player for the full picture.</p>' +
       (missingStars.length ? '<details class="sp-prop-injuries"><summary>Regular players with no line yet (' + missingStars.length + ')</summary><ul>' + missingStars.map((x) => '<li><b>' + escape(x.name) + '</b> · ' + team(x.team) + (x.why ? '<p>' + escape(x.why) + '</p>' : '') + '</li>').join('') + '</ul></details>' : '');
   }
@@ -2934,8 +2960,8 @@ export function sportsFactory(host, doc, options) {
     ['goblin', 'Goblin lines', 'Over only, at the Goblin line, from where the books expect the player to land. Goblins pay less; check the app.'],
     ['demon', 'Demon lines', 'Over only, at the Demon line. Demons pay more and hit less; check the app.'],
     ['book_prop', 'Sportsbook player props', 'Each book’s price against the other books’ fair chance on the same line.'],
-    ['spread', 'Spreads', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
-    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
+    ['spread', 'Spreads', 'Best line against the books’ consensus, at that book’s own price where it is stored; where none is, -110 is assumed and the bet is tagged Price assumed.'],
+    ['total', 'Totals', 'Best line against the books’ consensus, at that book’s own price where it is stored; where none is, -110 is assumed and the bet is tagged Price assumed.'],
     ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
   const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
@@ -2944,11 +2970,15 @@ export function sportsFactory(host, doc, options) {
     if (L.bestErr) return errorBox(L.bestErr, 'best-bets');
     if (!B) return '<p class="sp-loading">Loading today’s best bets…</p>';
     if (B.state === 'off') return emptyBox('The best-bets summary is switched off.', escape(B.message || ''));
-    if (!B.games) return emptyBox('No game left today.', 'The summary ranks games that have not started.');
+    // 2026-12-23: a day with no game left offers the next day with games
+    // (NFL from Tuesday to Thursday); a later day offers the way back.
+    const back = L.bestDate ? ' <button type="button" class="sp-retry" data-sp-bb-day="">Back to today</button>' : '';
+    if (!B.games) return emptyBox(L.bestDate ? 'No game left on ' + fmtDay(L.bestDate) + '.' : 'No game left today.', 'The summary ranks games that have not started.') +
+      (B.next_day ? '<p><button type="button" class="sp-retry" data-sp-bb-day="' + escape(B.next_day) + '">Open ' + escape(fmtDay(B.next_day)) + '’s list</button>' + back + '</p>' : back ? '<p>' + back.trim() + '</p>' : '');
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
-      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' + (p.push != null ? ' if no tie (tie ' + pct(p.push) + ')' : '') : '')
         : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
@@ -2968,12 +2998,12 @@ export function sportsFactory(host, doc, options) {
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + '</p>'
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + (R.closing && R.closing.note && R.closing.by_list && Object.keys(R.closing.by_list).length ? ' ' + escape(R.closing.note) : '') + '</p>'
       : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
     const warn = [];
     if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
     if (B.venues && !B.venues.fresh) warn.push('Kalshi and Polymarket prices are over 2 hours old and are left out of the ranking.');
-    return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span></h3>' +
+    return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span>' + back + '</h3>' +
       '<p class="sp-bb-headline">' + escape(B.headline || '') + '</p>' + rec +
       (warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '') +
       '<p><button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button> <span class="sp-muted" data-sp-bb-copied aria-live="polite"></span></p>' +
@@ -2983,7 +3013,7 @@ export function sportsFactory(host, doc, options) {
   }
   function loadBestBets(page, lg) {
     const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
-    api('best-bets', { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
   }
   function loadFutures(page, lg) {
     const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
@@ -3007,7 +3037,7 @@ export function sportsFactory(host, doc, options) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-6' ? 'Confirmed roles or injury report with the NBA official report, lowest book above 45% (' + v + ')' : v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
@@ -3042,19 +3072,21 @@ export function sportsFactory(host, doc, options) {
     if (!R) return '';
     const C = R.closing_value, P = R.paper, O = R.opportunities, CC = R.closing_chance, LP = R.last_pregame_pair;
     const mins = (s) => s == null ? '—' : Math.round(s / 60) + ' min';
+    // "1 win", not "1 wins" (Dec 16 check, 2026-12-23).
+    const wl = (w, l) => w + (w === 1 ? ' win / ' : ' wins / ') + l + (l === 1 ? ' bust' : ' busts');
     const opportunity = O ? '<h4>Rebounds &amp; assists · first issued per game</h4><p>' +
-      O.wins + ' wins / ' + O.losses + ' busts · ' + nbaPct(O.hit_rate) + ' hit rate' +
+      wl(O.wins, O.losses) + ' · ' + nbaPct(O.hit_rate) + ' hit rate' +
       (O.win_range ? ' (95% range ' + nbaPct(O.win_range.low) + '–' + nbaPct(O.win_range.high) + ')' : '') + '.' +
       ' At least one pick in ' + O.games_with_pick + ' of ' + O.games + ' final games captured. Both legs won in ' +
       O.both_win + ' of ' + O.pairs + ' graded pairs.</p>' : '';
     const bins = R.calibration.bins.map((b) => '<tr><td>' + b.bin + '–' + (b.bin + 9) + '%</td><td>' + b.n + '</td><td>' + nbaPct(b.predicted) + '</td><td>' + nbaPct(b.observed) + '</td><td>' + (b.status === 'insufficient_sample' ? 'Small sample' : 'Descriptive') + '</td></tr>').join('');
-    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">' + (R.cohort ? escape(R.cohort) + ' ' : '') + 'All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
+    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">' + (R.cohort ? escape(R.cohort) + ' ' : '') + 'All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + wl(R.wins, R.losses) + ' · ' + R.pending + ' pending.</p>' +
       '<p>Both props won: ' + R.both_win + '/' + R.resolved_pairs + ' (' + nbaPct(R.both_win_rate) + '). Market calibration: ' + R.calibration.n + ' exact-price samples; Brier ' + num(R.calibration.brier) + '.</p>' +
       '<p>Closing comparison: ' + C.n + ' samples; average probability change ' + (C.average_probability_change == null ? '—' : (C.average_probability_change * 100).toFixed(2) + ' points') + (C.median_lead_seconds != null ? '; median ' + mins(C.median_lead_seconds) + ' before the tip' : '') + '. ' + escape(C.note) + '</p>' +
       (CC && !CC.n ? '<p>Books\u2019 closing chance on our saved lines: no settled pick has a 3+ book price within two hours of the tip yet' + (CC.too_early ? ' (' + CC.too_early + ' left out, last price more than two hours early)' : '') + '.</p>' : '') +
       (CC && CC.n ? '<p>Books\u2019 closing chance on our saved lines: ' + CC.n + ' settled picks' + (CC.average_probability != null ? '; average ' + nbaPct(CC.average_probability) + ' (' + CC.exact_n + ' exact prices)' : '') + '; came true ' + nbaPct(CC.observed.win_rate) + '. Lowest book at 57.7% or better: ' + CC.clears_breakeven.n + ' picks' + (CC.clears_breakeven.share != null ? ' (' + nbaPct(CC.clears_breakeven.share) + ')' : '') + ', won ' + nbaPct(CC.clears_breakeven.win_rate) + '. Median ' + mins(CC.median_lead_seconds) + ' before the tip' + (CC.too_early ? '; ' + CC.too_early + ' left out, last price more than two hours early' : '') + '.</p><p class="sp-note">' + escape(CC.note) + '</p>' : '') +
       (LP && !LP.counted_games ? '<p>Last pregame pair (books priced): none settled yet' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '. Saved from 2026-11-30 for games with 3+ books on both picks.</p>' : '') +
-      (LP && LP.counted_games ? '<p>Last pregame pair (books priced): ' + LP.counted_games + ' games, ' + LP.wins + ' wins / ' + LP.losses + ' busts' + (LP.win_rate != null ? ' (' + nbaPct(LP.win_rate) + (LP.win_range ? ', range ' + nbaPct(LP.win_range.low) + '–' + nbaPct(LP.win_range.high) : '') + ')' : '') + '; both won ' + LP.both_win + '/' + LP.resolved_pairs + '; ' + LP.pending + ' pending. Books\u2019 average lowest chance ' + nbaPct(LP.average_market_low) + '; playable picks ' + LP.playable.wins + '-' + LP.playable.losses + '. Median ' + mins(LP.median_lead_seconds) + ' before the tip' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '.</p><p class="sp-note">' + escape(LP.note) + '</p>' : '') +
+      (LP && LP.counted_games ? '<p>Last pregame pair (books priced): ' + LP.counted_games + ' games, ' + wl(LP.wins, LP.losses) + (LP.win_rate != null ? ' (' + nbaPct(LP.win_rate) + (LP.win_range ? ', range ' + nbaPct(LP.win_range.low) + '–' + nbaPct(LP.win_range.high) : '') + ')' : '') + '; both won ' + LP.both_win + '/' + LP.resolved_pairs + '; ' + LP.pending + ' pending. Books\u2019 average lowest chance ' + nbaPct(LP.average_market_low) + '; playable picks ' + LP.playable.wins + '-' + LP.playable.losses + '. Median ' + mins(LP.median_lead_seconds) + ' before the tip' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '.</p><p class="sp-note">' + escape(LP.note) + '</p>' : '') +
       '<p>Paper pairs: ' + P.saved + ' saved, ' + P.resolved + ' resolved; ' + num(P.net_units) + ' net units, ROI ' + nbaPct(P.roi) + '. ' + P.excluded_push_void + ' excluded for push/void settlement.</p>' +
       Object.entries(R.paper_by_screen || {}).map(([k, s]) => '<p class="sp-note">' + escape(k === 'positive_screen' ? 'Positive screens' : 'Pass screens saved for research') + ': ' + s.saved + ' saved, ' + s.resolved + ' resolved; ROI ' + nbaPct(s.roi) + '.</p>').join('') +
       '<p class="sp-note">' + escape(R.note) + '</p>' + (bins ? '<details><summary>Calibration by market probability</summary>' + reliabilitySvg(R.calibration.bins.map((b) => ({ p: b.predicted, y: b.observed, n: b.n })), 'Market probability') + '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Bin</th><th>Samples</th><th>Predicted</th><th>Observed</th><th>Status</th></tr></thead><tbody>' + bins + '</tbody></table></div></details>' : '') +
@@ -4490,9 +4522,12 @@ export function sportsFactory(host, doc, options) {
       if (state.page === page) paint(page, 'board', boardHtml(lg));
       const next = L.props?.refresh_after_utc || L.props?.expires_utc;
       const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now())) : 120000;
+      // The next look is never a forced feed read (2026-12-22): it gets the
+      // saved board (one store read) or, when none fits, a board built from
+      // the two-minute feed cache. Only the Refresh button forces a read.
       L.propsTimer = host.setTimeout(() => {
         const pane = doc.getElementById('page-pane-' + page);
-        if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, lg === 'nba'); }
+        if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
       }, delay);
     });
   }
@@ -4634,7 +4669,7 @@ export function sportsFactory(host, doc, options) {
     else paint(page, 'view', viewHtml(lg));
     if (v === 'record') loadPropRecord(page, lg);
     if (v === 'futures' && !L.futures) loadFutures(page, lg);
-    if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
+    if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.checked_utc || L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
     if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
@@ -4825,7 +4860,7 @@ export function sportsFactory(host, doc, options) {
       paint(page, 'ln-body', linesBody(lg)); focusIn(page, '[data-sp-lnsort="' + k + '"]'); return true;
     }
     if (t.closest('[data-sp-ln-all]')) { N.all = true; paint(page, 'ln-body', linesBody(lg)); return true; }
-    if ((b = t.closest('[data-sp-ln-refresh]'))) { if (!b.disabled && !N.pending) loadLines(page, lg); return true; }
+    if ((b = t.closest('[data-sp-ln-refresh]'))) { if (!b.disabled && !N.pending) loadLines(page, lg, true); return true; }
     if (t.closest('[data-sp-search-clear]')) { L.query = ''; L.results = null; L.searchErr = null; paint(page, 'view', viewHtml(lg)); return true; }
     if ((b = t.closest('[data-sp-chart-n]'))) { const v = b.getAttribute('data-sp-chart-n'); L.chart.n = /^\d+$/.test(v) ? Number(v) : v; paint(page, 'chart', chartHtml(lg)); return true; }
     if ((b = t.closest('[data-sp-chart-kind]'))) { L.chart.kind = b.getAttribute('data-sp-chart-kind'); paint(page, 'chart', chartHtml(lg)); return true; }
@@ -5063,6 +5098,13 @@ export function sportsFactory(host, doc, options) {
         const clip = globalThis.navigator && globalThis.navigator.clipboard;
         if (text && clip && clip.writeText) clip.writeText(text).then(() => { if (note) note.textContent = 'Copied.'; }, () => { if (note) note.textContent = 'Copy failed; the MCP has the same text.'; });
         else if (note) note.textContent = 'Copy is not available here.';
+        return;
+      }
+      const bbDay = t.closest('[data-sp-bb-day]');
+      if (bbDay && lg) {
+        const L = league(lg);
+        L.bestDate = bbDay.getAttribute('data-sp-bb-day') || null; L.best = null;
+        paint(page, 'view', viewHtml(lg)); loadBestBets(page, lg);
         return;
       }
       const retry = t.closest('[data-sp-retry]');
@@ -5310,5 +5352,7 @@ export function sportsFactory(host, doc, options) {
     leaders(lg, data, set) { const Q = league(lg).leaders; Q.data = data; Object.assign(Q, set || {}); return leadersBody(lg); },
     leadMatch,
   };
-  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc };
+  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
+    // For the smoke test only (2026-12-23).
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league } };
 }

@@ -116,7 +116,7 @@ first live run is the next scheduled data job.
 
 ## Best two props per game
 
-**NBA uses the selective `nba-market-5` picker** (`nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
+**NBA uses the selective `nba-market-6` picker** (`nba-market-5` before 2026-12-22, `nba-market-4` before 2026-12-13, `nba-market-3` before 2026-12-04, `nba-market-2` before Kalshi's ladders joined the books on 2026-12-03). The board issues a prop
 only with a confirmed PropLine starter or reserve, a stable recent role,
 no unresolved lineup/workload flags, and at least three current sportsbook
 comparisons whose lowest conservative estimate is above 45% (above 50% under
@@ -151,6 +151,66 @@ confirmed" reason line; its expiry follows the injury report, not a lineup
 read. A player missing from a posted lineup, or listed under another id, still
 blocks. Owner Settings switch "NBA lineup fallback"
 (`SPORTS_NBA_LINEUP_FALLBACK=0`) goes back to `nba-market-4`.
+
+**`nba-market-6`: the NBA's official injury report (2026-12-22, Owner: "Read
+PropLine official_status (the NBA official injury report), with the NBA
+injury PDFs as backup").** Teams file the official report with the league,
+which since 2025-12-22 posts it every 15 minutes as a PDF
+(`https://ak-static.cms.nba.com/referee/injury/Injury-Report_<date>_<HH>_<MM><AM|PM>.pdf`,
+US Eastern time; a slot with no report answers 403). ESPN's list was the only
+source before, and it can lag a team's filing. `lib/sports/nba-official.mjs`
+reads the official designation two ways, one row shape:
+
+- **PropLine's injury feed** (`/v1/sports/basketball_nba/injuries`, the same
+  key; one more request per NBA source read, so about 24 to 48 a day at the
+  current scan pace): each player's `official_status` (Out, Doubtful,
+  Questionable, Probable, Available), `official_reason`,
+  `official_report_at` and `official_game_at`. Rows with no official status
+  are left out (ESPN's list already has them). A key the feed refuses (401,
+  403 or 404) is not asked again for six hours in the same process, so a warm
+  Vercel instance does not spend a request on every page or MCP read.
+- **The league's PDF** when PropLine refuses, fails or carries no official
+  status: the 15-minute slots of the last two hours, then each hour back to
+  twelve (18 probes and 9 seconds at most, free, no key, no PropLine
+  request), read by a small PDF text reader built in (Flate streams, object
+  streams, ToUnicode maps, the text operators; no dependency) and parsed row
+  by row (date, time and matchup carry down; "Last, First" becomes "First
+  Last", lowercase name particles such as "da Silva" kept; a wrapped reason
+  joins its row; "NOT YET SUBMITTED" teams are counted). When a reason wraps,
+  the league's PDF can print its first line above the player's row, so that
+  piece of text lands on the player above: reason text only, never a
+  status.
+
+`overlayOfficial` lays the official rows over ESPN's: for each player the
+report lists for a game not started more than four hours ago, from a report
+under a day old, his next game's status replaces ESPN's (a game already under
+way counts only when no later game of his is listed) (ESPN's wording stays
+as `espn_status`, plus `status_source: 'nba_official'`, `official_reason`,
+`official_report_utc`), and players only the official report lists are added
+(`official_only`). A player it leaves out keeps ESPN's status (a team that has
+not filed yet lists nobody). One designation is kept per player, his next
+game's: on a day the report lists a player only for tomorrow's game, tonight's
+pick on him reads that status (it can only skip a pick, never add one). So a player the league lists Available or
+Probable plays, and one it lists Out or Doubtful is skipped even when ESPN
+lags. Everything that reads `injuries.reports` gets it: the props board,
+best bets, safe overs, the teammates-out forecast input and the MCP
+(`sports_get_player` and evaluate show `status_source`, `espn_status` and
+`official_report`). The official report never replaces a failed ESPN read:
+ESPN's list also holds players out long term and games the day's report does
+not cover yet, so with ESPN down the board still waits. The injury-report
+lineup fallback names which report it read (`lineup.report`: `nba_official`
+or `espn`); issued picks keep `injury_source` and `official_report_utc`, and
+`availability` rows keep `status_source`. The scan log adds
+`official=<state>:<source>` with counts only (players, matched, changed,
+added, teams not submitted; on the PDF path the PropLine state and probes),
+and Data Health a `nba_official` feed state. Owner Settings switch "NBA
+official injury report" (`SPORTS_NBA_OFFICIAL_INJURIES=0`) goes back to ESPN
+only (`nba-market-5`). The overlay is data, so the other rule sets (3, 4)
+read it too while the switch is on. The PDF reader is checked on PDFs the test
+builds, not on a real league file (the build sandbox cannot reach nba.com):
+the first live reads show in the scan log, and a PDF that reads but yields no
+rows is `unparsed`. No AI. Test `node scripts/sports-nba-official-smoke.mjs`
+(run by `sports-nba-smoke`).
 
 **Pass log and freshness (2026-12-13).** Each NBA scan under the selective
 rules writes, per upcoming game, why it had no pick pair into the prop record
@@ -217,6 +277,63 @@ markets, not one request per player or game. Concurrent warm-function calls
 share a two-minute cache. The visible page refreshes every two minutes;
 manual refresh uses that same cache. Hidden pages stop polling. Provider
 quota/access/outage errors get explicit empty states, without stale picks.
+
+**Saved board (2026-12-22, `lib/sports/saved-board.mjs`, `saved-board-1`).**
+Until then every open of a props page, and every poll while it stayed open
+(the NBA page forced a fresh feed read every 30 seconds to five minutes),
+rebuilt the whole board on Vercel: PropLine, the model over every line, the
+line history and archive writes and the pick record. Now each full props scan
+saves the board it already built (`<sport>/props-board.json`: the view the
+page gets, without its internal indexes, after the picks and the NBA research
+snapshot are recorded, with the outlier-book tags added on a copy) and the
+page serves that copy: one store read, no PropLine request, nothing written.
+Sleeper, weather and the reason paragraphs are added at each serve from their
+own records (they are left out of the saved copy, so a dropped tag never
+lingers). The copy is served only while it fits: the same rules (the NBA
+picker version, NFL book picks, the stale-line, outlier-book, Kalshi-ladder
+and line-history switches; `boardRules`), the Pacific zone the scan builds in
+(the page's default) and today's date there, at most 90 minutes old, and for
+NBA no Owner-entered payout in force (that board is priced for one Owner).
+Otherwise the page builds the board live as before. "Refresh lines &
+injuries" always builds live with a forced feed read and saves its board too
+(`by: page`; a slower, older build never replaces a newer copy), so the next
+poll shows it. Polls never force a feed read: they look for a newer board
+every two minutes (`refresh_after_utc`). The board says where it came from
+("Board from the props scan at 3:31 PM (12 min ago)"). Each pick keeps its
+own deadline: an NBA pick needs prices under five minutes old, so on an older
+copy it shows "Prices checked at ..." and the add, evaluate and slate buttons
+wait for a refresh; between scans the board is as of the last scan. Owner
+Settings site switch `SPORTS_SAVED_BOARD` (off = every open and poll builds
+the board live, polls unforced). No AI, no new request; it removes most
+page-side PropLine reads and rebuilds. Test: `node
+scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
+`scripts/sports-props-browser.mjs`.
+
+**Saved MCP slate (2026-12-22, `lib/sports/mcp-slate.mjs`, `mcp-slate-1`).**
+The heaviest Sports MCP answers (`sports_get_board`, `sports_safe_overs`,
+`sports_game_day`, `sports_best_bets`, `sports_build_entry`) and the Props
+board tab rebuilt the slate on Vercel at every call: a fresh PropLine read,
+the 14 MB line history and the model over every line (about 175 ms of CPU for
+the history parse alone). Now each full props scan also saves those answers,
+built from the scan's own feed read, into `<sport>/mcp-slate.json` (board for
+36 hours, safe overs and game day at the default 10-game window, best bets),
+and a call is served from that copy only when a live build would give the same
+answer: the same rules (`slateRules`: the NBA picker version, NFL book picks
+and 18 Sports switches), at most 90 minutes old, no newer data job run
+(`status.last_success_utc`), today's date in ET, built from feeds that read
+(`feedsOk`; a failed read is built live so it retries), the call's arguments
+inside what was saved (a longer board window, another stat or `min_hits`, a
+smaller `overs_per_game` or a best-bets `limit` build live), and every game
+the live build would show still in the copy (games that start drop out;
+`next_start_utc` says where the copy ends). Best bets is served only while
+none of its ranked games has started. A served answer carries `served_from`
+(`props_scan`, `saved_utc`, `age_minutes`) and a `SAVED_SLATE` warning; every
+tool takes `fresh: true` to read the feeds now. The Props board tab shows "by
+the hourly props scan (N min ago)", and Refresh lines builds live
+(`refresh=1`). Owner Settings site switch `SPORTS_MCP_SLATE` (off = every call
+builds live). No AI, no new PropLine request; one more store write per sport a
+scan. The copy is a cache, so the data archive skips it. Test: `node
+scripts/sports-mcp-smoke.mjs`.
 
 `lib/sports/prop-sources.mjs` normalizes PropLine's odds-compatible format
 and ESPN's public league injury endpoint. Per-game picks use PrizePicks
@@ -317,7 +434,42 @@ about 90 a day. `.github/workflows/nba-prop-research.yml` captures NBA
 research evidence at :22 and :52 from 16:22 to 03:52 UTC, 24 runs a day,
 each eight minutes before a possible on-the-hour or half-hour tip-off;
 three requests a run is 72 a day. That totals about 162 of the free 1,000
-PropLine requests a day before tracking refreshes and interactive use. Until
+PropLine requests a day before tracking refreshes and interactive use.
+Those counts are from 2026-11-17 and are out of date. Measured from the scan
+logs (PropLine's own `X-Daily-Used` count, 2026-12-22): a scan spends about 4
+requests per sport it reads (lines, book prices, game lines, extra books;
+NBA adds lineups and the official injury report), the key reached about 313
+on 2026-12-21 (NBA, NFL and soccer, evening scans every 30 minutes) and about
+750 on 2026-12-11, its highest. MLB adds a fourth sport from late March, so
+the scans now keep to a budget (below).
+
+**PropLine request budget (2026-12-22, `lib/sports/propline-budget.mjs`,
+`propline-budget-1`).** Before it asks for anything, each scheduled scan reads
+the day's count from `markets/feed-health.json` (the highest `X-Daily-Used`
+any sport saw on its last scan that UTC day, so it lags by one scan) and each
+sport's own requests today (`propline_spent`, the sum of its scans'
+`propline_requests`). Under 75% of the day's limit every read goes out as
+before. From 75% (`tight`), or once a sport is past its own share (NBA 35%,
+NFL 25%, MLB 20%, soccer 10%) while the key is past 60%, the scan leaves out
+the extra-books request (Underdog, Polymarket US, Hard Rock and the pick'em
+apps: book grid and line history only, never a pick). From 88% (`low`) it
+also leaves out the game spreads, totals and moneylines (best bets and the
+team panels keep the last archived line), the NBA research collector reads
+nothing, and the data job's NBA tracking refresh reads at most 12 games. From
+95% (`stop`) it also leaves out NBA lineups and the data job skips the
+tracking refresh. PrizePicks lines, the sportsbook player prices and injuries
+always read; the 10% left is for the Owner's board and the MCP. At 95% NBA
+picks lose one input: with no lineup read the miss reads as a feed outage
+(`feed_down`), so the injury-report stand-in applies and each pick is marked
+lineup-unconfirmed, but the starting role is unknown and the "confirmed
+inactive" skip is not available. The scan log prints `propline_sent=` and `budget=` per
+sport, and a line naming what it left out; the MCP's `get_data_health`
+shows each sport's requests today and its level (`sports_feeds.propline_by_sport`). No new request, no AI call, and no pick input changes below 95%. Owner
+Settings site switch `SPORTS_PROPLINE_BUDGET` (off = every read, as before).
+Test: `node scripts/sports-propline-budget-smoke.mjs` (run by
+`sports-props-smoke`).
+
+Until
 2026-11-30 the research record's closing-line value counted only a capture
 within ten minutes of the start, which no capture met (0 of 173 games: the
 on-time dispatch lands on the hour and the backup cron starts hours late), so
@@ -336,8 +488,29 @@ workflow's newest runs and dispatches the props scan or the research capture
 when its hour is in the plan and nothing started in the last 40 minutes, and
 the data refresh when its 13:20 or 22:30 UTC slot (20 minutes' grace) has no
 run yet (`lib/sports-on-time.mjs`). That covers 13:30 to 00:00 UTC on
-weekdays; evenings and weekends still rely on the crons. It fills missed
-slots only, so PropLine use stays within the planned counts above (at most
+weekdays; evenings and weekends still rely on the crons. Since 2026-12-22
+Saturdays and Sundays have a keeper of their own
+(`.github/workflows/sports-sunday.yml`, `lib/sports-sunday.mjs`): GitHub
+dropped every Sunday props scan between 05:43 and 23:05 UTC on 2026-12-13
+(and on Saturday 2026-12-19 none ran from 4:37 AM to 1:47 PM ET, with NFL
+games at 5:00 and 8:20 PM), so 30 morning triggers each weekend day (every
+10 minutes, 12:07-16:57 UTC) try to start one run, the first that gets in stays
+up, sleeps, and runs the same on-time check at :37 past each hour from 13:37
+to 22:37 UTC (9:37 AM to 6:37 PM ET in winter). Before GitHub's 6-hour job
+limit it starts its own follow-up and stops. Later triggers wait their
+turn (GitHub keeps one waiting and cancels the older); one that gets in after
+a keeper ended takes over from that hour and at worst repeats that hour's
+check, which dispatches nothing that started in the last 40 minutes. There
+is no "another keeper is up" check: the concurrency group already runs one
+at a time, and the GitHub API can still list a keeper that just ended as
+running. A trigger that lands after 7 PM ET (a new UTC day) does not wait
+for the next day's checks. It adds no AI call and no new
+script logic (the check is `scripts/sports-on-time.mjs`), and on an NFL
+weekend day it adds roughly 50 to 110 PropLine requests. `SPORTS_SUNDAY=off`
+(repo variable) turns it off; test `node scripts/sports-sunday-smoke.mjs`.
+The Update checker counts the keeper as stuck only after 6 hours
+(`LONG_RUN_MINUTES`) and its replaced triggers as cancelled by design
+(`CANCEL_BY_DESIGN`). It fills missed slots only, so PropLine use stays within the planned counts above (at most
 about twice that if a late cron run lands right after a dispatch).
 `SPORTS_ON_TIME=off` (repo variable) turns it off. Since
 2026-11-17 a failed or busy research capture no longer stops the props
@@ -754,6 +927,19 @@ request, no AI call. Research only: never a pick, a model input or an order.
   questionable listing. Out players are skipped. Tiers: **clears** (3+ books and
   the lowest at 57.7%+), **best of today** (52%+), else not listed. Ten a sport,
   one per player, two per game.
+- **Whole-number lines (2026-12-22, rules `best-bets-3`).** PrizePicks removes
+  a pick that lands exactly on a whole-number line, like a DNP
+  ([help center](https://www.prizepicks.com/help-center/dnps-reboots-and-ties)),
+  so the entry pays as if that pick were never in it. A whole line's chance is
+  therefore the chance of winning among picks that stay in: from the books'
+  landing spot, win outright = Over at line + 0.5, lose = Under at line - 0.5,
+  tie = the rest, and the chance = win / (win + lose) (`wholeLineOver`). A
+  book posting the same whole number keeps its own no-vig chance, since a
+  sportsbook refunds the tie too. The pick carries `push` and `win_outright`,
+  a why line says how often the tie happens, and the page shows "if no tie
+  (tie X%)". Goblin and Demon whole lines read the same way. Before
+  `best-bets-3` a whole line was read as a half-point line, which counted a
+  tie as half a win.
 - **Goblin and Demon lines.** Over only, at their own line (the highest Goblin,
   the lowest Demon), priced from the books' median landing spot; only when a
   book line sits within 2 points or one spread of it, whichever is larger. Five
@@ -787,6 +973,12 @@ request, no AI call. Research only: never a pick, a model input or an order.
   frozen and graded pick carries `rules` and its stated `chance`; the record
   summary adds `by_rules`, `chance_check` (stated vs won per list and per
   list:tier:rules) and `paused`.
+- **Grade board (`grade-board-2`, 2026-12-22).** A player line priced by
+  fewer than 3 books grades C at best (`gradeLetter(kind, x, books)`), as the
+  "clears" tier needs 3 books; moneylines grade on their return as before.
+  Each frozen game copy carries its rules version (`v`), the record keeps a
+  day graded under other rules apart (`date|version`), and `boardSummary`
+  counts only days under the current rules, with the rest under `older`.
 - **Where it shows.** Each sport page's **Best bets** view (route op
   `best-bets`, with a copy button for the share text) and the MCP's
   `sports_best_bets` (`list`, `limit`, `date`; warnings `NO_LINE_HISTORY`,
@@ -799,10 +991,36 @@ request, no AI call. Research only: never a pick, a model input or an order.
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
   needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
   until then every view says there is no proven edge.
+- **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
+  pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
+  when its copy was frozen and at the game's start, with the same measure
+  both times so the two are comparable (`closingRead`): a player line is the
+  median of the books' Over chance at our line (the book itself left out for
+  a book prop), plus how far PrizePicks' line (or the book's) moved for us in
+  points (none for Goblins / Demons); a moneyline is the median of the other
+  books' no-vig chance; a spread or total is the books' consensus landing
+  spot and our line's chance on it, plus the points it moved. A priced pick
+  also keeps its return per $1 at the closing chance (`ret`; none at an
+  assumed -110). Each graded entry carries `clv` (`then`, `close`, `pts`,
+  `ret`, `n` books, `age` = minutes between the game's last line change and
+  the start); `clvRead` calls it beat / worse / even (a 0.5-point move in
+  chance is even) and stale when the close was last seen 4+ hours before the
+  start, which the summaries leave out. `record.summary.closing` (also read by
+  the page and `sports_best_bets` as `record.closing`) has per list, for the
+  last copy and the first apart: reads, beat / worse / even, the average move
+  and line points, the return at the close and the win rate when the pick beat
+  or lost the close, plus a plain note. The grade board's cells add the same
+  counts (`kn`, `kb`, `kw`, `km`, `kr`, `ks`) and `boardSummary` shows them flat
+  per grade and fifth (`closing_n`, `closing_beat_rate`, `closing_move`,
+  `return_at_close`). Line-history files are read only for days with
+  ungraded picks of final games, at most 8 (`closingDates`); a record graded
+  before keeps its entries without `clv`. Record and display only: no pick,
+  tier or grade reads it. No new request, no AI call.
 - **Switch.** Owner Settings site switch `SPORTS_BEST_BETS` (Vercel `0` too):
   off hides the view and the tool and stops new copies and grading; the record
   stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
-  `sports-sleeper-smoke`), plus the MCP and browser checks.
+  `sports-sleeper-smoke`; it runs `sports-best-bets-clv-smoke`), plus the MCP
+  and browser checks.
 
 ## Outlier-book bets (2026-12-11)
 
@@ -1239,7 +1457,11 @@ through the MCP. No AI call and no new PropLine request.
   stale-line flag, the issued record or a model input. Shown like
   PrizePicks: each app's line against the consensus with the books' Over
   chance there (book grid `pickem_apps`, an app 1.5+ points and 12%+ off is
-  listed in `pickem_outliers`); the player page's Books tab and game panel,
+  listed in `pickem_outliers`; since 2026-12-22 an app line unchanged for 2+
+  hours, `PICKEM_LAG_MIN`, while the books moved is marked `lags_books`,
+  listed in `pickem_unconfirmed` instead and read as `stale_risk` on the
+  outlier list, and a line with no `last_seen_at` on either side is
+  `line_checked: false`, "not rechecked" on the Books tab); the player page's Books tab and game panel,
   MCP `sports_compare_books` (sort `pickem`, `PICKEM_FAR` warnings),
   `sports_get_board` (`pickem_apps` per line, `sources.pickem_apps`),
   `sports_line_moves` (`pickem_apps` steps) and `sports_compare_payouts`
@@ -1373,7 +1595,12 @@ AI call and no paid feed.
   against the box scores (`<sport>/stale-lines.json`, the model check's
   `stale_line`). It becomes a pick rule only when the picks that went with a
   stale line have 30+ decided results whose whole 95% range clears the 57.7%
-  break-even; from then a pick against a stale line is dropped. Switch:
+  break-even; from then a pick against a stale line is dropped. Since
+  2026-12-22 (`stale-line-2`) a book step whose two prices carry more than
+  10% of margin together (`wideStep`, a thin exchange ladder) is not counted
+  as a book line; the record re-grades from scratch when the version changes,
+  and only picks flagged under the current version count toward the rule.
+  Switch:
   `SPORTS_STALE_LINE=0`, or the Owner Settings site switch "Sports stale-line
   flag" (also off when line history is off).
 - **Kalshi player props (`lib/sports/kalshi-props.mjs`).** Kalshi's free
@@ -2772,7 +2999,7 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp`, docs/mcp.md) has nine Owner-only Sports tools (all
+The Mingstreet MCP (`/mcp/sports` since 2026-12-23, `/mcp` before; docs/mcp.md) has nine Owner-only Sports tools (all
 four leagues since 2026-12-01) in
 `lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,
@@ -2911,6 +3138,19 @@ Update Checker lists the pages as on-demand.
   the two lines. It is used only within 2 units or 20% of the book line, is
   labeled `anchored` / `book_anchored` with the line it came from, and its gap
   to the model equals the gap at that book line.
+- **Books on different numbers (2026-12-22).** When some books post the
+  slip's line and others only nearby numbers (common for NFL: 25 of 40 lines
+  had no book chance on Dec 16), `pointChance` moves each nearby number to the
+  slip's line by the model's own step (same 2 units / 20% limit), keeps it
+  inside what that book's own lines pin it to, and takes the median over every
+  book (`mixed_model_step`, with `priced_books` / `moved_books`; each moved
+  book reads `moved_by_model_step`). With no model forecast, two or more books
+  on the exact line give the chance (`exact_books_only`). Display, Pick
+  Builder and MCP only: the issued NFL and NBA picks keep their own rules.
+- **NBA Cup final.** The Cup Championship game (`season_type` `CUP`) does not
+  count in the NBA's season totals, so season averages on the player page and
+  route (`seasonSummary`) leave it out (`cup_left_out`); last-N windows keep
+  it.
 - **Real-line warning.** `realLinesCheck` flags a stat from 100 real
   PrizePicks lines when its Brier score is no better than an even 50%
   (`real_lines_check` on forecasts; provisional until 300, the validation gate).
@@ -2938,8 +3178,9 @@ included, on a public repo's free minutes), a few more R2 writes a day (the inju
 the game spreads and totals in the line archive), up to 16 small NBA.com
 file reads per NBA run. Since 2026-11-12 the NBA game lines are one more
 PropLine request per hourly props scan (15 a day; the research
-collector skips it, so the baseline is about 125 of the free 1,000 a day since
-the 2026-11-17 cadence cut), and the
+collector skips it, so the baseline was about 125 of the free 1,000 a day after
+the 2026-11-17 cadence cut; measured 2026-12-21 about 313 and on 2026-12-11
+about 750, see the PropLine request budget above), and the
 team model refit adds a few seconds and one R2 write per league per run. The
 PropLine feed (free key) is read by the props board and, since 2026-11-11, by
 the MCP tools above; all share one two-minute cache per request, so a burst
@@ -2956,7 +3197,9 @@ jobs twice a day (MLB a few minutes, soccer up to 30 on its first runs, then a
 few), about 16 MLB Stats API requests and 28 ESPN scoreboards plus that day's
 new match summaries a run, and, in season, at most about 225 more PropLine
 requests a day (MLB 3 and soccer 2 per league per hourly scan, only with a
-game in the next 36 hours), so the worst case is about 350 of the free 1,000.
+game in the next 36 hours). That 2026-12-01 worst case of about 350 is out
+of date (the key reached about 750 on 2026-12-11), so the scans keep to the
+PropLine request budget above.
 The NBA data build (2026-12-03) adds no AI call and no paid feed: at most 8
 free Kalshi reads per NBA reference read (about 120 a day from the hourly
 scan, plus Owner board opens, all in its two-minute cache), up to 60 small

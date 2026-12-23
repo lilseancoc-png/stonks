@@ -50,6 +50,14 @@ export function renderValuationLabCss() {
 .vl-news-imp, .vl-news-rev { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; font: 600 11px/1.5 var(--font-sans); border: 1px solid var(--border); color: var(--muted-strong); }
 .vl-news-high { color: var(--neg); border-color: currentColor; }
 .vl-news-rev { color: var(--warn, var(--neg)); border-color: currentColor; }
+/* Reality checks: one text size, hints inside a line lose their side bar. */
+#vl-checks p, #vl-checks li { font: 400 13px/1.5 var(--font-sans); overflow-wrap: anywhere; }
+#vl-checks p { margin: 4px 0 8px; }
+#vl-checks span.hint { margin: 0; padding: 0; border: 0; font: inherit; color: var(--muted-strong); }
+#vl-checks .ql-lines { margin: 4px 0 10px 18px; padding: 0; }
+#vl-checks li .book-more { display: inline-block; margin: 0 0 0 4px; padding: 5px 9px; font-size: 11px; }
+#vl-checks .vl-news-medium { color: var(--warn, var(--muted-strong)); border-color: currentColor; }
+#vl-checks .vl-news-ok { color: var(--pos); border-color: currentColor; }
 .vl-news .vl-preset { margin-left: 6px; }
 .vl-field { width: 100%; height: auto; display: block; }
 .vl-field .vl-grid { stroke: var(--border); stroke-width: 1; }

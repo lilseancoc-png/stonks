@@ -10,7 +10,7 @@ import { integrityLine } from '../lib/sports/ingest.mjs';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { packRows, unpackRows, ROW_FORMAT } from '../lib/sports/rows.mjs';
-import { buildBoard, buildGame, buildPlayerLog, searchPlayers, teamTable } from '../lib/sports/read.mjs';
+import { buildBoard, buildGame, buildPlayerLog, searchPlayers, teamTable, seasonSummary, buildLeaders } from '../lib/sports/read.mjs';
 import { handleSportsRequest, recordLoader, sportsStatus } from '../lib/sports/http.mjs';
 import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
 import { SCHEDULE_2026, SCHEDULE_2027, BOX_2026, BOX_2027 } from './fixtures/sports-nba.mjs';
@@ -271,6 +271,19 @@ eq((await call({ sports: 'board', sport: 'nba', tz: 'America/New_York' })).body.
   const t = teamTable({ sport: 'nba', rows: cupRows, games: cup, players: new Map(), stats: ['points'] });
   const sa = t.find((x) => x.team === 'sa'), bos = t.find((x) => x.team === 'bos');
   eq([sa.wins, sa.losses, bos.wins, bos.losses], [1, 0, 0, 1], 'records leave the Cup final out');
+  // 2026-12-22: the player page's season numbers leave it out too (it read
+  // 25 games where the Player stats table read 24); last-N keeps every game.
+  const ps = seasonSummary('nba', [cupRows[1], cupRows[0]], 'points');
+  eq([ps.games, ps.average, ps.low, ps.high, ps.cup_left_out, ps.last5], [1, 30, 30, 30, 1, 20], 'player season numbers leave the Cup final out; the last 5 keep it');
+  eq(seasonSummary('nfl', cupRows, 'points').games, 2, 'other sports are unchanged');
+  // 2026-12-23: the Player stats table's last-N windows keep it too, so its
+  // last 10 matches the player page; the season window and games played do not.
+  const dated = [{ ...cupRows[0], date: '2026-11-30' }, { ...cupRows[1], date: '2026-12-11' }];
+  const cupLoad = async (kind) => (kind === 'player-games' ? { sport: 'nba', season: 2026, rows: dated } : null);
+  const lead = async (window) => (await buildLeaders({ load: cupLoad, sport: 'nba', seasons: [2026], window })).players.find((x) => x.player_id === 'p1');
+  const ls = await lead('season'), l10 = await lead('last10');
+  eq([ls.values.points, ls.games, ls.window_games], [30, 1, 1], 'Player stats season leaves the Cup final out');
+  eq([l10.values.points, l10.games, l10.window_games, l10.values.points], [20, 1, 2, ps.last5], 'Player stats last 10 keeps it, as the player page does');
 }
 // A late check-in under a minute with no points, rebounds or assists (hoopR
 // lists it as 0 minutes, not played) is counted apart, not as a lost line.
@@ -288,6 +301,7 @@ console.log(`Sports NBA smoke passed (${checks} checks).`);
 await import('./sports-mlb-soccer-smoke.mjs');
 await import('./sports-nfl-advanced-smoke.mjs');
 await import('./sports-nba-officials-smoke.mjs');
+await import('./sports-nba-official-smoke.mjs');
 await import('./sports-stale-line-smoke.mjs');
 await import('./sports-kalshi-props-smoke.mjs');
 await import('./sports-lines-board-smoke.mjs');

@@ -4,6 +4,9 @@
 //   node scripts/data-archive.mjs --owner=bake     # after a Daily build, before its flush
 //   node scripts/data-archive.mjs --owner=unusual  # after an unusual-flow scan
 //   add --dry to read and report without writing
+//   add --only=chains (a comma list of steps) to run only those steps: a
+//   Daily build refused because main moved keeps its raw option chains this
+//   way before it fails (2026-12-22); nothing else, no status file.
 //
 // Reads the local data/ folder the run just wrote; writes only under
 // `_stonks/archive/v1/` (raw, never published) plus, for the bake, the
@@ -16,11 +19,12 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   archiveOn, archiveFlow, archiveGrades, archiveNews, archiveChains, archiveSignal, archiveBackups, archiveStatus,
-  isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
+  archiveKey, unpackArchive, isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { archiveSiteAndStocks, archiveRuns } from "../lib/data-archive-site.mjs";
 import { readPruned, guardCleared, clearWithReceipt, ensureReceiptToken, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
 import { etClock } from "../lib/us-equity-calendar.mjs";
+import { backfillGamma } from "../lib/gamma-history.mjs";
 
 export const DATA_ARCHIVE_STATUS_KEY = "data-archive-status.json";
 const TICKER_FILE = /^[A-Z][A-Z0-9.]{0,9}\.json$/;
@@ -29,9 +33,11 @@ async function readJson(dir, name) {
   try { return JSON.parse(await readFile(resolve(dir, name), "utf8")); } catch { return null; }
 }
 
-export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true, clearStartDate }) {
+export async function runDataArchive({ store, dataDir, owner, nowIso = new Date().toISOString(), log = console.log, write = true, clearStartDate, only = null }) {
   const results = [];
+  const keep = only && only.length ? new Set(only) : null;
   const step = async (name, fn) => {
+    if (keep && !keep.has(name)) return;
     try { const r = await fn(); if (Array.isArray(r)) results.push(...r); }
     catch (err) { log(`archive ${name}: skipped (${String(err?.message || err).split("\n")[0]})`); results.push({ kind: name, state: "failed" }); }
   };
@@ -59,6 +65,19 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
       const hit = r.find((x) => x.state === "written" || x.state === "unchanged");
       chainsIn = hit ? hit.kind : null;
       return r;
+    });
+    // The dealer-gamma history (lib/gamma-history.mjs, 2026-12-22): recent
+    // days logged before it existed are filled from the archived closes, once.
+    // Here because this step has the store and runs before the flush.
+    await step("gamma", async () => {
+      const daily = await readJson(dataDir, "grades-daily.json");
+      const filled = await backfillGamma(daily?.days, {
+        today: etClock(Date.parse(nowIso)).date, barsOf: (sym) => perTicker[sym],
+        loadChains: async (date) => { const b = await store.rawGet(archiveKey("chains", date)); return b == null ? null : unpackArchive(b); },
+      });
+      if (!filled.length) return;
+      if (write) await writeFile(resolve(dataDir, "grades-daily.json"), JSON.stringify(daily), "utf8");
+      log(`gamma history: ${filled.length} day(s) filled from the archived closes (${filled.join(", ")})`);
     });
     const unified = await readJson(dataDir, "unified-signal.json");
     if (unified) await step("unified-signal", () => archiveSignal(target, log, { nowIso, unified }));
@@ -124,7 +143,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try { const { createStore } = await import("../lib/datastore.mjs"); store = createStore(); }
   catch (err) { console.error(`archive: no store (${String(err?.message || err).split("\n")[0]})`); process.exit(1); }
   if (typeof store.rawGet !== "function" || typeof store.rawPut !== "function") { console.log("archive: this store has no raw access; nothing to do."); process.exit(0); }
-  const res = await runDataArchive({ store, dataDir: resolve(process.cwd(), "data"), owner, write: !args.includes("--dry") });
+  const onlyArg = args.find((a) => a.startsWith("--only="));
+  const only = onlyArg ? onlyArg.slice(7).split(",").map((x) => x.trim()).filter(Boolean) : null;
+  const res = await runDataArchive({ store, dataDir: resolve(process.cwd(), "data"), owner, write: !args.includes("--dry"), only });
   const failed = res.filter((x) => x.state === "failed").length;
   console.log(`archive done: ${res.filter((x) => x.state === "written").length} written, ${res.filter((x) => x.state === "unchanged").length} unchanged, ${failed} failed`);
 }
