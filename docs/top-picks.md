@@ -1250,7 +1250,9 @@ are never scored. `scripts/diagnose-grade-ic.mjs` reports each one's IC at
 5/10/14 days, its IC after the grade, a t-stat on non-overlapping days, and a
 pooled read for the sparse ones. A signal is a candidate for the grade only
 after it shows the right sign at 5 and 10 days, stays positive after the
-grade, and reaches t ≈ 2 on non-overlapping days. Only the newest 160 rows
+grade, and reaches t ≈ 2 on non-overlapping days (since December 23, 2026
+the one pass rule applies instead: t 3 over 126 trading days, judged once, see
+"One pass rule"). Only the newest 160 rows
 keep their shadow block. `regen-picks` keeps the day's block when it rewrites
 the totals.
 

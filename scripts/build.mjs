@@ -45544,6 +45544,9 @@ async function main() {
     // grades-daily.json when this build added one.
     const verdictDay = etDateKey(new Date(builtAtIso));
     const verdictBook = parseVerdicts(dailySnap.verdicts), verdictsWere = JSON.stringify(verdictBook);
+    // No rows read (a first run, or a failed write earlier in this build): judge
+    // nothing, so the file is never saved here without its history.
+    const judge = !!dailySnap.days?.length;
     const research = buildGradeResearch({
       days: dailySnap.days || [],
       series: researchSeries,
@@ -45552,7 +45555,7 @@ async function main() {
       builtAtIso,
     });
     try {
-      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [], verdicts: verdictBook, judge: true, today: verdictDay });
+      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [], verdicts: verdictBook, judge, today: verdictDay });
       research.shadow = shadowResearchToday;
       console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} passed, ${shadowResearchToday.counts.watch} to watch, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
@@ -45603,7 +45606,7 @@ async function main() {
       }
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
-      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null, verdicts: verdictBook, judge: true, today: verdictDay });
+      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null, verdicts: verdictBook, judge, today: verdictDay });
       research.newsEvents = newsEventMeasureToday;
       console.log(`  · news events: ${upd.added} added, ${upd.filled} outcome(s) filled, ${upd.log.rows.length} logged, ${newsEventMeasureToday.counted} counted${logOn ? "" : " (NEWS_EVENT_LOG=0, file carried)"}`);
     } catch (err) {
@@ -45615,7 +45618,7 @@ async function main() {
     if (gradeV2Enabled()) {
       try {
         gradeV2HistoryToday = gradeV2History(dailySnap.days || [], { series: researchSeries, sectors: SECTORS });
-        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday, { verdicts: verdictBook, judge: true, today: verdictDay });
+        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday, { verdicts: verdictBook, judge, today: verdictDay });
         research.gradeV2 = { ...gradeV2MeasureToday, model: gradeV2Model ? { state: gradeV2Model.state, rows: gradeV2Model.rows, days: gradeV2Model.days, up: gradeV2Model.up, beat: gradeV2Model.beat } : null };
         console.log(`  · grade v2: ${gradeV2MeasureToday.days} graded day(s), ${gradeV2MeasureToday.rows} name-day(s), ${gradeV2MeasureToday.status}`);
       } catch (err) {

@@ -90,8 +90,9 @@ export function selfLoopFixture({ runs = 50 } = {}) {
 export function tuneViewFixture() {
   const rows = [];
   // The noise moves from day to day: a rank correlation that never varies
-  // has no t value, and nothing without one is proven.
-  sessions("2026-10-12", 50).forEach((d, di) => {
+  // has no t value, and nothing without one is proven. Long enough for each
+  // input's 126-session test to be over.
+  sessions("2026-06-01", 133).forEach((d, di) => {
     for (let j = 0; j < 10; j++) { const good = j - 5; rows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + Math.sin(j * 5 + di) * 2, sig: { rsiMomentum: good, smaStack: 4 - j } }); }
   });
   const tune = Tn.emptyTune();
