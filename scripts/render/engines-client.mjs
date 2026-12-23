@@ -909,13 +909,14 @@ function engEvidenceNote(t){
     return '<p class="evb-note" id="eng-data-guard">Automatic data checks skipped at this run: ' + parts.join('; ') + '. The rules that read a skipped feed treat it as no reading.</p>';
   }
   // News data check (2026-11-24): the news gate on every signal engine and
-  // Downside's souring-news points read GDELT news volume; a stock with no
+  // Downside's souring-news points read news volume (GDELT, then Alpaca, then
+  // our own headline count since 2026-12-13); a stock with no
   // fresh read is never blocked or scored, so show how many had one.
   function engNewsHealthHtml(hl){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT, with Alpaca and our own count as backups) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};

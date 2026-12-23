@@ -2510,8 +2510,9 @@ rotation) bought while no mirror run came for its whole entry session, as in
 the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
 `catchUp.why: "site-down"`): the core engines buy once a month and hold, so the
 account would otherwise sit out the month. It is bought once, at the mark on
-the first regular-session run back; signal trades from that stretch stay
-missed. One combined SPY order for Trend and the
+the first regular-session run back; signal trades from that stretch are never
+bought and stay on their engine's record (see "Webull settles the record").
+One combined SPY order for Trend and the
 Multi-asset rotation was not built: Webull already holds the shares as one
 SPY position, separate stock orders cost the same, and one order would mix
 the two engines' fills and exits.
@@ -3098,6 +3099,11 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   ET day for a regular-hours entry, the next regular close for one placed out
   of hours; the mirror could still retry before that). The Fundamentals NKE
   37.5 put x6 and AMZN 275 put x1 of November 2026 are the two such trades.
+  Not closed (2026-12-22, owner: "Keep them on the record"): a trade opened
+  while the site was down until its entry session ended, as in the pause that
+  began on 17 December 2026. The mirror marks it `siteDown`
+  (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
+  the record and counts.
 - `owner-hand-close`: the mirror adopted the Owner's own sale of the trade's
   contract as its exit (`adoptOwnerHandCloses`, see
   [`owner-trades.md`](owner-trades.md)); the record closes at that sale

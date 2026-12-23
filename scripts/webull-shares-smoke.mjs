@@ -26,6 +26,7 @@ import { mirrorHealth } from "../lib/webull-mirror-health.mjs";
 import { fillPnlPct } from "../lib/track-record-fills.mjs";
 import { webullAnalyticsFactory } from "../lib/webull-analytics.mjs";
 import { ENGINES } from "../lib/engines/config.mjs";
+import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 import { pickTradeId } from "../lib/pick-trade-text.mjs";
 
 const RISK = Number(process.env.WB_RISK_USD || 2000);
@@ -302,7 +303,11 @@ await ok("catch-up: a core holding bought while the site was down is bought once
   assert.equal(ledger.trades[mom.tradeId].engineEntryPrice, 153, "at today's mark, not the price of the day it was missed");
   assert.equal(ledger.trades[mom.tradeId].catchUp.why, "site-down");
   assert.ok(ledger.trades[mom.tradeId].labels.some((l) => /^Bought late: the engine bought it on 2026-11-17, while the site was down/.test(l)));
-  assert.ok(!ledger.trades[rev.tradeId].catchUp); assert.notEqual(ledger.trades[rev.tradeId].state, "entering");
+  assert.ok(!ledger.trades[rev.tradeId].catchUp); assert.equal(ledger.trades[rev.tradeId].state, "missed");
+  // The signal trade is marked, so the engine record keeps it (2026-12-22, owner).
+  assert.deepEqual(ledger.trades[rev.tradeId].siteDown, { lastRunIso: DOWN, sinceIso: new Date(T0).toISOString() });
+  assert.match(ledger.trades[rev.tradeId].note, /site was down until its entry session ended/); assert.ok(!ledger.trades[mom.tradeId].siteDown);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).size, 0, "the record is not told to drop it");
   assert.deepEqual(wb.placed.map((o) => o.symbol), ["MOMX"]);
   ({ ledger } = await go([mom, rev], ledger, { nowMs: T0 + 3 * MIN }));
   assert.equal(wb.placed.filter((o) => o.side === "BUY").length, 1, "once only");
@@ -323,6 +328,21 @@ await ok("catch-up: a core holding bought while the site was down is bought once
     const out = await go([mom], l, o);
     assert.equal(wb.placed.length, 0, why); assert.ok(!out.ledger.trades[mom.tradeId]?.catchUp, why);
   }
+  // A signal trade missed while the mirror was running is an ordinary miss: not marked, and settled as before.
+  wb = fakeWebull();
+  ({ ledger } = await go([rev], ledger0({ lastRunIso: "2026-11-17T17:00:00.000Z" })));
+  assert.equal(ledger.trades[rev.tradeId].state, "missed"); assert.equal(ledger.trades[rev.tradeId].siteDown, undefined);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).get(rev.tradeId)?.kind, "missed");
+  // Back within the same session: bought as usual, never marked.
+  wb = fakeWebull();
+  const today = shr("reversion", "REVY", 20, { tradeId: "REV:REVY-S-11/19/26-11:00", entryDate: new Date(T0 - 30 * MIN).toISOString(), optionPnlPct: 0 });
+  ({ ledger } = await go([today], ledger0()));
+  assert.equal(ledger.trades[today.tradeId].siteDown, undefined); assert.deepEqual(wb.placed.map((o) => o.symbol), ["REVY"]);
+  // Back the same evening, after that session closed: marked, missed and kept.
+  wb = fakeWebull();
+  ({ ledger } = await go([today], ledger0(), { nowMs: Date.parse("2026-11-19T22:00:00Z") }));
+  assert.equal(ledger.trades[today.tradeId].state, "missed"); assert.ok(ledger.trades[today.tradeId].siteDown); assert.equal(wb.placed.length, 0);
+  assert.equal(webullSettleMap(ledger, T0 + 24 * 60 * MIN).size, 0);
 });
 
 // --- 4. End to end -----------------------------------------------------------------
