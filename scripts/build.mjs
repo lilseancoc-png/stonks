@@ -8645,8 +8645,8 @@ export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
 // Under Claude: Sonnet 5.5, or 5.6 with AI_CALLS_SONNET56 on. Off by default: the
 // guidance read here (transcriptGuidanceDirection) reaches the Earnings engine
 // and the stock news read, and on six calls 5.5 gave the same direction twice
-// on all six while 5.6 differed on three (one read "lowered" where 5.5 read no
-// change). Measured 2026-12-23.
+// on all six while 5.6 differed on three: right on one (a cut 5.5 missed), wrong on
+// one, one arguable. Measured 2026-12-23; docs/top-picks.md has the three.
 const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "calls");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as

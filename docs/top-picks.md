@@ -2267,7 +2267,13 @@ guidance is read off the summary (`transcriptGuidanceDirection`) and reaches the
 Earnings engine and the per-stock news read. Six recent calls, each read twice
 by 5.5 and once by 5.6: 5.5 gave the same direction both times on all six; 5.6
 gave a different one on three, two "kept" and one "lowered" where 5.5 read
-neither. Which of them read those calls right was not checked.
+neither. Reading those three calls by hand: 5.6 was right that Winnebago cut
+its fiscal 2027 forecast (adjusted EPS $1.40 to $2.00, from $1.65 to $2.25),
+which 5.5 missed both times; 5.5 was right that Here Group gave no forecast; RF
+Industries can be read either way (no formal forecast, one sales goal repeated).
+A "kept" reading scores the same as none in the Earnings engine, though it stops
+the news read's own guidance reading from filling the gap. One call that mattered
+is too few to switch on.
 
 ## Intraday volume read, November 17, 2026
 
