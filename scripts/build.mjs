@@ -20788,6 +20788,62 @@ export function fiveSessionReturnPct(data) {
   return then > 0 ? (now / then - 1) * 100 : null;
 }
 
+// The short interest vote. FINRA's row has no share-of-float figure when Yahoo
+// gives us no float (every fund), and pnum(null) is 0, so the vote read "0% of
+// float": the stock or fund could lose the point when shorts were building and
+// never gain one. Since 2027-01-06 (Owner approved 2026-12-23) a missing figure
+// falls back to Yahoo's own share-of-float figure, and with neither there is no
+// vote. Same switch as the grader's missing figures; off = the vote as before.
+export function shortInterestVote(data, skipMissing = PICKS_GRADER_SKIP_MISSING) {
+  const val = graderFigure(skipMissing);
+  const f = data?.fundamentals || {};
+  const finraSi = f.shortInterest || null;
+  const siCurrent = shortInterestIsCurrent(finraSi?.settlementDate || f.dateShortInterest);
+  const si = siCurrent ? (val(finraSi?.percentFloat) ?? val(f.shortPercentOfFloat)) : null;
+  const sNow = val(finraSi?.sharesShort) ?? val(f.sharesShort);
+  const sPrev = val(finraSi?.priorSharesShort) ?? val(f.sharesShortPriorMonth);
+  const dtc = val(finraSi?.daysToCover) ?? val(f.shortRatio);
+  const siChange = val(finraSi?.changePct)
+    ?? (sNow != null && sPrev > 0 ? (sNow / sPrev - 1) * 100 : null);
+  let vote = 0, value = null, ok = false;
+  if (si != null) {
+    ok = true;
+    const siBits = [r1(si) + "% float"];
+    if (dtc != null) siBits.push(r1(dtc) + "d cover");
+    if (siChange != null) siBits.push((siChange >= 0 ? "+" : "") + r1(siChange) + "% vs prior");
+    // High short interest alone is, on average, a bearish predictor — shorts
+    // tend to be right. A squeeze read needs its trigger: heavy SI (≥15% of
+    // float) AND shorts covering (≥5% fewer shares short) AND price rising
+    // (positive 5-session return). Shorts building (≥5% more) stays −1.
+    const covering = sNow != null && sPrev != null && sPrev > 0 && sNow < sPrev * 0.95;
+    const building = sNow != null && sPrev != null && sPrev > 0 && sNow > sPrev * 1.05;
+    const ret5 = fiveSessionReturnPct(data);
+    if (building) vote = -1;
+    else if (si >= 15 && covering && ret5 != null && ret5 > 0) vote = 1;
+    if (ret5 != null) siBits.push((ret5 >= 0 ? "+" : "") + r1(ret5) + "% 5d");
+    value = siBits.join(" · ");
+  }
+  const note = skipMissing && siCurrent && si == null
+    ? "No share-of-float figure for this name (funds have none), so no vote"
+    : finraSi
+      ? `FINRA twice-monthly snapshot${finraSi.settlementDate ? ` · ${finraSi.settlementDate}` : ""}; squeeze needs ≥15% short + covering + 5d up`
+      : "Squeeze needs ≥15% short + covering + 5d up";
+  return { vote, value, note, ok };
+}
+
+// Counts for the build log (never names): covered funds and stocks with no
+// share-of-float figure, and how many of them the old vote took a point from.
+export function shortFloatGaps(chains, symbols = TICKERS) {
+  const out = { funds: 0, stocks: 0, lifted: 0 };
+  for (const sym of symbols) {
+    const before = shortInterestVote(chains?.[sym], false);
+    if (!before.ok || shortInterestVote(chains?.[sym], true).ok) continue;
+    out[SECTORS[sym] === "ETF" || CORP_FUND_SYMS.has(sym) ? "funds" : "stocks"]++;
+    if (before.vote < 0) out.lifted++;
+  }
+  return out;
+}
+
 function scoreMechanicals(sym, data, unusualPayload) {
   const out = [];
 
@@ -20823,37 +20879,8 @@ function scoreMechanicals(sym, data, unusualPayload) {
   out.push(sig("oiSkew", "Open interest C/P", oiScore, oiVal, "Call vs put open interest", !!oi));
 
   // Short interest (squeeze setup / unwind).
-  const f = data?.fundamentals || {};
-  const finraSi = f.shortInterest || null;
-  const siCurrent = shortInterestIsCurrent(finraSi?.settlementDate || f.dateShortInterest);
-  const si = siCurrent ? (pnum(finraSi?.percentFloat) ?? pnum(f.shortPercentOfFloat)) : null;
-  const sNow = pnum(finraSi?.sharesShort) ?? pnum(f.sharesShort);
-  const sPrev = pnum(finraSi?.priorSharesShort) ?? pnum(f.sharesShortPriorMonth);
-  const dtc = pnum(finraSi?.daysToCover) ?? pnum(f.shortRatio);
-  const siChange = pnum(finraSi?.changePct)
-    ?? (sNow != null && sPrev > 0 ? (sNow / sPrev - 1) * 100 : null);
-  let siScore = 0, siVal = null, siOk = false;
-  if (si != null) {
-    siOk = true;
-    const siBits = [r1(si) + "% float"];
-    if (dtc != null) siBits.push(r1(dtc) + "d cover");
-    if (siChange != null) siBits.push((siChange >= 0 ? "+" : "") + r1(siChange) + "% vs prior");
-    // High short interest alone is, on average, a bearish predictor — shorts
-    // tend to be right. A squeeze read needs its trigger: heavy SI (≥15% of
-    // float) AND shorts covering (≥5% fewer shares short) AND price rising
-    // (positive 5-session return). Shorts building (≥5% more) stays −1.
-    const covering = sNow != null && sPrev != null && sPrev > 0 && sNow < sPrev * 0.95;
-    const building = sNow != null && sPrev != null && sPrev > 0 && sNow > sPrev * 1.05;
-    const ret5 = fiveSessionReturnPct(data);
-    if (building) siScore = -1;
-    else if (si >= 15 && covering && ret5 != null && ret5 > 0) siScore = 1;
-    if (ret5 != null) siBits.push((ret5 >= 0 ? "+" : "") + r1(ret5) + "% 5d");
-    siVal = siBits.join(" · ");
-  }
-  const siNote = finraSi
-    ? `FINRA twice-monthly snapshot${finraSi.settlementDate ? ` · ${finraSi.settlementDate}` : ""}; squeeze needs ≥15% short + covering + 5d up`
-    : "Squeeze needs ≥15% short + covering + 5d up";
-  out.push(sig("shortInterest", "Short interest", clamp(siScore, -1, 1), siVal, siNote, siOk));
+  const si = shortInterestVote(data);
+  out.push(sig("shortInterest", "Short interest", si.vote, si.value, si.note, si.ok));
 
   // Unusual volume, direction-signed: prefer the hourly scanner read
   // (data.hourlyVolume, hourly-vs-20D-avg-hourly from volume-flags.json, attached
@@ -42113,6 +42140,8 @@ async function main() {
     `  · market structure ${marketStructureCount}/${TICKERS.length} tickers` +
     (marketStructure.errors.length ? ` (carried last-good after ${marketStructure.errors.join("; ")})` : ""),
   );
+  const floatGaps = shortFloatGaps(chains);
+  console.log(`  · no share-of-float figure for ${floatGaps.funds} funds and ${floatGaps.stocks} stocks: ${PICKS_GRADER_SKIP_MISSING ? "no short interest vote" : "read as 0%"} (short interest rose 5%+ in ${floatGaps.lifted} of them)`);
   // Fetch the macro backdrop (10Y yield + DXY) BEFORE per-ticker AI judgments
   // so the fallback paragraph (used when a ticker has no readable articles)
   // can quote live macro values instead of returning an empty take.

@@ -111,7 +111,7 @@ signed balance of +0.30, −1 only at −0.40, because put buying is often a hed
 ≤0.5), open-interest call/put skew (+1 above 1.5,
 −1 only below 0.5), short interest (+1 only when ≥15% of float is short AND shorts
 are covering ≥5% AND the 5-session return is positive; −1 when shares short rise
-≥5%), unusual intraday volume + direction (±1; since 2026-11-17 the session so
+≥5%; no vote without a share-of-float figure, so none on funds), unusual intraday volume + direction (±1; since 2026-11-17 the session so
 far against the measured intraday curve, see "Intraday volume read").
 
 **Fundamentals** (slower, but the *event* signals still move fast):
@@ -2568,6 +2568,18 @@ market, engines, history, memory, macro) already left a missing figure out.
 The same change prints report moves in percent. The store keeps them as
 fractions, and the old text printed a 6.5% option-implied move as "±0.1%" and a
 5% run-up into a report as "+0.1%". Both now read right.
+
+The short interest vote follows too (`shortInterestVote`, Owner approved December
+23, 2026). FINRA's row carries a share-of-float figure only when Yahoo gives us
+the float, and no fund has one. The vote read the missing figure as 0% of float,
+so a fund lost a point whenever shorts rose 5% and could never gain one. Now a
+missing figure falls back to Yahoo's own share-of-float figure, and with neither
+there is no vote. On the December 23 list that is all 13 funds. Eight of them had
+lost the point on FINRA's November 30 report, and three to ten (five on average)
+on each of the ten reports from July 15. Their grade rises by one point before
+the market adjustment, never falls. No stock is known to change: Yahoo had the
+figure for every covered stock we could check (64 of 71). The build log prints
+the counts, never the names.
 
 Switch: Owner Settings `PICKS_GRADER_SKIP_MISSING` (Engine hooks, on by
 default; off = the text as before). New record trades carry `gaps` at the end
