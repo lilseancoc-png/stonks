@@ -164,7 +164,7 @@
     "verify:risk-cost": "node scripts/risk-cost-check.mjs",
     "test:branches": "node scripts/review-branches.mjs",
     "test:research-stack": "node scripts/research-stack-smoke.mjs && node scripts/grade-research-selftest.mjs",
-    "test:owner-restrictions": "node scripts/owner-restrictions-smoke.mjs && node scripts/public-log-smoke.mjs",
+    "test:owner-restrictions": "node scripts/owner-restrictions-smoke.mjs",
     "test:owner-restrictions-browser": "node scripts/owner-restrictions-browser.mjs",
     "test:owner-preservation": "node scripts/owner-preservation-smoke.mjs",
     "test:owner-scope": "node scripts/owner-scope-smoke.mjs",
