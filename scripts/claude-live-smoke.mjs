@@ -15,6 +15,7 @@ assert.ok(hasInsightKey(process.env, "claude"), "ANTHROPIC_API_KEY is missing");
 const client = createInsightClient(90_000);
 const haiku = insightModel();
 const sonnet = insightModel(undefined, "analysis");
+const writer = insightModel(undefined, "writing");
 const date = new Date().toISOString().slice(0, 10);
 
 function reportUsage(label, model, usage) {
@@ -25,7 +26,7 @@ function reportUsage(label, model, usage) {
 }
 
 const brief = await generateBrief(client, "morning", date, {});
-assert.equal(brief.model, sonnet);
+assert.equal(brief.model, writer);
 assert.ok(brief.headline && brief.summary);
 console.log("Morning brief passed");
 
@@ -44,8 +45,8 @@ if (process.argv.includes("--brief-fallback")) {
       return fetchProvider(url, options);
     };
     const fallback = await generateBrief(client, "morning", date, {});
-    assert.equal(fallback.model, geminiFallbackModel(sonnet));
-    assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com"]);
+    assert.equal(fallback.model, geminiFallbackModel(writer));
+    assert.deepEqual(hosts, [...(writer === sonnet ? [] : ["api.anthropic.com"]), "api.anthropic.com", "generativelanguage.googleapis.com"]);
     assert.ok(fallback.headline && fallback.summary);
     console.log("Gemini failover passed with a live " + fallback.model + " brief");
   } finally {
@@ -93,20 +94,20 @@ const contents = [
   "Analyst: Will higher freight costs change the outlook?",
   "CFO: The range already accounts for those costs. We still expect $35 million of full-year capex.",
 ].join("\n");
-const inline = await client.generateContent({ model: sonnet, config, contents });
+const inline = await client.generateContent({ model: writer, config, contents });
 assert.ok(parseTranscriptSummaryResponse(inline).summary.headline);
-reportUsage("Inline transcript", sonnet, inline.usageMetadata);
+reportUsage("Inline transcript", inline.fallbackModel || writer, inline.usageMetadata);
 const src = buildTranscriptBatchRequests([{ sym: items[0].sym, userMessage: contents }], { config });
-let batch = await client.batches.create({ model: sonnet, src });
+let batch = await client.batches.create({ model: writer, src });
 assert.ok(batch.name, "Transcript batch submission returned no ID");
 console.log("Transcript batch accepted (" + batch.name + ")");
 const deadline = Date.now() + 7 * 60_000;
 while (batch.state === "JOB_STATE_RUNNING" && Date.now() < deadline) {
   await sleep(10_000);
-  batch = await client.batches.get({ name: batch.name, model: sonnet, items });
+  batch = await client.batches.get({ name: batch.name, model: writer, items });
 }
 assert.equal(batch.state, "JOB_STATE_SUCCEEDED", "Transcript batch did not finish during the smoke test");
 const [result] = extractBatchResponses(batch, items);
 assert.ok(result.response, "Transcript batch failed: " + (result.error || "missing response"));
 assert.ok(parseTranscriptSummaryResponse(result.response).summary.headline);
-reportUsage("Transcript batch", sonnet, result.response.usageMetadata);
+reportUsage("Transcript batch", writer, result.response.usageMetadata);

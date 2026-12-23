@@ -72,7 +72,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
-  CLAUDE_INSIGHT_MODELS, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  CLAUDE_ANALYSIS_MODEL, CLAUDE_INSIGHT_MODELS, CLAUDE_WRITEUP_MODEL, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
   geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel, isOpenAiModel, openaiFallbackEnabled,
   openaiFallbackModel,
 } from "./insight-provider.mjs";
@@ -8613,7 +8613,7 @@ const transcriptKeyForSym = (sym) => `transcript-${sym}.json`;
 // compact formatting alone must not trigger a paid re-summary of the archive.
 const TRANSCRIPT_SUMMARY_VERSION = "ect3";
 export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
-const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "analysis");
+const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "writing");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as
 // quickly without increasing simultaneous full-model pressure; concurrency
@@ -9251,7 +9251,7 @@ async function summarizeEarningsCall(sym, meta) {
         config: transcriptSummaryGenerateConfig(isClaudeModel(model) ? "claude" : "gemini"),
         contents: userMessage,
       });
-      recordTranscriptUsage({ model, symbol: sym, usage: response?.usageMetadata });
+      recordTranscriptUsage({ model: response?.fallbackModel || model, symbol: sym, usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
@@ -9481,6 +9481,9 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           commitTranscript(meta, { ...parseTranscriptSummaryResponse(r.response), sourceInput: meta.sourceInput });
         } catch (err) {
           delete probes[r.sym];
+          // Answered with nothing (a refusal, broken JSON): ask again inline,
+          // where Sonnet 5.5 is the second try.
+          if (!err.transcriptContentFailure) retryInline.add(r.sym);
           failTranscript(r.sym, err);
         }
       }
@@ -9657,7 +9660,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   const batchKeyed = hasInsightKey(process.env, INSIGHT_PROVIDER) || hasInsightKey(process.env, "gemini");
   if (batchItems.length && transcriptBatchEnabled() && !pendingBatch && batchKeyed) {
     const batchProvider = hasInsightKey(process.env, INSIGHT_PROVIDER) ? INSIGHT_PROVIDER : "gemini";
-    const model = batchProvider === INSIGHT_PROVIDER ? AI_TRANSCRIPT_MODEL : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
+    const model = batchProvider === INSIGHT_PROVIDER ? writeupModelNow(AI_TRANSCRIPT_MODEL) : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
     const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, batchProvider);
     const prepared = batchItems.map((p) => {
       const sourceInput = prepareTranscriptInput(p.parsed.text, transcriptMaxChars());
@@ -9693,7 +9696,10 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           try {
             recordTranscriptUsage({ model, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
             commitTranscript({ ...p.meta, batch: true }, { ...parseTranscriptSummaryResponse(r.response), sourceInput: p.sourceInput });
-          } catch (err) { failTranscript(r.sym, err); }
+          } catch (err) {
+            if (!err.transcriptContentFailure) retryInline.add(r.sym);
+            failTranscript(r.sym, err);
+          }
         }
         inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
       } else if (batchJobDone(job.state)) {
@@ -34941,7 +34947,8 @@ let _judgmentPromptCache = null;
 // fail with "prepayment credits depleted" without it. Defaults to AI_MODEL
 // (now gemini-2.5-flash-lite). Override with NARRATIVES_MODEL=gemini-2.5-pro
 // etc. after adding billing in AI Studio.
-const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "analysis");
+// Under Claude: Sonnet 5.6, the write-ups' model (writeupModelNow below).
+const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "writing");
 
 // ── Model-fallback ladder for 503 "high demand" storms ───────────────────────
 // A 503 is a PER-MODEL load-shed (one capacity pool spiking), so retrying the
@@ -35037,10 +35044,44 @@ function aiModelChain(primary) {
   const ladder = alive.length ? alive : chain;
   return openai ? [...ladder, openai] : ladder;
 }
+// What the write-ups may cost over Sonnet 5.5 in one (UTC) day. Sonnet 5.6 has
+// the same prices but always thinks before it writes; the adapter reports that
+// thinking, and any answer it had to ask for again on 5.5, as `extraUsd` on each
+// call. Once the day's total reaches AI_WRITEUPS_EXTRA_USD ($0.30 unless the
+// Owner Settings say otherwise; 0 = no limit) the stories, Briefs and call
+// summaries use Sonnet 5.5 for the rest of the day. The call that crosses the
+// line still finishes, so $0.30 keeps a day inside the approved $0.35.
+export const AI_WRITEUPS_EXTRA_USD_DEFAULT = 0.3;
+export function writeupsExtraUsdFrom(env = {}) {
+  const raw = env.AI_WRITEUPS_EXTRA_USD;
+  if (raw == null || String(raw).trim() === "") return AI_WRITEUPS_EXTRA_USD_DEFAULT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : AI_WRITEUPS_EXTRA_USD_DEFAULT;
+}
+function writeupsExtraToday() {
+  let total = 0;
+  for (const byModel of Object.values(_aiUsageState?.dates?.[new Date().toISOString().slice(0, 10)] || {})) {
+    for (const b of Object.values(byModel)) total += Number(b.extraUsd) || 0;
+  }
+  return total;
+}
+let _writeupsExtraLogged = false;
+export function writeupModelNow(model, env = process.env) {
+  if (model !== CLAUDE_WRITEUP_MODEL) return model;
+  const limit = writeupsExtraUsdFrom(env);
+  const extra = limit > 0 ? writeupsExtraToday() : 0;
+  if (limit <= 0 || extra < limit) return model;
+  if (!_writeupsExtraLogged) {
+    _writeupsExtraLogged = true;
+    console.log(`  ⚠ Sonnet 5.6 added $${extra.toFixed(2)} today (limit $${limit.toFixed(2)}); stories, Briefs and call summaries use Sonnet 5.5 for the rest of the day.`);
+  }
+  return CLAUDE_ANALYSIS_MODEL;
+}
 // The model to use on a given 0-based retry attempt: primary first, then walk the
 // fallback chain, clamping at the last entry. Exported so the sibling scanners
 // (scan-unusual / refresh-heatmap) get the same ladder for their AI calls.
 export function aiModelForAttempt(primary, attempt) {
+  primary = writeupModelNow(primary);
   const openai = INSIGHT_PROVIDER === "claude" && isClaudeModel(primary) ? openaiChainTail(primary) : null;
   if (openai) {
     // Walk the fixed Claude -> Gemini -> ChatGPT steps from this try's place,
@@ -35112,6 +35153,14 @@ const AI_RPM = INSIGHT_PROVIDER === "claude"
   : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
+// Under Claude the slots are also spread evenly (one every 2 s at 30 a minute)
+// since 2026-12-23. The window alone let 30 calls start in the same instant,
+// which Anthropic's limiter refused: 56 rate limits in 12 builds, 33 of them
+// again after the wait, so those news reads went to Gemini. AI_CLAUDE_PACING=0
+// (Owner Settings, AI & cost) goes back to bursts.
+const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && !/^(?:0|false|off)$/i.test(String(process.env.AI_CLAUDE_PACING ?? "").trim())
+  ? Math.floor(AI_WINDOW_MS / AI_RPM)
+  : 0;
 // Hard DAILY token + request ceilings (across all models sharing
 // data/ai-usage.json). The ledger used to be
 // cost-REPORTING only — nothing stopped a runaway retry loop or a misbehaving
@@ -35345,12 +35394,15 @@ export function acquireAiSlot(opts = {}) {
         while (_aiSlotTimestamps.length && now - _aiSlotTimestamps[0] >= AI_WINDOW_MS) {
           _aiSlotTimestamps.shift();
         }
-        if (_aiSlotTimestamps.length < AI_RPM) {
+        const full = _aiSlotTimestamps.length >= AI_RPM;
+        const gapMs = _aiSlotTimestamps.length ? AI_SLOT_GAP_MS - (now - _aiSlotTimestamps.at(-1)) : 0;
+        if (!full && gapMs <= 0) {
           _aiSlotTimestamps.push(now);
           return;
         }
-        // Wait until the oldest timestamp falls out of the window, then re-check.
-        const waitMs = AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS;
+        // Wait out the gap since the last slot or, with the window full, until
+        // its oldest timestamp falls out. Then re-check.
+        const waitMs = full ? AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS : gapMs;
         await new Promise((r) => setTimeout(r, waitMs));
       }
     } finally {
@@ -35496,6 +35548,7 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   bucket.thoughtTokens += usage?.thoughtsTokenCount || 0;
   bucket.searchQueries = (bucket.searchQueries || 0) + Math.max(0, Number(searchQueries) || 0);
   if (Number.isFinite(usage?.estimatedUsd)) bucket.estimatedUsd = (bucket.estimatedUsd || 0) + usage.estimatedUsd;
+  if (usage?.extraUsd > 0) bucket.extraUsd = (bucket.extraUsd || 0) + usage.extraUsd; // writeupModelNow
   if (mode) bucket.mode = mode;
   // Running costs page (lib/ai-cost-history.mjs addEtCost): this call's cost
   // on its US Eastern day, priced like the bucket above. Bookkeeping only.
@@ -35990,7 +36043,7 @@ export async function writeNewsFeedFile({ prior, builtAtIso, chains, marketHeadl
   await writeFile(resolve(DATA_DIR, NEWS_FEED_FILE), json, "utf8");
   return { ...payload.counts, bytes: json.length };
 }
-const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "analysis");
+const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "writing");
 // Kind boundaries: the 08:30 Brief-only job and any build before 10:00 ET frame
 // the brief as the MORNING setup; 16:00 ET onward (the close bake) as the
 // AFTERNOON closing read; everything between is the INTRADAY session read.
@@ -37586,6 +37639,7 @@ export async function generateBrief(ai, kind, dateKey, signals) {
     }
   }
   if (!response) throw lastErr ?? new Error("no response from AI provider");
+  model = response.fallbackModel || model;
   let brief;
   try {
     brief = parseBriefResponse(response.text, signals);
@@ -40856,9 +40910,9 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   // cap still moves exclusively inside recordAiUsage / acquireAiSlot.
   let promptTokenCount = null;
   for (let attempt = 0; attempt < attemptLimit; attempt++) {
+    const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
     try {
       await acquireAiSlot({ reserved: true });
-      const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
       const think = narrativeThinkingOn(narrativeModel);
       response = await ai.generateContent({
         model: narrativeModel,
@@ -40896,7 +40950,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
         },
       });
       const usage = response?.usageMetadata;
-      recordAiUsage({ model: aiModelForAttempt(NARRATIVES_MODEL, attempt), callType: "narratives", usage });
+      recordAiUsage({ model: response?.fallbackModel || narrativeModel, callType: "narratives", usage });
       const recordedInput = Number(usage?.promptTokenCount);
       if (Number.isFinite(recordedInput) && recordedInput > 0) promptTokenCount = recordedInput;
       break;
@@ -40904,7 +40958,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
       lastErr = err;
       // Classify with the standard helper but use the narrative-specific
       // backoff schedule when the error is transient.
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(NARRATIVES_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, narrativeModel);
       if (wait == null || attempt === attemptLimit - 1) throw err;
       const narrativeWait = NARRATIVE_RETRY_BACKOFF_MS[attempt] ?? 15000;
       // Honour the rate-limit hint from classifyAiError when it's larger than
