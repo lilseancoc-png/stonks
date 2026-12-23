@@ -254,6 +254,32 @@ became chair; the page still read Huang a month later). Now:
   `source.lateChanges` counts the notices read and applied.
 - No AI call. Test: `node scripts/corporate-structure-smoke.mjs`.
 
+## Red flags in a company's own filings (2026-12-22)
+
+`lib/filing-flags.mjs` reads five signs that a company's reporting is in trouble. Rules
+only, no AI.
+
+- **From the filing list already stored** (`sub.flags`, the last 400 days, no extra request):
+  a notice that a report will be late (NT 10-Q, NT 10-K, NT 20-F), an auditor change (8-K item
+  4.01) and past statements that can no longer be relied on (8-K item 4.02). A late notice is
+  open until a report of the same kind is filed; after 120 days with no report in the list it
+  is treated as unknown, not open.
+- **From the newest quarterly or annual report** (one download per new report): the sentence
+  that says whether its disclosure controls or its internal control over financial reporting
+  are effective, and whether there is substantial doubt about its ability to continue. A risk
+  factor written as an "if" does not count. When the newest report says nothing clear about
+  controls, the one before it is read, three at most.
+- **Budget**: at most 3 reports on the 11:00 and 15:30 ET runs and 20 on other builds, so the
+  first read of every company takes a few builds; after that, a few a week.
+- **State** `filing-flags-state.json` (Owner-only internal cache, read before the wipe). The
+  public block is `filingFlags` in each `data/<SYM>.json`: level (serious, watch, clear, or
+  unread), a one-line read and the dated items with filing links.
+- **Shown** on the stock page's Grade tab (Fundamentals), the Valuation lab's Reality checks
+  card and the MCP (`get_stock` with a `FILING_RED_FLAG` warning, `value_stock`). The valuation
+  umbrella's legal and governance factor reads it (docs/valuation-lab.md). It blocks no pick
+  and is not in a grade.
+- Switch: Owner Settings `FILING_FLAGS`. Test: `node scripts/filing-flags-smoke.mjs`.
+
 ## Files and switches
 
 - `corporate-structure.json`: the collector state (Owner-only internal cache,

@@ -899,10 +899,36 @@ request, no AI call. Research only: never a pick, a model input or an order.
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
   needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
   until then every view says there is no proven edge.
+- **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
+  pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
+  when its copy was frozen and at the game's start, with the same measure
+  both times so the two are comparable (`closingRead`): a player line is the
+  median of the books' Over chance at our line (the book itself left out for
+  a book prop), plus how far PrizePicks' line (or the book's) moved for us in
+  points (none for Goblins / Demons); a moneyline is the median of the other
+  books' no-vig chance; a spread or total is the books' consensus landing
+  spot and our line's chance on it, plus the points it moved. A priced pick
+  also keeps its return per $1 at the closing chance (`ret`; none at an
+  assumed -110). Each graded entry carries `clv` (`then`, `close`, `pts`,
+  `ret`, `n` books, `age` = minutes between the game's last line change and
+  the start); `clvRead` calls it beat / worse / even (a 0.5-point move in
+  chance is even) and stale when the close was last seen 4+ hours before the
+  start, which the summaries leave out. `record.summary.closing` (also read by
+  the page and `sports_best_bets` as `record.closing`) has per list, for the
+  last copy and the first apart: reads, beat / worse / even, the average move
+  and line points, the return at the close and the win rate when the pick beat
+  or lost the close, plus a plain note. The grade board's cells add the same
+  counts (`kn`, `kb`, `kw`, `km`, `kr`, `ks`) and `boardSummary` shows them flat
+  per grade and fifth (`closing_n`, `closing_beat_rate`, `closing_move`,
+  `return_at_close`). Line-history files are read only for days with
+  ungraded picks of final games, at most 8 (`closingDates`); a record graded
+  before keeps its entries without `clv`. Record and display only: no pick,
+  tier or grade reads it. No new request, no AI call.
 - **Switch.** Owner Settings site switch `SPORTS_BEST_BETS` (Vercel `0` too):
   off hides the view and the tool and stops new copies and grading; the record
   stays. Test: `node scripts/sports-best-bets-smoke.mjs` (run by
-  `sports-sleeper-smoke`), plus the MCP and browser checks.
+  `sports-sleeper-smoke`; it runs `sports-best-bets-clv-smoke`), plus the MCP
+  and browser checks.
 
 ## Outlier-book bets (2026-12-11)
 
