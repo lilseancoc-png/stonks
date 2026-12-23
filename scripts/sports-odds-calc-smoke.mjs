@@ -122,6 +122,12 @@ eq([C.parseChance('55'), C.parseChance('55%'), C.parseChance('0.55'), C.parseCha
   const cap = C.parlay({ legs: [{ price: '+100', chance: 0.5 }, { price: '+100', chance: 0.5 }], stake: 10, boost: 50, maxBoost: 5 });
   near(cap.boosted_decimal, 4 + 0.5, 'boost cap $5 on $10 adds 0.5×');
   eq(C.parlay({ legs: [{ price: '-110' }, { price: '+120' }] }).status, 'needs_chances', 'odds alone give the price only');
+  // Fair odds with a push (2026-12-22): priced at them, the parlay breaks even.
+  const half = (price) => C.parlay({ legs: [{ price, chance: 0.5, push: 0.05 }, { price, chance: 0.5, push: 0.05 }], stake: 10 });
+  near(half('+100').fair_decimal, 1.9 * 1.9, 'fair odds multiply each leg’s own (1 − push) ÷ win');
+  eq(half('+100').fair_american, 261, 'two 50% legs that push 5% are fair at +261, not +300');
+  near(half('1.9').ev_per_dollar, 0, 'and at that price the expected return is zero');
+  near(C.parlay({ legs: [{ price: '+100', chance: 0.5 }, { price: '+100', chance: 0.4 }], stake: 10 }).fair_decimal, 5, 'no push: still 1 ÷ the chance both win');
   ok(C.parlay({ legs: [{ price: '-110' }] }).error, 'one leg is not a parlay');
 }
 

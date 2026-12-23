@@ -441,7 +441,6 @@ async function rpc(method, params, { headers = auth, extra = {}, scope } = {}) {
   assert.deepEqual(nearLimit, [], `tool descriptions over 960 characters: ${nearLimit.join(", ")}`);
   for (const t of list.body.result.tools) {
     assert.match(t.name, /^[a-zA-Z0-9_-]{1,64}$/);
-    assert.ok(t.description.length <= 1024, `${t.name} description is ${t.description.length} characters`);
     assert.equal(t.inputSchema.type, "object", t.name);
     checkSchema(t.inputSchema, t.name);
   }
