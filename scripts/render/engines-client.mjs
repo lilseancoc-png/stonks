@@ -687,6 +687,7 @@ function engEvidenceNote(t){
         engCurveHtml(e.trialStats.curve, e.name + ' paper trials, running total in dollars') +
         ((e.trialStats.bySetup || []).length ? engDetails('Paper trials by setup', engSplitTable(e.trialStats.bySetup, 'Setup', function(r){ return engSetup(e, r.key); }, true)) : '')) : '') +
       (e.id === 'earnings' && d.straddles && !d.straddles.error ? slpSection('eng-straddles', 'Earnings straddles (paper trial)', engStraddleHtml(d.straddles)) : '') +
+      slpSection('eng-earned', 'What these trades really earned', ernEngineHtml(e.id)) +
       (e.vsHistory ? slpSection('eng-vs-hist', 'Live against the history test', engVsHistHtml(e, d)) : '') +
       (e.sizing ? slpSection('eng-sizing', 'Conviction size against flat size', engSizingHtml(e.sizing, d)) : '') +
       slpSection('eng-closed', 'Closed trades', arch + more + engClosedTable(e, d)) +
@@ -969,6 +970,7 @@ function engEvidenceNote(t){
     return '<p class="evb-lead">This record belongs to ' + escapeHtml(e.name) + ' only. Each row is one holding from the month it was bought to the month a check swapped it out, in % of the share price after 0.1% costs a round trip.</p>' +
       engShareKpis(s, [['Open now', (s.open || 0) + ' (' + engUsd(s.openUsd) + ')', 'Unrealized on the latest prices'], ['Largest drop', s.maxDrawdownUsd ? '−$' + Number(s.maxDrawdownUsd).toLocaleString('en-US') : '—']], 'core') +
       engCurveHtml(s.curve, e.name + ' running total in dollars') +
+      slpSection('eng-earned', 'What these holdings really earned', ernEngineHtml(e.id)) +
       slpSection('eng-closed', 'Closed holdings', engClosedTable(e, d)) +
       ((s.bySetup || []).length ? slpSection('eng-splits', 'Scorecard', engDetails('By setup', engSplitTable(s.bySetup, 'Setup', function(r){ return engSetup(e, r.key); }, true), true) + engDetails('By market type', engSplitTable(s.byCell, 'Market type', function(r){ return engCell(r.key); }, true))) : '');
   }
@@ -1497,6 +1499,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
+      slpSection('eng-all-earned', 'What the trades really earned, every engine and Top Picks', ernEngineHtml('all')) +
       slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing, d)) +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       engReviewNowHtml(d) +

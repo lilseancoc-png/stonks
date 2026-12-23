@@ -626,6 +626,7 @@ export function trackRecordSection() {
     </div>
     <div class="acc-pane" role="tabpanel" id="acc-pane-breakdowns" aria-labelledby="acc-tab-breakdowns" hidden>
       <div id="acc-sum-breakdowns" class="acc-pane-sum-slot"></div>
+      <div id="an-earned" class="acc-analytics"></div>
       <div id="an-breakdowns" class="acc-analytics"></div>
     </div>
     <div class="acc-pane" role="tabpanel" id="acc-pane-webull-breakdown" aria-labelledby="acc-tab-webull-breakdown" hidden>

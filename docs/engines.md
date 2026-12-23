@@ -1317,6 +1317,9 @@ Three Owner-only files (`lib/premium-keys.mjs`), read before the build wipes
 | `engines-state.json` | Each engine's learning state: outcome log, shadow trades, entry bar, rules version, change log |
 | `engines.json` | The page file: candidates, open trades, scorecards, the history test |
 
+A fourth, `trade-earned.json`, splits each closed trade's result
+([What each trade really earned](#what-each-trade-really-earned-2026-12-23)).
+
 The Top Picks Track Record (`picks-accuracy.json`) is never read into these
 and never written by this code. Trade IDs carry the engine tag:
 `TEC:AAPL-C-11/16/26-11:00` (`-S-` for a share trade).
@@ -3172,6 +3175,53 @@ Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
 trades on every covered stock logged within 4% under its call wall should do
 0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
 more, and it is read on 2027-12-15.
+
+## What each trade really earned (2026-12-23)
+
+A trade that made 6% in a month when its whole group rose 6% shows no skill.
+`lib/trade-earned.mjs` splits every closed engine and Top Picks trade into the
+parts that made it, and the parts always add up to the trade's result:
+
+| Part | What it is |
+|---|---|
+| Market | the stock's own 60-session beta before entry x what SPY did over the hold |
+| Our list | what the average stock on our list did after its own beta (the traded stock left out) |
+| Sector | what the other stocks of its sector group (`lib/sector-groups.mjs`) did on top of the list |
+| The pick itself | the rest of the stock's move |
+| Curve | options: the gain or loss from the exposure changing as the stock moved (gamma) |
+| Time decay | options: what the passing days took |
+| Volatility | options: what the change in implied volatility added or took |
+| Costs | the spread in and out, or 0.1% a round trip on shares |
+
+An option's first four parts are its entry delta held in shares, so every
+option is also scored beside **the same exposure in shares** (`shares`, after
+share costs). Funds have no list or sector part. Shares are in % of the share
+price and options in % of the premium, so they never share a table; calls,
+puts, shares and paper trials are averaged apart. A trade sold in parts is
+split part by part at each part's own date and price.
+
+*Prices.* The market and the list are read at the trade's own run: the bake
+keeps each run's price of every name (as a ratio to the prior close) while an
+open trade was bought in that run. Older trades use the day's open (before
+12:45 ET) or close and are marked `basis: "daily"`. A trade with no finished
+bar yet waits up to 10 days, then is set aside with the reason. Top Picks are
+split at the real bid and ask result (`realFillPnlPct`) when they have one,
+with the record's own result beside it. The option model holds rates at 4.5%;
+what it can't reach (no volatility fits the price) sits in Volatility and the
+row says `ivRest`.
+
+*Reading it.* The verdict is on "The pick itself": 30 closed trades over 8
+entry weeks, then a t of 2.5 (`IC_BAR`) with one vote per entry week. Options
+against shares need 200 closed options. Below that it says "Too early".
+
+`trade-earned.json` is Owner-only, read before the wipe and carried when the
+step fails. It shows on All engines, on each engine's Track record tab and on
+the Top Picks Track Record under Breakdowns, and the MCP serves it as
+`get_feature` `engines` / `earned`. Records and display only: nothing reads it
+to open, size, close or grade a trade, it never writes `engines-record.json`
+or `picks-accuracy.json`, and it makes no AI call and no fetch. Tests:
+`node scripts/trade-earned-smoke.mjs` (every kind of trade adds up to the
+hundredth) and `scripts/trade-earned-browser.mjs`.
 
 ## Not in scope
 

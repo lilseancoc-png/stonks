@@ -73,6 +73,8 @@ jobs:
           node scripts/scan-on-current-main-smoke.mjs
           node scripts/collect-or-lose-smoke.mjs
           node scripts/earnings-after-hours-smoke.mjs
+          # What each trade really earned (2026-12-23): the parts add up.
+          node scripts/trade-earned-smoke.mjs
           npm run test:ai-capex
           npm run test:owner-settings
       - name: Verify the MCP server

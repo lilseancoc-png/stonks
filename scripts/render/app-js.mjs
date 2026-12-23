@@ -75,6 +75,7 @@ import { renderQuantLabsJs } from './quant-labs-client.mjs';
 import { renderMarketRiskJs } from './market-risk-client.mjs';
 import { renderValuationLabJs } from './valuation-lab-client.mjs';
 import { renderEnginesJs } from './engines-client.mjs';
+import { renderTradeEarnedJs } from './trade-earned-client.mjs';
 import { renderOwnerControlsJs } from './owner-controls-client.mjs';
 import { renderOwnerInsightJs } from './owner-insight-client.mjs';
 import { renderTradePopJs } from './trade-pop-client.mjs';
@@ -154,6 +155,7 @@ ${renderQuantLabsJs()}
 ${renderMarketRiskJs()}
 ${renderValuationLabJs()}
 ${renderEnginesJs()}
+${renderTradeEarnedJs()}
 ${renderOwnerControlsJs()}
 ${renderOwnerInsightJs()}
 ${renderTradePopJs()}
@@ -42792,6 +42794,7 @@ ${renderBookRiskJs()}
     renderSummaryView();
     renderEquityView();
     renderBreakdowns();
+    ernRenderPicks();
     renderSimulation();
     renderMonteCarlo(accView.mcRan === true);  // re-render a completed run (deterministic) instead of wiping it
     renderGradeEdge();

@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+
+- **What each trade really earned** (Owner's go on the build list, build 3): every closed engine and Top Picks trade's result is split into what the market did, what our list did, what its sector did and what is left for the pick itself; options also show the curve, time decay, volatility and costs, and stand beside the same exposure held in shares. The parts add up to the trade's result. Shown to the Owner on Strategy engines (All engines and each Track record tab) and on the Top Picks Track Record under Breakdowns, and served by the MCP. Records and display only: no trade, pick or track record changes. $0 AI. (`lib/trade-earned.mjs`, `trade-earned.json`, docs/engines.md)
+
 ### Changed
 
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.

@@ -873,6 +873,11 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
     and `atTriggerPct`: what a resting order at the trigger would have booked);
   - a close that rounds to **0.0% is "flat"**, not a win, so it stays out of the
     win rate;
+  - **what each pick really earned** (2026-12-23, Owner, Breakdowns): the result
+    split into market, our list, sector, the pick itself, curve, time decay,
+    volatility and costs, beside the same exposure in shares
+    (`lib/trade-earned.mjs`, docs/engines.md "What each trade really earned").
+    It reads this record and never writes it;
   - a **SPY baseline** (`baseline` / `baselineStats`): each new pick opens a paired
     ~0.40-delta SPY option on the same side, closed by the same premium/theta/expiry
     rules or when the pick closes (`pair-closed`). It never feeds the record, the

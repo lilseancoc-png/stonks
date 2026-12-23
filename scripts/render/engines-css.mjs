@@ -35,9 +35,12 @@ export function renderEnginesCss() {
 .eng-pane .mm-kpi b .sig-pos { color: var(--pos); }
 .eng-pane .mm-kpi b .sig-neg { color: var(--neg); }
 .eng-kpi-sub { display: block; margin-top: 2px; font: 500 11px/1.3 var(--font-sans); color: var(--muted); }
-.eng-pane .slp-table th, .eng-pane .slp-table td { text-align: left; }
+.eng-pane .slp-table th, .eng-pane .slp-table td, .ern-picks .slp-table th:not(.num), .ern-picks .slp-table td:not(.num) { text-align: left; }
 .eng-pane .slp-table th.num, .eng-pane .slp-table td.num { text-align: right; white-space: nowrap; }
 .eng-pane .slp-table td.l { min-width: 18ch; }
+/* What each trade really earned (trade-earned-client.mjs, 2026-12-23). */
+.ern-h { margin: 12px 0 4px; font: 650 13px/1.4 var(--font-sans); color: var(--text-strong); }
+.eng-pane #eng-earned .slp-table td.l, .eng-pane #eng-all-earned .slp-table td.l, .ern-picks .slp-table td.l { min-width: 12ch; }
 .eng-pane .crd-dim { font: 450 11px/1.4 var(--font-sans); color: var(--muted); }
 .eng-pane .ln-svg { max-width: 760px; }
 .eng-id { font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; }
