@@ -247,6 +247,7 @@ import { forecastCalibrationSources } from '../lib/earnings-forecast-lab.mjs';
 import { forcedLiquidationContext } from "../lib/forced-liquidation.mjs";
 import { buyoutContextFor } from "../lib/pending-buyout-guard.mjs";
 import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
+import { fundCheck, optionVolumeTally, optionStockReads } from "../lib/option-stock-volume.mjs";
 import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVote, flowVotesBySymbol } from "../lib/flow-direction.mjs";
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
@@ -3696,6 +3697,9 @@ async function fetchTickerChain(symbol) {
     utcDay(initialEntry.expirationDate || allExp[0]) === utcDay(expirations[0]);
 
   const chains = {};
+  // The session's option volume over every strike (before the strike band),
+  // for the O/S test signal (lib/option-stock-volume.mjs).
+  const optVol = optionVolumeTally(initial.quote);
   for (let i = 0; i < expirations.length; i++) {
     const exp = expirations[i];
     const expSec = toEpochSec(exp);
@@ -3713,6 +3717,7 @@ async function fetchTickerChain(symbol) {
       chainEntry = r.options?.[0];
     }
     if (!chainEntry) continue;
+    optVol.add(chainEntry);
     chains[expSec] = {
       c: (chainEntry.calls || []).filter(filterStrike).map(compressContract),
       p: (chainEntry.puts || []).filter(filterStrike).map(compressContract),
@@ -3793,6 +3798,8 @@ async function fetchTickerChain(symbol) {
     // When this chain came back from Yahoo (in memory only; the run archive
     // records the quote age of each scored name from it).
     _fetchedAt: new Date().toISOString(),
+    // The session's option and share volume (in memory only, O/S test signal).
+    _optVol: optVol.total(),
     // _bars stays in memory only -- stripped before writing per-ticker JSON.
     // Used by the streak aggregator (data/streaks.json) so we don't re-hit
     // Yahoo for the same daily closes.
@@ -4659,7 +4666,7 @@ export async function writeAutoPicksFile(picks, builtAtIso = new Date().toISOStr
 
 // Public per-ticker body. Transient series and the LEAPS tail stay in memory.
 export function publicChainFilePayload(data) {
-  const { _bars, _patternBars, _intraday, _signalHeadlines, _newsEvents, _listedExpirations, _leapsChains, _fetchedAt, autoPick: _legacyAutoPick, ...rest } = data;
+  const { _bars, _patternBars, _intraday, _signalHeadlines, _newsEvents, _listedExpirations, _leapsChains, _fetchedAt, _optVol, autoPick: _legacyAutoPick, ...rest } = data;
   return {
     ...rest,
     priceSeries: buildPriceSeries(_bars),
@@ -44223,7 +44230,11 @@ async function main() {
     // Policy and news keys (version 8): frn / nvr / ntn per name and the
     // frp / nvs gauges, from the stored policy-news file (fresh reads only).
     policyNews: policyNewsState ? policyNewsShadow(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS }) : null,
+    // Option-to-stock volume (version 12): osr / osd per stock for the last
+    // finished session, this build's chains after the close, else the log.
+    optionStock: optionStockReads(chains, gradesDailyPrev?.days, { nowMs: Date.parse(builtAtIso), isFund: fundCheck(SECTORS) }),
   };
+  console.log(shadowOpts.optionStock ? `[grades] option-to-stock volume for ${shadowOpts.optionStock.day}: ${Object.keys(shadowOpts.optionStock.rows).length} stock(s), ${Object.values(shadowOpts.optionStock.rows).filter((r) => r.osd != null).length} with their own average` : "[grades] option-to-stock volume: no finished session on file yet");
   try {
     shadowSignalsToday = buildShadowSignals(chains, shadowOpts);
   } catch (err) {
@@ -45305,6 +45316,9 @@ async function main() {
           callRelief: callRelief(macroBackdrop?.macroRegime, regimeHistoryPrev?.days || [], builtAtIso),
           stockPicks: stockPicksForEngines,
           wideMomentum: priorWideState?.bars?.dates && Array.isArray(priorWideState?.members?.list) ? { bars: priorWideState.bars, members: priorWideState.members.list.map((m) => m?.t).filter(Boolean) } : null,
+          // The logged days (each stock's call wall that day) for the
+          // read-only gamma-wall check (lib/engines/gamma-wall-check.mjs).
+          wallDays: gradesDailyPrev?.days || [],
           historyNow: historyStandingNow,
           marketRisk: marketRiskNow,
         });
