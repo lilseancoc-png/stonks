@@ -2231,8 +2231,10 @@ live sizes (2007 to 2026, engines with a price history only) it took the
 highest share of the account in tech longs from 32% to 23%, and on the 30 days
 the Nasdaq 100 fell 1% or more while they were over 20% the average loss from
 $68,000 to $62,000. It is not free: what it held back did about as well as what
-it let through, and the signal engines made about $25,000 a year less on $10M
-(t -0.9, so it could be luck). It is there for a tech selloff, not to earn more.
+it let through, and over 19 monthly check days the engines made about $11,000 a
+year less on $10M (t -2.6, less on 16 of the 19) while their worst drop went
+from 11.6% to 11.5% of the account. On S&P 500 members of the time it was never
+reached. It is there for a tech selloff, not to earn more.
 
 **Bad-day estimate** (`lib/engines/bad-day.mjs`, math in `lib/book-risk.mjs`
 `badDayOf`). What the whole paper book (Top Picks and every engine, options
@@ -2274,7 +2276,9 @@ No account value, no daily moves, or moves more than two sessions old: no
 limit, and the page says why. The 2% is a judgment call. On the bench the book
 was over it on 2% of days, 1% with the two limits on; what the limit held back
 lost 6% a trade on average (207 trades, most of them in 2020 and 2021, so few
-separate episodes), and the signal engines' profit was no lower with it.
+separate episodes). Over 19 monthly check days it changed neither the profit
+(t -0.2) nor the worst drop (smaller on 7 of the 19); on S&P 500 members of the
+time the worst drop was smaller on 4 of 7.
 
 **Its score** (`state.badDay`, `stepBadDay`). The day's last estimate and the
 trades behind it are kept, and once the next session has closed those trades
