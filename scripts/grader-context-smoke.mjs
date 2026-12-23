@@ -133,7 +133,7 @@ t("block join", () => {
 // ---- wiring in build.mjs ----
 t("build.mjs: blocks reach the prompt and the cache signature", () => {
   const src = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
-  assert.match(src, /fullPicture\(r, side\) \+\n\s+\(PICKS_ODDS_GRADER \? oddsGraderBlock\(r\) : ""\)/, "after the crowd lines, before the odds");
+  assert.match(src, /fullPicture\(r, tradeSide\) \+\n\s+\(PICKS_ODDS_GRADER \? oddsGraderBlock\(r\) : ""\)/, "after the crowd lines, before the odds");
   assert.match(src, /typeof context\?\.fullPicture === "function" \? context\.fullPicture\(r, side\) : ""/, "hashed into thesisCacheSig");
   assert.match(src, /graderInputs: \(\(\) => \{/, "main passes the inputs");
   assert.match(src, /const valuationLabPrev = PICKS_GRADER_VALUATION \? await readPriorDataJson\(VALUATION_LAB_KEY\) : null;/, "prior valuation read");

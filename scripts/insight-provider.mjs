@@ -475,9 +475,10 @@ export function createOpenAiClient(timeout, env = process.env, fetchImpl = null)
   };
 }
 
-// Even pacing (Owner Settings AI_CLAUDE_PACING, off by default until the Owner
-// says yes, because it moves some stock news reads from Gemini to Claude and
-// the grade reads those): build.mjs starts Claude calls evenly instead of in
+// Even pacing (Owner Settings AI_CLAUDE_PACING; the Owner said yes 2026-12-23,
+// but it stays off by default until the grader's blind check has reported,
+// because it moves some stock news reads from Gemini to Claude and the grade
+// reads those): build.mjs starts Claude calls evenly instead of in
 // bursts, and a busy Claude is asked again three times instead of once.
 export function claudePacingOn(env = process.env) {
   return /^(?:1|true|on)$/i.test(String(env.AI_CLAUDE_PACING ?? "").trim());

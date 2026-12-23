@@ -191,7 +191,7 @@ for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 9
 delete process.env.AI_CLAUDE_PACING;
 assert.deepEqual(["", "0", "off", "1", "on"].map((AI_CLAUDE_PACING) => claudePacingOn({ AI_CLAUDE_PACING })), [false, false, false, true, true]);
 assert.equal(claudePacingOn({}), false);
-assert.equal(ownerSettingDef("AI_CLAUDE_PACING").default, false, "off until the Owner says yes");
+assert.equal(ownerSettingDef("AI_CLAUDE_PACING").default, false, "off until the blind check has reported");
 // The upgrade guard: on under the guard, off at or past it, 0 = no guard.
 assert.equal(aiUpgradeGuardFrom({}), 5.5);
 assert.equal(aiUpgradeGuardFrom({ AI_UPGRADE_GUARD_USD: "" }), 5.5);
