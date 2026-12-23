@@ -92,6 +92,8 @@ import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSourc
 import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
 import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+// Nothing Owner-only beside a stock's name in the public build log (2026-12-23).
+import { guardPublicLog, aiCallNamesStock } from "../lib/public-log.mjs";
 import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
@@ -30850,7 +30852,7 @@ async function fetchThesisWebResearch(ai, r, side) {
   const searched = (Array.isArray(meta.webSearchQueries) && meta.webSearchQueries.length > 0)
     || (Array.isArray(meta.groundingChunks) && meta.groundingChunks.length > 0);
   if (!searched) {
-    console.log(`Top Picks web research: ${r.sym} ${side} answer had no search behind it; graded without web research.`);
+    console.log("Top Picks web research: one answer had no search behind it; graded without web research.");
     return null;
   }
   // Grounding attribution — kept on the thesis payload so a grounded verdict
@@ -32281,7 +32283,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
     // feed, lib/pick-trade-text.mjs). The outcome is neither win nor loss, so
     // the record still doesn't count it.
     if (e && e.symbol && !covered.has(e.symbol)) {
-      console.log(`  picks-accuracy: ${e.symbol} ${e.side} left coverage — closed at its last mark (not counted)`);
+      console.log("  picks-accuracy: a pick's stock left coverage — closed at its last mark (not counted)");
       closed.unshift({ ...e, exitSpot: e.lastSpot ?? null, exitDate: builtAtIso, status: "left-coverage", outcome: "left-coverage", priorOutcome: null });
       continue;
     }
@@ -32294,7 +32296,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const splitK = detectSplitFactor(e.lastSpot ?? e.entrySpot, spot, data);
       if (splitK) {
         applySplitToEntry(e, splitK, builtAtIso);
-        console.log(`  picks-accuracy: ${e.symbol} split ${splitK >= 1 ? `${r2(splitK)}:1` : `1:${r2(1 / splitK)}`} detected — basis rescaled`);
+        console.log(`  picks-accuracy: a pick's stock split ${splitK >= 1 ? `${r2(splitK)}:1` : `1:${r2(1 / splitK)}`} detected — basis rescaled`);
       }
     }
     // Transient-miss counter: a ticker absent from this build's chains only
@@ -32687,7 +32689,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
         });
         if (stamp) justEnrolled.pop = stamp;
       } catch (err) {
-        console.warn(`  picks-accuracy: chance of profit skipped for ${p.symbol} — ${String(err?.message || err).split("\n")[0]}`);
+        console.warn(`  picks-accuracy: chance of profit skipped for one pick — ${String(err?.message || err).split("\n")[0]}`);
       }
     }
   }
@@ -35631,7 +35633,7 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   const outT = usage?.candidatesTokenCount ?? "?";
   const cachedT = usage?.cachedContentTokenCount ?? 0;
   const thoughtT = usage?.thoughtsTokenCount ?? 0;
-  const sym = symbol ? ` ${symbol}` : "";
+  const sym = symbol && aiCallNamesStock(callType) ? ` ${symbol}` : "";
   const cost = Number.isFinite(usage?.estimatedUsd) ? ` usd=${usage.estimatedUsd.toFixed(9)}` : "";
   console.log(`    [ai]${sym} ${callType} ${model} in=${inT} cached=${cachedT} out=${outT}${thoughtT ? ` thought=${thoughtT}` : ""}${searchQueries ? ` search=${searchQueries}` : ""}${cost}`);
 }
@@ -39944,7 +39946,7 @@ async function attachFundamentalsJudgments(chains) {
       try {
         const judgment = await generateFundamentalsJudgment(ai, sym, data.spot, data.fundamentals);
         data.fundamentals = { ...data.fundamentals, judgment };
-        console.log(`  ✓ ${sym} fundamentals — ${judgment.verdict} (+${judgment.positives.length}/-${judgment.negatives.length})`);
+        console.log(`  ✓ ${sym} fundamentals read`);
       } catch (err) {
         console.log(`  ✗ ${sym} fundamentals judgment failed: ${err.message}`);
       }
@@ -39992,7 +39994,7 @@ async function attachAiNewsTakes(chains, macroBackdrop) {
       const withBody = headlines.filter((h) => h.body).length;
       const take = await generateNewsTake(ai, sym, data.spot, headlines);
       data.news = take;
-      console.log(`  ✓ ${sym} — ${take.sentiment} (${headlines.length} articles, ${withBody} with body)`);
+      console.log(`  ✓ ${sym} — read (${headlines.length} articles, ${withBody} with body)`);
     } catch (err) {
       console.log(`  ✗ ${sym} — AI take failed: ${err.message}`);
       data.news = null;
@@ -40491,10 +40493,10 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
           data.fundamentals = { ...data.fundamentals, judgment };
         }
         data.catalysts = catalysts && catalysts.length ? catalysts : [];
-        const fundTag = judgment ? ` · fundamentals ${judgment.verdict}` : "";
+        const fundTag = judgment ? " · fundamentals too" : "";
         const catTag = data.catalysts.length ? ` · ${data.catalysts.length} catalyst(s)` : "";
         const evTag = events ? ` · ${events.list.length} event(s)` : "";
-        console.log(`  ✓ ${sym} — ${news.sentiment} (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}${evTag}`);
+        console.log(`  ✓ ${sym} — read (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}${evTag}`);
       } catch (err) {
         console.log(`  ✗ ${sym} ticker judgment failed: ${err.message}`);
         // Budget stops and transient provider failures keep the last successful
@@ -41076,22 +41078,20 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   const jsonText = firstBrace >= 0 && lastBrace > firstBrace
     ? stripped.slice(firstBrace, lastBrace + 1)
     : stripped;
-  // Wrap JSON.parse so a malformed response surfaces an excerpt of what the
-  // model actually wrote — saves a debugging round-trip if the constrained
-  // decoder ever fails open. JSON.parse errors otherwise carry only a byte
-  // offset, no content.
+  // Wrap JSON.parse so a malformed response says where it broke and why the
+  // model stopped. Never what it wrote: the themes and their long and short
+  // lists are Owner-only and this log is public.
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
   } catch (parseErr) {
-    const excerpt = jsonText.slice(0, 500).replace(/\s+/g, " ");
     // Pull finishReason + token usage when available — a "MAX_TOKENS"
     // finish on a parse failure means we got truncated and need to
     // raise maxOutputTokens / drop the thinking budget further.
     const finishReason = response?.candidates?.[0]?.finishReason || "unknown";
     const usage = response?.usageMetadata || {};
     const usageStr = `prompt=${usage.promptTokenCount ?? "?"} thoughts=${usage.thoughtsTokenCount ?? 0} output=${usage.candidatesTokenCount ?? "?"} total=${usage.totalTokenCount ?? "?"}`;
-    console.log(`    ⚠ narrative JSON parse failed (${parseErr.message}) — finishReason=${finishReason} · ${usageStr}. Response excerpt: ${excerpt}`);
+    console.log(`    ⚠ narrative JSON parse failed (${/position \d+/.exec(parseErr.message)?.[0] || parseErr.name}) — finishReason=${finishReason} · ${usageStr}. ${jsonText.length} characters came back.`);
     throw parseErr;
   }
   const validSymbols = new Set(Object.keys(chains));
@@ -41761,13 +41761,12 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     for (const sec of SECTOR_ORDER) {
       const ov = sectorOverviews[sec];
       if (ov) {
-        console.log(`    [${sec}] ${ov.stance.toUpperCase()} · str ${ov.strength} · watchFor=${ov.watchFor.length}`);
+        console.log(`    [${sec}] read · watchFor=${ov.watchFor.length}`);
       }
     }
-    for (const n of narratives) {
-      console.log(`    · ${n.name} [str ${n.strength}, ${n.status}, ${n.timeframe}, ${n.sentiment}, conf ${n.confidence}, day ${n.daysRunning}] long=${n.longs.join(",")||"—"} short=${n.shorts.join(",")||"—"}` +
-        (n.conflictsWith.length ? ` ⚔ ${n.conflictsWith.join(" | ")}` : ""));
-    }
+    // Counts only: the themes and their long and short lists are Owner-only.
+    const themesIn = (key) => Object.entries(narratives.reduce((o, n) => { o[n[key]] = (o[n[key]] || 0) + 1; return o; }, {})).map(([k, v]) => `${v} ${k}`).join(", ");
+    if (narratives.length) console.log(`    themes: ${themesIn("status")}; confidence ${themesIn("confidence")}; ${narratives.reduce((a, n) => a + n.longs.length + n.shorts.length, 0)} stock mention(s)`);
     return {
       narratives,
       sectorOverviews,
@@ -41907,6 +41906,9 @@ export function attachCorporateViews(chains, state) {
 }
 
 async function main() {
+  // This log is public: a line that says something Owner-only is printed
+  // without the stock's name (lib/public-log.mjs).
+  const publicLog = guardPublicLog([...TICKERS, ...[LEVERAGED_ETF_SINGLES, LEVERAGED_ETF_GROUPS].flatMap((t) => Object.values(t)).flatMap((x) => [x.bull?.sym, x.bear?.sym])]);
   let priorOwnerMarketBrief = null;
   try { priorOwnerMarketBrief = JSON.parse(await readFile(resolve(DATA_DIR, 'owner-market-brief.json'), 'utf8')); } catch { /* first build */ }
   // Load running AI-usage totals BEFORE the data/ wipe further down so we
@@ -43681,7 +43683,7 @@ async function main() {
       crowd: crowdPayload,
       extraContext: [w3BottomContextRow(webullW3, null)].filter(Boolean),
     });
-    console.log(`wrote data/bottom-tracker.json — ${bottomInfo.verdict} as of ${bottomInfo.asOf || "—"}, ${bottomInfo.bytes} bytes`);
+    console.log(`wrote data/bottom-tracker.json — as of ${bottomInfo.asOf || "—"}, ${bottomInfo.bytes} bytes`);
     // The post-shock put lane reads the stage (lib/event-play.mjs).
     if (macroBackdrop) macroBackdrop.bottomTracker = { verdict: bottomInfo.verdict || null, asOf: bottomInfo.asOf || null };
   } catch (err) {
@@ -44997,7 +44999,7 @@ async function main() {
       console.warn(`[stocks] DCA dial skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
     const spInfo = await writeStockPicksFile(spPayload);
-    console.log(`wrote data/${STOCK_PICKS_FILE} — ${spInfo.candidates} dip candidates (${spInfo.buyZone} in the buy zone)${spPayload.dca ? `, DCA dial ${spPayload.dca.indexes.map((x) => `${x.symbol} ${x.multiplier}×`).join(" / ")}` : ""}, ${spInfo.bytes} bytes`);
+    console.log(`wrote data/${STOCK_PICKS_FILE} — ${spInfo.candidates} dip candidates (${spInfo.buyZone} in the buy zone)${spPayload.dca ? `, DCA dial for ${spPayload.dca.indexes.length} index fund(s)` : ""}, ${spInfo.bytes} bytes`);
   } catch (err) {
     console.warn(`[stocks] stock-picks skipped — ${String(err?.message || err).split("\n")[0]}`);
   }
@@ -45493,7 +45495,7 @@ async function main() {
         for (const b of batches) {
           const out = stepSessionBook(enginesLoaded.state, enginesLoaded.record, { nowIso: b.at, today: etDateKey(new Date(Date.parse(b.at))), quotes: b.quotes, session: b.session, ...stepOpts });
           closedRows.push(...out.closed);
-          if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.slice(0, 3).join(" | ")}`);
+          if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.length} trade(s) could not be marked (${String(out.errors[0]).replace(/^mark \S+: /, "")})`);
         }
         if (batches.length) {
           enginesSessionApplied = { batches: batches.length, closed: closedRows.length, through: batches[batches.length - 1].at, rows: closedRows };
@@ -46544,6 +46546,7 @@ async function main() {
   }
   logAiUsageSummary();
   await writeAiHealthReport();
+  if (publicLog.hidden()) console.log(`Public log: a stock's name was taken out of ${publicLog.hidden()} line(s) that said something Owner-only (lib/public-log.mjs).`);
 }
 
 async function writeTrendFiles({
