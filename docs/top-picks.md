@@ -1250,7 +1250,7 @@ are never scored. `scripts/diagnose-grade-ic.mjs` reports each one's IC at
 5/10/14 days, its IC after the grade, a t-stat on non-overlapping days, and a
 pooled read for the sparse ones. A signal is a candidate for the grade only
 after it shows the right sign at 5 and 10 days, stays positive after the
-grade, and reaches t ≈ 2 on non-overlapping days. Only the newest 130 rows
+grade, and reaches t ≈ 2 on non-overlapping days. Only the newest 160 rows
 keep their shadow block. `regen-picks` keeps the day's block when it rewrites
 the totals.
 
@@ -1967,7 +1967,8 @@ that is logged or run on paper first and may later move a pick or a live rule:
 It covers the shadow keys (`shadow:<key>`), dealer gamma's size test
 (`size:gxn`), grade v2 (`grade-v2`) and the news event types (`news:<type>`),
 whose verdicts sit in `grades-daily.json` under `verdicts`, beside the rows they
-were read from; the loop's inputs and challengers (`docs/self-loop.md`); and the
+were read from; the company storylines (`verdicts` in `news-storylines.json`,
+`docs/news-pipeline.md`); the loop's inputs and challengers (`docs/self-loop.md`); and the
 engine variants (`docs/engines.md`). Each keeps its other conditions. Only the
 daily build judges, never `regen-picks`, a build without SPY closes or a page.
 Shadow blocks are kept 160 days instead of 130 so a test's 126 days and their

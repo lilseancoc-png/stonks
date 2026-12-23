@@ -9,6 +9,7 @@ import { PASS_RULE, parseVerdicts, recordVerdict, testOf } from "../lib/pass-rul
 import { buildShadowResearch, SHADOW_PASS } from "../lib/shadow-research.mjs";
 import { measureGradeV2, gradeV2EvidenceTest, GRADE_V2_PASS } from "../lib/grade-v2.mjs";
 import { measureNewsEvents } from "../lib/news-events.mjs";
+import { measureStorylines } from "../lib/news-storylines.mjs";
 import { inputEvidence } from "../lib/self-loop/tune.mjs";
 import { judgeChallenger } from "../lib/self-loop/challengers.mjs";
 import { judgeVariants, variantEnds } from "../lib/engines/variants.mjs";
@@ -100,6 +101,16 @@ ok("news events: types whose moves are random", () => {
     for (const t of types) if (book[`news:${t}`]) { tries++; if (book[`news:${t}`][0].verdict === "pass") passed++; }
   }
   return atMost(passed, tries, "news event types");
+});
+
+ok("company storylines: escalations whose later moves are random", () => {
+  let passed = 0; const tries = 400;
+  for (let w = 0; w < tries; w++) {
+    const g = gaussOf(rng(7000 + w)), rows = D.slice(0, 130).map((seen, i) => ({ id: `s${i}`, sym: `N${i}`, seen, status: "escalating", severity: 3, dir: -1, m: { 10: { raw: 0, res: 6 * g() } } }));
+    const m = measureStorylines({ rows }, { spyDates: D, verdicts: {}, judge: true, today: D[150] });
+    assert.ok(m.verdict); if (m.status === "pass") passed++;
+  }
+  return atMost(passed, tries, "storylines");
 });
 
 ok("the loop's inputs: random votes never earn or lose weight", () => {

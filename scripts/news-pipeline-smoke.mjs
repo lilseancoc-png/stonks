@@ -126,6 +126,7 @@ test("event log: one row per event, residual moves fill once the closes exist, m
   assert.equal(m.counted, 1);
   assert.equal(m.types.find((t) => t.type === "guidance").status, "collecting");
   const t = newsEventsEvidenceTest(m, {});
+  assert.equal(newsEventsEvidenceTest(m, { today: "2026-12-23", projectDate: ({ need }) => (need === 126 ? "2027-06-11" : "2027-01-20") }).projected, "2027-06-11", "the later of its events and its days");
   assert.equal(t.id, "news-events"); assert.equal(t.lane, "signals"); assert.equal(t.status, "collecting");
   // A repeat the next session is the same cluster.
   const rows = [{ ...row }, { ...row, id: "x", seen: "2026-10-07" }];

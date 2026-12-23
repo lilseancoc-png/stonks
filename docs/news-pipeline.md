@@ -672,7 +672,10 @@ One running story per company in the Owner file `news-storylines.json`.
   sessions after the market and the sector. The bar for a grade use, written
   before the first row: 30 or more escalations on bad news, below zero in both
   halves of the record over 10 sessions, t value -2 or lower, and the Owner's
-  yes.
+  yes. Since 2026-12-23 the t value is -3 and the test is judged once, when the
+  escalations span 126 trading days (the one pass rule, docs/top-picks.md); the
+  verdict stays in the file's `verdicts`, and -2.5 before that day reads
+  "watch".
 
 ## Cost
 

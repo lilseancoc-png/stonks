@@ -45643,8 +45643,11 @@ async function main() {
     let file = storylinesToday || (storylinesPrev || Object.keys(newsCorrections).length ? { ...readStorylines(storylinesPrev), corrections: newsCorrections } : null);
     if (storylinesToday) {
       const today = etDateKey(new Date(builtAtIso));
-      const upd = updateStorylineLog(storylinesToday.log, { lines: storylinesToday.lines, priorLines: readStorylines(storylinesPrev).lines, today, nowIso: builtAtIso, series: seriesFromChains(chains, { asOf: builtAtIso }), sectors: SECTORS });
-      file = { ...storylinesToday, log: upd.log, measure: measureStorylines(upd.log) };
+      const series = seriesFromChains(chains, { asOf: builtAtIso }), prevLines = readStorylines(storylinesPrev);
+      const upd = updateStorylineLog(storylinesToday.log, { lines: storylinesToday.lines, priorLines: prevLines.lines, today, nowIso: builtAtIso, series, sectors: SECTORS });
+      // Judged once (lib/pass-rule.mjs); its verdicts ride this file, beside the log.
+      const verdicts = prevLines.verdicts || {};
+      file = { ...storylinesToday, log: upd.log, verdicts, measure: measureStorylines(upd.log, { spyDates: series.SPY?.dates || null, verdicts, judge: true, today }) };
       console.log(`  · storylines: ${upd.added} logged, ${upd.filled} outcome(s) filled, ${file.measure.n} of ${file.measure.pass.n} counted toward the bar`);
     }
     // What the news text leaves out (lib/news-public-text.mjs, off by default): the
