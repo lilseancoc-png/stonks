@@ -425,7 +425,8 @@ rides it as `readScore`. It asks two things of stored rows and daily closes:
   and 2.5+ of its own daily moves after the market and sector: did the read
   have a story on the right side rated above low? `caught`, `underrated`,
   `no-direction`, `backwards` or `skipped`, with that day's headlines, 200 at
-  most. What was not caught is the list of candidates for the label answer key
+  most. With no story for that session, the session before's count, since a
+  story is scored over two sessions. What was not caught is the list of candidates for the label answer key
   (`research/events/label-answer-key.json`); a person adds them.
 
 The read is shown how far a stock has moved since each headline, so a read made

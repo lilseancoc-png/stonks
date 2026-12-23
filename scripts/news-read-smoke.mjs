@@ -264,6 +264,9 @@ await test("big moves: caught, underrated, backwards, no direction, skipped; the
   const two = scoreNewsReads({ rows: [...log.rows, ev("S2", `${day}T12:00:00Z`, -1, { title: "S2 loses its largest customer" })] }, { prior: one, series, sectors, headlinesOf: () => [], isFund: (s) => s === "S3" });
   const s2 = two.bigMoves.list.find((m) => m.sym === "S2");
   assert.equal(s2.verdict, "caught"); assert.equal(s2.headlines.length, 1); assert.equal(two.bigMoves.n, 2);
+  // A story from the session before answers for a move on its second day; one two sessions back does not.
+  const late = (k) => scoreNewsReads({ rows: [ev("S1", `${d[k]}T13:00:00Z`, 1)] }, { series, sectors, isFund: (s) => s !== "S1" }).bigMoves.list.map((m) => m.verdict);
+  assert.deepEqual(late(last - 1), ["caught"]); assert.deepEqual(late(last - 2), ["skipped"]);
 });
 
 await test("the whole score: splits, the note on hindsight, the evidence row without names", () => {
