@@ -53,6 +53,7 @@ import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
+import { LOGGED_ONLY_WHY, loggedRead } from "../lib/engines/logged-only.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
@@ -185,7 +186,15 @@ const prePay = (r0) => {
 // The storyline pack (2026-12-22, every signal engine and Downside puts, key
 // |story:) sits on top of all of them: `preStory` takes it off, and `preFun`
 // does that first.
-const preStory = (r0) => {
+// VIX-curve puts off (January 2027, Macro only, key |vixcurve:) sits on top of
+// that: `preCurve` takes it off, and `preStory` does that first.
+const preCurve = (r0) => {
+  if (!r0) return r0;
+  if (r0.before && /^New rules \(VIX-curve puts off\)/.test(r0.note || "")) return r0.before;
+  return /\|vixcurve:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|vixcurve:[^|]*$/, "") } : r0;
+};
+const preStory = (rIn) => {
+  const r0 = preCurve(rIn);
   if (!r0) return r0;
   if (r0.before && /^New rules \(storyline pack\)/.test(r0.note || "")) return r0.before;
   return /\|story:[^|]*$/.test(r0.key || "") ? { ...r0, key: r0.key.replace(/\|story:[^|]*$/, "") } : r0;
@@ -1057,7 +1066,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate", "vixCurveOff"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -1362,7 +1371,7 @@ ok("paper trial: index funds after extreme fear buy shares for 20 sessions, deci
   assert.equal(st.trial, true); assert.equal(st.calls, "shares"); assert.equal(st.levels, false); assert.equal(st.exits.maxSessions, 20);
   assert.match(st.label, /paper trial/); assert.match(st.how, /unproven/i);
   const macR = peel(ENGINES.macro.rules);
-  assert.equal(ENGINES.macro.rules.n, 28, "the storyline pack on top (the month-end paper trial 27, the entry EV gate 26, the event desk trades 25, one budget per signal 24, the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
+  assert.equal(ENGINES.macro.rules.n, 29, "VIX-curve puts off on top (the storyline pack 28, the month-end paper trial 27, the entry EV gate 26, the event desk trades 25, one budget per signal 24, the strategy review pack's paper trial 23, the review pack 22, the bigger budget and more room 21, the lead layer 20, the management pack 19, the company credit pack 18, the news events pack 17, the exit pack 16)"); assert.equal(macR.n, 6); assert.equal(macR.before.n, 5); assert.equal(macR.before.before.n, 4); assert.equal(macR.before.before.before.n, 3); assert.match(macR.key, /\|trials:fearIndex\|cap:200\|prem:200000\|shcap:250000$/);
   assert.equal(ownerSettingDef("ENGINES_TRIAL_FEAR_INDEX")?.default, true);
   assert.equal(engineSwitches({}).trials.fearIndex, true);
   assert.equal(engineSwitches({ ENGINES_TRIAL_FEAR_INDEX: "off" }).trials.fearIndex, false);
@@ -3009,10 +3018,10 @@ ok("storyline pack: a major story getting worse holds back a long, a serious one
   assert.equal(engineSwitches({}).fixes.storylineGate, true); assert.equal(engineSwitches({ ENGINES_STORYLINE_GATE: "0" }).fixes.storylineGate, false);
   const d = ownerSettingDef("ENGINES_STORYLINE_GATE"); assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build");
   assert.match(d.help, /open trades keep their exits/); assert.match(d.help, /Changes no Top Pick/);
-  for (const id of [...SIGNAL_IDS, "downside"]) { const r = ENGINES[id].rules; assert.equal(r.date, "2026-12-22", id); assert.match(r.note, /^New rules \(storyline pack\): the storyline gate/, id); assert.match(r.key, /\|story:storylineGate$/, id); assert.equal(r.n, r.before.n + 1, id); }
+  for (const id of [...SIGNAL_IDS, "downside"]) { const r = preCurve(ENGINES[id].rules); assert.equal(r.date, "2026-12-22", id); assert.match(r.note, /^New rules \(storyline pack\): the storyline gate/, id); assert.match(r.key, /\|story:storylineGate$/, id); assert.equal(r.n, r.before.n + 1, id); }
   for (const id of CORE_IDS) assert.doesNotMatch(ENGINES[id].rules.key || "", /\|story:/, id);
   const off = engineSpecs({ storylineGate: false });
-  for (const id of SIGNAL_IDS) { assert.equal(off[id].storylineGate, false, id); assert.equal(off[id].rules.n, ENGINES[id].rules.n - 1, id); assert.match(off[id].rules.key, /\|story:$/, id); assert.match(off[id].rules.switchNote, /Storyline gate.*is switched off/, id); }
+  for (const id of SIGNAL_IDS) { assert.equal(off[id].storylineGate, false, id); assert.equal(off[id].rules.n, ENGINES[id].rules.n - 1, id); assert.match(preCurve(off[id].rules).key, /\|story:$/, id); assert.match(off[id].rules.switchNote, /Storyline gate.*is switched off/, id); }
 });
 // ---- news events pack (2026-11-29) ------------------------------------------
 ok("news events pack: the event gate holds back a trade against big news the price has not taken in yet", () => {
@@ -5090,11 +5099,106 @@ ok("month-end rebalance trial (2026-12-22): window, read, one lot, sold on the m
   const later = (nowIso, today) => stepBook(st, rec, { ...book(led, nowIso, today), marksOnly: true, engines: ["macro"] }).closed.map((t) => t.status);
   assert.deepEqual(later("2026-12-30T20:31:00.000Z", "2026-12-30"), []); assert.deepEqual(later("2026-12-31T19:31:00.000Z", "2026-12-31"), [], "not at the 14:30 run");
   assert.deepEqual(later("2026-12-31T20:31:00.000Z", "2026-12-31"), ["month-end"]); assert.equal(CLOSE_LABEL["month-end"], "sold on the month's last session");
-  // Registry: a Macro paper trial with its own switch, one layer under the storyline pack.
+  // Registry: a Macro paper trial with its own switch, under the storyline pack and the VIX-curve puts.
   const t = ENGINE_TRIALS.find((x) => x.id === "monthEnd"), r = preStory(ENGINES.macro.rules);
   assert.deepEqual([t.engine, t.setup, t.layer, t.date], ["macro", "month-end", "month", "2026-12-22"]); assert.match(r.key, /\|trials8:monthEnd$/); assert.equal(r.n, r.before.n + 1);
   assert.equal(engineSwitches({}).trials.monthEnd, true); assert.equal(engineSwitches({ ENGINES_TRIAL_MONTH_END: "off" }).trials.monthEnd, false); assert.equal(engineSwitches({ ENGINES_SHARES: "0" }).trials.monthEnd, false);
   assert.equal(engineSpecs(undefined, { monthEnd: false }).macro.setups["month-end"].retired, true); assert.equal(ownerSettingDef("ENGINES_TRIAL_MONTH_END")?.default, true);
+});
+// ---------------------------------------------------------------------------
+// VIX-curve puts off (January 2027, build 7 of the research list): the SPY puts
+// Macro bought on an inverted VIX curve are logged and not bought.
+// ---------------------------------------------------------------------------
+const curveSpy = (over = {}) => V("SPY", baseF({ c: 100, pc: 101, sma20: 104, sma50: 106, sma200: 98, ret5: -0.02, ret21: -0.03, ...over }), { isEtf: true, group: "ETF" });
+const curveMac = (over = {}) => ({ y10Chg: 0, dffChg: 0, usdChgPct: 0, nfciChg: 0, vixInverted2: true, vixRatio: 1.06, vix: 27, ...over });
+const curveRun = (o = {}) => {
+  const views = { SPY: curveSpy(o.f), ...(o.views || {}) };
+  return stepBook(o.state || emptyState(), o.record || emptyRecord(), bookInput(views, { engines: ["macro"], ctx: { ...CTX, spy: views.SPY.f, byId: views, macro: curveMac(o.macro), ...(o.ctx || {}) }, ...(o.specs ? { specs: o.specs } : {}), ...(o.over || {}) }));
+};
+const CURVE_OFF = engineSpecs({ vixCurveOff: false });
+ok("VIX-curve puts off: the switch, Owner Settings and the rules step, Macro only", () => {
+  assert.equal(engineSwitches({}).fixes.vixCurveOff, true);
+  for (const v of ["0", "off", "false", "no"]) assert.equal(engineSwitches({ ENGINES_VIX_CURVE_PUTS_OFF: v }).fixes.vixCurveOff, false);
+  const d = ownerSettingDef("ENGINES_VIX_CURVE_PUTS_OFF");
+  assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build"); assert.match(d.help, /no sign that works/); assert.match(d.help, /Changes no Top Pick/);
+  const r = ENGINES.macro.rules;
+  assert.match(r.note, /^New rules \(VIX-curve puts off\)/); assert.match(r.key, /\|vixcurve:vixCurveOff$/); assert.equal(r.n, r.before.n + 1); assert.equal(CURVE_OFF.macro.rules.n, r.before.n);
+  for (const id of ENGINE_IDS.filter((x) => x !== "macro")) { assert.doesNotMatch(ENGINES[id].rules?.key || "", /vixcurve/, id); assert.deepEqual(CURVE_OFF[id], ENGINES[id], id); }
+  const es = newEngineState(ENGINES.macro); es.rules = r.before.n; es.rulesKey = r.before.key;
+  assert.equal(adoptRules(es, ENGINES.macro, r.date).text, r.note); assert.equal(adoptRules(es, ENGINES.macro, r.date), null, "once");
+  // Off: the old wording, bought again, no rules step of its own.
+  const was = CURVE_OFF.macro.setups["vol-inverted"], now = ENGINES.macro.setups["vol-inverted"];
+  assert.equal(now.logOnly, true); assert.equal(was.logOnly, false); assert.match(now.how, /Logged only/); assert.doesNotMatch(was.how, /Logged only/);
+  // The only logged-only setup today.
+  assert.deepEqual(Object.entries(ENGINES).flatMap(([id, e]) => Object.entries(e.setups).filter(([, x]) => x.logOnly).map(([k]) => `${id}.${k}`)), ["macro.vol-inverted"]);
+});
+ok("VIX-curve puts off: the signal is tracked as a shadow put and nothing is bought; the switch buys it again", () => {
+  const st = emptyState(), rec = emptyRecord(), out = curveRun({ state: st, record: rec });
+  assert.equal(out.opened.length, 0); assert.equal(rec.open.length, 0); assert.equal(out.shadowOpened, 1);
+  const s = st.engines.macro.shadow.open[0];
+  assert.deepEqual([s.setup, s.symbol, s.side, s.logged, s.shadowWhy], ["vol-inverted", "SPY", "put", true, LOGGED_ONLY_WHY]); assert.equal(s.facts.vixRatio, 1.06); assert.ok(s.contract?.mid > 0);
+  assert.equal(out.checks.SPY.find((x) => x.setup === "vol-inverted").why, `${LOGGED_ONLY_WHY} (tracked as a shadow trade)`);
+  // One at a time: the next session's signal waits for it.
+  assert.equal(curveRun({ state: st, record: rec, f: { date: "2026-11-16" }, over: { nowIso: "2026-11-17T16:00:00.000Z" } }).shadowOpened, 0);
+  const off = curveRun({ specs: CURVE_OFF });
+  assert.deepEqual(off.opened.map((t) => [t.setup, t.symbol, t.side, !!t.logged]), [["vol-inverted", "SPY", "put", false]]); assert.equal(off.shadowOpened, 0);
+  // The same contract either way.
+  assert.equal(off.opened[0].contract.strike, s.contract.strike); assert.equal(off.opened[0].contract.expiry, s.contract.expiry);
+});
+ok("VIX-curve puts off: what its own rules would not have bought is not logged, and another rule keeps its own name", () => {
+  // Under the bar (56 against 60): no shadow.
+  const st = emptyState();
+  const low = curveRun({ state: st, f: { sma50: 98 }, macro: { vixRatio: 1, vix: 20 } });
+  assert.equal(low.shadowOpened, 0); assert.match(low.checks.SPY.find((x) => x.setup === "vol-inverted").why, /^below the bar/);
+  // A logged loss inside five sessions: no shadow; an older one, or a win: tracked again.
+  const past = (exitDate, optionPnlPct) => { const x = emptyState(); x.engines.macro = newEngineState(ENGINES.macro); x.engines.macro.shadow.closed.push({ logged: true, setup: "vol-inverted", symbol: "SPY", side: "put", exitDate, optionPnlPct, outcome: optionPnlPct < 0 ? "loss" : "win" }); return curveRun({ state: x }).shadowOpened; };
+  assert.equal(past("2026-11-12T16:00:00.000Z", -20), 0); assert.equal(past("2026-11-12T16:00:00.000Z", 20), 1); assert.equal(past("2026-11-02T16:00:00.000Z", -20), 1);
+  // Extreme fear would have held the put back anyway: tracked with that reason.
+  const f = emptyState(); curveRun({ state: f, ctx: { fearGreed: { score: 9, asOf: TODAY, stale: false, source: "CNN" } } });
+  assert.equal(f.engines.macro.shadow.open.length, 1); assert.equal(f.engines.macro.shadow.open[0].logged, true); assert.notEqual(f.engines.macro.shadow.open[0].shadowWhy, LOGGED_ONLY_WHY); assert.match(f.engines.macro.shadow.open[0].shadowWhy, /fear/i);
+  // The kept list drops its oldest shadow trades but never a logged one.
+  const k = emptyState(); k.engines.macro = newEngineState(ENGINES.macro);
+  const oldT = (i, logged) => ({ setup: logged ? "vol-inverted" : "rates-rise", symbol: logged ? "SPY" : "TLT", side: "put", ...(logged ? { logged: true } : {}), tradeId: `old-${i}`, exitDate: "2026-01-05T16:00:00.000Z", outcome: "loss", optionPnlPct: -5, shadowWhy: "no free slot" });
+  k.engines.macro.shadow.closed.push(...Array.from({ length: BOOK.shadowClosedKept }, (_, i) => oldT(i)), oldT("log", true), oldT("gone"));
+  curveRun({ state: k });
+  assert.equal(k.engines.macro.shadow.closed.length, BOOK.shadowClosedKept + 1); assert.equal(k.engines.macro.shadow.closed.at(-1).tradeId, "old-log");
+  // The entry EV gate would have skipped it: tracked, with that on it.
+  const e = emptyState(), seen = []; curveRun({ state: e, over: { entryCheck: (t) => { seen.push(t.setup); return { ev: -6, better: "option" }; } } });
+  assert.deepEqual(seen, ["vol-inverted"]); assert.equal(e.engines.macro.shadow.open[0].shadowWhy, LOGGED_ONLY_WHY); assert.equal(e.engines.macro.shadow.open[0].evGate.action, "skip");
+});
+ok("VIX-curve puts off: Macro's other index puts trade as before, and a logged trade never takes their place", () => {
+  // Both signals on SPY: conditions tightening buys, the curve is logged beside it.
+  const both = { nfciChg: 0.15 }, st = emptyState();
+  const out = curveRun({ state: st, macro: both });
+  assert.deepEqual(out.opened.map((t) => [t.setup, t.side]), [["stress-on", "put"]]); assert.ok(!out.opened[0].reasons.some((x) => /vol inverted/i.test(x)));
+  assert.deepEqual(st.engines.macro.shadow.open.map((t) => [t.setup, t.shadowWhy]), [["vol-inverted", "already holds this name"]], "tracked, but not as one the switch alone kept out");
+  // A put this setup bought before the switch is not logged a second time.
+  const held = emptyState(), heldRec = emptyRecord(); curveRun({ state: held, record: heldRec, specs: CURVE_OFF });
+  assert.equal(heldRec.open[0].setup, "vol-inverted");
+  assert.equal(curveRun({ state: held, record: heldRec, f: { date: "2026-11-16" }, over: { nowIso: "2026-11-17T16:00:00.000Z" } }).shadowOpened, 0);
+  assert.equal(heldRec.open.length + heldRec.closed.length, 1, "and it keeps its own exits");
+  const ev = (setups) => evalMacro({ ...CTX, spy: curveSpy().f, byId: { SPY: curveSpy() }, macro: curveMac(both), setups }).map((c) => c.setup);
+  assert.deepEqual(ev(ENGINES.macro.setups), ["stress-on", "vol-inverted"]); assert.equal(ev(CURVE_OFF.macro.setups).length, 1, "off: one candidate a fund, as before");
+  // Conditions tightening held back by extreme fear is still tracked with the logged one open, and the reverse.
+  const fear = { fearGreed: { score: 9, asOf: TODAY, stale: false, source: "CNN" } }, x = emptyState();
+  curveRun({ state: x, macro: both, ctx: fear });
+  assert.deepEqual(x.engines.macro.shadow.open.map((t) => [t.setup, !!t.logged]).sort(), [["stress-on", false], ["vol-inverted", true]]);
+});
+ok("VIX-curve puts off: the log reads all, bought-only and VIX at 1.10 times 3-month VIX or more apart, and the page shows it", () => {
+  const T = (pnl, ratio, over = {}) => ({ engine: "macro", setup: "vol-inverted", symbol: "SPY", side: "put", logged: true, shadow: true, outcome: pnl > 0 ? "win" : "loss", optionPnlPct: pnl, shadowWhy: LOGGED_ONLY_WHY, facts: { vixRatio: ratio }, exitDate: "2027-02-01T16:00:00.000Z", ...over });
+  const split = ENGINES.macro.setups["vol-inverted"].logSplit;
+  const es = newEngineState(ENGINES.macro);
+  es.shadow.closed.push(T(-10, 1.02), T(-20, 1.05, { evSkip: true }), T(30, 1.1), T(12, 1.21, { shadowWhy: "extreme fear" }), T(5, 1.3, { outcome: "void" }), T(99, 1.3, { logged: undefined }), T(99, 1.3, { setup: "stress-on" }));
+  es.shadow.open.push(T(null, 1.04));
+  const r = loggedRead(es, "vol-inverted", split);
+  assert.equal(r.open, 1); assert.deepEqual([r.all.n, r.all.avg, r.all.winRate], [4, 3, 50]); assert.deepEqual([r.bought.n, r.bought.avg], [2, 10]); assert.deepEqual([r.high.n, r.high.avg], [2, 21]); assert.match(r.high.label, /1\.10 times/);
+  assert.ok(Math.abs(r.all.t - 0.3) < 0.05, String(r.all.t)); assert.equal(r.bought.t, null, "two trades: no t");
+  assert.deepEqual(loggedRead(newEngineState(ENGINES.macro), "vol-inverted").all, { n: 0, winRate: null, avg: null, t: null });
+  const state = emptyState(); state.engines.macro = es;
+  const rowOf = (specs) => buildEnginesView({ record: emptyRecord(), state, ctx: CTX, builtAtIso: NOW_AM, ...(specs ? { specs } : {}) }).engines.find((e) => e.id === "macro").setups;
+  const row = rowOf().find((x) => x.key === "vol-inverted");
+  assert.equal(row.state, "logged"); assert.equal(row.logged.high.n, 2); assert.equal(rowOf().filter((x) => x.logged).length, 1);
+  const was = rowOf(CURVE_OFF).find((x) => x.key === "vol-inverted"); assert.notEqual(was.state, "logged"); assert.equal(was.logged, undefined);
 });
 // The monthly resize of core holdings (2026-12-22) has its own file.
 await import("./core-rebalance-smoke.mjs");

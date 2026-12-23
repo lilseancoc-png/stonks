@@ -400,6 +400,10 @@ try {
         check((steps.match(/No expected effect was written down for this rule/g) || []).length === 1, 'only a step that needs a card and has none says so');
       }
       if (e.setups.some((x) => x.startsOnShadow)) check(/Started on shadow/.test(text), id + ': shadow-start setups are marked');
+      if (id === 'macro' && (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('engLoggedHtml')) {
+        const row = await s.page.locator('#eng-setups tbody tr', { hasText: 'Logged only' }).innerText();
+        check(/VIX curve inverted/.test(row) && /All logged trades: /.test(row) && /Only the switch kept it out: /.test(row) && /VIX at 1\.10 times 3-month VIX or more: /.test(row), 'macro: the VIX-curve puts are logged only, with the most stressed days on their own line');
+      }
       if (id === 'reversion') check(/Own contract: about 0\.30 delta, 14 to 35 days/.test(await s.page.locator('#eng-setups').innerText()) && /Own exits: \+30% take-profit, -60% stop/.test(await s.page.locator('#eng-setups').innerText()), 'reversion: the washout bounce shows its own contract and stop');
       if (id === 'technicals' || id === 'reversion') check(/retired/i.test(await s.page.locator('#eng-setups').innerText()), id + ': the retired put setup is marked');
       if (id === 'fundamentals') {

@@ -71,7 +71,7 @@ export function renderEnginesJs() {
   // Rows of each macro split read in this order (easiest to hardest), not by trade count.
   var ENG_ENV_ORDER = { rates: ['cutting', 'on hold', 'hiking'], inflation: ['low', 'above target', 'high (4%+)'], conditions: ['loose', 'normal', 'tight'], curve: ['inverted', 'flat', 'steep'], vix: ['under 15', '15-20', '20-30', '30+'], recession: ['expansion', 'recession'] };
   var ENG_CELL = { 'up-calm': 'Trending up, calm', 'up-stressed': 'Trending up, stressed', 'down-calm': 'Trending down, calm', 'down-stressed': 'Trending down, stressed', 'chop-calm': 'Choppy, calm', 'chop-stressed': 'Choppy, stressed' };
-  var ENG_STATE = { trading: ['Trading', 'evb-s-pass'], shadow: ['On shadow', 'evb-s-collect'], muted: ['Muted', 'evb-s-fail'], retired: ['Retired', 'evb-s-collect'], off: ['Switched off', 'evb-s-fail'] };
+  var ENG_STATE = { trading: ['Trading', 'evb-s-pass'], shadow: ['On shadow', 'evb-s-collect'], muted: ['Muted', 'evb-s-fail'], retired: ['Retired', 'evb-s-collect'], off: ['Switched off', 'evb-s-fail'], logged: ['Logged only', 'evb-s-collect'] };
   var ENG_MIRROR_STATE = { entering: 'Buying', open: 'Open', exiting: 'Selling', closed: 'Closed', missed: 'Missed', skipped: 'Not bought', settled: 'Settled' };
   // What Webull actually filled for a trade (fillOutcome in lib/webull-mirror.mjs, 2026-11-19).
   var ENG_FILL = { filled: ['Filled', 'evb-s-pass'], partial: ['Partly filled', 'evb-s-collect'], missed: ['Missed', 'evb-s-fail'], pending: ['Buying', 'evb-s-unclear'], shared: ['Held by another', 'evb-s-unclear'], 'not-bought': ['Not bought', 'evb-s-unclear'] };
@@ -762,6 +762,13 @@ function engEvidenceNote(t){
     return '<div class="crd-dim">Expected: ' + num(c.expected) + ' ' + escapeHtml(c.unit || '') + ' (' + escapeHtml(c.measure || '') + '). Smallest that matters: ' + num(c.smallest) + '. ' +
       (c.decided ? 'Decided ' + escapeHtml(engDay(c.decided.date)) + ': ' + escapeHtml(c.decided.verdict) + '. ' + escapeHtml(c.decided.read || '') : 'Decided by ' + escapeHtml(engDay(c.decide)) + '.') + ' Basis: ' + escapeHtml(c.basis || '') + (c.due ? ' ' + engPill('Decision due', 'evb-s-unclear') : '') + '</div>';
   }
+  // A setup that is logged and not bought (lib/engines/logged-only.mjs): its
+  // record so far, one line per group, under how it triggers.
+  function engLoggedHtml(g){
+    if (!g) return '';
+    var line = function(label, b){ return '<div class="crd-dim">' + label + ': ' + (b && b.n ? b.n + ' closed, average ' + engPnl(b.avg) + (b.t != null ? ' (t ' + slpNum(b.t, 1) + ')' : '') : 'none closed yet') + '</div>'; };
+    return line('All logged trades', g.all) + line('Only the switch kept it out', g.bought) + (g.high ? line(escapeHtml(g.high.label), g.high) : '') + (g.open ? '<div class="crd-dim">' + g.open + ' open now</div>' : '') + '<div class="crd-dim">It buys again only if this record passes the same rule as a new idea.</div>';
+  }
   function engLearnHtml(e, d){
     var setups = slpTable([['Setup'], ['How it triggers', 'l'], ['State'], ['Real trades', 1], ['Real average', 1], ['Shadow trades', 1], ['Shadow average', 1]], (e.setups || []).map(function(s){
       var st = ENG_STATE[s.state] || ENG_STATE.trading;
@@ -769,7 +776,7 @@ function engEvidenceNote(t){
       // Share results (% of the price) sit under the option ones, never mixed.
       var sub = function(b){ return b && b.n ? '<div class="crd-dim">shares: ' + b.n + '</div>' : ''; }, subAvg = function(b){ return b && b.n ? '<div class="crd-dim">shares: ' + engPnl(b.avg, 2) + '</div>' : ''; };
       var notes = (s.test ? '<div class="crd-dim">A labeled test, own record line</div>' : '') + ((s.retiredSides || []).indexOf('put') >= 0 && !s.retired ? '<div class="crd-dim">Its put side is retired</div>' : '') + (s.crashStand ? '<div class="crd-dim">Stands aside after a 7%+ one-day drop in the prior five sessions</div>' : '');
-      return '<tr><td><b>' + escapeHtml(s.label) + '</b>' + engInstBadge(s) + (s.test ? ' <span class="eng-side eng-test">Test</span>' : '') + (s.trial && !s.retired ? ENG_TRIAL_BADGE : '') + (s.startsOnShadow ? '<div class="crd-dim">Started on shadow</div>' : '') + notes + '</td><td class="l">' + escapeHtml(s.how || '') + x + '</td><td>' + engPill(st[0], st[1]) + (s.since ? '<div class="crd-dim">since ' + escapeHtml(engDay(s.since)) + '</div>' : '') + '</td><td class="num">' + ((s.real && s.real.n) || 0) + sub(s.realShares) + '</td><td class="num">' + engPnl(s.real && s.real.avg) + subAvg(s.realShares) + '</td><td class="num">' + ((s.shadow && s.shadow.n) || 0) + sub(s.shadowShares) + '</td><td class="num">' + engPnl(s.shadow && s.shadow.avg) + subAvg(s.shadowShares) + '</td></tr>';
+      return '<tr><td><b>' + escapeHtml(s.label) + '</b>' + (s.logged ? '' : engInstBadge(s)) + (s.test ? ' <span class="eng-side eng-test">Test</span>' : '') + (s.trial && !s.retired ? ENG_TRIAL_BADGE : '') + (s.startsOnShadow ? '<div class="crd-dim">Started on shadow</div>' : '') + notes + '</td><td class="l">' + escapeHtml(s.how || '') + x + engLoggedHtml(s.logged) + '</td><td>' + engPill(st[0], st[1]) + (s.since ? '<div class="crd-dim">since ' + escapeHtml(engDay(s.since)) + '</div>' : '') + '</td><td class="num">' + ((s.real && s.real.n) || 0) + sub(s.realShares) + '</td><td class="num">' + engPnl(s.real && s.real.avg) + subAvg(s.realShares) + '</td><td class="num">' + ((s.shadow && s.shadow.n) || 0) + sub(s.shadowShares) + '</td><td class="num">' + engPnl(s.shadow && s.shadow.avg) + subAvg(s.shadowShares) + '</td></tr>';
     }).join(''));
     var log = (e.learning && e.learning.log) || [];
     var logHtml = log.length ? slpTable([['Date'], ['Rules version'], ['What changed', 'l']], log.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date)) + '</td><td>' + escapeHtml(c.v || '') + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">No changes since the engine started.</p>';
