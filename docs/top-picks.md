@@ -128,7 +128,8 @@ last 30 days is in the name's news — `freshMajorContractStatus`),
 headline-flagged financing: equity/convertible issuance −2/−3, debt/notes
 −1/−2/−3, buyback +2/+3 — magnitude-scaled so a multi-billion bond raise or
 dilutive deal is a *dominant* driver, not a footnote; `data.capitalRaise`),
-free cash flow (±1), and a bounded **CapEx quality** signal (−2..+0.5). The
+free cash flow (±1; since 2026-12-22 read after stock-based pay, see "Stock pay
+counts as a cost"), and a bounded **CapEx quality** signal (−2..+0.5). The
 forward **trajectory** (`computeFundamentalsTrajectory` — guidance, growth
 acceleration, revisions, margin slope, surprise momentum) is still computed and
 shipped as `pillars.fundamentals.trajectory = { dir, score, confidence, reason }`
@@ -1913,9 +1914,10 @@ numbers `grades-daily.json` keeps. Nothing scores.
 
 **Measured.** `lib/shadow-research.mjs` runs in every full bake and in
 `regen-picks`: for each logged key, the rank correlation with each name's
-forward 5- and 10-session return on every shadow day (mean over all days,
-halves in date order, a partial correlation with the grade total held fixed,
-and a t-statistic on non-overlapping days), plus the same key on the decided
+**adjusted move** over the next 5 and 10 sessions on every shadow day (mean
+over all days, halves in date order, a partial correlation with the grade
+total held fixed, and a t-statistic on non-overlapping days beside each
+number), plus the same key on the decided
 Top Picks trades that froze it (side-signed value against option P&L). The
 market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
@@ -1924,7 +1926,28 @@ and the board's "Shadow signals" test reads pass / fail from the agreed bar:
 40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
 more with the same sign in both halves, and the same sign at 0.02 or more
 after the grade. A key that clears it is a candidate; the owners promote.
-CLI: `node scripts/diagnose-grade-ic.mjs`. Test: `npm run test:shadow-research`.
+Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
+prints an older offline version on raw returns.)
+
+*One yardstick (2026-12-22, `lib/ic-bar.mjs`).* The adjusted move is the
+stock's return less its own 60-session beta x SPY's, less its sector peers'
+average: the residual the grade research has always scored the grade on
+(`adjustedMovesAt` in `lib/grade-research.mjs`). Until this date shadow keys
+and the loop's inputs were scored on raw returns, which pays a key for picking
+high-beta names in a rising market. The event read uses the same move; market
+gauges still face SPY's own return, and the trade read the option P&L. The bar
+also gained two limits, because in a simulation the old one passed about four
+in ten keys that were pure noise: a **t of 2.5 or more** either way on days
+whose 10-session windows do not overlap, and a **10% false-discovery check**
+(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
+A key that is large and stable but not there yet reads "No clear answer", not
+"Fails". The price is slow verdicts: 40 days hold four windows that do not
+overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
+keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
+days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
+back to raw returns and says so (`move: "raw"`). The board's rank-skill line
+shows the grade on the same move with its t (`gradeRankIc`); the two dated
+direction-skill tests keep the raw move they were registered on.
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`
@@ -2307,7 +2330,7 @@ the rest unchanged):
 |---|---|---|
 | `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. | `crowd.json`, the day's shadow row |
 | `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
-| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
+| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. Since 2026-12-22 one clause says what growth the price needs over five years and how often companies growing as fast delivered it (`VALUATION_OUTSIDE_VIEW`, docs/valuation-lab.md "Reality checks"); it adds the tag `outside` to the grader stamp (`2026-12-22-full:...`). | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
 | `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
 | `PICKS_GRADER_ENGINES` | STRATEGY ENGINES: the engines' open trades on the name (same side or opposite), their closes there in the last 30 days and the Fundamentals standing rank. | `engines-record.json`, `engines-state.json` |
 | `PICKS_GRADER_CHART` | CHART READ (2026-12-04): the code chart read's one line from `lib/technical-analysis.mjs` (`taSnapshot`): trend votes out of seven (EMA and SMA stacks, the 100-session regression line, ADX, Supertrend, Ichimoku, swings), the volume read (OBV, Chaikin money flow), the Fibonacci give-back of the last swing leg and the nearest support / resistance zones. Placed after TECHNICAL STRUCTURE, at most 420 characters (about 60-100 tokens). Adds `chart` to the grader context stamp (`2026-12-04-full:...`). | `technicals.ta` in `<SYM>.json` |
@@ -2332,6 +2355,35 @@ the crowd lines about 120 more; a name with four news events and two earlier
 ones reaches about 1,100, a quiet name about 400. At most about 24 grader calls
 a day, that is at most about 26,000 tokens, under $0.06 a day at the Sonnet
 input rate. No new call, download, function or workflow. Test: `node scripts/grader-context-smoke.mjs`.
+
+## Stock pay counts as a cost, December 22, 2026
+
+Reported free cash flow adds stock-based pay back as if paying staff in shares
+were free. Owners pay for it, either by being diluted or by buying the shares
+back. `lib/stock-pay.mjs` takes it out: free cash flow for the last four
+quarters less stock pay for the same four quarters, both from the quarterly
+cash-flow statement the build already reads (no new request).
+
+- The free cash flow vote (±1) reads the figure after stock pay. A company
+  whose cash flow is positive only because staff are paid in shares moves from
+  +1 to -1, two points on the fundamentals pillar. Nothing changes for a
+  company whose cash flow is bigger than its stock pay.
+- The AI grader's one-word free cash flow read (positive or negative) follows
+  the same figure and says so.
+- A company whose four newest quarters do not carry both numbers (many foreign
+  filers) keeps the reported figure. A company with no reported figure still
+  gets no vote.
+- The Fundamentals engine's rank (docs/engines.md) and the Valuation lab's
+  cash-flow margin (docs/valuation-lab.md) use the same number.
+- Three yes/no checks keep the reported figure: the capital spending vote's
+  extra penalty for negative cash flow, the Stock Picks quality gate and the
+  Sector Rotation recovery gate. The two gates also ask for a positive net
+  margin, which already counts stock pay as an expense.
+
+New record trades carry `stockPayVersion`, and the Track Record draws a dated
+divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
+`FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
+`node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
 

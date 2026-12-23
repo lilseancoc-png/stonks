@@ -3,6 +3,7 @@ import { ownerSettingsClient, ownerDisplayBoot } from './owner-settings-client.m
 import { ownerTradesClient } from './owner-trades-client.mjs';
 import { runningCostsClient } from './running-costs-client.mjs';
 import { dataArchiveClient } from './data-archive-client.mjs';
+import { nightlyAnalystClient } from './nightly-analyst-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
 import { storylinesClient } from './storylines-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
@@ -311,6 +312,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
+    if (!HAS_OWNER_ACCESS && typeof nightlyAnalyst !== 'undefined') nightlyAnalyst.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
     if (!HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
@@ -4427,7 +4429,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4974,6 +4976,7 @@ ${renderExportBindings()}
       if (name === 'my-trades') ownerTrades.load();
       if (name === 'running-costs') runningCosts.load();
       if (name === 'data-archive') dataArchive.load();
+      if (name === 'nightly-analyst') nightlyAnalyst.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -5773,6 +5776,8 @@ ${renderExportBindings()}
       // Company credit (2026-12-01): the stock's own bond spread, its trend
       // and distress read, and its ratings (lib/company-credit.mjs).
       state.credit = entry.credit || null;
+      // Red flags in the company's own SEC filings (lib/filing-flags.mjs).
+      state.filingFlags = entry.filingFlags || null;
       state.social = entry.social || null;
       // Earnings history (last ~8 prints + the upcoming one) — baked by
       // build.mjs' earnings-history pass. Older data (pre-feature) lacks the
@@ -6980,6 +6985,23 @@ ${renderExportBindings()}
     out += fundMetric('CDS spread', 'Not shown' + sub([c.cdsNote || 'paid data']));
     return out;
   }
+  // The SEC filing check (2026-12-22): late-filing notices, withdrawn
+  // statements, auditor changes, and what the newest report says about its
+  // controls and its ability to keep going. Then its largest customers.
+  function filingFlagMetricsHtml(ff){
+    if (!ff) return '';
+    var link = ff.report && String(ff.report.link || '').indexOf('https://') === 0 ? ' <a href="' + escapeHtml(ff.report.link) + '" target="_blank" rel="noopener">' + escapeHtml(ff.report.form || 'Report') + '</a>' : '';
+    var word = ff.level === 'serious' ? 'Red flag' : ff.level === 'watch' ? 'Watch' : ff.level === 'clear' ? 'Clear' : 'Newest report not read yet';
+    return fundMetric('SEC filing check', word + ' <span class="opt-fund-metric-sub">' + escapeHtml(ff.read || '') + link + '</span>', ff.level === 'serious' ? 'neg' : ff.level === 'watch' ? 'warn' : ff.level === 'clear' ? 'pos' : null);
+  }
+  function customerMetricsHtml(c){
+    if (!c) return '';
+    var one = c.customers || [], list = one.length ? one : (c.groups || []);
+    if (!list.length) return '';
+    var head = one.length ? Math.round(one[0].share * 100) + '% from the largest' : Math.round(list[0].share * 100) + '% from ' + escapeHtml(list[0].name);
+    var sub = (one.length > 1 ? one.map(function(x){ return x.name + ' ' + Math.round(x.share * 100) + '%'; }).join(', ') + ' · ' : '') + (c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + (c.periodEnd || '');
+    return fundMetric('Largest customers', head + ' <span class="opt-fund-metric-sub">' + escapeHtml(sub) + '</span>', one.length && one[0].share >= 0.25 ? 'warn' : null);
+  }
   function renderFundamentals(sym){
     var box = $('opt-fundamentals');
     if (!box) return;
@@ -7065,8 +7087,18 @@ ${renderExportBindings()}
       metrics += fundMetric('Credit rating', escapeHtml(cr.rating) + crSub, crTone);
     }
     metrics += creditMetricsHtml(state.credit);
+    metrics += filingFlagMetricsHtml(state.filingFlags);
+    metrics += customerMetricsHtml(f.segments && f.segments.concentration);
     metrics += fundMetric('Free cash flow · Yahoo snapshot (period unverified)', fmtBigDollars(f.freeCashFlow),
       f.freeCashFlow != null ? (f.freeCashFlow > 0 ? 'pos' : 'neg') : null);
+    // Pay in shares is a cost the cash-flow statement adds back
+    // (lib/stock-pay.mjs): the same four quarters with it taken out.
+    if (f.stockPay && f.stockPay.fcfAfter != null){
+      var sp = f.stockPay, spCur = f.financialCurrency || 'USD';
+      metrics += fundMetric('Free cash flow after stock pay · 4 quarters to ' + (sp.asOf || ''), fmtBigCurrency(sp.fcfAfter, spCur)
+        + ' <span class="opt-fund-metric-sub">stock pay ' + fmtBigCurrency(sp.ttm, spCur) + (sp.pctRevenue != null ? ', ' + sp.pctRevenue.toFixed(1) + '% of revenue' : '') + '</span>',
+        sp.fcfAfter > 0 ? 'pos' : 'neg');
+    }
     metrics += fundMetric('Dividend yield', f.dividendYield != null && f.dividendYield > 0 ? f.dividendYield.toFixed(2) + '%' : null);
     if (f.lastQuarter){
       var lq = f.lastQuarter;
@@ -25884,6 +25916,14 @@ ${renderExportBindings()}
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
     holidays: MARKET_HOLIDAYS
   });
+  // Nightly analyst page (lib/nightly-analyst.mjs, docs/nightly-analyst.md):
+  // the note the evening AI run writes from the day's records. Display only.
+  var nightlyAnalyst = (${nightlyAnalystClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    lineSvgHtml: lineSvgHtml,
+    lineLegendHtml: lineLegendHtml
+  });
   // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
   // suggestions with Approve / Skip (records the choice only), record, journal.
   var eventDesk = (${eventDeskClient.toString()})(window, document, {
@@ -37968,6 +38008,8 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
+    { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -38036,9 +38078,11 @@ ${renderExportBindings()}
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){

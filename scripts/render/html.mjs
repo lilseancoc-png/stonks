@@ -18,6 +18,7 @@ import { ownerSettingsSection } from './owner-settings-client.mjs';
 import { ownerTradesSection } from './owner-trades-client.mjs';
 import { runningCostsSection } from './running-costs-client.mjs';
 import { dataArchiveSection } from './data-archive-client.mjs';
+import { nightlyAnalystSection } from './nightly-analyst-client.mjs';
 import { eventDeskSection } from './event-desk-client.mjs';
 import { storylinesSection } from './storylines-client.mjs';
 import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } from './site-map.mjs';
@@ -63,6 +64,7 @@ const SIDE_NAV_ICONS = {
   'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
+  'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
   'pending-buyouts': '<rect x="2" y="5" width="8" height="14" rx="2"/><rect x="14" y="5" width="8" height="14" rx="2"/><path d="M7 12h10m-3-3 3 3-3 3"/>',
   home: '<path d="m3 9.8 9-7.3 9 7.3V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20Z"/><path d="M9.5 21.5V14h5v7.5"/>',
   brief: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V6"/><path d="M18 14h-8M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>',
@@ -2481,6 +2483,9 @@ ${i18nHeadScript()}
   </div>
   <div class="page-pane" id="page-pane-owner-market-brief" role="tabpanel" aria-labelledby="page-tab-owner-market-brief" hidden>
     ${ownerMarketBriefSection()}
+  </div>
+  <div class="page-pane" id="page-pane-nightly-analyst" role="tabpanel" aria-labelledby="page-tab-nightly-analyst" hidden>
+    ${nightlyAnalystSection()}
   </div>
   <div class="page-pane" id="page-pane-market" role="tabpanel" aria-labelledby="page-tab-market" hidden>
   <div class="mr-line" data-mr-line="market" role="region" aria-label="Market risk reads" hidden></div>

@@ -77,6 +77,12 @@ assert.ok(stamped, 'the fixture has an open Technicals trade');
 Object.assign(stamped, { netted: { by: 'flagship', mult: 0.5 }, flowVote: { score: 72, n: 3 } });
 assert.ok(view.variants && view.variants.rows.length, 'the fixture has variants');
 view.variants.rows[0].projected = { date: '2027-09-01', done: false, onTime: false, perWeek: 0.4 };
+// Rule cards (2026-12-22): one step with a card whose decision is due, one
+// that should have a card and has none.
+const cardSteps = view.engines.find((e) => e.id === 'technicals').rules.steps;
+assert.ok(cardSteps.length >= 2, 'the fixture has two Technicals rules steps');
+cardSteps.at(-1).card = { measure: 'average result a trade against the old rule', unit: 'points a trade', expected: 0.4, smallest: 0.2, decide: '2026-11-19', basis: 'history test, 1,158 trades', decided: null, due: true };
+cardSteps.at(-2).card = { missing: true };
 { const fe = view.engines.find((e) => e.id === 'fundamentals'); fe.learning = { ...(fe.learning || {}), measureOnly: true, would: { since: '2026-12-02', bar: 64, paused: null, muted: ['Top of the rank'], cells: [], log: [{ date: '2026-12-02', text: 'Measure only, not applied: raised the bar to 64' }] } }; }
 const acc = { builtAtIso: view.runIso, open: [fx.flagship], closed: [] };
 let owner = true, haveFile = true;
@@ -374,6 +380,12 @@ try {
       const trialSetups = e.setups.filter((x) => x.trial).length;
       check((await s.page.locator('#eng-setups .eng-trial').count()) === trialSetups, id + ': paper-trial setups carry the badge (' + trialSetups + ')');
       check(/Change log/.test(text) && /Shadow trades/.test(text), id + ': change log and shadow trades');
+      // Only once the shipped app.js carries the renderer (see the history note).
+      if (id === 'technicals' && (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('engRuleCard')) {
+        const steps = await s.page.locator('.eng-rules-steps').innerText();
+        check(/Expected: \+0\.4 points a trade \(average result a trade against the old rule\)\. Smallest that matters: \+0\.2\. Decided by .*19.*Basis: history test, 1,158 trades/.test(steps) && /Decision due/i.test(steps), 'a rule card shows its expected effect, its smallest useful effect and that its decision is due');
+        check((steps.match(/No expected effect was written down for this rule/g) || []).length === 1, 'only a step that needs a card and has none says so');
+      }
       if (e.setups.some((x) => x.startsOnShadow)) check(/Started on shadow/.test(text), id + ': shadow-start setups are marked');
       if (id === 'reversion') check(/Own contract: about 0\.30 delta, 14 to 35 days/.test(await s.page.locator('#eng-setups').innerText()) && /Own exits: \+30% take-profit, -60% stop/.test(await s.page.locator('#eng-setups').innerText()), 'reversion: the washout bounce shows its own contract and stop');
       if (id === 'technicals' || id === 'reversion') check(/retired/i.test(await s.page.locator('#eng-setups').innerText()), id + ': the retired put setup is marked');
