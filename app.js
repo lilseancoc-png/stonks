@@ -261,9 +261,9 @@
   }
 
 
-  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, annual report changes.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA, NFL, MLB and soccer research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-mlb","MLB","Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks","MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.",0,""],["sports-soccer","Soccer","Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks","Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
+  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["nightly-analyst","Nightly analyst","AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings","Each trading evening an AI reads the day's trades, fills, data checks and AI spend, and writes a short note with charts.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, changes in company reports.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA, NFL, MLB and soccer research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-mlb","MLB","Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks","MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.",0,""],["sports-soccer","Soccer","Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks","Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
   // Merged pages: hub id -> [label, blurb]. A page's hub is item[5].
-  var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read and the market themes behind it."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
+  var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read, the market themes behind it and the nightly AI note."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
   var RECENT_KEY = 'stonks-recent-v1';
   function wfReadRecent(){
     try {
@@ -2859,7 +2859,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var W = 168, H = 92, P = 6;
       var cards = list.map(function(e){
         var path = e.path;
-        var im = e.impliedMovePct != null ? Number(e.impliedMovePct) : e.impliedMoveEstPct != null ? Number(e.impliedMoveEstPct) : null;
+        // The implied move is stored as a fraction (0.065 = ±6.5%), like movePct.
+        var im = e.impliedMovePct != null ? Number(e.impliedMovePct) * 100 : e.impliedMoveEstPct != null ? Number(e.impliedMoveEstPct) * 100 : null;
         var vals = path.filter(function(v){ return v != null; }).map(function(v){ return v * 100; });
         var top = Math.max(2, Math.max.apply(null, vals.map(Math.abs)), im || 0) * 1.12;
         function X(i){ return P + i * (W - 2 * P) / (path.length - 1); }
@@ -3062,16 +3063,23 @@ function recoveryEvidence(row, data, now = Date.now()) {
         html += '<div class="stp-callout"><b>Next report: ' + escapeHtml(dateLabel(next.date)) + '</b>' +
           (next.session === 'AM' ? ' before the open' : next.session === 'PM' ? ' after the close' : '') +
           (next.daysUntil != null ? ' · in ' + escapeHtml(String(next.daysUntil)) + ' days' : '') +
-          (next.impliedMovePct != null ? ' · options price a move of about ±' + num(next.impliedMovePct, 1) + '%' : '') + '</div>';
+          (next.impliedMovePct != null ? ' · options price a move of about ±' + num(next.impliedMovePct * 100, 1) + '%' : '') + '</div>';
       }
       if (events.length){
+        // The 19:00 ET after-hours read (since 2026-12-22): shown only once a
+        // listed report has one, so older rows stay a four-number table.
+        var hasAh = events.some(function(e){ return e.ahMovePct != null; });
         html += '<section class="stp-sec"><h3 class="stp-h3">Last ' + events.length + ' reports</h3><div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr>' +
-          '<th scope="col">Date</th><th scope="col" class="num">EPS</th><th scope="col" class="num">Estimate</th><th scope="col" class="num">Surprise</th><th scope="col" class="num">Next-day move</th></tr></thead><tbody>' +
+          '<th scope="col">Date</th><th scope="col" class="num">EPS</th><th scope="col" class="num">Estimate</th><th scope="col" class="num">Surprise</th>' +
+          (hasAh ? '<th scope="col" class="num"><span data-tip="Move from the close to 7 PM ET on the report evening, for reports after the close">After hours</span></th>' : '') +
+          '<th scope="col" class="num">Next-day move</th></tr></thead><tbody>' +
           events.map(function(e){
-            // movePct / gapPct are stored as fractions (0.0325 = +3.25%).
+            // movePct / gapPct / ahMovePct are stored as fractions (0.0325 = +3.25%).
             var move = e.movePct != null ? e.movePct * 100 : (e.gapPct != null ? e.gapPct * 100 : null);
             return '<tr><td>' + escapeHtml(dateLabel(e.date)) + '</td><td class="num">' + (e.epsActual != null ? num(e.epsActual) : '—') + '</td><td class="num">' + (e.epsEstimate != null ? num(e.epsEstimate) : '—') + '</td>' +
-              '<td class="num">' + chg(e.surprisePct, 1) + '</td><td class="num">' + chg(move, 1) + '</td></tr>';
+              '<td class="num">' + chg(e.surprisePct, 1) + '</td>' +
+              (hasAh ? '<td class="num">' + chg(e.ahMovePct != null ? e.ahMovePct * 100 : null, 1) + '</td>' : '') +
+              '<td class="num">' + chg(move, 1) + '</td></tr>';
           }).join('') + '</tbody></table></div></section>';
       }
       html += earningsMinisHtml(events);
@@ -3114,6 +3122,19 @@ function recoveryEvidence(row, data, now = Date.now()) {
       }
       return null;
     }
+    // Odds from option prices (lib/option-odds.mjs, 2026-12-22): the chance of
+    // closing past each key price, and of touching it, by each date.
+    function optionOddsHtml(o){
+      if (!o || !(o.expiries || []).length) return '';
+      function chance(p){ return p == null ? '—' : p < 0.01 ? 'under 1%' : p > 0.99 ? 'over 99%' : Math.round(p * 100) + '%'; }
+      function dayOf(iso){ return new Date(String(iso) + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); }
+      function whole(x){ return x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : money(x); }
+      return '<section class="stp-sec" id="stp-opt-odds"><h3 class="stp-h3">Odds from option prices</h3><div class="stp-table-wrap"><table class="stp-table" data-nosort><thead><tr><th scope="col">Price</th>' +
+        o.expiries.map(function(e){ return '<th scope="col" class="num">By ' + escapeHtml(dayOf(e.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td>Range covering 80%</td>' + o.expiries.map(function(e){ return '<td class="num">' + (e.lo != null && e.hi != null ? whole(e.lo) + ' to ' + whole(e.hi) : '—') + '</td>'; }).join('') + '</tr>' +
+        (o.levels || []).map(function(l){ return '<tr><td>' + (l.side === 'below' ? 'Below ' : 'Above ') + whole(l.price) + '<br><span class="stp-stat-sub">' + escapeHtml(l.label) + '</span></td>' + l.odds.map(function(x){ return '<td class="num">' + (x ? chance(x.past) + '<br><span class="stp-stat-sub">touches it: ' + chance(x.touch) + '</span>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="stp-src">The chance of closing past each price on that date, and of touching it on the way (about twice that). This is what option prices say, not a forecast: they hold a premium for fear, so big drops look more likely than they have been on average.' + (o.asOf ? ' As of ' + escapeHtml(ago(o.asOf)) + '.' : '') + '</p></section>';
+    }
     function tabOptions(){
       var d = state.data || {};
       var sym = state.sym;
@@ -3127,6 +3148,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         '<div class="stp-stat"><span class="stp-stat-k">Expected move</span><b>' + (em ? '±' + num(em.pct, 1) + '%' : '—') + '</b>' +
           (em ? '<span class="stp-stat-sub">by ' + escapeHtml(new Date(em.exp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })) + ' (about ' + money(em.dollars) + ')</span>' : '') + '</div>' +
       '</div>';
+      html += optionOddsHtml(d.optionOdds);
       html += '<section class="stp-sec"><h3 class="stp-h3">Where the open contracts are</h3><div id="stp-grid">' + chainGridHtml(d) + '</div></section>';
       return oiData().then(function(oi){
         var row = (oi.tickers || []).filter(function(r){ return r && r.symbol === sym; })[0];
@@ -4558,7 +4580,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       { label: 'Leveraged net, 3 years', nosort: true, cell: function(r){ return crowdSpark(r.history, 1, fmtK, r.label + ' leveraged-fund net'); } },
     ];
     return h + VIEWS.tableHtml(cols, rows, { key: 'crowd-cot', empty: 'No contracts.' }) +
-      '<p class="crd-note">Net = long minus short contracts held by each group on the report Tuesday. Leveraged funds are the fast money; asset managers are the slow money; dealers take the other side. A reading far from its own three-year range is unusual, not a direction.</p>';
+      '<p class="crd-note">Net = long minus short contracts held by each group on the report date; changes are against the report about a week earlier. Leveraged funds are the fast money; asset managers are the slow money; dealers take the other side. A reading far from its own three-year range is unusual, not a direction.</p>';
   }
   function crowdMarginHtml(d){
     var md = d.marginDebt;
@@ -4716,8 +4738,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var indexes = rows.filter(function(r){ return r.isIndex; });
     var pre = p.preopen && p.preopen.bySymbol ? p.preopen.bySymbol : null;
     var cols = [
-      { label: 'Name', cell: function(r){ return r.isIndex ? '<b>' + escapeHtml(r.symbol) + '</b>' : vnSym(r.symbol); }, sort: function(r){ return r.symbol; } },
-      { label: 'Perp mark', num: true, cell: function(r){ return r.markPx == null ? '—' : '$' + Number(r.markPx).toFixed(2); }, sort: function(r){ return r.markPx; } },
+      { label: 'Name', cell: function(r){ return r.isIndex ? '<b>' + escapeHtml(r.label || r.symbol) + '</b> <small class="crd-dim" title="Tracks a Kalshi index series on its own scale, not the index level">Kalshi index</small>' : vnSym(r.symbol); }, sort: function(r){ return r.label || r.symbol; } },
+      { label: 'Perp mark', num: true, title: 'Per share (Kalshi quotes each contract as 0.02 shares)', cell: function(r){ return r.markPx == null ? '—' : (r.isIndex ? '' : '$') + Number(r.markPx).toFixed(2); }, sort: function(r){ return r.markPx; } },
       { label: 'vs last US close', num: true, title: 'Perp mark against the stock\'s last confirmed daily close', cell: function(r){ return vnChg(r.vsRefClosePct, 2) + (r.refClose != null ? ' <small class="crd-dim">$' + Number(r.refClose).toFixed(2) + '</small>' : ''); }, sort: function(r){ return r.vsRefClosePct; } },
       { label: 'Pre-open today', num: true, title: 'Where the perp stood at about 09:00 ET against the prior close', cell: function(r){ var q = pre && pre[r.symbol]; return q ? vnChg(q.vsRefClosePct, 2) : '<span class="vt-na">—</span>'; }, sort: function(r){ var q = pre && pre[r.symbol]; return q ? q.vsRefClosePct : null; } },
       { label: '24h', num: true, cell: function(r){ return vnChg(r.dayChangePct, 2); }, sort: function(r){ return r.dayChangePct; } },
@@ -4731,7 +4753,32 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var totals = '<p class="crd-fact">' + (p.covered || 0) + ' covered stocks have a perp; open interest across them ' + crowdUsd(p.totalOiUsd) + (p.dexes ? '; venues read: ' + p.dexes.map(function(x){ return escapeHtml(x.dex) + ' (' + x.assets + ')'; }).join(', ') : '') + (pre && p.preopen.asOf ? '; pre-open snapshot ' + escapeHtml(vnWhen(p.preopen.asOf)) : '') + '.</p>';
     return h + totals + VIEWS.tableHtml(cols, stocks, { key: 'crowd-perps', empty: 'No covered stock has a listed perp.' }) +
       (indexes.length ? '<h4 class="crd-h4">Index perps</h4>' + VIEWS.tableHtml(cols, indexes, { key: 'crowd-perps-idx', tall: false, empty: '' }) : '') +
-      '<p class="crd-note">These contracts trade around the clock on a crypto venue against an oracle of the stock price, so the gap to the last US close is the weekend and overnight move that market is pricing. Funding is what the crowded side pays every hour to stay in. Small open interest means a few traders can move it.</p>';
+      '<p class="crd-note">These contracts trade around the clock on a crypto venue against an oracle of the stock price, so the gap to the last US close is the weekend and overnight move that market is pricing. Funding is what the crowded side pays every hour to stay in. Small open interest means a few traders can move it.</p>' +
+      crowdKalshiPerpsHtml(d);
+  }
+  // Kalshi's stock perps (2026-12-22): a US, CFTC-regulated venue, read the
+  // same way, shown apart because funding is daily, not hourly.
+  function crowdKalshiPerpsHtml(d){
+    var p = d.kalshiPerps;
+    var h = '<div class="crd-sub">' + crowdHead('Stock perpetuals on Kalshi', p, p && p.note);
+    if (!p || !p.bySymbol) return h + crowdEmpty('No Kalshi perps read yet. The first live builds show which covered stocks Kalshi lists.') + '</div>';
+    var rows = Object.keys(p.bySymbol).map(function(s){ return p.bySymbol[s]; });
+    var pre = p.preopen && p.preopen.bySymbol ? p.preopen.bySymbol : null;
+    var cols = [
+      { label: 'Name', cell: function(r){ return r.isIndex ? '<b>' + escapeHtml(r.label || r.symbol) + '</b> <small class="crd-dim" title="Tracks a Kalshi index series on its own scale, not the index level">Kalshi index</small>' : vnSym(r.symbol); }, sort: function(r){ return r.label || r.symbol; } },
+      { label: 'Perp mark', num: true, title: 'Per share (Kalshi quotes each contract as 0.02 shares)', cell: function(r){ return r.markPx == null ? '—' : (r.isIndex ? '' : '$') + Number(r.markPx).toFixed(2); }, sort: function(r){ return r.markPx; } },
+      { label: 'vs last US close', num: true, title: 'Perp mark against the stock\'s last confirmed daily close', cell: function(r){ return vnChg(r.vsRefClosePct, 2) + (r.refClose != null ? ' <small class="crd-dim">$' + Number(r.refClose).toFixed(2) + '</small>' : ''); }, sort: function(r){ return r.vsRefClosePct; } },
+      { label: 'Pre-open today', num: true, title: 'Where the perp stood at about 09:00 ET against the prior close', cell: function(r){ var q = pre && pre[r.symbol]; return q ? vnChg(q.vsRefClosePct, 2) : '<span class="vt-na">—</span>'; }, sort: function(r){ var q = pre && pre[r.symbol]; return q ? q.vsRefClosePct : null; } },
+      { label: 'Funding, last day', num: true, title: 'The latest daily funding rate, % of the mark; positive means longs pay shorts', cell: function(r){ return r.fundingPct == null ? '<span class="vt-na">—</span>' : (r.fundingPct > 0 ? '+' : '') + vnNum(r.fundingPct, 3) + '%'; }, sort: function(r){ return r.fundingPct; } },
+      { label: 'Funding, 5-day average', num: true, cell: function(r){ return r.fundingAvg5Pct == null ? '<span class="vt-na">—</span>' : (r.fundingAvg5Pct > 0 ? '+' : '') + vnNum(r.fundingAvg5Pct, 3) + '%'; }, sort: function(r){ return r.fundingAvg5Pct; } },
+      { label: 'Open interest', num: true, cell: function(r){ return crowdUsd(r.oiUsd); }, sort: function(r){ return r.oiUsd; } },
+      { label: 'Volume, 24h', num: true, cell: function(r){ return crowdUsd(r.dayVolumeUsd); }, sort: function(r){ return r.dayVolumeUsd; } },
+      { label: 'Mark vs stock', num: true, title: 'Perp mark against the stock price Kalshi marks it to', cell: function(r){ return vnChg(r.premiumPct, 3); }, sort: function(r){ return r.premiumPct; } },
+      { label: 'Mark, recent builds', nosort: true, cell: function(r){ return crowdSpark(r.history, 1, function(v){ return (r.isIndex ? '' : '$') + Number(v).toFixed(2); }, (r.label || r.symbol) + ' Kalshi perp mark'); } },
+    ];
+    var totals = '<p class="crd-fact">' + (p.covered || 0) + ' covered stocks have a Kalshi perp (' + (p.markets || 0) + ' listed in all); open interest across them ' + crowdUsd(p.totalOiUsd) + (pre && p.preopen.asOf ? '; pre-open snapshot ' + escapeHtml(vnWhen(p.preopen.asOf)) : '') + '.</p>';
+    return h + totals + VIEWS.tableHtml(cols, rows, { key: 'crowd-kperps', empty: 'No covered stock has a Kalshi perp.' }) +
+      '<p class="crd-note">Kalshi\'s perps trade from Sunday 6 PM to Friday 5 PM ET, so the gap to the last US close is the overnight and weekend move its traders are pricing. Funding is paid once a day at the US close by the side the perp leans to. These are facts only; the site does not trade them.</p></div>';
   }
 
   // ---- Page ----
@@ -6972,7 +7019,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var r = t.read || {};
     switch (t.id) {
       case 'early-look': case 'dec7-input-test':
-        return r.avgIc == null ? 'No complete runs yet.' : 'Rank correlation ' + evbNum(r.avgIc, 3) + ', positive in ' + evbRate(r.positiveShare) + ' of runs.';
+        return r.avgIc == null ? 'No complete runs yet.' : 'Rank correlation ' + evbNum(r.avgIc, 3) + ' (' + (evbT(r.t) || 'no t yet') + '), positive in ' + evbRate(r.positiveShare) + ' of runs.';
       case 'macro-context':
         return r.winPct == null ? 'No decided trades under the new grade yet.' : 'New grade ' + evbRate(r.winPct) + ' win, ' + evbPct(r.avgPnl) + ' avg · before: ' + evbRate(r.priorWinPct) + ' win, ' + evbPct(r.priorAvgPnl) + ' avg (' + (r.priorN || 0) + ').';
       case 'random-control':
@@ -6989,7 +7036,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         return r.winPct == null ? 'No decided event trades yet.' : 'Event ' + evbRate(r.winPct) + ' win, ' + evbPct(r.avgPnl) + ' avg · regular ' + evbRate(r.regularWinPct) + ' win, ' + evbPct(r.regularAvgPnl) + ' avg (' + (r.regularN || 0) + ').';
       case 'shadow-signals':
         if (!r.keys) return 'Rows accumulate once a trading day in grades-daily.';
-        return r.keys + ' keys logged, ' + r.measured + ' with enough evidence, ' + (r.trades || 0) + ' decided trades carry a snapshot' + (r.passing && r.passing.length ? ' · clearing the bar: ' + r.passing.join(', ') : '') + (r.failing && r.failing.length ? ' · failing: ' + r.failing.join(', ') : '') + '.';
+        return r.keys + ' keys logged, ' + r.measured + ' judged, ' + (r.trades || 0) + ' decided trades carry a snapshot' + (r.watching && r.watching.length ? ' · worth watching: ' + r.watching.join(', ') : '') + (r.passing && r.passing.length ? ' · passed: ' + r.passing.join(', ') : '') + (r.failing && r.failing.length ? ' · failing: ' + r.failing.join(', ') : '') + '.';
       case 'regime-switch-books':
         return r.switchAvgPnl == null && r.baseAvgPnl == null ? 'The paper books open at the next Top Picks run.' : 'Switch book ' + evbRate(r.switchWinPct) + ' win, ' + evbPct(r.switchAvgPnl) + ' avg · same rules ' + evbRate(r.baseWinPct) + ' win, ' + evbPct(r.baseAvgPnl) + ' avg.';
       case 'regime-grader-by-cell':
@@ -7001,14 +7048,15 @@ function recoveryEvidence(row, data, now = Date.now()) {
       default: return '';
     }
   }
-  function evbOutcomesHtml(o){
+  function evbOutcomesHtml(o, rk){
     if (!o || !o.rows) return '<p class="hint">Outcome rows start with the first Top Picks run after this deploys; each horizon fills as its close arrives.</p>';
     var head = '<thead><tr><th scope="col">Group</th><th scope="col" class="num">Names</th><th scope="col" class="num">Hit rate</th><th scope="col" class="num">Avg move, trade side</th></tr></thead>';
     var hz = ['r1', 'r5', 'r10', 'r20'].map(function(k){ return '<tr><td>' + k.slice(1) + ' session' + (k === 'r1' ? '' : 's') + ' later</td>' + evbGroupCell(o.horizons && o.horizons[k]) + '</tr>'; }).join('');
     var bands = ['7+', '4-7', '2-4', '0-2'].map(function(b){ return '<tr><td>Grade ' + b + '</td>' + evbGroupCell(o.bands && o.bands[b]) + '</tr>'; }).join('');
     var mk = ['risk-on', 'neutral', 'risk-off'].map(function(m){ return '<tr><td>' + m.charAt(0).toUpperCase() + m.slice(1) + ' market</td>' + evbGroupCell(o.markets && o.markets[m]) + '</tr>'; }).join('');
     var oc = [['pick', 'Shipped as a pick'], ['gate', 'Turned away by a rule'], ['below-bar', 'Below the trade bar'], ['open', 'Already open']].map(function(p){ return '<tr><td>' + p[1] + '</td>' + evbGroupCell(o.outcomes && o.outcomes[p[0]]) + '</tr>'; }).join('');
-    var ic = o.ic && o.ic.runs ? '<p class="evb-note">Rank skill: across ' + o.ic.runs + ' run' + (o.ic.runs === 1 ? '' : 's') + ' with a 10-day outcome, the grade\'s rank correlation with the next 10 sessions averages <strong>' + evbNum(o.ic.avg, 3) + '</strong> and is positive in <strong>' + evbRate(o.ic.positiveShare) + '</strong> of runs.</p>' : '<p class="evb-note">Rank skill needs runs whose 10-day outcome has arrived.</p>';
+    var ra = rk && rk.adjusted, rr = rk && rk.raw;
+    var ic = o.ic && o.ic.runs ? '<p class="evb-note">Rank skill: ' + (ra ? 'once each name\'s market beta and sector average are taken out, the grade\'s rank correlation with the next 10 sessions averages <strong>' + evbNum(ra.avg, 3) + '</strong> (' + (evbT(ra.t) || 'no t yet') + ', ' + ra.indep + ' run day' + (ra.indep === 1 ? '' : 's') + ' that do not overlap) over ' + ra.runs + ' run' + (ra.runs === 1 ? '' : 's') + ', positive in <strong>' + evbRate(ra.positiveShare) + '</strong>. On the raw move, which the two direction skill tests above were set on, it averages ' : 'across ' + o.ic.runs + ' run' + (o.ic.runs === 1 ? '' : 's') + ' with a 10-day outcome, the grade\'s rank correlation with the raw move over the next 10 sessions averages ') + '<strong>' + evbNum(o.ic.avg, 3) + '</strong>' + (rr && evbT(rr.t) ? ' (' + evbT(rr.t) + ')' : '') + ' and is positive in <strong>' + evbRate(o.ic.positiveShare) + '</strong> of runs.</p>' : '<p class="evb-note">Rank skill needs runs whose 10-day outcome has arrived.</p>';
     var cover = '<p class="evb-note">' + o.rows + ' name-rows from ' + o.runs + ' run' + (o.runs === 1 ? '' : 's') + ' on ' + o.days + ' day' + (o.days === 1 ? '' : 's') + (o.first ? ', ' + escapeHtml(evbDate(o.first)) + ' to ' + escapeHtml(evbDate(o.last)) : '') + '; ' + o.complete + ' have a 10-day outcome. Hit rate = share of names that moved the way the grade pointed; the average is signed the same way. Names graded under 1 are left out of the horizon and market rows.</p>';
     var tbl = function(title, body){ return '<div class="evb-sub"><h4>' + title + '</h4><div class="acc-tscroll"><table class="acc-qtable" data-nosort>' + head + '<tbody>' + body + '</tbody></table></div></div>'; };
     return cover + ic + '<div class="evb-grid">' + tbl('By horizon', hz) + tbl('By grade band (10 sessions)', bands) + tbl('By market type (10 sessions)', mk) + tbl('By what the run did (10 sessions)', oc) + '</div>';
@@ -7032,10 +7080,26 @@ function recoveryEvidence(row, data, now = Date.now()) {
   // Shadow-signal table (lib/shadow-research.mjs): every logged candidate's
   // rank correlation with forward returns, alone and with the grade held
   // fixed, and the same key on decided trades.
-  var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'] };
-  function evbIcCell(v){ return '<td class="num ' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3)) + '</td>'; }
+  var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], watch: ['Watch', 'evb-s-ready'], 'size-watch': ['Watch (size)', 'evb-s-ready'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'],
+    'size-collecting': ['Collecting (size)', 'evb-s-collect'], 'size-helps': ['Tells move size', 'evb-s-pass'], 'size-no-help': ['No help on size', 'evb-s-fail'], 'size-unclear': ['Size: no clear answer', 'evb-s-unclear'] };
+  // When a key was judged, and how far its next try is (lib/pass-rule.mjs).
+  function evbVerdictHtml(k){
+    var v = k.verdict, t = k.test || {}; if (!v) return '';
+    return '<div class="evb-q">Judged ' + escapeHtml(evbDate(v.on)) + (v.t == null ? '' : ' at ' + evbT(v.t)) + (t.over ? '' : ' · try ' + t.n + ': ' + (t.days || 0) + ' of ' + t.need + ' new days') + '</div>';
+  }
+  // The move-size read (lib/shadow-move-size.mjs): dealer gamma is scored on
+  // how far a stock moves over five sessions, not on which way.
+  function evbSizeHtml(k){
+    var z = k.size; if (!z) return '';
+    var n3 = function(v){ return v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3); };
+    return '<div class="evb-q">Scored on the size of the next 5 sessions\' move, not its direction: ' + (z.days ? z.days + ' day' + (z.days === 1 ? '' : 's') + ', rank corr. ' + n3(z.ic) + (z.t == null ? '' : ', t ' + Number(z.t).toFixed(2)) + ', halves ' + n3(z.half1) + ' / ' + n3(z.half2) + ', with option prices held fixed ' + n3(z.partial) + '. Below 0 means smaller moves, as the idea predicts.' : 'no day has a move to score yet.') + '</div>';
+  }
+  function evbT(t){ return t == null || !isFinite(t) ? '' : 't ' + Number(t).toFixed(2); }
+  // A rank correlation and, under it, its t value: a number with no t is only
+  // an average.
+  function evbIcCell(v, t){ return '<td class="num ' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3) + '<div class="evb-q">' + (evbT(t) || 'no t yet') + '</div>') + '</td>'; }
   // Event read (2026-12-04): name-days the key fired, the forward 10-session
-  // return beyond SPY's signed by the key, and the share that went its way.
+  // move after beta and sector signed by the key, and the share that went its way.
   function evbEventCell(ev, sparse){
     if (!ev || !ev.n) return '—';
     var m = ev.signedMean == null ? '—' : (ev.signedMean > 0 ? '+' : '') + Number(ev.signedMean).toFixed(2) + '%';
@@ -7049,28 +7113,28 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var r5 = (k.read && k.read['5']) || {}, r10 = (k.read && k.read['10']) || {};
       var st = EVB_KEY_STATUS[k.status] || EVB_KEY_STATUS.collecting;
       var halves = r10.half1 == null ? '—' : (r10.half1 > 0 ? '+' : '') + Number(r10.half1).toFixed(3) + ' / ' + (r10.half2 == null ? '—' : (r10.half2 > 0 ? '+' : '') + Number(r10.half2).toFixed(3));
-      return '<tr><td><strong>' + escapeHtml(k.label || k.key) + '</strong><div class="evb-q">' + escapeHtml(k.key) + (k.crowd ? ' · crowd' : k.distress ? ' · distress' : k.odds ? ' · odds' : k.flow ? ' · option flow' : k.webull ? ' · Webull flow' : k.policy ? ' · policy &amp; news' : '') + '</div></td>' +
+      return '<tr><td><strong>' + escapeHtml(k.label || k.key) + '</strong><div class="evb-q">' + escapeHtml(k.key) + (k.crowd ? ' · crowd' : k.distress ? ' · distress' : k.odds ? ' · odds' : k.flow ? ' · option flow' : k.webull ? ' · Webull flow' : k.policy ? ' · policy &amp; news' : '') + '</div>' + evbSizeHtml(k) + '</td>' +
         '<td class="num">' + (r10.days || 0) + '<div class="evb-q">' + (k.daysLogged || 0) + ' logged</div></td>' +
-        evbIcCell(r5.ic) + evbIcCell(r10.ic) +
-        '<td class="num">' + (r10.t == null ? '—' : Number(r10.t).toFixed(2)) + '</td>' +
+        evbIcCell(r5.ic, r5.t) + evbIcCell(r10.ic, r10.t) +
+        '<td class="num">' + (r10.q == null ? '—' : r10.q < 0.01 ? 'under 1%' : Math.round(r10.q * 100) + '%') + '</td>' +
         '<td class="num">' + (r10.positiveShare == null ? '—' : Math.round(r10.positiveShare * 100) + '%') + '</td>' +
         '<td class="num">' + halves + '</td>' +
-        evbIcCell(r10.partial) +
-        '<td class="num">' + (k.trades && k.trades.n ? k.trades.n + (k.trades.ic == null ? '' : ' · ' + (k.trades.ic > 0 ? '+' : '') + Number(k.trades.ic).toFixed(3)) : '—') + '</td>' +
+        evbIcCell(r10.partial, r10.partialT) +
+        '<td class="num">' + (k.trades && k.trades.n ? k.trades.n + (k.trades.ic == null ? '' : ' · ' + (k.trades.ic > 0 ? '+' : '') + Number(k.trades.ic).toFixed(3) + (evbT(k.trades.t) ? '<div class="evb-q">' + evbT(k.trades.t) + '</div>' : '')) : '—') + '</td>' +
         '<td class="num">' + evbEventCell(k.events, k.sparse) + '</td>' +
         '<td class="num">' + (k.eventTrades && k.eventTrades.n ? k.eventTrades.n + '<div class="evb-q">won ' + (k.eventTrades.winMean == null ? '—' : Number(k.eventTrades.winMean).toFixed(2)) + ' · lost ' + (k.eventTrades.lossMean == null ? '—' : Number(k.eventTrades.lossMean).toFixed(2)) + '</div>' : '—') + '</td>' +
-        '<td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td></tr>';
+        '<td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span>' + evbVerdictHtml(k) + '</td></tr>';
     }).join('');
-    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num">t</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Every name-day the key fired (set and not 0), one per name per 10 sessions: the count, the forward 10-session return beyond SPY signed by the key, the share that went the key’s way and its t statistic. The read for sparse keys the daily rank read cannot measure.">Event days</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
+    var head = '<thead><tr><th scope="col">Signal</th><th scope="col" class="num">Days</th><th scope="col" class="num">IC 5d</th><th scope="col" class="num">IC 10d</th><th scope="col" class="num" title="Of all the keys that read at least this strongly, the share expected to be luck, given how many were measured (Benjamini-Hochberg q value). 10% or less is part of the bar.">False-find chance</th><th scope="col" class="num">Days positive</th><th scope="col" class="num">Halves (10d)</th><th scope="col" class="num">After grade</th><th scope="col" class="num">Trades · IC</th><th scope="col" class="num" title="Every name-day the key fired (set and not 0), one per name per 10 sessions: the count, the 10-session move after market and sector signed by the key, the share that went the key’s way and its t statistic. The read for sparse keys the daily rank read cannot measure.">Event days</th><th scope="col" class="num" title="Decided earnings event plays: count, and the side-signed average among winners and losers">Earnings plays</th><th scope="col">Status</th></tr></thead>';
     var gauges = '';
     if (sh.gauges && sh.gauges.length){
       var gRows = sh.gauges.map(function(g){
-        return '<tr><td><strong>' + escapeHtml(g.label || g.key) + '</strong><div class="evb-q">' + escapeHtml(g.key) + '</div></td><td class="num">' + (g.latest == null ? '—' : Number(g.latest).toLocaleString('en-US', { maximumFractionDigits: 2 })) + '<div class="evb-q">' + escapeHtml(evbDate(g.latestDate)) + '</div></td><td class="num">' + (g.n || 0) + '</td>' + evbIcCell(g.rho) + '</tr>';
+        return '<tr><td><strong>' + escapeHtml(g.label || g.key) + '</strong><div class="evb-q">' + escapeHtml(g.key) + '</div></td><td class="num">' + (g.latest == null ? '—' : Number(g.latest).toLocaleString('en-US', { maximumFractionDigits: 2 })) + '<div class="evb-q">' + escapeHtml(evbDate(g.latestDate)) + '</div></td><td class="num">' + (g.n || 0) + '</td>' + evbIcCell(g.rho, g.t) + '</tr>';
       }).join('');
-      gauges = '<div class="evb-sub"><h4>Market gauges vs SPY, next 10 sessions</h4><p class="evb-note">One value per day for the whole market (Cboe put/call, CFTC positioning, margin debt, leveraged-ETF flows, Kalshi, market short volume, GPU and DRAM prices, AI capex, Resembles now) against SPY\'s forward 10-session return over non-overlapping days. Slow gauges; ' + (sh.days || 0) + ' days cannot judge them, so there is no pass bar here.</p>' +
+      gauges = '<div class="evb-sub"><h4>Market gauges vs SPY, next 10 sessions</h4><p class="evb-note">One value per day for the whole market (Cboe put/call, CFTC positioning, margin debt, leveraged-ETF flows, Kalshi, market short volume, GPU and DRAM prices, AI capex, Resembles now) against SPY\'s own forward 10-session return (nothing taken out: the market is the target) over non-overlapping days. Slow gauges; ' + (sh.days || 0) + ' days cannot judge them, so there is no pass bar here.</p>' +
         '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th scope="col">Gauge</th><th scope="col" class="num">Latest</th><th scope="col" class="num">Days</th><th scope="col" class="num">Rank corr.</th></tr></thead><tbody>' + gRows + '</tbody></table></div></div>';
     }
-    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and each name\'s forward return on that day, averaged over every shadow day (the t statistic uses non-overlapping days only); <em>after grade</em> holds the grade total fixed. <em>Event days</em> pools every day a key fired on a name (for sparse keys, marked <em>sparse</em>, that fire on too few names a day for a daily rank). A key clears the bar at ' + (p.days || 40) + '+ days and ' + (p.trades || 30) + '+ trades with a 10-day IC of ' + (p.ic || 0.03) + '+ in both halves and ' + (p.partial || 0.02) + '+ after the grade. Measurement only: nothing is promoted here.</p>' +
+    return '<p class="evb-note">' + (sh.days || 0) + ' shadow day' + (sh.days === 1 ? '' : 's') + (sh.first ? ', ' + escapeHtml(evbDate(sh.first)) + ' to ' + escapeHtml(evbDate(sh.last)) : '') + '; ' + (sh.decidedTrades || 0) + ' decided trade' + (sh.decidedTrades === 1 ? '' : 's') + ' carry a snapshot. IC is the rank correlation between a key and ' + (sh.move === 'raw' ? 'each name\'s forward return (no SPY closes in this build, so nothing is taken out)' : 'each name\'s forward move once its own market beta and its sector\'s average are taken out, the same move the grade research uses') + ', averaged over every shadow day. The t under each number uses only days whose windows do not overlap, so it can be small while the average looks large. <em>After grade</em> holds the grade total fixed. <em>Event days</em> pools every day a key fired on a name (for sparse keys, marked <em>sparse</em>, that fire on too few names a day for a daily rank). Each key is judged once, on the build that has ' + (p.days || 126) + ' days with a 10-day result and ' + (p.trades || 30) + '+ trades. It passes with a 10-day IC of ' + (p.ic || 0.03) + '+, the same sign in both halves, ' + (p.partial || 0.02) + '+ after the grade, a t of ' + (p.t || 3) + '+ either way and a false-find chance of ' + Math.round((p.fdr || 0.1) * 100) + '% or less across the ' + (sh.judged || 0) + ' key' + (sh.judged === 1 ? '' : 's') + ' with enough days. The verdict then stands; a key that did not pass is tried again on new days only, four tries at most. Before that day, a key that meets all of it at a t of ' + ((sh.watch && sh.watch.t) || 2.5) + ' reads <em>Watch</em>: worth a look, no more. Measurement only: nothing is promoted here.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable evb-table" data-nosort>' + head + '<tbody>' + rows + '</tbody></table></div>' + gauges;
   }
   function renderEvidenceBoard(){
@@ -7085,7 +7149,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       '<section class="evb-section"><h3>Timeline</h3><p class="evb-note">One bar per test from the day its evidence started to its decision day: a fixed date (solid dot) or the date the current pace reaches the needed count (hollow dot). The filled part is the evidence already in hand.</p>' + evbTimelineSvg(b) + '</section>' +
       '<section class="evb-section"><h3>Tests and gates</h3>' + evbTestsTable(b) + '</section>' +
       '<section class="evb-section"><h3>Shadow signals: candidate inputs</h3>' + evbShadowHtml(b.shadow) + '</section>' +
-      '<section class="evb-section"><h3>What happened after every run</h3>' + evbOutcomesHtml(b.outcomes) + '</section>' +
+      '<section class="evb-section"><h3>What happened after every run</h3>' + evbOutcomesHtml(b.outcomes, b.rankIc) + '</section>' +
       '<section class="evb-section"><h3>Picks against a random book</h3>' + evbControlHtml(b.control) + '</section>' +
       '<section class="evb-section"><h3>Grading the AI grader</h3>' + evbGraderHtml(b.outcomes) + '</section>';
   }
@@ -7729,6 +7793,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
     return k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
   }
   function slpIc(v){ return '<span class="' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : slpPts(v, 3)) + '</span>'; }
+  // A rank correlation with its t under it (lib/ic-bar.mjs).
+  function slpIcT(x){ return slpIc(x && x.avg) + (x && x.avg != null ? '<div class="crd-dim">' + (x.t == null ? 'no t yet' : 't ' + slpNum(x.t, 2)) + '</div>' : ''); }
   function slpReportHtml(d){
     var reps = (d.reports || []).slice().reverse();
     if (!reps.length) return '<p class="hint">The first weekly report is written after the Friday close (16:00 ET), or at the next build if that one is missed.</p>';
@@ -7758,21 +7824,22 @@ function recoveryEvidence(row, data, now = Date.now()) {
     if (!list.length) return '<p class="hint">Needs runs whose 5-session moves are in.</p>';
     var body = list.map(function(x){
       var st = SLP_INPUT_STATUS[x.status] || SLP_INPUT_STATUS.quiet;
-      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIc(x.w20 && x.w20.avg) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIc(x.w60 && x.w60.avg) + '</td><td class="num">' + slpIc(x.all && x.all.avg) + '</td><td class="num">' + slpIc(x.all10 && x.all10.avg) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
+      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIcT(x.w20) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIcT(x.w60) + '</td><td class="num">' + slpIcT(x.all) + '</td><td class="num">' + slpIcT(x.all10) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
     }).join('');
-    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\'s next 5-session move across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20.</p>' +
+    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\'s next 5-session move' + ((d.diagnosis || {}).move === 'adjusted' ? ', once its market beta and its sector\'s average are taken out,' : '') + ' across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20. These are early reads that only pick what to test on paper. The t under each number counts only dates whose windows do not overlap; self-tuning needs 40 sessions, a t of 2.5 or more and a pass of the false-discovery check over every input before it moves a weight.</p>' +
       slpTable([['Input'], ['Status'], ['Last 20', 1], ['Runs above 0', 1], ['Last 60', 1], ['All, 5 sessions', 1], ['All, 10 sessions', 1], ['Sessions', 1]], body);
   }
   function slpMarketsHtml(d){
     var m = (d.diagnosis && d.diagnosis.markets) || {};
     function rows(list){
       return (list || []).map(function(g){
-        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIc(g.rank && g.rank.avg) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
+        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIcT(g.rank) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
       }).join('');
     }
-    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1, 'The grade\'s rank correlation with the 10-session move after market and sector'], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    function flipRead(x, k){ var b = (x.by || {})[k] || {}; return k + (b.avg == null ? '' : ' (' + slpPts(b.avg, 3) + (b.t == null ? '' : ', t ' + slpNum(b.t, 2)) + ')'); }
     var flips = (m.inputs || []).filter(function(x){ return x.flips; });
-    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
+    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.map(function(k){ return flipRead(x, k); }).join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.map(function(k){ return flipRead(x, k); }).join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
     return '<p class="evb-lead">The same reads split by the market type at the run and by the Regime Lab cell, so a part of the engine that only works in one kind of market shows up.</p>' +
       (m.byMarket && m.byMarket.length ? slpTable(head, rows(m.byMarket)) : '<p class="hint">No market types logged yet.</p>') +
       (m.byCell && m.byCell.length ? '<details class="rgl-details slp-details"><summary>By Regime Lab cell</summary>' + slpTable(head, rows(m.byCell)) + '</details>' : '') +
@@ -7791,17 +7858,17 @@ function recoveryEvidence(row, data, now = Date.now()) {
   }
   // ---- Step 3: challengers (C1-C4) ----
   var SLP_CH_STATUS = { running: ['Running', 'evb-s-collect'], ready: ['Passed the check', 'evb-s-pass'], 'no-edge': ['No edge', 'evb-s-unclear'] };
-  var SLP_CHECKS = [['sessions', '30+ sessions'], ['trades', '40+ trades'], ['edge', '2+ points better'], ['halves', 'Both halves'], ['holdout', 'Newest fifth'], ['dropTop3', 'Without its best 3'], ['doubleCost', 'Costs doubled'], ['t', 't above the bar']];
+  var SLP_CHECKS = [['sessions', '126 sessions finished'], ['trades', '40+ trades'], ['edge', '2+ points better'], ['halves', 'Both halves'], ['holdout', 'Newest fifth'], ['dropTop3', 'Without its best 3'], ['doubleCost', 'Costs doubled'], ['t', 't above the bar']];
   function slpChallengersHtml(d){
     var c = d.challengers;
     if (!c) return '<p class="hint">Challengers start with the weekly reports.</p>';
-    var lead = '<p class="evb-lead">Each challenger is one small change from a fixed menu, picked from the weekly report: mute an input, lean harder on one, move the trade bar, keep only names with a positive stated option value, switch off a rule, or skip a side in a market type. It is judged only on runs after it started, on the same modeled options as a replica of the current rules (' + (c.replica ? c.replica.trades + ' trades, average ' + slpPts(c.replica.avg) + ' points' : 'no trades yet') + '). ' + c.trials + ' tried so far, so a passing t value must be ' + slpNum(c.tNeed, 2) + ' or more. Passing is a recommendation, never a change.</p>';
+    var lead = '<p class="evb-lead">Each challenger is one small change from a fixed menu, picked from the weekly report: mute an input, lean harder on one, move the trade bar, keep only names with a positive stated option value, switch off a rule, or skip a side in a market type. It is judged only on runs after it started, on the same modeled options as a replica of the current rules (' + (c.replica ? c.replica.trades + ' trades, average ' + slpPts(c.replica.avg) + ' points' : 'no trades yet') + '). ' + c.trials + ' tried so far, so a passing t value must be ' + slpNum(c.tNeed, 2) + ' or more. Each is judged once, on the trades of its first 126 sessions, about 20 sessions after the last of them opened; one that is behind after 30 sessions is dropped early. Passing is a recommendation, never a change.</p>';
     var run = c.running || [];
     var runHtml = run.length ? run.map(function(x){
-      var st = SLP_CH_STATUS[x.status] || SLP_CH_STATUS.running;
+      var st = x.watch ? ['Watch', 'evb-s-ready'] : SLP_CH_STATUS[x.status] || SLP_CH_STATUS.running;
       var checks = SLP_CHECKS.map(function(k){ var okv = x.checks && x.checks[k[0]]; return '<span class="slp-check ' + (okv ? 'is-ok' : 'is-no') + '">' + (okv ? '✓' : '·') + ' ' + k[1] + '</span>'; }).join('');
       return '<div class="slp-ch"><div class="slp-ch-head"><b>' + escapeHtml(x.label) + '</b> <span class="evb-pill ' + st[1] + '">' + st[0] + '</span></div>' +
-        '<div class="crd-dim">Started ' + escapeHtml(evbDate(x.start)) + ' · ' + x.sessions + ' sessions · ' + x.trades + ' trades against ' + x.baseTrades + ' for the replica · ' + (x.live ? 'step 4 can apply it' : escapeHtml(x.setting || '')) + '</div>' +
+        '<div class="crd-dim">Started ' + escapeHtml(evbDate(x.start)) + ' · ' + x.sessions + (c.needSessions ? ' of ' + c.needSessions : '') + ' sessions · ' + x.trades + ' trades against ' + x.baseTrades + ' for the replica · ' + (x.live ? 'step 4 can apply it' : escapeHtml(x.setting || '')) + '</div>' +
         slpKpis([['Its average', slpPts(x.avg)], ['Replica', slpPts(x.baseAvg)], ['Better by', '<span class="' + slpSign(x.diff) + '">' + slpPts(x.diff) + '</span>'], ['Halves', (x.halves || []).map(function(h){ return slpPts(h); }).join(' / ')], ['t', slpNum(x.t, 2) + ' of ' + slpNum(x.tNeed, 2)]]) +
         '<div class="slp-checks">' + checks + '</div></div>';
     }).join('') : '<p class="hint">No challenger is running. The next weekly report starts one if the menu has a candidate.</p>';
@@ -7827,7 +7894,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     if (!t) return '<p class="hint">Self-tuning starts with the next full build.</p>';
     var m = SLP_TUNE_MODE[t.mode] || SLP_TUNE_MODE.shadow;
     var L = t.limits || {};
-    var lead = '<p class="evb-lead">The only part of the loop that can change a live pick. Automatic, logged and undoable: input weights that drift toward what has lined up with the move (' + slpNum(L.wMin, 1) + 'x to ' + slpNum(L.wMax, 1) + 'x, at most ' + slpNum(L.wStep, 1) + ' a week, only after ' + (L.inputSessions || 40) + '+ sessions), a mute for an input that pointed the wrong way in both halves of the last 60 sessions, and the stated odds on each pick card. Waiting for your OK: the expected-value gate and any challenger that passed its check. All weights together move a name by at most ' + slpNum(L.maxDelta, 0) + ' points and never flip its side. ' + escapeHtml(m[2]) + '</p>';
+    var lead = '<p class="evb-lead">The only part of the loop that can change a live pick. Automatic, logged and undoable: input weights that drift toward what has lined up with the move (' + slpNum(L.wMin, 1) + 'x to ' + slpNum(L.wMax, 1) + 'x, at most ' + slpNum(L.wStep, 1) + ' a week), a mute for an input that points the wrong way, and the stated odds on each pick card. Each input is judged once every ' + (L.inputSessions || 126) + ' sessions, at a t of ' + (L.inputT || 3) + ' or more, and that verdict holds until the next. Waiting for your OK: the expected-value gate and any challenger that passed its check. All weights together move a name by at most ' + slpNum(L.maxDelta, 0) + ' points and never flip its side. ' + escapeHtml(m[2]) + '</p>';
     var state = t.live ? 'Live since ' + escapeHtml(evbDate(t.liveSince)) : t.mode === 'on' ? 'Switched on; starts ' + escapeHtml(evbDate(t.floor)) : t.mode === 'shadow' ? 'Shadow' : 'Off';
     var cur = t.current || {};
     var frozen = t.frozen ? '<div class="slp-alert" role="status"><b>Frozen since ' + escapeHtml(evbDate(t.frozen.since)) + ':</b> ' + escapeHtml(t.frozen.why) + '. No new self-changes until it clears; trading goes on and the market mode stays your brake.</div>' : '';
@@ -7933,7 +8000,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
 
   // ---- Quant labs (Owner page) -----------------------------------------------
   var qlState = { data: null, fetchedAt: 0, error: null, pending: null };
-  var QL_TABS = [['summary', 'Summary'], ['odds', 'Market odds'], ['calibration', 'Calibration'], ['factors', 'Factors'], ['vol', 'Volatility'], ['filings', 'Annual reports'], ['registry', 'Registry']];
+  var QL_TABS = [['summary', 'Summary'], ['odds', 'Market odds'], ['calibration', 'Calibration'], ['factors', 'Factors'], ['vol', 'Volatility'], ['filings', 'Company reports'], ['registry', 'Registry']];
   var QL_STATUS = { working: ['Working', 'evb-s-pass'], weak: ['Weak', 'evb-s-unclear'], 'no-skill': ['No skill', 'evb-s-fail'], thin: ['Too few cases', 'evb-s-collect'] };
   var QL_CAL = {
     chance: { good: ['Honest and useful', 'evb-s-pass'], flat: ['Honest, adds little', 'evb-s-unclear'], over: ['States too high', 'evb-s-fail'], under: ['States too low', 'evb-s-fail'], uneven: ['Uneven', 'evb-s-unclear'], worse: ['Worse than the average', 'evb-s-fail'], few: ['Collecting', 'evb-s-collect'] },
@@ -7968,7 +8035,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   // ---- Summary ---------------------------------------------------------------
   function qlSummaryHtml(d){
     var card = d.card || null, cal = (d.calibration && d.calibration.summary) || {}, reg = (d.registry && d.registry.summary) || {};
-    var vol = d.vol || {}, fil = d.filings || {}, fac = d.factors || {};
+    var vol = d.vol || {}, fil = d.filings || {}, qr = fil.quarter || {}, fac = d.factors || {};
     var six = null; ((card && card.fall) || []).forEach(function(t){ if (t.id === 'fall10_6m') six = t; });
     var kpis = [
       ['10%+ fall within 6 months', six ? qlFrac(six.p) + ' <small>normal ' + qlFrac(six.base) + '</small>' : '—', 'Chance the S&P 500 closes 10% or more below its latest close within 6 months, against how often that happened since 1962'],
@@ -7988,9 +8055,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
     ((hist && hist.rows) || []).forEach(function(r){ if (r.verdict === 'holds') passed++; });
     lines.push('<li>' + qlJump('factors', 'Factors') + ': ' + (hist ? passed + ' of ' + hist.rows.length + ' price factors passed the history test on the covered stocks (bar: t ' + slpNum(hist.tBar, 2) + ' after ' + hist.trials + ' tries).' : 'no history test on the covered stocks on file yet.') + (fac.universe && fac.universe.factors ? ' On the 500 largest US companies, ' + qlUniversePassed(fac.universe).length + ' of ' + fac.universe.factors.length + ' factors held up.' : '') + (fac.gradeVs && fac.gradeVs.status === 'ok' ? ' Factors explain ' + qlFrac(fac.gradeVs.r2) + ' of today\'s grade.' : '') + '</li>');
     lines.push('<li>' + qlJump('vol', 'Volatility') + ': ' + (vol.status === 'ok' ? 'forecast model ' + escapeHtml(QL_MODEL[vol.model] || vol.model) + '; the median stock\'s options sit ' + slpPts(vol.summary && vol.summary.medianPremium) + ' points against the forecast.' : 'not available yet.') + '</li>');
-    lines.push('<li>' + qlJump('filings', 'Annual reports') + ': ' + (fil.read ? fil.read + ' compared with the year before, ' + ((fil.summary && fil.summary.rewritten) || 0) + ' with a rewritten risk section.' : 'collecting, a few companies per build.') + '</li>');
+    lines.push('<li>' + qlJump('filings', 'Company reports') + ': ' + (fil.read ? fil.read + ' annual reports compared with the year before, ' + ((fil.summary && fil.summary.rewritten) || 0) + ' with a rewritten risk section.' : 'annual reports are being collected, a few companies per build.') + (qr.read ? ' ' + qr.read + ' newest quarterly reports read: ' + ((qr.summary && qr.summary.grew) || 0) + ' with a longer risk section, ' + ((qr.summary && qr.summary.fresh) || 0) + ' with new risks.' : '') + '</li>');
     lines.push('<li>' + qlJump('registry', 'Registry') + ': ' + (reg.holds || 0) + ' of ' + (reg.total || 0) + ' trade books hold up once the number of things tried is counted; ' + (reg.losing || 0) + ' are losing.</li>');
-    return '<p class="evb-lead">Six measurement labs, rebuilt on every full build with no AI call. Each one answers a plain question: how likely is a market fall, are the site\'s stated chances honest, what do the grade and the trades lean on, are options priced over or under the moves to come, what changed in the annual reports, and which results would survive counting every attempt.</p>' +
+    return '<p class="evb-lead">Six measurement labs, rebuilt on every full build with no AI call. Each one answers a plain question: how likely is a market fall, are the site\'s stated chances honest, what do the grade and the trades lean on, are options priced over or under the moves to come, what changed in the annual and quarterly reports, and which results would survive counting every attempt.</p>' +
       slpKpis(kpis) + '<ul class="ql-lines">' + lines.join('') + '</ul>';
   }
 
@@ -8285,16 +8352,40 @@ function recoveryEvidence(row, data, now = Date.now()) {
       (v.tradesMatched ? '<p class="evb-note">Closed Top Picks single options by the premium on the day they opened (' + v.tradesMatched + ' matched):</p>' + slpTable([['Premium at entry'], ['Trades', 1], ['Won', 1], ['Average result', 1]], bands) : '<p class="evb-note">No closed single-option trade has a premium on its entry day yet.</p>');
   }
 
-  // ---- Annual reports --------------------------------------------------------
-  function qlFilingDetail(r){
+  // ---- Company reports: quarterly, then annual -------------------------------
+  function qlFilingDetail(r, quarterly){
     var out = '';
-    if (r.newTerms && r.newTerms.length) out += '<p class="evb-note"><strong>Words that are new this year:</strong> ' + escapeHtml(r.newTerms.join(', ')) + '</p>';
+    if (r.newTerms && r.newTerms.length) out += '<p class="evb-note"><strong>Words that are new' + (quarterly ? '' : ' this year') + ':</strong> ' + escapeHtml(r.newTerms.join(', ')) + '</p>';
     if (r.goneTerms && r.goneTerms.length) out += '<p class="evb-note"><strong>Words that dropped out:</strong> ' + escapeHtml(r.goneTerms.join(', ')) + '</p>';
-    if (r.sample && r.sample.length) out += '<p class="evb-note"><strong>New paragraphs (opening words):</strong></p><ul class="ql-lines">' + r.sample.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>';
+    if (r.sample && r.sample.length) out += '<p class="evb-note"><strong>' + (r.mode === 'short' ? 'What it says (opening words):' : 'New paragraphs (opening words):') + '</strong></p><ul class="ql-lines">' + r.sample.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>';
     return out;
+  }
+  // The newest 10-Q's risk section against the last report with a full one.
+  var QL_QMODE = { same: 'Says nothing material changed', short: 'Short note of changes', partial: 'Lists changes only' };
+  function qlQuarterHtml(q){
+    if (!q) return '';
+    var head = qlH('Newest quarterly reports') + '<p class="evb-note">A company that adds pages of new risks between annual reports says so here first. This compares each covered company\'s newest quarterly report with its last annual report and the quarterly reports since, with no AI.</p>';
+    var failed = (q.failed && q.failed.length) ? '<p class="evb-note">Could not be compared: ' + escapeHtml(q.failed.map(function(x){ return x.s + (x.why ? ' (' + x.why + ')' : ''); }).join(', ')) + '.</p>' : '';
+    if (!q.rows || !q.rows.length) return head + '<p class="hint">Collecting: each build reads a few companies\' newest 10-Q from the SEC' + (q.waiting != null ? ' (' + q.waiting + ' still to read)' : '') + '.</p>' + failed;
+    var sum = q.summary || {};
+    function detail(r){ return qlFilingDetail(r, true); }
+    var cols = [
+      { label: '', nosort: true, cell: function(r){ return detail(r) ? VIEWS.expandHtml('Show what changed') : ''; } },
+      { label: 'Stock', cell: function(r){ return '<b>' + escapeHtml(r.s) + '</b>'; }, sort: function(r){ return r.s; } },
+      { label: 'Flag', cell: function(r){ return r.flag === 'grew' ? qlPill(['Grew', 'evb-s-unclear']) : r.flag === 'new' ? qlPill(['New risks', 'evb-s-unclear']) : ''; }, sort: function(r){ return r.flag || ''; } },
+      { label: 'Filed', cell: function(r){ return escapeHtml(evbDate(r.filed)); }, sort: function(r){ return r.filed; } },
+      { label: 'Risk section', cell: function(r){ return QL_QMODE[r.mode] ? escapeHtml(QL_QMODE[r.mode]) : 'Against the ' + escapeHtml(r.prevForm || '') + ' of ' + escapeHtml(evbDate(r.prevFiled)); }, sort: function(r){ return r.mode; } },
+      { label: 'Length', num: true, title: 'Words in the risk section, and the change from the report it is set against', cell: function(r){ return r.mode === 'same' ? '—' : (r.words || 0).toLocaleString('en-US') + (r.wordsChg == null ? '' : ' <span class="crd-dim">' + slpPts(r.wordsChg, 0) + '%</span>'); }, sort: function(r){ return r.wordsChg == null ? -1000 : r.wordsChg; } },
+      { label: 'New paragraphs', num: true, title: 'Paragraphs with no close match in the last annual report or any quarterly report since, and their share of the section', cell: function(r){ return r.added == null ? '—' : r.added + ' <span class="crd-dim">' + qlFrac(r.addedShare) + '</span>'; }, sort: function(r){ return r.added == null ? -1 : r.added; } },
+    ];
+    return head + slpKpis([['Quarterly reports read', String(q.read || 0)], ['Grew', String(sum.grew || 0), 'The whole risk section is at least a quarter longer than the last whole one'], ['New risks', String(sum.fresh || 0), 'Five or more new paragraphs'], ['Nothing changed', String(sum.same || 0), 'The report says no risk factor changed materially'], ['Still to read', q.waiting == null ? '—' : String(q.waiting)]]) +
+      VIEWS.tableHtml(cols, q.rows, { key: 'ql-quarter', tall: q.rows.length > 16, cls: 'ql-table', empty: 'No quarterly reports read yet.', detail: detail }) + failed;
   }
   function qlFilingsHtml(d){
     var f = d.filings || {};
+    return qlStale(f) + qlQuarterHtml(f.quarter) + (f.quarter ? qlH('Annual reports') : '') + qlAnnualHtml(f);
+  }
+  function qlAnnualHtml(f){
     var lead = '<p class="evb-lead">Companies mostly copy last year\'s risk section into this year\'s annual report. When one rewrites it, something changed. This lab compares the two newest annual reports for each covered company, word for word, with no AI.</p>';
     if (!f.rows || !f.rows.length){
       return lead + '<p class="hint">Collecting: the build reads a few companies\' reports from the SEC each time it runs' + (f.waiting != null ? ' (' + f.waiting + ' still to read)' : '') + '. The first comparisons appear after the next builds.</p>' +
@@ -8311,7 +8402,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       { label: 'Length', num: true, title: 'Words in the risk section, and the change from last year', cell: function(r){ return (r.words || 0).toLocaleString('en-US') + ' <span class="' + slpSign(r.wordsChg) + '">' + (r.wordsChg == null ? '' : slpPts(r.wordsChg, 0) + '%') + '</span>'; }, sort: function(r){ return r.words; } },
       { label: 'Flag', cell: function(r){ return r.flag === 'rewritten' ? qlPill(['Rewritten', 'evb-s-unclear']) : r.flag === 'copied' ? qlPill(['Copied', 'evb-s-collect']) : ''; }, sort: function(r){ return r.flag || ''; } },
     ];
-    return qlStale(f) + lead +
+    return lead +
       slpKpis([['Reports compared', String(f.read || 0)], ['Median similarity', qlFrac(sum.medianSim)], ['Rewritten', String(sum.rewritten || 0), 'Among the least similar fifth, with a tenth or more of the paragraphs new'], ['Copied', String(sum.copied || 0), 'Almost no new paragraphs'], ['Still to read', f.waiting == null ? '—' : String(f.waiting)]]) +
       VIEWS.tableHtml(cols, f.rows, { key: 'ql-filings', tall: f.rows.length > 16, cls: 'ql-table', empty: 'No reports compared yet.', detail: qlFilingDetail }) +
       '<p class="evb-note">Whether a rewritten risk section is followed by weaker returns is a known research finding in large samples; it is not proven here. With 85 companies and one report a year each, this is a reading aid, not a signal.</p>';
@@ -8655,9 +8746,13 @@ function recoveryEvidence(row, data, now = Date.now()) {
     // the last four quarters, the same figure the story shows), Yahoo's
     // summary free cash flow only when the quarters are missing: the two can
     // differ by a third (NVDA, 2026-11-20: 41.9% reported, 27.4% Yahoo).
-    var fmRep = fin(f.fcfTtm) && fin(f.revenueTtm) && f.revenueTtm > 0 ? f.fcfTtm / f.revenueTtm * 100 : null;
+    // Since 2026-12-22 stock pay for the same four quarters comes out first
+    // (lib/stock-pay.mjs): the share count is held flat below, so pay in
+    // shares has to show up as a cost somewhere.
+    var payPct = f.stockPay && f.stockPay.counted && fin(f.stockPay.pct) ? f.stockPay.pct : 0;
+    var fmRep = fin(f.fcfTtm) && fin(f.revenueTtm) && f.revenueTtm > 0 ? f.fcfTtm / f.revenueTtm * 100 - payPct : null;
     var fm = fin(fmRep) ? fmRep : fin(f.fcf) && fin(f.revenue) && f.revenue > 0 ? f.fcf / f.revenue * 100 : null;
-    d.fcfMargin = fin(fm) ? r1(clamp(fm, -40, 65)) : 10; src.fcfMargin = fin(fmRep) ? "reported free cash flow / revenue, last four quarters" : fin(fm) ? "trailing free cash flow / revenue (Yahoo)" : "fallback";
+    d.fcfMargin = fin(fm) ? r1(clamp(fm, -40, 65)) : 10; src.fcfMargin = fin(fmRep) ? (payPct ? "free cash flow after stock pay / revenue, last four quarters (reported " + r1(fmRep + payPct) + "%, stock pay " + r1(payPct) + "%)" : "reported free cash flow / revenue, last four quarters") : fin(fm) ? "trailing free cash flow / revenue (Yahoo)" : "fallback";
     d.marginDrift = 0; src.marginDrift = "none";
     // Investment phase (2026-12-01 review): when capital spending has jumped
     // as a share of revenue, today's free-cash-flow margin is a build-out
@@ -8671,10 +8766,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
     // the rule skips them.
     var ci = f.capexIntensity, ciPrior = f.capexIntensityPrior, om = f.ocfMargin;
     if (!row.financial && ["Power", "Data center", "Clean energy", "Energy", "Telecom", "Cable"].indexOf(String(row.sector || "")) < 0 && fin(ci) && fin(ciPrior) && fin(om) && ci >= ciPrior + 4 && ci >= ciPrior * 1.25) {
-      var drift = clamp((om - ciPrior - d.fcfMargin) / 2, 0, 10);
+      // Stock pay stays out of the recovery: only capital spending comes back.
+      var omNet = om - payPct;
+      var drift = clamp((omNet - ciPrior - d.fcfMargin) / 2, 0, 10);
       if (drift >= 1) {
         d.marginDrift = r1(drift);
-        src.marginDrift = "investment phase: capital spending is " + r1(ci) + "% of revenue vs " + r1(ciPrior) + "% a year earlier, so the cash margin climbs half way back, to " + r1(d.fcfMargin + drift) + "% (full way: cash from operations " + r1(om) + "% less last year's spending rate), by the end of the growth years; set 0 if spending stays this high";
+        src.marginDrift = "investment phase: capital spending is " + r1(ci) + "% of revenue vs " + r1(ciPrior) + "% a year earlier, so the cash margin climbs half way back, to " + r1(d.fcfMargin + drift) + "% (full way: cash from operations " + (payPct ? "after stock pay " : "") + r1(omNet) + "% less last year's spending rate), by the end of the growth years; set 0 if spending stays this high";
       }
     }
     d.roe = fin(f.roe) ? r1(clamp(f.roe, 4, 60)) : 15; src.roe = fin(f.roe) ? "trailing return on equity" : "fallback";
@@ -8965,6 +9062,68 @@ function recoveryEvidence(row, data, now = Date.now()) {
     return out;
   }
 
+  // ---- The outside view -----------------------------------------------------
+  // How often companies that grew this fast went on to deliver what today's
+  // price needs (row.outside: past outcomes for the matching starting growth,
+  // lib/valuation-base-rates.mjs). Growth is compared as the average a year
+  // over five years, because the first-year rate fades in this model.
+  function fiveYear(g1, d) {
+    var x = 1;
+    for (var t = 1; t <= 5; t++) x *= 1 + (t <= d.years ? g1 + (d.gT - g1) * (t - 1) / Math.max(1, d.years - 1) : d.gT) / 100;
+    return (Math.pow(x, 0.2) - 1) * 100;
+  }
+  // The share of past companies that did at least x, in percent, read off the
+  // stored percentiles; past the ends it is only known to be under 5 or over 95.
+  function shareAtLeast(q, x) {
+    var ps = [], i;
+    for (var k in q) if (has(q, k) && fin(q[k])) ps.push(Number(k));
+    ps.sort(function (a, b) { return a - b; });
+    if (ps.length < 3 || !fin(x)) return null;
+    var lo = ps[0], hi = ps[ps.length - 1];
+    if (x <= q[lo]) return { pct: 100 - lo, edge: "over" };
+    if (x >= q[hi]) return { pct: 100 - hi, edge: "under" };
+    for (i = 1; i < ps.length; i++) {
+      if (x > q[ps[i]]) continue;
+      var a = q[ps[i - 1]], b = q[ps[i]];
+      return { pct: 100 - (b > a ? ps[i - 1] + (ps[i] - ps[i - 1]) * (x - a) / (b - a) : ps[i]), edge: null };
+    }
+    return null;
+  }
+  // The growth inputs history's middle company would give: its first-year
+  // growth, and the fade length that lands closest to its five-year average.
+  function outsideInputs(row, d) {
+    var o = row && row.outside;
+    if (!o || !o.q1 || !o.q3 || !o.q5 || row.financial) return null;
+    var g1 = r1(clamp(o.q1[50], -30, 80)), best = null;
+    for (var n = 3; n <= 10; n++) {
+      var dd = copy(d); dd.years = n;
+      var miss = Math.abs(fiveYear(g1, dd) - o.q5[50]);
+      if (!best || miss < best.miss - 0.05) best = { n: n, miss: miss };
+    }
+    return { g1: g1, years: best.n, epsGrowth: r1(clamp(o.q3[50], -30, 80)) };
+  }
+  function shareText(s) { return s.edge === "under" ? "fewer than " + Math.round(s.pct) + "%" : s.edge === "over" ? "more than " + Math.round(s.pct) + "%" : "about " + Math.max(1, Math.round(s.pct)) + "%"; }
+  function outside(row, inputs, imp) {
+    var o = row && row.outside;
+    if (!o || !o.q5 || row.financial) return null;
+    var d = normalize(inputs), im = imp || implied(row, d), g = im.g1, beyond = false;
+    if (!fin(g)) {
+      // Past the top of the dial: the price needs more than 80% in year one.
+      var top = copy(d); top.g1 = 80;
+      var v = dcf(row, top, rates(row, top), policy(row, top)).value;
+      if (!(fin(v) && fin(row.spot) && v < row.spot)) return null;
+      g = 80; beyond = true;
+    }
+    var need = fiveYear(g, d), mine = fiveYear(d.g1, d), sNeed = shareAtLeast(o.q5, need), sMine = shareAtLeast(o.q5, mine);
+    if (!sNeed || !sMine) return null;
+    var out = { need1: g, need5: need, mine1: d.g1, mine5: mine, beyond: beyond, median5: o.q5[50], median1: o.q1[50], n: o.n5, label: o.label, start: o.start, shareNeed: sNeed.pct, shareMine: sMine.pct, level: sNeed.pct <= 10 ? "rare" : sNeed.pct <= 30 ? "uncommon" : "usual", lines: [] };
+    var path = " (" + (beyond ? "over " : "") + num1(g) + "% in the first year, fading to " + num1(d.gT) + "% after " + d.years + " years)";
+    out.lines.push(need < 0 && !beyond ? "The cash-flow method reaches today's price even if sales shrink about " + num1(-need) + "% a year for five years" + path + "." : "The cash-flow method needs sales to grow " + (beyond ? "more than " : "about ") + num1(need) + "% a year for five years to reach today's price" + path + ".");
+    out.lines.push("Sales " + (o.start < 0 ? "fell " + num1(-o.start) : "grew " + num1(o.start)) + "% over the last year. Of " + o.n5 + " past cases in the S&P 500 that " + o.who + ", " + shareText(sNeed) + " did that or better over the next five years. The middle one " + (o.q5[50] < 0 ? "shrank " + num1(-o.q5[50]) : "grew " + num1(o.q5[50])) + "% a year.");
+    out.lines.push("Your inputs work out to " + num1(mine) + "% a year: " + shareText(sMine) + " did that or better.");
+    return out;
+  }
+
   // Which inputs move the blended value most: each nudged down and up by a
   // fixed step, everything else held.
   var NUDGE = { rf: 0.5, erp: 1, beta: 0.2, g1: 3, gT: 0.5, epsGrowth: 3, epsShock: 10, fcfMargin: 2, marginDrift: 3, roe: 3, exitPE: 3, peerPremium: 10, targetPeg: 0.3, taxChangePp: 3, tariffPp: 1 };
@@ -9051,6 +9210,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
     list.push({ id: "oilcrash", group: "Oil and the dollar", label: "Oil crash -40%", add: { oilPct: -40 }, note: "Oil down 40%." });
     list.push({ id: "strongusd", group: "Oil and the dollar", label: "Strong dollar +8%", add: { usdPct: 8 }, note: "Dollar up 8%; the stock moves by its measured dollar response." });
     list.push({ id: "weakusd", group: "Oil and the dollar", label: "Weak dollar -8%", add: { usdPct: -8 }, note: "Dollar down 8%." });
+    // The outside view (2026-12-22): growth as past companies like it had it.
+    var ov = row && row.outside ? outsideInputs(row, defaults(row).inputs) : null;
+    if (ov) list.push({ id: "outside", group: "History", label: "Outside view on growth", set: ov, note: "Growth as the middle one of the companies that " + row.outside.who + " had it: " + num1(ov.g1) + "% in year one, fading over " + ov.years + " years, and earnings growing with sales at " + num1(ov.epsGrowth) + "% a year. From " + row.outside.n5 + " past cases since " + row.outside.from + ". Companies that failed are missing, so it is a little kind." });
     // Big news since the last report (labeling audit, 2026-11-29): an input
     // change matching a high-impact event the news read sized in dollars.
     var news = row && row.news ? row.news : [];
@@ -9139,7 +9301,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
     }
     if (fin(result.measuredRatePct) && d.rateShiftBp) lines.disagree.push("A " + d.rateShiftBp + "bp rate move: the model reprices it through the discount rate; the stock's own past response to the 10-year suggests " + pct(result.measuredRatePct) + " for the price.");
     var c = row.context || {};
-    if (fin(c.revision30)) lines.market.push("Analysts' full-year EPS estimate moved " + pct(c.revision30) + " in 30 days" + (c.revision30 > 2 ? ": rising estimates often lead price." : c.revision30 < -2 ? ": falling estimates often weigh on price before the model's inputs catch up." : "."));
+    var rev30 = fin(c.nextRevision30) ? c.nextRevision30 : c.revision30;
+    if (fin(rev30)) lines.market.push("Analysts' EPS estimate for " + (fin(c.nextRevision30) ? "next fiscal year" : "this fiscal year") + " moved " + pct(rev30) + " in 30 days" + (fin(c.nextRevision30) && fin(c.revision30) ? " (this year's " + pct(c.revision30) + ")" : "") + (rev30 > 2 ? ": rising estimates often lead price." : rev30 < -2 ? ": falling estimates often weigh on price before the model's inputs catch up." : "."));
     if (c.grade && fin(c.grade.total)) lines.market.push("Site grade " + (c.grade.total > 0 ? "+" : "") + c.grade.total.toFixed(1) + (c.grade.side === "call" || c.grade.side === "put" ? " (" + c.grade.side + " side)" : " (no trade)") + ": momentum, flow and news the valuation leaves out.");
     if (c.grade && fin(c.grade.macroPoints) && Math.abs(c.grade.macroPoints) >= 0.3) lines.market.push("Macro fit " + (c.grade.macroPoints > 0 ? "+" : "") + c.grade.macroPoints.toFixed(1) + ": rates, credit and the cycle currently " + (c.grade.macroPoints > 0 ? "favor" : "work against") + " this kind of company.");
     if (fin(c.shortPct) && c.shortPct >= 8) lines.market.push(num1(c.shortPct) + "% of the float is sold short: a crowd betting the price falls.");
@@ -9152,6 +9315,11 @@ function recoveryEvidence(row, data, now = Date.now()) {
     if (row.financial) lines.us.push("Banks and brokers: free cash flow is not used, so cash-flow value is off and the answer leans on earnings power, book value and peers.");
     if (row.earlyStage) lines.us.push("Early-stage company: earnings-based methods are off until profits are established.");
     if ((fin(f.fcfTtm) ? f.fcfTtm <= 0 : fin(f.fcf) && f.fcf <= 0) && !row.financial) lines.us.push("Free cash flow is negative today, so the cash-flow value rests on margins turning positive.");
+    var pay = !row.financial && f.stockPay && fin(f.stockPay.pct) ? f.stockPay : null;
+    if (pay && pay.counted && fin(f.fcfTtm) && fin(f.revenueTtm) && f.revenueTtm > 0 && pay.pct >= 2) {
+      var before = f.fcfTtm / f.revenueTtm * 100;
+      lines.us.push("Pay in shares costs " + num1(pay.pct) + "% of revenue. Counted as a cost, the cash margin is " + num1(before - pay.pct) + "%, not the reported " + num1(before) + "%" + (before > 0 && before - pay.pct <= 0 ? ": the cash flow is only positive because staff are paid in stock." : "."));
+    }
     if (result.methods.dcf && fin(result.methods.dcf.terminalShare) && result.methods.dcf.terminalShare > 0.75) lines.us.push(Math.round(result.methods.dcf.terminalShare * 100) + "% of the cash-flow value comes after year " + d.years + ", so small changes to long-run growth or rates swing it.");
     if (row.peers && fin(row.peers.n) && row.peers.n < 4) lines.us.push("Only " + row.peers.n + " covered peers, so the peer medians are thin.");
     if ((d.taxChangePp || d.tradeHitPct) && !result.policy.usShareKnown) lines.us.push("No US vs foreign revenue split on file, so tax and trade dials assume 60% of sales and profit are in the US.");
@@ -9190,7 +9358,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (nm.ttm - nm.priorTtm >= 2 && a.epsGrowthNextY <= a.revGrowthNextY + 2) out.analystsMiss.push("Net margin widened from " + num1(nm.priorTtm) + "% to " + num1(nm.ttm) + "% over the last year, but analysts' EPS growth (" + num1(a.epsGrowthNextY) + "%) barely tops their revenue growth (" + num1(a.revGrowthNextY) + "%): estimates may leave out further margin gains.");
       else if (nm.ttm - nm.priorTtm <= -2 && a.epsGrowthNextY >= a.revGrowthNextY + 5) out.analystsMiss.push("Net margin narrowed from " + num1(nm.priorTtm) + "% to " + num1(nm.ttm) + "%, yet analysts expect EPS (" + num1(a.epsGrowthNextY) + "%) to outgrow sales (" + num1(a.revGrowthNextY) + "%): they are counting on margins turning around.");
     }
-    if (fin(a.revision30) && Math.abs(a.revision30) >= 2) out.analystsMiss.push("The full-year EPS estimate moved " + pct(a.revision30) + " in 30 days" + (fin(a.revision90) ? " and " + pct(a.revision90) + " in 90" : "") + (fin(a.up30) || fin(a.down30) ? " (" + (fin(a.up30) ? a.up30 : 0) + " analysts raised, " + (fin(a.down30) ? a.down30 : 0) + " cut)" : "") + ": " + (a.revision30 > 0 ? "estimates are still catching up, so targets may lag." : "estimates are still falling; the bottom may not be in."));
+    if (fin(a.nextRevision30) && Math.abs(a.nextRevision30) >= 2) out.analystsMiss.push("Next fiscal year's EPS estimate moved " + pct(a.nextRevision30) + " in 30 days" + (fin(a.nextRevision90) ? " and " + pct(a.nextRevision90) + " in 90" : "") + (fin(a.nextUp30) || fin(a.nextDown30) ? " (" + (fin(a.nextUp30) ? a.nextUp30 : 0) + " analysts raised, " + (fin(a.nextDown30) ? a.nextDown30 : 0) + " cut)" : "") + (fin(a.nextSales30) ? "; its sales estimate " + pct(a.nextSales30) : "") + ": the price is set on that year more than on this one.");
+    if (fin(a.revision30) && Math.abs(a.revision30) >= 2) out.analystsMiss.push("This fiscal year's EPS estimate moved " + pct(a.revision30) + " in 30 days" + (fin(a.revision90) ? " and " + pct(a.revision90) + " in 90" : "") + (fin(a.up30) || fin(a.down30) ? " (" + (fin(a.up30) ? a.up30 : 0) + " analysts raised, " + (fin(a.down30) ? a.down30 : 0) + " cut)" : "") + ": " + (a.revision30 > 0 ? "estimates are still catching up, so targets may lag." : "estimates are still falling; the bottom may not be in."));
     var st = row.street || {};
     if (fin(st.mean) && fin(row.spot)) {
       if (row.spot > st.mean * 1.03) out.analystsMiss.push("The price is " + num1((row.spot / st.mean - 1) * 100) + "% above the analysts' average target (" + money(st.mean) + "): either analysts lag the stock or the market is ahead of the numbers.");
@@ -9202,7 +9371,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
     }
     if (fin(fcf.conversion) && fcf.conversion >= 1.3 && fin(fcf.ttm) && fcf.ttm > 0) out.analystsMiss.push("Free cash flow is " + fcf.conversion.toFixed(1) + "x net income: the business makes more cash than its earnings show, which P/E-based targets can understate.");
     var cap = s.capital || {};
-    if (fin(cap.buybackYield) && cap.buybackYield >= 2) out.analystsMiss.push("Buybacks retire about " + num1(cap.buybackYield) + "% of the shares a year (" + num1(cap.shareholderYield) + "% with dividends): per-share growth runs ahead of the company's own growth.");
+    var payYield = f.stockPay && fin(f.stockPay.ttm) && fin(f.marketCap) && f.marketCap > 0 && (!f.currency || f.currency === "USD") ? f.stockPay.ttm / f.marketCap * 100 : null;
+    if (fin(cap.buybackYield) && cap.buybackYield >= 2) out.analystsMiss.push("Buybacks retire about " + num1(cap.buybackYield) + "% of the shares a year (" + num1(cap.shareholderYield) + "% with dividends): per-share growth runs ahead of the company's own growth." + (fin(payYield) && payYield >= 0.2 ? " Stock pay hands about " + num1(payYield) + "% a year back to staff, so the share count falls by less than that." : ""));
 
     if (fin(fcf.conversion) && fcf.conversion < 0.7 && fin(ni.ttm) && ni.ttm > 0) out.modelMiss.push("Only " + Math.round(fcf.conversion * 100) + "% of net income turned into free cash flow over the last year: earnings-based methods may flatter the stock compared with cash flow.");
     if (mult.fpe && fin(mult.fpe.pct) && mult.fpe.days >= 20) {
@@ -9230,10 +9400,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var result = compute(row, inputs);
     var imp = implied(row, inputs);
     var drv = drivers(row, inputs);
-    return { result: result, implied: imp, drivers: drv, grid: grid(row, inputs), range: opts && opts.range === false ? null : range(row, inputs), story: story(row, result, imp), explain: explain(row, result, imp, drv) };
+    return { result: result, implied: imp, drivers: drv, outside: outside(row, inputs, imp), grid: grid(row, inputs), range: opts && opts.range === false ? null : range(row, inputs), story: story(row, result, imp), explain: explain(row, result, imp, drv) };
   }
 
-  return { OIL_DAMP: OIL_DAMP, METHODS: METHODS, INPUTS: INPUTS, WEIGHT_KEYS: WEIGHT_KEYS, defaults: defaults, normalize: normalize, compute: compute, implied: implied, drivers: drivers, grid: grid, range: range, scenarios: scenarios, applyScenario: applyScenario, partyTilt: partyTilt, story: story, explain: explain, analyze: analyze, ordinal: ordinal };
+  return { OIL_DAMP: OIL_DAMP, METHODS: METHODS, INPUTS: INPUTS, WEIGHT_KEYS: WEIGHT_KEYS, defaults: defaults, normalize: normalize, compute: compute, implied: implied, outside: outside, drivers: drivers, grid: grid, range: range, scenarios: scenarios, applyScenario: applyScenario, partyTilt: partyTilt, story: story, explain: explain, analyze: analyze, ordinal: ordinal };
 })();
   // The umbrella (2026-11-30): rates, financing, policy, legal, demand and a
   // Taiwan tail over the lab's value, with odds you can change per stock.
@@ -9290,6 +9460,13 @@ function recoveryEvidence(row, data, now = Date.now()) {
     } else if (key === "policy") {
       if (state === "worse") {
         if (fin(e.atRisk) && e.atRisk > 0 && nonUs >= 0.01) add.tradeHitPct = clamp(e.atRisk * 100 / nonUs, 0, 50);
+        // A stated sales hit (a sized report, or the China line in the SEC
+        // split) bigger than the lab's foreign-sales dial can carry: the rest
+        // comes off first-year growth.
+        if ((e.atRiskFrom === "news" || e.atRiskFrom === "china") && fin(e.atRisk)) {
+          var left = e.atRisk * 100 - (add.tradeHitPct || 0) * nonUs;
+          if (left >= 0.5) add.g1 = -Math.min(30, Math.round(left * 10) / 10);
+        }
         if (fin(e.tariffPp) && e.tariffPp > 0) add.tariffPp = e.tariffPp;
         if (fin(e.ruleHitPct) && e.ruleHitPct > 0) add.epsShock = -e.ruleHitPct;
         if (e.erp) add.erp = e.erp;
@@ -9302,7 +9479,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var sh = f.shares;
       if (state === "worse") {
         if (fin(e.worseUsd) && e.worseUsd > 0 && fin(sh) && sh > 0) cash = -e.worseUsd / sh;
-        if (e.governance) add.erp = 0.25;
+        if (e.governance) add.erp = fin(e.governanceErp) ? e.governanceErp : 0.25;
       } else if (e.overhang) add.erp = -0.15;
     } else if (key === "demand") {
       if (state === "worse") {
@@ -9799,6 +9976,60 @@ function recoveryEvidence(row, data, now = Date.now()) {
       (mrows ? '<h4>Inputs we collect but some names lack</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>Input</th><th>Missing for</th></tr></thead><tbody>' + mrows + '</tbody></table></div>' : '') +
       (nrows ? '<h4>Data the site does not collect yet</h4><div class="vlx-scroll"><table class="vu-table" data-nosort><thead><tr><th>Lens</th><th>What and why</th><th>Free source</th></tr></thead><tbody>' + nrows + '</tbody></table></div>' : '') + '</details>';
   }
+  // Reality checks (2026-12-22): the growth the price needs against how often
+  // companies like it delivered that, red flags in its own SEC filings, and
+  // how much of its sales rest on a few customers.
+  var VL_FLAG = { serious: ['Red flag', 'high'], watch: ['Watch', 'medium'], clear: ['Clear', 'ok'], unread: ['Not read yet', 'medium'] };
+  function vlSafeLink(u){ var s = String(u || ''); return s.indexOf('https://') === 0 ? s : ''; }
+  function vlFiledHtml(fl){
+    if (!fl) return '';
+    var lv = VL_FLAG[fl.level] || VL_FLAG.unread;
+    var li = (fl.items || []).map(function(x){
+      var link = vlSafeLink(x.link);
+      return '<li>' + escapeHtml(x.label) + (x.open ? '' : ' <span class="hint">(' + (x.cured ? 'since filed, ' + escapeHtml(x.cured) : 'past') + ')</span>') + ' · ' + escapeHtml(x.form || '') + ' ' + escapeHtml(x.date || '') + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Filing</a>' : '') + (x.quote ? '<div class="vl-news-n">"' + escapeHtml(String(x.quote).slice(0, 320)) + '"</div>' : '') + '</li>';
+    }).join('');
+    return '<h4 class="slp-h4">Its own SEC filings</h4><p><span class="vl-news-imp vl-news-' + lv[1] + '">' + lv[0] + '</span> ' + (li ? '' : escapeHtml(fl.read || '')) + '</p>' + (li ? '<ul class="ql-lines">' + li + '</ul>' : '');
+  }
+  function vlCustomersHtml(c){
+    if (!c || !((c.customers || []).length || (c.groups || []).length)) return '';
+    var rows = (c.customers || []).concat(c.groups || []).map(function(x){ return escapeHtml(x.name) + ' ' + Math.round(x.share * 100) + '%' + (x.segment ? ' (' + escapeHtml(x.segment) + ')' : ''); }).join(' · ');
+    return '<h4 class="slp-h4">Largest customers</h4><p>' + rows + ' <span class="hint">of revenue, ' + escapeHtml(c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + escapeHtml(c.periodEnd || '') + (vlFin(c.topSum) && c.customers.length > 1 ? ' (together ' + Math.round(c.topSum * 100) + '%)' : '') + '. As named in its ' + escapeHtml(c.form || 'SEC') + ' report; companies must list customers of 10% or more.</span></p>';
+  }
+  function vlChecksHtml(row, a){
+    var o = a.outside, parts = '';
+    if (o && o.lines && o.lines.length){
+      var tag = o.level === 'rare' ? ['Rare', 'high'] : o.level === 'uncommon' ? ['Uncommon', 'medium'] : ['In line with history', 'ok'];
+      parts += '<h4 class="slp-h4">Growth the price needs, against history</h4><p><span class="vl-news-imp vl-news-' + tag[1] + '">' + tag[0] + '</span> <button type="button" class="vl-preset' + (vlState.scenario === 'outside' ? ' vl-on' : '') + '" data-vl-preset="outside" title="Set growth to what the middle company like it went on to do">Try the outside view</button></p><ul class="ql-lines">' +
+        o.lines.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' + (row.outside && row.outside.caveat ? '<p class="hint">Fiscal years since ' + escapeHtml(row.outside.from) + '. ' + escapeHtml(row.outside.caveat) + '</p>' : '');
+    }
+    parts += vlFiledHtml(row.filings) + vlCustomersHtml(row.concentration);
+    return parts ? '<div class="vl-card vl-news" id="vl-checks"><h3 class="vl-h3">Reality checks</h3>' + parts + '</div>' : '';
+  }
+  // What the market has priced (2026-12-22): the growth today's price needs
+  // beside the analysts' and the company's own guide, and the chances option
+  // prices put on this stock's key prices.
+  var VL_GAP = { 'much-less': ['Priced for far less', 'medium'], less: ['Priced for a little less', 'ok'], same: ['In line', 'ok'], more: ['Priced for a little more', 'ok'], 'much-more': ['Priced for far more', 'high'] };
+  function vlChance(p){ return !vlFin(p) ? '—' : p < 0.01 ? 'under 1%' : p > 0.99 ? 'over 99%' : Math.round(p * 100) + '%'; }
+  function vlWhole(x){ return vlFin(x) && x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : vlMoney(x); }
+  function vlDay(iso){ var d = new Date(String(iso) + 'T12:00:00Z'); return isFinite(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''; }
+  function vlOutlookHtml(row){
+    var g = row.gap, o = row.odds, html = '';
+    if (!g && !o) return '';
+    if (g){
+      var t = VL_GAP[g.verdict];
+      html += (t ? '<p><span class="vl-news-imp vl-news-' + t[1] + '">' + t[0] + '</span></p>' : '') + '<ul class="ql-lines">' + (g.lines || []).map(function(x){
+        var link = g.gpuRent && x === g.gpuRent.line ? vlSafeLink(g.gpuRent.url) : '';
+        return '<li>' + escapeHtml(x) + (link ? ' <a class="book-more" href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Market</a>' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    if (o && (o.expiries || []).length){
+      html += '<h4 class="slp-h4">Odds from option prices</h4><div class="acc-tscroll"><table class="acc-qtable vu-table vl-odds" data-nosort><thead><tr><th scope="col">Price</th>' + o.expiries.map(function(e){ return '<th scope="col" class="num">By ' + escapeHtml(vlDay(e.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td><b>Range covering 80%</b></td>' + o.expiries.map(function(e){ return '<td class="num">' + (vlFin(e.lo) && vlFin(e.hi) ? vlWhole(e.lo) + ' to ' + vlWhole(e.hi) : '—') + '<small>usual move ±' + vlNum(e.movePct, 0) + '%</small></td>'; }).join('') + '</tr>' +
+        (o.levels || []).map(function(l){ return '<tr><td><b>' + (l.side === 'below' ? 'Below ' : 'Above ') + vlWhole(l.price) + '</b><div class="vl-detail">' + escapeHtml(l.label) + ', ' + vlPct(l.awayPct, 0) + ' from here</div></td>' + l.odds.map(function(x){ return '<td class="num">' + (x ? vlChance(x.past) + '<small>touches it: ' + vlChance(x.touch) + '</small>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="hint">The chance of closing past each price on that date, and of touching it on the way (about twice that). ' + escapeHtml(vlState.data && vlState.data.oddsNote || '') + '</p>';
+    }
+    return '<div class="vl-card" id="vl-outlook"><h3 class="vl-h3">What the market has priced</h3>' + html + '</div>';
+  }
   function vlNewsHtml(row){
     var list = row && row.news ? row.news : [];
     if (!list.length) return '';
@@ -9808,7 +10039,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       var head = '<span class="vl-news-imp vl-news-' + escapeHtml(n.impact || 'medium') + '">' + escapeHtml(n.impact === 'high' ? 'High impact' : 'Medium impact') + '</span>' + (n.review ? '<span class="vl-news-rev">Needs review</span>' : '') +
         ' <b>' + escapeHtml(n.label || n.type || 'News') + '</b>' + (vlFin(n.surprise) ? ' (surprise ' + (n.surprise > 0 ? '+' : '') + n.surprise + ')' : '') + (when ? ' · ' + escapeHtml(when) : '');
       var what = n.detail || n.title || '';
-      if (vlFin(pr.afterSpyPct)) bits.push('Stock ' + vlPct(pr.afterSpyPct) + ' after SPY since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
+      if (vlFin(pr.ownPct) || vlFin(pr.afterSpyPct)) bits.push('Stock ' + (vlFin(pr.ownPct) ? vlPct(pr.ownPct) + (pr.vs === 'the market' || !pr.vs ? ' after the market' : ' against ' + pr.vs + (vlFin(pr.groupPct) ? ' (which moved ' + vlPct(pr.groupPct) + ')' : '')) : vlPct(pr.afterSpyPct) + ' after SPY') + ' since' + (vlFin(pr.needPct) ? ' (a full reaction to news this size is about ' + pr.needPct.toFixed(1) + '%)' : '') + (VL_PRICED[pr.state] ? ': ' + VL_PRICED[pr.state] : '') + '.');
       if (n.preset && vlFin(n.modelMovePct)) bits.push('Matching input change moves the model value ' + vlPct(n.modelMovePct) + ' (to ' + vlMoney(n.valueWith) + ').');
       if (n.why && n.why.length) bits.push('Why flagged: ' + n.why.join('; ') + '.');
       var okLink = n.link && (String(n.link).toLowerCase().indexOf('https://') === 0 || String(n.link).toLowerCase().indexOf('http://') === 0);
@@ -9886,6 +10117,12 @@ function recoveryEvidence(row, data, now = Date.now()) {
     }).join('');
     var table = '<h4 class="slp-h4">The ' + (ev.factors.length === 7 ? 'seven' : ev.factors.length) + ' factors <button type="button" class="ql-linkbtn" data-vu-reset' + (odds ? '' : ' hidden') + '>Reset odds</button></h4><div class="acc-tscroll"><table class="acc-qtable vu-table" data-nosort><thead><tr><th>Factor</th><th>Our odds</th><th class="num">If worse</th><th class="num">If lifted</th><th class="num">Price implies (worse)</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="vl-cap">If worse / if lifted = the Mingstreet value when that factor settles that way and the others stay at their odds (change from ours below). Price implies = the chance of the worse state that alone makes our value equal the price; "not alone" means no chance of that one factor gets there.</p>';
+    // How big tighter export rules could be, by who says so (baked at the
+    // lab's own inputs, the other factors at their odds).
+    var pol = (row.umbrella.exposure && row.umbrella.exposure.policy) || {}, ladder = '';
+    if (pol.ladder && pol.ladder.length) ladder = '<h4 class="slp-h4">If export rules tighten: how big, by who says so</h4><div class="acc-tscroll"><table class="acc-qtable vu-rungs" data-nosort><thead><tr><th>Size of the hit</th><th class="num">Share of sales</th><th class="num">Dollars</th><th class="num">Value then</th></tr></thead><tbody>' + pol.ladder.map(function(r){
+      return '<tr><td><b>' + escapeHtml(r.label) + '</b>' + (r.used ? ' <span class="evb-pill evb-s-unclear">Our worse case</span>' : '') + '<div class="vl-detail">' + escapeHtml(r.from || '') + '</div></td><td class="num">' + vlNum(r.share * 100, 1) + '%</td><td class="num">' + (vlFin(r.usd) ? vlBig(r.usd) : '—') + '</td><td class="num">' + (vlFin(r.value) ? vlMoney(r.value) : '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div><p class="vl-cap">Smallest to largest. Values use the lab\'s own inputs with the other factors at their odds, so they do not move with changes you make here. The SEC split shows where customers are billed, not where the product ends up.</p>';
     // Bridge from clean to ours.
     var mxd = 0; ev.bridge.forEach(function(b){ if (vlFin(b.delta)) mxd = Math.max(mxd, Math.abs(b.delta)); });
     var bridge = '<h4 class="slp-h4">From clean to the Mingstreet value</h4><div class="vl-tornado vu-bridge"><div class="vl-tr"><span class="vl-tr-l">Clean value</span><span></span><span class="vl-tr-v">' + vlMoney(ev.clean) + '</span></div>' + ev.bridge.map(function(b){
@@ -9907,7 +10144,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var ck = vlState.data && vlState.data.umbrella && vlState.data.umbrella.check, ckTxt = '';
     if (ck && ck.status === 'checked' && ck.medianMissPct) ckTxt = 'Three-month check (' + ck.pairs + ' stock-days): median miss against the price 91 days later, Mingstreet ' + vlNum(ck.medianMissPct.mingstreet) + '%, clean ' + vlNum(ck.medianMissPct.clean) + '%, analysts ' + vlNum(ck.medianMissPct.street) + '%, no change ' + vlNum(ck.medianMissPct.noChange) + '%' + (ck.direction ? '; direction right ' + vlNum(ck.direction.hitPct, 0) + '% of ' + ck.direction.n : '') + '.';
     else if (ck) ckTxt = 'Three-month check: collecting' + (ck.firstCheck ? '; the first comparison is due ' + ck.firstCheck : '') + '. Each day\'s values are logged and graded against the price 91 days later.';
-    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + bridge + change +
+    return '<div class="vl-card vu" id="vu-card"><h3 class="vl-h3">The umbrella: rates, credit, policy, legal, demand and trends</h3>' + kp + verdict + whyBlock + table + ladder + bridge + change +
       '<p class="vl-cap">Odds come from written rules on the build\'s own data (Fed odds, the 2-year yield, CPI, junk-bond spreads, Booms & busts, Federal Register rules, prediction-market lines, the labeled news, SEC filings, and which way rates, spreads, bond sales, capex, sector money and the price are moving). They are our estimates, not market prices. Odds you change stay on this device.' + (ckTxt ? ' ' + escapeHtml(ckTxt) : '') + '</p></div>';
   }
   function vlKpis(row, a){
@@ -10076,7 +10313,9 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var bt = st.beats || {}, beatRows = (bt.last || []).map(function(b){ return '<tr><td>' + escapeHtml(String(b.date).slice(0, 7)) + '</td><td class="num">' + vlMoney(b.estimate) + '</td><td class="num">' + vlMoney(b.actual) + '</td><td class="num ' + vlGapCls(b.surprisePct) + '">' + vlPct(b.surprisePct) + '</td></tr>'; }).join('');
     var chips = [];
     if (bt.longRun && bt.longRun.n) chips.push('Beat ' + bt.longRun.beat + ' of ' + bt.longRun.n + ' since ' + String(bt.longRun.since || '').slice(0, 4));
-    if (vlFin(an.revision30)) chips.push('EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
+    if (vlFin(an.nextRevision30)) chips.push('Next year EPS estimate ' + vlPct(an.nextRevision30) + ' in 30 days' + (vlFin(an.nextRevision90) ? ', ' + vlPct(an.nextRevision90) + ' in 90' : '') + (vlFin(an.nextUp30) || vlFin(an.nextDown30) ? ' (' + (an.nextUp30 || 0) + ' raised, ' + (an.nextDown30 || 0) + ' cut)' : ''));
+    if (vlFin(an.nextSales30)) chips.push('Next year sales estimate ' + vlPct(an.nextSales30) + ' in 30 days' + (vlFin(an.nextSales90) ? ', ' + vlPct(an.nextSales90) + ' in 90' : ''));
+    if (vlFin(an.revision30)) chips.push('This year EPS estimate ' + vlPct(an.revision30) + ' in 30 days' + (vlFin(an.revision90) ? ', ' + vlPct(an.revision90) + ' in 90' : ''));
     if (vlFin(an.up30) || vlFin(an.down30)) chips.push((an.up30 || 0) + ' raised, ' + (an.down30 || 0) + ' cut (30 days)');
     if (vlFin(an.upgrades) || vlFin(an.downgrades)) chips.push((an.upgrades || 0) + ' upgrades, ' + (an.downgrades || 0) + ' downgrades' + (an.ratingWindowDays ? ' (' + an.ratingWindowDays + ' days)' : ''));
     if (row.street && vlFin(row.street.mean)) chips.push('Target ' + vlMoney(row.street.low) + ' / ' + vlMoney(row.street.mean) + ' / ' + vlMoney(row.street.high) + (row.street.n ? ' · ' + row.street.n + ' analysts' : '') + (row.street.source === 'webull-backup' ? ' · backup source (Webull)' : ''));
@@ -10185,7 +10424,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var st = $('vl-sticky');
     var uev = row.umbrella && !row.umbrella.error ? VU.evaluate(row, vlState.inputs, vuOdds(row.symbol)) : null;
     if (st) st.innerHTML = '<span>Market <b>' + vlMoney(row.spot) + '</b></span><span>Model <b>' + vlMoney(a.result.value) + '</b></span>' + (uev && vlFin(uev.today) ? '<span>Mingstreet <b>' + vlMoney(uev.today) + '</b></span>' : '') + '<span>Gap <b class="' + vlGapCls(a.result.gapPct) + '">' + vlPct(a.result.gapPct) + '</b></span>';
-    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlNewsHtml(row) +
+    out.innerHTML = vlKpis(row, a) + vlExplainHtml(row) + vlTrendsHtml(row) + vuHtml(row, a, uev) + vlOutlookHtml(row) + vlChecksHtml(row, a) + vlNewsHtml(row) +
       '<div class="vl-card">' + vlField(row, a) + '</div>' +
       '<div class="vl-card">' + vlReadHtml(a) + '</div>' +
       '<div class="vl-card vl-story"><h3 class="vl-h3">The story: then vs now, us vs the analysts</h3>' + vlStoryHtml(row, a) + '</div>' +
@@ -10646,7 +10885,7 @@ function engEvidenceNote(t){
     if ((L.inv || []).length) bits.push('<p class="crd-dim"><b>What would end it</b></p><ul class="eng-notes">' + L.inv.map(li).join('') + '</ul>');
     if ((L.plan || []).length) bits.push('<p class="crd-dim"><b>The plan</b></p><ul class="eng-notes">' + L.plan.map(li).join('') + '</ul>');
     if (rv) bits.push('<p class="crd-dim"><b>Latest review</b> (' + escapeHtml(rglEt(rv.at)) + ', review ' + (rv.n || 1) + '): ' + escapeHtml(rv.verdict === 'hold' ? 'hold' : String(rv.verdict || 'hold')) + ((rv.near || []).length ? '. Closest: ' + rv.near.map(escapeHtml).join('; ') : '') + '.</p>');
-    if (t.scale) bits.push('<p class="crd-dim"><b>Part sold</b> ' + escapeHtml(rglEt(t.scale.at)) + ': ' + t.scale.qty + ' of ' + t.scale.of + (t.scale.kind === 'shares' ? ' shares' : ' contracts') + ' at ' + engMoney(t.scale.px) + ' (' + slpPts(t.scale.pnlPct, 1) + '%); the rest ' + slpPts(t.restPnlPct, 1) + '% now, the whole trade ' + slpPts(t.optionPnlPct, 1) + '%.</p>');
+    if (t.scale) bits.push('<p class="crd-dim"><b>' + (t.scale.why === 'resize' ? 'Sold back to the month&rsquo;s size' : 'Part sold') + '</b> ' + escapeHtml(rglEt(t.scale.at)) + ': ' + t.scale.qty + ' of ' + t.scale.of + (t.scale.kind === 'shares' ? ' shares' : ' contracts') + ' at ' + engMoney(t.scale.px) + ' (' + slpPts(t.scale.pnlPct, 1) + '%); the rest ' + slpPts(t.restPnlPct, 1) + '% now, the whole trade ' + slpPts(t.optionPnlPct, 1) + '%.</p>');
     if (t.lead) bits.push('<p class="crd-dim"><b>Lead engine:</b> sized ' + slpNum(t.lead.mult, 2) + 'x (the Allocator rates this setup ' + slpNum(t.lead.w, 2) + 'x).</p>');
     return '<div class="eng-ledger">' + bits.join('') + '</div>';
   }
@@ -10745,6 +10984,7 @@ function engEvidenceNote(t){
     if (t && t.vehicle) bits.push(t.vehicle);
     if (t && t.netted) bits.push('half size: the other side is held by ' + engName(t.netted.by));
     if (t && t.stepOf) bits.push('dip ladder buy ' + (t.step || '?') + ' of 3, adds to ' + t.stepOf);
+    if (t && t.topUpOf) bits.push('monthly top-up to the full size, adds to ' + t.topUpOf);
     if (t && t.flowVote) bits.push('flow score ' + t.flowVote.score + ' on ' + t.flowVote.n + ' reads (logged only)');
     if (t && t.hy) bits.push('high-yield spreads ' + slpNum(t.hy.oas, 2) + '% (' + slpPts(t.hy.chg20, 2) + ' in 20 sessions)');
     return bits.length ? '<div class="crd-dim">' + escapeHtml(bits.join(' · ')) + '</div>' : '';
@@ -10944,7 +11184,7 @@ function engEvidenceNote(t){
     var readLine = function(r, what){
       if (!r) return '';
       if (r.state === 'too-few') return '<p class="hint">' + what + ': too few closed trades to tell yet. A read needs ' + r.need + ' closed trades both sized up and sized down (' + r.up + ' and ' + r.down + ' so far).</p>';
-      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down). A few dozen trades can still be luck.</p>';
+      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down).</p>';
     };
     var o = b.options || {}, sh = b.shares || {};
     var multTable = function(x){ return (x.bands || []).some(function(y){ return y.n; }) ? slpTable(head, (x.bands || []).map(bandRow).join('')) : ''; };
@@ -10970,6 +11210,15 @@ function engEvidenceNote(t){
     var log = (w.log || []).length ? slpTable([['Date'], ['What it would change', 'l']], w.log.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date)) + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">Nothing it would have changed yet' + (w.since ? ' since ' + escapeHtml(engDay(w.since)) : '') + '.</p>';
     return '<div class="eng-would">' + '<p class="evb-note">' + engPill('Measure only', 'evb-s-collect') + ' Since 2 December 2026 learning only records what it would do: the engine trades at its base bar with every setup on. On the 2007-2026 history test learning cost about $78,000 over 20 years; the loser brake and the Allocator still hold back losing setups. Owner Settings → Engine learning is measure-only puts it back. What it would do now: ' + escapeHtml(bits.join('; ')) + '.</p>' + log + '</div>';
   }
+  // A rule card (lib/engines/rule-cards.mjs): what the change was expected to
+  // do, written before its results were in, and when it is decided.
+  function engRuleCard(c){
+    if (!c) return '';
+    if (c.missing) return '<div class="crd-dim">No expected effect was written down for this rule.</div>';
+    var num = function(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Number(v)); };
+    return '<div class="crd-dim">Expected: ' + num(c.expected) + ' ' + escapeHtml(c.unit || '') + ' (' + escapeHtml(c.measure || '') + '). Smallest that matters: ' + num(c.smallest) + '. ' +
+      (c.decided ? 'Decided ' + escapeHtml(engDay(c.decided.date)) + ': ' + escapeHtml(c.decided.verdict) + '. ' + escapeHtml(c.decided.read || '') : 'Decided by ' + escapeHtml(engDay(c.decide)) + '.') + ' Basis: ' + escapeHtml(c.basis || '') + (c.due ? ' ' + engPill('Decision due', 'evb-s-unclear') : '') + '</div>';
+  }
   function engLearnHtml(e, d){
     var setups = slpTable([['Setup'], ['How it triggers', 'l'], ['State'], ['Real trades', 1], ['Real average', 1], ['Shadow trades', 1], ['Shadow average', 1]], (e.setups || []).map(function(s){
       var st = ENG_STATE[s.state] || ENG_STATE.trading;
@@ -10987,7 +11236,7 @@ function engEvidenceNote(t){
     return '<p class="evb-lead">' + escapeHtml(e.name) + ' checks its own results and tightens itself, inside fixed limits and with no AI. It can pause after a losing streak, mute a setup whose whole record is clearly losing, stand down in a market type that keeps losing, and move its entry bar between ' + (e.bar ? e.bar.min + ' and ' + e.bar.max : 'its limits') + '. Each of those needs a result unlikely to be luck. A muted setup keeps running as shadow trades and comes back when 40 or more of them clearly win. Learning can only restrict the engine: it never adds size, slots, setups or data, and never touches Top Picks.</p>' +
       (e.standing ? '<p class="evb-note">This engine enters by rank, so its entry bar never decides a trade. The pause, the setup mute and the market-type stand-down still apply.</p>' : '') +
       engLearnWouldHtml(e) +
-      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + '</li>'; }).join('') + '</ul>' : '') +
+      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + engRuleCard(r.card) + '</li>'; }).join('') + '</ul>' : '') +
       slpKpis([
         ['Entry bar now', e.bar ? String(e.bar.now) : '—', e.bar ? 'Started at ' + e.bar.base + '; limits ' + e.bar.min + ' to ' + e.bar.max : ''],
         ['Rules version', escapeHtml(e.rulesVersion || '—')],
@@ -11068,6 +11317,7 @@ function engEvidenceNote(t){
     if (e.id === 'rotation') return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> Up to three of ten funds (' + escapeHtml((e.funds || []).join(', ')) + '): the three with the biggest average rise over the last 3, 6 and 12 months, each only while it closed the month above its 10-month average and rose more than T-bills over 12 months. A place that fails either check stays in T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each.</li>' +
       '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes. In between the target is fixed.</li>' +
+      engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding. No stop, no take-profit, no time limit.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option. Each holding is bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off).</li>' +
       '<li><b>Why it runs.</b> A live paper test added on 20 November 2026: in the 2007-2026 review a multi-asset trend book did worse than the Trend follower, but it is the one engine that can own gold, silver, oil, small caps or Asia when US large caps are not leading, so it is run live to see. No learning, and the Allocator does not size it. Turn it off in Owner Settings (Data &amp; desks → Strategy engines) or with ENGINES_OFF=rotation.</li>' +
@@ -11075,6 +11325,7 @@ function engEvidenceNote(t){
     return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> ' + (trend ? 'One fund: SPY or QQQ, whichever rose more over the last 12 months while that rise beat T-bills; otherwise TLT if it beat T-bills; otherwise T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' of it.' : 'The ten covered stocks with the biggest rise from 12 months ago to 1 month ago (the latest month is left out because it tends to reverse), about $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each. While SPY closed the month under its 10-month average, the whole basket’s money goes to TLT if it beat T-bills, else T-bills.') + '</li>' +
       '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes (nothing from the new month). In between the target is fixed, so a day’s move cannot reshuffle it.</li>' +
+      engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding (closed as “swapped at the monthly check”). No stop, no take-profit, no time limit: the monthly check is the risk control.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option and never short. Since 19 November 2026 each holding is also bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off). Days in T-bills earn nothing in this record; the history test does count the T-bill rate.</li>' +
       '<li><b>Learning.</b> None: a fixed monthly rule, the one that beat holding the S&P 500 in the 1972-2026 research. The Allocator does not size it.</li>' +
@@ -11113,13 +11364,14 @@ function engEvidenceNote(t){
     return '<p class="evb-note" id="eng-data-guard">Automatic data checks skipped at this run: ' + parts.join('; ') + '. The rules that read a skipped feed treat it as no reading.</p>';
   }
   // News data check (2026-11-24): the news gate on every signal engine and
-  // Downside's souring-news points read GDELT news volume; a stock with no
+  // Downside's souring-news points read news volume (GDELT, then Alpaca, then
+  // our own headline count since 2026-12-13); a stock with no
   // fresh read is never blocked or scored, so show how many had one.
   function engNewsHealthHtml(hl){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT, with Alpaca and our own count as backups) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};
@@ -11128,14 +11380,33 @@ function engEvidenceNote(t){
     if (e.id === 'trend') return '<span class="eng-chip"><b>SPY 12 months:</b> ' + engPnl(r.SPY) + '</span><span class="eng-chip"><b>QQQ:</b> ' + engPnl(r.QQQ) + '</span><span class="eng-chip"><b>TLT:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>';
     return '<span class="eng-chip"><b>SPY month-end:</b> ' + engMoney(r.spy) + ' vs 10-month average ' + engMoney(r.spyAvg10) + (r.spyAbove ? ' (above)' : ' (under)') + '</span><span class="eng-chip"><b>TLT 12 months:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span><span class="eng-chip"><b>Stocks ranked:</b> ' + (r.ranked || 0) + '</span>';
   }
+  // The core rebalance (2026-12-22): what this month's check did to the size
+  // of each holding it kept.
+  function engCoreSizedHtml(h){
+    var s = h.sized || {}, usd = function(x){ return '$' + Math.round(Number(x) || 0).toLocaleString('en-US'); };
+    var held = (h.hold || []).filter(function(k){ return s[k] && s[k].act !== 'new'; }), kept = held.filter(function(k){ return s[k].act === 'keep'; });
+    // Several left alone read as one short line; a single one shows its dollars.
+    var rows = held.filter(function(k){ return kept.length < 2 || s[k].act !== 'keep'; }).map(function(k){
+      var x = s[k], n = Math.abs(x.shares || 0), was = usd(x.heldUsd) + ' held, ' + usd(x.lotUsd) + ' a holding';
+      return '<b>' + escapeHtml(k) + '</b> ' + (x.act === 'keep' ? 'kept (' + was + ')' : !x.done ? (x.act === 'add' ? 'to be topped up' : 'to be trimmed') + ' (' + was + ')' : !n ? 'back in range (' + was + ')' : (x.act === 'add' ? 'topped up by ' : 'trimmed by ') + n.toLocaleString('en-US') + (n === 1 ? ' share' : ' shares') + ' (' + was + ' before)');
+    });
+    if (kept.length > 1) rows.push((rows.length ? 'the other ' : '') + kept.length + ' were close enough to ' + usd(s[kept[0]].lotUsd) + ' to leave alone (' + escapeHtml(kept.join(', ')) + ')');
+    return rows.length ? '<p class="evb-note"><b>Size of the holdings it kept:</b> ' + rows.join(', ') + '.</p>' : '';
+  }
+  // The rule in one line, on each core engine's rules tab.
+  function engCoreResizeLi(e){
+    var r = e.resize; if (!r) return '';
+    return '<li><b>Holdings it keeps.</b> Once a month, from the January 2027 check, a holding that stays in the target and is more than ' + Math.round(r.add * 100) + '% under that month’s size is topped up to it' + (r.trim != null ? '; one more than ' + Math.round(r.trim * 100) + '% over it is cut back to it' : '. It is never cut back: in the 2008-2026 test trimming this engine’s winner cost it return') + '.</li>';
+  }
   function engCoreNowHtml(e, d){
     var h = e.holdings || {}, b = h.bench, sh = e.sharesStats || {};
     var target = (h.hold || []).length ? h.hold.map(function(s){ var held = (h.held || []).indexOf(s) >= 0; return '<span class="eng-chip"><b>' + escapeHtml(s) + '</b>' + ((h.setups || {})[s] === 'top-10' ? '' : ' ' + escapeHtml(engSetup(e, (h.setups || {})[s]))) + (held ? '' : ' <span class="crd-dim">(not bought yet)</span>') + '</span>'; }).join('') : '<span class="eng-chip"><b>T-bills (cash)</b></span>';
+    var nHeld = (h.held || []).length, nLots = (e.open || []).length, bs = b && (b.steps || []).length > 1 ? b.steps : null;
     var kpis = slpKpis([
-      ['Holding', (e.open || []).length ? (e.open || []).length + ((e.open || []).length === 1 ? ' position' : ' positions') : 'Cash', 'Share lots held now'],
+      ['Holding', nHeld ? nHeld + (nHeld === 1 ? ' position' : ' positions') : 'Cash', nLots > nHeld ? nLots + ' share lots: a monthly top-up is its own lot' : 'Names held now'],
       ['Open result', '<span class="' + slpSign(sh.openUsd) + '">' + engUsd(sh.openUsd) + '</span>', 'Unrealized on the latest prices'],
-      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + (b.capitalFrom === 'peak' ? ', the most it held at once,' : '') + ' since ' + engDay(b.since) : 'Starts with its first monthly target'],
-      ['S&P 500 (SPY) since then', b && b.spyPct != null ? engPnl(b.spyPct) + '<small class="eng-kpi-sub ' + slpSign(b.spyUsd) + '">' + engUsd(b.spyUsd) + '</small>' : '—', b ? 'The same money in SPY from ' + engDay(b.since) + ' (price only, SPY ' + engMoney(b.spyThen) + ' then)' : ''],
+      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? (bs ? 'Closed and open holdings since ' + engDay(b.since) + ', each stretch on the money it ran: ' + bs.map(function(x){ return '$' + Number(x.capital || 0).toLocaleString('en-US') + ' from ' + engDay(x.date); }).join(', ') : 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + (b.capitalFrom === 'peak' ? ', the most it held at once,' : '') + ' since ' + engDay(b.since)) : 'Starts with its first monthly target'],
+      ['S&P 500 (SPY) since then', b && b.spyPct != null ? engPnl(b.spyPct) + '<small class="eng-kpi-sub ' + slpSign(b.spyUsd) + '">' + engUsd(b.spyUsd) + '</small>' : '—', b ? (bs ? 'The same money in SPY over the same stretches' : 'The same money in SPY from ' + engDay(b.since)) + ' (price only, SPY ' + engMoney(b.spyThen) + ' on ' + engDay(b.since) + ')' : ''],
       ['Monthly check', engMonth(h.month), h.asOf ? 'Read from the ' + engDay(h.asOf) + ' close; the next check is the first run after this month closes' : ''],
       ['Closed holdings', String(sh.n || 0), (sh.n ? engPnl(sh.avg, 1) + ' average, % of the share price' : 'None yet')],
     ]);
@@ -11145,7 +11416,7 @@ function engEvidenceNote(t){
     var log = (h.log || []).length ? slpTable([['Month'], ['Holds', 'l'], ['In', 'l'], ['Out', 'l'], ['Why', 'l']], h.log.map(function(c){ return '<tr><td>' + escapeHtml(engMonth(c.month)) + (c.since ? '<div class="crd-dim">from ' + escapeHtml(engDay(c.since)) + '</div>' : '') + '</td><td class="l">' + ((c.hold || []).length ? c.hold.map(escapeHtml).join(', ') : 'T-bills') + '</td><td class="l">' + ((c.in || []).length ? c.in.map(escapeHtml).join(', ') : '—') + '</td><td class="l">' + ((c.out || []).length ? c.out.map(escapeHtml).join(', ') : '—') + '</td><td class="l"><span class="crd-dim">' + escapeHtml(c.why || '') + '</span></td></tr>'; }).join('')) : '<p class="hint">No monthly check yet.</p>';
     return '<p class="evb-lead">' + escapeHtml(e.idea || '') + '</p>' +
       kpis +
-      slpSection('eng-core-target', 'This month’s target' + (h.month ? ' (' + escapeHtml(engMonth(h.month)) + ')' : ''), h.month ? '<div class="eng-reads">' + target + '</div><p class="evb-note">' + escapeHtml(h.why || '') + '</p><div class="eng-reads"><span class="eng-reads-lbl">Reads</span>' + engCoreReads(e, h) + '</div>' : '<p class="hint">No target yet: the engine needs 13 month-end closes and the fed funds rate.</p>') +
+      slpSection('eng-core-target', 'This month’s target' + (h.month ? ' (' + escapeHtml(engMonth(h.month)) + ')' : ''), h.month ? '<div class="eng-reads">' + target + '</div><p class="evb-note">' + escapeHtml(h.why || '') + '</p>' + engCoreSizedHtml(h) + '<div class="eng-reads"><span class="eng-reads-lbl">Reads</span>' + engCoreReads(e, h) + '</div>' : '<p class="hint">No target yet: the engine needs 13 month-end closes and the fed funds rate.</p>') +
       slpSection('eng-open', 'Holdings', engOpenTable(e, d)) +
       (ranked ? slpSection('eng-core-ranked', rot ? 'Every fund at the last check' : 'Strongest covered stocks at the last check', ranked) : '') +
       slpSection('eng-core-log', 'Monthly checks', log) +
@@ -11568,7 +11839,7 @@ function engEvidenceNote(t){
   // ---- Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs) ----------
   // Each engine's share of the account a trade, its record factor, the core
   // sleeves and the caps, in dollars at the account value the run used.
-  function engNavHtml(n){
+  function engNavHtml(n, d){
     if (!n) return '<p class="hint">Per-engine sizing has not run yet.</p>';
     function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
     if (!n.on) return '<p class="evb-note">Off: engine trades use the fixed dollar budget (Owner Settings → Data &amp; desks → Strategy engines → Size engine trades from the account’s value).</p>';
@@ -11585,7 +11856,7 @@ function engEvidenceNote(t){
       return '<tr><td class="l">' + escapeHtml(r[0]) + '</td><td class="num">' + slpNum(r[2], 1) + '%</td><td class="num">' + d0(r[1]) + '</td></tr>';
     }).join('');
     var src = n.source === 'webull' ? 'the Webull paper account’s value read ' + escapeHtml(rglEt(n.asOf)) : 'the Owner Settings account value (Webull’s was not read in the last 5 days)';
-    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
+    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size' + ((d.engines || []).some(function(x){ return x.resize; }) ? ', except core holdings, which are brought to size at the monthly checks from January 2027' : '') + '; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
       slpTable([['Engine', 'l'], ['Risk a trade', 1, 'Share of the account one trade may lose at its stop (the whole premium for a Downside put), before conviction'], ['Record factor', 1], ['In dollars', 1], ['Record', 'l']], rows) +
       '<h4 class="eng-sub-h">Core holdings</h4>' + slpTable([['Engine', 'l'], ['Each holding', 1], ['In dollars', 1], ['Volatility target', 1, 'At each monthly read a holding is cut to this yearly volatility over its own; the rest stays in T-bills']], core) +
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
@@ -11684,7 +11955,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
-      slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing)) +
+      slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing, d)) +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       engReviewNowHtml(d) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
@@ -11692,7 +11963,8 @@ function engEvidenceNote(t){
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
-      (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.gates ? slpSection('eng-all-gates', 'What the news, event, credit, unlock and storyline gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
@@ -11731,7 +12003,7 @@ function engEvidenceNote(t){
   // ENGINES_GATE_SHADOW on), and this scores them by gate
   // (lib/engines/gate-shadow.mjs gateScoreboard).
   function engGatesHtml(g){
-    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet) and the credit gate (bonds in distress) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
+    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet), the credit gate (bonds in distress), the unlock gate (a big share unlock within two sessions, since 22 December 2026) and the storyline gate (a major company story getting worse, since 22 December 2026) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
     if (!g.held) return lead + '<p class="hint">No trade held back by a gate is tracked yet.</p>';
     var readWord = function(x){ if (!x || !x.closed) return '<span class="crd-dim">none closed</span>'; var r = x.read === 'helped' ? 'Helped: the skipped trades lost' : x.read === 'cost' ? 'Cost: the skipped trades made money' : x.read === 'flat' ? 'About even' : 'Too few to judge'; return escapeHtml(r); };
     var cell = function(x){ return x && x.closed ? '<td class="num">' + x.closed + '</td><td class="num">' + x.wins + '</td><td class="num">' + engPnl(x.avgPct) + '</td><td>' + readWord(x) + '</td>' : '<td class="num">0</td><td class="num">—</td><td class="num">—</td><td>' + readWord(x) + '</td>'; };
@@ -11745,6 +12017,17 @@ function engEvidenceNote(t){
     return lead + table +
       (openRows ? engDetails('Still open', slpTable([['Held back'], ['Stock'], ['Gate'], ['Engine'], ['Now', 1]], openRows)) : '') +
       (closedRows ? engDetails('Closed, newest first', slpTable([['Closed'], ['Stock'], ['Engine'], ['Result', 1], ['Why it closed', 'l'], ['Why it was held back', 'l']], closedRows)) : '');
+  }
+  // The gamma-wall check (2026-12-22, read only; lib/engines/gamma-wall-check.mjs).
+  function engWallHtml(w){
+    var lead = '<p class="evb-note">Flow\'s gamma set-up buys a stock within ' + w.maxPct + '% under its call wall (the strike with the most open calls), on the idea that dealers\' hedging pulls the price there. This counts how often the wall is reached within ' + w.sessions + ' sessions, against how often other covered stocks reached a level the same distance away on the same days. Those shares ' + (w.target === 'wall' ? 'sell at the wall (switched back in Owner Settings).' : 'sell at the usual 3 ATR, not at the wall, since 22 December 2026.') + ' This count changes no trade.</p>';
+    var words = { collecting: 'Collecting', 'more-often': 'Reached more often: the wall may pull', 'no-more-often': 'No more often than chance' };
+    var row = function(label, x, sub){
+      x = x || {};
+      return '<tr><td><b>' + label + '</b><div class="crd-dim">' + sub + (x.waiting ? '; ' + x.waiting + ' still inside the ' + w.sessions + ' sessions' : '') + '</div></td><td class="num">' + (x.n || 0) + (x.names ? '<div class="crd-dim">' + x.names + ' stocks</div>' : '') + '</td><td class="num">' + (x.atrAway == null ? '—' : slpNum(x.atrAway, 1) + ' ATR') + '</td><td class="num">' + (x.reachedPct == null ? '—' : slpNum(x.reachedPct, 1) + '%') + '</td><td class="num">' + (x.basePct == null ? '—' : slpNum(x.basePct, 1) + '%') + '</td><td>' + (words[x.read] || words.collecting) + (x.read === 'collecting' || !x.read ? '<div class="crd-dim">an answer needs ' + (x.need || 0) + ' cases</div>' : x.t == null ? '' : '<div class="crd-dim">t ' + slpNum(x.t, 1) + '</div>') + '</td></tr>';
+    };
+    return lead + slpTable([['Cases'], ['Count', 1], ['Wall away', 1], ['Reached the wall', 1], ['Other stocks, same distance', 1], ['Read']],
+      row('The gamma set-up\'s own trades', w.setup, 'Real and shadow trades') + row('Every stock near its wall', w.wide, 'Logged days since ' + escapeHtml(engDay(w.from))));
   }
   function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the
@@ -11844,11 +12127,11 @@ function engEvidenceNote(t){
   function engProjectedHtml(r){
     var p = r.projected;
     if (!p || r.kind === 'sizing') return '';
-    if (p.done) return '<li><b>Read:</b> it has its paired closes</li>';
-    if (!p.date) return '<li><b>Projected read:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
-    return '<li><b>Projected read:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
+    if (p.done) return '';
+    if (!p.date) return '<li><b>Enough paired closes:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
+    return '<li><b>Enough paired closes:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
   }
-  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
+  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], watch: ['Watch', 'evb-s-ready'], 'too-few': ['Too few to tell', 'evb-s-unclear'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
   function engExperimentsHtml(d){
     var vv = d.variants;
     if (!vv || vv.error) return '<p class="hint">The experiments could not be built' + (vv && vv.error ? ' (' + escapeHtml(vv.error) + ')' : '') + '.</p>';
@@ -11869,7 +12152,7 @@ function engEvidenceNote(t){
     }).join('');
     var runs = (vv.runs || []).length ? slpTable([['Run'], ['Variants', 1], ['Opened', 1], ['Closed', 1], ['Errors', 'l']], vv.runs.map(function(x){ return '<tr><td>' + escapeHtml(rglEt(x.iso)) + '</td><td class="num">' + (x.ran || 0) + '</td><td class="num">' + (x.opened || 0) + '</td><td class="num">' + (x.closed || 0) + '</td><td class="l">' + ((x.errors || []).length ? '<span class="sig-neg">' + x.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No variant run logged yet.</p>';
     return '<p class="evb-lead">' + (vv.enabled ? engPill('Running', 'evb-s-pass') : engPill('Off', 'evb-s-fail')) + ' Each variant is a copy of one engine with one thing changed, run on paper beside it at every Top Picks run on the same data. A variant is never sent to Webull, never learns, and never touches the live record, the Allocator or Top Picks. It is compared with the live engine signal by signal: a trade only one of them took counts as $0 for the other, except for a variant that changes how a trade is made (options or shares, the contract, the stop), which is read only on signals both took.</p>' +
-      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. A verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.holmT || 2.4) + ' or more (raised because several are tested at once); each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
+      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. Each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare, and is judged once, when that time is up: a verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.t || 3) + ' or more. Before that, a t of ' + (R.watchT || 2.5) + ' either way is only worth watching. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
       '<div class="eng-vars">' + (cards || '<p class="hint">No variant is registered.</p>') + '</div>' +
       slpSection('eng-var-runs', 'Variant runs', runs);
   }
@@ -12790,8 +13073,8 @@ function calendarForDisplay(data, symbols, stockSymbols, nowMs = Date.now()) {
   return { ...data, events, coverage: { ...data.coverage, earningsUniverse: stockSymbols.length,
     earningsScheduled: scheduled.size, earningsMissing: stockSymbols.filter(s => !scheduled.has(s)) } };
 }
-  var CALENDAR_SYMBOLS = ["SPY","QQQ","IWM","SMH","UVXY","TLT","USO","GLD","SLV","KWEB","EWY","HYG","AAPL","MSFT","AMZN","META","GOOGL","TSLA","NVDA","TSM","AVGO","ORCL","NFLX","JPM","V","MA","LLY","MRNA","MRK","WMT","COST","CRWD","ADBE","SHOP","BAC","SCHW","BABA","MS","GS","HOOD","AXP","AMD","C","UNH","DELL","ASML","VST","NOW","ACN","OKTA","SNOW","CRM","FTNT","INTU","TEAM","NKE","PANW","IBM","QCOM","HD","PLTR","SBUX","ANET","TXN","INTC","NVO","CRWV","MRVL","AMAT","MU","BE","SNDK","WDC","DRAM","SPCX","ARM","VRT","TGT","UBER","DIS","BA","ZS","CSCO"];
-  var CALENDAR_STOCKS = ["AAPL","MSFT","AMZN","META","GOOGL","TSLA","NVDA","TSM","AVGO","ORCL","NFLX","JPM","V","MA","LLY","MRNA","MRK","WMT","COST","CRWD","ADBE","SHOP","BAC","SCHW","BABA","MS","GS","HOOD","AXP","AMD","C","UNH","DELL","ASML","VST","NOW","ACN","OKTA","SNOW","CRM","FTNT","INTU","TEAM","NKE","PANW","IBM","QCOM","HD","PLTR","SBUX","ANET","TXN","INTC","NVO","CRWV","MRVL","AMAT","MU","BE","SNDK","WDC","DRAM","SPCX","ARM","VRT","TGT","UBER","DIS","BA","ZS","CSCO"];
+  var CALENDAR_SYMBOLS = ["SPY","QQQ","IWM","SMH","UVXY","TLT","USO","GLD","SLV","KWEB","EWY","HYG","AAPL","MSFT","AMZN","META","GOOGL","TSLA","NVDA","TSM","AVGO","ORCL","NFLX","JPM","V","MA","LLY","MRNA","MRK","WMT","COST","CRWD","ADBE","SHOP","BAC","SCHW","BABA","MS","GS","HOOD","AXP","AMD","C","UNH","DELL","ASML","VST","NOW","ACN","OKTA","SNOW","CRM","FTNT","INTU","TEAM","NKE","PANW","IBM","QCOM","HD","PLTR","SBUX","ANET","TXN","INTC","NVO","CRWV","MRVL","AMAT","MU","BE","SNDK","WDC","DRAM","SPCX","ARM","VRT","TGT","UBER","ANT","DIS","BA","ZS","CSCO"];
+  var CALENDAR_STOCKS = ["AAPL","MSFT","AMZN","META","GOOGL","TSLA","NVDA","TSM","AVGO","ORCL","NFLX","JPM","V","MA","LLY","MRNA","MRK","WMT","COST","CRWD","ADBE","SHOP","BAC","SCHW","BABA","MS","GS","HOOD","AXP","AMD","C","UNH","DELL","ASML","VST","NOW","ACN","OKTA","SNOW","CRM","FTNT","INTU","TEAM","NKE","PANW","IBM","QCOM","HD","PLTR","SBUX","ANET","TXN","INTC","NVO","CRWV","MRVL","AMAT","MU","BE","SNDK","WDC","DRAM","SPCX","ARM","VRT","TGT","UBER","ANT","DIS","BA","ZS","CSCO"];
 function newsDateIsCurrent(value, now = Date.now(), days = 7) {
   const t = Date.parse(value || "");
   return Number.isFinite(t) && t <= now + 15 * 60000 && t >= now - days * 86400000;
@@ -15714,7 +15997,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // the Owner analysis/idea/record desks and Owner Lab; this UI boundary keeps
   // destinations hidden until the owner session's compatibility claims resolve.
   // Discord mints both only after verifying the existing Top Picks owner role.
-  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"data-archive":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-mlb":1,"sports-soccer":1,"sports-pick-builder":1};
+  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"data-archive":1,"nightly-analyst":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-mlb":1,"sports-soccer":1,"sports-pick-builder":1};
   var GATE_ON = false;
   var HAS_TRACK_RECORD = false;
   var HAS_TOP_PICKS = false;
@@ -15737,7 +16020,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!HAS_OWNER_ACCESS && typeof ownerTrades !== 'undefined') ownerTrades.reset();
     if (!HAS_OWNER_ACCESS && typeof runningCosts !== 'undefined') runningCosts.reset();
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
+    if (!HAS_OWNER_ACCESS && typeof nightlyAnalyst !== 'undefined') nightlyAnalyst.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
+    if (!HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -15780,7 +16065,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
   // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
   // surfaces non-fresh sources so traders know the anchor is degraded.
-  var RFR_META = {"source":"fresh","asOf":"2026-12-22","ageDays":null};
+  var RFR_META = {"source":"cached","asOf":"2026-12-22","ageDays":1};
   var CHAIN_CACHE = Object.create(null);
   var state = { symbol: null, spot: null, expirations: [], chains: {}, currentExp: null, news: null, technicals: null, priceSeries: null, intradaySeries: null, fundamentals: null, social: null, chainRequestSeq: 0 };
   var ownerAutoPicks = { data: null, pending: null };
@@ -19852,7 +20137,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -22703,6 +22988,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (name === 'my-trades') ownerTrades.load();
       if (name === 'running-costs') runningCosts.load();
       if (name === 'data-archive') dataArchive.load();
+      if (name === 'nightly-analyst') nightlyAnalyst.load();
       if (name === 'contact') contactBox.load();
       if (name === 'owner-market-brief') ownerMarketBrief.load();
       if (name === 'brief' && typeof loadBrief === 'function') loadBrief();
@@ -22730,6 +23016,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -23501,6 +23788,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // Company credit (2026-12-01): the stock's own bond spread, its trend
       // and distress read, and its ratings (lib/company-credit.mjs).
       state.credit = entry.credit || null;
+      // Red flags in the company's own SEC filings (lib/filing-flags.mjs).
+      state.filingFlags = entry.filingFlags || null;
       state.social = entry.social || null;
       // Earnings history (last ~8 prints + the upcoming one) — baked by
       // build.mjs' earnings-history pass. Older data (pre-feature) lacks the
@@ -24708,6 +24997,23 @@ function scenarioEventPhase(ev, now = Date.now()) {
     out += fundMetric('CDS spread', 'Not shown' + sub([c.cdsNote || 'paid data']));
     return out;
   }
+  // The SEC filing check (2026-12-22): late-filing notices, withdrawn
+  // statements, auditor changes, and what the newest report says about its
+  // controls and its ability to keep going. Then its largest customers.
+  function filingFlagMetricsHtml(ff){
+    if (!ff) return '';
+    var link = ff.report && String(ff.report.link || '').indexOf('https://') === 0 ? ' <a href="' + escapeHtml(ff.report.link) + '" target="_blank" rel="noopener">' + escapeHtml(ff.report.form || 'Report') + '</a>' : '';
+    var word = ff.level === 'serious' ? 'Red flag' : ff.level === 'watch' ? 'Watch' : ff.level === 'clear' ? 'Clear' : 'Newest report not read yet';
+    return fundMetric('SEC filing check', word + ' <span class="opt-fund-metric-sub">' + escapeHtml(ff.read || '') + link + '</span>', ff.level === 'serious' ? 'neg' : ff.level === 'watch' ? 'warn' : ff.level === 'clear' ? 'pos' : null);
+  }
+  function customerMetricsHtml(c){
+    if (!c) return '';
+    var one = c.customers || [], list = one.length ? one : (c.groups || []);
+    if (!list.length) return '';
+    var head = one.length ? Math.round(one[0].share * 100) + '% from the largest' : Math.round(list[0].share * 100) + '% from ' + escapeHtml(list[0].name);
+    var sub = (one.length > 1 ? one.map(function(x){ return x.name + ' ' + Math.round(x.share * 100) + '%'; }).join(', ') + ' · ' : '') + (c.basis === 'annual' ? 'year' : c.basis === 'quarter' ? 'quarter' : 'year to date') + ' to ' + (c.periodEnd || '');
+    return fundMetric('Largest customers', head + ' <span class="opt-fund-metric-sub">' + escapeHtml(sub) + '</span>', one.length && one[0].share >= 0.25 ? 'warn' : null);
+  }
   function renderFundamentals(sym){
     var box = $('opt-fundamentals');
     if (!box) return;
@@ -24793,8 +25099,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
       metrics += fundMetric('Credit rating', escapeHtml(cr.rating) + crSub, crTone);
     }
     metrics += creditMetricsHtml(state.credit);
+    metrics += filingFlagMetricsHtml(state.filingFlags);
+    metrics += customerMetricsHtml(f.segments && f.segments.concentration);
     metrics += fundMetric('Free cash flow · Yahoo snapshot (period unverified)', fmtBigDollars(f.freeCashFlow),
       f.freeCashFlow != null ? (f.freeCashFlow > 0 ? 'pos' : 'neg') : null);
+    // Pay in shares is a cost the cash-flow statement adds back
+    // (lib/stock-pay.mjs): the same four quarters with it taken out.
+    if (f.stockPay && f.stockPay.fcfAfter != null){
+      var sp = f.stockPay, spCur = f.financialCurrency || 'USD';
+      metrics += fundMetric('Free cash flow after stock pay · 4 quarters to ' + (sp.asOf || ''), fmtBigCurrency(sp.fcfAfter, spCur)
+        + ' <span class="opt-fund-metric-sub">stock pay ' + fmtBigCurrency(sp.ttm, spCur) + (sp.pctRevenue != null ? ', ' + sp.pctRevenue.toFixed(1) + '% of revenue' : '') + '</span>',
+        sp.fcfAfter > 0 ? 'pos' : 'neg');
+    }
     metrics += fundMetric('Dividend yield', f.dividendYield != null && f.dividendYield > 0 ? f.dividendYield.toFixed(2) + '%' : null);
     if (f.lastQuarter){
       var lq = f.lastQuarter;
@@ -40621,6 +40937,66 @@ function scenarioEventPhase(ev, now = Date.now()) {
       link.addEventListener('click', function(ev){ ev.preventDefault(); calGoToTicker(link.getAttribute('data-sym')); });
     });
   }
+  // Memory turn watch (2026-12-22, lib/memory-turn.mjs): the bake works out
+  // the flag and its three signs; the page only draws them.
+  function rpTurnPct(v){
+    if (v == null || !isFinite(v)) return '—';
+    var n = Number(v);
+    return (n > 0 ? '+' : '') + (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1)) + '%';
+  }
+  function rpSafeLink(url, label){
+    var u = String(url || '');
+    if (u.indexOf('https://') !== 0) return escapeHtml(label);
+    return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">' + escapeHtml(label) + '</a>';
+  }
+  function rpTurnHtml(d){
+    var t = d && d.turn;
+    if (!t || !Array.isArray(t.signs) || !t.signs.length) return '';
+    var tone = t.flag === 'down' ? 'down' : t.flag === 'up' ? 'up' : t.flag === 'unknown' ? 'unknown' : 'none';
+    var downN = t.signs.filter(function(x){ return x.down; }).length;
+    var upN = t.signs.filter(function(x){ return x.up; }).length;
+    var head = t.flag === 'down' ? 'Signs of a memory price turn down'
+      : t.flag === 'up' ? 'Signs of a memory price upturn'
+      : t.flag === 'unknown' ? 'Not enough memory data for a turn read'
+      : 'No memory price turn signal';
+    var copy = t.flag === 'down' ? downN + ' of ' + t.of + ' down signs are lit. The three signs watched for a memory price fall: spot prices falling, spot buyers paying no more than contract, and Korean chip exports slowing.'
+      : t.flag === 'up' ? upN + ' of ' + t.of + ' up signs are lit. The three signs watched for a memory price rise: spot prices rising, spot well above contract, and Korean chip exports growing faster.'
+      : t.flag === 'unknown' ? 'Fewer than two of the three signs have data this week.'
+      : downN + ' down and ' + upN + ' up signs are lit; a watch needs two pointing the same way.';
+    var gap = d.gap || null;
+    var korea = d.korea || null;
+    var signs = t.signs.map(function(sg){
+      var state = !sg.known ? 'unknown' : sg.down ? 'down' : sg.up ? 'up' : 'off';
+      var stateLabel = state === 'unknown' ? 'No data' : state === 'down' ? 'Down sign lit' : state === 'up' ? 'Up sign lit' : 'Not lit';
+      var sub = '';
+      if (sg.key === 'spot') sub = 'median of the spot table';
+      else if (sg.key === 'gap') sub = gap && gap.pairs ? gap.pairs.length + ' matched chips' + (Array.isArray(gap.kinds) && gap.kinds.length ? ' (' + escapeHtml(gap.kinds.join(', ')) + ' only)' : '') + (gap.prevPct != null ? ' · ' + rpTurnPct(gap.prevPct) + ' on ' + escapeHtml(String(gap.prevDate || '')) : '') : (gap && gap.tooOld ? 'contract price too old' : 'no matched chips');
+      else if (sg.key === 'korea') sub = (sg.period ? escapeHtml(String(sg.period)) : 'latest read') + (sg.before != null ? ' · ' + rpTurnPct(sg.before) + ' mean of the 3 before' : '');
+      return '<div class="rp-turn-sign rp-turn-s-' + state + '"><span>' + escapeHtml(sg.label) + '</span><b>' + rpTurnPct(sg.value) + '</b>' +
+        '<small>' + escapeHtml(stateLabel) + ' · ' + sub + '</small><p class="rp-turn-rule">' + escapeHtml(sg.rule || '') + '</p></div>';
+    }).join('');
+    var table = '';
+    if (gap && Array.isArray(gap.pairs) && gap.pairs.length){
+      var rows = gap.pairs.map(function(p){
+        return '<tr><td>' + escapeHtml(p.contract || p.spot || '') + '</td><td>' + rpPrice(p.spotAvg) + '</td><td>' + rpPrice(p.contractAvg) + '</td><td>' + rpTurnPct(p.gapPct) + '</td></tr>';
+      }).join('');
+      table = '<details class="rp-section" data-rp-section="contract"><summary><span><small>Spot against contract</small><b>DRAM spot and contract prices</b></span>' +
+        '<span class="rp-section-signal"><b>' + (gap.medianPct == null ? '—' : rpTurnPct(gap.medianPct) + ' median premium') + '</b><small>' + escapeHtml((d.contract && d.contract.sourceName) || 'Contract prices') + (d.contract && d.contract.period ? ' · ' + escapeHtml(d.contract.period) : '') + (gap.stale ? ' · last-good' : '') + '</small></span></summary>' +
+        '<div class="rp-section-body"><div class="rp-turn-wrap"><table class="rp-turn-table"><thead><tr><th>Chip</th><th>Spot</th><th>Contract</th><th>Premium</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<p class="rp-turn-src">Spot ' + escapeHtml(gap.spotDate ? gap.spotDate + ' GMT+8' : 'date unavailable') + ' · contract ' + escapeHtml(gap.contractDate ? gap.contractDate + ' GMT+8' : 'date unavailable') + ' · ' + rpSafeLink(d.contract && d.contract.sourceUrl, 'source') + '</p></div></details>';
+    }
+    var kLine = '';
+    if (korea && (korea.chipYoyPct != null || korea.chipUsdB != null)){
+      kLine = '<p class="rp-turn-korea"><b>Korea chip exports, ' + escapeHtml(korea.label || '') + ':</b> ' +
+        (korea.chipUsdB != null ? '$' + Number(korea.chipUsdB).toFixed(1) + 'B, ' : '') + rpTurnPct(korea.chipYoyPct) + ' on a year before' +
+        (korea.totalYoyPct != null ? '; all exports ' + (korea.totalUsdB != null ? '$' + Number(korea.totalUsdB).toFixed(1) + 'B, ' : '') + rpTurnPct(korea.totalYoyPct) : '') + '. ' +
+        rpSafeLink(korea.sourceUrl, korea.sourceName || 'Korea Customs Service') + (korea.stale ? ' (last-good)' : '') + '</p>';
+    }
+    return '<section class="rp-turn rp-turn-' + tone + '" data-rp-turn="' + escapeHtml(t.flag || '') + '"><div class="rp-turn-head"><div><span class="rp-desk-kicker">Memory turn watch</span><h3>' + escapeHtml(head) + '</h3><p>' + escapeHtml(copy) + '</p></div>' +
+      '<span class="rp-turn-badge">' + escapeHtml(t.label || '') + '</span></div>' +
+      '<div class="rp-turn-grid">' + signs + '</div>' + kLine + table +
+      '<p class="rp-turn-note">' + escapeHtml(t.note || '') + ' Rules set ' + escapeHtml(t.rulesSet || '') + '.</p></section>';
+  }
   function loadRamPrices(){
     if ((ramPricesState.data && !ramPricesState.data.loadError) || ramPricesState.loading){ renderRamPrices(); return; }
     ramPricesState.loading = true;
@@ -40765,6 +41141,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       equityLens +
       actions +
       '<p class="rp-desk-note">The equity lists are cross-checks, not proof of company-specific earnings. Keep the underlying price tables collapsed until the desk signal needs investigation.</p></section>';
+    html += rpTurnHtml(d);
     // SPOT table — wholesale chips/modules.
     if (spot){
       var rows = '';
@@ -44229,6 +44606,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if(m.stuck && m.stuck.length)html+='<section class="uc-warning"><h3>Stuck workflows</h3>'+m.stuck.map(runCard).join('')+'</section>';
     if(m.expectedSlot)html+='<p class="uc-muted">Expected full-build slot: '+esc(m.expectedSlot.date)+' '+Math.floor(m.expectedSlot.minute/60)+':'+('0'+m.expectedSlot.minute%60).slice(-2)+' ET, with a 45-minute completion allowance.</p>';
     if(m.deployment)html+='<section class="uc-deployment"><h3>Code deployment</h3>'+badge(m.deployment.state)+' <span>main '+esc(m.deployment.sha.slice(0,8))+'</span></section>';
+    // Site-down alarm (2026-12-22, lib/update-checker-alarm.mjs): two hourly
+    // probes in a row down turn one Update checker run red per ET day.
+    var sa=m.siteAlarm;
+    if(sa && sa.state==='down')html+='<p class="uc-warning" data-uc-site-alarm>'+esc(sa.paused?'Vercel has paused the site (HTTP 402).':'The live site is failing.')+' Down on '+esc(sa.streak)+' hourly check'+(sa.streak===1?'':'s')+' in a row, since '+esc(time(sa.downSince))+'. '+(sa.lastAlertAt?'Last alert email (a red Update checker run): '+esc(time(sa.lastAlertAt))+'.':'No alert sent yet: it waits for a second hourly check.')+'</p>';
+    else if(sa && sa.recoveredAt && Date.parse(m.checkedAt)-Date.parse(sa.recoveredAt)<86400000)html+='<p class="uc-muted" data-uc-site-alarm>The live site answered again at '+esc(time(sa.recoveredAt))+'.</p>';
     // Live endpoint probes (2026-11-20): signed-out GETs of the site's own
     // functions; 500 or worse means a deployed function is crashing.
     if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+'</p></article>';}).join('')+'</details>';}
@@ -45273,7 +45655,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       budgetFormHtml() + servicesHtml(n) +
       '<h3 class="ot-h">Anthropic’s own bill</h3>' + billHtml() +
       '<h3 class="ot-h">Recent changes</h3>' + historyHtml() +
-      '<p class="os-muted">AI cost is estimated per call from the token counts each provider returns, at list prices (Claude Sonnet 5.5 $2 / $10 and Haiku 5.5 $0.10 / $0.50 per million input / output tokens, web searches $0.01 each; Gemini at Google’s paid rates). Ledger updated ' + esc(when(hist.updatedAt)) + '.' + (hist.config && hist.config.at ? ' Budget last applied by the ' + esc(when(hist.config.at)) + ' build.' : '') + '</p>' +
+      '<p class="os-muted">AI cost is estimated per call from the token counts each provider returns, at list prices (Claude Sonnet 5.5 and 5.6 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million input / output tokens, web searches $0.01 each; Gemini at Google’s paid rates). Ledger updated ' + esc(when(hist.updatedAt)) + '.' + (hist.config && hist.config.at ? ' Budget last applied by the ' + esc(when(hist.config.at)) + ' build.' : '') + '</p>' +
       '<p class="os-toolbar"><button type="button" class="book-more" data-rc-refresh' + (loading ? ' disabled' : '') + '>' + (loading ? 'Refreshing…' : 'Refresh') + '</button></p>';
     bind(root);
   }
@@ -45341,7 +45723,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     services: [{"id":"claude","label":"Claude API","kind":"metered","payerKey":"COST_PAYER_CLAUDE","payerDefault":"minime","what":"Every scheduled AI call: the news read, the Top Picks grader, market themes, briefs and earnings-call summaries.","tracked":"Priced per call from the token counts Anthropic returns, at Anthropic's list prices. With an admin key, Anthropic's own bill is shown beside it."},{"id":"gemini","label":"Gemini API (backup)","kind":"metered","payerKey":"COST_PAYER_GEMINI","payerDefault":"unset","what":"Only used when a Claude call fails and the Gemini fallback is on.","tracked":"Priced per call from Google's token counts at the paid rates. Google's own bill needs a billing export and is not read."},{"id":"vercel","label":"Vercel","kind":"plan","plan":"Hobby (free)","payerKey":"COST_PAYER_VERCEL","payerDefault":"free","usdKey":"COST_VERCEL_USD","per":"month","what":"Hosts the site and its server functions."},{"id":"r2","label":"Cloudflare R2","kind":"plan","plan":"Free tier (10 GB)","payerKey":"COST_PAYER_R2","payerDefault":"free","usdKey":"COST_R2_USD","per":"month","what":"The private data store every build reads and writes."},{"id":"github","label":"GitHub","kind":"plan","plan":"Free (public repo, Actions included)","payerKey":"COST_PAYER_GITHUB","payerDefault":"free","usdKey":"COST_GITHUB_USD","per":"month","what":"The code and the scheduled builds (GitHub Actions)."},{"id":"domain","label":"Domain (mingstreet.app)","kind":"plan","plan":"Yearly renewal","payerKey":"COST_PAYER_DOMAIN","payerDefault":"unset","usdKey":"COST_DOMAIN_USD","per":"year","what":"The site's web address."},{"id":"other","label":"Other subscriptions","kind":"plan","plan":"Anything else (a data feed, a Vercel Pro upgrade…)","payerKey":"COST_PAYER_OTHER","payerDefault":"unset","usdKey":"COST_OTHER_USD","per":"month","what":"Add any paid plan the site uses that is not listed here."}],
     freeServices: [["cron-job.org","Starts the on-time builds"],["PropLine odds API","Sports lines, free key"],["Webull OpenAPI","Paper trading account"],["Market data","Yahoo, SEC, FRED, BLS, Treasury, OpenFIGI, GDELT, CBOE"],["Discord","Owner sign-in and alerts"]],
     payers: [["unset","Not set"],["minime","MiniMe"],["lilsean","LilSean"],["shared","Shared"],["free","Free plan, nobody pays"]],
-    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read","event-second-check":"Event desk: second check","event-second-check-key":"Event desk: answer-key run","event-desk-read":"Event desk: card reads"},
+    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read","event-second-check":"Event desk: second check","event-second-check-key":"Event desk: answer-key run","event-desk-read":"Event desk: card reads","nightly-analyst":"Nightly AI analyst","storyline-read":"Company storylines","grader-check":"Blind check of the grader"},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
   });
   // Data archive page (lib/data-archive.mjs, docs/data-archive.md): the dated
@@ -45479,6 +45861,147 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
     holidays: MARKET_HOLIDAYS
   });
+  // Nightly analyst page (lib/nightly-analyst.mjs, docs/nightly-analyst.md):
+  // the note the evening AI run writes from the day's records. Display only.
+  var nightlyAnalyst = (function nightlyAnalystClient(window, document, ctx) {
+  var file = null, error = '', loading = false, generation = 0, shown = '';
+  var NL = String.fromCharCode(10);
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function day(d){ if (!d) return '—'; try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+  function when(iso){ var ms = Date.parse(iso || ''); if (!isFinite(ms)) return '—'; try { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return iso; } }
+  function usd(n){ n = Number(n) || 0; return '$' + n.toFixed(2); }
+  function fmt(unit){
+    return function(v){
+      v = Number(v); if (!isFinite(v)) return '—';
+      var a = Math.abs(v);
+      if (unit === 'usd') return (v < 0 ? '-$' : '$') + (a >= 1000 ? Math.round(a).toLocaleString('en-US') : a.toFixed(a >= 100 ? 0 : 2));
+      if (unit === 'pct') return v.toFixed(a >= 100 ? 0 : 1) + '%';
+      if (unit === 'count') return Math.round(v).toLocaleString('en-US');
+      return a >= 1000 ? Math.round(v).toLocaleString('en-US') : String(Math.round(v * 100) / 100);
+    };
+  }
+  var SEV = { act: 'Needs a look', watch: 'Watch', info: 'Info' };
+  var AREA = { engines: 'Engines', 'top-picks': 'Top Picks', signals: 'Signals', webull: 'Webull fills', data: 'Data', 'ai-spend': 'AI spend', other: 'Other' };
+  function shortModel(m){ return /sonnet/.test(m || '') ? 'Sonnet' : /haiku/.test(m || '') ? 'Haiku' : (m || 'AI'); }
+  function lineChart(c){
+    var xs = [], seen = {};
+    c.series.forEach(function(sr){ sr.points.forEach(function(p){ if (!seen[p[0]]) { seen[p[0]] = 1; xs.push(p[0]); } }); });
+    if (xs.length < 2) return '';
+    var dated = xs.every(function(x){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x); });
+    if (dated) xs.sort(); // other labels keep the order the note gave them
+    var series = c.series.map(function(sr, i){
+      var map = {}; sr.points.forEach(function(p){ map[p[0]] = p[1]; });
+      return { name: sr.name, cls: 'ln-s' + i, values: xs.map(function(x){ return Object.prototype.hasOwnProperty.call(map, x) ? map[x] : null; }), dots: xs.length <= 20 };
+    });
+    var labels = xs.map(function(x){ if (!dated) return x; try { return new Date(x + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return x; } });
+    var f = fmt(c.unit);
+    // The axis: through zero when a value is negative, from zero when the
+    // values are spread out, and around the values when they sit close together
+    // (an account value would be a flat line on a zero axis).
+    var vals = []; series.forEach(function(sr){ sr.values.forEach(function(v){ if (v != null) vals.push(v); }); });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var o = { labels: labels, series: series, yFmt: f, valueFmt: f, h: 220, ariaLabel: c.title, xEvery: Math.max(1, Math.ceil(xs.length / (window.innerWidth && window.innerWidth < 560 ? 4 : 8))) };
+    if (lo < 0) o.zero = true; else if (lo < hi * 0.6) o.yRange = [0, hi * 1.08];
+    var svg = ctx.lineSvgHtml(o);
+    return svg ? svg + (series.length > 1 ? ctx.lineLegendHtml(series) : '') : '';
+  }
+  function barChart(c){
+    var pts = (c.series[0] || {}).points || [];
+    if (!pts.length) return '';
+    var max = 0; pts.forEach(function(p){ max = Math.max(max, Math.abs(p[1])); });
+    if (!(max > 0)) max = 1;
+    var neg = pts.some(function(p){ return p[1] < 0; });
+    var f = fmt(c.unit);
+    var wide = 0; pts.forEach(function(p){ wide = Math.max(wide, f(p[1]).length); });
+    return '<div class="na-bars' + (neg ? ' na-bars-neg' : '') + '" style="--na-v:' + (wide * 0.66).toFixed(2) + 'em" role="list" aria-label="' + esc(c.title) + '">' + pts.map(function(p){
+      var w = Math.max(1, Math.round(Math.abs(p[1]) / max * 100));
+      var bar = '<span class="na-bar ' + (p[1] < 0 ? 'na-bar-neg' : 'na-bar-pos') + '" style="width:' + (neg ? w / 2 : w) + '%' + (neg ? (p[1] < 0 ? ';margin-left:' + (50 - w / 2) + '%' : ';margin-left:50%') : '') + '"></span>';
+      return '<div class="na-bar-row" role="listitem" tabindex="0" data-ch-tip="' + esc(p[0] + NL + f(p[1])) + '"><span class="na-bar-k">' + esc(p[0]) + '</span><span class="na-bar-track">' + bar + '</span><span class="na-bar-v">' + esc(f(p[1])) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function chartHtml(c){
+    var body = c.kind === 'bar' ? barChart(c) : lineChart(c);
+    if (!body) return '';
+    return '<figure class="na-chart"><figcaption class="na-chart-title">' + esc(c.title) + '</figcaption>' + body + (c.note ? '<p class="os-muted na-chart-note">' + esc(c.note) + '</p>' : '') + '</figure>';
+  }
+  function noteHtml(n){
+    var meta = [day(n.date) + ' note', 'written ' + when(n.builtAtIso), shortModel(n.model)];
+    if (isFinite(Number(n.usd))) meta.push(usd(n.usd) + ' of AI');
+    if (n.codeRuns) meta.push(n.codeRuns + ' code run' + (n.codeRuns === 1 ? '' : 's'));
+    var findings = (n.findings || []).map(function(f){
+      var sev = SEV[f.severity] ? f.severity : 'info';
+      return '<li class="na-finding na-sev-' + sev + '"><div class="na-finding-head"><span class="na-pill na-pill-' + sev + '">' + esc(SEV[sev]) + '</span><span class="na-area">' + esc(AREA[f.area] || 'Other') + '</span></div><div class="na-finding-title">' + esc(f.title) + '</div><p class="na-finding-detail">' + esc(f.detail) + '</p></li>';
+    }).join('');
+    var charts = (n.charts || []).map(chartHtml).filter(Boolean).join('');
+    return '<article class="na-note">' +
+      '<h3 class="na-headline">' + esc(n.headline) + '</h3>' +
+      '<p class="os-muted na-meta">' + esc(meta.join(' · ')) + '</p>' +
+      (n.summary ? '<p class="na-summary">' + esc(n.summary) + '</p>' : '') +
+      (findings ? '<h4 class="na-h">Findings</h4><ol class="na-findings">' + findings + '</ol>' : '') +
+      (charts ? '<h4 class="na-h">Charts</h4><div class="na-charts">' + charts + '</div>' : '') +
+      '</article>';
+  }
+  function runsHtml(runs){
+    if (!runs || !runs.length) return '';
+    var rows = runs.slice(0, 14).map(function(r){
+      var st = r.status === 'ok' ? 'Written' : r.status === 'over-cap' ? 'Stopped at the cap' : 'Did not finish';
+      return '<tr><td>' + esc(day(r.date)) + '</td><td>' + esc(st) + (r.why ? '<div class="os-muted">' + esc(r.why) + '</div>' : '') + '</td><td class="num">' + esc(usd(r.usd)) + '</td><td class="num">' + esc(String(r.turns || 0)) + '</td></tr>';
+    }).join('');
+    return '<details class="na-runs"><summary>Recent runs</summary><div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th scope="col">Night</th><th scope="col">Result</th><th scope="col" class="num">AI cost</th><th scope="col" class="num">Requests</th></tr></thead><tbody>' + rows + '</tbody></table></div></details>';
+  }
+  function render(){
+    var root = document.getElementById('nightly-analyst-root');
+    if (!root) return;
+    if (!ctx.owner()) { root.innerHTML = ''; return; }
+    if (loading && !file) { root.innerHTML = '<p class="os-muted">Loading the latest note…</p>'; return; }
+    if (error && !file) { root.innerHTML = '<p class="os-muted">' + esc(error) + '</p><p class="os-toolbar"><button type="button" class="book-more" data-na-refresh>Try again</button></p>'; bind(root); return; }
+    var notes = (file && file.notes) || [];
+    var last = file && file.lastRun;
+    var note = null;
+    for (var i = 0; i < notes.length; i++) if (notes[i].date === shown) note = notes[i];
+    if (!note) note = notes[0] || null;
+    var warn = '';
+    if (last && last.status === 'off') {
+      warn = '<p class="na-warn">The nightly run is off' + (last.why ? ' (' + esc(last.why) + ')' : '') + '.' + (notes[0] ? ' Showing the last note.' : '') + '</p>';
+    } else if (last && last.status !== 'ok' && (!notes[0] || notes[0].date !== last.date)) {
+      warn = '<p class="na-warn">The ' + esc(day(last.date)) + ' run did not finish' + (last.why ? ' (' + esc(last.why) + ')' : '') + '.' + (notes[0] ? ' Showing the last note that did.' : '') + '</p>';
+    }
+    var picker = notes.length > 1 ? '<div class="na-days" role="group" aria-label="Earlier notes">' + notes.map(function(n){
+      var on = note && n.date === note.date;
+      return '<button type="button" class="na-day' + (on ? ' is-on' : '') + '" data-na-day="' + esc(n.date) + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(n.headline) + '">' + esc(day(n.date)) + '</button>';
+    }).join('') + '</div>' : '';
+    root.innerHTML = warn + picker +
+      (note ? noteHtml(note) : '<p class="os-muted">No note yet. The first one is written after the 19:00 ET job on a trading day.</p>') +
+      runsHtml(file && file.runs) +
+      "<p class='os-muted na-foot'>Written by an AI from the day's records. Its numbers come from code it ran on them, so check one before acting on it. One run a night, with its own spending cap (Owner Settings, AI &amp; cost).</p>" +
+      '<p class="os-toolbar"><button type="button" class="book-more" data-na-refresh' + (loading ? ' disabled' : '') + '>' + (loading ? 'Refreshing…' : 'Refresh') + '</button></p>';
+    bind(root);
+  }
+  function bind(root){
+    var rf = root.querySelector('[data-na-refresh]'); if (rf) rf.addEventListener('click', function(){ load(true); });
+    var days = root.querySelectorAll('[data-na-day]');
+    for (var i = 0; i < days.length; i++) days[i].addEventListener('click', function(e){ shown = e.currentTarget.getAttribute('data-na-day') || ''; render(); });
+  }
+  function load(force){
+    if (!ctx.owner() || loading) return;
+    if (!force && file && Date.now() - (load.at || 0) < 5 * 60 * 1000) { render(); return; }
+    var gen = generation;
+    loading = true; error = ''; render();
+    ctx.fetchData('nightly-analyst.json').then(function(j){
+      if (gen !== generation) return;
+      if (!j || !Array.isArray(j.notes)) throw { status: 404 };
+      file = j;
+    }).catch(function(e){ if (gen === generation) error = e && e.status === 401 ? 'Sign in again to see the note.' : e && e.status === 404 ? 'No note yet. The first one is written after the 19:00 ET job on a trading day.' : 'The note could not be loaded (' + ((e && e.message) || 'no answer') + ').'; })
+      .then(function(){ if (gen !== generation) return; loading = false; load.at = Date.now(); render(); });
+  }
+  function reset(){ generation++; file = null; error = ''; loading = false; shown = ''; load.at = 0; var root = document.getElementById('nightly-analyst-root'); if (root) root.innerHTML = ''; }
+  return { load: function(){ load(false); }, reset: reset };
+})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); },
+    lineSvgHtml: lineSvgHtml,
+    lineLegendHtml: lineLegendHtml
+  });
   // Event desk on Open picks (scripts/render/event-desk-client.mjs): events,
   // suggestions with Approve / Skip (records the choice only), record, journal.
   var eventDesk = (function eventDeskClient(window, document, ctx) {
@@ -45495,14 +46018,28 @@ function scenarioEventPhase(ev, now = Date.now()) {
     catch (e) { return new Date(ms).toISOString(); }
   }
   function expiry(sec){ try { return new Date(sec * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return String(sec); } }
+  // What option prices hold for each stock through a company event's date.
+  function impliedText(c){
+    var list = c.implied || [];
+    if (!list.length) return c.date === null ? '—' : 'No option read for this date';
+    return list.map(function(x){ return esc(x.sym) + ' ±' + esc(x.toDatePct) + '% by ' + esc(day(x.through)) + (n(x.eventPct) ? ' (the event itself ±' + esc(x.eventPct) + '%)' : ''); }).join('<br>');
+  }
+  function day(iso){ try { return new Date(String(iso) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return String(iso || ''); } }
+  function companyLine(c){
+    var who = (c.syms || []).length > 1 ? esc(c.syms.join(', ')) + (c.others ? ' and ' + esc(c.others) + ' more tracked stocks' : '') + ' · ' : '';
+    var src = /^https:[/][/]/.test(c.url || '') ? '<a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.source || 'Source') + '</a>' : esc(c.source || '');
+    return '<div class="ed-read">' + who + esc(c.title || '') + (c.who ? ' (' + esc(c.who) + ')' : '') + (c.witnesses && c.witnesses.length ? ' Witnesses: ' + esc(c.witnesses.join(', ')) + '.' : '') + ' ' + src + '</div>';
+  }
   function guess(c){
     var m = c.market;
+    if (c.kind === 'company') return impliedText(c);
     if (m && m.kind === 'fed') return 'Cut ' + (n(m.cutPct) ? m.cutPct + '%' : '—') + ', hike ' + (n(m.hikePct) ? m.hikePct + '%' : '—');
     if (m && m.kind === 'ladder' && n(m.expected)) return esc(m.expected) + esc(m.unit || '') + (n(m.lo) && n(m.hi) ? ' (80%: ' + esc(m.lo) + ' to ' + esc(m.hi) + ')' : '');
     if (c.kind === 'earnings') return n(c.impliedPct) ? '±' + c.impliedPct + '% implied' + (c.priced ? ' · ' + esc(c.priced) : '') : 'No implied move yet';
     return c.consensus != null ? 'Consensus ' + esc(c.consensus) : '—';
   }
   function past(c){
+    if (c.kind === 'company') return '—';
     if (c.kind === 'earnings') return n(c.avgAbsPct) ? esc(c.avgAbsPct) + '% average, ' + esc(c.maxAbsPct) + '% largest (' + esc(c.n) + ' prints)' : '—';
     return c.typical && n(c.typical.meanAbsPct) ? 'S&amp;P 500 ' + esc(c.typical.meanAbsPct) + '% on ' + esc(c.typical.n) + ' releases' : '—';
   }
@@ -45513,9 +46050,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var reads = desk.reads || {};
     var rows = cards.map(function(c){
       var r = reads[c.id];
-      var tag = c.kind === 'earnings' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') : '';
+      var tag = c.kind === 'earnings' || c.kind === 'company' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') + (c.watch ? ' <span class="ed-tag">watched</span>' : '') : '';
       var read = r && r.text ? '<div class="ed-read">' + esc(r.text) + (r.stale ? ' <span class="ed-tag">stale</span>' : '') + '</div>' : '';
-      return '<tr><td>' + when(c.startMs) + '</td><td><b>' + esc(c.label) + '</b>' + tag + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
+      return '<tr><td>' + (n(c.startMs) ? (c.kind === 'company' && !c.time ? esc(day(c.date)) : when(c.startMs)) : 'Any day') + '</td><td><b>' + esc(c.label) + '</b>' + tag + (c.kind === 'company' ? companyLine(c) : '') + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
     }).join('');
     return '<table class="ed-table" data-nosort><thead><tr><th>When</th><th>Event</th><th>Market’s guess</th><th>Past moves</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
@@ -45563,11 +46100,22 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var j = (desk.journal || []).filter(function(e){ return e.outcome || e.moves; }).slice(-10).reverse();
     if (!j.length) return '<p class="hint">The journal fills as events pass.</p>';
     return '<table class="ed-table" data-nosort><thead><tr><th>Event</th><th>We said</th><th>What happened</th><th>Run-up</th><th>Day</th><th>Week after</th></tr></thead><tbody>' + j.map(function(e){
-      var s = e.kind === 'earnings' ? e.sym : 'SPY', mv = e.moves && e.moves[s] || {};
-      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : '—') : '—';
-      var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : '—');
+      var s = e.kind === 'earnings' ? e.sym : e.kind === 'company' ? (e.syms || [])[0] : 'SPY', mv = e.moves && e.moves[s] || {};
+      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : e.kind === 'company' && e.predicted.implied ? impliedText(e.predicted) : '—') : '—';
+      var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : e.kind === 'company' ? esc(e.title || '—') : '—');
       return '<tr><td>' + esc(e.label) + ' <span class="os-muted">' + esc(e.date) + '</span></td><td>' + said + '</td><td>' + got + '</td><td>' + pct(mv.runUpPct) + '</td><td>' + pct(mv.duringPct) + '</td><td>' + pct(mv.after5Pct) + '</td></tr>';
     }).join('') + '</tbody></table>';
+  }
+  // Share unlocks from a prospectus table (lib/market-dates.mjs): a list,
+  // not a card. The engines hold back new longs on a big one (Owner Settings,
+  // Strategy engines, ENGINES_UNLOCK_GATE).
+  function sharesTxt(v){ return !n(v) ? '—' : v >= 1e9 ? (Math.round(v / 1e8) / 10) + 'B' : Math.round(v / 1e6) + 'M'; }
+  function unlocksHtml(){
+    var u = desk.unlocks || [];
+    if (!u.length) return '';
+    return '<h4 class="ed-h4">Share unlocks</h4><table class="ed-table" data-nosort><thead><tr><th>Stock</th><th>From</th><th>Up to</th><th>Of shares already trading</th><th>Rule</th></tr></thead><tbody>' + u.map(function(r){
+      return '<tr><td>' + esc(r.sym) + (r.held ? ' <span class="os-muted">held</span>' : '') + '</td><td>' + esc(r.date) + (r.estimate ? ' <span class="os-muted">estimate</span>' : '') + ' <span class="os-muted">in ' + esc(r.daysOut) + 'd</span></td><td>' + sharesTxt(r.shares) + '</td><td>' + (n(r.pctOfFloat) ? r.pctOfFloat + '% of ' + sharesTxt(r.floatBefore) : '—') + '</td><td>' + esc(r.rule || '') + (r.sourceUrl && String(r.sourceUrl).indexOf('https://') === 0 ? ' <a href="' + esc(r.sourceUrl) + '" target="_blank" rel="noopener">prospectus</a>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table><p class="hint">Up to: a ceiling, holders may sell less, and the underwriters may release shares early.</p>';
   }
   function render(){
     var root = document.getElementById('event-desk-root');
@@ -45575,7 +46123,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!ctx.owner()) { root.innerHTML = ''; return; }
     if (error) { root.innerHTML = '<p class="hint">' + esc(error) + '</p>'; return; }
     if (!desk) { root.innerHTML = '<p class="hint">' + (loading ? 'Loading the event desk…' : '') + '</p>'; return; }
-    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
+    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + unlocksHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
       '<p class="os-muted ed-foot">Built ' + esc(desk.builtAtIso || '—') + '.</p>';
   }
   function post(id, act){
@@ -45610,6 +46158,117 @@ function scenarioEventPhase(ev, now = Date.now()) {
 })(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
+  });
+  // Company storylines on Open picks (scripts/render/storylines-client.mjs,
+  // lib/news-storylines.mjs): one running story per company. Display only.
+  var companyStorylines = (function storylinesClient(window, document, ctx) {
+  var file = null, error = '', loading = false, generation = 0, view = 'serious';
+  var STATUS = { escalating: 'Getting worse', developing: 'Open', settled: 'Settled' };
+  var SEVERITY = { 1: 'Minor', 2: 'Serious', 3: 'Major' };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function day(v){
+    var t = Date.parse(String(v || '').length === 10 ? v + 'T12:00:00Z' : v || '');
+    if (!isFinite(t)) return '—';
+    try { return new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }); } catch (e) { return String(v).slice(0, 10); }
+  }
+  function stamp(v){
+    var t = Date.parse(v || '');
+    if (!isFinite(t)) return '—';
+    try { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return esc(v); }
+  }
+  function statusText(l){ return l.status === 'escalating' && !(l.dir < 0) ? 'Moving fast' : STATUS[l.status] || l.status; }
+  function rows(){
+    var lines = file && file.lines || {}, out = [];
+    Object.keys(lines).forEach(function(k){ if (lines[k] && lines[k].status) out.push(lines[k]); });
+    var rank = { escalating: 2, developing: 1, settled: 0 };
+    out.sort(function(a, b){ return (b.status === 'settled' ? 0 : b.severity * 2 + rank[b.status]) - (a.status === 'settled' ? 0 : a.severity * 2 + rank[a.status]) || String(b.lastAt).localeCompare(String(a.lastAt)); });
+    return out;
+  }
+  function pick(all){
+    if (view === 'serious') return all.filter(function(l){ return l.status !== 'settled' && l.severity >= 2; });
+    if (view === 'open') return all.filter(function(l){ return l.status !== 'settled'; });
+    return all;
+  }
+  function source(x){ return '<span class="os-muted">' + esc(x.src || 'source not named') + (x.at ? ', ' + day(x.at) : '') + '</span>'; }
+  function lineHtml(l){
+    var r = l.read || null, old = r && l.by !== 'read' && r.status && r.status !== l.status;
+    var threads = (l.threads || []).map(function(t){
+      return '<li><b>' + esc(t.label) + '</b> <span class="os-muted">' + esc(STATUS[t.status] || t.status) + ' · ' + esc(SEVERITY[t.severity] || '') + ' · since ' + day(t.openedAt) + '</span><ul class="sl-items">' + (t.items || []).slice(0, 4).map(function(x){
+        return '<li>' + esc(x.title) + ' ' + source(x) + '</li>';
+      }).join('') + '</ul></li>';
+    }).join('');
+    var numbers = r && r.numbers && r.numbers.length ? '<h5 class="sl-h5">Figures being argued over</h5><ul class="sl-items">' + r.numbers.map(function(x){
+      return '<li><b>' + esc(x.value) + '</b> ' + esc(x.what) + (x.who ? ' <span class="os-muted">per ' + esc(x.who) + '</span>' : '') + '<br><span class="sl-quote">“' + esc(x.quote) + '”</span> ' + source(x) + '</li>';
+    }).join('') + '</ul>' : '';
+    var today = new Date().toISOString().slice(0, 10);
+    var ahead = (r && r.next || []).filter(function(x){ return x.date >= today; });
+    var next = ahead.length ? '<h5 class="sl-h5">Next dates</h5><ul class="sl-items">' + ahead.map(function(x){ return '<li><b>' + day(x.date) + '</b> ' + esc(x.what) + ' ' + source(x) + '</li>'; }).join('') + '</ul>' : '';
+    return '<details class="sl-line sl-' + esc(l.status) + '"><summary><span class="sl-sym">' + esc(l.sym) + '</span><span class="sl-tag sl-sev' + esc(l.severity) + '">' + esc(SEVERITY[l.severity] || '') + '</span><span class="sl-tag">' + esc(statusText(l)) + '</span><span class="sl-title"><b>' + esc(l.label) + ':</b> ' + esc(l.title) + '</span><span class="os-muted sl-when">' + day(l.lastAt) + '</span></summary>' +
+      (r && r.summary ? '<p class="sl-sum">' + esc(r.summary) + ' <span class="os-muted">Read by Sonnet on ' + day(r.on) + (old ? '; the rules have moved it since' : '') + '.</span></p>' : '') +
+      numbers + next + '<h5 class="sl-h5">Threads</h5><ul class="sl-items sl-threads">' + threads + '</ul></details>';
+  }
+  function correctionsHtml(){
+    var c = file.corrections || {}, list = [];
+    Object.keys(c).forEach(function(s){ (c[s] || []).forEach(function(x){ list.push(x); }); });
+    if (!list.length) return '<p class="hint">None yet. The stock news read checks its older facts against newer stories and filings on every read.</p>';
+    list.sort(function(a, b){ return String(b.at).localeCompare(String(a.at)); });
+    return '<ul class="sl-items">' + list.slice(0, 12).map(function(x){
+      return '<li><b>' + esc(x.sym) + '</b> <s>' + esc(x.fact) + '</s> Now: ' + esc(x.now) + ' <span class="os-muted">' + esc(x.by && x.by.title) + ', ' + day(x.by && x.by.at) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function notesHtml(){
+    var n = file.notes || {}, list = Object.keys(n).filter(function(s){ return n[s] && n[s].text; });
+    if (!list.length) return '';
+    list.sort(function(a, b){ return String(n[b].at).localeCompare(String(n[a].at)) || a.localeCompare(b); });
+    var item = function(s){ return '<li><b>' + esc(s) + '</b> ' + esc(n[s].text) + ' <span class="os-muted">read ' + stamp(n[s].at) + '</span></li>'; };
+    return '<h4 class="ed-h4">Kept out of the news paragraph</h4><p class="hint">Facts only Alpaca stories report. The stock news read used them for its tone, but its paragraph does not state them (a switch in Owner Settings).</p>' +
+      '<ul class="sl-items">' + list.slice(0, 12).map(item).join('') + '</ul>' +
+      (list.length > 12 ? '<details class="sl-more"><summary>' + (list.length - 12) + ' more</summary><ul class="sl-items">' + list.slice(12).map(item).join('') + '</ul></details>' : '');
+  }
+  function measureHtml(){
+    var m = file.measure;
+    if (!m || !m.pass) return '';
+    var v = m.verdict, days = m.pass.days, wait = days ? ' Judged once, when they span ' + esc(days) + ' trading days (' + esc(m.days || 0) + ' so far).' : ' Still collecting.';
+    var word = v ? 'Judged ' + esc(v.on) + ': the bar was ' + (v.verdict === 'pass' ? '' : 'not ') + 'met.' + (m.status === 'watch' ? ' Newer stories are worth watching.' : '') : (m.status === 'watch' ? 'Worth watching.' : '') + wait;
+    return '<p class="os-muted sl-foot">Record toward grade use: ' + esc(m.n) + ' of ' + esc(m.pass.n) + ' scored' + (typeof m.mean === 'number' ? ', average ' + (m.mean > 0 ? '+' : '') + esc(m.mean) + '% over ' + esc(m.pass.horizon) + ' sessions after the market and the sector' : '') + '. ' + word.trim() + '</p>';
+  }
+  function render(){
+    var root = document.getElementById('storylines-root');
+    if (!root) return;
+    if (!ctx.owner()) { root.innerHTML = ''; return; }
+    if (error) { root.innerHTML = '<p class="hint">' + esc(error) + '</p>'; return; }
+    if (!file) { root.innerHTML = '<p class="hint">' + (loading ? 'Loading the storylines…' : '') + '</p>'; return; }
+    var all = rows(), list = pick(all);
+    var tabs = [['serious', 'Serious'], ['open', 'All open'], ['all', 'With settled']].map(function(t){
+      var n = t[0] === 'serious' ? all.filter(function(l){ return l.status !== 'settled' && l.severity >= 2; }).length : t[0] === 'open' ? all.filter(function(l){ return l.status !== 'settled'; }).length : all.length;
+      return '<button type="button" data-sl-view="' + t[0] + '" aria-pressed="' + (view === t[0]) + '">' + t[1] + ' (' + n + ')</button>';
+    }).join('');
+    root.innerHTML = '<div class="sl-tabs" role="group" aria-label="Which storylines">' + tabs + '</div>' +
+      (list.length ? list.map(lineHtml).join('') : '<p class="hint">' + (all.length ? 'No storyline here right now.' : 'No storylines yet. They appear after the next site build.') + '</p>') +
+      '<h4 class="ed-h4">Facts newer news has overturned</h4>' + correctionsHtml() +
+      notesHtml() + measureHtml() +
+      '<p class="os-muted sl-foot">Built ' + stamp(file.updatedAt) + '.</p>';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-sl-view]') : null;
+    if (!b || !ctx.owner()) return;
+    view = b.getAttribute('data-sl-view'); render();
+    var again = document.querySelector('[data-sl-view="' + view + '"]'); if (again) again.focus();
+  });
+  function load(){
+    if (!ctx.owner()) { render(); return; }
+    if (loading) return;
+    var gen = ++generation;
+    loading = true; error = ''; render();
+    ctx.fetchData('news-storylines.json').then(function(d){ if (gen === generation) file = d || null; }).catch(function(){ if (gen === generation) error = 'No storylines yet. They appear after the next site build.'; })
+      .then(function(){ if (gen !== generation) return; loading = false; render(); })
+      .catch(function(){ file = null; error = 'The storylines could not be shown.'; render(); });
+  }
+  function reset(){ generation++; file = null; error = ''; loading = false; view = 'serious'; var root = document.getElementById('storylines-root'); if (root) root.innerHTML = ''; }
+  return { load: load, reset: reset };
+})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (function contactClient(window, document, ctx) {
@@ -45998,12 +46657,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!t) return '';
     const sp = v => typeof v === 'number' && Number.isFinite(v) ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—';
     const rows = (t.byState || []).map(g => { const rd = TRACK_READ[g.read] || TRACK_READ['too-few'];
-      return '<tr><td>' + esc(policy.label(g.status)) + '</td><td>' + esc(g.direction) + '</td><td class="num">' + g.n + '</td><td class="num">' + (g.days || 0) + '</td><td class="num">' + esc(sp(g.mean)) + '</td><td class="num">' + (g.hit == null ? '—' : Math.round(g.hit * 100) + '%') + '</td><td class="num">' + (g.t == null ? '—' : g.t.toFixed(2)) + '</td><td>' + pill(rd[0], rd[1]) + '</td></tr>'; }).join('');
+      return '<tr><td>' + esc(policy.label(g.status)) + '</td><td>' + esc(g.direction) + '</td><td class="num">' + g.n + '</td><td class="num">' + (g.days || 0) + '</td><td class="num">' + (g.periods ?? '—') + '</td><td class="num">' + esc(sp(g.mean)) + '</td><td class="num">' + (g.hit == null ? '—' : Math.round(g.hit * 100) + '%') + '</td><td class="num">' + (g.t == null ? '—' : g.t.toFixed(2)) + '</td><td>' + pill(rd[0], rd[1]) + '</td></tr>'; }).join('');
     const all = t.all || {}, rd = TRACK_READ[all.read] || TRACK_READ['too-few'];
     return '<details class="use-track" data-use-details="track"><summary>Forward record: did these calls beat SPY? <span class="use-muted">' + t.scored + ' scored · ' + t.pending + ' waiting for 10 sessions</span></summary>' +
-      '<p class="use-muted">' + esc(t.note) + (t.first ? ' Calls from ' + esc(t.first) + ' to ' + esc(t.last) + '.' : '') + ' A state reads only after 30 scored calls; beats or lags needs a t of 2 or more.</p>' +
+      '<p class="use-muted">' + esc(t.note) + (t.first ? ' Calls from ' + esc(t.first) + ' to ' + esc(t.last) + '.' : '') + ' A state reads only after 30 scored calls over 8 separate periods (about four months); beats or lags needs a t of 2 or more.</p>' +
       (t.scored ? '<p>All directional calls: <b>' + esc(sp(all.mean)) + '</b> beyond SPY over 10 sessions, ' + (all.hit == null ? '—' : Math.round(all.hit * 100) + '%') + ' went the call\'s way (' + (all.n || 0) + ' calls) ' + pill(rd[0], rd[1]) + '</p>' +
-        '<div class="use-track-scroll"><table class="use-track-table"><thead><tr><th scope="col">Policy state</th><th scope="col">Direction</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Days</th><th scope="col" class="num">Avg vs SPY</th><th scope="col" class="num">Its way</th><th scope="col" class="num">t</th><th scope="col">Read</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        '<div class="use-track-scroll"><table class="use-track-table"><thead><tr><th scope="col">Policy state</th><th scope="col">Direction</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Days</th><th scope="col" class="num">Separate periods</th><th scope="col" class="num">Avg vs SPY</th><th scope="col" class="num">Its way</th><th scope="col" class="num">t</th><th scope="col">Read</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="use-muted">No call has had its 10 sessions yet. The first scores arrive two weeks after the first recorded decision.</p>') + '</details>';
   }
   function render() {
@@ -47264,8 +47923,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (src.latest_game_date) parts.push('latest game ' + escape(fmtDay(src.latest_game_date)));
     const behind = src.finals_behind && src.finals_behind.games > 0 && src.finals_behind.oldest_date && Date.parse(src.finals_behind.oldest_date + 'T12:00:00Z') < Date.now() - 1.5 * 864e5;
     if (behind) parts.push(escape(src.finals_behind.games + ' finished games missing'));
-    const title = connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet';
-    return '<span class="sp-data-chip sp-state-' + escape(behind && src.state === 'ok' ? 'degraded' : src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
+    // The PrizePicks line scan runs apart from the games job (2026-12-23):
+    // name it when it is old or its line feed did not answer.
+    const scan = src.lines_scan, scanOff = !!(scan && (scan.stale || (scan.lines && ['ok', 'skipped', 'off', 'not_configured'].indexOf(scan.lines) < 0)));
+    if (scan && scanOff) parts.push(escape(scan.stale ? 'PrizePicks lines last read ' + fmtWhen(scan.scanned_utc, tz) : 'PrizePicks lines did not load in the last scan'));
+    const title = (connected ? 'Last good update ' + fmtWhen(src.last_success_utc, tz) : 'Not connected yet') + (scan ? '. Last line scan ' + fmtWhen(scan.scanned_utc, tz) + (scan.lines_ok_utc ? ', last good lines ' + fmtWhen(scan.lines_ok_utc, tz) : '') : '');
+    return '<span class="sp-data-chip sp-state-' + escape((behind || scanOff) && src.state === 'ok' ? 'degraded' : src.state) + '" title="' + escape(title) + '"><i aria-hidden="true"></i>' + parts.join(' · ') + '</span>';
   }
 
   function sourceCard(src, tz) {
@@ -47500,13 +48163,22 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
       (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' 👺 Goblin' + (S.lines.demon_count != null ? ' + ' + S.lines.demon_count + ' 😈 Demon' : '') : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
       '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a>' + (S.injuries.none ? ' · no free injury report for this league, so availability is not checked' : ' · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
-      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
+      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + savedNoteHtml(lg, P) + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
       (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
       (books ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh sportsbook quotes checked. A pick needs its line priced by at least three books.' : S.reference?.message || 'Sportsbook prices are unavailable; NFL picks wait for them.') + '</p>' : '') +
       (selective ? '<p class="sp-note">' + (S.lineups.state === 'ok' ? S.lineups.teams + ' confirmed team lineups' : 'Confirmed lineup feed unavailable') + ' · tracking history from ' + (S.tracking?.games || 0) + ' games.</p>' : '') +
-      '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Refreshes before quotes expire, at least every 2 minutes while visible.' : 'Each pair needs one player from each team; uncovered slots stay open. Refreshes every 2 minutes while this page is visible.') + '</p>' +
+      '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Looks for a newer board every 2 minutes while visible; Refresh lines & injuries reads the feeds now.' : 'Each pair needs one player from each team; uncovered slots stay open. Looks for a newer board every 2 minutes while this page is visible; Refresh lines & injuries reads the feeds now.') + '</p>' +
       '<p class="sp-note">' + escape(P.tracking?.state === 'ok' ? 'Track record saves the first pair per game. Live rankings can change; the recorded lines and reasoning stay fixed.' : P.tracking?.message || 'Recording status unavailable.') + ' <button type="button" class="sp-link" data-sp-view="record">View prop track record</button></p>' +
       picker + (L.propsMsg ? '<p role="status">' + escape(L.propsMsg) + ' <button type="button" class="sp-link" data-sp-goto="' + BUILDER + '">Open Pick Builder</button></p>' : '') + '</div>';
+  }
+  // The saved board (lib/sports/saved-board.mjs): when and by what it was
+  // built. Only Refresh reads the feeds again.
+  function savedAgo(P) { return Math.max(0, Math.round((Date.now() - Date.parse(P.saved.saved_utc)) / 60000)); }
+  function savedNoteHtml(lg, P) {
+    if (!P.saved) return '';
+    const n = savedAgo(P), ago = n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago';
+    return '<p class="sp-note" data-sp-saved>Board from ' + (P.saved.by === 'page' ? 'the last refresh' : 'the props scan') + ' at ' + escape(fmtClock(P.saved.saved_utc, zone())) + ' (' + ago + '). Refresh lines & injuries reads the feeds now' +
+      (lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
   }
   function nbaSlateRow(day, id) {
     const S = league('nba').props?.slates?.find((s) => s.day === day);
@@ -47597,7 +48269,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">' + (P.saved ? 'Prices checked at ' + escape(fmtClock(P.saved.saved_utc, zone())) + '. Refresh lines & injuries to check them again; adding or evaluating waits for that.' : 'Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.') + '</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -48678,7 +49350,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<td class="sp-n">' + (u.rest_days == null ? '—' : escape(u.rest_days) + 'd') + (u.opponent_rest_days != null ? ' <small class="sp-muted">opp ' + escape(u.opponent_rest_days) + 'd</small>' : '') + '</td>' +
         '<td class="sp-n">' + linesText(u.lines) + '</td><td class="sp-n">' + (isNum(u.win_chance) ? '<b>' + pct0(u.win_chance) + '</b>' : '—') + '</td>' +
         '<td class="sp-n">' + (O ? '<span class="sp-nw">' + escape(O.record) + '</span> <small class="sp-muted">' + (O.last_season ? escape(seasonLabel(lg, O.season)) : 'L10 ' + escape(O.last10)) + '</small>' : '—') + '</td>' +
-        '<td class="sp-n">' + (O ? escape(f1(O.points_against)) + rankTip(O.points_against_rank, O.teams, 'Points allowed') : '—') + '</td>' +
+        '<td class="sp-n">' + (O ? escape(f1(O.points_against)) + rankTip(O.points_against_rank, O.teams, scoreWord(lg) + ' allowed') : '—') + '</td>' +
         gst.map((st) => '<td class="sp-n">' + (O && O.allowed[st] != null ? escape(f1(O.allowed[st])) + rankTip(O.allowed_rank[st], O.teams, label(st) + ' allowed to ' + String(grp).toLowerCase()) + toughTag(O.allowed_rank[st], O.teams) : '—') + '</td>').join('') +
         '<td class="sp-n">' + (u.vs ? ks.map((st) => escape(SHORT[st] || st) + ' ' + escape(f1(u.vs.values[st]))).join(' · ') + ' <small class="sp-muted">' + u.vs.games + 'g</small>' : '<span class="sp-muted">never</span>') + '</td>' +
         '<td><button type="button" class="sp-link" data-sp-pp-game="' + escape(u.game_id) + '">Open game</button></td></tr>';
@@ -49855,8 +50527,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     const th = (k, t, title, cls) => sortTh('data-sp-tsort', k, t, Q.sort, Q.dir, title, cls);
     const sorted = sortList(D.teams, (t) => teamValue(t, Q.sort, st), Q.dir);
+    // Runs for MLB, goals for soccer, points otherwise (Dec 16 check, 2026-12-23).
+    const sw = scoreWord(lg), short = sw === 'Points' ? 'Pts' : sw;
     return '<div class="sp-table-wrap"><table class="sp-table sp-teamtable" data-nosort><thead><tr>' + th('team', 'Team', null, 'sp-l') + '<th>Record</th>' + th('win_pct', 'Win %') + '<th>Home</th><th>Away</th><th>Last 10</th><th>Streak</th>' +
-      th('points_for', 'Pts/g', 'Points scored per game (final scores)') + th('points_against', 'Opp/g', 'Points allowed per game (final scores)') + th('diff', 'Diff', 'Point difference per game') +
+      th('points_for', short + '/g', sw + ' scored per game (final scores)') + th('points_against', 'Opp/g', sw + ' allowed per game (final scores)') + th('diff', 'Diff', sw.slice(0, -1) + ' difference per game') +
       th('for', s + ' for', label(st) + ' by the team per game') + th('against', s + ' allowed', label(st) + ' allowed per game') +
       D.groups.map((g) => th('to:' + g, 'to ' + g, label(st) + ' allowed to ' + groupName(lg, g).toLowerCase() + ' per game')).join('') + '</tr></thead><tbody>' +
       sorted.map((t) => {
@@ -49866,7 +50540,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
           '<td class="sp-n">' + escape(f1(t.points_for)) + '</td><td class="sp-n">' + escape(f1(t.points_against)) + '</td><td class="sp-n ' + (diff > 0 ? 'sp-pos' : diff < 0 ? 'sp-neg' : '') + '">' + (diff == null ? '—' : (diff > 0 ? '+' : diff < 0 ? '−' : '') + escape(f1(Math.abs(diff)))) + '</td>' +
           '<td class="sp-n">' + escape(f1(t.for[st])) + '</td><td class="sp-n">' + escape(f1(t.against[st])) + '</td>' + D.groups.map((g) => '<td class="sp-n">' + escape(f1((t.against_by[g] || {})[st])) + '</td>').join('') + '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="sp-note">Records and points from final scores. Stat columns are per game, summed over each side’s players' + (lg === 'nfl' ? ' (a player on the field with no stat counts as zero)' : '') + '. “to G” is what opponents at that position put up. Select a column to sort, a team to see its players.</p>';
+      '<p class="sp-note">Records and ' + sw.toLowerCase() + ' from final scores. Stat columns are per game, summed over each side’s players' + (lg === 'nfl' ? ' (a player on the field with no stat counts as zero)' : '') + '. “to G” is what opponents at that position put up. Select a column to sort, a team to see its players.</p>';
   }
 
   // ---- Props board (2026-12-13) -------------------------------------------
@@ -49925,11 +50599,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const names = D.team_names || {}, g = games.get(r.g) || {};
     return (r._h = fold([r.n, r.t, r.o, names[r.t], names[r.o], g.matchup, g.away_team && g.home_team ? g.away_team + ' at ' + g.home_team : '', label(r.s), SHORT[r.s], r.k].join(' | ')));
   }
-  function loadLines(page, lg) {
+  // fresh: Refresh lines reads the feeds now; a plain open takes the hourly
+  // props scan's saved board when it fits (lib/sports/mcp-slate.mjs).
+  function loadLines(page, lg, fresh) {
     const N = league(lg).lines, seq = ++N.seq;
     N.err = null; N.pending = true;
     if (league(lg).view === 'lines') paint(page, 'ln-refresh', lnRefreshHtml(N));
-    api('lines', { sport: lg }).then((data) => {
+    api('lines', fresh ? { sport: lg, refresh: 1 } : { sport: lg }).then((data) => {
       if (seq !== N.seq) return;
       N.data = data; N.order = {};
       (data.stat_order || []).forEach((st, i) => { N.order[st] = i; });
@@ -49938,6 +50614,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }, (err) => { if (seq === N.seq) N.err = err; })
       .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); } });
   }
+  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n + ' min ago'; }
   function lnRefreshHtml(N) {
     return '<button type="button" class="sp-btn" data-sp-ln-refresh' + (N.pending ? ' disabled' : '') + '>' + (N.pending ? 'Reading lines…' : 'Refresh lines') + '</button>';
   }
@@ -49995,7 +50672,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       th('avg', 'L10 avg', 'Average over the last 10 games') + th('margin', '+/− line', 'Last-10 average past the line on the ' + sideWord + ' side') +
       th('model', 'Model', 'Mingstreet’s model chance of ' + sideWord) + th('books', 'Books', 'Sportsbooks’ chance of ' + sideWord + ', vig removed, with the number of books') + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       (sorted.length > shown.length ? '<button type="button" class="sp-btn sp-more" data-sp-ln-all>Show all ' + sorted.length + ' lines</button>' : '') +
-      '<p class="sp-note">PrizePicks lines read ' + escape(fmtTime(D.generated_utc, tz)) + (D.truncated ? ', first ' + D.rows.length + ' of ' + D.truncated : '') + '. Hit counts, the model and the books are for the ' + sideWord + ' side; switch to see the other. ' +
+      '<p class="sp-note">PrizePicks lines read ' + escape(fmtTime(D.generated_utc, tz)) + (D.saved ? ' by the hourly props scan (' + escape(lnAgo(D.saved.age_minutes)) + '; Refresh lines reads them now)' : '') + (D.truncated ? ', first ' + D.rows.length + ' of ' + D.truncated : '') + '. Hit counts, the model and the books are for the ' + sideWord + ' side; switch to see the other. ' +
       'Performance ranks by how often the player went past this line in the last 10 games, then the last 20, then how far the last-10 average sits past the line. A push counts as a miss. Nothing here is a pick; open a player for the full picture.</p>' +
       (missingStars.length ? '<details class="sp-prop-injuries"><summary>Regular players with no line yet (' + missingStars.length + ')</summary><ul>' + missingStars.map((x) => '<li><b>' + escape(x.name) + '</b> · ' + team(x.team) + (x.why ? '<p>' + escape(x.why) + '</p>' : '') + '</li>').join('') + '</ul></details>' : '');
   }
@@ -50048,8 +50725,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     ['goblin', 'Goblin lines', 'Over only, at the Goblin line, from where the books expect the player to land. Goblins pay less; check the app.'],
     ['demon', 'Demon lines', 'Over only, at the Demon line. Demons pay more and hit less; check the app.'],
     ['book_prop', 'Sportsbook player props', 'Each book’s price against the other books’ fair chance on the same line.'],
-    ['spread', 'Spreads', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
-    ['total', 'Totals', 'Best line against the books’ consensus. Book prices are not stored: -110 assumed.'],
+    ['spread', 'Spreads', 'Best line against the books’ consensus, at that book’s own price where it is stored; where none is, -110 is assumed and the bet is tagged Price assumed.'],
+    ['total', 'Totals', 'Best line against the books’ consensus, at that book’s own price where it is stored; where none is, -110 is assumed and the bet is tagged Price assumed.'],
     ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
   const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
@@ -50058,7 +50735,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (L.bestErr) return errorBox(L.bestErr, 'best-bets');
     if (!B) return '<p class="sp-loading">Loading today’s best bets…</p>';
     if (B.state === 'off') return emptyBox('The best-bets summary is switched off.', escape(B.message || ''));
-    if (!B.games) return emptyBox('No game left today.', 'The summary ranks games that have not started.');
+    // 2026-12-23: a day with no game left offers the next day with games
+    // (NFL from Tuesday to Thursday); a later day offers the way back.
+    const back = L.bestDate ? ' <button type="button" class="sp-retry" data-sp-bb-day="">Back to today</button>' : '';
+    if (!B.games) return emptyBox(L.bestDate ? 'No game left on ' + fmtDay(L.bestDate) + '.' : 'No game left today.', 'The summary ranks games that have not started.') +
+      (B.next_day ? '<p><button type="button" class="sp-retry" data-sp-bb-day="' + escape(B.next_day) + '">Open ' + escape(fmtDay(B.next_day)) + '’s list</button>' + back + '</p>' : back ? '<p>' + back.trim() + '</p>' : '');
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
@@ -50082,12 +50763,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + '</p>'
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + (R.closing && R.closing.note && R.closing.by_list && Object.keys(R.closing.by_list).length ? ' ' + escape(R.closing.note) : '') + '</p>'
       : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
     const warn = [];
     if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
     if (B.venues && !B.venues.fresh) warn.push('Kalshi and Polymarket prices are over 2 hours old and are left out of the ranking.');
-    return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span></h3>' +
+    return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span>' + back + '</h3>' +
       '<p class="sp-bb-headline">' + escape(B.headline || '') + '</p>' + rec +
       (warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '') +
       '<p><button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button> <span class="sp-muted" data-sp-bb-copied aria-live="polite"></span></p>' +
@@ -50097,7 +50778,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function loadBestBets(page, lg) {
     const L = league(lg), seq = ++L.bestSeq; L.bestErr = null;
-    api('best-bets', { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
+    api('best-bets', L.bestDate ? { sport: lg, date: L.bestDate } : { sport: lg }).then((data) => { if (seq === L.bestSeq) L.best = data; }, (err) => { if (seq === L.bestSeq) L.bestErr = err; }).then(() => { if (seq === L.bestSeq && state.page === page && L.view === 'best-bets') paint(page, 'view', viewHtml(lg)); });
   }
   function loadFutures(page, lg) {
     const L = league(lg), seq = ++L.futuresSeq; L.futuresErr = null;
@@ -50156,19 +50837,21 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!R) return '';
     const C = R.closing_value, P = R.paper, O = R.opportunities, CC = R.closing_chance, LP = R.last_pregame_pair;
     const mins = (s) => s == null ? '—' : Math.round(s / 60) + ' min';
+    // "1 win", not "1 wins" (Dec 16 check, 2026-12-23).
+    const wl = (w, l) => w + (w === 1 ? ' win / ' : ' wins / ') + l + (l === 1 ? ' bust' : ' busts');
     const opportunity = O ? '<h4>Rebounds &amp; assists · first issued per game</h4><p>' +
-      O.wins + ' wins / ' + O.losses + ' busts · ' + nbaPct(O.hit_rate) + ' hit rate' +
+      wl(O.wins, O.losses) + ' · ' + nbaPct(O.hit_rate) + ' hit rate' +
       (O.win_range ? ' (95% range ' + nbaPct(O.win_range.low) + '–' + nbaPct(O.win_range.high) + ')' : '') + '.' +
       ' At least one pick in ' + O.games_with_pick + ' of ' + O.games + ' final games captured. Both legs won in ' +
       O.both_win + ' of ' + O.pairs + ' graded pairs.</p>' : '';
     const bins = R.calibration.bins.map((b) => '<tr><td>' + b.bin + '–' + (b.bin + 9) + '%</td><td>' + b.n + '</td><td>' + nbaPct(b.predicted) + '</td><td>' + nbaPct(b.observed) + '</td><td>' + (b.status === 'insufficient_sample' ? 'Small sample' : 'Descriptive') + '</td></tr>').join('');
-    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">' + (R.cohort ? escape(R.cohort) + ' ' : '') + 'All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + R.wins + ' wins / ' + R.losses + ' busts · ' + R.pending + ' pending.</p>' +
+    return '<section class="sp-nba-research">' + opportunity + '<h4>NBA research · prospective record</h4><p class="sp-note">' + (R.cohort ? escape(R.cohort) + ' ' : '') + 'All research picks are counted, including pass games. Paper entries and positive screens are measured separately below.</p><p>' + R.games + ' games · ' + R.captures + ' recorded snapshots · ' + wl(R.wins, R.losses) + ' · ' + R.pending + ' pending.</p>' +
       '<p>Both props won: ' + R.both_win + '/' + R.resolved_pairs + ' (' + nbaPct(R.both_win_rate) + '). Market calibration: ' + R.calibration.n + ' exact-price samples; Brier ' + num(R.calibration.brier) + '.</p>' +
       '<p>Closing comparison: ' + C.n + ' samples; average probability change ' + (C.average_probability_change == null ? '—' : (C.average_probability_change * 100).toFixed(2) + ' points') + (C.median_lead_seconds != null ? '; median ' + mins(C.median_lead_seconds) + ' before the tip' : '') + '. ' + escape(C.note) + '</p>' +
       (CC && !CC.n ? '<p>Books\u2019 closing chance on our saved lines: no settled pick has a 3+ book price within two hours of the tip yet' + (CC.too_early ? ' (' + CC.too_early + ' left out, last price more than two hours early)' : '') + '.</p>' : '') +
       (CC && CC.n ? '<p>Books\u2019 closing chance on our saved lines: ' + CC.n + ' settled picks' + (CC.average_probability != null ? '; average ' + nbaPct(CC.average_probability) + ' (' + CC.exact_n + ' exact prices)' : '') + '; came true ' + nbaPct(CC.observed.win_rate) + '. Lowest book at 57.7% or better: ' + CC.clears_breakeven.n + ' picks' + (CC.clears_breakeven.share != null ? ' (' + nbaPct(CC.clears_breakeven.share) + ')' : '') + ', won ' + nbaPct(CC.clears_breakeven.win_rate) + '. Median ' + mins(CC.median_lead_seconds) + ' before the tip' + (CC.too_early ? '; ' + CC.too_early + ' left out, last price more than two hours early' : '') + '.</p><p class="sp-note">' + escape(CC.note) + '</p>' : '') +
       (LP && !LP.counted_games ? '<p>Last pregame pair (books priced): none settled yet' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '. Saved from 2026-11-30 for games with 3+ books on both picks.</p>' : '') +
-      (LP && LP.counted_games ? '<p>Last pregame pair (books priced): ' + LP.counted_games + ' games, ' + LP.wins + ' wins / ' + LP.losses + ' busts' + (LP.win_rate != null ? ' (' + nbaPct(LP.win_rate) + (LP.win_range ? ', range ' + nbaPct(LP.win_range.low) + '–' + nbaPct(LP.win_range.high) : '') + ')' : '') + '; both won ' + LP.both_win + '/' + LP.resolved_pairs + '; ' + LP.pending + ' pending. Books\u2019 average lowest chance ' + nbaPct(LP.average_market_low) + '; playable picks ' + LP.playable.wins + '-' + LP.playable.losses + '. Median ' + mins(LP.median_lead_seconds) + ' before the tip' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '.</p><p class="sp-note">' + escape(LP.note) + '</p>' : '') +
+      (LP && LP.counted_games ? '<p>Last pregame pair (books priced): ' + LP.counted_games + ' games, ' + wl(LP.wins, LP.losses) + (LP.win_rate != null ? ' (' + nbaPct(LP.win_rate) + (LP.win_range ? ', range ' + nbaPct(LP.win_range.low) + '–' + nbaPct(LP.win_range.high) : '') + ')' : '') + '; both won ' + LP.both_win + '/' + LP.resolved_pairs + '; ' + LP.pending + ' pending. Books\u2019 average lowest chance ' + nbaPct(LP.average_market_low) + '; playable picks ' + LP.playable.wins + '-' + LP.playable.losses + '. Median ' + mins(LP.median_lead_seconds) + ' before the tip' + (LP.too_early ? '; ' + LP.too_early + ' games left out, last book-priced pair more than two hours early' : '') + '.</p><p class="sp-note">' + escape(LP.note) + '</p>' : '') +
       '<p>Paper pairs: ' + P.saved + ' saved, ' + P.resolved + ' resolved; ' + num(P.net_units) + ' net units, ROI ' + nbaPct(P.roi) + '. ' + P.excluded_push_void + ' excluded for push/void settlement.</p>' +
       Object.entries(R.paper_by_screen || {}).map(([k, s]) => '<p class="sp-note">' + escape(k === 'positive_screen' ? 'Positive screens' : 'Pass screens saved for research') + ': ' + s.saved + ' saved, ' + s.resolved + ' resolved; ROI ' + nbaPct(s.roi) + '.</p>').join('') +
       '<p class="sp-note">' + escape(R.note) + '</p>' + (bins ? '<details><summary>Calibration by market probability</summary>' + reliabilitySvg(R.calibration.bins.map((b) => ({ p: b.predicted, y: b.observed, n: b.n })), 'Market probability') + '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Bin</th><th>Samples</th><th>Predicted</th><th>Observed</th><th>Status</th></tr></thead><tbody>' + bins + '</tbody></table></div></details>' : '') +
@@ -51604,9 +52287,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (state.page === page) paint(page, 'board', boardHtml(lg));
       const next = L.props?.refresh_after_utc || L.props?.expires_utc;
       const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now())) : 120000;
+      // The next look is never a forced feed read (2026-12-22): it gets the
+      // saved board (one store read) or, when none fits, a board built from
+      // the two-minute feed cache. Only the Refresh button forces a read.
       L.propsTimer = host.setTimeout(() => {
         const pane = doc.getElementById('page-pane-' + page);
-        if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, lg === 'nba'); }
+        if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
       }, delay);
     });
   }
@@ -51748,7 +52434,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     else paint(page, 'view', viewHtml(lg));
     if (v === 'record') loadPropRecord(page, lg);
     if (v === 'futures' && !L.futures) loadFutures(page, lg);
-    if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
+    if (v === 'lines' && !L.lines.pending && (!L.lines.data || Date.parse(L.lines.data.checked_utc || L.lines.data.generated_utc) < Date.now() - 2 * 60000)) loadLines(page, lg);
     if (v === 'best-bets' && (!L.best || Date.parse(L.best.generated_utc) < Date.now() - 10 * 60000)) loadBestBets(page, lg);
     if (v === 'games' && ((!L.board && !L.boardErr) || !L.props || Date.parse(L.props.expires_utc) <= Date.now())) loadBoard(page, lg);
   }
@@ -51939,7 +52625,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       paint(page, 'ln-body', linesBody(lg)); focusIn(page, '[data-sp-lnsort="' + k + '"]'); return true;
     }
     if (t.closest('[data-sp-ln-all]')) { N.all = true; paint(page, 'ln-body', linesBody(lg)); return true; }
-    if ((b = t.closest('[data-sp-ln-refresh]'))) { if (!b.disabled && !N.pending) loadLines(page, lg); return true; }
+    if ((b = t.closest('[data-sp-ln-refresh]'))) { if (!b.disabled && !N.pending) loadLines(page, lg, true); return true; }
     if (t.closest('[data-sp-search-clear]')) { L.query = ''; L.results = null; L.searchErr = null; paint(page, 'view', viewHtml(lg)); return true; }
     if ((b = t.closest('[data-sp-chart-n]'))) { const v = b.getAttribute('data-sp-chart-n'); L.chart.n = /^\d+$/.test(v) ? Number(v) : v; paint(page, 'chart', chartHtml(lg)); return true; }
     if ((b = t.closest('[data-sp-chart-kind]'))) { L.chart.kind = b.getAttribute('data-sp-chart-kind'); paint(page, 'chart', chartHtml(lg)); return true; }
@@ -52177,6 +52863,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
         const clip = globalThis.navigator && globalThis.navigator.clipboard;
         if (text && clip && clip.writeText) clip.writeText(text).then(() => { if (note) note.textContent = 'Copied.'; }, () => { if (note) note.textContent = 'Copy failed; the MCP has the same text.'; });
         else if (note) note.textContent = 'Copy is not available here.';
+        return;
+      }
+      const bbDay = t.closest('[data-sp-bb-day]');
+      if (bbDay && lg) {
+        const L = league(lg);
+        L.bestDate = bbDay.getAttribute('data-sp-bb-day') || null; L.best = null;
+        paint(page, 'view', viewHtml(lg)); loadBestBets(page, lg);
         return;
       }
       const retry = t.closest('[data-sp-retry]');
@@ -52424,7 +53117,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     leaders(lg, data, set) { const Q = league(lg).leaders; Q.data = data; Object.assign(Q, set || {}); return leadersBody(lg); },
     leadMatch,
   };
-  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc };
+  return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
+    // For the smoke test only (2026-12-23).
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league } };
 })(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     go: function(id){ var tab = document.querySelector('[data-page-tab="' + id + '"]'); if (tab) tab.click(); },
@@ -52671,7 +53366,6 @@ function scenarioEventPhase(ev, now = Date.now()) {
       decimal: r(dec, 4), american: americanOf(dec), implied: r(1 / dec, 6),
       boosted_decimal: b > 0 ? r(top, 4) : null, boosted_american: b > 0 ? americanOf(top) : null,
       stake: r(S, 2), to_win: r(S * (top - 1), 2), payout: r(S * top, 2),
-      breakeven_all_win: r(1 / top, 6),
     };
     if (parsed.some((l) => l.chance == null)) return Object.assign(out, { status: 'needs_chances', note: 'Add a chance to every leg for the expected profit.' });
     // Every combination of win / push / lose for unrelated legs (at most 3^12).
@@ -52695,7 +53389,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (lose > 0) rows.set(0, (rows.get(0) || 0) + lose);
     const list = [...rows].map(([R, p]) => [p, R]);
     const gross = list.reduce((a, [p, R]) => a + p * R, 0);
-    const fairDec = 1 / allWin;
+    // The odds at which this parlay breaks even: each leg's own fair price
+    // (a push gives the stake back, so (1 - push) / win), multiplied. With no
+    // push chance this is 1 / the chance all win.
+    const fairDec = parsed.reduce((a, l) => a * (l.chance > 0 ? (1 - l.push) / l.chance : Infinity), 1);
     return Object.assign(out, {
       status: 'priced', method: 'independent',
       chance_all_win: r(allWin, 6), chance_some_push: r(noLoss - allWin, 6), chance_lose: r(lose, 6),
@@ -65840,6 +66537,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Unusual-flow scan rules behind the flow vote (opening half hour, a bar
     // per stock), stamped from 2026-11-17.
     { key:'flowscan', get:function(e){ return (e && e.flowScanVersion) || ''; } },
+    // What the per-stock news read is given (stored company stories, the
+    // superseded-facts check), stamped from 2026-12-22.
+    { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
+    // Who wrote the market stories behind the Sector narrative vote: stamped
+    // when it was Sonnet 5.6 (AI_STORIES_SONNET56, off by default).
+    { key:'storymodel', get:function(e){ return (e && typeof e.storyModelVersion === 'string' && e.storyModelVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },
     // AI final grader mode (live / off / keyless), stamped from 2026-11-08.
@@ -65865,6 +66568,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
+    { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
+    // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
+    { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -65872,7 +66579,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","TASTYTRADE":"tastytrade vol metrics and report times","TASTYTRADE_EARNINGS":"Report dates and times from tastytrade","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_BROKER":"tastytrade vol line in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","FCF_AFTER_STOCK_PAY":"Count stock pay as a cost","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","NEWS_READ_STORIES":"Better stories for the stock news read","NEWS_FACT_CHECK":"Drop facts newer news has overturned","NEWS_STORIES_IN_TEXT":"Use Alpaca facts in the news paragraph","NEWS_FILING_TEXT":"Press-release text in the news read","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","AI_CLAUDE_PACING":"Space out Claude calls","AI_CALLS_SONNET56":"Sonnet 5.6 for earnings calls","AI_STORIES_SONNET56":"Sonnet 5.6 for the market stories","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","TASTYTRADE":"tastytrade vol metrics and report times","TASTYTRADE_EARNINGS":"Report dates and times from tastytrade","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENT_LABELS_V3":"Serious news reads high, one count per story","EVENT_PRICED_GROUP":"Priced in, against the stock's own group","NEWS_FILING_READ":"Read what a leadership filing says","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","NEWS_POSITION_PUTS":"Close puts on confirmed good news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_BROKER":"tastytrade vol line in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_GRADER_MEMORY":"Memory turn line in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){
@@ -65891,7 +66598,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // No fixed date: the macro read is off until the owner turns it on.
       '2026-11-macro-context': { note:'Macro read: trades that fight the rates, credit and rotation backdrop are blocked; Fed vote counts hikes priced; rotation read over a month' },
       '2026-11-signed-flow': { since:'2026-11-16', note:'Unusual flow vote reads whether each trade was bought or sold, in delta dollars, confirmed by next-day open interest' },
-      '2026-11-signed-flow-no-macro': { since:'2026-11-16', note:'Unusual flow vote reads whether each trade was bought or sold (macro read off)' }
+      '2026-11-signed-flow-no-macro': { since:'2026-11-16', note:'Unusual flow vote reads whether each trade was bought or sold (macro read off)' },
+      // No fixed dates: the divider dates from the first trade under the fix.
+      '2026-12-eps-surprise': { note:'Earnings surprise vote works again: from September 7 a 20% beat was read as 0.2%, so the last report added nothing to any grade' },
+      '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' }
     },
     exit: { '2026-10-22-tp25': { since:'2026-10-22', note:'Take-profit raised to +25%' }, '2026-11-22-hold10-stop60': { note:'Single calls held 10 sessions with a -60% stop: no take-profit and no stock stop (puts and spreads keep +25% / -50%)' } },
     dte: { '2026-11-22-short-dte': { note:'New picks buy contracts about a month out (21-45 days, ideal 25-35) instead of 30-90' } },
@@ -65912,6 +66622,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '2026-12-22-bars': { note:'Flow scan reads the next two weekly expirations and the next monthly; each stock its own bar, opening half hour not counted' },
       '2026-12-22-tag': { note:'Flow scan reads the next two weekly expirations and the next monthly; both flow scan switches off' }
     },
+    // No fixed dates: each version's divider dates from its first trade.
+    newsread: {
+      '2026-12-22': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance) and drops facts newer news has overturned, so the news vote can change' },
+      '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
+      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
+    },
+    // No fixed date: the divider dates from the first trade under the rule.
+    storymodel: { '2026-12-23-sonnet-5-6': { note:'Claude Sonnet 5.6 writes the market stories: fewer are read as late in their life, so the Sector narrative vote moves by about 1 point for some stocks, mostly on the short side' } },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },
     // No fixed dates: each version's divider dates from its first trade.
@@ -65924,9 +66642,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
+    stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,memory': { note:'The AI grader also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -70685,7 +71406,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
     }).join('');
     return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
-      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company, a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) or, for a put, confirmed good news closes a trade; the rest is logged to see what the news was worth.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
   function renderOpenPicks(){
@@ -77924,7 +78645,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // accessibility trees. The server separately withholds their data.
   function enforceOwnerUi(root){
     if (HAS_OWNER_ACCESS || !root || !root.querySelectorAll) return;
-    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"data-archive\"],[data-go=\"data-archive\"],#page-pane-data-archive,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-mlb\"],[data-go=\"sports-mlb\"],#page-pane-sports-mlb,[data-page-tab=\"sports-soccer\"],[data-go=\"sports-soccer\"],#page-pane-sports-soccer,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
+    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"data-archive\"],[data-go=\"data-archive\"],#page-pane-data-archive,[data-page-tab=\"nightly-analyst\"],[data-go=\"nightly-analyst\"],#page-pane-nightly-analyst,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-mlb\"],[data-go=\"sports-mlb\"],#page-pane-sports-mlb,[data-page-tab=\"sports-soccer\"],[data-go=\"sports-soccer\"],#page-pane-sports-soccer,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
     if (root.matches && root.matches(selector)) { root.remove(); return; }
     root.querySelectorAll(selector).forEach(function(el){ el.remove(); });
   }
