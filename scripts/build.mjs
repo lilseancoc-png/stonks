@@ -45403,7 +45403,7 @@ async function main() {
         ? (symbol, side) => loopForecastFor(loopState.ledger, { date: loopDay, symbol, side, modelRows: loopState.lastRun?.modelRows ?? null, modelDays: loopState.lastRun?.modelDays ?? null })
         : null;
       const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, storyModel: trends?.aiModel, marketRisk: marketRiskNow });
-      console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed${acc.winRate != null ? `, ${(acc.winRate * 100).toFixed(0)}% win rate` : ""}`);
+      console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed`);
     } catch (err) {
       console.warn(`[picks] accuracy tracker skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
