@@ -6,7 +6,7 @@ import { foldFiling, holdingTotals } from '../lib/corporate-structure/holdings.m
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
 import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice } from '../lib/corporate-structure/collector.mjs';
 import { buildCorporateViews, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
-import { leadershipSentences, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
+import { leadershipSentences, leadershipRead, isBackground, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
 import { form4Xml, fakeSec, fakeAi, TECH_CIK, SOCIAL_CIK, TECH_PROXY_HTML, TECH_PROXY_AI, SOCIAL_PROXY_AI } from './fixtures/corporate-structure.mjs';
 
@@ -202,6 +202,28 @@ ok(!nvBy('Jen-Hsun Huang').ceo && !nvBy('Jen-Hsun Huang').director && nvBy('Jen-
 ok(nvBy('Colette M. Kress').ceo && /Interim Chief Executive Officer and Chief Financial Officer/.test(nvBy('Colette M. Kress').title), 'interim CEO keeps the CFO seat: ' + nvBy('Colette M. Kress').title);
 ok(nvBy('Harvey C. Jones').chair && !nvBy('Dawn Hudson').chair, 'new chair named, old chair cleared');
 ok(nvApplied.length >= 3, 'changes listed: ' + nvApplied.length);
+// 2026-11-22: the same person is reinstated; 2026-12-07: a pay filing that
+// retells the November resignation. Neither is a departure.
+const backText = 'Item 5.02 Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers. On November 22, 2026, the Board of Directors of NVIDIA Corporation reinstated Jen-Hsun Huang as President, Chief Executive Officer and a member of the Board, effective immediately. Colette M. Kress continues as Executive Vice President and Chief Financial Officer. Item 9.01 Financial Statements and Exhibits.';
+const payText = "Item 5.02 Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers. On December 7, 2026, the Compensation Committee of the Board approved the following compensation changes for the Company's executive officers. Jen-Hsun Huang, the Company's President and Chief Executive Officer, resigned on November 11, 2026, citing violations of the Code of Conduct. Upon his resignation, Mr. Huang forfeited all unvested equity awards. Following Mr. Huang's reinstatement as President and Chief Executive Officer, the Committee determined, and Mr. Huang agreed, to reduce his base salary to $1. The Committee approved retention RSU grants that vest quarterly over two years if the officer remains employed. Item 9.01 Financial Statements and Exhibits.";
+ok(leadershipRead(nvText, { filed: '2026-11-12' }).kind === 'change', 'the resignation filing: someone left, someone was named');
+ok(leadershipRead(backText, { filed: '2026-11-23' }).kind === 'reinstate', 'a reinstatement filing: ' + JSON.stringify(leadershipRead(backText, { filed: '2026-11-23' })));
+ok(leadershipRead(payText, { filed: '2026-12-09' }).kind === 'pay', 'a pay filing that retells a resignation: ' + JSON.stringify(leadershipRead(payText, { filed: '2026-12-09' })));
+ok(leadershipRead('Item 5.02 On May 4, 2026, the Board accepted the resignation of Ada Example as a director. Item 9.01', { filed: '2026-05-06' }).kind === 'depart', 'a plain departure');
+ok(leadershipRead('Item 5.02 On May 4, 2026, after consideration the Board accepted the resignation of Ada Example as a director. Item 9.01', { filed: '2026-05-06' }).kind === 'depart', '"after consideration the Board accepted" is still a departure');
+ok(leadershipRead('Item 5.02 On May 4, 2026, the Board appointed Ben Money as a director. Item 9.01', { filed: '2026-05-06' }).kind === 'appoint', 'a plain appointment');
+ok(leadershipRead('Item 5.02 On May 4, 2026, the Committee approved a severance plan under which the Chief Executive Officer receives two years of base salary if his employment is terminated without cause. Item 9.01', { filed: '2026-05-06' }).kind === 'pay', 'a termination clause in a pay plan is pay');
+ok(leadershipRead('The company held its annual meeting.', {}).kind === 'unclear', 'no Item 5.02: unclear');
+ok(isBackground('He resigned on November 11, 2026.', '2026-12-09') && !isBackground('He resigned on December 5, 2026.', '2026-12-09') && !isBackground('He resigned.', '2026-12-09'), 'an event dated well before the filing is background');
+const laterNotes = [];
+const laterApplied = applyEightKChanges(nvRows, [
+  { date: '2026-11-23', url: 'u2', sentences: leadershipSentences(backText, { filed: '2026-11-23' }) },
+  { date: '2026-12-09', url: 'u3', sentences: leadershipSentences(payText, { filed: '2026-12-09' }) },
+], laterNotes);
+ok(nvBy('Jen-Hsun Huang').ceo && nvBy('Jen-Hsun Huang').active && nvBy('Jen-Hsun Huang').director && /President and Chief Executive Officer/.test(nvBy('Jen-Hsun Huang').title), 'a reinstated CEO is back: ' + JSON.stringify(nvBy('Jen-Hsun Huang')));
+ok(!nvBy('Colette M. Kress').ceo && nvBy('Colette M. Kress').title === 'Chief Financial Officer', 'the interim CEO goes back to her own seat: ' + nvBy('Colette M. Kress').title);
+ok(laterApplied.length === 1 && laterApplied[0].action === 'reinstated' && /reinstated as/.test(laterNotes.join(' ')), 'one change, a reinstatement; the pay filing changes nobody: ' + JSON.stringify(laterApplied));
+ok(applyEightKChanges(structuredClone(nvRows), [{ date: '2026-12-09', url: 'u3', sentences: ['Mr. Huang resigned as Chief Executive Officer on November 11, 2026.'] }], []).length === 0, 'a stored sentence that retells an old exit is not applied');
 // A newer Form 4 wins over an older 8-K; a later 8-K moves the seat.
 const extCo = (date) => ({ ...structuredClone(state.companies.EXT), eightK: { x: { v: EIGHTK_READ_VERSION, date, url: 'u', sentences: leadershipSentences('Item 5.02 On ' + date + ', Ada Example resigned as Chief Executive Officer of the Company. On the same date, the Board appointed Ben Money as interim Chief Executive Officer. Item 9.01') } } });
 const viewAt = (date) => buildCompanyView(extCo(date), { people: state.people, price: 300, nowMs: Date.parse('2026-11-12T15:00:00Z') });

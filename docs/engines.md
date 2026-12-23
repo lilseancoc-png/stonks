@@ -1909,8 +1909,10 @@ Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
 (`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
 confidence, not an analyst note, an industry story or "other"; from the last 3
 days, or 14 for news the read says lasts quarters) with its priced-in check:
-the stock's move after SPY since the event against 1.5 daily moves per
-surprise point (at least 2% a point). In `consider()` after the GDELT news
+the stock's own move since the story's first report, after the market and
+its group (`lib/story-move.mjs`, 2026-12-22), against one of its usual own
+daily moves per surprise point (at least 1% a point); every item about one
+story counts once. In `consider()` after the GDELT news
 gate, `eventBlock` holds back a new long against bad news and a new put
 against good news while the check reads **no** or **partly**; once the move
 has happened (yes), went the other way (against) or cannot be read (unclear)
