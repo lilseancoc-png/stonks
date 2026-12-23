@@ -69,11 +69,12 @@ export function geminiFallbackModel(model) {
 
 const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
-// The write-ups (Briefs and earnings-call summaries) use Sonnet 5.6 since
-// 2026-12-23. The market stories can too, behind their own switch, off by
-// default because the stock grade reads them. Every other Sonnet job, the Top
-// Picks grader first, stays on 5.5. Same list price; 5.6 always thinks and writes a longer answer
-// (writeupModelNow in build.mjs holds the day's limit on what that adds).
+// The Briefs use Sonnet 5.6 since 2026-12-23. The earnings-call summaries and
+// the market stories can too, each behind its own switch, off by default
+// because an engine or the stock grade reads them. Every other Sonnet job, the
+// Top Picks grader first, stays on 5.5. Same list price, but 5.6 always thinks
+// and writes a longer answer (writeupModelNow in build.mjs holds the day's
+// limit on what that adds).
 export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
 // Of the text 5.6 writes, the share counted as added over 5.5. Its stories ran
 // about a tenth longer over twelve test calls on 2026-12-23 (11,800 tokens to
@@ -81,25 +82,26 @@ export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
 const WRITEUP_LONGER_SHARE = 0.2;
 export const CLAUDE_ANALYSIS_MODEL = SONNET;
 function isSonnet(model) { return model === SONNET || model === CLAUDE_WRITEUP_MODEL; }
-// AI_WRITEUPS_SONNET56=0 (Owner Settings, AI & cost) puts the Briefs and call
-// summaries back on Sonnet 5.5, with the requests they had before.
-export function writeupsOnSonnet56(env = process.env) {
-  return !/^(?:0|false|off)$/i.test(String(env.AI_WRITEUPS_SONNET56 ?? "").trim());
-}
-// AI_STORIES_SONNET56=1 moves the market stories to Sonnet 5.6 (off by default).
-export function storiesOnSonnet56(env = process.env) {
-  return /^(?:1|true|on)$/i.test(String(env.AI_STORIES_SONNET56 ?? "").trim());
+// Which write-ups run on Sonnet 5.6 (Owner Settings, AI & cost). The Briefs do
+// unless AI_BRIEFS_SONNET56=0, which gives them back the requests they had
+// before; the other two only with AI_CALLS_SONNET56=1 / AI_STORIES_SONNET56=1.
+export function onSonnet56(tier, env = process.env) {
+  const says = (value, words) => words.test(String(value ?? "").trim());
+  if (tier === "briefs") return !says(env.AI_BRIEFS_SONNET56, /^(?:0|false|off)$/i);
+  if (tier === "calls") return says(env.AI_CALLS_SONNET56, /^(?:1|true|on)$/i);
+  if (tier === "stories") return says(env.AI_STORIES_SONNET56, /^(?:1|true|on)$/i);
+  return false;
 }
 // The Claude models share one account: when its credit or spend limit runs
 // out, all stop at once (classifyAiError in build.mjs marks them together).
 export const CLAUDE_INSIGHT_MODELS = Object.freeze([HAIKU, SONNET, CLAUDE_WRITEUP_MODEL]);
-// Tiers: "fast" (Haiku), "analysis" (Sonnet 5.5), "writing" (Briefs and call
-// summaries), "stories" (the market narratives).
+// Tiers: "fast" (Haiku), "analysis" (Sonnet 5.5) and the three write-ups,
+// "briefs", "calls" (earnings-call summaries) and "stories" (the market
+// narratives), on 5.5 or 5.6.
 export function insightModel(geminiModel, tier = "fast") {
   if (INSIGHT_PROVIDER === "gemini") return geminiModel;
-  if (tier === "writing") return writeupsOnSonnet56() ? CLAUDE_WRITEUP_MODEL : SONNET;
-  if (tier === "stories") return storiesOnSonnet56() ? CLAUDE_WRITEUP_MODEL : SONNET;
-  return tier === "analysis" ? SONNET : HAIKU;
+  if (onSonnet56(tier)) return CLAUDE_WRITEUP_MODEL;
+  return ["analysis", "briefs", "calls", "stories"].includes(tier) ? SONNET : HAIKU;
 }
 
 // Convert the OpenAPI subset used by these jobs. Claude closes each object,

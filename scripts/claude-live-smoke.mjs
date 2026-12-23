@@ -15,7 +15,8 @@ assert.ok(hasInsightKey(process.env, "claude"), "ANTHROPIC_API_KEY is missing");
 const client = createInsightClient(90_000);
 const haiku = insightModel();
 const sonnet = insightModel(undefined, "analysis");
-const writer = insightModel(undefined, "writing");
+const writer = insightModel(undefined, "briefs");
+const caller = insightModel(undefined, "calls");
 const date = new Date().toISOString().slice(0, 10);
 
 function reportUsage(label, model, usage) {
@@ -94,20 +95,20 @@ const contents = [
   "Analyst: Will higher freight costs change the outlook?",
   "CFO: The range already accounts for those costs. We still expect $35 million of full-year capex.",
 ].join("\n");
-const inline = await client.generateContent({ model: writer, config, contents });
+const inline = await client.generateContent({ model: caller, config, contents });
 assert.ok(parseTranscriptSummaryResponse(inline).summary.headline);
-reportUsage("Inline transcript", inline.fallbackModel || writer, inline.usageMetadata);
+reportUsage("Inline transcript", inline.fallbackModel || caller, inline.usageMetadata);
 const src = buildTranscriptBatchRequests([{ sym: items[0].sym, userMessage: contents }], { config });
-let batch = await client.batches.create({ model: writer, src });
+let batch = await client.batches.create({ model: caller, src });
 assert.ok(batch.name, "Transcript batch submission returned no ID");
 console.log("Transcript batch accepted (" + batch.name + ")");
 const deadline = Date.now() + 7 * 60_000;
 while (batch.state === "JOB_STATE_RUNNING" && Date.now() < deadline) {
   await sleep(10_000);
-  batch = await client.batches.get({ name: batch.name, model: writer, items });
+  batch = await client.batches.get({ name: batch.name, model: caller, items });
 }
 assert.equal(batch.state, "JOB_STATE_SUCCEEDED", "Transcript batch did not finish during the smoke test");
 const [result] = extractBatchResponses(batch, items);
 assert.ok(result.response, "Transcript batch failed: " + (result.error || "missing response"));
 assert.ok(parseTranscriptSummaryResponse(result.response).summary.headline);
-reportUsage("Transcript batch", writer, result.response.usageMetadata);
+reportUsage("Transcript batch", caller, result.response.usageMetadata);

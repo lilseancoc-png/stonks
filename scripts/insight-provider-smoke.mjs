@@ -48,30 +48,33 @@ const fast = insightModel("gemini-fixture");
 const analysis = insightModel("gemini-fixture", "analysis");
 assert.equal(fast, "claude-haiku-5-5");
 assert.equal(analysis, "claude-sonnet-5-5");
-// Briefs and call summaries use Sonnet 5.6 since 2026-12-23; the switch puts
-// them back on 5.5. The stories, which the grade reads, stay on 5.5 unless
-// their own switch is on, and neither switch moves the other.
-const writing = insightModel("gemini-fixture", "writing");
+// The Briefs use Sonnet 5.6 since 2026-12-23; their switch puts them back on
+// 5.5. The earnings-call summaries (an engine reads them) and the market
+// stories (the grade reads them) stay on 5.5 until their own switch is on, and
+// no switch moves another job.
+const writing = insightModel("gemini-fixture", "briefs");
 assert.equal(writing, "claude-sonnet-5-6");
-process.env.AI_WRITEUPS_SONNET56 = "0";
-assert.equal(insightModel("gemini-fixture", "writing"), analysis);
-process.env.AI_STORIES_SONNET56 = "1";
-assert.equal(insightModel("gemini-fixture", "writing"), analysis);
-assert.equal(insightModel("gemini-fixture", "stories"), writing);
-delete process.env.AI_WRITEUPS_SONNET56;
-process.env.AI_STORIES_SONNET56 = "0";
-assert.equal(insightModel("gemini-fixture", "stories"), analysis);
-delete process.env.AI_STORIES_SONNET56;
-assert.equal(insightModel("gemini-fixture", "stories"), analysis);
-assert.equal(insightModel("gemini-fixture", "analysis"), analysis);
-assert.equal(ownerSettingDef("AI_WRITEUPS_SONNET56").default, true);
-assert.equal(ownerSettingDef("AI_STORIES_SONNET56").default, false);
-assert.equal(ownerSettingDef("AI_STORIES_SONNET56").impact, "high");
+const onSonnet56Now = () => ["briefs", "calls", "stories", "analysis"].filter((tier) => insightModel("gemini-fixture", tier) === writing).join(" ");
+assert.equal(onSonnet56Now(), "briefs");
+for (const [key, value, moved] of [["AI_BRIEFS_SONNET56", "0", ""], ["AI_CALLS_SONNET56", "1", "briefs calls"], ["AI_STORIES_SONNET56", "1", "briefs stories"],
+  ["AI_CALLS_SONNET56", "0", "briefs"], ["AI_STORIES_SONNET56", "0", "briefs"], ["AI_BRIEFS_SONNET56", "1", "briefs"]]) {
+  process.env[key] = value;
+  assert.equal(onSonnet56Now(), moved, key + "=" + value);
+  delete process.env[key];
+}
+for (const tier of ["analysis", "calls", "stories"]) assert.equal(insightModel("gemini-fixture", tier), analysis, tier);
+assert.equal(insightModel("gemini-fixture", "no such tier"), fast, "an unknown job never lands on the dearer model");
+assert.equal(ownerSettingDef("AI_BRIEFS_SONNET56").default, true);
+for (const key of ["AI_CALLS_SONNET56", "AI_STORIES_SONNET56"]) {
+  assert.equal(ownerSettingDef(key).default, false, key);
+  assert.equal(ownerSettingDef(key).impact, "high", key);
+  assert.equal(ownerSettingDef(key).picks, true, key);
+}
 assert.equal(geminiFallbackModel(writing), "gemini-3.6-flash");
 assert.equal(aiModelForAttempt(writing, 0), writing);
 // The other Sonnet jobs stay on 5.5, the Top Picks grader first.
 const buildSource = await readFile(new URL("./build.mjs", import.meta.url), "utf8");
-for (const [name, tier] of [["AI_THESIS_MODEL", "analysis"], ["EVENT_CHECK_MODEL", "analysis"], ["NARRATIVES_MODEL", "stories"], ["AI_BRIEF_MODEL", "writing"], ["AI_TRANSCRIPT_MODEL", "writing"]]) {
+for (const [name, tier] of [["AI_THESIS_MODEL", "analysis"], ["EVENT_CHECK_MODEL", "analysis"], ["NARRATIVES_MODEL", "stories"], ["AI_BRIEF_MODEL", "briefs"], ["AI_TRANSCRIPT_MODEL", "calls"]]) {
   assert.match(buildSource, new RegExp(`const ${name} = insightModel\\(.*, "${tier}"\\);`), name + " tier");
 }
 assert.equal(aiModelForAttempt(analysis, 2), analysis);

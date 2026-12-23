@@ -2228,14 +2228,15 @@ instead of the five newest headlines, and drops facts newer news has overturned
 grade version stays; new record trades carry `newsReadVersion` and the Track
 Record draws a dated divider.
 
-## Who writes the market stories, December 23, 2026
+## Who writes the market stories and the earnings-call summaries, December 23, 2026
 
 The Sector narrative vote (up to 2 points either way for being named on the
 long or short side of an active story, half of that once the story is late in
 its life) reads the market stories. Claude Sonnet 5.5 writes them. The Owner
 Settings switch `AI_STORIES_SONNET56` moves them to Sonnet 5.6 and is **off by
 default**, because the switch moves grades and no test shows yet that the moved
-grades are better. The Briefs and earnings-call summaries have their own switch.
+grades are better. The Briefs, which no pick, grade or engine reads, have their
+own switch, on.
 
 Six paired calls on the same day's data (84 stocks, the same Haiku news read
 for both models):
@@ -2259,6 +2260,14 @@ late).
 record trade whose stories Sonnet 5.6 wrote carries `storyModelVersion`, and the
 Track Record draws a divider from the first such trade; when the stories fall
 back to Sonnet 5.5 or Gemini the stamp is left off.
+
+The earnings-call summaries stay on Sonnet 5.5 for the same reason
+(`AI_CALLS_SONNET56`, off by default). Whether a company raised or lowered its
+guidance is read off the summary (`transcriptGuidanceDirection`) and reaches the
+Earnings engine and the per-stock news read. Six recent calls, each read twice
+by 5.5 and once by 5.6: 5.5 gave the same direction both times on all six; 5.6
+gave a different one on three, two "kept" and one "lowered" where 5.5 read
+neither. Which of them read those calls right was not checked.
 
 ## Intraday volume read, November 17, 2026
 

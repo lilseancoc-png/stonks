@@ -8625,7 +8625,12 @@ const transcriptKeyForSym = (sym) => `transcript-${sym}.json`;
 // compact formatting alone must not trigger a paid re-summary of the archive.
 const TRANSCRIPT_SUMMARY_VERSION = "ect3";
 export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
-const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "writing");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_CALLS_SONNET56 on. Off by default: the
+// guidance read here (transcriptGuidanceDirection) reaches the Earnings engine
+// and the stock news read, and on six calls 5.5 gave the same direction twice
+// on all six while 5.6 differed on three (one read "lowered" where 5.5 read no
+// change). Measured 2026-12-23.
+const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "calls");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as
 // quickly without increasing simultaneous full-model pressure; concurrency
@@ -35146,8 +35151,8 @@ function aiModelChain(primary) {
 // adapter reports both, and any answer it had to ask for again on 5.5, as
 // `extraUsd` on each call. Once the day's total reaches AI_WRITEUPS_EXTRA_USD
 // ($0.30 unless the Owner Settings say otherwise; 0 = no limit) every write-up
-// uses Sonnet 5.5 for the rest of the day. The call
-// that crosses the line still finishes, so $0.30 keeps a day inside $0.35.
+// uses Sonnet 5.5 for the rest of the day. The call that crosses the line still
+// finishes, so $0.30 keeps a day inside $0.35.
 export const AI_WRITEUPS_EXTRA_USD_DEFAULT = 0.3;
 export function writeupsExtraUsdFrom(env = {}) {
   const raw = env.AI_WRITEUPS_EXTRA_USD;
@@ -36150,7 +36155,7 @@ export async function writeNewsFeedFile({ prior, builtAtIso, chains, marketHeadl
   await writeFile(resolve(DATA_DIR, NEWS_FEED_FILE), json, "utf8");
   return { ...payload.counts, bytes: json.length };
 }
-const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "writing");
+const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "briefs");
 // Kind boundaries: the 08:30 Brief-only job and any build before 10:00 ET frame
 // the brief as the MORNING setup; 16:00 ET onward (the close bake) as the
 // AFTERNOON closing read; everything between is the INTRADAY session read.
