@@ -15,8 +15,10 @@ import { parseTrending, fetchStocktwitsCrowd, watchersFromChain } from "../lib/c
 import { parseMarginPage, summarizeMargin, fetchMarginDebt, monthKey } from "../lib/crowd/margin-debt.mjs";
 import { compactMarket, rangeDistribution, thresholdLadder, buildKalshiSeries, fetchKalshi } from "../lib/crowd/kalshi.mjs";
 import { perpRows, fetchPerps, baseSymbol } from "../lib/crowd/perps.mjs";
+import { fetchKalshiPerps, kalshiPerpSymbol, kalshiPerpRow, kalshiPerpUnit, fundingByTicker, KALSHI_PERPS_BASES } from "../lib/crowd/kalshi-perps.mjs";
 import { buildCrowdPayload, buildCrowdOwner, buildSymbolRollup, crowdScoresForRow, CROWD_SOURCE_IDS, sessionDatesFromChain, refClosesFromChains } from "../lib/crowd/index.mjs";
 import { publicDataPayload } from "../lib/public-data-policy.mjs";
+import { buildShadowSignals } from "../lib/shadow-signals.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { TICKERS, crowdGraderLines, shadowRowFor } from "./build.mjs";
 
@@ -585,6 +587,125 @@ okAsync("perps fetch keeps tracked names, indexes and the vs-close read", async 
   const failed = await fetchPerps({ prior: out, symbols: SYMS, refCloses: {}, nowIso: NOW, fetchImpl: async () => { throw new Error("blocked"); } });
   assert.equal(failed.ok, false);
   assert.equal(failed.bySymbol.TSLA.markPx, 445.5);
+});
+
+// ---- P1b Kalshi stock perps (2026-12-22)
+const kMarkets = { markets: [
+  { ticker: "TSLAPERP", title: "Tesla perpetual", status: "active", price: "446.50", bid: "446.40", ask: "446.60", settlement_mark_price: { price: "446.45", ts_ms: 1 }, reference_price: { price: "446.00", ts_ms: 1 }, open_interest: 1200, open_interest_notional_value_dollars: "53574000", volume_24h_notional_value_dollars: "9000000.5", leverage_estimate: 10, funding_limit_unit: "percentage", schedule: { is_open: true }, halt_sources: [] },
+  { ticker: "KXNVDAPERP", title: "NVIDIA perpetual", status: "active", price: "187.0", bid: "", ask: "", open_interest_notional_value_dollars: "1000", product_metadata: {} },
+  { ticker: "ABTPERP", title: "Abbott (ABT) perpetual", status: "active", price: "120" },
+  { ticker: "SPXPERP", title: "S&P 500 perpetual", status: "active", price: "6950" },
+  { ticker: "KXBTCPERP", title: "Bitcoin perpetual", status: "active", price: "90000" },
+  { ticker: "HOODPERP", title: "Robinhood perpetual", status: "active", price: "0" },
+  { ticker: "AAPL-X", title: "Apple (AAPL) daily range", status: "active", price: "0.5" },
+  { ticker: "XYZ", title: "Mystery", product_metadata: { underlying_symbol: "AAPL" }, status: "active", price: "275" },
+  // The live shape (checked 2026-12-22): prices per 0.02-share contract.
+  { ticker: "KXSPYPERP", title: "SPY", underlying_ticker: "SPY", asset_class: "Equities", status: "active", contract_size: "0.020000", underlying_multiplier: "1.000000", price: "9.6012", bid: "9.6010", ask: "9.6014", settlement_mark_price: { price: "9.6010", ts_ms: 1 }, reference_price: { price: "9.5990", ts_ms: 1 }, open_interest: "50000.00", open_interest_notional_value_dollars: "480060.00", schedule: { is_open: true }, halt_sources: [] },
+  { ticker: "KXUS500PERP", title: "US500", underlying_ticker: "MQ5CT", asset_class: "Indices", status: "active", contract_size: "0.001000", underlying_multiplier: "1.000000", price: "12.8950", settlement_mark_price: { price: "12.8950" }, reference_price: { price: "12.8940" }, open_interest_notional_value_dollars: "4696727" },
+] };
+const kFunding = { funding_rates: [
+  { market_ticker: "TSLAPERP", funding_time: "2026-11-06T21:00:00Z", funding_rate: 0.0004, mark_price: "440" },
+  { market_ticker: "TSLAPERP", funding_time: "2026-11-05T21:00:00Z", funding_rate: 0.0002, mark_price: "430" },
+  { market_ticker: "TSLAPERP", funding_time: "bad", funding_rate: 1 },
+  { market_ticker: "KXNVDAPERP", funding_time: "2026-11-06T21:00:00Z", funding_rate: -0.0001 },
+] };
+ok("Kalshi perps: ticker, metadata and title matching; rows per share", () => {
+  const tracked = new Set(SYMS);
+  assert.deepEqual(kalshiPerpSymbol({ ticker: "TSLAPERP" }, tracked), { symbol: "TSLA", isIndex: false });
+  assert.deepEqual(kalshiPerpSymbol({ ticker: "KXNVDAPERP" }, tracked), { symbol: "NVDA", isIndex: false });
+  assert.equal(kalshiPerpSymbol({ ticker: "SPXPERP" }, tracked).isIndex, true);
+  assert.equal(kalshiPerpSymbol({ ticker: "KXBTCPERP" }, tracked), null, "crypto perps are not stocks");
+  assert.equal(kalshiPerpSymbol({ ticker: "AAPL-X", title: "Apple (AAPL) daily range" }, tracked).symbol, "AAPL", "title fallback");
+  assert.equal(kalshiPerpSymbol({ ticker: "XYZ", product_metadata: { underlying_symbol: "AAPL" } }, tracked).symbol, "AAPL", "metadata first");
+  assert.deepEqual(kalshiPerpSymbol({ ticker: "KXSPYPERP", underlying_ticker: "SPY" }, tracked), { symbol: "SPY", isIndex: false }, "underlying_ticker first");
+  assert.equal(kalshiPerpSymbol({ ticker: "KXUS500PERP", underlying_ticker: "MQ5CT" }, tracked).symbol, "SPX");
+  assert.equal(kalshiPerpSymbol({ ticker: "KXUSTECH100PERP", underlying_ticker: "MQBUSTQT" }, tracked).symbol, "NDX");
+  const live = kalshiPerpRow(kMarkets.markets.find((m) => m.ticker === "KXSPYPERP"));
+  assert.equal(live.markPx, 480.05, "per contract / 0.02 shares = per share");
+  assert.equal(live.referencePx, 479.95);
+  assert.equal(live.bid, 480.05);
+  assert.equal(live.contractShares, 0.02);
+  assert.equal(live.premiumPct, 0.021, "the premium is a ratio, the same either way");
+  assert.equal(live.oiUsd, 480060, "Kalshi's own dollar open interest");
+  assert.equal(kalshiPerpUnit({ contract_size: "1000", underlying_multiplier: "1000" }), 1e6);
+  assert.equal(kalshiPerpUnit({}), 1);
+  const r = kalshiPerpRow(kMarkets.markets[0]);
+  assert.equal(r.markPx, 446.45, "settlement mark first");
+  assert.equal(r.premiumPct, 0.101);
+  assert.equal(r.oiUsd, 53574000);
+  assert.equal(r.dayVolumeUsd, 9000001);
+  assert.equal(r.halted, false);
+  assert.equal(kalshiPerpRow({ ticker: "X", price: "0", bid: "", ask: "" }), null, "no price, no row");
+  assert.equal(kalshiPerpRow({ ticker: "X", bid: "10", ask: "12" }).markPx, 11, "mid when nothing traded");
+  const f = fundingByTicker(kFunding.funding_rates);
+  assert.deepEqual(f.TSLAPERP.map((x) => x[1]), [0.0002, 0.0004], "oldest first, bad time dropped");
+  assert.equal(KALSHI_PERPS_BASES[0].startsWith("https://external-api.kalshi.com"), true);
+});
+okAsync("Kalshi perps fetch: vs close, daily funding, history, fallback host and carry-forward", async () => {
+  const urls = [];
+  const fetchImpl = async (u) => {
+    urls.push(u);
+    if (u.startsWith(KALSHI_PERPS_BASES[0])) throw new Error("HTTP 403");
+    if (u.includes("/margin/markets?status=active")) return kMarkets;
+    if (u.includes("/margin/funding_rates/historical?start_ts=")) return kFunding;
+    throw new Error("unexpected " + u);
+  };
+  const refCloses = { TSLA: { close: 440, date: "2026-11-06", sessionOpen: false }, NVDA: { close: 900, date: "2026-11-06" }, SPY: { close: 470, date: "2026-11-06" }, SPX: { close: 6900, date: "2026-11-06" } };
+  const out = await fetchKalshiPerps({ prior: null, symbols: SYMS, refCloses, nowIso: NOW, fetchImpl });
+  assert.equal(out.ok, true);
+  assert.equal(out.untested, false, "checked live 2026-12-22");
+  assert.equal(out.covered, 4, "TSLA, NVDA, AAPL and SPY; the indexes apart");
+  assert.equal(out.bySymbol.SPY.vsRefClosePct, 2.14, "per-share mark against the per-share close");
+  assert.equal(out.bySymbol.SPX.label, "US500", "an index perp keeps Kalshi's own name");
+  assert.equal(out.bySymbol.SPX.vsRefClosePct, null, "Kalshi's index series is never compared with an index close");
+  assert.equal(out.bySymbol.TSLA.vsRefClosePct, 1.47);
+  assert.equal(out.bySymbol.TSLA.fundingPct, 0.04);
+  assert.equal(out.bySymbol.TSLA.fundingAvg5Pct, 0.03);
+  assert.equal(out.bySymbol.NVDA.vsRefClosePct, null, "a mark 2x+ off the close is a scale mismatch");
+  assert.equal(out.bySymbol.SPX.isIndex, true);
+  assert.equal(out.bySymbol.HOOD, undefined, "no price, no row");
+  assert.equal(out.bySymbol.TSLA.history.length, 1);
+  assert.ok(urls.some((u) => u.startsWith(KALSHI_PERPS_BASES[1])), "second host tried");
+  const startTs = Number(/start_ts=(\d+)/.exec(urls.find((u) => u.includes("funding_rates")))[1]);
+  assert.equal(startTs, Math.floor(Date.parse(NOW) / 1000) - 8 * 86400);
+  const again = await fetchKalshiPerps({ prior: out, symbols: SYMS, refCloses, nowIso: "2026-11-09T17:00:00.000Z", fetchImpl });
+  assert.equal(again.bySymbol.TSLA.history.length, 2, "history accumulates");
+  const noFunding = await fetchKalshiPerps({ prior: null, symbols: SYMS, refCloses, nowIso: NOW, fetchImpl: async (u) => { if (u.includes("funding")) throw new Error("HTTP 500"); return kMarkets; } });
+  assert.equal(noFunding.ok, true, "a failed funding read keeps the prices");
+  assert.equal(noFunding.bySymbol.TSLA.fundingPct, null);
+  assert.match(noFunding.error, /funding read failed/);
+  const failed = await fetchKalshiPerps({ prior: out, symbols: SYMS, refCloses, nowIso: NOW, fetchImpl: async () => { throw new Error("blocked"); } });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.carriedForward, true);
+  assert.equal(failed.bySymbol.TSLA.markPx, 446.45, "last good read carried");
+  const none = await fetchKalshiPerps({ prior: null, symbols: SYMS, refCloses, nowIso: NOW, fetchImpl: async () => ({ markets: [{ ticker: "KXBTCPERP", price: "1" }] }) });
+  assert.equal(none.ok, false, "no covered stock listed is not a fresh read");
+  const off = await fetchKalshiPerps({ prior: out, symbols: SYMS, nowIso: NOW, enabled: false, fetchImpl });
+  assert.equal(off.disabled, true);
+});
+ok("Kalshi perps: rollup gap, flags, Owner warning and shadow keys kpg / kpf", () => {
+  const preopen = { asOf: "2026-11-09T14:00:00.000Z", bySymbol: { TSLA: { vsRefClosePct: -2.6 } } };
+  const blocks = { kalshiPerps: { preopen, bySymbol: {
+    TSLA: { markPx: 430, vsRefClosePct: -2.2, refSessionOpen: true, fundingPct: -0.05, oiUsd: 1e6 },
+    NVDA: { markPx: 190, vsRefClosePct: 3, refSessionOpen: false, fundingPct: 0.01 },
+  } } };
+  const rows = buildSymbolRollup(SYMS, blocks, { todayEt: TODAY });
+  const by = Object.fromEntries(rows.map((r) => [r.symbol, r]));
+  assert.equal(by.TSLA.kperpGapPct, -2.6);
+  assert.equal(by.TSLA.kperpGapFrom, "pre-open");
+  assert.equal(by.NVDA.kperpGapFrom, "live");
+  assert.equal(by.TSLA.kperpFundingPct, -0.05);
+  assert.equal(by.TSLA.perpGapPct, null, "Hyperliquid fields stay apart");
+  assert.ok(crowdScoresForRow(by.TSLA).flags.includes("kperp-gap-down"));
+  assert.ok(crowdScoresForRow(by.NVDA).flags.includes("kperp-gap-up"));
+  const owner = buildCrowdOwner({ crowd: { etDate: TODAY, rollup: rows }, prior: null, openTrades: [{ id: "T", symbol: "TSLA", side: "call" }], nowIso: NOW, todayEt: TODAY });
+  assert.ok(owner.openTrades[0].warnings.includes("Kalshi perps gapped down vs close"));
+  assert.equal(owner.openTrades[0].facts.kperpGapPct, -2.6);
+  const sh = buildShadowSignals({ TSLA: { spot: 430 }, NVDA: { spot: 190 } }, { crowd: { rollup: rows }, builtAtIso: NOW });
+  const i = sh.keys.indexOf("kpg"), j = sh.keys.indexOf("kpf");
+  assert.ok(i > 0 && j > 0, "keys listed");
+  assert.equal(sh.rows.TSLA?.[i], -2.6);
+  assert.equal(sh.rows.TSLA?.[j], -0.05);
 });
 
 // ---- orchestrator + Owner + policy

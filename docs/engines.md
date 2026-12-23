@@ -3120,6 +3120,44 @@ due" once the date has come. When it is read, add `decided: { date, verdict:
 "keep" | "change" | "drop", read }` and leave the other fields as they were
 written. A card changes nothing an engine does: no pick, size or exit reads it.
 
+## Share unlock gate (2026-12-22)
+
+Owner: "add 1-4" (item 2 of the emerging markets research). A company's
+prospectus sets the dates from which locked-up holders may sell more shares.
+Anthropic's (ANT, back on the tracked list the same day) is a 23-step table:
+315M shares on the first trading day after the prospectus, then 303M, 303M, 353M and 353M on fixed
+days after the prospectus date (Dec 15, Jan 5, Jan 19 and Feb 2), then
+steps after each results release through the Q3 2027 report. The table is
+hand-kept in `LOCKUP_SCHEDULES` (`lib/market-dates.mjs`, with the 424B4 link
+and the date it was checked) and replaces the old 180-day estimate for that
+name. It was checked on 2026-12-22 against two reports that quote the 424B4's
+table (ValueAdd VC and Money365), plus the day arithmetic for the four dated
+steps, not read from the SEC copy itself, which is too long to read whole from
+the build sandbox; re-check it against the filing when one is at hand. The
+steps that hang on a results date are dated once the calendar has the report
+(`lockupStepsFor`, `fullTradingDayAfter` for "second full trading day after
+the results"). Each step's size is measured against the shares already
+able to trade (`unlockImportance`: a tenth or more is high, 3% medium).
+
+Where it shows: the Calendar's market dates and the .ics feed (type `market`,
+subtype `lockup`, `unlock.prospectus`), the event desk's "Share unlocks"
+table and MCP `get_event_risk` `unlocks`.
+
+The engines read it through `unlockGateFeed` (passed to `runEngines` as
+`unlocks`): from two trading sessions before a step that frees a tenth or more
+of the trading shares through the day itself, `unlockBlock` in
+`lib/engines/config.mjs` holds back every new long (call or shares) on that
+stock; puts are untouched. The held-back trade runs once as a shadow trade
+with gate kind `unlock` and is scored on the gate scoreboard beside the news,
+event and credit gates. Estimated (180-day) dates never gate; only a
+prospectus table does. No Top Pick reads it. Owner Settings
+`ENGINES_UNLOCK_GATE` (Data & desks → Strategy engines, on). No AI call, no
+fetch.
+
+SPCX, SKHY and CBRS were checked the same way: CBRS's prospectus steps had
+all passed by Nov 10 and it is not tracked; SPCX had only one unverified
+secondary source; SKHY is not tracked. None has a table.
+
 ## Order flow clean-up (2026-12-22)
 
 Owner ask ("implement 5-7", the order flow research of 2026-12-20). One dated

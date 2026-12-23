@@ -189,6 +189,11 @@ On 2026-12-01 DIS came back to `TICKERS` with BA and HYG (owner decision;
 78 → 81) and left `WIDE_EXTRAS`; as an S&P 500 member it stays on the wide
 map, now read from its chain like any tracked name.
 
+On 2026-12-22 ANT came back to `TICKERS` (owner decision; 83 → 84) and left
+`WIDE_EXTRAS`: its options began trading on 2026-11-23 and it joined the
+Nasdaq-100 on 2026-12-21. Tracked names are always on the wide map, so it
+stays there, now read from its chain.
+
 ## Tests
 
 - `node scripts/wide-tier-smoke.mjs` (offline, synthetic seeded market,
