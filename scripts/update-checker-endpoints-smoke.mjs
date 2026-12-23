@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { ENDPOINT_PROBES, judgeProbe, probeEndpoints, downEndpoints } from "../lib/update-checker-endpoints.mjs";
 import { assessWorkflows } from "../lib/update-checker.mjs";
+import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine, etDay, SITE_ALARM_RUNS } from "../lib/update-checker-alarm.mjs";
 
 let passed = 0;
 const ok = async (name, fn) => { await fn(); passed++; console.log("ok -", name); };
@@ -30,6 +31,44 @@ await ok("verdicts", () => {
   assert.equal(judgeProbe(page, 200, "<html>").status, "up");
   assert.equal(judgeProbe(page, 308, "").status, "down");
   assert.equal(judgeProbe(up, NaN, "").status, "unreachable");
+  // A paused Vercel project answers 402 on every path (2026-12-17); the
+  // signed-out probes used to call that healthy.
+  for (const p of [json, up, page]) assert.equal(judgeProbe(p, 402, "DEPLOYMENT_DISABLED").status, "down");
+  assert.match(judgeProbe(up, 402, "").detail, /Vercel paused the site/);
+});
+
+await ok("site-down alarm: two probe runs in a row, at most one red run per ET day", () => {
+  assert.equal(SITE_ALARM_RUNS, 2);
+  assert.equal(etDay("2026-12-23T04:30:00.000Z"), "2026-12-22", "11:30 PM ET is still the earlier ET day");
+  assert.equal(etDay("2026-12-23T05:30:00.000Z"), "2026-12-23");
+  const probe = (at, status) => ({ checkedAt: at, rows: [
+    { id: "home", label: "Home page", status: status === 402 ? "down" : status === "net" ? "unreachable" : "up", httpStatus: status === "net" ? null : status, detail: "HTTP " + status + "." },
+    { id: "mcp", label: "MCP server", status: status === 402 ? "down" : status === "net" ? "unreachable" : "up", httpStatus: status === "net" ? null : status, detail: "x" },
+  ] });
+  let a = nextSiteAlarm(null, probe("2026-12-22T17:17:00Z", 402), "2026-12-22T17:17:00Z");
+  assert.deepEqual([a.state, a.streak, a.fail, a.paused], ["down", 1, false, true]);
+  assert.equal(siteAlarmLine(a).includes("Vercel has paused the site (HTTP 402)"), true);
+  assert.doesNotMatch(siteAlarmLine(a), /token|secret|cookie/i);
+  a = nextSiteAlarm(a, probe("2026-12-22T18:17:00Z", 402), "2026-12-22T18:17:00Z");
+  assert.deepEqual([a.streak, a.fail, a.lastAlertDay], [2, true, "2026-12-22"]);
+  assert.equal(a.downSince, "2026-12-22T17:17:00Z", "the outage start is kept");
+  a = nextSiteAlarm(a, probe("2026-12-22T19:17:00Z", 402), "2026-12-22T19:17:00Z");
+  assert.equal(a.fail, false, "same ET day: no second alert");
+  const held = nextSiteAlarm(a, probe("2026-12-22T20:17:00Z", "net"), "2026-12-22T20:17:00Z");
+  assert.deepEqual([held.state, held.streak, held.fail], ["down", 3, false], "no answer at all changes nothing");
+  assert.equal(nextSiteAlarm(a, null, "2026-12-22T20:17:00Z").streak, 3, "a probe that threw changes nothing");
+  const c = carrySiteAlarm({ ...a, fail: true }, "2026-12-22T19:47:00Z");
+  assert.equal(c.fail, false, "a run without probes never fails on the alarm");
+  assert.equal(carrySiteAlarm(null, "x"), null);
+  a = nextSiteAlarm(a, probe("2026-12-23T14:17:00Z", 402), "2026-12-23T14:17:00Z");
+  assert.equal(a.fail, true, "a new ET day sends one more alert");
+  a = nextSiteAlarm(a, probe("2026-12-23T15:17:00Z", 200), "2026-12-23T15:17:00Z");
+  assert.deepEqual([a.state, a.streak, a.fail, a.recoveredAt, a.downSince], ["up", 0, false, "2026-12-23T15:17:00Z", null]);
+  assert.equal(siteAlarmLine(a), "");
+  const blip = nextSiteAlarm(a, probe("2026-12-23T16:17:00Z", 402), "2026-12-23T16:17:00Z");
+  assert.equal(blip.fail, false, "one bad hour after a recovery is not an alert");
+  const crash = nextSiteAlarm(null, { checkedAt: "t", rows: [{ id: "mcp-card", label: "MCP server card", status: "down", httpStatus: 500, detail: "HTTP 500." }] }, "2026-12-23T16:17:00Z");
+  assert.equal(crash.paused, false);assert.match(siteAlarmLine(crash), /the live site is failing/);
 });
 
 await ok("probeEndpoints sends no credentials and survives network errors", async () => {
@@ -68,6 +107,8 @@ await ok("a failing endpoint turns the monitor to 'endpoint', naming it", () => 
   const healthy = { ...base, endpoints: { checkedAt: at, rows: [{ id: "mcp-card", label: "MCP server card", status: "up", detail: "HTTP 200." }, { id: "mcp", label: "MCP server", status: "unreachable", detail: "No answer from the site." }] } };
   assert.notEqual(assessWorkflows(healthy, now).status, "endpoint", "unreachable alone does not escalate");
   assert.notEqual(assessWorkflows(base, now).status, "endpoint", "older reports without probes are unchanged");
+  assert.equal(assessWorkflows(base, now).siteAlarm, null);
+  assert.equal(assessWorkflows({ ...down, siteAlarm: { version: 1, state: "down", streak: 2 } }, now).siteAlarm.streak, 2, "the alarm reaches the page and the audit");
 });
 
 console.log(`update-checker endpoints smoke: ${passed} passed`);

@@ -38,12 +38,61 @@ registration) and refreshes its own sign-in.
 | **Le Chat (Mistral), Copilot Studio, the MCP Inspector, others** | Add a remote / HTTP (Streamable HTTP) MCP server with the URL above and OAuth. Clients that ask for a client secret get one at registration (`client_secret_post` or `client_secret_basic`) |
 
 After a server update that adds tools, refresh or reconnect the connector so the app re-reads the tool list.
+
+### Prompts (2026-12-22)
+
+The server offers ten ready-made asks (`prompts/list`; `lib/mcp/prompts.mjs`), which apps show as slash commands or
+a prompt menu. A prompt is only text: it names the tools to call, in order, and what to report. It runs nothing,
+reads nothing and costs nothing; your app's model then calls the tools as usual. A prompt is listed only when every
+tool it names is in your tool list, so signed-out callers see only the public ones and a switched-off section
+(`SPORTS_ENABLED=0`, `MCP_POSITION_EVAL=0`, `MCP_BOOK_EXPOSURE=0`) hides its prompts too.
+
+| Prompt | Who | Arguments | Tools it names |
+|---|---|---|---|
+| `check_stock` | everyone | symbol | get_price_history, get_earnings_setup, get_event_risk, get_option_chain |
+| `price_options_idea` | everyone | symbol, view (up / down / flat), by_date | get_option_chain, price_strategy, get_event_risk, get_earnings_setup |
+| `compare_side_by_side` | everyone | symbols (2 to 6) | compare_stocks, get_event_risk |
+| `morning_desk` | Owner | none | whats_changed_for_me, get_house_view, get_top_picks, get_event_desk, get_data_health |
+| `why_no_picks` | Owner | none | get_near_misses, get_top_picks, get_house_view |
+| `check_position` | Owner | symbol, kind, quantity, cost, strike, expiry | evaluate_position, get_event_risk, get_book_exposure |
+| `book_risk` | Owner | none | get_book_exposure, stress_book |
+| `stock_deep_dive` | Owner | symbol | get_stock, value_stock, get_earnings_setup, get_event_risk |
+| `sports_slate` | Owner | sport | sports_game_day, sports_best_bets, sports_get_slate_news, sports_weather |
+| `sports_check_entry` | Owner | sport, picks, payout | sports_find_players, sports_evaluate_entry, sports_compare_payouts |
+
+`prompts/get` checks each argument before writing it into the text (tickers match the same rule as the tools, sport,
+kind and view are fixed lists, dates are YYYY-MM-DD, free text is one line under 400 characters) and answers
+`-32602` for a missing or bad argument, or for a prompt you can't see (the same answer as for one that doesn't
+exist). `completion/complete` fills in sport, kind and view. Every prompt asks the model to report `as_of` and
+`warnings`, and says it is research, not advice, and that nothing can be placed from here. The pick'em prompt never
+makes up a payout.
 The server version (`serverInfo.version` in `initialize` / `server/discover`, and the server card) ends in a short
-hash of the whole tool catalog (`1.2.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
-whenever a tool is added, removed or changed, and an app that caches the tool list by version re-reads it. The
+hash of the whole tool, prompt and card catalog (`1.4.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
+whenever a tool, prompt or card is added, removed or changed, and an app that caches the tool list by version re-reads it. The
 server is stateless, so it never sends `list_changed` notifications (`listChanged: false`).
 On the consent page, check the app name and the address it will return you to. Press **Continue with Discord**
 only if you started the connection yourself.
+
+### Answer cards (2026-12-22)
+
+In chat apps that support the MCP Apps extension (`io.modelcontextprotocol/ui`), three answers come with a drawn card
+(`lib/mcp/apps.mjs`, browser code `lib/mcp/app-cards-client.mjs`):
+
+| Card | Tool | Who |
+|---|---|---|
+| `ui://mingstreet/price-chart.html` | get_price_history | everyone |
+| `ui://mingstreet/position-check.html` | evaluate_position | Owner |
+| `ui://mingstreet/game-day.html` | sports_game_day | Owner |
+
+The tool's definition carries `_meta.ui.resourceUri` (and the older `ui/resourceUri`). The app reads the card once
+(`resources/read`, `text/html;profile=mcp-app`), draws it in a sandboxed frame and hands it the tool's normal result.
+The card holds no data, only drawing code, so it can never show more than the answer the model reads. It declares
+no outside domains (the default MCP Apps content policy: no network), makes no request, calls no tool, opens no link
+and writes every value as text. Apps without the extension ignore `_meta` and keep the text answer. A card is listed
+and readable only when its tool is in your tool list, so Owner cards never reach a signed-out caller (a hidden card
+answers `-32002` like one that doesn't exist). Owner Settings → Live site → **MCP answer cards** (`MCP_APPS=0`) drops
+the cards and links and keeps the text answers. Browser test: `node scripts/mcp-apps-browser.mjs` (needs Playwright;
+a test page plays the chat app).
 
 ### 2. Desktop apps that only run local (stdio) servers
 
@@ -101,14 +150,14 @@ never works. Comparison is constant-time (`ownerKeyMatches` in `lib/mcp/oauth.mj
 |---|---|---|
 | `list_features` | any | Site catalog (`lib/site-catalog/site-catalog.mjs`), which tool reads each page, covered symbols |
 | `get_feature` | per feature | The saved payload behind a page (`lib/site-catalog/feature-sources.mjs`), trimmed; `ticker`/`path`/`max_items` narrow it (`path` takes negative indexes, `entries.-1` is the last row). `dataset` reads a page's other files (`FEATURE_DATASETS` in `lib/mcp/tools.mjs`, listed per page by `list_features` with a note for the non-obvious ones): histories and logs, the Owner Lab files (`quant` → `evidence`, `outcomes`, `regime-lab`, `loop`, `labs`, `history`, `source-health`), `crowd` → `owner`, `prediction-markets` → `owner` (the odds tests whole), `history-rhymes` → `owner` (each stock's buildout role and model default chance), `pattern-lab` → `engines-history` and `engines` → `history` (the 1971-2026 engine history test, aggregates only, with today's market cell and regime fit), `leaps` → `paper`, `bonds-usd` → `auctions`, `unified-signal-engine` → `link-map`, the Owner Top Picks files (`picks` → `open`, `raw`, `runs`, `mode`; `grade` → `auto-picks`), per-stock files (`calls` → `transcript`, `iv-trend` → `iv-history`, `grade` → `fundamentals-history`) that need `ticker`, and per-day files (`picks` → `runs`, `past-day` → `picks-run`, the Top Picks run archive) that take `date` and default to the newest saved day in the last 8 |
-| `get_stock` | owner | `<SYMBOL>.json`: compact sections by default, named `sections` on request; plus `chart_read` (2026-12-04, from `technicals.ta`: the one-line read, trend votes, ADX, the 100-session regression line, volume, momentum, the Fibonacci leg, support / resistance zones, pivots, candle patterns; code only, `lib/technical-analysis.mjs`), `company_credit` (the company's own bond spread over Treasuries, its 5/20/60-session change, trend against the market, distress level, ratings with agency and date, rating news, and a CDS note: single-name CDS is paid data, so `cds` is always null; `CREDIT_DISTRESS` / `CREDIT_WARNING` in `warnings`; docs/company-credit.md) and `credit_read` from `history-rhymes-owner.json` when the stock has one (buildout role, Merton model five-year default chance and spread, flags, press CDS quotes; a model, not a market quote; `stale: true` when the newest build could not rebuild the file) |
+| `get_stock` | owner | `<SYMBOL>.json`: compact sections by default, named `sections` on request; plus `chart_read` (2026-12-04, from `technicals.ta`: the one-line read, trend votes, ADX, the 100-session regression line, volume, momentum, the Fibonacci leg, support / resistance zones, pivots, candle patterns; code only, `lib/technical-analysis.mjs`), `company_credit` (the company's own bond spread over Treasuries, its 5/20/60-session change, trend against the market, distress level, ratings with agency and date, rating news, and a CDS note: single-name CDS is paid data, so `cds` is always null; `CREDIT_DISTRESS` / `CREDIT_WARNING` in `warnings`; docs/company-credit.md) and `credit_read` from `history-rhymes-owner.json` when the stock has one (buildout role, Merton model five-year default chance and spread, flags, press CDS quotes; a model, not a market quote; `stale: true` when the newest build could not rebuild the file); plus `filing_flags` and `largest_customers` (2026-12-22, `lib/filing-flags.mjs`, `lib/customer-concentration.mjs`; warning `FILING_RED_FLAG`) |
 | `get_price_history` | any | `priceSeries` (daily, ≤252) or `intradaySeries` (30m) from `<SYMBOL>.json` |
 | `get_option_chain` | any | `chains` from `<SYMBOL>.json` (the last build's Yahoo chain): every saved expiration, then one expiry's calls and/or puts nearest spot with bid, ask, mid, last, IV, OI, volume and moneyness. Default expiry is the first at least 7 days out |
 | `get_stock_grades` | owner | `grades.json`, flattened and sortable |
 | `get_live_quotes` | any | Live Yahoo quotes (`lib/yahoo.mjs`), ≤10 covered symbols; a symbol it cannot quote (an index such as `^VIX`, a name outside coverage) gets an error on its own row instead of failing the batch (`NOT_QUOTED`), and a bid / ask whose middle sits 1%+ from the last price is left out with a `book_note` (`STALE_BOOK`; the Webull mirror's `yahooBookOff` rule) |
 | `get_top_picks` | owner | `approvedTopPicks()`, the same answer as the Top Picks tab, as compact rows (side, scores, AI grade, contract, entry, market approval, macro fit, invalidators), the market check, and the names each gate turned away, plus `owner_controls` (stop, avoided, closing, watched, catalysts, risk dial; a `NEW_TRADES_STOPPED` warning first when stopped). `symbol` returns that one pick in full |
 | `get_near_misses` | owner | "Why no picks today": the names that came closest in the last run and the first rule that stopped each (`lib/no-picks.mjs` over `rosterMeta.turnedAway`, the approved roster as in `get_top_picks`, topped up from `grades.json` under the score bar), plus how many names each rule stopped |
-| `value_stock` | owner | `valuation-lab.json` (`lib/valuation-lab.mjs`, the Valuation lab page's code): one stock valued eight ways (DCF, earnings path, peer multiples, own-history multiples, PEG, rate-justified earnings power, book value plus excess returns, street target) and blended, against the market price; optional `inputs` (rates, risk premium, beta, growth, margins, exit P/E, peer premium, fair PEG, S&P 500, dollar, oil, tax change, tariffs, lost foreign sales, party tilt, recession odds), `weights` and `scenario` (one of 28 environments, listed in the result); returns what today's price implies, the top drivers, a rate × growth grid, a range of outcomes, the options' one-year range, the story (last year vs analysts vs our forecast vs the price, what the analysts or the model may be missing) and the plain-English gap read; `why_priced_here` (since 2026-12-01, `lib/price-explain.mjs`): the move split into market, peer group and its own over a week, a month, three months, since the last report and a year, and the factors under four lenses (fundamental; options, flows and positioning; technical; news and sentiment) with up / down / context, evidence, source and blind spots; `data_holes`: inputs missing across covered names and data the site does not collect, with free sources |
+| `value_stock` | owner | `valuation-lab.json` (`lib/valuation-lab.mjs`, the Valuation lab page's code): one stock valued eight ways (DCF, earnings path, peer multiples, own-history multiples, PEG, rate-justified earnings power, book value plus excess returns, street target) and blended, against the market price; optional `inputs` (rates, risk premium, beta, growth, margins, exit P/E, peer premium, fair PEG, S&P 500, dollar, oil, tax change, tariffs, lost foreign sales, party tilt, recession odds), `weights` and `scenario` (one of 28 environments, listed in the result); returns what today's price implies, the top drivers, a rate × growth grid, a range of outcomes, the options' one-year range, the story (last year vs analysts vs our forecast vs the price, what the analysts or the model may be missing) and the plain-English gap read; `why_priced_here` (since 2026-12-01, `lib/price-explain.mjs`): the move split into market, peer group and its own over a week, a month, three months, since the last report and a year, and the factors under four lenses (fundamental; options, flows and positioning; technical; news and sentiment) with up / down / context, evidence, source and blind spots; `data_holes`: inputs missing across covered names and data the site does not collect, with free sources; since 2026-12-22 also `outside_view` (the growth the price needs against how often companies growing as fast delivered it), `filing_flags` and `largest_customers` |
 | `get_journal` | owner | The Owners' intuition journal (`_stonks/journal/v1/entries.json` through `journalReadOnlyStore`, which can read nothing else; `lib/mcp/journal-tools.mjs`): entries newest first with the time written, author, text, tags, the call (subject, direction, target, by-date, confidence), the price and market when written, evidence picked from site pages (pictures listed, not sent), the result and an `open_on_site` link; filters `id`, `query`, `author`, `symbol`, `tag`, `direction`, `outcome` (`open` = a call not yet marked), `since` / `until`, `limit` ≤ 100, `include_history`. Hidden when Owner Settings turns `JOURNAL_ENABLED` off |
 | `get_book_exposure` | owner | The Webull paper book as one position (2026-11-25, `lib/mcp/book-tools.mjs`): every open Top Picks (`picks-accuracy.json`) and engine (`engines.json`) trade at the size the Webull paper account holds, sized and priced by the Open picks Book risk panel's own code (`lib/book-risk.mjs` `positionOf` / `greeksOf` / `analyze` / `bySymbol`). `book`: trades, net delta $, S&P 500 $ (one-year beta to SPY from `market-days.json`) and its SPY-share equivalent, gross delta $, decay per day and per week, $ per volatility point, value, a 1-in-20 bad day, `opposite_bets` count and symbols; `by_engine` (made_by, trades, net delta $, S&P 500 $, decay); `by_stock` (net delta $, beta, S&P 500 $, decay, `opposite_bets` {nets, long_by, short_by, cancelled_usd} where one trade is long the stock and another short, and each trade's `trade_id`, made_by, kind, size, `size_from` held / pending / not-sent / record, delta $); `left_out` (missed, not bought, closed, shared). Filters `symbol`, `opposite_bets_only`. Sizes come from `bookSizesReader` (`lib/mcp/read-only-store.mjs`), which opens the ledger on the server and returns only `state`, `fillOutcome` and the quantity fields per trade ID (Owner-approved narrow exception, 2026-11-25). Prices are the last saved marks (else the build's spot from `heatmap.json`), the rate is the build's (`rfr-history.json`), and an opposite bet needs the smaller side to be $250+ and a tenth of the larger. `owner` (2026-11-30, only when the Owner holds hand trades from the My trades record): those trades measured alone by `ownerBlock`, with the engines' delta $ on the same stock and `against_engines`; never counted in `book`, `by_engine` or `by_stock` (`bookSizesReader.ownerOpen` hands over only ids, symbols, legs, signed units and labels). Hidden when Owner Settings turns `MCP_BOOK_EXPOSURE` off |
 | `evaluate_position` | owner | "Should I hold, trim or exit?" for one call, put or stock the Owner holds (2026-12-02, `lib/mcp/position-tools.mjs`, math in `lib/position-eval.mjs`). Inputs: `symbol`, `kind` (call / put / shares), `quantity`, `cost` (per-share price paid), `strike` + `expiry` for options, optional `opened`, `live` (default true), `target_pct` / `stop_pct` / `time_stop_days` (defaults +50% / -50% / 21 days before expiry), `view_price` + `view_date` (your own target), `prices` (up to 12) and `dates` (up to 6) for the grid. Returns `position` (mid / bid / ask, P/L at the mid and at the bid, spread, IV from the mid), `greeks` per contract and for the position in dollars (delta, theta a day and a week, vega, gamma), `odds` (breakeven on your cost and for a new buyer, market chance of finishing in the money and past each breakeven, touch, one-standard-deviation range), `scenarios` (price x date grid of value and P/L), `exit_plan` (target, stop, time stop on a trading day before expiry or the session before earnings, with the stock price for each), `expected_value` (hold to the plan or to expiry vs selling now at the bid under no edge, Mingstreet's 10-session forecast and your view; the forecast counts only once the self-improving loop has proven it), `alternatives` (sell, trim, roll out, roll to the money or up, verticals, a diagonal; covered call, protective put and collar for shares; priced from the saved chain with its `as_of`), `signals` (grade, Top Picks and its gates, engine views, forecast with its track record, valuation, credit, market tape, macro events before expiry), `context` (IV rank and band, earnings vs expiry, chart levels) and a points-based `verdict` (hold / trim / exit with reasons for and against). One live Yahoo contract or quote call (falls back to the saved chain or spot with a warning), no AI call, no store write. Research only, places nothing. Hidden when Owner Settings turns `MCP_POSITION_EVAL` off |
@@ -300,6 +349,7 @@ cookies can't act as MCP tokens.
 | `MCP_PUBLIC_ACCESS=1` | Allow tokenless use of public tools (see above) |
 | `MCP_OWNER_KEY` | Optional Owner key (32+ characters) for clients without OAuth; unset = off (see Connect, way 3) |
 | `MCP_PUBLIC_ORIGIN` | Override the issuer/resource origin (normally derived from the request host) |
+| `SPORTS_MCP_SLATE=0` | The heavy Sports tools (`sports_get_board`, `sports_safe_overs`, `sports_game_day`, `sports_best_bets`, `sports_build_entry`) build every answer live instead of serving the props scan's saved copy (`<sport>/mcp-slate.json`, 2026-12-22, `lib/sports/mcp-slate.mjs`; served only when a live build would match, with `served_from` and a `SAVED_SLATE` warning; `fresh: true` reads live per call). Also an Owner Settings site switch |
 
 Required and already set: `PRIVATE_DATA_ENABLED=1`, the R2 keys, `SESSION_SECRET`, the `DISCORD_*` owner
 variables. No Discord app change is needed.
@@ -313,8 +363,9 @@ variables. No Discord app change is needed.
   2025-06-18 / 2025-11-25 (`initialize` negotiates). `GET /mcp` returns 405 because there is no server push (a
   browser asking for HTML gets the info page). JSON-RPC batches (up to 20 messages, at most 4 tool calls) are answered
   one reply per request. A client whose `Accept` lists only `text/event-stream` gets the reply as one SSE `message` event;
-  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list`, `resources/templates/list` and
-  `prompts/list` answer empty lists; `logging/setLevel` and `completion/complete` answer empty results. Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
+  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/read` serve the answer cards (see "Answer cards" below);
+  `resources/templates/list` answers an empty list; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
+  serve the prompts (see "Prompts" below). Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
   http from another host is refused. This is safe because auth is a bearer token the client holds, never a
   cookie the browser adds; a page without a token gets 401.
 - **Deploy gotcha (2026-11-20).** Vercel packs only the files its tracer can see from each function's imports. A file

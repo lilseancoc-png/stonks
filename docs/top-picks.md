@@ -115,7 +115,8 @@ are covering ≥5% AND the 5-session return is positive; −1 when shares short 
 far against the measured intraday curve, see "Intraday volume read").
 
 **Fundamentals** (slower, but the *event* signals still move fast):
-earnings surprise (±2; not scored when the EPS estimate is under $0.10), EPS
+earnings surprise (±2; not scored when the EPS estimate is under $0.10; see
+"Earnings surprise unit fix"), EPS
 growth and revenue growth (each −2..+2 against the name's **sector norm**, see
 below), analyst price target (+1 only at ≥20% upside, −1 at ≥10%
 downside), analyst rating *changes* (±2), P/E vs sector (±1), guidance
@@ -127,7 +128,8 @@ last 30 days is in the name's news — `freshMajorContractStatus`),
 headline-flagged financing: equity/convertible issuance −2/−3, debt/notes
 −1/−2/−3, buyback +2/+3 — magnitude-scaled so a multi-billion bond raise or
 dilutive deal is a *dominant* driver, not a footnote; `data.capitalRaise`),
-free cash flow (±1), and a bounded **CapEx quality** signal (−2..+0.5). The
+free cash flow (±1; since 2026-12-22 read after stock-based pay, see "Stock pay
+counts as a cost"), and a bounded **CapEx quality** signal (−2..+0.5). The
 forward **trajectory** (`computeFundamentalsTrajectory` — guidance, growth
 acceleration, revisions, margin slope, surprise momentum) is still computed and
 shipped as `pillars.fundamentals.trajectory = { dir, score, confidence, reason }`
@@ -925,7 +927,7 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   next-two-trading-session defer gate can't see; the nearest event also rides
   the cache signature so a print
   clearing re-grades), the **near-term OI positioning** (the scanner's
-  `oiTrackerRow`, front two expirations: call/put walls with OI, total C/P,
+  `oiTrackerRow`, next two weekly expirations and the next monthly: call/put walls with OI, total C/P,
   gamma-squeeze score, scan stamp), the IV regime **and its momentum** (the
   Trending-IV row: 1d/5d/20d IV change, rising-session streak, trend
   tier/elevated flag), and the deterministic entry-timing
@@ -1302,6 +1304,33 @@ indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker
 reads `bottom-tracker.json`) reads `potential`, `emerging` or `confirmed`
 (`SHOCK_LANE_BOTTOM_STAGES`). New puts that late in a selloff chase a turn.
 `rosterMeta.shockLane` then carries `{ active: false, bottomHeld, reason }`.
+
+## Earnings surprise unit fix, December 22, 2026
+
+Yahoo's `earningsHistory` sends the surprise as a fraction (0.0509 is a 5.09%
+beat). From September 7 the build kept it as if it were already percentage
+points, so a 5.09% beat was stored as 0.05 and a 94% beat as 0.94. While that
+lasted:
+
+- The **earnings surprise** vote (±1 past 10%, ±2 past 25%) and the ±0.5 vote
+  for beats getting larger or smaller were 0 for every stock.
+- The per-stock AI news read, the stock page and Compare showed surprises such
+  as "+0.1%".
+- Grade v2's `revisions` input and the measured record of this vote (Evidence
+  board, self-improving loop) read a flat line, so their numbers for it before
+  December 22 say nothing about the vote.
+
+`yahooEpsRow` in `build.mjs` now reads the row in the right unit. A quarter with
+no surprise stays unknown (`asPctPoints` used to turn a missing value into 0),
+and `repairEpsSurprise` rebuilds the false zeros in `earnings-history.json` from
+actual against estimate, or blanks them when one is missing. The engines and the
+Earnings results page read that store, whose sources (Nasdaq and Yahoo's
+earnings dates) always sent points, so only its false zeros change there.
+
+**What it does to picks:** a stock whose last report beat by more than 10% gains
+1 to 2 points of grade, a miss loses as much, inside the ±5 fundamentals limit.
+`GRADE_MODEL_VERSION` moves to `2026-12-eps-surprise` with a dated Track Record
+divider; the record is not reset. No new AI call. Test: `picks-smoke.mjs`.
 
 ## Price pillar fixes and the entry snapshot, November 6, 2026
 
@@ -1885,9 +1914,10 @@ numbers `grades-daily.json` keeps. Nothing scores.
 
 **Measured.** `lib/shadow-research.mjs` runs in every full bake and in
 `regen-picks`: for each logged key, the rank correlation with each name's
-forward 5- and 10-session return on every shadow day (mean over all days,
-halves in date order, a partial correlation with the grade total held fixed,
-and a t-statistic on non-overlapping days), plus the same key on the decided
+**adjusted move** over the next 5 and 10 sessions on every shadow day (mean
+over all days, halves in date order, a partial correlation with the grade
+total held fixed, and a t-statistic on non-overlapping days beside each
+number), plus the same key on the decided
 Top Picks trades that froze it (side-signed value against option P&L). The
 market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
@@ -1896,7 +1926,28 @@ and the board's "Shadow signals" test reads pass / fail from the agreed bar:
 40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
 more with the same sign in both halves, and the same sign at 0.02 or more
 after the grade. A key that clears it is a candidate; the owners promote.
-CLI: `node scripts/diagnose-grade-ic.mjs`. Test: `npm run test:shadow-research`.
+Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
+prints an older offline version on raw returns.)
+
+*One yardstick (2026-12-22, `lib/ic-bar.mjs`).* The adjusted move is the
+stock's return less its own 60-session beta x SPY's, less its sector peers'
+average: the residual the grade research has always scored the grade on
+(`adjustedMovesAt` in `lib/grade-research.mjs`). Until this date shadow keys
+and the loop's inputs were scored on raw returns, which pays a key for picking
+high-beta names in a rising market. The event read uses the same move; market
+gauges still face SPY's own return, and the trade read the option P&L. The bar
+also gained two limits, because in a simulation the old one passed about four
+in ten keys that were pure noise: a **t of 2.5 or more** either way on days
+whose 10-session windows do not overlap, and a **10% false-discovery check**
+(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
+A key that is large and stable but not there yet reads "No clear answer", not
+"Fails". The price is slow verdicts: 40 days hold four windows that do not
+overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
+keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
+days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
+back to raw returns and says so (`move: "raw"`). The board's rank-skill line
+shows the grade on the same move with its t (`gradeRankIc`); the two dated
+direction-skill tests keep the raw move they were registered on.
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`
@@ -1915,6 +1966,60 @@ snapshot) on the Owner-only
 `picks.json` row and in the scored record the grader sees. `regen-picks`
 reads `crowd.json` from disk for the same context. Nothing here feeds a
 grade point; the direction-skill test on Dec 7 comes first.
+
+## Order flow test signals, December 22, 2026
+
+Three additions to the shadow log and its Evidence board table, from the order
+flow research of 2026-12-20. All three are measured only: no grade, gate, pick
+or engine reads them. No AI call and no new download.
+
+**Option-to-stock volume (O/S), keys `osr` and `osd`** (shadow version 12,
+`lib/option-stock-volume.mjs`). `osr` is a stock's option volume for one
+session over every strike the bake downloads (contracts x 100) as a % of its
+share volume. `osd` is that number against the stock's own average over its
+last 20 logged sessions (10 needed). The low side is the bullish side: Johnson
+and So (2012, Journal of Financial Economics) found US stocks with the lowest
+O/S beat those with the highest over the next week. Expect little: in the Open
+Source Asset Pricing rebuild of that signal (monthly, smallest companies left
+out) low minus high made 0.63% a month in 1996-2010 (t 1.7) and 0.08% from 2011
+to September 2025 (t 0.4). So it is logged, and earns points only on its own
+record. The board ranks `osr`
+across stocks on the same day, so the two keys are the two comparisons the
+research asked for: against other names, and against the stock itself.
+
+- Only a finished session is logged, read at least five minutes after its
+  close. A build during the day carries the session before; the block's `osDay`
+  names the session.
+- Only contracts whose last trade was that session count, because Yahoo keeps
+  showing an old volume until a contract trades again.
+- The side is fixed in advance (`OS_WANT`): a read where high O/S does better
+  fails instead of clearing the bar. O/S has no event-day column, because it is
+  over zero every day.
+- Funds are left out (`fundCheck`; DRAM, filed under Semis, too). The bake reads up to 14 expirations a name, so a name
+  with more has its far-dated volume left out every day alike.
+- No history is filled in: the saved chains keep strikes within 50% of the
+  price and carry no trade date per contract, so past days would not match.
+
+**Dealer gamma is scored on move size, key `gxn`**
+(`lib/shadow-move-size.mjs`; the key itself comes from
+`lib/gamma-history.mjs`). When dealers hold positive gamma they trade against
+the move, so the stock should move less, up or down alike. A direction test
+would fail that idea for the wrong reason. So the board scores it against the
+size of the next five sessions' move: the move after market beta and sector are
+taken out, without its sign, over the stock's own usual five-session move (its
+daily standard deviation over the last 20 sessions x the square root of 5).
+Funds are left out: with the market taken out an index fund barely moves
+whatever its gamma, so it would pass the test on its own.
+"Tells move size" needs 40 days, an average rank correlation of -0.05 or lower
+with both halves negative, t -2.5 or lower on days whose windows do not
+overlap, and -0.02 left with `vrp` held fixed (what option prices already say).
+It never counts among the keys that pass or fail the direction bar, nor as one
+of the tries in that bar's false-discovery check, and the self-improving
+loop's "add an input" paper test skips it.
+
+FINRA short-sale volume (`sv`, `svz`) stays logged; the Flow engine stopped
+scoring it the same day (docs/engines.md "Order flow clean-up"). Test:
+`node scripts/order-flow-signals-smoke.mjs`.
 
 ## Self-improving loop, November 9, 2026
 
@@ -2003,6 +2108,30 @@ notable (`crowdGraderLines`, `GRADER_DISTRESS_NOTABLE`: default chance 5%+,
 pledge stress 50+, half a day of hot-fund volume, a 5%+ rebalance, a cluster
 selloff, any net insider count, 3%+ implied borrow).
 
+## Dealer gamma history, December 22, 2026
+
+The site worked out net dealer gamma at every build and kept none of it, so it
+could not be tested. `lib/shadow-signals.mjs` version 10 logs it
+(`lib/gamma-history.mjs`); it is measured on the Evidence tab and never scored.
+
+- `gxn` per stock: net gamma, the dollar hedging trade a 1% move calls for, in
+  % of the stock's average dollar volume over 20 sessions, signed (+ dealers
+  trade against the move, - with it).
+- `gxSpy`, `gxQqq`, `gxIwm` in the `mkt` row: the same in $ billions.
+  `gxfSpy`, `gxfQqq`, `gxfIwm`: how far the fund is above (+) or below (-) the
+  price where its net gamma turns, in %.
+
+The sign is the usual convention (dealers long calls, short puts). Open
+interest does not say who holds which side. The figure reads the nearest eight
+expirations and the next monthly (`gexExpirations` in `lib/gex.mjs`).
+
+**Backfill.** The archive step of the bake (`scripts/data-archive.mjs`,
+`backfillGamma`) fills logged days of the last 14 that lack the key from their
+archived closing chains, once each. A day whose chains were already cleared to
+the Mac copy stays empty. `lrb` counts every issuer's fund since the same date
+(docs/forced-liquidation.md), so its level steps up; its rank within a day,
+which is what the Evidence tab tests, still compares like with like.
+
 ## Signed option flow, November 16, 2026
 
 The Unusual flow vote used to count flagged calls against flagged puts printed
@@ -2068,7 +2197,7 @@ feeds the Unusual flow vote and the FLO engine (`lib/flow-scan-rules.mjs`):
   inside 14 days, 2,000 past) flagged mostly NVDA, SPY and MU; 49 of 85
   stocks never flagged in 60 scans. A stock's bar is now 1% (0.5% past 14
   days) of its median full-day option volume over its last 10 complete
-  sessions (front two expirations, strikes within 55% of spot; a day counts
+  sessions (the scanned expirations, strikes within 55% of spot; a day counts
   once a scan at 15:00 ET or later recorded it), never above the old bar and
   never below 500 (250). The scanner records each stock's session volume in
   `unusual-history.json` (`dailyVol`, 20 days); a stock keeps the old bar
@@ -2245,7 +2374,7 @@ the rest unchanged):
 |---|---|---|
 | `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. | `crowd.json`, the day's shadow row |
 | `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
-| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
+| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. Since 2026-12-22 one clause says what growth the price needs over five years and how often companies growing as fast delivered it (`VALUATION_OUTSIDE_VIEW`, docs/valuation-lab.md "Reality checks"); it adds the tag `outside` to the grader stamp (`2026-12-22-full:...`). | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
 | `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
 | `PICKS_GRADER_ENGINES` | STRATEGY ENGINES: the engines' open trades on the name (same side or opposite), their closes there in the last 30 days and the Fundamentals standing rank. | `engines-record.json`, `engines-state.json` |
 | `PICKS_GRADER_CHART` | CHART READ (2026-12-04): the code chart read's one line from `lib/technical-analysis.mjs` (`taSnapshot`): trend votes out of seven (EMA and SMA stacks, the 100-session regression line, ADX, Supertrend, Ichimoku, swings), the volume read (OBV, Chaikin money flow), the Fibonacci give-back of the last swing leg and the nearest support / resistance zones. Placed after TECHNICAL STRUCTURE, at most 420 characters (about 60-100 tokens). Adds `chart` to the grader context stamp (`2026-12-04-full:...`). | `technicals.ta` in `<SYM>.json` |
@@ -2270,6 +2399,35 @@ the crowd lines about 120 more; a name with four news events and two earlier
 ones reaches about 1,100, a quiet name about 400. At most about 24 grader calls
 a day, that is at most about 26,000 tokens, under $0.06 a day at the Sonnet
 input rate. No new call, download, function or workflow. Test: `node scripts/grader-context-smoke.mjs`.
+
+## Stock pay counts as a cost, December 22, 2026
+
+Reported free cash flow adds stock-based pay back as if paying staff in shares
+were free. Owners pay for it, either by being diluted or by buying the shares
+back. `lib/stock-pay.mjs` takes it out: free cash flow for the last four
+quarters less stock pay for the same four quarters, both from the quarterly
+cash-flow statement the build already reads (no new request).
+
+- The free cash flow vote (±1) reads the figure after stock pay. A company
+  whose cash flow is positive only because staff are paid in shares moves from
+  +1 to -1, two points on the fundamentals pillar. Nothing changes for a
+  company whose cash flow is bigger than its stock pay.
+- The AI grader's one-word free cash flow read (positive or negative) follows
+  the same figure and says so.
+- A company whose four newest quarters do not carry both numbers (many foreign
+  filers) keeps the reported figure. A company with no reported figure still
+  gets no vote.
+- The Fundamentals engine's rank (docs/engines.md) and the Valuation lab's
+  cash-flow margin (docs/valuation-lab.md) use the same number.
+- Three yes/no checks keep the reported figure: the capital spending vote's
+  extra penalty for negative cash flow, the Stock Picks quality gate and the
+  Sector Rotation recovery gate. The two gates also ask for a positive net
+  margin, which already counts stock pay as an expense.
+
+New record trades carry `stockPayVersion`, and the Track Record draws a dated
+divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
+`FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
+`node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
 

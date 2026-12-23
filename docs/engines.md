@@ -46,7 +46,7 @@ not all 85 covered names.
 | Macro | MAC | SPY, QQQ, IWM, TLT, GLD, EWY, KWEB | Rates, the dollar, financial conditions, the VIX curve, and the reaction to Fed, CPI and jobs days | 21-70 days, 0.50 delta | +30% / -40%, 12 sessions | 3 |
 | Technicals | TEC | every covered name | Price and volume only: trend pullbacks, range breakouts and breakdowns, squeeze breaks | 30-90 days, 0.70 delta | +30% / -40%, 15 sessions | 5 |
 | Fundamentals | FUN | stocks | One standing rank of every covered stock on earnings power, quality and price; calls on the best, puts on the worst, swapped only when a holding leaves its third | 75-200 days, 0.62 delta | +50% / -40%, 60 sessions, or the stock leaves its third of the rank | 8 (3 calls, 5 puts; 5 with 2 puts before 2026-11-20) |
-| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall, short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
+| Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall (sold at 3 ATR, not at the wall, since 2026-12-22), short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
 | Reversion | REV | every covered name | Washouts in long-term uptrends, spikes in long-term downtrends, capitulation days | 14-45 days, 0.60 delta | +30% / -35%, 5 sessions | 4 |
 | Downside puts | DWN | stocks | Puts only, only while the Top Picks market tape reads risk-off or severe: stocks that just lost their 200-day (falling 50-day, weaker than SPY over three months), scored up by the bubble tracker, hikes priced and a souring news spike (live test since 2026-11-20) | 30-70 days, 0.50 delta | +50% / -40%, 20 sessions, or a close 0.5 ATR back over the 200-day | 4 |
 | Trend follower | TRD | SPY, QQQ, TLT | Core: at each monthly check, the stronger of SPY and QQQ over 12 months if it beat T-bills, else TLT if it beat T-bills, else cash | $50,000 of shares | Swapped at the monthly check only | 1 |
@@ -1240,7 +1240,7 @@ Everything is data the build already holds in memory at a Top Picks run.
 | Macro | FRED 10-year and 2-year yields, the curve, fed funds, Chicago Fed financial conditions, the trade-weighted dollar, CPI, unemployment, the recession flag; the VIX curve; Fed, CPI and jobs dates; fund bars and chains |
 | Earnings | The stored report list (dates, sessions, EPS, surprise, guidance, implied move), reactions and run-ins from bars, the shared IV band |
 | Fundamentals | EPS growth and the beat record from the report list, estimate revisions, margins, cash flow, debt, forward P/E against the sector group, analyst targets |
-| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, FINRA short-sale volume, borrow, the hourly volume read |
+| Flow | Unusual prints at the ask and their premium, the 7-day flow balance, OI walls and the gamma score, short interest, borrow, the hourly volume read (FINRA short-sale volume is logged only since 2026-12-22, see "Order flow clean-up") |
 
 Every engine also gets the option chain, and every trade is stamped with the
 Regime Lab market type and the macro backdrop (Fed policy, inflation,
@@ -1653,6 +1653,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_TRIAL_BIG_ORDER` | Owner Settings → Data & desks | Unset / on = Flow's Webull big-order paper trial buys shares (own 3 slots, one a run, 10 sessions). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_TRIAL_OPTION_SURGE` | Owner Settings → Data & desks | Unset / on = Flow's option-call surge paper trial buys shares. `0` = retired for new trades |
 | `ENGINES_TRIAL_STRADDLE` | Owner Settings → Data & desks | Unset / on = the Earnings engine's straddle paper trial buys a call and a put before a report when past moves are 1.15x+ the straddle's price (2 a day, 4 open, sold at the 11:00 run on the reaction day). `0` = retired for new trades (open ones are still sold on schedule). Runs with `ENGINES_SHARES=0` too |
+| `ENGINES_TRIAL_MONTH_END` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = Macro's month-end rebalance paper trial buys $25,000 of TLT or SPY shares on the month's third-to-last session (own slot, no learning). `0` = retired for new trades. Opens nothing while `ENGINES_SHARES` is `0` |
 | `ENGINES_RUNIN_BY_IV` | Owner Settings → Data & desks | Unset / on = the earnings run-in buys shares when options are rich or very rich. `0` = calls, and very rich skips |
 | `ENGINES_CONV_NO_SCORE` | Owner Settings → Data & desks | Unset / on = Reversion's and Macro's size leaves the setup score out. `0` = the score part is back |
 | `ENGINES_FUN_PUTS5` | Owner Settings → Data & desks | Unset / on = Fundamentals holds up to 3 calls and 5 puts (8 slots). `0` = 5 slots, 2 puts. Read only while `ENGINES_FUN_PUTS_DOWN` is off |
@@ -1685,6 +1686,8 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_LIVE_VIX` | Owner Settings → Data & desks | Unset / on = on the run day the engines' market read (`buildMacro`) uses the day's VIX and VIX3M quote from the bake's macro backdrop, only when that quote is stamped today; `0` / off = the prior close, as before. The history test always reads the prior close. A plain switch, not a rules step (2026-11-22). |
 | `ENGINES_EVERY_RUN` | Owner Settings → Data & desks | Added 2026-12-07. Unset / on = every in-session build (10:00, 11:00, 12:00, 13:30, 14:30, 15:30 ET) is a full engine run: marks, exits, learning and new trades. `0` / off = new trades at 11:00 and 15:30 only, the other builds manage open trades (as before 2026-12-07) |
 | `ENGINES_EXTENDED` | Owner Settings → Data & desks | Added 2026-12-07. `entries` (default) = the 16:10 build and the pre-market passes open and close share trades, after-hours and pre-market passes sell. `exits` = the extended passes sell only. `off` = regular hours only. Overnight (20:00-04:00 ET) is always sell-only; options, puts and core engines never trade outside 09:30-16:00 |
+| `ENGINES_OPTION_MIDDAY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = engine option trades open from the 12:00 ET run, and an option's time limit and days-to-expiry exit wait for it that day. `0` / off = options trade at every run. See "Midday options and close entries" below |
+| `ENGINES_CLOSE_ENTRY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / off = Reversion's channel-low paper trial buys the next morning. `1` / on = it buys its shares at the 16:10 ET run on that day's finished bar; needs `ENGINES_EXTENDED=entries` |
 | `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
@@ -2736,6 +2739,83 @@ Moving the option stop to 0% or +5% once up 40% did not help (the exits
 review, Claude Doc "Engine exits and fills review (Dec 2026)").
 Tests: `node scripts/engines-smoke.mjs` ("Fundamentals shares only").
 
+## Stock pay as a cost (2026-12-22)
+
+Rules step 21 (`STOCK_PAY_PACK`, key `|stockpay:`, Fundamentals only), switch
+`FCF_AFTER_STOCK_PAY` (one switch for the whole site, Owner Settings → Top
+Picks). The rank's free cash flow yield, one of four quality numbers (about
+7.5% of the rank), is read after stock-based pay (`fcfForScore` in
+`lib/stock-pay.mjs`, docs/top-picks.md "Stock pay counts as a cost"). The
+stored rank keeps `|sp` in its weights key, so it re-ranks once when the switch
+changes, and a holding that leaves the top third then closes as `rank-out`.
+A stock without both numbers for the same four quarters keeps the reported
+figure. Entry, exits, slots and sizing are unchanged. Test:
+`node scripts/engines-smoke.mjs`. Its [rule card](#rule-cards-2026-12-22) is
+read on 2028-06-16 from the Factor lab's weekly rows, which log both yields
+(`fcfPay`, `fcfRep`): the one after stock pay should rank stocks better by
+0.005 in rank correlation.
+
+## Midday options and close entries (2026-12-22)
+
+The owner picked two changes from the entry timing research (Claude Doc
+"Anomalies, entry timing and market structure",
+https://claude.ai/artifact/F7HYFZNnv9xxQcqDQbDAUN). Both change when the book
+acts, not a setup, a bar, a size or an exit level, so neither is a rules
+step. The history test runs on daily bars and passes neither, so its results
+do not move. No Top Pick, grade or Track Record row changes. No AI call and no
+download.
+
+**Midday options (`ENGINES_OPTION_MIDDAY`, on).** On our saved chains of
+December 10 and 11 (83 names, 54,151 contract-days) the same contract's
+bid-ask spread was 1.33x its 13:30 ET width at the 10:00 build, 1.10x at
+11:00, 1.01x at 12:00 and 1.00x at 14:30 and 15:30. The record books the ask
+in and the bid out, so that is about 0.7 points of premium on each side.
+Two days of chains is a small sample; both days, every expiry group and every
+delta group agreed. Before 12:00 ET on a full trading day
+(`optionMorning`, `lib/us-equity-calendar.mjs`):
+
+- No signal-engine option opens. An option-only signal is neither shadowed nor
+  marked seen, so the 12:00 run reads it again with fresh prices. The same
+  goes for a signal a rule holds back whose shadow trade would buy an option.
+- A signal that buys an option and a shares twin buys the shares half in the
+  morning (`optionLater`) and the option half at the first run from 12:00 that
+  day, on its half of the same budget. The two are then linked as usual
+  (`twin` / `twinOf`), take one slot, and the option half counts toward the
+  book's run limit only. If the signal is gone by then, the price has run, the
+  options have turned rich or the entry EV gate says no, the shares half stays
+  alone at its half budget. If the morning run already finds no option worth
+  buying, the shares take the whole budget at once, as before.
+- An option that reaches its time limit or its days-to-expiry exit day waits
+  for the 12:00 run. If that run is missed the next run closes it, and a day
+  late it closes at the first run. Stops, targets, stock stops, news, event,
+  report and thesis exits never wait.
+- Open option trades carry `middayExit` while the switch is on, and the Webull
+  mirror then holds its own expiry close until 12:00 ET on that day too.
+- Share trades, core holdings, the earnings straddle and event desk trades
+  keep their times. A 13:00 ET half day is unchanged.
+
+**Close entries (`ENGINES_CLOSE_ENTRY`, off by default).** The research first
+read the night after a channel-low signal as 0.24% better than other stocks (t
+3.3). That count used only the trades the history test had opened, and the test
+picks its trades with the next morning's open in hand: it drops a name that
+opens down more than 0.75 ATR and ranks one that opens up higher. The night
+being measured had chosen the sample. Counted on every channel-low signal on
+the same stocks, priced at the signal day's close, the night is +0.04% (t 0.9,
+967 signals), -0.01% away from reports, and +0.03% (t 2.0) across the S&P 500
+as it was at the time. An after-hours order costs about 0.05% to 0.10%, so the
+switch ships off and the trial keeps buying the next morning.
+
+With the switch on, the setups in `CLOSE_ENTRY_SETUPS` are read on the day's
+finished bar at the 16:10 ET after-close run (`buildCloseViews`) and bought in
+shares then. The signal key is the one the next morning would give, so a name
+is never bought twice, and one the 16:10 run could not take (no slot, a stop on
+new trades, no bar for today yet) is still open to the next morning. A stock
+near its own report stands aside by the next morning's rule, and one that
+reported today or reports tonight always does. Trades carry `closeEntry`. No
+other setup reads today's bar.
+
+Tests: `node scripts/engines-midday-smoke.mjs` (run by engines-smoke).
+
 ## Extended hours: the 23/5 schedule (2026-12-07)
 
 Webull turned on 23/5 trading, and the owner asked for the engines to trade
@@ -2958,6 +3038,140 @@ Test: `node scripts/engines-webull-settle-smoke.mjs` (run by engines-smoke).
 minimum of the time, $10,000 (`WEBULL_STOCK_MIN_USD`, label "shares-min").
 Since per-engine NAV sizing (2026-12-02) the minimum is $1,000
 (`NAV.minOrderUsd`), so this no longer moves a normal order.
+
+## Month-end rebalance trial (2026-12-22)
+
+Owner ask ("implement 1-3" from the market mechanics report). Pension and
+target-date funds hold fixed shares of stocks and bonds. When one side has
+beaten the other during a month they sell some of it and buy the other into the
+month's close. Macro's paper trial `month-end` buys the side they should be
+buying (`lib/engines/month-end.mjs`, constants `MONTH_END` in `config.mjs`):
+
+- **When:** the 15:30 ET run on the month's third-to-last session (the last
+  hour before the close; any run on a half day). No other run opens it.
+- **What:** SPY's month to date less TLT's, from last month's final close to
+  the price now, payouts added back. 3.45 points or more ahead: $25,000 of TLT.
+  0.96 points or more behind: $25,000 of SPY. In between: nothing.
+- **Out:** the first run from 15:00 ET on the month's last session, status
+  `month-end`, whatever it shows. No stop or target. A trade with no quote
+  waits a day, then closes at its last mark; three sessions is the backstop.
+- **Its own slot** (`apart`, ID suffix `-ME`), shares only, no learning, no
+  Allocator, about eight trades a year. Reaches the Webull paper account like
+  any engine share trade.
+
+**Test.** SPY and TLT daily closes with dividends, 2006 to October 2026, bought
+at the third-to-last close and sold at the last: TLT +0.50% after stocks had
+led (t 3.6), SPY +0.53% after they had lagged (t 2.5). The cutoffs are that
+sample's own thirds, so expect less live. Buying SPY puts after stocks had led
+was left out: SPY was flat over those two sessions in 2016-2026. The site's
+history test does not run the trial (its entries are morning entries).
+
+**Payouts.** The tested closes include dividends and the engine's do not, so
+`payoutPct` adds one usual TLT payout (0.37%) from February to November, two in
+December, none in January, and SPY's (0.28%) in each quarter's last month.
+
+Rules step 27 on Macro (key `|trials8:`). Owner Settings
+`ENGINES_TRIAL_MONTH_END`. No AI call, no new fetch. Its [rule card](#rule-cards-2026-12-22)
+expects +0.2% a trade, keeps it at +0.1% or more, and is read on 2028-06-16.
+
+## Rule cards (2026-12-22)
+
+A rules step used to carry only a note of what changed. A note can't fail, so
+a rule stayed whatever it did. Every rules step dated **2026-12-22 or later**
+(a pack in `config.mjs`, a paper trial, a step `nav-sizing.mjs` puts in, or a
+new engine's first rules) also needs a card in `RULE_CARDS`,
+`lib/engines/rule-cards.mjs`:
+
+| Field | What it says |
+|---|---|
+| `expected` | the effect the rule should have, as a number |
+| `smallest` | the smallest effect worth keeping it for (same direction, no larger) |
+| `decide` | the date the result is read, within 550 days of the step |
+| `measure`, `unit` | what is compared with what, and the unit of the two numbers |
+| `basis` | where the expected number comes from: a bench run, a study, or "judgment" |
+| `engines`, `date`, `match` | which step it belongs to: the engines, the step's own date and words from its note |
+
+`scripts/rule-cards-smoke.mjs` fails when a step has no card, a card misses a
+field, or a card fits no step, and prints an example to copy. It checks the
+registry with every switch on, as shipped, and with per-engine sizing applied.
+`engines-smoke.mjs` runs it, so every pull request does. A change with no rules
+step (a schedule, a data source) is outside the check, and so is switching a
+rule in Owner Settings.
+
+The Setups and learning tab prints each card under its step, with "Decision
+due" once the date has come. When it is read, add `decided: { date, verdict:
+"keep" | "change" | "drop", read }` and leave the other fields as they were
+written. A card changes nothing an engine does: no pick, size or exit reads it.
+
+## Order flow clean-up (2026-12-22)
+
+Owner ask ("implement 5-7", the order flow research of 2026-12-20). One dated
+rules step on the Flow engine (step 24, `ORDER_FLOW_PACK`, key `|orderflow:`)
+with two switches, plus one read-only check. No AI call and no new download.
+Nothing here reads or changes a Top Pick, and open trades keep the target they
+were opened with.
+
+**FINRA short-sale volume scores nothing** (`ENGINES_FLOW_NO_SHORT_VOL`, on).
+The short squeeze gave 3 points for a high short-sale volume, and the one flow
+score (`flowScore`) took half a vote off for heavy shorting. Both are zero.
+FINRA's daily file counts how sales were marked, so it mixes in market makers'
+own short sales. The two halves have different support. In published tests of
+this same file (Wang, Yan and Zheng, Journal of Financial Economics, 2020)
+heavy short volume came before slightly lower returns, so 3 bullish points had
+the wrong sign. The bearish vote had the right sign, but the effect in large
+stocks is 0.01% to 0.02% a day, too small for half a vote. The squeeze keeps its short interest, shorts covering, price,
+volume and borrow parts. In the flow score the read still counts as a read
+(value 0), so the number of reads and the bar of 65 do not move. The number is
+still logged as `sv` and `svz`, so it can earn its way back.
+
+The `flowVote` stamp comes from the same score and sits on every signal
+engine's trades, so it means something slightly different from this step on.
+Any later study of `flowVote` must keep trades from before and after apart, by
+entry date: only Flow's rules number moves here, so the other engines' rules
+numbers do not mark the change.
+
+**The gamma set-up sells at 3 ATR** (`ENGINES_FLOW_WALL_3ATR`, on). The set-up
+buys a stock within 4% under its call wall (the strike with the most open
+calls). Its shares used to sell at the wall; now they use the book's usual
+target, 3 ATR over the entry. The entry rule, the 2 ATR stop and the 20-session
+limit are unchanged. This is a real rule change with its own switch, separate
+from the check below. The reasons:
+
+- 13 pre-market scans, May 27 to June 12, 2026: 68% of 147 stocks within 4%
+  under their wall (50 names) reached it within 7 sessions, against 70% of the
+  other covered stocks for a level the same number of ATRs away. With a gamma
+  score of 3 or more: 65% of 51 against 72%. No pull in either.
+- The wall sat about 0.75 ATR over the price on average, against a 2 ATR stop.
+  Over 110,000 stock-days since 2006, a 0.75 ATR target with that stop made
+  +0.28% a trade and a 3 ATR target +0.79% (a gap of 0.51 points by month,
+  t 4.9). That is any stock on any day, not gamma set-ups.
+- Against it: on the 51 gamma cases themselves the wall target lost less (-0.65%
+  a trade against -3.53%), because those weeks fell. The scan sample is small,
+  overlapping and from one stretch of market, and the bars leave out delisted
+  names. That is why the check keeps counting.
+
+While the flow-score paper trial runs, Flow's own long set-ups are shadow
+trades, so for now the new target shows on those.
+
+**The call-wall check** (`lib/engines/gamma-wall-check.mjs`, `wallCheck` in
+`engines.json`, All engines tab "Do call walls pull the price?"). A read only:
+it opens, closes, sizes and re-targets nothing. Each case is one stock on one
+day, from that day's close. It asks whether a later high touches the wall
+within 7 sessions, and compares that with the share of the other covered
+stocks (20 or more, funds left out) whose highs rose the same number of their
+own ATRs over the same sessions. A stock counts once per 7 sessions. Two rows:
+the set-up's own trades, real and shadow (an answer from 30 cases), and every
+logged stock within 4% under its wall since 2026-11-23, when the wall rule
+changed (from 100). "More often" needs 5 points and t 2 across stocks.
+
+The same request added two test signals and the move-size read for dealer
+gamma: docs/top-picks.md "Order flow test signals". Test:
+`node scripts/order-flow-signals-smoke.mjs` (run by engines-smoke).
+
+Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
+trades on every covered stock logged within 4% under its call wall should do
+0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
+more, and it is read on 2027-12-15.
 
 ## Not in scope
 

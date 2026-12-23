@@ -3137,7 +3137,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
             (row.cpRatio != null ? '<div class="stp-wall"><span>Calls per put</span><b>' + num(row.cpRatio, 2) + '</b><small>' + count(row.callOiTotal) + ' calls · ' + count(row.putOiTotal) + ' puts</small></div>' : '') +
             '</div>' +
             (Array.isArray(row.reasons) && row.reasons.length ? '<ul class="stp-bullets">' + row.reasons.slice(0, 4).map(function(r){ return '<li>' + escapeHtml(r.label || '') + '</li>'; }).join('') + '</ul>' : '') +
-            '<p class="stp-src">Front two expirations' + (oi.scannedAt ? ' · ' + escapeHtml(ago(oi.scannedAt)) : '') + ' · <a href="?tab=oi" data-go-tab="oi">Open Options walls</a></p></section>';
+            '<p class="stp-src">Next two weekly expirations and the next monthly' + (oi.scannedAt ? ' · ' + escapeHtml(ago(oi.scannedAt)) : '') + ' · <a href="?tab=oi" data-go-tab="oi">Open Options walls</a></p></section>';
         }
         var flow = (UNUSUAL && Array.isArray(UNUSUAL.tickers) ? UNUSUAL.tickers : []).filter(function(t){ return t && t.symbol === sym; })[0];
         var contracts = flow && Array.isArray(flow.contracts) ? flow.contracts.slice(0, 8) : [];
@@ -33176,7 +33176,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
 
   // --- Gamma OI tab -------------------------------------------------------
   // Near-term open-interest tracker. Twice-daily scan (pre-market + EOD)
-  // of front 2 expirations. Data lives at data/oi-tracker.json (populated by
+  // of the next two weekly expirations and the next monthly. Data lives at data/oi-tracker.json (populated by
   // scripts/scan-oi.mjs), LAZY-FETCHED on first tab entry — the full payload
   // used to ride in the inline manifest at ~440 KB, more than half the page,
   // paid by every visitor up front. The manifest now carries only oiMeta
@@ -33610,7 +33610,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       ? '<span class="oi-rung-vol" title="Today\'s session volume on this strike">Vol ' + fmtOiNum(s.vol) + (volOiTxt ? ' · ' + volOiTxt : '') + '</span>'
       : '';
     var wallHtml = isWall
-      ? '<span class="oi-rung-wall ' + sideCls + '" title="Highest ' + (s.side === 'call' ? 'call' : 'put') + ' OI strike in the front 2 expirations">WALL</span>'
+      ? '<span class="oi-rung-wall ' + sideCls + '" title="Highest ' + (s.side === 'call' ? 'call' : 'put') + ' OI strike in the next two weekly expirations and the next monthly">WALL</span>'
       : '';
     return '<li class="oi-rung ' + sideCls + (isWall ? ' is-wall' : '') + '">' +
       '<div class="oi-rung-head">' +
@@ -33702,10 +33702,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var cw = t.callWall;
     var pw = t.putWall;
     var cwHtml = cw
-      ? '<span class="oi-wall oi-wall-call" title="Open-interest call wall: the strike with the most call contracts open (front two expirations). The gamma wall above can differ because it weighs gamma across eight expirations.">OI call wall ' + fmtOiStrike(cw.strike) + ' · ' + fmtOiNum(cw.oi) + '</span>'
+      ? '<span class="oi-wall oi-wall-call" title="Open-interest call wall: the strike with the most call contracts open (next two weekly expirations and the next monthly). The gamma wall above can differ because it weighs gamma, across more expirations.">OI call wall ' + fmtOiStrike(cw.strike) + ' · ' + fmtOiNum(cw.oi) + '</span>'
       : '';
     var pwHtml = pw
-      ? '<span class="oi-wall oi-wall-put" title="Open-interest put wall: the strike with the most put contracts open (front two expirations). The gamma wall above can differ because it weighs gamma across eight expirations.">OI put wall ' + fmtOiStrike(pw.strike) + ' · ' + fmtOiNum(pw.oi) + '</span>'
+      ? '<span class="oi-wall oi-wall-put" title="Open-interest put wall: the strike with the most put contracts open (next two weekly expirations and the next monthly). The gamma wall above can differ because it weighs gamma, across more expirations.">OI put wall ' + fmtOiStrike(pw.strike) + ' · ' + fmtOiNum(pw.oi) + '</span>'
       : '';
     var cpHtml = t.cpRatio != null
       ? '<span class="oi-cp">' + glPlain('cp', 'Calls per put') + ' ' + Number(t.cpRatio).toFixed(2) + ':1</span>'
@@ -33777,9 +33777,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       { label: 'Stock', cell: function(t){ return VIEWS.expandHtml('Show the strike ladder for ' + t.symbol) + '<a href="' + symGradeHref(t.symbol) + '">' + escapeHtml(t.symbol) + '</a>'; }, sort: function(t){ return t.symbol; } },
       { label: 'Price', num: true, cell: function(t){ return t.spot != null ? '<span class="oi-spot">$' + Number(t.spot).toFixed(2) + '</span>' : ''; }, sort: function(t){ return t.spot; } },
       { label: 'Squeeze score', num: true, title: 'Gamma squeeze score, 0 to 5. 4 or more is a potential setup, not an entry.', cell: function(t){ var sc = t.score || 0; return '<span class="oi-score ' + oiScoreTier(sc) + (t.flagged ? ' is-flagged' : '') + '">' + sc + '/5' + (t.flagged ? ' ⚠' : '') + '</span>'; }, sort: function(t){ return t.score || 0; } },
-      { label: 'Put wall', num: true, title: 'Strike at or below the price with the most put contracts open (front two expirations)', cell: function(t){ return wallCell(t, 'putWall'); }, sort: function(t){ return oiWallDistPct(t, 'putWall'); } },
+      { label: 'Put wall', num: true, title: 'Strike at or below the price with the most put contracts open (next two weekly expirations and the next monthly)', cell: function(t){ return wallCell(t, 'putWall'); }, sort: function(t){ return oiWallDistPct(t, 'putWall'); } },
       { label: 'Price between the walls', cls: 'oi-range-col', title: 'Left end: OI put wall. Right end: OI call wall. The dot is the price.', cell: function(t){ return '<span data-oi-range>' + oiRangeInner(t, t.spot) + '</span>'; }, sort: rangePos },
-      { label: 'Call wall', title: 'Strike at or above the price with the most call contracts open (front two expirations)', cell: function(t){ return wallCell(t, 'callWall'); }, sort: function(t){ return oiWallDistPct(t, 'callWall'); } },
+      { label: 'Call wall', title: 'Strike at or above the price with the most call contracts open (next two weekly expirations and the next monthly)', cell: function(t){ return wallCell(t, 'callWall'); }, sort: function(t){ return oiWallDistPct(t, 'callWall'); } },
       { label: 'Calls per put', num: true, title: 'Calls per put (C/P): total call OI divided by total put OI', cell: function(t){ return t.cpRatio != null ? Number(t.cpRatio).toFixed(2) : ''; }, sort: function(t){ return t.cpRatio; } },
       { label: 'Total OI', num: true, cell: function(t){ return fmtOiNum((t.callOiTotal || 0) + (t.putOiTotal || 0)); }, sort: function(t){ return (t.callOiTotal || 0) + (t.putOiTotal || 0); } },
       { label: 'Biggest OI change', num: true, title: 'Largest day-over-day open interest change (ΔOI) among the top strikes', cell: function(t){ var d = topDelta(t); return d == null ? '' : '<span class="' + (d >= 0 ? 'pos' : 'neg') + '">' + fmtOiPct(d, true) + '</span>'; }, sort: topDelta },
@@ -34001,7 +34001,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // given (chain, spot).
   var GEX_CONTRACT_MULT = 100;          // shares per contract
   var GEX_MIN_T_DAYS = 1;               // floor on time-to-expiry so 0DTE ATM gamma stays finite + readable
-  var GEX_MAX_EXPS = 8;                 // near-term expiration columns shown
+  var GEX_MAX_EXPS = 8;                 // near-term expiration columns shown, plus the next monthly
+  var GEX_MONTHLY_MAX_DAYS = 45;
   var GEX_YEAR_MS = 365 * 24 * 3600 * 1000;
   var GEX_RANGES = { near: 12, mid: 22, wide: 40 }; // strikes shown each side of spot
   var gexState = {
@@ -34099,6 +34100,21 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return sum / ivs.length;
   }
 
+  // The next standard monthly (the last expiration in the week of a month's
+  // third Friday) among sorted live expirations, or null. Same rule as
+  // nextMonthly in lib/scan-expirations.mjs; change both together.
+  function gexNextMonthly(secs, now){
+    for (var i = 0; i < secs.length; i++){
+      var ms = secs[i] * 1000;
+      var friday = ms + (5 - new Date(ms).getUTCDay()) * 86400000;
+      var dom = new Date(friday).getUTCDate();
+      if (dom < 15 || dom > 21) continue;
+      if (secs[i + 1] != null && secs[i + 1] * 1000 <= friday) continue;
+      return ms - now <= GEX_MONTHLY_MAX_DAYS * 86400000 ? secs[i] : null;
+    }
+    return null;
+  }
+
   // Pure: builds the full strike×expiration GEX matrix + summary metrics
   // from a baked per-ticker entry, evaluated at the given spot.
   function computeGex(entry, spot){
@@ -34107,17 +34123,16 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var expKeys = Object.keys(chains).map(Number)
       .filter(function(s){ return isFinite(s) && s > 0; })
       .sort(function(a, b){ return a - b; });
-    var exps = [];
-    for (var i = 0; i < expKeys.length && exps.length < GEX_MAX_EXPS; i++){
-      var sec = expKeys[i];
-      var closeMs = chainExpiryCloseEpochSec(sec) * 1000;
-      // Drop an expiration once it has settled at its 16:00 ET close, the
-      // same test as lib/gex.mjs. A rounded day count kept today's settled
-      // 0DTE chain in the walls and flip until about 04:00 ET.
-      if (!isFinite(closeMs) || closeMs <= now) continue;
-      var dte = Math.round((closeMs - now) / dayMs);
-      exps.push({ sec: sec, dte: dte, T: gexYearsTo(sec, now), label: fmtOiExpiry(sec) });
-    }
+    // Drop an expiration once it has settled at its 16:00 ET close, the
+    // same test as lib/gex.mjs. A rounded day count kept today's settled
+    // 0DTE chain in the walls and flip until about 04:00 ET.
+    var live = expKeys.filter(function(sec){ return chainExpiryCloseEpochSec(sec) * 1000 > now; });
+    var picked = live.slice(0, GEX_MAX_EXPS), monthly = gexNextMonthly(live, now);
+    if (monthly != null && picked.indexOf(monthly) < 0) picked.push(monthly);
+    var exps = picked.map(function(sec){
+      var dte = Math.round((chainExpiryCloseEpochSec(sec) * 1000 - now) / dayMs);
+      return { sec: sec, dte: dte, T: gexYearsTo(sec, now), label: fmtOiExpiry(sec) };
+    });
     var cellMap = {};     // strike(str) -> expSec -> { call, put, net }  (call/put are positive magnitudes)
     var strikeSet = {};
     var contracts = [];   // flat list for the flip sweep
@@ -48260,7 +48275,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // shown even when ESPN's report cannot be read.
     const nfl = officialHtml(a);
     if (a.state !== 'ok') return '<p class="sp-avail' + (nfl && (a.out || a.unsure) ? ' sp-model-warn' : ' sp-muted') + '">' + (nfl ? 'ESPN injury report' : 'Injury report') + ': ' + (a.state === 'stale' ? 'the latest copy is out of date' : 'not available right now') + '.' + nfl + '</p>';
-    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
+    // NBA since 2026-12-22: the league's own report wins where it lists him.
+    const nbaReport = a.official_report === 'read';
+    const own = a.status === 'not listed' ? 'Not listed on the latest ESPN injury report' + (nbaReport ? " or the NBA's official report" : '')
+      : a.status_source === 'nba_official' ? 'Listed <b>' + escape(a.status) + "</b> on the NBA's official injury report" + (a.official_reason || a.detail ? ' (' + escape(a.official_reason || a.detail) + ')' : '') + (a.espn_status && a.espn_status !== a.status ? '; ESPN: ' + escape(a.espn_status) : '')
+      : 'Listed <b>' + escape(a.status) + '</b> on the ESPN injury report' + (a.detail ? ' (' + escape(a.detail) + ')' : '');
     // NBA entries carry usual minutes; NFL entries targets and carries.
     const withMin = F && F.teammates_out && F.teammates_out.length;
     const nflOut = withMin && F.teammates_out.every((p) => p.minutes == null);
@@ -48557,9 +48576,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function playerTilesHtml(P, lg) {
     const season = latestSeason(P), list = playedGames(P).filter((g) => g.season === season);
     if (!list.length) return '';
+    // The NBA Cup final does not count toward season totals (as on the
+    // Player stats table); the last 5 and the bars keep every game played.
+    const seasonList = lg === 'nba' ? list.filter((g) => g.season_type !== 'CUP') : list, cupOut = list.length - seasonList.length;
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
-      const a = avgStat(list, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
+      const a = avgStat(seasonList, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
       const games = list.filter((g) => isNum(gv(g, st))).slice(0, 10);
       const recent = games.map((g) => gv(g, st));
       return '<div class="sp-pp-tile"><span class="sp-pp-tl">' + escape(label(st)) + '</span><b>' + escape(f1(a)) + '</b><span class="sp-pp-sub">Last 5 ' + escape(f1(l5)) +
@@ -48567,7 +48589,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         // His last-20 spread and steady / swingy tag (probability ranges, 2026-12-11; the Range tab has the rest).
         ((R) => (R && (isNum(R.last20 && R.last20.sd) || (R.swing && R.swing.tag)) ? '<span class="sp-pp-sub">' + (isNum(R.last20 && R.last20.sd) ? 'SD ' + escape(f1(R.last20.sd)) + ' ' : '') + swingBadge(R.swing) + '</span>' : ''))(P.ranges && P.ranges[st]) +
         sparkSvg(recent, label(st), st, games) + '</div>';
-    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + list.length + ' game' + (list.length === 1 ? '' : 's') + ' played. Bars: the last 10, green above their average.</p>';
+    }).join('') + '</div><p class="sp-note sp-pp-note">' + escape(seasonLabel(lg, season)) + ' season averages over ' + seasonList.length + ' game' + (seasonList.length === 1 ? '' : 's') + ' played' + (cupOut ? ' (the NBA Cup final left out, as in the NBA’s season totals)' : '') + '. Bars: the last 10, green above their average.</p>';
   }
   function nextGameBoxHtml(P, lg) {
     const G = P.next_game, U = (P.upcoming || [])[0];
@@ -48757,7 +48779,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       isNum(a.consensus_over) ? 'books Over ' + lhPct(a.consensus_over) : '', (a.alt_rungs || []).length ? (a.alt_rungs.length + ' other line' + (a.alt_rungs.length === 1 ? '' : 's')) : ''].filter(Boolean).join(' · ');
     return '<tr' + (a.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(a.name || bookName(a.book)) + ' <small class="sp-muted">pick’em app, line only</small></td><td class="sp-n">' + escape(fv(a.line)) + '</td>' +
       '<td class="sp-n">' + escape(appSide(a, 'over')) + '</td><td class="sp-n">' + escape(appSide(a, 'under')) + '</td><td colspan="2" class="sp-muted">' + escape(notes) + '</td>' +
-      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') + '</td></tr>';
+      '<td class="sp-n">' + escape(fv(a.line)) + '</td><td class="sp-n">' + escape(bkSigned(a.vs_consensus)) + (a.outlier ? ' <small class="sp-out">' + escape(a.outlier) + '</small>' : '') +
+      (a.outlier_unconfirmed ? ' <small class="sp-muted" title="This app’s line has not changed for 2+ hours while the books moved; it may no longer be up.">unconfirmed</small>' : a.line_checked === false ? ' <small class="sp-muted" title="The feed sends no last-seen time for this app’s line.">not rechecked</small>' : '') + '</td></tr>';
   }
   function bookGridTableHtml(x) {
     const rows = (x.books || []).map((b) => '<tr' + (b.outlier ? ' class="sp-bk-out"' : '') + '><td>' + escape(b.name || bookName(b.book)) + (b.kind && b.kind !== 'sportsbook' ? ' <small class="sp-muted">' + escape(BOOK_KIND[b.kind] || b.kind) + '</small>' : '') + '</td>' +
@@ -50039,7 +50062,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
-      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' : '')
+      const num = p.list === 'player' || p.list === 'goblin' || p.list === 'demon' ? (p.chance != null ? pct(p.chance) + ' books' + (p.push != null ? ' if no tie (tie ' + pct(p.push) + ')' : '') : '')
         : p.list === 'outlier_book' ? (p.price_kind === 'pickem' ? pct(p.chance) + ' vs ' + pct(p.need) + ' needed' : bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' · ' + pct(p.chance)) + ' at ' + escape(p.book_name || p.book || '')
         : (bbAm(p.price) ? bbAm(p.price) + (p.price_assumed ? ' (assumed)' : '') + ' at ' + escape(p.book_name || p.book || '') : '');
       const why = (p.why || []);
@@ -50098,7 +50121,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     const splitRows = (o, name) => Object.entries(o || {}).map(([k, s]) => '<tr><td>' + escape(name(k)) + '</td><td class="sp-n">' + s.wins + '</td><td class="sp-n">' + s.losses + '</td><td class="sp-n">' + (s.win_rate == null ? '—' : (s.win_rate * 100).toFixed(1) + '%') + '</td><td class="sp-n sp-muted">' + rangeText(s.win_range) + '</td></tr>').join('');
     const breakdown = splitRows(R.by_stat, label);
     const splitTable = (title, first, body) => body ? '<h4>' + escape(title) + '</h4><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>' + escape(first) + '</th><th>Wins</th><th>Busts</th><th>Win rate</th><th title="Wilson 95% range for the true win rate">Likely range</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '';
-    const ruleName = (v) => v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
+    const ruleName = (v) => v === 'nba-market-6' ? 'Confirmed roles or injury report with the NBA official report, lowest book above 45% (' + v + ')' : v === 'nba-market-5' ? 'Confirmed roles or injury report, lowest book above 45% (' + v + ')' : v === 'nba-market-4' ? 'Confirmed roles, lowest book above 45% (' + v + ')' : (v === 'nba-market-2' || v === 'nba-market-3') ? 'Confirmed roles and sportsbook prices (' + v + ')' : v.indexOf('nfl-market-') === 0 ? 'Sportsbook prices (' + v + ')' : v.indexOf('nba-market-') === 0 ? 'Sportsbook comparison (' + v + ')' : 'Rank score (' + v + ')';
     const BC = S.book_check || null;
     // Only worth showing once a pick carries the books' price.
     const bookSplit = R.by_book && Object.keys(R.by_book).some((k) => k !== 'no book price') ? splitTable('Results by the books\u2019 chance at issue', 'Lowest book chance', splitRows(R.by_book, (k) => k === 'books at or above break-even' ? 'At or above ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books 50% to break-even' ? '50% to ' + (BE ? (BE.rate * 100).toFixed(1) + '%' : 'break-even') : k === 'books under 50%' ? 'Under 50%' : 'No book price (older picks)')) : '';
@@ -65883,7 +65906,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '2026-11-22': { note:'Flow tape reads buy or sell sides again: the 15-minute Yahoo delay no longer marks almost every print stale' },
       '2026-11-22-open': { note:'Flow tape reads sides again (Yahoo delay allowed for); opening half hour counted, one volume bar' },
       '2026-11-22-bars': { note:'Flow tape reads sides again (Yahoo delay allowed for); each stock its own bar, opening half hour not counted' },
-      '2026-11-22-tag': { note:'Flow tape reads sides again (Yahoo delay allowed for); both flow scan switches off' }
+      '2026-11-22-tag': { note:'Flow tape reads sides again (Yahoo delay allowed for); both flow scan switches off' },
+      '2026-12-22': { note:'Flow scan and open-interest walls read the next two weekly expirations and the next monthly, not the first two on the list (thin Monday and Wednesday dailies on the biggest names)' },
+      '2026-12-22-open': { note:'Flow scan reads the next two weekly expirations and the next monthly; opening half hour counted, one volume bar' },
+      '2026-12-22-bars': { note:'Flow scan reads the next two weekly expirations and the next monthly; each stock its own bar, opening half hour not counted' },
+      '2026-12-22-tag': { note:'Flow scan reads the next two weekly expirations and the next monthly; both flow scan switches off' }
     },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },

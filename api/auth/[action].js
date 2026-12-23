@@ -143,7 +143,7 @@ export function mcpRouteOf(req) {
 // Owner Settings "Live site" switches (lib/owner-settings.mjs) can only turn
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
-const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
@@ -172,7 +172,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   // The Owner MCP book exposure tool (2026-11-25, lib/mcp/book-tools.mjs).
   "MCP_BOOK_EXPOSURE",
   // The Owner MCP position check (2026-12-02, lib/mcp/position-tools.mjs).
-  "MCP_POSITION_EVAL"];
+  "MCP_POSITION_EVAL",
+  // The MCP answer cards (2026-12-22, lib/mcp/apps.mjs).
+  "MCP_APPS"];
 // Keys this module forced off, with the value they had before. The forced
 // values stay in place between requests and change only when the saved
 // settings change, so two requests running at once on one warm instance can

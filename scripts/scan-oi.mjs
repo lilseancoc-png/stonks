@@ -1,6 +1,6 @@
 // Twice-daily near-term open-interest tracker. Sweeps the curated ticker
-// universe and snapshots the front two option-chain expirations (this week
-// + next week) for each symbol. For every ticker we surface:
+// universe and snapshots the next two week-end expirations plus the next
+// monthly (lib/scan-expirations.mjs) for each symbol. For every ticker we surface:
 //
 //   • Top 12 highest-OI strikes (calls + puts, mixed)
 //   • Call wall (highest call-OI strike) and put wall (highest put-OI strike)
@@ -39,8 +39,9 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS } from "./build.mjs";
-import { expiryCloseEpochSec } from "../lib/greeks.mjs";
+import { pickScanExpirations } from "../lib/scan-expirations.mjs";
 import { concentratedNearMoneyCall, oiWall } from "../lib/gamma-squeeze.mjs";
 import { previousDaySnapshot } from "../lib/oi-baseline.mjs";
 
@@ -48,11 +49,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
 const DATA_DIR = resolve(ROOT, "data");
 
-// Number of front expirations to fetch — "this week + next week" in the
-// product spec. For weekly-options tickers this is literally Friday this
-// week + Friday next week. For monthlies-only tickers it falls through to
-// the front two monthlies, which is still the most relevant near-term OI.
-const FRONT_EXPIRATIONS = 2;
+// The squeeze score's "this or next week" rule reads expirations this close.
+const NEAR_EXPIRY_DAYS = 14;
 
 // Strike scan band: ±60% of spot. Wider than the unusual-flow scanner's
 // ±55% so we don't accidentally clip a deep ITM put wall on a high-
@@ -135,7 +133,7 @@ const FETCH_RETRIES = 3;
 const FETCH_BACKOFF_MS = [1000, 3000, 8000];
 const YAHOO_CALL_TIMEOUT_MS = 12000;
 
-const yahooFinance = new YahooFinance({
+const yahooRaw = new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -145,6 +143,10 @@ const yahooFinance = new YahooFinance({
     },
   },
 });
+// Lockout breaker (lib/yahoo-session.mjs): a failed crumb request no longer
+// fails every later call in this run; after repeated crumb/429 errors it
+// pauses, starts a fresh session and probes once.
+const { client: yahooFinance } = yahooClientWithBreaker(yahooRaw, { label: "Yahoo" });
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -325,21 +327,11 @@ async function fetchTickerChain(symbol) {
   const inBand = (c) => c.strike != null && c.strike >= minK && c.strike <= maxK;
 
   const expirationDates = Array.isArray(first.expirationDates) ? first.expirationDates : [];
-  // Drop already-expired expirations before taking the front two. Yahoo keeps
-  // the current day's expiration in the list after it settles at the 16:00 ET
-  // close, so the post-close EOD scan would otherwise spend a slot on the dead
-  // 0DTE chain for daily-expiry names (SPY/QQQ/IWM) and let its frozen
-  // settlement OI/volume drive the walls / cpRatio / gamma score. Treat an
-  // expiration as live until 16:00 America/New_York (20:00Z under daylight
-  // time, 21:00Z under standard time) — the pre-market scan keeps today's
-  // chain, the EOD scan (~17:00 ET, after the close) correctly drops it.
-  const nowSec = Math.floor(Date.now() / 1000);
-  const isLiveExpiration = (d) => {
-    const ymd = d.toISOString().slice(0, 10);
-    const rawSec = Math.floor(Date.parse(ymd + "T00:00:00Z") / 1000);
-    return expiryCloseEpochSec(rawSec) > nowSec;
-  };
-  const expirations = expirationDates.filter(isLiveExpiration).slice(0, FRONT_EXPIRATIONS);
+  // The next two week-end expirations and the next monthly, by date
+  // (lib/scan-expirations.mjs): the first two on the list are thin Monday and
+  // Wednesday dailies on the biggest names. Expirations that settled at the
+  // 16:00 ET close are dropped, so the EOD scan never reads a dead 0DTE chain.
+  const expirations = pickScanExpirations(expirationDates);
 
   const contracts = [];
   const ingest = (entry, expSec) => {
@@ -376,7 +368,7 @@ async function fetchTickerChain(symbol) {
   };
 
   // first.options[0] is the chain for expirationDates[0] — which may now be
-  // the expired one we just filtered out. Only ingest it directly when it
+  // an expired or daily one we do not read. Only ingest it directly when it
   // matches a live expiration; otherwise re-fetch the first LIVE expiration so
   // the expired chain never enters the snapshot.
   const firstEntry = first.options?.[0];
@@ -389,6 +381,7 @@ async function fetchTickerChain(symbol) {
   if (firstEntry && firstExpSec && firstIsLive) {
     ingest(firstEntry, firstExpSec);
   } else if (expirations[0]) {
+    await sleep(POLITENESS_MS);
     try {
       const r0 = await fetchOptionsWithRetry(symbol, { date: expirations[0] });
       const e0 = r0.options?.[0];
@@ -493,14 +486,16 @@ function computeGammaScore({ contracts, spot, callWall, callOiTotal, putOiTotal,
   const reasons = [];
   let score = 0;
 
-  // Rule 1: heavy call OI at a strike 0-10% OTM, this/next week, that
+  // Rule 1: heavy call OI at a strike 0-10% OTM, this/next week (the extra
+  // monthly is left out, so the rule reads the same two weeks as before), that
   // stands out against its neighboring strikes in the same expiration
   // (at least CONCENTRATED_RATIO x their average and BIG_OI; see
   // lib/gamma-squeeze.mjs, 2026-11-17). Until then it compared with the
   // average of every strike in the +/-60% band, which the far strikes dragged
   // down, so it fired for almost every stock. The HEAVIEST qualifying strike
   // is named (NVDA 2026-11-06: the nearest one disagreed with the $200 wall).
-  const concentrated = concentratedNearMoneyCall(contracts, spot, { bigOi: BIG_OI });
+  const nearSec = Date.now() / 1000 + NEAR_EXPIRY_DAYS * 86400;
+  const concentrated = concentratedNearMoneyCall(contracts.filter((c) => c.expSec <= nearSec), spot, { bigOi: BIG_OI });
   if (concentrated) {
     const c = concentrated.contract;
     score += 1;
@@ -654,10 +649,10 @@ async function main() {
       const totalOi = callOiTotal + putOiTotal;
 
       // Skip tickers with no surfaced OI — these are typically newly-
-      // listed names with no chain activity in the front two
+      // listed names with no chain activity in the scanned
       // expirations. They'd render as empty rows and add noise.
       if (totalOi === 0) {
-        console.log(`  · ${symbol} — no OI in front ${FRONT_EXPIRATIONS} expirations`);
+        console.log(`  · ${symbol} — no OI in the scanned expirations`);
         continue;
       }
 

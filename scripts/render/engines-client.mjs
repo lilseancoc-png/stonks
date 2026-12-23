@@ -753,6 +753,15 @@ function engEvidenceNote(t){
     var log = (w.log || []).length ? slpTable([['Date'], ['What it would change', 'l']], w.log.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date)) + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">Nothing it would have changed yet' + (w.since ? ' since ' + escapeHtml(engDay(w.since)) : '') + '.</p>';
     return '<div class="eng-would">' + '<p class="evb-note">' + engPill('Measure only', 'evb-s-collect') + ' Since 2 December 2026 learning only records what it would do: the engine trades at its base bar with every setup on. On the 2007-2026 history test learning cost about $78,000 over 20 years; the loser brake and the Allocator still hold back losing setups. Owner Settings → Engine learning is measure-only puts it back. What it would do now: ' + escapeHtml(bits.join('; ')) + '.</p>' + log + '</div>';
   }
+  // A rule card (lib/engines/rule-cards.mjs): what the change was expected to
+  // do, written before its results were in, and when it is decided.
+  function engRuleCard(c){
+    if (!c) return '';
+    if (c.missing) return '<div class="crd-dim">No expected effect was written down for this rule.</div>';
+    var num = function(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Number(v)); };
+    return '<div class="crd-dim">Expected: ' + num(c.expected) + ' ' + escapeHtml(c.unit || '') + ' (' + escapeHtml(c.measure || '') + '). Smallest that matters: ' + num(c.smallest) + '. ' +
+      (c.decided ? 'Decided ' + escapeHtml(engDay(c.decided.date)) + ': ' + escapeHtml(c.decided.verdict) + '. ' + escapeHtml(c.decided.read || '') : 'Decided by ' + escapeHtml(engDay(c.decide)) + '.') + ' Basis: ' + escapeHtml(c.basis || '') + (c.due ? ' ' + engPill('Decision due', 'evb-s-unclear') : '') + '</div>';
+  }
   function engLearnHtml(e, d){
     var setups = slpTable([['Setup'], ['How it triggers', 'l'], ['State'], ['Real trades', 1], ['Real average', 1], ['Shadow trades', 1], ['Shadow average', 1]], (e.setups || []).map(function(s){
       var st = ENG_STATE[s.state] || ENG_STATE.trading;
@@ -770,7 +779,7 @@ function engEvidenceNote(t){
     return '<p class="evb-lead">' + escapeHtml(e.name) + ' checks its own results and tightens itself, inside fixed limits and with no AI. It can pause after a losing streak, mute a setup whose whole record is clearly losing, stand down in a market type that keeps losing, and move its entry bar between ' + (e.bar ? e.bar.min + ' and ' + e.bar.max : 'its limits') + '. Each of those needs a result unlikely to be luck. A muted setup keeps running as shadow trades and comes back when 40 or more of them clearly win. Learning can only restrict the engine: it never adds size, slots, setups or data, and never touches Top Picks.</p>' +
       (e.standing ? '<p class="evb-note">This engine enters by rank, so its entry bar never decides a trade. The pause, the setup mute and the market-type stand-down still apply.</p>' : '') +
       engLearnWouldHtml(e) +
-      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + '</li>'; }).join('') + '</ul>' : '') +
+      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + engRuleCard(r.card) + '</li>'; }).join('') + '</ul>' : '') +
       slpKpis([
         ['Entry bar now', e.bar ? String(e.bar.now) : '—', e.bar ? 'Started at ' + e.bar.base + '; limits ' + e.bar.min + ' to ' + e.bar.max : ''],
         ['Rules version', escapeHtml(e.rulesVersion || '—')],
@@ -1497,6 +1506,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
       (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
@@ -1549,6 +1559,17 @@ function engEvidenceNote(t){
     return lead + table +
       (openRows ? engDetails('Still open', slpTable([['Held back'], ['Stock'], ['Gate'], ['Engine'], ['Now', 1]], openRows)) : '') +
       (closedRows ? engDetails('Closed, newest first', slpTable([['Closed'], ['Stock'], ['Engine'], ['Result', 1], ['Why it closed', 'l'], ['Why it was held back', 'l']], closedRows)) : '');
+  }
+  // The gamma-wall check (2026-12-22, read only; lib/engines/gamma-wall-check.mjs).
+  function engWallHtml(w){
+    var lead = '<p class="evb-note">Flow\\'s gamma set-up buys a stock within ' + w.maxPct + '% under its call wall (the strike with the most open calls), on the idea that dealers\\' hedging pulls the price there. This counts how often the wall is reached within ' + w.sessions + ' sessions, against how often other covered stocks reached a level the same distance away on the same days. Those shares ' + (w.target === 'wall' ? 'sell at the wall (switched back in Owner Settings).' : 'sell at the usual 3 ATR, not at the wall, since 22 December 2026.') + ' This count changes no trade.</p>';
+    var words = { collecting: 'Collecting', 'more-often': 'Reached more often: the wall may pull', 'no-more-often': 'No more often than chance' };
+    var row = function(label, x, sub){
+      x = x || {};
+      return '<tr><td><b>' + label + '</b><div class="crd-dim">' + sub + (x.waiting ? '; ' + x.waiting + ' still inside the ' + w.sessions + ' sessions' : '') + '</div></td><td class="num">' + (x.n || 0) + (x.names ? '<div class="crd-dim">' + x.names + ' stocks</div>' : '') + '</td><td class="num">' + (x.atrAway == null ? '—' : slpNum(x.atrAway, 1) + ' ATR') + '</td><td class="num">' + (x.reachedPct == null ? '—' : slpNum(x.reachedPct, 1) + '%') + '</td><td class="num">' + (x.basePct == null ? '—' : slpNum(x.basePct, 1) + '%') + '</td><td>' + (words[x.read] || words.collecting) + (x.read === 'collecting' || !x.read ? '<div class="crd-dim">an answer needs ' + (x.need || 0) + ' cases</div>' : x.t == null ? '' : '<div class="crd-dim">t ' + slpNum(x.t, 1) + '</div>') + '</td></tr>';
+    };
+    return lead + slpTable([['Cases'], ['Count', 1], ['Wall away', 1], ['Reached the wall', 1], ['Other stocks, same distance', 1], ['Read']],
+      row('The gamma set-up\\'s own trades', w.setup, 'Real and shadow trades') + row('Every stock near its wall', w.wide, 'Logged days since ' + escapeHtml(engDay(w.from))));
   }
   function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the

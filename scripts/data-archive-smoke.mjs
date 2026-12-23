@@ -173,6 +173,43 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }
   const back = JSON.parse(await rf(join(mac, "open", "2026-12-04", "stocks", "AAA.json"), "utf8"));
   eq([opened.missing, back.chains?.["1798761600"]?.c?.[0]?.a, back.chainsFrom, "chainsIn" in back], [[], 1.1, { kind: "chains-intraday", date: "2026-12-04", at: "2026-12-04T16:00:00Z" }, false], "the opened stock file has its chains again, saying which build they came from");
   await rm(mac, { recursive: true, force: true });
+  // A build refused because main moved keeps only its raw chains (--only=chains).
+  {
+    const refused = await mkdtemp(join(tmpdir(), "da-refused-"));
+    const objs2 = new Map();
+    const store2 = { ...store, rawGet: async (k) => objs2.get(k) ?? null, rawPut: async (k, b) => { objs2.set(k, Buffer.from(b)); }, rawList: async (p) => [...objs2].filter(([k]) => k.startsWith(p)).map(([k, v]) => ({ key: k, size: v.length, uploadedAt: "t" })) };
+    await writeFile(join(refused, "grades.json"), JSON.stringify({ ...gradesPayload, builtAtIso: "2026-12-07T21:10:00Z" }));
+    await writeFile(join(refused, "unusual-log.json"), JSON.stringify({ entries: [e1] }));
+    await writeFile(join(refused, "AAA.json"), JSON.stringify({ spot: 100, chains: { 1798761600: { c: [{ s: 100, b: 1, a: 1.1 }], p: [] } }, news }));
+    const only = await runDataArchive({ store: store2, dataDir: refused, owner: "bake", nowIso: "2026-12-07T21:15:00Z", log: quiet, only: ["chains"] });
+    eq(only.map((r) => [r.kind, r.state]), [["chains", "written"]], "a chains-only run writes the chains and nothing else");
+    eq([...objs2.keys()].filter((k) => k.startsWith(ARCHIVE_PREFIX)), [archiveKey("chains", "2026-12-07")], "only the close chains object is stored");
+    ok(!(await (await import("node:fs/promises")).readdir(refused)).includes("data-archive-status.json"), "a chains-only run writes no status file");
+    await rm(refused, { recursive: true, force: true });
+  }
+  await rm(dir, { recursive: true, force: true });
+}
+
+// --- the dealer-gamma history fills recent days from their archived closes ----------
+{
+  const { readFile: rf } = await import("node:fs/promises");
+  const objs = new Map([[archiveKey("chains", "2026-12-02"), packArchive({ kind: "chains", date: "2026-12-02", at: "2026-12-02T21:10:00Z", symbols: { SPY: { spot: 600, chains: { 1797552000: { c: [{ s: 610, oi: 1e5, iv: 0.15 }], p: [{ s: 590, oi: 2e4, iv: 0.15 }] } } } } })]]);
+  const store = {
+    rawGet: async (k) => objs.get(k) ?? null, rawPut: async (k, b) => { objs.set(k, Buffer.from(b)); }, rawDel: async (k) => { objs.delete(k); },
+    rawList: async (p) => [...objs].filter(([k]) => k.startsWith(p)).map(([k, v]) => ({ key: k, size: v.length, uploadedAt: "t" })),
+  };
+  const dir = await mkdtemp(join(tmpdir(), "da-gamma-"));
+  const t = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10));
+  await writeFile(join(dir, "SPY.json"), JSON.stringify({ spot: 600, priceSeries: { t, c: t.map(() => 600), v: t.map(() => 1e6) } }));
+  await writeFile(join(dir, "grades-daily.json"), JSON.stringify({ days: [{ date: "2026-12-02", totals: {}, shadow: { v: 9, keys: ["sv"], rows: { SPY: [41] } } }] }));
+  const row = async () => JSON.parse(await rf(join(dir, "grades-daily.json"), "utf8")).days[0].shadow;
+  const run = (write) => runDataArchive({ store, dataDir: dir, owner: "bake", nowIso: "2026-12-03T21:15:00Z", log: () => {}, write });
+  await run(false);
+  eq((await row()).keys, ["sv"], "a dry run leaves the grade rows alone");
+  const res = await run(true);
+  const d = await row();
+  eq(res.filter((x) => x.kind === "gamma"), [], "the gamma step did not fail");
+  ok(d.keys.join() === "sv,gxn" && d.rows.SPY[0] === 41 && d.rows.SPY[1] > 0 && d.mkt.gxSpy > 0, "yesterday's dealer gamma is filled from its archived close");
   await rm(dir, { recursive: true, force: true });
 }
 
