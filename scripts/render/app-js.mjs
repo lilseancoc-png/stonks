@@ -38069,6 +38069,8 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
+    { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
@@ -38140,6 +38142,7 @@ ${renderExportBindings()}
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed date: the divider dates from the first trade under the rule.
+    newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
@@ -42676,7 +42679,7 @@ ${renderExportBindings()}
         '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
     }).join('');
     return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
-      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company, a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) or, for a put, confirmed good news closes a trade; the rest is logged to see what the news was worth.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
   function renderOpenPicks(){

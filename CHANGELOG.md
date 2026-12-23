@@ -22,13 +22,20 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+
+- **The news read gets the company's own press release** (Owner picked items 1, 2, 3 and 7 of the news review): under an 8-K's line the per-stock read now sees the trimmed text of its press release (exhibit 99.1, or the filing's own words when there is none) for results, agreements, restructurings, leadership changes, disclosures and other events; before, it saw only the item list (`lib/filing-release-text.mjs`, Owner Settings `NEWS_FILING_TEXT`). Each filing is downloaded once from SEC EDGAR; no new AI call and no re-read, about $0.01 a trading day of extra input (up to $0.03 in the peak earnings week).
+- **A score for the news read** (same request): each good or bad call is checked against the stock's first two sessions after the story, with the market and its sector taken out, against chance, split by kind of news, source, confidence and whether the read had the text; big moves the read skipped, underrated or got backwards are listed as candidates for the label answer key (`lib/news-read-score.mjs`, Evidence row "News read accuracy", MCP `get_event_risk` `news_read_score`, Owner Settings `NEWS_READ_SCORE`). Measurement only, no AI.
+
 ### Changed
 
+- **Puts close on confirmed good news** (news review, item 7): a new, high-confidence story from a reputable source with a surprise of +1 or more and the stock up 2% or more after the market and its own beta closes an open Top Picks or engine put at the next run; until now news could only close calls and shares. Protective puts and earnings straddle legs are left alone (`lib/news-positions.mjs`, Owner Settings `NEWS_POSITION_PUTS`, Track Record divider). No AI.
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
 - The 19 MCP tool descriptions that sat near the 1,024-character limit are shorter (now 646 to 789 characters), and the server instructions no longer say NBA / NFL only or miss the newer tools.
 
 ### Fixed
 
+- **An after-close earnings call is timed after the close** (news review, item 1): calls carry a date but no time and were all dated midday, so an evening report was judged against a move that included the session before it. The stored report session, or the results filing's own time, now dates it 16:05 New York time (`callSessionOf`, `callChangesFor` in `lib/news-events.mjs`).
 - Sports fixes left from the December 16 check: Player stats keeps NBA Cup games in a player's last 5 / 10 / 20 games (the season view still counts regular-season games only); the Sports data chip says when the last PrizePicks line scan failed or is over 20 hours old (NBA and NFL; MLB and soccer skip idle scans, so only a failed read counts there); Best bets on a day with no game left links the next day with games (and back); the spread and total list says a book's own price is used where one is stored; team stats say runs for MLB and goals for soccer; and "1 wins" reads "1 win". The audit coverage map counts `/mcp/sports` as the MCP function. No AI, no new request.
 
 ## 2026-12-22
