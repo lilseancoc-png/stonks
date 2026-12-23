@@ -20,6 +20,7 @@ import { runningCostsSection } from './running-costs-client.mjs';
 import { dataArchiveSection } from './data-archive-client.mjs';
 import { nightlyAnalystSection } from './nightly-analyst-client.mjs';
 import { eventDeskSection } from './event-desk-client.mjs';
+import { storylinesSection } from './storylines-client.mjs';
 import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } from './site-map.mjs';
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
@@ -2538,6 +2539,7 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-open-picks" role="tabpanel" aria-labelledby="page-tab-open-picks" hidden>
   ${openPicksSection()}
   ${eventDeskSection()}
+  ${storylinesSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="position" aria-labelledby="owner-tool-position-title">
       <header class="owner-suite-head">
         <div><span>Private tool</span><h3 id="owner-tool-position-title">Check a position you hold</h3></div>
