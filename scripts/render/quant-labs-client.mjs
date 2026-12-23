@@ -24,7 +24,7 @@ export function renderQuantLabsJs() {
   var QL_REG = { holds: ['Holds up', 'evb-s-pass'], lucky: ['Could be luck', 'evb-s-unclear'], unproven: ['Unproven', 'evb-s-unclear'], losing: ['Losing', 'evb-s-fail'], few: ['Collecting', 'evb-s-collect'] };
   var QL_FAC = { holds: ['Holds up', 'evb-s-pass'], reversed: ['Holds, in reverse', 'evb-s-pass'], lucky: ['Could be luck', 'evb-s-unclear'], none: ['No proven edge', 'evb-s-unclear'], few: ['Collecting', 'evb-s-collect'] };
   var QL_VOLREAD = { rich: ['Rich', 'evb-s-fail'], cheap: ['Cheap', 'evb-s-pass'], fair: ['Fair', 'evb-s-unclear'] };
-  var QL_MODEL = { trailing: 'Last 21 sessions', ewma: 'Weighted recent moves (EWMA)', garch: 'GARCH', har: 'Day, week and month mix (HAR)' };
+  var QL_MODEL = { trailing: 'Last 21 sessions', ewma: 'Weighted recent moves (EWMA)', garch: 'GARCH', har: 'Day, week and month mix (HAR)', recent: 'Last 20 and 60 sessions', report: 'Last 20 and 60, report day set apart', price: 'The option price itself' };
   var QL_RES = { working: ['Working', 'evb-s-pass'], weak: ['Weak', 'evb-s-unclear'], 'no-skill': ['No skill', 'evb-s-fail'], holds: ['Holds up', 'evb-s-pass'], lucky: ['Could be luck', 'evb-s-unclear'], none: ['No proven edge', 'evb-s-unclear'], better: ['Better', 'evb-s-pass'], same: ['No gain', 'evb-s-unclear'], worse: ['Worse', 'evb-s-fail'], thin: ['Too few cases', 'evb-s-collect'], few: ['Collecting', 'evb-s-collect'], unproven: ['Unproven', 'evb-s-unclear'] };
 
   function qlFrac(v, d){ return v == null || !isFinite(v) ? '—' : (Number(v) * 100).toFixed(d == null ? 0 : d) + '%'; }
@@ -336,6 +336,21 @@ export function renderQuantLabsJs() {
       return '<tr' + (m.model === best ? ' class="is-current"' : '') + '><td>' + escapeHtml(QL_MODEL[m.model] || m.model) + (m.model === best ? ' <span class="crd-dim">best</span>' : '') + '</td><td class="num">' + (m.n || 0) + '</td><td class="num">' + slpNum(m.qlike, 3) + '</td><td class="num ' + slpSign(m.vsBase) + '">' + (m.model === 'trailing' ? 'baseline' : slpPts(m.vsBase) + '%') + '</td><td class="num">' + slpNum(m.rmse, 1) + '</td><td class="num">' + slpPts(m.bias, 1) + '</td><td class="num">' + (m.t == null ? '—' : slpNum(m.t, 2)) + '</td></tr>';
     }).join('');
   }
+  function qlRivalsHtml(rv){
+    if (!rv || !rv.groups) return '';
+    var head = [['Forecast'], ['Forecasts', 1], ['Loss', 1, 'QLIKE: the standard loss for volatility forecasts; lower is better'], ['Against the baseline', 1, 'Share of the loss of the last 20 and 60 sessions removed'], ['Typical miss', 1, 'Root mean squared miss in volatility points'], ['Bias', 1, 'Positive means it forecast too high on average'], ['t', 1, 'Whether the gain is likely real, counted on dates; ' + slpNum(rv.bar, 1) + ' or more counts as proven']];
+    var all = (rv.groups[0] || {}).n;
+    // A split that holds every row (no report due anywhere) repeats the first table.
+    var tables = rv.groups.map(function(g, i){
+      if (i && g.n === all) return '';
+      var rows = (g.models || []).filter(function(m){ return m.qlike != null; }).map(function(m){
+        return '<tr' + (m.model === 'price' ? ' class="is-current"' : '') + '><td>' + escapeHtml(QL_MODEL[m.model] || m.model) + '</td><td class="num">' + (m.n || 0) + '</td><td class="num">' + slpNum(m.qlike, 3) + '</td><td class="num ' + slpSign(m.vsBase) + '">' + (m.model === rv.base ? 'baseline' : slpPts(m.vsBase) + '%') + '</td><td class="num">' + slpNum(m.rmse, 1) + '</td><td class="num">' + slpPts(m.bias, 1) + '</td><td class="num">' + (m.t == null ? '—' : slpNum(m.t, 2)) + '</td></tr>';
+      }).join('');
+      return rows ? '<p class="evb-note">' + escapeHtml(g.label) + ' (' + (g.n || 0) + ' forecasts):</p>' + slpTable(head, rows) : '';
+    }).join('');
+    return qlH('Is the option price itself the better forecast?') +
+      '<p class="evb-note">' + qlPill(QL_RES[rv.verdict === 'collecting' ? 'few' : rv.verdict]) + ' ' + escapeHtml(rv.read || '') + (rv.rows ? ' ' + rv.rows + ' forecasts on ' + (rv.dates || 0) + ' dates since ' + escapeHtml(evbDate(rv.from)) + ', only days this site saved an option price.' : '') + ' The position check moves a stock at its option price; the engines\\' entry check does not. The option price is never the model in use above, because a premium measured against itself is always zero.</p>' + tables;
+  }
   function qlVolHtml(d){
     var v = d.vol || {};
     if (v.status !== 'ok') return qlMissing(v, 'The volatility lab');
@@ -360,6 +375,7 @@ export function renderQuantLabsJs() {
       qlH('Which forecast is best') +
       (test.history ? '<p class="evb-note">History test: ' + (test.history.symbols || 0) + ' symbols, out of sample from ' + escapeHtml(String(test.history.from || '').slice(0, 4)) + ', ' + (test.history.rows || 0) + ' forecasts. The model in use is the winner of this test.</p>' + slpTable(head, qlModelRows(test.history.models, test.history.best)) : '') +
       (test.live ? '<p class="evb-note">The same test on the bars this build holds (about a year), from ' + escapeHtml(evbDate(test.live.from)) + ', ' + (test.live.rows || 0) + ' forecasts.</p>' + slpTable(head, qlModelRows(test.live.models, test.live.best)) : '') +
+      qlRivalsHtml(v.rivals) +
       qlH('Does the premium tell us anything?') +
       '<p class="evb-note">' + escapeHtml(pt.read || '') + (pt.ic != null ? ' Rank link with what the options ended up overcharging: ' + slpPts(pt.ic, 2) + ' for the forecast premium against ' + slpPts(pt.baseIc, 2) + ' for the plain gap, over ' + (pt.dates || 0) + ' dates (t ' + slpNum(pt.t, 2) + ' on the difference). Both links are high by construction because the option price sits on both sides; only the difference between them counts.' : '') + '</p>' +
       (v.tradesMatched ? '<p class="evb-note">Closed Top Picks single options by the premium on the day they opened (' + v.tradesMatched + ' matched):</p>' + slpTable([['Premium at entry'], ['Trades', 1], ['Won', 1], ['Average result', 1]], bands) : '<p class="evb-note">No closed single-option trade has a premium on its entry day yet.</p>');

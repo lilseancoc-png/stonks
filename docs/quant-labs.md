@@ -271,6 +271,28 @@ predictive on its own.
 History result (2026-11-16 run, 144 symbols, forecasts from 2016 to 2026): GARCH cut the baseline's loss by 23.5%
 (t 5.4), EWMA by 12%, HAR by 9.9%.
 
+**Rivals (2026-12-23, `rivalTest`, page section "Is the option price itself the
+better forecast?").** Two more forecasts, scored against the plain average of
+the last 20 and 60 sessions on every past date the site saved an option price
+of its own: that average with the report day set apart (the ordinary days at
+their own pace, plus the stock's usual report-day move, from its last 8
+reports), and the option price itself, as quoted. Split by whether a report
+fell inside the 21 sessions. The verdict uses the site's one bar (t 2.5,
+`lib/ic-bar.mjs`), with t counted on dates and adjusted for overlap. Neither
+rival can become the model in use, because a premium measured against the
+option price itself is always zero; `best` still picks among the four.
+
+The same code on Cboe's public stock volatility indexes (Apple, Amazon,
+Goldman, IBM; 2,848 forecasts, July 2011 to September 2025): the option price
+cut the loss by 44% (t 4.8; 65% with a report due, 28% without), the report
+day set apart by 23% (t 4.0; 54% with a report due), GARCH by 13%. On SPY,
+QQQ, IWM and GLD the option price cut it by 34% (t 2.1). Its forecasts ran 3
+points high on average: a buyer pays a little over what the stock then does.
+
+The position check (`evaluate_position`) moves a stock at the option price for
+this reason (`lib/swing-forecast.mjs`). The engines' entry check, the chance
+of profit and the expected-gain stamps do not read it.
+
 This is a second opinion beside the site's one "are options expensive" rule
 (`lib/iv-richness.mjs`). It does not replace it and nothing reads it.
 

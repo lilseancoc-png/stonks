@@ -182,6 +182,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   "MCP_BOOK_EXPOSURE",
   // The Owner MCP position check (2026-12-02, lib/mcp/position-tools.mjs).
   "MCP_POSITION_EVAL",
+  // Its swing forecast from option prices (2026-12-23, lib/swing-forecast.mjs).
+  "MCP_POSITION_IV_FORECAST",
   // The MCP answer cards (2026-12-22, lib/mcp/apps.mjs).
   "MCP_APPS",
   // Sports on its own MCP address, /mcp/sports (2026-12-23, lib/mcp/tools.mjs).
