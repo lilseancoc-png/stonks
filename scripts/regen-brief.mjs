@@ -145,6 +145,8 @@ async function main() {
     const rows = await fetchMacroReleases(
       todayMs - MACRO_RELEASE_LOOKBACK_DAYS * 86400000,
       todayMs + 35 * 86400000,
+      Date.now(),
+      { officialCalendar: calendarPayload }, // the official dates the last build saved
     );
     if (Array.isArray(rows) && rows.length) {
       liveReports = rows;

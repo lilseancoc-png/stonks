@@ -9,6 +9,8 @@ import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine } from '../lib/update-checker-alarm.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
 export const RESCAN_PER_PASS=10;
+// How old the last site check may get before any run makes a new one.
+export const PROBE_EVERY_MS=60*60000;
 export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,retryDelayMs=3000}) {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '') || !token)throw new Error('GitHub repository and token required');
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
@@ -54,14 +56,17 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   // Ask the live site a few signed-out questions (no AI, no provider call):
   // a deployed function that crashes on load answers 500 here even when
   // every workflow and stored file looks fine.
-  // Since 2026-12-18 only the hourly :17 scheduled run probes (each probe
-  // wakes a Vercel function); the other runs keep the last probe's rows,
-  // which carry their own checkedAt time.
-  if(probe){try{report.endpoints=await probeEndpoints({fetchImpl,now});}catch{report.endpoints=null;}}
+  // Each probe wakes a Vercel function, so it runs about once an hour: on the
+  // :17 scheduled run, and on any other run once the last probe is an hour
+  // old (GitHub starts most :17 runs hours late or not at all). The runs in
+  // between keep the last probe's rows, which carry their own checkedAt time.
+  const probedAt=Date.parse(previous?.endpoints?.checkedAt || '');
+  const asked=probe || (!dryRun && !(Date.parse(now())-probedAt<PROBE_EVERY_MS));
+  if(asked){try{report.endpoints=await probeEndpoints({fetchImpl,now});}catch{report.endpoints=null;}}
   else if(previous?.endpoints)report.endpoints=previous.endpoints;
-  // Site-down alarm (lib/update-checker-alarm.mjs, 2026-12-22): only a probe
-  // run moves it; `fail` ends this run red so GitHub sends an email.
-  const alarm=probe?nextSiteAlarm(previous?.siteAlarm,report.endpoints,report.checkedAt):carrySiteAlarm(previous?.siteAlarm,report.checkedAt);
+  // Site-down alarm (lib/update-checker-alarm.mjs, 2026-12-22): only a run
+  // that asked the site moves it; `fail` ends it red so GitHub sends an email.
+  const alarm=asked?nextSiteAlarm(previous?.siteAlarm,report.endpoints,report.checkedAt):carrySiteAlarm(previous?.siteAlarm,report.checkedAt);
   if(alarm)report.siteAlarm=alarm;
   if(dryRun)return report;
   const cache=new Map();
