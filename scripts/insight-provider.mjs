@@ -94,7 +94,7 @@ function claudeSchema(schema) {
 
 // Price per request: Haiku's long-context rate depends on a single prompt's
 // size and cannot be reconstructed from the aggregated daily ledger.
-function claudeUsage(model, usage, batch) {
+export function claudeUsage(model, usage, batch) {
   const input = usage.input_tokens || 0;
   const cached = usage.cache_read_input_tokens || 0;
   const writes = usage.cache_creation_input_tokens || 0;

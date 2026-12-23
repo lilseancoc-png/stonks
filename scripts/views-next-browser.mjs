@@ -63,7 +63,7 @@ SYMS.forEach((s, k) => {
   const earnings = ['2025-11-19', '2026-02-25', '2026-05-27', '2026-08-26'].map((d, i) => {
     const r = dates.findIndex((x) => x > d);
     const base = bars[r - 1].c;
-    return { date: d, session: 'PM', surprisePct: [8, -3, 0.4, 5][i], impliedMovePct: 6 + i, movePct: bars[r].c / base - 1,
+    return { date: d, session: 'PM', surprisePct: [8, -3, 0.4, 5][i], impliedMovePct: (6 + i) / 100, movePct: bars[r].c / base - 1, ...(i === 3 ? { ahMovePct: -0.021 } : {}),
       path: Array.from({ length: 16 }, (_, j) => Math.round((bars[r - 10 + j].c / base - 1) * 10000) / 10000) };
   });
   chains[s] = {
@@ -75,7 +75,7 @@ SYMS.forEach((s, k) => {
     technicals: { rsi: 30 + (k * 7) % 45, volRegime: { rv30: 0.3 } },
     ivRank: { iv: 0.32 + (k % 4) * 0.03, pctile: (k * 13) % 100 },
     ivSurface: { skew25: 0.02 + (k % 5) * 0.01, skewZ: ((k * 7) % 9 - 4) / 1.5, termSlope: 0.01 },
-    earningsHx: { events: earnings, next: { date: '2026-11-19', impliedMovePct: 7 } },
+    earningsHx: { events: earnings, next: { date: '2026-11-19', impliedMovePct: 0.07 } },
     social: { history: dates.slice(-30).map((t, i) => ({ at: t + 'T20:00:00Z', bullishSharePct: 50 + Math.round(Math.sin(i / 4) * 15), msgCount24h: 200 + i * 10 })) },
   };
 });
@@ -371,7 +371,12 @@ try {
             ok(owner === /Top Picks|Grade/.test(body), owner ? 'Owner story shows grade changes and trades' : 'public story has no Owner events');
             if (owner) ok(recordAsks.includes('grades-history.json') && recordAsks.includes('picks-accuracy.json'), 'Story reads grades and trades through the Track Record copy');
           }
-          if (tab === 'earnings') ok(await s.page.locator('.stp-em-svg').count() >= 3, 'earnings small multiples');
+          if (tab === 'earnings') {
+            ok(await s.page.locator('.stp-em-svg').count() >= 3, 'earnings small multiples');
+            // Implied moves are fractions; the page must read 0.07 as ±7.0% (2026-12-22).
+            ok(/±7\.0%/.test(await s.page.locator('.stp-callout').first().innerText()), 'next report implied move read as a percent');
+            ok(await s.page.locator('.stp-table th', { hasText: 'After hours' }).count() === 1, 'after-hours column shown once a report has the 19:00 ET read');
+          }
           if (tab === 'options') ok(await s.page.locator('.stp-grid td').count() > 20, 'chain heat grid');
           if (tab === 'owner') {
             await s.page.waitForFunction(() => /crowded into the print/.test(document.getElementById('stp-tab-body')?.innerText || ''), null, { timeout: 10000 });

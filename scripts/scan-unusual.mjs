@@ -38,6 +38,7 @@ import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS, loadAiUsageState, writeAiUsageState } from "./build.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
 import { pickScanExpirations } from "../lib/scan-expirations.mjs";
@@ -136,7 +137,7 @@ const VOLUME_HISTORY_FILE = "volume-history.json";
 const VOLUME_HISTORY_MAX_SNAPSHOTS = 10;
 const MARKET_STRUCTURE_FILE = "market-structure.json";
 
-const yahooFinance = new YahooFinance({
+const yahooRaw = new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -146,6 +147,10 @@ const yahooFinance = new YahooFinance({
     },
   },
 });
+// Lockout breaker (lib/yahoo-session.mjs): a failed crumb request no longer
+// fails every later call in this run; after repeated crumb/429 errors it
+// pauses, starts a fresh session and probes once.
+const { client: yahooFinance } = yahooClientWithBreaker(yahooRaw, { label: "Yahoo" });
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));

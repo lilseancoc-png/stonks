@@ -2668,6 +2668,22 @@ Moving the option stop to 0% or +5% once up 40% did not help (the exits
 review, Claude Doc "Engine exits and fills review (Dec 2026)").
 Tests: `node scripts/engines-smoke.mjs` ("Fundamentals shares only").
 
+## Stock pay as a cost (2026-12-22)
+
+Rules step 21 (`STOCK_PAY_PACK`, key `|stockpay:`, Fundamentals only), switch
+`FCF_AFTER_STOCK_PAY` (one switch for the whole site, Owner Settings → Top
+Picks). The rank's free cash flow yield, one of four quality numbers (about
+7.5% of the rank), is read after stock-based pay (`fcfForScore` in
+`lib/stock-pay.mjs`, docs/top-picks.md "Stock pay counts as a cost"). The
+stored rank keeps `|sp` in its weights key, so it re-ranks once when the switch
+changes, and a holding that leaves the top third then closes as `rank-out`.
+A stock without both numbers for the same four quarters keeps the reported
+figure. Entry, exits, slots and sizing are unchanged. Test:
+`node scripts/engines-smoke.mjs`. Its [rule card](#rule-cards-2026-12-22) is
+read on 2028-06-16 from the Factor lab's weekly rows, which log both yields
+(`fcfPay`, `fcfRep`): the one after stock pay should rank stocks better by
+0.005 in rank correlation.
+
 ## Midday options and close entries (2026-12-22)
 
 The owner picked two changes from the entry timing research (Claude Doc
@@ -2984,7 +3000,37 @@ history test does not run the trial (its entries are morning entries).
 December, none in January, and SPY's (0.28%) in each quarter's last month.
 
 Rules step 27 on Macro (key `|trials8:`). Owner Settings
-`ENGINES_TRIAL_MONTH_END`. No AI call, no new fetch.
+`ENGINES_TRIAL_MONTH_END`. No AI call, no new fetch. Its [rule card](#rule-cards-2026-12-22)
+expects +0.2% a trade, keeps it at +0.1% or more, and is read on 2028-06-16.
+
+## Rule cards (2026-12-22)
+
+A rules step used to carry only a note of what changed. A note can't fail, so
+a rule stayed whatever it did. Every rules step dated **2026-12-22 or later**
+(a pack in `config.mjs`, a paper trial, a step `nav-sizing.mjs` puts in, or a
+new engine's first rules) also needs a card in `RULE_CARDS`,
+`lib/engines/rule-cards.mjs`:
+
+| Field | What it says |
+|---|---|
+| `expected` | the effect the rule should have, as a number |
+| `smallest` | the smallest effect worth keeping it for (same direction, no larger) |
+| `decide` | the date the result is read, within 550 days of the step |
+| `measure`, `unit` | what is compared with what, and the unit of the two numbers |
+| `basis` | where the expected number comes from: a bench run, a study, or "judgment" |
+| `engines`, `date`, `match` | which step it belongs to: the engines, the step's own date and words from its note |
+
+`scripts/rule-cards-smoke.mjs` fails when a step has no card, a card misses a
+field, or a card fits no step, and prints an example to copy. It checks the
+registry with every switch on, as shipped, and with per-engine sizing applied.
+`engines-smoke.mjs` runs it, so every pull request does. A change with no rules
+step (a schedule, a data source) is outside the check, and so is switching a
+rule in Owner Settings.
+
+The Setups and learning tab prints each card under its step, with "Decision
+due" once the date has come. When it is read, add `decided: { date, verdict:
+"keep" | "change" | "drop", read }` and leave the other fields as they were
+written. A card changes nothing an engine does: no pick, size or exit reads it.
 
 ## Order flow clean-up (2026-12-22)
 

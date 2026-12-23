@@ -114,6 +114,8 @@ ok("size read: finds smaller moves after high gamma, and nothing in noise", () =
   // It is not a direction test: it never counts among the keys that pass or fail that bar.
   assert.equal(on.counts.pass + on.counts.fail + on.counts.inconclusive + on.counts.collecting, on.keys.length - 1);
   assert.equal(on.keys.find((k) => k.key === "vrp").size, undefined);
+  // Nor is it one of the tries the false-discovery check counts.
+  assert.ok(on.keys.find((k) => k.key === "vrp").read["10"].q != null); assert.equal(a.read["10"].q, undefined);
 });
 ok("size read: funds are left out, so an index fund's small leftover move can't pass it", () => {
   // Ten index-like funds with high gamma that move with the market, in a world where gamma does nothing.
