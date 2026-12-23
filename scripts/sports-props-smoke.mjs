@@ -527,3 +527,5 @@ assert.equal(fillObjects.get(recordKey), JSON.stringify(legacy), 'the new rule n
 console.log('Sports props smoke passed (feed normalization, ranking, injuries, time boundaries, quota failures and Owner access).');
 // NFL picks from the books' prices and the No edge label (2026-11-30).
 await import('./sports-nfl-book-picks-smoke.mjs');
+// PropLine request budget per sport (2026-12-22).
+await import('./sports-propline-budget-smoke.mjs');
