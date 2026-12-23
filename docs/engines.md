@@ -3227,7 +3227,7 @@ the Top Picks Track Record under Breakdowns, and the MCP serves it as
 to open, size, close or grade a trade, it never writes `engines-record.json`
 or `picks-accuracy.json`, and it makes no AI call and no fetch. Tests:
 `node scripts/trade-earned-smoke.mjs` (every kind of trade adds up to the
-hundredth) and `scripts/trade-earned-browser.mjs`.
+hundredth; `engines-smoke.mjs` runs it) and `scripts/trade-earned-browser.mjs`.
 
 ## Not in scope
 
