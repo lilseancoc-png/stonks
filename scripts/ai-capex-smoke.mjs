@@ -324,6 +324,14 @@ assert.equal(quarterlyToUsd(twdQuarters, { currency: "TWD", fxBars: null }), nul
     calendarFiscal: new Set(["GOOGL"]), todayIso: "2026-12-10" });
   assert.ok(resolved.GOOGL.dir === "up" && resolved.META.dir === "unknown" && resolved.MSFT.dir === "unknown", "brief and hand-checked rows both kept");
   assert.equal(Object.keys(resolveNextYearOutlook({ tickers: ["META"], manual: AI_CAPEX_NEXT_YEAR, todayIso: "2027-12-10" })).length, 0, "a statement about an old year is dropped");
+  // The year that just started still counts through February, until its dollar guides are out (2026-12-22).
+  const years = (day, briefs = {}) => { const o = resolveNextYearOutlook({ tickers: ["GOOGL", "META", "MSFT"], manual: AI_CAPEX_NEXT_YEAR, briefs, calendarFiscal: new Set(["GOOGL"]), todayIso: day }); return Object.entries(o).map(([k, v]) => `${k}:${v.year}`).sort().join(); };
+  const said2027 = { GOOGL: { callDate: "2026-10-28", summary: { guidance: [{ metric: "Capital expenditures", value: "Significant increase expected relative to 2026", period: "2027" }] } } };
+  for (const day of ["2026-12-31", "2027-01-01", "2027-02-28"]) assert.equal(years(day, said2027), "GOOGL:2027,META:2027,MSFT:2027", `${day}: every statement about 2027 is kept`);
+  assert.equal(years("2027-03-01", said2027), "", "from March the read is about 2028, and nobody has spoken about it");
+  // Someone already speaking about 2028 in January does not push the 2027 words out.
+  const said2028 = { GOOGL: { callDate: "2027-01-28", summary: { guidance: [{ metric: "Capital expenditures", value: "Significant increase expected relative to 2027", period: "2028" }] } } };
+  assert.equal(years("2027-02-01", said2028), "META:2027,MSFT:2027"); assert.equal(years("2027-03-01", said2028), "GOOGL:2028");
   // Outside forecasts: only the last 60 days count.
   const out = outsideForecastRead(AI_CAPEX_OUTSIDE, "2026-12-10");
   assert.ok(out.cuts >= 2 && out.delays >= 2 && out.raises === 0 && out.latestAsOf === "2026-12-09", "outside read: " + JSON.stringify({ c: out.cuts, d: out.delays, r: out.raises }));

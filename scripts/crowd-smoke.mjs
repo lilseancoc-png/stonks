@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { parseShortVolumeFile, fetchShortVolume, summarizeShortVolume } from "../lib/crowd/short-volume.mjs";
 import { parsePutCallPage, fetchPutCall } from "../lib/crowd/put-call.mjs";
 import { parseBorrowFile, fetchBorrow } from "../lib/crowd/borrow.mjs";
-import { buildCotContract, fetchCot, cotReleaseReread, COT_CONTRACTS } from "../lib/crowd/cot.mjs";
+import { buildCotContract, fetchCot, cotReleaseReread, weeklyReads, COT_CONTRACTS, COT_WEEKS } from "../lib/crowd/cot.mjs";
 import { parseRedditRows, fetchReddit } from "../lib/crowd/reddit.mjs";
 import { parseWikiRows, fetchWikipedia, WIKI_TITLES, parseTitleResolution } from "../lib/crowd/wikipedia.mjs";
 import { levFundList, quoteRead, fetchLevFlows, assetFlowUsd, flowsFrom } from "../lib/crowd/lev-flows.mjs";
@@ -184,6 +184,34 @@ ok("COT contract read nets the groups and keeps weekly history", () => {
   assert.equal(c.history.length, 10);
   assert.ok(c.groups.levFund.z3y > 0);
 });
+// Twice a week since 2026-12-16: Monday positions (published Wednesday) and
+// Wednesday positions (published Friday).
+const cotRow = (date, lev) => ({ report_date_as_yyyy_mm_dd: `${date}T00:00:00.000`, open_interest_all: "2000000", lev_money_positions_long: String(500000 + lev), lev_money_positions_short: "500000", asset_mgr_positions_long: "800000", asset_mgr_positions_short: "0" });
+const cotDay = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+ok("COT change is against the report a week earlier, not the row before", () => {
+  const es = (rows) => buildCotContract(COT_CONTRACTS[0], rows);
+  const rows = [cotRow("2026-12-01", -248360), cotRow("2026-12-08", -228878), cotRow("2026-12-14", -158377)];
+  assert.equal(es(rows).groups.levFund.change, 70501, "Monday report against the Tuesday six days before");
+  rows.push(cotRow("2026-12-16", -176284));
+  const wed = es(rows);
+  assert.equal(wed.asOf, "2026-12-16");
+  assert.equal(wed.groups.levFund.change, 52594, "not the two-day -17,907");
+  assert.deepEqual(wed.history.map((h) => h[0]), ["2026-12-01", "2026-12-08", "2026-12-16"]);
+  rows.push(cotRow("2026-12-21", -150000));
+  assert.equal(es(rows).groups.levFund.change, 8377, "Monday against Monday");
+});
+ok("COT three-year window stays three years with two reports a week", () => {
+  const rows = [];
+  for (let w = 0; w < 200; w++) for (const d of [0, 2]) rows.push(cotRow(cotDay("2026-12-14", w * 7 + d), w * 10 + d));
+  const c = buildCotContract(COT_CONTRACTS[0], rows);
+  assert.equal(c.history.length, COT_WEEKS);
+  assert.equal((Date.parse(c.asOf) - Date.parse(c.history[0][0])) / 86400000, (COT_WEEKS - 1) * 7);
+});
+ok("COT weekly history is untouched, holiday Mondays included", () => {
+  const dates = ["2025-10-28", "2025-11-04", "2025-11-10", "2025-11-18", "2025-11-25"];
+  assert.deepEqual(weeklyReads(dates.map((date) => ({ date }))).map((r) => r.date), dates);
+  assert.deepEqual(weeklyReads([]), []);
+});
 okAsync("COT fetch filters codes, carries on failure", async () => {
   const out = await fetchCot({ prior: null, todayEt: TODAY, nowIso: NOW, fetchImpl: async (u) => { assert.ok(u.includes("13874A")); return cotRows; } });
   assert.equal(out.ok, true);
@@ -194,17 +222,25 @@ okAsync("COT fetch filters codes, carries on failure", async () => {
   assert.ok(c.contracts.ES);
 });
 
-// Review 2026-11-22: a Friday read that lacks the new report is read again
-// after the 15:30 ET release (up to the 16:10 ET bake) (2026-11-20 is a Friday; 15:35 ET = 20:35Z in EST).
-okAsync("COT re-reads on Friday after the release", async () => {
+// Review 2026-11-22: a read that lacks the report due is read again after the
+// 15:30 ET release (up to the 16:10 ET bake) (2026-11-20 is a Friday; 15:35 ET = 20:35Z in EST).
+okAsync("COT re-reads after a release", async () => {
   const fri = "2026-11-20";
   const morning = { ok: true, stale: false, fetchedAt: "2026-11-20T15:03:00.000Z", fetchedDate: fri, asOf: "2026-11-10", contracts: {} };
   assert.equal(cotReleaseReread(morning, fri, "2026-11-20T20:30:00.000Z"), false, "before 15:35 ET");
   assert.equal(cotReleaseReread(morning, fri, "2026-11-20T21:10:00.000Z"), true, "16:10 ET bake re-reads");
   assert.equal(cotReleaseReread({ ...morning, fetchedAt: "2026-11-20T20:40:00.000Z" }, fri, "2026-11-20T21:20:00.000Z"), true, "a 15:40 ET read that still lacks the report gets the 16:10 bake's try");
   assert.equal(cotReleaseReread({ ...morning, fetchedAt: "2026-11-20T21:10:00.000Z" }, fri, "2026-11-20T21:40:00.000Z"), false, "no more tries after 16:05 ET");
-  assert.equal(cotReleaseReread({ ...morning, asOf: "2026-11-17" }, fri, "2026-11-20T21:10:00.000Z"), false, "already holds this week's report");
-  assert.equal(cotReleaseReread({ ...morning, fetchedAt: "2026-11-19T15:03:00.000Z", fetchedDate: "2026-11-19" }, "2026-11-19", "2026-11-19T21:10:00.000Z"), false, "not a Friday");
+  assert.equal(cotReleaseReread({ ...morning, asOf: "2026-11-18" }, fri, "2026-11-20T21:10:00.000Z"), false, "already holds Wednesday's positions");
+  const at = (day, asOf, utc = "21:10") => cotReleaseReread({ ...morning, asOf, fetchedAt: `${day}T15:03:00.000Z`, fetchedDate: day }, day, `${day}T${utc}:00.000Z`);
+  assert.equal(at("2026-12-23", "2026-12-16"), true, "Wednesday: Monday's positions are out");
+  assert.equal(at("2026-12-23", "2026-12-16", "20:30"), false, "Wednesday before 15:35 ET");
+  assert.equal(at("2026-12-23", "2026-12-21"), false, "Wednesday, already holds Monday's positions");
+  assert.equal(at("2026-12-24", "2026-12-21"), false, "Thursday, nothing new is due");
+  assert.equal(at("2026-12-28", "2026-12-21"), true, "Monday after a holiday Friday: Wednesday's positions are late");
+  assert.equal(at("2026-12-28", "2026-12-23"), false, "Monday, holds Wednesday's positions");
+  assert.equal(at("2026-12-29", "2026-12-23"), false, "Tuesday, nothing new is due");
+  assert.equal(at("2026-12-26", "2026-12-16"), false, "never on a weekend");
   let calls = 0;
   const kept = await fetchCot({ prior: morning, todayEt: fri, nowIso: "2026-11-20T18:00:00.000Z", fetchImpl: async () => { calls++; return cotRows; } });
   assert.equal(calls, 0); assert.equal(kept.asOf, "2026-11-10");
@@ -798,6 +834,23 @@ ok("grader lines add credit and forced-selling facts only when notable", () => {
   assert.equal(crowdGraderLines({ sym: "CALM" }, "put", null, shadowRowFor(shadow, "CALM")).length, 0, "nothing notable, no line");
   const src = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
   assert.match(src, /PICKS_CROWD_GRADER \? crowdGraderBlock\(r, side, graderCrowd, shadowRowFor\(opts\.shadow, r\.sym\)\) : ""/, "only behind the crowd-grader switch");
+});
+
+ok("grader lines leave out a missing reading instead of showing 0", () => {
+  const G = ["cotEsLevZ", "cotEsAmZ", "cotNqLevZ", "putCallEquity", "putCallEquityZ", "marginDebtYoyPct", "shortVolumeMarketPct"];
+  const C = ["sv", "svz", "bf", "att", "pf"];
+  const fill = (keys, v) => Object.fromEntries(keys.map((k) => [k, v]));
+  for (const none of [null, undefined, "", NaN]) {
+    assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: fill(C, none) }, "call", fill(G, none)), [], `every reading ${String(none)}`);
+  }
+  assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: {} }, "put", {}), []);
+  // The live shape since 2026-11-13: the borrow read is off, the rest is there.
+  assert.deepEqual(crowdGraderLines({ sym: "XYZ", crowd: { ...fill(C, null), sv: 48.2, svz: null } }, "put", null), ["CROWD ON XYZ — FINRA short-volume share 48.2%."]);
+  // A real zero still counts as a reading.
+  const zero = crowdGraderLines({ sym: "XYZ", crowd: fill(C, 0) }, "call", fill(G, 0));
+  assert.equal(zero.length, 2);
+  assert.match(zero[0], /net S&P 500 futures z 0\.0 \(3y; unremarkable\)/);
+  assert.match(zero[1], /IBKR borrow fee 0\.0%\/yr/);
 });
 
 for (const [name, fn] of asyncTests) {

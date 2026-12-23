@@ -50,8 +50,12 @@ async function main() {
   const cutoffMs = build.calendarCutoffMs(todayMs);
   const calDays = Math.round((cutoffMs - todayMs) / 86400000);
 
+  console.log("Fetching complete official BLS / BEA / Federal Reserve calendars…");
+  const officialCalendar = await build.fetchOfficialCalendarEvents(todayMs, cutoffMs);
+  console.log(`  · ${officialCalendar.events.length} official event rows`);
+
   console.log("Fetching macro report releases (BLS)…");
-  const reportEvents = await build.fetchMacroReleases(todayMs, cutoffMs);
+  const reportEvents = await build.fetchMacroReleases(todayMs, cutoffMs, Date.now(), { officialCalendar });
   console.log(`  · ${reportEvents.length} report rows`);
 
   console.log("Fetching effective Fed Funds rate (NY Fed EFFR)…");
@@ -147,10 +151,7 @@ async function main() {
   const sessionMap = await build.fetchNasdaqEarningsSessions(todayMs, calDays, earnSessionDates);
   console.log(`  · ${sessionMap.size} session entries`);
 
-  console.log("Fetching complete official BLS / BEA / Federal Reserve calendars…");
-  const officialCalendar = await build.fetchOfficialCalendarEvents(todayMs, cutoffMs);
   const companyCalendar = await fetchCompanyCalendar({symbols:build.TICKERS,startMs:todayMs,cutoffMs,prior:priorCalendar?.companyCalendar});
-  console.log(`  · ${officialCalendar.events.length} official event rows`);
 
   console.log("Fetching prediction markets (Kalshi + Polymarket)…");
   let predictionMarkets = { fomc: {}, reports: {}, earnings: {} };

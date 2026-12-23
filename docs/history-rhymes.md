@@ -77,7 +77,11 @@ The builders' plans sign (version 3, 2026-12-10, Owner Settings
 `BUBBLE_CAPEX_DOUBT`, on) reads the outlook block the AI spending page builds
 (`buildCapexOutlook` in `lib/ai-capex.mjs`). The suppliers' share tape in that
 block is left out because the supplier sign already reads SMH. An outlook file
-more than 14 days old reads unknown. A clear reading counts like any other, so
+more than 14 days old reads unknown, and so does one where no builder has said
+which way spending goes and no outside cut, delay or raise is recent (since
+2026-12-22; it read clear before). In January and February the sign keeps
+reading what the builders said about the year that just started, until those
+calls bring its dollar guides. A clear reading counts like any other, so
 builders that still plan to spend more lower the bust share: with today's
 inputs (three bust signs lit or partly of four with a reading) the stage can
 read "Late boom" where three of three read "Bust signs showing". Off leaves

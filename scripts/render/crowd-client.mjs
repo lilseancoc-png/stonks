@@ -103,7 +103,7 @@ export function renderCrowdJs() {
       { label: 'Leveraged net, 3 years', nosort: true, cell: function(r){ return crowdSpark(r.history, 1, fmtK, r.label + ' leveraged-fund net'); } },
     ];
     return h + VIEWS.tableHtml(cols, rows, { key: 'crowd-cot', empty: 'No contracts.' }) +
-      '<p class="crd-note">Net = long minus short contracts held by each group on the report Tuesday. Leveraged funds are the fast money; asset managers are the slow money; dealers take the other side. A reading far from its own three-year range is unusual, not a direction.</p>';
+      '<p class="crd-note">Net = long minus short contracts held by each group on the report date; changes are against the report about a week earlier. Leveraged funds are the fast money; asset managers are the slow money; dealers take the other side. A reading far from its own three-year range is unusual, not a direction.</p>';
   }
   function crowdMarginHtml(d){
     var md = d.marginDebt;
