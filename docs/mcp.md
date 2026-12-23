@@ -67,11 +67,32 @@ exist). `completion/complete` fills in sport, kind and view. Every prompt asks t
 `warnings`, and says it is research, not advice, and that nothing can be placed from here. The pick'em prompt never
 makes up a payout.
 The server version (`serverInfo.version` in `initialize` / `server/discover`, and the server card) ends in a short
-hash of the whole tool and prompt catalog (`1.3.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
-whenever a tool or prompt is added, removed or changed, and an app that caches the tool list by version re-reads it. The
+hash of the whole tool, prompt and card catalog (`1.4.0+tools.<hash>`, `toolCatalogHash` in `lib/mcp/server.mjs`), so it changes
+whenever a tool, prompt or card is added, removed or changed, and an app that caches the tool list by version re-reads it. The
 server is stateless, so it never sends `list_changed` notifications (`listChanged: false`).
 On the consent page, check the app name and the address it will return you to. Press **Continue with Discord**
 only if you started the connection yourself.
+
+### Answer cards (2026-12-22)
+
+In chat apps that support the MCP Apps extension (`io.modelcontextprotocol/ui`), three answers come with a drawn card
+(`lib/mcp/apps.mjs`, browser code `lib/mcp/app-cards-client.mjs`):
+
+| Card | Tool | Who |
+|---|---|---|
+| `ui://mingstreet/price-chart.html` | get_price_history | everyone |
+| `ui://mingstreet/position-check.html` | evaluate_position | Owner |
+| `ui://mingstreet/game-day.html` | sports_game_day | Owner |
+
+The tool's definition carries `_meta.ui.resourceUri` (and the older `ui/resourceUri`). The app reads the card once
+(`resources/read`, `text/html;profile=mcp-app`), draws it in a sandboxed frame and hands it the tool's normal result.
+The card holds no data, only drawing code, so it can never show more than the answer the model reads. It declares
+no outside domains (the default MCP Apps content policy: no network), makes no request, calls no tool, opens no link
+and writes every value as text. Apps without the extension ignore `_meta` and keep the text answer. A card is listed
+and readable only when its tool is in your tool list, so Owner cards never reach a signed-out caller (a hidden card
+answers `-32002` like one that doesn't exist). Owner Settings → Live site → **MCP answer cards** (`MCP_APPS=0`) drops
+the cards and links and keeps the text answers. Browser test: `node scripts/mcp-apps-browser.mjs` (needs Playwright;
+a test page plays the chat app).
 
 ### 2. Desktop apps that only run local (stdio) servers
 
@@ -341,8 +362,8 @@ variables. No Discord app change is needed.
   2025-06-18 / 2025-11-25 (`initialize` negotiates). `GET /mcp` returns 405 because there is no server push (a
   browser asking for HTML gets the info page). JSON-RPC batches (up to 20 messages, at most 4 tool calls) are answered
   one reply per request. A client whose `Accept` lists only `text/event-stream` gets the reply as one SSE `message` event;
-  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/templates/list`
-  answer empty lists; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
+  everyone else gets JSON. Bodies are limited to 64 KB. `resources/list` and `resources/read` serve the answer cards (see "Answer cards" below);
+  `resources/templates/list` answers an empty list; `logging/setLevel` answers an empty result. `prompts/list`, `prompts/get` and `completion/complete`
   serve the prompts (see "Prompts" below). Browser `Origin`s: any https origin, plus http on localhost (the MCP Inspector); plain
   http from another host is refused. This is safe because auth is a bearer token the client holds, never a
   cookie the browser adds; a page without a token gets 401.
