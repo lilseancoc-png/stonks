@@ -24,7 +24,7 @@ ok("an Owner-only line loses the stock's name, whatever it says about it", () =>
     "[engines] extended-hours replay: mark REV-NVDA-call-20261222: no quote | mark MAC-QQQ-P: no quote",
     "  ✓ AMD — bullish (5 articles, 5 with body) · fundamentals strong",
     "  ✓ AMD fundamentals — strong (+3/-1)",
-    "[levetf] NVDL dropped", "Storyline read NVDA failed", "    ↻ narrative attempt 1/3 failed (Unexpected token, ...\"longs\":[\"NVDA\"...)",
+    "[levetf] NVDL dropped", "  LEAPS expirations: NVDA +2, AMD +1", "Storyline read NVDA failed", "    ↻ narrative attempt 1/3 failed (Unexpected token, ...\"longs\":[\"NVDA\"...)",
   ]) {
     const said = publicLogLine(line, names);
     assert.ok(said.includes(HIDDEN_NAME), line); assert.doesNotMatch(said, /\b(?:NVDA|AMD|QQQ|NKE|NVDL)\b/, said);
@@ -65,6 +65,9 @@ ok("no script a workflow runs prints a pick, a side, a tone or a theme's lists",
   const build = read("scripts/build.mjs");
   assert.match(build, /async function main\(\) \{[\s\S]{0,300}guardPublicLog\(\[\.\.\.TICKERS/, "the bake runs behind the guard");
   assert.doesNotMatch(build, /Response excerpt/);
+  // The Update checker reads "SyntaxError" in a build log as a crash, and a
+  // theme answer that fails to parse is retried.
+  assert.doesNotMatch(build, /narrative JSON parse failed[^\n]*parseErr\.name/);
 });
 
 ok("a signed-out visitor is sent no theme, tone, grade or pick", () => {
