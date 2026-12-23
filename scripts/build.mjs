@@ -38057,7 +38057,7 @@ function mergeStoriesIfOn(rows) {
   return out;
 }
 export function storyMergeStatsOfRun() { return NEWS_STORY_MERGE ? { ..._storyMergeStats } : null; }
-async function fetchTickerHeadlines(symbol) {
+export async function fetchTickerHeadlines(symbol) {
   // PRIMARY: hit Yahoo per-ticker RSS and Google News RSS in parallel.
   // Yahoo is fast and labels everything as "Yahoo Finance"; Google News
   // gives real publisher attribution (Reuters / Bloomberg / WSJ / CNBC /
@@ -40849,7 +40849,7 @@ export function buildNarrativeRiskDigest(chains, riskInputs = {}) {
   return lines.slice(0, 80).join("\n") || "(no current non-quarantined positioning or material linked-earnings checkpoints)";
 }
 
-function buildNarrativeUserMessage(chains, previousNames, macroHeadlines, riskInputs = {}) {
+export function buildNarrativeUserMessage(chains, previousNames, macroHeadlines, riskInputs = {}) {
   const lines = Object.entries(chains).map(([sym, data]) => {
     const news = currentNewsSentiment(data.news) ? data.news : null;
     const sentiment = news?.sentiment || "unknown";
@@ -40984,7 +40984,7 @@ function narrativeThinkingOn(model) {
   return isClaudeModel(model) && aiUpgradeOn("narrative");
 }
 
-async function generateMarketNarratives(ai, chains, previousNames, macroHeadlines, preparedUserMessage = null, { maxAttempts = NARRATIVE_MAX_ATTEMPTS } = {}) {
+export async function generateMarketNarratives(ai, chains, previousNames, macroHeadlines, preparedUserMessage = null, { maxAttempts = NARRATIVE_MAX_ATTEMPTS } = {}) {
   const attemptLimit = Math.min(
     NARRATIVE_MAX_ATTEMPTS,
     Math.max(1, Math.trunc(Number(maxAttempts)) || NARRATIVE_MAX_ATTEMPTS),
