@@ -6,15 +6,21 @@
   "rewrites": [
     { "source": "/mcp", "destination": "/api/auth/mcp" },
     { "source": "/mcp/", "destination": "/api/auth/mcp" },
+    { "source": "/mcp/sports", "destination": "/api/auth/mcp?scope=sports" },
+    { "source": "/mcp/sports/", "destination": "/api/auth/mcp?scope=sports" },
     { "source": "/.well-known/mcp.json", "destination": "/api/auth/mcp-meta?kind=card" },
     { "source": "/.well-known/mcp/server-card.json", "destination": "/api/auth/mcp-meta?kind=card" },
     { "source": "/.well-known/oauth-protected-resource", "destination": "/api/auth/mcp-meta?kind=resource" },
     { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "/api/auth/mcp-meta?kind=resource" },
+    { "source": "/.well-known/oauth-protected-resource/mcp/sports", "destination": "/api/auth/mcp-meta?kind=resource&scope=sports" },
     { "source": "/.well-known/oauth-authorization-server", "destination": "/api/auth/mcp-meta?kind=as" },
     { "source": "/.well-known/oauth-authorization-server/mcp", "destination": "/api/auth/mcp-meta?kind=as" },
+    { "source": "/.well-known/oauth-authorization-server/mcp/sports", "destination": "/api/auth/mcp-meta?kind=as" },
     { "source": "/.well-known/openid-configuration", "destination": "/api/auth/mcp-meta?kind=as" },
     { "source": "/.well-known/openid-configuration/mcp", "destination": "/api/auth/mcp-meta?kind=as" },
+    { "source": "/.well-known/openid-configuration/mcp/sports", "destination": "/api/auth/mcp-meta?kind=as" },
     { "source": "/mcp/.well-known/openid-configuration", "destination": "/api/auth/mcp-meta?kind=as" },
+    { "source": "/mcp/sports/.well-known/openid-configuration", "destination": "/api/auth/mcp-meta?kind=as" },
     { "source": "/oauth/:step(register|authorize|token)", "destination": "/api/auth/mcp-oauth?step=:step" }
   ],
   "redirects": [

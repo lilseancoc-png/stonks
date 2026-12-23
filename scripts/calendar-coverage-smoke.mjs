@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype, parseFomcCalendarHtml, FOMC_MEETINGS_BASELINE, mergeFomcMeetings, blsPublishedScheduleEvents, blsScheduleGapEvents } from './build.mjs';
+import { buildReleaseSchedule, fetchMacroReleases, computeMacroEventRisk, buildMacroCalendarAhead, buildCalendarPayload, TICKERS, SECTORS, upcomingEarningsList, dedupeCalendarEvents, fetchNasdaqEarningsSessions, fetchOfficialCalendarEvents, matchForexFactoryEventSubtype, parseFomcCalendarHtml, FOMC_MEETINGS_BASELINE, mergeFomcMeetings, blsPublishedScheduleEvents, blsScheduleGapEvents } from './build.mjs';
 import { parseCensusCalendar, parseIsmCalendar, supplementalWeeklyReports, marketSessionCalendarEvents } from '../lib/calendar-sources.mjs';
 import { calendarHealth } from '../lib/calendar-policy.mjs';
 import { renderAppJs } from './render/app-js.mjs';
@@ -168,42 +168,43 @@ try {
   assert.deepEqual(parseFomcCalendarHtml(legacy), [{ date: '2026-01-28', label: 'Jan 27–28, 2026' }], 'the old table layout still reads');
   assert.deepEqual(parseFomcCalendarHtml(''), []);
 }
-// BLS refuses GitHub runners: its checked schedule stands in for 30 days (2026-12-10).
+// BLS refuses GitHub runners: its checked schedule stands in for 30 days
+// (2026-12-10; move these dates with BLS_SCHEDULE_VERIFIED_AT, last 2026-12-22).
 {
-  const rows = blsPublishedScheduleEvents(Date.parse('2026-12-10T18:00:00Z'));
+  const rows = blsPublishedScheduleEvents(Date.parse('2026-12-22T18:00:00Z'));
   assert(rows.length >= 30 && rows.every(e => e.sourceKey === 'bls' && e.official && e.scheduleFallback && !e.stale && e.scheduleVerifiedAt));
   const cpi = rows.find(e => e.date === '2026-12-10' && /Consumer Price Index/.test(e.title));
   assert.equal(cpi?.time, '08:30 ET'); assert.equal(cpi?.importance, 'high'); assert.equal(cpi?.title, 'Consumer Price Index');
   assert(rows.some(e => e.date === '2027-01-08' && e.title === 'Employment Situation'));
-  assert(blsPublishedScheduleEvents(Date.parse('2027-01-10T18:00:00Z')).every(e => e.stale), 'past 30 days the table is stale');
+  assert(blsPublishedScheduleEvents(Date.parse('2027-01-22T18:00:00Z')).every(e => e.stale), 'past 30 days the table is stale');
   const healthAt = (fallback, now) => calendarHealth({ builtAtIso: new Date(now).toISOString(), events: [], coverage: { officialSources: { bls: false }, officialFallbacks: fallback ? { bls: fallback } : {} } }, now);
-  const fb = { kind: 'published-schedule', verifiedAt: '2026-12-10', validThrough: '2027-02-19' };
-  assert.equal(healthAt(fb, Date.parse('2026-12-10T18:00:00Z')).warnings.length, 0, 'a checked BLS schedule covers the blocked feed');
-  assert.equal(healthAt(fb, Date.parse('2027-01-10T18:00:00Z')).warnings.length, 1, 'an old check warns again');
-  assert.equal(healthAt(null, Date.parse('2026-12-10T18:00:00Z')).warnings.length, 1, 'no fallback still warns');
+  const fb = { kind: 'published-schedule', verifiedAt: '2026-12-22', validThrough: '2027-02-19' };
+  assert.equal(healthAt(fb, Date.parse('2026-12-22T18:00:00Z')).warnings.length, 0, 'a checked BLS schedule covers the blocked feed');
+  assert.equal(healthAt(fb, Date.parse('2027-01-22T18:00:00Z')).warnings.length, 1, 'an old check warns again');
+  assert.equal(healthAt(null, Date.parse('2026-12-22T18:00:00Z')).warnings.length, 1, 'no fallback still warns');
 }
 // BLS's ICS file answers again but stops at the end of its year (2026-12-30
 // on 2026-12-11): January's jobs report and JOLTS come from the checked table,
 // not an estimate on New Year's Day (calendar of 2026-12-10).
 {
-  const nowMs = Date.parse('2026-12-11T15:00:00Z');
+  const nowMs = Date.parse('2026-12-22T15:00:00Z'); // the December rows below are made up for the test
   const ev = (d, t, s) => `BEGIN:VEVENT\nSUMMARY:${s}\nDTSTART;TZID=US-Eastern:${d.replace(/-/g, '')}T${t}00\nEND:VEVENT`;
-  const ics = ['BEGIN:VCALENDAR', ev('2026-12-15', '0830', 'Producer Price Index'), ev('2026-12-17', '0830', 'U.S. Import and Export Price Indexes'),
+  const ics = ['BEGIN:VCALENDAR', ev('2026-12-29', '0830', 'Producer Price Index'), ev('2026-12-28', '0830', 'U.S. Import and Export Price Indexes'),
     ev('2026-12-30', '1000', 'Metropolitan Area Employment and Unemployment (Monthly)'), 'END:VCALENDAR'].join('\n');
   assert.deepEqual(blsScheduleGapEvents([], nowMs), { after: null, rows: [] }, 'an empty live read fills nothing here');
-  const gap = blsScheduleGapEvents([{ date: '2026-12-15' }, { date: '2026-12-30' }], nowMs);
+  const gap = blsScheduleGapEvents([{ date: '2026-12-29' }, { date: '2026-12-30' }], nowMs);
   assert.equal(gap.after, '2026-12-30'); assert(gap.rows.length && gap.rows.every(e => e.date > '2026-12-30' && !e.stale));
-  assert.deepEqual(blsScheduleGapEvents([{ date: '2026-12-30' }], Date.parse('2027-01-10T18:00:00Z')).rows, [], 'an old table fills nothing');
+  assert.deepEqual(blsScheduleGapEvents([{ date: '2026-12-30' }], Date.parse('2027-01-22T18:00:00Z')).rows, [], 'an old table fills nothing');
   const originalFetch = globalThis.fetch;
   let official;
   try {
     globalThis.fetch = async url => /bls\.gov\/schedule\/news_release\/bls\.ics/.test(String(url))
       ? { ok: true, status: 200, text: async () => ics } : { ok: false, status: 404, text: async () => '' };
-    official = await fetchOfficialCalendarEvents(Date.parse('2026-12-11'), Date.parse('2027-01-10'), { nowMs });
+    official = await fetchOfficialCalendarEvents(Date.parse('2026-12-22'), Date.parse('2027-01-10'), { nowMs });
   } finally { globalThis.fetch = originalFetch; }
   assert.equal(official.status.bls, true, 'the live read still counts as the source');
   assert.equal(official.fallbacks.bls?.kind, 'published-schedule-gap'); assert.equal(official.fallbacks.bls?.after, '2026-12-30');
-  assert(official.events.some(e => e.date === '2026-12-17' && e.sourceKey === 'bls' && !e.scheduleFallback), 'live rows are kept as they are');
+  assert(official.events.some(e => e.date === '2026-12-28' && e.sourceKey === 'bls' && !e.scheduleFallback), 'live rows are kept as they are');
   assert(official.events.some(e => e.date === '2027-01-08' && e.title === 'Employment Situation' && e.scheduleFallback));
   assert(!official.events.some(e => e.sourceKey === 'bls' && e.scheduleFallback && e.date <= '2026-12-30'), 'the table never doubles a month the live file covers');
   const cal = buildCalendarPayload({}, [], new Date(nowMs).toISOString(), {
@@ -212,13 +213,13 @@ try {
       { type: 'report', subtype: 'nfp', title: 'Non-Farm Payroll', date: '2027-01-01', time: '08:30 ET', previous: '-6K', source: 'BLS · CES0000000001' },
       { type: 'report', subtype: 'unrate', title: 'Unemployment Rate', date: '2027-01-01', time: '08:30 ET', previous: '4.0%', source: 'BLS · LNS14000000' },
       { type: 'report', subtype: 'jolts', title: 'JOLTS Job Openings', date: '2027-01-05', time: '10:00 ET', previous: '7.74M', source: 'BLS · JTS000000000000000JOL' },
-      { type: 'report', subtype: 'ppi-mom', title: 'PPI MoM', date: '2026-12-14', time: '08:30 ET', previous: '+0.3%', source: 'BLS · WPSFD4' },
+      { type: 'report', subtype: 'ppi-mom', title: 'PPI MoM', date: '2026-12-28', time: '08:30 ET', previous: '+0.3%', source: 'BLS · WPSFD4' },
     ],
   });
   // PPI ranks high like the official row it replaces, so the MCP's event
   // risk and position checks (high only by default) list it (2026-12-11).
   const ppi = cal.events.filter(e => e.subtype === 'ppi-mom');
-  assert.equal(ppi.length, 1); assert.equal(ppi[0].date, '2026-12-15'); assert.equal(ppi[0].importance, 'high');
+  assert.equal(ppi.length, 1); assert.equal(ppi[0].date, '2026-12-29'); assert.equal(ppi[0].importance, 'high');
   assert(!cal.events.some(e => e.sourceKey === 'bls' && /producer price/i.test(e.title)), 'the official PPI row is not listed twice');
   for (const subtype of ['nfp', 'unrate']) {
     const row = cal.events.find(e => e.subtype === subtype);
@@ -227,6 +228,50 @@ try {
   const jolts = cal.events.find(e => e.subtype === 'jolts');
   assert.equal(jolts?.date, '2027-01-05'); assert(!jolts.scheduleEstimated, 'JOLTS is dated, not estimated');
   assert.doesNotMatch(calendarHealth(cal, nowMs).warnings.join(' '), /BLS/, 'a working BLS feed raises no BLS warning');
+}
+// The rows Top Picks' event wait, its AI grader and the Brief read carry the
+// official dates too (2026-12-22): January 2027's jobs report is January 8,
+// not the first Friday, which is New Year's Day.
+{
+  const row = (date, title, extra = {}) => ({ type: 'report', official: true, sourceKey: 'bls', title, date, ...extra });
+  const at = (iso, events) => buildReleaseSchedule(new Date(iso), events);
+  const month = (list, m) => list.filter(d => d.startsWith(m));
+  const plain = at('2026-12-22T15:00:00Z');
+  assert.deepEqual(month(plain.empSit, '2027-01'), ['2027-01-08'], 'January 2027 comes from the checked BLS table');
+  assert.deepEqual(month(plain.empSit, '2026-07'), ['2026-07-02'], 'a July 3 holiday still pulls the report to Thursday');
+  assert.deepEqual(['2010', '2016', '2021'].map(y => month(at(y + '-02-01T15:00:00Z').empSit, y + '-01')[0]), ['2010-01-08', '2016-01-08', '2021-01-08'],
+    'a New Year\'s Day Friday moves the report a week');
+  const live = at('2027-03-02T15:00:00Z', [
+    row('2027-04-07', 'Employment Situation'), row('2027-04-20', 'State Employment and Unemployment (Monthly)'),
+    row('2027-04-21', 'State Job Openings and Labor Turnover Survey'), row('2027-05-13', 'Employment Situation'), row('2027-05-14', 'Employment Situation'),
+    row('2027-06-01', 'ISM Manufacturing PMI', { subtype: 'ism-mfg', scheduleEstimated: true }), row('2027-06-24', 'Employment Situation', { official: false }),
+  ]);
+  assert.deepEqual(month(live.empSit, '2027-04'), ['2027-04-07'], 'the live official date replaces the rule');
+  assert.deepEqual(month(live.jolts, '2027-04'), ['2027-04-06'], 'a state report never moves the national one');
+  assert.deepEqual(month(live.empSit, '2027-05'), ['2027-05-07'], 'two official dates in one month decide nothing');
+  assert.deepEqual(month(live.empSit, '2027-06'), ['2027-06-04'], 'an unofficial row decides nothing');
+  assert.equal(live.empSit.length, 24, 'still one jobs report a month');
+  const veterans = [row('2027-03-18', 'Employment Situation of Veterans (Annual)')];
+  assert.deepEqual(month(at('2027-03-10T15:00:00Z', veterans).empSit, '2027-03'), ['2027-03-05'], 'the yearly veterans report never moves the jobs report');
+
+  const originalFetch = globalThis.fetch;
+  let reports;
+  try {
+    globalThis.fetch = async url => /api\.bls\.gov/.test(String(url))
+      ? { ok: true, status: 200, json: async () => ({ status: 'REQUEST_SUCCEEDED', Results: { series: [{ data: [
+        { year: '2026', period: 'M11', value: '101' }, { year: '2026', period: 'M10', value: '100' }] }] } }) }
+      : { ok: false, status: 404, text: async () => '', json: async () => ({}) };
+    reports = await fetchMacroReleases(Date.parse('2026-12-22'), Date.parse('2027-01-31'), Date.parse('2026-12-22T15:00:00Z'),
+      { officialCalendar: Promise.resolve({ events: [row('2027-01-08', 'Employment Situation')] }) });
+  } finally { globalThis.fetch = originalFetch; }
+  assert.deepEqual([...new Set(reports.filter(r => r.subtype === 'nfp' || r.subtype === 'unrate').map(r => r.date))], ['2027-01-08']);
+  const risk = day => computeMacroEventRisk({}, [], reports.filter(r => r.date >= day), day, new Date(day + 'T16:00:00Z'));
+  for (const day of ['2026-12-29', '2026-12-30', '2026-12-31']) assert.notEqual(risk(day).date, '2027-01-01', day + ' does not wait for New Year\'s Day');
+  for (const day of ['2027-01-06', '2027-01-07']) {
+    assert.equal(risk(day).active, true, day + ' waits for the jobs report');
+    assert.equal(risk(day).date, '2027-01-08');
+  }
+  assert.equal(buildMacroCalendarAhead([], reports, '2026-12-29').find(e => /payroll|jobs|unemployment/i.test(e.label))?.date, '2027-01-08', 'the AI grader sees the same date');
 }
 new vm.Script(renderAppJs()); // Check the generated program, not just its template.
 console.log('Calendar coverage smoke passed: universe, dates, citations, missing feeds, report matching, market sessions and generated browser program.');

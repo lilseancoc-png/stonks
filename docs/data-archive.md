@@ -213,7 +213,7 @@ the free tier's million a month.
   "Forward record: did these calls beat SPY?".
 - **Evidence board event read** (`eventRead` in `lib/shadow-research.mjs`): a
   sparse signal (one that fires on few days) is judged on the days it fired
-  (signed mean, hit rate, t) instead of a daily IC full of zeros; the board
+  (signed mean, hit rate, t; the move after market and sector since 2026-12-22) instead of a daily IC full of zeros; the board
   shows it in an "Event days" column.
 - **GPU marketplace gauge** (`gpuMkt30` in `lib/shadow-signals.mjs`): the
   30-day change of the Vast.ai marketplace lane only. The list-price lanes
