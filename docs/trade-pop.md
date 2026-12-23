@@ -75,7 +75,10 @@ and same fills, with a forecast:
 - **Path volatility** (`eg.vol`, `pathVolOf`): the stock's own realized
   volatility, the 20- and 60-session average, else the option's IV. The
   option is still priced at its own IV, so IV above the stock's moves shows up
-  as a cost (`vol.gap`).
+  as a cost (`vol.gap`). The Owner's position check left this method on
+  2026-12-23 for the option price itself (`lib/swing-forecast.mjs`); these
+  stamps and the engines' entry check (`ENGINES_EV_GATE`) keep it, because
+  moving them changes which trades open and is a separate Owner decision.
 - **IV drift** (`ivShiftOf`): each leg's IV moves toward the stock's own
   ~18-month ATM IV mean (`ivRank.mean`), half the gap within 20 sessions;
   flat with no history. `eg.ivEnd` is the IV at the horizon.

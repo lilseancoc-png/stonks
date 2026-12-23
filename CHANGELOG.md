@@ -22,7 +22,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+
+- Quant labs, Volatility: two more forecasts are scored on the days the site saved an option price: the option price itself, and the last 20 and 60 sessions with the earnings report day set apart, each split by whether a report was due (`rivalTest` in `lib/labs/vol.mjs`; no AI, no new request, changes no pick or trade). On four stocks with public Cboe option volatility since 2011 the option price cut the forecast loss by 44%.
+
 ### Changed
+
+- The Owner's position check (`evaluate_position`) moves the stock as much as its own 30-day options price in, instead of its last 20 and 60 sessions, when it works out what holding is worth against selling now. So a stock that has been quiet or wild lately no longer makes the option it holds look like a bad or good deal by itself; a report due soon counts; and a strike away from the price keeps its own usual gap. With no option reading from the last five days it uses the last 20 and 60 sessions plus the usual report-day move when one is due (`lib/swing-forecast.mjs`). The answer adds `swing_forecast` with the numbers used. Off switch: Owner Settings, "Position check: swings from option prices" (`MCP_POSITION_IV_FORECAST`). The engines' entry check, the chance of profit and the expected-gain stamps are unchanged. No AI, no new request.
 
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
 - The 19 MCP tool descriptions that sat near the 1,024-character limit are shorter (now 646 to 789 characters), and the server instructions no longer say NBA / NFL only or miss the newer tools.

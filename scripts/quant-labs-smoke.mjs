@@ -16,7 +16,7 @@ import {
 import { buildDrawdownOdds, gradeDrawdownLog, DD_FEATURES, REC_FEATURES, DD_TARGETS } from "../lib/labs/drawdown-odds.mjs";
 import { scoreChance, scoreScore, scoreRange, buildCalibrationLab, recordSources, engineSources, loopSources, predictionSource, foldPredictionLog, earningsMoveSource } from "../lib/labs/calibration.mjs";
 import { registryRow, buildRegistry, TRIAL_LOG, trialsFor, worstRunPts } from "../lib/labs/registry.mjs";
-import { evaluateVolModels, buildVolLab, VOL_MODELS } from "../lib/labs/vol.mjs";
+import { evaluateVolModels, buildVolLab, rivalTest, VOL_H, VOL_MODELS, VOL_RIVALS, _test as volParts } from "../lib/labs/vol.mjs";
 import { evaluateFactors, publicFactorRows, exposures, gradeVsFactors, foldPanel, panelSnapshot, percentiles, PRICE_FACTORS, ALL_FACTORS, QUANT_FACTORS, PANEL_KEEP, quantValuesOf, earningsTilt } from "../lib/labs/factors.mjs";
 import { pressureAt } from "../lib/ai-disruption/scorecard.mjs";
 import { evaluateUniverse, UNIVERSE_FACTORS } from "../lib/labs/factor-universe.mjs";
@@ -320,6 +320,43 @@ async function main() {
   ok(vol.premiumTest.verdict === "collecting" || (Number.isFinite(vol.premiumTest.gain) && Number.isFinite(vol.premiumTest.baseIc)), "the premium test reports the gain over the plain gap");
   eq(vol.byPremium.length, 3, "trades split into three premium bands"); ok(vol.tradesMatched > 0, "closed single options matched to a premium");
   eq(buildVolLab({ symbols: ["A"], barsOf: () => [], ivOf: () => [] }).status, "no-data", "no bars, no forecast");
+  // The rivals (2026-12-23): the option price and the report day set apart.
+  {
+    ok(vol.rivals && vol.rivals.status === "ok" && vol.rivals.groups.length === 3 && !VOL_RIVALS.includes(vol.model) && !VOL_RIVALS.includes(vol.test.live.best), "the rivals ride along and are never the model in use");
+    const rnd = mulberry32(77), gauss = gaussOf(rnd), cal = fx.market.bars.slice(-420).map((b) => b.t);
+    // Calm and wild months in turn, known to the option price; an 8% move on
+    // each report day, every 63 sessions, on top of 1% ordinary days.
+    const make = (k) => {
+      const rows = [{ t: cal[0], c: 100 }], daily = [], events = [];
+      for (let i = 1; i < cal.length; i++) {
+        const wild = Math.floor((i + k * 7) / 42) % 2 === 1, sig = wild ? 0.03 : 0.01, rep = (i + k * 5) % 63 === 0;
+        daily.push(sig); if (rep) events.push({ date: cal[i - 1], session: "PM", movePct: (rnd() < 0.5 ? -1 : 1) * 0.08 });
+        rows.push({ t: cal[i], c: rows[i - 1].c * Math.exp(sig * gauss() + (rep ? events.at(-1).movePct : 0)) });
+      }
+      const iv = rows.map((b, i) => { const w = daily.slice(i, i + VOL_H); return { date: b.t, iv: w.length ? Math.sqrt(mean(w.map((x) => x * x)) * 252) : 0.3 }; });
+      return { rows, iv, events };
+    };
+    const S = Object.fromEntries(Array.from({ length: 14 }, (_, k) => [`R${k}`, make(k)]));
+    const args = { symbols: Object.keys(S), barsOf: (s) => S[s].rows, ivOf: (s) => S[s].iv, reportsOf: (s) => S[s].events };
+    const r = rivalTest(args), of = (g, m) => r.groups.find((x) => x.id === g).models.find((x) => x.model === m);
+    ok(r.verdict === "better" && of("all", "price").vsBase > 20 && of("all", "price").t >= r.bar, "an option price that knows the month ahead wins");
+    ok(of("due", "report").vsBase > 5 && of("none", "report").vsBase === 0 && of("none", "report").t === null, "setting the report day apart helps when one is due and changes nothing otherwise");
+    eq(of("all", "recent").vsBase, 0, "the baseline is the last 20 and 60 sessions"); eq(r.groups[0].n, r.groups[1].n + r.groups[2].n, "every row is due or not due");
+    ok(r.dates < r.rows / 10, "stocks are scored on the same days");
+    // No look-ahead: changing every day after a forecast changes its outcome, not the forecast.
+    const cut = cal.length - 1 - VOL_H, one = { ...args, symbols: ["R0"] };
+    const was = volParts.rivalRows(one).at(-1), now = volParts.rivalRows({ ...one, barsOf: (s) => S[s].rows.map((b, i) => (i > cut ? { ...b, c: b.c * (i % 2 ? 1.5 : 1) } : b)) }).at(-1);
+    eq([was.d, now.d], [cal[cut], cal[cut]], "the newest forecast is 21 sessions back"); eq(now.f, was.f, "later prices never reach a forecast"); ok(now.real > was.real * 2, "but they are its outcome");
+    eq(rivalTest({ ...args, ivOf: () => [] }).status, "no-data", "no saved option price, no test"); eq(rivalTest({ ...args, ivOf: () => [] }).verdict, "collecting", "and no verdict");
+    const flip = rivalTest({ ...args, ivOf: (s) => S[s].iv.map((e) => ({ ...e, iv: 0.04 })) });
+    eq(flip.verdict, "worse", "an option price that is far off loses");
+    // The report's reaction day: before the open moves that day, after the close the next.
+    const { reportMoves } = volParts, px = volParts.prep([{ t: "2026-03-02", c: 100 }, { t: "2026-03-03", c: 101 }, { t: "2026-03-04", c: 111 }, { t: "2026-03-05", c: 112 }]);
+    eq(reportMoves(px, [{ date: "2026-03-03", session: "PM" }]).map((x) => x.i), [1], "after the close: the next day's move");
+    eq(reportMoves(px, [{ date: "2026-03-04", session: "AM" }]).map((x) => x.i), [1], "before the open: the same day's");
+    eq(reportMoves(px, [{ date: "2026-03-04", session: "TBD" }]).map((x) => x.i), [1], "no time given: the larger of the two");
+    eq(reportMoves(px, [{ date: "2026-02-01", session: "AM", movePct: -0.05 }, { date: "2026-04-01", session: "AM" }]), [{ i: -1, move: 0.05 }], "an older report still counts toward the usual move; a future one is left out");
+  }
 
   // --- factors ----------------------------------------------------------------------------------------
   const fac = p.factors;

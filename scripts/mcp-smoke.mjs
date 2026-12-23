@@ -1231,6 +1231,10 @@ async function tool(name, args, opts) {
   // Shares.
   const sh = (await tool("evaluate_position", { symbol: "NVDA", kind: "shares", quantity: 150, cost: 180 }, ko)).structuredContent;
   assert.equal(sh.results.position.pnl_usd, Math.round((101 - 180) * 150), "live stock quote");
+  // The swing forecast from option prices has its own switch (2026-12-23).
+  assert.ok(off.results.expected_value.swing_forecast.with_plan.vol_pct > 0 && off.results.version === 2, "says how far the stock is expected to swing, and from what");
+  const oldSwing = (await tool("evaluate_position", { ...args, live: false }, { headers: ko.headers, extra: { MCP_OWNER_KEY: kKey, MCP_POSITION_IV_FORECAST: "0" } })).structuredContent;
+  assert.ok(oldSwing.results.expected_value.swing_forecast === undefined && oldSwing.results.version === 1, "MCP_POSITION_IV_FORECAST=0 goes back to the last 20 and 60 sessions");
   // Switch off: hidden.
   const offSw = { headers: ko.headers, extra: { MCP_OWNER_KEY: kKey, MCP_POSITION_EVAL: "0" } };
   assert.ok(!(await rpc("tools/list", {}, offSw)).body.result.tools.some((t) => t.name === "evaluate_position"), "the switch removes the tool");
