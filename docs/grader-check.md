@@ -4,9 +4,10 @@ A one-time test, approved by the Owner on 2026-12-22 for about $6 of AI use.
 
 The Top Picks grader (Sonnet) makes the last call on every pick. Its question
 opens with our own grade, and its instructions say an engine has "ALREADY graded
-the name". Research on AI and human judges finds that a judge who is shown an
-answer first tends to agree with it. If ours does, its grade adds little: it
-repeats our number in better words. This test measures that.
+the name". In published tests some AI models lean toward a number they are shown
+first and others do not (Bini and others, 2026, arXiv 2602.09362), so ours has to
+be tested. If it leans, its grade adds little: it repeats our number in better
+words.
 
 **Report only.** It changes no pick, grade, gate or trade, and nothing on the
 live side reads its file.
