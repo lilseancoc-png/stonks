@@ -1914,9 +1914,10 @@ numbers `grades-daily.json` keeps. Nothing scores.
 
 **Measured.** `lib/shadow-research.mjs` runs in every full bake and in
 `regen-picks`: for each logged key, the rank correlation with each name's
-forward 5- and 10-session return on every shadow day (mean over all days,
-halves in date order, a partial correlation with the grade total held fixed,
-and a t-statistic on non-overlapping days), plus the same key on the decided
+**adjusted move** over the next 5 and 10 sessions on every shadow day (mean
+over all days, halves in date order, a partial correlation with the grade
+total held fixed, and a t-statistic on non-overlapping days beside each
+number), plus the same key on the decided
 Top Picks trades that froze it (side-signed value against option P&L). The
 market gauges get one time-series read each against SPY's forward 10
 sessions. The table rides `grade-research.json` (`shadow`) and the Owner Lab
@@ -1925,7 +1926,28 @@ and the board's "Shadow signals" test reads pass / fail from the agreed bar:
 40 or more shadow days and 30 or more decided trades, a 10-day IC of 0.03 or
 more with the same sign in both halves, and the same sign at 0.02 or more
 after the grade. A key that clears it is a candidate; the owners promote.
-CLI: `node scripts/diagnose-grade-ic.mjs`. Test: `npm run test:shadow-research`.
+Test: `npm run test:shadow-research`. (`node scripts/diagnose-grade-ic.mjs`
+prints an older offline version on raw returns.)
+
+*One yardstick (2026-12-22, `lib/ic-bar.mjs`).* The adjusted move is the
+stock's return less its own 60-session beta x SPY's, less its sector peers'
+average: the residual the grade research has always scored the grade on
+(`adjustedMovesAt` in `lib/grade-research.mjs`). Until this date shadow keys
+and the loop's inputs were scored on raw returns, which pays a key for picking
+high-beta names in a rising market. The event read uses the same move; market
+gauges still face SPY's own return, and the trade read the option P&L. The bar
+also gained two limits, because in a simulation the old one passed about four
+in ten keys that were pure noise: a **t of 2.5 or more** either way on days
+whose 10-session windows do not overlap, and a **10% false-discovery check**
+(Benjamini-Hochberg, Student t p values) over every key with 40 or more days.
+A key that is large and stable but not there yet reads "No clear answer", not
+"Fails". The price is slow verdicts: 40 days hold four windows that do not
+overlap. In a simulation of 37 keys the new bar passes about 1 in 300 noise
+keys, and a key with a true IC of 0.05 passes only about 1 time in 5 after 500
+days, so a key that has history should be judged on the bench first. Without SPY closes in a build the table falls
+back to raw returns and says so (`move: "raw"`). The board's rank-skill line
+shows the grade on the same move with its t (`gradeRankIc`); the two dated
+direction-skill tests keep the raw move they were registered on.
 
 **Switch-guarded hooks (all off).** Three hooks exist in code so a promotion
 is a variable flip with a dated divider, not a code change; `daily.yml`
@@ -1944,6 +1966,60 @@ snapshot) on the Owner-only
 `picks.json` row and in the scored record the grader sees. `regen-picks`
 reads `crowd.json` from disk for the same context. Nothing here feeds a
 grade point; the direction-skill test on Dec 7 comes first.
+
+## Order flow test signals, December 22, 2026
+
+Three additions to the shadow log and its Evidence board table, from the order
+flow research of 2026-12-20. All three are measured only: no grade, gate, pick
+or engine reads them. No AI call and no new download.
+
+**Option-to-stock volume (O/S), keys `osr` and `osd`** (shadow version 12,
+`lib/option-stock-volume.mjs`). `osr` is a stock's option volume for one
+session over every strike the bake downloads (contracts x 100) as a % of its
+share volume. `osd` is that number against the stock's own average over its
+last 20 logged sessions (10 needed). The low side is the bullish side: Johnson
+and So (2012, Journal of Financial Economics) found US stocks with the lowest
+O/S beat those with the highest over the next week. Expect little: in the Open
+Source Asset Pricing rebuild of that signal (monthly, smallest companies left
+out) low minus high made 0.63% a month in 1996-2010 (t 1.7) and 0.08% from 2011
+to September 2025 (t 0.4). So it is logged, and earns points only on its own
+record. The board ranks `osr`
+across stocks on the same day, so the two keys are the two comparisons the
+research asked for: against other names, and against the stock itself.
+
+- Only a finished session is logged, read at least five minutes after its
+  close. A build during the day carries the session before; the block's `osDay`
+  names the session.
+- Only contracts whose last trade was that session count, because Yahoo keeps
+  showing an old volume until a contract trades again.
+- The side is fixed in advance (`OS_WANT`): a read where high O/S does better
+  fails instead of clearing the bar. O/S has no event-day column, because it is
+  over zero every day.
+- Funds are left out (`fundCheck`; DRAM, filed under Semis, too). The bake reads up to 14 expirations a name, so a name
+  with more has its far-dated volume left out every day alike.
+- No history is filled in: the saved chains keep strikes within 50% of the
+  price and carry no trade date per contract, so past days would not match.
+
+**Dealer gamma is scored on move size, key `gxn`**
+(`lib/shadow-move-size.mjs`; the key itself comes from
+`lib/gamma-history.mjs`). When dealers hold positive gamma they trade against
+the move, so the stock should move less, up or down alike. A direction test
+would fail that idea for the wrong reason. So the board scores it against the
+size of the next five sessions' move: the move after market beta and sector are
+taken out, without its sign, over the stock's own usual five-session move (its
+daily standard deviation over the last 20 sessions x the square root of 5).
+Funds are left out: with the market taken out an index fund barely moves
+whatever its gamma, so it would pass the test on its own.
+"Tells move size" needs 40 days, an average rank correlation of -0.05 or lower
+with both halves negative, t -2.5 or lower on days whose windows do not
+overlap, and -0.02 left with `vrp` held fixed (what option prices already say).
+It never counts among the keys that pass or fail the direction bar, nor as one
+of the tries in that bar's false-discovery check, and the self-improving
+loop's "add an input" paper test skips it.
+
+FINRA short-sale volume (`sv`, `svz`) stays logged; the Flow engine stopped
+scoring it the same day (docs/engines.md "Order flow clean-up"). Test:
+`node scripts/order-flow-signals-smoke.mjs`.
 
 ## Self-improving loop, November 9, 2026
 

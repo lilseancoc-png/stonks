@@ -16,6 +16,8 @@ import { resolve, basename } from 'node:path';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { LEAGUE_SOURCES } from '../lib/sports/leagues.mjs';
 import { refreshNBATracking } from '../lib/sports/nba-tracking.mjs';
+import { loadFeedHealth } from '../lib/sports/feed-health.mjs';
+import { budgetFor } from '../lib/sports/propline-budget.mjs';
 import { marketCheckOn } from '../lib/sports/soccer-market-check.mjs';
 
 const MAX_BYTES = 80 * 1024 * 1024;
@@ -85,7 +87,7 @@ async function main() {
     // history", "Sports stale-line flag", "Soccer closing-odds check", and
     // since 2026-12-11 "Sports probability ranges"): read
     // once; an env value already set wins; an unreadable file leaves them on.
-    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS', 'SPORTS_DISTRIBUTIONS'];
+    const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_STALE_LINE', 'SPORTS_MARKET_CHECK', 'SPORTS_BOOK_STUDY', 'SPORTS_PM_FUTURES', 'SPORTS_BEST_BETS', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PROPLINE_BUDGET'];
     if (SITE_KEYS.some((k) => process.env[k] == null)) {
       try {
         const { runtimeEnvOverrides, OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
@@ -102,8 +104,16 @@ async function main() {
   const result = await ingestLeague({ adapter, store, fetchText: fetcher, log: (m) => console.log(m), dryRun, kalshi, marketCheck });
   if (sport === 'nba' && !args['source-dir'] && !dryRun) {
     try {
-      const tracking = await refreshNBATracking({ store, apiKey: process.env.PROPLINE_API_KEY });
-      console.log('NBA player tracking:', JSON.stringify(tracking));
+      // PropLine request budget (2026-12-22): one request per new final game,
+      // so a short day reads 12 games at most from `low` and none at `stop`
+      // (the rest wait for the next run; the record keeps what it has).
+      const budget = budgetFor(await loadFeedHealth(store).catch(() => null), 'nba');
+      const cap = budget.level === 'stop' ? 0 : budget.level === 'low' ? 12 : null;
+      if (cap === 0) console.log(`NBA player tracking: skipped, PropLine budget ${budget.level} (key ${budget.used}/${budget.limit} today)`);
+      else {
+        const tracking = await refreshNBATracking({ store, apiKey: process.env.PROPLINE_API_KEY, ...(cap != null ? { limit: cap } : {}) });
+        console.log('NBA player tracking:', JSON.stringify(tracking) + (cap != null ? ` (PropLine budget ${budget.level}: ${cap} games at most)` : ''));
+      }
     } catch (err) {
       console.log('::warning::NBA player tracking refresh unavailable' + (Number.isInteger(err?.status) ? ' (HTTP ' + err.status + ')' : ''));
     }
