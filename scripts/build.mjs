@@ -193,6 +193,7 @@ import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
 import { deskControls, webullFillSummary } from '../lib/owner-desk-state.mjs';
 import { BRIEF_ACCESS_POLICY_VERSION } from "../lib/public-data-policy.mjs";
 import { buildBriefExtendedHours, extendedSessionForKind } from "../lib/brief-extended-hours.mjs";
+import { EARNINGS_AFTER_HOURS_KEY, stampAfterHoursReads } from "../lib/earnings-after-hours.mjs";
 import { contentAssetVersion } from "../lib/asset-version.mjs";
 import { scoreSectorGrowth, growthProfileKeyFor, GROWTH_PROFILES } from "../lib/sector-growth.mjs";
 import { IV_RICHNESS, IV_RICHNESS_VERSION } from "../lib/iv-richness.mjs";
@@ -257,6 +258,7 @@ import { readForcedLiquidation, refreshForcedLiquidation, writeForcedLiquidation
 import { fetchPartyBars, refreshPartyTracker } from './refresh-party-tracker.mjs';
 import { emptyLeverageDistress, readLeverageDistress, refreshLeverageDistress, writeLeverageDistress } from './refresh-leverage-distress.mjs';
 import { withYahooTimeout, withYahooCallTimeouts } from "../lib/yahoo.mjs";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { yahooQuoteProvenance } from "../lib/quote-provenance.mjs";
 import { prepareTranscriptInput, transcriptListOverruns, transcriptCharacterBudget, salvageTruncatedJson } from "../lib/transcript-input.mjs";
 import { UNIFIED_SIGNAL_KEY } from "../lib/unified-signal.mjs";
@@ -312,7 +314,13 @@ import {
 // the crumb flow complete normally.
 // Every data call is time-limited (withYahooCallTimeouts, 30 s); before
 // 2026-11-22 only the LEAPS chain read was.
-const yahooFinance = withYahooCallTimeouts(new YahooFinance({
+// Every data call also passes the Yahoo lockout breaker
+// (lib/yahoo-session.mjs, 2026-12-22): after 5 crumb or 429 errors in a row
+// it holds all Yahoo calls 3 minutes, clears the cached crumb (yahoo-finance2
+// 3.x caches a failed crumb request for the whole process, which is how the
+// 2026-12-17 close bake lost all 83 names) and lets one call probe. One pause
+// per build. It wraps outside the 30 s timeouts so a pause is not a timeout.
+const yahooTimedClient = withYahooCallTimeouts(new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -322,6 +330,7 @@ const yahooFinance = withYahooCallTimeouts(new YahooFinance({
     },
   },
 }));
+const { client: yahooFinance, breaker: yahooLockout } = yahooClientWithBreaker(yahooTimedClient, { label: "Yahoo" });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -7504,6 +7513,7 @@ function upsertEarningsEvent(events, ev, overwriteStamps = false) {
     delete near.closeBefore; delete near.openAfter; delete near.closeAfter;
     delete near.movePct; delete near.gapPct; delete near.week1Pct;
     delete near.pre10Pct; delete near.pre15Pct;
+    delete near.ahMovePct; delete near.ahAtIso;
     near.week1Done = false;
   }
   if (ev.session && ev.session !== "TBD") {
@@ -7980,6 +7990,9 @@ export function attachEarningsHx(chains, store, nowMs = Date.now()) {
         week1Pct: ev.week1Pct ?? null,
         pre10Pct: ev.pre10Pct ?? null,
         pre15Pct: ev.pre15Pct ?? null,
+        // The 19:00 ET after-hours read of an after-close print (a fraction,
+        // like movePct; lib/earnings-after-hours.mjs).
+        ahMovePct: ev.ahMovePct ?? null,
         // Official-call guidance is the only guidance source the narrative
         // earnings checkpoint is allowed to score. News-derived guidance is
         // retained for the Earnings Tracker but cannot confirm/invalidate a
@@ -11900,7 +11913,7 @@ export function capexCohortYoy(companies) {
 // reported print date) and `fetchFxBars` (currency → Yahoo "<CUR>=X" daily
 // bars) keep guidance and stale-SEC names current; all three are optional and
 // free (no AI, no paid source).
-export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null } = {}) {
+export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null, reuseSecSameDay = true } = {}) {
   const companies = [];
   const missing = [];
   const fxCache = new Map();
@@ -11937,7 +11950,23 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
       return null;
     }
   })();
-  for (const ticker of AI_CAPEX_TICKERS) {
+  // SEC's capex and revenue facts change only when a company files, so they
+  // are read once per ET day (2026-12-22; about 60 SEC calls a build before).
+  // Later builds that day reuse the morning's companies and rebuild only the
+  // guidance, the outlook and the totals, which read this build's briefs and
+  // closes. A carried (stale) copy or a changed name list reads SEC again.
+  const secDay = etDateKey(new Date(Date.parse(builtAtIso) || Date.now()));
+  const priorNames = new Set([...(prior?.companies || []).map((c) => c.ticker), ...(prior?.missing || [])]);
+  const reuseSec = reuseSecSameDay && prior && !prior.stale && prior.secReadDate === secDay
+    && Array.isArray(prior.companies) && prior.companies.length > 0
+    && AI_CAPEX_TICKERS.every((t) => priorNames.has(t));
+  // A name SEC did not answer for is asked again every build.
+  if (reuseSec) {
+    for (const c of prior.companies) if (AI_CAPEX_TICKERS.includes(c.ticker)) companies.push({ ...c, guidance: null });
+    console.log(`  · AI CapEx: SEC facts already read today (${secDay}); reusing ${companies.length} companies`);
+  }
+  const reused = new Set(companies.map((c) => c.ticker));
+  for (const ticker of AI_CAPEX_TICKERS.filter((t) => !reused.has(t))) {
     const cik = cikMap ? cikMap.get(ticker) : null;
     if (!cik) { missing.push(ticker); continue; }
     let reduced = { annual: [], ttm: null };
@@ -12147,7 +12176,7 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
   };
   // Rank companies by latest-FY spend (biggest spenders first) for the table.
   companies.sort((a, b) => b.fyLatest.val - a.fyLatest.val);
-  return { builtAtIso, companies, totals, missing, stale: false };
+  return { builtAtIso, secReadDate: reuseSec ? prior.secReadDate : secDay, ...(reuseSec ? { secReused: true } : {}), companies, totals, missing, stale: false };
 }
 
 async function readPriorAiCapex() {
@@ -41653,6 +41682,12 @@ async function main() {
   const got = Object.keys(chains).length;
   const rate = got / TICKERS.length;
   console.log(`Got ${got} / ${TICKERS.length} tickers (${(rate * 100).toFixed(0)}%).`);
+  {
+    const lk = yahooLockout.stats();
+    if (lk.lockoutErrors || lk.pauses || lk.resets) {
+      console.log(`Yahoo lockout breaker: ${lk.lockoutErrors} crumb/429 errors, ${lk.pauses} pause(s), ${lk.resets} session reset(s), probe ${lk.recovered ? "answered" : lk.stillLocked ? "refused" : "not needed"}.`);
+    }
+  }
   if (rate < MIN_SUCCESS_RATE) {
     throw new Error(
       `Only ${got} / ${TICKERS.length} tickers fetched (need ≥${Math.ceil(MIN_SUCCESS_RATE * TICKERS.length)}). ` +
@@ -42192,6 +42227,15 @@ async function main() {
     await updateEarningsEventsHistory(earningsHxStore, chains, ivHistory);
   } catch (err) {
     console.log(`Earnings-history update failed (keeping prior store): ${err.message}`);
+  }
+  // The 19:00 ET after-hours read (scripts/earnings-after-hours.mjs, job-owned,
+  // read before the wipe): each priced evening move goes on its print.
+  const earningsAfterHoursFile = await readPriorDataJson(EARNINGS_AFTER_HOURS_KEY);
+  try {
+    const { stamped } = stampAfterHoursReads(earningsHxStore, earningsAfterHoursFile);
+    if (stamped) console.log(`Earnings history: ${stamped} after-hours move(s) from the 19:00 ET read stamped on their prints`);
+  } catch (err) {
+    console.log(`After-hours earnings read not folded in: ${err.message}`);
   }
   try{
     const revenue=await backfillEarningsRevenue({store:earningsHxStore,chains:Object.fromEntries(Object.entries(chains).map(([s,d])=>[s,{...d,sector:SECTORS[s]}])),cikMap:await fetchCikMap(),readSec:readOwnershipSec,asOf:etDateKey()});
@@ -45721,6 +45765,8 @@ async function main() {
     // after the data wipe, so it was always reported missing; use the copy read
     // before the wipe (audit 2026-11-12).
     if (!sourcePayloads.has(OVERNIGHT_PREOPEN_KEY) && overnightPreopenFile) sourcePayloads.set(OVERNIGHT_PREOPEN_KEY, { payload: overnightPreopenFile });
+    // Same for the 19:00 ET after-hours earnings read (2026-12-22).
+    if (!sourcePayloads.has(EARNINGS_AFTER_HOURS_KEY) && earningsAfterHoursFile) sourcePayloads.set(EARNINGS_AFTER_HOURS_KEY, { payload: earningsAfterHoursFile });
     // The Webull data logs are request-time files read before the wipe
     // (webullW3): report the newest session each holds. A log switched off
     // in Owner Settings reads as written with no date; one that is on but
