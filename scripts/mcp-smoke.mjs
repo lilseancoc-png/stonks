@@ -1573,4 +1573,60 @@ async function tool(name, args, opts) {
   assert.equal(writeAttempts.length, 0, "prompts write nothing");
 }
 
+// ---- MCP Apps answer cards (2026-12-22) ----
+{
+  const { APP_CARDS, UI_MIME, cardHtml } = await import("../lib/mcp/apps.mjs");
+  const { TOOLS: ALL } = await import("../lib/mcp/tools.mjs");
+  for (const c of APP_CARDS) {
+    assert.ok(ALL.some((t) => t.name === c.tool), `${c.name} reads a real tool`);
+    assert.match(c.uri, /^ui:\/\/mingstreet\/[a-z-]+\.html$/);
+    const html = cardHtml(c);
+    assert.ok(html.startsWith("<!DOCTYPE html>"), "an HTML5 document");
+    assert.ok(Buffer.byteLength(html) < 40_000, `${c.name} stays small`);
+    for (const bad of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /innerHTML/, /<script[^>]+src=/i, /<link[^>]+href=/i, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/, /tools\/call/, /ui\/open-link/, /eval\(/]) {
+      assert.ok(!bad.test(html), `${c.name}: no ${bad}`);
+    }
+  }
+  const aKey = "a".repeat(20) + randomBytes(16).toString("hex");
+  const ao = { headers: { authorization: `Bearer ${aKey}` }, extra: { MCP_OWNER_KEY: aKey } };
+  const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
+  const metaOf = (list, name) => list.find((t) => t.name === name)?._meta;
+  const ownerTools = (await rpc("tools/list", {}, ao)).body.result.tools;
+  for (const c of APP_CARDS) {
+    assert.deepEqual(metaOf(ownerTools, c.tool), { ui: { resourceUri: c.uri }, "ui/resourceUri": c.uri }, `${c.tool} links its card`);
+  }
+  assert.equal(ownerTools.filter((t) => t._meta).length, APP_CARDS.length, "only the card tools carry _meta");
+  const ownerRes = (await rpc("resources/list", {}, ao)).body.result.resources;
+  assert.deepEqual(ownerRes.map((r) => r.uri).sort(), APP_CARDS.map((c) => c.uri).sort());
+  for (const r of ownerRes) assert.equal(r.mimeType, UI_MIME);
+  const pubRes = (await rpc("resources/list", {}, pub)).body.result.resources.map((r) => r.uri);
+  assert.deepEqual(pubRes, ["ui://mingstreet/price-chart.html"], "public callers see only the public card");
+  assert.equal((await rpc("resources/list", {}, { headers: {} })).statusCode, 401, "signed out with public access off");
+  const read = await rpc("resources/read", { uri: "ui://mingstreet/price-chart.html" }, pub);
+  const content = read.body.result.contents[0];
+  assert.equal(content.mimeType, UI_MIME);
+  assert.equal(content.uri, "ui://mingstreet/price-chart.html");
+  assert.equal(content.text, cardHtml(APP_CARDS[0]));
+  assert.deepEqual(content._meta, { ui: { prefersBorder: true } });
+  const hidden = (await rpc("resources/read", { uri: "ui://mingstreet/position-check.html" }, pub)).body.error;
+  const missing = (await rpc("resources/read", { uri: "ui://mingstreet/nope.html" }, pub)).body.error;
+  assert.equal(hidden.code, -32002, "an Owner card is not found for a public caller");
+  assert.equal(hidden.message.replace("position-check", "x"), missing.message.replace("nope", "x"), "same answer as a card that does not exist");
+  assert.equal((await rpc("resources/read", {}, pub)).body.error.code, -32002);
+  // Switches: Sports off drops the game-day card; MCP_APPS=0 drops every card and link.
+  const noSports = (await rpc("resources/list", {}, { ...ao, extra: { ...ao.extra, SPORTS_ENABLED: "0" } })).body.result.resources.map((r) => r.uri);
+  assert.ok(!noSports.includes("ui://mingstreet/game-day.html") && noSports.length === APP_CARDS.length - 1);
+  const off = { ...ao, extra: { ...ao.extra, MCP_APPS: "0" } };
+  assert.equal((await rpc("tools/list", {}, off)).body.result.tools.filter((t) => t._meta).length, 0, "MCP_APPS=0 drops the links");
+  assert.deepEqual((await rpc("resources/list", {}, off)).body.result.resources, []);
+  assert.equal((await rpc("resources/read", { uri: "ui://mingstreet/price-chart.html" }, off)).body.error.code, -32002);
+  // The tool answers are unchanged: the card reads the same result as the model.
+  const ph = await tool("get_price_history", { ticker: "NVDA" }, pub);
+  assert.ok(ph.content[0].type === "text" && ph.structuredContent.results.bars.length, "text answer kept for apps without cards");
+  // The version hash covers the cards.
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS, undefined, APP_CARDS.slice(1)), "removing a card changes the hash");
+  assert.notEqual(toolCatalogHash(), toolCatalogHash(TOOLS, undefined, APP_CARDS.map((c, i) => (i === 0 ? { ...c, title: c.title + "!" } : c))), "a changed card changes the hash");
+  assert.equal(writeAttempts.length, 0, "cards write nothing");
+}
+
 console.log("mcp-smoke: ok");
