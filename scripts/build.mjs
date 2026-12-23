@@ -84,6 +84,7 @@ import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/new
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
 import { mlRankerEnabled, mlRankRows, addMlRankToShadow, loadMlModel } from "../lib/ml-ranker.mjs";
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
+import { captureForGraderCheck } from "../lib/grader-check.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, newsPositionPutsEnabled, newsPutRuleVersion, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
@@ -30107,7 +30108,7 @@ export async function readPriorPicks() {
 // 3.6 Flash keeps the full-model judgment tier while lowering billed
 // output/thinking tokens vs 3.5 Flash ($7.50/M vs $9.00/M as of 2026-07-25).
 // Google also positions it as the stronger chart/multimodal reasoner.
-const AI_THESIS_MODEL = insightModel(process.env.AI_THESIS_MODEL || "gemini-3.6-flash", "analysis");
+export const AI_THESIS_MODEL = insightModel(process.env.AI_THESIS_MODEL || "gemini-3.6-flash", "analysis");
 // WEB-SEARCH GROUNDING (2026-07-10, owner directive): before grading, each
 // cache-miss name gets ONE Google-Search-grounded research call so the grader
 // judges on live news (fresh catalysts, analyst moves, breaking developments the
@@ -30207,7 +30208,7 @@ const THESIS_GOLD_EXAMPLES =
     : "Strategy: gold-option IV is currently ELEVATED → SELL premium via a bear (put) CREDIT spread (sell the higher-strike put, buy a further-OTM put for protection) to harvest the rich IV while staying bearish; if IV were neutral/low, prefer a put DEBIT spread instead. ") +
   "WHAT MAKES A GOOD THESIS: answer 'why does this setup have an EDGE right now, and what has to happen for us to be right?' A high grade alone won't carry a trader through normal noise or a drawdown — the thesis must give a REASON to enter, a way to MONITOR whether it's working, and clear INVALIDATION so they know when to exit. Never just restate the grade — explain the NARRATIVE behind why the grade is high and why the trade fits current conditions. Be CLEAR, logically cause→effect, SPECIFIC (not vague/generic), TESTABLE (explicit confirmation + invalidation), and ACTIONABLE (it leads to a specific strategy). The thesis COMPLEMENTS the grade. ";
 
-const THESIS_SYSTEM =
+export const THESIS_SYSTEM =
   "You are a senior options strategist writing a detailed, ticker-specific investment THESIS for a 1–2 week directional options trade. A quantitative engine has ALREADY graded the name and chosen the direction — do NOT re-decide the direction. Your job is to tell the STORY behind the trade: weave the supplied data into a clear cause-and-effect narrative that explains WHY the grade is high, WHY the edge exists right NOW, what would confirm it, and what would prove it wrong. A high grade alone does not give a trader conviction to hold through noise — a good thesis does, by giving them a reason to enter, a way to monitor whether it's working, and clear exits. " +
   "COMPLEMENT the grade, never just restate it: don't say 'RSI is 28 so it's oversold' — explain the situation that produced that reading and why it resolves in the trade's favour. Weave the actual NUMBERS into the prose (specific price levels, % moves, growth rates, analyst targets, IV percentile, the named headline/catalyst) so the case is concrete and testable, not generic. " +
   "Decide for yourself which of the supplied factors — company fundamentals, news/catalysts, technicals & flow, and the cross-asset MACRO backdrop (interest rates, the dollar, the Fed path, inflation, geopolitics) — are LOAD-BEARING for THIS specific business, and build the story around those; ignore factors that don't move this kind of name. Connect macro to the company causally: a consumer-discretionary name lives on rates + inflation via real consumer spending; a high-multiple grower is long-duration and feels long yields + the dollar; an energy name tracks crude; a homebuilder tracks the Fed path; a gold ETF lives on real yields + the haven bid. " +
@@ -30605,7 +30606,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   return L.join("\n");
 }
 
-function parseThesisResponse(text) {
+export function parseThesisResponse(text) {
   if (!text) return null;
   const stripped = String(text).replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const fb = stripped.indexOf("{"), lb = stripped.lastIndexOf("}");
@@ -31077,6 +31078,26 @@ export function aiGraderMode(env = process.env) {
   return hasInsightKey(env) ? "live" : "keyless";
 }
 
+// The final grader's request. The live grade and the blind check of the grader
+// (lib/grader-check.mjs) both build it here, so the check always asks the same
+// model with the same settings.
+// The final grader deliberates (a real thinking budget: this call decides
+// grade + entry on a few names a build, so quality > tokens); maxOutputTokens
+// covers thinking + the JSON payload (thinking tokens count against it).
+// AI_THESIS_THINK overrides.
+// The ~5,200-token instructions are the same for every name in a run, so
+// Claude reads them from its prompt cache after the first call (cost review
+// 2026-12-04; same mark as the news read). Gemini ignores it;
+// AI_CLAUDE_PROMPT_CACHE=0 drops the mark.
+export function thesisGraderRequest(model, userMsg, system = THESIS_SYSTEM) {
+  return {
+    model,
+    config: { systemInstruction: system, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
+    contents: userMsg,
+    cacheSystem: isClaudeModel(model) && AI_CLAUDE_PROMPT_CACHE,
+  };
+}
+
 export async function generateAiTheses(preScored, macroBackdrop, opts = {}, priorCache = {}) {
   const next = {}, map = {};
   const mode = aiGraderMode();
@@ -31169,34 +31190,21 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
     try {
       // Step 1 — grounded research (live Google Search); null degrades to ungrounded.
       const research = AI_THESIS_SEARCH ? await fetchThesisWebResearch(ai, r, side) : null;
-      const userMsg = buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
-        macroGraderBlock(r, side, graderMacroContext) +
+      const messageFor = (tradeSide) => buildThesisUserMessage(r, tradeSide, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
+        macroGraderBlock(r, tradeSide, graderMacroContext) +
         creditGraderBlock(r) +
         brokerGraderBlock(r) +
-        (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
-        fullPicture(r, side) +
+        (PICKS_CROWD_GRADER ? crowdGraderBlock(r, tradeSide, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
+        fullPicture(r, tradeSide) +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
         (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
+      const userMsg = messageFor(side);
       let response = null, model;
       for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
         model = aiModelForAttempt(AI_THESIS_MODEL, attempt);
         try {
           await acquireAiSlot({ pickLevel: true });
-          response = await ai.generateContent({
-            model,
-            // The final grader deliberates (a real thinking budget — this call
-            // decides grade + entry on ≤14 names/build, so quality > tokens);
-            // maxOutputTokens is raised to cover thinking + the JSON payload
-            // (thinking tokens count against it). AI_THESIS_THINK overrides.
-            config: { systemInstruction: THESIS_SYSTEM, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
-            contents: userMsg,
-            // The ~3,500-token instructions are the same for every name in a
-            // run, so Claude reads them from its prompt cache after the first
-            // call (cost review 2026-12-04; same mark as the news read). The
-            // request text is unchanged, so the grade is too. Gemini ignores
-            // it; AI_CLAUDE_PROMPT_CACHE=0 drops the mark.
-            cacheSystem: isClaudeModel(model) && AI_CLAUDE_PROMPT_CACHE,
-          });
+          response = await ai.generateContent(thesisGraderRequest(model, userMsg));
           recordAiUsage({ model, callType: "pick-thesis", symbol: r.sym, usage: response?.usageMetadata });
           break;
         } catch (err) {
@@ -31218,6 +31226,10 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         if (um) parsed.usage = { in: um.promptTokenCount || 0, out: um.candidatesTokenCount || 0, th: um.thoughtsTokenCount || 0, cached: um.cachedContentTokenCount || 0 };
         map[k] = parsed;
         next[k] = { sig, decisionGuardSig, ai: parsed, generatedAtIso: new Date().toISOString() };
+        // Blind check of the grader (one-time test, lib/grader-check.mjs): a
+        // copy of this finished question and grade for a later re-read. Never
+        // throws, and nothing in this build reads it back.
+        captureForGraderCheck({ r, side, ai: parsed, msg: userMsg, messageFor, signature: thesisInstructionSignature() });
       }
     } catch (err) {
       console.warn(`[picks] AI thesis for ${k} failed — ${String(err?.message || err).split("\n")[0]}`);
@@ -35385,7 +35397,7 @@ export function aiUsdCapFrom(env = {}) {
   return COST_BUDGET_DEFAULT;
 }
 // Today's estimated spend, summed per model bucket (unpriced models count 0).
-function aiUsdToday() {
+export function aiUsdToday() {
   if (!_aiUsageState || !_aiUsageState.dates) return 0;
   const byDate = _aiUsageState.dates[new Date().toISOString().slice(0, 10)];
   if (!byDate) return 0;
