@@ -1995,7 +1995,7 @@ research asked for: against other names, and against the stock itself.
 - The side is fixed in advance (`OS_WANT`): a read where high O/S does better
   fails instead of clearing the bar. O/S has no event-day column, because it is
   over zero every day.
-- Funds are left out. The bake reads up to 14 expirations a name, so a name
+- Funds are left out (`fundCheck`; DRAM, filed under Semis, too). The bake reads up to 14 expirations a name, so a name
   with more has its far-dated volume left out every day alike.
 - No history is filled in: the saved chains keep strikes within 50% of the
   price and carry no trade date per contract, so past days would not match.

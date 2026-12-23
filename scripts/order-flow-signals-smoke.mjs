@@ -4,12 +4,12 @@
 // (lib/engines/gamma-wall-check.mjs). Run by engines-smoke. No network.
 import assert from "node:assert/strict";
 import { addCandidates } from "../lib/self-loop/challengers.mjs";
-import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS, OS_WANT } from "../lib/option-stock-volume.mjs";
+import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS, OS_WANT, fundCheck } from "../lib/option-stock-volume.mjs";
 import { buildShadowSignals, SHADOW_KEYS, SHADOW_LABELS, SHADOW_SIGNAL_VERSION } from "../lib/shadow-signals.mjs";
 import { buildShadowResearch, keyStatus, partialSpearman, SHADOW_PASS } from "../lib/shadow-research.mjs";
 import { moveSizeRead, sizeStatus, usualMove, SIZE_KEYS } from "../lib/shadow-move-size.mjs";
 import { gammaWallCheck, wallCases, WALL_CHECK_SESSIONS, WALL_CHECK_MIN } from "../lib/engines/gamma-wall-check.mjs";
-import { publicChainFilePayload } from "./build.mjs";
+import { publicChainFilePayload, SECTORS, TICKERS } from "./build.mjs";
 
 let passed = 0;
 const ok = (name, fn) => { fn(); passed++; console.log(`  ok ${name}`); };
@@ -126,6 +126,10 @@ ok("size read: funds are left out, so an index fund's small leftover move can't 
   const all = size(null), stocks = size(Object.fromEntries(funds.map((f) => [f, "ETF"])));
   assert.equal(all.names, 50); assert.ok(all.ic < -0.2 && all.status === "helps", JSON.stringify(all));
   assert.equal(stocks.names, 40); assert.ok(Math.abs(stocks.ic) < 0.05 && stocks.status === "no-help", JSON.stringify(stocks));
+  // Every covered fund counts as one, DRAM (filed under Semis) included.
+  const isFund = fundCheck(SECTORS), funds2 = TICKERS.filter(isFund);
+  for (const f of ["SPY", "TLT", "HYG", "KWEB", "EWY", "DRAM"]) assert.ok(funds2.includes(f), f);
+  assert.ok(!funds2.includes("MU") && !funds2.includes("SPCX") && funds2.length < 20);
 });
 ok("size read: the status words, and nothing before 40 days", () => {
   const r = { days: 40, ic: -0.08, half1: -0.05, half2: -0.1, t: -3, partial: -0.05 };

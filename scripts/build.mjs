@@ -241,7 +241,7 @@ import { forecastCalibrationSources } from '../lib/earnings-forecast-lab.mjs';
 import { forcedLiquidationContext } from "../lib/forced-liquidation.mjs";
 import { buyoutContextFor } from "../lib/pending-buyout-guard.mjs";
 import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
-import { optionVolumeTally, optionStockReads } from "../lib/option-stock-volume.mjs";
+import { fundCheck, optionVolumeTally, optionStockReads } from "../lib/option-stock-volume.mjs";
 import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVote, flowVotesBySymbol } from "../lib/flow-direction.mjs";
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
@@ -44064,7 +44064,7 @@ async function main() {
     policyNews: policyNewsState ? policyNewsShadow(policyNewsState, { nowMs: Date.parse(builtAtIso), symbols: TICKERS }) : null,
     // Option-to-stock volume (version 12): osr / osd per stock for the last
     // finished session, this build's chains after the close, else the log.
-    optionStock: optionStockReads(chains, gradesDailyPrev?.days, { nowMs: Date.parse(builtAtIso), isFund: (s) => SECTORS[s] === "ETF" }),
+    optionStock: optionStockReads(chains, gradesDailyPrev?.days, { nowMs: Date.parse(builtAtIso), isFund: fundCheck(SECTORS) }),
   };
   console.log(shadowOpts.optionStock ? `[grades] option-to-stock volume for ${shadowOpts.optionStock.day}: ${Object.keys(shadowOpts.optionStock.rows).length} stock(s), ${Object.values(shadowOpts.optionStock.rows).filter((r) => r.osd != null).length} with their own average` : "[grades] option-to-stock volume: no finished session on file yet");
   try {
