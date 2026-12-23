@@ -7,7 +7,7 @@ import {
   transcriptSummaryGenerateConfig, parseTranscriptSummaryResponse,
 } from "./build.mjs";
 import { prepareTranscriptInput } from "../lib/transcript-input.mjs";
-import { bestBetItem, pickItem, gameItem, checkNote, promptFor, secondAsk, SYSTEM_PROMPT, AI_NOTES, AI_NOTES_MODEL } from "../lib/sports/ai-notes.mjs";
+import { AI_NOTES_MODEL } from "../lib/sports/ai-notes.mjs";
 
 const DRY = process.env.DRY === "1";
 const t0 = Date.now();
@@ -130,134 +130,56 @@ async function transcripts(n) {
 }
 
 // ---- runs ----------------------------------------------------------------
-const listCount = (v) => (Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : v == null ? 0 : 1);
-async function guard(label, fn) {
-  if (Date.now() > STOP_AT) { print("skipped (time)", label); return; }
-  try { await fn(); } catch (e) { print("failed", label, e.name, String(e.message).slice(0, 80)); }
-}
-
-const LENGTH = "\n\nLENGTH: thinking first helps you pick and check the stories; it must not make the answer longer. Keep every thesis, case, rationale and watchFor item as short as the instructions above ask: one sentence, under 200 characters (watchFor items under 140).";
-const story = (arm, input) => guard("stories " + arm.name, async () => {
-  const c = client("stories", arm);
-  const wrapped = { generateContent: (r) => c.generateContent({ ...r, config: { ...r.config, systemInstruction: r.config.systemInstruction + (arm.note || "") } }) };
-  const r = await generateMarketNarratives(wrapped, input.chains, [], input.list, input.message, { maxAttempts: 1 });
-  const n = r?.narratives || [];
-  const all = [...n, ...Object.values(r?.sectorOverviews || {})];
-  const cases = all.flatMap((x) => [x.bullCase, x.baseCase, x.bearCase, x.lifecycleOutlook?.rationale, x.lifecycleOutlook?.trigger]).filter(Boolean);
-  const watch = all.flatMap((x) => x.watchFor || []);
-  const src = input.message.replace(/,/g, "");
-  const numbers = n.flatMap((x) => (String(x.thesis).replace(/,/g, "").match(/\d+(?:\.\d+)?/g) || []));
-  const len = (a) => Math.round(a.reduce((s, x) => s + String(x).length, 0) / Math.max(1, a.length));
-  print("stories", arm.name, JSON.stringify({ stories: n.length, sectors: Object.keys(r?.sectorOverviews || {}).length, noSource: n.filter((x) => !x.sources?.length).length, sources: n.reduce((s, x) => s + (x.sources?.length || 0), 0), tickers: new Set(n.flatMap((x) => [...(x.longs || []), ...(x.shorts || [])])).size, thesisChars: len(n.map((x) => x.thesis)), caseChars: len(cases), casesCut: cases.filter((c) => c.length >= 240).length, cases: cases.length, watchCut: watch.filter((w) => w.endsWith("\u2026")).length, watch: watch.length, thesisNumbers: numbers.length, notInInput: numbers.filter((x) => !src.includes(x)).length, bearish: n.filter((x) => x.sentiment === "bearish").length }));
-});
-const brief = (arm, signals) => guard("brief " + arm.name, async () => {
-  const b = await generateBrief(client("brief", arm), "intraday", nowIso.slice(0, 10), signals);
-  print("brief", arm.name, "usable:", JSON.stringify({ summary: b.summary.length, highlights: b.highlights.length, analog: b.analog ? 1 : 0 }));
-});
-const call = (arm, t) => guard("call " + arm.name, async () => {
-  const src = prepareTranscriptInput(t.meta.text, 150000);
-  const cfg = transcriptSummaryGenerateConfig("claude");
-  const out = await client("call", arm).generateContent({ model: arm.model, config: cfg, contents: transcriptUserMessage(t.sym, t.meta, src) });
-  let ok = "no", counts = {};
-  try { const p = parseTranscriptSummaryResponse(out); const j = p.summary || p.parsed || p; ok = "yes"; counts = { financials: listCount(j.financials), guidance: listCount(j.guidance), qa: listCount(j.qa), risks: listCount(j.risks), quotes: listCount(j.quotes) }; } catch (e) { ok = "no: " + String(e.message).slice(0, 60); }
-  print("call", arm.name, "usable:", ok, JSON.stringify(counts));
-});
-
-// ---- Sports paragraphs ----------------------------------------------------
-const NAMES = {
-  nfl: { kc: "Kansas City Chiefs", buf: "Buffalo Bills", phi: "Philadelphia Eagles", dal: "Dallas Cowboys", sf: "San Francisco 49ers", det: "Detroit Lions", gb: "Green Bay Packers", bal: "Baltimore Ravens" },
-  nba: { bos: "Boston Celtics", ny: "New York Knicks", phi: "Philadelphia 76ers", mil: "Milwaukee Bucks", den: "Denver Nuggets", okc: "Oklahoma City Thunder", lal: "Los Angeles Lakers", dal: "Dallas Mavericks" },
-  soccer: { ars: "Arsenal", liv: "Liverpool", mci: "Manchester City", che: "Chelsea", rma: "Real Madrid", bar: "Barcelona", bay: "Bayern Munich", int: "Internazionale" },
-};
-const PLAYERS = {
-  nfl: ["Patrick Mahomes", "Josh Allen", "Jalen Hurts", "CeeDee Lamb", "George Kittle", "Amon-Ra St. Brown", "Josh Jacobs", "Derrick Henry"],
-  nba: ["Jaylen Brown", "Jalen Brunson", "Tyrese Maxey", "Giannis Antetokounmpo", "Nikola Jokic", "Shai Gilgeous-Alexander", "Austin Reaves", "Kyrie Irving"],
-  soccer: ["Bukayo Saka", "Mohamed Salah", "Erling Haaland", "Cole Palmer", "Kylian Mbappe", "Lamine Yamal", "Harry Kane", "Lautaro Martinez"],
-};
-const STATS = { nfl: ["receiving yards", "rush + rec yards", "passing yards", "receptions"], nba: ["points", "rebounds", "assists", "PRA"], soccer: ["shots", "shots on target", "shots", "passes attempted"] };
-const LINES = { nfl: [54.5, 71.5, 246.5, 4.5], nba: [24.5, 7.5, 5.5, 36.5], soccer: [2.5, 1.5, 1.5, 38.5] };
-function sportsItems() {
-  const out = [];
-  for (const sport of ["nfl", "nba", "soccer"]) {
-    const codes = Object.keys(NAMES[sport]);
-    for (let i = 0; i < 7; i++) {
-      const away = codes[i % 8], home = codes[(i + 1) % 8], U = (s) => s.toUpperCase();
-      const who = PLAYERS[sport][i % 8], stat = STATS[sport][i % 4], line = LINES[sport][i % 4], side = i % 2 ? "Under" : "Over";
-      const base = 0.545 + i * 0.011;
-      const p = (x) => (Math.round(x * 1000) / 10).toFixed(1) + "%";
-      const matchup = `${U(away)} @ ${U(home)}`;
-      out.push({ sport, it: bestBetItem(sport, { list: i % 3 === 2 ? "demon" : "player", game_id: "g" + i, matchup, label: `${who} ${side} ${line} ${stat}`, tier: base > 0.577 ? "clears" : "best_of_today", ...(i === 4 ? { injury: { status: "Questionable" } } : {}), why: [
-        `${3 + i} sportsbooks price ${side.toLowerCase()} ${line}: the lowest of them gives ${p(base)} (median ${p(base + 0.012)}), no-vig; ${1 + (i % 3)} of them post another number, moved to ${line} on the same curve.`,
-        i % 2 ? `The books moved from ${line + 1} to ${line - 1} since PrizePicks set ${line}; PrizePicks has not followed.` : `The books' price moved toward ${side.toLowerCase()} since PrizePicks set ${line} (${p(0.51)} → ${p(base)} Over).`,
-        i % 3 ? `Our model agrees: ${p(base + 0.02)} (forecast ${(line * 1.06).toFixed(1)}).` : `Our model says ${p(0.471)} (forecast ${(line * 0.97).toFixed(1)}), not counted: it trails a coin flip at real lines for this stat.`,
-        `Last-10 average: ${(line * 1.12).toFixed(1)}.`] }) });
-      out.push({ sport, it: bestBetItem(sport, i % 2 ? { list: "moneyline", game_id: "m" + i, matchup, label: `${U(home)} to win`, tier: "better_than_fair", why: [`${U(home)} to win at -${118 + i} (DraftKings). The other books' fair chance is ${p(0.561)}, so $1 there returns +${(1.2 + i * 0.3).toFixed(1)}% at fair.`, "DraftKings has not changed this line for 2+ hours while other books moved: check it is still up.", `Team model: ${p(0.548)}; this kind of bet has not beaten the books' own chances on held-out games.`] }
-        : { list: "spread", game_id: "s" + i, matchup, label: `${U(away)} +${2.5 + i}`, tier: "best_price", why: [`${U(away)} +${2.5 + i} at FanDuel at -${108 + i}. The books' consensus has ${U(home)} by ${(2.1 + i).toFixed(1)}, so this number comes out ${p(0.518)} (a push ${p(0.031)} of the time, left out).`, `Team model: ${p(0.506)}; this kind of bet has not beaten the books' own chances on held-out games.`] }) });
-      out.push({ sport, it: gameItem(sport, { game_id: "c" + i, text: [
-        `${matchup} | Wed Dec 23, 8:15 PM ET | ${["Arena One", "Lakeside Stadium", "Union Park"][i % 3]}`,
-        `${U(home)} favored: books ${p(0.612)} to win (-${152 + i}), model ${p(0.597)}.`,
-        `Spread ${U(home)} -${3.5 + i}: books ${p(0.502)} for ${U(home)} to cover, model ${p(0.489)}.`,
-        `Total ${sport === "nba" ? 226.5 : sport === "nfl" ? 47.5 : 2.5}: books ${p(0.507)} over, model ${p(0.531)}.`,
-        "No lean: the model and the books agree within 3 points on every market, so there is no edge on the game lines.",
-        sport === "soccer" ? "No free soccer injury report: only the posted lineup (about an hour before kickoff) says who plays." : `${U(away)} out: ${PLAYERS[sport][(i + 2) % 8]}, ${PLAYERS[sport][(i + 5) % 8]} (injured reserve).`,
-        `${U(away)} ${8 + i}-${7 - i}, 5-5 in the last 10, average margin +${(1.4 + i).toFixed(1)}. Offense ${3 + i}th, defense ${11 + i}th.`,
-        `${U(home)} ${10 + i}-${5 - (i % 5)}, 7-3 in the last 10, average margin +${(4.2 + i / 2).toFixed(1)}. Offense ${2 + i}th, defense ${6 + i}th.`,
-        `Rest: ${U(away)} 6 days since their last game, ${U(home)} 7.`,
-        `Spread moved 1.5 toward ${U(home)} (${U(home)} -2 -> -3.5): money or news on that side.`,
-        "Player overs (lowest line each player cleared in his recent games):",
-        `- ${who} (${U(away)}) over ${line} ${stat}. Cleared ${line} in 9 of his last 10 (lowest ${(line * 0.8).toFixed(1)}, typical ${(line * 1.2).toFixed(1)}); 38 of his last 50. Model ${p(0.63)} to go over (forecast ${(line * 1.1).toFixed(1)}, validated). ${U(home)} allows ${(line * 1.05).toFixed(1)} ${stat} a game (4th-most of 30): a soft matchup.`,
-      ].join("\n") }) });
-      out.push({ sport, it: pickItem(sport, { prop_id: "p" + sport + i, player_name: who, side: i % 2 ? "under" : "over", threshold: line, stat, team: away, opponent: home, model: { probability: 0.56, mean: line * 1.05 }, market: { probability: 0.588, low: 0.579, book_count: 5 }, history: { hits: 14, games: 22 }, last10: { hits: 7, games: 10 }, evidence: [
-        { label: "Opponent defense", text: `${U(home)} allows ${(line * 1.04).toFixed(1)} to this position per game vs ${(line * 0.98).toFixed(1)} league average; rank 24/30 (1 = fewest allowed).` },
-        { label: "Matchup & location", text: `Vs ${U(home)}: average ${(line * 1.1).toFixed(1)}, 3/4 cleared; away: 9/15 cleared (average ${(line * 1.02).toFixed(1)}).` },
-        { label: "Game lines", text: `Spread ${U(away)} +3.5, total ${sport === "nba" ? 226.5 : 47.5}: implied team total ${sport === "nba" ? 111.5 : 22} (in the forecast).` },
-        { label: "Workload & rest", text: "34.2 minutes last 5 vs 33.8 last 10; 2 calendar day(s) since the previous team game." }] }) });
-    }
+async function realReads(input) {
+  // One Haiku call gives each stock a side and a short read from its own headlines.
+  const names = Object.entries(input.chains).filter(([, c]) => c.news.headlines.length > 1);
+  const schema = { type: "object", properties: { reads: { type: "array", items: { type: "object", properties: { sym: { type: "string" }, sentiment: { type: "string", enum: ["bullish", "neutral", "bearish"] }, paragraph: { type: "string" } }, required: ["sym", "sentiment", "paragraph"] } } }, required: ["reads"] };
+  let usd = 0, got = 0; const count = { bullish: 0, neutral: 0, bearish: 0 };
+  for (let i = 0; i < names.length; i += 21) {
+    const part = names.slice(i, i + 21);
+    const o = await real.generateContent({ model: AI_NOTES_MODEL, contents: part.map(([sym, c]) => sym + "\n" + c.news.headlines.map((h) => "- " + h.title).join("\n")).join("\n\n"), config: { systemInstruction: "For each stock below, read its own headlines from the last week and give the sentiment for that stock over the next one to two weeks (bullish, neutral or bearish) and a two-sentence plain summary of what happened, using only the headlines.", maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: schema } });
+    usd += o.usageMetadata?.estimatedUsd || 0;
+    for (const r of JSON.parse(o.text).reads || []) { const c = input.chains[r.sym]; if (!c) continue; c.news.sentiment = r.sentiment; c.news.paragraph = r.paragraph; got++; count[r.sentiment]++; }
   }
-  return out;
+  for (const [, c] of Object.entries(input.chains)) if (c.news.headlines.length <= 1) c.news.sentiment = "neutral";
+  input.message = buildNarrativeUserMessage(input.chains, [], input.list, {});
+  print("READS", JSON.stringify({ got, ...count, usd: +usd.toFixed(4), characters: input.message.length }));
 }
-async function sports() {
-  const items = sportsItems().filter((x) => x.it);
-  const tot = { old: { ok: 0, no: 0, why: {}, words: [] }, neu: { first: 0, second: 0, no: 0, why: {}, words: [] }, usdOld: 0, usdNew: 0, err: 0 };
-  if (DRY) { print("DRY sports items", items.length); print(items[2].it.facts.join("\n")); return; }
-  const ask = async (contents) => { const o = await real.generateContent({ model: AI_NOTES_MODEL, contents, config: { systemInstruction: SYSTEM_PROMPT, maxOutputTokens: AI_NOTES.maxOutputTokens } }); return [o.text, o.usageMetadata?.estimatedUsd || 0]; };
-  const q = items.slice();
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    while (q.length && Date.now() < STOP_AT) {
-      const { sport, it } = q.shift();
-      const names = (it.teams || []).map((c) => [c, NAMES[sport][c]]).filter(([, n]) => n);
-      try {
-        const [a, ua] = await ask(promptFor(it)); tot.usdOld += ua;
-        const ca = checkNote(a, it.facts);
-        if (ca.ok) tot.old.ok++; else { tot.old.no++; tot.old.why[sport + " " + it.kind + " " + ca.why] = (tot.old.why[sport + " " + it.kind + " " + ca.why] || 0) + 1; tot.old.words.push(ca.word); }
-        const [b, ub] = await ask(promptFor(it, names)); tot.usdNew += ub;
-        let cb = checkNote(b, it.facts, names);
-        if (cb.ok) tot.neu.first++;
-        else {
-          tot.neu.words.push(cb.word);
-          const [c, uc] = await ask(secondAsk(it, names, cb)); tot.usdNew += uc;
-          cb = checkNote(c, it.facts, names);
-          if (cb.ok) tot.neu.second++; else { tot.neu.no++; tot.neu.words.push("2nd:" + cb.word); }
-          tot.neu.why[sport + " " + it.kind + " " + (cb.why || "saved")] = (tot.neu.why[sport + " " + it.kind + " " + (cb.why || "saved")] || 0) + 1;
-        }
-      } catch (e) { tot.err++; print("sports error", e.status || e.name); }
+// The grade's Sector narrative vote (scoreNarrative in build.mjs), per stock.
+function votes(narratives) {
+  return TICKERS.map((sym) => {
+    let v = 0;
+    for (const n of narratives) {
+      if (n.status !== "active" || !(n.strength >= 35)) continue;
+      const long = (n.longs || []).includes(sym), short = (n.shorts || []).includes(sym);
+      if (!long && !short) continue;
+      let s = long ? 2 : -2;
+      if (/peak|challenges|collapse/i.test(n.lifecycleStage || "")) s = Math.round(s / 2);
+      if (Math.abs(s) > Math.abs(v)) v = s;
     }
-  }));
-  print("SPORTS", JSON.stringify(tot));
+    return v;
+  });
 }
+const out = { "5.5": [], "5.6-low": [] };
+const story = (arm, input) => (async () => {
+  try {
+    const r = await generateMarketNarratives(client("stories", arm), input.chains, [], input.list, input.message, { maxAttempts: 1 });
+    const n = r?.narratives || [], v = votes(n);
+    out[arm.name].push(v);
+    const c = (f) => n.filter(f).length;
+    print("stories", arm.name, JSON.stringify({ stories: n.length, bearish: c((x) => x.sentiment === "bearish"), active: c((x) => x.status === "active"), strong: c((x) => x.strength >= 35), late: c((x) => /peak|challenges|collapse/i.test(x.lifecycleStage || "")), avgStrength: Math.round(n.reduce((s, x) => s + (x.strength || 0), 0) / Math.max(1, n.length)), longNames: new Set(n.flatMap((x) => x.longs || [])).size, shortNames: new Set(n.flatMap((x) => x.shorts || [])).size, votes: Object.fromEntries([2, 1, 0, -1, -2].map((k) => [k, v.filter((x) => x === k).length])), net: v.reduce((a, b) => a + b, 0) }));
+  } catch (e) { print("failed", arm.name, e.name, String(e.message).slice(0, 80)); }
+})();
+const pair = (a, b) => ({ same: a.filter((x, i) => x === b[i]).length, flips: a.filter((x, i) => x * b[i] < 0).length, gap: +(a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0) / a.length).toFixed(3) });
 
-// ---- the whole run --------------------------------------------------------
-const A56N = { name: "5.6-medium-short", model: NEW, think: 4096, note: LENGTH };
 const input = await storyInput();
-const s1 = Date.now();
+await realReads(input);
 await Promise.all([
-  (async () => { await story(A55, input); await story(A55, input); })(),
-  (async () => { await story(A56L, input); await story(A56L, input); })(),
-  (async () => { await story(A56N, input); await story(A56N, input); })(),
-  sports(),
+  (async () => { for (let i = 0; i < 3; i++) await story(A55, input); })(),
+  (async () => { for (let i = 0; i < 3; i++) await story(A56L, input); })(),
 ]);
-const by = {};
-for (const r of rows) { const k = r.kind + " " + r.arm; const b = by[k] ||= { n: 0, in: 0, out: 0, thought: 0, usd: 0, extra: 0, s: 0, fallback: 0 }; b.n++; for (const f of ["in", "out", "thought", "usd", "extra", "s", "fallback"]) b[f] += r[f] || 0; }
-for (const [k, b] of Object.entries(by)) print("AVG", k, JSON.stringify({ n: b.n, in: Math.round(b.in / b.n), out: Math.round(b.out / b.n), thought: Math.round(b.thought / b.n), usd: +(b.usd / b.n).toFixed(4), extra: +(b.extra / b.n).toFixed(4), s: Math.round(b.s / b.n), fallback: b.fallback }));
+const o5 = out["5.5"], o6 = out["5.6-low"];
+for (const [name, l] of [["5.5 with itself", o5], ["5.6 with itself", o6]]) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) print("PAIR", name, JSON.stringify(pair(l[i], l[j])));
+for (const a of o5) for (const b of o6) print("PAIR 5.5 with 5.6", JSON.stringify(pair(a, b)));
 print("TOTAL write-ups $" + rows.reduce((a, r) => a + r.usd, 0).toFixed(4), "seconds", Math.round((Date.now() - t0) / 1000));
 process.exit(0);
