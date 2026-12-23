@@ -11,6 +11,8 @@ import { nbaPassSummary } from '../lib/sports/nba-selection.mjs';
 import { archiveLines } from '../lib/sports/line-archive.mjs';
 import { recordLineHistory } from '../lib/sports/line-history.mjs';
 import { attachStaleLines } from '../lib/sports/stale-line.mjs';
+import { attachOutlierBooks } from '../lib/sports/outlier-book.mjs';
+import { boardRecord, boardSavable, writeSavedBoard, savedBoardLine } from '../lib/sports/saved-board.mjs';
 import { kalshiPropsLine } from '../lib/sports/kalshi-props.mjs';
 import { pickemCountsLine } from '../lib/sports/pickem-apps.mjs';
 import { OWNER_SETTINGS_KEY, runtimeEnvOverrides } from '../lib/owner-settings.mjs';
@@ -22,14 +24,17 @@ import { fetchJson } from '../lib/sports/prop-sources.mjs';
 import { sportsKey, readSportsJson, writeSportsJson } from '../lib/sports/store.mjs';
 import { readSleeper, checkNewsBeforeBooks, sleeperLine, sleeperOn, lagDates, SLEEPER_SPORTS } from '../lib/sports/sleeper.mjs';
 import { loadLineHistory } from '../lib/sports/line-history.mjs';
-import { recordFeedHealth, quotaView } from '../lib/sports/feed-health.mjs';
+import { recordFeedHealth, quotaView, loadFeedHealth } from '../lib/sports/feed-health.mjs';
+import { budgetFor, partsAfterBudget, budgetLine } from '../lib/sports/propline-budget.mjs';
 import { freezeBestBets, bestBetsOn } from '../lib/sports/best-bets.mjs';
 import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
 import { trackWeather, weatherTrackLine, weatherOn, WEATHER_SPORTS, WEATHER_RULES } from '../lib/sports/weather-track.mjs';
 import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
 import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
-import { slateGameDay } from '../lib/mcp/sports-more-tools.mjs';
+import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
+import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
+import { bestBetsView } from '../lib/sports/best-bets.mjs';
 import { readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
 import { COST_BUDGET_DEFAULT } from '../lib/running-costs.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
@@ -41,7 +46,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_PROPLINE_BUDGET'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -219,7 +224,17 @@ for (const sport of requested ? [requested] : ALL) {
     // moneylines read only rides with it (loadPropSources' gameLinesJob).
     // Leaving it out meant no soccer game line was ever archived.
     const pmRate = venueRec?.state === 'ok' ? pmUsFeeRate(venueRec) : null;
-    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), ...(pmRate != null ? { feeRates: { polymarket_us: pmRate } } : {}), parts: ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])] });
+    // PropLine request budget (2026-12-22, lib/sports/propline-budget.mjs):
+    // the day's count from the last scans decides which display-only reads
+    // this one leaves out; the NBA research collector reads nothing once the
+    // key is low. Lines, injuries and player prices always read.
+    const budget = budgetFor(await loadFeedHealth(store).catch(() => null), sport, { research: !gameLines });
+    if (budget.level !== 'ok' && budget.level !== 'off') console.log(budgetLine(sport, budget));
+    if (budget.skip_all) continue;
+    const wanted = ['lines', 'injuries', 'reference', ...(gameLines ? ['game_lines'] : []), ...(sport === 'nba' ? ['lineups'] : [])];
+    const { now, sources, retried } = await loadPropSourcesWithRetry({ sport, ...(leagues ? { leagues } : {}), ...(pmRate != null ? { feeRates: { polymarket_us: pmRate } } : {}),
+      parts: partsAfterBudget(wanted, budget), ...(budget.drop.includes('extra_books') ? { skip: ['extra_books'] } : {}) });
+    sources.propline_budget = { level: budget.level, drop: budget.drop };
     if (retried) console.log(`${sport}: a feed was down, read once more after a short wait (${retried.trim()})`);
     if (sources?.injuries?.state === 'ok') injuriesRead = sources.injuries;
     sourcesRead = sources;
@@ -241,7 +256,8 @@ for (const sport of requested ? [requested] : ALL) {
       + (sources.reference?.extra_lines_seen && Object.keys(sources.reference.extra_lines_seen).length ? ` extra_lines=${pickemCountsLine(sources.reference.extra_lines_seen)}` : '')
       + (sources.reference?.pickem_seen ? ` pickem=${pickemCountsLine(sources.reference.pickem_seen)}` : '')
       + (sources.split_reads?.length ? ` split_reads=${sources.split_reads.join('+')}` : '')
-      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '');
+      + (sources.propline_quota ? ` propline_today=${sources.propline_quota.used}${sources.propline_quota.limit ? '/' + sources.propline_quota.limit : ''}` : '')
+      + (Number.isFinite(sources.propline_requests) ? ` propline_sent=${sources.propline_requests}` : '') + ` budget=${budget.level}`;
     feeds = `${retried} lines=${sources.lines?.state || '?'}${code(sources.lines?.http_status)} injuries=${sources.injuries?.state || '?'}` + (sport === 'nba'
       || sport === 'mlb' || sport === 'soccer'
       ? ` reference=${sources.reference?.state || '?'}${code(sources.reference?.http_status)}${kind(sources.reference?.fail_kind)} game_lines=${sources.reference?.game_lines_state || '?'}${code(sources.reference?.game_lines_http_status)}${kind(sources.reference?.game_lines_fail_kind)}`
@@ -259,6 +275,9 @@ for (const sport of requested ? [requested] : ALL) {
       const o = sources.injuries?.official;
       if (o) feeds += ` official=${o.state}:${o.source}${o.source === 'nba_pdf' ? ` propline_injuries=${o.propline_state || '?'}${code(o.propline_http_status)}${kind(o.propline_fail_kind)} probes=${o.probes ?? 0}` : ''}`
         + (o.state === 'ok' ? ` official_players=${o.players ?? 0} matched=${o.matched ?? 0} changed=${o.changed ?? 0} added=${o.added ?? 0}${o.not_submitted?.length ? ` not_submitted=${o.not_submitted.length}` : ''}` : '');
+      // The same read on every scan, not only in a failed run's message
+      // (2026-12-22: the first live scan after #1111 could not show it).
+      console.log(`nba: official injury report ${o ? `${o.state} from ${o.source || '?'}${o.state === 'ok' ? `; ${o.players ?? 0} players, ${o.matched ?? 0} matched, ${o.changed ?? 0} changed, ${o.added ?? 0} added${o.not_submitted?.length ? `, ${o.not_submitted.length} teams not submitted` : ''}` : ''}` : 'not read (switch off or no injury read)'}`);
     }
     // Feed states and PropLine's count for Data Health (audit 2026-12-13,
     // SB-4), written before a failed feed can end the run. Never fails it.
@@ -290,12 +309,13 @@ for (const sport of requested ? [requested] : ALL) {
     // How the feed's lines were tied to stored players (counts only).
     const m = view.matching || {};
     console.log(`${sport}: lines matched by id ${m.id || 0}, by name ${m.name || 0}, by name variant ${m.variant || 0}; ${m.unmatched_players || 0} player names not matched`);
+    let evidence = null;
     if (sport === 'nba') {
       // The research evidence and the props record are separate files under
       // separate leases. Since 2026-11-17 (Owner choice) a research capture
       // that fails or finds another collector busy no longer stops the props
       // record: the run notes it as a warning and records the props anyway.
-      const evidence = await captureNBAResearch({ store, view, now, clock: Date.now });
+      evidence = await captureNBAResearch({ store, view, now, clock: Date.now });
       if (evidence.state === 'busy') console.log('nba: another collector is recording evidence; recording the props anyway');
       else if (evidence.state !== 'ok') {
         // Which step stopped and a fixed error label (researchFailure), so the
@@ -316,6 +336,21 @@ for (const sport of requested ? [requested] : ALL) {
     const result = await capturePropPicks({ store, view, lines: sources.lines.lines, clock: Date.now });
     if (result.state === 'busy') { console.log(`${sport}: another scan is recording picks; existing records preserved`); continue; }
     if (result.state !== 'ok') throw new Error('recording is unavailable or busy');
+    // The board the props page serves until the Owner presses Refresh
+    // (lib/sports/saved-board.mjs, 2026-12-22): this scan's own view (the
+    // page's default Pacific window, with the stale-line flags above), on a
+    // copy tagged with the outlier-book bets the page used to add on every
+    // open, so the record above is unchanged. Best effort: a failed save
+    // leaves the page building the board live, as before. Full scans only
+    // (the NBA research collector reads no game lines).
+    if (gameLines && boardSavable(view, { sport, now })) {
+      try {
+        const board = JSON.parse(JSON.stringify(view));
+        await attachOutlierBooks({ store, sport, view: board, model: view.model || null, now });
+        const rec = boardRecord(board, { sport, now, tracking: result, researchTracking: evidence });
+        console.log(savedBoardLine(sport, rec, await writeSavedBoard(store, sport, rec)));
+      } catch (err) { console.log(`${sport}: saved board not written (${String(err?.message || err).split('\n')[0].slice(0, 80)})`); }
+    }
     if (sport === 'nba') console.log(`nba: ${view.games.filter((g) => g.state === 'pass').length} games passed; tracking history covers ${view.sources.tracking.games} games`);
     // Why games got no pick (2026-12-04): the furthest check any standard
     // line reached per game, plus every line's failed check (counts only).
@@ -370,6 +405,17 @@ for (const sport of requested ? [requested] : ALL) {
     if (gameLines && aiNotesOn()) {
       const line = await notesFor(sport, { summary: bestSummary, sources: sourcesRead }).catch(() => 'reason paragraphs unavailable (unexpected error)');
       console.log(`${sport}: ${line}`);
+    }
+    // The heavy Owner MCP answers (board, safe overs, game day, best bets),
+    // built once from this scan's feed read with the tools' own code and
+    // saved for the MCP and the Props board tab (lib/sports/mcp-slate.mjs,
+    // 2026-12-22). After the reason paragraphs, so game day carries them.
+    // No new request, no AI. Counts only in the log.
+    if (gameLines && sourcesRead && mcpSlateOn()) {
+      try {
+        const rec = await buildMcpSlate({ sport, now: Date.now(), store, env: process.env, sources: sourcesRead, builders: { slateBoard, slateSafeOvers, slateGameDay, bestBetsView, recordLoader } });
+        console.log(mcpSlateLine(sport, rec, await writeMcpSlate(store, sport, rec)));
+      } catch (err) { console.log(`${sport}: saved MCP slate not written (${String(err?.message || err).split('\n')[0].slice(0, 80)})`); }
     }
   }
 }

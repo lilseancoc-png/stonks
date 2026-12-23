@@ -53,6 +53,25 @@ close bake dispatch (waits for 16:40 ET), GitHub cron as backup -> scripts/webul
   (the day already done, or every group still waiting) writes nothing and is
   not counted in `invocations` (2026-12-18, to keep Vercel CPU down).
 
+### On the GitHub runner (2026-12-22)
+
+The Vercel site was paused (HTTP 402) from 2026-12-17, and every ping failed,
+so no option snapshot or expiry bar was saved from then on. With the Webull
+paper keys as GitHub Actions secrets (`WEBULL_APP_KEY`, `WEBULL_APP_SECRET`,
+optional `WEBULL_ACCESS_TOKEN`; the same values as in Vercel), the trigger runs
+the same runner in the job itself (`lib/webull-data/local.mjs`): same lease,
+same jobs, same switches (the Vercel-style env plus the Owner Settings "Live
+site" switches read from the saved `owner-settings.json`). Webull has not been
+tested from GitHub's runner addresses, so one stock-snapshot call goes first;
+when Webull refuses it, or every call of the run fails, nothing in the day's
+state is touched and the trigger falls back to the Vercel pings. Repo variable
+`WEBULL_DATA_RUNNER`: `auto` (default: the runner when the keys are set),
+`github` (runner only, the job fails when it cannot), `vercel` (the old pings).
+
+The same-evening check (`collect-or-lose.yml`, see CLAUDE.md "Workflow
+scheduling") re-runs this workflow once when the day's save did not finish and
+opens a `data-lost` issue when it still has not.
+
 ## Job interface
 
 `lib/webull-data/jobs/<id>.mjs`, listed in run order in `jobs/index.mjs`:

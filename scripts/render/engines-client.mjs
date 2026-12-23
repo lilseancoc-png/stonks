@@ -428,7 +428,7 @@ function engEvidenceNote(t){
     if ((L.inv || []).length) bits.push('<p class="crd-dim"><b>What would end it</b></p><ul class="eng-notes">' + L.inv.map(li).join('') + '</ul>');
     if ((L.plan || []).length) bits.push('<p class="crd-dim"><b>The plan</b></p><ul class="eng-notes">' + L.plan.map(li).join('') + '</ul>');
     if (rv) bits.push('<p class="crd-dim"><b>Latest review</b> (' + escapeHtml(rglEt(rv.at)) + ', review ' + (rv.n || 1) + '): ' + escapeHtml(rv.verdict === 'hold' ? 'hold' : String(rv.verdict || 'hold')) + ((rv.near || []).length ? '. Closest: ' + rv.near.map(escapeHtml).join('; ') : '') + '.</p>');
-    if (t.scale) bits.push('<p class="crd-dim"><b>Part sold</b> ' + escapeHtml(rglEt(t.scale.at)) + ': ' + t.scale.qty + ' of ' + t.scale.of + (t.scale.kind === 'shares' ? ' shares' : ' contracts') + ' at ' + engMoney(t.scale.px) + ' (' + slpPts(t.scale.pnlPct, 1) + '%); the rest ' + slpPts(t.restPnlPct, 1) + '% now, the whole trade ' + slpPts(t.optionPnlPct, 1) + '%.</p>');
+    if (t.scale) bits.push('<p class="crd-dim"><b>' + (t.scale.why === 'resize' ? 'Sold back to the month&rsquo;s size' : 'Part sold') + '</b> ' + escapeHtml(rglEt(t.scale.at)) + ': ' + t.scale.qty + ' of ' + t.scale.of + (t.scale.kind === 'shares' ? ' shares' : ' contracts') + ' at ' + engMoney(t.scale.px) + ' (' + slpPts(t.scale.pnlPct, 1) + '%); the rest ' + slpPts(t.restPnlPct, 1) + '% now, the whole trade ' + slpPts(t.optionPnlPct, 1) + '%.</p>');
     if (t.lead) bits.push('<p class="crd-dim"><b>Lead engine:</b> sized ' + slpNum(t.lead.mult, 2) + 'x (the Allocator rates this setup ' + slpNum(t.lead.w, 2) + 'x).</p>');
     return '<div class="eng-ledger">' + bits.join('') + '</div>';
   }
@@ -527,6 +527,7 @@ function engEvidenceNote(t){
     if (t && t.vehicle) bits.push(t.vehicle);
     if (t && t.netted) bits.push('half size: the other side is held by ' + engName(t.netted.by));
     if (t && t.stepOf) bits.push('dip ladder buy ' + (t.step || '?') + ' of 3, adds to ' + t.stepOf);
+    if (t && t.topUpOf) bits.push('monthly top-up to the full size, adds to ' + t.topUpOf);
     if (t && t.flowVote) bits.push('flow score ' + t.flowVote.score + ' on ' + t.flowVote.n + ' reads (logged only)');
     if (t && t.hy) bits.push('high-yield spreads ' + slpNum(t.hy.oas, 2) + '% (' + slpPts(t.hy.chg20, 2) + ' in 20 sessions)');
     return bits.length ? '<div class="crd-dim">' + escapeHtml(bits.join(' · ')) + '</div>' : '';
@@ -752,6 +753,15 @@ function engEvidenceNote(t){
     var log = (w.log || []).length ? slpTable([['Date'], ['What it would change', 'l']], w.log.map(function(c){ return '<tr><td>' + escapeHtml(engDay(c.date)) + '</td><td class="l">' + escapeHtml(c.text || '') + '</td></tr>'; }).join('')) : '<p class="hint">Nothing it would have changed yet' + (w.since ? ' since ' + escapeHtml(engDay(w.since)) : '') + '.</p>';
     return '<div class="eng-would">' + '<p class="evb-note">' + engPill('Measure only', 'evb-s-collect') + ' Since 2 December 2026 learning only records what it would do: the engine trades at its base bar with every setup on. On the 2007-2026 history test learning cost about $78,000 over 20 years; the loser brake and the Allocator still hold back losing setups. Owner Settings → Engine learning is measure-only puts it back. What it would do now: ' + escapeHtml(bits.join('; ')) + '.</p>' + log + '</div>';
   }
+  // A rule card (lib/engines/rule-cards.mjs): what the change was expected to
+  // do, written before its results were in, and when it is decided.
+  function engRuleCard(c){
+    if (!c) return '';
+    if (c.missing) return '<div class="crd-dim">No expected effect was written down for this rule.</div>';
+    var num = function(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Number(v)); };
+    return '<div class="crd-dim">Expected: ' + num(c.expected) + ' ' + escapeHtml(c.unit || '') + ' (' + escapeHtml(c.measure || '') + '). Smallest that matters: ' + num(c.smallest) + '. ' +
+      (c.decided ? 'Decided ' + escapeHtml(engDay(c.decided.date)) + ': ' + escapeHtml(c.decided.verdict) + '. ' + escapeHtml(c.decided.read || '') : 'Decided by ' + escapeHtml(engDay(c.decide)) + '.') + ' Basis: ' + escapeHtml(c.basis || '') + (c.due ? ' ' + engPill('Decision due', 'evb-s-unclear') : '') + '</div>';
+  }
   function engLearnHtml(e, d){
     var setups = slpTable([['Setup'], ['How it triggers', 'l'], ['State'], ['Real trades', 1], ['Real average', 1], ['Shadow trades', 1], ['Shadow average', 1]], (e.setups || []).map(function(s){
       var st = ENG_STATE[s.state] || ENG_STATE.trading;
@@ -769,7 +779,7 @@ function engEvidenceNote(t){
     return '<p class="evb-lead">' + escapeHtml(e.name) + ' checks its own results and tightens itself, inside fixed limits and with no AI. It can pause after a losing streak, mute a setup whose whole record is clearly losing, stand down in a market type that keeps losing, and move its entry bar between ' + (e.bar ? e.bar.min + ' and ' + e.bar.max : 'its limits') + '. Each of those needs a result unlikely to be luck. A muted setup keeps running as shadow trades and comes back when 40 or more of them clearly win. Learning can only restrict the engine: it never adds size, slots, setups or data, and never touches Top Picks.</p>' +
       (e.standing ? '<p class="evb-note">This engine enters by rank, so its entry bar never decides a trade. The pause, the setup mute and the market-type stand-down still apply.</p>' : '') +
       engLearnWouldHtml(e) +
-      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + '</li>'; }).join('') + '</ul>' : '') +
+      (e.rules && (e.rules.steps || []).length ? '<p class="evb-note"><b>Rules changed by hand</b> (each one is also a line in the change log, so the record splits there):</p><ul class="eng-notes eng-rules-steps">' + e.rules.steps.map(function(r){ return '<li><b>Rules ' + r.n + '</b>, ' + escapeHtml(engDay(r.date)) + ': ' + escapeHtml(r.note || '') + engRuleCard(r.card) + '</li>'; }).join('') + '</ul>' : '') +
       slpKpis([
         ['Entry bar now', e.bar ? String(e.bar.now) : '—', e.bar ? 'Started at ' + e.bar.base + '; limits ' + e.bar.min + ' to ' + e.bar.max : ''],
         ['Rules version', escapeHtml(e.rulesVersion || '—')],
@@ -850,6 +860,7 @@ function engEvidenceNote(t){
     if (e.id === 'rotation') return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> Up to three of ten funds (' + escapeHtml((e.funds || []).join(', ')) + '): the three with the biggest average rise over the last 3, 6 and 12 months, each only while it closed the month above its 10-month average and rose more than T-bills over 12 months. A place that fails either check stays in T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each.</li>' +
       '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes. In between the target is fixed.</li>' +
+      engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding. No stop, no take-profit, no time limit.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option. Each holding is bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off).</li>' +
       '<li><b>Why it runs.</b> A live paper test added on 20 November 2026: in the 2007-2026 review a multi-asset trend book did worse than the Trend follower, but it is the one engine that can own gold, silver, oil, small caps or Asia when US large caps are not leading, so it is run live to see. No learning, and the Allocator does not size it. Turn it off in Owner Settings (Data &amp; desks → Strategy engines) or with ENGINES_OFF=rotation.</li>' +
@@ -857,6 +868,7 @@ function engEvidenceNote(t){
     return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> ' + (trend ? 'One fund: SPY or QQQ, whichever rose more over the last 12 months while that rise beat T-bills; otherwise TLT if it beat T-bills; otherwise T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' of it.' : 'The ten covered stocks with the biggest rise from 12 months ago to 1 month ago (the latest month is left out because it tends to reverse), about $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each. While SPY closed the month under its 10-month average, the whole basket’s money goes to TLT if it beat T-bills, else T-bills.') + '</li>' +
       '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes (nothing from the new month). In between the target is fixed, so a day’s move cannot reshuffle it.</li>' +
+      engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding (closed as “swapped at the monthly check”). No stop, no take-profit, no time limit: the monthly check is the risk control.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option and never short. Since 19 November 2026 each holding is also bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off). Days in T-bills earn nothing in this record; the history test does count the T-bill rate.</li>' +
       '<li><b>Learning.</b> None: a fixed monthly rule, the one that beat holding the S&P 500 in the 1972-2026 research. The Allocator does not size it.</li>' +
@@ -910,14 +922,33 @@ function engEvidenceNote(t){
     if (e.id === 'trend') return '<span class="eng-chip"><b>SPY 12 months:</b> ' + engPnl(r.SPY) + '</span><span class="eng-chip"><b>QQQ:</b> ' + engPnl(r.QQQ) + '</span><span class="eng-chip"><b>TLT:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>';
     return '<span class="eng-chip"><b>SPY month-end:</b> ' + engMoney(r.spy) + ' vs 10-month average ' + engMoney(r.spyAvg10) + (r.spyAbove ? ' (above)' : ' (under)') + '</span><span class="eng-chip"><b>TLT 12 months:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span><span class="eng-chip"><b>Stocks ranked:</b> ' + (r.ranked || 0) + '</span>';
   }
+  // The core rebalance (2026-12-22): what this month's check did to the size
+  // of each holding it kept.
+  function engCoreSizedHtml(h){
+    var s = h.sized || {}, usd = function(x){ return '$' + Math.round(Number(x) || 0).toLocaleString('en-US'); };
+    var held = (h.hold || []).filter(function(k){ return s[k] && s[k].act !== 'new'; }), kept = held.filter(function(k){ return s[k].act === 'keep'; });
+    // Several left alone read as one short line; a single one shows its dollars.
+    var rows = held.filter(function(k){ return kept.length < 2 || s[k].act !== 'keep'; }).map(function(k){
+      var x = s[k], n = Math.abs(x.shares || 0), was = usd(x.heldUsd) + ' held, ' + usd(x.lotUsd) + ' a holding';
+      return '<b>' + escapeHtml(k) + '</b> ' + (x.act === 'keep' ? 'kept (' + was + ')' : !x.done ? (x.act === 'add' ? 'to be topped up' : 'to be trimmed') + ' (' + was + ')' : !n ? 'back in range (' + was + ')' : (x.act === 'add' ? 'topped up by ' : 'trimmed by ') + n.toLocaleString('en-US') + (n === 1 ? ' share' : ' shares') + ' (' + was + ' before)');
+    });
+    if (kept.length > 1) rows.push((rows.length ? 'the other ' : '') + kept.length + ' were close enough to ' + usd(s[kept[0]].lotUsd) + ' to leave alone (' + escapeHtml(kept.join(', ')) + ')');
+    return rows.length ? '<p class="evb-note"><b>Size of the holdings it kept:</b> ' + rows.join(', ') + '.</p>' : '';
+  }
+  // The rule in one line, on each core engine's rules tab.
+  function engCoreResizeLi(e){
+    var r = e.resize; if (!r) return '';
+    return '<li><b>Holdings it keeps.</b> Once a month, from the January 2027 check, a holding that stays in the target and is more than ' + Math.round(r.add * 100) + '% under that month’s size is topped up to it' + (r.trim != null ? '; one more than ' + Math.round(r.trim * 100) + '% over it is cut back to it' : '. It is never cut back: in the 2008-2026 test trimming this engine’s winner cost it return') + '.</li>';
+  }
   function engCoreNowHtml(e, d){
     var h = e.holdings || {}, b = h.bench, sh = e.sharesStats || {};
     var target = (h.hold || []).length ? h.hold.map(function(s){ var held = (h.held || []).indexOf(s) >= 0; return '<span class="eng-chip"><b>' + escapeHtml(s) + '</b>' + ((h.setups || {})[s] === 'top-10' ? '' : ' ' + escapeHtml(engSetup(e, (h.setups || {})[s]))) + (held ? '' : ' <span class="crd-dim">(not bought yet)</span>') + '</span>'; }).join('') : '<span class="eng-chip"><b>T-bills (cash)</b></span>';
+    var nHeld = (h.held || []).length, nLots = (e.open || []).length, bs = b && (b.steps || []).length > 1 ? b.steps : null;
     var kpis = slpKpis([
-      ['Holding', (e.open || []).length ? (e.open || []).length + ((e.open || []).length === 1 ? ' position' : ' positions') : 'Cash', 'Share lots held now'],
+      ['Holding', nHeld ? nHeld + (nHeld === 1 ? ' position' : ' positions') : 'Cash', nLots > nHeld ? nLots + ' share lots: a monthly top-up is its own lot' : 'Names held now'],
       ['Open result', '<span class="' + slpSign(sh.openUsd) + '">' + engUsd(sh.openUsd) + '</span>', 'Unrealized on the latest prices'],
-      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + (b.capitalFrom === 'peak' ? ', the most it held at once,' : '') + ' since ' + engDay(b.since) : 'Starts with its first monthly target'],
-      ['S&P 500 (SPY) since then', b && b.spyPct != null ? engPnl(b.spyPct) + '<small class="eng-kpi-sub ' + slpSign(b.spyUsd) + '">' + engUsd(b.spyUsd) + '</small>' : '—', b ? 'The same money in SPY from ' + engDay(b.since) + ' (price only, SPY ' + engMoney(b.spyThen) + ' then)' : ''],
+      ['Since it started', b && b.pct != null ? engPnl(b.pct) + '<small class="eng-kpi-sub ' + slpSign(b.usd) + '">' + engUsd(b.usd) + '</small>' : '—', b ? (bs ? 'Closed and open holdings since ' + engDay(b.since) + ', each stretch on the money it ran: ' + bs.map(function(x){ return '$' + Number(x.capital || 0).toLocaleString('en-US') + ' from ' + engDay(x.date); }).join(', ') : 'Closed and open holdings on $' + Number(b.capital || 0).toLocaleString('en-US') + (b.capitalFrom === 'peak' ? ', the most it held at once,' : '') + ' since ' + engDay(b.since)) : 'Starts with its first monthly target'],
+      ['S&P 500 (SPY) since then', b && b.spyPct != null ? engPnl(b.spyPct) + '<small class="eng-kpi-sub ' + slpSign(b.spyUsd) + '">' + engUsd(b.spyUsd) + '</small>' : '—', b ? (bs ? 'The same money in SPY over the same stretches' : 'The same money in SPY from ' + engDay(b.since)) + ' (price only, SPY ' + engMoney(b.spyThen) + ' on ' + engDay(b.since) + ')' : ''],
       ['Monthly check', engMonth(h.month), h.asOf ? 'Read from the ' + engDay(h.asOf) + ' close; the next check is the first run after this month closes' : ''],
       ['Closed holdings', String(sh.n || 0), (sh.n ? engPnl(sh.avg, 1) + ' average, % of the share price' : 'None yet')],
     ]);
@@ -927,7 +958,7 @@ function engEvidenceNote(t){
     var log = (h.log || []).length ? slpTable([['Month'], ['Holds', 'l'], ['In', 'l'], ['Out', 'l'], ['Why', 'l']], h.log.map(function(c){ return '<tr><td>' + escapeHtml(engMonth(c.month)) + (c.since ? '<div class="crd-dim">from ' + escapeHtml(engDay(c.since)) + '</div>' : '') + '</td><td class="l">' + ((c.hold || []).length ? c.hold.map(escapeHtml).join(', ') : 'T-bills') + '</td><td class="l">' + ((c.in || []).length ? c.in.map(escapeHtml).join(', ') : '—') + '</td><td class="l">' + ((c.out || []).length ? c.out.map(escapeHtml).join(', ') : '—') + '</td><td class="l"><span class="crd-dim">' + escapeHtml(c.why || '') + '</span></td></tr>'; }).join('')) : '<p class="hint">No monthly check yet.</p>';
     return '<p class="evb-lead">' + escapeHtml(e.idea || '') + '</p>' +
       kpis +
-      slpSection('eng-core-target', 'This month’s target' + (h.month ? ' (' + escapeHtml(engMonth(h.month)) + ')' : ''), h.month ? '<div class="eng-reads">' + target + '</div><p class="evb-note">' + escapeHtml(h.why || '') + '</p><div class="eng-reads"><span class="eng-reads-lbl">Reads</span>' + engCoreReads(e, h) + '</div>' : '<p class="hint">No target yet: the engine needs 13 month-end closes and the fed funds rate.</p>') +
+      slpSection('eng-core-target', 'This month’s target' + (h.month ? ' (' + escapeHtml(engMonth(h.month)) + ')' : ''), h.month ? '<div class="eng-reads">' + target + '</div><p class="evb-note">' + escapeHtml(h.why || '') + '</p>' + engCoreSizedHtml(h) + '<div class="eng-reads"><span class="eng-reads-lbl">Reads</span>' + engCoreReads(e, h) + '</div>' : '<p class="hint">No target yet: the engine needs 13 month-end closes and the fed funds rate.</p>') +
       slpSection('eng-open', 'Holdings', engOpenTable(e, d)) +
       (ranked ? slpSection('eng-core-ranked', rot ? 'Every fund at the last check' : 'Strongest covered stocks at the last check', ranked) : '') +
       slpSection('eng-core-log', 'Monthly checks', log) +
@@ -1350,7 +1381,7 @@ function engEvidenceNote(t){
   // ---- Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs) ----------
   // Each engine's share of the account a trade, its record factor, the core
   // sleeves and the caps, in dollars at the account value the run used.
-  function engNavHtml(n){
+  function engNavHtml(n, d){
     if (!n) return '<p class="hint">Per-engine sizing has not run yet.</p>';
     function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
     if (!n.on) return '<p class="evb-note">Off: engine trades use the fixed dollar budget (Owner Settings → Data &amp; desks → Strategy engines → Size engine trades from the account’s value).</p>';
@@ -1367,7 +1398,7 @@ function engEvidenceNote(t){
       return '<tr><td class="l">' + escapeHtml(r[0]) + '</td><td class="num">' + slpNum(r[2], 1) + '%</td><td class="num">' + d0(r[1]) + '</td></tr>';
     }).join('');
     var src = n.source === 'webull' ? 'the Webull paper account’s value read ' + escapeHtml(rglEt(n.asOf)) : 'the Owner Settings account value (Webull’s was not read in the last 5 days)';
-    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
+    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size' + ((d.engines || []).some(function(x){ return x.resize; }) ? ', except core holdings, which are brought to size at the monthly checks from January 2027' : '') + '; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
       slpTable([['Engine', 'l'], ['Risk a trade', 1, 'Share of the account one trade may lose at its stop (the whole premium for a Downside put), before conviction'], ['Record factor', 1], ['In dollars', 1], ['Record', 'l']], rows) +
       '<h4 class="eng-sub-h">Core holdings</h4>' + slpTable([['Engine', 'l'], ['Each holding', 1], ['In dollars', 1], ['Volatility target', 1, 'At each monthly read a holding is cut to this yearly volatility over its own; the rest stays in T-bills']], core) +
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
@@ -1466,7 +1497,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-cmp', 'Side by side', engEvidenceNote(t) + cmp + '<p class="evb-note">Engine results are % of the entry premium, marked at each 11:00 and 15:30 ET run; the dollars count each trade at its size (' + engSizeWords() + (engRisk() ? ' since 19 November 2026; about $2,000 of premium from 17 November' : ' since 17 November 2026') + '). Setups that buy shares instead of a call (since 17 November 2026) are scored on their own line, in % of the share price. With few trades the win-rate range is wide: judge an engine on dozens of closed trades, not a week.</p>') +
       slpSection('eng-all-open', 'Open trades, every engine (' + engOpenCountWords(d) + ')', engAllOpenHtml(d)) +
       slpSection('eng-all-curve', 'Running total, every engine', engAllCurveHtml(d) + '<p class="evb-note">Closed trades only, each at its size, by the day each trade closed. Top Picks keeps its own curve on the Top Picks track record.</p>') +
-      slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing)) +
+      slpSection('eng-all-nav', 'Trade size from the account', engNavHtml(d.navSizing, d)) +
       slpSection('eng-all-manage', 'Lead engines and position management', engManageHtml(d.management)) +
       engReviewNowHtml(d) +
       '<p class="evb-note eng-moved">The dated rule packs and every rule change the engines made are on <button type="button" class="eng-link" data-eng-go="changes">Changes</button>; Stop new trades, the Risk dial and Avoid are on <button type="button" class="eng-link" data-eng-go="controls">Controls</button>.</p>' +
@@ -1475,6 +1506,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
       (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
@@ -1527,6 +1559,17 @@ function engEvidenceNote(t){
     return lead + table +
       (openRows ? engDetails('Still open', slpTable([['Held back'], ['Stock'], ['Gate'], ['Engine'], ['Now', 1]], openRows)) : '') +
       (closedRows ? engDetails('Closed, newest first', slpTable([['Closed'], ['Stock'], ['Engine'], ['Result', 1], ['Why it closed', 'l'], ['Why it was held back', 'l']], closedRows)) : '');
+  }
+  // The gamma-wall check (2026-12-22, read only; lib/engines/gamma-wall-check.mjs).
+  function engWallHtml(w){
+    var lead = '<p class="evb-note">Flow\\'s gamma set-up buys a stock within ' + w.maxPct + '% under its call wall (the strike with the most open calls), on the idea that dealers\\' hedging pulls the price there. This counts how often the wall is reached within ' + w.sessions + ' sessions, against how often other covered stocks reached a level the same distance away on the same days. Those shares ' + (w.target === 'wall' ? 'sell at the wall (switched back in Owner Settings).' : 'sell at the usual 3 ATR, not at the wall, since 22 December 2026.') + ' This count changes no trade.</p>';
+    var words = { collecting: 'Collecting', 'more-often': 'Reached more often: the wall may pull', 'no-more-often': 'No more often than chance' };
+    var row = function(label, x, sub){
+      x = x || {};
+      return '<tr><td><b>' + label + '</b><div class="crd-dim">' + sub + (x.waiting ? '; ' + x.waiting + ' still inside the ' + w.sessions + ' sessions' : '') + '</div></td><td class="num">' + (x.n || 0) + (x.names ? '<div class="crd-dim">' + x.names + ' stocks</div>' : '') + '</td><td class="num">' + (x.atrAway == null ? '—' : slpNum(x.atrAway, 1) + ' ATR') + '</td><td class="num">' + (x.reachedPct == null ? '—' : slpNum(x.reachedPct, 1) + '%') + '</td><td class="num">' + (x.basePct == null ? '—' : slpNum(x.basePct, 1) + '%') + '</td><td>' + (words[x.read] || words.collecting) + (x.read === 'collecting' || !x.read ? '<div class="crd-dim">an answer needs ' + (x.need || 0) + ' cases</div>' : x.t == null ? '' : '<div class="crd-dim">t ' + slpNum(x.t, 1) + '</div>') + '</td></tr>';
+    };
+    return lead + slpTable([['Cases'], ['Count', 1], ['Wall away', 1], ['Reached the wall', 1], ['Other stocks, same distance', 1], ['Read']],
+      row('The gamma set-up\\'s own trades', w.setup, 'Real and shadow trades') + row('Every stock near its wall', w.wide, 'Logged days since ' + escapeHtml(engDay(w.from))));
   }
   function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the

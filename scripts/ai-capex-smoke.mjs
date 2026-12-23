@@ -49,6 +49,46 @@ try {
   globalThis.fetch = originalFetch;
 }
 
+// --- SEC facts are read once per ET day (2026-12-22) ---
+{
+  const calls = [];
+  let refuse = new Set();
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    const cik = (String(url).match(/CIK0*(\d+)/) || [])[1];
+    if (refuse.has(cik)) return { ok: false, status: 503, json: async () => ({}) };
+    const isRevenue = /Revenue/.test(String(url));
+    return { ok: true, json: async () => annual(isRevenue ? 100e9 : 10e9, isRevenue ? 120e9 : 14e9) };
+  };
+  try {
+    const ciks = new Map([["ORCL", "1"], ["TSM", "2"], ["MU", "3"]]);
+    refuse = new Set(["3"]);
+    const morning = await buildAiCapexPayload(ciks, {}, "2026-12-22T15:05:00.000Z");
+    assert.equal(morning.secReadDate, "2026-12-22");
+    assert.ok(!morning.secReused);
+    assert.ok(morning.missing.includes("MU"), "a name SEC refused is missing");
+    const first = calls.length;
+    refuse = new Set();
+    const noon = await buildAiCapexPayload(ciks, {}, "2026-12-22T17:05:00.000Z", morning);
+    const noonCalls = calls.slice(first);
+    assert.equal(noon.secReused, true, "a later build the same ET day reuses the morning's SEC facts");
+    assert.ok(noonCalls.length > 0 && noonCalls.every((u) => /\/CIK0000000003\//.test(u)), "only the missing name is asked again");
+    assert.deepEqual(noon.companies.map((c) => c.ticker).sort(), ["MU", "ORCL", "TSM"]);
+    assert.equal(noon.totals.count, 3, "totals are rebuilt from the reused and the new companies");
+    const second = calls.length;
+    await buildAiCapexPayload(ciks, {}, "2026-12-22T20:35:00.000Z", noon);
+    assert.equal(calls.length, second, "no SEC call once every name is in");
+    const nextDay = await buildAiCapexPayload(ciks, {}, "2026-12-23T15:05:00.000Z", noon);
+    assert.ok(!nextDay.secReused && calls.length > second, "the next ET day reads SEC again");
+    const stale = await buildAiCapexPayload(ciks, {}, "2026-12-23T17:05:00.000Z", { ...nextDay, stale: true });
+    assert.ok(!stale.secReused, "a carried copy is not reused");
+    const late = await buildAiCapexPayload(ciks, {}, "2026-12-23T04:30:00.000Z", nextDay);
+    assert.ok(!late.secReused, "11:30 PM ET on the 22nd is a different ET day from the 23rd");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 // --- Guidance value + period parsing ---
 assert.deepEqual(parseCapexGuidanceValue("$130-145 billion"), { low: 130e9, high: 145e9, qualifier: "range" });
 assert.deepEqual(parseCapexGuidanceValue("between $60 billion and $64 billion"), { low: 60e9, high: 64e9, qualifier: "range" });
