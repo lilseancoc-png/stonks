@@ -314,10 +314,19 @@ under the same rules and switch. Each reads as one of:
 
 - **Says nothing material changed**: most 10-Qs; no second download.
 - **Short note**: under 800 words, quoted.
-- **Compared**: set against the last report with a full risk section. "Grew" = a quarter or
-  more longer; "New risks" = five or more new paragraphs that are a tenth of the section.
-- **Lists changes only**: under half the length of that report, so no length change is
-  claimed; five new paragraphs flag it.
+- **Compared**: the whole section again. Its length is set against the last whole one: "Grew"
+  = a quarter or more longer. "New risks" = five or more new paragraphs that are a tenth of
+  the section.
+- **Lists changes only**: under 60% of the annual report's length, or under 90% when its
+  opening lines say so. No length change is claimed; five new paragraphs flag it.
+
+A paragraph is new only when neither the last annual report nor a 10-Q since has it, so up to
+four earlier reports are read once per company and quarter (the last annual report comes from
+`sub.annual` when it is older than the 400 days the report list covers). Tried on the newest 10-Qs of 65
+covered companies on 2026-12-22: 59 read (19 say nothing changed, 10 a short note); the other
+six have no risk item under its usual heading. NVIDIA's December report lists changes only
+and has 19 new paragraphs; against its last 10-Q alone the count was 55, and Alphabet's was 16
+where one was new.
 
 The list comes from `sub.flags.reports`; results are kept in the state's `textQ`. A reading
 aid: nothing scores it.

@@ -71,6 +71,7 @@ ok("legal losses called reasonably possible and possibly material: the statement
   yes("We are not currently able to estimate the reasonably possible losses from this litigation, which could be material.");
   yes("It is reasonably possible that an adverse outcome in one or more of these proceedings could have a material adverse effect on our results in a period.");
   no("The amount of reasonably possible losses from legal proceedings would not have a material effect on our financial position.");
+  no("There are other matters in which the Firm has determined a loss to be reasonably possible, but the Firm does not believe, based on current knowledge and after consultation with counsel, that such losses could have a material adverse effect on its statements from legal proceedings.");
   no("We disclose a claim when it is at least reasonably possible that a loss could be material.");
   no("It is reasonably possible that unrecognized tax benefits from audit settlements could change by a material amount.");
   no("Lawsuits could have a material adverse effect on our business.");

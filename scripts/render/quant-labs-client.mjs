@@ -377,7 +377,7 @@ export function renderQuantLabsJs() {
   var QL_QMODE = { same: 'Says nothing material changed', short: 'Short note of changes', partial: 'Lists changes only' };
   function qlQuarterHtml(q){
     if (!q) return '';
-    var head = qlH('Newest quarterly reports') + '<p class="evb-note">A company that adds pages of new risks between annual reports says so here first. This compares each covered company\\'s newest quarterly report with its last report that had a full risk section, with no AI.</p>';
+    var head = qlH('Newest quarterly reports') + '<p class="evb-note">A company that adds pages of new risks between annual reports says so here first. This compares each covered company\\'s newest quarterly report with its last annual report and the quarterly reports since, with no AI.</p>';
     var failed = (q.failed && q.failed.length) ? '<p class="evb-note">Could not be compared: ' + escapeHtml(q.failed.map(function(x){ return x.s + (x.why ? ' (' + x.why + ')' : ''); }).join(', ')) + '.</p>' : '';
     if (!q.rows || !q.rows.length) return head + '<p class="hint">Collecting: each build reads a few companies\\' newest 10-Q from the SEC' + (q.waiting != null ? ' (' + q.waiting + ' still to read)' : '') + '.</p>' + failed;
     var sum = q.summary || {};
@@ -389,9 +389,9 @@ export function renderQuantLabsJs() {
       { label: 'Filed', cell: function(r){ return escapeHtml(evbDate(r.filed)); }, sort: function(r){ return r.filed; } },
       { label: 'Risk section', cell: function(r){ return QL_QMODE[r.mode] ? escapeHtml(QL_QMODE[r.mode]) : 'Against the ' + escapeHtml(r.prevForm || '') + ' of ' + escapeHtml(evbDate(r.prevFiled)); }, sort: function(r){ return r.mode; } },
       { label: 'Length', num: true, title: 'Words in the risk section, and the change from the report it is set against', cell: function(r){ return r.mode === 'same' ? '—' : (r.words || 0).toLocaleString('en-US') + (r.wordsChg == null ? '' : ' <span class="crd-dim">' + slpPts(r.wordsChg, 0) + '%</span>'); }, sort: function(r){ return r.wordsChg == null ? -1000 : r.wordsChg; } },
-      { label: 'New paragraphs', num: true, title: 'Paragraphs with no close match in the earlier report, and their share of the section', cell: function(r){ return r.added == null ? '—' : r.added + ' <span class="crd-dim">' + qlFrac(r.addedShare) + '</span>'; }, sort: function(r){ return r.added == null ? -1 : r.added; } },
+      { label: 'New paragraphs', num: true, title: 'Paragraphs with no close match in the last annual report or any quarterly report since, and their share of the section', cell: function(r){ return r.added == null ? '—' : r.added + ' <span class="crd-dim">' + qlFrac(r.addedShare) + '</span>'; }, sort: function(r){ return r.added == null ? -1 : r.added; } },
     ];
-    return head + slpKpis([['Quarterly reports read', String(q.read || 0)], ['Grew', String(sum.grew || 0), 'The risk section is at least a quarter longer than in the last full one'], ['New risks', String(sum.fresh || 0), 'Five or more new paragraphs'], ['Nothing changed', String(sum.same || 0), 'The report says no risk factor changed materially'], ['Still to read', q.waiting == null ? '—' : String(q.waiting)]]) +
+    return head + slpKpis([['Quarterly reports read', String(q.read || 0)], ['Grew', String(sum.grew || 0), 'The whole risk section is at least a quarter longer than the last whole one'], ['New risks', String(sum.fresh || 0), 'Five or more new paragraphs'], ['Nothing changed', String(sum.same || 0), 'The report says no risk factor changed materially'], ['Still to read', q.waiting == null ? '—' : String(q.waiting)]]) +
       VIEWS.tableHtml(cols, q.rows, { key: 'ql-quarter', tall: q.rows.length > 16, cls: 'ql-table', empty: 'No quarterly reports read yet.', detail: detail }) + failed;
   }
   function qlFilingsHtml(d){
