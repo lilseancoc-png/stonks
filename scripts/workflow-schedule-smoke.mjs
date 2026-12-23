@@ -186,4 +186,79 @@ for (const [date, hour] of [["2026-10-28", 19], ["2026-12-01", 20], ["2026-11-27
 }
 assert(!scheduledClosingWindow(Date.parse("2026-11-26T21:02:00Z"), "40,50 20 * * 1-5"), "holiday dispatch is quiet");
 
+// daily.yml's router, run for real (2026-12-22): a dispatch received 1-5
+// minutes after its slot routes as that slot; 6+ minutes late stays a no-op.
+{
+  const routeStep = daily.match(/- name: Route ET dispatch window[\s\S]*?\n        run: \|\n([\s\S]*?)(?=\n\n  # )/);
+  assert.ok(routeStep, "found the router step");
+  const body = routeStep[1].split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n");
+  const created = /CREATED_AT=\$\(curl[\s\S]*?\.created_at \/\/ empty'\)/;
+  assert.match(body, created, "the router reads the run's created_at");
+  const script = body.replace(created, 'CREATED_AT="$TEST_CREATED_AT"');
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "router-smoke-"));
+  const route = (etIso, extra = {}) => {
+    const out = join(dir, `out-${Math.random().toString(36).slice(2)}`);
+    const r = spawnSync("bash", ["-c", script], {
+      cwd: new URL("..", import.meta.url).pathname,
+      env: { ...process.env, TEST_CREATED_AT: etIso, GITHUB_OUTPUT: out, GITHUB_API_URL: "x", GITHUB_REPOSITORY: "x/y", GITHUB_RUN_ID: "1", GH_TOKEN: "x", FORCE_RUN: "false", TRANSCRIPTS_ONLY: "false", ENGINE_SLOT: "false", ...extra },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const outText = readFileSync(out, "utf8");
+    return Object.fromEntries(outText.trim().split("\n").map((l) => l.split("=")));
+  };
+  // Tuesday 2026-12-22 (EST, UTC-5).
+  const at = (hm) => `2026-12-22T${hm}:20-05:00`;
+  assert.equal(route(at("11:00")).mode, "build");
+  assert.equal(route(at("11:00")).refresh_top_picks, "true");
+  for (const hm of ["11:01", "11:03", "11:05"]) {
+    const o = route(at(hm));
+    assert.equal(o.mode, "build", `${hm} routes as the 11:00 build`);
+    assert.equal(o.refresh_top_picks, "true", `${hm} keeps the Top Picks run`);
+    assert.equal(o.refresh_brief, "true");
+  }
+  assert.equal(route(at("11:06")).mode, "skip", "6 minutes late stays a no-op");
+  assert.equal(route(at("11:06")).refresh_top_picks, "false");
+  const close = route(at("16:13"));
+  assert.equal(close.mode, "build");
+  assert.equal(close.refresh_narratives, "false", "a late 16:10 is still the close bake");
+  assert.equal(route(at("19:04")).mode, "transcripts");
+  assert.equal(route(at("19:04")).evening, "true", "the 19:00 slot starts the collect-or-lose check");
+  assert.equal(route(at("09:02")).mode, "transcripts");
+  assert.equal(route(at("09:02")).evening, undefined, "the 09:00 slot does not");
+  assert.equal(route(at("16:13")).evening, undefined);
+  assert.equal(route(at("10:05")).mode, "build");
+  assert.equal(route(at("10:05")).refresh_top_picks, "false");
+  assert.equal(route(at("15:34")).refresh_top_picks, "true");
+  assert.equal(route(at("08:30")).mode, "brief");
+  assert.equal(route(at("12:03")).mode, "skip", "no slot at 12:00 without the engine_slot input");
+  assert.equal(route(at("12:03"), { ENGINE_SLOT: "true" }).mode, "build");
+  assert.equal(route(at("12:03"), { ENGINE_SLOT: "true" }).refresh_top_picks, "false");
+  // Christmas Day (closed): a late 19:00 transcript slot still runs.
+  assert.equal(route("2026-12-25T19:02:00-05:00").mode, "transcripts");
+  assert.equal(route("2026-12-25T11:02:00-05:00").mode, "skip");
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// The evening collect-or-lose check (2026-12-22): started from the 19:00 ET
+// Daily slot, its own queue, and the close-bake fallback counts titled
+// recovery runs so neither sends a second close bake.
+{
+  const daily = readFileSync(new URL("../.github/workflows/daily.yml", import.meta.url), "utf8");
+  assert.match(daily, /collect-or-lose:\n\s+needs: route\n\s+if: \$\{\{ needs\.route\.outputs\.evening == 'true' \}\}/, "daily.yml starts the check from the evening route");
+  assert.match(daily, /actions\/workflows\/collect-or-lose\.yml\/dispatches/, "it dispatches the separate workflow");
+  const col = readFileSync(new URL("../.github/workflows/collect-or-lose.yml", import.meta.url), "utf8");
+  assert.match(col, /group: stonks-collect-or-lose/, "the check has its own queue, not stonks-data-commit");
+  assert.doesNotMatch(col, /group: stonks-data-commit/);
+  assert.match(col, /issues: write/);
+  const fb = readFileSync(new URL("../.github/workflows/close-bake-fallback.yml", import.meta.url), "utf8");
+  assert.match(fb, /--arg recovery "Close bake recovery \$TODAY_ET"/, "the fallback counts a titled recovery run");
+  assert.match(fb, /reason:\$reason/, "the fallback titles its own recovery");
+  const { CLOSE_RECOVERY_PREFIX } = await import("../lib/collect-or-lose.mjs");
+  assert.equal(CLOSE_RECOVERY_PREFIX, "Close bake recovery", "one title for both");
+}
+
 console.log("workflow schedule smoke: ok");

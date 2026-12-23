@@ -366,6 +366,12 @@ async function main() {
       ok(qv(syms[0], "aiPress") > 0 && qv(syms[1], "aiPress") === 0, "AI launch pressure only on the targeted company");
       eq(quantValuesOf({ rank: { n: 8, rows: rankRows } })(syms[0], "funScore"), null, "a rank of under 12 names is not logged");
       eq(quantValuesOf()(syms[0], "tgtUp"), null, "no inputs, no values");
+      // Stock pay (2026-12-22): the yield after it and the reported yield come
+      // from the same quarters; another reporting currency has neither.
+      const payOf = (extra = {}) => quantValuesOf({ fundamentalsOf: () => ({ marketCap: 1000, financialCurrency: "USD", freeCashFlow: 77, stockPay: { fcfTtm: 50, fcfAfter: 20, ttm: 30, pctRevenue: 12 }, ...extra }) });
+      eq(["fcfPay", "fcfRep", "stockPay"].map((k) => payOf()("A", k)), [0.02, 0.05, -12], "both yields and the stock pay share are logged");
+      eq(["fcfPay", "fcfRep", "stockPay"].map((k) => payOf({ financialCurrency: "TWD" })("A", k)), [null, null, -12], "no yield across two currencies");
+      eq(["fcfPay", "fcfRep", "stockPay"].map((k) => payOf({ stockPay: null })("A", k)), [null, null, null], "no stock pay figure, no pair to compare");
       // In the lab: today's snapshot carries the logged inputs, the backfilled
       // weeks carry none, and the skill table lists them as logged.
       const qRun = runQuantLabs({ ...fx.ctx, state: {}, prior: null, quantOf: (sym, key) => (key === "funScore" && syms.includes(sym) ? syms.indexOf(sym) : null) });
@@ -512,4 +518,13 @@ async function main() {
   console.log(`quant labs smoke passed (${checks} checks, fixture ${fx.ms} ms)`);
 }
 
-if (process.argv[1] && /quant-labs-smoke\.mjs$/.test(process.argv[1])) await main();
+if (process.argv[1] && /quant-labs-smoke\.mjs$/.test(process.argv[1])) {
+  await main();
+  // The Valuation lab's reality checks and the filing red flags (2026-12-22),
+  // each in its own process.
+  const { spawnSync } = await import("node:child_process");
+  for (const f of ["filing-flags-smoke.mjs", "reality-checks-smoke.mjs"]) {
+    const r = spawnSync(process.execPath, [new URL(`./${f}`, import.meta.url).pathname], { stdio: "inherit" });
+    if (r.status !== 0) process.exitCode = 1;
+  }
+}
