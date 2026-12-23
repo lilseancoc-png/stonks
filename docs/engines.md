@@ -43,7 +43,7 @@ not all 85 covered names.
 | Engine | Tag | Trades | Idea | Contract | Exits | Slots |
 |---|---|---|---|---|---|---|
 | Earnings & events | ERN | stocks | Drift after a real earnings surprise; the run-in before a report for stocks that usually climb into it (always closed before the report) | 21-60 days, 0.55 delta | +30% / -40%, 10 sessions | 5 |
-| Macro | MAC | SPY, QQQ, IWM, TLT, GLD, EWY, KWEB | Rates, the dollar, financial conditions, the VIX curve, and the reaction to Fed, CPI and jobs days | 21-70 days, 0.50 delta | +30% / -40%, 12 sessions | 3 |
+| Macro | MAC | SPY, QQQ, IWM, TLT, GLD, EWY, KWEB | Rates, the dollar, financial conditions, the VIX curve (its own put signal is logged only since January 2027), and the reaction to Fed, CPI and jobs days | 21-70 days, 0.50 delta | +30% / -40%, 12 sessions | 3 |
 | Technicals | TEC | every covered name | Price and volume only: trend pullbacks, range breakouts and breakdowns, squeeze breaks | 30-90 days, 0.70 delta | +30% / -40%, 15 sessions | 5 |
 | Fundamentals | FUN | stocks | One standing rank of every covered stock on earnings power, quality and price; calls on the best, puts on the worst, swapped only when a holding leaves its third | 75-200 days, 0.62 delta | +50% / -40%, 60 sessions, or the stock leaves its third of the rank | 8 (3 calls, 5 puts; 5 with 2 puts before 2026-11-20) |
 | Flow & positioning | FLO | every covered name | One-sided signed option flow (trades bought vs sold, in delta dollars; since 2026-11-16), gamma set-ups near a call wall (sold at 3 ATR, not at the wall, since 2026-12-22), short squeezes | 14-50 days, 0.50 delta | +35% / -40%, 7 sessions | 4 |
@@ -1683,6 +1683,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_FIX_SHARE_RISK` | Owner Settings → Data & desks | Unset / on = a risk-sized share trade counts at least 1 ATR or 2% of the price of risk a share (the stop is unchanged); `0` / off = the stop distance alone. Same rules step. |
 | `ENGINES_OPT_TIME_EXITS` | Owner Settings → Data & desks | Unset / on = Reversion and Macro option trades open with no premium target, stop or stock levels, held for their sessions and sized on the whole premium; `0` / off = the fixed exits. A dated rules change (exit pack, 2026-11-27). |
 | `ENGINES_TEC_NO_TARGET` | Owner Settings → Data & desks | Unset / on = Technicals share trades have no price target (the 3 ATR stop and the session limit stay); `0` / off = the 3 ATR target. Same rules step. |
+| `ENGINES_VIX_CURVE_PUTS_OFF` | Owner Settings → Data & desks | Added January 2027. Unset / on = Macro logs the SPY puts on an inverted VIX curve and buys none; `0` / off = it buys them again. A dated rules change on Macro. See "VIX-curve puts off" below |
 | `ENGINES_LIVE_VIX` | Owner Settings → Data & desks | Unset / on = on the run day the engines' market read (`buildMacro`) uses the day's VIX and VIX3M quote from the bake's macro backdrop, only when that quote is stamped today; `0` / off = the prior close, as before. The history test always reads the prior close. A plain switch, not a rules step (2026-11-22). |
 | `ENGINES_EVERY_RUN` | Owner Settings → Data & desks | Added 2026-12-07. Unset / on = every in-session build (10:00, 11:00, 12:00, 13:30, 14:30, 15:30 ET) is a full engine run: marks, exits, learning and new trades. `0` / off = new trades at 11:00 and 15:30 only, the other builds manage open trades (as before 2026-12-07) |
 | `ENGINES_EXTENDED` | Owner Settings → Data & desks | Added 2026-12-07. `entries` (default) = the 16:10 build and the pre-market passes open and close share trades, after-hours and pre-market passes sell. `exits` = the extended passes sell only. `off` = regular hours only. Overnight (20:00-04:00 ET) is always sell-only; options, puts and core engines never trade outside 09:30-16:00 |
@@ -3227,6 +3228,94 @@ Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
 trades on every covered stock logged within 4% under its call wall should do
 0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
 more, and it is read on 2027-12-15.
+
+## VIX-curve puts off (January 2027)
+
+Owner pick ("Start all twelve", the research build list of 2026-12-22, build 7;
+the evidence is from the volatility research). One dated rules step on Macro
+(step 29, `VIX_CURVE_PACK`, key `|vixcurve:`), Owner Settings
+`ENGINES_VIX_CURVE_PUTS_OFF` (on by default). No AI call and no new download.
+Nothing here reads or changes a Top Pick, and a put bought before the switch
+keeps its own exits.
+
+**What it does.** Macro bought SPY puts when VIX closed above 3-month VIX for
+two sessions with SPY under its 20-day average (`vol-inverted`). It buys them
+no longer. Each signal is tracked as a shadow trade instead.
+
+**Why: there is no sign it works.** That is not the same as proven to lose.
+
+SPY after the exact signal, bought at the next open, each case counted once,
+August 2006 to November 2026:
+
+| Sessions held | Cases | SPY after the signal | SPY after any day | t |
+|---|---|---|---|---|
+| 5 | 112 | +0.41% | +0.25% | 0.4 |
+| 10 | 73 | +0.60% | +0.49% | 0.2 |
+| 21 | 52 | +1.37% | +1.02% | 0.3 |
+
+A put needs SPY to fall, and it rose a little more than usual. This table is
+SPY's own move, not put prices.
+
+The puts themselves, on the bench (`engines-all --live`, 2007 to 2026-11-20,
+calibrated option prices and quoted spreads): one for each of the 56 signals the
+switch would have logged. They lost 13.1% a trade on average, 18 of 56 won, and
+the t is -1.0, so chance could explain the loss. The older committed history
+test says -4.7% a trade over 22 trades.
+
+Today's other rules already stop most of these puts: extreme fear held back 39
+of the 56 and the entry EV gate most of the rest. With the switch off, the bench
+bought 9 in 19 years. They made $9,260, all of it from one trade (September 22 to
+October 8, 2008, $18,249); the other 8 lost $8,989. With the switch on, Macro's
+own total goes up by $86,152, mostly because TLT trades take the free slots, and
+the whole mix by $680,056. That last number is the sizes and slots of other
+engines' trades moving around, not evidence for the switch. Top Picks: no change
+(9,472 trades, the same dollars).
+
+**The most stressed days, on their own.** VIX at 1.10 times 3-month VIX or more
+is the one group that leaned the puts' way:
+
+| Signal with VIX at | Cases (10 sessions) | SPY after | To 2016 | From 2017 |
+|---|---|---|---|---|
+| 1.00 to 1.10 times 3-month VIX | 66 | +1.00% | +0.63% | +1.68% |
+| 1.10 times or more | 24 | -0.41% (t -0.6) | -1.04% (16) | +0.86% (8) |
+
+The fall comes from the years to 2016 and turned into a rise since. On the bench
+the puts of that group made +17.3% a trade over 12 trades (t 0.4), and -20.2%
+without the one of February 2020. That is no reason to keep buying. It is a
+reason to read the group apart.
+
+**How the log works** (`logOnly` on a setup in `config.mjs`,
+`lib/engines/logged-only.mjs`):
+
+- The signal still runs through every check a real trade gets. When only the
+  switch kept it out, its reason is "logged only". When another rule would have
+  held it back anyway (extreme fear, a gate, no free slot, SPY already held), it
+  is tracked with that rule's reason.
+- A signal under the entry bar, or within five sessions of a loss on SPY (a real
+  one, or a logged one of this setup), is not tracked: the old rule would not
+  have taken it either.
+- The entry EV gate's answer is stamped on the trade (`evSkip`) and stops
+  nothing.
+- It never takes the place of another setup. It is set apart before the best
+  signal per fund is picked, and it has its own "one shadow trade per name".
+- Its closed trades stay when the kept list of 400 drops its oldest.
+
+The Setups and learning tab shows the setup as "Logged only" with three lines:
+all logged trades, the ones only the switch kept out, and VIX at 1.10 times
+3-month VIX or more.
+
+**Two side effects.** Only the `vol-inverted` signal was tested, so only it
+changes. When the conditions-tightening put (`stress-on`) fires on SPY on the
+same day, it no longer gets the 3 extra points for the second signal. And Macro
+can still buy index puts with the curve inverted, through that other setup,
+which is unchanged.
+
+**When it comes back.** Only if its logged trades pass the same rule as a new
+idea. The log gets about three trades a year, so that takes many years; a
+re-test on new data is the quicker route. Its [rule card](#rule-cards-2026-12-22) is
+read on 2028-06-16. Turning the switch off buys the puts again.
+
+Test: the "VIX-curve puts off" checks in `node scripts/engines-smoke.mjs`.
 
 ## Not in scope
 
