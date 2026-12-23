@@ -408,8 +408,10 @@ the conviction multiplier could rarely move it.
   1.1x) and option trades by contracts bought (1-2, 3-5, 6-10, 11-17, 18-25),
   each with its win rate, average result in % and dollars
   (`sizingCompare` → `buckets`). It reads "helps" or "hurts" only once both
-  the sized-up and the sized-down groups have `SIZE_READ_MIN` (20) closed
-  trades. Labeled tests (one contract) are left out.
+  the sized-up and the sized-down groups have `SIZE_READ_MIN` (200) closed
+  trades. It was 20 until 2026-12-23: option results are so spread out that 20
+  a side names a winner by luck, and about 180 a side give even odds of seeing
+  a real gap of 10 points. Labeled tests (one contract) are left out.
 - **Top Picks at Webull** have their own cap, `WEBULL_PICKS_MAX_QTY` (Owner
   Settings → Account limits, 1 to 200, default 200 since 2026-11-23; a Vercel
   value wins), held under `WEBULL_PICKS_MAX_PREMIUM_USD` ($200,000) and, for
@@ -717,10 +719,16 @@ no new download. The rules part is one dated step on every signal engine
   arrive after it started. Closed variant trades drop their reasons, signal
   facts, marks and size notes to keep `engines-state.json` small. Sizing
   variants are recomputed from the live record (the sleeve at another size,
-  with the whole book's Sharpe and worst drop beside it). A verdict needs 30
-  paired closes and t 2.4 or more (raised for testing several at once); each
+  with the whole book's Sharpe and worst drop beside it). Each
   runs six months (up to 12 when its signals are rare), then manages its
-  open trades and opens none. Adopting one
+  open trades and opens none. It is judged **once** (the one pass rule,
+  `lib/pass-rule.mjs`, 2026-12-23): on the first run after its end date with no
+  pair still open, or 60 days after it. "Ahead" needs 30 paired closes and a t
+  of 3 or more, "behind" a t of -3 or less; anything else is no clear
+  difference, and under 30 pairs is too few to tell. The verdict and its date
+  stay in `state.variants.verdicts` and the engine's change log. Before that day
+  a t of 2.5 either way reads "Watch". (Until then it was read again at every
+  run from the 30th pair on, at t 2.4.) Adopting one
   is the Owner's call and a new rules version. At most 3 per engine and about
   20 in all. Starter set (from 2026-11-21):
 
@@ -1909,8 +1917,10 @@ Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
 (`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
 confidence, not an analyst note, an industry story or "other"; from the last 3
 days, or 14 for news the read says lasts quarters) with its priced-in check:
-the stock's move after SPY since the event against 1.5 daily moves per
-surprise point (at least 2% a point). In `consider()` after the GDELT news
+the stock's own move since the story's first report, after the market and
+its group (`lib/story-move.mjs`, 2026-12-22), against one of its usual own
+daily moves per surprise point (at least 1% a point); every item about one
+story counts once. In `consider()` after the GDELT news
 gate, `eventBlock` holds back a new long against bad news and a new put
 against good news while the check reads **no** or **partly**; once the move
 has happened (yes), went the other way (against) or cannot be read (unclear)
@@ -2298,7 +2308,23 @@ the account.
   the target did a little better than the same money held steady (Sharpe ratio
   0.56 against 0.52), on Momentum it cut the worst drop from 44% to 29%.
 
-What the tests said. On daily closes from 2007 to November 2026: 12.2% a year
+**It missed its test and went in by the owner's choice** (2026-12-23, "Keep only
+Trend's"). The fair test (2007 to November 20, 2026, all 19 monthly check days,
+constant $10M) gave t 2.0 at the same risk, where a pass needs 3:
+
+| The Trend follower | 15% volatility target | Steady 85% |
+|---|---|---|
+| Profit a year | $113,283 | $123,725 |
+| Sharpe ratio | 0.52 | 0.58 |
+| Average worst drop, share of the account | 3.63% | 3.23% |
+
+At the same risk that is +0.13% of the account a year, better on 19 of 19 check
+days, but -0.03% a year before 2017 and +0.29% after. Its rule card is decided
+on 2028-06-16. The other change tested with it, holding every engine's record
+factor at 1x, did not pass (t -0.7 on S&P 500 members of the time) and was
+dropped.
+
+Earlier tests. On daily closes from 2007 to November 2026: 12.2% a year
 against 11.2% for the target, Sharpe ratio 0.70 against 0.64, worst drop 25.9%
 against 27.1%, the same average money invested (t 1.2, so it may be luck; all
 of the gain is after 2016, the first half was level at 0.60 against 0.61).
@@ -2307,8 +2333,7 @@ Targets of 12%, 18%, 20% and 25% did no better than the same money held steady.
 against $16.2M before, worst drop $761K against $777K. The Trend follower itself
 made $2.79M against $2.69M; the rest is which other trades happened to fit under
 the account caps, and it is noise: at 83%, 84%, 86% and 87% the whole site made
-$15.9M, $15.8M, $16.0M and $16.3M. The reason to do it is a simpler size, not a
-bigger return. $0 AI. Test: `node scripts/steady-sizes-smoke.mjs`.
+$15.9M, $15.8M, $16.0M and $16.3M. $0 AI. Test: `node scripts/steady-sizes-smoke.mjs`.
 
 ## Strategy review pack (2026-12-02)
 
@@ -2563,9 +2588,9 @@ Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
 tab "What the news, event, credit, unlock and storyline gates skipped"): every engine's shadow
 trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
 still open / cleared later, by engine, and options and shares apart (closed,
-won, average %, and a read once 20 of a kind have closed: the skipped trades
-lost on average = the gate helped; made money = it cost the engine those
-trades). Off: Fundamentals is looked at again next run with no shadow trade,
+won, average %, and a read once `GATE_READ_MIN` (200) of a kind have closed,
+20 until 2026-12-23: the skipped trades lost on average = the gate helped; made
+money = it cost the engine those trades). Off: Fundamentals is looked at again next run with no shadow trade,
 as before; the scoreboard still reads the other engines. No rules step (no
 real trade changes), no AI call, no new fetch; nothing reads or changes a Top
 Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
@@ -3163,7 +3188,8 @@ rule in Owner Settings.
 The Setups and learning tab prints each card under its step, with "Decision
 due" once the date has come. When it is read, add `decided: { date, verdict:
 "keep" | "change" | "drop", read }` and leave the other fields as they were
-written. A card changes nothing an engine does: no pick, size or exit reads it.
+written. A card is read once, on its date and not before (the one pass rule,
+`lib/pass-rule.mjs`): the check refuses a `decided` dated before `decide`. A card changes nothing an engine does: no pick, size or exit reads it.
 
 ## Share unlock gate (2026-12-22)
 

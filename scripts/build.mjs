@@ -84,11 +84,16 @@ import { buildNewsFeedPayload, mergeSameStories, sourceTierOf } from "../lib/new
 import { gradeV2Enabled, gradeV2Rows, gradeV2Inputs, addGradeV2ToShadow, gradeV2History, fitGradeV2, measureGradeV2, gradeV2EvidenceTest, gradeV2CalibrationSources, GRADE_V2_VERSION } from "../lib/grade-v2.mjs";
 import { mlRankerEnabled, mlRankRows, addMlRankToShadow, loadMlModel } from "../lib/ml-ranker.mjs";
 import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGraderLines, graderContextBlock } from "../lib/grader-context.mjs";
+import { captureForGraderCheck } from "../lib/grader-check.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, newsPositionPutsEnabled, newsPutRuleVersion, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
-import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
+import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSources } from "../lib/forward-calls.mjs";
+import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
+import { eventStartMs, EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect, unlockRows as eventUnlockRows } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
+// Nothing Owner-only beside a stock's name in the public build log (2026-12-23).
+import { guardPublicLog, aiCallNamesStock } from "../lib/public-log.mjs";
 import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
@@ -97,7 +102,12 @@ import { STORYLINES_KEY, newsStorylinesOn, readStorylines, buildStorylines, stor
 import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatusOf, suggestView, DECISIONS_KEY as EVENT_DECISIONS_KEY, readDecisionsDoc } from "../lib/event-suggest.mjs";
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
-import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, callSessionOf, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset } from "../lib/news-events.mjs";
+import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, callSessionOf, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset, applyFilingReads, storyEventsFor } from "../lib/news-events.mjs";
+// Priced in per story, after the market and the stock's own group (2026-12-22).
+import { makeStoryMoves } from "../lib/story-move.mjs";
+import { oddsCurves, optionOdds, optionOddsOn } from "../lib/option-odds.mjs";
+import { attachOutlook, companyGuide, expectationsGapOn } from "../lib/expectations-gap.mjs";
+import { gpuRentRead, GPU_RENT_SYMBOLS } from "../lib/gpu-rent.mjs";
 import { createReleaseReader, filingTextEnabled, releaseStatsLine } from "../lib/filing-release-text.mjs";
 import { newsReadScoreEnabled, markEventText, scoreNewsReads, newsReadEvidenceTest } from "../lib/news-read-score.mjs";
 import { acceptedPublisher, publisherKind, mergeTickerNewsRows, newsDateIsCurrent, matchingSignalHeadline, currentNewsSentiment, supportedCatalyst, currentCachedCatalysts, supportedNewsSignals } from "../lib/news-policy.mjs";
@@ -157,7 +167,7 @@ import { loadQuantLabs, carryQuantLabs, writeQuantLabs, runQuantLabs, loadQuantL
 import { quantValuesOf } from "../lib/labs/factors.mjs";
 import { picksTradePop, stampPopResults, webullPopOutcomes, tradePopEnabled, popRows, popLabSources, loopForecastFor } from "../lib/trade-pop.mjs";
 import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
-import { refreshFilingText } from "../lib/labs/filing-text.mjs";
+import { refreshFilingText, refreshQuarterText } from "../lib/labs/filing-text.mjs";
 import { joinedRows as loopJoinedRows } from "../lib/self-loop/ledger.mjs";
 import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } from "../lib/engines/config.mjs";
 import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
@@ -246,6 +256,7 @@ import { cleanHistoricalBars, cleanLongBars, confirmedMarketBars } from "../lib/
 import { HISTORICAL_MARKETS, HISTORICAL_SOURCE_KEY } from "../lib/historical-sources.mjs";
 import { readForecastState, readForecastFiles, restoreForecastFiles, prepareEarningsForecast, writeEarningsForecast } from './refresh-earnings-forecast.mjs';
 import { forecastCalibrationSources } from '../lib/earnings-forecast-lab.mjs';
+import { annualEstimate, epsRevision } from '../lib/estimate-history.mjs';
 import { forcedLiquidationContext } from "../lib/forced-liquidation.mjs";
 import { buyoutContextFor } from "../lib/pending-buyout-guard.mjs";
 import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
@@ -255,6 +266,7 @@ import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
+import { parseVerdicts } from "../lib/pass-rule.mjs";
 import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
@@ -2514,6 +2526,14 @@ async function fetchFundamentals(symbol) {
       if (pct30 == null || pct90 == null) return null;
       return { period: "0y", pct30, pct90 };
     })(),
+    // The year after (2026-12-22, lib/estimate-history.mjs): next year's EPS
+    // estimate against 7, 30, 60 and 90 days ago, and both years' EPS and
+    // sales estimates with their range and analyst count. Not a grade input.
+    nyEpsRevision: epsRevision(ty1, "+1y"),
+    annualEstimates: (() => {
+      const y = annualEstimate(ty), n = annualEstimate(ty1);
+      return y || n ? { y, n } : null;
+    })(),
     // Estimate revisions (2026-11-08): how many analysts raised or lowered
     // their EPS estimate for the current quarter / fiscal year in the last 7,
     // 30 and 90 days, and the estimate's own path vs 7/30/60/90 days ago.
@@ -2532,8 +2552,8 @@ async function fetchFundamentals(symbol) {
         const chg = (ago) => (ago != null && Math.abs(ago) >= 0.05 ? Math.round(((cur - ago) / Math.abs(ago)) * 10000) / 100 : null);
         return { current: cur, d7: chg(num(t["7daysAgo"])), d30: chg(num(t["30daysAgo"])), d60: chg(num(t["60daysAgo"])), d90: chg(num(t["90daysAgo"])) };
       };
-      const out = { q: rev(tq), y: rev(ty), qPath: path(tq), yPath: path(ty) };
-      return out.q || out.y || out.qPath || out.yPath ? out : null;
+      const out = { q: rev(tq), y: rev(ty), n: rev(ty1), qPath: path(tq), yPath: path(ty), nPath: path(ty1) };
+      return out.q || out.y || out.n || out.qPath || out.yPath || out.nPath ? out : null;
     })(),
     lastQuarter,
     earningsHistory: earningsHistory.slice(-8),
@@ -19823,7 +19843,10 @@ const GRADES_DAILY_FILE = "grades-daily.json";
 // One row per ET day. 280 covers a trading year plus a short buffer, so the
 // public grade chart can average a 1-year return. Older rows are dropped.
 const GRADES_DAILY_MAX_DAYS = 280;
-const GRADES_DAILY_SHADOW_DAYS = 130;
+// A test signal is judged on 126 days whose 10-session result is in
+// (lib/pass-rule.mjs), so 136 rows at least; the rest is room for days a
+// signal missed or a judging day that waits for its trades.
+const GRADES_DAILY_SHADOW_DAYS = 160;
 const REGIME_HISTORY_FILE = "regime-history.json";
 const REGIME_HISTORY_MAX_DAYS = 180;
 // Daily index-close calendar (SPY/QQQ/IWM red/green + close-to-close %change per
@@ -30054,7 +30077,7 @@ export async function readPriorPicks() {
 // 3.6 Flash keeps the full-model judgment tier while lowering billed
 // output/thinking tokens vs 3.5 Flash ($7.50/M vs $9.00/M as of 2026-07-25).
 // Google also positions it as the stronger chart/multimodal reasoner.
-const AI_THESIS_MODEL = insightModel(process.env.AI_THESIS_MODEL || "gemini-3.6-flash", "analysis");
+export const AI_THESIS_MODEL = insightModel(process.env.AI_THESIS_MODEL || "gemini-3.6-flash", "analysis");
 // WEB-SEARCH GROUNDING (2026-07-10, owner directive): before grading, each
 // cache-miss name gets ONE Google-Search-grounded research call so the grader
 // judges on live news (fresh catalysts, analyst moves, breaking developments the
@@ -30154,7 +30177,7 @@ const THESIS_GOLD_EXAMPLES =
     : "Strategy: gold-option IV is currently ELEVATED → SELL premium via a bear (put) CREDIT spread (sell the higher-strike put, buy a further-OTM put for protection) to harvest the rich IV while staying bearish; if IV were neutral/low, prefer a put DEBIT spread instead. ") +
   "WHAT MAKES A GOOD THESIS: answer 'why does this setup have an EDGE right now, and what has to happen for us to be right?' A high grade alone won't carry a trader through normal noise or a drawdown — the thesis must give a REASON to enter, a way to MONITOR whether it's working, and clear INVALIDATION so they know when to exit. Never just restate the grade — explain the NARRATIVE behind why the grade is high and why the trade fits current conditions. Be CLEAR, logically cause→effect, SPECIFIC (not vague/generic), TESTABLE (explicit confirmation + invalidation), and ACTIONABLE (it leads to a specific strategy). The thesis COMPLEMENTS the grade. ";
 
-const THESIS_SYSTEM =
+export const THESIS_SYSTEM =
   "You are a senior options strategist writing a detailed, ticker-specific investment THESIS for a 1–2 week directional options trade. A quantitative engine has ALREADY graded the name and chosen the direction — do NOT re-decide the direction. Your job is to tell the STORY behind the trade: weave the supplied data into a clear cause-and-effect narrative that explains WHY the grade is high, WHY the edge exists right NOW, what would confirm it, and what would prove it wrong. A high grade alone does not give a trader conviction to hold through noise — a good thesis does, by giving them a reason to enter, a way to monitor whether it's working, and clear exits. " +
   "COMPLEMENT the grade, never just restate it: don't say 'RSI is 28 so it's oversold' — explain the situation that produced that reading and why it resolves in the trade's favour. Weave the actual NUMBERS into the prose (specific price levels, % moves, growth rates, analyst targets, IV percentile, the named headline/catalyst) so the case is concrete and testable, not generic. " +
   "Decide for yourself which of the supplied factors — company fundamentals, news/catalysts, technicals & flow, and the cross-asset MACRO backdrop (interest rates, the dollar, the Fed path, inflation, geopolitics) — are LOAD-BEARING for THIS specific business, and build the story around those; ignore factors that don't move this kind of name. Connect macro to the company causally: a consumer-discretionary name lives on rates + inflation via real consumer spending; a high-multiple grower is long-duration and feels long yields + the dollar; an energy name tracks crude; a homebuilder tracks the Fed path; a gold ETF lives on real yields + the haven bid. " +
@@ -30547,7 +30570,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   return L.join("\n");
 }
 
-function parseThesisResponse(text) {
+export function parseThesisResponse(text) {
   if (!text) return null;
   const stripped = String(text).replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   const fb = stripped.indexOf("{"), lb = stripped.lastIndexOf("}");
@@ -30833,7 +30856,7 @@ async function fetchThesisWebResearch(ai, r, side) {
   const searched = (Array.isArray(meta.webSearchQueries) && meta.webSearchQueries.length > 0)
     || (Array.isArray(meta.groundingChunks) && meta.groundingChunks.length > 0);
   if (!searched) {
-    console.log(`Top Picks web research: ${r.sym} ${side} answer had no search behind it; graded without web research.`);
+    console.log("Top Picks web research: one answer had no search behind it; graded without web research.");
     return null;
   }
   // Grounding attribution — kept on the thesis payload so a grounded verdict
@@ -30954,12 +30977,13 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
   const dataOf = {};
   for (const r of Array.isArray(scored) ? scored : []) if (r?.sym && r.data) dataOf[r.sym] = r.data;
   const spy = gi.spy || dataOf.SPY || null;
+  const moveFor = (sym, ev, data = dataOf[sym]) => (typeof gi.moveOf === "function" ? gi.moveOf(sym, ev) : eventMoveSince(ev, data, spy));
   let longBySym = null;
   const longFor = (sym) => {
     if (!longBySym) {
       try {
         longBySym = Array.isArray(gi.newsLogRows) && gi.newsLogRows.length
-          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => eventMoveSince(ev, dataOf[s], spy), volOf: (s) => dailyVolPct(dataOf[s]) })
+          ? longEvents({ rows: gi.newsLogRows, nowIso, moveOf: (s, ev) => moveFor(s, ev), volOf: (s) => dailyVolPct(dataOf[s]) })
           : {};
       } catch { longBySym = {}; }
     }
@@ -30990,8 +31014,8 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
     if (!r?.sym) return "";
     const L = [];
     if (on.news) L.push(...safe(() => newsGraderLines(r, side, {
-      events: r.data?._newsEvents?.list || [], long: longFor(r.sym),
-      moveOf: (ev) => eventMoveSince(ev, r.data, spy), volPct: dailyVolPct(r.data), nowMs,
+      events: storyEventsFor(r.sym, r.data?._newsEvents?.list || [], gi.newsLogRows || []), long: longFor(r.sym),
+      moveOf: (ev) => moveFor(r.sym, ev, r.data), volPct: dailyVolPct(r.data), nowMs,
     })));
     if (on.valuation) {
       const row = gi.valuation?.rows?.[r.sym] || null;
@@ -31016,6 +31040,26 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
 export function aiGraderMode(env = process.env) {
   if (String(env.AI_THESIS ?? "").trim() === "0") return "off";
   return hasInsightKey(env) ? "live" : "keyless";
+}
+
+// The final grader's request. The live grade and the blind check of the grader
+// (lib/grader-check.mjs) both build it here, so the check always asks the same
+// model with the same settings.
+// The final grader deliberates (a real thinking budget: this call decides
+// grade + entry on a few names a build, so quality > tokens); maxOutputTokens
+// covers thinking + the JSON payload (thinking tokens count against it).
+// AI_THESIS_THINK overrides.
+// The ~5,200-token instructions are the same for every name in a run, so
+// Claude reads them from its prompt cache after the first call (cost review
+// 2026-12-04; same mark as the news read). Gemini ignores it;
+// AI_CLAUDE_PROMPT_CACHE=0 drops the mark.
+export function thesisGraderRequest(model, userMsg, system = THESIS_SYSTEM) {
+  return {
+    model,
+    config: { systemInstruction: system, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
+    contents: userMsg,
+    cacheSystem: isClaudeModel(model) && AI_CLAUDE_PROMPT_CACHE,
+  };
 }
 
 export async function generateAiTheses(preScored, macroBackdrop, opts = {}, priorCache = {}) {
@@ -31110,34 +31154,21 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
     try {
       // Step 1 — grounded research (live Google Search); null degrades to ungrounded.
       const research = AI_THESIS_SEARCH ? await fetchThesisWebResearch(ai, r, side) : null;
-      const userMsg = buildThesisUserMessage(r, side, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
-        macroGraderBlock(r, side, graderMacroContext) +
+      const messageFor = (tradeSide) => buildThesisUserMessage(r, tradeSide, macroRegime, { macroCalendar, ivRow: ivBySym[r.sym] || null, ...contextFor(r.sym) }) +
+        macroGraderBlock(r, tradeSide, graderMacroContext) +
         creditGraderBlock(r) +
         brokerGraderBlock(r) +
-        (PICKS_CROWD_GRADER ? crowdGraderBlock(r, side, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
-        fullPicture(r, side) +
+        (PICKS_CROWD_GRADER ? crowdGraderBlock(r, tradeSide, graderCrowd, shadowRowFor(opts.shadow, r.sym)) : "") +
+        fullPicture(r, tradeSide) +
         (PICKS_ODDS_GRADER ? oddsGraderBlock(r) : "") +
         (research ? `\n\nWEB RESEARCH (live web search, run moments ago — FRESHER than the news read / headlines above; weigh it in your grade and entry call):\n${research.text}` : "");
+      const userMsg = messageFor(side);
       let response = null, model;
       for (let attempt = 0; attempt < AI_MAX_ATTEMPTS; attempt++) {
         model = aiModelForAttempt(AI_THESIS_MODEL, attempt);
         try {
           await acquireAiSlot({ pickLevel: true });
-          response = await ai.generateContent({
-            model,
-            // The final grader deliberates (a real thinking budget — this call
-            // decides grade + entry on ≤14 names/build, so quality > tokens);
-            // maxOutputTokens is raised to cover thinking + the JSON payload
-            // (thinking tokens count against it). AI_THESIS_THINK overrides.
-            config: { systemInstruction: THESIS_SYSTEM, temperature: 0.45, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: THESIS_SCHEMA, thinkingConfig: { thinkingBudget: THESIS_FINAL_THINK } },
-            contents: userMsg,
-            // The ~3,500-token instructions are the same for every name in a
-            // run, so Claude reads them from its prompt cache after the first
-            // call (cost review 2026-12-04; same mark as the news read). The
-            // request text is unchanged, so the grade is too. Gemini ignores
-            // it; AI_CLAUDE_PROMPT_CACHE=0 drops the mark.
-            cacheSystem: isClaudeModel(model) && AI_CLAUDE_PROMPT_CACHE,
-          });
+          response = await ai.generateContent(thesisGraderRequest(model, userMsg));
           recordAiUsage({ model, callType: "pick-thesis", symbol: r.sym, usage: response?.usageMetadata });
           break;
         } catch (err) {
@@ -31159,6 +31190,10 @@ export async function generateAiTheses(preScored, macroBackdrop, opts = {}, prio
         if (um) parsed.usage = { in: um.promptTokenCount || 0, out: um.candidatesTokenCount || 0, th: um.thoughtsTokenCount || 0, cached: um.cachedContentTokenCount || 0 };
         map[k] = parsed;
         next[k] = { sig, decisionGuardSig, ai: parsed, generatedAtIso: new Date().toISOString() };
+        // Blind check of the grader (one-time test, lib/grader-check.mjs): a
+        // copy of this finished question and grade for a later re-read. Never
+        // throws, and nothing in this build reads it back.
+        captureForGraderCheck({ r, side, ai: parsed, msg: userMsg, messageFor, signature: thesisInstructionSignature() });
       }
     } catch (err) {
       console.warn(`[picks] AI thesis for ${k} failed — ${String(err?.message || err).split("\n")[0]}`);
@@ -31214,8 +31249,10 @@ export function diffGradesHistory(prev, gradesIndex, builtAtIso) {
 }
 
 export async function readGradesDaily() {
-  try { const raw = await readFile(resolve(DATA_DIR, GRADES_DAILY_FILE), "utf8"); const p = JSON.parse(raw); return { days: Array.isArray(p.days) ? p.days : [] }; } catch { return { days: [] }; }
+  try { const raw = await readFile(resolve(DATA_DIR, GRADES_DAILY_FILE), "utf8"); const p = JSON.parse(raw); return { days: Array.isArray(p.days) ? p.days : [], verdicts: parseVerdicts(p.verdicts) }; } catch { return { days: [] }; }
 }
+// `verdicts` (lib/pass-rule.mjs) are the test verdicts given on these rows; they
+// are carried as they are and only the research step adds one.
 // `shadow` (lib/shadow-signals.mjs) rides the day's row so the IC script can
 // test candidate signals before any of them may score. A caller without it
 // (regen-picks) keeps the day's existing shadow block. Only the newest
@@ -31232,7 +31269,8 @@ export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) 
   days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const kept = days.slice(-GRADES_DAILY_MAX_DAYS);
   const cut = kept.length - GRADES_DAILY_SHADOW_DAYS;
-  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)) };
+  const verdicts = parseVerdicts(prev?.verdicts);
+  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
 }
 export async function writeGradesDaily(payload) {
   const json = JSON.stringify(payload);
@@ -32252,7 +32290,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
     // feed, lib/pick-trade-text.mjs). The outcome is neither win nor loss, so
     // the record still doesn't count it.
     if (e && e.symbol && !covered.has(e.symbol)) {
-      console.log(`  picks-accuracy: ${e.symbol} ${e.side} left coverage — closed at its last mark (not counted)`);
+      console.log("  picks-accuracy: a pick's stock left coverage — closed at its last mark (not counted)");
       closed.unshift({ ...e, exitSpot: e.lastSpot ?? null, exitDate: builtAtIso, status: "left-coverage", outcome: "left-coverage", priorOutcome: null });
       continue;
     }
@@ -32265,7 +32303,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const splitK = detectSplitFactor(e.lastSpot ?? e.entrySpot, spot, data);
       if (splitK) {
         applySplitToEntry(e, splitK, builtAtIso);
-        console.log(`  picks-accuracy: ${e.symbol} split ${splitK >= 1 ? `${r2(splitK)}:1` : `1:${r2(1 / splitK)}`} detected — basis rescaled`);
+        console.log(`  picks-accuracy: a pick's stock split ${splitK >= 1 ? `${r2(splitK)}:1` : `1:${r2(1 / splitK)}`} detected — basis rescaled`);
       }
     }
     // Transient-miss counter: a ticker absent from this build's chains only
@@ -32658,7 +32696,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
         });
         if (stamp) justEnrolled.pop = stamp;
       } catch (err) {
-        console.warn(`  picks-accuracy: chance of profit skipped for ${p.symbol} — ${String(err?.message || err).split("\n")[0]}`);
+        console.warn(`  picks-accuracy: chance of profit skipped for one pick — ${String(err?.message || err).split("\n")[0]}`);
       }
     }
   }
@@ -35322,7 +35360,7 @@ export function aiUsdCapFrom(env = {}) {
   return COST_BUDGET_DEFAULT;
 }
 // Today's estimated spend, summed per model bucket (unpriced models count 0).
-function aiUsdToday() {
+export function aiUsdToday() {
   if (!_aiUsageState || !_aiUsageState.dates) return 0;
   const byDate = _aiUsageState.dates[new Date().toISOString().slice(0, 10)];
   if (!byDate) return 0;
@@ -35602,7 +35640,7 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   const outT = usage?.candidatesTokenCount ?? "?";
   const cachedT = usage?.cachedContentTokenCount ?? 0;
   const thoughtT = usage?.thoughtsTokenCount ?? 0;
-  const sym = symbol ? ` ${symbol}` : "";
+  const sym = symbol && aiCallNamesStock(callType) ? ` ${symbol}` : "";
   const cost = Number.isFinite(usage?.estimatedUsd) ? ` usd=${usage.estimatedUsd.toFixed(9)}` : "";
   console.log(`    [ai]${sym} ${callType} ${model} in=${inT} cached=${cachedT} out=${outT}${thoughtT ? ` thought=${thoughtT}` : ""}${searchQueries ? ` search=${searchQueries}` : ""}${cost}`);
 }
@@ -39915,7 +39953,7 @@ async function attachFundamentalsJudgments(chains) {
       try {
         const judgment = await generateFundamentalsJudgment(ai, sym, data.spot, data.fundamentals);
         data.fundamentals = { ...data.fundamentals, judgment };
-        console.log(`  ✓ ${sym} fundamentals — ${judgment.verdict} (+${judgment.positives.length}/-${judgment.negatives.length})`);
+        console.log(`  ✓ ${sym} fundamentals read`);
       } catch (err) {
         console.log(`  ✗ ${sym} fundamentals judgment failed: ${err.message}`);
       }
@@ -39963,7 +40001,7 @@ async function attachAiNewsTakes(chains, macroBackdrop) {
       const withBody = headlines.filter((h) => h.body).length;
       const take = await generateNewsTake(ai, sym, data.spot, headlines);
       data.news = take;
-      console.log(`  ✓ ${sym} — ${take.sentiment} (${headlines.length} articles, ${withBody} with body)`);
+      console.log(`  ✓ ${sym} — read (${headlines.length} articles, ${withBody} with body)`);
     } catch (err) {
       console.log(`  ✗ ${sym} — AI take failed: ${err.message}`);
       data.news = null;
@@ -40462,10 +40500,10 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
           data.fundamentals = { ...data.fundamentals, judgment };
         }
         data.catalysts = catalysts && catalysts.length ? catalysts : [];
-        const fundTag = judgment ? ` · fundamentals ${judgment.verdict}` : "";
+        const fundTag = judgment ? " · fundamentals too" : "";
         const catTag = data.catalysts.length ? ` · ${data.catalysts.length} catalyst(s)` : "";
         const evTag = events ? ` · ${events.list.length} event(s)` : "";
-        console.log(`  ✓ ${sym} — ${news.sentiment} (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}${evTag}`);
+        console.log(`  ✓ ${sym} — read (${headlines.length} articles, ${withBody} with body)${fundTag}${catTag}${evTag}`);
       } catch (err) {
         console.log(`  ✗ ${sym} ticker judgment failed: ${err.message}`);
         // Budget stops and transient provider failures keep the last successful
@@ -41047,22 +41085,20 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   const jsonText = firstBrace >= 0 && lastBrace > firstBrace
     ? stripped.slice(firstBrace, lastBrace + 1)
     : stripped;
-  // Wrap JSON.parse so a malformed response surfaces an excerpt of what the
-  // model actually wrote — saves a debugging round-trip if the constrained
-  // decoder ever fails open. JSON.parse errors otherwise carry only a byte
-  // offset, no content.
+  // Wrap JSON.parse so a malformed response says where it broke and why the
+  // model stopped. Never what it wrote: the themes and their long and short
+  // lists are Owner-only and this log is public.
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
   } catch (parseErr) {
-    const excerpt = jsonText.slice(0, 500).replace(/\s+/g, " ");
     // Pull finishReason + token usage when available — a "MAX_TOKENS"
     // finish on a parse failure means we got truncated and need to
     // raise maxOutputTokens / drop the thinking budget further.
     const finishReason = response?.candidates?.[0]?.finishReason || "unknown";
     const usage = response?.usageMetadata || {};
     const usageStr = `prompt=${usage.promptTokenCount ?? "?"} thoughts=${usage.thoughtsTokenCount ?? 0} output=${usage.candidatesTokenCount ?? "?"} total=${usage.totalTokenCount ?? "?"}`;
-    console.log(`    ⚠ narrative JSON parse failed (${parseErr.message}) — finishReason=${finishReason} · ${usageStr}. Response excerpt: ${excerpt}`);
+    console.log(`    ⚠ narrative JSON parse failed (${/position \d+/.exec(parseErr.message)?.[0] || "not valid JSON"}) — finishReason=${finishReason} · ${usageStr}. ${jsonText.length} characters came back.`);
     throw parseErr;
   }
   const validSymbols = new Set(Object.keys(chains));
@@ -41732,13 +41768,12 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     for (const sec of SECTOR_ORDER) {
       const ov = sectorOverviews[sec];
       if (ov) {
-        console.log(`    [${sec}] ${ov.stance.toUpperCase()} · str ${ov.strength} · watchFor=${ov.watchFor.length}`);
+        console.log(`    [${sec}] read · watchFor=${ov.watchFor.length}`);
       }
     }
-    for (const n of narratives) {
-      console.log(`    · ${n.name} [str ${n.strength}, ${n.status}, ${n.timeframe}, ${n.sentiment}, conf ${n.confidence}, day ${n.daysRunning}] long=${n.longs.join(",")||"—"} short=${n.shorts.join(",")||"—"}` +
-        (n.conflictsWith.length ? ` ⚔ ${n.conflictsWith.join(" | ")}` : ""));
-    }
+    // Counts only: the themes and their long and short lists are Owner-only.
+    const themesIn = (key) => Object.entries(narratives.reduce((o, n) => { o[n[key]] = (o[n[key]] || 0) + 1; return o; }, {})).map(([k, v]) => `${v} ${k}`).join(", ");
+    if (narratives.length) console.log(`    themes: ${themesIn("status")}; confidence ${themesIn("confidence")}; ${narratives.reduce((a, n) => a + n.longs.length + n.shorts.length, 0)} stock mention(s)`);
     return {
       narratives,
       sectorOverviews,
@@ -41878,6 +41913,9 @@ export function attachCorporateViews(chains, state) {
 }
 
 async function main() {
+  // This log is public: a line that says something Owner-only is printed
+  // without the stock's name (lib/public-log.mjs).
+  const publicLog = guardPublicLog([...TICKERS, ...[LEVERAGED_ETF_SINGLES, LEVERAGED_ETF_GROUPS].flatMap((t) => Object.values(t)).flatMap((x) => [x.bull?.sym, x.bear?.sym])]);
   let priorOwnerMarketBrief = null;
   try { priorOwnerMarketBrief = JSON.parse(await readFile(resolve(DATA_DIR, 'owner-market-brief.json'), 'utf8')); } catch { /* first build */ }
   // Load running AI-usage totals BEFORE the data/ wipe further down so we
@@ -42112,6 +42150,9 @@ async function main() {
   // Event desk cards and journal (lib/event-desk.mjs, Owner-only, the
   // journal accumulates): read before the wipe, written after the odds files.
   const eventDeskPrev = await readPriorDataJson(EVENT_DESK_KEY);
+  // Forward calls log (lib/forward-calls.mjs): what the site said about dates
+  // ahead, graded when they pass. Read before the wipe like the rest.
+  const forwardCallsPrev = await readPriorDataJson(FORWARD_CALLS_KEY);
   // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
   // skip (request-time, hydrated) and the Webull held sizes for the protect
   // rule (the ledger and its report reset, both request-time), read before
@@ -42161,10 +42202,30 @@ async function main() {
   // event labels v2 rules (lib/news-events.mjs relabelEvents, no AI) with
   // each stock's revenue and market value. The stored log keeps the rows as
   // logged. Built on first use, after the chains are in.
+  // What each item 5.02 filing says (lib/corporate-structure/eightk.mjs, by
+  // rules), so a reinstatement or a pay filing logged as an exit before the
+  // site read the filing itself is corrected wherever the log is read.
+  const priorCorporate = await readPriorDataJson(CORPORATE_STRUCTURE_KEY);
+  const filingKindOf = (acc, sym) => {
+    if (!acc || !sym) return null;
+    // The Leadership data's own read, else the SEC feed's (last 7 days).
+    return priorCorporate?.companies?.[sym]?.eightK?.[acc]?.read
+      || (freeNewsPrior?.sources?.["sec-8k"]?.events || []).find((e) => e?.facts?.accession === acc)?.facts?.leadership?.kind || null;
+  };
+  // How far a stock moved on one story (lib/story-move.mjs): from the story's
+  // first report, after the market and its group (the tracked sector fund, or
+  // the covered names of its group). Read by the review list, the engines'
+  // event gate and the AI grader's news lines.
+  let storyMovesMemo = null;
+  const storyMoveOf = (sym, ev) => (storyMovesMemo ||= makeStoryMoves({
+    dataOf: (s) => chains?.[s] || null, spy: chains?.SPY || null,
+    groupOf: (s) => { const g = SPILLOVER_GROUP_OF.get(s); return g ? { label: g.label, etf: g.etf, members: g.members } : null; },
+    sessionOf: (s, d) => (chains?.[s]?.earningsHx?.events || []).find((x) => String(x?.date || "").slice(0, 10) === d)?.session || null,
+  }))(sym, ev);
   let newsLogRowsMemo = null;
   const newsLogRowsNow = () => {
     if (newsLogRowsMemo) return newsLogRowsMemo;
-    const rows = readNewsEventLog(newsEventLogPrev).rows;
+    const rows = applyFilingReads(readNewsEventLog(newsEventLogPrev).rows, filingKindOf);
     newsLogRowsMemo = relabelEvents(rows, { refsOf: (sym) => ({ revenue: Number(chains?.[sym]?.fundamentals?.revenue) || null, marketCap: Number(chains?.[sym]?.fundamentals?.marketCap) || null }) });
     // Event desk build B: the second check's verdicts ride along, and lower
     // a label only once the check has passed the answer key.
@@ -42573,7 +42634,6 @@ async function main() {
   const priorHistoryRhymesOwner = await readPriorDataJson(HISTORY_RHYMES_OWNER_KEY);
   // Corporate structure (lib/corporate-structure/): the SEC people data
   // accumulates across builds, so it is read before the wipe.
-  const priorCorporate = await readPriorDataJson(CORPORATE_STRUCTURE_KEY);
   // Pending-buyout terms and rumor rows have independent last-good lanes, so
   // snapshot the prior payload before writeChainFiles replaces data/.
   const priorPendingBuyouts = await readPriorPendingBuyouts();
@@ -43305,6 +43365,39 @@ async function main() {
     console.log("[schwab] off (SCHWAB=0)");
     schwabMarket = schwabOffPayload(Date.parse(builtAtIso) || Date.now());
   }
+  // Odds from option prices (look-ahead fix 6, 2026-12-22,
+  // lib/option-odds.mjs): the chance each stock's options put on its key
+  // prices, on the stock page and, with this lab's own bear prices, on the
+  // Valuation lab. The curves are read once here and kept for the lab, the
+  // event desk and the forward-call log. No AI, no fetch. OPTION_ODDS=0 = off.
+  const optionCurves = new Map();
+  const forwardViews = {};
+  if (optionOddsOn()) {
+    const nowSec = (Date.parse(builtAtIso) || Date.now()) / 1000, r = riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE;
+    let n = 0;
+    for (const [sym, data] of Object.entries(chains)) {
+      delete data.optionOdds;
+      try {
+        const curves = oddsCurves(data, { nowSec, r });
+        optionCurves.set(sym, curves);
+        const o = optionOdds(data, { nowSec, r, curves });
+        if (o) { data.optionOdds = { asOf: builtAtIso, ...o }; n++; }
+      } catch { /* the stock page stands without them */ }
+    }
+    console.log(`Option-implied odds: ${n} of ${Object.keys(chains).length} names`);
+  } else for (const data of Object.values(chains)) delete data.optionOdds;
+  // Each company's own sales guide from its last call brief (fix 3), read
+  // before the wipe.
+  const companyGuides = {};
+  if (expectationsGapOn()) {
+    for (const sym of Object.keys(chains)) {
+      if (SECTORS[sym] === "ETF") continue;
+      try {
+        const g = companyGuide(JSON.parse(await readFile(resolve(DATA_DIR, transcriptKeyForSym(sym)), "utf8")), chains[sym]?.fundamentals);
+        if (g) companyGuides[sym] = g;
+      } catch { /* no brief on disk */ }
+    }
+  }
   // Read before the wipe: the last-good page of each ticker that failed or
   // was left out this run, kept for display only (lib/stale-ticker-copy.mjs).
   const prunedWhy = new Map(prunedTickers.dropped.map((row) => [row.symbol, row.reason]));
@@ -43597,7 +43690,7 @@ async function main() {
       crowd: crowdPayload,
       extraContext: [w3BottomContextRow(webullW3, null)].filter(Boolean),
     });
-    console.log(`wrote data/bottom-tracker.json — ${bottomInfo.verdict} as of ${bottomInfo.asOf || "—"}, ${bottomInfo.bytes} bytes`);
+    console.log(`wrote data/bottom-tracker.json — as of ${bottomInfo.asOf || "—"}, ${bottomInfo.bytes} bytes`);
     // The post-shock put lane reads the stage (lib/event-play.mjs).
     if (macroBackdrop) macroBackdrop.bottomTracker = { verdict: bottomInfo.verdict || null, asOf: bottomInfo.asOf || null };
   } catch (err) {
@@ -44398,7 +44491,9 @@ async function main() {
   const gradeV2LongEvents = () => {
     if (gradeV2Long !== undefined) return gradeV2Long;
     try {
-      gradeV2Long = longEvents({ rows: newsLogRowsNow(), nowIso: builtAtIso, moveOf: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]) });
+      // Kept on the rule this shadow grade is being measured with (every item,
+      // the move after SPY), so its January review reads one definition.
+      gradeV2Long = longEvents({ rows: newsLogRowsNow(), nowIso: builtAtIso, moveOf: (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY), volOf: (sym) => dailyVolPct(chains[sym]), stories: false });
     } catch { gradeV2Long = null; }
     return gradeV2Long;
   };
@@ -44445,7 +44540,7 @@ async function main() {
     // inputs for the news events, valuation, market-risk and engines blocks.
     // Each block has its own PICKS_GRADER_* switch; context only.
     graderInputs: (() => {
-      const gi = { spy: chains.SPY || null };
+      const gi = { spy: chains.SPY || null, moveOf: storyMoveOf };
       if (PICKS_GRADER_NEWS) { try { gi.newsLogRows = newsLogRowsNow(); } catch { gi.newsLogRows = null; } }
       if (PICKS_GRADER_VALUATION && valuationLabPrev?.rows && typeof valuationLabPrev.rows === "object") gi.valuation = { rows: valuationLabPrev.rows, builtAtIso: valuationLabPrev.builtAtIso || null };
       if (PICKS_GRADER_MARKET) { try { gi.marketRisk = marketRiskStamp({ bottom: macroBackdrop?.bottomTracker || null, quantCard: quantLabsLoaded?.prior?.card || null, today: etDateKey(new Date(builtAtIso)) }); } catch { gi.marketRisk = null; } }
@@ -44665,7 +44760,7 @@ async function main() {
   // Big news, labeled and priced (labeling audit, 2026-11-29, lib/news-events
   // ne2): the high-impact and needs-review events still in force (this bake's
   // reads plus the event log), each with its priced-in check (the stock's
-  // move after SPY since the event against what a surprise that size usually
+  // own move since the story broke against what a surprise that size usually
   // moves it) and the Leadership tab check. Read by the Valuation lab (news
   // presets), the Owner brief, the event log file and the strategy engines'
   // event gate (engineEvents). Rules only; no AI, no fetch.
@@ -44675,7 +44770,7 @@ async function main() {
     for (const [sym, d] of Object.entries(chains)) if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
     const priorRows = newsLogRowsNow();
     const corporate = Object.fromEntries(Object.entries(chains).filter(([, d]) => d?.corporate && !d.corporate.fund).map(([s, d]) => [s, d.corporate]));
-    const moveOf = (sym, ev) => eventMoveSince(ev, chains[sym], chains.SPY);
+    const moveOf = storyMoveOf;
     const volOf = (sym) => dailyVolPct(chains[sym]);
     newsReviewNow = reviewList({ current, rows: priorRows, nowIso: builtAtIso, corporate, moveOf, volOf });
     engineNewsEvents = engineEvents({ current, rows: priorRows, nowIso: builtAtIso, moveOf, volOf });
@@ -44699,6 +44794,8 @@ async function main() {
       const lab = buildValuationLab({
         chains, symbols: TICKERS, sectors: SECTORS, industries: INDUSTRY_OF_TICKER,
         bands: valuationBandsPayload, scenarioEngine, grades: gradesIndex, earningsForecast: forecastForLab,
+        // Both years' estimates as saved each day (lib/estimate-history.mjs).
+        estimates: (earningsForecastPrepared?.state || priorEarningsForecast)?.estimates || null,
         growthProfileOf: (sym, label) => { const key = growthProfileKeyFor(sym, label); return key ? { key, ...GROWTH_PROFILES[key] } : null; },
         // How often companies growing this fast kept it up (2026-12-22).
         growthBaseRates: outsideViewEnabled() ? JSON.parse(await readFile(resolve(ROOT, GROWTH_BASE_RATES_PATH), "utf8").catch(() => "null")) : null,
@@ -44786,6 +44883,28 @@ async function main() {
       } else {
         console.log("[valuation-umbrella] off (VALUATION_UMBRELLA=0)");
         if (valuationUmbrellaPrev) await writeFile(resolve(DATA_DIR, VALUATION_UMBRELLA_KEY), JSON.stringify(valuationUmbrellaPrev), "utf8").catch(() => {});
+      }
+      // What the market has priced (look-ahead fixes 3 and 6, 2026-12-22):
+      // option-implied odds at each stock's key prices and the growth its
+      // price needs beside the analysts' and the company's own guide. Display
+      // only. No AI, no fetch. EXPECTATIONS_GAP=0 / OPTION_ODDS=0 = off.
+      try {
+        const nowMs = Date.parse(builtAtIso) || Date.now();
+        const gapOn = expectationsGapOn();
+        const rent = gapOn ? gpuRentRead(predictionRun?.state || predictionPrior?.state || null, { nowMs }) : null;
+        const o = attachOutlook(lab, valuationLabFactory(), {
+          chains, rate: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, nowMs, gapOn,
+          curvesOf: (sym) => optionCurves.get(sym) || null, guideOf: (sym) => companyGuides[sym] || null,
+          gpuRentOf: (sym) => (GPU_RENT_SYMBOLS.includes(sym) ? rent : null),
+        });
+        // What the forward calls log keeps of each row (graded in 91 days).
+        for (const row of Object.values(lab.rows || {})) {
+          const worth = row.umbrella?.base?.today, demand = row.umbrella?.odds?.demand?.worse;
+          forwardViews[row.symbol] = { gapPts: row.gap?.gapPts ?? null, valueGapPct: worth > 0 && row.spot > 0 ? Math.round((worth / row.spot - 1) * 1000) / 10 : null, demandWorse: Number.isFinite(demand) ? demand : null };
+        }
+        console.log(`[outlook] odds on ${o.odds} names, expectations gap on ${o.gaps} (${Object.keys(companyGuides).length} company guide(s))${rent ? `, GPU rent ladder read (${rent.ladders})` : ""}`);
+      } catch (err) {
+        console.warn(`[outlook] skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
       if (process.env.VALUATION_EXPLAIN !== "0") {
         try {
@@ -44887,7 +45006,7 @@ async function main() {
       console.warn(`[stocks] DCA dial skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
     const spInfo = await writeStockPicksFile(spPayload);
-    console.log(`wrote data/${STOCK_PICKS_FILE} — ${spInfo.candidates} dip candidates (${spInfo.buyZone} in the buy zone)${spPayload.dca ? `, DCA dial ${spPayload.dca.indexes.map((x) => `${x.symbol} ${x.multiplier}×`).join(" / ")}` : ""}, ${spInfo.bytes} bytes`);
+    console.log(`wrote data/${STOCK_PICKS_FILE} — ${spInfo.candidates} dip candidates (${spInfo.buyZone} in the buy zone)${spPayload.dca ? `, DCA dial for ${spPayload.dca.indexes.length} index fund(s)` : ""}, ${spInfo.bytes} bytes`);
   } catch (err) {
     console.warn(`[stocks] stock-picks skipped — ${String(err?.message || err).split("\n")[0]}`);
   }
@@ -45383,7 +45502,7 @@ async function main() {
         for (const b of batches) {
           const out = stepSessionBook(enginesLoaded.state, enginesLoaded.record, { nowIso: b.at, today: etDateKey(new Date(Date.parse(b.at))), quotes: b.quotes, session: b.session, ...stepOpts });
           closedRows.push(...out.closed);
-          if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.slice(0, 3).join(" | ")}`);
+          if (out.errors?.length) console.warn(`[engines] extended-hours replay: ${out.errors.length} trade(s) could not be marked (${String(out.errors[0]).replace(/^mark \S+: /, "")})`);
         }
         if (batches.length) {
           enginesSessionApplied = { batches: batches.length, closed: closedRows.length, through: batches[batches.length - 1].at, rows: closedRows };
@@ -45532,6 +45651,14 @@ async function main() {
     try { picksSnap = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no enrolled book yet */ }
     const researchSeries = seriesFromChains(chains, { asOf: builtAtIso });
     adjustedSeriesToday = researchSeries;
+    // The verdicts already given (lib/pass-rule.mjs): each test is judged once,
+    // on the build that has its 126 days, and the book goes back into
+    // grades-daily.json when this build added one.
+    const verdictDay = etDateKey(new Date(builtAtIso));
+    const verdictBook = parseVerdicts(dailySnap.verdicts), verdictsWere = JSON.stringify(verdictBook);
+    // No rows read (a first run, or a failed write earlier in this build): judge
+    // nothing, so the file is never saved here without its history.
+    const judge = !!dailySnap.days?.length;
     const research = buildGradeResearch({
       days: dailySnap.days || [],
       series: researchSeries,
@@ -45540,9 +45667,9 @@ async function main() {
       builtAtIso,
     });
     try {
-      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [] });
+      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [], verdicts: verdictBook, judge, today: verdictDay });
       research.shadow = shadowResearchToday;
-      console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} clear the bar, ${shadowResearchToday.counts.collecting} collecting`);
+      console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} passed, ${shadowResearchToday.counts.watch} to watch, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
       console.warn(`[research] shadow research skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
@@ -45591,7 +45718,7 @@ async function main() {
       }
       newsEventLogToday = upd.log;
       if (logOn || newsEventLogPrev) await writeFile(resolve(DATA_DIR, NEWS_EVENT_LOG_KEY), JSON.stringify(upd.log), "utf8");
-      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null });
+      newsEventMeasureToday = measureNewsEvents(upd.log, { spyDates: researchSeries.SPY?.dates || null, verdicts: verdictBook, judge, today: verdictDay });
       research.newsEvents = newsEventMeasureToday;
       console.log(`  · news events: ${upd.added} added, ${upd.filled} outcome(s) filled, ${upd.log.rows.length} logged, ${newsEventMeasureToday.counted} counted${logOn ? "" : " (NEWS_EVENT_LOG=0, file carried)"}`);
     } catch (err) {
@@ -45603,12 +45730,16 @@ async function main() {
     if (gradeV2Enabled()) {
       try {
         gradeV2HistoryToday = gradeV2History(dailySnap.days || [], { series: researchSeries, sectors: SECTORS });
-        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday);
+        gradeV2MeasureToday = measureGradeV2(gradeV2HistoryToday, { verdicts: verdictBook, judge, today: verdictDay });
         research.gradeV2 = { ...gradeV2MeasureToday, model: gradeV2Model ? { state: gradeV2Model.state, rows: gradeV2Model.rows, days: gradeV2Model.days, up: gradeV2Model.up, beat: gradeV2Model.beat } : null };
         console.log(`  · grade v2: ${gradeV2MeasureToday.days} graded day(s), ${gradeV2MeasureToday.rows} name-day(s), ${gradeV2MeasureToday.status}`);
       } catch (err) {
         console.warn(`[grade-v2] research skipped — ${String(err?.message || err).split("\n")[0]}`);
       }
+    }
+    if (JSON.stringify(verdictBook) !== verdictsWere) {
+      await writeGradesDaily({ ...dailySnap, verdicts: verdictBook });
+      console.log(`  · pass rule: ${Object.values(verdictBook).flat().filter((v) => v.on === verdictDay).length} verdict(s) given today, stored in grades-daily.json`);
     }
     const info = await writeGradeResearchFile(DATA_DIR, research);
     console.log(`wrote data/grade-research.json — ${info.days} snapshot day(s), ${info.bytes} bytes${info.established ? ", five-session research threshold met" : ""}`);
@@ -45627,8 +45758,11 @@ async function main() {
     let file = storylinesToday || (storylinesPrev || Object.keys(newsCorrections).length ? { ...readStorylines(storylinesPrev), corrections: newsCorrections } : null);
     if (storylinesToday) {
       const today = etDateKey(new Date(builtAtIso));
-      const upd = updateStorylineLog(storylinesToday.log, { lines: storylinesToday.lines, priorLines: readStorylines(storylinesPrev).lines, today, nowIso: builtAtIso, series: seriesFromChains(chains, { asOf: builtAtIso }), sectors: SECTORS });
-      file = { ...storylinesToday, log: upd.log, measure: measureStorylines(upd.log) };
+      const series = seriesFromChains(chains, { asOf: builtAtIso }), prevLines = readStorylines(storylinesPrev);
+      const upd = updateStorylineLog(storylinesToday.log, { lines: storylinesToday.lines, priorLines: prevLines.lines, today, nowIso: builtAtIso, series, sectors: SECTORS });
+      // Judged once (lib/pass-rule.mjs); its verdicts ride this file, beside the log.
+      const verdicts = prevLines.verdicts || {};
+      file = { ...storylinesToday, log: upd.log, verdicts, measure: measureStorylines(upd.log, { spyDates: series.SPY?.dates || null, verdicts, judge: true, today }) };
       console.log(`  · storylines: ${upd.added} logged, ${upd.filled} outcome(s) filled, ${file.measure.n} of ${file.measure.pass.n} counted toward the bar`);
     }
     // What the news text leaves out (lib/news-public-text.mjs, off by default): the
@@ -45776,6 +45910,35 @@ async function main() {
     try { accNow = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no record yet */ }
     await runLoopBake(accNow);
   }
+  // Confirmed daily closes of one stock (a session still trading is left out).
+  const closedBarsOf = (sym) => {
+    const d = chains[sym];
+    if (!Array.isArray(d?._bars)) return [];
+    const live = liveDailyBarDate(d._bars, d.marketState);
+    return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, h: b.h, l: b.l, c: b.c }));
+  };
+  // Forward calls log (lib/forward-calls.mjs, 2026-12-22, Owner-only
+  // forward-calls.json): the option odds, the expectations gap, the
+  // umbrella's value and its demand odds, written down once per stock per
+  // period on a trading day and graded when their date passes, in the
+  // Calibration lab below. No AI, no fetch; changes nothing. FORWARD_CALLS=0
+  // logs nothing new and keeps grading.
+  let forwardCallsState = forwardCallsPrev;
+  try {
+    const today = etDateKey(new Date(builtAtIso)), yearOf = (sym, end) => { const a = chains[sym]?.fundamentals?.annualEstimates; return [a?.n, a?.y].find((x) => x && x.end === end) || null; };
+    const out = updateForwardCalls(forwardCallsPrev, {
+      today, nowIso: builtAtIso, symbols: Object.keys(chains), barsOf: closedBarsOf, spotOf: (sym) => chains[sym]?.spot ?? null,
+      curvesOf: (sym) => optionCurves.get(sym) || null, levelsOf: (sym) => chains[sym]?.optionOdds?.levels || [],
+      viewOf: (sym) => forwardViews[sym] || null, estimateOf: (sym) => chains[sym]?.fundamentals?.annualEstimates?.n || null, estimateAt: (sym, end) => yearOf(sym, end)?.eps ?? null,
+      // Today's session has a price, so the chains are today's too.
+      sessionOn: chains.SPY?._bars?.at(-1)?.t === today, logOn: forwardCallsOn(process.env),
+    });
+    forwardCallsState = out.state;
+    console.log(`[forward-calls] ${out.stats.logged} logged, ${out.stats.graded} graded, ${out.state.open.length} waiting, ${out.state.done.length} graded in all${out.stats.lapsed ? `, ${out.stats.lapsed} let go` : ""}`);
+  } catch (err) {
+    console.warn(`[forward-calls] skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
+  if (forwardCallsState) await writeFile(resolve(DATA_DIR, FORWARD_CALLS_KEY), JSON.stringify(forwardCallsState), "utf8").catch((err) => console.warn(`[forward-calls] write failed — ${String(err?.message || err).split("\n")[0]}`));
   // Quant labs (lib/labs/index.mjs): Owner-only measurement, written after the
   // record, the engines, the outcomes and the loop so it reads this build's
   // copies. Nothing here feeds a grade, a gate, a pick or the Track Record.
@@ -45795,7 +45958,7 @@ async function main() {
         const oddsForLabs = await readJson("prediction-odds.json");
         const labsState = quantLabsLoaded.state;
         const labStocks = TICKERS.filter((sym) => SECTORS[sym] !== "ETF" && chains?.[sym]);
-        let textWaiting = null;
+        let textWaiting = null, textQWaiting = null;
         const corpForLabs = corporate || priorCorporate || null;
         if (quantLabsTextEnabled() && !refreshTopPicks && corpForLabs?.companies) {
           const text = await refreshFilingText({
@@ -45803,6 +45966,12 @@ async function main() {
             maxNames: Number(process.env.QUANT_LABS_TEXT_NAMES || 3), log: (line) => console.log(line),
           });
           labsState.text = text.store; textWaiting = text.waiting;
+          // The newest 10-Q's risk section against the last full one (fix 7).
+          const quarterText = await refreshQuarterText({
+            prior: labsState.textQ, companies: corpForLabs.companies, symbols: labStocks, userAgent: SEC_USER_AGENT,
+            maxNames: Number(process.env.QUANT_LABS_QUARTER_NAMES || 4), log: (line) => console.log(line),
+          });
+          labsState.textQ = quarterText.store; textQWaiting = quarterText.waiting;
         }
         const lastTotals = (dailyForLabs?.days || []).slice(-1)[0]?.totals || {};
         const seenIds = new Set();
@@ -45853,7 +46022,7 @@ async function main() {
           engines: { open: enginesRecord?.open || [], closed: enginesRecord?.closed || [], names: Object.fromEntries(engineIds.map((id) => [id, strategyEngineName(id)])) },
           loopRows: loopState ? loopJoinedRows(loopState.ledger, picksOutcomesState) : [],
           predictionResolved: oddsForLabs?.resolved || [],
-          earningsStore: earningsHxStore, textWaiting,
+          earningsStore: earningsHxStore, textWaiting, textQWaiting,
           // Earnings Forecast ranges, graded on quarters each range never saw
           // (the history test keeps the rows in the forecast state).
           extraSources: [
@@ -45862,6 +46031,8 @@ async function main() {
             ...popLabSources(popRows({ flagship: allClosed, engines: enginesRecord?.closed || [] })),
             // Grade v2's two stated chances (logged challenger).
             ...(gradeV2HistoryToday ? gradeV2CalibrationSources(gradeV2HistoryToday) : []),
+            // What the site said about dates ahead (lib/forward-calls.mjs).
+            ...(forwardCallsState ? forwardCallSources(forwardCallsState, { journal: eventDeskPrev?.journal || [], barsOf: closedBarsOf }) : []),
           ],
         });
         for (const line of labsRun.lines) console.log(line);
@@ -45936,11 +46107,25 @@ async function main() {
       for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) for (const t of (await readJson(key))?.open || []) if (t?.symbol) held.add(t.symbol);
       for (const p of (await readJson(PICKS_FILE))?.picks || []) if (p?.symbol) picksNamed.add(p.symbol);
       const odds = await readJson(PREDICTION_KEY);
-      const calendarNow = await readJson(CALENDAR_FILE);
-      const cards = buildEventCards({ calendar: calendarNow, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, nowIso });
+      // Company events (lib/company-event-cards.mjs): hearings, rules, filing
+      // deadlines, court dates and dated company events for held, Top Picks
+      // and watched names, with the option-priced move through each date.
+      const deskCalendar = await readJson(CALENDAR_FILE);
+      let companyCards = [];
+      if (companyEventCardsOn(process.env)) {
+        try {
+          companyCards = companyEventCards({
+            held, picks: picksNamed, watch: ownerControlsRun.watch || new Set(), nowMs: Date.parse(nowIso), today,
+            curvesOf: (sym) => optionCurves.get(sym) || null, startMsOf: eventStartMs,
+            hearings: policyNewsState?.hearings?.rows || [], docs: policyNewsState?.fr?.docs || [], calendar: deskCalendar,
+            companies: corporate?.companies || null, fundamentals: Object.fromEntries(Object.entries(chains).map(([s, d]) => [s, d?.fundamentals || null])),
+          });
+        } catch (err) { console.warn(`[event-desk] company events skipped — ${String(err?.message || err).split("\n")[0]}`); }
+      }
+      const cards = buildEventCards({ calendar: deskCalendar, odds, history: await readJson("historical-data.json"), chains, held, picks: picksNamed, company: companyCards, nowIso });
       // Share unlocks from a prospectus table (lib/market-dates.mjs), listed
       // beside the cards (no card, no AI).
-      const unlocks = eventUnlockRows({ calendar: calendarNow, held, picks: picksNamed, nowIso });
+      const unlocks = eventUnlockRows({ calendar: deskCalendar, held, picks: picksNamed, nowIso });
       const cap = eventsUsdCap(process.env);
       const spent = eventDeskDayUse(eventDeskPrev, today).usd + secondCheckDayUse(eventSecondCheckState, today).usd;
       const aiOn = hasInsightKey();
@@ -45949,13 +46134,8 @@ async function main() {
         deps: aiOn ? { client: createInsightClient(AI_HTTP_TIMEOUT_MS), acquireAiSlot, recordAiUsage, aiModelForAttempt, classifyAiError, costOf: eventAiCostOf } : null,
       });
       // Confirmed daily closes only: a session still trading is left out.
-      const barsOf = (sym) => {
-        const d = chains[sym];
-        if (!Array.isArray(d?._bars)) return [];
-        const live = liveDailyBarDate(d._bars, d.marketState);
-        return d._bars.filter((b) => b?.t && b.t !== live).map((b) => ({ t: b.t, c: b.c }));
-      };
-      const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.filter((c) => c.sym).map((c) => c.sym), ...(eventDeskPrev?.journal || []).filter((e) => e?.sym).map((e) => e.sym)]);
+      const barsOf = (sym) => closedBarsOf(sym).map((b) => ({ t: b.t, c: b.c }));
+      const journalSyms = new Set(["SPY", "QQQ", "TLT", ...cards.flatMap((c) => c.syms || (c.sym ? [c.sym] : [])), ...(eventDeskPrev?.journal || []).flatMap((e) => e?.syms || (e?.sym ? [e.sym] : []))]);
       const bars = Object.fromEntries([...journalSyms].map((s) => [s, barsOf(s)]));
       const journal = updateEventJournal(eventDeskPrev, { cards, reads: read.reads, nowIso, todayEt: today, bars, odds, chains });
       const file = buildEventDeskFile({ prior: eventDeskPrev, cards, reads: read.reads, journal, nowIso, today, usd: read.usd, calls: read.calls, unlocks });
@@ -46003,7 +46183,7 @@ async function main() {
       }
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(file), "utf8");
       // Counts only: this log is public.
-      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s); ${unlocks.length} share unlock(s)`);
+      console.log(`wrote data/${EVENT_DESK_KEY} — ${cards.length} card(s) (${companyCards.length} company), ${read.kept} read(s) kept / ${read.dropped} dropped, ${read.calls} call(s) ~$${read.usd.toFixed(3)}${read.skipped ? ` (${read.skipped})` : ""}${read.error ? ` (${read.error})` : ""}; journal ${journal.entries.length} event(s), ${journal.filled} fill(s); ${unlocks.length} share unlock(s)`);
     } else if (eventDeskPrev) {
       await writeFile(resolve(DATA_DIR, EVENT_DESK_KEY), JSON.stringify(eventDeskPrev), "utf8");
     }
@@ -46376,7 +46556,7 @@ async function main() {
     // price has taken each in.
     ownerDeskForBrief.newsReview = newsReviewNow ? {
       count: newsReviewNow.count, needsReview: newsReviewNow.needsReview,
-      items: newsReviewNow.items.slice(0, 8).map((x) => ({ sym: x.sym, label: x.label, surprise: x.surprise, title: x.title, at: x.at, review: x.review, priced: x.priced?.state || null, afterSpyPct: x.priced?.afterSpyPct ?? null, conflict: x.conflict?.what || null })),
+      items: newsReviewNow.items.slice(0, 8).map((x) => ({ sym: x.sym, label: x.label, surprise: x.surprise, title: x.title, at: x.at, review: x.review, priced: x.priced?.state || null, afterSpyPct: x.priced?.afterSpyPct ?? null, ...(Number.isFinite(x.priced?.ownPct) ? { ownPct: x.priced.ownPct, vs: x.priced.vs } : {}), conflict: x.conflict?.what || null })),
     } : null;
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
@@ -46388,6 +46568,7 @@ async function main() {
   }
   logAiUsageSummary();
   await writeAiHealthReport();
+  if (publicLog.hidden()) console.log(`Public log: a stock's name was taken out of ${publicLog.hidden()} line(s) that said something Owner-only (lib/public-log.mjs).`);
 }
 
 async function writeTrendFiles({

@@ -11,6 +11,11 @@ on:
         description: "Two-minute follow-up checks while orders are pending (0, 2 or 4)"
         required: false
         default: "4"
+      skip_return_check:
+        description: "Run even if the site still serves old code after an outage"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: stonks-webull-mirror
@@ -23,16 +28,73 @@ jobs:
   ping:
     if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 22
+    outputs:
+      unreachable: ${{ steps.mirror.outputs.unreachable }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
+      # Back from an outage on old code? Then wait for a new deploy instead of
+      # running the old mirror over the missed days (docs/site-down.md). One
+      # page read on a normal run; an error never blocks the mirror.
+      - name: Check the site runs current code
+        id: page
+        if: ${{ !inputs.skip_return_check }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          WEBULL_MIRROR_URL: ${{ vars.WEBULL_MIRROR_URL }}
+          WEBULL_RETURN_GUARD: ${{ vars.WEBULL_RETURN_GUARD }}
+        run: node scripts/webull-return-guard.mjs page
+      - name: Check when the mirror last ran
+        id: hold
+        if: ${{ steps.page.outputs.stale == '1' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          WEBULL_RETURN_GUARD: ${{ vars.WEBULL_RETURN_GUARD }}
+        run: npm ci --no-audit --no-fund --ignore-scripts && node scripts/webull-return-guard.mjs ledger
+      - name: Wait for a new deploy
+        if: ${{ steps.hold.outputs.hold == '1' }}
+        run: |
+          echo "The site is back but still runs the code from before the outage. Deploy main in Vercel (docs/site-down.md), then run this again."
+          exit 1
       - name: Reconcile Webull paper orders and expiry exposure
+        id: mirror
         timeout-minutes: 15
         env:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          WEBULL_MIRROR_URL: ${{ vars.WEBULL_MIRROR_URL }}
           WEBULL_MIRROR_STRICT: '1'
           WEBULL_MIRROR_FOLLOW_UPS: ${{ inputs.follow_ups || '4' }}
         run: node scripts/webull-mirror-trigger.mjs
+
+  # The site did not answer: say how many held trades cannot wait, from the
+  # private store. Counts only; the names come from running the same script
+  # privately (docs/site-down.md).
+  outage-list:
+    needs: ping
+    if: ${{ always() && needs.ping.outputs.unreachable == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Count what needs doing by hand
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/outage-list.mjs --counts
