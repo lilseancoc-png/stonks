@@ -111,6 +111,9 @@ ok((await readSleeper({ sport: 'mlb', fetchJson: fakeFetch({}) })).state === 'sk
 const old = { ...r4, changes: [{ ...r4.changes[0], seen_utc: new Date(T0 - 20 * 86400000).toISOString() }, ...r4.changes] };
 const r7 = await readSleeper({ sport: 'nfl', prior: old, players: ours, fetchJson: fakeFetch(changedFile), now: T0 + 2 * SLEEPER.playersEveryMs });
 ok(r7.changes.length === 1, `changes older than ${SLEEPER.changeDays} days are dropped`);
+// A busy two weeks (about 100 changes a day) stays whole (2026-12-22: the cap was 600).
+const busy = Array.from({ length: 1400 }, (_, i) => ({ ...r4.changes[0], seen_utc: new Date(T0 - 13 * 86400000 + i * 800000).toISOString() }));
+ok((await readSleeper({ sport: 'nfl', prior: { ...r4, changes: busy }, players: ours, fetchJson: fakeFetch(changedFile), now: T0 + SLEEPER.playersEveryMs })).changes.length === 1400, 'the 14-day change log keeps every change of a busy stretch');
 
 // ---- news before books ----------------------------------------------------------------------
 // The Herbert injury (Doubtful) was seen at T0 with news time T0 - 1h.
