@@ -37,9 +37,10 @@ assert.throws(() => createInsightClient(5000), /ANTHROPIC_API_KEY/);
 process.env.ANTHROPIC_API_KEY = " fixture-claude ";
 const client = createInsightClient(5000);
 const {
-  acquireAiSlot, aiGraderMode, aiModelForAttempt, aiUpgradeGuardFrom, aiUpgradeOn, computeAiHealthReport, estimateAiBucketCost, generateBrief,
-  lastNewsReadBlock, transcriptSummaryGenerateConfig, updateEarningsCallsData, writeupModelNow, writeupsExtraUsdFrom,
+  STORY_MODEL_VERSION, acquireAiSlot, aiGraderMode, aiModelForAttempt, aiUpgradeGuardFrom, aiUpgradeOn, computeAiHealthReport, estimateAiBucketCost, generateBrief,
+  lastNewsReadBlock, storyModelVersion, transcriptSummaryGenerateConfig, updateEarningsCallsData, writeupModelNow, writeupsExtraUsdFrom,
 } = await import("./build.mjs");
+const { compactClosedForArchive } = await import("../lib/track-record-fills.mjs");
 const { extractProxyFacts } = await import("../lib/corporate-structure/proxy.mjs");
 const { buildTranscriptBatchRequests, extractBatchResponses, pendingBatchRecord } = await import("../lib/transcript-batch.mjs");
 const fast = insightModel("gemini-fixture");
@@ -143,20 +144,27 @@ assert.deepEqual([swapped.fallbackModel, swapped.usageMetadata.extraUsd], [analy
 // 5.5 has no second model: its refusal comes back empty, once.
 oneByOne(Response.json({ content: [], usage, stop_reason: "refusal" }));
 assert.equal((await client.generateContent({ ...ask56, model: analysis })).text, "");
-// A plain 5.6 answer: thinking (4 tokens at $10 a million) is the extra.
+// A plain 5.6 answer: the extra is its thinking (4 tokens at $10 a million) and
+// a fifth of the 16 tokens it wrote.
 oneByOne(ok());
 const plain = await client.generateContent(ask56);
 assert.equal(plain.fallbackModel, undefined);
-assert.ok(Math.abs(plain.usageMetadata.extraUsd - 4 * 10 / 1e6) < 1e-12);
+assert.ok(Math.abs(plain.usageMetadata.extraUsd - (4 + 0.2 * 16) * 10 / 1e6) < 1e-12);
 console.log = realLog;
 globalThis.fetch = stubFetch;
 
 // The day's limit on that extra: at it, the write-ups step down to 5.5.
 assert.deepEqual([{}, { AI_WRITEUPS_EXTRA_USD: "" }, { AI_WRITEUPS_EXTRA_USD: "0.5" }, { AI_WRITEUPS_EXTRA_USD: "x" }, { AI_WRITEUPS_EXTRA_USD: "0" }].map(writeupsExtraUsdFrom), [0.3, 0.3, 0.5, 0.3, 0]);
-assert.equal(writeupModelNow(writing, {}), writing, "today's fixture calls thought for a fraction of a cent");
+assert.equal(writeupModelNow(writing, {}), writing, "today's fixture calls added a fraction of a cent");
 assert.equal(writeupModelNow(writing, { AI_WRITEUPS_EXTRA_USD: "0.00001" }), analysis);
 assert.equal(writeupModelNow(writing, { AI_WRITEUPS_EXTRA_USD: "0" }), writing, "0 = no limit");
 assert.equal(writeupModelNow(fast, { AI_WRITEUPS_EXTRA_USD: "0.00001" }), fast, "only the write-ups");
+// Trades whose stories 5.6 wrote are stamped; the stamp has a dated divider
+// note and stays on the archived trade.
+assert.deepEqual([writing, analysis, "gemini-3.6-flash", null, undefined].map(storyModelVersion), [STORY_MODEL_VERSION, null, null, null, null]);
+const appJs = await readFile(new URL("./render/app-js.mjs", import.meta.url), "utf8");
+assert.ok(appJs.includes("key:'storymodel'") && appJs.includes(`storymodel: { '${STORY_MODEL_VERSION}': { note:`));
+assert.equal(compactClosedForArchive({ symbol: "A", storyModelVersion: STORY_MODEL_VERSION }).storyModelVersion, STORY_MODEL_VERSION);
 
 // Claude calls start one at a time, evenly (AI_CLAUDE_PACING, on by default).
 const starts = [];

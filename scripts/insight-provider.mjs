@@ -71,9 +71,13 @@ const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
 // The write-ups (market stories, Briefs, earnings-call summaries) use Sonnet
 // 5.6 since 2026-12-23. Every other Sonnet job, the Top Picks grader first,
-// stays on 5.5. Same list price; 5.6 always thinks, so it writes a few more
-// output tokens (writeupModelNow in build.mjs holds the day's limit on them).
+// stays on 5.5. Same list price; 5.6 always thinks and writes a longer answer
+// (writeupModelNow in build.mjs holds the day's limit on what that adds).
 export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
+// Of the text 5.6 writes, the share counted as added over 5.5. Its stories ran
+// about a tenth longer over twelve test calls on 2026-12-23 (11,800 tokens to
+// 10,600) and up to a third in one pair, so a fifth errs on the high side.
+const WRITEUP_LONGER_SHARE = 0.2;
 export const CLAUDE_ANALYSIS_MODEL = SONNET;
 function isSonnet(model) { return model === SONNET || model === CLAUDE_WRITEUP_MODEL; }
 // AI_WRITEUPS_SONNET56=0 (Owner Settings, AI & cost) puts the write-ups back
@@ -122,8 +126,9 @@ export function claudeUsage(model, usage, batch) {
   const writeCost = inputRate * (1.25 * (writes - hourWrites) + 2 * hourWrites);
   const tokenCost = (inputRate * input + cacheRate * cached + writeCost + 5 * inputRate * output) / 1_000_000;
   const usd = tokenCost * (batch ? 0.5 : 1) + 0.01 * searches;
-  // Sonnet 5.6's thinking is what it costs over 5.5 (same prices).
-  const extraUsd = model === CLAUDE_WRITEUP_MODEL ? 5 * inputRate * thoughts / 1_000_000 * (batch ? 0.5 : 1) : 0;
+  // What Sonnet 5.6 costs over 5.5 at the same prices: thinking, longer text.
+  const extraTokens = model === CLAUDE_WRITEUP_MODEL ? thoughts + WRITEUP_LONGER_SHARE * (output - thoughts) : 0;
+  const extraUsd = 5 * inputRate * extraTokens / 1_000_000 * (batch ? 0.5 : 1);
   return {
     promptTokenCount: prompt, cachedContentTokenCount: cached, candidatesTokenCount: output - thoughts,
     thoughtsTokenCount: thoughts, totalTokenCount: prompt + output, searchQueries: searches, estimatedUsd: usd,
