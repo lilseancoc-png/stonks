@@ -14,10 +14,21 @@ Owner file is asked for.
   start with, plus **Recent** (the last six pages opened in this browser). `+`
   makes a new one; **Edit** renames, reorders, removes windows, deletes a space
   or puts back the starting windows. A space holds nine windows at most and
-  there are twelve spaces at most.
-- **Add window** lists every page this Owner can open; typing also finds a stock.
+  there are twelve spaces at most. An empty space offers the starting sets, so a
+  deleted one can be had again.
+- **Moving windows**: drag a window by its name with a mouse; in Edit any part
+  of it can be dragged, with a finger too, and the arrow buttons do the same.
+- **Undo** shows for ten seconds after a window or a space is removed or the
+  starting windows are put back (Ctrl+Z / Cmd+Z does the same).
+- **Add window** lists every page this Owner can open; typing finds pages by
+  name first and stocks by ticker or company, and Enter adds the outlined match.
 - A small window scrolls under the wheel or a finger and remembers where it was
   left. The three **A** buttons choose how large the text in the windows is.
+- Keys 1 to 9 open that window (its number is in its name bar). A window opens
+  at the part that was tapped and goes back to where it was.
+- **Refresh** loads the windows again, two at a time. **Full screen** leaves only
+  the windows and keeps the screen awake, for a spare monitor; both are left out
+  on phones.
 - An open window is the real page. The arrows step to the next window, **Full
   page** closes Mission Control and opens that page, and Escape or Back returns
   to all windows. Arrow keys move between windows.
@@ -41,6 +52,12 @@ the site stops without knowing about Mission Control. A new live refresh only
 has to check `document.hidden`, as it already must; one that runs every 30
 seconds should also check `paneSkipsTurn()`, so a small window refreshes once a
 minute.
+
+A small window (`html.mc-view` inside the frame) leaves out what only helps on
+the full page: the page header, introductions, filters, export buttons and an
+"Owner controls: none in force" line (one that is in force stays). Its page also
+uses the window's whole width. All of it is back when the window is open. The
+list is at the end of `mission-control-css.mjs`.
 
 The default spaces are `MISSION_SPACES`. Removing or renaming a page id drops
 that window from saved spaces.

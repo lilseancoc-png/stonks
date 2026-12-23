@@ -597,7 +597,7 @@ ${scenarioEventPhase.toString()}
       back.className = 'kb-help-backdrop';
       back.innerHTML = '<div class="kb-help" role="dialog" aria-modal="true" aria-labelledby="kb-help-title">' +
         '<h2 id="kb-help-title">Keyboard shortcuts</h2><table><tbody>' +
-        ROWS.concat(HAS_OWNER_ACCESS && !IS_EMBED ? [[[mac ? '⌥' : 'Alt', 'M'], 'Open or close Mission Control']] : []).map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
+        ROWS.concat(HAS_OWNER_ACCESS && !IS_EMBED ? [[[mac ? '⌥' : 'Alt', 'M'], 'Open or close Mission Control']] : []).concat(document.body.classList.contains('mc-on') ? [[['1', '–', '9'], 'Mission Control: open that window'], [[mac ? '⌘' : 'Ctrl', 'Z'], 'Mission Control: put back a window or space just removed']] : []).map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
         '</tbody></table><button type="button" class="acc-mark-btn kb-help-close">Close</button></div>';
       document.body.appendChild(back);
       document.body.classList.add('kb-help-open');

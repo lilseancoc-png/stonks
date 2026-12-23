@@ -125,7 +125,7 @@ export function renderMissionBindings() {
     var MC_SCALE = { s: 0.42, m: 0.6, l: 0.85 };
     var mcToggle = document.getElementById('mission-toggle');
     var mcHost = null, mcStage = null, mcSpaces = null, mcCur = 'desk', mcSize = 'm', mcSeq = 1;
-    var mcTiles = {}, mcOpenId = '', mcEditing = false, mcFrom = 'home', mcRecent = [], mcSweep = null;
+    var mcTiles = {}, mcOpenId = '', mcEditing = false, mcFrom = 'home', mcRecent = [], mcSweep = null, mcUndo = null, mcUndoTimer = null;
     function mcIsOn(){ return document.body.classList.contains('mc-on'); }
     function mcSmall(){ try { return window.matchMedia('(max-width: 760px)').matches; } catch (_) { return false; } }
     function mcStill(){
@@ -197,6 +197,14 @@ export function renderMissionBindings() {
     function mcWinById(id){ return mcCurWins().filter(function(w){ return w.id === id; })[0] || null; }
 
     // ---- The page around the windows ----------------------------------------
+    var MC_ICONS = {
+      again: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.2v2.9h-2.9"/>',
+      grid: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+      leave: '<path d="M6.5 3H3v10h10V9.5"/><path d="M9.5 2.5h4v4M13 3 7.5 8.5"/>',
+      big: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+      less: '<path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/>'
+    };
+    function mcIcon(name){ return '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MC_ICONS[name] + '</svg>'; }
     function mcBuild(){
       if (mcHost) return;
       mcHost = document.createElement('div');
@@ -209,33 +217,38 @@ export function renderMissionBindings() {
           '<nav class="mc-spaces" aria-label="Spaces"></nav>' +
           '<div class="mc-tools">' +
             '<span class="mc-fresh"></span>' +
+            '<button type="button" class="mc-btn mc-x mc-wide" data-mc-refresh aria-label="Refresh every window" title="Refresh every window">' + mcIcon('again') + '</button>' +
             '<div class="mc-size" role="group" aria-label="Text size in the windows">' +
               '<button type="button" data-mc-size="s" aria-label="Small text, more of each page" title="Small text, more of each page">A</button>' +
               '<button type="button" data-mc-size="m" aria-label="Medium text" title="Medium text">A</button>' +
               '<button type="button" data-mc-size="l" aria-label="Large text, less of each page" title="Large text, less of each page">A</button>' +
             '</div>' +
+            '<button type="button" class="mc-btn mc-x mc-wide" data-mc-big aria-pressed="false"></button>' +
             '<button type="button" class="mc-btn" data-mc-add aria-haspopup="dialog" aria-expanded="false">Add window</button>' +
             '<button type="button" class="mc-btn" data-mc-edit aria-pressed="false">Edit</button>' +
             '<button type="button" class="mc-btn mc-x" data-mc-exit aria-label="Close Mission Control" title="Close Mission Control (Esc)">&times;</button>' +
           '</div>' +
         '</div>' +
         '<div class="mc-bar mc-bar-one" hidden>' +
-          '<button type="button" class="mc-btn mc-back" data-mc-back title="Back to all windows (Esc)"><span aria-hidden="true">&#8249;</span> All windows</button>' +
+          '<button type="button" class="mc-btn mc-back" data-mc-back aria-label="All windows" title="Back to all windows (Esc)">' + mcIcon('grid') + '<span>All windows</span></button>' +
           '<b class="mc-one-name"></b>' +
           '<div class="mc-tools">' +
             '<button type="button" class="mc-btn mc-x" data-mc-step="-1" aria-label="Previous window" title="Previous window">&#8249;</button>' +
             '<button type="button" class="mc-btn mc-x" data-mc-step="1" aria-label="Next window" title="Next window">&#8250;</button>' +
-            '<button type="button" class="mc-btn" data-mc-full title="Close Mission Control and open this page">Full page</button>' +
+            '<button type="button" class="mc-btn mc-x" data-mc-refresh aria-label="Refresh this window" title="Refresh this window">' + mcIcon('again') + '</button>' +
+            '<button type="button" class="mc-btn mc-full" data-mc-full aria-label="Full page" title="Close Mission Control and open this page">' + mcIcon('leave') + '<span>Full page</span></button>' +
           '</div>' +
         '</div>' +
         '<div class="mc-edit" hidden></div>' +
         '<div class="mc-stage"></div>' +
         '<div class="mc-picker" role="dialog" aria-label="Add a window" hidden></div>' +
+        '<div class="mc-toast" hidden><span></span><button type="button" class="mc-btn" data-mc-undo>Undo</button></div>' +
         '<p class="sr-only" role="status" aria-live="polite" data-mc-say></p>';
       document.body.appendChild(mcHost);
       mcStage = mcHost.querySelector('.mc-stage');
       mcHost.addEventListener('click', mcOnClick);
       mcHost.addEventListener('keydown', mcOnTileKey);
+      mcHost.addEventListener('keydown', mcOnPickKey);
       mcHost.addEventListener('input', mcOnInput);
       if (typeof ResizeObserver === 'function') new ResizeObserver(function(){ if (mcIsOn()) mcLayout(); }).observe(mcStage);
       else window.addEventListener('resize', function(){ if (mcIsOn()) mcLayout(); });
@@ -261,6 +274,7 @@ export function renderMissionBindings() {
       Array.prototype.forEach.call(mcHost.querySelectorAll('[data-mc-size]'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-mc-size') === mcSize)); });
       var edit = mcHost.querySelector('[data-mc-edit]'), recent = mcCur === 'recent';
       edit.textContent = recent ? 'Save as a space' : mcEditing ? 'Done' : 'Edit';
+      edit.title = recent ? '' : mcEditing ? 'Finish editing (Esc)' : 'Move, add or remove windows, or rename this space';
       edit.setAttribute('aria-pressed', String(mcEditing && !recent));
       edit.hidden = recent && !mcRecent.length;
       mcHost.querySelector('[data-mc-add]').hidden = recent;
@@ -273,13 +287,15 @@ export function renderMissionBindings() {
         Array.prototype.forEach.call(mcHost.querySelectorAll('[data-mc-step]'), function(b){ b.hidden = !many; });
       }
       mcHost.classList.toggle('is-editing', mcEditing && !mcOpenId);
+      mcHost.classList.toggle('is-fixed', recent);
+      mcBigBar();
       var row = mcHost.querySelector('.mc-edit'), sp = mcSpaceById(mcCur), show = mcEditing && !mcOpenId && !!sp;
       if (show && row.getAttribute('data-for') !== sp.id){
         row.setAttribute('data-for', sp.id);
         row.innerHTML = '<label>Name of this space <input type="text" maxlength="24" data-mc-name value="' + escapeHtml(sp.name) + '"></label>' +
           (mcDefault(sp.id) ? '<button type="button" class="mc-btn" data-mc-reset>Put back the starting windows</button>' : '') +
           (mcSpaces.length > 1 ? '<button type="button" class="mc-btn" data-mc-delete>Delete this space</button>' : '') +
-          '<span class="mc-edit-note">Spaces are saved in this browser.</span>';
+          '<span class="mc-edit-note">Drag a window to move it. Spaces are saved in this browser.</span>';
       }
       if (!show) row.removeAttribute('data-for');
       row.hidden = !show;
@@ -292,13 +308,14 @@ export function renderMissionBindings() {
       var el = document.createElement('section');
       el.className = 'mc-tile is-waiting';
       el.setAttribute('data-mc-tile', w.id);
-      el.innerHTML = '<div class="mc-name"><span class="mc-icon" aria-hidden="true"></span><b></b>' +
+      el.innerHTML = '<div class="mc-name"><span class="mc-icon" aria-hidden="true"></span><b></b><kbd class="mc-num" aria-hidden="true"></kbd>' +
           '<span class="mc-move"><button type="button" data-mc-shift="-1">&#8249;</button><button type="button" data-mc-shift="1">&#8250;</button><button type="button" data-mc-remove>&times;</button></span></div>' +
         '<div class="mc-screen"><div class="mc-frame-box" inert></div><div class="mc-wait"></div><button type="button" class="mc-hit" data-mc-open tabindex="-1"></button></div>';
       mcStage.appendChild(el);
       t = mcTiles[w.id] = { id: w.id, win: w, el: el, box: el.querySelector('.mc-frame-box'), frame: null, state: 'idle', mode: '', off: 0, dirty: false, k: 1, scroll: null, timer: null };
       mcNameTile(t);
       mcBindScroll(t, el.querySelector('.mc-hit'));
+      mcBindDrag(t);
       return t;
     }
     function mcNameTile(t){
@@ -402,8 +419,12 @@ export function renderMissionBindings() {
       if (cur) mcCur = cur;
       mcSave();
     }
+    // The page inside is trimmed (its title, menus and explainers put away)
+    // while the window is small. Done here and now, so it can be measured.
+    function mcTrim(t, small){ try { t.frame.contentDocument.documentElement.classList.toggle('mc-view', small); } catch (_) {} }
     function mcSetMode(t, mode){
       t.mode = mode;
+      if (t.frame && t.state === 'ready') mcTrim(t, mode !== 'open');
       if (t.frame && t.state === 'ready') try { t.frame.contentWindow.postMessage({ stonksPane: mode }, window.location.origin); } catch (_) {}
     }
     // Every window on screen runs. One out of sight (behind an open window, in
@@ -486,6 +507,7 @@ export function renderMissionBindings() {
         t.el.classList.toggle('is-open', w.id === mcOpenId);
         t.el.querySelector('[data-mc-shift="-1"]').disabled = i === 0;
         t.el.querySelector('[data-mc-shift="1"]').disabled = i === wins.length - 1;
+        t.el.querySelector('.mc-num').textContent = i + 1;
         mcSizeFrame(t);
       });
       var empty = mcStage.querySelector('.mc-empty');
@@ -541,7 +563,7 @@ export function renderMissionBindings() {
         by(ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY);
       }, { passive: false });
       var last = null, moved = 0;
-      hit.addEventListener('pointerdown', function(ev){ last = ev.pointerType === 'mouse' ? null : ev.clientY; moved = 0; });
+      hit.addEventListener('pointerdown', function(ev){ last = ev.pointerType === 'mouse' || mcEditing ? null : ev.clientY; moved = 0; });
       hit.addEventListener('pointermove', function(ev){
         if (last == null) return;
         moved += Math.abs(ev.clientY - last);
@@ -552,7 +574,109 @@ export function renderMissionBindings() {
       hit.addEventListener('click', function(ev){ if (moved > 8) { ev.stopPropagation(); ev.preventDefault(); } moved = 0; });
     }
 
+    // Drag a window onto another one's place: by its name with a mouse at any
+    // time, and by any part of it, with a finger too, while editing. The places
+    // stay where they are, so the others only step aside.
+    function mcBindDrag(t){
+      var grab = null, live = false, spots = null;
+      function move(ev){
+        if (!grab) return;
+        if (!live){
+          if (Math.abs(ev.clientX - grab.x) + Math.abs(ev.clientY - grab.y) < 7) return;
+          live = true;
+          mcUndoClear();
+          spots = mcRects(mcCurWins().length, mcStage.clientWidth, mcStage.clientHeight, mcSmall() ? 8 : 12, mcSmall() ? 26 : 32);
+          try { t.el.setPointerCapture(ev.pointerId); } catch (_) {}
+          t.el.classList.add('is-dragging');
+          mcHost.classList.add('is-arranging');
+        }
+        ev.preventDefault();
+        var sp = mcEditable(), box = mcStage.getBoundingClientRect(), x = ev.clientX - box.left, y = ev.clientY - box.top, at = mcIndexOf(t.id), to = -1;
+        spots.forEach(function(r, i){ if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) to = i; });
+        if (sp && at >= 0 && to >= 0 && to !== at) { sp.w.splice(to, 0, sp.w.splice(at, 1)[0]); mcLayout(); }
+        // Held at the same point of the window, even when its new place is a different size.
+        t.el.style.transform = 'translate(' + (x - grab.fx * t.el.offsetWidth - t.el.offsetLeft) + 'px,' + (y - grab.fy * t.el.offsetHeight - t.el.offsetTop) + 'px)';
+      }
+      function drop(){
+        if (live){
+          t.el.classList.remove('is-dragging');
+          mcHost.classList.remove('is-arranging');
+          t.el.style.transform = '';
+          t.dragged = true;
+          setTimeout(function(){ t.dragged = false; }, 50);
+          mcSave();
+          mcSay(mcLabel(t.win.q) + ' is window ' + (mcIndexOf(t.id) + 1) + ' of ' + mcCurWins().length + '.');
+        }
+        grab = null;
+        live = false;
+      }
+      t.el.addEventListener('pointerdown', function(ev){
+        if (ev.button || mcOpenId || !mcEditable() || mcCurWins().length < 2 || ev.target.closest('.mc-move, .mc-wait button')) return;
+        if (!mcEditing && !(ev.pointerType === 'mouse' && ev.target.closest('.mc-name'))) return;
+        var b = t.el.getBoundingClientRect();
+        grab = { x: ev.clientX, y: ev.clientY, fx: (ev.clientX - b.left) / b.width, fy: (ev.clientY - b.top) / b.height };
+      });
+      t.el.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel'].forEach(function(k){ t.el.addEventListener(k, drop); });
+      // A finger starts out held by the part it landed on; its handing over to
+      // the window is not the end of the drag.
+      t.el.addEventListener('lostpointercapture', function(ev){ if (ev.target === t.el) drop(); });
+      t.el.addEventListener('click', function(ev){ if (t.dragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+    }
+
     // ---- Jump in and back -------------------------------------------------------
+    // The page keeps its place through a change of size: find the piece of it at
+    // a point of the window, and afterwards put that piece back there.
+    function mcSpot(t, fx, fy){
+      try {
+        var w = t.frame.contentWindow, x = w.innerWidth * fx, y = w.innerHeight * fy, el = null, kids, r, i, next;
+        kids = w.document.querySelectorAll('.page-pane');
+        for (i = 0; i < kids.length; i++) if (kids[i].getClientRects().length) next = kids[i];
+        while (next){
+          el = next; next = null;
+          if (el.tagName === 'TR' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') break;
+          for (i = 0, kids = el.children; i < kids.length && !next; i++){
+            r = kids[i].getBoundingClientRect();
+            if (r.width && r.top <= y && r.bottom > y && r.left <= x && r.right > x) next = kids[i];
+          }
+        }
+        if (!el) return null;
+        r = el.getBoundingClientRect();
+        return { el: el, part: Math.min(1, Math.max(0, (y - r.top) / (r.height || 1))), fy: fy, top: w.scrollY < 5 };
+      } catch (_) { return null; }
+    }
+    // Charts redraw a moment after the size changes, so settle it three times,
+    // unless the page has been scrolled since.
+    function mcToSpot(t, spot){
+      var set = null, turn = 0;
+      function go(){
+        if (!t.frame || t.scroll || !spot) return;
+        try {
+          var w = t.frame.contentWindow, r = spot.el.getBoundingClientRect(), y = r.top + spot.part * r.height + w.scrollY;
+          if (set !== null && Math.abs(w.scrollY - set) > 2) return;
+          // Already at the top and still in view there: stay at the top.
+          y = spot.top && y < w.innerHeight * 0.85 ? 0 : Math.max(0, y - w.innerHeight * spot.fy);
+          w.scrollTo({ top: y, behavior: 'instant' });
+          t.put = set = w.scrollY;
+        } catch (_) { return; }
+        if (turn < 2) setTimeout(go, [120, 380][turn++]);
+      }
+      go();
+    }
+    // Leaving an open window: back to where the small one was, or to what was on
+    // screen if the page was read further.
+    function mcPutAway(t){
+      var y = -1, spot = null;
+      try { y = t.frame.contentWindow.scrollY; } catch (_) {}
+      if (y < 5) t.win.y = null;
+      else if (!(Math.abs(y - t.put) < 5 && t.from === mcTabOf(t.win.q))) spot = mcSpot(t, 0.5, 0.1);
+      mcTrim(t, true);
+      return function(){
+        if (spot) { mcToSpot(t, spot); return; }
+        if (t.win.y || MC_START_AT[mcTabOf(t.win.q)]) mcScrollBack(t);
+        else try { t.frame.contentWindow.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) {}
+      };
+    }
     function mcFlip(el, from, done){
       var to = el.getBoundingClientRect();
       if (mcStill() || !el.animate || !from || !from.width || !to.width) { done(); return; }
@@ -564,17 +688,23 @@ export function renderMissionBindings() {
     }
     function mcIndexOf(id){ var at = -1; mcCurWins().forEach(function(w, i){ if (w.id === id) at = i; }); return at; }
     // quiet: the address bar already says so (Back, Forward, a reload).
-    function mcJump(id, quiet){
+    // at: where in the window it was tapped, as parts of its width and height.
+    function mcJump(id, quiet, at){
       var w = mcWinById(id);
       if (!w || mcOpenId === id) return;
-      var t = mcTile(w), from = mcOpenId ? null : t.el.getBoundingClientRect(), prev = mcOpenId && mcTiles[mcOpenId];
+      var t = mcTile(w), from = mcOpenId ? null : t.el.getBoundingClientRect(), prev = mcOpenId && mcTiles[mcOpenId], back = null, spot = null;
       mcPicker(false);
-      if (prev) { mcReadAddress(prev); prev.box.inert = true; }
+      if (prev) { mcReadAddress(prev); prev.box.inert = true; back = mcPutAway(prev); }
+      if (t.state === 'ready') { mcReadAddress(t); if (!mcAtStart(t)) spot = mcSpot(t, at ? at.x : 0.5, at ? at.y : 0.1); }
+      t.from = mcTabOf(w.q);
+      t.put = -9;
       mcOpenId = id;
       mcHost.classList.add('has-open');
       mcRenderBar();
       mcLayout();
       mcModes();
+      if (back) back();
+      mcToSpot(t, spot);
       mcPump();
       t.box.inert = false;
       t.el.classList.add('is-moving');
@@ -590,12 +720,13 @@ export function renderMissionBindings() {
       if (!mcOpenId) return;
       // Our own history step: let Back undo it, and popstate lands here again.
       if (!quiet && history.state && typeof history.state.mcWin === 'number') { history.back(); return; }
-      var t = mcTiles[mcOpenId], from = t && t.el.getBoundingClientRect(), id = mcOpenId;
-      if (t) { mcReadAddress(t); mcNameTile(t); t.box.inert = true; }
+      var t = mcTiles[mcOpenId], from = t && t.el.getBoundingClientRect(), id = mcOpenId, back = null;
+      if (t) { mcReadAddress(t); mcNameTile(t); t.box.inert = true; if (t.state === 'ready') back = mcPutAway(t); }
       mcOpenId = '';
       mcHost.classList.remove('has-open');
       mcRenderBar();
       mcLayout();
+      if (back) back();
       if (t) { t.el.classList.add('is-moving'); mcFlip(t.el, from, function(){ t.el.classList.remove('is-moving'); }); }
       mcModes();
       mcPump();
@@ -626,6 +757,7 @@ export function renderMissionBindings() {
       if (id === 'recent') mcReadRecent();
       if (id !== 'recent' && !mcSpaceById(id)) return;
       if (id !== mcCur) mcEditing = false;
+      if (mcUndo && mcUndo.cur !== id) mcUndoClear();
       mcReadAddresses(id);
       mcRedraw();
     }
@@ -636,11 +768,42 @@ export function renderMissionBindings() {
       mcPump();
     }
     function mcEditable(){ return mcSpaceById(mcCur); }
+    // Nothing here asks "are you sure": taking away a window or a space can be
+    // undone for ten seconds instead.
+    function mcKeep(){ mcReadAddresses(); return { cur: mcCur, editing: mcEditing, spaces: mcSpaces.map(function(s){ return { id: s.id, name: s.name, w: s.w.slice() }; }) }; }
+    function mcOffer(kept, text){
+      mcUndo = kept;
+      var box = mcHost.querySelector('.mc-toast');
+      box.querySelector('span').textContent = text;
+      box.hidden = false;
+      clearTimeout(mcUndoTimer);
+      mcUndoTimer = setTimeout(function wait(){ if (box.contains(document.activeElement) || box.matches(':hover')) mcUndoTimer = setTimeout(wait, 2000); else mcUndoClear(); }, 10000);
+      mcSay(text + ' Undo is available.');
+    }
+    function mcUndoClear(){
+      clearTimeout(mcUndoTimer);
+      mcUndo = null;
+      if (mcHost) mcHost.querySelector('.mc-toast').hidden = true;
+    }
+    function mcUndoNow(){
+      var u = mcUndo;
+      if (!u) return;
+      mcUndoClear();
+      mcSpaces = u.spaces;
+      mcCur = u.cur;
+      mcEditing = u.editing;
+      mcHost.querySelector('.mc-edit').removeAttribute('data-for');
+      mcSave();
+      mcRedraw();
+      mcFocusSpace();
+      mcSay('Put back.');
+    }
     function mcAddQ(q){
       var sp = mcEditable();
       q = mcCleanQ(q);
       if (!sp || !q) return;
       if (sp.w.length >= MC_MAX) { mcSay('A space holds ' + MC_MAX + ' windows at most.'); return; }
+      mcUndoClear();
       sp.w.push(mcWin(q));
       mcSave();
       mcRedraw();
@@ -648,15 +811,37 @@ export function renderMissionBindings() {
     }
     function mcRemove(id){
       var sp = mcEditable(), t = mcTiles[id];
-      if (!sp) return;
+      var gone = mcWinById(id);
+      if (!sp || !gone) return;
+      var kept = mcKeep(), at = mcIndexOf(id);
       sp.w = sp.w.filter(function(w){ return w.id !== id; });
-      if (t) { mcSay(mcLabel(t.win.q) + ' removed.'); mcDrop(t); }
+      if (t) mcDrop(t);
       mcSave();
       mcRedraw();
+      mcPickerRedraw();
+      mcOffer(kept, mcLabel(gone.q) + ' removed.');
+      // Focus goes to the window that took its place.
+      var next = sp.w[Math.min(at, sp.w.length - 1)], btn = next && mcTiles[next.id].el.querySelector('[data-mc-remove]');
+      if (btn && btn.getClientRects().length) btn.focus();
+    }
+    // A starting space that was deleted can be put in an empty one.
+    function mcFill(id){
+      var sp = mcEditable(), d = mcDefault(id);
+      if (!sp || !d || sp.w.length) return;
+      mcUndoClear();
+      sp.w = mcFromDefault(d).w;
+      if (/^Space [0-9]+$/.test(sp.name)) sp.name = d.name;
+      mcHost.querySelector('.mc-edit').removeAttribute('data-for');
+      mcEditing = false;
+      mcPicker(false);
+      mcSave();
+      mcRedraw();
+      mcFocusSpace();
     }
     function mcShift(id, by){
       var sp = mcEditable(), at = mcIndexOf(id), to = at + by;
       if (!sp || at < 0 || to < 0 || to >= sp.w.length) return;
+      mcUndoClear();
       var w = sp.w.splice(at, 1)[0];
       sp.w.splice(to, 0, w);
       mcSave();
@@ -668,6 +853,7 @@ export function renderMissionBindings() {
     }
     function mcNewSpace(name, qs){
       var id = 's' + Date.now().toString(36);
+      mcUndoClear();
       mcSpaces.push({ id: id, name: name, w: mcWins(qs) });
       mcShowSpace(id);
       mcEditing = true;
@@ -679,15 +865,31 @@ export function renderMissionBindings() {
     function mcPickerHtml(find){
       var sp = mcEditable(), have = {}, text = String(find || '').trim().toLowerCase(), full = sp && sp.w.length >= MC_MAX;
       if (sp) sp.w.forEach(function(w){ have[mcTabOf(w.q)] = 1; });
+      // How well a page fits the words typed: its name first, its older names last.
+      function fit(it){
+        var name = String(it[1]).toLowerCase(), also = String(it[2] || '').toLowerCase();
+        return name.indexOf(text) === 0 ? 0 : (' ' + name).indexOf(' ' + text) >= 0 ? 1 : name.indexOf(text) >= 0 ? 2 : (' ' + also).indexOf(' ' + text) >= 0 ? 3 : text.length > 2 && also.indexOf(text) >= 0 ? 4 : 9;
+      }
       function btn(q, label, sub){ return '<button type="button" class="mc-pick" data-mc-pick="' + escapeHtml(q) + '"' + (full ? ' disabled' : '') + '>' + escapeHtml(label) + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') + '</button>'; }
       var out = full ? '<p class="mc-pick-note">This space is full. Remove a window to add another.</p>' : '';
-      var syms = text ? (MANIFEST.symbols || []).filter(function(s){ return String(s).toLowerCase().indexOf(text) === 0; }).slice(0, 6) : [];
-      if (syms.length) out += '<h3>Stocks</h3><div>' + syms.map(function(s){ return btn('tab=stock&s=' + encodeURIComponent(s), s, 'stock page'); }).join('') + '</div>';
+      if (sp && !sp.w.length && !text) out += '<h3>Start with a ready-made set</h3><div class="mc-sets">' + MC_DEFAULTS.map(function(d){ return '<button type="button" class="mc-btn" data-mc-fill="' + d.id + '">' + escapeHtml(d.name) + '</button>'; }).join('') + '</div>';
+      var syms = text ? (MANIFEST.symbols || []).map(function(s){
+        var low = String(s).toLowerCase(), name = STOCK_PAGE.nameOf(s) || '';
+        return [low === text ? 0 : low.indexOf(text) === 0 ? 1 : text.length > 2 && (' ' + name.toLowerCase()).indexOf(' ' + text) >= 0 ? 2 : 9, s, name];
+      }).filter(function(x){ return x[0] < 9; }).sort(function(a, b){ return a[0] - b[0]; }).slice(0, 6) : [];
+      var stocks = syms.length ? '<h3>Stocks</h3><div>' + syms.map(function(x){ return btn('tab=stock&s=' + encodeURIComponent(x[1]), x[1], x[2] || 'stock page'); }).join('') + '</div>' : '';
+      var hits = [];
       wfVisibleSections().forEach(function(sec){
-        var items = wfSectionItems(sec).filter(function(it){ return it[0] !== MC_ID && (!text || (it[1] + ' ' + (it[2] || '')).toLowerCase().indexOf(text) >= 0); });
-        if (items.length) out += '<h3>' + escapeHtml(sec[1]) + '</h3><div>' + items.map(function(it){ return btn('tab=' + it[0], it[1], have[it[0]] ? 'already here' : ''); }).join('') + '</div>';
+        var items = wfSectionItems(sec).filter(function(it){ return it[0] !== MC_ID; });
+        if (text) items.forEach(function(it){ var f = fit(it); if (f < 9) hits.push([f, it, sec[1]]); });
+        else if (items.length) out += '<h3>' + escapeHtml(sec[1]) + '</h3><div>' + items.map(function(it){ return btn('tab=' + it[0], it[1], have[it[0]] ? 'already here' : ''); }).join('') + '</div>';
       });
-      return out || '<p class="mc-pick-note">No page or stock matches.</p>';
+      hits.sort(function(a, b){ return a[0] - b[0]; });
+      var pages = hits.length ? '<h3>Pages</h3><div>' + hits.map(function(h){ return btn('tab=' + h[1][0], h[1][1], have[h[1][0]] ? 'already here' : h[2]); }).join('') + '</div>' : '';
+      // A ticker typed in full leads; otherwise a page with that name does.
+      if (text) out += syms.length && (!syms[0][0] || !hits.length || hits[0][0] > 1) ? stocks + pages : pages + stocks;
+      // The one Enter adds is marked.
+      return (text ? out.replace('class="mc-pick"', 'class="mc-pick is-first"') : out) || '<p class="mc-pick-note">No page or stock matches.</p>';
     }
     function mcPicker(open){
       if (!mcHost) return;
@@ -697,36 +899,111 @@ export function renderMissionBindings() {
       if (open){
         box.innerHTML = '<div class="mc-pick-head"><input type="search" data-mc-find placeholder="Find a page or a stock" aria-label="Find a page or a stock" autocomplete="off" spellcheck="false"><button type="button" class="mc-btn" data-mc-picked>Done</button></div><div class="mc-pick-list">' + mcPickerHtml('') + '</div>';
         if (!mcSmall()) box.querySelector('input').focus();
+        // Company names, so "nvidia" finds NVDA (the Heatmap's own file).
+        STOCK_PAGE.names().then(function(){ var find = box.querySelector('[data-mc-find]'); if (find && find.value && document.activeElement === find) mcPickerRedraw(); });
       } else if (was) { box.innerHTML = ''; var add = mcHost.querySelector('[data-mc-add]'); if (mcIsOn() && !mcOpenId && !add.hidden) add.focus(); }
     }
     function mcPickerRedraw(){
-      var box = mcHost.querySelector('.mc-picker');
-      if (!box.hidden) box.querySelector('.mc-pick-list').innerHTML = mcPickerHtml(box.querySelector('[data-mc-find]').value);
+      var box = mcHost.querySelector('.mc-picker'), list = box.querySelector('.mc-pick-list');
+      if (box.hidden) return;
+      var top = list.scrollTop;
+      list.innerHTML = mcPickerHtml(box.querySelector('[data-mc-find]').value);
+      list.scrollTop = top;
+    }
+    // Enter in the search adds the first match; up and down walk the list.
+    function mcOnPickKey(ev){
+      var t = ev.target, box = mcHost.querySelector('.mc-picker');
+      if (box.hidden || !box.contains(t) || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+      var all = Array.prototype.slice.call(box.querySelectorAll('.mc-pick:not(:disabled)')), find = box.querySelector('[data-mc-find]');
+      if (ev.key === 'Enter' && t === find && find.value.trim() && all[0]) { ev.preventDefault(); all[0].click(); find.focus(); find.select(); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault();
+      var next = t === find ? (ev.key === 'ArrowDown' ? all[0] : null) : all[all.indexOf(t) + (ev.key === 'ArrowDown' ? 1 : -1)] || (ev.key === 'ArrowUp' ? find : null);
+      if (next) next.focus();
+    }
+
+    // ---- Refresh, and leaving it up on a screen ----------------------------------
+    // The same as new data arriving: two windows at a time, from one start-up read.
+    var mcAsked = 0;
+    function mcRefresh(){
+      if (Date.now() - mcAsked < 4000) return;
+      mcAsked = Date.now();
+      MC_START = null;
+      mcCurWins().forEach(function(w){
+        var t = mcTiles[w.id];
+        if (!t || (mcOpenId && mcOpenId !== w.id)) return;
+        if (t.state === 'failed') mcReload(t);
+        else if (t.state === 'ready') { if (mcOpenId) mcReload(t); else t.dirty = true; }
+      });
+      mcModes();
+      mcSay(mcOpenId ? 'Refreshing this window' : 'Refreshing every window');
+    }
+    // Full screen puts the site header away too, and keeps the screen from
+    // turning off (where the browser allows it) until it is left.
+    var mcAwake = null;
+    function mcBigOn(){ return !!document.fullscreenElement; }
+    function mcCanBig(){ return !!(document.fullscreenEnabled && document.documentElement.requestFullscreen); }
+    function mcStayAwake(){
+      if (!mcBigOn() || !mcIsOn() || mcAwake || document.hidden || !navigator.wakeLock) return;
+      navigator.wakeLock.request('screen').then(function(lock){
+        if (!mcBigOn() || !mcIsOn()) { lock.release(); return; }
+        mcAwake = lock;
+        lock.addEventListener('release', function(){ if (mcAwake === lock) mcAwake = null; });
+      }).catch(function(){});
+    }
+    function mcBigBar(){
+      var b = mcHost.querySelector('[data-mc-big]'), on = mcBigOn(), text = on ? 'Leave full screen' : 'Full screen';
+      b.hidden = !mcCanBig();
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', text);
+      b.title = on ? 'Leave full screen (Esc)' : 'Full screen, and keep the screen on';
+      if (b.getAttribute('data-on') !== String(on)) { b.setAttribute('data-on', String(on)); b.innerHTML = mcIcon(on ? 'less' : 'big'); }
+    }
+    function mcBig(){
+      var p = mcBigOn() ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      if (p && p.catch) p.catch(function(){});
+    }
+    function mcBigChanged(){
+      document.body.classList.toggle('mc-big', mcBigOn() && mcIsOn());
+      if (mcAwake && !(mcBigOn() && mcIsOn())) { mcAwake.release(); mcAwake = null; }
+      mcStayAwake();
+      if (mcHost && mcIsOn()) { mcPlace(); mcBigBar(); mcLayout(); }
     }
 
     // ---- Clicks and keys --------------------------------------------------------------
     function mcOnInput(ev){
       var t = ev.target;
-      if (t.hasAttribute('data-mc-find')) mcPickerRedraw();
+      if (t.hasAttribute('data-mc-find')) { mcPickerRedraw(); mcHost.querySelector('.mc-pick-list').scrollTop = 0; }
       else if (t.hasAttribute('data-mc-name')){
         var sp = mcEditable();
         if (!sp) return;
+        mcUndoClear();
         sp.name = t.value.trim().slice(0, 24) || 'Space';
         mcSave();
         mcRenderBar();
       }
     }
     function mcOnClick(ev){
-      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-      if (!b) return;
-      var tile = b.closest('[data-mc-tile]'), id = tile ? tile.getAttribute('data-mc-tile') : '';
-      function has(k){ return b.hasAttribute(k); }
-      if (has('data-mc-open')) mcJump(id);
+      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null, tile = ev.target && ev.target.closest ? ev.target.closest('[data-mc-tile]') : null;
+      var id = tile ? tile.getAttribute('data-mc-tile') : '', picking = !mcHost.querySelector('.mc-picker').hidden && !ev.target.closest('.mc-picker');
+      function has(k){ return !!b && b.hasAttribute(k); }
+      // With the list of pages up, a tap outside it only puts it away.
+      if (picking && (!b || has('data-mc-open'))) { mcPicker(false); return; }
+      if (!b) { if (tile && !mcEditing && ev.target.closest('.mc-name')) mcJump(id); return; }
+      if (has('data-mc-open')) {
+        var box = b.getBoundingClientRect();
+        // Enter and Space also click, with no place of their own.
+        mcJump(id, false, ev.detail ? { x: (ev.clientX - box.left) / box.width, y: (ev.clientY - box.top) / box.height } : null);
+      }
       else if (has('data-mc-space')) { mcPicker(false); mcShowSpace(b.getAttribute('data-mc-space')); mcFocusSpace(); }
       else if (has('data-mc-new')) mcNewSpace('Space ' + (mcSpaces.length + 1), []);
       else if (has('data-mc-size')) { mcSize = b.getAttribute('data-mc-size'); mcSave(); mcRenderBar(); mcLayout(); }
       else if (has('data-mc-add') || has('data-mc-add2')) mcPicker(mcHost.querySelector('.mc-picker').hidden);
       else if (has('data-mc-picked')) mcPicker(false);
+      else if (has('data-mc-fill')) mcFill(b.getAttribute('data-mc-fill'));
+      else if (has('data-mc-undo')) mcUndoNow();
+      else if (has('data-mc-refresh')) mcRefresh();
+      else if (has('data-mc-big')) mcBig();
       else if (has('data-mc-pick')) { mcAddQ(b.getAttribute('data-mc-pick')); mcPickerRedraw(); }
       else if (has('data-mc-edit')) {
         if (mcCur === 'recent') mcNewSpace('My pages', mcRecent.map(function(w){ return w.q; }));
@@ -736,16 +1013,24 @@ export function renderMissionBindings() {
       else if (has('data-mc-remove')) mcRemove(id);
       else if (has('data-mc-reset')) {
         var sp = mcEditable(), d = sp && mcDefault(sp.id);
-        if (d) { sp.w.forEach(function(w){ if (mcTiles[w.id]) mcDrop(mcTiles[w.id]); }); var fresh = mcFromDefault(d); sp.w = fresh.w; mcSave(); mcRedraw(); }
+        if (d) {
+          var before = mcKeep();
+          sp.w.forEach(function(w){ if (mcTiles[w.id]) mcDrop(mcTiles[w.id]); });
+          sp.w = mcFromDefault(d).w;
+          mcSave(); mcRedraw();
+          mcOffer(before, 'The starting windows are back.');
+        }
       }
       else if (has('data-mc-delete')) {
         var gone = mcEditable();
         if (gone && mcSpaces.length > 1) {
+          var whole = mcKeep();
           gone.w.forEach(function(w){ if (mcTiles[w.id]) mcDrop(mcTiles[w.id]); });
           mcSpaces = mcSpaces.filter(function(s){ return s !== gone; });
           mcEditing = false;
           mcCur = mcSpaces[0].id;
           mcSave(); mcRedraw(); mcFocusSpace();
+          mcOffer(whole, gone.name + ' deleted.');
         }
       }
       else if (has('data-mc-back')) mcBack();
@@ -767,13 +1052,22 @@ export function renderMissionBindings() {
       if (mcToggle) mcToggle.addEventListener('click', function(){ closeWorkspaceSettings(false); mcToggleNow(); });
       document.addEventListener('keydown', function(ev){
         if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyM') { ev.preventDefault(); mcToggleNow(); return; }
-        if (ev.key !== 'Escape' || !mcIsOn() || ev.defaultPrevented || ev.isComposing) return;
+        if (!mcIsOn() || ev.defaultPrevented || ev.isComposing) return;
+        var undo = (ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && mcUndo;
+        var nth = /^[1-9]$/.test(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !mcOpenId ? Number(ev.key) : 0;
+        if (ev.key !== 'Escape' && !undo && !nth) return;
         var c = document.body.classList, set = document.getElementById('workspace-settings');
         if (c.contains('cmd-palette-open') || c.contains('kb-help-open') || c.contains('jr-picking') || (set && set.classList.contains('is-open'))) return;
         if (ev.target && ev.target.closest && ev.target.closest('.jr-panel, .export-panel')) return;
+        if (ev.key !== 'Escape' && ev.target && ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;
+        if (nth && (!mcCurWins()[nth - 1] || !mcHost.querySelector('.mc-picker').hidden)) return;
         ev.preventDefault();
-        mcEscape();
+        if (undo) mcUndoNow();
+        else if (nth) mcJump(mcCurWins()[nth - 1].id);
+        else mcEscape();
       });
+      document.addEventListener('fullscreenchange', mcBigChanged);
+      document.addEventListener('visibilitychange', mcStayAwake);
       window.addEventListener('message', function(ev){
         if (ev.origin !== window.location.origin || !ev.data || !mcHost) return;
         var t = null;
@@ -819,6 +1113,7 @@ export function renderMissionBindings() {
         if (splitState.on) { splitState.on = false; splitSave(); }
         document.body.classList.add('mc-on');
         if (mcToggle) { mcToggle.setAttribute('aria-pressed', 'true'); mcToggle.title = 'Close Mission Control (Alt+M)'; }
+        mcBigChanged();
         window.addEventListener('resize', mcPlace);
         mcPlace();
         mcEditing = false;
@@ -834,10 +1129,13 @@ export function renderMissionBindings() {
     function mcLeave(){
       if (!mcIsOn()) return;
       mcPicker(false);
+      mcUndoClear();
       mcReadAddresses();
       // Keys would keep going to a window that is no longer there.
       if (mcHost.contains(document.activeElement)) { document.activeElement.blur(); window.focus(); }
       document.body.classList.remove('mc-on');
+      if (document.body.classList.contains('mc-big')) mcBig();
+      mcBigChanged();
       mcBack(true);
       window.removeEventListener('resize', mcPlace);
       if (mcToggle) { mcToggle.setAttribute('aria-pressed', 'false'); mcToggle.title = 'Mission Control: several pages at once (Alt+M)'; }
