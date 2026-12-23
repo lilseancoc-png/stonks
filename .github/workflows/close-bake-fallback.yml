@@ -61,8 +61,11 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "$API"); then
-            LATEST=$(jq -c --argjson cutoff "$CUTOFF" --argjson close_end "$CLOSE_END" \
-              '[.workflow_runs[] | select((.created_at | fromdateiso8601) >= $cutoff and (.created_at | fromdateiso8601) <= $close_end)] | sort_by(.created_at) | last // empty' \
+            # A titled "Close bake recovery <date>" run (this fallback's own or
+            # the evening collect-or-lose check's) counts whenever it started,
+            # so a late GitHub cron never sends a second recovery (2026-12-22).
+            LATEST=$(jq -c --argjson cutoff "$CUTOFF" --argjson close_end "$CLOSE_END" --arg recovery "Close bake recovery $TODAY_ET" \
+              '[.workflow_runs[] | select(((.created_at | fromdateiso8601) >= $cutoff and (.created_at | fromdateiso8601) <= $close_end) or ((.display_title // "") == $recovery))] | sort_by(.created_at) | last // empty' \
               <<<"$RUNS")
             if [ -n "$LATEST" ]; then
               LATEST_STATUS=$(jq -r '.status' <<<"$LATEST")
@@ -109,7 +112,7 @@ jobs:
           # The trusted watchdog may arrive after daily.yml's normal dispatch
           # window because GitHub cron is best-effort; force only bypasses that
           # time guard and does not widen any data/publish permissions.
-          PAYLOAD=$(jq -cn --arg ref "$REF" '{ref:$ref,inputs:{force:"true",refresh_top_picks:"false",refresh_swing_desks:"false",refresh_brief:"true"}}')
+          PAYLOAD=$(jq -cn --arg ref "$REF" --arg reason "Close bake recovery $TODAY_ET" '{ref:$ref,inputs:{force:"true",refresh_top_picks:"false",refresh_swing_desks:"false",refresh_brief:"true",reason:$reason}}')
           curl --fail --silent --show-error \
             -X POST \
             -H "Authorization: Bearer ${GH_TOKEN}" \
