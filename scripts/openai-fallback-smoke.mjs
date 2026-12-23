@@ -123,7 +123,8 @@ globalThis.fetch = async (url, options = {}) => {
 const client = createInsightClient(5000);
 const result = await generateBrief(client, "morning", "2026-11-02", {});
 assert.equal(result.model, "gpt-6.2-sol", "record the model that produced the brief");
-assert.deepEqual(hosts, ["api.anthropic.com", "generativelanguage.googleapis.com", "api.openai.com"]);
+// The Brief is a write-up: Sonnet 5.6, then 5.5, before Gemini and ChatGPT.
+assert.deepEqual(hosts, ["api.anthropic.com", "api.anthropic.com", "generativelanguage.googleapis.com", "api.openai.com"]);
 assert.equal(sent.model, "gpt-6.2-sol");
 const health = computeAiHealthReport();
 assert.ok(health.openaiAnswers >= 1);
