@@ -170,5 +170,6 @@ html.mc-view { --w-content: none; }
 html.mc-view body { overflow-x: hidden; }
 html.mc-view main { padding: 8px 8px 20px; }
 html.mc-view .page-pane > .card { padding: 14px 16px; }
+html.mc-view #nightly-analyst-section { max-width: none; }
 `.trimEnd();
 }
