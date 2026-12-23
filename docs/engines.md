@@ -2199,7 +2199,7 @@ budgets follow each engine's risk shape, not a measured edge. $0 AI. Off:
 Owner Settings → Data & desks → Strategy engines → Size engine trades from
 the account's value. Test: `node scripts/nav-sizing-smoke.mjs`.
 
-## Limits for the whole book (2026-12-23)
+## Limits for the whole book (2027-01-13)
 
 Build 5 of the research build list, approved by the Owner on 2026-12-22. The
 caps above look at one trade, one stock or one sector group at a time. These
@@ -2233,7 +2233,7 @@ Two readings, and the larger one counts:
    recent size of those replayed daily results (each day back weighs 6% less)
    over their size across the year.
 
-The second only ever raises the number. Before 2026-12-23 the site showed the
+The second only ever raises the number. Before 2027-01-13 the site showed the
 first alone, which reads low in a rough patch: on the core engines' own book,
 2007 to 2026, it was passed on 6.9% of days where 5% were expected and 9.5% of
 volatile ones, against 5.2% and 5.4% for the larger of the two. The average
@@ -2386,7 +2386,7 @@ signal-engine long cost against the account, `NAV.themePct` (10%, so $1.0M at
 a $10M account; `caps.themeUsd`), with no minimum count; a dated rules step on
 the six signal engines (`NAV.themeDate`, added in `navSpecs`). With no account
 value the share-of-longs rule above still applies. `reviewView` shows both
-(`basis`, `navCapUsd`, each group's `pctNav`). Since 2026-12-23 the three
+(`basis`, `navCapUsd`, each group's `pctNav`). Since 2027-01-13 the three
 tech groups also share one 20% cap ("Limits for the whole book").
 
 **Reversion dip ladder** (`ENGINES_DIP_LADDER`, `dipLadder`; owner pick:

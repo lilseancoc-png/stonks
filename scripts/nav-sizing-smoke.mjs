@@ -110,7 +110,7 @@ await ok("plan: each engine's dollars, core lots and caps at $10M", () => {
   assert.equal(plan.core.rotation.lotUsd, 300000);
   assert.equal(plan.topPicksUsd, 10000);
   assert.deepEqual([plan.caps.sharePosUsd, plan.caps.optionPremUsd, plan.caps.nameUsd, plan.caps.openRiskUsd, plan.caps.premiumUsd, plan.caps.stockUsd, plan.caps.cashFloorUsd], [300000, 50000, 500000, 600000, 1000000, 7500000, 1500000]);
-  assert.deepEqual([plan.caps.techUsd, plan.caps.badDayUsd], [2000000, 200000], "limits for the whole book (2026-12-23)");
+  assert.deepEqual([plan.caps.techUsd, plan.caps.badDayUsd], [2000000, 200000], "limits for the whole book (2027-01-13)");
   const half = navPlan({ nav: 10000000, scale: 0.5, factors: { by: { macro: { f: 1.5 } } } });
   assert.equal(half.engines.macro.budgetUsd, 15000, "0.20% x 1.5 x 0.5");
   assert.equal(navPlan({ nav: 5000 }), null, "under the floor = no plan");

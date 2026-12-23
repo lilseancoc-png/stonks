@@ -1405,7 +1405,7 @@ function engEvidenceNote(t){
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +
       '<p class="evb-note">An option also buys at most ' + (C.oiPct || 10) + '% of its open interest. A share trade with a report inside its hold counts at least 1.25x the stock’s typical report move as its risk a share.</p>';
   }
-  // Limits for the whole book (2026-12-23): the bad-day estimate against its
+  // Limits for the whole book (2027-01-13): the bad-day estimate against its
   // limit, its own score, and the three tech groups together.
   function engBookLimitsHtml(b, t){
     if (b.error) return '<p class="hint">Could not be read (' + escapeHtml(b.error) + ').</p>';

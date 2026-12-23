@@ -56,12 +56,12 @@ import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
-// Limits for the whole book (2026-12-23): the estimate, its score and the
+// Limits for the whole book (2027-01-13): the estimate, its score and the
 // daily loss stop's count; the limits inside a run are tested below.
 import "./book-limits-smoke.mjs";
 
 // The rules-step tests below were written one pack at a time, each reading the
-// chain from the top. The limits for the whole book (2026-12-23) sit on top of
+// chain from the top. The limits for the whole book (2027-01-13) sit on top of
 // every signal engine and Downside puts, so these tests read the registry with
 // that one step taken off; its own tests (book-limits-smoke.mjs) read it whole.
 const underLimits = (r) => (r && /^New rules \(limits for the whole book\)/.test(r.note || "") && r.before ? r.before : r && /\|booklimits:[^|]*$/.test(r.key || "") ? { ...r, key: r.key.replace(/\|booklimits:[^|]*$/, "") } : r);
@@ -4594,7 +4594,7 @@ ok("theme cap on the account (Owner 2026-12-04): with an account value a group's
   assert.equal(rv.theme.groups[0].atCap, false); assert.ok(rv.theme.groups[0].pctNav < 10);
   assert.equal(reviewView({ record: rec, views: v1 }).theme.basis, "engine-longs");
 });
-ok("tech cap (2026-12-23): the three tech groups together against 20% of the account, each keeping its own cap", () => {
+ok("tech cap (2027-01-13): the three tech groups together against 20% of the account, each keeping its own cap", () => {
   const G = (sym, group, f = pullF(), x = {}) => V(sym, f, { group, ...x });
   const v1 = { M1: G("M1", "Mega-cap tech"), S1: G("S1", "Semis & hardware"), W1: G("W1", "Software & IT services"), B1: G("B1", "Banks") };
   const big = navPlanOf({ nav: 10000000 }), tiny = { ...big, caps: { ...big.caps, techUsd: 1 } };
@@ -4622,7 +4622,7 @@ ok("tech cap (2026-12-23): the three tech groups together against 20% of the acc
   assert.equal(t.usd, usd); assert.equal(t.coreUsd, usd); assert.equal(t.capUsd, 2000000); assert.equal(t.capPct, 20); assert.equal(t.atCap, false); assert.equal(t.on, true);
   assert.equal(reviewView({ record: two, views: v1, navPlan: tiny }).tech.atCap, true); assert.equal(reviewView({ record: two, views: v1 }).tech.capUsd, null);
 });
-ok("bad-day limit (2026-12-23): over 2% of the account no new buy but a hedge or a Reversion dip buy, read again after each trade", () => {
+ok("bad-day limit (2027-01-13): over 2% of the account no new buy but a hedge or a Reversion dip buy, read again after each trade", () => {
   const plan = navPlanOf({ nav: 10000000 });
   assert.equal(plan.caps.badDayUsd, 200000);
   const v1 = { S1: V("S1", pullF()), S2: V("S2", pullF()), S3: V("S3", pullF()) };

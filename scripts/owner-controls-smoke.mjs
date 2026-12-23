@@ -267,7 +267,7 @@ await ok("mirror gate: Stop, Avoid and each account limit hold a new Webull open
   const gate = (env) => mirrorOpenGate(none, accountLimits(env), { nowMs: NOW_MS })(e, ledger, t);
   assert.match(gate({ ACCOUNT_LIMIT_NEW_PER_DAY: "2" }), /2 new trades a day/, "b and c opened today; the skipped d does not count");
   assert.equal(gate({ ACCOUNT_LIMIT_NEW_PER_DAY: "3" }), null);
-  // The daily loss stop reads the engines' own number for today (2026-12-23,
+  // The daily loss stop reads the engines' own number for today (2027-01-13,
   // lib/engines/day-loss.mjs); with no engine record in hand, the engine
   // trades closed at Webull today. A Top Picks close (c) never counts.
   assert.equal(gate({ ACCOUNT_LIMIT_DAY_LOSS_USD: "1" }), null, "c is a Top Picks trade");

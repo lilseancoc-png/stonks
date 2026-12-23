@@ -44,7 +44,7 @@ its own confirm box:
 | `ACCOUNT_LIMIT_NEW_PER_DAY` | new signal-engine trades opened today (ET) | new paper opens today (skipped and missed ones not counted) |
 | `ACCOUNT_LIMIT_SHARES_USD` | open engine stock at cost (every share trade, core holding and paper trial) plus the new share trade; option trades are not held by it | live stock lots in the paper account at fill price plus the new stock order (held at the default even when the saved settings cannot be read) |
 
-The daily loss stop counted different trades on the two sides until 2026-12-23:
+The daily loss stop counted different trades on the two sides until 2027-01-13:
 the engines counted their open and closed signal trades, the Webull mirror
 every paper close (core holdings and Top Picks included) and no open trade. Now
 both read one number. The marks a day starts from sit on the engines' record

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Limits for the whole book (2026-12-23; docs/engines.md "Limits for the whole
+// Limits for the whole book (2027-01-13; docs/engines.md "Limits for the whole
 // book"): the bad-day estimate and its score (lib/engines/bad-day.mjs), the
 // daily loss stop's shared count (lib/engines/day-loss.mjs), the numbers and
 // the Owner Settings switches. The two limits inside a run (stepBook) are

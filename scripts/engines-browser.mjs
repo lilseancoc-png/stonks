@@ -50,7 +50,7 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
 // the page block is the one a $10M account would write.
 assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
 view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
-// Limits for the whole book (2026-12-23): the fixture has no account value,
+// Limits for the whole book (2027-01-13): the fixture has no account value,
 // so the page payload gets the block a $10M account 0.3% over the limit would
 // write, with a scored history, and the three tech groups at their cap.
 assert.ok(view.badDay && !view.badDay.error && view.badDay.limitUsd == null, 'the page file carries the bad-day block (no account value in the fixture)');
@@ -260,7 +260,7 @@ try {
     const navText = await s.page.locator('#eng-all-nav').innerText();
     check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$1,000,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
     check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
-    // Limits for the whole book (2026-12-23).
+    // Limits for the whole book (2027-01-13).
     if (shippedHasLimits) {
       const lt = await s.page.locator('#eng-all-limits').innerText();
       check(/\$231,400/.test(lt) && /2\.3%/.test(lt) && /Over: no new buys/.test(lt) && /\$172,800/.test(lt) && /1\.34 times/.test(lt), 'the limits section shows the bad day against 2% of the account and both readings behind it');

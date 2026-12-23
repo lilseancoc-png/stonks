@@ -1842,7 +1842,7 @@ async function webullMirror(req, res) {
           limits = { ...limits, sharesUsd: Math.round((navNow.nav * NAV.stockPct) / 100), any: true };
         }
         // The daily loss stop reads the same number the engines read, off the
-        // record in hand (lib/engines/day-loss.mjs, 2026-12-23).
+        // record in hand (lib/engines/day-loss.mjs, 2027-01-13).
         let engineDay = null, isCore = () => false;
         if (limits.dayLossUsd != null) {
           const [{ signalDayPnl }, { ENGINES }, { etClock }] = await Promise.all([
