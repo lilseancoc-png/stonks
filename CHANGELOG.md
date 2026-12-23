@@ -20,6 +20,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-23
+
+### Changed
+
+- The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
+- The 19 MCP tool descriptions that sat near the 1,024-character limit are shorter (now 646 to 789 characters), and the server instructions no longer say NBA / NFL only or miss the newer tools.
+
 ## 2026-12-22
 
 ### Added

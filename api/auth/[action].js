@@ -125,15 +125,21 @@ function parseRoleIds(single, list) {
 export function mcpRouteOf(req) {
   let path = "", sp = new URLSearchParams();
   try { const u = new URL(req.url || "/", "http://x"); path = u.pathname; sp = u.searchParams; } catch { path = ""; }
-  const q = { kind: sp.get("kind") || undefined, step: sp.get("step") || undefined, ...(req.query || {}) };
+  const q = { kind: sp.get("kind") || undefined, step: sp.get("step") || undefined, scope: sp.get("scope") || undefined, ...(req.query || {}) };
   path = path.replace(/\/+$/, "") || "/";
-  if (q.action === "mcp" || path === "/mcp" || path === "/api/auth/mcp") return { action: "mcp" };
+  // /mcp/sports (2026-12-23) is the same server with the Sports tools only;
+  // the rewrite adds scope=sports, the original path ends in /sports.
+  const sportsScope = q.scope === "sports" ? { scope: "sports" } : {};
+  if (q.action === "mcp" || path === "/mcp" || path === "/api/auth/mcp") return { action: "mcp", ...sportsScope };
+  if (path === "/mcp/sports") return { action: "mcp", scope: "sports" };
   // RFC 8414 / RFC 9728 paths, plus OpenID discovery (some clients only try that).
   if (/^\/\.well-known\/mcp(\.json|\/server-card\.json)$/.test(path)) return { action: "mcp-meta", kind: "card" };
-  const meta = /^(?:\/mcp)?\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/mcp)?$/.exec(path);
+  const meta = /^(?:\/mcp(\/sports)?)?\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/mcp(\/sports)?)?$/.exec(path);
   if (q.action === "mcp-meta" || meta || path === "/api/auth/mcp-meta") {
-    const kind = q.kind || (meta ? (meta[1] === "oauth-protected-resource" ? "resource" : "as") : "as");
-    return { action: "mcp-meta", kind };
+    const kind = q.kind || (meta ? (meta[2] === "oauth-protected-resource" ? "resource" : "as") : "as");
+    // Only the protected-resource document differs per address.
+    const sports = kind === "resource" && (q.scope === "sports" || !!meta?.[1] || !!meta?.[4]);
+    return { action: "mcp-meta", kind, ...(sports ? { scope: "sports" } : {}) };
   }
   const step = /^\/oauth\/(register|authorize|token)$/.exec(path);
   if (q.action === "mcp-oauth" || step || path === "/api/auth/mcp-oauth") return { action: "mcp-oauth", step: q.step || step?.[1] || "" };
@@ -174,7 +180,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   // The Owner MCP position check (2026-12-02, lib/mcp/position-tools.mjs).
   "MCP_POSITION_EVAL",
   // The MCP answer cards (2026-12-22, lib/mcp/apps.mjs).
-  "MCP_APPS"];
+  "MCP_APPS",
+  // Sports on its own MCP address, /mcp/sports (2026-12-23, lib/mcp/tools.mjs).
+  "MCP_SPLIT_SPORTS"];
 // Keys this module forced off, with the value they had before. The forced
 // values stay in place between requests and change only when the saved
 // settings change, so two requests running at once on one warm instance can
@@ -276,12 +284,12 @@ export default async function handler(req, res) {
     // Mingstreet MCP server (lib/mcp/). vercel.json rewrites /mcp,
     // /.well-known/oauth-* and /oauth/* here so it costs no extra function.
     case "mcp":
-      return (await import("../../lib/mcp/server.mjs")).handleMcpRequest(req, res);
+      return (await import("../../lib/mcp/server.mjs")).handleMcpRequest(req, res, mcpRoute.scope ? { scope: mcpRoute.scope } : {});
     case "mcp-meta": {
       if (mcpRoute.kind === "card") return (await import("../../lib/mcp/server.mjs")).serverCard(req, res);
       const oauth = await import("../../lib/mcp/oauth.mjs");
       return mcpRoute.kind === "resource"
-        ? oauth.protectedResourceMetadata(req, res)
+        ? oauth.protectedResourceMetadata(req, res, { scope: mcpRoute.scope || "stocks" })
         : oauth.authorizationServerMetadata(req, res);
     }
     case "mcp-oauth": {

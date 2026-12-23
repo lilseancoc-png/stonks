@@ -13,10 +13,14 @@ await ok("probes are signed-out GETs of our own site, none that calls a provider
   assert.ok(ENDPOINT_PROBES.length >= 5);
   for (const p of ENDPOINT_PROBES) {
     assert.match(p.path, /^\//);
+    // /mcp/sports is the MCP server's second address: a signed-out GET gets
+    // 405 before any sign-in check or store read, like /mcp.
+    if (p.path === "/mcp/sports") continue;
     assert.doesNotMatch(p.path, /quote|chain|contract|fed-|macro-live|webull|sports|top-picks/, p.path);
   }
   assert.ok(ENDPOINT_PROBES.some((p) => p.path === "/.well-known/mcp.json"), "covers the MCP card (the #840 crash)");
   assert.ok(ENDPOINT_PROBES.some((p) => p.path === "/mcp"));
+  assert.ok(ENDPOINT_PROBES.some((p) => p.path === "/mcp/sports"), "covers the Sports MCP address (2026-12-23)");
 });
 
 await ok("verdicts", () => {
