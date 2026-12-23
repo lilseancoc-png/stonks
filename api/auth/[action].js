@@ -172,7 +172,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_LINE_HIST
   // The Owner MCP book exposure tool (2026-11-25, lib/mcp/book-tools.mjs).
   "MCP_BOOK_EXPOSURE",
   // The Owner MCP position check (2026-12-02, lib/mcp/position-tools.mjs).
-  "MCP_POSITION_EVAL"];
+  "MCP_POSITION_EVAL",
+  // The MCP answer cards (2026-12-22, lib/mcp/apps.mjs).
+  "MCP_APPS"];
 // Keys this module forced off, with the value they had before. The forced
 // values stay in place between requests and change only when the saved
 // settings change, so two requests running at once on one warm instance can
