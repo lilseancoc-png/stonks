@@ -68,6 +68,11 @@ try {
       check(problems.length === 0, `${vp.name} ${tab}: ` + problems.join(' | '));
       await s.page.screenshot({ path: resolve(output, `${vp.name}-${tab}.png`), fullPage: true });
     }
+    // The newest quarterly reports, with what changed behind the arrow.
+    await s.page.locator('#quant-labs-root [data-ql-tab="filings"]:not(.ql-linkbtn)').first().click();
+    await settle(s.page, 250);
+    const rep = await s.page.locator('#quant-labs-root').innerText();
+    check(/Newest quarterly reports/i.test(rep) && /Grew/.test(rep) && /Says nothing material changed/.test(rep) && /Annual reports/i.test(rep), vp.name + ': quarterly reports above the annual ones');
     // Tables and charts that must be there.
     await s.page.locator('#quant-labs-root [data-ql-tab="odds"]:not(.ql-linkbtn)').first().click();
     await settle(s.page, 250);
