@@ -8,7 +8,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { thirdFriday, monthlyExpiration, vixExpiration, onOrAfterTradingDay, marketStructureCalendarEvents, ipoListingsFrom } from "../lib/market-dates.mjs";
+import { thirdFriday, monthlyExpiration, vixExpiration, onOrAfterTradingDay, marketStructureCalendarEvents, ipoListingsFrom, lockupStepsFor, fullTradingDayAfter, unlockImportance, unlockGateFeed } from "../lib/market-dates.mjs";
+import { unlockRows } from "../lib/event-desk.mjs";
+import { unlockBlock } from "../lib/engines/config.mjs";
+import { gateKindOf } from "../lib/engines/gate-shadow.mjs";
 import { buildFedLiquidity } from "../lib/fed-liquidity.mjs";
 import { buildMarketMap } from "../lib/market-map.mjs";
 import { buildSiteSnapshot, nextSiteChanges } from "../lib/site-changes.mjs";
@@ -44,13 +47,56 @@ ok(mdEvents.some((e) => e.subtype === "vix-expiry" && e.date === "2026-11-18"), 
 ok(mdEvents.some((e) => e.subtype === "lockup" && e.ipoSymbol === "BIGCO" && e.estimate), "sizable IPO gets an estimated lockup end");
 eq(mdEvents.find((e) => e.ipoSymbol === "BIGCO")?.date, "2026-11-30", "day 180 is Saturday Nov 28: insiders may sell from Monday, not the Friday before");
 ok(!mdEvents.some((e) => e.ipoSymbol === "TINY"), "small IPO is skipped");
-eq(marketStructureCalendarEvents(Date.parse("2026-10-25T12:00:00Z"), Date.parse("2026-11-19T12:00:00Z")).map((e) => e.date + " " + e.subtype),
+eq(marketStructureCalendarEvents(Date.parse("2026-10-25T12:00:00Z"), Date.parse("2026-11-19T12:00:00Z")).filter((e) => !e.unlock?.prospectus).map((e) => e.date + " " + e.subtype),
   ["2026-11-18 vix-expiry"], "a VIX date before the month's expiration is kept when the window ends in between");
 ok(mdEvents.every((e) => e.type === "market" && !("symbol" in e)), "market events never carry a symbol");
 eq(ipoListingsFrom({ ipos: { byQuarter: [{ items: [{ date: "2026-05-01", symbol: "abc", name: "ABC Acquisition Corp", raised: 2e8 }, { date: "2026-05-02", symbol: "xyz", name: "XYZ Inc", raised: 2e8 }] }] } }).map((r) => r.symbol), ["XYZ"], "SPAC shells are left out");
 const ics = buildCalendarIcs({ events: mdEvents.concat([{ type: "fomc", date: "2026-12-09", title: "FOMC decision" }]) }, { symbols: [], nowIso: "2026-11-07T12:00:00Z" });
 ok(/Quarterly options expiration/.test(ics) && /Monthly options expiration/.test(ics), "market dates reach the .ics feed");
 ok(!/lockup/i.test(ics) || /estimate/i.test(ics), "lockup ends in the feed say they are estimates");
+
+// --- Prospectus share unlocks (LOCKUP_SCHEDULES, 2026-12-22) -------------------
+{
+  const antSteps = lockupStepsFor("ANT");
+  eq(antSteps.slice(0, 5).map((s) => s.date), ["2026-11-19", "2026-12-15", "2027-01-05", "2027-01-19", "2027-02-02"], "ANT's five dated steps: Nov 18 prospectus + 1, 27, 48, 62, 76 days");
+  eq(antSteps.slice(0, 5).map((s) => s.shares / 1e6), [315, 303, 303, 353, 353], "ANT step sizes from the prospectus table");
+  eq(antSteps.map((s) => s.shares).reduce((a, b) => a + b, 0) / 1e6, 15483, "the table frees about 15.5B shares in all");
+  eq(antSteps[2].floatBefore / 1e6, 1598, "before Jan 5: the 980M IPO shares plus the 315M and 303M already freed");
+  eq(antSteps[2].pctOfFloat, 19, "Jan 5 frees about 19% of the shares already trading");
+  ok(antSteps[5].date === null && !antSteps[5].estimate, "a results step has no date until the results date is known");
+  eq([antSteps[11].date, !!antSteps[11].latest, !!antSteps[11].estimate], ["2027-05-18", true, false], "the 3.0B step falls back to the session after the close of day 180 (May 17, 2027)");
+  eq(antSteps[22].date, "2027-11-19", "the last step falls back to the session after day 365");
+  const withResults = lockupStepsFor("ANT", { results: [{ date: "2027-02-11", session: "PM" }] });
+  eq([withResults[5].date, !!withResults[5].estimate], ["2027-02-16", true], "a PM report on Thu Feb 11: second full trading day is Tue Feb 16 (Presidents Day Feb 15 closed), marked an estimate");
+  eq(withResults[6].date, "2027-02-24", "13 days after the Feb 11 results");
+  eq(lockupStepsFor("ANT", { results: [{ date: "2027-02-11", session: "AM" }] })[5].date, "2027-02-12", "an AM report counts its own day as the first full trading day");
+  eq(lockupStepsFor("ANT", { results: [{ date: "2026-12-10", session: "PM" }] })[5].date, null, "a report outside the FY2026 window is not that period's results");
+  eq(fullTradingDayAfter("2026-12-24", "PM", 2), "2026-12-29", "full trading days skip Christmas and the weekend");
+  eq(unlockImportance(19), "high", "a tenth or more is high"); eq(unlockImportance(4.2), "medium", "3% or more is medium"); eq(unlockImportance(1), "low", "under 3% is low");
+  const ev = marketStructureCalendarEvents(Date.parse("2026-12-22T12:00:00Z"), Date.parse("2027-02-10T00:00:00Z"), { ipos: [{ date: "2026-11-19", symbol: "ANT", name: "Anthropic", raised: 81.3e9 }] });
+  const antEv = ev.filter((e) => e.subtype === "lockup");
+  eq(antEv.map((e) => e.date), ["2027-01-05", "2027-01-19", "2027-02-02"], "the calendar window holds ANT's next three unlock steps");
+  ok(antEv.every((e) => e.ipoSymbol === "ANT" && e.unlock?.prospectus && !e.estimate && e.importance === "high" && /prospectus/i.test(e.source)), "unlock rows come from the prospectus, not an estimate");
+  ok(!ev.some((e) => e.subtype === "lockup" && e.estimate && e.ipoSymbol === "ANT"), "a name with a prospectus table never gets the 180-day estimate");
+  ok(ev.every((e) => !("symbol" in e)), "unlock rows carry no symbol either (so the stock-only calendar filter keeps them)");
+  ok(/303M/.test(antEv[0].title) && /19% of the 1.6B/.test(antEv[0].detail), "the row says how many shares and against what");
+  const feed = (t) => unlockGateFeed(ev, t).ANT || null;
+  eq(feed("2026-12-31")?.sessionsOut, 2, "two sessions before Jan 5 (New Year's Day closed)");
+  eq(feed("2027-01-05")?.sessionsOut, 0, "the unlock day itself");
+  eq(feed("2027-01-06"), null, "nothing the day after the unlock");
+  eq(feed("2026-12-29"), null, "nothing three sessions out");
+  const icsAnt = buildCalendarIcs({ events: ev }, { symbols: ["ANT"], nowIso: "2026-12-22T12:00:00Z" });
+  ok(/ANT share unlock/.test(icsAnt), "a watched name's prospectus unlocks reach the .ics feed");
+  ok(!/ANT share unlock/.test(buildCalendarIcs({ events: ev }, { symbols: ["AAPL"], nowIso: "2026-12-22T12:00:00Z" })), "an unwatched name's unlocks stay out of the feed");
+  const rows = unlockRows({ calendar: { events: ev }, held: new Set(["ANT"]), nowIso: "2026-12-30T15:00:00Z" });
+  eq(rows.map((r) => [r.sym, r.date, r.daysOut, r.held, r.pctOfFloat]), [["ANT", "2027-01-05", 6, true, 19]], "the event desk lists the unlocks in its two-week window");
+  eq(unlockRows({ calendar: { events: ev }, nowIso: "2027-01-06T01:30:00Z" }).map((r) => [r.date, r.daysOut])[0], ["2027-01-05", 0], "8:30 PM ET on the unlock day still reads that day (the UTC date is already the next day)");
+  eq(unlockRows({ calendar: { events: ev }, nowIso: "2027-01-05T03:00:00Z" }).map((r) => [r.date, r.daysOut])[0], ["2027-01-05", 1], "10 PM ET the night before counts the step as one day out");
+  eq(unlockBlock(feed("2027-01-05"), "call")?.startsWith("unlock gate:"), true, "the engines' unlock gate holds back a new long");
+  eq(unlockBlock(feed("2027-01-05"), "put"), null, "a put is never held back");
+  eq(unlockBlock({ date: "2027-03-01", sessionsOut: 1, shares: 4e8, pctOfFloat: 4 }, "call"), null, "a step under a tenth of the shares trading does not hold back");
+  eq(gateKindOf(unlockBlock(feed("2027-01-05"), "call")), "unlock", "the gate scoreboard files it as the unlock gate");
+}
 
 // --- Fed liquidity -------------------------------------------------------------
 const weeks = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2025, 9, 1) + i * 7 * 86400000).toISOString().slice(0, 10));
