@@ -5,6 +5,7 @@ import { runningCostsClient } from './running-costs-client.mjs';
 import { dataArchiveClient } from './data-archive-client.mjs';
 import { nightlyAnalystClient } from './nightly-analyst-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
+import { storylinesClient } from './storylines-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
@@ -313,6 +314,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
     if (!HAS_OWNER_ACCESS && typeof nightlyAnalyst !== 'undefined') nightlyAnalyst.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
+    if (!HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -5002,6 +5004,7 @@ ${renderExportBindings()}
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -22354,6 +22357,66 @@ ${renderExportBindings()}
       link.addEventListener('click', function(ev){ ev.preventDefault(); calGoToTicker(link.getAttribute('data-sym')); });
     });
   }
+  // Memory turn watch (2026-12-22, lib/memory-turn.mjs): the bake works out
+  // the flag and its three signs; the page only draws them.
+  function rpTurnPct(v){
+    if (v == null || !isFinite(v)) return '—';
+    var n = Number(v);
+    return (n > 0 ? '+' : '') + (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1)) + '%';
+  }
+  function rpSafeLink(url, label){
+    var u = String(url || '');
+    if (u.indexOf('https://') !== 0) return escapeHtml(label);
+    return '<a href="' + escapeHtml(u) + '" target="_blank" rel="noopener">' + escapeHtml(label) + '</a>';
+  }
+  function rpTurnHtml(d){
+    var t = d && d.turn;
+    if (!t || !Array.isArray(t.signs) || !t.signs.length) return '';
+    var tone = t.flag === 'down' ? 'down' : t.flag === 'up' ? 'up' : t.flag === 'unknown' ? 'unknown' : 'none';
+    var downN = t.signs.filter(function(x){ return x.down; }).length;
+    var upN = t.signs.filter(function(x){ return x.up; }).length;
+    var head = t.flag === 'down' ? 'Signs of a memory price turn down'
+      : t.flag === 'up' ? 'Signs of a memory price upturn'
+      : t.flag === 'unknown' ? 'Not enough memory data for a turn read'
+      : 'No memory price turn signal';
+    var copy = t.flag === 'down' ? downN + ' of ' + t.of + ' down signs are lit. The three signs watched for a memory price fall: spot prices falling, spot buyers paying no more than contract, and Korean chip exports slowing.'
+      : t.flag === 'up' ? upN + ' of ' + t.of + ' up signs are lit. The three signs watched for a memory price rise: spot prices rising, spot well above contract, and Korean chip exports growing faster.'
+      : t.flag === 'unknown' ? 'Fewer than two of the three signs have data this week.'
+      : downN + ' down and ' + upN + ' up signs are lit; a watch needs two pointing the same way.';
+    var gap = d.gap || null;
+    var korea = d.korea || null;
+    var signs = t.signs.map(function(sg){
+      var state = !sg.known ? 'unknown' : sg.down ? 'down' : sg.up ? 'up' : 'off';
+      var stateLabel = state === 'unknown' ? 'No data' : state === 'down' ? 'Down sign lit' : state === 'up' ? 'Up sign lit' : 'Not lit';
+      var sub = '';
+      if (sg.key === 'spot') sub = 'median of the spot table';
+      else if (sg.key === 'gap') sub = gap && gap.pairs ? gap.pairs.length + ' matched chips' + (Array.isArray(gap.kinds) && gap.kinds.length ? ' (' + escapeHtml(gap.kinds.join(', ')) + ' only)' : '') + (gap.prevPct != null ? ' · ' + rpTurnPct(gap.prevPct) + ' on ' + escapeHtml(String(gap.prevDate || '')) : '') : (gap && gap.tooOld ? 'contract price too old' : 'no matched chips');
+      else if (sg.key === 'korea') sub = (sg.period ? escapeHtml(String(sg.period)) : 'latest read') + (sg.before != null ? ' · ' + rpTurnPct(sg.before) + ' mean of the 3 before' : '');
+      return '<div class="rp-turn-sign rp-turn-s-' + state + '"><span>' + escapeHtml(sg.label) + '</span><b>' + rpTurnPct(sg.value) + '</b>' +
+        '<small>' + escapeHtml(stateLabel) + ' · ' + sub + '</small><p class="rp-turn-rule">' + escapeHtml(sg.rule || '') + '</p></div>';
+    }).join('');
+    var table = '';
+    if (gap && Array.isArray(gap.pairs) && gap.pairs.length){
+      var rows = gap.pairs.map(function(p){
+        return '<tr><td>' + escapeHtml(p.contract || p.spot || '') + '</td><td>' + rpPrice(p.spotAvg) + '</td><td>' + rpPrice(p.contractAvg) + '</td><td>' + rpTurnPct(p.gapPct) + '</td></tr>';
+      }).join('');
+      table = '<details class="rp-section" data-rp-section="contract"><summary><span><small>Spot against contract</small><b>DRAM spot and contract prices</b></span>' +
+        '<span class="rp-section-signal"><b>' + (gap.medianPct == null ? '—' : rpTurnPct(gap.medianPct) + ' median premium') + '</b><small>' + escapeHtml((d.contract && d.contract.sourceName) || 'Contract prices') + (d.contract && d.contract.period ? ' · ' + escapeHtml(d.contract.period) : '') + (gap.stale ? ' · last-good' : '') + '</small></span></summary>' +
+        '<div class="rp-section-body"><div class="rp-turn-wrap"><table class="rp-turn-table"><thead><tr><th>Chip</th><th>Spot</th><th>Contract</th><th>Premium</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<p class="rp-turn-src">Spot ' + escapeHtml(gap.spotDate ? gap.spotDate + ' GMT+8' : 'date unavailable') + ' · contract ' + escapeHtml(gap.contractDate ? gap.contractDate + ' GMT+8' : 'date unavailable') + ' · ' + rpSafeLink(d.contract && d.contract.sourceUrl, 'source') + '</p></div></details>';
+    }
+    var kLine = '';
+    if (korea && (korea.chipYoyPct != null || korea.chipUsdB != null)){
+      kLine = '<p class="rp-turn-korea"><b>Korea chip exports, ' + escapeHtml(korea.label || '') + ':</b> ' +
+        (korea.chipUsdB != null ? '$' + Number(korea.chipUsdB).toFixed(1) + 'B, ' : '') + rpTurnPct(korea.chipYoyPct) + ' on a year before' +
+        (korea.totalYoyPct != null ? '; all exports ' + (korea.totalUsdB != null ? '$' + Number(korea.totalUsdB).toFixed(1) + 'B, ' : '') + rpTurnPct(korea.totalYoyPct) : '') + '. ' +
+        rpSafeLink(korea.sourceUrl, korea.sourceName || 'Korea Customs Service') + (korea.stale ? ' (last-good)' : '') + '</p>';
+    }
+    return '<section class="rp-turn rp-turn-' + tone + '" data-rp-turn="' + escapeHtml(t.flag || '') + '"><div class="rp-turn-head"><div><span class="rp-desk-kicker">Memory turn watch</span><h3>' + escapeHtml(head) + '</h3><p>' + escapeHtml(copy) + '</p></div>' +
+      '<span class="rp-turn-badge">' + escapeHtml(t.label || '') + '</span></div>' +
+      '<div class="rp-turn-grid">' + signs + '</div>' + kLine + table +
+      '<p class="rp-turn-note">' + escapeHtml(t.note || '') + ' Rules set ' + escapeHtml(t.rulesSet || '') + '.</p></section>';
+  }
   function loadRamPrices(){
     if ((ramPricesState.data && !ramPricesState.data.loadError) || ramPricesState.loading){ renderRamPrices(); return; }
     ramPricesState.loading = true;
@@ -22498,6 +22561,7 @@ ${renderExportBindings()}
       equityLens +
       actions +
       '<p class="rp-desk-note">The equity lists are cross-checks, not proof of company-specific earnings. Keep the underlying price tables collapsed until the desk signal needs investigation.</p></section>';
+    html += rpTurnHtml(d);
     // SPOT table — wholesale chips/modules.
     if (spot){
       var rows = '';
@@ -25935,6 +25999,12 @@ ${renderExportBindings()}
   var eventDesk = (${eventDeskClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
+  });
+  // Company storylines on Open picks (scripts/render/storylines-client.mjs,
+  // lib/news-storylines.mjs): one running story per company. Display only.
+  var companyStorylines = (${storylinesClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
   var contactBox = (${contactClient.toString()})(window, document, {
@@ -37980,6 +38050,9 @@ ${renderExportBindings()}
     // Unusual-flow scan rules behind the flow vote (opening half hour, a bar
     // per stock), stamped from 2026-11-17.
     { key:'flowscan', get:function(e){ return (e && e.flowScanVersion) || ''; } },
+    // What the per-stock news read is given (stored company stories, the
+    // superseded-facts check), stamped from 2026-12-22.
+    { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },
     // AI final grader mode (live / off / keyless), stamped from 2026-11-08.
@@ -38005,6 +38078,8 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
+    { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Profit without gains on stakes in other companies (lib/stake-gains.mjs), stamped from 2027-01-20.
@@ -38059,6 +38134,12 @@ ${renderExportBindings()}
       '2026-12-22-bars': { note:'Flow scan reads the next two weekly expirations and the next monthly; each stock its own bar, opening half hour not counted' },
       '2026-12-22-tag': { note:'Flow scan reads the next two weekly expirations and the next monthly; both flow scan switches off' }
     },
+    // No fixed dates: each version's divider dates from its first trade.
+    newsread: {
+      '2026-12-22': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance) and drops facts newer news has overturned, so the news vote can change' },
+      '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
+      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
+    },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },
     // No fixed dates: each version's divider dates from its first trade.
@@ -38072,12 +38153,13 @@ ${renderExportBindings()}
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed date: the divider dates from the first trade under the rule.
+    newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed date: the divider dates from the first trade under the rule.
     stakegains: { '2027-01-20-profit-without-stake-gains': { note:'Amazon, Alphabet, Nvidia and Microsoft are scored on profit without the gains and losses on their stakes in other companies (Anthropic, SpaceX, OpenAI): EPS growth, the earnings surprise and the P/E' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
-    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs' } },
+    graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,memory': { note:'The AI grader also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' } },
     grader: { 'off': { note:'AI final grader off (AI_THESIS=0): deterministic grades and entries only' }, 'keyless': { note:'AI final grader had no key: deterministic grades and entries only' }, 'live': { note:'AI final grader back on' } }
   };
   function accRuleSegments(list){
@@ -42610,7 +42692,7 @@ ${renderExportBindings()}
         '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
     }).join('');
     return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
-      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company, a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) or, for a put, confirmed good news closes a trade; the rest is logged to see what the news was worth.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
   function renderOpenPicks(){

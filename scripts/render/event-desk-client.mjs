@@ -118,13 +118,24 @@ export function eventDeskClient(window, document, ctx) {
       return '<tr><td>' + esc(e.label) + ' <span class="os-muted">' + esc(e.date) + '</span></td><td>' + said + '</td><td>' + got + '</td><td>' + pct(mv.runUpPct) + '</td><td>' + pct(mv.duringPct) + '</td><td>' + pct(mv.after5Pct) + '</td></tr>';
     }).join('') + '</tbody></table>';
   }
+  // Share unlocks from a prospectus table (lib/market-dates.mjs): a list,
+  // not a card. The engines hold back new longs on a big one (Owner Settings,
+  // Strategy engines, ENGINES_UNLOCK_GATE).
+  function sharesTxt(v){ return !n(v) ? '—' : v >= 1e9 ? (Math.round(v / 1e8) / 10) + 'B' : Math.round(v / 1e6) + 'M'; }
+  function unlocksHtml(){
+    var u = desk.unlocks || [];
+    if (!u.length) return '';
+    return '<h4 class="ed-h4">Share unlocks</h4><table class="ed-table" data-nosort><thead><tr><th>Stock</th><th>From</th><th>Up to</th><th>Of shares already trading</th><th>Rule</th></tr></thead><tbody>' + u.map(function(r){
+      return '<tr><td>' + esc(r.sym) + (r.held ? ' <span class="os-muted">held</span>' : '') + '</td><td>' + esc(r.date) + (r.estimate ? ' <span class="os-muted">estimate</span>' : '') + ' <span class="os-muted">in ' + esc(r.daysOut) + 'd</span></td><td>' + sharesTxt(r.shares) + '</td><td>' + (n(r.pctOfFloat) ? r.pctOfFloat + '% of ' + sharesTxt(r.floatBefore) : '—') + '</td><td>' + esc(r.rule || '') + (r.sourceUrl && String(r.sourceUrl).indexOf('https://') === 0 ? ' <a href="' + esc(r.sourceUrl) + '" target="_blank" rel="noopener">prospectus</a>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table><p class="hint">Up to: a ceiling, holders may sell less, and the underwriters may release shares early.</p>';
+  }
   function render(){
     var root = document.getElementById('event-desk-root');
     if (!root) return;
     if (!ctx.owner()) { root.innerHTML = ''; return; }
     if (error) { root.innerHTML = '<p class="hint">' + esc(error) + '</p>'; return; }
     if (!desk) { root.innerHTML = '<p class="hint">' + (loading ? 'Loading the event desk…' : '') + '</p>'; return; }
-    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
+    root.innerHTML = '<h4 class="ed-h4">Next two weeks</h4>' + cardsHtml() + unlocksHtml() + '<h4 class="ed-h4">Suggestions</h4>' + suggestHtml() + '<h4 class="ed-h4">Journal</h4>' + journalHtml() +
       '<p class="os-muted ed-foot">Built ' + esc(desk.builtAtIso || '—') + '.</p>';
   }
   function post(id, act){

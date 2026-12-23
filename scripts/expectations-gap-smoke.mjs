@@ -60,7 +60,7 @@ test("growth on the quarter before is not read as growth on a year before", () =
 });
 
 test("a guide that can not be placed is left out", () => {
-  assert.equal(companyGuide(call([{ metric: "Revenue", value: "$200 billion", period: "second half" }]), FUND), null, "half a year"); assert.equal(companyGuide(call([{ metric: "Revenue", value: "$300 billion", period: null }]), FUND), null, "no period given");
+  assert.equal(companyGuide(call([{ metric: "Revenue", value: "$200 billion", period: "second half" }]), FUND), null, "half a year"); for (const period of ["1H 2027", "2H 2026", "1H FY27", "H1 2027", "H1FY27", "first half of fiscal 2028", "9M 2027"]) assert.equal(companyGuide(call([{ metric: "Revenue", value: "$262 billion", period }]), FUND), null, period); assert.equal(companyGuide(call([{ metric: "Revenue", value: "$300 billion", period: null }]), FUND), null, "no period given");
   assert.equal(companyGuide(call([{ metric: "Data Center revenue", value: "$118 billion", period: "Q4" }]), FUND), null, "a segment");
   assert.equal(companyGuide(call([{ metric: "Gross margin", value: "75%", period: "Q4" }]), FUND), null);
   assert.equal(companyGuide(call([{ metric: "Revenue", value: "$130 billion", period: "Q4", change: "withdrawn" }]), FUND), null);

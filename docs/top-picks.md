@@ -761,6 +761,13 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   print) were retired — both force-closed trades whose thesis was still valid.
   A theta stop still cuts a dead-money bleeder (a vehicle failure, not a thesis
   call): ≥2.5%/day bleed, red, after 4 days held, non-credit only.
+- **News closes** (`closeWhy: "news"`, also `thesis-broken`; rules in
+  [`news-pipeline.md`](news-pipeline.md) "News against open trades"): a guidance
+  cut or an integrity event closes a call, a buyout closes any option, and since
+  2026-12-22 confirmed good news closes a put (new, surprise +1 or more, high
+  confidence, stock up 2%+ after the market and its own beta;
+  `NEWS_POSITION_PUTS`). New record trades carry `newsPutVersion`
+  (`2026-12-22-news-put`, dated divider, `ACC_RULE_DIMS` key `newsput`).
 
 ---
 
@@ -2211,6 +2218,16 @@ Record draws a dated divider. Both switches default on and are Owner Settings
 A workflow env value also works, but `unusual-flow.yml` passes none today.
 Not tested on history: the scan keeps no past chains, so the effect is read
 forward. Test: `node scripts/flow-scan-rules-smoke.mjs`.
+## News read inputs, December 22, 2026
+
+The news catalyst vote reads the per-stock news read's sentiment. Since
+2026-12-22 that read gets the company's stored stories, relevance-ranked, eight
+instead of the five newest headlines, and drops facts newer news has overturned
+(docs/news-pipeline.md section 6; Owner Settings `NEWS_READ_STORIES`,
+`NEWS_FACT_CHECK`, both on). The vote's rule and weight are unchanged, so the
+grade version stays; new record trades carry `newsReadVersion` and the Track
+Record draws a dated divider.
+
 ## Intraday volume read, November 17, 2026
 
 The `unusualVolume` vote (±1 when volume runs at 1.3× or more of normal with a
@@ -2372,7 +2389,7 @@ the rest unchanged):
 
 | Switch | Block | Source |
 |---|---|---|
-| `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. | `crowd.json`, the day's shadow row |
+| `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. A missing reading is left out, not shown as 0 (since 2026-12-22). | `crowd.json`, the day's shadow row |
 | `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
 | `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. Since 2026-12-22 one clause says what growth the price needs over five years and how often companies growing as fast delivered it (`VALUATION_OUTSIDE_VIEW`, docs/valuation-lab.md "Reality checks"); it adds the tag `outside` to the grader stamp (`2026-12-22-full:...`). | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
 | `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
