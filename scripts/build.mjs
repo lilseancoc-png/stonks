@@ -24654,7 +24654,7 @@ export function buildTopPicks(chains, narratives, streaksMap = null, unusualPayl
       meta.ownerControlHeld.push(r.sym);
       entry.now = false; entry.signal = "wait-owner"; entry.basis = "owner-control";
       entry.trigger = null; entry.zone = null;
-      entry.headline = ownerCtl.stop ? "Held back — new trades are stopped by the owner. Resume on the Strategy engines page controls to allow them."
+      entry.headline = ownerCtl.stop ? `Held back — new trades are stopped by ${ownerCtl.stopAuto ? "the automatic Stop" : "the owner"}. Resume on the Strategy engines page controls to allow them.`
         : `Held back — ${r.sym} is on the owner's avoid list. Lift it in the controls to allow new trades.`;
     }
     const shockPut = !tactical && side === "put" && eventPlay?.kind === "shock" && shockLane.active;

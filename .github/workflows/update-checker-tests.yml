@@ -94,6 +94,7 @@ jobs:
           node scripts/trade-pop-smoke.mjs
           node scripts/journal-smoke.mjs
           node scripts/owner-controls-smoke.mjs
+          node scripts/auto-stop-smoke.mjs
           node scripts/owner-desk-smoke.mjs
           node scripts/webull-data-smoke.mjs
           node scripts/webull-w3-smoke.mjs

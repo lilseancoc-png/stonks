@@ -170,6 +170,8 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   "OWNER_TRADES",
   // The Owner's P/L kept out of the engines' account value (2026-12-07).
   "NAV_WITHOUT_OWNER",
+  // The automatic Stop (2027-01-13, lib/auto-stop.mjs), run by the mirror.
+  "OWNER_AUTO_HALT",
   // The daily Webull data runner and its jobs (2026-11-19, lib/webull-data/).
   "WEBULL_DATA", "WEBULL_OPTION_SAVER",
   // W3 Webull data logs: order flow, market breadth, backups.
@@ -908,18 +910,18 @@ async function ownerControlsRoute(req, res) {
     if (bad.error) return res.status(400).json(bad);
   }
   try {
-    const [{ store }, os] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/owner-settings.mjs")]);
+    const [{ store }, os, { autoStopOn }] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/owner-settings.mjs"), import("../../lib/auto-stop.mjs")]);
     // The account limits and the OWNER_CONTROLS kill switch, from the saved
     // Owner Settings (a Vercel value wins). Unreadable = limits unknown, on.
     const settingsNow = async () => {
       try {
         const values = os.readOwnerSettingsDoc(await store.get(os.OWNER_SETTINGS_KEY)).values;
-        return { limits: oc.accountLimitsFromSettings(values), enabled: oc.controlsEnabledFromSettings(values) };
-      } catch { return { limits: null, enabled: oc.controlsEnabled() }; }
+        return { limits: oc.accountLimitsFromSettings(values), enabled: oc.controlsEnabledFromSettings(values), autoStop: autoStopOn(values, siteSwitchBase()) };
+      } catch { return { limits: null, enabled: oc.controlsEnabled(), autoStop: autoStopOn({}, siteSwitchBase()) }; }
     };
     if (req.method === "GET") {
       const [doc, set] = await Promise.all([store.get(oc.OWNER_CONTROLS_KEY), settingsNow()]);
-      const view = oc.controlsView(doc, Date.now(), set.limits, { enabled: set.enabled });
+      const view = oc.controlsView(doc, Date.now(), set.limits, { enabled: set.enabled, autoStop: set.autoStop });
       if (req.query?.scorecard) {
         const read = async (k) => { try { const b = await store.get(k); return b == null ? null : JSON.parse(b.toString("utf8")); } catch { return null; } };
         const [eng, acc] = await Promise.all([read("engines-record.json"), read("picks-accuracy.json")]);
@@ -950,7 +952,7 @@ async function ownerControlsRoute(req, res) {
         await store.put(oc.OWNER_CONTROLS_KEY, JSON.stringify(out.doc));
       }
       const set = await settingsNow();
-      return { view: oc.controlsView(out.doc, Date.parse(at), set.limits, { enabled: set.enabled }), text: out.text || null, unchanged: !!out.unchanged };
+      return { view: oc.controlsView(out.doc, Date.parse(at), set.limits, { enabled: set.enabled, autoStop: set.autoStop }), text: out.text || null, unchanged: !!out.unchanged };
     };
     let out;
     if (store.backend === "r2" && typeof store.withLease === "function") {
@@ -1705,6 +1707,8 @@ async function webullMirror(req, res) {
         sizing: { shares: sizing.shares, quantities: sizing.quantities, picksSizing: sizing.picksSizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD, maxQty: mirror.MIRROR_MAX_QTY, picksMaxQty: sizing.picksMaxQty ?? mirror.PICKS_MAX_QTY, picksMaxPremiumUsd: sizing.picksMaxPremiumUsd ?? mirror.PICKS_MAX_PREMIUM_USD, picksPutMaxQty: sizing.picksPutMaxQty ?? mirror.PICKS_PUT_MAX_QTY, picksPutMaxPremiumUsd: sizing.picksPutMaxPremiumUsd ?? mirror.PICKS_PUT_MAX_PREMIUM_USD,
           stockMinUsd: sizing.stockMinUsd, stockMaxUsd: sizing.stockMaxUsd },
         webullData: { ...mirrorDataSwitches(), orderHistoryShape: rawLedger.orderHistoryShape ?? null, lastFeeSweep: rawLedger.lastFeeSweep ?? null },
+        // The automatic Stop's day so far (lib/auto-stop.mjs), for the controls.
+        autoStop: rawLedger.autoStop ?? null,
         sharesGoLiveIso: ledger.sharesGoLiveIso ?? null,
         enabled: String(process.env.WEBULL_MIRROR || "").trim().toLowerCase() === "on",
         goLiveIso: ledger.goLiveIso,
@@ -1819,11 +1823,12 @@ async function webullMirror(req, res) {
           sessionPass = { failed: true };
         }
       }
+      const recordNow = acc;
       acc = mirror.mergeEngineTrades(acc, enginesRecord, ledger, { mirrorNew: enginesMirrorOn(), shares: sizing.shares });
       // The Owner controls and account limits (lib/owner-controls.mjs), read
       // fresh every run. An unreadable file holds nothing back except the
       // default account limits (the open engine stock cap).
-      let openGate = null;
+      let openGate = null, autoStop = null;
       try {
         const [oc, os] = await Promise.all([import("../../lib/owner-controls.mjs"), import("../../lib/owner-settings.mjs")]);
         const [ctlBuf, setBuf] = await Promise.all([store.get(oc.OWNER_CONTROLS_KEY), store.get(os.OWNER_SETTINGS_KEY)]);
@@ -1831,7 +1836,8 @@ async function webullMirror(req, res) {
         const values = os.readOwnerSettingsDoc(setBuf).values;
         // Kill switch off (OWNER_CONTROLS): no control holds an open; the
         // account limits still apply.
-        const active = oc.activeControls(oc.controlsEnabledFromSettings(values) ? oc.readOwnerControlsDoc(ctlBuf) : null, nowMs);
+        const controlsOn = oc.controlsEnabledFromSettings(values), controlsDoc = controlsOn ? oc.readOwnerControlsDoc(ctlBuf) : null;
+        const active = oc.activeControls(controlsDoc, nowMs);
         // Per-engine sizing: with an account value and no Owner cap, open
         // engine stock is held to NAV.stockPct of the account in place of
         // the $1,000,000 default.
@@ -1851,6 +1857,31 @@ async function webullMirror(req, res) {
           if (enginesRecord) engineDay = signalDayPnl(enginesRecord, etClock(nowMs).date, { enteredAt: enginesRecord.builtAtIso || null });
         }
         openGate = oc.mirrorOpenGate(active, limits, { nowMs, engineDay, isCore });
+        // The automatic Stop (2027-01-13, lib/auto-stop.mjs, Owner Settings
+        // OWNER_AUTO_HALT). Not with the controls off: a Stop would hold nothing.
+        const as = await import("../../lib/auto-stop.mjs");
+        if (controlsOn && as.autoStopOn(values, siteSwitchBase())) {
+          const { ENGINES } = await import("../../lib/engines/config.mjs");
+          autoStop = {
+            stopped: !!active.stop, sinceMs: as.lastResumeMs(controlsDoc, nowMs), isCore: (id) => !!ENGINES[id]?.core,
+            // Both records as saved, before the mirror's own switches leave any trade out.
+            records: [recordNow, enginesRecord],
+            press: async (hits) => {
+              // This run's gate reads `active`: new trades wait from here on,
+              // also when the save below fails (the next run then presses again).
+              active.stop = true; active.stopAuto = hits[0].kind;
+              const save = async (held) => {
+                const out = oc.applyAutoStop(await store.get(oc.OWNER_CONTROLS_KEY), hits);
+                if (out.changed) { held(); await store.put(oc.OWNER_CONTROLS_KEY, JSON.stringify(out.doc)); }
+              };
+              for (let n = 0; n < 3; n++) {
+                if (n) await new Promise((r) => setTimeout(r, 500));
+                try { if (!(await store.withLease("owner-controls", save))?.busy) return; }
+                catch (err) { console.error("automatic stop not saved", { message: String(err?.message || err) }); }
+              }
+            },
+          };
+        }
       } catch (err) {
         console.error("owner controls read failed", { message: String(err?.message || err) });
         // The default account limits still hold (the $1,000,000 open engine
@@ -1918,7 +1949,7 @@ async function webullMirror(req, res) {
         // (2026-12-07, Owner Settings NAV_WITHOUT_OWNER). No record: none.
         try { ownerParts = ot && known ? ot.ownerPnlParts(known) : null; } catch { ownerParts = null; }
       }
-      const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
+      const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate, autoStop,
         sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.

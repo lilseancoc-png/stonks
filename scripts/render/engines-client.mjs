@@ -1076,10 +1076,13 @@ function engEvidenceNote(t){
       return r.json();
     }).then(function(j){
       engState.mirror = j && typeof j === 'object' ? j : null; engState.mirrorAt = Date.now(); engState.mirrorLoading = false; renderEngines();
+      // The controls show the automatic Stop's counts of the day from it.
+      if (engState.sel === 'controls' && typeof ocMirrorLoaded === 'function') ocMirrorLoaded();
     }).catch(function(err){
       engState.mirrorLoading = false; engState.mirrorAt = Date.now();
       engState.mirrorError = err && err.status === 404 ? 'not available here' : String((err && err.message) || err || 'failed');
       renderEngines();
+      if (engState.sel === 'controls' && typeof ocMirrorLoaded === 'function') ocMirrorLoaded();
     });
   }
   function engOrderPrefix(t){ var a = (t && t.attempts) || []; for (var i = 0; i < a.length; i++) if (a[i] && a[i].orderPrefix) return a[i].orderPrefix; return ''; }
@@ -1769,6 +1772,7 @@ function engEvidenceNote(t){
     var pg = $('page-pane-engines'); if (pg) pg.setAttribute('data-eng-view', engState.sel);
     if (engState.sel === 'controls'){
       pane.innerHTML = '<header class="card-header eng-head"><div class="picks-heading"><span class="picks-kicker">Owner</span><h2 class="card-title">Controls</h2><p class="picks-intro">Stop new trades, the Risk dial, Avoid and Watch, the account limits and the change log. They apply to Top Picks, every engine and the Webull paper account.</p></div></header>';
+      engLoadMirror(false);
       return;
     }
     var d = engState.data;

@@ -718,7 +718,9 @@ entry until a person checks it, so the mirror keeps its own count
   next run.
 - An entry goes out only when its whole first step fits (preview, place, one
   order read, and the balance read if the run has not read cash yet) with
-  four place calls kept back for exits; a re-price also needs the cancel and
+  four place calls kept back for exits (the automatic Stop's own balance read at
+  the start of a run, since 2027-01-13, counts in the same 27 and is skipped
+  with a warning when it does not fit); a re-price also needs the cancel and
   its reads. An entry that does not fit is logged "Waiting: Webull's call
   limit for this minute is used up; the entry goes out at the next run." and
   is sent by the next follow-up. Exits never wait behind entries.

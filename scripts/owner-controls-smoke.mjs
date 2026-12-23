@@ -211,11 +211,11 @@ await ok("account limits: off until set, a Vercel value wins over the saved sett
     const def = ownerSettingDef(key);
     assert.ok(def, key); assert.equal(def.kind, "number"); assert.equal(Number(def.default), 0); assert.equal(def.impact, "high"); assert.equal(def.tab, "Account limits");
   }
-  // The Owner-controls settings on the tab: the kill switch and the four
+  // The Owner-controls settings on the tab: the kill switch, the automatic Stop and the
   // limits. Other settings may share the tab (the Webull stock order range
   // and the Top Picks contract cap, checked in webull-shares-smoke), so count
   // these by key.
-  const controlKeys = ["OWNER_CONTROLS", "ACCOUNT_LIMIT_OPEN_USD", "ACCOUNT_LIMIT_DAY_LOSS_USD", "ACCOUNT_LIMIT_NAME_USD", "ACCOUNT_LIMIT_NEW_PER_DAY", "ACCOUNT_LIMIT_SHARES_USD"];
+  const controlKeys = ["OWNER_CONTROLS", "OWNER_AUTO_HALT", "ACCOUNT_LIMIT_OPEN_USD", "ACCOUNT_LIMIT_DAY_LOSS_USD", "ACCOUNT_LIMIT_NAME_USD", "ACCOUNT_LIMIT_NEW_PER_DAY", "ACCOUNT_LIMIT_SHARES_USD"];
   for (const key of controlKeys) assert.equal(ownerSettingDef(key)?.tab, "Account limits", key);
   assert.deepEqual(OWNER_SETTINGS.filter((d) => d.tab === "Account limits" && !/^Webull paper (stock|option) orders$/.test(d.group)).map((d) => d.key).sort(), [...controlKeys].sort());
 });

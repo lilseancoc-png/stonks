@@ -18,7 +18,7 @@ import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
 import { enginesFixture } from './engines-fixture.mjs';
 import { ENGINES_VIEW_KEY, ENGINES_RECORD_KEY } from '../lib/engines/index.mjs';
-import { applyOwnerControlsRequest, controlsView, controlsScorecard, accountLimits } from '../lib/owner-controls.mjs';
+import { applyOwnerControlsRequest, applyAutoStop, controlsView, controlsScorecard, accountLimits } from '../lib/owner-controls.mjs';
 import { ownerSettingsView } from '../lib/owner-settings.mjs';
 
 const output = process.env.OWNER_CONTROLS_BROWSER_OUT || resolve(tmpdir(), 'stonks-owner-controls-browser');
@@ -31,7 +31,10 @@ const view = fx.view;
 const checkSym = Object.keys(view.checks?.rows || {}).sort()[0];
 assert.ok(checkSym, 'the fixture run has Check rows');
 
-let owner = true, failControls = false, doc = null, switchOff = false;
+let owner = true, failControls = false, doc = null, switchOff = false, autoStopOff = false, mirrorMode = 'ok', mirrorAsks = 0;
+// The automatic Stop's day so far, as the mirror saves it on the ledger.
+const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+let autoDay = { date: etDay, checkedIso: new Date().toISOString(), sinceIso: null, base: null, trades: 4, refused: 1, downPct: 0.31, valueIso: null };
 const limits = accountLimits({ ACCOUNT_LIMIT_OPEN_USD: '40000', ACCOUNT_LIMIT_NEW_PER_DAY: '6' });
 const posts = [];
 const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (c) => { s += c; }); req.on('end', () => { try { ok(JSON.parse(s || 'null')); } catch { ok(null); } }); });
@@ -49,7 +52,12 @@ const server = await startSiteServer({
     if (url.pathname === '/api/quote') return { symbol: url.searchParams.get('symbol'), spot: 123.45, changePct: -1.2 };
     if (url.pathname === '/api/quotes') return { quotes: [{ symbol: 'TSLA', spot: 250 }] };
     if (url.pathname === '/api/auth/owner-settings') return ownerSettingsView(null, { applied: { applied: {}, pinned: [], skipped: [], builtAtIso: view.runIso }, env: {} });
-    if (url.pathname === '/api/auth/webull-mirror') return url.searchParams.get('scope') === 'engines' ? fx.mirror : { scope: 'flagship', trades: [], rows: [] };
+    if (url.pathname === '/api/auth/webull-mirror') {
+      if (url.searchParams.get('scope') !== 'engines') return { scope: 'flagship', trades: [], rows: [] };
+      mirrorAsks++;
+      if (mirrorMode === 'slow') await new Promise((r) => setTimeout(r, 1500));
+      return mirrorMode === 'down' ? null : { ...fx.mirror, autoStop: autoDay };
+    }
     if (url.pathname !== '/api/auth/owner-controls') return undefined;
     if (failControls) return null;
     if (req.method === 'POST') {
@@ -60,7 +68,7 @@ const server = await startSiteServer({
       if (out.changed) doc = out.doc;
       return { ...controlsView(doc, Date.now(), limits), changed: !!out.changed, text: out.text || null };
     }
-    const v = controlsView(doc, Date.now(), limits, { enabled: !switchOff });
+    const v = controlsView(doc, Date.now(), limits, { enabled: !switchOff, autoStop: !autoStopOff });
     if (url.searchParams.get('scorecard')) v.scorecard = controlsScorecard(doc, { engines: fx.record.closed, picks: [] });
     return v;
   },
@@ -197,6 +205,65 @@ try {
     await clean(p, 'Top Picks banner at 390 dark');
     await shot(p, 'picks-banner-390-dark');
     await p.context.close();
+  }
+
+  // ---- The automatic Stop (lib/auto-stop.mjs) ----------------------------------
+  {
+    const kept = doc, line = (s) => s.page.locator('#oc-panel [data-oc-autostop]');
+    const open = async (o = {}) => { const s = await openTab(browser, server.base, { width: 1440, height: 1000, theme: 'light', tab: 'engines', extra: '&engine=controls', ...o }); await line(s).waitFor({ state: 'visible', timeout: 15000 }); return s; };
+    // On: the three limits and today's counts, which arrive after the panel and
+    // leave a half-typed form alone.
+    mirrorMode = 'slow';
+    let s = await open();
+    await s.page.locator('[data-oc-form="avoid"] input[name="sym"]').fill('NV');
+    await s.page.waitForFunction(() => /4 of 30 new trades/.test(document.querySelector('#oc-panel [data-oc-autostop]')?.innerText || ''), null, { timeout: 8000 });
+    mirrorMode = 'ok';
+    let t = await line(s).innerText();
+    check(/Automatic Stop: on/.test(t) && /30 new trades/.test(t) && /5 different orders refused/.test(t) && /down 2%/.test(t), 'the panel names the three limits');
+    check(/1 of 5 refused orders/.test(t) && /down 0\.31%/.test(t), 'and today\'s counts');
+    check(await s.page.locator('[data-oc-form="avoid"] input[name="sym"]').inputValue() === 'NV', 'the counts arriving keep what is being typed');
+    await clean(s, 'controls with the automatic Stop on');
+    await shot(s, 'autostop-on-1440-light');
+    await s.context.close();
+    // Pressed: the banner says who and why, everywhere; Resume lifts it.
+    doc = applyAutoStop(kept, [{ kind: 'trades', n: 31 }, { kind: 'loss', pct: 2.34, usd: 233800 }], { at: new Date().toISOString() }).doc;
+    autoDay = { ...autoDay, trades: 31, downPct: 2.34 };
+    for (const [w, theme] of [[1440, 'light'], [390, 'dark']]) {
+      s = await openTab(browser, server.base, { width: w, height: 900, theme, tab: 'picks' });
+      await s.page.locator('[data-oc-banner="picks"]').waitFor({ state: 'visible', timeout: 15000 });
+      await settle(s.page, 500);
+      t = await s.page.locator('[data-oc-banner="picks"]').innerText();
+      check(/New trades are stopped/.test(t) && /by the automatic Stop: 31 new trades today \(the limit is 30\)/.test(t) && /down 2\.3% today, about \$233,800/.test(t), 'Top Picks says the automatic Stop pressed it and why, ' + w);
+      await clean(s, 'Top Picks stopped by the automatic Stop, ' + w);
+      await shot(s, 'autostop-pressed-picks-' + w + '-' + theme);
+      await s.context.close();
+    }
+    s = await open({ width: 390, height: 844, theme: 'dark' });
+    await settle(s.page, 700);
+    check(/by the automatic Stop: 31 new trades/.test(await s.page.locator('#oc-panel .oc-cell-stop').innerText()), 'the panel says why');
+    check(/The automatic Stop stopped new trades/.test(await s.page.locator('#oc-panel .oc-log').innerText()), 'the change log has it');
+    await clean(s, 'controls stopped by the automatic Stop, 390 dark');
+    await shot(s, 'autostop-pressed-390-dark');
+    await s.page.locator('#oc-panel [data-oc-act="resume"]').click();
+    await s.page.waitForFunction(() => !document.querySelector('#oc-panel .oc-cell-stop.is-stop'), null, { timeout: 5000 });
+    check(posts.at(-1).act === 'resume', 'Resume is one click');
+    await s.context.close();
+    // The day before's counts are not shown as today's; counts that fail to load say so; off says off.
+    autoDay = { ...autoDay, date: '2026-01-02' };
+    s = await open(); await settle(s.page, 700);
+    check(/has not checked today yet/.test(await line(s).innerText()), 'an earlier day is not shown as today');
+    await s.context.close();
+    mirrorMode = 'down';
+    s = await open(); await settle(s.page, 900);
+    check(/counts couldn’t load/.test(await line(s).innerText()), 'failed counts say so');
+    const asked = mirrorAsks; await settle(s.page, 1500);
+    check(mirrorAsks === asked, 'and are not asked for in a loop');
+    await s.context.close(); mirrorMode = 'ok';
+    autoStopOff = true;
+    s = await open(); await settle(s.page, 500);
+    check(/Automatic Stop: off/.test(await line(s).innerText()) && /Only you can stop/.test(await line(s).innerText()), 'switched off reads off');
+    await clean(s, 'controls with the automatic Stop off');
+    await s.context.close(); autoStopOff = false; doc = kept;
   }
 
   // ---- A failed load ---------------------------------------------------------
