@@ -2668,6 +2668,22 @@ Moving the option stop to 0% or +5% once up 40% did not help (the exits
 review, Claude Doc "Engine exits and fills review (Dec 2026)").
 Tests: `node scripts/engines-smoke.mjs` ("Fundamentals shares only").
 
+## Stock pay as a cost (2026-12-22)
+
+Rules step 21 (`STOCK_PAY_PACK`, key `|stockpay:`, Fundamentals only), switch
+`FCF_AFTER_STOCK_PAY` (one switch for the whole site, Owner Settings → Top
+Picks). The rank's free cash flow yield, one of four quality numbers (about
+7.5% of the rank), is read after stock-based pay (`fcfForScore` in
+`lib/stock-pay.mjs`, docs/top-picks.md "Stock pay counts as a cost"). The
+stored rank keeps `|sp` in its weights key, so it re-ranks once when the switch
+changes, and a holding that leaves the top third then closes as `rank-out`.
+A stock without both numbers for the same four quarters keeps the reported
+figure. Entry, exits, slots and sizing are unchanged. Test:
+`node scripts/engines-smoke.mjs`. Its [rule card](#rule-cards-2026-12-22) is
+read on 2028-06-16 from the Factor lab's weekly rows, which log both yields
+(`fcfPay`, `fcfRep`): the one after stock pay should rank stocks better by
+0.005 in rank correlation.
+
 ## Midday options and close entries (2026-12-22)
 
 The owner picked two changes from the entry timing research (Claude Doc

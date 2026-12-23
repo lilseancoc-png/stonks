@@ -319,6 +319,17 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   assert.equal(assessSource(d("index-members"), members({}), now).state, "ok", "lists re-read monthly");
   assert.equal(assessSource(d("index-members"), members({ lastError: "HTTP 500" }), now).state, "partial");
   assert.equal(assessSource(d("index-members"), members({ asOf: "2026-08-01" }), now).state, "aged");
+  // Prediction venues: refused reads and a cut-short list count (2026-12-22;
+  // Polymarket's history answered 410 for days while quotes kept it "ok").
+  const odds = (v) => ({ builtAt: built, venues: { polymarket: { ok: true, stale: false, asOf: built, tracked: 40, fresh: 40, error: null, errors: 0, firstError: null, ...v } } });
+  const kal = (v) => ({ builtAt: built, venues: { kalshi: { ok: true, stale: false, asOf: built, tracked: 40, fresh: 40, error: null, errors: 0, firstError: null, ...v } } });
+  assert.equal(assessSource(d("prediction-polymarket"), odds({}), now).state, "ok");
+  assert.equal(assessSource(d("prediction-polymarket"), odds({ errors: 2, firstError: "polymarket: HTTP 503" }), now).state, "ok", "a few refused reads are noise");
+  const r410 = assessSource(d("prediction-polymarket"), odds({ errors: 30, firstError: "polymarket: HTTP 410 /prices-history" }), now);
+  assert.equal(r410.state, "partial");
+  assert.match(r410.detail, /30 reads were refused this run \(first: polymarket: HTTP 410/);
+  assert.equal(assessSource(d("prediction-kalshi"), kal({ cutShort: true }), now).state, "partial", "a list not read to its end");
+  assert.equal(assessSource(d("prediction-kalshi"), kal({}), now).state, "ok");
   const buildSrc = await readFile(new URL("./build.mjs", import.meta.url), "utf8");
   assert.match(buildSrc, /sourcePayloads\.set\("google-news-rss\.synthetic", \{ payload: googleNewsSourcePayload\(\) \}\)/);
   assert.match(buildSrc, /GOOGLE_NEWS_READS\.asked\+\+;/);
