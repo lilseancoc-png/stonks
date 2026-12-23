@@ -2498,6 +2498,33 @@ divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
 `FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
 `node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
+## Missing figures in the AI grader's facts, January 6, 2027
+
+The final grader's message (`buildThesisUserMessage`) read every figure with
+`pnum`, and `Number(null)` is 0. So a figure we do not have was told to the
+grader as a real zero. Funds had no analyst target and read "analyst target $0
+(-100.0% vs spot)"; a company with no P/E read "P/E 0.0"; a stock whose next
+report was more than eight days away read "the straddle already implies a ±0.0%
+move", because the build only stores that figure in the last eight days.
+
+Since this change a missing figure is left out and a real zero still shows
+(`graderFigure`). It covers EPS and revenue growth, analyst target, P/E, beta,
+RSI, the 50-day average, the 52-week range, volume, the prior 20-day levels,
+open interest and its call/put ratio, the IV percentile and z-score, the IV
+changes, the option-implied report move, the run-up into a report (a missing
+15-day figure now falls back to the 10-day one), our own sales and EPS
+forecast, and a peer report's typical move (`graderContextBuilder`). A name
+with every figure reads word for word as before. The other grader blocks
+(crowd, credit, tastytrade, news, valuation, market, engines, history, memory,
+macro) already left a missing figure out.
+
+Switch: Owner Settings `PICKS_GRADER_SKIP_MISSING` (Engine hooks, on by
+default; off = the text as before). New record trades carry `gaps` at the end
+of the grader context stamp (`2027-01-06-full:...,gaps`), and the Track Record
+draws a dated divider. No AI cost: the message gets a little shorter, and saved
+grades stay in use for their five hours, so nothing is graded again because of
+it. Test: `node scripts/grader-missing-figures-smoke.mjs`.
+
 ## ML ranker shadow key, December 4, 2026
 
 Owner decision (ML roadmap R2): build the ML ranker as a shadow signal only.

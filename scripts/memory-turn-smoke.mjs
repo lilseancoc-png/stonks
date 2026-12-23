@@ -214,7 +214,7 @@ const { OWNER_SETTINGS } = await import("../lib/owner-settings.mjs");
 const row = OWNER_SETTINGS.find((d) => d.key === "PICKS_GRADER_MEMORY");
 ok(row && row.default === true && row.impact === "high" && row.picks === true && row.confirm === true, "PICKS_GRADER_MEMORY is an Owner Settings switch, on by default, big impact, behind a confirm");
 const cfg = await import("../lib/top-picks-config.mjs");
-ok(cfg.PICKS_GRADER_MEMORY === true && /^2026-12-22-full:.*,memory,group$/.test(cfg.PICKS_GRADER_CONTEXT_VERSION), "the grader context stamp holds memory, then group");
+ok(cfg.PICKS_GRADER_MEMORY === true && /^2027-01-06-full:.*,memory,group,gaps$/.test(cfg.PICKS_GRADER_CONTEXT_VERSION), "the grader context stamp holds memory, then group");
 const appSrc = readFileSync(new URL("./render/app-js.mjs", import.meta.url), "utf8");
 ok(appSrc.includes(`'${cfg.PICKS_GRADER_CONTEXT_VERSION}': {`), "the Track Record has a divider note for the new stamp");
 ok(appSrc.includes("function rpTurnHtml(d)") && appSrc.includes("html += rpTurnHtml(d);"), "the RAM prices page draws the turn card");
