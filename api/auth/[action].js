@@ -163,6 +163,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   // An Owner's hand sale of an engine's option adopted as its exit
   // (2026-12-11, lib/webull-mirror.mjs adoptOwnerHandCloses).
   "WEBULL_HAND_CLOSE",
+  // A sale Webull keeps refusing holds only its own stock (2026-12-22,
+  // lib/webull-mirror.mjs saleReviewOnly).
+  "WEBULL_SALE_HOLD",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
   // The Owner's P/L kept out of the engines' account value (2026-12-07).
@@ -1935,7 +1938,10 @@ async function webullMirror(req, res) {
         execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD),
           // An Owner's hand sale of an engine's option adopted as its exit
           // (2026-12-11; needs the Owner's record, OWNER_TRADES).
-          handCloses: envOn(process.env.WEBULL_HAND_CLOSE) },
+          handCloses: envOn(process.env.WEBULL_HAND_CLOSE),
+          // A sale Webull keeps refusing holds new buys in its own stock, not
+          // in the whole account (2026-12-22).
+          saleHold: envOn(process.env.WEBULL_SALE_HOLD) },
         // Extended hours (2026-12-07): share orders in the pre-market,
         // after-hours and overnight sessions (Owner Settings ENGINES_EXTENDED).
         extended: { mode: sizing.extended },

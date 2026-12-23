@@ -31,7 +31,7 @@ import { freezeDistributions } from '../lib/sports/distribution-record.mjs';
 import { distributionsOn } from '../lib/sports/distribution.mjs';
 import { trackWeather, weatherTrackLine, weatherOn, WEATHER_SPORTS, WEATHER_RULES } from '../lib/sports/weather-track.mjs';
 import { aiNotesOn, writeNotes, notesLine } from '../lib/sports/ai-notes.mjs';
-import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
+import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames, teamNamer } from '../lib/sports/ai-notes-collect.mjs';
 import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
 import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
 import { bestBetsView } from '../lib/sports/best-bets.mjs';
@@ -137,7 +137,7 @@ async function notesFor(sport, { summary, sources }) {
     ...(sources ? await gameItems({ slateGameDay, ctx: { now: () => nowMs, sportsStore: store, env: process.env, loadPropSources: async () => sources }, sport }) : []),
     ...bestBetItems(sport, summary),
   ];
-  const r = await writeNotes({ store, sport, items, client, now: nowMs, siteUsage: notesSiteUsage, siteCap: notesSiteCap, deadline: Date.now() + 75000 });
+  const r = await writeNotes({ store, sport, items, client, now: nowMs, siteUsage: notesSiteUsage, siteCap: notesSiteCap, deadline: Date.now() + 75000, teamName: teamNamer(sport, people) });
   // The flags carry their paragraph in sleeper.json itself. A fresh,
   // editable copy: `load` returns the shared deep-frozen record
   // (lib/sports/read-cache.mjs), and the same object again for the same key.

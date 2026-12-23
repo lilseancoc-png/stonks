@@ -2,10 +2,10 @@
 // universe and after the grade, a grade-copy reads near zero after the grade,
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
-import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
+import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS, SHADOW_WATCH } from "../lib/shadow-research.mjs";
 import { adjustedMoveSource, bhQ, gradeRankIc, pOfT, tOfRho } from "../lib/ic-bar.mjs";
 import { prepareSeries, residualMovesOn } from "../lib/grade-research.mjs";
-import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
+import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_SIGNAL_VERSION, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
 import { backfillGamma, GAMMA_MARKET_KEYS } from "../lib/gamma-history.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
@@ -70,20 +70,21 @@ ok("the grade copy reads about zero after the grade", Math.abs(byKey.copy.read["
 ok("the constant key has no rank read", byKey.flat.read["10"].ic == null && byKey.flat.read["10"].days === 0);
 ok("noise is not passed", byKey.noise.status !== "pass");
 ok("trade read: 40 decided trades, void left out, side-signed value tracks the P&L", byKey.plant.trades.n === 40 && byKey.plant.trades.ic > 0.5 && byKey.noise.trades.n === 40);
-ok("the planted key clears the bar", byKey.plant.status === "pass" && res.counts.pass === 1);
+ok("the planted key is worth watching at 100 days, and nothing is decided yet", byKey.plant.status === "watch" && !byKey.plant.verdict && res.counts.watch === 1 && res.counts.pass === 0 && byKey.plant.test.n === 1 && byKey.plant.test.need === 126 && byKey.plant.test.days === plant10.days);
 ok("decided trades with a snapshot counted", res.decidedTrades === 40 && res.pass.days === SHADOW_PASS.days);
 const g = Object.fromEntries(res.gauges.map((x) => [x.key, x]));
-ok("every read carries its own t, and the bar carries both new limits", plant10.partialT != null && byKey.plant.read["5"].t != null && byKey.plant.trades.t > 2 && g.g1.t != null && res.pass.t === 2.5 && res.pass.fdr === 0.1 && plant10.q <= 0.1);
+ok("every read carries its own t, and the bar carries both new limits", plant10.partialT != null && byKey.plant.read["5"].t != null && byKey.plant.trades.t > 2 && g.g1.t != null && res.pass.t === 3 && res.watch.t === 2.5 && res.watch.days === 40 && res.pass.fdr === 0.1 && plant10.q <= 0.1);
 ok("the report says which move it scored on and how many keys were judged together", res.move === "adjusted" && res.judged === 3);
 ok("market gauges get a non-overlapping time-series read against SPY", g.g1 && g.g1.n >= 8 && typeof g.g1.rho === "number" && g.g2.latest != null && g.g2.latestDate === dates[99]);
-ok("keyStatus: too few trades keeps collecting", keyStatus({ "10": { days: 60, ic: 0.1, half1: 0.1, half2: 0.1, partial: 0.1 } }, { n: 10 }) === "collecting");
-ok("keyStatus: a sign flip between halves fails", keyStatus({ "10": { days: 60, ic: 0.05, half1: 0.1, half2: -0.02, partial: 0.05 } }, { n: 40 }) === "fail");
-ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "10": { days: 60, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.005 } }, { n: 40 }) === "inconclusive");
+ok("keyStatus: too few trades keeps collecting", keyStatus({ "10": { days: 130, ic: 0.1, half1: 0.1, half2: 0.1, partial: 0.1 } }, { n: 10 }) === "collecting");
+ok("keyStatus: a sign flip between halves fails", keyStatus({ "10": { days: 130, ic: 0.05, half1: 0.1, half2: -0.02, partial: 0.05 } }, { n: 40 }) === "fail");
+ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "10": { days: 130, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.005 } }, { n: 40 }) === "inconclusive");
 {
-  const big = { days: 60, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.05 };
+  const big = { days: 130, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.05 };
   ok("keyStatus: large and stable with a small t is not proven yet, not failed", keyStatus({ "10": { ...big, t: 1.9, q: 0.05 } }, { n: 40 }) === "inconclusive" && keyStatus({ "10": big }, { n: 40 }) === "inconclusive");
-  ok("keyStatus: a t over the bar that the false-discovery check rejects is not proven", keyStatus({ "10": { ...big, t: 2.7, q: 0.3 } }, { n: 40 }) === "inconclusive");
-  ok("keyStatus: both limits met passes, a t against the average does not", keyStatus({ "10": { ...big, t: 2.7, q: 0.08 } }, { n: 40 }) === "pass" && keyStatus({ "10": { ...big, t: -2.7, q: 0.08 } }, { n: 40 }) === "inconclusive");
+  ok("keyStatus: a t over the bar that the false-discovery check rejects is not proven", keyStatus({ "10": { ...big, t: 3.4, q: 0.3 } }, { n: 40 }) === "inconclusive");
+  ok("keyStatus: both limits met passes, a t against the average does not", keyStatus({ "10": { ...big, t: 3.1, q: 0.08 } }, { n: 40 }) === "pass" && keyStatus({ "10": { ...big, t: -3.1, q: 0.08 } }, { n: 40 }) === "inconclusive");
+  ok("keyStatus: t 2.5 to 3 clears only the watch bar, and 125 days are not 126", keyStatus({ "10": { ...big, t: 2.7, q: 0.08 } }, { n: 40 }) === "inconclusive" && keyStatus({ "10": { ...big, t: 2.7, q: 0.08 } }, { n: 40 }, SHADOW_WATCH) === "pass" && keyStatus({ "10": { ...big, days: 125, t: 4, q: 0.01 } }, { n: 40 }) === "collecting");
 }
 {
   // ---- the bar's own arithmetic (lib/ic-bar.mjs), against known values -----
@@ -137,7 +138,7 @@ const crowd = {
 };
 const chains = { AAA: { spot: 160, _bars: bars }, BBB: { spot: 50, _bars: bars } };
 const sh = buildShadowSignals(chains, { builtAtIso: "2026-11-09T16:10:00Z", crowd });
-ok("v12 keys carry the crowd keys and the rows use them", sh.v === 12 && sh.keys.length === SHADOW_KEYS.length && shadowValue(sh, "AAA", "sv") === 55.5 && shadowValue(sh, "AAA", "bf") === 6.25 && shadowValue(sh, "AAA", "pgp") === -2.5);
+ok("current-version keys carry the crowd keys and the rows use them", sh.v === SHADOW_SIGNAL_VERSION && sh.v >= 9 && sh.keys.length === SHADOW_KEYS.length && shadowValue(sh, "AAA", "sv") === 55.5 && shadowValue(sh, "AAA", "bf") === 6.25 && shadowValue(sh, "AAA", "pgp") === -2.5);
 ok("attention is the mean percentile of the three attention reads", shadowValue(sh, "AAA", "att") === 80);
 ok("a name without a crowd row leaves the crowd keys empty", shadowValue(sh, "BBB", "bf") == null && shadowValue(sh, "BBB", "sv") === 40);
 ok("market gauges ride the block once", sh.mkt && sh.mkt.pc === 0.72 && sh.mkt.pcp === 84 && sh.mkt.cotEsZ === -1.4 && sh.mkt.mdYoy === 18.2 && sh.mkt.levBull5 === 1.2e9 && sh.mkt.kxWid === 2.44 && sh.mkt.kxRec === 20 && sh.mkt.svm === 47.3);
@@ -242,7 +243,46 @@ const run = buildPicksRunRecord({ builtAtIso: "2026-11-09T16:10:00Z", scored: [{
 ok("run archive rows carry the shadow row and the run carries the gauges once", run.rows[0].shadow.bf === 6.25 && !("mkt" in run.rows[0]) && run.mkt.pc === 0.72);
 const board = buildEvidenceBoard({ closed: [], shadowDays: 100, builtAtIso: "2026-11-09T16:10:00Z", today: "2026-11-09", shadow: res });
 const row = board.tests.find((t) => t.id === "shadow-signals");
-ok("evidence board: the shadow test reads the research and the table rides the board", row.read.keys === 4 && row.read.passing.join() === "plant" && row.verdict === "pass" && board.shadow.keys.length === 4);
+ok("evidence board: the shadow test reads the research and the table rides the board", row.read.keys === 4 && row.read.watching.join() === "plant" && row.read.measured === 0 && row.verdict === null && row.status === "collecting" && row.progress.need === 136 && board.shadow.keys.length === 4);
+
+// ---- judged once (2026-12-23, lib/pass-rule.mjs) ----------------------------
+// 40 names, 340 sessions: "plant" works for the first 140 and stops, "late"
+// does the opposite, "noise" never does. Run as the daily build runs it: the
+// newest 160 logged days, one growing verdict book.
+{
+  const D = 340, dts = [];
+  for (const d = new Date(Date.UTC(2026, 0, 5)); dts.length < D; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6) dts.push(d.toISOString().slice(0, 10));
+  const q = {}, w = {}, ser = { SPY: { dates: dts, closes: dts.map((_, i) => 400 + i * 0.3 + Math.sin(i / 7)) } };
+  for (const s of syms) {
+    const a = rnd() * 2 - 1, b = rnd() * 2 - 1;
+    q[s] = dts.map(() => a + (rnd() - 0.5) * 0.4); w[s] = dts.map(() => b + (rnd() - 0.5) * 0.4);
+    const c = [100];
+    for (let i = 1; i < D; i++) { const j = Math.max(0, i - 10); c.push(c[i - 1] * (1 + (j < 140 ? q : w)[s][j] * 0.002 + (rnd() - 0.5) * 0.01)); }
+    ser[s] = { dates: dts, closes: c };
+  }
+  const all = dts.map((date, i) => ({ date, totals: Object.fromEntries(syms.map((s) => [s, rnd() * 10 - 5])), shadow: { v: 9, keys: ["plant", "late", "noise"], rows: Object.fromEntries(syms.map((s) => [s, [q[s][i] + (rnd() - 0.5) * 0.3, w[s][i], rnd() * 2 - 1]])) } }));
+  const trades = (from, n) => Array.from({ length: n }, (_, i) => ({ symbol: syms[i], side: "call", outcome: i % 2 ? "win" : "loss", optionPnlPct: i % 2 ? 40 : -40, entryDate: dts[from + i], entrySnapshot: { shadow: { plant: i % 2 ? 1 : -1, late: 0.5, noise: rnd() } } }));
+  const decided = trades(5, 40), book = {};
+  // The build on session i: closes up to that day, the newest 160 rows.
+  const on = (i, o = {}) => buildShadowResearch({ days: all.slice(Math.max(0, i - 159), i + 1), closed: decided, verdicts: book, judge: true, today: dts[i], ...o,
+    series: Object.fromEntries(Object.entries(ser).map(([s, x]) => [s, { dates: dts.slice(0, i + 1), closes: x.closes.slice(0, i + 1) }])) });
+  const key = (r, k) => r.keys.find((x) => x.key === k);
+  const early = on(134);
+  ok("one day short of 126 results: watched, not judged", key(early, "plant").status === "watch" && key(early, "plant").test.days === 125 && !Object.keys(book).length);
+  ok("a page rebuild, a build without SPY's closes and a key short of 30 trades never judge", key(on(135, { judge: false }), "plant").status === "watch" && !Object.keys(book).length
+    && (() => { const { SPY, ...rest } = ser; const r = buildShadowResearch({ days: all.slice(0, 136), closed: decided, verdicts: book, judge: true, today: dts[135], series: rest }); return r.move === "raw" && !Object.keys(book).length; })()
+    && key(on(135, { closed: decided.slice(0, 29) }), "plant").status === "collecting" && !Object.keys(book).length);
+  const first = on(135);
+  ok("on the day the 126 days are in, every key gets its one verdict", key(first, "plant").status === "pass" && first.counts.pass === 1 && book["shadow:plant"][0].on === dts[135] && book["shadow:plant"][0].days === 126 && book["shadow:plant"][0].t >= 3 && /^(fail|inconclusive)$/.test(book["shadow:late"][0].verdict) && book["shadow:noise"].length === 1);
+  const kept = JSON.stringify(book), later = [on(136), on(200), on(260)];
+  ok("the verdict stands: later builds never judge it again, even after the key stops working", JSON.stringify(book) === kept && later.every((r) => key(r, "plant").status === "pass") && Math.abs(key(later[2], "plant").read["10"].ic) < key(first, "plant").read["10"].ic / 2);
+  ok("a second try counts only days and trades after the verdict", key(later[1], "late").test.n === 2 && key(later[1], "late").test.since === dts[135] && key(later[1], "late").test.days === 55 && key(later[1], "late").test.trades === 0 && key(later[1], "plant").test.over);
+  decided.push(...trades(180, 40));
+  const almost = key(on(270), "late").status, again = on(275), second = book["shadow:late"][1];
+  ok("the second verdict lands 126 new days on", almost === "watch" && book["shadow:late"].length === 2 && second.on === dts[275] && second.verdict === "pass" && second.t >= 3 && second.days === 130 && second.trades === 40 && key(again, "late").status === "pass" && book["shadow:plant"].length === 1);
+  const won = buildEvidenceBoard({ closed: [], shadowDays: 136, builtAtIso: `${dts[135]}T16:10:00Z`, today: dts[135], shadow: first }).tests.find((t) => t.id === "shadow-signals");
+  ok("evidence board: the verdict is the judged keys', not the day's read", won.verdict === "pass" && won.read.passing.join() === "plant" && won.read.measured === 3);
+}
 const boardEmpty = buildEvidenceBoard({ closed: [], shadowDays: 12, builtAtIso: "2026-11-09T16:10:00Z", today: "2026-11-09" });
 ok("evidence board without research keeps collecting", boardEmpty.tests.find((t) => t.id === "shadow-signals").status === "collecting" && boardEmpty.shadow === null);
 

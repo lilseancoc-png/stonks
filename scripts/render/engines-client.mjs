@@ -727,7 +727,7 @@ function engEvidenceNote(t){
     var readLine = function(r, what){
       if (!r) return '';
       if (r.state === 'too-few') return '<p class="hint">' + what + ': too few closed trades to tell yet. A read needs ' + r.need + ' closed trades both sized up and sized down (' + r.up + ' and ' + r.down + ' so far).</p>';
-      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down). A few dozen trades can still be luck.</p>';
+      return '<p class="evb-note"><b>' + what + ':</b> ' + escapeHtml(ENG_SIZE_READ[r.state] || '') + ' (' + (r.gap > 0 ? '+' : '') + slpNum(r.gap, 1) + ' points a trade, ' + r.up + ' sized up against ' + r.down + ' sized down).</p>';
     };
     var o = b.options || {}, sh = b.shares || {};
     var multTable = function(x){ return (x.bands || []).some(function(y){ return y.n; }) ? slpTable(head, (x.bands || []).map(bandRow).join('')) : ''; };
@@ -1506,7 +1506,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
-      (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.gates ? slpSection('eng-all-gates', 'What the news, event, credit, unlock and storyline gates skipped', engGatesHtml(d.gates)) : '') +
       (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
@@ -1546,7 +1546,7 @@ function engEvidenceNote(t){
   // ENGINES_GATE_SHADOW on), and this scores them by gate
   // (lib/engines/gate-shadow.mjs gateScoreboard).
   function engGatesHtml(g){
-    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet) and the credit gate (bonds in distress) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
+    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet), the credit gate (bonds in distress), the unlock gate (a big share unlock within two sessions, since 22 December 2026) and the storyline gate (a major company story getting worse, since 22 December 2026) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
     if (!g.held) return lead + '<p class="hint">No trade held back by a gate is tracked yet.</p>';
     var readWord = function(x){ if (!x || !x.closed) return '<span class="crd-dim">none closed</span>'; var r = x.read === 'helped' ? 'Helped: the skipped trades lost' : x.read === 'cost' ? 'Cost: the skipped trades made money' : x.read === 'flat' ? 'About even' : 'Too few to judge'; return escapeHtml(r); };
     var cell = function(x){ return x && x.closed ? '<td class="num">' + x.closed + '</td><td class="num">' + x.wins + '</td><td class="num">' + engPnl(x.avgPct) + '</td><td>' + readWord(x) + '</td>' : '<td class="num">0</td><td class="num">—</td><td class="num">—</td><td>' + readWord(x) + '</td>'; };
@@ -1670,11 +1670,11 @@ function engEvidenceNote(t){
   function engProjectedHtml(r){
     var p = r.projected;
     if (!p || r.kind === 'sizing') return '';
-    if (p.done) return '<li><b>Read:</b> it has its paired closes</li>';
-    if (!p.date) return '<li><b>Projected read:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
-    return '<li><b>Projected read:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
+    if (p.done) return '';
+    if (!p.date) return '<li><b>Enough paired closes:</b> ' + escapeHtml(p.note || 'no pace yet') + '</li>';
+    return '<li><b>Enough paired closes:</b> about ' + escapeHtml(engDay(p.date)) + ' at ' + slpNum(p.perWeek, 1) + ' paired closes a week' + (p.onTime === false ? ' <span class="sig-neg">(after its end date: it ends before it can be read)</span>' : p.onTime ? ' (before its end date)' : '') + '</li>';
   }
-  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
+  var ENG_VAR_STATE = { collecting: ['Collecting', 'evb-s-collect'], watch: ['Watch', 'evb-s-ready'], 'too-few': ['Too few to tell', 'evb-s-unclear'], ahead: ['Ahead', 'evb-s-pass'], behind: ['Behind', 'evb-s-fail'], 'no-difference': ['No clear difference', 'evb-s-unclear'], ended: ['Ended', 'evb-s-unclear'], off: ['Off', 'evb-s-fail'], starting: ['Starting', 'evb-s-unclear'] };
   function engExperimentsHtml(d){
     var vv = d.variants;
     if (!vv || vv.error) return '<p class="hint">The experiments could not be built' + (vv && vv.error ? ' (' + escapeHtml(vv.error) + ')' : '') + '.</p>';
@@ -1695,7 +1695,7 @@ function engEvidenceNote(t){
     }).join('');
     var runs = (vv.runs || []).length ? slpTable([['Run'], ['Variants', 1], ['Opened', 1], ['Closed', 1], ['Errors', 'l']], vv.runs.map(function(x){ return '<tr><td>' + escapeHtml(rglEt(x.iso)) + '</td><td class="num">' + (x.ran || 0) + '</td><td class="num">' + (x.opened || 0) + '</td><td class="num">' + (x.closed || 0) + '</td><td class="l">' + ((x.errors || []).length ? '<span class="sig-neg">' + x.errors.map(escapeHtml).join('; ') + '</span>' : '') + '</td></tr>'; }).join('')) : '<p class="hint">No variant run logged yet.</p>';
     return '<p class="evb-lead">' + (vv.enabled ? engPill('Running', 'evb-s-pass') : engPill('Off', 'evb-s-fail')) + ' Each variant is a copy of one engine with one thing changed, run on paper beside it at every Top Picks run on the same data. A variant is never sent to Webull, never learns, and never touches the live record, the Allocator or Top Picks. It is compared with the live engine signal by signal: a trade only one of them took counts as $0 for the other, except for a variant that changes how a trade is made (options or shares, the contract, the stop), which is read only on signals both took.</p>' +
-      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. A verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.holmT || 2.4) + ' or more (raised because several are tested at once); each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
+      '<p class="evb-note">At most ' + (R.perEngine || 3) + ' variants per engine and about ' + (R.total || 20) + ' in all. Each runs ' + (R.months || 6) + ' months, or up to 12 when its signals are rare, and is judged once, when that time is up: a verdict needs ' + (R.minPaired || 30) + ' paired closes and a t value of ' + (R.t || 3) + ' or more. Before that, a t of ' + (R.watchT || 2.5) + ' either way is only worth watching. Adopting one is the Owner’s call and is a new rules version, never a reset. Switch: Owner Settings (Data &amp; desks → Strategy engines).</p>' +
       '<div class="eng-vars">' + (cards || '<p class="hint">No variant is registered.</p>') + '</div>' +
       slpSection('eng-var-runs', 'Variant runs', runs);
   }

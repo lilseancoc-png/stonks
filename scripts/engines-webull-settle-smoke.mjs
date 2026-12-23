@@ -139,6 +139,55 @@ ok("left coverage stays left coverage; core engines and unnamed trades are untou
   assert.equal(record.closed.length, 0);
 });
 
+ok("a trade held back by a stuck sale stays open, and one already closed as missed is put back", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04", at = (kind) => ({ webullSettle: new Map([[id, { kind, at: "x" }]]) });
+  record.open = [putTrade()];
+  stepBook(state, record, input(chain(1.0, 1.1), at("held")));
+  assert.equal(record.open.length, 1); assert.equal(record.closed.length, 0);
+  const before = structuredClone(record.open[0]);
+  stepBook(state, record, input(chain(1.0, 1.1), at("missed")));
+  assert.equal(record.closed[0].status, "webull-missed");
+  const out = stepBook(state, record, input(chain(1.0, 1.1), at("held")));
+  assert.equal(record.closed.length, 0); assert.equal(record.open.length, 1); assert.equal(out.putBack.length, 1); assert.equal(out.opened.length, 0);
+  const t = record.open[0], { putBack, ...rest } = t;
+  assert.deepEqual(putBack, { at: NOW, offSince: NOW });
+  for (const k of ["entryDate", "entrySpot", "contract", "exits", "optionPnlPct", "fill"]) assert.deepEqual(rest[k], before[k], k);
+  for (const k of ["status", "outcome", "exitDate", "exitMid", "webullSettle"]) assert.equal(k in t, false, k);
+  // It then ends by its own rules, and counts.
+  stepBook(state, record, input(chain(0.2, 0.3), at("held")));
+  assert.equal(record.closed.length, 1); assert.equal(record.closed[0].outcome, "loss"); assert.equal(counted(record.closed[0]), true);
+  stepBook(state, record, input(chain(0.2, 0.3), at("held")));
+  assert.equal(record.open.length, 0, "a trade that ended by its own rules is never put back");
+});
+ok("the sessions a trade was off the record count toward its time limit", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04", at = (kind, day) => ({ nowIso: `${day}T16:04:00.000Z`, today: day, webullSettle: new Map([[id, { kind, at: "x" }]]) });
+  record.open = [putTrade({ sessions: 1, lastMarkDate: "2026-12-10", exits: { tp: 50, stop: -50, maxSessions: 7 } })];
+  stepBook(state, record, input(chain(1.0, 1.1), at("missed", "2026-12-11")));
+  assert.equal(record.closed[0].sessions, 2);
+  // Back on Thursday the 17th: Dec 14, 15, 16 and 17 are four more sessions.
+  stepBook(state, record, input(chain(1.0, 1.1), at("held", "2026-12-17")));
+  assert.equal(record.open[0].sessions, 6);
+  stepBook(state, record, input(chain(1.0, 1.1), at("held", "2026-12-18")));
+  assert.equal(record.closed[0].status, "time");
+});
+ok("an option and its share twin are both put back, and so are two held buys of one stock", () => {
+  const state = emptyState(), record = emptyRecord(), later = "2026-11-23T16:04:00.000Z";
+  const list = [putTrade({ tradeId: "A" }), putTrade({ tradeId: "B", twin: "A" }), putTrade({ tradeId: "C", entryDate: later })];
+  const map = (kind) => ({ webullSettle: new Map(list.map((t) => [t.tradeId, { kind }])) });
+  record.open = structuredClone(list);
+  stepBook(state, record, input(chain(1.0, 1.1), map("missed"))); assert.equal(record.closed.length, 3);
+  stepBook(state, record, input(chain(1.0, 1.1), map("held")));
+  assert.deepEqual(record.open.map((t) => t.tradeId).sort(), ["A", "B", "C"]); assert.equal(record.closed.length, 0);
+});
+ok("a closed miss is not put back when the engine holds that stock again", () => {
+  const state = emptyState(), record = emptyRecord(), id = "FUN:NKE-P-11/20/26-11:04";
+  record.open = [putTrade()];
+  stepBook(state, record, input(chain(1.0, 1.1), { webullSettle: new Map([[id, { kind: "missed" }]]) }));
+  record.open = [putTrade({ tradeId: "FUN:NKE-P-12/10/26-11:04", entryDate: "2026-12-10T16:04:00.000Z" })];
+  stepBook(state, record, input(chain(1.0, 1.1), { webullSettle: new Map([[id, { kind: "held" }]]) }));
+  assert.deepEqual(record.open.map((t) => t.tradeId), ["FUN:NKE-P-12/10/26-11:04"]); assert.equal(record.closed.length, 1);
+});
+
 // --- the mirror adopts an Owner's hand sale ---------------------------------------------------------
 const EXP = "2026-12-19", EXP_SEC = Date.UTC(2026, 11, 19, 21) / 1000; // the record keeps epoch seconds
 const engineRow = (o = {}) => ({

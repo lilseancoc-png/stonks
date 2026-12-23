@@ -408,8 +408,10 @@ the conviction multiplier could rarely move it.
   1.1x) and option trades by contracts bought (1-2, 3-5, 6-10, 11-17, 18-25),
   each with its win rate, average result in % and dollars
   (`sizingCompare` → `buckets`). It reads "helps" or "hurts" only once both
-  the sized-up and the sized-down groups have `SIZE_READ_MIN` (20) closed
-  trades. Labeled tests (one contract) are left out.
+  the sized-up and the sized-down groups have `SIZE_READ_MIN` (200) closed
+  trades. It was 20 until 2026-12-23: option results are so spread out that 20
+  a side names a winner by luck, and about 180 a side give even odds of seeing
+  a real gap of 10 points. Labeled tests (one contract) are left out.
 - **Top Picks at Webull** have their own cap, `WEBULL_PICKS_MAX_QTY` (Owner
   Settings → Account limits, 1 to 200, default 200 since 2026-11-23; a Vercel
   value wins), held under `WEBULL_PICKS_MAX_PREMIUM_USD` ($200,000) and, for
@@ -717,10 +719,16 @@ no new download. The rules part is one dated step on every signal engine
   arrive after it started. Closed variant trades drop their reasons, signal
   facts, marks and size notes to keep `engines-state.json` small. Sizing
   variants are recomputed from the live record (the sleeve at another size,
-  with the whole book's Sharpe and worst drop beside it). A verdict needs 30
-  paired closes and t 2.4 or more (raised for testing several at once); each
+  with the whole book's Sharpe and worst drop beside it). Each
   runs six months (up to 12 when its signals are rare), then manages its
-  open trades and opens none. Adopting one
+  open trades and opens none. It is judged **once** (the one pass rule,
+  `lib/pass-rule.mjs`, 2026-12-23): on the first run after its end date with no
+  pair still open, or 60 days after it. "Ahead" needs 30 paired closes and a t
+  of 3 or more, "behind" a t of -3 or less; anything else is no clear
+  difference, and under 30 pairs is too few to tell. The verdict and its date
+  stay in `state.variants.verdicts` and the engine's change log. Before that day
+  a t of 2.5 either way reads "Watch". (Until then it was read again at every
+  run from the 30th pair on, at t 2.4.) Adopting one
   is the Owner's call and a new rules version. At most 3 per engine and about
   20 in all. Starter set (from 2026-11-21):
 
@@ -1909,8 +1917,10 @@ Downside puts, Owner Settings `ENGINES_EVENT_GATE` (on). The bake hands
 (`engineEvents` in `lib/news-events.mjs`: a direction, on topic, not low
 confidence, not an analyst note, an industry story or "other"; from the last 3
 days, or 14 for news the read says lasts quarters) with its priced-in check:
-the stock's move after SPY since the event against 1.5 daily moves per
-surprise point (at least 2% a point). In `consider()` after the GDELT news
+the stock's own move since the story's first report, after the market and
+its group (`lib/story-move.mjs`, 2026-12-22), against one of its usual own
+daily moves per surprise point (at least 1% a point); every item about one
+story counts once. In `consider()` after the GDELT news
 gate, `eventBlock` holds back a new long against bad news and a new put
 against good news while the check reads **no** or **partly**; once the move
 has happened (yes), went the other way (against) or cannot be read (unclear)
@@ -2515,12 +2525,12 @@ Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
   Allocator or the loser brake, so tracking it cannot change a real trade.
 
 **The scoreboard** (`gateScoreboard`, `gates` in `engines.json`, All engines
-tab "What the news, event and credit gates skipped"): every engine's shadow
+tab "What the news, event, credit, unlock and storyline gates skipped"): every engine's shadow
 trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
 still open / cleared later, by engine, and options and shares apart (closed,
-won, average %, and a read once 20 of a kind have closed: the skipped trades
-lost on average = the gate helped; made money = it cost the engine those
-trades). Off: Fundamentals is looked at again next run with no shadow trade,
+won, average %, and a read once `GATE_READ_MIN` (200) of a kind have closed,
+20 until 2026-12-23: the skipped trades lost on average = the gate helped; made
+money = it cost the engine those trades). Off: Fundamentals is looked at again next run with no shadow trade,
 as before; the scoreboard still reads the other engines. No rules step (no
 real trade changes), no AI call, no new fetch; nothing reads or changes a Top
 Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),
@@ -3021,6 +3031,17 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   began on 17 December 2026. The mirror marks it `siteDown`
   (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
   the record and counts.
+  The same goes for a trade a stuck sale kept from being sent
+  (`lib/webull-sale-hold.mjs`, 2026-12-22; see
+  [`webull-paper-controls.md`](webull-paper-controls.md) "A stuck sale"). The
+  mirror marks it `saleHold`, and the map names it `held`. From 16 December
+  2026 the old account-wide hold had already led to such trades being closed
+  as `webull-missed`; `stepBook` puts those back (`reopenTrade`, `t.putBack`)
+  with their own entry and exits, marked at that run's price, the sessions
+  they were off counted toward their time limit. A stop or target crossed in
+  between therefore closes at the first price after, not the price that
+  crossed it. A trade is not put back if its engine has bought the stock again
+  since.
 - `owner-hand-close`: the mirror adopted the Owner's own sale of the trade's
   contract as its exit (`adoptOwnerHandCloses`, see
   [`owner-trades.md`](owner-trades.md)); the record closes at that sale
@@ -3107,7 +3128,46 @@ rule in Owner Settings.
 The Setups and learning tab prints each card under its step, with "Decision
 due" once the date has come. When it is read, add `decided: { date, verdict:
 "keep" | "change" | "drop", read }` and leave the other fields as they were
-written. A card changes nothing an engine does: no pick, size or exit reads it.
+written. A card is read once, on its date and not before (the one pass rule,
+`lib/pass-rule.mjs`): the check refuses a `decided` dated before `decide`. A card changes nothing an engine does: no pick, size or exit reads it.
+
+## Share unlock gate (2026-12-22)
+
+Owner: "add 1-4" (item 2 of the emerging markets research). A company's
+prospectus sets the dates from which locked-up holders may sell more shares.
+Anthropic's (ANT, back on the tracked list the same day) is a 23-step table:
+315M shares on the first trading day after the prospectus, then 303M, 303M, 353M and 353M on fixed
+days after the prospectus date (Dec 15, Jan 5, Jan 19 and Feb 2), then
+steps after each results release through the Q3 2027 report. The table is
+hand-kept in `LOCKUP_SCHEDULES` (`lib/market-dates.mjs`, with the 424B4 link
+and the date it was checked) and replaces the old 180-day estimate for that
+name. It was checked on 2026-12-22 against two reports that quote the 424B4's
+table (ValueAdd VC and Money365), plus the day arithmetic for the four dated
+steps, not read from the SEC copy itself, which is too long to read whole from
+the build sandbox; re-check it against the filing when one is at hand. The
+steps that hang on a results date are dated once the calendar has the report
+(`lockupStepsFor`, `fullTradingDayAfter` for "second full trading day after
+the results"). Each step's size is measured against the shares already
+able to trade (`unlockImportance`: a tenth or more is high, 3% medium).
+
+Where it shows: the Calendar's market dates and the .ics feed (type `market`,
+subtype `lockup`, `unlock.prospectus`), the event desk's "Share unlocks"
+table and MCP `get_event_risk` `unlocks`.
+
+The engines read it through `unlockGateFeed` (passed to `runEngines` as
+`unlocks`): from two trading sessions before a step that frees a tenth or more
+of the trading shares through the day itself, `unlockBlock` in
+`lib/engines/config.mjs` holds back every new long (call or shares) on that
+stock; puts are untouched. The held-back trade runs once as a shadow trade
+with gate kind `unlock` and is scored on the gate scoreboard beside the news,
+event and credit gates. Estimated (180-day) dates never gate; only a
+prospectus table does. No Top Pick reads it. Owner Settings
+`ENGINES_UNLOCK_GATE` (Data & desks → Strategy engines, on). No AI call, no
+fetch.
+
+SPCX, SKHY and CBRS were checked the same way: CBRS's prospectus steps had
+all passed by Nov 10 and it is not tracked; SPCX had only one unverified
+secondary source; SKHY is not tracked. None has a table.
 
 ## Order flow clean-up (2026-12-22)
 
@@ -3178,6 +3238,29 @@ Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
 trades on every covered stock logged within 4% under its call wall should do
 0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
 more, and it is read on 2027-12-15.
+
+## Storyline pack (2026-12-22)
+
+`ENGINE_FIXES` step 22 (`STORY_PACK`, tag `story`, the newest layer), every
+signal engine and Downside, Owner Settings `ENGINES_STORYLINE_GATE` (on). The
+bake hands `runEngines` the company storylines that are getting worse on bad
+news (`engineStorylines` in `lib/news-storylines.mjs`, spec
+[`news-pipeline.md`](news-pipeline.md) section 6), from a file under 30 hours
+old. In `consider()` after the news, event and credit gates, `storyBlock` holds
+back a new call or long shares when the story is **major** (severity 3); the
+skipped trade is a shadow trade of the gate kind `story` ("Storyline gate" on
+the gate scoreboard) and closes as `gate-cleared` when the engine later opens
+the trade for real. A **serious** one (severity 2) buys the new long at half size
+(`storySizeMult`, `STORY_GATE.mult` 0.5, never under one contract or share),
+after the tape and credit steps; paper trials keep their lot. Puts, core
+engines and trades already open are never touched. A story with no new item in
+5 days no longer counts. New trades carry `story` (status, severity, subject).
+A failed `news-events` data check sets the feed to null for that run. The
+engines page health has `storylines` (names in the feed, how many are major).
+
+No history test: the storylines start with this feature, so the gate is judged
+live on its shadow trades. Off: the storyline never holds back or sizes a
+trade; the rules step is the key only. $0 AI in the engines.
 
 ## Not in scope
 
