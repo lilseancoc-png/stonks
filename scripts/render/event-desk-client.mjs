@@ -11,7 +11,7 @@
 export function eventDeskSection() {
   return `<section class="card" id="event-desk-section" data-owner-only>
     <header class="card-header"><h2 class="card-title">Event desk</h2></header>
-    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE and the earnings of held and Top Picks names in the next two weeks: the market's guess, how markets moved before, and the desk's ideas, options or shares, whichever fits the event, never short stock or an uncapped sale. The Earnings and Macro engines trade the protect and reaction ideas on paper when the event is one we can see clearly (a known time and enough past data; Owner Settings, Strategy engines: every such idea unless you skip it, only approved ones, or off); the iron condor is placed by hand. Every idea is scored at its exit whether it trades or not. Nothing here changes a Top Pick. Dollars on the book: MCP get_event_desk.</p>
+    <p class="hint">Owner only. Fed decisions, CPI, jobs, core PCE, the earnings of held and Top Picks names, and the dated company events of held, Top Picks and watched names (Congress hearings, rules, filing deadlines, court dates, launches) in the next two weeks: the market's guess, how markets moved before, and the desk's ideas, options or shares, whichever fits the event, never short stock or an uncapped sale. The Earnings and Macro engines trade the protect and reaction ideas on paper when the event is one we can see clearly (a known time and enough past data; Owner Settings, Strategy engines: every such idea unless you skip it, only approved ones, or off); the iron condor is placed by hand. Every idea is scored at its exit whether it trades or not. Nothing here changes a Top Pick. Dollars on the book: MCP get_event_desk.</p>
     <div id="event-desk-root" aria-live="polite"></div>
   </section>`;
 }
@@ -30,14 +30,28 @@ export function eventDeskClient(window, document, ctx) {
     catch (e) { return new Date(ms).toISOString(); }
   }
   function expiry(sec){ try { return new Date(sec * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return String(sec); } }
+  // What option prices hold for each stock through a company event's date.
+  function impliedText(c){
+    var list = c.implied || [];
+    if (!list.length) return c.date === null ? '—' : 'No option read for this date';
+    return list.map(function(x){ return esc(x.sym) + ' ±' + esc(x.toDatePct) + '% by ' + esc(day(x.through)) + (n(x.eventPct) ? ' (the event itself ±' + esc(x.eventPct) + '%)' : ''); }).join('<br>');
+  }
+  function day(iso){ try { return new Date(String(iso) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return String(iso || ''); } }
+  function companyLine(c){
+    var who = (c.syms || []).length > 1 ? esc(c.syms.join(', ')) + (c.others ? ' and ' + esc(c.others) + ' more tracked stocks' : '') + ' · ' : '';
+    var src = /^https:[/][/]/.test(c.url || '') ? '<a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.source || 'Source') + '</a>' : esc(c.source || '');
+    return '<div class="ed-read">' + who + esc(c.title || '') + (c.who ? ' (' + esc(c.who) + ')' : '') + (c.witnesses && c.witnesses.length ? ' Witnesses: ' + esc(c.witnesses.join(', ')) + '.' : '') + ' ' + src + '</div>';
+  }
   function guess(c){
     var m = c.market;
+    if (c.kind === 'company') return impliedText(c);
     if (m && m.kind === 'fed') return 'Cut ' + (n(m.cutPct) ? m.cutPct + '%' : '—') + ', hike ' + (n(m.hikePct) ? m.hikePct + '%' : '—');
     if (m && m.kind === 'ladder' && n(m.expected)) return esc(m.expected) + esc(m.unit || '') + (n(m.lo) && n(m.hi) ? ' (80%: ' + esc(m.lo) + ' to ' + esc(m.hi) + ')' : '');
     if (c.kind === 'earnings') return n(c.impliedPct) ? '±' + c.impliedPct + '% implied' + (c.priced ? ' · ' + esc(c.priced) : '') : 'No implied move yet';
     return c.consensus != null ? 'Consensus ' + esc(c.consensus) : '—';
   }
   function past(c){
+    if (c.kind === 'company') return '—';
     if (c.kind === 'earnings') return n(c.avgAbsPct) ? esc(c.avgAbsPct) + '% average, ' + esc(c.maxAbsPct) + '% largest (' + esc(c.n) + ' prints)' : '—';
     return c.typical && n(c.typical.meanAbsPct) ? 'S&amp;P 500 ' + esc(c.typical.meanAbsPct) + '% on ' + esc(c.typical.n) + ' releases' : '—';
   }
@@ -48,9 +62,9 @@ export function eventDeskClient(window, document, ctx) {
     var reads = desk.reads || {};
     var rows = cards.map(function(c){
       var r = reads[c.id];
-      var tag = c.kind === 'earnings' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') : '';
+      var tag = c.kind === 'earnings' || c.kind === 'company' ? (c.held ? ' <span class="ed-tag">held</span>' : '') + (c.pick ? ' <span class="ed-tag">Top Picks</span>' : '') + (c.watch ? ' <span class="ed-tag">watched</span>' : '') : '';
       var read = r && r.text ? '<div class="ed-read">' + esc(r.text) + (r.stale ? ' <span class="ed-tag">stale</span>' : '') + '</div>' : '';
-      return '<tr><td>' + when(c.startMs) + '</td><td><b>' + esc(c.label) + '</b>' + tag + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
+      return '<tr><td>' + (n(c.startMs) ? (c.kind === 'company' && !c.time ? esc(day(c.date)) : when(c.startMs)) : 'Any day') + '</td><td><b>' + esc(c.label) + '</b>' + tag + (c.kind === 'company' ? companyLine(c) : '') + read + '</td><td>' + guess(c) + '</td><td>' + past(c) + '</td></tr>';
     }).join('');
     return '<table class="ed-table" data-nosort><thead><tr><th>When</th><th>Event</th><th>Market’s guess</th><th>Past moves</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
@@ -98,9 +112,9 @@ export function eventDeskClient(window, document, ctx) {
     var j = (desk.journal || []).filter(function(e){ return e.outcome || e.moves; }).slice(-10).reverse();
     if (!j.length) return '<p class="hint">The journal fills as events pass.</p>';
     return '<table class="ed-table" data-nosort><thead><tr><th>Event</th><th>We said</th><th>What happened</th><th>Run-up</th><th>Day</th><th>Week after</th></tr></thead><tbody>' + j.map(function(e){
-      var s = e.kind === 'earnings' ? e.sym : 'SPY', mv = e.moves && e.moves[s] || {};
-      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : '—') : '—';
-      var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : '—');
+      var s = e.kind === 'earnings' ? e.sym : e.kind === 'company' ? (e.syms || [])[0] : 'SPY', mv = e.moves && e.moves[s] || {};
+      var said = e.predicted ? (n(e.predicted.impliedPct) ? '±' + e.predicted.impliedPct + '% implied' : n(e.predicted.typicalAbsPct) ? e.predicted.typicalAbsPct + '% typical' : e.kind === 'company' && e.predicted.implied ? impliedText(e.predicted) : '—') : '—';
+      var got = e.outcome ? (e.kind === 'earnings' ? 'Moved ' + pct(e.outcome.movePct) + (e.outcome.beyondImplied != null ? (e.outcome.beyondImplied ? ', past the implied move' : ', inside the implied move') : '') : 'Actual ' + esc(e.outcome.actual) + ' vs ' + esc(e.outcome.expected) + (e.outcome.insideRange != null ? (e.outcome.insideRange ? ', inside the range' : ', outside the range') : '')) : (e.noPrint ? 'No print near this date' : e.kind === 'company' ? esc(e.title || '—') : '—');
       return '<tr><td>' + esc(e.label) + ' <span class="os-muted">' + esc(e.date) + '</span></td><td>' + said + '</td><td>' + got + '</td><td>' + pct(mv.runUpPct) + '</td><td>' + pct(mv.duringPct) + '</td><td>' + pct(mv.after5Pct) + '</td></tr>';
     }).join('') + '</tbody></table>';
   }

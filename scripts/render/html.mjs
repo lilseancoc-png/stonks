@@ -1072,7 +1072,7 @@ function spilloverSection() {
 function quantLabsSection() {
   return `<section class="card" id="quant-labs-section">
     <header class="card-header"><h2 class="card-title">Quant labs</h2><span class="card-eyebrow">Owner · measurement only</span></header>
-    <div class="owner-lab-intro"><div><h3>How likely, how honest, and would it survive a recount?</h3><p>The chance of a 10% or 20% market fall and of a recovery, fitted on S&amp;P 500 history since 1962; a check of every chance, score and range the site states against what happened; what the grade and the trades lean on; each stock's volatility forecast against its option prices; what changed in the annual reports; and a registry that counts every attempt behind a result. No AI. Nothing here changes a pick, a grade or the Track Record.</p></div><button type="button" class="book-more" data-owner-labs-refresh>Refresh labs</button></div>
+    <div class="owner-lab-intro"><div><h3>How likely, how honest, and would it survive a recount?</h3><p>The chance of a 10% or 20% market fall and of a recovery, fitted on S&amp;P 500 history since 1962; a check of every chance, score and range the site states against what happened; what the grade and the trades lean on; each stock's volatility forecast against its option prices; what changed in the annual and quarterly reports; and a registry that counts every attempt behind a result. No AI. Nothing here changes a pick, a grade or the Track Record.</p></div><button type="button" class="book-more" data-owner-labs-refresh>Refresh labs</button></div>
     <p class="hint" id="owner-labs-status" role="status" aria-live="polite">The labs load on first open.</p>
     <div id="quant-labs-root" class="evb-root rgl-root slp-root ql-root"></div>
   </section>`;
