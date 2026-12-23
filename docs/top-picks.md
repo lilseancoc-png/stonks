@@ -1364,7 +1364,10 @@ before, and did not beat it over the next 1, 2, 5 or 10 sessions (0.0, -0.1,
 - An open trade that listed the Stocktwits point among its entry reasons is
   re-scored on its other reasons (`thesisDriverKeys` skips a row marked
   `scored: false`; the saved picks page does the same), so no trade closes
-  because of this change.
+  because the Stocktwits reason went quiet. A trade can still close if the
+  one-point move takes its grade past an exit bar: the side flip (a call at -4
+  or lower, a put at +4 or higher) or the event-play review (under 4 on its own
+  side).
 - The LEAPS score reads the Narrative pillar, so a name's LEAPS score moves by
   the same point.
 - No AI call is added. The AI grader no longer sees a Stocktwits line, because
