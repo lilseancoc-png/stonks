@@ -107,7 +107,7 @@ let weatherCalls = 0;
 const fakeWeather = async (games) => { weatherCalls++; return { state: 'ok', source: 'open-meteo', games: Object.fromEntries(games.filter((g) => g.roof === 'outdoors').map((g) => [g.game_id, { temp_f: 28, feels_f: 18, wind_mph: 17, gust_mph: 30, precip_chance: 70, precip_in: 0.2, snow_in: 1.2, condition: 'snow' }])) }; };
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
   const res = mkRes();
-  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
+  await handleMcpRequest({ method: 'POST', url: '/mcp/sports', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
   return res.body;
 }
 const ro0 = sportsReadOnlyStore(store);

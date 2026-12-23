@@ -1484,6 +1484,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
       (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
       slpSection('eng-all-webull', 'Webull paper account', engMirrorHtml('all')) +
@@ -1536,6 +1537,17 @@ function engEvidenceNote(t){
     return lead + table +
       (openRows ? engDetails('Still open', slpTable([['Held back'], ['Stock'], ['Gate'], ['Engine'], ['Now', 1]], openRows)) : '') +
       (closedRows ? engDetails('Closed, newest first', slpTable([['Closed'], ['Stock'], ['Engine'], ['Result', 1], ['Why it closed', 'l'], ['Why it was held back', 'l']], closedRows)) : '');
+  }
+  // The gamma-wall check (2026-12-22, read only; lib/engines/gamma-wall-check.mjs).
+  function engWallHtml(w){
+    var lead = '<p class="evb-note">Flow\\'s gamma set-up buys a stock within ' + w.maxPct + '% under its call wall (the strike with the most open calls), on the idea that dealers\\' hedging pulls the price there. This counts how often the wall is reached within ' + w.sessions + ' sessions, against how often other covered stocks reached a level the same distance away on the same days. Those shares ' + (w.target === 'wall' ? 'sell at the wall (switched back in Owner Settings).' : 'sell at the usual 3 ATR, not at the wall, since 22 December 2026.') + ' This count changes no trade.</p>';
+    var words = { collecting: 'Collecting', 'more-often': 'Reached more often: the wall may pull', 'no-more-often': 'No more often than chance' };
+    var row = function(label, x, sub){
+      x = x || {};
+      return '<tr><td><b>' + label + '</b><div class="crd-dim">' + sub + (x.waiting ? '; ' + x.waiting + ' still inside the ' + w.sessions + ' sessions' : '') + '</div></td><td class="num">' + (x.n || 0) + (x.names ? '<div class="crd-dim">' + x.names + ' stocks</div>' : '') + '</td><td class="num">' + (x.atrAway == null ? '—' : slpNum(x.atrAway, 1) + ' ATR') + '</td><td class="num">' + (x.reachedPct == null ? '—' : slpNum(x.reachedPct, 1) + '%') + '</td><td class="num">' + (x.basePct == null ? '—' : slpNum(x.basePct, 1) + '%') + '</td><td>' + (words[x.read] || words.collecting) + (x.read === 'collecting' || !x.read ? '<div class="crd-dim">an answer needs ' + (x.need || 0) + ' cases</div>' : x.t == null ? '' : '<div class="crd-dim">t ' + slpNum(x.t, 1) + '</div>') + '</td></tr>';
+    };
+    return lead + slpTable([['Cases'], ['Count', 1], ['Wall away', 1], ['Reached the wall', 1], ['Other stocks, same distance', 1], ['Read']],
+      row('The gamma set-up\\'s own trades', w.setup, 'Real and shadow trades') + row('Every stock near its wall', w.wide, 'Logged days since ' + escapeHtml(engDay(w.from))));
   }
   function engFindName(id){ var e = engFind(engState.data, id); return e ? e.name : String(id || ''); }
   // Market-risk tags (2026-11-26, log only): how many engine trades carry the

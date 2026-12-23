@@ -62,6 +62,10 @@ view.wideMomentum = { on: true, started: true, since: '2026-11-02', asOf: '2026-
   wide: { month: '2026-11', navNow: 103.2, retPct: 3.2, openPct: 1.1, hold: ['WIDE1', 'WIDE2'], why: null, ranked: 480, months: [] },
   covered: { month: '2026-11', navNow: 101.5, retPct: 1.5, openPct: 0.4, hold: ['COV1'], why: null, ranked: 70, months: [] },
   spy: { from: 600, now: 606, retPct: 1 }, note: 'Paper only: the Momentum rule on the wide list beside the same rule on the covered list.' };
+// The call-wall check (2026-12-22, read only): the fixture logs no walls, so
+// the page payload gets one finished read and one still collecting.
+assert.ok(view.wallCheck && !view.wallCheck.error && view.wallCheck.wide.read === 'collecting' && view.wallCheck.target === 'atr', 'the page file carries the call-wall check');
+view.wallCheck = { ...view.wallCheck, setup: { n: 6, need: 30, names: 6, atrAway: 0.8, reachedPct: 66.7, basePct: 70.1, t: -0.2, read: 'collecting', sameDay: 1, waiting: 2 }, wide: { n: 140, need: 100, names: 48, atrAway: 0.7, reachedPct: 68, basePct: 69.5, t: -1.4, read: 'no-more-often', sameDay: 9, waiting: 12 } };
 // Gate shadows (2026-12-03): the page file carries the scoreboard; the
 // fixture's walk has no news, event or credit read, so the page payload gets
 // a hand-made one in the shape gateScoreboard() writes.
@@ -110,6 +114,7 @@ const server = await startSiteServer({
     return scope === 'engines' ? fx.mirror : scope === 'all' ? allMirror : { scope: 'flagship', trades: [], rows: [] };
   },
 });
+const shippedHasWalls = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Do call walls pull the price?');
 const browser = await launchBrowser();
 let checks = 0;
 const check = (test, label) => { assert.ok(test, label); checks++; };
@@ -172,6 +177,14 @@ try {
       check(/Opposite sides of one stock/.test(opp) && /Pairs tagged/.test(opp), 'the opposite-sides scoreboard renders');
       check((await s.page.locator('#eng-all-opposite details:last-of-type tbody tr').count()) === Math.min(view.opposites.rows.length, 30), 'one row per tagged pair');
     } else check((await s.page.locator('#eng-all-opposite').count()) <= 1, 'no opposite pair: the section is empty or absent');
+    // The call-wall check (2026-12-22, read only). Checked only once app.js
+    // ships it, like the history standing table below.
+    if (!shippedHasWalls) console.log('NOTE shipped app.js trails its renderer (call-wall check); the next build regenerates it');
+    if (shippedHasWalls) {
+      const wallText = await s.page.locator('#eng-all-wall').innerText();
+      check(/Do call walls pull the price/i.test(wallText) && /sell at the usual 3 ATR, not at the wall/.test(wallText) && /This count changes no trade/.test(wallText), 'the call-wall check says what it is');
+      check(/No more often than chance/.test(wallText) && /an answer needs 30 cases/.test(wallText) && /2 still inside the 7 sessions/.test(wallText) && /69\.5%/.test(wallText), 'the call-wall check shows both rows');
+    }
     // Gate shadows (2026-12-03, measure only).
     const gatesText = await s.page.locator('#eng-all-gates').innerText();
     check(/What the news, event and credit gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
@@ -726,6 +739,11 @@ try {
       await s.page.locator('#eng-all-gates').screenshot({ path: resolve(output, 'gate-shadows-390-dark.png') });
       const wideG = await s.page.locator('#eng-all-gates').evaluate((el) => el.scrollWidth - el.clientWidth);
       check(wideG <= 1, 'phone: the gate scoreboard fits its width (' + wideG + 'px)');
+    }
+    if (shippedHasWalls) {
+      await s.page.locator('#eng-all-wall').screenshot({ path: resolve(output, 'call-walls-390-dark.png') });
+      const wideW = await s.page.locator('#eng-all-wall').evaluate((el) => el.scrollWidth - el.clientWidth);
+      check(wideW <= 1, 'phone: the call-wall check fits its width (' + wideW + 'px)');
     }
     await s.page.locator('#eng-all-webull .eng-wb-head + .acc-tscroll').screenshot({ path: resolve(output, 'webull-by-engine-390-dark.png') });
     for (const id of ['technicals', 'macro', 'flow', 'trend', 'momentum']) {
