@@ -19,7 +19,7 @@ import { trendRead, momentumRead, rotationRead, standCore, evalCore, ret12, ret1
 import { HEDGE, vixTrack, hedgePauseWhy, isTechName, basketVol, volScale, auxView, BOUNCE, bounceSkipWhy, breadthUnder50 } from "../lib/engines/hedge.mjs";
 import { ALLOC, allocObserve, allocDecide, allocKey, allocStamp, allocBook, allocPriorFrom, allocView, allocRowLive, emptyAlloc } from "../lib/engines/allocator.mjs";
 import { evalTechnicals, evalReversion, evalMacro, evalEarnings, evalFundamentals, evalFlow, evalDownside, DOWNSIDE, withSkips, thesisCheck } from "../lib/engines/signals.mjs";
-import { stepBook, emptyRecord, emptyState, engineTradeId, scalePlanFor, scaleOutCheck, tradeLedger, reviewTrade } from "../lib/engines/book.mjs";
+import { stepBook as stepBookActual, emptyRecord, emptyState, engineTradeId, scalePlanFor, scaleOutCheck, tradeLedger, reviewTrade } from "../lib/engines/book.mjs";
 import { LEAD_ENGINES, LEAD_CHOICES, LEAD_DEFAULT, parseLeads } from "../lib/engines/config.mjs";
 import { pickContract, quoteContract, contractKey, sharesContract, positionUsd, optionQty, contractsOf, exitFill, sizeOption, sizeShares, convictionRead, entryPxOf, flatPositionUsd, dteOf } from "../lib/engines/contracts.mjs";
 import { SIZE_WEIGHTS, premiumMaxQty, sideMaxPremiumUsd } from "../lib/engines/config.mjs";
@@ -53,6 +53,8 @@ import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
+import { STRADDLE } from "../lib/engines/straddle.mjs";
+import { EVENT_TRADES } from "../lib/engines/event-desk-trades.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
@@ -60,6 +62,14 @@ import "./rule-cards-smoke.mjs";
 let passed = 0;
 const ok = (name, fn) => { try { fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
 const okAsync = async (name, fn) => { try { await fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
+// Every run of the book in this file: no trade it opens may carry an ID that
+// is already on the record or that another trade of the same run carries.
+const stepBook = (state, record, input) => {
+  const out = stepBookActual(state, record, input), n = new Map();
+  for (const t of [...(record.open || []), ...(record.closed || [])]) n.set(t.tradeId, (n.get(t.tradeId) || 0) + 1);
+  for (const t of out?.opened || []) assert.equal(n.get(t.tradeId) || 1, 1, `two trades share the ID ${t.tradeId} (${t.setup})`);
+  return out;
+};
 
 // ---- synthetic data --------------------------------------------------------
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1511,6 +1521,41 @@ const honestInput = (views, over = {}) => {
   return bookInput(views, { chains: data, sizing: RISK, fillBasis: true,
     pick: (view, side, spec, c, o = {}) => pickContract(data[view.sym], side, contractFor(spec, c?.setup), { nowMs: ms, avoid: o.avoid || null, symbol: view.sym }), ...over });
 };
+ok("trade IDs: no two setups of an engine can make the same ID in one run", () => {
+  // The straddle and the event desk make their IDs in their own files.
+  const ending = (d) => (d.straddle ? STRADDLE.idSuffix : d.eventDesk ? EVENT_TRADES.idSuffix : d.idSuffix || null);
+  const tags = ENGINE_IDS.map((id) => ENGINES[id].tag);
+  assert.equal(new Set(tags).size, tags.length, "each engine has its own tag");
+  for (const id of ENGINE_IDS) {
+    const seen = new Map();
+    for (const [k, d] of Object.entries(ENGINES[id].setups || {})) {
+      const x = ending(d);
+      // An engine's own setups hold one trade a name between them, so they
+      // share the plain ID. A paper trial, or a setup with its own pool, can
+      // open the same name in the same run: it needs an ending of its own.
+      // "T" (a core top-up) and "L2" (a dip ladder add) are taken by the book.
+      if (d.trial || d.pool) assert.match(x || "", /^[A-Z]{2}$/, `${id} ${k}: a paper trial or a pooled setup needs its own idSuffix (two capital letters)`);
+      else { assert.equal(x, null, `${id} ${k}: one of the engine's own setups keeps the plain ID`); continue; }
+      // The event desk's two ideas share one ending: its file never opens an
+      // ID that is already open.
+      if (d.eventDesk) continue;
+      assert.ok(!seen.has(x) && x !== EVENT_TRADES.idSuffix, `${id} ${k}: the ending ${x} is taken by ${seen.get(x) || "the event desk"}`);
+      seen.set(x, k);
+    }
+  }
+  // Through the book: a washout opens its call, the call's shares twin and
+  // the RSI(2) dip trial's shares, all on one stock in one run.
+  const rec = emptyRecord(), out = stepBook(emptyState(), rec, honestInput({ CCC: V("CCC", { ...WASHOUT(), sma5: 95 }) }, { engines: ["reversion"], shares: true, specs: engineSpecs(undefined, undefined, { reversion: "both" }) }));
+  const of = (setup, shr) => out.opened.find((t) => t.setup === setup && isSharesTrade(t) === shr);
+  const call = of("oversold-bounce", false), twin = of("oversold-bounce", true), dip = of("rsi2-dip", true);
+  assert.equal(out.opened.length, 3);
+  assert.deepEqual([call.tradeId, twin.tradeId, dip.tradeId], ["REV:CCC-C-11/16/26-11:00", "REV:CCC-S-11/16/26-11:00", "REV:CCC-S-11/16/26-11:00-RD"]);
+  assert.equal(call.twin, twin.tradeId); assert.equal(twin.twinOf, call.tradeId);
+  // A trial trade saved before 2026-12-23 keeps the ID it was opened with.
+  const old = { ...dip, tradeId: "REV:CCC-S-11/16/26-11:00" }, rec2 = { ...emptyRecord(), open: [old] };
+  const later = stepBook(emptyState(), rec2, bookInput({ CCC: V("CCC", { ...WASHOUT(), sma5: 95 }) }, { engines: ["reversion"], shares: true, marksOnly: true, nowIso: NOW_PM, late: true }));
+  assert.equal(later.opened.length, 0); assert.deepEqual([...rec2.open, ...rec2.closed].map((t) => t.tradeId), ["REV:CCC-S-11/16/26-11:00"]);
+});
 ok("honest: the exit fill is the chain's bid, else the mid less half the entry spread", () => {
   assert.deepEqual(exitFill({ mid: 2, bid: 1.9, ask: 2.1, source: "chain" }, { spreadPct: 10 }), { px: 1.9, basis: "bid" });
   assert.deepEqual(exitFill({ mid: 2, source: "model" }, { spreadPct: 10 }), { px: 1.9, basis: "est" });
