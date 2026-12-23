@@ -7051,13 +7051,17 @@ ${renderExportBindings()}
 
     var metrics = '';
     metrics += fundMetric('Market cap', fmtBigDollars(f.marketCap));
-    metrics += fundMetric('Trailing P/E', f.trailingPE != null ? f.trailingPE.toFixed(1) : null);
+    // Four companies: the same figure without the gain on their stakes in
+    // other companies (lib/stake-gains.mjs), which is the one scored.
+    var stake = f.stakeGains || null;
+    var stakeSub = function(txt){ return ' <span class="opt-fund-metric-sub">' + txt + ' without stake gains</span>'; };
+    metrics += fundMetric('Trailing P/E', f.trailingPE != null ? f.trailingPE.toFixed(1) + (stake && !stake.pending && stake.peCore != null ? stakeSub(stake.peCore.toFixed(1)) : '') : null);
     metrics += fundMetric('Forward P/E', f.forwardPE != null ? f.forwardPE.toFixed(1) : null);
     metrics += fundMetric('PEG', f.pegRatio != null ? f.pegRatio.toFixed(2) : null);
     metrics += fundMetric('Price / Sales', f.priceToSales != null ? f.priceToSales.toFixed(2) : null);
     metrics += fundMetric('Revenue growth YoY · Yahoo snapshot', f.revenueGrowthYoy != null ? f.revenueGrowthYoy.toFixed(1) + '%' : null,
       f.revenueGrowthYoy != null ? (f.revenueGrowthYoy > 0 ? 'pos' : 'neg') : null);
-    metrics += fundMetric('EPS growth YoY · Yahoo snapshot', f.earningsGrowthYoy != null ? f.earningsGrowthYoy.toFixed(1) + '%' : null,
+    metrics += fundMetric('EPS growth YoY · Yahoo snapshot', f.earningsGrowthYoy != null ? f.earningsGrowthYoy.toFixed(1) + '%' + (stake && !stake.pending && stake.growthCore != null ? stakeSub(stake.growthCore.toFixed(1) + '%') : '') : null,
       f.earningsGrowthYoy != null ? (f.earningsGrowthYoy > 0 ? 'pos' : 'neg') : null);
     metrics += fundMetric('Profit margin', f.profitMargin != null ? f.profitMargin.toFixed(1) + '%' : null,
       f.profitMargin != null ? (f.profitMargin > 10 ? 'pos' : f.profitMargin < 0 ? 'neg' : null) : null);
@@ -7109,6 +7113,11 @@ ${renderExportBindings()}
       if (surprise) lqVal += ' <span class="opt-fund-metric-sub">(' + surprise + ')</span>';
       var lqLabel = 'Reported quarter EPS' + (lq.date ? ' · quarter ended ' + lq.date : ' · period unavailable');
       metrics += fundMetric(lqLabel, lqVal, beatTone);
+    }
+    if (stake && stake.pretax != null){
+      metrics += fundMetric((stake.pretax < 0 ? 'Loss' : 'Gain') + ' on stakes in other companies · quarter ended ' + stake.asOf,
+        fmtBigDollars(Math.abs(stake.pretax)) + ' <span class="opt-fund-metric-sub">before tax; EPS $' + stake.epsCore.toFixed(2) + ' without it, $' + stake.eps.toFixed(2) + ' reported'
+        + (stake.pending ? ' · the newest quarter is not filed yet' : '') + '</span>');
     }
     if (f.nextEarningsDate){
       // Yahoo sometimes lags rolling this forward after a report, leaving a past
@@ -38076,6 +38085,8 @@ ${renderExportBindings()}
     { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
+    // Profit without gains on stakes in other companies (lib/stake-gains.mjs), stamped from 2027-01-20.
+    { key:'stakegains', get:function(e){ return (e && typeof e.stakeGainsVersion === 'string' && e.stakeGainsVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
     { key:'dte', get:function(e){ return (e && typeof e.dtePolicyVersion === 'string' && e.dtePolicyVersion) || ''; } },
     // Owner risk dial (lib/owner-controls.mjs, from 2026-11-19): Safer is the
@@ -38149,6 +38160,8 @@ ${renderExportBindings()}
     // No fixed date: the divider dates from the first trade under the rule.
     newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    stakegains: { '2027-01-20-profit-without-stake-gains': { note:'Amazon, Alphabet, Nvidia and Microsoft are scored on profit without the gains and losses on their stakes in other companies (Anthropic, SpaceX, OpenAI): EPS growth, the earnings surprise and the P/E' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
     graderctx: { '2026-12-01-full:crowd,news,valuation,market,engines': { since:'2026-12-01', note:'The AI grader reads the full picture: crowd and debt stress, labeled news events with the priced-in check, the Valuation lab, the market type and market-fall odds, and the strategy engines on the name' }, '2026-12-04-full:crowd,news,valuation,market,engines,chart': { note:'The AI grader also reads the code chart read: trend votes (moving averages, regression line, ADX, Supertrend, Ichimoku, swings), volume (on-balance volume, money flow), the Fibonacci leg and the nearest support and resistance zones' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history': { note:'The AI grader also reads one history line: where the 10-year yield, fed funds, the curve, the Baa spread, CPI inflation, VIX and Fear & Greed sit in their own 1-year, 10-year and full history' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,history,broker': { note:'The AI grader also reads one history line (where rates, spreads, inflation, VIX and Fear & Greed sit in their own history) and one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time' }, '2026-12-10-full:crowd,news,valuation,market,engines,chart,broker': { note:'The AI grader also reads one tastytrade line: IV with its rank and percentile over the past year, 30-day realized vol and the gap, IV by expiry, beta, borrow and the next report time; report times missing from our sources come from tastytrade' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,memory': { note:'The AI grader also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory': { since:'2026-12-22', note:'The AI grader’s valuation line also says how often companies growing as fast went on to deliver the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' }, '2026-12-22-full:crowd,news,valuation,market,engines,chart,history,broker,outside,memory,group': { since:'2026-12-22', note:'The AI grader also reads whether a news story is priced in after the market’s and the stock’s group’s moves, and how often companies growing as fast delivered the growth today’s price needs. It also reads one memory line for memory and storage makers (MU, SNDK, WDC): the memory-turn flag from the RAM prices page, the 30-day DRAM spot change, the spot premium over contract and the latest change in Korean chip exports. The first read with these numbers is the next weekly RAM prices run (Friday Dec 25, 11:30 ET, sooner if that job is run by hand), so trades opened under this divider before then had no memory line. A crowd number we do not have is now left out instead of read as 0 (every name had read a 0.0% borrow fee)' } },

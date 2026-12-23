@@ -584,7 +584,7 @@ function engEvidenceNote(t){
     var num0 = function(v){ return v == null ? '—' : slpNum(v, 0); };
     var row = function(r){
       var facts = r.facts || {}, bits = [];
-      if (facts.epsYoy != null) bits.push('EPS ' + (facts.epsYoy >= 0 ? '+' : '') + slpNum(facts.epsYoy, 0) + '% on the year');
+      if (facts.epsYoy != null) bits.push('EPS ' + (facts.epsYoy >= 0 ? '+' : '') + slpNum(facts.epsYoy, 0) + '% on the year' + (facts.stake ? ' without gains on stakes in other companies' : ''));
       if (facts.beats4 != null) bits.push(facts.beats4 + ' beats, ' + (facts.misses4 || 0) + ' misses in 4');
       if (facts.fwdPE != null && facts.groupPE != null) bits.push('P/E ' + slpNum(facts.fwdPE, 1) + ' vs ' + slpNum(facts.groupPE, 1) + ' for its group');
       var where = r.enter === 'call' ? engPill('Can open a ' + engRankUp(e), 'evb-s-pass') : r.enter === 'put' ? engPill(engRankPutDown(e) ? 'Can open a put in a downtrend' : 'Can open a put', 'evb-s-fail') : r.zone === 'top' ? '<span class="crd-dim">Top third: kept if held</span>' : r.zone === 'bottom' ? '<span class="crd-dim">Bottom third: kept if held</span>' : '<span class="crd-dim">Middle</span>';

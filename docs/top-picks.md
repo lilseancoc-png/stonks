@@ -2545,6 +2545,68 @@ divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
 `FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
 `node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
+## Profit without gains on stakes in other companies, January 20, 2027
+
+Amazon, Alphabet, Nvidia and Microsoft own pieces of companies like Anthropic,
+SpaceX and OpenAI, and accounting rules put a change in the price of those
+pieces into the owner's profit. In the June 2026 quarter that was $99.0 billion
+before tax at Alphabet, $6.26 of its $9.11 a share, and Amazon's EPS "grew"
+242% while its operating income grew 43%. The next quarter Alphabet's EPS "fell"
+26%, and in 2027 the June quarter will look like a collapse.
+`lib/stake-gains.mjs` takes the one filed line out, after 22% tax.
+
+| Company | The line in its income statement or cash flow |
+| --- | --- |
+| Amazon | Other income (expense), net |
+| Alphabet | Gain (loss) on equity securities, net |
+| Nvidia | Gains from equity securities, net |
+| Microsoft | Other income (expense), net (its share of OpenAI's results, investment gains and its small net interest) |
+
+- **What reads it:** the EPS growth, Earnings surprise and P/E votes, the
+  estimate vote used when there is no guidance, the sector's middle P/E, the
+  trajectory arrow, Stock Picks' and Sector Rotation's P/E, margin and estimate
+  checks, the AI grader's and the news judgment's fact lines (both figures), the
+  Fundamentals engine's rank (docs/engines.md), the market stories' earnings
+  check, the Factor lab's margin and the Valuation lab's trailing figures. Read
+  these fields through `coreFundamentals(f)` in any new score, and a stored
+  report through `coreReport`.
+- **What keeps the reported figure:** return on equity, the PEG (the data
+  vendor's own ratio on five-year expected growth, not rebuilt here), the P/E
+  history bands, the stock page's reported numbers, the fundamentals history
+  file, the Unified Signal's earnings line, which compares a surprise with the
+  stock's own past ones, and the Earnings engine, which trades the price gap.
+- **Where the numbers come from:** nine quarters to October 2026 typed in from
+  the companies' own releases (`FILED`). A newer quarter comes from the same
+  line in the company's SEC data (three small reads when a new quarter is out,
+  else once a week), taken only when that data gives back the typed quarters.
+  A changed tag, a restatement or a stock split logs a warning and stops the
+  read; then add the quarter to `FILED` by hand.
+- **Report day:** the release comes out before the filing. Until the filing is
+  in, the gain is unknown, so that company's growth, surprise and P/E score 0
+  and its profit margin is blank. The four usually file within a day or two.
+- **The surprise:** the stored actual may or may not hold the gain (it does for
+  Alphabet, not for Amazon's June 2026 quarter). It is set against the filed EPS
+  with and without the gain, and the gain comes out only when it was in.
+- **Only these four.** Net income and operating income growth differ by 25
+  points or more in 26% of S&P 500 stock-months, mostly from taxes and
+  write-downs, so nothing is stripped by formula from any other stock.
+
+Old and new points from the three votes together (growth, surprise, P/E):
+
+| | After the June 2026 quarter | After the September 2026 quarter |
+| --- | --- | --- |
+| Amazon | 2 to 1 (growth 242% to 21%) | 0 to 2 (growth -3% to 59%) |
+| Alphabet | 4 to 1 (growth 294% to 27%, surprise +216% to -2%) | -1 to 1 (growth -26% to 22%, surprise -28% to -9%) |
+| Nvidia | 2 to 2 (growth 128% to 119%) | 3 to 3 (growth 108% to 110%) |
+| Microsoft | 3 to 0 (growth 32% to 16%, surprise +13% to +4%) | 2 to 1 (growth 32% to 20%) |
+
+This makes the votes say what they are meant to say. It is not a claim that the
+picks earn more: over 2011-2026 neither growth rate predicted the next one to
+three months. New record trades carry `stakeGainsVersion`, and the Track Record
+draws a dated divider (`ACC_RULE_DIMS` key `stakegains`). Kill switch: Owner
+Settings `PROFIT_WITHOUT_STAKE_GAINS`. No AI call. Test:
+`node scripts/stake-gains-smoke.mjs` (run by `quant-labs-smoke`).
+
 ## ML ranker shadow key, December 4, 2026
 
 Owner decision (ML roadmap R2): build the ML ranker as a shadow signal only.

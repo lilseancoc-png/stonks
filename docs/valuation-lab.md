@@ -175,6 +175,14 @@ margin says which figure is used. A company whose four newest quarters do not ca
 numbers keeps the reported one. In an investment phase only capital spending comes back into
 the margin, not the stock pay.
 
+**Gains on stakes in other companies are left out** (2027-01-20, `lib/stake-gains.mjs`,
+switch `PROFIT_WITHOUT_STAKE_GAINS`; Amazon, Alphabet, Nvidia and Microsoft only). Trailing
+EPS and P/E, net margin, net income, this year's EPS growth and the last four beats are read
+without the filed gain or loss, after 22% tax. A note under the inputs and a line in "Why it
+trades here" say how much came out. Until a new quarter's filing shows its gain, the
+four-quarter profit figures are blank. Return on equity and the P/E history keep what was
+reported.
+
 **Growth the price needs, against history** (`lib/valuation-base-rates.mjs`, switch
 `VALUATION_OUTSIDE_VIEW`). The lab solves for the sales growth today's price needs and states
 it as an average a year over five years, because the first-year rate fades. It then looks up

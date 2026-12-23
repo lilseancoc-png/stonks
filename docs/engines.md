@@ -2766,6 +2766,34 @@ read on 2028-06-16 from the Factor lab's weekly rows, which log both yields
 (`fcfPay`, `fcfRep`): the one after stock pay should rank stocks better by
 0.005 in rank correlation.
 
+## Profit without gains on stakes in other companies (2027-01-20)
+
+Rules step 34 (`STAKE_GAIN_PACK`, key `|stakegain:`, Fundamentals only), switch
+`PROFIT_WITHOUT_STAKE_GAINS` (one switch for the whole site, Owner Settings, Top
+Picks). The rank's EPS growth, growth speeding up and beats less misses are read
+without the filed gain or loss on stakes in other companies, for Amazon,
+Alphabet, Nvidia and Microsoft only (`coreReports` in `lib/stake-gains.mjs`,
+docs/top-picks.md "Profit without gains on stakes in other companies"). The view
+carries both reads (`fund.core` as reported, `fund.own` without the gains) and
+the engine's `stakeGains` rule picks one, live and in the replay
+(`lib/engines/backtest.mjs`).
+
+On those two growth numbers alone Amazon moves from 1st to 40th of 63 after the
+June 2026 reports and from 59th to 16th after September's, Alphabet from 2nd to
+38th and from 61st to 41st. The other earnings, quality and price numbers dilute
+that in the live rank, and other stocks move a place or so around them. A report
+whose filing is not in yet is left out, so the stock keeps its place until the
+gain is known. A row read this way carries `stake`, and only that stock's row
+refreshes when the switch changes. A holding that leaves the top third closes as
+`rank-out`, so the day this goes live can close a holding in one of the four.
+Entry, exits, slots and sizing are unchanged. Return on equity stays as reported,
+and the Earnings engine still reads the reported surprise.
+
+Its [rule card](#rule-cards-2026-12-22) is read on 2028-03-17: the growth the
+rank reads for the four should move 38 points less from one report to the next
+than the reported growth does (in the filed quarters so far it moved 14 against
+91). Tests: `node scripts/stake-gains-smoke.mjs`, `node scripts/engines-smoke.mjs`.
+
 ## Midday options and close entries (2026-12-22)
 
 The owner picked two changes from the entry timing research (Claude Doc
