@@ -2334,7 +2334,13 @@ average of all 19 check days, with a worst drop no deeper.
 | Trend follower | 11.60% to 13.86% | 12.83% | 13.15% | -30.2% | -29.1% | 0.32 off, miss |
 
 The Trend follower landed just past the limit, on the good side, so it keeps
-one check a month. A year of one check day lands on average 5.7 points from the
+one check a month. Two things to know before moving it: its day now, the
+month-end, did best of all 19 (13.86% a year), which is luck and not a reason to
+stay, but it does mean the parts would have earned less than that day did; and
+four parts starting one to three sessions later landed 0.06 below to 0.53 above
+the average (three parts on days 4, 9 and 14: 0.25 below).
+
+A year of one check day lands on average 5.7 points from the
 average day on Momentum and 3.5 on the Rotation; a year of the parts 1.6 and
 1.2. Do not read the small gaps above as precision: parts starting one or two
 sessions later made 9.67% and 11.82% on Momentum. The parts are not expected to
