@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { classifyTheme, themeFor, linksFor, companyMatches, leaderTerms, titleSimilarity, THEME_CAPS, withoutDeadlines, isExcludedContract } from '../lib/prediction/catalog.mjs';
 import { kalshiProb, polyQuote, kalshiCandleProb, createClient } from '../lib/prediction/venues.mjs';
 import { kalshiCandidates, polyCandidates, pickFromEvent, selectContracts } from '../lib/prediction/select.mjs';
-import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries } from '../lib/prediction/history.mjs';
+import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries, hourlySeries } from '../lib/prediction/history.mjs';
 import { analyzeReactions, bhAdjust, signFlipP, findJumps, mergeJumps, familyCut, corrP, tTwoSidedP } from '../lib/prediction/reactions.mjs';
 import { ladderRead, actualFromSettled, settleConsensus, consensusRows, consensusTest, expectedFromSnaps } from '../lib/prediction/consensus.mjs';
 import { updatePredictionState, bakeMaxMs, BAKE_MAX_MS, BAKE_MAX_MS_DECISION, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, fedNextDecision, provenSign, predictionContextFor, predictionGraderLines, pricesFromChains, PREDICTION_KEY, PREDICTION_OWNER_KEY, PREDICTION_STATE_KEY } from '../lib/prediction/index.mjs';
@@ -326,39 +326,66 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: "invalid filters: 'startTs' and 'endTs' interval is too long" }), headers: { get: (h) => (h === 'retry-after' ? '2' : null) } });
   try {
     let e5 = null;
-    try { await createClient().get('https://clob.polymarket.com/prices-history?market=x'); } catch (e) { e5 = e; }
+    try { await createClient().get('https://data-api.polymarket.com/v2/prices-history?token_id=x'); } catch (e) { e5 = e; }
     ok('an error names the venue reason', e5?.status === 400 && /HTTP 400 \(invalid filters/.test(e5.message) && e5.retryAfterMs === 2000);
     globalThis.fetch = async () => ({ ok: false, status: 403, text: async () => '<!DOCTYPE html><html>blocked</html>', headers: { get: () => null } });
-    try { await createClient().get('https://clob.polymarket.com/x'); } catch (e) { e5 = e; }
+    try { await createClient().get('https://data-api.polymarket.com/x'); } catch (e) { e5 = e; }
     ok('an HTML error page adds nothing to the message', e5?.message === 'HTTP 403');
   } finally { globalThis.fetch = realFetch; }
   await sleep(1);
-  // A Polymarket range read refused with 400 falls back to one whole-history read.
+  // Polymarket's price history (the Data API since the CLOB's was retired on
+  // 2026-12-11): one whole-life read, then 15-day pieces of 30-minute prices.
   const dayS = 86400;
   const nowS = Math.floor(NOW / 1000);
+  const T0 = Date.parse('2026-11-12T20:30:00Z') / 1000; // 15:30 ET, a bucket's start
+  const poly = (id, extra) => ({ id: `P:${id}`, venue: 'polymarket', marketId: String(id), tokenId: `tok${id}`, status: 'open', theme: 'macro', title: 'Q', addedAt: new Date(NOW - 2 * DAY).toISOString(), last: { p: 0.5 }, ...extra });
   const prior = {
     version: 1, discoveredDate: etDate(NOW), candidates: [], venues: {}, consensus: { events: {}, settledCheck: {} },
     contracts: {
-      'P:1': { id: 'P:1', venue: 'polymarket', marketId: '1', tokenId: 'tok1', status: 'open', theme: 'macro', title: 'Q', addedAt: new Date(NOW - 2 * DAY).toISOString(), openTime: new Date(NOW - 200 * DAY).toISOString(), last: { p: 0.5 } },
-      'P:2': { id: 'P:2', venue: 'polymarket', marketId: '2', tokenId: 'tok2', status: 'open', theme: 'macro', title: 'R', addedAt: new Date(NOW - 9 * DAY).toISOString(), last: { p: 0.4 }, backfill: { done: true, partial: true, errors: 2, lastError: 'HTTP 429' } },
+      'P:1': poly(1, { openTime: new Date(NOW - 200 * DAY).toISOString() }),
+      'P:2': poly(2, { addedAt: new Date(NOW - 9 * DAY).toISOString(), openTime: new Date(NOW - 20 * DAY).toISOString(), backfill: { done: true, errors: 1, lastError: 'HTTP 410 (CLOB price history has been retired)' } }),
+      'P:3': poly(3, { openTime: new Date(NOW - 5 * DAY).toISOString() }),
     },
   };
   const urls = [];
+  const point = (t, price, resolution_seconds = 1800) => ({ timestamp: t, price, resolution_seconds });
   const fetch6 = async (url) => {
     urls.push(url);
-    if (/prices-history/.test(url)) {
-      if (/interval=max/.test(url)) return { history: [{ t: nowS - 400 * dayS, p: 0.1 }, { t: nowS - 30 * dayS, p: 0.3 }, { t: nowS - 2 * dayS, p: 0.45 }] };
-      throw Object.assign(new Error('HTTP 400'), { status: 400 });
+    const u = new URL(url), q = u.searchParams;
+    if (u.pathname === '/v2/prices-history') {
+      if (q.get('token_id') === 'tok3') throw Object.assign(new Error('HTTP 400'), { status: 400 });
+      if (q.get('interval') === 'max') {
+        // Two pages, oldest first.
+        if (!q.get('cursor')) return { data: [point(nowS - 400 * dayS, 0.1, 43200)], pagination: { has_more: true, next_cursor: 'c 2' } };
+        return { data: [point(nowS - 150 * dayS, 0.3, 43200)], pagination: { has_more: false, next_cursor: null } };
+      }
+      const start = Number(q.get('start')), end = Number(q.get('end'));
+      const rows = [point(T0 - 3 * dayS, 0.41), point(T0, 0.45), point(T0 + 1800, 0.6), point(T0 + 4000, 1, 0)].filter((r) => r.timestamp >= start && r.timestamp < end);
+      return { data: rows, pagination: { has_more: false, next_cursor: null } };
     }
     if (/gamma-api/.test(url)) return [];
     return { events: [], markets: [], series: [] };
   };
   const r6 = await updatePredictionState({ prior, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6 });
+  const hist = urls.filter((u) => /prices-history/.test(u)).map((u) => new URL(u));
+  const ranges = hist.filter((u) => u.searchParams.has('start')).map((u) => Number(u.searchParams.get('end')) - Number(u.searchParams.get('start')));
+  ok('Polymarket history is read from the Data API, never the retired CLOB path', hist.length > 0 && hist.every((u) => u.hostname === 'data-api.polymarket.com' && u.searchParams.has('token_id')) && !urls.some((u) => /clob\./.test(u)));
+  ok('no history request is wider than 15 days', ranges.length >= 6 && Math.max(...ranges) <= 15 * dayS);
   const c6 = r6.state.contracts['P:1'];
-  ok('a refused range read falls back to one whole-history read', urls.some((u) => /tok1&interval=max&fidelity=1440/.test(u)) && c6.backfill?.done === true && c6.backfill.coarse === true && !c6.backfill.partial);
-  ok('the whole-history read keeps only the last year', dailyAt(c6, etDate((nowS - 30 * dayS) * 1000 - 1000))?.p === 0.3 && !dailyAt(c6, etDate((nowS - 400 * dayS) * 1000 - 1000)));
+  ok('an older market gets one whole-life read, page by page', hist.filter((u) => u.searchParams.get('token_id') === 'tok1' && u.searchParams.get('interval') === 'max').length === 2 && hist.some((u) => u.searchParams.get('cursor') === 'c 2') && c6.backfill?.done === true && !c6.backfill.partial);
+  ok('the whole-life read keeps only the last year, as chart values', dailyAt(c6, etDate((nowS - 150 * dayS + 43200) * 1000 - 1000))?.p === 0.3 && dailyAt(c6, etDate((nowS - 150 * dayS + 43200) * 1000 - 1000)).q === 0 && !dailyAt(c6, etDate((nowS - 400 * dayS) * 1000)));
+  ok('the 15:30 bucket is the 16:00 ET close; the bucket after it is not', dailyAt(c6, '2026-11-12')?.p === 0.45 && dailyAt(c6, '2026-11-12').q === 1);
+  ok('a quiet market keeps its last price until the next trade', dailyAt(c6, '2026-11-10')?.p === 0.41 && dailyAt(c6, '2026-11-11')?.p === 0.41);
+  ok('the payout a settled market ends with is not a price', !hourlySeries(c6).some(([, p]) => p === 1) && dailySeries(c6).every(([, p]) => p < 1));
   const c7 = r6.state.contracts['P:2'];
-  ok('a fill given up on a rate limit gets one more go', urls.some((u) => /market=tok2/.test(u)) && c7.backfill?.retried === true && c7.backfill.done === true);
+  ok('a fill that ended on the retired path is read again', hist.some((u) => u.searchParams.get('token_id') === 'tok2') && c7.backfill?.v2 === true && c7.backfill.done === true && !c7.backfill.lastError && dailyAt(c7, '2026-11-12')?.p === 0.45);
+  const c8 = r6.state.contracts['P:3'];
+  ok('a refused read is marked, and asked once more at most (the week top-up)', c8.backfill?.done === true && c8.backfill.partial === true && c8.topUpDate === etDate(NOW) && hist.filter((u) => u.searchParams.get('token_id') === 'tok3').length === 2);
+  // A quiet market's missed closes: the stored close stands until the next trade.
+  const gap = { ...poly(4), backfill: { done: true }, d0: '2026-11-05', dv: [0.35], dq: '1' };
+  const r7 = await updatePredictionState({ prior: { ...prior, contracts: { 'P:4': gap } }, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6 });
+  const c9 = r7.state.contracts['P:4'];
+  ok('missed closes are filled from the last week', dailyAt(c9, '2026-11-08')?.p === 0.35 && dailyAt(c9, '2026-11-11')?.p === 0.41 && dailyAt(c9, '2026-11-12')?.p === 0.45 && c9.topUpDate === etDate(NOW));
 }
 
 // ---- Kalshi discovery: core series first, a cut-short listing read again ----
@@ -382,11 +409,60 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const fedIds = Object.keys(d1.state.contracts).filter((id) => id.startsWith('K:KXFEDDECISION-26DEC'));
   ok('an event found by both reads is kept once', fedIds.length === new Set(fedIds).size && fedIds.length >= 2);
   ok('a Kalshi listing cut short is not marked as read for the day', d1.state.discoveredDate !== etDate(NOW) && d1.state.discoveryTries?.n === 1);
-  const d2 = await updatePredictionState({ prior: d1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
-  const d3 = await updatePredictionState({ prior: d2.state, nowMs: NOW + 7200000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
-  ok('after three tries in a day the cut-short listing stands', d2.state.discoveredDate !== etDate(NOW) && d3.state.discoveredDate === etDate(NOW + 7200000) && !d3.state.discoveryTries);
+  let dn = d1;
+  const tryDates = [];
+  for (let i = 1; i < 6; i += 1) {
+    dn = await updatePredictionState({ prior: dn.state, nowMs: NOW + i * 600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
+    tryDates.push(dn.state.discoveredDate);
+  }
+  ok('after six tries in a day the cut-short listing stands', tryDates.slice(0, 4).every((d) => d !== etDate(NOW)) && tryDates[4] === etDate(NOW) && !dn.state.discoveryTries && !dn.state.kalshiListing);
   const full = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch });
   ok('a complete listing is read once a day', full.state.discoveredDate === etDate(NOW) && !full.state.discoveryTries);
+  // Source health sees refused reads and a list cut short (2026-12-22).
+  ok('a cut-short list and its refused page are counted for source health', d1.status.venues.kalshi.cutShort === true && d1.status.venues.kalshi.errors >= 1);
+  ok('a complete list is not flagged', !full.status.venues.kalshi.cutShort && full.status.venues.kalshi.errors === 0);
+  const pubCut = buildPredictionPublic(d1.state, d1.status, { nowMs: NOW });
+  ok('the public venue block carries the count and the flag', pubCut.venues.kalshi.cutShort === true && pubCut.venues.kalshi.errors >= 1 && /^kalshi: /.test(pubCut.venues.kalshi.firstError || ''));
+  // A listing longer than the page cap goes on from its cursor next build
+  // (same min_close_ts), and the day is read once the list ends.
+  const longLog = [];
+  const longList = (url) => {
+    const u = new URL(url);
+    if (u.hostname.includes('kalshi') && u.pathname.endsWith('/events') && u.searchParams.get('status') === 'open' && !u.searchParams.get('series_ticker')) {
+      longLog.push(u);
+      const at = Number((u.searchParams.get('cursor') || 'c0').slice(1));
+      const next = at + 1;
+      return Promise.resolve({ events: at === 0 ? kalshiEvents : [], cursor: next < 45 ? `c${next}` : '' });
+    }
+    return fakeFetch(url);
+  };
+  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const firstMin = longLog[0].searchParams.get('min_close_ts');
+  ok('a listing past the page cap keeps its cursor for the next build', r1.state.kalshiListing?.cursor === 'c30' && r1.state.kalshiListing.pages === 30 && r1.state.discoveredDate !== etDate(NOW));
+  const seen1 = longLog.length;
+  const r2 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const resumed = longLog[seen1];
+  ok('the next build goes on from that cursor with the same min_close_ts', resumed.searchParams.get('cursor') === 'c30' && resumed.searchParams.get('min_close_ts') === firstMin && longLog.length - seen1 === 15);
+  ok('the day is read once the list ends', r2.state.discoveredDate === etDate(NOW) && !r2.state.kalshiListing && !r2.state.discoveryTries);
+  ok('contracts found in the first part are kept', Object.keys(r2.state.contracts).some((id) => id.startsWith('K:KXFEDDECISION-')));
+  // A stored cursor from another day is not used.
+  const stale = JSON.parse(JSON.stringify(r1.state));
+  stale.kalshiListing.date = '2000-01-01';
+  const seen2 = longLog.length;
+  await updatePredictionState({ prior: stale, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  ok('a cursor from another day is ignored', !longLog[seen2].searchParams.get('cursor'));
+  // A cursor Kalshi refuses: start from the top in the same build.
+  const refuseLog = [];
+  const refuse = (url) => {
+    const u = new URL(url);
+    if (u.hostname.includes('kalshi') && u.pathname.endsWith('/events') && u.searchParams.get('status') === 'open' && !u.searchParams.get('series_ticker')) {
+      refuseLog.push(u);
+      if (u.searchParams.get('cursor') === 'c30') return Promise.reject(Object.assign(new Error('HTTP 400'), { status: 400 }));
+    }
+    return longList(url);
+  };
+  const r3 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: refuse });
+  ok('a refused stored cursor reads the list from the top in the same build', refuseLog.length === 31 && !refuseLog[1].searchParams.get('cursor') && r3.state.kalshiListing?.cursor === 'c30' && r3.state.kalshiListing.pages === 30);
   // The Fed decision is kept even when the Fed topic list is full.
   const busy = {};
   for (let i = 0; i < 12; i += 1) busy[`P:f${i}`] = { id: `P:f${i}`, venue: 'polymarket', theme: 'fed', status: 'open' };

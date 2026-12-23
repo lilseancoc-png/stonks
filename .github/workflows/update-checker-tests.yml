@@ -65,6 +65,15 @@ jobs:
           npm run test:workflow-schedules
           npm run test:top-picks-watchdog
           node scripts/sports-on-time-smoke.mjs
+          node scripts/sports-sunday-smoke.mjs
+          # Data collection fixes (2026-12-22): Yahoo lockout breaker, scans
+          # on a moved main, the same-evening collect-or-lose check, the 7 PM
+          # after-hours read and the once-a-day AI CapEx SEC read.
+          node scripts/yahoo-lockout-smoke.mjs
+          node scripts/scan-on-current-main-smoke.mjs
+          node scripts/collect-or-lose-smoke.mjs
+          node scripts/earnings-after-hours-smoke.mjs
+          npm run test:ai-capex
           npm run test:owner-settings
       - name: Verify the MCP server
         # Tool list, auth and the portable 1,024-character tool description
