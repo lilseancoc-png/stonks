@@ -1332,8 +1332,14 @@ something visible.
   numbers; `lib/sports/ai-notes-collect.mjs` builds the items). The paragraph
   is 2 to 4 sentences, no advice. `checkNote` throws it away when it holds a
   number or a capitalized name that is not in the facts, or is a list or too
-  long; the template reasons then stay. A paragraph is written again only
-  when its facts change (hash per item), so quiet items cost nothing.
+  long. Since 2026-12-23 the prompt also gives the teams' full names (the
+  facts name teams by code only, and a full name used to count as made up),
+  a paragraph that is thrown away is asked once more, told what was wrong,
+  and the scan log counts why paragraphs were lost and which kind of error a
+  call hit (never the text). After three scans with the same facts and no
+  usable paragraph it stops trying (`AI_NOTES.maxMisses`); the template
+  reasons stay. A paragraph is written again only when its facts change (hash
+  per item), so quiet items cost nothing.
 - **Where it is kept.** `<sport>/ai-notes.json` (own lease
   `sports-ai-notes`; best bets and game cards kept 2 days, picks and the
   study 21, Sleeper 3; 1,500 at most). Sleeper flags carry theirs inside
@@ -1347,7 +1353,7 @@ something visible.
   no AI call.
 - **Cost.** About $0.0002 a paragraph at Haiku's prices; a busy day is a few
   cents. Hard caps: Sports' own $0.25 an ET day (`SPORTS_AI_MAX_USD`, at most
-  $2), 30 calls a sport a scan, and the site's daily AI budget (the scan reads
+  $2), 30 paragraphs a sport a scan (at most two calls each), and the site's daily AI budget (the scan reads
   the bake's `ai-usage.json` and stops when the site plus Sports would pass
   it). Sports spend is not yet on the Running costs page.
 - **Switch.** Owner Settings site switch `SPORTS_AI_NOTES` (Vercel `0` too):
