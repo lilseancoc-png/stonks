@@ -155,6 +155,21 @@ await ok("engine trades the hold kept from being sent stay on the record; real m
   assert.equal(Object.values(kinds(old)).includes("held"), false);
 });
 
+await ok("sold by the old version first (closed, still marked, no code): the mark clears, buys restart, held trades stay on the record", async () => {
+  const { w } = await stuck({ execution: { ...ON, saleHold: false } }), b = pick("BBB", "2026-12-16T19:00:00Z"), off = { ...ON, saleHold: false };
+  await w.run("2026-12-16T19:02:00Z", [b], [SOLD], off); await w.run("2026-12-16T21:05:00Z", [b], [SOLD], off);
+  w.refuse.clear(); await w.run("2026-12-17T15:12:00Z", [], [SOLD], off); w.fill("2026-12-17T15:12:05Z"); await w.run("2026-12-17T15:15:00Z", [], [SOLD], off);
+  const t = w.of(AAA); assert.equal(t.state, "closed"); assert.equal(t.openQty, 0);
+  // What the version before this change leaves behind after the same sale.
+  Object.assign(t, { needsReview: true, reviewCode: null, note: "Exit still unfilled after 12 attempts this session; check Webull. Last DAY order remains monitored." });
+  delete w.L.saleHoldStampedIso; delete w.of(b).saleHold; w.of(b).engine = "flow";
+  const held = () => webullSettleMap(w.L, Date.parse("2026-12-18T15:00:00Z")).get(pickTradeId(b))?.kind;
+  assert.equal(held(), "held", "the next build already sees it");
+  const c = pick("CCC", "2026-12-17T16:00:00Z"), s = await w.run("2026-12-17T16:02:00Z", [c], [SOLD]);
+  assert.equal(w.of(AAA).needsReview, false); assert.equal(w.of(AAA).reviewCode, null); assert.equal(w.buys("CCC"), 1); assert.equal(s.alerts, 0);
+  assert.equal(held(), "held");
+});
+
 await ok("only a sale's own review counts: a cancel or an order in doubt does not", () => {
   const t = (x, a = {}) => ({ needsReview: true, reviewCode: "EXIT_TRIES_USED", openQty: 1, entryAttempts: [{ status: "FILLED" }], exitAttempts: [{ status: "REJECTED", ...a }], ...x });
   assert.equal(saleReviewOnly(t()), true); assert.equal(saleReviewOnly(t({ needsReview: false })), false); assert.equal(saleReviewOnly(t({ openQty: 0 })), false);
