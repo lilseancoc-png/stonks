@@ -2999,7 +2999,7 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp`, docs/mcp.md) has nine Owner-only Sports tools (all
+The Mingstreet MCP (`/mcp/sports` since 2026-12-23, `/mcp` before; docs/mcp.md) has nine Owner-only Sports tools (all
 four leagues since 2026-12-01) in
 `lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,
