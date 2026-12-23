@@ -2976,7 +2976,7 @@ export function sportsFactory(host, doc, options) {
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
     const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + '</p>'
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + (R.closing && R.closing.note && R.closing.by_list && Object.keys(R.closing.by_list).length ? ' ' + escape(R.closing.note) : '') + '</p>'
       : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
     const warn = [];
     if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');

@@ -173,6 +173,20 @@ eq(st.totals, { objects: 2, bytes: 30, missing: 2, onMacOnly: 0, onMacBytes: 0 }
   const back = JSON.parse(await rf(join(mac, "open", "2026-12-04", "stocks", "AAA.json"), "utf8"));
   eq([opened.missing, back.chains?.["1798761600"]?.c?.[0]?.a, back.chainsFrom, "chainsIn" in back], [[], 1.1, { kind: "chains-intraday", date: "2026-12-04", at: "2026-12-04T16:00:00Z" }, false], "the opened stock file has its chains again, saying which build they came from");
   await rm(mac, { recursive: true, force: true });
+  // A build refused because main moved keeps only its raw chains (--only=chains).
+  {
+    const refused = await mkdtemp(join(tmpdir(), "da-refused-"));
+    const objs2 = new Map();
+    const store2 = { ...store, rawGet: async (k) => objs2.get(k) ?? null, rawPut: async (k, b) => { objs2.set(k, Buffer.from(b)); }, rawList: async (p) => [...objs2].filter(([k]) => k.startsWith(p)).map(([k, v]) => ({ key: k, size: v.length, uploadedAt: "t" })) };
+    await writeFile(join(refused, "grades.json"), JSON.stringify({ ...gradesPayload, builtAtIso: "2026-12-07T21:10:00Z" }));
+    await writeFile(join(refused, "unusual-log.json"), JSON.stringify({ entries: [e1] }));
+    await writeFile(join(refused, "AAA.json"), JSON.stringify({ spot: 100, chains: { 1798761600: { c: [{ s: 100, b: 1, a: 1.1 }], p: [] } }, news }));
+    const only = await runDataArchive({ store: store2, dataDir: refused, owner: "bake", nowIso: "2026-12-07T21:15:00Z", log: quiet, only: ["chains"] });
+    eq(only.map((r) => [r.kind, r.state]), [["chains", "written"]], "a chains-only run writes the chains and nothing else");
+    eq([...objs2.keys()].filter((k) => k.startsWith(ARCHIVE_PREFIX)), [archiveKey("chains", "2026-12-07")], "only the close chains object is stored");
+    ok(!(await (await import("node:fs/promises")).readdir(refused)).includes("data-archive-status.json"), "a chains-only run writes no status file");
+    await rm(refused, { recursive: true, force: true });
+  }
   await rm(dir, { recursive: true, force: true });
 }
 

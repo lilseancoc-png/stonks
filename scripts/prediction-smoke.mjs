@@ -409,11 +409,60 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const fedIds = Object.keys(d1.state.contracts).filter((id) => id.startsWith('K:KXFEDDECISION-26DEC'));
   ok('an event found by both reads is kept once', fedIds.length === new Set(fedIds).size && fedIds.length >= 2);
   ok('a Kalshi listing cut short is not marked as read for the day', d1.state.discoveredDate !== etDate(NOW) && d1.state.discoveryTries?.n === 1);
-  const d2 = await updatePredictionState({ prior: d1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
-  const d3 = await updatePredictionState({ prior: d2.state, nowMs: NOW + 7200000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
-  ok('after three tries in a day the cut-short listing stands', d2.state.discoveredDate !== etDate(NOW) && d3.state.discoveredDate === etDate(NOW + 7200000) && !d3.state.discoveryTries);
+  let dn = d1;
+  const tryDates = [];
+  for (let i = 1; i < 6; i += 1) {
+    dn = await updatePredictionState({ prior: dn.state, nowMs: NOW + i * 600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
+    tryDates.push(dn.state.discoveredDate);
+  }
+  ok('after six tries in a day the cut-short listing stands', tryDates.slice(0, 4).every((d) => d !== etDate(NOW)) && tryDates[4] === etDate(NOW) && !dn.state.discoveryTries && !dn.state.kalshiListing);
   const full = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch });
   ok('a complete listing is read once a day', full.state.discoveredDate === etDate(NOW) && !full.state.discoveryTries);
+  // Source health sees refused reads and a list cut short (2026-12-22).
+  ok('a cut-short list and its refused page are counted for source health', d1.status.venues.kalshi.cutShort === true && d1.status.venues.kalshi.errors >= 1);
+  ok('a complete list is not flagged', !full.status.venues.kalshi.cutShort && full.status.venues.kalshi.errors === 0);
+  const pubCut = buildPredictionPublic(d1.state, d1.status, { nowMs: NOW });
+  ok('the public venue block carries the count and the flag', pubCut.venues.kalshi.cutShort === true && pubCut.venues.kalshi.errors >= 1 && /^kalshi: /.test(pubCut.venues.kalshi.firstError || ''));
+  // A listing longer than the page cap goes on from its cursor next build
+  // (same min_close_ts), and the day is read once the list ends.
+  const longLog = [];
+  const longList = (url) => {
+    const u = new URL(url);
+    if (u.hostname.includes('kalshi') && u.pathname.endsWith('/events') && u.searchParams.get('status') === 'open' && !u.searchParams.get('series_ticker')) {
+      longLog.push(u);
+      const at = Number((u.searchParams.get('cursor') || 'c0').slice(1));
+      const next = at + 1;
+      return Promise.resolve({ events: at === 0 ? kalshiEvents : [], cursor: next < 45 ? `c${next}` : '' });
+    }
+    return fakeFetch(url);
+  };
+  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const firstMin = longLog[0].searchParams.get('min_close_ts');
+  ok('a listing past the page cap keeps its cursor for the next build', r1.state.kalshiListing?.cursor === 'c30' && r1.state.kalshiListing.pages === 30 && r1.state.discoveredDate !== etDate(NOW));
+  const seen1 = longLog.length;
+  const r2 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const resumed = longLog[seen1];
+  ok('the next build goes on from that cursor with the same min_close_ts', resumed.searchParams.get('cursor') === 'c30' && resumed.searchParams.get('min_close_ts') === firstMin && longLog.length - seen1 === 15);
+  ok('the day is read once the list ends', r2.state.discoveredDate === etDate(NOW) && !r2.state.kalshiListing && !r2.state.discoveryTries);
+  ok('contracts found in the first part are kept', Object.keys(r2.state.contracts).some((id) => id.startsWith('K:KXFEDDECISION-')));
+  // A stored cursor from another day is not used.
+  const stale = JSON.parse(JSON.stringify(r1.state));
+  stale.kalshiListing.date = '2000-01-01';
+  const seen2 = longLog.length;
+  await updatePredictionState({ prior: stale, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  ok('a cursor from another day is ignored', !longLog[seen2].searchParams.get('cursor'));
+  // A cursor Kalshi refuses: start from the top in the same build.
+  const refuseLog = [];
+  const refuse = (url) => {
+    const u = new URL(url);
+    if (u.hostname.includes('kalshi') && u.pathname.endsWith('/events') && u.searchParams.get('status') === 'open' && !u.searchParams.get('series_ticker')) {
+      refuseLog.push(u);
+      if (u.searchParams.get('cursor') === 'c30') return Promise.reject(Object.assign(new Error('HTTP 400'), { status: 400 }));
+    }
+    return longList(url);
+  };
+  const r3 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: refuse });
+  ok('a refused stored cursor reads the list from the top in the same build', refuseLog.length === 31 && !refuseLog[1].searchParams.get('cursor') && r3.state.kalshiListing?.cursor === 'c30' && r3.state.kalshiListing.pages === 30);
   // The Fed decision is kept even when the Fed topic list is full.
   const busy = {};
   for (let i = 0; i < 12; i += 1) busy[`P:f${i}`] = { id: `P:f${i}`, venue: 'polymarket', theme: 'fed', status: 'open' };
