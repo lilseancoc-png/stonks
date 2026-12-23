@@ -19817,6 +19817,14 @@ export const NEWS_READ_VERSION = newsReadVersion(process.env);
 // include them skip those keys in the thesis re-score (see the thesis check
 // in updatePicksAccuracyFile).
 export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek"]);
+// The entry drivers an open trade is re-scored on. Leaves out the retired votes
+// and, since 2027-01-06, the short interest vote when today's grade has no
+// figure for the name (every fund): that vote can't speak, which is not the
+// same as going quiet, so it must not close a trade opened while it could.
+export function thesisDriverKeys(driverKeys, grade, skipMissing = PICKS_GRADER_SKIP_MISSING) {
+  const noShortVote = skipMissing && (grade?.pillars?.mechanicals?.signals || []).some((s) => s?.key === "shortInterest" && s.available === false);
+  return (Array.isArray(driverKeys) ? driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k) && !(noShortVote && k === "shortInterest"));
+}
 // 2026-11-17 audit: the Unusual volume vote reads volume since the open
 // against the measured "normal by now" curve (lib/volume-flags.mjs), not the
 // best single window of the day. VOLUME_SESSION_READ=0 restores the window
@@ -32397,8 +32405,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Votes retired from the grade (RETIRED_SIGNAL_KEYS) can never fire
       // again, so they must not count as "gone quiet" on trades opened
       // before the change — a trade whose drivers were all retired votes
-      // would otherwise close as thesis-broken the next build.
-      const driverKeys = (Array.isArray(e.thesis.driverKeys) ? e.thesis.driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k));
+      // would otherwise close as thesis-broken the next build. The same goes
+      // for a short interest vote with no figure (thesisDriverKeys).
+      const driverKeys = thesisDriverKeys(e.thesis.driverKeys, g);
       let driversActive = null, gradeNow = null, gradeFlip = false;
       if (g) {
         const supportSign = isCall ? 1 : -1;

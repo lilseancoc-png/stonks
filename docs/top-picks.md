@@ -2576,10 +2576,16 @@ so a fund lost a point whenever shorts rose 5% and could never gain one. Now a
 missing figure falls back to Yahoo's own share-of-float figure, and with neither
 there is no vote. On the December 23 list that is all 13 funds. Eight of them had
 lost the point on FINRA's November 30 report, and three to ten (five on average)
-on each of the ten reports from July 15. Their grade rises by one point before
-the market adjustment, never falls. No stock is known to change: Yahoo had the
-figure for every covered stock we could check (64 of 71). The build log prints
-the counts, never the names.
+on each of the ten reports from July 15. Their grade rises by one point, before
+the pillar limit, the option cost and the market adjustment. A grade that crosses
+zero can move by a little more or less, but it is too small to trade on either
+side. No stock is known to change: Yahoo had the figure for every covered stock
+we could check (64 of 71). The build log prints the counts, never the names.
+
+The change must not close a trade by itself. An open trade closes when every
+reason it was opened on has gone quiet, and a vote with no figure can't speak. So
+`thesisDriverKeys` leaves the short interest reason out of that check while the
+name has no figure, as it already does for retired votes.
 
 Switch: Owner Settings `PICKS_GRADER_SKIP_MISSING` (Engine hooks, on by
 default; off = the text as before). New record trades carry `gaps` at the end

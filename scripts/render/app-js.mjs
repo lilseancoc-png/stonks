@@ -45343,6 +45343,10 @@ ${renderBookRiskJs()}
     var works = (p.thesisCard && Array.isArray(p.thesisCard.works)) ? p.thesisCard.works : [];
     var driverKeys = [];
     for (var i=0; i<works.length; i++){ if (works[i] && works[i].key) driverKeys.push(works[i].key); }
+    // A short interest vote with no figure for the name (every fund) can't
+    // speak, so it doesn't count as gone quiet (thesisDriverKeys, build.mjs).
+    var mech = (g.pillars && g.pillars.mechanicals && g.pillars.mechanicals.signals) || [];
+    if (mech.some(function(s){ return s && s.key === 'shortInterest' && s.available === false; })) driverKeys = driverKeys.filter(function(k){ return k !== 'shortInterest'; });
     var supportSign = isCall ? 1 : -1;
     var liveSupport = {};
     var drv = Array.isArray(g.drivers) ? g.drivers : [];
