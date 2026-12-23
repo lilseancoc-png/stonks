@@ -104,13 +104,17 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - **The outlier-book record shows one return per $1** (same audit): `return_check` holds it. A second figure beside it left out the pick'em bets, so the two could disagree.
 - **January's jobs, CPI and PPI dates stay on the calendar** (same audit): the dates we keep for when the Bureau of Labor Statistics refuses our reads were compared with its site on December 22 and all match. The next check is due before January 21 (it was January 9).
 - **The engines page says where its news counts come from** (same audit): GDELT first, then Alpaca and our own count. It named GDELT only.
+- **Engine trades opened while the site was down stay on the record** (audit of PRs 1051 to 1067; Owner chose "Keep them on the record"): the Webull mirror could not run from December 17, so the engines' trades from those days never got an order. On the site's return the mirror would have logged them as missed and the next build would have closed them as `webull-missed`, not counted. The mirror now marks such a trade `siteDown` in its ledger (`openedWhileDown` in `lib/webull-mirror.mjs`) and `lib/engines/webull-settle.mjs` leaves it open, to close by its engine's own rules. A trade Webull really passed on still settles as before. Test cases in `webull-shares-smoke` and `engines-webull-settle-smoke`.
+- **The Booms & busts spending sign keeps working after New Year** (same audit): on January 1 the sign about the AI builders' plans for next year would have switched to 2028, which no company has spoken about yet, and read as if every builder still planned to spend more. `resolveNextYearOutlook` in `lib/ai-capex.mjs` keeps reading the year just started through February while anyone has spoken about it, and `readSpendPlans` in `lib/history-rhymes.mjs` says unknown when nobody has. This sign also feeds the Downside engine's stage read and the Valuation lab's capex trend.
+- **Two false alarms in the audit are gone** (same audit): `picks.track-record` counts closed trades together with the ones moved to the record's archive, so trades leaving the 120-day window no longer read as a shrinking record; `data.population` accepts an empty Earnings week board when no covered company reports in its ten days, and still fails when the calendar lists reports there.
 - **The NBA props scan always logs the official injury report read**: the feeds line with `official=` printed only when a scan failed, so a healthy scan never showed whether the league's report was read. Each NBA scan now prints one counts-only line (state, source, players, matched, changed, added, teams not submitted).
 
 ### Removed
-- **Unused code** (same audit): `PICKEM_APPS_VERSION` and `PRICE_NOTE` in `lib/sports/pickem-apps.mjs`, `NBA_LINEUP_MISS` in `lib/sports/nba-lineups.mjs`, and `breakeven_all_win` in the calculator's pick'em answer. Nothing read them.
+- Unused code found by the same audit: `isNewsDayKey` and `newsDayOfKey` (`lib/alpaca/news.mjs`), `BIG_DAY_VERSION` (`lib/pattern-trend-age.mjs`), `ML_RANKER_LABELS` (`lib/ml-ranker.mjs`) and a few unused names; `alpaca-smoke` deletes its two temporary folders.
+- **Unused code** (audit of PRs 1068 to 1084 and 1017 to 1033): `PICKEM_APPS_VERSION` and `PRICE_NOTE` in `lib/sports/pickem-apps.mjs`, `NBA_LINEUP_MISS` in `lib/sports/nba-lineups.mjs`, and `breakeven_all_win` in the calculator's pick'em answer. Nothing read them.
 
 ### Docs
-- **`CLAUDE.md` matches the code** (same audit): ten strategy engines, not nine, and Best bets prices spreads and totals at each book's own price when one is stored.
+- **`CLAUDE.md` matches the code** (audit of PRs 1068 to 1084 and 1017 to 1033): ten strategy engines, not nine, and Best bets prices spreads and totals at each book's own price when one is stored.
 
 ## 2026-12-20
 

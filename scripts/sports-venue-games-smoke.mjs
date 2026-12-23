@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import {
   readVenueGames, venueGamesOn, tightQuote, venueFee, kalshiOrderFee, kalshiHalfLine, kalshiBets, pmUsBets, gammaBets, matchVenueEvent, dropOddTotals, ODD_TOTAL_BAND,
-  venueMainLine, venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES, venuePages,
+  venueBookRow, mergeVenueRows, venueVsModel, venuePricesFor, venueGamesLine, venueKalshiSeries, VENUE_RULES, venuePages,
 } from '../lib/sports/venue-games.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { sportsReadOnlyStore } from '../lib/mcp/read-only-store.mjs';
