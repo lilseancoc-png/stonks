@@ -5,6 +5,7 @@ import { runningCostsClient } from './running-costs-client.mjs';
 import { dataArchiveClient } from './data-archive-client.mjs';
 import { nightlyAnalystClient } from './nightly-analyst-client.mjs';
 import { eventDeskClient } from './event-desk-client.mjs';
+import { storylinesClient } from './storylines-client.mjs';
 import { COST_SERVICES, COST_FREE_SERVICES, COST_PAYERS, AI_CALL_TYPE_LABELS } from '../../lib/running-costs.mjs';
 import { OWNER_SETTINGS } from '../../lib/owner-settings.mjs';
 import { PICKS_DTE_LO, PICKS_DTE_HI } from '../../lib/top-picks-config.mjs';
@@ -315,6 +316,7 @@ ${scenarioEventPhase.toString()}
     if (!HAS_OWNER_ACCESS && typeof dataArchive !== 'undefined') dataArchive.reset();
     if (!HAS_OWNER_ACCESS && typeof nightlyAnalyst !== 'undefined') nightlyAnalyst.reset();
     if (!HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.reset();
+    if (!HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.reset();
     if (!HAS_OWNER_ACCESS && typeof ownerMarketBrief !== 'undefined') ownerMarketBrief.reset();
     if (!HAS_OWNER_ACCESS && typeof earningsForecast !== 'undefined') earningsForecast.reset();
     HAS_TRACK_RECORD = HAS_OWNER_ACCESS;
@@ -5004,6 +5006,7 @@ ${renderExportBindings()}
         // The held-position checker (once in Owner Lab's Personal tools).
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof bindPositionTool === 'function') bindPositionTool();
         if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof eventDesk !== 'undefined') eventDesk.load();
+        if (name === 'open-picks' && HAS_OWNER_ACCESS && typeof companyStorylines !== 'undefined') companyStorylines.load();
         if (name === 'heatmap' && typeof loadHeatmap === 'function') loadHeatmap();
         if (name === 'tickers' && typeof paintTickerDayMoves === 'function') paintTickerDayMoves();
         if (name === 'f13' && typeof loadF13 === 'function') loadF13();
@@ -25991,6 +25994,12 @@ ${renderExportBindings()}
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); },
     fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
   });
+  // Company storylines on Open picks (scripts/render/storylines-client.mjs,
+  // lib/news-storylines.mjs): one running story per company. Display only.
+  var companyStorylines = (${storylinesClient.toString()})(window, document, {
+    owner: function(){ return HAS_OWNER_ACCESS; },
+    fetchData: function(key){ return quantFetchJson(dataUrl(key)); }
+  });
   var contactBox = (${contactClient.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); }
@@ -38034,6 +38043,9 @@ ${renderExportBindings()}
     // Unusual-flow scan rules behind the flow vote (opening half hour, a bar
     // per stock), stamped from 2026-11-17.
     { key:'flowscan', get:function(e){ return (e && e.flowScanVersion) || ''; } },
+    // What the per-stock news read is given (stored company stories, the
+    // superseded-facts check), stamped from 2026-12-22.
+    { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },
     // AI final grader mode (live / off / keyless), stamped from 2026-11-08.
@@ -38059,6 +38071,8 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // Puts close on confirmed good news (lib/news-positions.mjs), stamped from 2026-12-22.
+    { key:'newsput', get:function(e){ return (e && typeof e.newsPutVersion === 'string' && e.newsPutVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
@@ -38111,6 +38125,12 @@ ${renderExportBindings()}
       '2026-12-22-bars': { note:'Flow scan reads the next two weekly expirations and the next monthly; each stock its own bar, opening half hour not counted' },
       '2026-12-22-tag': { note:'Flow scan reads the next two weekly expirations and the next monthly; both flow scan switches off' }
     },
+    // No fixed dates: each version's divider dates from its first trade.
+    newsread: {
+      '2026-12-22': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance) and drops facts newer news has overturned, so the news vote can change' },
+      '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
+      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
+    },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },
     // No fixed dates: each version's divider dates from its first trade.
@@ -38124,6 +38144,7 @@ ${renderExportBindings()}
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
     // No fixed date: the divider dates from the first trade under the rule.
+    newsput: { '2026-12-22-news-put': { note:'Puts close on confirmed good news: a new, high-confidence story from a reputable source with the stock up 2% or more after the market (calls and shares already closed on a guidance cut or a major legal blow)' } },
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
     dial: { 'safer': { note:'Risk dial Safer (your controls): one new trade a run until Friday’s close' } },
@@ -42660,7 +42681,7 @@ ${renderExportBindings()}
         '<td>' + pnl(r.pnlAtFlag) + '</td><td>' + pnl(r.lastPnl) + '</td></tr>';
     }).join('');
     return '<section class="op-news" aria-label="News on open trades"><h3>News on open trades</h3>' +
-      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company or a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) closes a trade; the rest is logged to see what the news was worth.</p>' +
+      '<p class="muted">A new company event on a stock you hold that points against the trade. Only a buyout of the company, a clear thesis killer (a guidance cut or a restatement, bankruptcy or major legal blow, with the price agreeing) or, for a put, confirmed good news closes a trade; the rest is logged to see what the news was worth.</p>' +
       '<div class="acc-tscroll"><table class="acc-qtable" data-nosort><thead><tr><th>Stock</th><th>Made by</th><th>Check</th><th>Event</th><th>P&amp;L at the news</th><th>Now</th></tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
   function renderOpenPicks(){
