@@ -22,6 +22,9 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+- **Blind check of the AI grader** (Owner approved, about $6 once): the Top Picks grader sees our own grade before it gives its own. After the close it is now asked again about each stock it graded that day, with the same question, with our grade hidden, with all our conclusions hidden, and with the direction flipped, to show whether it thinks for itself. It stops for good at $6, about five trading days in, and uses at most $1.50 a day. Report only: no pick, grade or trade changes. Off switch: Owner Settings, AI & cost (`AI_GRADER_CHECK`). Details: `docs/grader-check.md`.
+
 ### Changed
 
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
