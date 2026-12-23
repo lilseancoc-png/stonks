@@ -19553,7 +19553,7 @@ import {
   PICKS_TIMING_VOL_CONFIRM, PICKS_TIMING_VOL_DRY, PICKS_TIMING_VOL_CLIMAX,
   PICKS_TIMING_PULLBACK_BAND, PICKS_EVENT_SOFT_BLOCKS, PICKS_EVENT_AWARE,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_ROTATION_PP_20D, PICKS_MACRO_FED_PRICED_PTS,
-  PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
+  PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
   PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
@@ -19577,7 +19577,7 @@ export {
   PICKS_MAX_AI_THESES, PICKS_MIN_CONVICTION, PICKS_TIER_STRONG, PICKS_TACTICAL_SIZE_MULT,
   PICKS_ENTRY_TIMING_VERSION, PICKS_TIMING_THRESHOLDS,
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
-  PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED,
+  PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
   PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
@@ -19801,9 +19801,12 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2026-12-22: the Earnings surprise vote reads Yahoo's surprise in the right
 // unit again (yahooEpsRow). Since 2026-09-07 a 20% beat was read as 0.2%, so the
 // vote was 0 for every stock.
+// 2026-12-23: Stocktwits no longer adds or takes a point in the Narrative
+// pillar (Owner decision). PICKS_STOCKTWITS_VOTE=1 brings the point and the
+// older tag back.
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : PICKS_MACRO_CONTEXT ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
+  : `${PICKS_STOCKTWITS_VOTE ? "2026-12-eps-surprise" : "2026-12-no-stocktwits"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
@@ -19816,7 +19819,7 @@ export const NEWS_READ_VERSION = newsReadVersion(process.env);
 // Signal keys the grade no longer scores. Open trades whose entry drivers
 // include them skip those keys in the thesis re-score (see the thesis check
 // in updatePicksAccuracyFile).
-export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek"]);
+export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek", ...(PICKS_STOCKTWITS_VOTE ? [] : ["social"])]);
 // 2026-11-17 audit: the Unusual volume vote reads volume since the open
 // against the measured "normal by now" curve (lib/volume-flags.mjs), not the
 // best single window of the day. VOLUME_SESSION_READ=0 restores the window
@@ -20910,14 +20913,15 @@ function scoreNarrative(sym, data, narratives, nowMs = Date.now()) {
   }
   out.push(sig("sectorNarrative", "Sector narrative", clamp(nScore, -2, 2), nVal, "Active market narrative", nOk));
 
-  // Social sentiment.
+  // Social sentiment. Shown on the card, not scored since 2026-12-23
+  // (PICKS_STOCKTWITS_VOTE=1 scores it again).
   const so = data?.social || null;
   let soc = 0, socVal = null, socOk = false;
   if (socialSentimentIsCurrent(so) && pnum(so.msgCount24h) != null && so.msgCount24h >= 5) {
     socOk = true; const net = (pnum(so.bullishPct) || 0) - (pnum(so.bearishPct) || 0); socVal = (net >= 0 ? "+" : "") + r1(net) + "%";
-    soc = net >= 35 ? 1 : net <= -35 ? -1 : 0;
+    if (PICKS_STOCKTWITS_VOTE) soc = net >= 35 ? 1 : net <= -35 ? -1 : 0;
   }
-  out.push(sig("social", "Social sentiment", soc, socVal, "Retail message-board net (24h)", socOk));
+  out.push(sig("social", "Social sentiment", soc, socVal, PICKS_STOCKTWITS_VOTE ? "Retail message-board net (24h)" : "Retail message-board net (24h), shown but not scored", socOk));
 
   const score = out.reduce((a, s) => a + s.score, 0);
   return { score, signals: out };

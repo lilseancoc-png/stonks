@@ -38,7 +38,7 @@ import {
   canDiff13FFirmSnapshot, findLatestTwo13Fs, mergeForm4TransactionRows,
   asPctPoints, stockQualityGate, computeStreakForTicker, confirmedDailyBars,
   capexCohortYoy, earningsEpsVerdict, yahooEpsRow, repairEpsSurprise,
-  freshMajorContractStatus, fiveSessionReturnPct, aiReserveBlocks, ensureTickerCoverage, GRADE_MODEL_VERSION,
+  freshMajorContractStatus, fiveSessionReturnPct, aiReserveBlocks, ensureTickerCoverage, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE,
   reconcileLevEtfLog, levEtfEntryInUniverse,
   scoreAllTickers, openPickPrecheck, prioritizeAiSlots, structuralVeto, aiGraderCandidates,
   appendGateLog, gateRowMoves, foldGateLog, computeGateStats, GATE_LOG_KEEP_DAYS, GATE_LOG_REPEAT_DAYS,
@@ -53,6 +53,7 @@ console.log(`Structure policy: ${SD ? `singles by default (${PICKS_STRUCTURE_POL
 import { buildFlowExplanation } from "../lib/flow-explanation.mjs";
 import { legacyFlowVote } from "../lib/flow-direction.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
+import { spawnSync } from "node:child_process";
 import { expiryCloseEpochSec, yearsToExpiry } from "../lib/greeks.mjs";
 
 let pass = 0, fail = 0;
@@ -289,7 +290,7 @@ function mkTicker(over = {}) {
       ...(over.technicals || {}),
     },
     news: { sentiment: over.sentiment ?? "bullish" },
-    social: { msgCount24h: 50, bullishPct: 60, bearishPct: 20 },
+    social: "social" in over ? over.social : { msgCount24h: 50, bullishPct: 60, bearishPct: 20 },
     ivRank: { pctile: over.ivPctile ?? 45, n: 60 },
     _bars: over._bars ?? mkHealthyPullbackBars(spot),
     aiSignals: { guidance: { direction: "inline" }, majorContract: null },
@@ -2696,6 +2697,29 @@ ok("capex YoY: mixed cohort uses only names in both years",
 // --- 2026-10-10 grade signal revision (bullish-leaning by design) ----------
 const sigOf = (g, pillar, key) => g?.pillars?.[pillar]?.signals?.find((x) => x.key === key) || null;
 const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: data }, [], null, unusual, null, null, opts).ONE;
+
+// --- 2026-12-23 Stocktwits left the grade (PICKS_STOCKTWITS_VOTE=1 scores it again)
+{
+  const posts = (bullishPct, bearishPct) => ({ msgCount24h: 20, bullishPct, bearishPct, sources: { stocktwits: {} } });
+  const read = (social) => { const g = gradeOne(mkTicker({ social })); return { total: g.total, row: sigOf(g, "narrative", "social") }; };
+  const [none, bulls, bears] = [read(null), read(posts(70, 10)), read(posts(10, 70))];
+  const point = PICKS_STOCKTWITS_VOTE ? 1 : 0;
+  ok(`stocktwits: a bullish or bearish crowd ${point ? "moves" : "does not move"} the grade`,
+    bulls.row.score === point && bears.row.score === (point ? -1 : 0)
+    && (point ? bulls.total > none.total && bears.total < none.total : bulls.total === none.total && bears.total === none.total),
+    JSON.stringify([none, bulls, bears]));
+  ok("stocktwits: the reading still shows on the grade card", bulls.row.available === true && bulls.row.value === "+60%" && /not scored/.test(bulls.row.note) === !point);
+  {
+    // Settings are read when build.mjs loads, so the other side runs in a child process.
+    const code = `const B = await import(${JSON.stringify(new URL("./build.mjs", import.meta.url).href)});
+      const g = B.buildGradesIndex({ ONE: ${JSON.stringify(mkTicker({ social: posts(70, 10) }))} }, [], null, null, null, null, {}).ONE;
+      console.log("RESULT " + JSON.stringify([g.pillars.narrative.signals.find((x) => x.key === "social").score, B.GRADE_MODEL_VERSION, B.RETIRED_SIGNAL_KEYS.has("social")]));`;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, PICKS_MACRO_CONTEXT: "1", FLOW_SIGNED: "1", PICKS_STOCKTWITS_VOTE: point ? "0" : "1" }, encoding: "utf8" });
+    const got = (child.stdout.match(/^RESULT (.*)$/m) || [])[1];
+    ok("stocktwits: the switch turns the point, the record tag and the driver list together",
+      got === JSON.stringify(point ? [0, "2026-12-no-stocktwits", true] : [1, "2026-12-eps-surprise", false]), got || child.stderr.slice(-400));
+  }
+}
 {
   const baseData = mkTicker({ fundamentals: { earningsGrowthYoy: 35, revenueGrowthYoy: 22, targetMeanPrice: 115, growthEstimateCurY: 5 } });
   baseData.news = { sentiment: "neutral", builtAt: new Date().toISOString(), headlines: [{ title: "ONE reaffirms full-year guidance", publishedAt: new Date().toISOString() }] };
@@ -2759,9 +2783,9 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   // The macro read (on by default since 2026-11-08) moves the version on top of the price-pillar fix.
   // Signed option flow (2026-11-16, FLOW_SIGNED=0 turns it off) moves it again.
   {
-    const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0";
+    const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0", stockOn = PICKS_STOCKTWITS_VOTE;
     const want = !flowOn ? (macroOn ? "2026-11-macro-context" : "2026-11-price-pillar")
-      : macroOn ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
+      : `${stockOn ? "2026-12-eps-surprise" : "2026-12-no-stocktwits"}${macroOn ? "" : "-no-macro"}`;
     ok(`grade version is ${want}`, GRADE_MODEL_VERSION === want);
   }
 }
@@ -2854,11 +2878,13 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   ok("classify: a 7 under the raised bar is watch-listed as edge-bar",
     classifyPick(7, "strong", false, { strongBar: 8 }).group === "watch" && classifyPick(7, "strong", false, { strongBar: 8 }).demotion === "edge-bar");
   ok("classify: an 8 clears the raised bar", classifyPick(8, "strong", false, { strongBar: 8 }).group === "actionable");
-  const losing = buildTopPicks(healthyUniverse, [], null, null, null, null, 0.045, { priorClosed: mkClosed(20, -20) });
-  const healthyMaxTotal = Math.max(...healthyPicks.map((p) => Math.abs(p.total)));
+  // An active sector story puts these names above 8, so the raised bar has something to let through.
+  const story = [{ name: "AI buildout", status: "active", strength: 80, lifecycleStage: "expansion", longs: Object.keys(healthyUniverse), shorts: [] }];
+  const losing = buildTopPicks(healthyUniverse, story, null, null, null, null, 0.045, { priorClosed: mkClosed(20, -20) });
+  const strongMaxTotal = Math.max(...losing.map((p) => Math.abs(p.total)));
   ok("edge gate: rosterMeta reports the open-pick bar", healthyPicks.rosterMeta.actionableBar === PICKS_TIER_STRONG && losing.rosterMeta.actionableBar === 8);
   ok("edge gate: under the raised bar every open pick scores 8+",
-    losing.filter((p) => p.group === "actionable").every((p) => Math.abs(p.total) >= 8) && healthyMaxTotal >= 8);
+    losing.filter((p) => p.group === "actionable").every((p) => Math.abs(p.total) >= 8) && strongMaxTotal >= 8);
 
   // AI-slot priority: names that can still become open picks are graded first.
   const { scored } = scoreAllTickers(healthyUniverse, [], null, null, null, null, {});

@@ -13,7 +13,7 @@ import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import {
   buildGradesIndex, buildTopPicks, buildThesisUserMessage, graderContextBuilder, priorSupportResistance,
-  buildPickForecast, RETIRED_SIGNAL_KEYS, GRADE_MODEL_VERSION, etDateKey,
+  buildPickForecast, RETIRED_SIGNAL_KEYS, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, etDateKey,
 } from './build.mjs';
 
 let checks = 0;
@@ -46,9 +46,9 @@ const gradeOne = (data, streaks = null) => {
 await check('grade version names the price-pillar fix', () => {
   // The macro read (on by default since 2026-11-08) moves the version on top of this fix.
   {
-    const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0';
+    const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0', stockOn = PICKS_STOCKTWITS_VOTE;
     assert.equal(GRADE_MODEL_VERSION, !flowOn ? (macroOn ? '2026-11-macro-context' : '2026-11-price-pillar')
-      : macroOn ? '2026-12-eps-surprise' : '2026-12-eps-surprise-no-macro');
+      : `${stockOn ? '2026-12-eps-surprise' : '2026-12-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
   }
   assert(RETIRED_SIGNAL_KEYS.has('macd') && RETIRED_SIGNAL_KEYS.has('fiftyTwoWeek'));
 });
@@ -208,7 +208,7 @@ try {
   });
   await check('record: an open trade whose drivers were all retired votes is not closed as thesis-broken', async () => {
     const state = structuredClone(first);
-    state.open[0].thesis = { ...(state.open[0].thesis || {}), driverKeys: ['macd', 'fiftyTwoWeek'], stopSpot: null };
+    state.open[0].thesis = { ...(state.open[0].thesis || {}), driverKeys: ['macd', 'fiftyTwoWeek', ...(PICKS_STOCKTWITS_VOTE ? [] : ['social'])], stopSpot: null };
     const later = new Date(ms + 60000).toISOString();
     await engine.updatePicksAccuracyFile(chains, later, state, { AAPL: { total: 6, drivers: [{ key: 'epsGrowth', score: 1 }] } }, { enrollNewPicks: false });
     const after = JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8'));

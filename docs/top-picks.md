@@ -222,7 +222,8 @@ Top Picks observation.
 
 **Narrative** (light — one AI read is noisy):
 news catalyst (bullish +2 / bearish −3, asymmetric), sector narrative (±2, faded
-by lifecycle), social sentiment (±1).
+by lifecycle). Social sentiment (Stocktwits) is shown but not scored since
+December 23, 2026 ("Stocktwits left the grade" below).
 
 Continuous signals retain their raw values and documented transforms in the
 payload. Price/volume dislocations use the own-series z family above; IV Cost
@@ -1340,6 +1341,33 @@ earnings dates) always sent points, so only its false zeros change there.
 1 to 2 points of grade, a miss loses as much, inside the ±5 fundamentals limit.
 `GRADE_MODEL_VERSION` moves to `2026-12-eps-surprise` with a dated Track Record
 divider; the record is not reset. No new AI call. Test: `picks-smoke.mjs`.
+
+## Stocktwits left the grade, December 23, 2026
+
+The Narrative pillar gave a stock +1 when the newest 30 Stocktwits posts were
+35 points or more bullish (bullish minus bearish share), and -1 when they were
+35 points or more bearish. The owner dropped that point. The posts are still
+read on every build and shown on the stock page, in Crowd & positioning and on
+the grade card, where the row reads "shown but not scored".
+
+Why: the point mostly followed the price. In the build logs from September 25 to
+December 23 (one reading per stock and session, the last before the close, 60
+sessions, 4,135 stock readings with 5 or more posts) it was +1 in 21% of the
+readings and -1 in 0.6%, so it was close to a one-way bonus. Stocks that got the
++1 had beaten the average covered stock by 1.5 points over the five sessions
+before, and did not beat it over the next 1, 2, 5 or 10 sessions (0.0, -0.1,
+-0.6 and -0.8 points, none clear of chance). Sixty sessions is a short sample.
+
+- `PICKS_STOCKTWITS_VOTE=1` (Owner Settings, Top Picks, Engine) scores it again.
+- `GRADE_MODEL_VERSION` moves to `2026-12-no-stocktwits` with a dated Track
+  Record divider; the record is not reset.
+- An open trade that listed the Stocktwits point among its entry reasons is
+  re-scored on its other reasons (`RETIRED_SIGNAL_KEYS`), so no trade closes
+  because of this change.
+- No AI call is added. The AI grader no longer sees a Stocktwits line, because
+  its evidence table lists only the rows that score.
+
+Test: `picks-smoke.mjs`.
 
 ## Price pillar fixes and the entry snapshot, November 6, 2026
 

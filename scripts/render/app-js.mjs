@@ -38105,7 +38105,9 @@ ${renderExportBindings()}
       '2026-11-signed-flow-no-macro': { since:'2026-11-16', note:'Unusual flow vote reads whether each trade was bought or sold (macro read off)' },
       // No fixed dates: the divider dates from the first trade under the fix.
       '2026-12-eps-surprise': { note:'Earnings surprise vote works again: from September 7 a 20% beat was read as 0.2%, so the last report added nothing to any grade' },
-      '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' }
+      '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' },
+      '2026-12-no-stocktwits': { note:'Stocktwits posts no longer add or take a point in the grade; they are still shown' },
+      '2026-12-no-stocktwits-no-macro': { note:'Stocktwits posts no longer add or take a point in the grade (macro read off)' }
     },
     exit: { '2026-10-22-tp25': { since:'2026-10-22', note:'Take-profit raised to +25%' }, '2026-11-22-hold10-stop60': { note:'Single calls held 10 sessions with a -60% stop: no take-profit and no stock stop (puts and spreads keep +25% / -50%)' } },
     dte: { '2026-11-22-short-dte': { note:'New picks buy contracts about a month out (21-45 days, ideal 25-35) instead of 30-90' } },

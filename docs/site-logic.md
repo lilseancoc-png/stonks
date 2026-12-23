@@ -151,8 +151,10 @@ ETFs suppress the entire company-fundamentals pillar. A fund does not have corpo
 ### Narrative
 
 - ticker news: bullish `+2`, bearish `-3`;
-- industry/sector narrative: up to `±2`, faded as the narrative lifecycle ages;
-- social sentiment: `±1`.
+- industry/sector narrative: up to `±2`, faded as the narrative lifecycle ages.
+
+Social sentiment (Stocktwits) was `±1` until 2026-12-23. It is shown, not scored
+(`PICKS_STOCKTWITS_VOTE=1` scores it again).
 
 The Grade tab's News pane also carries a per-ticker retail sentiment tracker.
 Stocktwits is the directional source because posters self-tag messages as
