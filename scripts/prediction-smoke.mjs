@@ -9,7 +9,7 @@ import { kalshiProb, polyQuote, kalshiCandleProb, createClient } from '../lib/pr
 import { kalshiCandidates, polyCandidates, pickFromEvent, selectContracts } from '../lib/prediction/select.mjs';
 import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries, hourlySeries } from '../lib/prediction/history.mjs';
 import { analyzeReactions, bhAdjust, signFlipP, findJumps, mergeJumps, familyCut, corrP, tTwoSidedP } from '../lib/prediction/reactions.mjs';
-import { ladderRead, actualFromSettled, settleConsensus, snapshotConsensus, consensusRows, consensusTest, consensusPublic, expectedFromSnaps, readingCheck } from '../lib/prediction/consensus.mjs';
+import { ladderRead, actualFromSettled, settleConsensus, backfillConsensus, CONSENSUS_HISTORY_READ, snapshotConsensus, consensusRows, consensusTest, consensusPublic, expectedFromSnaps, readingCheck } from '../lib/prediction/consensus.mjs';
 import { updatePredictionState, bakeMaxMs, BAKE_MAX_MS, BAKE_MAX_MS_DECISION, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, fedNextDecision, provenSign, predictionContextFor, predictionGraderLines, pricesFromChains, PREDICTION_KEY, PREDICTION_OWNER_KEY, PREDICTION_STATE_KEY } from '../lib/prediction/index.mjs';
 import { isPremiumKey } from '../lib/premium-keys.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
@@ -665,6 +665,40 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   snapshotConsensus(snapState, { nowMs: NOW, crowdKalshi: { series: { KXCPI: { ok: true, events: [{ eventTicker: 'KXCPI-27JAN', closeTime: iso(NOW + 5 * DAY), markets: lad.map((m) => ({ ...m, cap: null })) }] }, KXPAYROLLS: { ok: true, events: [{ eventTicker: 'KXPAYROLLS-27JAN', closeTime: iso(NOW + 5 * DAY), markets: [{ floor: 100, strikeType: 'greater', prob: 0.6 }, { floor: 125, strikeType: 'greater', prob: 0.4 }] }] } } } });
   const cpiSnap = snapState.consensus.events['KXCPI-27JAN'].snaps[0], paySnap = snapState.consensus.events['KXPAYROLLS-27JAN'].snaps[0];
   ok('each bake stores the corrected guess with its shift; payrolls store none', near(cpiSnap[1], 0.35) && near(cpiSnap[4], 0.05) && paySnap[1] === 112.5 && paySnap.length === 4);
+}
+
+// ---- Kalshi's archive sends dollars as text (2026-12-23) -------------------
+{
+  const near = (a, b) => Math.abs(a - b) < 5.1e-4;
+  const arch = (bid, ask, px = null) => ({ yes_bid: { close: bid }, yes_ask: { close: ask }, price: { close: px } });
+  ok('an archive candle is read as dollars, a bare number as cents', kalshiCandleProb(arch('0.5700', '0.6500', '0.6500')) === 0.61 && kalshiCandleProb(arch('0.9700', '1.0000')) === 0.985 && kalshiCandleProb(arch(57, 65)) === 0.61 && kalshiCandleProb(arch(null, null)) === null);
+
+  // The February 2026 CPI ladder as Kalshi's archive sent it on 2026-12-23.
+  const book = { '0.0': ['0.9700', '1.0000'], 0.1: ['0.9400', '0.9700'], 0.2: ['0.5700', '0.6500'], 0.3: ['0.1300', '0.1800'], 0.4: ['0.0000', '0.0300'], 0.5: ['0.0000', '0.0200'] };
+  const close = '2026-03-11T12:29:00Z', at = Date.parse(close) / 1000 - 7200;
+  const asked = [];
+  const client = { left: () => 100, noteError: () => {}, kalshi: async (path) => {
+    asked.push(path);
+    if (!path.startsWith('/historical/')) throw Object.assign(new Error('HTTP 404'), { status: 404 });
+    const [bid, ask] = book[/-T(\d\.\d)\//.exec(path)[1]];
+    return { candlesticks: [{ end_period_ts: at, ...arch(bid, ask) }] };
+  } };
+  const ev = (over) => ({ series: 'KXCPI', kind: 'macro', closeTime: close, actual: 0.3, snaps: [], strikes: Object.keys(book).map((l) => ({ t: `KXCPI-26FEB-T${l}`, f: Number(l), c: null, s: 'greater' })), ...over });
+  const st = { consensus: { events: {
+    BAD: ev({ expectedTried: true, expected: 0, expectedLo: null, expectedHi: null, expectedSource: 'history' }),
+    NONE: ev({ expectedTried: true }),
+    GOOD: ev({ expectedTried: true, expected: 0.21, expectedLo: 0.1, expectedHi: 0.33, expectedSource: 'history' }),
+    LIVE: ev({ expectedTried: true, snaps: [[Date.parse(close) - 7200000, 0.22, null, null]] }),
+  } } };
+  await backfillConsensus(st, client, { maxCalls: 60 });
+  const e = st.consensus.events;
+  // 0.61 above 0.2 and 0.155 above 0.3: the middle sits at 0.224 on the ladder, 0.274 on the published step.
+  ok('a guess read a hundred times too low is dropped and read again', near(e.BAD.expected, 0.2742) && near(e.BAD.expectedLo, 0.1659) && near(e.BAD.expectedHi, 0.3893) && e.BAD.historyRead === CONSENSUS_HISTORY_READ && near(e.NONE.expected, 0.2742));
+  ok('a guess with a range, and one kept live, are left alone', e.GOOD.expected === 0.21 && e.GOOD.expectedShift === undefined && e.LIVE.expected === undefined);
+  const before = asked.length;
+  e.NONE.expectedLo = e.NONE.expectedHi = null;
+  await backfillConsensus(st, client, { maxCalls: 60 });
+  ok('each release is read again once only', before === 24 && asked.length === before);
 }
 
 console.log(`prediction-smoke: ${passed} checks passed`);

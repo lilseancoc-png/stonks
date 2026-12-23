@@ -162,7 +162,12 @@ real check. `lib/source-health.mjs` lists both as sources.
   2.35. The Owner file keeps the old reading of every stepped release beside the
   new one (`consensus.rows[].old`) and how both did (`consensus.readings`; MCP
   `get_odds_reactions` view `releases`, `ladder_readings`). Payrolls, claims, the
-  10-year yield and the Fed are unchanged.
+  10-year yield and the Fed are unchanged. **Archive prices (2026-12-23):** a
+  market settled more than about two months ago is read from Kalshi's archive,
+  which sends dollars as text under plain `close` ("0.9700"). They were taken for
+  cents, so every past release's guess that came from there landed on the lowest
+  level read. `kalshiCandleProb` reads both; a stored history guess with no range
+  is dropped and read once more (`historyRead`, five releases a bake at most).
 
 ## The tests (Owner)
 
