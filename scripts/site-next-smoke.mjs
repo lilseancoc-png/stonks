@@ -195,6 +195,7 @@ ok(unfolded.includes("BEGIN:VTIMEZONE") && unfolded.includes("TZID:America/New_Y
 ok(/DTSTART;VALUE=DATE:20261110\r\nDTEND;VALUE=DATE:20261111/.test(unfolded), "earnings are all-day events");
 ok(buildCalendarIcs({ events: [] }, { symbols: [], nowIso: "2026-11-06T12:00:00Z", name: "A, B; C" }).includes("X-WR-CALNAME:A\\, B\\; C"), "text is escaped");
 ok(!buildCalendarIcs(cal, { symbols: [], nowIso: "2026-11-06T12:00:00Z" }).includes("earnings-"), "no watchlist: macro dates only");
+ok(!buildCalendarIcs({ events: [{ type: "report", title: "Employment Situation of Veterans (Annual)", date: "2027-03-18" }] }, { symbols: [], nowIso: "2027-03-10T12:00:00Z" }).includes("UID:jobs-"), "the yearly veterans report is not the jobs report");
 ok(buildCalendarIcs({ events: [{ type: "earnings", symbol: "AAPL", date: "2026-11-06", session: "PM" }] }, { symbols: ["AAPL"], nowIso: "2026-11-07T02:00:00Z" }).includes("UID:earnings-AAPL-2026-11-06@"), "9 PM ET still counts as the same New York day");
 
 // --- Friday recap ------------------------------------------------------------
