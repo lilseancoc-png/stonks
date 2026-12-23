@@ -115,21 +115,23 @@ await ok("story memory: tagged stories only, capped, pruned, filled back a few d
 
 await ok("the bake: both switches on, then both off (the read exactly as before)", () => {
   const run = (env) => { const r = spawnSync(process.execPath, [SELF, "bake"], { encoding: "utf8", env: { ...process.env, ...env } }); assert.equal(r.status, 0, `${r.stdout.slice(-1500)}\n${r.stderr.slice(-3000)}`); return JSON.parse(r.stdout.split("\n").find((l) => l.startsWith("RESULT ")).slice(7)); };
-  const on = run({ NEWS_READ_STORIES: "1", NEWS_FACT_CHECK: "1" }), open = run({ NEWS_STORIES_PUBLIC: "1" }), off = run({ NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" });
+  const split = { NEWS_READ_STORIES: "1", NEWS_FACT_CHECK: "1", NEWS_STORIES_IN_TEXT: "0" }, on = run(split), open = run({ NEWS_READ_STORIES: "", NEWS_FACT_CHECK: "", NEWS_STORIES_IN_TEXT: "" }), off = run({ NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" });
   // On: the stored story is in the message, the old CEO fact is asked about, corrected and gone.
   assert.match(on.message, /· stored story\) Nvidia sets CEO Jensen Huang's pay/); assert.match(on.message, /Standing facts/); assert.match(on.system, /SUPERSEDED FIELD/); assert.match(on.system, /ARTICLE ORDER AND STORED STORIES/);
   assert.ok(on.schema.includes("superseded")); assert.equal(on.corrections.length, 1); assert.doesNotMatch(on.paragraph, /resigned/); assert.match(on.paragraph, /China shipments/);
   assert.equal(on.events.length, 1, "the event that repeats the overturned fact is dropped"); assert.match(on.events[0].title, /China shipments/);
   assert.ok(on.headlines.length >= 5 && on.headlines.every((h) => !/stored\.example|fiscal\.ai/.test(JSON.stringify(h))), "no stored story on the page"); assert.ok(!on.sources.includes("fiscal.ai"));
   assert.equal(on.reusedCalls, 0, "an unchanged slate is reused, no second call");
-  // A fact only the stored story has leaves the public text for the Owner note,
+  // NEWS_STORIES_IN_TEXT off: a fact only the stored story has leaves the text for the Owner note,
   // whatever the model wrote; the correction says it rests on an Owner story.
   assert.match(on.system, /PUBLIC TEXT AND OWNER NOTE/); assert.ok(on.schema.includes("ownerNote"));
   assert.doesNotMatch(on.paragraph, /pay terms|\$50 million|reinstated/); assert.match(on.ownerNote, /Huang is back as CEO[\s\S]*\$50 million/); assert.equal(on.corrections[0].by.stored, true);
   assert.equal(on.judgment.summary, "Margins are wide."); assert.deepEqual(on.judgment.negatives, ["Forward P/E of 30."]);
   assert.ok(!JSON.stringify(on.public).includes("50 million"), "nothing of it in the public record");
   assert.match(on.reusedNote, /\$50 million/, "a reused read keeps its note");
-  // NEWS_STORIES_PUBLIC on: the text stands as written, no note is asked for.
+  // The defaults: the same inputs and corrections, the text stands as written (it is Owner-only), no note is asked for.
+  assert.match(open.message, /· stored story\) Nvidia sets CEO Jensen Huang's pay/); assert.match(open.system, /SUPERSEDED FIELD/); assert.equal(open.corrections.length, 1); assert.doesNotMatch(open.paragraph, /resigned/); assert.equal(open.events.length, 1);
+  assert.ok(open.headlines.every((h) => !/stored\.example|fiscal\.ai/.test(JSON.stringify(h)))); assert.ok(!open.sources.includes("fiscal.ai"));
   assert.match(open.paragraph, /\$50 million/); assert.equal(open.ownerNote, ""); assert.ok(!open.schema.includes("ownerNote")); assert.doesNotMatch(open.system, /OWNER NOTE/);
   // Off: five newest public headlines, no new instruction, field or block.
   assert.ok(!off.schema.includes("ownerNote")); assert.doesNotMatch(off.system, /OWNER NOTE/); assert.equal(off.ownerNote, "");

@@ -115,7 +115,7 @@ await ok("the engines' feed: only bad, escalating, severity 2 or 3, and only fro
 await ok("registry: Owner-only files, switches, a cost label", () => {
   for (const k of [STORYLINES_KEY, "news-story-memory.json"]) assert.ok(isPremiumKey(k), k);
   for (const k of ["NEWS_READ_STORIES", "NEWS_FACT_CHECK", "NEWS_STORYLINES", "NEWS_STORYLINES_AI", "ENGINES_STORYLINE_GATE"]) assert.equal(ownerSettingDef(k)?.default, true, k);
-  assert.equal(ownerSettingDef("NEWS_STORIES_PUBLIC")?.default, false, "Owner-only facts stay out of public text unless the Owner says so");
+  assert.equal(ownerSettingDef("NEWS_STORIES_IN_TEXT")?.default, true, "the paragraph is Owner-only, so it states what the stored stories report");
   assert.equal(AI_CALL_TYPE_LABELS["storyline-read"], "Company storylines");
 });
 
@@ -124,8 +124,8 @@ await ok("MCP get_storylines: Owner only, worst first, one company in full", asy
   const tool = storylineTools({ fail: (c, m) => { throw Object.assign(new Error(m), { code: c }); }, envelope: (_ctx, x) => x, readKey: async () => ({ payload: fileNow() }), normSymbol: (s) => s.toUpperCase() })[0];
   const ctx = (owner) => ({ principal: { owner }, now: () => nowMs });
   await assert.rejects(tool.run(ctx(false), {}), /Owner/);
-  const all = await tool.run(ctx(true), {}); assert.equal(all.results.storylines.length, 1); const l = all.results.storylines[0]; assert.equal(l.status, "escalating"); assert.equal(l.read.numbers[0].figure, "20%"); assert.equal(l.read.next_dates[0].date, "2027-01-14"); assert.equal(all.results.overturned_facts.length, 1); assert.equal(all.results.not_on_public_page[0].symbol, "NVDA");
-  const none = await tool.run(ctx(true), { symbol: "$aapl" }); assert.ok(none.warnings.some((w) => /^NONE/.test(w))); assert.equal(none.results.not_on_public_page.length, 0); assert.equal((await tool.run(ctx(true), { status: "settled" })).results.storylines.length, 0);
+  const all = await tool.run(ctx(true), {}); assert.equal(all.results.storylines.length, 1); const l = all.results.storylines[0]; assert.equal(l.status, "escalating"); assert.equal(l.read.numbers[0].figure, "20%"); assert.equal(l.read.next_dates[0].date, "2027-01-14"); assert.equal(all.results.overturned_facts.length, 1); assert.equal(all.results.kept_out_of_paragraph[0].symbol, "NVDA");
+  const none = await tool.run(ctx(true), { symbol: "$aapl" }); assert.ok(none.warnings.some((w) => /^NONE/.test(w))); assert.equal(none.results.kept_out_of_paragraph.length, 0); assert.equal((await tool.run(ctx(true), { status: "settled" })).results.storylines.length, 0);
 });
 
 await ok("the page: text is escaped, the figures and dates show, a signed-out visitor sees nothing", async () => {
@@ -133,8 +133,9 @@ await ok("the page: text is escaped, the figures and dates show, a signed-out vi
   const doc = { getElementById: () => root, addEventListener: (k, f) => { handlers[k] = f; }, querySelector: () => null };
   let owner = true; const f = fileNow(); f.lines.NVDA.title = "<img src=x onerror=1>";
   const c = storylinesClient({}, doc, { owner: () => owner, fetchData: async () => f }); c.load(); await new Promise((r) => setTimeout(r, 5));
-  assert.match(root.innerHTML, /Major/); assert.match(root.innerHTML, /Getting worse/); assert.match(root.innerHTML, /<b>20%<\/b>/); assert.match(root.innerHTML, /Huang is back as CEO/); assert.doesNotMatch(root.innerHTML, /<img|<Huang>/); assert.match(root.innerHTML, /0 of 30 scored/); assert.match(root.innerHTML, /Left out of the public news text[\s\S]*&lt;b&gt;20%/);
+  assert.match(root.innerHTML, /Major/); assert.match(root.innerHTML, /Getting worse/); assert.match(root.innerHTML, /<b>20%<\/b>/); assert.match(root.innerHTML, /Huang is back as CEO/); assert.doesNotMatch(root.innerHTML, /<img|<Huang>/); assert.match(root.innerHTML, /0 of 30 scored/); assert.match(root.innerHTML, /Kept out of the news paragraph[\s\S]*&lt;b&gt;20%/);
   handlers.click({ target: { closest: () => ({ getAttribute: () => "all" }) } }); assert.match(root.innerHTML, /aria-pressed="true">With settled/);
+  f.notes = {}; handlers.click({ target: { closest: () => ({ getAttribute: () => "all" }) } }); assert.match(root.innerHTML, /Huang is back as CEO/); assert.doesNotMatch(root.innerHTML, /Kept out of the news paragraph/, "no notes (the default): no empty section");
   owner = false; c.load(); assert.equal(root.innerHTML, ""); assert.match(storylinesSection(), /data-owner-only/);
   assert.doesNotMatch(storylinesClient.toString(), /=>|\blet\b|\bconst\b|`/, "ES5 only");
 });

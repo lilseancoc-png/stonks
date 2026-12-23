@@ -1,9 +1,9 @@
 // Company storylines section on Open picks (Owner · Trades, 2026-12-22,
 // lib/news-storylines.mjs): each company's running story with its status and
 // severity, the figures people argue over with who said them, the next dates,
-// the facts newer news has overturned, and what the public news text leaves
-// out because only a stored story reports it (lib/news-public-text.mjs). Reads news-storylines.json
-// (Owner-only). Display only: nothing here changes a pick or a trade.
+// the facts newer news has overturned, and, when NEWS_STORIES_IN_TEXT is off,
+// what the news paragraph leaves out because only a stored story reports it
+// (lib/news-public-text.mjs). Reads news-storylines.json (Owner-only). Display only: nothing here changes a pick or a trade.
 // Serialized into app.js with toString(): ES5 only, self-contained.
 
 export function storylinesSection() {
@@ -71,10 +71,11 @@ export function storylinesClient(window, document, ctx) {
   }
   function notesHtml(){
     var n = file.notes || {}, list = Object.keys(n).filter(function(s){ return n[s] && n[s].text; });
-    if (!list.length) return '<p class="hint">Nothing right now: the public news text has every fact the stock news reads used.</p>';
+    if (!list.length) return '';
     list.sort(function(a, b){ return String(n[b].at).localeCompare(String(n[a].at)) || a.localeCompare(b); });
     var item = function(s){ return '<li><b>' + esc(s) + '</b> ' + esc(n[s].text) + ' <span class="os-muted">read ' + stamp(n[s].at) + '</span></li>'; };
-    return '<ul class="sl-items">' + list.slice(0, 12).map(item).join('') + '</ul>' +
+    return '<h4 class="ed-h4">Kept out of the news paragraph</h4><p class="hint">Facts only Alpaca stories report. The stock news read used them for its tone, but its paragraph does not state them (a switch in Owner Settings).</p>' +
+      '<ul class="sl-items">' + list.slice(0, 12).map(item).join('') + '</ul>' +
       (list.length > 12 ? '<details class="sl-more"><summary>' + (list.length - 12) + ' more</summary><ul class="sl-items">' + list.slice(12).map(item).join('') + '</ul></details>' : '');
   }
   function measureHtml(){
@@ -97,7 +98,7 @@ export function storylinesClient(window, document, ctx) {
     root.innerHTML = '<div class="sl-tabs" role="group" aria-label="Which storylines">' + tabs + '</div>' +
       (list.length ? list.map(lineHtml).join('') : '<p class="hint">' + (all.length ? 'No storyline here right now.' : 'No storylines yet. They appear after the next site build.') + '</p>') +
       '<h4 class="ed-h4">Facts newer news has overturned</h4>' + correctionsHtml() +
-      '<h4 class="ed-h4">Left out of the public news text</h4><p class="hint">Facts only Alpaca stories report. The stock news read used them for its tone, but its public paragraph does not state them.</p>' + notesHtml() + measureHtml() +
+      notesHtml() + measureHtml() +
       '<p class="os-muted sl-foot">Built ' + stamp(file.updatedAt) + '.</p>';
   }
   document.addEventListener('click', function(ev){

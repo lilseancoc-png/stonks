@@ -89,7 +89,7 @@ import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs"
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { EVENT_DESK_KEY, eventDeskOn, buildEventCards, eventReadPass, updateEventJournal, buildEventDeskFile, dayUseOf as eventDeskDayUse, bookEffect as eventBookEffect } from "../lib/event-desk.mjs";
 import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.mjs";
-import { newsStoriesPublic, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
+import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
 import { STORY_MEMORY_KEY, readMemory as readStoryMemory, updateMemory as updateStoryMemory, seedMemory as seedStoryMemory } from "../lib/news-story-memory.mjs";
@@ -39406,9 +39406,10 @@ const COMBINED_SYSTEM_PROMPT_EVENTS = NEWS_EVENTS_ON
 // before.
 const NEWS_READ_STORIES_ON = newsReadStoriesOn(process.env);
 const NEWS_FACT_CHECK_ON = newsFactCheckOn(process.env);
-// Facts only a stored story reports stay out of the public text and go to an
-// Owner note (lib/news-public-text.mjs), unless NEWS_STORIES_PUBLIC is on.
-const NEWS_PUBLIC_SPLIT_ON = (NEWS_READ_STORIES_ON || NEWS_FACT_CHECK_ON) && !newsStoriesPublic(process.env);
+// Off by default: facts only a stored story reports stay out of the paragraph
+// and go to an Owner note (lib/news-public-text.mjs). Only for the day that
+// paragraph is public; today signed-out visitors are never sent it.
+const NEWS_PUBLIC_SPLIT_ON = (NEWS_READ_STORIES_ON || NEWS_FACT_CHECK_ON) && !newsStoriesInText(process.env);
 const NEWS_READ_EXTRA_PROMPT = [NEWS_READ_STORIES_ON ? READ_STORIES_PROMPT : "", NEWS_FACT_CHECK_ON ? SUPERSEDED_PROMPT : "", NEWS_PUBLIC_SPLIT_ON ? PUBLIC_TEXT_PROMPT : ""].filter(Boolean).join("\n\n");
 const COMBINED_SYSTEM_PROMPT = NEWS_READ_EXTRA_PROMPT
   ? COMBINED_SYSTEM_PROMPT_EVENTS.replace("WORKED EXAMPLES —", () => NEWS_READ_EXTRA_PROMPT + "\n\nWORKED EXAMPLES —")
@@ -45480,7 +45481,7 @@ async function main() {
       file = { ...storylinesToday, log: upd.log, measure: measureStorylines(upd.log) };
       console.log(`  · storylines: ${upd.added} logged, ${upd.filled} outcome(s) filled, ${file.measure.n} of ${file.measure.pass.n} counted toward the bar`);
     }
-    // What the public news text leaves out (lib/news-public-text.mjs): the
+    // What the news text leaves out (lib/news-public-text.mjs, off by default): the
     // current reads' Owner notes, replaced every bake.
     const notes = NEWS_PUBLIC_SPLIT_ON ? ownerNotes(tickerJudgmentCacheNext, { nowMs: Date.parse(builtAtIso) || Date.now() }) : {};
     if (file || Object.keys(notes).length) file = { ...(file || readStorylines(storylinesPrev)), notes };

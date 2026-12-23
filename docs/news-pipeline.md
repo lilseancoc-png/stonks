@@ -483,21 +483,24 @@ for byte.
 - **Owner-only data stays Owner-only.** Alpaca's stories never reach a public
   page: `publicHeadlines` / `publicRow` give the page the public rows with
   their own text, `sources` names only public publishers, and a stored story
-  is never a catalyst's date evidence. A fact only a stored story reports stays
-  out of the public text (next part).
+  is never a catalyst's date evidence. The paragraph written from them is
+  Owner-only too (next part).
 - The bake waits up to 20 seconds for this build's stories
   (`NEWS_STORIES_WAIT_MS`), then goes on with the stored days.
 
-### Public text and the Owner note (`NEWS_STORIES_PUBLIC`, `lib/news-public-text.mjs`)
+### Facts only Alpaca reports (`NEWS_STORIES_IN_TEXT`, `lib/news-public-text.mjs`)
 
-The paragraph and the fundamentals fields the read writes are public; the stored
-stories, the older stories the fact check lists and the corrections they make are
-not. While `NEWS_STORIES_PUBLIC` is off (the default):
+On (the default), the paragraph and the fundamentals fields may state a fact that
+only a stored story reports. That text is Owner-only: `lib/public-data-policy.mjs`
+drops `news`, `catalysts` and every `judgment` from what a signed-out visitor is
+sent (`news-public-text-smoke` pins it), and the text is what the Top Picks
+grader and the market themes read. If it is ever shown to the public, turn the
+switch off first; Alpaca's terms for that have not been checked. While it is off:
 
-- **The read is told** to keep a fact only those sources report out of the public
-  fields and to put it in `news.ownerNote` (60 words). The tone and the events
-  use every source. Corrections that rest on a stored story are marked
-  "owner-only" in the message.
+- **The read is told** to keep a fact only those sources report out of the
+  paragraph and the fundamentals fields and to put it in `news.ownerNote` (60
+  words). The tone and the events use every source. Corrections that rest on a
+  stored story are marked "owner-only" in the message.
 - **Code checks the finished text** sentence by sentence (`heldBackReason`):
   a figure, a name, a subject (leadership, a probe, a deal ...), a change of
   state or a set of words that a stored story has and no public source has moves
@@ -511,11 +514,8 @@ not. While `NEWS_STORIES_PUBLIC` is off (the default):
   build log counts the notes and the sentences held back.
 - **The note** rides the read's cache entry and is listed as `notes` in the
   Owner file `news-storylines.json`: under "Company storylines" on Open picks
-  and as `not_on_public_page` in `get_storylines`. No grade, grader or Top Pick
-  reads it.
-
-On, the public text may use those facts in its own words. Alpaca's terms for
-that have not been checked.
+  and as `kept_out_of_paragraph` in `get_storylines`. No grade, grader or Top
+  Pick reads it, so off costs them those facts.
 
 ### Superseded facts (`NEWS_FACT_CHECK`, `lib/news-facts.mjs`)
 
@@ -605,4 +605,4 @@ build (about $0.20).
 
 `node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
-`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (the public text check, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark).
+`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (who is sent the text, and the check behind `NEWS_STORIES_IN_TEXT` off, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark).

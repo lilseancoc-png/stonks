@@ -45,7 +45,7 @@ try {
     check(/Getting worse/i.test(text) && /Major/i.test(text), 'Owner: status and severity: ' + text);
     check(/20%/.test(text) && /the company/.test(text) && /Hearing/.test(text), 'Owner: the figures with who said them, and the next date');
     check(/back in the job/.test(text), 'Owner: the overturned fact shows');
-    check(/Left out of the public news text/i.test(text) && /shipments resume in March/.test(text), 'Owner: what the public text leaves out');
+    check(/Kept out of the news paragraph/i.test(text) && /shipments resume in March/.test(text), 'Owner: what the paragraph leaves out');
     check(/4 of 30 scored/.test(text), 'Owner: the record so far');
     check(!/Synthetic deal closes/.test(text), 'Owner: settled stories stay out at first');
     await s.page.locator(root).screenshot({ path: resolve(output, 'storylines-1440-light.png') });
