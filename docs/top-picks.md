@@ -128,7 +128,8 @@ last 30 days is in the name's news — `freshMajorContractStatus`),
 headline-flagged financing: equity/convertible issuance −2/−3, debt/notes
 −1/−2/−3, buyback +2/+3 — magnitude-scaled so a multi-billion bond raise or
 dilutive deal is a *dominant* driver, not a footnote; `data.capitalRaise`),
-free cash flow (±1), and a bounded **CapEx quality** signal (−2..+0.5). The
+free cash flow (±1; since 2026-12-22 read after stock-based pay, see "Stock pay
+counts as a cost"), and a bounded **CapEx quality** signal (−2..+0.5). The
 forward **trajectory** (`computeFundamentalsTrajectory` — guidance, growth
 acceleration, revisions, margin slope, surprise momentum) is still computed and
 shipped as `pillars.fundamentals.trajectory = { dir, score, confidence, reason }`
@@ -2297,7 +2298,7 @@ the rest unchanged):
 |---|---|---|
 | `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. | `crowd.json`, the day's shadow row |
 | `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
-| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
+| `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. Since 2026-12-22 one clause says what growth the price needs over five years and how often companies growing as fast delivered it (`VALUATION_OUTSIDE_VIEW`, docs/valuation-lab.md "Reality checks"); it adds the tag `outside` to the grader stamp (`2026-12-22-full:...`). | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
 | `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
 | `PICKS_GRADER_ENGINES` | STRATEGY ENGINES: the engines' open trades on the name (same side or opposite), their closes there in the last 30 days and the Fundamentals standing rank. | `engines-record.json`, `engines-state.json` |
 | `PICKS_GRADER_CHART` | CHART READ (2026-12-04): the code chart read's one line from `lib/technical-analysis.mjs` (`taSnapshot`): trend votes out of seven (EMA and SMA stacks, the 100-session regression line, ADX, Supertrend, Ichimoku, swings), the volume read (OBV, Chaikin money flow), the Fibonacci give-back of the last swing leg and the nearest support / resistance zones. Placed after TECHNICAL STRUCTURE, at most 420 characters (about 60-100 tokens). Adds `chart` to the grader context stamp (`2026-12-04-full:...`). | `technicals.ta` in `<SYM>.json` |
@@ -2322,6 +2323,35 @@ the crowd lines about 120 more; a name with four news events and two earlier
 ones reaches about 1,100, a quiet name about 400. At most about 24 grader calls
 a day, that is at most about 26,000 tokens, under $0.06 a day at the Sonnet
 input rate. No new call, download, function or workflow. Test: `node scripts/grader-context-smoke.mjs`.
+
+## Stock pay counts as a cost, December 22, 2026
+
+Reported free cash flow adds stock-based pay back as if paying staff in shares
+were free. Owners pay for it, either by being diluted or by buying the shares
+back. `lib/stock-pay.mjs` takes it out: free cash flow for the last four
+quarters less stock pay for the same four quarters, both from the quarterly
+cash-flow statement the build already reads (no new request).
+
+- The free cash flow vote (±1) reads the figure after stock pay. A company
+  whose cash flow is positive only because staff are paid in shares moves from
+  +1 to -1, two points on the fundamentals pillar. Nothing changes for a
+  company whose cash flow is bigger than its stock pay.
+- The AI grader's one-word free cash flow read (positive or negative) follows
+  the same figure and says so.
+- A company whose four newest quarters do not carry both numbers (many foreign
+  filers) keeps the reported figure. A company with no reported figure still
+  gets no vote.
+- The Fundamentals engine's rank (docs/engines.md) and the Valuation lab's
+  cash-flow margin (docs/valuation-lab.md) use the same number.
+- Three yes/no checks keep the reported figure: the capital spending vote's
+  extra penalty for negative cash flow, the Stock Picks quality gate and the
+  Sector Rotation recovery gate. The two gates also ask for a positive net
+  margin, which already counts stock pay as an expense.
+
+New record trades carry `stockPayVersion`, and the Track Record draws a dated
+divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
+`FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
+`node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
 
