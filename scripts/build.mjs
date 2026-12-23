@@ -30453,13 +30453,16 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // (surprise vs the next-session move), plus the upcoming print with the
   // straddle-implied move when the market is already pricing one.
   const hx = d.earningsHx;
+  // The store keeps report moves and run-ups as fractions (0.065 = 6.5%). The
+  // text before 2027-01-06 printed them as points, 100 times too small.
+  const move = (x) => (extras?.skipMissing ?? PICKS_GRADER_SKIP_MISSING ? asPctPoints(val(x), "fraction") : val(x));
   if (hx && Array.isArray(hx.events) && hx.events.length) {
     const evs = hx.events.slice(-4).map((e) =>
       `${String(e.date).slice(0, 10)}: ${e.surprisePct != null ? `EPS surprise ${pct(asPctPoints(e.surprisePct, "points"))}` : "surprise n/a"}${e.movePct != null ? `, stock ${pct(asPctPoints(e.movePct))} next session` : ""}`);
     L.push(`EARNINGS TRACK RECORD: ${evs.join(" | ")}.`);
   }
   if (hx && hx.next && hx.next.date) {
-    L.push(`NEXT EARNINGS: ${String(hx.next.date).slice(0, 10)}${hx.next.session && hx.next.session !== "TBD" ? ` (${hx.next.session})` : ""}${val(hx.next.daysUntil) != null ? `, ${hx.next.daysUntil}d out` : ""}${val(hx.next.impliedMovePct) != null ? ` — the straddle already implies a ±${val(hx.next.impliedMovePct).toFixed(1)}% move` : ""}.`);
+    L.push(`NEXT EARNINGS: ${String(hx.next.date).slice(0, 10)}${hx.next.session && hx.next.session !== "TBD" ? ` (${hx.next.session})` : ""}${val(hx.next.daysUntil) != null ? `, ${hx.next.daysUntil}d out` : ""}${move(hx.next.impliedMovePct) != null ? ` — the straddle already implies a ±${move(hx.next.impliedMovePct).toFixed(1)}% move` : ""}.`);
   } else if (f.nextEarningsDate) L.push(`NEXT EARNINGS: ${String(f.nextEarningsDate).slice(0, 10)}`);
   // Pre-earnings drift — how this name historically trades INTO its prints
   // (per-print pre15Pct/pre10Pct run-ups from the earnings-history store) plus
@@ -30469,7 +30472,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   const nextDays = val(hx?.next?.daysUntil);
   if (hx && hx.next && nextDays != null && nextDays <= PICKS_THESIS_DRIFT_DAYS) {
     const runs = (Array.isArray(hx.events) ? hx.events : [])
-      .map((e) => ({ v: val(e.pre15Pct) ?? val(e.pre10Pct), t: earningsRunupTrend(e.pre10Pct, e.pre15Pct) }))
+      .map((e) => ({ v: move(e.pre15Pct) ?? move(e.pre10Pct), t: earningsRunupTrend(e.pre10Pct, e.pre15Pct) }))
       .filter((x) => x.v != null && x.t);
     const db = [];
     if (runs.length) {
@@ -30478,7 +30481,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
       const avg = runs.reduce((a, x) => a + x.v, 0) / runs.length;
       db.push(`ran higher into ${up} and lower into ${down} of its last ${runs.length} print${runs.length === 1 ? "" : "s"} (avg ${pct(avg)} over the ~3 trading weeks before each; small sample — a tendency, not a law)`);
     }
-    const soFar = val(hx.next.pre15Pct) ?? val(hx.next.pre10Pct);
+    const soFar = move(hx.next.pre15Pct) ?? move(hx.next.pre10Pct);
     if (soFar != null) db.push(`current run-up into this print: ${pct(soFar)} so far`);
     if (db.length) L.push(`PRE-EARNINGS DRIFT (the hold window overlaps the run-up into the ${String(hx.next.date).slice(0, 10)} print): ${db.join("; ")}.`);
   }

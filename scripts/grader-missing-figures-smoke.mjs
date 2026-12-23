@@ -50,9 +50,10 @@ const full = () => ({
 const say = ({ r, x }, skipMissing) => buildThesisUserMessage(r, "call", null, { ...x, skipMissing });
 const line = (msg, head) => msg.split("\n").find((l) => l.startsWith(head)) || "";
 
-t("a name with every figure reads word for word as before", () => {
+t("a name with every figure reads word for word as before, bar the report moves", () => {
   const a = say(full(), true);
-  assert.equal(a, say(full(), false));
+  const before = say(full(), false).split("\n");
+  assert.deepEqual(a.split("\n").filter((l) => !before.includes(l)).map((l) => l.split(/[ (:]/).slice(0, 2).join(" ")), ["NEXT EARNINGS", "PRE-EARNINGS DRIFT"], "only the two report-move lines differ");
   for (const head of ["PRICE", "TECHNICAL STRUCTURE", "OI POSITIONING", "FUNDAMENTALS", "NEXT EARNINGS", "PRE-EARNINGS DRIFT", "SITE EARNINGS FORECAST", "PEER EARNINGS", "OPTIONS / IV", "IV MOMENTUM"]) assert.ok(line(a, head), `${head} is in the fixture`);
   assert.equal(line(a, "FUNDAMENTALS:"), "FUNDAMENTALS: EPS growth +15.2% YoY, revenue +9.1% YoY, analyst target $120 (+20.0% vs spot), P/E 24.4, FCF positive, short interest 12% of float, div yield 1.1%, beta 1.21.");
 });
@@ -128,18 +129,27 @@ t("a fund: no target, growth or P/E is made up", () => {
   assert.equal(line(say(f, false), "FUNDAMENTALS:"), "FUNDAMENTALS: EPS growth +0.0% YoY, revenue +0.0% YoY, analyst target $0 (-100.0% vs spot), P/E 26.1, div yield 1.1%, beta 0.00.");
 });
 
+t("report moves and run-ups are percent, not fractions", () => {
+  const msg = say(full(), true), old = say(full(), false);
+  assert.match(line(msg, "NEXT EARNINGS"), /7d out — the straddle already implies a ±7\.5% move\.$/);
+  assert.match(line(msg, "PRE-EARNINGS DRIFT"), /\(avg -0\.4% over .*current run-up into this print: \+5\.0% so far\.$/);
+  assert.match(line(old, "NEXT EARNINGS"), /±0\.1% move/, "the old text, 100 times too small");
+  assert.match(line(old, "PRE-EARNINGS DRIFT"), /current run-up into this print: \+0\.1% so far/);
+});
+
 t("a real zero still shows", () => {
   const f = full();
+  f.r.data.earningsHx.events = []; f.r.data.earningsHx.next.impliedMovePct = null;
   for (const p of ["r.data.fundamentals.earningsGrowthYoy", "r.data.fundamentals.revenueGrowthYoy", "r.data.fundamentals.beta", "r.data.technicals.volume.rvol", "r.data.ivRank.pctile", "r.data.ivRank.z", "x.ivRow.chg1dPct", "x.earningsForecast.outputs.eps", "r.data.earningsHx.next.pre15Pct"]) set(f, p, 0);
   const msg = say(f, true);
-  assert.equal(msg, say(f, false));
+  assert.equal(msg, say(f, false).replace(" — the straddle already implies a ±0.0% move", ""));
   for (const s of ["EPS growth +0.0% YoY", "revenue +0.0% YoY", "beta 0.00", "volume 0.0x normal", "0th percentile (z 0.0)", "1d +0.0%", "EPS $0.00", "+0.0% so far"]) assert.ok(msg.includes(s), s);
 });
 
 t("a missing 15-day run-up falls back to the 10-day one", () => {
-  const f = set(set(full(), "r.data.earningsHx.events.0.pre15Pct", null), "r.data.earningsHx.events.0.pre10Pct", 8);
-  // Averages 8 and -0.04 (the old text averaged 0 and -0.04).
-  assert.match(line(say(f, true), "PRE-EARNINGS DRIFT"), /\(avg \+4\.0% over/);
+  const f = set(set(full(), "r.data.earningsHx.events.0.pre15Pct", null), "r.data.earningsHx.events.0.pre10Pct", 0.08);
+  // Averages 8% and -4% (the old text averaged 0 and -0.04 points).
+  assert.match(line(say(f, true), "PRE-EARNINGS DRIFT"), /\(avg \+2\.0% over/);
   assert.match(line(say(f, false), "PRE-EARNINGS DRIFT"), /\(avg -0\.0% over/);
 });
 

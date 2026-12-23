@@ -2518,6 +2518,10 @@ with every figure reads word for word as before. The other grader blocks
 (crowd, credit, tastytrade, news, valuation, market, engines, history, memory,
 macro) already left a missing figure out.
 
+The same change prints report moves in percent. The store keeps them as
+fractions, and the old text printed a 6.5% option-implied move as "±0.1%" and a
+5% run-up into a report as "+0.1%". Both now read right.
+
 Switch: Owner Settings `PICKS_GRADER_SKIP_MISSING` (Engine hooks, on by
 default; off = the text as before). New record trades carry `gaps` at the end
 of the grader context stamp (`2027-01-06-full:...,gaps`), and the Track Record
