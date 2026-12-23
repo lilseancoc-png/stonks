@@ -262,7 +262,7 @@ import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVo
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
-import { STAKE_GAINS_VERSION, STAKE_COMPANIES, stakeGainsEnabled, stakeGainsOf, stakeReadDue, stakeNotes, newerFiled, coreFundamentals, coreReports } from "../lib/stake-gains.mjs";
+import { STAKE_GAINS_VERSION, STAKE_COMPANIES, stakeGainsEnabled, stakeGainsOf, stakeReadDue, stakeNotes, newerFiled, coreFundamentals, coreReport } from "../lib/stake-gains.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
@@ -1168,7 +1168,8 @@ function earningsCheckpointForNarrative(n, chains, nowMs) {
     const dateMs = Date.parse(String(ev?.date || "").slice(0, 10) + "T00:00:00Z");
     const ageDays = Number.isFinite(dateMs) ? Math.floor((Date.parse(nowDay + "T00:00:00Z") - dateMs) / 86400000) : null;
     if (!ev || ageDays == null || ageDays < 0 || ageDays > NARRATIVE_EARNINGS_POST_DAYS) continue;
-    const surprise = asPctPoints(ev.surprisePct, "points");
+    // Without the gain on stakes in other companies (lib/stake-gains.mjs).
+    const surprise = asPctPoints(coreReport(link.symbol, ev, chains?.[link.symbol]?.fundamentals?.stakeGains).surprisePct, "points");
     const epsKnown = Number.isFinite(surprise);
     const guidance = ev.guidanceSrc === "call" && ["raised", "inline", "lowered"].includes(ev.guidance) ? ev.guidance : null;
     if (!epsKnown && !guidance) continue;
@@ -30480,7 +30481,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // straddle-implied move when the market is already pricing one.
   const hx = d.earningsHx;
   if (hx && Array.isArray(hx.events) && hx.events.length) {
-    const evs = hx.events.slice(-4).map((e) => ({ e, c: coreReports(sym, [e], f.stakeGains)[0] || { surprisePct: null } })).map(({ e, c }) =>
+    const evs = hx.events.slice(-4).map((e) => ({ e, c: coreReport(sym, e, f.stakeGains) })).map(({ e, c }) =>
       `${String(e.date).slice(0, 10)}: ${c.surprisePct != null ? `EPS surprise ${pct(asPctPoints(c.surprisePct, "points"))}${c !== e ? " without stake gains" : ""}` : "surprise n/a"}${e.movePct != null ? `, stock ${pct(asPctPoints(e.movePct))} next session` : ""}`);
     L.push(`EARNINGS TRACK RECORD: ${evs.join(" | ")}.`);
   }
@@ -40867,9 +40868,9 @@ export function buildNarrativeRiskDigest(chains, riskInputs = {}) {
     const ev = evs.length ? evs[evs.length - 1] : null;
     if (ev?.date) {
       const age = Math.floor((Date.now() - Date.parse(`${ev.date}T00:00:00Z`)) / 86400000);
-      const surprise = knownSurprise(ev.surprisePct);
+      const own = coreReport(sym, ev, data?.fundamentals?.stakeGains), surprise = knownSurprise(own.surprisePct);
       if (age >= 0 && age <= NARRATIVE_EARNINGS_POST_DAYS && (surprise != null || ev.guidanceSrc === "call")) {
-        lines.push(`- EARNINGS ${sym}: ${ev.date} EPS surprise ${surprise != null ? surprise.toFixed(1) + "%" : "n/a"}; official-call guidance ${ev.guidanceSrc === "call" ? ev.guidance : "unavailable"}.`);
+        lines.push(`- EARNINGS ${sym}: ${ev.date} EPS surprise ${surprise != null ? surprise.toFixed(1) + "%" + (own !== ev ? " without gains or losses on stakes in other companies" : "") : "n/a"}; official-call guidance ${ev.guidanceSrc === "call" ? ev.guidance : "unavailable"}.`);
       }
     }
     const si = data?.fundamentals?.shortInterest;

@@ -2467,13 +2467,15 @@ before tax at Alphabet, $6.26 of its $9.11 a share, and Amazon's EPS "grew"
   estimate vote used when there is no guidance, the sector's middle P/E, the
   trajectory arrow, Stock Picks' and Sector Rotation's P/E, margin and estimate
   checks, the AI grader's and the news judgment's fact lines (both figures), the
-  Fundamentals engine's rank (docs/engines.md), the Factor lab's margin and the
-  Valuation lab's trailing figures. Read these fields through
-  `coreFundamentals(f)` in any new score.
+  Fundamentals engine's rank (docs/engines.md), the market stories' earnings
+  check, the Factor lab's margin and the Valuation lab's trailing figures. Read
+  these fields through `coreFundamentals(f)` in any new score, and a stored
+  report through `coreReport`.
 - **What keeps the reported figure:** return on equity, the PEG (the data
   vendor's own ratio on five-year expected growth, not rebuilt here), the P/E
   history bands, the stock page's reported numbers, the fundamentals history
-  file, and the Earnings engine, which trades the price gap.
+  file, the Unified Signal's earnings line, which compares a surprise with the
+  stock's own past ones, and the Earnings engine, which trades the price gap.
 - **Where the numbers come from:** nine quarters to October 2026 typed in from
   the companies' own releases (`FILED`). A newer quarter comes from the same
   line in the company's SEC data (three small reads when a new quarter is out,

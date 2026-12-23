@@ -7,7 +7,7 @@ import {
   STAKE_GAINS_VERSION, STAKE_SYMBOLS, STAKE_COMPANIES, FILED, stakeGainsEnabled, filedRows, quarterValues, newerFiled,
   stakeGainsOf, stakeReadDue, coreFundamentals, coreReports, stakeNotes, actualWithoutGain,
 } from "../lib/stake-gains.mjs";
-import { buildGradesIndex, buildThesisUserMessage, buildStockChecklist } from "./build.mjs";
+import { buildGradesIndex, buildThesisUserMessage, buildStockChecklist, applyNarrativeRiskOverlays, buildNarrativeRiskDigest } from "./build.mjs";
 import { newEngineState } from "../lib/engines/learn.mjs";
 import { ENGINES } from "../lib/engines/config.mjs";
 import { standRank } from "../lib/engines/rank.mjs";
@@ -214,6 +214,17 @@ test("the AI grader and Stock Picks read the same figures, with the reported one
   const w = withNew("GOOGL", 90e9, 65e9); w.stakeGains = stakeGainsOf("GOOGL", w, {}); assert.match(facts(null, { ...data, fundamentals: w }), /YoY reported, which may hold a gain/);
   const list = (v) => JSON.stringify(withEnv(v, () => buildStockChecklist("GOOGL", data, null, 30, [], [])));
   assert.notEqual(list(null), list("0"));
+});
+test("the market stories: a stake gain is not a beat that confirms a story, and a new report waits for its filing", () => {
+  const now = Date.parse("2026-07-30T16:00:00Z"), f = fundOf("GOOGL");
+  const rep = (over = {}) => ({ date: "2026-07-22", epsActual: 9.11, epsEstimate: 2.88, surprisePct: 216.32, guidance: "raised", guidanceSrc: "call", ...over });
+  const chains = (ev) => ({ GOOGL: { fundamentals: f, earningsHx: { events: [ev] } } });
+  const story = (v, ev) => withEnv(v, () => applyNarrativeRiskOverlays([{ name: "AI search", status: "active", sentiment: "bullish", strength: 50, longs: ["GOOGL"], shorts: [] }], {}, { chains: chains(ev), previousHistory: [], nowMs: now })).narratives[0].earningsCheckpoint;
+  assert.equal(story("0", rep()).state, "confirmed"); assert.equal(story(null, rep()).state, "watch"); // +216% reported, -1.6% without the gain
+  const digest = (v, ev, at) => withEnv(v, () => { const real = Date.now; Date.now = () => at; try { return buildNarrativeRiskDigest(chains(ev)); } finally { Date.now = real; } });
+  assert.match(digest(null, rep(), now), /EPS surprise -1\.6% without gains or losses on stakes in other companies; official-call guidance raised/);
+  assert.match(digest("0", rep(), now), /EPS surprise 216\.3%; official-call/);
+  assert.match(digest(null, rep({ date: "2027-02-03", epsActual: 6, epsEstimate: 3, surprisePct: 100 }), Date.parse("2027-02-04T16:00:00Z")), /EPS surprise n\/a; official-call guidance raised/);
 });
 test("the Fundamentals rank: the gain comes out of growth and beats, only that stock refreshes, report day keeps its old place", () => {
   const ev = FILED.GOOGL.map((r, i) => ({ date: plus(r[0], 27), session: "PM", epsActual: r[2], epsEstimate: i === 8 ? 2.94 : 2.6, surprisePct: (r[2] / (i === 8 ? 2.94 : 2.6) - 1) * 100 }));
