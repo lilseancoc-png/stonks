@@ -11,7 +11,7 @@ import {
 } from '../lib/sports/venue-games.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { sportsReadOnlyStore } from '../lib/mcp/read-only-store.mjs';
-import { gameDayCard } from '../lib/sports/game-day.mjs';
+import { gameDayCard, teamsBlock } from '../lib/sports/game-day.mjs';
 
 let failures = 0;
 const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { failures++; console.error('FAIL ' + msg); } };
@@ -130,6 +130,9 @@ ok(venuePricesFor(row, G, { market: 'total', line: 217.5, side: 'under' }).lengt
 
 const card = gameDayCard({ sport: 'nba', game: G, view: { team_bets: { venues: vv } } });
 ok(card.reasons.odds.some((x) => /^Prediction markets, cost of a \$1 payout after fees: Kalshi CHI \d+(\.\d+)?¢, ORL/.test(x) && /Polymarket US/.test(x) && !/International/.test(x)), 'game-day card: tradable venues\' moneylines after fees');
+// A team with no finished game yet has no record or margin to print (2026-12-22).
+const openers = teamsBlock('nba', G, { [G.home_team]: { results: { record: null, avg_margin: null }, rating: {} }, [G.away_team]: { results: { record: '2-1', last10: [4, -3, 6], avg_margin: 2.3 }, rating: {} } });
+ok(!/null|undefined/.test(openers.read.join(' ')) && openers.read.some((x) => /has no finished games yet\.$/.test(x)) && openers.read.some((x) => / 2-1, 2-1 in the last 3, average margin \+2\.3\.$/.test(x)), 'team form: no "+null" margin before the first game');
 
 // ---- soccer ------------------------------------------------------------------------
 const TEAMS = { 1: { code: 'ful', name: 'Fulham', league: 'eng.1' }, 2: { code: 'bre', name: 'Brentford', league: 'eng.1' } };

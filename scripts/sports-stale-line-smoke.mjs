@@ -108,6 +108,10 @@ eq([oldRules.run.dates_read > 0, oldRules.record.version, oldRules.record.entrie
 const oldFlags = await updateStaleLineRecord({ store: st, sport: 'nba', games, rows, prior: out.record, propPicks: issued.map((p) => ({ ...p, stale_line: { ...p.stale_line, version: 'stale-line-1' } })), now: Date.parse('2026-12-05T15:00:00Z') });
 eq([oldFlags.check.rule.against.graded, oldFlags.check.rule.with.graded], [0, 0], 'issued picks flagged under stale-line-1 do not count toward the rule');
 // A day with a game still to finish waits (up to 3 days).
+// A failed read of the file (not a missing one) leaves the day for the next run.
+const down = { ...st, rawGet: async () => { throw new Error('HTTP 503'); } };
+const miss = await updateStaleLineRecord({ store: down, sport: 'nba', games, rows, prior: null, propPicks: [], now: Date.parse('2026-12-05T15:00:00Z') });
+ok(miss.run.dates_read === 0 && miss.run.dates_unreadable > 0 && !miss.record.graded_dates.length, 'an unreadable line file is not a graded day');
 const wait = await updateStaleLineRecord({ store: st, sport: 'nba', games: [{ ...games[0], status: 'scheduled' }], rows, prior: null, propPicks: [], now: Date.parse('2026-12-04T15:00:00Z') });
 eq([wait.record.graded_dates.length, wait.record.entries.length], [0, 0], 'unfinished day waits');
 

@@ -942,6 +942,25 @@ await ok("resting stop: a working GTC stop rides through the close and the next 
   assert.equal(wb.placed.filter((o) => o.order_type === "STOP_LOSS").length, 1, "the GTC stop is still the one working");
   assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
 });
+await ok("stuck sale: a refused share sale holds its own stock only, and clears once sold (WEBULL_SALE_HOLD)", async () => {
+  const wb = fakeWebull(), s = shr("flow", "STK", 40, { stopLevel: 140, lastSpot: STOCK }), n = shr("technicals", "NEW", 10), same = shr("macro", "STK", 10);
+  const execution = { ...EXEC, saleHold: true }, place = wb.placeOrder; let refuse = true, refused = 0;
+  wb.placeOrder = async (acct, list) => { if (refuse && list[0].side === "SELL" && list[0].order_type !== "STOP_LOSS") { refused++; throw Object.assign(new Error("refused"), { status: 417 }); } return place(acct, list); };
+  let ledger = await boughtShares(wb, s, execution), summary, at = DAY2;
+  const acc = (open = []) => mergeEngineTrades(accOf([], [], BUILT2), engOf(open, [closedRow(s, { exitMid: STOCK })], BUILT2), ledger, { shares: true });
+  const go = async (open) => { ({ ledger, summary } = await run({ client: wb, accountId: "PAPER1", acc: acc(open), ledger, nowMs: at, execution })); at += 3 * MIN; };
+  for (let i = 0; i < 13; i++) await go();
+  const t = () => ledger.trades[s.tradeId];
+  assert.equal(refused, 12); assert.equal(t().reviewCode, "EXIT_TRIES_USED"); assert.equal(t().openQty, 40);
+  const fresh = (x) => ({ ...x, entryDate: BUILT2 });
+  await go([fresh(n), fresh(same)]);
+  assert.equal(wb.placed.filter((o) => o.symbol === "NEW" && o.side === "BUY").length, 1, "another stock is bought");
+  assert.equal(wb.placed.filter((o) => o.symbol === "STK" && o.side === "BUY").length, 1, "no second buy in the stuck stock");
+  assert.equal(summary.alerts, 1);
+  refuse = false; at = DAY2 + 72 * H; await go(); wb.fillOpen(); await go();
+  assert.equal(t().state, "closed"); assert.equal(t().needsReview, false);
+  assert.ok(noShort(wb));
+});
 await ok("resting stop: it comes off before the engine's exit order goes out", async () => {
   const wb = fakeWebull(), s = shr("technicals", "SXT", 40, { stopLevel: 140, lastSpot: STOCK });
   let ledger = await boughtShares(wb, s);

@@ -1414,6 +1414,14 @@ through the MCP. No AI call and no new PropLine request.
   book's last step at or before the start, the consensus, PrizePicks' line,
   our model and the last 10 against the final stat (mae, bias, Brier and log
   loss of the Over call), and each book's game lines (total, margin, win).
+  The consensus follows the page's 15% rule (since 2026-12-22): a book whose two
+  prices hold more than 15% is graded on its own but left out of the consensus, the player
+  outliers and the weekly study's distances (`countedBooks`, `consensusFrom`),
+  and stored rows are recounted on every run. A line file that cannot be read
+  leaves its day ungraded for the next run (`dates_unreadable` in the job's
+  status); a missing file is a day with no lines. A file that is damaged for
+  good uses one of the run's 14 days every time until it ages out, so if
+  `dates_unreadable` stays above 0 for three days in a row, look at that file.
   Up to 14 new days a run, 150 days and 30,000 rows kept. **Player
   suggestions** need the model to miss much worse than the books the same way
   in 3+ of his last 10 graded games. **Recalibration plan** per stat: bias
@@ -1899,6 +1907,18 @@ the project at 12).
   A request the owner can fix (a bad line, a started game, a missing payout)
   comes back as 400 / 403 / 404 / 409 with a short reason the page shows.
   Anything else is a plain 502 with no detail.
+
+### Shared read cache (2026-12-18)
+
+Read-only views (the Sports pages, the props board and the MCP) load their
+records through `recordLoader`, which keeps the parsed copy in the serverless
+instance (`lib/sports/read-cache.mjs`). On Vercel a record read in the last
+hour is reused without a store read, so a page can show data up to an hour old;
+after that the bytes are fetched and parsed again only when they changed. A
+write in the same instance drops its record at once. Cached records are
+deep-frozen, so code that edits one must load it with `readSportsJson`. Vercel
+settings: `SPORTS_READ_TTL_MS` (default 3600000; `0` checks the bytes on every
+read) and `SPORTS_READ_CACHE=0` (off).
 
 ## Storage
 
