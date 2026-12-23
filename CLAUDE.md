@@ -167,7 +167,7 @@ number (a stat, the home margin, the game total, a team's points;
 `latentOf`), picks on one number are priced exactly together, and the links
 (`sports-joint-2`) are fitted on player and team-model misses together
 (`teamJointRecords`). Player-only entries price exactly as before.
-No bets, and no AI call outside the reason paragraphs (2026-12-10, below). The one outside line feed is PropLine's read-only
+No bets, and no AI call outside the reason paragraphs (2026-12-10, below). **PropLine request budget (2026-12-22, `lib/sports/propline-budget.mjs`):** each scheduled props scan reads the day's count from `markets/feed-health.json` first (one scan behind) and leaves out reads as the free 1,000 runs short (75% extra books, 88% game lines, the NBA research collector and most NBA tracking, all display or research only; 95% NBA lineups, a pick input: picks fall back to the injury report, marked lineup-unconfirmed; a sport past its share from 60%); lines, player prices and injuries always read; each sport's own requests per day are `propline_spent`; switch `SPORTS_PROPLINE_BUDGET`; test `node scripts/sports-propline-budget-smoke.mjs` (run by `sports-props-smoke`). The one outside line feed is PropLine's read-only
 odds API (`PROPLINE_API_KEY`, `lib/sports/prop-sources.mjs`): PrizePicks
 lines plus sportsbook reference prices (margin removed with Shin's
 method, `shinProbabilities` in `lib/sports/nba-market.mjs`; NBA_BOOKS and,
