@@ -29,6 +29,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **Picks stay out of the public build logs** (Owner: "Start all twelve", build 42 of the research list). Every GitHub Actions run of the Daily build could be opened by anyone, and its log named the market themes' long and short stocks, the stocks the Top Picks grader was looking at, each stock's news tone and fundamentals verdict, and the side of a pick that left coverage. Those lines now print counts, and a guard takes a stock's name out of any later line that says something Owner-only (`lib/public-log.mjs`, on GitHub runs only). The site's own files were already clean: a signed-out visitor is sent no theme, tone, grade or pick. `scripts/public-log-smoke.mjs` pins both. $0 AI; no pick, grade or trade changes.
 - Sports fixes left from the December 16 check: Player stats keeps NBA Cup games in a player's last 5 / 10 / 20 games (the season view still counts regular-season games only); the Sports data chip says when the last PrizePicks line scan failed or is over 20 hours old (NBA and NFL; MLB and soccer skip idle scans, so only a failed read counts there); Best bets on a day with no game left links the next day with games (and back); the spread and total list says a book's own price is used where one is stored; team stats say runs for MLB and goals for soccer; and "1 wins" reads "1 win". The audit coverage map counts `/mcp/sports` as the MCP function. No AI, no new request.
 
 ## 2026-12-22
