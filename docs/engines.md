@@ -3097,6 +3097,11 @@ The same request added two test signals and the move-size read for dealer
 gamma: docs/top-picks.md "Order flow test signals". Test:
 `node scripts/order-flow-signals-smoke.mjs` (run by engines-smoke).
 
+Its [rule card](#rule-cards-2026-12-22) covers the target change only: share
+trades on every covered stock logged within 4% under its call wall should do
+0.25 points a trade better sold at 3 ATR than at the wall, it stays at 0.1 or
+more, and it is read on 2027-12-15.
+
 ## Not in scope
 
 - No real money and no broker other than the Webull paper sandbox.
