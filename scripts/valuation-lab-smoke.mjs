@@ -170,7 +170,7 @@ ok(/Modeled value \$\d/.test(e.headline) && /vs market \$200\.00/.test(e.headlin
 ok(e.priced.some((x) => /revenue would need to grow/.test(x)), "reverse-DCF line");
 ok(e.priced.some((x) => /exit P\/E/.test(x)), "implied exit P/E line");
 ok(e.disagree.some((x) => /moves the answer most/.test(x)), "biggest-lever line");
-ok(e.market.some((x) => /estimate moved \+3\.1%/.test(x)) && e.market.some((x) => /Site grade \+5\.2/.test(x)), "market-context lines");
+ok(e.market.some((x) => /estimate for this fiscal year moved \+3\.1%/.test(x)) && e.market.some((x) => /Site grade \+5\.2/.test(x)), "market-context lines");
 ok(e.market.some((x) => /Earnings Forecast/.test(x)), "Earnings Forecast line");
 ok(e.us.some((x) => /leaves out/.test(x)), "model limits stated");
 const eb = L.analyze(burn, dbn.inputs).explain;
