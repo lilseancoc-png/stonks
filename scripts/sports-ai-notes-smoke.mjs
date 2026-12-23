@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   AI_NOTES, AI_NOTES_MODEL, aiNotesOn, notesMaxUsd, roundPcts, noteHash, bestBetItem, pickItem, gameItem, studyItem, sleeperItem,
-  promptFor, SYSTEM_PROMPT, checkNote, noteFor, attachBestBetNotes, attachPickNotes, prune, siteUsdOn, spendGate, addSpend, writeNotes, notesLine,
+  promptFor, SYSTEM_PROMPT, checkNote, noteFor, attachBestBetNotes, attachPickNotes, prune, siteUsdOn, spendGate, addSpend, writeNotes, notesLine, errorKind,
 } from '../lib/sports/ai-notes.mjs';
-import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames } from '../lib/sports/ai-notes-collect.mjs';
+import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySleeperNotes, playerNames, teamNamer } from '../lib/sports/ai-notes-collect.mjs';
 import { propIdOf } from '../lib/sports/prop-record.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
@@ -127,18 +127,41 @@ ok((await writeNotes({ store: mem, sport: 'nba', items, client: null })).state =
 // Each item answered from its own facts (the first number in them), the game card with a made-up name.
 const reply = (req) => { const it = factsFor(req); if (it.kind === 'game') return 'Jayson Tatum is out.'; const n = (it.facts.join(' ').match(/\d+(?:\.\d+)?/) || ['3'])[0]; return `The report shows ${n} here.`; };
 let r = await writeNotes({ store: mem, sport: 'nba', items: [...items, bi], client: client(reply), env: {}, now: NOW, siteUsage: usage, siteCap: 6 });
-ok(r.state === 'ok' && r.items === 5 && r.wanted === 5 && calls.length === 5 && r.written === 4 && r.rejected === 1 && r.failed === 0, 'writes each item once; the made-up name is rejected');
+ok(r.state === 'ok' && r.items === 5 && r.wanted === 5 && calls.length === 6 && r.written === 4 && r.rejected === 1 && r.failed === 0, 'writes each item once; the made-up name is asked for once more, then rejected');
+ok(r.why.name === 2 && r.saved === 0 && calls.some((c) => /An earlier paragraph for this was thrown away: it used the name "Tatum"/.test(c.contents)), 'the second ask names what was wrong');
 ok(calls.every((c) => c.model === 'claude-haiku-5-5' && c.config.systemInstruction === SYSTEM_PROMPT && c.config.maxOutputTokens === 300), 'Haiku, the system prompt, 300 tokens');
 const saved = JSON.parse(objects.get(sportsKey('ai-notes', { sport: 'nba' })));
 ok(Object.keys(saved.notes).length === 4 && !saved.notes['game:g1'] && saved.notes[bi.key].hash === noteHash('best', bi.facts), 'saved under nba/ai-notes.json');
 const ledger = JSON.parse(objects.get(sportsKey('ai-notes-usage')));
-ok(ledger.days['2026-12-10'].calls === 5 && ledger.days['2026-12-10'].usd === 0.001 && ledger.days['2026-12-10'].kept === 4 && ledger.days['2026-12-10'].rejected === 1, 'ledger: calls, dollars, kept, rejected');
-ok(r.usd === 0.001 && r.spent_today === 0.001 && r.cap === 0.25 && mem.leases.includes('sports-ai-notes'), 'run spend and the lease');
+ok(ledger.days['2026-12-10'].calls === 6 && ledger.days['2026-12-10'].usd === 0.0012 && ledger.days['2026-12-10'].why.name === 2 && ledger.days['2026-12-10'].kept === 4 && ledger.days['2026-12-10'].rejected === 1, 'ledger: calls, dollars, kept, rejected and why');
+ok(r.usd === 0.0012 && r.spent_today === 0.0012 && r.cap === 0.25 && mem.leases.includes('sports-ai-notes'), 'run spend and the lease');
 const line = notesLine(r);
-ok(/^reason paragraphs ok; 5 items/.test(line) && !/Alpha|BOS|draftkings/i.test(line), 'public log line: counts and dollars only');
+ok(/^reason paragraphs ok; 5 items/.test(line) && /thrown away: name 2/.test(line) && !/Alpha|BOS|draftkings|Tatum/i.test(line), 'public log line: counts, reasons and dollars only');
 calls.length = 0;
 r = await writeNotes({ store: mem, sport: 'nba', items, client: client(reply), env: {}, now: NOW + 60e3, siteUsage: usage, siteCap: 6 });
-ok(r.fresh === 4 && r.wanted === 1 && calls.length === 1, 'unchanged facts: no new call (only the rejected one is tried again)');
+ok(r.fresh === 4 && r.wanted === 1 && calls.length === 2, 'unchanged facts: no new call (only the rejected one is tried again)');
+await writeNotes({ store: mem, sport: 'nba', items, client: client(reply), env: {}, now: NOW + 120e3, siteUsage: usage, siteCap: 6 });
+calls.length = 0;
+r = await writeNotes({ store: mem, sport: 'nba', items, client: client(reply), env: {}, now: NOW + 180e3, siteUsage: usage, siteCap: 6 });
+ok(r.wanted === 0 && r.given_up === 1 && calls.length === 0 && /1 given up until their facts change/.test(notesLine(r)), 'after three scans the same facts are not tried again');
+// The second ask can rescue a paragraph.
+const store2 = new Map();
+const mem2 = { ...mem, rawGet: async (k) => store2.get(k) ?? null, rawPut: async (k, v) => { store2.set(k, Buffer.from(v)); } };
+let asked = 0;
+r = await writeNotes({ store: mem2, sport: 'nba', items: [bi], client: client(() => (asked++ ? good : 'The gap is 3.3 points.')), env: {}, now: NOW });
+ok(asked === 2 && r.written === 1 && r.saved === 1 && r.rejected === 0 && r.why.number === 1 && JSON.parse(store2.get(sportsKey('ai-notes', { sport: 'nba' }))).notes[bi.key].text === good, 'a worked-out number: asked again, then kept');
+// Full team names: offered in the prompt, allowed by the check, outside the hash.
+const nfl = bestBetItem('nfl', { ...bet, matchup: 'KC @ BUF' });
+const fullName = teamNamer('nfl');
+calls.length = 0;
+r = await writeNotes({ store: mem2, sport: 'nfl', items: [nfl], client: client('The Kansas City Chiefs visit Buffalo and 3 books give 61%.'), env: {}, now: NOW, teamName: fullName });
+ok(r.written === 1 && calls.length === 1 && /Team names you may use: KC = Kansas City Chiefs; BUF = Buffalo Bills\./.test(calls[0].contents) && !nfl.facts.join().includes('Chiefs'), 'team names offered and allowed');
+ok(checkNote('The Kansas City Chiefs visit.', nfl.facts).why === 'name' && checkNote('In Buffalo the Chiefs give 61%.', nfl.facts, [['kc', fullName('kc')], ['buf', fullName('buf')]]).ok, 'a name nobody offered is still rejected');
+const sixers = [['phi', teamNamer('nba')('phi')]];
+ok(checkNote('The Philadelphia 76ers give 61%.', [...bi.facts], sixers).ok && checkNote('He scored 76 of them.', [...bi.facts], sixers).why === 'number', 'the 76 in 76ers is a name, not a number');
+ok(checkNote("On Wednesday the Packers face the Bills, and Jacobs' last 10 games lean over 71.5.", ['Josh Jacobs Over 71.5 rush + rec yards', 'GB @ BUF | Wed Dec 23, 8:15 PM ET', 'last 10 games: 7 of 10'], [['gb', 'Green Bay Packers'], ['buf', 'Buffalo Bills']]).ok, "a weekday the facts shorten and a name ending in s' both pass");
+ok(!checkNote('The game moved to Sunday.', ['GB @ BUF | Wed Dec 23, 8:15 PM ET']).ok, 'a weekday the facts do not hold still fails');
+ok(teamNamer('soccer', { teams: { 1: { code: 'ars', name: 'Arsenal' } } })('ARS') === 'Arsenal' && teamNamer('soccer', null)('ars') === null, 'soccer clubs come from the players record');
 calls.length = 0;
 r = await writeNotes({ store: mem, sport: 'nba', items: [moved], client: client('The books give 66% here.'), env: {}, now: NOW, siteUsage: usage, siteCap: 6 });
 ok(r.written === 1 && calls.length === 1, 'changed facts: written again');
@@ -153,7 +176,9 @@ ok(r.written === 30 && r.capped === 10 && calls.length === 30, '30 calls a run a
 calls.length = 0;
 const boom = { generateContent: async () => { throw new Error('529 overloaded'); } };
 r = await writeNotes({ store: mem, sport: 'soccer', items: [bestBetItem('soccer', bet)], client: boom, env: {}, now: NOW });
-ok(r.state === 'ok' && r.failed === 1 && r.written === 0, 'a failed call is counted, never thrown');
+ok(r.state === 'ok' && r.failed === 1 && r.written === 0 && r.errors.error === undefined && r.errors.Error === 1 && /1 failed \(Error 1\)/.test(notesLine(r)), 'a failed call is counted by kind, never thrown');
+ok(errorKind({ status: 429, message: 'secret' }) === 'HTTP 429' && errorKind(new DOMException('x', 'TimeoutError')) === 'timeout' && errorKind({ name: 'bad name 1' }) === 'error', 'the kind of a failure never carries its message');
+ok(/unavailable \(TypeError\)/.test(notesLine({ state: 'unavailable', error: 'TypeError' })), 'a crashed pass says what kind of error it was');
 ok((await writeNotes({ store: { ...mem, withLease: async () => ({ busy: true }) }, sport: 'nba', items: [moved], client: client('x'), env: {}, now: NOW })).state === 'busy', 'lease busy');
 ok((await writeNotes({ store: { ...mem, rawGet: async () => { throw new Error('down'); } }, sport: 'nba', items, client: client('x'), env: {}, now: NOW })).state, 'a store failure does not throw');
 

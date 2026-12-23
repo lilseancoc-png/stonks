@@ -2280,6 +2280,53 @@ instead of the five newest headlines, and drops facts newer news has overturned
 grade version stays; new record trades carry `newsReadVersion` and the Track
 Record draws a dated divider.
 
+## Who writes the market stories and the earnings-call summaries, December 23, 2026
+
+The Sector narrative vote (up to 2 points either way for being named on the
+long or short side of an active story, half of that once the story is late in
+its life) reads the market stories. Claude Sonnet 5.5 writes them. The Owner
+Settings switch `AI_STORIES_SONNET56` moves them to Sonnet 5.6 and is **off by
+default**, because the switch moves grades and no test shows yet that the moved
+grades are better. The Briefs, which no pick, grade or engine reads, have their
+own switch, on.
+
+Six paired calls on the same day's data (84 stocks, the same Haiku news read
+for both models):
+
+| | Sonnet 5.5 | Sonnet 5.6 |
+|---|---|---|
+| Stories read as late (peak, challenged or falling apart) | 8 to 10 | 3 to 5 |
+| Bearish stories | 7 to 9 | 9 |
+| Stocks losing the full 2 points | 3 to 9 | 20 to 26 |
+| Stocks losing 1 point | 16 to 22 | 2 to 9 |
+| All votes added up | +5 to +14 | -9 to +1 |
+
+Two runs of the same model gave the same vote on 68 to 75 of 84 stocks; one run
+of each gave the same vote on 45 to 60. So roughly 16 more stocks than usual
+move, nearly always by a point and not across to the other side (3 such flips in
+nine pairs). On average that is about 0.2 points lower a stock. It was measured
+on one day, before the build's own risk checks (which can also mark a story
+late).
+
+`trends.json` keeps who wrote the stories (`aiModel`). With the switch on, a new
+record trade whose stories Sonnet 5.6 wrote carries `storyModelVersion`, and the
+Track Record draws a divider from the first such trade; when the stories fall
+back to Sonnet 5.5 or Gemini the stamp is left off.
+
+The earnings-call summaries stay on Sonnet 5.5 for the same reason
+(`AI_CALLS_SONNET56`, off by default). Whether a company raised or lowered its
+guidance is read off the summary (`transcriptGuidanceDirection`) and reaches the
+Earnings engine and the per-stock news read. Six recent calls, each read twice
+by 5.5 and once by 5.6: 5.5 gave the same direction both times on all six; 5.6
+gave a different one on three, two "kept" and one "lowered" where 5.5 read
+neither. Reading those three calls by hand: 5.6 was right that Winnebago cut
+its fiscal 2027 forecast (adjusted EPS $1.40 to $2.00, from $1.65 to $2.25),
+which 5.5 missed both times; 5.5 was right that Here Group gave no forecast; RF
+Industries can be read either way (no formal forecast, one sales goal repeated).
+A "kept" reading scores the same as none in the Earnings engine, though it stops
+the news read's own guidance reading from filling the gap. One call that mattered
+is too few to switch on.
+
 ## Intraday volume read, November 17, 2026
 
 The `unusualVolume` vote (±1 when volume runs at 1.3× or more of normal with a
