@@ -89,7 +89,7 @@ marked `stale`, and the flag then counts only what is fresh.
   tiles with their rules, the Korea line with its source link, and a folded
   spot-against-contract table.
 - **Shadow log**: market gauges `dramCg` (median premium) and `krChip` (Korea
-  chip change), shadow version 11. Logged only; nothing scores them yet.
+  chip change), shadow version 13. Logged only; nothing scores them yet.
 - **AI grader**: one `MEMORY CYCLE` line for memory and storage makers only (MU, SNDK,
   WDC; the DRAM fund is shares-only and never graded; `memoryGraderLines`), when the file is at most 10 days old
   and the flag is not "Not enough data". It names the flag, the spot change,
