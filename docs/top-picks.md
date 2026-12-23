@@ -2514,9 +2514,9 @@ open interest and its call/put ratio, the IV percentile and z-score, the IV
 changes, the option-implied report move, the run-up into a report (a missing
 15-day figure now falls back to the 10-day one), our own sales and EPS
 forecast, and a peer report's typical move (`graderContextBuilder`). A name
-with every figure reads word for word as before. The other grader blocks
-(crowd, credit, tastytrade, news, valuation, market, engines, history, memory,
-macro) already left a missing figure out.
+with every figure reads word for word as before, apart from the report moves
+below. The other grader blocks (crowd, credit, tastytrade, news, valuation,
+market, engines, history, memory, macro) already left a missing figure out.
 
 The same change prints report moves in percent. The store keeps them as
 fractions, and the old text printed a 6.5% option-implied move as "±0.1%" and a
