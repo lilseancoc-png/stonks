@@ -226,6 +226,56 @@ await ok("run: with a Stop already on it counts and presses nothing", async () =
   assert.ok(Object.values(ledger.trades).every((t) => /stopped by the owner/.test(t.ownerHold)));
 });
 
+// Buys the mirror took in before the Stop (the audit's case, 2026-12-23): the
+// next runs send none of them again. `doc` is the Stop as saved by the press.
+const autoDoc = () => applyAutoStop(null, [{ kind: "refused", n: 8 }], { at: iso(T0) }).doc;
+const ownerDoc = () => applyOwnerControlsRequest(null, { act: "stop", confirm: true }, { at: iso(T0), by: "Owner A" }).doc;
+const counted = (web) => { const place = web.placeOrder, cancel = web.cancelOrder; web.tries = 0; web.cancels = 0; web.placeOrder = (...x) => { web.tries++; return place(...x); }; web.cancelOrder = (...x) => { web.cancels++; return cancel(...x); }; return web; };
+const rowsOf = (l) => Object.values(l.trades);
+
+await ok("run: buys Webull refused are not sent again under the automatic Stop, nor after Resume; the Owner's own Stop leaves them be", async () => {
+  const acc = accOf(...names(8)), first = async () => { const w = wire({ records: [acc] }), r = await run(fakeWebull({ refuse: true }), acc, w); assert.equal(w.pressed.length, 1); assert.ok(rowsOf(r.ledger).every((t) => t.state === "entering" && t.entryAttempts.length === 1)); return r.ledger; };
+  let web = counted(fakeWebull()), r = await run(web, acc, wire({ records: [acc], doc: autoDoc() }), await first(), { nowMs: T0 + 2 * MIN });
+  assert.equal(web.tries, 0, "no buy order"); assert.equal(r.summary.followUpNeeded, false, "nothing left to follow up");
+  assert.ok(rowsOf(r.ledger).every((t) => t.state === "skipped" && t.note === t.ownerHold && /stopped by the automatic Stop/.test(t.note)), "not bought, with the reason");
+  assert.equal(r.ledger.autoStop.refused, 8, "the day's refusals still count");
+  web = counted(fakeWebull()); r = await run(web, acc, wire({ records: [acc], sinceMs: T0 + 3 * MIN }), r.ledger, { nowMs: T0 + 4 * MIN });
+  assert.equal(web.tries, 0, "never bought after the fact"); assert.equal(r.ledger.autoStop.refused, 0);
+  // The end-of-day attempt (15:45 ET on) does not bring one back either.
+  web = counted(fakeWebull()); r = await run(web, acc, wire({ records: [acc], sinceMs: T0 + 3 * MIN }), r.ledger, { nowMs: T0 + 280 * MIN });
+  assert.equal(web.tries, 0);
+  web = counted(fakeWebull()); r = await run(web, acc, wire({ records: [acc], doc: ownerDoc() }), await first(), { nowMs: T0 + 2 * MIN });
+  assert.equal(web.tries, 8, "the Owner's own Stop lets buys in progress through");
+});
+
+await ok("run: under the automatic Stop a buy never sent is dropped, one working at Webull goes on, a part fill keeps its part", async () => {
+  const acc = accOf(...names(29)), web = counted(fakeWebull({ fill: false })), w = wire({ records: [acc] });
+  let r = await run(web, acc, w);
+  const unsent = rowsOf(r.ledger).filter((t) => !t.entryAttempts.length).map((t) => t.tradeId), working = rowsOf(r.ledger).filter((t) => t.entryAttempts.length).map((t) => t.tradeId);
+  assert.ok(unsent.length >= 1 && working.length >= 2, `some wait for Webull's call limit (${unsent.length} of 29)`); assert.deepEqual(w.pressed, []);
+  // One working order fills in part and is then cancelled at Webull.
+  const part = working[0], id = r.ledger.trades[part].entryAttempts[0].clientOrderId;
+  r.ledger.trades[part].requestedQty = 3; r.ledger.trades[part].entryAttempts[0].quantity = 3;
+  const detail = web.orderDetail; web.orderDetail = async (a, x) => { const d = await detail(a, x); if (x === id) Object.assign(d.orders[0], { status: "CANCELLED", filled_quantity: "1", filled_price: "4.00" }); return d; };
+  web.positions = async () => [{ symbol: r.ledger.trades[part].symbol, quantity: "1", instrument_type: "OPTION", option_strategy: "SINGLE", legs: [{ symbol: r.ledger.trades[part].symbol, option_type: "CALL", option_expire_date: "2027-03-19", option_exercise_price: "100", quantity: "1", last_price: "4.00" }] }];
+  web.tries = 0; r = await run(web, acc, wire({ records: [acc], doc: autoDoc() }), r.ledger, { nowMs: T0 + 2 * MIN });
+  assert.equal(web.tries, 0, "no first order goes out"); assert.equal(web.cancels, 0, "and none is cancelled");
+  assert.ok(unsent.every((x) => r.ledger.trades[x].state === "skipped" && /automatic Stop/.test(r.ledger.trades[x].ownerHold)));
+  assert.ok(working.slice(1).every((x) => r.ledger.trades[x].state === "entering" && !r.ledger.trades[x].ownerHold), "working orders stay");
+  assert.deepEqual([r.ledger.trades[part].state, r.ledger.trades[part].openQty], ["open", 1]); assert.match(r.ledger.trades[part].note, /the rest was not bought/);
+});
+
+await ok("run: a buy Webull never confirmed is looked up, not sent again, until Resume", async () => {
+  const acc = accOf(flag("AAA")), web = counted(fakeWebull()), place = web.placeOrder;
+  web.placeOrder = async () => { web.tries++; throw Object.assign(new Error("timeout"), { status: 504 }); };
+  let r = await run(web, acc, wire({ records: [acc] }));
+  assert.equal(rowsOf(r.ledger)[0].entryAttempts[0].status, "UNKNOWN"); web.placeOrder = place; web.tries = 0;
+  r = await run(web, acc, wire({ records: [acc], doc: autoDoc() }), r.ledger, { nowMs: T0 + 2 * MIN });
+  assert.equal(web.tries, 0); assert.equal(rowsOf(r.ledger)[0].state, "entering"); assert.equal(r.summary.alerts, 0, "held on purpose, so no alert");
+  r = await run(web, acc, wire({ records: [acc], sinceMs: T0 + 3 * MIN }), r.ledger, { nowMs: T0 + 4 * MIN });
+  assert.equal(web.tries, 1, "after Resume the same order goes out once"); assert.equal(rowsOf(r.ledger)[0].entryAttempts.length, 1);
+});
+
 // ---- the whole request ------------------------------------------------------
 await ok("request: the mirror saves the Stop, the page shows why, Resume lets the next run trade, the switch turns it off", async () => {
   const objects = new Map(); let n = 0; const sent = [];

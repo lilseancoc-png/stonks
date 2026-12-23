@@ -40,13 +40,20 @@ one New York day:
 | 5 different refused orders | one trade's buy, its sale or its resting stop that Webull refused. Repeat tries of one order count once (on Dec 16 one sale was refused 21 times). An order sent while the market was shut, or never sent, is not a refusal; a refused good-till-cancelled stop counts only when its day-only form is refused too. | 1 |
 | The account down 2% (about $200,000) | the account value the engines size from, so the Owner's own hand trades are out of it while `NAV_WITHOUT_OWNER` is on, against the last reading of the trading day before. After an outage of a trading day or more the day starts at its own first reading. | closed trades lost at most $3,603 in a day |
 
-What happens then is exactly the Owner's own Stop: no new Top Picks record
+What happens then is the Owner's own Stop: no new Top Picks record
 trades, engine trades or Webull buys, sales and resting stops keep running, and
 it stays on, over days, until the Owner presses Resume. The banner, the panel,
 the change log, the Owner brief and the MCP say that the automatic Stop pressed
 it and why. After a Resume (or an Undo of a Stop) the three counts start again
 from that moment, so what the Owner has already seen can't press it twice. A
 Stop the Owner pressed is never changed by it.
+
+One thing is stricter than the Owner's own Stop, which lets buys already in
+progress through (the owner's pick, 2026-12-22). Under the automatic Stop a buy
+the mirror took in earlier with no order working at Webull (never sent, or its
+last one refused) is not sent, then or after a Resume: it ends as not bought,
+with the reason. A buy with an order working goes on, a part fill keeps its
+part, and a buy Webull never confirmed is only looked up until the Resume.
 
 - **Where it runs.** In the Webull mirror (`runWebullMirror` input `autoStop`,
   wired in `api/auth/[action].js`): once before a run takes in new trades, so on
@@ -55,8 +62,9 @@ Stop the Owner pressed is never changed by it.
   15:30 ET builds and the engine builds. The bake reads the saved Stop at its
   next build. With the site down nothing runs it, and nothing reaches Webull.
 - **A 2% loss is read twice** in the same run, with the Owner's trades at
-  today's prices, before it presses anything, so one bad number does nothing. A
-  reading that fails skips only this limit for that run and logs a warning.
+  today's prices, before it presses anything, so one bad number does nothing (a
+  wrong price Webull repeats in both readings would still press it). A reading
+  that fails skips only this limit for that run and logs a warning.
 - **Off switch:** Owner Settings -> Account limits -> Automatic Stop
   (`OWNER_AUTO_HALT`, on by default, a Vercel value wins), read live at the next
   mirror run. It also does nothing while `OWNER_CONTROLS` is off, because no
