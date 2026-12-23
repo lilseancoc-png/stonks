@@ -13,7 +13,7 @@ import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import {
   buildGradesIndex, buildTopPicks, buildThesisUserMessage, graderContextBuilder, priorSupportResistance,
-  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, etDateKey,
+  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, etDateKey,
 } from './build.mjs';
 
 let checks = 0;
@@ -46,9 +46,9 @@ const gradeOne = (data, streaks = null) => {
 await check('grade version names the price-pillar fix', () => {
   // The macro read (on by default since 2026-11-08) moves the version on top of this fix.
   {
-    const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0';
+    const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0', stockOn = PICKS_STOCKTWITS_VOTE;
     assert.equal(GRADE_MODEL_VERSION, !flowOn ? (macroOn ? '2026-11-macro-context' : '2026-11-price-pillar')
-      : macroOn ? '2026-12-eps-surprise' : '2026-12-eps-surprise-no-macro');
+      : `${stockOn ? '2026-12-eps-surprise' : '2027-01-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
   }
   assert(RETIRED_SIGNAL_KEYS.has('macd') && RETIRED_SIGNAL_KEYS.has('fiftyTwoWeek'));
 });
@@ -243,6 +243,15 @@ try {
     assert.deepEqual(thesisDriverKeys(keys, g(false), false), ['shortInterest', 'smaStack'], 'switch off = as before');
     assert.deepEqual(thesisDriverKeys(keys, null), ['shortInterest', 'smaStack']);
     assert.deepEqual(thesisDriverKeys(undefined, g(false)), []);
+  });
+  await check('record: a trade opened on Stocktwits alone stays open while that row is not scored', () => {
+    const live = gradeOne({ social: { msgCount24h: 20, bullishPct: 50, bearishPct: 30, sources: { stocktwits: {} } } });
+    const row = live.pillars.narrative.signals.find((s) => s.key === 'social');
+    assert.equal(row.scored, PICKS_STOCKTWITS_VOTE ? undefined : false, 'the published grade says whether the row scores');
+    assert.deepEqual(thesisDriverKeys(['social', 'smaStack'], live), PICKS_STOCKTWITS_VOTE ? ['social', 'smaStack'] : ['smaStack']);
+    const g = (scored) => ({ pillars: { narrative: { signals: [{ key: 'social', score: 0, available: true, ...(scored === false ? { scored } : {}) }] } } });
+    assert.deepEqual(thesisDriverKeys(['social'], g(false)), [], 'not scored: nothing left to go quiet');
+    assert.deepEqual(thesisDriverKeys(['social'], g(true)), ['social'], 'scored again: the reason counts');
   });
 } finally { await rm(storage, { recursive: true, force: true }); }
 
