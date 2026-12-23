@@ -246,6 +246,7 @@ import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
+import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
 import { buildHistoryStanding, historyGraderLines, HISTORY_SERIES } from "../lib/history-standing.mjs";
@@ -35304,7 +35305,7 @@ function aiSlotTier(opts) {
   if (opts?.pickLevel === true) return "pick";
   return "bulk";
 }
-function acquireAiSlot(opts = {}) {
+export function acquireAiSlot(opts = {}) {
   const priority = opts.reserved === true;
   const tier = aiSlotTier(opts);
   const prev = _aiSlotChain;
@@ -45215,6 +45216,9 @@ async function main() {
   // Track Record can show the latest snapshot days. The shadow-signal table
   // (lib/shadow-research.mjs) rides the same file and the evidence board.
   let shadowResearchToday = null;
+  // The daily closes every input is scored on (lib/ic-bar.mjs): the shadow
+  // table, the loop's inputs and the grade's rank skill share them.
+  let adjustedSeriesToday = null;
   let newsEventLogToday = null, newsEventMeasureToday = null, gradeV2HistoryToday = null, gradeV2MeasureToday = null;
   try {
     let dailySnap = { days: [] };
@@ -45222,6 +45226,7 @@ async function main() {
     try { dailySnap = JSON.parse(await readFile(resolve(DATA_DIR, "grades-daily.json"), "utf8")); } catch { /* first run */ }
     try { picksSnap = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no enrolled book yet */ }
     const researchSeries = seriesFromChains(chains, { asOf: builtAtIso });
+    adjustedSeriesToday = researchSeries;
     const research = buildGradeResearch({
       days: dailySnap.days || [],
       series: researchSeries,
@@ -45230,7 +45235,7 @@ async function main() {
       builtAtIso,
     });
     try {
-      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, closed: picksSnap?.closed || [] });
+      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [] });
       research.shadow = shadowResearchToday;
       console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} clear the bar, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
@@ -45297,7 +45302,7 @@ async function main() {
     if (!loopState || loopBaked) return;
     loopBaked = true;
     try {
-      const loopBake = loopOnBake(loopState, { chains, outcomes: picksOutcomesState, today: etDateKey(new Date(builtAtIso)), builtAtIso, tradeBar: PICKS_MIN_CONVICTION, tuneMode: loopTuneMode, closed: accNow?.closed || [], control: loopControl, shadow: shadowResearchToday });
+      const loopBake = loopOnBake(loopState, { chains, outcomes: picksOutcomesState, today: etDateKey(new Date(builtAtIso)), builtAtIso, tradeBar: PICKS_MIN_CONVICTION, tuneMode: loopTuneMode, closed: accNow?.closed || [], control: loopControl, shadow: shadowResearchToday, series: adjustedSeriesToday, sectors: SECTORS });
       loopView = loopBake.view;
       const loopInfo = await writeLoopFiles(DATA_DIR, loopState, loopView);
       console.log(`wrote data/${loopInfo.stateKey} + data/${loopInfo.viewKey} — ${loopInfo.rows} ledger row(s), ${loopBake.filled} option outcome(s) filled${loopBake.pruned ? `, ${loopBake.pruned} pruned` : ""}, calibration on ${loopBake.model.rows} row(s)${loopBake.report ? `, weekly report for the week of ${loopBake.report.week}` : ""}, self-tuning ${loopBake.tune ? `${loopBake.tune.mode}${loopBake.tune.live ? ` v${loopBake.tune.current.n}` : ""}${loopBake.tune.frozen ? " (frozen)" : ""}` : "off"}, ${loopInfo.stateBytes} + ${loopInfo.viewBytes} bytes`);
@@ -45390,13 +45395,17 @@ async function main() {
     try { loopTests = loopView ? loopEvidenceTests(loopView) : []; } catch (err) {
       console.warn(`[loop] evidence rows skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
+    let rankIc = null;
+    try { rankIc = gradeRankIc(picksOutcomesState, { series: adjustedSeriesToday, sectors: SECTORS }); } catch (err) {
+      console.warn(`[outcomes] adjusted rank skill skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
     const board = buildEvidenceBoard({
       outcomes: picksOutcomesState, closed: accNow?.closed || [], open: accNow?.open || [], shadowDays, builtAtIso, today: todayEt,
       tradeBar: PICKS_MIN_CONVICTION, gradeModelVersion: GRADE_MODEL_VERSION, structurePolicyVersion: PICKS_STRUCTURE_POLICY_VERSION,
       extraTests: [...(regimeLabPayload?.evidence || []), ...loopTests, ...(webullW3 ? w3EvidenceTests(webullW3, todayEt) : []),
         ...(newsEventMeasureToday ? [newsEventsEvidenceTest(newsEventMeasureToday, { today: todayEt })].filter(Boolean) : []),
         ...(gradeV2MeasureToday ? [gradeV2EvidenceTest(gradeV2MeasureToday, { model: gradeV2Model })] : [])],
-      shadow: shadowResearchToday,
+      shadow: shadowResearchToday, rankIc,
     });
     const boardInfo = await writeEvidenceBoard(DATA_DIR, board);
     console.log(`wrote data/${boardInfo.key} — ${boardInfo.tests} test(s): ${Object.entries(board.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ")}${board.next ? `, next ${board.next.id} ${board.next.date}` : ""}`);

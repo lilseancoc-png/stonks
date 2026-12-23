@@ -53,6 +53,9 @@ import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
+// Every rules step dated 2026-12-22 or later needs a rule card (expected
+// effect, smallest useful effect, decision date): importing the check runs it.
+import "./rule-cards-smoke.mjs";
 
 let passed = 0;
 const ok = (name, fn) => { try { fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };

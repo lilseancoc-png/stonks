@@ -1,9 +1,12 @@
 // Trusted default-branch code only. No provider calls, broker operations,
 // messages, issue writes, or raw log/payload contents in the saved report.
+// The one deliberate red run is the site-down alarm (at most once per ET day
+// while the live site answers 402 or 500+; lib/update-checker-alarm.mjs).
 import { readFile,appendFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, CANCEL_BY_DESIGN, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
+import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine } from '../lib/update-checker-alarm.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
 export const RESCAN_PER_PASS=10;
 export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>new Date().toISOString(),store,dryRun=false,currentRunId=null,probe=false,retryDelayMs=3000}) {
@@ -56,6 +59,10 @@ export async function collectUpdateStatus({repo,token,fetchImpl=fetch,now=()=>ne
   // which carry their own checkedAt time.
   if(probe){try{report.endpoints=await probeEndpoints({fetchImpl,now});}catch{report.endpoints=null;}}
   else if(previous?.endpoints)report.endpoints=previous.endpoints;
+  // Site-down alarm (lib/update-checker-alarm.mjs, 2026-12-22): only a probe
+  // run moves it; `fail` ends this run red so GitHub sends an email.
+  const alarm=probe?nextSiteAlarm(previous?.siteAlarm,report.endpoints,report.checkedAt):carrySiteAlarm(previous?.siteAlarm,report.checkedAt);
+  if(alarm)report.siteAlarm=alarm;
   if(dryRun)return report;
   const cache=new Map();
   try{report.artifacts=await scanPublishedArtifacts(store,cache,Date.parse(now()));}
@@ -80,6 +87,11 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const {store}=await import('../lib/datastore.mjs');
   const report=await collectUpdateStatus({repo:process.env.GITHUB_REPOSITORY,token:process.env.GH_TOKEN,store,dryRun:process.argv.includes('--dry-run'),currentRunId:process.env.GITHUB_RUN_ID,probe:!process.argv.includes('--no-probe')});
   if(process.argv.includes('--dry-run'))console.log(JSON.stringify(report,null,2));
-  if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,'### Update Checker\n\nStatus: '+assessWorkflows(report).status+'\n\n'+report.runs.length+' workflow observations; '+(report.features?.length ?? 0)+' features; '+(report.artifacts?.checked ?? 0)+' published artifacts.\n');
+  // Fail only on the run that raised the alarm (report.siteAlarm is this
+  // run's own; a newer report returned from the lease never re-fails).
+  const alarm=report.siteAlarm,alarmNow=alarm?.fail===true && alarm.lastAlertAt===report.checkedAt,alarmLine=siteAlarmLine(alarm);
+  if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,'### Update Checker\n\nStatus: '+assessWorkflows(report).status+'\n\n'+report.runs.length+' workflow observations; '+(report.features?.length ?? 0)+' features; '+(report.artifacts?.checked ?? 0)+' published artifacts.\n'+(alarmLine?'\n'+alarmLine+(alarmNow?' This run fails once today so GitHub sends an email; the next runs stay green until tomorrow.':'')+'\n':''));
   console.log('Update Checker saved: '+report.runs.length+' runs, '+(report.features?.length ?? 0)+' features, '+(report.artifacts?.checked ?? 0)+' stored artifacts; feature issues '+(report.featureSummary?.issues ?? 'not scanned')+', artifact issues '+(report.artifacts?.issueCount ?? 'not scanned')+'.');
+  if(alarmLine)console.log(alarmLine);
+  if(alarmNow){console.log('::error title=Site down::'+alarmLine);process.exitCode=1;}
 }

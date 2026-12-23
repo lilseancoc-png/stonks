@@ -3,6 +3,7 @@ import { ownerSettingsCss } from './owner-settings-client.mjs';
 import { ownerTradesCss } from './owner-trades-client.mjs';
 import { runningCostsCss } from './running-costs-client.mjs';
 import { dataArchiveCss } from './data-archive-client.mjs';
+import { nightlyAnalystCss } from './nightly-analyst-client.mjs';
 import { eventDeskCss } from './event-desk-client.mjs';
 import { contactCss } from './contact-client.mjs';
 import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
@@ -59,6 +60,7 @@ ${ownerSettingsCss}
 ${ownerTradesCss}
 ${runningCostsCss}
 ${dataArchiveCss}
+${nightlyAnalystCss}
 ${eventDeskCss}
 ${contactCss}
 ${ownerMarketBriefCss()}
