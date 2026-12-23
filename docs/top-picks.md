@@ -761,6 +761,13 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   print) were retired — both force-closed trades whose thesis was still valid.
   A theta stop still cuts a dead-money bleeder (a vehicle failure, not a thesis
   call): ≥2.5%/day bleed, red, after 4 days held, non-credit only.
+- **News closes** (`closeWhy: "news"`, also `thesis-broken`; rules in
+  [`news-pipeline.md`](news-pipeline.md) "News against open trades"): a guidance
+  cut or an integrity event closes a call, a buyout closes any option, and since
+  2026-12-22 confirmed good news closes a put (new, surprise +1 or more, high
+  confidence, stock up 2%+ after the market and its own beta;
+  `NEWS_POSITION_PUTS`). New record trades carry `newsPutVersion`
+  (`2026-12-22-news-put`, dated divider, `ACC_RULE_DIMS` key `newsput`).
 
 ---
 
@@ -2211,6 +2218,16 @@ Record draws a dated divider. Both switches default on and are Owner Settings
 A workflow env value also works, but `unusual-flow.yml` passes none today.
 Not tested on history: the scan keeps no past chains, so the effect is read
 forward. Test: `node scripts/flow-scan-rules-smoke.mjs`.
+## News read inputs, December 22, 2026
+
+The news catalyst vote reads the per-stock news read's sentiment. Since
+2026-12-22 that read gets the company's stored stories, relevance-ranked, eight
+instead of the five newest headlines, and drops facts newer news has overturned
+(docs/news-pipeline.md section 6; Owner Settings `NEWS_READ_STORIES`,
+`NEWS_FACT_CHECK`, both on). The vote's rule and weight are unchanged, so the
+grade version stays; new record trades carry `newsReadVersion` and the Track
+Record draws a dated divider.
+
 ## Intraday volume read, November 17, 2026
 
 The `unusualVolume` vote (±1 when volume runs at 1.3× or more of normal with a

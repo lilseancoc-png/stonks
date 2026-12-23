@@ -5,6 +5,7 @@ import { runningCostsCss } from './running-costs-client.mjs';
 import { dataArchiveCss } from './data-archive-client.mjs';
 import { nightlyAnalystCss } from './nightly-analyst-client.mjs';
 import { eventDeskCss } from './event-desk-client.mjs';
+import { storylinesCss } from './storylines-client.mjs';
 import { contactCss } from './contact-client.mjs';
 import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
@@ -62,6 +63,7 @@ ${runningCostsCss}
 ${dataArchiveCss}
 ${nightlyAnalystCss}
 ${eventDeskCss}
+${storylinesCss}
 ${contactCss}
 ${ownerMarketBriefCss()}
 ${renderOwnershipExplorerCss()}
