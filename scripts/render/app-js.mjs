@@ -38045,7 +38045,7 @@ ${renderExportBindings()}
     // superseded-facts check), stamped from 2026-12-22.
     { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
     // Who wrote the market stories behind the Sector narrative vote: stamped
-    // when it was Sonnet 5.6, from 2026-12-23.
+    // when it was Sonnet 5.6 (AI_STORIES_SONNET56, off by default).
     { key:'storymodel', get:function(e){ return (e && typeof e.storyModelVersion === 'string' && e.storyModelVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },

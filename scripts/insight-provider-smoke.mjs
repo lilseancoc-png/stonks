@@ -40,6 +40,7 @@ const {
   STORY_MODEL_VERSION, acquireAiSlot, aiGraderMode, aiModelForAttempt, aiUpgradeGuardFrom, aiUpgradeOn, computeAiHealthReport, estimateAiBucketCost, generateBrief,
   lastNewsReadBlock, storyModelVersion, transcriptSummaryGenerateConfig, updateEarningsCallsData, writeupModelNow, writeupsExtraUsdFrom,
 } = await import("./build.mjs");
+const { ownerSettingDef } = await import("../lib/owner-settings.mjs");
 const { compactClosedForArchive } = await import("../lib/track-record-fills.mjs");
 const { extractProxyFacts } = await import("../lib/corporate-structure/proxy.mjs");
 const { buildTranscriptBatchRequests, extractBatchResponses, pendingBatchRecord } = await import("../lib/transcript-batch.mjs");
@@ -47,18 +48,30 @@ const fast = insightModel("gemini-fixture");
 const analysis = insightModel("gemini-fixture", "analysis");
 assert.equal(fast, "claude-haiku-5-5");
 assert.equal(analysis, "claude-sonnet-5-5");
-// The write-ups (stories, Briefs, call summaries) use Sonnet 5.6 since
-// 2026-12-23; the switch puts them back on 5.5.
+// Briefs and call summaries use Sonnet 5.6 since 2026-12-23; the switch puts
+// them back on 5.5. The stories, which the grade reads, stay on 5.5 unless
+// their own switch is on, and neither switch moves the other.
 const writing = insightModel("gemini-fixture", "writing");
 assert.equal(writing, "claude-sonnet-5-6");
 process.env.AI_WRITEUPS_SONNET56 = "0";
 assert.equal(insightModel("gemini-fixture", "writing"), analysis);
+process.env.AI_STORIES_SONNET56 = "1";
+assert.equal(insightModel("gemini-fixture", "writing"), analysis);
+assert.equal(insightModel("gemini-fixture", "stories"), writing);
 delete process.env.AI_WRITEUPS_SONNET56;
+process.env.AI_STORIES_SONNET56 = "0";
+assert.equal(insightModel("gemini-fixture", "stories"), analysis);
+delete process.env.AI_STORIES_SONNET56;
+assert.equal(insightModel("gemini-fixture", "stories"), analysis);
+assert.equal(insightModel("gemini-fixture", "analysis"), analysis);
+assert.equal(ownerSettingDef("AI_WRITEUPS_SONNET56").default, true);
+assert.equal(ownerSettingDef("AI_STORIES_SONNET56").default, false);
+assert.equal(ownerSettingDef("AI_STORIES_SONNET56").impact, "high");
 assert.equal(geminiFallbackModel(writing), "gemini-3.6-flash");
 assert.equal(aiModelForAttempt(writing, 0), writing);
 // The other Sonnet jobs stay on 5.5, the Top Picks grader first.
 const buildSource = await readFile(new URL("./build.mjs", import.meta.url), "utf8");
-for (const [name, tier] of [["AI_THESIS_MODEL", "analysis"], ["EVENT_CHECK_MODEL", "analysis"], ["NARRATIVES_MODEL", "writing"], ["AI_BRIEF_MODEL", "writing"], ["AI_TRANSCRIPT_MODEL", "writing"]]) {
+for (const [name, tier] of [["AI_THESIS_MODEL", "analysis"], ["EVENT_CHECK_MODEL", "analysis"], ["NARRATIVES_MODEL", "stories"], ["AI_BRIEF_MODEL", "writing"], ["AI_TRANSCRIPT_MODEL", "writing"]]) {
   assert.match(buildSource, new RegExp(`const ${name} = insightModel\\(.*, "${tier}"\\);`), name + " tier");
 }
 assert.equal(aiModelForAttempt(analysis, 2), analysis);

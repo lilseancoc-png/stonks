@@ -2232,9 +2232,10 @@ Record draws a dated divider.
 
 The Sector narrative vote (up to 2 points either way for being named on the
 long or short side of an active story, half of that once the story is late in
-its life) reads the market stories. Since 2026-12-23 Claude Sonnet 5.6 writes
-them (`AI_WRITEUPS_SONNET56`); the AI final grader stays on Sonnet 5.5 and the
-vote's rule and weight are unchanged.
+its life) reads the market stories. Claude Sonnet 5.5 writes them. The Owner
+Settings switch `AI_STORIES_SONNET56` moves them to Sonnet 5.6 and is **off by
+default**, because the switch moves grades and no test shows yet that the moved
+grades are better. The Briefs and earnings-call summaries have their own switch.
 
 Six paired calls on the same day's data (84 stocks, the same Haiku news read
 for both models):
@@ -2252,12 +2253,12 @@ of each gave the same vote on 45 to 60. So roughly 16 more stocks than usual
 move, nearly always by a point and not across to the other side (3 such flips in
 nine pairs). On average that is about 0.2 points lower a stock. It was measured
 on one day, before the build's own risk checks (which can also mark a story
-late), and nothing shows yet which reading is better.
+late).
 
-`trends.json` keeps who wrote the stories (`aiModel`). A new record trade whose
-stories Sonnet 5.6 wrote carries `storyModelVersion`, and the Track Record draws
-a dated divider; on a day the write-ups fall back to Sonnet 5.5 or Gemini the
-stamp is left off.
+`trends.json` keeps who wrote the stories (`aiModel`). With the switch on, a new
+record trade whose stories Sonnet 5.6 wrote carries `storyModelVersion`, and the
+Track Record draws a divider from the first such trade; when the stories fall
+back to Sonnet 5.5 or Gemini the stamp is left off.
 
 ## Intraday volume read, November 17, 2026
 

@@ -102,7 +102,7 @@ updates" page on the site lists the full schedule.
 
 ## AI insights
 
-GitHub Actions generates the site’s AI insights. Gemini is the default. In Claude mode, Haiku 5.5 handles ticker news, fundamentals, signals, Leadership filing extraction, earnings-season summaries and catalyst searches. Sonnet 5.6 writes market briefs, narratives and earnings-call summaries (`AI_WRITEUPS_SONNET56=0` in Owner Settings puts them back on Sonnet 5.5). Sonnet 5.5 writes the final Top Picks theses.
+GitHub Actions generates the site’s AI insights. Gemini is the default. In Claude mode, Haiku 5.5 handles ticker news, fundamentals, signals, Leadership filing extraction, earnings-season summaries and catalyst searches. Sonnet 5.6 writes market briefs and earnings-call summaries (`AI_WRITEUPS_SONNET56` off in Owner Settings puts them back on Sonnet 5.5). Sonnet 5.5 writes the narratives (`AI_STORIES_SONNET56` on moves them to 5.6) and the final Top Picks theses.
 
 1. Add a fresh `ANTHROPIC_API_KEY` in the repository’s **Settings → Secrets and variables → Actions → Secrets**. For an organization-scoped key, also set the Actions variable `ANTHROPIC_WORKSPACE_ID` to the workspace that will run the requests.
 2. Run **Claude live verification** from Actions to check the key, the Claude models, grounded search, and transcript batching with synthetic inputs. Select **verify_fallback** to check a Claude brief and a live Gemini failover.

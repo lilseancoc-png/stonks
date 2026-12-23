@@ -69,9 +69,10 @@ export function geminiFallbackModel(model) {
 
 const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
-// The write-ups (market stories, Briefs, earnings-call summaries) use Sonnet
-// 5.6 since 2026-12-23. Every other Sonnet job, the Top Picks grader first,
-// stays on 5.5. Same list price; 5.6 always thinks and writes a longer answer
+// The write-ups (Briefs and earnings-call summaries) use Sonnet 5.6 since
+// 2026-12-23. The market stories can too, behind their own switch, off by
+// default because the stock grade reads them. Every other Sonnet job, the Top
+// Picks grader first, stays on 5.5. Same list price; 5.6 always thinks and writes a longer answer
 // (writeupModelNow in build.mjs holds the day's limit on what that adds).
 export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
 // Of the text 5.6 writes, the share counted as added over 5.5. Its stories ran
@@ -80,18 +81,24 @@ export const CLAUDE_WRITEUP_MODEL = "claude-sonnet-5-6";
 const WRITEUP_LONGER_SHARE = 0.2;
 export const CLAUDE_ANALYSIS_MODEL = SONNET;
 function isSonnet(model) { return model === SONNET || model === CLAUDE_WRITEUP_MODEL; }
-// AI_WRITEUPS_SONNET56=0 (Owner Settings, AI & cost) puts the write-ups back
-// on Sonnet 5.5, with the requests they had before.
+// AI_WRITEUPS_SONNET56=0 (Owner Settings, AI & cost) puts the Briefs and call
+// summaries back on Sonnet 5.5, with the requests they had before.
 export function writeupsOnSonnet56(env = process.env) {
   return !/^(?:0|false|off)$/i.test(String(env.AI_WRITEUPS_SONNET56 ?? "").trim());
+}
+// AI_STORIES_SONNET56=1 moves the market stories to Sonnet 5.6 (off by default).
+export function storiesOnSonnet56(env = process.env) {
+  return /^(?:1|true|on)$/i.test(String(env.AI_STORIES_SONNET56 ?? "").trim());
 }
 // The Claude models share one account: when its credit or spend limit runs
 // out, all stop at once (classifyAiError in build.mjs marks them together).
 export const CLAUDE_INSIGHT_MODELS = Object.freeze([HAIKU, SONNET, CLAUDE_WRITEUP_MODEL]);
-// Tiers: "fast" (Haiku), "analysis" (Sonnet 5.5), "writing" (the write-ups).
+// Tiers: "fast" (Haiku), "analysis" (Sonnet 5.5), "writing" (Briefs and call
+// summaries), "stories" (the market narratives).
 export function insightModel(geminiModel, tier = "fast") {
   if (INSIGHT_PROVIDER === "gemini") return geminiModel;
   if (tier === "writing") return writeupsOnSonnet56() ? CLAUDE_WRITEUP_MODEL : SONNET;
+  if (tier === "stories") return storiesOnSonnet56() ? CLAUDE_WRITEUP_MODEL : SONNET;
   return tier === "analysis" ? SONNET : HAIKU;
 }
 

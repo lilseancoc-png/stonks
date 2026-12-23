@@ -32493,7 +32493,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // NEWS_READ_STORIES and NEWS_FACT_CHECK are both off.
       ...(NEWS_READ_VERSION ? { newsReadVersion: NEWS_READ_VERSION } : {}),
       // Who wrote the market stories behind the Sector narrative vote: stamped
-      // when it was Sonnet 5.6 (since 2026-12-23), unset for any other model.
+      // when it was Sonnet 5.6 (AI_STORIES_SONNET56), unset for any other model.
       ...(storyModelVersion(opts.storyModel) ? { storyModelVersion: storyModelVersion(opts.storyModel) } : {}),
       // Option-structure rule set (singles by default since 2026-11-07),
       // stamped so the Track Record draws a divider. Unset while
@@ -35043,8 +35043,9 @@ let _judgmentPromptCache = null;
 // fail with "prepayment credits depleted" without it. Defaults to AI_MODEL
 // (now gemini-2.5-flash-lite). Override with NARRATIVES_MODEL=gemini-2.5-pro
 // etc. after adding billing in AI Studio.
-// Under Claude: Sonnet 5.6, the write-ups' model (writeupModelNow below).
-const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "writing");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_STORIES_SONNET56 on (off by default:
+// the grade's Sector narrative vote reads the stories; storyModelVersion below).
+const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "stories");
 
 // ── Model-fallback ladder for 503 "high demand" storms ───────────────────────
 // A 503 is a PER-MODEL load-shed (one capacity pool spiking), so retrying the
@@ -35144,8 +35145,8 @@ function aiModelChain(primary) {
 // the same prices but always thinks before it writes, and writes more; the
 // adapter reports both, and any answer it had to ask for again on 5.5, as
 // `extraUsd` on each call. Once the day's total reaches AI_WRITEUPS_EXTRA_USD
-// ($0.30 unless the Owner Settings say otherwise; 0 = no limit) the stories,
-// Briefs and call summaries use Sonnet 5.5 for the rest of the day. The call
+// ($0.30 unless the Owner Settings say otherwise; 0 = no limit) every write-up
+// uses Sonnet 5.5 for the rest of the day. The call
 // that crosses the line still finishes, so $0.30 keeps a day inside $0.35.
 export const AI_WRITEUPS_EXTRA_USD_DEFAULT = 0.3;
 export function writeupsExtraUsdFrom(env = {}) {
@@ -35169,15 +35170,16 @@ export function writeupModelNow(model, env = process.env) {
   if (limit <= 0 || extra < limit) return model;
   if (!_writeupsExtraLogged) {
     _writeupsExtraLogged = true;
-    console.log(`  ⚠ Sonnet 5.6 added $${extra.toFixed(2)} today (limit $${limit.toFixed(2)}); stories, Briefs and call summaries use Sonnet 5.5 for the rest of the day.`);
+    console.log(`  ⚠ Sonnet 5.6 added $${extra.toFixed(2)} today (limit $${limit.toFixed(2)}); the write-ups use Sonnet 5.5 for the rest of the day.`);
   }
   return CLAUDE_ANALYSIS_MODEL;
 }
 // Sonnet 5.6's stories move the grade's Sector narrative vote a little: in six
 // paired calls on 2026-12-23 it named the same stories and sides but called
 // fewer of them late in their life, so more names on the short side lost the
-// full 2 points instead of 1. New trades carry this stamp and the Track Record
-// draws a divider. `model` is who wrote the stories the run used.
+// full 2 points instead of 1. So AI_STORIES_SONNET56 is off by default; with it
+// on, new trades carry this stamp and the Track Record draws a divider.
+// `model` is who wrote the stories the run used.
 export const STORY_MODEL_VERSION = "2026-12-23-sonnet-5-6";
 export function storyModelVersion(model) {
   return model === CLAUDE_WRITEUP_MODEL ? STORY_MODEL_VERSION : null;
@@ -41047,7 +41049,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
       await acquireAiSlot({ reserved: true });
       // Sonnet 5.6 writes the stories at low effort. Over six paired calls on
       // 2026-12-23 that cost $0.18 a call to 5.5's $0.16; medium effort cost
-      // $0.26, past the $0.35 a day the Owner approved.
+      // $0.26, past the $0.35 a day the Owner approved for the write-ups.
       const think = narrativeThinkingOn(narrativeModel) && narrativeModel !== CLAUDE_WRITEUP_MODEL;
       response = await ai.generateContent({
         model: narrativeModel,
@@ -45276,7 +45278,7 @@ async function main() {
       const loopForecast = loopState?.ledger && loopState.lastRun?.date === loopDay
         ? (symbol, side) => loopForecastFor(loopState.ledger, { date: loopDay, symbol, side, modelRows: loopState.lastRun?.modelRows ?? null, modelDays: loopState.lastRun?.modelDays ?? null })
         : null;
-      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, marketRisk: marketRiskNow, storyModel: trends?.aiModel });
+      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, storyModel: trends?.aiModel, marketRisk: marketRiskNow });
       console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed${acc.winRate != null ? `, ${(acc.winRate * 100).toFixed(0)}% win rate` : ""}`);
     } catch (err) {
       console.warn(`[picks] accuracy tracker skipped — ${String(err?.message || err).split("\n")[0]}`);
