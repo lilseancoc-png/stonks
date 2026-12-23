@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildBestBets, rankPlayerLine, rankAltLines, rankBookProp, rankMoneyline, rankGameLine, bestBetsText, foldFreeze, gradeBestBets, gradePick,
   recordSummary, bestBetsOn, BEST_BETS, BEST_BETS_VERSION, BEST_BETS_RULES, compactPick, freezeBestBets, updateBestBetsRecord, bestBetsView,
+  nextGameDay,
 } from '../lib/sports/best-bets.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { recordLoader } from '../lib/sports/http.mjs';
@@ -278,6 +279,21 @@ ok(recordSummary(fake).edge === 'proven', 'proven only with 30+ and the whole ra
   ok(up.state === 'ok' && up.added > 0 && up.record.summary && up.record.sport === 'nba', 'the data job grades the frozen copies');
 }
 
+// ---- an empty day points at the next one (Dec 16 check, 2026-12-23)
+{
+  const later = [
+    { game_id: 'n1', status: 'final', start_utc: '2026-12-12T00:30:00Z' },
+    { game_id: 'n2', status: 'postponed', start_utc: '2026-12-13T00:30:00Z' },
+    { game_id: 'n3', status: 'scheduled', start_utc: '2026-12-15T00:30:00Z' },
+    { game_id: 'n4', status: 'scheduled', start_utc: '2026-12-14T03:00:00Z' },
+    { game_id: 'n5', status: 'scheduled', start_utc: '2026-12-30T00:30:00Z' },
+  ];
+  // n4 starts 10 PM ET on Dec 13: the ET date wins, not the UTC one.
+  ok(nextGameDay(later, '2026-12-11', NOW) === '2026-12-13', 'the next ET day with a game to come, finals and postponed games skipped');
+  ok(nextGameDay(later.filter((g) => g.game_id === 'n5'), '2026-12-11', NOW) === null, 'nothing within 10 days: no link');
+  ok(nextGameDay([{ status: 'scheduled', start_utc: 'soon' }], '2026-12-11', NOW) === null, 'a bad start time is skipped');
+}
+
 // ---- switch and wiring
 ok(bestBetsOn({}) && !bestBetsOn({ SPORTS_BEST_BETS: '0' }), 'switch');
 ok(sportsKey('best-bets', { sport: 'nba' }).endsWith('nba/best-bets.json') && sportsKey('best-bets-record', { sport: 'nfl' }).endsWith('nfl/best-bets-record.json'), 'store kinds');
@@ -300,3 +316,4 @@ await import('./sports-ai-notes-smoke.mjs');
 await import('./sports-outlier-book-smoke.mjs');
 await import('./sports-weather-smoke.mjs');
 await import('./sports-grade-board-smoke.mjs');
+await import('./sports-best-bets-clv-smoke.mjs');

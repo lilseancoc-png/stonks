@@ -61,6 +61,7 @@ eq([
   "_stonks/sports/v1/nba/prop-record/2026.json", "_stonks/webull-data/v1/options/snapshots/x.json.gz", "_stonks/sports/v1/nba/research/0123456789abcdef.json",
 ].map((k) => classifyRawKey(k).kind), [null, null, null, null, null, null, null, null, null], "dated, id-named, internal, archived and backed-up records are left out");
 eq(classifyRawKey("_stonks/x/big.json", RAW_MAX_BYTES + 1).kind, null, "an over-size record is left out");
+eq(["_stonks/sports/v1/nba/props-board.json", "_stonks/sports/v1/soccer/mcp-slate.json"].map((k) => classifyRawKey(k).why), ["a cache the props scan rebuilds every run", "a cache the props scan rebuilds every run"], "the props scan's saved board and MCP answers are left out");
 {
   const t = JSON.stringify({ spot: 1.5, chains: { 1: { c: [1] } }, news: { a: 1 } });
   eq(JSON.parse(stockText("AAA.json", t, { dropChains: true })), { spot: 1.5, news: { a: 1 }, chainsIn: "chains archive" }, "the stock file drops its chains when the close's chains were archived");

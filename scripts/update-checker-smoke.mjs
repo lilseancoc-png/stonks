@@ -169,6 +169,51 @@ assert(workflow.includes('cron:'));assert(workflow.includes('persist-credentials
   let [c]=await checkFeatureCadence([rowOf(late)],new Map(),{runs:[]},at);assert.equal(c.status,'stale','a wide re-mark that fell behind the schedule');assert(/Wide heat map/.test(c.detail));
   [c]=await checkFeatureCadence([rowOf(onTime)],new Map(),{runs:[]},at);assert.equal(c.status,'available');
 }
+// Site-down alarm (2026-12-22): a paused site (HTTP 402 on every path) on two
+// hourly probe runs in a row ends one Update checker run red per ET day; the
+// runs that do not probe carry the alarm and never fail on it.
+{
+  const paused=async url=>url.startsWith('https://mingstreet.app/')?{status:402,text:async()=>'The deployment is disabled. DEPLOYMENT_DISABLED'}:fakeFetch(url);
+  const run=async(at,probe=true,f=paused)=>collectUpdateStatus({repo,token:'fixture',fetchImpl:f,store,now:()=>at,probe});
+  saved=null;
+  let r=await run('2026-12-22T17:17:05.000Z');
+  assert.equal(r.siteAlarm.state,'down');assert.equal(r.siteAlarm.streak,1);assert.equal(r.siteAlarm.fail,false,'one probe run is not enough');assert.equal(r.siteAlarm.paused,true);
+  assert(r.endpoints.rows.every(x=>x.status==='down'),'every probe reads a 402 as down, the signed-out ones too');
+  r=await run('2026-12-22T17:47:05.000Z',false);
+  assert.equal(r.siteAlarm.streak,1,'a run without probes does not count');assert.equal(r.siteAlarm.fail,false);
+  r=await run('2026-12-22T18:17:05.000Z');
+  assert.equal(r.siteAlarm.streak,2);assert.equal(r.siteAlarm.fail,true,'the second probe run in a row raises the alarm');assert.equal(r.siteAlarm.lastAlertAt,r.checkedAt);
+  assert.equal(assessWorkflows(r,Date.parse(r.checkedAt)).siteAlarm.state,'down','the Update checker page sees the alarm');
+  r=await run('2026-12-22T19:17:05.000Z');
+  assert.equal(r.siteAlarm.streak,3);assert.equal(r.siteAlarm.fail,false,'at most one red run per ET day');
+  r=await run('2026-12-23T05:17:05.000Z');
+  assert.equal(r.siteAlarm.fail,true,'00:17 ET on Dec 23 starts a new ET day: one more alert');
+  r=await run('2026-12-23T15:17:05.000Z');
+  assert.equal(r.siteAlarm.fail,false,'the alert for the ET day Dec 23 was already sent at 00:17 ET');
+  r=await run('2026-12-24T04:17:05.000Z');
+  assert.equal(r.siteAlarm.fail,false,'23:17 ET on Dec 23 is still Dec 23 in ET, though Dec 24 in UTC');
+  r=await run('2026-12-24T14:17:05.000Z');
+  assert.equal(r.siteAlarm.fail,true,'a new ET day sends a new alert while the site stays down');
+  // A run without the probe flag that asks the site itself (the last answers
+  // are an hour old) moves the alarm too; a second look minutes later, on the
+  // flagged :17 run, adds nothing to the count.
+  {const kept=saved;saved=null;
+  r=await run('2026-12-22T17:10:05.000Z',false);
+  assert.equal(r.siteAlarm?.streak,1,'an unflagged run that asked the site counts');
+  r=await run('2026-12-22T17:17:05.000Z');
+  assert.equal(r.siteAlarm.streak,1,'seven minutes later is the same outage check');assert.equal(r.siteAlarm.fail,false,'so a short blip sends no email');
+  r=await run('2026-12-22T18:20:05.000Z',false);
+  assert.equal(r.siteAlarm.streak,2);assert.equal(r.siteAlarm.fail,true,'an hour on, the unflagged run raises the alarm');assert.equal(r.siteAlarm.lastAlertAt,r.checkedAt);
+  r=await run('2026-12-22T18:40:05.000Z',false);
+  assert.equal(r.siteAlarm.fail,false,'the next run did not ask, so it carries the alarm');assert.equal(r.siteAlarm.streak,2);
+  saved=kept;}
+  r=await run('2026-12-24T15:00:05.000Z',true,fakeFetch);
+  assert.equal(r.siteAlarm.state,'down','probes with no answer at all (the runner network) leave the alarm as it was');assert.equal(r.siteAlarm.fail,false);
+  const healthy=async url=>url.startsWith('https://mingstreet.app/')?{status:url.endsWith('/')||url.includes('.well-known')?200:401,text:async()=>url.endsWith('/')?'<html>':'{}'}:fakeFetch(url);
+  r=await run('2026-12-24T15:17:05.000Z',true,healthy);
+  assert.equal(r.siteAlarm.state,'up');assert.equal(r.siteAlarm.recoveredAt,r.checkedAt);assert.equal(r.siteAlarm.fail,false);
+  saved=null;
+}
 for(const file of MONITORED_WORKFLOWS.filter(f=>!['update-checker.yml','update-checker-tests.yml'].includes(f))){const source=await readFile(new URL('../.github/workflows/'+file,import.meta.url),'utf8');assert(workflow.includes('"'+source.match(/^name: (.+)$/m)[1]+'"'));}
-assert(OWNER_PAGE_IDS.includes('update-checker'));const app=renderAppJs();new vm.Script(app);assert.equal(JSON.parse(app.match(/var OWNER_TABS = (\{[^;]+\});/)[1])['update-checker'],1);
+assert(OWNER_PAGE_IDS.includes('update-checker'));const app=renderAppJs();new vm.Script(app);assert(app.includes('data-uc-site-alarm'),'the Update checker page shows the site-down alarm');assert.equal(JSON.parse(app.match(/var OWNER_TABS = (\{[^;]+\});/)[1])['update-checker'],1);
 console.log('Update Checker passed: all '+UPDATE_FEATURES.length+' features, all '+MONITORED_WORKFLOWS.length+' workflows, logs, artifact integrity, missed/stuck builds, DST, privacy and collection.');
