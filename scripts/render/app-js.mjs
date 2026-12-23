@@ -38083,6 +38083,9 @@ ${renderExportBindings()}
     // What the per-stock news read is given (stored company stories, the
     // superseded-facts check), stamped from 2026-12-22.
     { key:'newsread', get:function(e){ return (e && typeof e.newsReadVersion === 'string' && e.newsReadVersion) || ''; } },
+    // Who wrote the market stories behind the Sector narrative vote: stamped
+    // when it was Sonnet 5.6 (AI_STORIES_SONNET56, off by default).
+    { key:'storymodel', get:function(e){ return (e && typeof e.storyModelVersion === 'string' && e.storyModelVersion) || ''; } },
     // Option-structure rule (singles by default), stamped from its first trade.
     { key:'structure', get:function(e){ return (e && e.structurePolicyVersion) || ''; } },
     // AI final grader mode (live / off / keyless), stamped from 2026-11-08.
@@ -38168,6 +38171,8 @@ ${renderExportBindings()}
       '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
       '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
     },
+    // No fixed date: the divider dates from the first trade under the rule.
+    storymodel: { '2026-12-23-sonnet-5-6': { note:'Claude Sonnet 5.6 writes the market stories: fewer are read as late in their life, so the Sector narrative vote moves by about 1 point for some stocks, mostly on the short side' } },
     // No fixed date: the divider dates from the first trade under the rule.
     structure: { '2026-11-singles-default': { note:'Single calls and puts by default; a debit spread only for earnings inside the hold or one contract over $5,000' } },
     // No fixed dates: each version's divider dates from its first trade.
