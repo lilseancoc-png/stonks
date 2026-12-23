@@ -81,8 +81,9 @@ export function storylinesClient(window, document, ctx) {
   function measureHtml(){
     var m = file.measure;
     if (!m || !m.pass) return '';
-    var word = m.status === 'pass' ? 'The bar is met.' : m.status === 'fail' ? 'The bar is not met.' : 'Still collecting.';
-    return '<p class="os-muted sl-foot">Record toward grade use: ' + esc(m.n) + ' of ' + esc(m.pass.n) + ' scored' + (typeof m.mean === 'number' ? ', average ' + (m.mean > 0 ? '+' : '') + esc(m.mean) + '% over ' + esc(m.pass.horizon) + ' sessions after the market and the sector' : '') + '. ' + word + '</p>';
+    var v = m.verdict, days = m.pass.days, wait = days ? ' Judged once, when they span ' + esc(days) + ' trading days (' + esc(m.days || 0) + ' so far).' : ' Still collecting.';
+    var word = v ? 'Judged ' + esc(v.on) + ': the bar was ' + (v.verdict === 'pass' ? '' : 'not ') + 'met.' + (m.status === 'watch' ? ' Newer stories are worth watching.' : '') : (m.status === 'watch' ? 'Worth watching.' : '') + wait;
+    return '<p class="os-muted sl-foot">Record toward grade use: ' + esc(m.n) + ' of ' + esc(m.pass.n) + ' scored' + (typeof m.mean === 'number' ? ', average ' + (m.mean > 0 ? '+' : '') + esc(m.mean) + '% over ' + esc(m.pass.horizon) + ' sessions after the market and the sector' : '') + '. ' + word.trim() + '</p>';
   }
   function render(){
     var root = document.getElementById('storylines-root');
