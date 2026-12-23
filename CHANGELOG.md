@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-29
+
+### Changed
+
+- The Trend follower holds a steady 85% of its 10% of the account (8.5%), in place of a size cut to 15% yearly volatility at each monthly read. In the 2007 to 2026 test the steady size made 12.2% a year against 11.2% with the same average money invested and a slightly smaller worst drop (25.9% against 27.1%); the gap may be luck (t 1.2), so the reason is a simpler size, not a bigger return. The core rebalance uses it first at the January 4, 2027 check: at December 21 prices it would buy about $849,000 of QQQ instead of $539,000. Rotation and Momentum keep their volatility targets. Rules step 32 with its rule card; the engines page says how each core size is set. Owner Settings → Data & desks → "Trend follower: steady 85% size" (`ENGINES_TREND_STEADY`) turns it off. $0 AI. Changes no Top Pick.
+
 ## 2026-12-23
 
 ### Changed

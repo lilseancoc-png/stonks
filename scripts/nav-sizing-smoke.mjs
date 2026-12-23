@@ -105,7 +105,7 @@ await ok("plan: each engine's dollars, core lots and caps at $10M", () => {
   assert.equal(plan.engines.reversion.budgetUsd, 20000);
   assert.equal(plan.engines.downside.budgetUsd, 5000);
   assert.equal(plan.engines.technicals.budgetUsd, 12000);
-  assert.equal(plan.core.trend.lotUsd, 1000000);
+  assert.equal(plan.core.trend.lotUsd, 850000, "a steady 85% of its 10%");
   assert.equal(plan.core.momentum.lotUsd, 100000);
   assert.equal(plan.core.rotation.lotUsd, 300000);
   assert.equal(plan.topPicksUsd, 10000);
@@ -149,8 +149,9 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   const dNav = dSteps.find((x) => /per-engine sizing/.test(x.note || ""));
   assert.ok(dNav && dNav.date === "2026-12-02", "Downside: the sizing step is in the chain");
   for (const x of dSteps.slice(0, dSteps.indexOf(dNav))) assert.ok(x.date > dNav.date, `Downside: only later steps above it (${x.n} ${x.date})`);
-  assert.equal(sp.trend.lotUsd, 1000000); assert.equal(sp.trend.lotUsdBefore, base.trend.lotUsd);
-  assert.equal(sp.trend.volTarget, 0.15, "Trend gets a 15% target (a fraction)");
+  assert.equal(sp.trend.lotUsd, 850000); assert.equal(sp.trend.lotUsdBefore, base.trend.lotUsd);
+  assert.equal(sp.trend.volTarget ?? null, null, "Trend: a steady size, no volatility target");
+  assert.equal(sp.rotation.volTarget, 0.15, "Rotation gets a 15% target (a fraction)");
   assert.equal(sp.momentum.volTarget, base.momentum.volTarget, "Momentum keeps its own");
   assert.equal(navSpecs(base, null), base, "no plan: the registry unchanged");
   // A running engine logs the step once; a later run with no plan (lower n)
@@ -230,7 +231,9 @@ await ok("trade risk: shares from risk a share, options from risk a contract", (
 await ok("page block", () => {
   const v = navView(plan, { on: true }, null);
   assert.equal(v.nav, 10000000); assert.equal(v.engines.find((e) => e.id === "reversion").budgetUsd, 20000);
-  assert.equal(v.core.find((c) => c.id === "trend").volTargetPct, 15);
+  const tr = v.core.find((c) => c.id === "trend");
+  assert.deepEqual([tr.pct, tr.steadyPct, tr.ofPct, tr.volTargetPct], [8.5, 85, 10, null]);
+  assert.equal(v.core.find((c) => c.id === "rotation").volTargetPct, 15);
   assert.equal(navView(null, { on: true, why: "no value" }).nav, null);
 });
 

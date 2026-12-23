@@ -2152,7 +2152,9 @@ known (`lib/engines/nav-sizing.mjs`):
   share and Top Picks' 0.10%. The caps below do not move.
 - Core sleeves: Trend 10% of the account, Momentum 1% a name, Rotation 3% a
   fund; Trend and Rotation are cut at each monthly read to a 15% yearly
-  volatility target (Momentum keeps its 35% basket target). New holdings take
+  volatility target (Momentum keeps its 35% basket target). Since 2026-12-29
+  Trend holds a steady 85% of its 10% instead of the target ("Steadier engine
+  sizes" below). New holdings take
   the new lot at the next monthly read; a holding that stays in the target is
   brought to it once a month from January 2027 ("Core rebalance" below).
 - Per-trade caps: one share position 3% of the account; one option's premium
@@ -2180,7 +2182,7 @@ later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
 else the last read for up to 45 days (`NAV.holdDays`, `held`, 2026-12-22: the
 mirror runs on the site, so while the site is paused nothing saves a new value,
 and on day six the engines would have dropped to the fixed dollars, $50,000 for
-a Trend lot instead of 10% of the account, and lost every % cap; the page says
+a Trend lot instead of its share of the account, and lost every % cap; the page says
 how old the value is); else the fixed-dollar sizing exactly as before. The
 mirror's own sizing follows the same order (`navForMirror`). The first engine run after
 the deploy has no saved value yet and sizes as before.
@@ -2264,6 +2266,49 @@ today's list (which flatters the Momentum basket), so read the comparison
 between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
 Strategy engines → Bring core holdings to the month's size. Test: `node
 scripts/core-rebalance-smoke.mjs`.
+
+## Steadier engine sizes (2026-12-29)
+
+The Trend follower holds a steady 85% of its slice of the account in place of
+the 15% volatility target (rules step 32; owner: "Start all twelve",
+2026-12-22; from the volatility research). It acts only while sizes are set from
+the account.
+
+| Switch | On | Off |
+|---|---|---|
+| `ENGINES_TREND_STEADY` | every fund the Trend follower holds is 85% of its 10% of the account (8.5%, `TREND_STEADY`) | cut to 15% yearly volatility at each monthly read, up to the full 10% |
+
+- **The Trend follower on January 4, 2027.** The core rebalance tops a kept
+  holding up to 8.5% of the account at December's check, in place of the
+  volatility target's share of 10%; a new fund is bought at 8.5%. It never
+  trims, so a holding that has grown past 8.5% stays. Rehearsed on December 21
+  closes and a $9.99M account: QQQ leads SPY over 12 months, so the check would
+  sell the old SPY lot and buy 1,252 QQQ shares ($849,000) where the volatility
+  target would have bought 795 ($539,000). If SPY led it would top up to 1,160
+  shares ($849,000), about what the target gives ($859,000).
+- **Rules step.** `navSpecs` puts it in at its own date (`NAV.steadyDate`,
+  `partStep`), like the account sizing step and the theme cap, not as a
+  `*_PACK`: it exists only with an account value. On: the rules key does not
+  change, so the month's target is not read again when it arrives. Off: the key
+  gets `|steadysize:off`, the switch is logged as a rules change, and the
+  month's target is read again with the volatility number.
+- `navPlan` takes the registry (`specs`) and reads `steadySize` (a number, or
+  null for the volatility target).
+- Rotation (15%) and Momentum (35%) keep their volatility targets: on Rotation
+  the target did a little better than the same money held steady (Sharpe ratio
+  0.56 against 0.52), on Momentum it cut the worst drop from 44% to 29%.
+
+What the tests said. On daily closes from 2007 to November 2026: 12.2% a year
+against 11.2% for the target, Sharpe ratio 0.70 against 0.64, worst drop 25.9%
+against 27.1%, the same average money invested (t 1.2, so it may be luck; all
+of the gain is after 2016, the first half was level at 0.60 against 0.61).
+Targets of 12%, 18%, 20% and 25% did no better than the same money held steady.
+**Whole site** on the live-settings bench, 19.9 years on a constant $10M: $15.8M
+against $16.2M before, worst drop $761K against $777K. The Trend follower itself
+made $2.79M against $2.69M; the rest is which other trades happened to fit under
+the account caps, and it is noise: at 83%, 84%, 86% and 87% the whole site made
+$15.9M, $15.8M, $16.0M and $16.3M. The reason to do it is a simpler size, not a
+bigger return. $0 AI. Test: `node scripts/steady-sizes-smoke.mjs`.
 
 ## Strategy review pack (2026-12-02)
 
