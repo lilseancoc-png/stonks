@@ -5,7 +5,7 @@
 // the report comparison, the public log (no subject and no finding text), and
 // the in-page probe in a real browser when Playwright is installed.
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { CHECKS, JUDGMENT, AREAS, PRESETS, selectChecks, judgmentFor } from "../lib/audit/checks.mjs";
@@ -355,6 +355,21 @@ await t("public lines carry no subject and no finding text", () => {
   const text = publicLines(report).join("\n");
   for (const bad of ["AAPL", "MSFT", "UVXY", "NVDA", "E0", "fell from", "never-trade", "2099"]) assert.ok(!text.includes(bad), `public log leaks ${bad}`);
   assert.ok(/^FAIL engines\.rules/m.test(text));
+});
+await t("the paper book's dollar sizes and the record's win rate stay out of the public log", async () => {
+  const rep = { ran: ["risk.book", "risk.stress", "picks.track-record", "cost.ai"], results: {
+    "risk.book": { state: "pass", counts: { trades: 41, netDeltaUsd: 123456, sp500Usd: -98765, grossUsd: 222333, decayDayUsd: -444, badDayUsd: -5555, opposite: 0 } },
+    "risk.stress": { state: "warn", counts: { windows: 6, worstUsd: -77777 } },
+    "picks.track-record": { state: "pass", counts: { open: 1, closed: 45, winRate: 0.654, gainPct: 3.21 } }, "cost.ai": { state: "pass", counts: { avg10: 2.8 } } },
+    summary: { pass: 3, warn: 1, fail: 0, skip: 0 }, changes: { new: [], fixed: [] } };
+  const text = publicLines(rep).join("\n");
+  assert.ok(/risk\.book {2}trades=41 opposite=0$/m.test(text) && /risk\.stress {2}windows=6$/m.test(text) && /track-record {2}open=1 closed=45$/m.test(text) && /avg10=2\.8/.test(text), text);
+  assert.ok(!/usd|rate=|pct|123456|98765|222333|77777|0\.654|3\.21/i.test(text), text);
+  assert.ok(!/\b\w*(?:usd|pct|rate)=/i.test(publicLines(report).join("\n")), "nor in the full run");
+  // A dollar count under another name would print: every `_usd` field of the
+  // book and the stress total must go under a key that ends in Usd.
+  const src = await readFile(new URL("../lib/audit/store.mjs", import.meta.url), "utf8");
+  for (const m of src.matchAll(/([A-Za-z0-9_]+): (?:b\.[a-z0-9_]+_usd\b|worstLoss\b)/g)) assert.match(m[1], /Usd$/, m[0]);
 });
 await t("markdown lists failures first with their items", () => {
   const m = reportMarkdown(report);
