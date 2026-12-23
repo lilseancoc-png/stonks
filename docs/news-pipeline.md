@@ -269,10 +269,12 @@ trading day, inside the event desk's $0.60. Call type `event-desk-read`. Test:
 rules, no AI. Each idea uses options or shares, whichever fits the event
 (owner, 2026-12-04: "It could be options or stocks just depends"); nothing
 sells stock short or sells an option uncovered. Since 2026-12-04 the
-protect and reaction ideas are traded on paper by the strategy engines (see
-docs/engines.md "Event desk trades"), only on events with enough visibility
-(owner: "just any event we have visibility on"); the capped premium sale is
-placed by hand. The Owner approves or skips on Open picks (Event desk
+protect ideas are traded on paper by the strategy engines (see
+docs/engines.md "Event desk trades"), and until 2026-12-30 the reaction ideas
+were too; those are now logged and scored only (`ENGINES_REACTION_LOG_ONLY`,
+docs/engines.md "The reaction trade is logged, not traded"). An
+engine trades only events with enough visibility (owner: "just any event we
+have visibility on"); the capped premium sale is placed by hand. The Owner approves or skips on Open picks (Event desk
 section). Nothing here changes a Top Pick.
 
 - **Protect** (a held stock's earnings within 3 days): the bake reprices the
@@ -298,7 +300,7 @@ section). Nothing here changes a Top Pick.
   or typical, and a macro event whose release days moved the S&P 500 10%+ more
   than other days (Pattern lab). Scored on whether the event day moved at
   least that size.
-- **Reaction trade**: on the day of a CPI or jobs release that surprised
+- **Reaction trade** (logged and scored, not traded, since 2026-12-30): on the day of a CPI or jobs release that surprised
   (|z| 1+), only when SPY moved one way on 75%+ of 4+ recent releases that
   surprised the same way (`prediction-odds.json` `consensus.recent`; this
   measured rule is its visibility). Up with SPY's options rich or very rich
@@ -312,7 +314,8 @@ section). Nothing here changes a Top Pick.
 
 Each idea carries `vehicle` (option / shares / spread), `vehicleWhy`,
 `placedBy` (`earnings`, `macro` or null), `visibility` (`ok`, `why`) and
-`trade` (what an engine buys). The view adds `engineMode` and, once traded,
+`trade` (what an engine buys, or would buy while its kind is log-only: the view
+marks it `logOnly`). The view adds `engineMode` and, once traded,
 `engineTrade` (trade ID, engine, count, open or closed).
 
 Legs come from the saved chain: the first expiry

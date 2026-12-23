@@ -213,6 +213,10 @@ test("record: proving under 20, paused when the average is negative", () => {
   assert.equal(st.after, "positive"); assert.equal(st["after:shares"], "paused"); assert.equal(st["after:option"], "positive");
   const v2 = suggestView(sugg, { log: [], record: rec }, { trades: { [sugg[0].id]: { tradeId: "ERN:X" } }, mode: "auto" });
   assert.equal(v2.live[0].engineTrade.tradeId, "ERN:X"); assert.equal(v2.engineMode, "auto");
+  // A kind an engine only logs is marked, so the page offers no Approve; the rest are not.
+  assert.ok(v2.live.every((x) => !("logOnly" in x)));
+  const v3 = suggestView([{ id: "after|CPI", kind: "after" }, { id: "protect|MU", kind: "protect" }], { log: [], record: rec }, { logOnly: ["after"] });
+  assert.deepEqual(v3.live.map((x) => x.logOnly === true), [true, false]);
 });
 
 for (const [name, fn] of tests) {

@@ -1255,7 +1255,8 @@ only under `topPicksPolicy` (the shared grade keeps the old waits), and
 `PICKS_EVENT_AWARE=0` turns the whole thing off. The entry-timing version is
 5, with a dated Track Record divider.
 
-**Macro events (FOMC, CPI, PPI, jobs inside two sessions).** The hard wait
+**Macro events (FOMC, CPI, jobs inside two sessions; producer prices too until
+2026-12-30, see "No automatic wait before producer prices" below).** The hard wait
 becomes a trade-through when the tape agrees with the side: calls in a
 risk-on or neutral tape, puts in a risk-off or severe tape, and never when
 the broad regime fights the trade. Otherwise the wait stands.
@@ -1297,6 +1298,44 @@ reason to wait on an event play.
 
 Tests: `npm run test:event-play` (rules, caps, roster wiring, enrollment, both
 exits) and the event checks in `scripts/picks-smoke.mjs`.
+
+### No automatic wait before producer prices (2026-12-30)
+
+Owner decision, 2026-12-22 (build 39 of the December build list). New picks no
+longer wait the two sessions before a producer price (PPI) report. The waits
+before Fed decisions, CPI and jobs reports are unchanged.
+
+**Why.** From May 2022 to December 2026 a producer price report added 2 to 7%
+to what one-day S&P 500 options cost, against 20 to 36% for CPI, Fed and jobs
+days, so the market does not treat it as a big day. In 2026 the old gate held
+new picks in 87 of 244 sessions at 11:00 ET (35.7%); without producer prices it
+is 71 (29.1%). The test says the wait bought little safety there. It does not
+say that picks opened on those days earn more: nothing measured that yet, which
+is why the old rule's answer is logged.
+
+**The rule** (`lib/ppi-wait.mjs`, read in `computeMacroEventRisk`). A producer
+price report is left out of the entry gate on both of its paths (the scheduled
+report list and the prediction-market odds), so it brings no wait, no event
+play tag, no event cap and no post-event review. The gate now looks past it: a
+CPI report the day after still holds. Three other readers of the same event get
+it back through `nearestMacroEvent` and are unchanged: credit spreads stay out
+of a producer price window, an inverted IV curve in one is still not charged to
+the grade, and the market tape's Fed read is as before. No grade moves. The AI
+grader's macro calendar still lists the report, and the grader may still say
+wait.
+
+**What the old rule would have done.** `eventRisk.ppi` is the report it would
+have named. `ppiOldRead` answers per name and side: `wait`, or `through` when
+the tape backed the side; nothing when a CPI, jobs or Fed event sits in the same
+window, because both rules then agree. It is on the pick and the trade
+(`ppiRule`), in the run archive (`timing.ppi`), and as
+`rosterMeta.ppiWaitLifted`, the names the old rule would have held this run.
+
+New trades carry `ppiRuleVersion` (`2026-12-no-ppi-wait`), a dated Track Record
+divider (key `ppiwait`). Owner Settings `PICKS_PPI_WAIT` (Top Picks, Events; off)
+brings the wait back. No new AI call: on the roughly 16 sessions a year the old
+rule covered, the existing grader may now read names it would have skipped, at
+most six a run and inside the daily caps. Test: `npm run test:event-play`.
 
 **Bottom tracker guard (added the same day).** `shockLaneState(macroRegime,
 indexes, bottom)` keeps the post-shock lane shut while the Bottom tracker

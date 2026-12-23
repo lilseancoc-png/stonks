@@ -37996,6 +37996,9 @@ ${renderExportBindings()}
     // Call relief (a long rates-and-oil risk-off with stocks not selling off
     // stops raising the call bar), stamped from 2026-12-02.
     { key:'callrelief', get:function(e){ return (e && typeof e.callReliefVersion === 'string' && e.callReliefVersion) || ''; } },
+    // No automatic wait before producer prices (lib/ppi-wait.mjs), stamped from
+    // its first trade.
+    { key:'ppiwait', get:function(e){ return (e && typeof e.ppiRuleVersion === 'string' && e.ppiRuleVersion) || ''; } },
     // Free cash flow read after stock pay (lib/stock-pay.mjs), stamped from 2026-12-22.
     { key:'stockpay', get:function(e){ return (e && typeof e.stockPayVersion === 'string' && e.stockPayVersion) || ''; } },
     // Contract window (shorter contracts, about a month), stamped from 2026-11-22.
@@ -38060,6 +38063,8 @@ ${renderExportBindings()}
     marketside: { '2026-11-20-market-side': { note:'Market-side lanes: a score of 5 opens on the side the market favors and 8 against it; the AI grader runs every run; the macro block applies only against the market' } },
     // No fixed date: the divider dates from the first trade under the rule.
     callrelief: { '2026-12-02-call-relief': { note:'Call relief: after 5 sessions of a risk-off market that only rates, oil and other non-stock votes keep up (stocks not selling off), calls open from the base bar (7, or the losing-streak bar) without the risk-off score cut' } },
+    // No fixed date: the divider dates from the first trade under the rule.
+    ppiwait: { '2026-12-no-ppi-wait': { note:'Producer prices no longer hold new picks: options barely price that report. The waits before inflation (CPI), jobs and Fed decisions stay' } },
     // No fixed date: the divider dates from the first trade under the rule.
     stockpay: { '2026-12-22-fcf-after-stock-pay': { note:'Stock pay counts as a cost: the free cash flow vote reads cash flow after stock-based pay, so a company whose cash flow is only positive because staff are paid in shares loses the point' } },
     // No fixed dates: each mode's divider dates from its first trade.
@@ -42099,6 +42104,8 @@ ${renderExportBindings()}
   // trading through, and the post-event review once it has run.
   function accEventPlayLine(e){
     var ep = e && e.eventPlay;
+    var ppi = e && e.ppiRule;
+    if ((!ep || !ep.kind) && ppi && ppi.old) return '<div class="acc-event-play">' + escapeHtml('Opened before producer prices' + (ppi.date ? ' on ' + ppi.date : '') + (ppi.old === 'wait' ? ' · the old rule would have waited' : ' · the old rule would have traded through it too')) + '</div>';
     if (!ep || !ep.kind) return '';
     var what = ep.kind === 'earnings' ? 'Trading through earnings' + (ep.date ? ' on ' + ep.date : '')
       : ep.kind === 'shock' ? 'Post-shock put, closes after 10 sessions at the latest'
@@ -46484,11 +46491,17 @@ ${renderBookRiskJs()}
       var evLbl = (rm.eventRisk && rm.eventRisk.label) || 'a macro event';
       var evDays = rm.eventRisk && (rm.eventRisk.daysOut === 0 || rm.eventRisk.daysOut) ? rm.eventRisk.daysOut : null;
       noteBits.push('<b>' + rm.eventDeferred.length + '</b> long' + (rm.eventDeferred.length === 1 ? '' : 's') + ' held back — ' + escapeHtml(evLbl) + (evDays != null ? ' in ' + evDays + 'd' : '') + ' (no naked premium into the event)');
-    } else if (rm && rm.eventRisk){
+    } else if (rm && rm.eventRisk && rm.eventRisk.active !== false){
       var evL = escapeHtml(rm.eventRisk.label || 'a macro event');
       var evD = (rm.eventRisk.daysOut === 0 || rm.eventRisk.daysOut) ? rm.eventRisk.daysOut : null;
       var sdPolicy = rm.structurePolicy && rm.structurePolicy.singlesDefault;
       noteBits.push(evL + (evD != null ? ' in ' + evD + 'd' : '') + (sdPolicy ? ' — noted; single options stay the default (earnings trades use a debit spread)' : ' — defined-risk spreads only'));
+    }
+    // Producer prices no longer hold a pick (lib/ppi-wait.mjs); the old rule's
+    // answer is kept so the two can be compared.
+    if (rm && rm.ppiRule && rm.ppiRule.sessionsOut != null && rm.ppiRule.sessionsOut <= 2){
+      var ppiLifted = rm.ppiWaitLifted || [];
+      noteBits.push('Producer prices in ' + rm.ppiRule.daysOut + 'd: no wait since December 2026' + (ppiLifted.length ? ' (the old rule would have held ' + ppiLifted.map(escapeHtml).join(', ') + ')' : ''));
     }
     if (rm && rm.timingGated && rm.timingGated.length) noteBits.push('<b>' + rm.timingGated.length + '</b> deferred for a clean entry (no ‘go’ yet)');
     if (rm && rm.edgeBarDemoted && rm.edgeBarDemoted.length) noteBits.push('<b>' + rm.edgeBarDemoted.length + '</b> strong pick' + (rm.edgeBarDemoted.length === 1 ? '' : 's') + ' held to watch — the record is losing, so opening a pick needs a score of ' + (rm.actionableBar || 8) + '+');
