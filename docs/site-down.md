@@ -145,6 +145,12 @@ that bucket's key in Vercel and in the GitHub Actions secrets, redeploy, then
 turn the builds back on. The mirror's sign-in token comes from the key, so
 both sides must change together.
 
+The restored Webull log can be up to a week old, and the mirror does not manage
+a trade that is missing from it. So before the redeploy set `WEBULL_MIRROR` in
+Vercel to `off`. Afterwards compare Track Record → Real fills with what the
+Webull app holds, settle what differs, and only then turn it back `on` and
+redeploy.
+
 **What a restore cannot bring back:** anything saved after the last copy (the
 Mac copies once a week, so up to seven days; the builds make most of it again,
 but not the Webull log, notes, settings or journal entries), the Schwab
