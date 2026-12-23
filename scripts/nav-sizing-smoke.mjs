@@ -111,7 +111,7 @@ await ok("plan: each engine's dollars, core lots and caps at $10M", () => {
   assert.equal(plan.topPicksUsd, 10000);
   assert.deepEqual([plan.caps.sharePosUsd, plan.caps.optionPremUsd, plan.caps.nameUsd, plan.caps.openRiskUsd, plan.caps.premiumUsd, plan.caps.stockUsd, plan.caps.cashFloorUsd], [300000, 50000, 500000, 600000, 1000000, 7500000, 1500000]);
   const half = navPlan({ nav: 10000000, scale: 0.5, factors: { by: { macro: { f: 1.5 } } } });
-  assert.equal(half.engines.macro.budgetUsd, 15000, "0.20% x 1.5 x 0.5");
+  assert.equal(half.engines.macro.budgetUsd, 10000, "0.20% x 0.5: the 1.5x its record would set is held at 1x");
   assert.equal(navPlan({ nav: 5000 }), null, "under the floor = no plan");
 });
 
@@ -121,13 +121,14 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   const sp = navSpecs(base, plan);
   assert.equal(sp.reversion.navBudgetUsd, 20000);
   assert.equal(sp.downside.navWhole, true);
-  assert.equal(sp.reversion.rules.n, (base.reversion.rules?.n || 1) + 2, "the sizing step and the theme-cap-on-the-account step");
+  assert.equal(sp.reversion.rules.n, (base.reversion.rules?.n || 1) + 3, "the sizing step, the theme-cap-on-the-account step and the record factor held");
   assert.equal(sp.reversion.rules.key ?? null, base.reversion.rules?.key ?? null, "the rules key is kept");
   // The theme cap on the account (2026-12-04): 10% of the account, a dated
   // step on the six signal engines only, none with the switch off.
   assert.equal(plan.caps.themeUsd, Math.round(plan.nav * 0.1));
-  assert.match(sp.reversion.rules.note, /theme cap on the account/, "the newest step (dated 2026-12-04, after the base's 2026-12-04 trial)");
-  assert.equal(sp.reversion.rules.date, "2026-12-04");
+  assert.match(sp.reversion.rules.note, /record factor held at 1x/, "the newest step"); assert.equal(sp.reversion.rules.date, NAV.holdDate);
+  assert.match(sp.reversion.rules.before.note, /theme cap on the account/, "under it: dated 2026-12-04, after the base's 2026-12-04 trial");
+  assert.equal(sp.reversion.rules.before.date, "2026-12-04");
   const themeIn = (r) => { for (let x = r; x; x = x.before) if (/theme cap on the account/.test(x.note || "")) return true; return false; };
   for (const id of ["earnings", "macro", "technicals", "fundamentals", "flow", "reversion"]) assert.ok(themeIn(sp[id].rules), `${id} gets the theme step`);
   assert.ok(!themeIn(sp.downside.rules), "Downside (puts) no theme step");
@@ -173,10 +174,12 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // on top (before one budget per signal existed) logs the new step's own
   // note when it arrives, not the sizing note again.
   // (That engine ran before the theme cap moved to the account, so its chain
-  // has no theme step: built with the switch off.)
+  // has no theme step: built with the switch off. Nor had it the held
+  // record factor, so its state stands one step under that chain's top.)
   const spY = navSpecs({ reversion: { ...base.reversion, themeCap: false, rules: preNav } }, plan).reversion;
-  const esY = { rules: spY.rules.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
-  assert.equal(sp.reversion.rules.n, spY.rules.n + baseSteps.indexOf(preNav) + 1, "one step more for each later base step, and the theme step");
+  const esY = { rules: spY.rules.before.n, rulesKey: spY.rules.key ?? null, log: [], v: 1 };
+  assert.match(spY.rules.note, /record factor held at 1x/); assert.match(spY.rules.before.note, /per-engine sizing/);
+  assert.equal(sp.reversion.rules.n, spY.rules.n + baseSteps.indexOf(preNav) + 1, "one step more for each later base step, and the theme step (both chains have the record factor held)");
   assert.equal(adoptRules(esY, sp.reversion, "2026-12-03")?.kind, "rules");
   assert.match(esY.log[0].text, /one budget per signal/); assert.doesNotMatch(esY.log[0].text, /per-engine sizing/);
   // An engine already at today's number (the live state after 2026-12-03)

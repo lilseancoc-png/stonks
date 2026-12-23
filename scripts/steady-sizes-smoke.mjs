@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Steadier engine sizes (ENGINES_TREND_STEADY, rules step 32;
-// lib/engines/nav-sizing.mjs partStep, docs/engines.md "Steadier engine
-// sizes"), with the January 4, 2027 check walked through.
+// Steadier engine sizes (ENGINES_TREND_STEADY, rules step 32, and
+// ENGINES_RECORD_FACTOR_HOLD, step 33; lib/engines/nav-sizing.mjs partStep,
+// docs/engines.md "Steadier engine sizes"), with the January 4, 2027 check
+// walked through.
 // Run: node scripts/steady-sizes-smoke.mjs (scripts/engines-smoke.mjs runs it
 // too). Made-up prices, no network, no AI.
 import assert from "node:assert/strict";
 import { ENGINES, ENGINE_FIXES, TREND_STEADY, engineSwitches, engineSpecs } from "../lib/engines/config.mjs";
 import { emptyRecord, emptyState, stepBook } from "../lib/engines/book.mjs";
 import { quoteContract, openSharesOf } from "../lib/engines/contracts.mjs";
-import { NAV, navPlan, navSpecs, navView } from "../lib/engines/nav-sizing.mjs";
+import { NAV, navPlan, navSpecs, navView, stepFactors } from "../lib/engines/nav-sizing.mjs";
 import { adoptRules } from "../lib/engines/learn.mjs";
 import { cardFor } from "../lib/engines/rule-cards.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
@@ -25,19 +26,38 @@ const siteWith = (env = {}, { factors = FACTORS, nav = NAV_USD } = {}) => {
   const plan = navPlan({ ...AT, nav, factors, specs });
   return { sw, specs, plan, sized: navSpecs(specs, plan) };
 };
-const on = siteWith(), noSteady = siteWith({ ENGINES_TREND_STEADY: "off" });
+const on = siteWith(), noHold = siteWith({ ENGINES_RECORD_FACTOR_HOLD: "0" }), noSteady = siteWith({ ENGINES_TREND_STEADY: "off" });
 const chain = (rules) => { const out = []; for (let x = rules; x; x = x.before) out.push(x); return out; };
-const stepIn = (rules) => chain(rules).find((x) => /steady size/.test(x.note || ""));
+const PARTS = { hold: { name: /record factor held at 1x/, tag: "flatrecord", date: NAV.holdDate }, steady: { name: /steady size/, tag: "steadysize", date: NAV.steadyDate } };
+const partFor = (id) => (id === "trend" ? PARTS.steady : PARTS.hold);
+const stepIn = (rules, id) => chain(rules).find((x) => partFor(id).name.test(x.note || ""));
 
-ok("an Owner Settings switch, on by default, that moves the Trend follower's lot only", () => {
-  const env = "ENGINES_TREND_STEADY", f = ENGINE_FIXES.find((x) => x.id === "trendSteady"); assert.equal(f.env, env); assert.deepEqual(f.engines, ["trend"]);
-  assert.equal(on.sw.fixes.trendSteady, true); assert.equal(engineSwitches({ [env]: "0" }).fixes.trendSteady, false);
-  const d = ownerSettingDef(env); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build" && d.group === "Strategy engines"); assert.match(d.help, /Changes no Top Pick\.$/); assert.ok(d.warn);
+ok("two Owner Settings switches, on by default, each moving its own part only", () => {
+  for (const [id, env, engines] of [["recordHold", "ENGINES_RECORD_FACTOR_HOLD", SIGNALS], ["trendSteady", "ENGINES_TREND_STEADY", ["trend"]]]) {
+    const f = ENGINE_FIXES.find((x) => x.id === id); assert.equal(f.env, env); assert.deepEqual([...f.engines].sort(), [...engines].sort());
+    assert.equal(on.sw.fixes[id], true); assert.equal(engineSwitches({ [env]: "0" }).fixes[id], false);
+    const d = ownerSettingDef(env); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build" && d.group === "Strategy engines"); assert.match(d.help, /Changes no Top Pick\.$/); assert.ok(d.warn);
+  }
   assert.equal(TREND_STEADY, 0.85); assert.equal(ENGINES.trend.steadySize, 0.85); assert.equal(ENGINES.rotation.steadySize ?? null, null);
-  // With no registry given the plan is the site's default: steady.
-  assert.equal(navPlan({ ...AT }).core.trend.steady, 0.85);
-  assert.deepEqual(noSteady.plan.engines, on.plan.engines, "signal engines unchanged"); assert.deepEqual(noSteady.plan.caps, on.plan.caps); assert.equal(noSteady.plan.topPicksUsd, on.plan.topPicksUsd, "Top Picks unchanged");
-  for (const id of ["momentum", "rotation"]) assert.deepEqual(noSteady.plan.core[id], on.plan.core[id], id);
+  assert.deepEqual(noHold.plan.core, on.plan.core, "the record switch does not touch core lots");
+  assert.deepEqual(noSteady.plan.engines, on.plan.engines, "the Trend switch does not touch signal engines");
+  for (const x of [noHold, noSteady]) { assert.deepEqual(x.plan.caps, on.plan.caps); assert.equal(x.plan.topPicksUsd, on.plan.topPicksUsd, "Top Picks unchanged"); }
+});
+
+ok("record factor: held at 1x, still counted every week, and back where the count stands when switched off", () => {
+  for (const id of SIGNALS) { const e = on.plan.engines[id]; assert.equal(e.factor, 1, id); assert.equal(e.budgetUsd, Math.round((NAV.budgets[id] / 100) * NAV_USD), id); assert.equal(on.sized[id].navBudgetUsd, e.budgetUsd); }
+  assert.deepEqual([on.plan.engines.reversion.record, on.plan.engines.macro.record, on.plan.engines.flow.record], [0.8, 1.3, 1]);
+  assert.equal(on.plan.engines.reversion.budgetUsd, 19980); assert.equal(noHold.plan.engines.reversion.budgetUsd, 15984); assert.equal(noHold.plan.engines.macro.budgetUsd, 25974);
+  assert.equal(noHold.plan.engines.reversion.held, undefined);
+  // The Owner's own risk scale still multiplies a held engine.
+  assert.equal(navPlan({ ...AT, factors: FACTORS, scale: 0.5, specs: on.specs }).engines.macro.budgetUsd, 9990);
+  // With no registry given the plan is the site's default: held.
+  assert.equal(navPlan({ ...AT, factors: FACTORS }).engines.macro.factor, 1);
+  // The weekly count does not know about the switch.
+  const good = Array.from({ length: 40 }, (_, i) => ({ engine: "macro", outcome: "win", optionPnlPct: i % 4 ? 2.5 : -1, contract: { structure: "shares", shares: 100, mid: 50, size: { mode: "risk", riskPerShare: 1 } } }));
+  assert.equal(stepFactors({ week: "2026-W53", by: { macro: { f: 1 } } }, good, "2027-01-05").by.macro.f, 1.1);
+  // Off is exactly the sizing before this step.
+  for (const id of SIGNALS) assert.equal(noHold.plan.engines[id].budgetUsd, Math.round((NAV.budgets[id] * (FACTORS.by[id]?.f ?? 1) / 100) * NAV_USD), id);
 });
 
 ok("Trend follower: 8.5% of the account and no volatility target; Rotation and Momentum as before", () => {
@@ -48,18 +68,25 @@ ok("Trend follower: 8.5% of the account and no volatility target; Rotation and M
   assert.equal(navSpecs(on.specs, null), on.specs); assert.equal(on.specs.trend.lotUsd, 50000); assert.equal(on.specs.trend.volTarget ?? null, null);
 });
 
-ok("rules: one dated step with its card, logged once, the key moves only when the switch is off", () => {
-  const r = on.sized.trend.rules, st = stepIn(r), steps = chain(r);
-  assert.ok(st); assert.equal(st.date, NAV.steadyDate); assert.equal(r.key ?? null, on.specs.trend.rules?.key ?? null, "key kept");
-  assert.equal(steps.filter((x) => /steady size/.test(x.note || "")).length, 1); assert.ok(cardFor("trend", st), "rule card");
-  for (let i = 1; i < steps.length; i++) { assert.equal(steps[i - 1].n, steps[i].n + 1, "numbered one by one"); assert.ok(!(steps[i - 1].date < steps[i].date) || steps[i].date <= NAV.rulesDate, "in date order"); }
-  for (const id of [...SIGNALS, "momentum", "rotation"]) { assert.equal(stepIn(on.sized[id].rules), undefined, id); assert.ok(!/steadysize/.test(noSteady.sized[id].rules.key || ""), id); }
-  assert.equal(stepIn(noSteady.sized.trend.rules), undefined); assert.match(noSteady.sized.trend.rules.key, /\|steadysize:off$/);
-  // The running engine: the step once, then each switch once, nothing in between.
-  const es = { rules: r.n - 1, rulesKey: r.key ?? null, log: [], v: 1 };
-  assert.equal(adoptRules(es, on.sized.trend, "2026-12-29")?.kind, "rules"); assert.match(es.log[0].text, /^New rules \(steady size\): /); assert.equal(adoptRules(es, on.sized.trend, "2026-12-30"), null);
-  assert.match(adoptRules(es, noSteady.sized.trend, "2027-01-10")?.text, /Steady size switched off: /); assert.equal(adoptRules(es, noSteady.sized.trend, "2027-01-11"), null);
-  assert.match(adoptRules(es, on.sized.trend, "2027-01-12")?.text, /Steady size on: /); assert.equal(es.log.length, 3);
+ok("rules: one dated step with its card, logged once, the key moves only when a switch is off", () => {
+  for (const id of [...SIGNALS, "trend"]) {
+    const r = on.sized[id].rules, st = stepIn(r, id);
+    assert.ok(st, id); assert.equal(st.date, partFor(id).date); assert.equal(r.key ?? null, on.specs[id].rules?.key ?? null, `${id}: key kept`);
+    assert.equal(chain(r).filter((x) => /steady size|record factor held/.test(x.note || "")).length, 1); assert.ok(cardFor(id, st), `${id}: rule card`);
+    const steps = chain(r); for (let i = 1; i < steps.length; i++) assert.equal(steps[i - 1].n, steps[i].n + 1, `${id}: numbered one by one`);
+    for (let i = 1; i < steps.length; i++) assert.ok(!(steps[i - 1].date < steps[i].date) || !steps[i].date || !steps[i - 1].date || steps[i].date <= NAV.rulesDate, `${id}: in date order`);
+  }
+  for (const id of ["momentum", "rotation"]) { for (const p of Object.values(PARTS)) assert.ok(!chain(on.sized[id].rules).some((x) => p.name.test(x.note || "")), id); assert.ok(!/steadysize|flatrecord/.test(on.sized[id].rules.key || "")); }
+  // Off on one part leaves the other part's step in.
+  assert.equal(stepIn(noHold.sized.macro.rules, "macro"), undefined); assert.ok(stepIn(noHold.sized.trend.rules, "trend")); assert.match(noHold.sized.macro.rules.key, /\|flatrecord:off$/);
+  assert.equal(stepIn(noSteady.sized.trend.rules, "trend"), undefined); assert.ok(stepIn(noSteady.sized.macro.rules, "macro")); assert.match(noSteady.sized.trend.rules.key, /\|steadysize:off$/);
+  // A running engine: the step once, then each switch once, nothing in between.
+  for (const [id, off] of [["macro", noHold], ["trend", noSteady]]) {
+    const es = { rules: on.sized[id].rules.n - 1, rulesKey: on.sized[id].rules.key ?? null, log: [], v: 1 };
+    assert.equal(adoptRules(es, on.sized[id], "2026-12-29")?.kind, "rules"); assert.match(es.log[0].text, partFor(id).name); assert.equal(adoptRules(es, on.sized[id], "2026-12-30"), null);
+    assert.match(adoptRules(es, off.sized[id], "2027-01-10")?.text, /(Steady size|Record factor held at 1x) switched off: /); assert.equal(adoptRules(es, off.sized[id], "2027-01-11"), null);
+    assert.match(adoptRules(es, on.sized[id], "2027-01-12")?.text, /(Steady size|Record factor held at 1x) on: /); assert.equal(es.log.length, 3);
+  }
 });
 
 // ---- January 4, 2027, walked through the book ------------------------------
@@ -113,9 +140,11 @@ ok("a switch to QQQ buys the same steady share", () => {
   assert.deepEqual(out.closed.map((t) => [t.symbol, t.status]), [["SPY", "rotate"]]); assert.deepEqual(out.opened.map((t) => [t.symbol, t.contract.shares]), [["QQQ", Math.floor(849150 / 620)]]);
 });
 
-ok("the page says the steady share, or the volatility target when switched off", () => {
-  const tr = (x) => navView(x.plan, { on: true }, FACTORS).core.find((c) => c.id === "trend"), a = tr(on), b = tr(noSteady);
-  assert.deepEqual([a.pct, a.steadyPct, a.ofPct, a.volTargetPct], [8.5, 85, 10, null]); assert.deepEqual([b.pct, b.steadyPct, b.volTargetPct], [10, undefined, 15]);
+ok("the page says the factor is held, what the record would set, and the steady share", () => {
+  const v = navView(on.plan, { on: true }, FACTORS), rev = v.engines.find((e) => e.id === "reversion"), tr = v.core.find((c) => c.id === "trend");
+  assert.deepEqual([rev.factor, rev.held, rev.record, rev.target, rev.n], [1, true, 0.8, 0.7, 40]); assert.deepEqual([tr.pct, tr.steadyPct, tr.ofPct, tr.volTargetPct], [8.5, 85, 10, null]);
+  const o = navView(noHold.plan, { on: true }, FACTORS).engines.find((e) => e.id === "reversion"); assert.deepEqual([o.factor, o.held], [0.8, undefined]);
+  const t = navView(noSteady.plan, { on: true }, FACTORS).core.find((c) => c.id === "trend"); assert.deepEqual([t.pct, t.steadyPct, t.volTargetPct], [10, undefined, 15]);
 });
 
 console.log(`steady sizes smoke: ${n} checks passed${process.exitCode ? " (with failures)" : ""}`);

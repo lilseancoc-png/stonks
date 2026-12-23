@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2027-01-06
+
+### Changed
+
+- Every signal engine's record factor is held at 1x, so an engine's own closed trades no longer make its next trades bigger or smaller (they could, 0.5x to 1.5x, from 30 closed trades). On the 2007 to 2026 bench, sizing by the record earned nothing extra for each dollar risked (6,504 trades), and after 50 trades two engines of equal skill are more than 0.2x apart 32% of the time by luck alone. This undoes one part of the December 2 sizing. What the record would have set is still counted every week and shown in the size table on the engines page, which also says where past results still size a trade (the loser brake, the lead engines' extra step, and conviction while the Allocator is on). Rules step 33 with its rule card. Owner Settings → Data & desks → "Hold every engine's record factor at 1x" (`ENGINES_RECORD_FACTOR_HOLD`) turns it off. $0 AI. Changes no Top Pick.
+
 ## 2026-12-29
 
 ### Changed

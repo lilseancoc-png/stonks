@@ -1380,16 +1380,18 @@ function engEvidenceNote(t){
     return leadNote + leadTable + '<h4 class="eng-sub-h">Scale-out sales</h4>' + scaleNote + trims + '<h4 class="eng-sub-h">Management passes</h4>' + runs;
   }
   // ---- Per-engine sizing (2026-12-02, lib/engines/nav-sizing.mjs) ----------
-  // Each engine's share of the account a trade, its record factor, the core
-  // sleeves and the caps, in dollars at the account value the run used.
+  // Each engine's share of the account a trade, its record factor (held at 1x
+  // since the steadier engine sizes: then the last column says what the record
+  // would have set), the core sleeves and the caps, in dollars at the account
+  // value the run used.
   function engNavHtml(n, d){
     if (!n) return '<p class="hint">Per-engine sizing has not run yet.</p>';
     function d0(v){ return v == null || !isFinite(v) ? '—' : engUsdWord(Math.round(v)); }
     if (!n.on) return '<p class="evb-note">Off: engine trades use the fixed dollar budget (Owner Settings → Data &amp; desks → Strategy engines → Size engine trades from the account’s value).</p>';
     if (!n.nav) return '<p class="evb-note">On, but no account value yet' + (n.why ? ' (' + escapeHtml(n.why) + ')' : '') + ', so this run used the fixed dollar budget. The Webull mirror saves the paper account’s value at its next run; Owner Settings → Account value when Webull’s is not read stands in meanwhile.</p>';
     var rows = (n.engines || []).map(function(e){
-      var rec = e.n >= 30 ? e.n + ' closed, t ' + slpNum(e.t, 1) + ', aims at ' + slpNum(e.target, 2) + 'x' : e.n + ' of 30 closed trades';
-      return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(e.id) + '">' + escapeHtml(e.name) + '</button></td><td class="num">' + slpNum(e.pct, 2) + '%</td><td class="num">' + slpNum(e.factor, 2) + 'x</td><td class="num"><b>' + d0(e.budgetUsd) + '</b></td><td class="l crd-dim">' + escapeHtml(rec) + '</td></tr>';
+      var rec = e.n >= 30 ? e.n + ' closed, t ' + slpNum(e.t, 1) + ', ' + (e.held ? 'would set ' + slpNum(e.record, 2) + 'x now' : 'aims at ' + slpNum(e.target, 2) + 'x') : e.n + ' of 30 closed trades';
+      return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(e.id) + '">' + escapeHtml(e.name) + '</button></td><td class="num">' + slpNum(e.pct, 2) + '%</td><td class="num">' + slpNum(e.factor, 2) + 'x' + (e.held ? ' <span class="crd-dim">held</span>' : '') + '</td><td class="num"><b>' + d0(e.budgetUsd) + '</b></td><td class="l crd-dim">' + escapeHtml(rec) + '</td></tr>';
     }).join('');
     var core = (n.core || []).map(function(c){
       return '<tr><td class="l"><button type="button" class="eng-link" data-eng-go="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</button></td><td class="num">' + slpNum(c.pct, 1) + '%</td><td class="num"><b>' + d0(c.lotUsd) + '</b></td><td class="num">' + (c.steadyPct != null ? 'steady ' + c.steadyPct + '% of ' + slpNum(c.ofPct, 0) + '%' : c.volTargetPct != null ? 'cut to ' + c.volTargetPct + '% volatility' : '—') + '</td></tr>';
@@ -1399,7 +1401,7 @@ function engEvidenceNote(t){
       return '<tr><td class="l">' + escapeHtml(r[0]) + '</td><td class="num">' + slpNum(r[2], 1) + '%</td><td class="num">' + d0(r[1]) + '</td></tr>';
     }).join('');
     var src = n.source === 'webull' ? 'the Webull paper account’s value read ' + escapeHtml(rglEt(n.asOf)) : 'the Owner Settings account value (Webull’s was not read in the last 5 days)';
-    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x). Trades opened before 2 December 2026 keep their size' + ((d.engines || []).some(function(x){ return x.resize; }) ? ', except core holdings, which are brought to size at the monthly checks from January 2027' : '') + '; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
+    return '<p class="evb-note">Each engine risks its own share of the account a trade, set by how it trades, and still sizes from its own stop, premium at risk or report move and its own conviction. Account value <b>' + d0(n.nav) + '</b>, from ' + src + (n.scale !== 1 ? ', scale ' + slpNum(n.scale, 2) + 'x' : '') + '. Top Picks at Webull risk ' + d0(n.topPicksUsd) + ' a trade. ' + ((n.engines || []).some(function(e){ return e.held; }) ? 'The record factor is held at 1x: how an engine’s last trades went no longer moves its share of the account. From 30 closed trades the last column says what they would have set. Past results still size a trade in three other places: the loser brake halves a setup with a losing record, the lead engines’ extra step follows the Allocator’s read of each setup’s record, and conviction follows it too while the Allocator is on.' : 'The record factor starts at 1x and moves 0.1x a week toward its aim once an engine has 30 closed trades sized this way (0.5x to 1.5x).') + ' Trades opened before 2 December 2026 keep their size' + ((d.engines || []).some(function(x){ return x.resize; }) ? ', except core holdings, which are brought to size at the monthly checks from January 2027' : '') + '; paper trials keep their fixed lots.' + (n.why ? ' ' + escapeHtml(n.why) + '.' : '') + '</p>' +
       slpTable([['Engine', 'l'], ['Risk a trade', 1, 'Share of the account one trade may lose at its stop (the whole premium for a Downside put), before conviction'], ['Record factor', 1], ['In dollars', 1], ['Record', 'l']], rows) +
       '<h4 class="eng-sub-h">Core holdings</h4>' + slpTable([['Engine', 'l'], ['Each holding', 1], ['In dollars', 1], ['How the size is set', 1, 'Volatility: at each monthly read a holding is cut to this yearly volatility over its own. Steady: the same share every month. The rest stays in T-bills']], core) +
       '<h4 class="eng-sub-h">Caps</h4>' + slpTable([['Cap', 'l'], ['Of the account', 1], ['In dollars', 1]], caps) +

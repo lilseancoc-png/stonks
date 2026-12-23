@@ -48,7 +48,9 @@ view.straddles = { ...view.straddles, open: 1, closed: 1, wins: 1, usd: 640, pct
 // Per-engine sizing (2026-12-02): the fixture runs with no account value, so
 // the page block is the one a $10M account would write.
 assert.ok(view.navSizing && view.navSizing.nav == null, 'the page file carries the sizing block (no value in the fixture)');
-view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso }), { on: true }, null);
+// Reversion's own record would set 0.8x; it is held at 1x (2027-01-06).
+{ const factors = { by: { reversion: { f: 0.8, target: 0.7, n: 40, t: -1.4 } } };
+  view.navSizing = navView(navPlan({ nav: 10_000_000, source: 'webull', asOf: view.runIso, factors }), { on: true }, factors); }
 // The strategy review pack (2026-12-02): the fixture's walk has no extreme
 // fear, no sector group over the cap and no wide tier, so the page payload
 // gets an active put brake, a group at the theme cap, a high-yield read and a
@@ -244,7 +246,7 @@ try {
     check((await s.page.locator('#eng-all-manage tbody tr').count()) >= (view.management?.leads || []).length, 'one row per lead engine');
     const navText = await s.page.locator('#eng-all-nav').innerText();
     check(/\$10,000,000/.test(navText) && /\$20,000/.test(navText) && /Trend follower/.test(navText) && /\$850,000/.test(navText), 'the sizing section shows the account, each engine\'s dollars and the core lots');
-    check(/steady 85% of 10%/.test(navText) && /15% volatility/.test(navText), 'the sizing section says how each core size is set');
+    check(/The record factor is held at 1x/.test(navText) && /the loser brake halves a setup with a losing record/.test(navText) && /1\.00x held/.test(navText) && /40 closed, t -1\.4, would set 0\.80x now/.test(navText) && /steady 85% of 10%/.test(navText) && /15% volatility/.test(navText), 'the sizing section says the record factor is held, what the record would set, and how each core size is set');
     check((await s.page.locator('#eng-all-nav tbody tr').count()) === Object.keys(NAV.budgets).length + Object.keys(NAV.core).length + 7, 'one row per engine, core holding and cap');
     // The strategy review pack's live reads (2026-12-02).
     { const rn = await s.page.locator('#eng-all-review-now').innerText();
