@@ -176,8 +176,10 @@ covers threads with no PR (roadmaps, reviews, research), which must end with
 an audit of their own document or findings (standing rule `rules.self-audit`).
 
 **The public log** (the repo is public) prints only check ids, states and
-numeric counts: no finding text, no stock, trade, file or person. Findings
-stay in the report. The workflow uploads no artifact.
+numeric counts: no finding text, no stock, trade, file or person, and no dollar
+size of the paper book. Give a count in dollars a key that ends in `Usd`
+(`grossUsd`): `publicLines` leaves those out. Findings and dollar sizes stay in
+the report. The workflow uploads no artifact.
 
 ## Adding a check
 
