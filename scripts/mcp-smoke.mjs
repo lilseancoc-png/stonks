@@ -441,7 +441,6 @@ async function rpc(method, params, { headers = auth, extra = {}, scope } = {}) {
   assert.deepEqual(nearLimit, [], `tool descriptions over 960 characters: ${nearLimit.join(", ")}`);
   for (const t of list.body.result.tools) {
     assert.match(t.name, /^[a-zA-Z0-9_-]{1,64}$/);
-    assert.ok(t.description.length <= 1024, `${t.name} description is ${t.description.length} characters`);
     assert.equal(t.inputSchema.type, "object", t.name);
     checkSchema(t.inputSchema, t.name);
   }
@@ -1299,6 +1298,16 @@ async function tool(name, args, opts) {
     const off = await R("get_event_desk", {}, { ...so, extra: { ...so.extra, MCP_BOOK_EXPOSURE: "0" } });
     assert.ok(off.results.cards.length === 2 && !off.results.cards[0].book && off.warnings.some((w) => /BOOK_OFF/.test(w)), "book off: cards without dollars");
     assert.ok(!/fillPrice|clientOrderId|msmac-secret/.test(JSON.stringify(ed)), "no ledger detail");
+  }
+
+  // get_storylines (2026-12-22): one running story per company, Owner only.
+  {
+    const line = (sym, status, severity) => ({ sym, name: sym, status, severity, dir: -1, title: `${sym} probe widens`, openedAt: "2026-10-20T14:00:00Z", lastAt: "2026-11-01T14:00:00Z", rule: { status, severity, dir: -1 }, threads: [{ subject: "probe", label: "Investigations", status, severity, dir: -1, openedAt: "2026-10-20T14:00:00Z", lastAt: "2026-11-01T14:00:00Z", count: 3, days: 3, items: [] }] });
+    files["news-storylines.json"] = { v: 1, updatedAt: new Date(now).toISOString(), lines: { NVDA: line("NVDA", "escalating", 3), AAPL: line("AAPL", "developing", 1) }, corrections: {}, measure: null };
+    assert.ok(listed.includes("get_storylines") && !publicListed.includes("get_storylines"), "get_storylines is Owner only");
+    const all = await R("get_storylines", {}); assert.deepEqual(all.results.storylines.map((x) => x.symbol), ["NVDA"], "severity 2 and up unless asked");
+    assert.deepEqual((await R("get_storylines", { min_severity: 1 })).results.storylines.map((x) => x.symbol), ["NVDA", "AAPL"], "worst first");
+    assert.equal((await R("get_storylines", { symbol: "nvda" })).results.storylines.length, 1);
   }
 
   // Fixtures for the stock tools.

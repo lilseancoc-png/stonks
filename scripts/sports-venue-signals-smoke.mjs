@@ -8,7 +8,7 @@
 // sports-venue-futures-smoke.
 import { readFileSync } from 'node:fs';
 import {
-  pointOf, updateSignals, movesOf, gameSignals, daySignals, slateSignals, resultOf, gradeSignals, signalsSummary,
+  pointOf, updateSignals, movesOf, gameSignals, daySignals, resultOf, gradeSignals, signalsSummary,
   venueSignalsLine, venueSignalsOn, SIGNAL_RULES,
 } from '../lib/sports/venue-signals.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
@@ -77,7 +77,6 @@ const day = daySignals(r, { date: '2026-12-10', now: NOWV, sport: 'nba' });
 ok(day && day.games.length === 1 && day.games[0].venues.kalshi.volume === 3500 && day.money_moved >= 1 && !day.moves.some((m) => m.flag === 'price'), 'the day view (game in ET on Dec 10) leaves price-only moves out');
 ok(daySignals(r, { date: '2026-12-11', now: NOWV }) == null, 'another ET day: nothing');
 ok(daySignals(r, { gameId: 'g1', now: NOWV }).moves.some((m) => m.flag === 'price'), 'one game: every move, price-only too');
-ok(slateSignals(r, { now: NOWV }).every((m) => m.flag === 'money' || m.flag === 'line'), 'the slate list holds money and line moves only');
 
 // ---- grading -------------------------------------------------------------------------------
 const final = (h, a) => ({ game_id: 'g1', status: 'final', home_score: h, away_score: a, local_date: '2026-12-10' });
