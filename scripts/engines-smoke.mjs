@@ -3548,6 +3548,9 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The order flow signals (2026-12-22: O/S, the gamma size read, the wall check).
   const of = spawnSync(process.execPath, [new URL("./order-flow-signals-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (of.status !== 0) { console.log("FAIL order flow signals smoke"); process.exitCode = 1; }
+  // What each trade really earned (2026-12-23): the parts add up to the result.
+  const te = spawnSync(process.execPath, [new URL("./trade-earned-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (te.status !== 0) { console.log("FAIL trade earned smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------

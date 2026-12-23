@@ -87,6 +87,7 @@ import { newsGraderLines, valuationGraderLines, marketGraderLines, enginesGrader
 import { captureForGraderCheck } from "../lib/grader-check.mjs";
 import { NEWS_POSITIONS_KEY, newsPositionFlagsEnabled, newsPositionActEnabled, newsPositionPutsEnabled, newsPutRuleVersion, topPickTrade, engineTrade, checkNewsPositions, updateNewsPositionLog, newsPositionSummary } from "../lib/news-positions.mjs";
 import { isSharesTrade as engineIsSharesTrade } from "../lib/engines/config.mjs";
+import { TRADE_EARNED_KEY, updateTradeEarned } from "../lib/trade-earned.mjs";
 import { secondCheckPass, secondCheckGate, applySecondChecks, secondCheckSummary, secondCheckMode, eventsUsdCap, dayUse as secondCheckDayUse } from "../lib/event-second-check.mjs";
 import { FORWARD_CALLS_KEY, forwardCallsOn, updateForwardCalls, forwardCallSources } from "../lib/forward-calls.mjs";
 import { companyEventCards, companyEventCardsOn } from "../lib/company-event-cards.mjs";
@@ -42239,6 +42240,8 @@ async function main() {
   const longHistoryPrev = await readPriorDataJson(LONG_HISTORY_KEY);
   // News against open trades (lib/news-positions.mjs): its log, same rule.
   const newsPositionLogPrev = await readPriorDataJson(NEWS_POSITIONS_KEY);
+  // What each trade really earned (lib/trade-earned.mjs): the splits so far.
+  const tradeEarnedPrev = await readPriorDataJson(TRADE_EARNED_KEY);
   resetNewsFeedHeadlineRows();
   const freeNewsPrior = await readFile(resolve(DATA_DIR, NEWS_EVIDENCE_KEY), "utf8").then(JSON.parse).catch(() => null);
   // Free deterministic collection overlaps existing work and never enters the
@@ -45625,6 +45628,23 @@ async function main() {
     }
   } else if (newsPositionLogPrev) {
     try { await writeFile(resolve(DATA_DIR, NEWS_POSITIONS_KEY), JSON.stringify(newsPositionLogPrev), "utf8"); } catch { /* prior copy stays in the store */ }
+  }
+  // What each trade really earned (lib/trade-earned.mjs, 2026-12-23): every
+  // newly closed engine and Top Picks trade split into market, list, sector
+  // and the pick itself (plus curve, time, volatility and cost for options).
+  // Reads the two records as written or carried this bake and never writes
+  // them. Records only, $0 AI. Counts only in the log (the repo is public).
+  try {
+    const readRecord = async (key) => { try { return JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8")); } catch { return null; } };
+    const [engineRecord, picksRecord] = [await readRecord(ENGINES_RECORD_KEY), await readRecord(PICKS_ACCURACY_FILE)];
+    if (engineRecord || picksRecord || tradeEarnedPrev) {
+      const upd = updateTradeEarned(tradeEarnedPrev, { engines: engineRecord, picks: picksRecord, chains, groupOf: sectorGroupOf, nowIso: builtAtIso });
+      await writeFile(resolve(DATA_DIR, TRADE_EARNED_KEY), JSON.stringify(upd.file), "utf8");
+      console.log(`wrote data/${TRADE_EARNED_KEY} — ${upd.added} trade(s) split, ${upd.waiting} waiting for closes, ${upd.file.rows.length} in all, ${upd.file.runs.length} run price(s) kept`);
+    }
+  } catch (err) {
+    console.warn(`[trade-earned] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    if (tradeEarnedPrev) { try { await writeFile(resolve(DATA_DIR, TRADE_EARNED_KEY), JSON.stringify(tradeEarnedPrev), "utf8"); } catch { /* prior copy stays in the store */ } }
   }
   // Grade-edge report and paper books. Stored grades and daily closes only.
   // No Gemini call. Written on every bake, including carry-forward runs, so the
