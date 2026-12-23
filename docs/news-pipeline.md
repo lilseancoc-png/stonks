@@ -16,6 +16,9 @@ thesis killers and only through the exits that already exist.
 | News read score (2026-12-22) | `lib/news-read-score.mjs` | `NEWS_READ_SCORE` (Data & desks) | `readScore` in Owner `news-events.json` |
 | One story across sources | `lib/news-feed.mjs` (`mergeSameStories`) | `NEWS_STORY_MERGE` (Data & desks) | none |
 | Grade v2 challenger | `lib/grade-v2.mjs` | `GRADE_V2` (Research) | shadow keys in the existing files |
+| Better inputs for the read (2026-12-22) | `lib/news-read-inputs.mjs` | `NEWS_READ_STORIES` (AI & cost) | none |
+| Superseded facts (2026-12-22) | `lib/news-facts.mjs`, `lib/news-story-memory.mjs`, `lib/news-subjects.mjs` | `NEWS_FACT_CHECK` (AI & cost) | Owner `news-story-memory.json` |
+| Company storylines (2026-12-22) | `lib/news-storylines.mjs` | `NEWS_STORYLINES`, `NEWS_STORYLINES_AI`, `ENGINES_STORYLINE_GATE` | Owner `news-storylines.json` |
 
 ## 1. Structured news events
 
@@ -541,6 +544,129 @@ second −0.001). Earnings-surprise drift against a same-days basket of reporter
 `research/grade-v2/results/latest.json`. Events and flow have no history, so the
 live log is the only test of them.
 
+## 6. Better inputs, superseded facts and storylines (2026-12-22)
+
+From the narrative and sentiment research of 2026-12-20: on December 10 and 11
+all 14 stock news reads of NVDA said its CEO had resigned, three weeks after he
+was reinstated, and 12 of the 14 called the tone neutral during the export
+probe. The read was given the five newest public headlines (often lists about
+other companies) and carried its own old facts forward. Three parts, five
+Owner Settings switches, all on; every switch off is the earlier behavior byte
+for byte.
+
+### Better inputs for the read (`NEWS_READ_STORIES`, `lib/news-read-inputs.mjs`)
+
+- **Stored stories.** The name's own Alpaca stories of the last 4 days
+  (docs/alpaca.md; summary plus the start of the text, 700 characters) join
+  the public headlines. Stories go only to the companies they are about
+  (`newsSubjects`: a bank that only wrote the note is not a subject). A story
+  both have is listed once: the public row gains the stored text.
+- **Order.** Rows that name the company in the headline or the text come
+  first; lists, recaps, opinion pieces and "may / could" headlines last. Then
+  the newest first. Eight rows (`READ_SLOTS`) in place of five.
+- **A new company story can cause a fresh read**; an analyst's note alone
+  cannot, so the number of reads stays close to before.
+- **Owner-only data stays Owner-only.** Alpaca's stories never reach a public
+  page: `publicHeadlines` / `publicRow` give the page the public rows with
+  their own text, `sources` names only public publishers, and a stored story
+  is never a catalyst's date evidence. The paragraph written from them is
+  Owner-only too (next part).
+- The bake waits up to 20 seconds for this build's stories
+  (`NEWS_STORIES_WAIT_MS`), then goes on with the stored days.
+
+### Facts only Alpaca reports (`NEWS_STORIES_IN_TEXT`, `lib/news-public-text.mjs`)
+
+On (the default), the paragraph and the fundamentals fields may state a fact that
+only a stored story reports. That text is Owner-only: `lib/public-data-policy.mjs`
+drops `news`, `catalysts` and every `judgment` from what a signed-out visitor is
+sent (`news-public-text-smoke` pins it), and the text is what the Top Picks
+grader and the market themes read. If it is ever shown to the public, turn the
+switch off first; Alpaca's terms for that have not been checked. While it is off:
+
+- **The read is told** to keep a fact only those sources report out of the
+  paragraph and the fundamentals fields and to put it in `news.ownerNote` (60
+  words). The tone and the events use every source. Corrections that rest on a
+  stored story are marked "owner-only" in the message.
+- **Code checks the finished text** sentence by sentence (`heldBackReason`):
+  a figure, a name, a subject (leadership, a probe, a deal ...), a change of
+  state or a set of words that a stored story has and no public source has moves
+  the sentence to the note, with any sentence that leans on it ("That ...").
+  Public sources are every public headline and article text of the name, the
+  fundamentals snapshot, the filings, the call lines and the last read. When
+  nothing is left the paragraph is one fixed line (`NOTHING_PUBLIC`).
+- **It compares words, so it is not a proof.** On two sets of made-up sentences
+  it was not written against, it caught 22 of 28 rewordings on first sight (25 with
+  the rules added since) and held back none of 43 harmless sentences. The
+  build log counts the notes and the sentences held back.
+- **The note** rides the read's cache entry and is listed as `notes` in the
+  Owner file `news-storylines.json`: under "Company storylines" on Open picks
+  and as `kept_out_of_paragraph` in `get_storylines`. No grade, grader or Top
+  Pick reads it, so off costs them those facts.
+
+### Superseded facts (`NEWS_FACT_CHECK`, `lib/news-facts.mjs`)
+
+- **Story memory** (`lib/news-story-memory.mjs`, Owner file
+  `news-story-memory.json`): the last 60 days of stories on a subject that
+  matters here (`lib/news-subjects.mjs`: leadership, probes, export rules,
+  accounting, guidance, deals, lawsuits, ...), 40 a company at most, headline
+  and 240 characters. Filled back 45 days, a few days a build, never on a Top
+  Picks run.
+- **The question.** Before each read, up to 9 standing facts (its last read,
+  the last earnings call, big events in the log, earlier corrections) are
+  listed beside the newer stories and filings on the same subject. Nothing
+  newer on the subject = nothing is asked. The model answers in a new
+  `superseded[]` field on the same call: which fact, what is true now, which
+  item says so.
+- **Code checks every answer** (`checkSuperseded`): the fact and the item must
+  exist, share a subject, the item must be newer, and every figure and most of
+  the words in the new version must be in the item. A refused answer changes
+  nothing.
+- **What a confirmed correction does**, for 120 days: the sentence that states
+  the old fact leaves the read, an event that repeats it is dropped, the old
+  row in `news-events.json` is marked `superseded` (kept in the file, still
+  measured, no longer read by the engine gates, the grader's events, grade v2
+  or the storylines) and the call lines say "no longer true". A newer story
+  that says it happened again is new news and is never dropped.
+
+New record trades carry `newsReadVersion` and the Track Record draws a dated
+divider (`newsread` in `ACC_RULE_NOTES`), because the read's sentiment feeds
+the news catalyst vote.
+
+### Company storylines (`NEWS_STORYLINES`, `lib/news-storylines.mjs`)
+
+One running story per company in the Owner file `news-storylines.json`.
+
+- **Items**: event log rows (not superseded, off topic, opinion or low
+  confidence) and stored stories of the last 45 days, joined by subject into
+  threads. A thread opens on a real event, or on two days of stories on a
+  serious subject.
+- **Status** (rules): `escalating` = fresh bad news in the last 5 days on a
+  matter already running, or three or more bad items coming faster than the 5
+  days before; `settled` = the newest word says it ended (closed, dismissed,
+  settled, completed, reinstated) or 21 quiet days; `developing` = the rest.
+  The first news of a matter is never an escalation.
+- **Severity** (rules): 3 major (a filing or label that names a serious event,
+  a high-impact surprise of 2, or high impact with three days of news), 2
+  serious, 1 minor.
+- **Sonnet read** (`NEWS_STORYLINES_AI`, call label `storyline-read`): only
+  open stories of severity 2 or 3 with news in the last 4 days, held names
+  first, one read a company a day and only on new items, at most 3 calls and
+  $0.30 a day, never on a Top Picks build. It writes a short summary, the
+  figures being argued over with who said them, the next dates, and may move
+  the severity by one. A figure or date is kept only with an exact quote from
+  the item that holds it; a summary with a figure not in the items is dropped.
+  Bad news after the item it quotes puts the rules back in charge, and a read
+  is worth 4 days.
+- **Who reads it**: the Open picks section "Company storylines", the Owner MCP
+  tool `get_storylines`, and the engines' storyline gate (docs/engines.md
+  "Storyline pack"). No grade or Top Pick reads it.
+- **Record**: each time a story starts to escalate or settles, a row is logged
+  (once in 14 days a company and status) and measured over 1, 5, 10 and 20
+  sessions after the market and the sector. The bar for a grade use, written
+  before the first row: 30 or more escalations on bad news, below zero in both
+  halves of the record over 10 sessions, t value -2 or lower, and the Owner's
+  yes.
+
 ## Cost
 
 AI: the per-stock read returns about 600 more output tokens per fresh read and a
@@ -554,6 +680,12 @@ rules only. Event labels v2 (2026-12-03) is rules only: $0, no prompt change.
 The second check (build B, 2026-12-03) is a new Sonnet call on would-be-high
 events only: about $0.05 to $0.30 a trading day, capped at $0.60 and 40 events,
 plus about $0.05 to $0.10 once per check version for the answer-key run.
+Section 6 (2026-12-22): better inputs about $0.15 to $0.40 a trading day (longer
+messages and 60 to 110 more fresh reads, Haiku), the superseded-facts check
+about $0.03 to $0.07 (no new call), the Owner note about $0.02 (up to 150 more
+output tokens a fresh read), the storyline read about $0.08 to $0.12 (Sonnet,
+capped at 3 calls and $0.30 a day), and one re-read of every name on the first
+build (about $0.20).
 
 Press-release text (2026-12-22): no new call. Measured on the same 55 filings, a
 text is about 650 input tokens on average (870 for a results release, 400 for
@@ -566,4 +698,4 @@ the put close are rules only: $0.
 
 `node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs` and `news-read-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
-`picks-smoke`, `engines-smoke` and `shadow-research-smoke`.
+`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (who is sent the text, and the check behind `NEWS_STORIES_IN_TEXT` off, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark).

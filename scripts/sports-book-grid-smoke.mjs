@@ -7,11 +7,12 @@
 // fake R2 store, no network, no AI. Run by sports-line-history-smoke.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { recordLineHistory, readLineHistory, lineHistoryView, gameBookSteps, foldScan } from '../lib/sports/line-history.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
-import { landingSpot, overAtLine, spreadFor, buildBookGrid, checkWhy, recalibratedMean, gameBookGrid, mainLines, bookGridOn, underdogOn, GRID_EXTRA_BOOKS, afterFeeAmerican } from '../lib/sports/book-grid.mjs';
-import { bookGridView, latestBookRows } from '../lib/sports/book-grid-view.mjs';
-import { updateBookAccuracy, accuracyView, scoreboard, playerSuggestions, recalPlan, bookStudy, studyDue, bookStudyOn, bookRecalOn, BOOK_ACC } from '../lib/sports/book-accuracy.mjs';
+import { landingSpot, overAtLine, spreadFor, buildBookGrid, checkWhy, recalibratedMean, gameBookGrid, bookGridOn, underdogOn, GRID_EXTRA_BOOKS, afterFeeAmerican } from '../lib/sports/book-grid.mjs';
+import { bookGridView, gridFromSeries, latestBookRows } from '../lib/sports/book-grid-view.mjs';
+import { updateBookAccuracy, accuracyView, scoreboard, consensusFrom, countedBooks, playerSuggestions, recalPlan, bookStudy, studyDue, bookStudyOn, bookRecalOn, BOOK_ACC } from '../lib/sports/book-accuracy.mjs';
 import { comparePayouts, syntheticParlays, venueRead, decimalOfAmerican, compareEntryPayouts, payoutCompareOn } from '../lib/sports/payout-compare.mjs';
 import { normalizeGameLines } from '../lib/sports/prop-sources.mjs';
 import { OWNER_SETTINGS } from '../lib/owner-settings.mjs';
@@ -85,14 +86,6 @@ const GG = gameBookGrid({ by_book: [
 eq(GG.consensus.total, 229.5, 'game total median');
 eq(GG.outliers.map((o) => o.book), ['hardrock'], 'a book 3 points off on the total is an outlier');
 eq([GG.best_moneyline.home.book, GG.best_moneyline.away.book], ['draftkings', 'hardrock'], 'best moneyline each side');
-
-// ---- 5. mainLines keeps payout multipliers, skips Kalshi ---------------------
-const ml = mainLines([
-  { book: 'underdog', stat: 'points', player_key: 'jalen brunson', threshold: 25.5, over_probability: 0.52, sides: { over: { price: -115, payout_multiplier: 0.87 }, under: { price: -105 } } },
-  { book: 'underdog', stat: 'points', player_key: 'jalen brunson', threshold: 27.5, over_probability: 0.4, sides: { over: { price: 140 }, under: { price: -170 } } },
-  { book: 'kalshi', stat: 'points', player_key: 'jalen brunson', threshold: 25, over_probability: 0.5, sides: { over: { price: 100 }, under: { price: -100 } } },
-], { playerKey: 'jalen brunson', stat: 'points' });
-eq(ml.map((x) => [x.book, x.line, x.over_multiplier, x.alt_lines]), [['underdog', 25.5, 0.87, 1]], 'the main line is the pair nearest even; Kalshi ladders left out');
 
 // ---- 6. Extra books in the game lines request ---------------------------------
 {
@@ -220,6 +213,35 @@ eq(accuracyView(null).state, 'empty', 'nothing graded yet says so');
 const early = await updateBookAccuracy({ store: st, sport: 'nba', games: [{ ...games[0], status: 'in_progress' }], rows, model: null, prior: null, now: Date.parse('2026-12-11T15:00:00Z') });
 eq(early.run.graded, 0, 'a day with a game not final waits');
 
+// A failed read of the day's file is not a day with no lines (2026-12-22): it
+// stays ungraded, keeps its stored rows and is read next run.
+const down = { ...st, rawGet: async () => { throw new Error('HTTP 503'); } };
+const miss = await updateBookAccuracy({ store: down, sport: 'nba', games, rows, model: null, prior: { ...acc.record, graded_dates: [] }, now: AFTER });
+ok(miss.run.dates_read === 0 && miss.run.dates_unreadable > 0 && !miss.record.graded_dates.length && miss.record.rows.length === 1, 'an unreadable line file leaves the day for the next run');
+const back = await updateBookAccuracy({ store: st, sport: 'nba', games, rows, model: null, prior: miss.record, now: AFTER + 3600000 });
+ok(back.run.graded === 1 && back.record.rows.length === 1 && back.record.graded_dates.includes(DATE), 'and it is graded once the file can be read');
+// The record grades the page's consensus (2026-12-22): a book with a hold over
+// 15% is graded on its own but left out of the consensus.
+{
+  const t = '2026-12-10T20:00Z', row = (line, a) => [[t, line, a, a, 0.5]];
+  const s = { pp: [[t, 24.5]], bk: { draftkings: row(24.5, -110), fanduel: row(24.5, -110) }, xb: { novig: row(30.5, -200), prophetx: row(30.5, -200), hardrock: row(30.5, -200) }, md: [[t, 24, 24]] };
+  const page = gridFromSeries({ s, sport: 'nba', stat: 'points', model: null }).consensus;
+  const one = { ...st, rawGet: async (k) => (String(k).includes('line-history') ? gzipSync(JSON.stringify({ series: { [games[0].game_id + '|p1|points']: s }, game_books: {} })) : null) };
+  const wide = await updateBookAccuracy({ store: one, sport: 'nba', games, rows, model: null, prior: { graded_dates: [] }, now: AFTER });
+  const W = wide.record.rows.find((e) => e[0] === DATE);
+  eq([W[9], W[10]], [page.landing, page.line], 'the graded consensus and line are the page’s');
+  eq([W[9], W[10], Object.keys(W[11]).length], [24.5, 24.5, 5], 'three wide exchange quotes do not move it; all five books are still graded');
+  // A row stored under the old rule is recounted from its stored holds.
+  const stale = [...W.slice(0, 9), 30.5, 30.5, W[11]];
+  const re = await updateBookAccuracy({ store: st, sport: 'nba', games, rows, model: null, prior: { ...wide.record, rows: [stale], graded_dates: wide.record.graded_dates }, now: AFTER + 3600000 });
+  eq(re.record.rows[0].slice(9, 11), [24.5, 24.5], 'an earlier row is recounted on the next run');
+  eq(consensusFrom({ novig: [30.5, 0.5, 0.33] }, 6), { consensus: null, line: 30.5 }, 'only wide books: no consensus, their line shown, as on the page');
+  // Polymarket US's fee is added before its hold is judged, as on the page.
+  const pm = { bk: {}, xb: { polymarket_us: [[t, 24.5, -124, -124, 0.5]] } }, pmRow = { polymarket_us: [24.5, 0.5, 0.1071] };
+  ok(gridFromSeries({ s: pm, sport: 'nba', stat: 'points', model: null }).books[0].left_out === 'wide_hold' && countedBooks(pmRow).length === 0, 'a Polymarket US quote over 15% once its fee is added is left out of both');
+  eq(countedBooks({ novig: [24.5, 0.5, 0.1071] }).length, 1, 'the same hold at a book with no added fee counts');
+}
+
 // ---- 10. Owner rule: a player suggestion needs 3+ same misses -------------------
 const prow = (date, actual, model, consensus) => ({ date, game_id: 'x' + date, player_id: 'p9', stat: 'points', actual, model_mean: model, consensus, last10_avg: null, books: {} });
 eq(playerSuggestions([prow('2026-12-04', 30, 18, 27)]), [], 'one bad game: no suggestion');
@@ -287,7 +309,7 @@ ok(GRID_EXTRA_BOOKS.nfl.includes('underdog'), 'Underdog is asked for NFL (PropLi
 // ---- Sportsbook audit fixes (2026-12-13) ----------------------------------
 {
   const { foldScan, seriesView } = await import('../lib/sports/line-history.mjs');
-  const { bookSeenOf, gridFromSeries } = await import('../lib/sports/book-grid-view.mjs');
+  const { bookSeenOf } = await import('../lib/sports/book-grid-view.mjs');
   const { HOLD_CAP } = await import('../lib/sports/book-grid.mjs');
   // A thin exchange quote above the hold cap is shown but not counted.
   const g = buildBookGrid({ stat: 'points', sd: { sd: 6, sd_source: 'model' }, rows: [

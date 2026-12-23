@@ -15,6 +15,11 @@ run red, and GitHub sends its usual failed-run email.
 build. It detects failed, cancelled, timed-out, queued and running jobs; missed
 full-build slots; a stale monitor heartbeat; degraded diagnostics inside green
 runs; and GitHub's Vercel deployment status for the current `main` revision.
+It also asks the live site a few signed-out questions
+(`lib/update-checker-endpoints.mjs`) about once an hour: on the :17 run, and on
+any other run once the last answers are an hour old (`PROBE_EVERY_MS`), because
+GitHub starts most :17 runs late. Runs in between keep the last answers with
+their own time.
 
 The five full-build slots are 10:00, 11:00, 13:30, 15:30 and 16:10 ET. A missing
 successful publication becomes overdue 45 minutes after its slot. The shared
@@ -30,15 +35,16 @@ build. A successful generation without successful publication is insufficient.
 
 ## Site-down alarm (2026-12-22)
 
-The hourly :17 run probes the live site (`lib/update-checker-endpoints.mjs`).
+The hourly check above asks the live site (`lib/update-checker-endpoints.mjs`).
 A probe that answers 500 or worse, or HTTP 402 (how Vercel answers every path
 of a paused project; before 2026-12-22 the signed-out probes counted a 402 as
 healthy), is down. `lib/update-checker-alarm.mjs` keeps `siteAlarm` in the
-status record: once two probe runs in a row see the site down, the job ends
-red with one `Site down` line (labels and HTTP codes only), at most once per
-US Eastern day while it stays down. GitHub emails a failed scheduled run to
-whoever last edited the workflow's cron line. Runs that do not probe carry
-the alarm and never fail on it; probes that got no answer at all (the
+status record: once two checks in a row, 45 minutes or more apart
+(`SITE_ALARM_GAP_MS`), see the site down, the job ends red with one
+`Site down` line (labels and HTTP codes only), at most once per US Eastern day
+while it stays down. GitHub emails a failed scheduled run to whoever last
+edited the workflow's cron line, and a failed run that followed another
+workflow to whoever started that one. Runs that do not probe carry the alarm and never fail on it; probes that got no answer at all (the
 runner's network) leave it as it was. The page shows the outage start, the
 count of hourly checks and the last alert, and "answered again" for a day
 after it recovers. The page itself is served by the site, so while the site

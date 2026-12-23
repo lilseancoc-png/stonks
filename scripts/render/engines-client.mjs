@@ -907,13 +907,14 @@ function engEvidenceNote(t){
     return '<p class="evb-note" id="eng-data-guard">Automatic data checks skipped at this run: ' + parts.join('; ') + '. The rules that read a skipped feed treat it as no reading.</p>';
   }
   // News data check (2026-11-24): the news gate on every signal engine and
-  // Downside's souring-news points read GDELT news volume; a stock with no
+  // Downside's souring-news points read news volume (GDELT, then Alpaca, then
+  // our own headline count since 2026-12-13); a stock with no
   // fresh read is never blocked or scored, so show how many had one.
   function engNewsHealthHtml(hl){
     var n = hl && hl.news;
     if (!n || !n.of) return '';
     var low = n.read * 2 < n.of;
-    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
+    return '<p class="evb-note" id="eng-news-health">News data check: news volume (GDELT, with Alpaca and our own count as backups) was read for ' + n.read + ' of ' + n.of + ' stocks today or yesterday' + (n.read ? ', ' + n.spikes + ' with a news spike (twice their usual volume or more, with a tone read)' : '') + '. ' + (low ? 'Under half, so the news gate and the Downside news points saw few stocks this run; a stock with no read is never blocked or scored.' : 'A stock with no read is never blocked or scored.') + '</p>';
   }
   function engCoreReads(e, h){
     var r = h.reads || {};
@@ -1505,7 +1506,7 @@ function engEvidenceNote(t){
       slpSection('eng-all-last', 'Latest run (' + escapeHtml(rglEt(d.runIso)) + ')', last + health) +
       slpSection('eng-all-shared', 'Same contract on more than one engine', '<p class="evb-note">When two engines (or an engine and Top Picks) pick the exact same ticker, strike and expiration, the paper account buys it once. Whoever held it first owns the position; the other records the trade on its own track record, labeled with who holds it.</p>' + shared) +
       (d.opposites && d.opposites.enabled ? slpSection('eng-all-opposite', 'Opposite sides of one stock', engOppositeHtml(d.opposites)) : '') +
-      (d.gates ? slpSection('eng-all-gates', 'What the news, event and credit gates skipped', engGatesHtml(d.gates)) : '') +
+      (d.gates ? slpSection('eng-all-gates', 'What the news, event, credit, unlock and storyline gates skipped', engGatesHtml(d.gates)) : '') +
       (d.wallCheck ? slpSection('eng-all-wall', 'Do call walls pull the price?', engWallHtml(d.wallCheck)) : '') +
       engRiskTagsHtml(d.marketRiskTags) +
       (hist ? slpSection('eng-all-hist', 'History test, 2007 to 2026', hist) : '') +
@@ -1545,7 +1546,7 @@ function engEvidenceNote(t){
   // ENGINES_GATE_SHADOW on), and this scores them by gate
   // (lib/engines/gate-shadow.mjs gateScoreboard).
   function engGatesHtml(g){
-    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet) and the credit gate (bonds in distress) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
+    var lead = '<p class="evb-note">The news gate (a news spike with a souring or brightening tone), the event gate (a high-impact news event the price has not taken in yet), the credit gate (bonds in distress), the unlock gate (a big share unlock within two sessions, since 22 December 2026) and the storyline gate (a major company story getting worse, since 22 December 2026) hold back new engine trades. Each trade a gate held back runs as a shadow trade with the same exits, so the gate can be judged: if the skipped trades lose on average, the gate helped; if they make money, it cost the engine those trades. Since 3 December 2026 Fundamentals is tracked too: its gated names run as a shadow trade once, and if the gate clears and the engine buys the name for real, the shadow closes then as gate-cleared, so its result is what waiting did. Options and shares are scored apart (their % results are on different scales). A first read needs ' + g.readMin + ' closed skipped trades of one kind. Measure only: this changes no trade.' + (g.enabled ? '' : ' Fundamentals tracking is switched off in Owner Settings.') + '</p>';
     if (!g.held) return lead + '<p class="hint">No trade held back by a gate is tracked yet.</p>';
     var readWord = function(x){ if (!x || !x.closed) return '<span class="crd-dim">none closed</span>'; var r = x.read === 'helped' ? 'Helped: the skipped trades lost' : x.read === 'cost' ? 'Cost: the skipped trades made money' : x.read === 'flat' ? 'About even' : 'Too few to judge'; return escapeHtml(r); };
     var cell = function(x){ return x && x.closed ? '<td class="num">' + x.closed + '</td><td class="num">' + x.wins + '</td><td class="num">' + engPnl(x.avgPct) + '</td><td>' + readWord(x) + '</td>' : '<td class="num">0</td><td class="num">—</td><td class="num">—</td><td>' + readWord(x) + '</td>'; };
