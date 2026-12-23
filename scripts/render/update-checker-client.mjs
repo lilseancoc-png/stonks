@@ -79,6 +79,11 @@ export function updateCheckerClient(window, document, ctx) {
     if(m.stuck && m.stuck.length)html+='<section class="uc-warning"><h3>Stuck workflows</h3>'+m.stuck.map(runCard).join('')+'</section>';
     if(m.expectedSlot)html+='<p class="uc-muted">Expected full-build slot: '+esc(m.expectedSlot.date)+' '+Math.floor(m.expectedSlot.minute/60)+':'+('0'+m.expectedSlot.minute%60).slice(-2)+' ET, with a 45-minute completion allowance.</p>';
     if(m.deployment)html+='<section class="uc-deployment"><h3>Code deployment</h3>'+badge(m.deployment.state)+' <span>main '+esc(m.deployment.sha.slice(0,8))+'</span></section>';
+    // Site-down alarm (2026-12-22, lib/update-checker-alarm.mjs): two hourly
+    // probes in a row down turn one Update checker run red per ET day.
+    var sa=m.siteAlarm;
+    if(sa && sa.state==='down')html+='<p class="uc-warning" data-uc-site-alarm>'+esc(sa.paused?'Vercel has paused the site (HTTP 402).':'The live site is failing.')+' Down on '+esc(sa.streak)+' hourly check'+(sa.streak===1?'':'s')+' in a row, since '+esc(time(sa.downSince))+'. '+(sa.lastAlertAt?'Last alert email (a red Update checker run): '+esc(time(sa.lastAlertAt))+'.':'No alert sent yet: it waits for a second hourly check.')+'</p>';
+    else if(sa && sa.recoveredAt && Date.parse(m.checkedAt)-Date.parse(sa.recoveredAt)<86400000)html+='<p class="uc-muted" data-uc-site-alarm>The live site answered again at '+esc(time(sa.recoveredAt))+'.</p>';
     // Live endpoint probes (2026-11-20): signed-out GETs of the site's own
     // functions; 500 or worse means a deployed function is crashing.
     if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+'</p></article>';}).join('')+'</details>';}

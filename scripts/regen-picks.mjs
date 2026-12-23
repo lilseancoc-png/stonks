@@ -558,7 +558,7 @@ try {
     picks: picksSnap,
     builtAtIso,
   });
-  try { research.shadow = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, closed: picksSnap?.closed || [] }); } catch (err) { console.warn(`shadow research skipped — ${String(err?.message || err).split("\n")[0]}`); }
+  try { research.shadow = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [] }); } catch (err) { console.warn(`shadow research skipped — ${String(err?.message || err).split("\n")[0]}`); }
   const info = await writeGradeResearchFile(DATA_DIR, research);
   console.log(`Updated grade-research.json — ${info.days} snapshot day(s).`);
 } catch (err) {

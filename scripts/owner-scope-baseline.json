@@ -1,13 +1,13 @@
 {
   "note": "Fingerprints for scripts/owner-scope-smoke.mjs. Update with --update only for a deliberate change, and say why in the PR.",
   "files": {
-    "scripts/build.mjs": "d28c34be3f723301ccf3731f094e4deeccd51a4b5bc36578969ec49d62853615",
-    "lib/top-picks-config.mjs": "f912874bd42460544108e8e777cfcba1fd9d27215a9f28ba16e01f634e25e58b",
+    "scripts/build.mjs": "78bf747347d4f2d7d690ebb108d7e35bd4b8565ee222e9528b7ae62ec1947a3f",
+    "lib/top-picks-config.mjs": "18cffd46ae600777b8040417298a0f7df5d40a22aa180816fb2e6a6285326b61",
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
-    "lib/data-ownership.mjs": "a6ca079f6162531bfae27ab3e420e177199ddfef34e7c57a03cf9352ecac9e37",
+    "lib/data-ownership.mjs": "e1cd177d4ed2ef3e793ec72d3faa19f854bd5fc64a95f1633016d2b6a7e72201",
     "scripts/sync-data.mjs": "55fd3b2454f230de3827048d24a699d764d57b2b2c521c845ae9204aa7f375cd",
-    "lib/webull-mirror.mjs": "c3127866817a6ed5ca70ec1f8ac36ca935ec3f372358cb029933c38383573a9b",
-    "lib/grade-research.mjs": "2da93e738a8a0cb503ec24a53a8f95a91963ad1297d6cf6ce73c61b7ce38d43b"
+    "lib/webull-mirror.mjs": "8604b9737ff3349bbae7f00c01bd42e796849ddc8ca3f0a33891159bf1974ed8",
+    "lib/grade-research.mjs": "0ce4df93ae1d9036543c0b7390a0bbedfd1b6af82ed09996d9b0dbb1b3c19916"
   },
   "calculators": {
     "gradeSpread": "cc24b0ff411b6ea0f8b37ba1a76524629f71aa4dd18f76b6e9c03f88c8b7b075",
@@ -23,7 +23,7 @@
     "computeTermStructure": "7ff7ef5d84570db0912ab0b187e1a571c83aa31b95dd34d0a8e6f0edfc3c18fa",
     "computeLiveMacroRegime": "272695300382f45245065480b63434de5dbdaadcbbf23dbe969df0045d3d703a",
     "computeGexFlip": "3c267bc3483dab4ac871e70ff319cf819684bc30cb2b706b6a70d610fbff7ba7",
-    "computeGex": "eb9b4f334efd5d3b6c896a18cac55154696bcc8ab979ef96316779b9e22038d0",
+    "computeGex": "5b2e402115e4092e41944f2937dc705df8056f7880a540d90147977973f7d309",
     "maTrackerScore": "5cb2eb551fd1283b892692d7c4a98a12db860888a8e4906229bfa26d36fbaf49",
     "heatmapSquarify": "3588c8bd76335235904311020e07c2956c1f6f1702fe95261b01f852280cf4df",
     "heatmapColorParts": "b7ea306b8a011007ad913d1fa049b4d730f2d0200833fd35f26c4128d12c2fc6"

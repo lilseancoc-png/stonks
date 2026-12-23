@@ -9,6 +9,11 @@ import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeNBAQuotes } from '../lib/sports/nba-market.mjs';
 import { gunzipSync } from 'node:zlib';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+// The saved-board note (2026-12-22) ships with the next site build: until then
+// the committed app.js trails the renderer, and an older page is checked
+// against the served board instead of the note.
+const savedUi = (await readFile(resolve(new URL('..', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-saved');
+if (!savedUi) console.log('NOTE: the committed app.js has no saved-board note yet (next site build); checking what an older page does with a served board');
 const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z');
 const at = new Date(now).toISOString(); let serverNow = now;
 const game = { game_id: 'g1', season: 2026, local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
@@ -157,24 +162,37 @@ try {
   await page.clock.fastForward(121000);
   assert.equal(sourceCalls, beforeHidden, 'hidden page stops line polling');
   serverNow = now + 121000;
+  // Since 2026-12-22 the page serves the saved board (lib/sports/saved-board.mjs):
+  // the first open built and saved it, so the next look reads that copy and
+  // no feed. Only the Refresh button reads the feeds again.
+  const served = page.waitForResponse((r) => r.url().includes('sports=props') && !r.url().includes('refresh=1'));
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: false }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForFunction(() => document.querySelector('.sp-props-status')?.textContent.includes('10:02'));
-  assert.ok(sourceCalls > beforeHidden, 'returning to a hidden tab resumes the scan');
+  await served;
+  if (savedUi) await page.locator('[data-sp-saved]').filter({ hasText: /Board from the last refresh at 10:00/ }).waitFor();
+  assert.equal(sourceCalls, beforeHidden, 'returning to a hidden tab serves the saved board, no feed read');
   // The refresh button shows it is working, forces a feed re-read and says when it finished.
   const beforeManual = sourceCalls, refreshBtn = page.locator('[data-sp-props-refresh]');
   await refreshBtn.click();
   await page.locator('.sp-props-status').getByRole('status').filter({ hasText: /Refreshed at/ }).waitFor();
   assert.ok(sourceCalls > beforeManual && lastForce === true, 'refresh button forces a feed re-read');
   assert.equal(await page.locator('[data-sp-props-refresh]').innerText(), 'Refresh lines & injuries');
-  // Poll before the source deadline and request new feed data, even without
-  // a manual click. A failed poll must retain readable, disabled old analysis.
+  assert.equal(await page.locator('[data-sp-saved]').count(), 0, 'a refreshed board is the live one');
+  // The next poll serves the board that refresh saved, without a feed read.
+  // A failed poll must retain readable, disabled old analysis.
   const beforeAuto = sourceCalls;
   serverNow = now + 241000;
   await page.clock.fastForward(120000);
-  await page.waitForFunction(() => document.querySelector('.sp-props-status')?.textContent.includes('10:04'));
-  assert.ok(sourceCalls > beforeAuto && lastForce, 'automatic refresh bypasses the old two-minute feed cache');
+  if (savedUi) {
+    await page.locator('[data-sp-saved]').filter({ hasText: /Board from the last refresh at 10:02:01 AM \(2 min ago\)/ }).waitFor();
+    assert.equal(sourceCalls, beforeAuto, 'an automatic poll never forces a feed read');
+  } else {
+    // An older page still forces its NBA poll: the server reads the feeds.
+    await page.waitForFunction(() => document.querySelector('.sp-props-status')?.textContent.includes('10:04'));
+    assert.ok(sourceCalls > beforeAuto && lastForce, 'an older page forces its automatic poll');
+  }
   await page.route('**/api/auth/me?**sports=props&**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Fixture refresh failure"}' }));
-  await page.clock.fastForward(61000);
+  // A served board is looked at again two minutes later (a live one sooner).
+  await page.clock.fastForward(savedUi ? 121000 : 61000);
   await page.locator('.sp-props-status').filter({ hasText: 'Refresh failed. Previous analysis' }).waitFor();
   assert.equal(await page.locator('.sp-prop').count(), 2, 'expired analysis remains readable');
   assert.ok(await page.locator('[data-sp-prop-add]').first().isDisabled());

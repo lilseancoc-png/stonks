@@ -177,6 +177,8 @@ export function renderSelfLoopJs() {
     return k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
   }
   function slpIc(v){ return '<span class="' + (v > 0.02 ? 'sig-pos' : v < -0.02 ? 'sig-neg' : '') + '">' + (v == null ? '—' : slpPts(v, 3)) + '</span>'; }
+  // A rank correlation with its t under it (lib/ic-bar.mjs).
+  function slpIcT(x){ return slpIc(x && x.avg) + (x && x.avg != null ? '<div class="crd-dim">' + (x.t == null ? 'no t yet' : 't ' + slpNum(x.t, 2)) + '</div>' : ''); }
   function slpReportHtml(d){
     var reps = (d.reports || []).slice().reverse();
     if (!reps.length) return '<p class="hint">The first weekly report is written after the Friday close (16:00 ET), or at the next build if that one is missed.</p>';
@@ -206,21 +208,22 @@ export function renderSelfLoopJs() {
     if (!list.length) return '<p class="hint">Needs runs whose 5-session moves are in.</p>';
     var body = list.map(function(x){
       var st = SLP_INPUT_STATUS[x.status] || SLP_INPUT_STATUS.quiet;
-      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIc(x.w20 && x.w20.avg) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIc(x.w60 && x.w60.avg) + '</td><td class="num">' + slpIc(x.all && x.all.avg) + '</td><td class="num">' + slpIc(x.all10 && x.all10.avg) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
+      return '<tr><td>' + escapeHtml(slpInputName(x.key)) + '</td><td><span class="evb-pill ' + st[1] + '">' + st[0] + '</span></td><td class="num">' + slpIcT(x.w20) + '</td><td class="num">' + slpPct(x.w20 && x.w20.positive) + '</td><td class="num">' + slpIcT(x.w60) + '</td><td class="num">' + slpIcT(x.all) + '</td><td class="num">' + slpIcT(x.all10) + '</td><td class="num">' + ((x.all && x.all.days) || 0) + '</td></tr>';
     }).join('');
-    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\\'s next 5-session move across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20.</p>' +
+    return '<p class="evb-lead">For every input the grade uses: the rank correlation between its vote and the stock\\'s next 5-session move' + ((d.diagnosis || {}).move === 'adjusted' ? ', once its market beta and its sector\\'s average are taken out,' : '') + ' across every name in a run, averaged over the newest 20 sessions, the newest 60 and all of it (10-session moves in the last column). Pointing the wrong way: the newest 20 sessions average -0.03 or worse with under 35% of runs positive. Fading: it worked over 60 sessions and not over the last 20. These are early reads that only pick what to test on paper. The t under each number counts only dates whose windows do not overlap; self-tuning needs 40 sessions, a t of 2.5 or more and a pass of the false-discovery check over every input before it moves a weight.</p>' +
       slpTable([['Input'], ['Status'], ['Last 20', 1], ['Runs above 0', 1], ['Last 60', 1], ['All, 5 sessions', 1], ['All, 10 sessions', 1], ['Sessions', 1]], body);
   }
   function slpMarketsHtml(d){
     var m = (d.diagnosis && d.diagnosis.markets) || {};
     function rows(list){
       return (list || []).map(function(g){
-        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIc(g.rank && g.rank.avg) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
+        return '<tr><td>' + escapeHtml(SLP_MK[g.key] || g.key) + '</td><td class="num">' + g.n + '</td><td class="num">' + slpPct(g.dir && g.dir.hit, 1) + '</td><td class="num">' + slpIcT(g.rank) + '</td><td class="num">' + slpNum(g.brier, 3) + ' / ' + slpNum(g.brierBase, 3) + '</td><td class="num">' + ((g.opt && g.opt.n) || 0) + '</td><td class="num ' + slpSign(g.opt && g.opt.avg) + '">' + slpPts(g.opt && g.opt.avg) + '</td></tr>';
       }).join('');
     }
-    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    var head = [['Group'], ['Names', 1], ['Its way, 4+', 1], ['Rank skill', 1, 'The grade\\'s rank correlation with the 10-session move after market and sector'], ['Brier / base', 1], ['Options', 1], ['Option avg', 1]];
+    function flipRead(x, k){ var b = (x.by || {})[k] || {}; return k + (b.avg == null ? '' : ' (' + slpPts(b.avg, 3) + (b.t == null ? '' : ', t ' + slpNum(b.t, 2)) + ')'); }
     var flips = (m.inputs || []).filter(function(x){ return x.flips; });
-    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
+    var flipHtml = flips.length ? '<ul class="rgl-lines">' + flips.map(function(x){ return '<li><b>' + escapeHtml(slpInputName(x.key)) + '</b> works in ' + escapeHtml(x.flips.works.map(function(k){ return flipRead(x, k); }).join(' and ')) + ', points the wrong way in ' + escapeHtml(x.flips.against.map(function(k){ return flipRead(x, k); }).join(' and ')) + '.</li>'; }).join('') + '</ul>' : '<p class="evb-note">No input works in one market type and points the wrong way in another yet (needs 10 sessions of each).</p>';
     return '<p class="evb-lead">The same reads split by the market type at the run and by the Regime Lab cell, so a part of the engine that only works in one kind of market shows up.</p>' +
       (m.byMarket && m.byMarket.length ? slpTable(head, rows(m.byMarket)) : '<p class="hint">No market types logged yet.</p>') +
       (m.byCell && m.byCell.length ? '<details class="rgl-details slp-details"><summary>By Regime Lab cell</summary>' + slpTable(head, rows(m.byCell)) + '</details>' : '') +

@@ -82,6 +82,7 @@ const bookQuote = (book, name, threshold, over) => ({ event_id: 'pl-1', home_tea
   player_name: name, player_key: nbaName(name), threshold, sides: { over: { observed_utc: QUOTE_AT, book_updated_at: null }, under: { observed_utc: QUOTE_AT, book_updated_at: null } },
   over_probability: over, under_probability: 1 - over, vig_method: 'shin', margin: 0.05, observed_utc: QUOTE_AT });
 let feedLines = false;
+let feedLineups = false; // the NBA lineup read (the saved-slate section)
 const ppLine = (name, side, threshold) => ({ event_id: 'pl-1', home_team: 'Golden State Warriors', away_team: 'Boston Celtics', start_utc: '2026-01-16T03:00:00Z', player_name: name, provider_player_id: null, stat: 'points', side, threshold, observed_utc: QUOTE_AT, projection_id: null });
 async function fakeSources({ sport, parts }) {
   feedCalls.push([sport, parts.join(',')]);
@@ -90,6 +91,7 @@ async function fakeSources({ sport, parts }) {
   if (feedState !== 'ok') return { injuries: { state: 'unavailable', reports: [] }, ...(sport === 'nba' ? { reference: { state: 'unavailable', quotes: [] } } : {}) };
   return {
     ...lines,
+    ...(feedLineups && sport === 'nba' && parts.includes('lineups') ? { lineups: { state: 'ok', observed_utc: QUOTE_AT, teams: {} } } : {}),
     injuries: { state: 'ok', observed_utc: QUOTE_AT, reports: [
       { name: gsStar.name, espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Questionable', detail: 'Ankle', report_utc: QUOTE_AT },
       { name: 'Some Teammate', espn_id: '', team: 'gs', team_name: 'Golden State Warriors', status: 'Out', detail: 'Knee', report_utc: QUOTE_AT },
@@ -105,7 +107,7 @@ let weatherCalls = 0;
 const fakeWeather = async (games) => { weatherCalls++; return { state: 'ok', source: 'open-meteo', games: Object.fromEntries(games.filter((g) => g.roof === 'outdoors').map((g) => [g.game_id, { temp_f: 28, feels_f: 18, wind_mph: 17, gust_mph: 30, precip_chance: 70, precip_in: 0.2, snow_in: 1.2, condition: 'snow' }])) }; };
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
   const res = mkRes();
-  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
+  await handleMcpRequest({ method: 'POST', url: '/mcp/sports', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
   return res.body;
 }
 const ro0 = sportsReadOnlyStore(store);
@@ -919,5 +921,83 @@ checks += 6;
   const snOff = (await tool('sports_get_slate_news', { sport: 'nba' }, { env: { SPORTS_SLEEPER: '0' } })).structuredContent;
   ok(!snOff.results.sleeper, 'and leaves it out when off');
   objects.delete(sportsKey('sleeper', { sport: 'nba' }));
+}
+{
+  // The props scan's saved copy of the heavy answers (lib/sports/mcp-slate.mjs,
+  // 2026-12-22): built with the tools' own code from one feed read, served
+  // while it fits with the same answer as a live build and no feed read;
+  // live when asked (fresh), old, off, a rule switch or the records changed,
+  // a game it may be missing would show, or a ranked game has started.
+  const M = await import('../lib/sports/mcp-slate.mjs');
+  const { slateBoard, slateSafeOvers, slateGameDay } = await import('../lib/mcp/sports-more-tools.mjs');
+  const { bestBetsView } = await import('../lib/sports/best-bets.mjs');
+  const { recordLoader } = await import('../lib/sports/http.mjs');
+  feedLines = true; feedLineups = true;
+  const scanRead = await fakeSources({ sport: 'nba', parts: ['lines', 'injuries', 'reference', 'game_lines', 'lineups'] });
+  const asked = await M.scanSources(scanRead)({ parts: ['lines', 'injuries'] });
+  ok(asked.lines.state === 'ok' && !('reference' in asked) && !('lineups' in asked), 'scan read: a builder gets only the parts it asks for');
+  ok((await M.scanSources(scanRead)({ parts: ['reference'] })).reference.game_lines_state === 'skipped' && (await M.scanSources(scanRead)({ parts: ['lines'] })).injuries.state === 'skipped', 'scan read: no game lines or injuries unless asked');
+  const rec = await M.buildMcpSlate({ sport: 'nba', now: NOW, store, env: {}, sources: scanRead, builders: { slateBoard, slateSafeOvers, slateGameDay, bestBetsView, recordLoader } });
+  ok(rec.version === M.MCP_SLATE_VERSION && Object.values(rec.parts).every((v) => v === 'ok') && rec.board.games.length === 1 && rec.board.candidates.length > 0 && rec.board.hours === 37.5 && rec.board.next_start_utc === null, 'build: every part, the board with its room and no later game');
+  ok(rec.safe_overs.games.length === 1 && rec.game_day.games.length === 1 && rec.best_bets.view.state === 'ok' && rec.best_bets.starts.length === 1 && rec.day === '2026-01-15', 'build: safe overs, game day and best bets for today');
+  const w = await M.writeMcpSlate(store, 'nba', rec);
+  ok(w.state === 'ok' && w.bytes > 0 && objects.has(sportsKey('mcp-slate', { sport: 'nba' })), 'the copy is saved under <sport>/mcp-slate.json');
+  eq((await M.writeMcpSlate(store, 'nba', { ...rec, saved_utc: new Date(NOW - 60000).toISOString() })).state, 'newer_kept', 'an older copy never replaces a newer one');
+  ok(M.mcpSlateLine('nba', rec, w).startsWith('nba: saved MCP slate ok; board 1 games'), 'the scan log line has counts only');
+  const results = (sc) => { const r = { ...sc.results }; delete r.served_from; return r; };
+  const others = (sc) => sc.warnings.filter((x) => !/^SAVED_SLATE/.test(x));
+  for (const [name, args] of [['sports_get_board', { sport: 'nba' }], ['sports_safe_overs', { sport: 'nba' }], ['sports_game_day', { sport: 'nba' }], ['sports_best_bets', { sport: 'nba' }],
+    ['sports_build_entry', { sport: 'nba', picks: 2, format: 'power', payouts: { 2: 3 } }]]) {
+    feedCalls = [];
+    const sv = (await tool(name, args)).structuredContent;
+    ok(sv.results.served_from?.source === 'props_scan' && sv.results.served_from.age_minutes === 0 && /^SAVED_SLATE: built by the hourly props scan/.test(sv.warnings[0]) && feedCalls.length === 0, name + ': served from the saved copy with no feed read');
+    const lv = (await tool(name, { ...args, fresh: true })).structuredContent;
+    ok(!lv.results.served_from && !lv.warnings.some((x) => /^SAVED_SLATE/.test(x)) && feedCalls.length > 0, name + ': fresh: true builds live');
+    eq(results(sv), results(lv), name + ': the same answer as a live build');
+    eq(others(sv), others(lv), name + ': the same warnings');
+  }
+  const sb = (await tool('sports_get_board', { sport: 'nba' })).structuredContent;
+  ok(/from the props scan's read/.test(sb.limitations.join(' ')), 'board: the limitation names the scan read');
+  const served = async (name, args, opts) => !!(await tool(name, args, opts)).structuredContent.results.served_from;
+  ok(await served('sports_get_board', { sport: 'nba', hours: 12, stat: 'points', side: 'over', limit: 3 }), 'board: a shorter window and filters still use the copy');
+  ok(!(await served('sports_get_board', { sport: 'nba', hours: 48 })), 'board: a window past 36 hours builds live');
+  ok(!(await served('sports_get_board', { sport: 'nba' }, { now: NOW + 91 * 60000 })), 'a copy over 90 minutes old builds live');
+  ok(await served('sports_get_board', { sport: 'nba' }, { now: NOW + 89 * 60000 }), 'a copy under 90 minutes old is served');
+  ok(!(await served('sports_get_board', { sport: 'nba' }, { env: { SPORTS_MCP_SLATE: '0' } })), 'SPORTS_MCP_SLATE=0 builds live');
+  ok(!(await served('sports_get_board', { sport: 'nba' }, { env: { SPORTS_STALE_LINE: '0' } })), 'a rule switch the copy was not built under builds live');
+  ok(!(await served('sports_safe_overs', { sport: 'nba', window: 5 })) && !(await served('sports_safe_overs', { sport: 'nba', stat: 'points' })) && !(await served('sports_safe_overs', { sport: 'nba', date: '2026-01-16' })), 'safe overs: another window, stat or day builds live');
+  ok(await served('sports_safe_overs', { sport: 'nba', date: '2026-01-15', team: 'bos', limit: 2 }), 'safe overs: today\'s date, a team and a page use the copy');
+  ok(!(await served('sports_game_day', { sport: 'nba', overs: 3 })) && await served('sports_game_day', { sport: 'nba', game_id: 'mnext1', text_only: true }), 'game day: other overs build live, a game filter uses the copy');
+  ok(!(await served('sports_best_bets', { sport: 'nba', limit: 5 })) && await served('sports_best_bets', { sport: 'nba', list: 'moneyline' }), 'best bets: a list size builds live, one list uses the copy');
+  // The Props board tab (op lines) serves the same copy; Refresh reads live.
+  const lines = async (query) => { const r = mkRes(); await handleSportsRequest({ method: 'GET', headers: { host: HOST }, query: { sports: 'lines', sport: 'nba', ...query } }, r, { env: ENV, getSession: async () => ({ sub: 'owner-sub', tr: true, tp: true }), store, now: () => NOW + 5 * 60000, loadPropSources: fakeSources }); return r.body; };
+  feedCalls = [];
+  const lb = await lines({});
+  ok(lb.saved?.source === 'props_scan' && lb.saved.age_minutes === 5 && lb.generated_utc === rec.saved_utc && lb.checked_utc === new Date(NOW + 5 * 60000).toISOString() && lb.rows.length > 0 && feedCalls.length === 0, 'props board tab: the saved board, dated when the scan read it');
+  const lr = await lines({ refresh: '1' });
+  ok(!lr.saved && lr.generated_utc === new Date(NOW + 5 * 60000).toISOString() && feedCalls.length > 0 && lr.rows.length === lb.rows.length, 'props board tab: Refresh reads the feeds now');
+  // The rules, without the tools.
+  const at = (h) => new Date(NOW + h * 3600000).toISOString();
+  const gs = (...hs) => hs.map((h, i) => ({ game_id: 'g' + i, start_utc: at(h), matchup: 'aaa@bbb' }));
+  eq(M.liveGames(gs(1, 2, 3), { now: NOW, until: NOW + 36 * 3600000, nextStart: at(40) }).length, 3, 'games: every game the window holds is in the copy');
+  eq(M.liveGames(gs(1, 2, 3), { now: NOW, until: NOW + 36 * 3600000, nextStart: at(30) }), null, 'games: a later game the copy left out falls in the window: live');
+  eq(M.liveGames(gs(-1, 2, 3), { now: NOW, until: NOW + 36 * 3600000, show: 2, nextStart: at(30) }).map((x) => x.game_id), ['g1', 'g2'], 'games: a started game drops out; with the shown count still full the copy is enough');
+  eq(M.liveGames(gs(1, 2), { now: NOW, keep: () => false }), [], 'games: a filter that keeps none leaves an empty list');
+  const recB = { board: { games: gs(1, 40), candidates: [{ game_id: 'g0' }, { game_id: 'g1' }], stars_missing: [{ game_id: 'g1' }], sources: { lines: 'ok', injuries: 'ok', books: 'ok' }, injuries: { state: 'ok' }, next_start_utc: null } };
+  const b1 = M.boardFromSlate(recB, { now: NOW, hours: 36 });
+  ok(b1.games.length === 1 && b1.candidates.length === 1 && b1.stars_missing.length === 0 && b1.injuries.state === 'ok', 'board: lines and stars kept only for the games shown');
+  eq(M.boardFromSlate(recB, { now: NOW + 2 * 3600000, hours: 1 }).sources, { lines: 'no_games' }, 'board: no game left reads as a live build with none');
+  eq(M.boardFromSlate({ board: { ...recB.board, sources: { lines: 'rate_limited' } } }, { now: NOW }), null, 'board: a copy built from a failed feed read is not served');
+  const ok0 = { version: M.MCP_SLATE_VERSION, sport: 'nba', saved_utc: new Date(NOW).toISOString(), rules: M.slateRules('nba', {}) };
+  eq(M.slateUsable(ok0, { sport: 'nba', now: NOW + 60000, env: {} }), { ok: true, why: null }, 'usable: a fresh copy');
+  eq(M.slateUsable(ok0, { sport: 'nba', now: NOW + 60000, env: {}, status: { last_success_utc: new Date(NOW + 30000).toISOString() } }).why, 'records', 'usable: the data job ran since the save');
+  eq(M.slateUsable(ok0, { sport: 'nfl', now: NOW, env: {} }).why, 'none', 'usable: another sport\'s copy');
+  eq(M.slateUsable(ok0, { sport: 'nba', now: NOW, env: { SPORTS_NBA_LOOSE_FLOOR: '0' } }).why, 'rules', 'usable: the NBA price-check rules are part of the rules');
+  ok(M.slateRules('nfl', { SPORTS_NFL_BOOK_PICKS: '0' }) !== M.slateRules('nfl', {}), 'usable: the NFL book-picks choice is part of the rules');
+  const bbRec = { best_bets: { view: { state: 'ok', injuries: 'ok', date: '2026-01-15', lists: { player: [{ start_utc: at(5) }] } }, starts: [at(5), at(1)] } };
+  ok(M.bestBetsFromSlate(bbRec, { now: NOW }) && !M.bestBetsFromSlate(bbRec, { now: NOW + 2 * 3600000 }), 'best bets: live once any ranked game has started');
+  ok(!M.bestBetsFromSlate({ best_bets: { ...bbRec.best_bets, view: { ...bbRec.best_bets.view, injuries: 'unavailable' } } }, { now: NOW }), 'best bets: a copy without the injury report is not served');
+  objects.delete(sportsKey('mcp-slate', { sport: 'nba' }));
+  feedLines = false; feedLineups = false;
 }
 console.log(`Sports MCP smoke passed (${checks} checks).`);
