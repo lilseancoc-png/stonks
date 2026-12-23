@@ -12,6 +12,7 @@ import { nextCheck, weeklyOn } from "../lib/engines/core.mjs";
 import { navPlan, navSpecs, navLimitWhy } from "../lib/engines/nav-sizing.mjs";
 import { buildEnginesView, corePeakUsd } from "../lib/engines/index.mjs";
 import { tradeUsd } from "../lib/engines/record.mjs";
+import { runBacktest } from "../lib/engines/backtest.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
 import { addSessions, previousTradingDate } from "../lib/us-equity-calendar.mjs";
 
@@ -218,6 +219,18 @@ ok("the page's data: each part, its next check and the slots of the fullest part
   assert.equal(e.slotUse.used, 10); assert.equal(e.slotUse.ofParts, 4); assert.deepEqual(e.weekly, { from: "2027-01-11", days: CORE_WEEKLY.days, on: true });
   assert.ok(e.open.every((t) => t.slices.length === 4));
   const before = buildEnginesView({ record: b.record, state: b.state, ctx: {}, builtAtIso: "2027-01-08T16:00:00.000Z", specs: on, today: "2027-01-08" }).engines.find((x) => x.id === "momentum"); assert.equal(before.weekly.on, false);
+});
+
+ok("the site's history test: a lot sold in part counts for what is left, and one part is the monthly rule", () => {
+  // Random walks, so names come and go at every check, through January 11.
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const walk = (up) => { let c = 100; return DAYS.map((t) => { c *= 1 + up + rnd() * 0.05; return { t, o: c, h: c, l: c, c, v: 1e6 }; }); };
+  const series = { SPY: walk(0.001), QQQ: walk(0.001), TLT: walk(0) }; for (const s of names) series[s] = walk(0.0005);
+  const go = (weekly) => runBacktest({ series, isEtf: (s) => ["SPY", "QQQ", "TLT"].includes(s), from: DAYS[300], engines: ["momentum"], control: 0, fred: { DFF: { t: DAYS, v: DAYS.map(() => 0) } }, specs: { ...ENGINES, momentum: { ...ENGINES.momentum, sectorSwitch: false, volTarget: null, resize: null, weekly } } }).engines.momentum;
+  const month = go(null), one = go({ from: CORE_WEEKLY.from, days: [0] }), four = go(CORE_WEEKLY);
+  assert.deepEqual(one.core, month.core); assert.ok(month.core.swaps > 10 && four.core.swaps > month.core.swaps, `${month.core.swaps} ${four.core.swaps}`);
+  // Counted at its first size, a lot its parts left one by one would read as more money than the engine has.
+  assert.ok(four.core.invested > 85 && four.core.invested <= month.core.invested, `${four.core.invested}% invested, ${month.core.invested}% monthly`);
 });
 
 console.log(`core weekly smoke: ${n} checks passed${process.exitCode ? " (with failures)" : ""}`);

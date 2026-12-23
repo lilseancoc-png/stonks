@@ -861,7 +861,7 @@ function engEvidenceNote(t){
     var trend = e.id === 'trend';
     if (e.id === 'rotation') return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> Up to three of ten funds (' + escapeHtml((e.funds || []).join(', ')) + '): the three with the biggest average rise over the last 3, 6 and 12 months, each only while it closed the month above its 10-month average and rose more than T-bills over 12 months. A place that fails either check stays in T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each.</li>' +
-      '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes. In between the target is fixed.</li>' +
+      '<li><b>When it changes.</b> ' + (e.weekly && e.weekly.on ? 'Each quarter once a month, at the first 11:00 or 15:30 ET run after its own check day closes, read from the closes on that day and on the same day of earlier months. In between its target is fixed.' : 'Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes. In between the target is fixed.') + '</li>' +
       engCoreWeeklyLi(e) + engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding. No stop, no take-profit, no time limit.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option. Each holding is bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off).</li>' +
@@ -869,7 +869,7 @@ function engEvidenceNote(t){
       '</ul>';
     return '<ul class="eng-rules">' +
       '<li><b>What it holds.</b> ' + (trend ? 'One fund: SPY or QQQ, whichever rose more over the last 12 months while that rise beat T-bills; otherwise TLT if it beat T-bills; otherwise T-bills (cash). About $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' of it.' : 'The ten covered stocks with the biggest rise from 12 months ago to 1 month ago (the latest month is left out because it tends to reverse), about $' + Number(e.lotUsd || 0).toLocaleString('en-US') + ' each. While SPY closed the month under its 10-month average, the whole basket’s money goes to TLT if it beat T-bills, else T-bills.') + '</li>' +
-      '<li><b>When it changes.</b> Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes (nothing from the new month). In between the target is fixed, so a day’s move cannot reshuffle it.</li>' +
+      '<li><b>When it changes.</b> ' + (e.weekly && e.weekly.on ? 'Each quarter once a month, at the first 11:00 or 15:30 ET run after its own check day closes, read from the closes on that day and on the same day of earlier months. In between its target is fixed.' : 'Once a month, at the first 11:00 or 15:30 ET run after a month closes, read from month-end closes (nothing from the new month). In between the target is fixed, so a day’s move cannot reshuffle it.') + '</li>' +
       engCoreWeeklyLi(e) + engCoreResizeLi(e) +
       '<li><b>Exits.</b> Only when a monthly check drops a holding (closed as “swapped at the monthly check”). No stop, no take-profit, no time limit: the monthly check is the risk control.</li>' +
       '<li><b>How.</b> Stock only, long only, never an option and never short. Since 19 November 2026 each holding is also bought as stock in the Webull paper account at the record’s share count (Owner Settings can switch share orders off). Days in T-bills earn nothing in this record; the history test does count the T-bill rate.</li>' +

@@ -2269,10 +2269,11 @@ scripts/core-rebalance-smoke.mjs`.
 
 A core engine read its rules once, at the month-end close, so its whole result
 hung on that one day. Run on each of the 19 possible check days, the same
-Momentum rules made 6.9% to 14.2% a year. That spread is luck. Hoffstein,
-Sibears and Faber measured it in "Rebalance Timing Luck: The Difference Between
-Hired and Fired" (Journal of Index Investing, 2019) and suggest what is done
-here: split the money and rebalance each part on its own day.
+Momentum rules made 6.9% to 14.2% a year. That spread is luck. Hoffstein and
+co-authors at Newfound Research measured it and named it
+([Rebalance Timing Luck](https://www.thinknewfound.com/rebalance-timing-luck));
+what they suggest is done here: split the money and rebalance each part on its
+own day.
 
 With Owner Settings `ENGINES_CORE_WEEKLY` on (the default), Momentum and the
 Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
@@ -2312,8 +2313,11 @@ Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
   from that target.
 - The rules step is 28, dated 2027-01-11, on the two engines; switching it does
   not re-read a target. Before January 11 the code does exactly what it did.
-- A part whose lot is smaller than one share buys none. That can only happen on
-  the fixed-dollar lots, with no account value known.
+- With no account value known the lots are the small fixed dollars, and a part's
+  quarter ($750 on Momentum) can be less than one share, which buys none; at
+  Webull the stock order minimum would lift such an order. The last account
+  value is kept for 45 days, so this needs a long outage.
+- The history test's portfolio line counts a lot sold in part for what is left.
 - The account's stock cap counts what a lot in parts still holds, not its full
   first cost (`navLimitWhy`).
 
