@@ -5,6 +5,7 @@ import { runningCostsCss } from './running-costs-client.mjs';
 import { dataArchiveCss } from './data-archive-client.mjs';
 import { nightlyAnalystCss } from './nightly-analyst-client.mjs';
 import { eventDeskCss } from './event-desk-client.mjs';
+import { storylinesCss } from './storylines-client.mjs';
 import { contactCss } from './contact-client.mjs';
 import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
@@ -62,6 +63,7 @@ ${runningCostsCss}
 ${dataArchiveCss}
 ${nightlyAnalystCss}
 ${eventDeskCss}
+${storylinesCss}
 ${contactCss}
 ${ownerMarketBriefCss()}
 ${renderOwnershipExplorerCss()}
@@ -4482,6 +4484,29 @@ a.cx-tkr { border-bottom: 1px solid transparent; }
 .rp-signal > span { color: var(--muted); font: 700 9px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
 .rp-signal > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); font: 750 18px/1.15 var(--font-mono); }
 .rp-signal > small { color: var(--muted-strong); font: 500 10.5px/1.3 var(--font-sans); }
+/* Memory turn watch (2026-12-22, lib/memory-turn.mjs). */
+.rp-turn { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; padding: 13px; border: 1px solid var(--border); border-top: 3px solid var(--border-strong); border-radius: var(--r-3, 10px); background: var(--surface); }
+.rp-turn-down, .rp-turn-up { border-top-color: var(--warn); }
+.rp-turn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rp-turn-head h3 { margin: 3px 0 0; color: var(--text-strong); font: 750 16px/1.25 var(--font-sans); }
+.rp-turn-head p { margin: 4px 0 0; color: var(--muted-strong); font: 500 11.5px/1.45 var(--font-sans); }
+.rp-turn-badge { flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted-strong); font: 750 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.rp-turn-down .rp-turn-badge, .rp-turn-up .rp-turn-badge { color: var(--warn); }
+.rp-turn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rp-turn-sign { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px; border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: var(--r-2); background: var(--surface-2); }
+.rp-turn-sign.rp-turn-s-down, .rp-turn-sign.rp-turn-s-up { border-left-color: var(--warn); }
+.rp-turn-sign > span { color: var(--muted); font: 700 9px/1.2 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+.rp-turn-sign > b { color: var(--text-strong); font: 750 18px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; }
+.rp-turn-sign > small { color: var(--muted-strong); font: 600 10.5px/1.3 var(--font-sans); }
+.rp-turn-rule { margin: 2px 0 0; color: var(--muted); font: 500 10px/1.35 var(--font-sans); }
+.rp-turn-korea { margin: 0; color: var(--muted-strong); font: 500 11.5px/1.45 var(--font-sans); }
+.rp-turn-korea a, .rp-turn-src a { color: var(--accent); }
+.rp-turn-table { width: 100%; border-collapse: collapse; font: 500 11.5px/1.3 var(--font-sans); }
+.rp-turn-table th { padding: 5px 6px; border-bottom: 1px solid var(--border); color: var(--muted); font: 700 9.5px/1.2 var(--font-mono); letter-spacing: .05em; text-align: right; text-transform: uppercase; }
+.rp-turn-table th:first-child, .rp-turn-table td:first-child { text-align: left; }
+.rp-turn-table td { padding: 5px 6px; border-bottom: 1px solid var(--hairline); color: var(--text-strong); font-variant-numeric: tabular-nums; text-align: right; }
+.rp-turn-wrap { overflow-x: auto; }
+.rp-turn-note, .rp-turn-src { margin: 0; color: var(--muted); font: 500 10.5px/1.4 var(--font-sans); }
 .rp-posture {
   display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 10px 11px;
   border: 1px solid var(--hairline); border-left: 3px solid var(--accent); border-radius: var(--r-2); background: var(--surface);
@@ -4561,6 +4586,10 @@ a.cx-tkr { border-bottom: 1px solid transparent; }
 .rp-row-chips { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: auto; }
 @media (max-width: 820px) {
   .rp-signal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-turn-grid { grid-template-columns: minmax(0, 1fr); }
+  .rp-turn-head { flex-direction: column; gap: 6px; }
+  .rp-turn-table { font-size: 11px; }
+  .rp-turn-table th, .rp-turn-table td { padding-left: 4px; padding-right: 4px; }
 }
 @media (max-width: 640px) {
   .rp-desk { padding: 11px; }
