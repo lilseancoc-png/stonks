@@ -172,7 +172,15 @@ export function renderEvidenceJs() {
   // Shadow-signal table (lib/shadow-research.mjs): every logged candidate's
   // rank correlation with forward returns, alone and with the grade held
   // fixed, and the same key on decided trades.
-  var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'] };
+  var EVB_KEY_STATUS = { collecting: ['Collecting', 'evb-s-collect'], pass: ['Clears the bar', 'evb-s-pass'], fail: ['Fails', 'evb-s-fail'], inconclusive: ['No clear answer', 'evb-s-unclear'],
+    'size-collecting': ['Collecting (size)', 'evb-s-collect'], 'size-helps': ['Tells move size', 'evb-s-pass'], 'size-no-help': ['No help on size', 'evb-s-fail'], 'size-unclear': ['Size: not clear yet', 'evb-s-unclear'] };
+  // The move-size read (lib/shadow-move-size.mjs): dealer gamma is scored on
+  // how far a stock moves over five sessions, not on which way.
+  function evbSizeHtml(k){
+    var z = k.size; if (!z) return '';
+    var n3 = function(v){ return v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(3); };
+    return '<div class="evb-q">Scored on the size of the next 5 sessions\\' move, not its direction: ' + (z.days ? z.days + ' day' + (z.days === 1 ? '' : 's') + ', rank corr. ' + n3(z.ic) + (z.t == null ? '' : ', t ' + Number(z.t).toFixed(2)) + ', halves ' + n3(z.half1) + ' / ' + n3(z.half2) + ', with option prices held fixed ' + n3(z.partial) + '. Below 0 means smaller moves, as the idea predicts.' : 'no day has a move to score yet.') + '</div>';
+  }
   function evbT(t){ return t == null || !isFinite(t) ? '' : 't ' + Number(t).toFixed(2); }
   // A rank correlation and, under it, its t value: a number with no t is only
   // an average.
@@ -192,7 +200,7 @@ export function renderEvidenceJs() {
       var r5 = (k.read && k.read['5']) || {}, r10 = (k.read && k.read['10']) || {};
       var st = EVB_KEY_STATUS[k.status] || EVB_KEY_STATUS.collecting;
       var halves = r10.half1 == null ? '—' : (r10.half1 > 0 ? '+' : '') + Number(r10.half1).toFixed(3) + ' / ' + (r10.half2 == null ? '—' : (r10.half2 > 0 ? '+' : '') + Number(r10.half2).toFixed(3));
-      return '<tr><td><strong>' + escapeHtml(k.label || k.key) + '</strong><div class="evb-q">' + escapeHtml(k.key) + (k.crowd ? ' · crowd' : k.distress ? ' · distress' : k.odds ? ' · odds' : k.flow ? ' · option flow' : k.webull ? ' · Webull flow' : k.policy ? ' · policy &amp; news' : '') + '</div></td>' +
+      return '<tr><td><strong>' + escapeHtml(k.label || k.key) + '</strong><div class="evb-q">' + escapeHtml(k.key) + (k.crowd ? ' · crowd' : k.distress ? ' · distress' : k.odds ? ' · odds' : k.flow ? ' · option flow' : k.webull ? ' · Webull flow' : k.policy ? ' · policy &amp; news' : '') + '</div>' + evbSizeHtml(k) + '</td>' +
         '<td class="num">' + (r10.days || 0) + '<div class="evb-q">' + (k.daysLogged || 0) + ' logged</div></td>' +
         evbIcCell(r5.ic, r5.t) + evbIcCell(r10.ic, r10.t) +
         '<td class="num">' + (r10.q == null ? '—' : r10.q < 0.01 ? 'under 1%' : Math.round(r10.q * 100) + '%') + '</td>' +
