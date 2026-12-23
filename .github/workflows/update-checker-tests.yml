@@ -80,6 +80,12 @@ jobs:
         # limit. PR #1081 broke it unseen (2026-12-13): only the
         # report-only Audit workflow ran it. Offline, a few seconds.
         run: node scripts/mcp-smoke.mjs
+      - name: Verify site-down protection
+        # Site-down protection (2026-12-23, docs/site-down.md): the restore
+        # into an empty place, the private outage list, the wait for a new
+        # deploy and the whole restore drill, all on made-up data. Offline,
+        # a few seconds.
+        run: node scripts/site-down-smoke.mjs
       - name: Verify the 2026-11-19 to 11-22 builds
         # Webull data, Owner controls, wide tier, policy news, chance of
         # profit and the journal shipped with tests but no CI step
