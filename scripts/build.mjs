@@ -72,7 +72,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
-  CLAUDE_INSIGHT_MODELS, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  CLAUDE_ANALYSIS_MODEL, CLAUDE_INSIGHT_MODELS, CLAUDE_WRITEUP_MODEL, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, claudePacingOn, createInsightClient, geminiFallbackEnabled,
   geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel, isOpenAiModel, openaiFallbackEnabled,
   openaiFallbackModel,
 } from "./insight-provider.mjs";
@@ -8645,7 +8645,12 @@ const transcriptKeyForSym = (sym) => `transcript-${sym}.json`;
 // compact formatting alone must not trigger a paid re-summary of the archive.
 const TRANSCRIPT_SUMMARY_VERSION = "ect3";
 export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
-const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "analysis");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_CALLS_SONNET56 on. Off by default: the
+// guidance read here (transcriptGuidanceDirection) reaches the Earnings engine
+// and the stock news read, and on six calls 5.5 gave the same direction twice
+// on all six while 5.6 differed on three: right on one (a cut 5.5 missed), wrong on
+// one, one arguable. Measured 2026-12-23; docs/top-picks.md has the three.
+const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "calls");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as
 // quickly without increasing simultaneous full-model pressure; concurrency
@@ -9283,7 +9288,7 @@ async function summarizeEarningsCall(sym, meta) {
         config: transcriptSummaryGenerateConfig(isClaudeModel(model) ? "claude" : "gemini"),
         contents: userMessage,
       });
-      recordTranscriptUsage({ model, symbol: sym, usage: response?.usageMetadata });
+      recordTranscriptUsage({ model: response?.fallbackModel || model, symbol: sym, usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
@@ -9513,6 +9518,9 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           commitTranscript(meta, { ...parseTranscriptSummaryResponse(r.response), sourceInput: meta.sourceInput });
         } catch (err) {
           delete probes[r.sym];
+          // Answered with nothing (a refusal, broken JSON): ask again inline,
+          // where Sonnet 5.5 is the second try.
+          if (!err.transcriptContentFailure) retryInline.add(r.sym);
           failTranscript(r.sym, err);
         }
       }
@@ -9689,7 +9697,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   const batchKeyed = hasInsightKey(process.env, INSIGHT_PROVIDER) || hasInsightKey(process.env, "gemini");
   if (batchItems.length && transcriptBatchEnabled() && !pendingBatch && batchKeyed) {
     const batchProvider = hasInsightKey(process.env, INSIGHT_PROVIDER) ? INSIGHT_PROVIDER : "gemini";
-    const model = batchProvider === INSIGHT_PROVIDER ? AI_TRANSCRIPT_MODEL : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
+    const model = batchProvider === INSIGHT_PROVIDER ? writeupModelNow(AI_TRANSCRIPT_MODEL) : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
     const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, batchProvider);
     const prepared = batchItems.map((p) => {
       const sourceInput = prepareTranscriptInput(p.parsed.text, transcriptMaxChars());
@@ -9725,7 +9733,10 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           try {
             recordTranscriptUsage({ model, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
             commitTranscript({ ...p.meta, batch: true }, { ...parseTranscriptSummaryResponse(r.response), sourceInput: p.sourceInput });
-          } catch (err) { failTranscript(r.sym, err); }
+          } catch (err) {
+            if (!err.transcriptContentFailure) retryInline.add(r.sym);
+            failTranscript(r.sym, err);
+          }
         }
         inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
       } else if (batchJobDone(job.state)) {
@@ -32536,6 +32547,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // What the per-stock news read is given (since 2026-12-22); unset while
       // NEWS_READ_STORIES and NEWS_FACT_CHECK are both off.
       ...(NEWS_READ_VERSION ? { newsReadVersion: NEWS_READ_VERSION } : {}),
+      // Who wrote the market stories behind the Sector narrative vote: stamped
+      // when it was Sonnet 5.6 (AI_STORIES_SONNET56), unset for any other model.
+      ...(storyModelVersion(opts.storyModel) ? { storyModelVersion: storyModelVersion(opts.storyModel) } : {}),
       // Option-structure rule set (singles by default since 2026-11-07),
       // stamped so the Track Record draws a divider. Unset while
       // PICKS_SINGLES_DEFAULT=0 (the earlier engine mix).
@@ -35084,7 +35098,9 @@ let _judgmentPromptCache = null;
 // fail with "prepayment credits depleted" without it. Defaults to AI_MODEL
 // (now gemini-2.5-flash-lite). Override with NARRATIVES_MODEL=gemini-2.5-pro
 // etc. after adding billing in AI Studio.
-const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "analysis");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_STORIES_SONNET56 on (off by default:
+// the grade's Sector narrative vote reads the stories; storyModelVersion below).
+const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "stories");
 
 // ── Model-fallback ladder for 503 "high demand" storms ───────────────────────
 // A 503 is a PER-MODEL load-shed (one capacity pool spiking), so retrying the
@@ -35180,10 +35196,54 @@ function aiModelChain(primary) {
   const ladder = alive.length ? alive : chain;
   return openai ? [...ladder, openai] : ladder;
 }
+// What the write-ups may cost over Sonnet 5.5 in one (UTC) day. Sonnet 5.6 has
+// the same prices but always thinks before it writes, and writes more; the
+// adapter reports both, and any answer it had to ask for again on 5.5, as
+// `extraUsd` on each call. Once the day's total reaches AI_WRITEUPS_EXTRA_USD
+// ($0.30 unless the Owner Settings say otherwise; 0 = no limit) every write-up
+// uses Sonnet 5.5 for the rest of the day. The call that crosses the line still
+// finishes, so $0.30 keeps a day inside $0.35.
+export const AI_WRITEUPS_EXTRA_USD_DEFAULT = 0.3;
+export function writeupsExtraUsdFrom(env = {}) {
+  const raw = env.AI_WRITEUPS_EXTRA_USD;
+  if (raw == null || String(raw).trim() === "") return AI_WRITEUPS_EXTRA_USD_DEFAULT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : AI_WRITEUPS_EXTRA_USD_DEFAULT;
+}
+function writeupsExtraToday() {
+  let total = 0;
+  for (const byModel of Object.values(_aiUsageState?.dates?.[new Date().toISOString().slice(0, 10)] || {})) {
+    for (const b of Object.values(byModel)) total += Number(b.extraUsd) || 0;
+  }
+  return total;
+}
+let _writeupsExtraLogged = false;
+export function writeupModelNow(model, env = process.env) {
+  if (model !== CLAUDE_WRITEUP_MODEL) return model;
+  const limit = writeupsExtraUsdFrom(env);
+  const extra = limit > 0 ? writeupsExtraToday() : 0;
+  if (limit <= 0 || extra < limit) return model;
+  if (!_writeupsExtraLogged) {
+    _writeupsExtraLogged = true;
+    console.log(`  ⚠ Sonnet 5.6 added $${extra.toFixed(2)} today (limit $${limit.toFixed(2)}); the write-ups use Sonnet 5.5 for the rest of the day.`);
+  }
+  return CLAUDE_ANALYSIS_MODEL;
+}
+// Sonnet 5.6's stories move the grade's Sector narrative vote a little: in six
+// paired calls on 2026-12-23 it named the same stories and sides but called
+// fewer of them late in their life, so more names on the short side lost the
+// full 2 points instead of 1. So AI_STORIES_SONNET56 is off by default; with it
+// on, new trades carry this stamp and the Track Record draws a divider.
+// `model` is who wrote the stories the run used.
+export const STORY_MODEL_VERSION = "2026-12-23-sonnet-5-6";
+export function storyModelVersion(model) {
+  return model === CLAUDE_WRITEUP_MODEL ? STORY_MODEL_VERSION : null;
+}
 // The model to use on a given 0-based retry attempt: primary first, then walk the
 // fallback chain, clamping at the last entry. Exported so the sibling scanners
 // (scan-unusual / refresh-heatmap) get the same ladder for their AI calls.
 export function aiModelForAttempt(primary, attempt) {
+  primary = writeupModelNow(primary);
   const openai = INSIGHT_PROVIDER === "claude" && isClaudeModel(primary) ? openaiChainTail(primary) : null;
   if (openai) {
     // Walk the fixed Claude -> Gemini -> ChatGPT steps from this try's place,
@@ -35255,6 +35315,14 @@ const AI_RPM = INSIGHT_PROVIDER === "claude"
   : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
+// With AI_CLAUDE_PACING on (Owner Settings, AI & cost; off by default) the
+// slots are also spread evenly under Claude, one every 2 s at 30 a minute. The
+// window alone lets 30 calls start in the same instant, which Anthropic's
+// limiter refuses: 56 rate limits in 12 builds, 33 of them again after the
+// wait, so those news reads went to Gemini.
+const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && claudePacingOn()
+  ? Math.floor(AI_WINDOW_MS / AI_RPM)
+  : 0;
 // Hard DAILY token + request ceilings (across all models sharing
 // data/ai-usage.json). The ledger used to be
 // cost-REPORTING only — nothing stopped a runaway retry loop or a misbehaving
@@ -35488,12 +35556,15 @@ export function acquireAiSlot(opts = {}) {
         while (_aiSlotTimestamps.length && now - _aiSlotTimestamps[0] >= AI_WINDOW_MS) {
           _aiSlotTimestamps.shift();
         }
-        if (_aiSlotTimestamps.length < AI_RPM) {
+        const full = _aiSlotTimestamps.length >= AI_RPM;
+        const gapMs = _aiSlotTimestamps.length ? AI_SLOT_GAP_MS - (now - _aiSlotTimestamps.at(-1)) : 0;
+        if (!full && gapMs <= 0) {
           _aiSlotTimestamps.push(now);
           return;
         }
-        // Wait until the oldest timestamp falls out of the window, then re-check.
-        const waitMs = AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS;
+        // Wait out the gap since the last slot or, with the window full, until
+        // its oldest timestamp falls out. Then re-check.
+        const waitMs = full ? AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS : gapMs;
         await new Promise((r) => setTimeout(r, waitMs));
       }
     } finally {
@@ -35639,6 +35710,7 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   bucket.thoughtTokens += usage?.thoughtsTokenCount || 0;
   bucket.searchQueries = (bucket.searchQueries || 0) + Math.max(0, Number(searchQueries) || 0);
   if (Number.isFinite(usage?.estimatedUsd)) bucket.estimatedUsd = (bucket.estimatedUsd || 0) + usage.estimatedUsd;
+  if (usage?.extraUsd > 0) bucket.extraUsd = (bucket.extraUsd || 0) + usage.extraUsd; // writeupModelNow
   if (mode) bucket.mode = mode;
   // Running costs page (lib/ai-cost-history.mjs addEtCost): this call's cost
   // on its US Eastern day, priced like the bucket above. Bookkeeping only.
@@ -36133,7 +36205,7 @@ export async function writeNewsFeedFile({ prior, builtAtIso, chains, marketHeadl
   await writeFile(resolve(DATA_DIR, NEWS_FEED_FILE), json, "utf8");
   return { ...payload.counts, bytes: json.length };
 }
-const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "analysis");
+const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "briefs");
 // Kind boundaries: the 08:30 Brief-only job and any build before 10:00 ET frame
 // the brief as the MORNING setup; 16:00 ET onward (the close bake) as the
 // AFTERNOON closing read; everything between is the INTRADAY session read.
@@ -37729,6 +37801,7 @@ export async function generateBrief(ai, kind, dateKey, signals) {
     }
   }
   if (!response) throw lastErr ?? new Error("no response from AI provider");
+  model = response.fallbackModel || model;
   let brief;
   try {
     brief = parseBriefResponse(response.text, signals);
@@ -41024,11 +41097,15 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   // inputTokens. Exposed for the collapsed-story holdback only — the daily
   // cap still moves exclusively inside recordAiUsage / acquireAiSlot.
   let promptTokenCount = null;
+  let aiModel = null;
   for (let attempt = 0; attempt < attemptLimit; attempt++) {
+    const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
     try {
       await acquireAiSlot({ reserved: true });
-      const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
-      const think = narrativeThinkingOn(narrativeModel);
+      // Sonnet 5.6 writes the stories at low effort. Over six paired calls on
+      // 2026-12-23 that cost $0.18 a call to 5.5's $0.16; medium effort cost
+      // $0.26, past the $0.35 a day the Owner approved for the write-ups.
+      const think = narrativeThinkingOn(narrativeModel) && narrativeModel !== CLAUDE_WRITEUP_MODEL;
       response = await ai.generateContent({
         model: narrativeModel,
         // System prompt goes in config.systemInstruction (NOT inlined into
@@ -41065,7 +41142,8 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
         },
       });
       const usage = response?.usageMetadata;
-      recordAiUsage({ model: aiModelForAttempt(NARRATIVES_MODEL, attempt), callType: "narratives", usage });
+      aiModel = response?.fallbackModel || narrativeModel;
+      recordAiUsage({ model: aiModel, callType: "narratives", usage });
       const recordedInput = Number(usage?.promptTokenCount);
       if (Number.isFinite(recordedInput) && recordedInput > 0) promptTokenCount = recordedInput;
       break;
@@ -41073,7 +41151,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
       lastErr = err;
       // Classify with the standard helper but use the narrative-specific
       // backoff schedule when the error is transient.
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(NARRATIVES_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, narrativeModel);
       if (wait == null || attempt === attemptLimit - 1) throw err;
       const narrativeWait = NARRATIVE_RETRY_BACKOFF_MS[attempt] ?? 15000;
       // Honour the rate-limit hint from classifyAiError when it's larger than
@@ -41318,7 +41396,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   }
 
   const covered = ensureTickerCoverage(cleaned, validSymbols);
-  return { narratives: covered, sectorOverviews, promptTokenCount };
+  return { narratives: covered, sectorOverviews, promptTokenCount, aiModel };
 }
 
 // Walk back through prior snapshots to discover when each narrative first
@@ -41657,7 +41735,8 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     try { keylessHeadlines = await fetchMacroHeadlines(); } catch (_) { /* degrade to empty */ }
     return { narratives: [], sectorOverviews: {}, recentlyEnded: [], history: previousHistory, macroHeadlines: keylessHeadlines };
   }
-  const ai = createInsightClient(aiUpgradeSwitchOn("narrative")
+  // Sonnet 5.6 always thinks, whatever the switch says (up to two minutes a call).
+  const ai = createInsightClient(aiUpgradeSwitchOn("narrative") || NARRATIVES_MODEL === CLAUDE_WRITEUP_MODEL
     ? Math.max(AI_HTTP_TIMEOUT_MS, NARRATIVE_THINKING_TIMEOUT_MS)
     : AI_HTTP_TIMEOUT_MS);
   // Real names only, unioned across the last few newest-first snapshots.
@@ -41713,6 +41792,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
         // Older snapshots stamped the coverage filler bullish; normalize it.
         narratives: lastGood.narratives.map((n) => (n?.autogenerated ? { ...n, sentiment: "neutral" } : n)),
         sectorOverviews: lastGood.sectorOverviews || {},
+        aiModel: lastGood.aiModel || null,
       }
       : await generateMarketNarratives(ai, chains, previousNames, headlinesForPrompt, narrativeUserMessage);
     if (!reused) {
@@ -41795,6 +41875,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
       // A carried-forward extraction keeps its own input signature so the
       // exact-input cache never matches today's prompt against yesterday's read.
       aiInputSig: skipRefresh ? (lastGood.aiInputSig || null) : activeInputSig,
+      aiModel: raw.aiModel || null,
       aiGeneratedAtIso: reused
         ? (lastGood.aiGeneratedAtIso || lastGood.builtAtIso)
         : builtAtIso,
@@ -41840,6 +41921,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
         history: previousHistory,
         macroHeadlines,
         aiInputSig: lastGood.aiInputSig || null,
+        aiModel: lastGood.aiModel || null,
         aiGeneratedAtIso: lastGood.aiGeneratedAtIso || lastGood.builtAtIso || null,
       };
     }
@@ -43804,6 +43886,7 @@ async function main() {
     history: trends.history,
     builtAtIso,
     aiInputSig: trends.aiInputSig || null,
+    aiModel: trends.aiModel || null,
     aiGeneratedAtIso: trends.aiGeneratedAtIso || null,
   });
   if (unusual) {
@@ -45331,7 +45414,7 @@ async function main() {
       const loopForecast = loopState?.ledger && loopState.lastRun?.date === loopDay
         ? (symbol, side) => loopForecastFor(loopState.ledger, { date: loopDay, symbol, side, modelRows: loopState.lastRun?.modelRows ?? null, modelDays: loopState.lastRun?.modelDays ?? null })
         : null;
-      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, marketRisk: marketRiskNow });
+      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, storyModel: trends?.aiModel, marketRisk: marketRiskNow });
       console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed${acc.winRate != null ? `, ${(acc.winRate * 100).toFixed(0)}% win rate` : ""}`);
     } catch (err) {
       console.warn(`[picks] accuracy tracker skipped — ${String(err?.message || err).split("\n")[0]}`);
@@ -46591,6 +46674,7 @@ async function writeTrendFiles({
   history,
   builtAtIso,
   aiInputSig = null,
+  aiModel = null,
   aiGeneratedAtIso = null,
 }) {
   // writeChainFiles wiped data/ a moment ago, so write into the freshly
@@ -46598,6 +46682,7 @@ async function writeTrendFiles({
   const current = JSON.stringify({
     builtAtIso,
     aiInputSig,
+    aiModel,
     aiGeneratedAtIso,
     narratives,
     sectorOverviews: sectorOverviews || {},
