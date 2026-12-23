@@ -21,6 +21,7 @@ import * as Loop from "../lib/self-loop/index.mjs";
 import * as Dg from "../lib/self-loop/diagnose.mjs";
 import * as Ch from "../lib/self-loop/challengers.mjs";
 import * as Tn from "../lib/self-loop/tune.mjs";
+import { attachAdjustedMoves, bhQ, gradeRankIc, pOfT, provenIc, tOfRho } from "../lib/ic-bar.mjs";
 import { appendRunOutcomes, emptyOutcomesState, fillOutcomes } from "../lib/picks-outcomes.mjs";
 import { isPremiumKey, isRoleRestrictedKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS, REQUEST_TIME_EXCLUSIVE_KEYS, isBakeOwnedKey, isDynamicBakeKey, isLocalOnlyKey } from "../lib/data-ownership.mjs";
@@ -88,8 +89,10 @@ export function selfLoopFixture({ runs = 50 } = {}) {
 // a value gate and a challenger waiting on the Owner, and a log.
 export function tuneViewFixture() {
   const rows = [];
-  sessions("2026-10-12", 50).forEach((d) => {
-    for (let j = 0; j < 10; j++) { const good = j - 5; rows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + ((j * 7) % 3) * 0.1, sig: { rsiMomentum: good, smaStack: 4 - j } }); }
+  // The noise moves from day to day: a rank correlation that never varies
+  // has no t value, and nothing without one is proven.
+  sessions("2026-10-12", 50).forEach((d, di) => {
+    for (let j = 0; j < 10; j++) { const good = j - 5; rows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + Math.sin(j * 5 + di) * 2, sig: { rsiMomentum: good, smaStack: 4 - j } }); }
   });
   const tune = Tn.emptyTune();
   Tn.stepTune(tune, { mode: "on", today: "2026-12-11", rows, weekly: true });
@@ -471,6 +474,34 @@ async function main() {
   eq(lp.how.fastStop, 120, "all stopped within 3 sessions");
   eq(lp.how.wrongWay + lp.how.rightWayLost, 120);
   eq(Dg.lossPatterns([], {}).n, 0);
+  {
+    // An input that only picks high-beta names in a rising market lines up
+    // with the raw move and with nothing once beta and sector are out
+    // (lib/ic-bar.mjs); one that picks each name's own drift keeps its read.
+    const bd = sessions("2026-05-04", 130), series = {}, sectors = {}, bRows = [];
+    let sd = 5; const rnd = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff - 0.5; };
+    const mkt = bd.map(() => 0.004 + rnd() * 0.012);
+    const path = (daily) => { const c = [100]; for (let i = 1; i < bd.length; i++) c.push(c[i - 1] * (1 + daily(i))); return { dates: bd, closes: c }; };
+    series.SPY = path((i) => mkt[i]);
+    const betaOf = (j) => 0.4 + (j % 6) * 0.35, own = (j) => ((j * 7) % 5) - 2;
+    for (let j = 0; j < 30; j++) { series[`B${j}`] = path((i) => betaOf(j) * mkt[i] + own(j) * 0.001 + rnd() * 0.004); sectors[`B${j}`] = j % 2 ? "Semis" : "Banks"; }
+    for (let i = 70; i < 115; i++) for (let j = 0; j < 30; j++) {
+      const c = series[`B${j}`].closes, side = j % 3 ? "call" : "put", up = (h) => (c[i + h] / c[i] - 1) * 100;
+      bRows.push({ d: bd[i], et: "11:00", s: `B${j}`, side, tot: side === "put" ? -5 : 5, y5: side === "put" ? -up(5) : up(5), y10: side === "put" ? -up(10) : up(10), sig: { beta: betaOf(j) - 1.3, own: own(j) } });
+    }
+    const rawRead = Object.fromEntries(Dg.inputDecay(bRows).map((x) => [x.key, x]));
+    eq(Dg.buildDiagnosis(bRows).move, "raw", "no closes handed over: the raw move, and it says so");
+    eq(attachAdjustedMoves(bRows, { series: {}, sectors }), false, "no SPY closes: nothing attached");
+    ok(attachAdjustedMoves(bRows, { series, sectors }), "attached with SPY closes");
+    const adjRead = Object.fromEntries(Dg.inputDecay(bRows).map((x) => [x.key, x]));
+    eq(Dg.buildDiagnosis(bRows).move, "adjusted");
+    ok(rawRead.beta.all.avg > 0.3 && Math.abs(adjRead.beta.all.avg) < 0.1, `the beta input falls from ${rawRead.beta.all.avg} to ${adjRead.beta.all.avg}`);
+    ok(adjRead.own.all.avg > 0.5 && adjRead.own.all.t > 2.5, `the stock-picking input keeps ${adjRead.own.all.avg}`);
+    ok(bRows.every((r) => r.adj && (r.a5 == null || Number.isFinite(r.a5))), "every row is on one yardstick");
+    const cut = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, { dates: v.dates.slice(0, 100), closes: v.closes.slice(0, 100) }]));
+    attachAdjustedMoves(bRows, { series: cut, sectors });
+    ok(bRows.filter((r) => r.d >= bd[95]).every((r) => r.a5 == null) && bRows.some((r) => r.a5 != null), "a window that has not finished is empty, never the raw move");
+  }
   // Weekly report timing (ET). 2026-11-13 is a Friday; 21:10Z is 16:10 ET.
   eq(Dg.mondayOf("2026-11-13"), "2026-11-09");
   eq(Dg.mondayOf("2026-11-15"), "2026-11-09", "Sunday belongs to the week before");
@@ -678,10 +709,10 @@ async function main() {
   // S3 / S4: evidence over the last 60 sessions, both halves.
   const evDays = sessions("2026-09-01", 50);
   const evRows = [];
-  evDays.forEach((d) => {
+  evDays.forEach((d, di) => {
     for (let j = 0; j < 10; j++) {
       const good = j - 5, bad = 4 - j;
-      evRows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + ((j * 7) % 3) * 0.1, sig: { good, bad } });
+      evRows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + Math.sin(j * 5 + di) * 2, sig: { good, bad } });
     }
   });
   const evid = Tn.inputEvidence(evRows);
@@ -690,6 +721,26 @@ async function main() {
   ok(evid.good.days === 50 && evid.good.h1 > 0 && evid.good.h2 > 0);
   const shortEvid = Tn.inputEvidence(evRows.filter((r) => r.d <= evDays[30]));
   eq(shortEvid.good.proven, null, "under 40 sessions nothing is proven");
+  ok(evid.good.t >= 2.5 && evid.good.q <= 0.1 && evid.bad.t <= -2.5, "a proven input carries its t and q");
+  {
+    // An average over the 0.03 line in both halves that swings from day to
+    // day: the old rule called it proven, the t value does not.
+    const shaky = [];
+    evDays.forEach((d, di) => { for (let j = 0; j < 10; j++) shaky.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: j, sig: { swing: (Math.floor(di / 5) % 5 < 3 ? 1 : -1) * (j - 5) } }); });
+    const e = Tn.inputEvidence(shaky).swing;
+    ok(e.avg >= 0.03 && e.h1 > 0 && e.h2 > 0 && Math.abs(e.t) < 2.5, `fixture shape ${JSON.stringify(e)}`);
+    eq(e.proven, null, "a large average with a small t is not proven");
+  }
+  {
+    // Forty noise inputs, 60 sessions, the same one-in-ten false-find limit:
+    // the check runs over every input together.
+    let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const noise = [];
+    sessions("2026-08-03", 60).forEach((d) => { for (let j = 0; j < 40; j++) noise.push({ d, et: "11:00", s: `N${j}`, side: "call", y5: rnd() - 0.5, sig: Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`k${k}`, rnd() - 0.5])) }); });
+    const ev = Object.values(Tn.inputEvidence(noise));
+    eq(ev.length, 40);
+    ok(ev.filter((x) => x.proven).length === 0, "none of forty noise inputs is proven");
+  }
   let wts = {};
   const firstStep = Tn.proposeWeights(wts, evid);
   eq(firstStep.weights, { bad: 0, good: 1.1 }, "a proven input moves 0.1; one pointing the wrong way is muted");
