@@ -73,6 +73,9 @@ jobs:
           node scripts/scan-on-current-main-smoke.mjs
           node scripts/collect-or-lose-smoke.mjs
           node scripts/earnings-after-hours-smoke.mjs
+          # No pick, theme or news tone beside a stock's name in the public
+          # build logs (2026-12-23).
+          node scripts/public-log-smoke.mjs
           npm run test:ai-capex
           npm run test:owner-settings
       - name: Verify the MCP server
