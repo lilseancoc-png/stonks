@@ -4,7 +4,9 @@
 workflow (16), workflow log diagnostics, and the published data/log inventory.
 Owner-only notices appear throughout the site and refresh every five minutes
 while the browser is visible. Notices stay in-app, as requested. No email,
-Discord, GitHub issue, or chat notifications are sent by this feature.
+Discord, GitHub issue, or chat notifications are sent by this feature, with one
+exception since 2026-12-22: the site-down alarm below ends one Update checker
+run red, and GitHub sends its usual failed-run email.
 
 ## Independent monitoring
 
@@ -25,6 +27,24 @@ producers' own completions, and overnight and weekend gaps of up to eight hours
 are normal, not a missed heartbeat.
 A successful routing, Brief-only or transcript run cannot clear a failed full
 build. A successful generation without successful publication is insufficient.
+
+## Site-down alarm (2026-12-22)
+
+The hourly :17 run probes the live site (`lib/update-checker-endpoints.mjs`).
+A probe that answers 500 or worse, or HTTP 402 (how Vercel answers every path
+of a paused project; before 2026-12-22 the signed-out probes counted a 402 as
+healthy), is down. `lib/update-checker-alarm.mjs` keeps `siteAlarm` in the
+status record: once two probe runs in a row see the site down, the job ends
+red with one `Site down` line (labels and HTTP codes only), at most once per
+US Eastern day while it stays down. GitHub emails a failed scheduled run to
+whoever last edited the workflow's cron line. Runs that do not probe carry
+the alarm and never fail on it; probes that got no answer at all (the
+runner's network) leave it as it was. The page shows the outage start, the
+count of hourly checks and the last alert, and "answered again" for a day
+after it recovers. The page itself is served by the site, so while the site
+is down the red run and its email are the only signal. Nothing reads
+Vercel's usage: its billing API answered "costs not found" for a free-plan
+team when tried on 2026-12-22.
 
 Each workflow is queried directly, so a rarely used maintenance job cannot be
 lost behind the latest 100 hourly scanner runs. The collector retains 20 Daily

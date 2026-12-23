@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { liquidationEventFacts, extractLiquidationFiling, collectLiquidationSec } from '../lib/forced-liquidation-sec.mjs';
 import { buildForcedLiquidationPayload, pledgeStressScore, LIQUIDATION_EVIDENCE_VERSION } from '../lib/forced-liquidation.mjs';
-import { rebalanceTrade, leveragedEtfRebalance, detectClusterSelloff, updateClusterLog, impliedQuarterReturn, bookStats, classifyBook, collapseBookRows,
+import { rebalanceTrade, rebalanceFunds, leveragedEtfRebalance, detectClusterSelloff, updateClusterLog, impliedQuarterReturn, bookStats, classifyBook, collapseBookRows,
   hotFundLevel, fundReturnSeries, estimateTopHoldingsMove, updateFundSnapshots, fundPressureState, issuerNameKey, parse13FInfoTableXml, sessionMove,
   normalizeBookRows, splitAdjustedEndPrices, splitFactor, priceBasisCheck, hotFundStockLinks,
   LEVERAGE_DISTRESS_KEY, LEVERAGE_DISTRESS_STATE_KEY } from '../lib/leverage-distress.mjs';
@@ -260,8 +260,15 @@ eq(rebalanceTrade(2, 1e9, 5), 1e8); eq(rebalanceTrade(-1, 1e9, 5), 1e8); eq(reba
   const c = { spot: 110, quoteAsOf: t, _bars: [...Array(25)].map((_, i) => ({ t: new Date(Date.UTC(2026, 8, 20 + i)).toISOString().slice(0, 10), c: 100, v: 1e6 })).filter(r => ![0, 6].includes(new Date(r.t).getUTCDay())).concat([{ t: '2026-10-27', c: 110, v: 3e6 }]) };
   const m = sessionMove(c, t);
   eq(m.closed, true); near(m.movePct, 10, 1e-9, 'closed session move');
-  const rows = leveragedEtfRebalance({ singles: { ZZZ: { bull: { sym: 'ZZL', lev: 2 }, bear: { sym: 'ZZD', lev: -1 } } }, chains: { ZZZ: c }, aum: { ZZL: { aum: 1e9, asOf: t }, ZZD: { aum: 5e8, asOf: t } }, now: t });
+  const pair = { ZZZ: { bull: { sym: 'ZZL', lev: 2 }, bear: { sym: 'ZZD', lev: -1 } } };
+  const rows = leveragedEtfRebalance({ funds: rebalanceFunds(pair), chains: { ZZZ: c }, aum: { ZZL: { aum: 1e9, asOf: t }, ZZD: { aum: 5e8, asOf: t } }, now: t });
   eq(rows[0].tradeUsd, 2e8 + 1e8); eq(rows[0].side, 'buy'); near(rows[0].pctOfAdv, 3e8 / 110 / 1e6 * 100, 0.01, 'rebalance as a share of daily volume');
+  // The other issuers' funds count too; a stock without a pair gets its own
+  // row; a name the site does not cover stays out; no fund counts twice.
+  const all = rebalanceFunds(pair, { ZZZ: [['ZZU', 2], ['ZZQ', -2], ['ZZS', -1.5], ['ZZL', 2]], YYY: [['YYL', 2]], XXX: [['XXL', 2]] }, ['ZZZ', 'YYY']);
+  eq(Object.keys(all).join(), 'ZZZ,YYY'); eq(all.ZZZ.map(p => p.sym).join(), 'ZZL,ZZD,ZZU,ZZQ,ZZS');
+  const more = leveragedEtfRebalance({ funds: all, chains: { ZZZ: c }, aum: { ZZL: { aum: 1e9, asOf: t }, ZZD: { aum: 5e8, asOf: t }, ZZU: { aum: 3e8, asOf: t }, ZZQ: { aum: 1e8, asOf: t }, ZZS: { aum: 1e8, asOf: t } }, now: t }).find(r => r.underlying === 'ZZZ');
+  eq(more.tradeUsd, 2e8 + 1e8 + 6e7 + 6e7 + 3.75e7);
 }
 
 // ---------------------------------------------------------------- clusters

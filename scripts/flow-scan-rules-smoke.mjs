@@ -28,7 +28,7 @@ eq(flowScanSwitches({ FLOW_OPEN_WINDOW: " false ", FLOW_STOCK_BARS: "1" }), { op
 eq(flowScanSwitches({ FLOW_OPEN_WINDOW: "", FLOW_STOCK_BARS: "on" }), { openWindow: true, stockBars: true }, "empty stays on");
 
 eq([flowScanVersion({}), flowScanVersion({ FLOW_STOCK_BARS: "0" }), flowScanVersion({ FLOW_OPEN_WINDOW: "0" }), flowScanVersion({ FLOW_OPEN_WINDOW: "0", FLOW_STOCK_BARS: "0" })],
-  ["2026-11-22", "2026-11-22-open", "2026-11-22-bars", "2026-11-22-tag"], "trade stamp names the switches that are on");
+  ["2026-12-22", "2026-12-22-open", "2026-12-22-bars", "2026-12-22-tag"], "trade stamp names the switches that are on");
 
 // 2. Traded this session: today after 9:30 ET only (November = EST, UTC-5).
 const today = "2026-11-17";
@@ -100,9 +100,13 @@ ok(!c.flagged && c.deltaVol == null && !c.sinceOpen, "not traded today: yesterda
 c = buildCandidate("CCC", "call", contract(), expSec, scannedAt, 100, null, nowMs, { ...ctxOpen, openWindow: false });
 ok(!c.flagged && c.deltaVol == null, "switch off: first scan flags nothing (old behavior)");
 const prev = new Map([["CCC|call|110|" + expSec, 200]]);
-prev.coveredSymbols = new Set(["CCC"]);
+prev.covered = new Set(["CCC|" + expSec]);
 c = buildCandidate("CCC", "call", contract(), expSec, scannedAt, 100, prev, nowMs, ctxOpen);
 ok(c.flagged && !c.sinceOpen && c.deltaVol === 1300, "with a same-day snapshot the hourly delta is used, not since-open");
+c = buildCandidate("CCC", "call", contract({ strike: 112 }), expSec, scannedAt, 100, prev, nowMs, ctxOpen);
+ok(c.flagged && c.deltaVol === 1500, "a contract missing from a chain the last scan read had almost no volume then");
+c = buildCandidate("CCC", "call", contract({ strike: 112 }), expSec + 7 * 86400, scannedAt, 100, prev, nowMs, ctxOpen);
+ok(!c.flagged && c.deltaVol == null, "a chain the last scan did not read has no baseline: its day of volume is not one hour's burst");
 c = buildCandidate("CCC", "call", contract({ volume: 250 }), expSec, scannedAt, 100, null, nowMs, ctxOpen);
 ok(!c.flagged, "vol > OI still required");
 c = buildCandidate("CCC", "call", contract({ strike: 102 }), expSec, scannedAt, 100, null, nowMs, ctxOpen);

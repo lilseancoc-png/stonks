@@ -1,0 +1,58 @@
+name: Collect or lose
+
+# Same-evening data check (lib/collect-or-lose.mjs, 2026-12-22). Some of each
+# trading day's data can only be read that evening: the 16:10 ET close bake,
+# the after-close option flow scan, the evening open-interest scan and the
+# Webull data save. The 19:00 ET Daily dispatch (on time from cron-job.org)
+# starts this workflow; each of those that did not save today gets one
+# re-run (the three that share the stonks-data-commit queue one at a time,
+# since a second pending run in one queue cancels the first; the close bake
+# only until 20:30 ET, the close-bake fallback's own cutoff). Whatever is
+# still missing opens one GitHub issue labeled data-lost (the email) and,
+# when the DISCORD_ALERT_WEBHOOK_URL secret is set, a Discord ping; a clean
+# day closes it. The GitHub cron below is only a backup (it runs late).
+# No AI here; a re-run close bake is the same forced build the fallback sends.
+# Repo variable COLLECT_OR_LOSE = on (default) | alert (issue only) | off.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print the plan only (no re-runs, no issue)"
+        required: false
+        default: ""
+  schedule:
+    # 20:10 ET in standard time, 21:10 in daylight time (Mon-Fri ET evenings).
+    - cron: "10 1 * * 2-6"
+
+concurrency:
+  group: stonks-collect-or-lose
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            lib/collect-or-lose.mjs
+            lib/us-equity-calendar.mjs
+            scripts/collect-or-lose.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Check today's evening data and re-run what is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COLLECT_OR_LOSE: ${{ vars.COLLECT_OR_LOSE || 'on' }}
+          COLLECT_REF: ${{ github.event.repository.default_branch }}
+          COLLECT_DRY_RUN: ${{ inputs.dry_run || '' }}
+          DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+        run: node scripts/collect-or-lose.mjs
