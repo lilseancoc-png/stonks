@@ -10,7 +10,7 @@
 // Run: PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node scripts/mcp-apps-browser.mjs
 import assert from "node:assert/strict";
 import { APP_CARDS, cardHtml } from "../lib/mcp/apps.mjs";
-import { POSITION, GAME_DAY } from "./fixtures/mcp-app-cards.mjs";
+import { POSITION, SHARES, GAME_DAY } from "./fixtures/mcp-app-cards.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 
@@ -23,10 +23,16 @@ for (let i = 0; i < 260; i++) {
 const XSS = '<img src=x onerror="window.top.__xss=1">';
 const PRICE = { tool: "get_price_history", access: "public", as_of: "2026-12-22T21:00:00.000Z", warnings: [], results: { ticker: "NVDA" + XSS, interval: "daily", currency: "USD", bars } };
 
+// The hourly scan's tracked weather read: rain_chance and alert names, no precip_chance.
+const TRACKED = JSON.parse(JSON.stringify(GAME_DAY));
+TRACKED.results.report[0].weather = { where: "outdoors", tracked: true, rain_chance: 65, wind_mph: 9, temp_f: 41.4, alerts: ["Winter Storm Warning"] };
+
 const CASES = [
   { card: "price-chart", result: PRICE, expect: [/NVDA/, /200-day average/, /Mingstreet research, not investment advice/] },
   { card: "position-check", result: POSITION, expect: [/TRIM/, /P\/L at the mid/, /P\/L by stock price and date/, /Exit plan: Target/, /For holding/] },
   { card: "game-day", result: GAME_DAY, expect: [/DEN @ KC/, /Spread KC -3\.5/, /Patrick Mahomes \(questionable\)/, /Weather: 28°F/] },
+  { card: "position-check", result: SHARES, expect: [/200 shares of GOOGL/, /P\/L\s+\+\$3,945 \(\+7%\)/, /Stock\s+\$299\.98/, /Your cost\s+\$280\.25 · worth \$59,995/, /74\.5% in 30 days, 64% in 90/, /P\/L by stock price/, /\$254\.98/, /-\$5,054/, /Exit plan: Target \$304\.97 \(\+1\.7% from here\) · Stop \$262\.73 \(-12\.4% from here\)/, /2027-02-03: Review before the next earnings print/], absent: [/n\/a/] },
+  { card: "game-day", result: TRACKED, expect: [/Weather: 41°F, wind 9 mph, 65% rain or snow/, /Weather alert: Winter Storm Warning/] },
 ];
 
 const host = (html, theme) => `<!DOCTYPE html><html><body style="margin:0">
@@ -69,6 +75,7 @@ try {
       const text = await frame.locator("main").innerText();
       try {
         for (const re of c.expect) assert.match(text, re, `${c.card} (${theme}) shows ${re}`);
+        for (const re of c.absent || []) assert.doesNotMatch(text, re, `${c.card} (${theme}) has no ${re}`);
         assert.equal(await page.evaluate(() => window.__xss), undefined, "markup in a field never runs");
         assert.equal(await frame.locator("main img").count(), 0, "markup in a field stays text");
         assert.deepEqual(requests, [], `${c.card} makes no network request`);
@@ -79,7 +86,13 @@ try {
         const bg = await frame.locator("body").evaluate((b) => getComputedStyle(b).backgroundColor);
         assert.equal(bg, theme === "dark" ? "rgb(16, 16, 16)" : "rgb(255, 255, 255)", "uses the host's colors");
         if (c.card === "price-chart") assert.equal(await frame.locator("svg.chart path").count(), 2, "close line and the average");
-        if (c.card === "position-check") assert.ok((await frame.locator("table.grid tbody tr").count()) >= 2, "the P/L grid");
+        if (c.card === "position-check") {
+          const rows = await frame.locator("table.grid tbody tr").count();
+          // Options: one row per date; shares: one P/L row with seven stock prices.
+          if (c.result === SHARES) assert.equal(rows, 1, "the shares P/L row");
+          else assert.ok(rows >= 2, "the P/L grid");
+          if (c.result === SHARES) assert.equal(await frame.locator("table.grid thead th").count(), 8, "seven stock prices");
+        }
         console.log(`ok ${c.card} ${theme}`);
       } catch (e) {
         failures++;

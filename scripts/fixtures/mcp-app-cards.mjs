@@ -295,3 +295,94 @@ export const GAME_DAY = {
   ]
  }
 };
+
+// A shares answer from evaluatePosition (the position-eval smoke's made-up GOOGL chain).
+export const SHARES = {
+ "tool": "evaluate_position",
+ "access": "owner",
+ "as_of": "2026-11-02T14:00:00Z",
+ "warnings": [],
+ "results": {
+  "position": {
+   "symbol": "GOOGL",
+   "kind": "shares",
+   "shares": 200,
+   "cost_per_share": 280.25,
+   "cost_basis_usd": 56050,
+   "opened": null,
+   "days_held": null,
+   "spot": 299.98,
+   "spot_from": "test",
+   "value_usd": 59995,
+   "pnl_usd": 3945,
+   "pnl_pct": 7
+  },
+  "odds": {
+   "chance_above_your_cost_in_30d_pct": 74.5,
+   "chance_above_your_cost_in_90d_pct": 64,
+   "one_sigma_range_30d": [
+    271.23,
+    331.77
+   ],
+   "basis": "Lognormal at the stock's ATM IV, no edge."
+  },
+  "scenarios": {
+   "stock_prices": [
+    254.98,
+    269.98,
+    284.98,
+    299.98,
+    314.97,
+    329.97,
+    344.97
+   ],
+   "pnl_usd": [
+    -5054,
+    -2054,
+    945,
+    3945,
+    6945,
+    9945,
+    12944
+   ]
+  },
+  "exit_plan": {
+   "profit_target": {
+    "stock_price": 304.97,
+    "gain_from_here_pct": 1.7,
+    "from": "20-day high"
+   },
+   "stop": {
+    "stock_price": 262.73,
+    "loss_from_here_pct": -12.4,
+    "position_pnl_at_stop_usd": -3504,
+    "from": "20/50-day low"
+   },
+   "time_stop": {
+    "date": "2027-02-03",
+    "rule": "Review before the next earnings print: hold through it only on purpose."
+   },
+   "note": "Rules of thumb from chart levels and the Valuation lab; change them as you like."
+  },
+  "verdict": {
+   "verdict": "trim",
+   "score": -1,
+   "rule": "Sum of the points below: +2 or more hold, -2 or less exit, in between trim. The stop adds -2, the time-stop window -1. Fixed rules, not advice.",
+   "reasons_for": [
+    "Valuation lab (+1): Modeled value $360.00 is +20.0% vs the price (looks cheap). A multi-year read; weak over weeks."
+   ],
+   "reasons_against": [
+    "Price trend (-1): Price $299.98 is below its 50-day ($314.61) and 200-day ($336.04) averages: the trend points down.",
+    "Market tape (-1): Market reads risk-off: a headwind for a bet on the stock going up."
+   ],
+   "neutral": [
+    "Mingstreet grade: Grade +2.6: no trade either way (the bar is 4).",
+    "Top Picks: Not on today's Top Picks.",
+    "Strategy engines: No engine holds or wants this stock today.",
+    "Company credit: Credit fine (AA+, spread 56.5 bp).",
+    "Mingstreet forecast: Loop gives 32% odds the stock is higher in 10 sessions (expected -3.7%); not counted: it has not beaten a coin flip yet."
+   ],
+   "notes": []
+  }
+ }
+};
