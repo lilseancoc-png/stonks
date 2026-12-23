@@ -99,6 +99,9 @@ import { collectFreeNewsSources } from "../lib/free-news-sources.mjs";
 import { NEWS_EVIDENCE_KEY, evidenceFeedRows, evidenceSourceHealth } from "../lib/news-evidence.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
 import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
+import { GROWTH_BASE_RATES_PATH, outsideViewEnabled } from "../lib/valuation-base-rates.mjs";
+import { concentrationFacts, pickConcentration, CONCENTRATION_VERSION, CONCENTRATION_REREADS } from "../lib/customer-concentration.mjs";
+import { FILING_FLAGS_KEY, filingFlagsEnabled, refreshFilingFlags, buildFilingFlags } from "../lib/filing-flags.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
 import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
@@ -190,6 +193,7 @@ import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
 import { deskControls, webullFillSummary } from '../lib/owner-desk-state.mjs';
 import { BRIEF_ACCESS_POLICY_VERSION } from "../lib/public-data-policy.mjs";
 import { buildBriefExtendedHours, extendedSessionForKind } from "../lib/brief-extended-hours.mjs";
+import { EARNINGS_AFTER_HOURS_KEY, stampAfterHoursReads } from "../lib/earnings-after-hours.mjs";
 import { contentAssetVersion } from "../lib/asset-version.mjs";
 import { scoreSectorGrowth, growthProfileKeyFor, GROWTH_PROFILES } from "../lib/sector-growth.mjs";
 import { IV_RICHNESS, IV_RICHNESS_VERSION } from "../lib/iv-richness.mjs";
@@ -240,7 +244,9 @@ import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructur
 import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVote, flowVotesBySymbol } from "../lib/flow-direction.mjs";
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
+import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
+import { gradeRankIc } from "../lib/ic-bar.mjs";
 import { buildEntrySnapshot } from "../lib/trade-snapshot.mjs";
 import { marketRiskStamp } from "../lib/market-risk-stamp.mjs";
 import { buildHistoryStanding, historyGraderLines, HISTORY_SERIES } from "../lib/history-standing.mjs";
@@ -254,6 +260,7 @@ import { readForcedLiquidation, refreshForcedLiquidation, writeForcedLiquidation
 import { fetchPartyBars, refreshPartyTracker } from './refresh-party-tracker.mjs';
 import { emptyLeverageDistress, readLeverageDistress, refreshLeverageDistress, writeLeverageDistress } from './refresh-leverage-distress.mjs';
 import { withYahooTimeout, withYahooCallTimeouts } from "../lib/yahoo.mjs";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { yahooQuoteProvenance } from "../lib/quote-provenance.mjs";
 import { prepareTranscriptInput, transcriptListOverruns, transcriptCharacterBudget, salvageTruncatedJson } from "../lib/transcript-input.mjs";
 import { UNIFIED_SIGNAL_KEY } from "../lib/unified-signal.mjs";
@@ -309,7 +316,13 @@ import {
 // the crumb flow complete normally.
 // Every data call is time-limited (withYahooCallTimeouts, 30 s); before
 // 2026-11-22 only the LEAPS chain read was.
-const yahooFinance = withYahooCallTimeouts(new YahooFinance({
+// Every data call also passes the Yahoo lockout breaker
+// (lib/yahoo-session.mjs, 2026-12-22): after 5 crumb or 429 errors in a row
+// it holds all Yahoo calls 3 minutes, clears the cached crumb (yahoo-finance2
+// 3.x caches a failed crumb request for the whole process, which is how the
+// 2026-12-17 close bake lost all 83 names) and lets one call probe. One pause
+// per build. It wraps outside the 30 s timeouts so a pause is not a timeout.
+const yahooTimedClient = withYahooCallTimeouts(new YahooFinance({
   suppressNotices: ["yahooSurvey"],
   validation: { logErrors: false },
   fetchOptions: {
@@ -319,6 +332,7 @@ const yahooFinance = withYahooCallTimeouts(new YahooFinance({
     },
   },
 }));
+const { client: yahooFinance, breaker: yahooLockout } = yahooClientWithBreaker(yahooTimedClient, { label: "Yahoo" });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -2235,9 +2249,10 @@ async function fetchFundamentals(symbol) {
         dividends: num(row?.cashDividendsPaid),
         capex: capexQ,
         debtRepay: num(row?.repaymentOfDebt),
+        stockPay: num(row?.stockBasedCompensation),
       };
     })
-    .filter((q) => q.date && (q.ocf != null || q.fcf != null || q.buyback != null || q.dividends != null || q.capex != null || q.debtRepay != null))
+    .filter((q) => q.date && (q.ocf != null || q.fcf != null || q.buyback != null || q.dividends != null || q.capex != null || q.debtRepay != null || q.stockPay != null))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   // Keep the quarterly inputs behind the Top Picks CapEx-quality read. CapEx
@@ -2292,6 +2307,13 @@ async function fetchFundamentals(symbol) {
     if (q.fcf != null) fcfByDate.set(q.date, { date: q.date, value: q.fcf });
   }
   const fcfHistory = [...fcfByDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-12);
+  // Stock pay per quarter, so free cash flow can be read after it
+  // (lib/stock-pay.mjs). Accumulated like the rest.
+  const stockPayHistory = mergeQuarterValues(
+    priorFund?.stockPayHistory,
+    cashflowQuarters.filter((q) => q.stockPay != null).map((q) => ({ date: q.date, value: q.stockPay })),
+  );
+  const stockPay = stockPayOf({ fcfHistory, stockPayHistory, revenueHistory });
 
   // Trailing-4-reported-quarter capital allocation, sign-flipped to positive
   // "cash deployed" dollars (the statement reports outflows negative).
@@ -2512,6 +2534,8 @@ async function fetchFundamentals(symbol) {
     netIncomeHistory,
     netMarginHistory,
     fcfHistory,
+    stockPayHistory,
+    stockPay,
     capexHistory,
     operatingCashFlowHistory,
     capitalAllocation,
@@ -2880,7 +2904,7 @@ function parseXbrlRevenueFacts(xml) {
       facts.push({ concept, contextRef: cm[1], value, currency });
     }
   }
-  return { contexts, facts };
+  return { contexts, facts, customers: concentrationFacts(xml, contexts) };
 }
 
 function periodDays(ctx) {
@@ -3274,6 +3298,7 @@ function pickCompanyAxisBreakdown(facts, contexts, pattern, periodPredicate, tot
 //        ratio, so a quarterly `Product` rollup at ~0.93× of total is
 //        dropped instead of inflating the donut. Re-parse cached accessions.
 const SEGMENT_PARSER_VERSION = 15;
+let _customerRereads = 0;
 
 // Forms we'll try to extract segment data from. 10-K + 10-Q cover
 // US-GAAP filers; 20-F + 6-K cover foreign private issuers (NVO, ASML,
@@ -3358,7 +3383,11 @@ export async function fetchRevenueSegments(symbol) {
   } catch {}
   const cached = existing?.fundamentals?.segments;
   const cacheValid = cached && cached.parserVersion === SEGMENT_PARSER_VERSION;
-  if (cacheValid && cached.fetchedDate === today) return cached;
+  // The largest-customer block (lib/customer-concentration.mjs) came later:
+  // an older cached parse is read again once, a few companies a build, and
+  // keeps serving meanwhile.
+  const wantsCustomers = cacheValid && cached.customersVersion !== CONCENTRATION_VERSION && _customerRereads < CONCENTRATION_REREADS;
+  if (cacheValid && cached.fetchedDate === today && !wantsCustomers) return cached;
 
   // Transient SEC failures (5xx, timeouts, rate limits) must NOT wipe
   // previously-good segment data. Always fall back to cached on errors.
@@ -3376,7 +3405,8 @@ export async function fetchRevenueSegments(symbol) {
   // parsed today. The bake runs ~3x/day but new 10-Q/10-K filings only
   // drop quarterly, so most bakes hit this path.
   const targetAccessions = filings.map((f) => f.accession).join("|");
-  if (cacheValid && cached.sourceAccessions === targetAccessions) {
+  if (wantsCustomers) _customerRereads++;
+  if (cacheValid && cached.sourceAccessions === targetAccessions && !wantsCustomers) {
     return { ...cached, fetchedDate: today };
   }
 
@@ -3553,6 +3583,10 @@ export async function fetchRevenueSegments(symbol) {
   const productAxis = pickAxis(productByPeriodQ, productByPeriodA);
   const geographicAxis = pickAxis(geoByPeriodQ, geoByPeriodA);
 
+  const concentration = pickConcentration(
+    parsedFilings.map(({ filing, parsed }) => ({ filed: filing.filingDate, form: filing.form || null, facts: parsed.customers })),
+    { label: formatMemberName });
+
   if (!productAxis && !geographicAxis) {
     if (_edgarLogCount < 5) {
       console.log(
@@ -3560,7 +3594,11 @@ export async function fetchRevenueSegments(symbol) {
       );
       _edgarLogCount++;
     }
-    return fallback();
+    const prior = fallback();
+    if (prior?.product || prior?.geographic) return { ...prior, ...(concentration ? { concentration } : {}), customersVersion: CONCENTRATION_VERSION };
+    // A one-segment company can still name its large customers: keep that
+    // block alone (every reader checks product / geographic before drawing).
+    if (!concentration) return prior;
   }
 
   // Resolve a representative currency from all parsed facts (dominant ISO).
@@ -3599,6 +3637,8 @@ export async function fetchRevenueSegments(symbol) {
       previousPeriod: geographicAxis.previousPeriod,
       previousTotal: geographicAxis.previousTotal,
     } : null,
+    ...(concentration ? { concentration } : {}),
+    customersVersion: CONCENTRATION_VERSION,
     currency: cur,
     fetchedDate: today,
     sourceAccessions: targetAccessions,
@@ -7477,6 +7517,7 @@ function upsertEarningsEvent(events, ev, overwriteStamps = false) {
     delete near.closeBefore; delete near.openAfter; delete near.closeAfter;
     delete near.movePct; delete near.gapPct; delete near.week1Pct;
     delete near.pre10Pct; delete near.pre15Pct;
+    delete near.ahMovePct; delete near.ahAtIso;
     near.week1Done = false;
   }
   if (ev.session && ev.session !== "TBD") {
@@ -7953,6 +7994,9 @@ export function attachEarningsHx(chains, store, nowMs = Date.now()) {
         week1Pct: ev.week1Pct ?? null,
         pre10Pct: ev.pre10Pct ?? null,
         pre15Pct: ev.pre15Pct ?? null,
+        // The 19:00 ET after-hours read of an after-close print (a fraction,
+        // like movePct; lib/earnings-after-hours.mjs).
+        ahMovePct: ev.ahMovePct ?? null,
         // Official-call guidance is the only guidance source the narrative
         // earnings checkpoint is allowed to score. News-derived guidance is
         // retained for the Earnings Tracker but cannot confirm/invalidate a
@@ -11887,7 +11931,7 @@ export function capexCohortYoy(companies) {
 // reported print date) and `fetchFxBars` (currency → Yahoo "<CUR>=X" daily
 // bars) keep guidance and stale-SEC names current; all three are optional and
 // free (no AI, no paid source).
-export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null } = {}) {
+export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = null, { briefs = {}, lastPrints = {}, fetchFxBars = null, reuseSecSameDay = true } = {}) {
   const companies = [];
   const missing = [];
   const fxCache = new Map();
@@ -11924,7 +11968,23 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
       return null;
     }
   })();
-  for (const ticker of AI_CAPEX_TICKERS) {
+  // SEC's capex and revenue facts change only when a company files, so they
+  // are read once per ET day (2026-12-22; about 60 SEC calls a build before).
+  // Later builds that day reuse the morning's companies and rebuild only the
+  // guidance, the outlook and the totals, which read this build's briefs and
+  // closes. A carried (stale) copy or a changed name list reads SEC again.
+  const secDay = etDateKey(new Date(Date.parse(builtAtIso) || Date.now()));
+  const priorNames = new Set([...(prior?.companies || []).map((c) => c.ticker), ...(prior?.missing || [])]);
+  const reuseSec = reuseSecSameDay && prior && !prior.stale && prior.secReadDate === secDay
+    && Array.isArray(prior.companies) && prior.companies.length > 0
+    && AI_CAPEX_TICKERS.every((t) => priorNames.has(t));
+  // A name SEC did not answer for is asked again every build.
+  if (reuseSec) {
+    for (const c of prior.companies) if (AI_CAPEX_TICKERS.includes(c.ticker)) companies.push({ ...c, guidance: null });
+    console.log(`  · AI CapEx: SEC facts already read today (${secDay}); reusing ${companies.length} companies`);
+  }
+  const reused = new Set(companies.map((c) => c.ticker));
+  for (const ticker of AI_CAPEX_TICKERS.filter((t) => !reused.has(t))) {
     const cik = cikMap ? cikMap.get(ticker) : null;
     if (!cik) { missing.push(ticker); continue; }
     let reduced = { annual: [], ttm: null };
@@ -12134,7 +12194,7 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
   };
   // Rank companies by latest-FY spend (biggest spenders first) for the table.
   companies.sort((a, b) => b.fyLatest.val - a.fyLatest.val);
-  return { builtAtIso, companies, totals, missing, stale: false };
+  return { builtAtIso, secReadDate: reuseSec ? prior.secReadDate : secDay, ...(reuseSec ? { secReused: true } : {}), companies, totals, missing, stale: false };
 }
 
 async function readPriorAiCapex() {
@@ -20471,13 +20531,17 @@ function scoreFundamentals(data, sectorMedianPE, sectorCapex = null, isEtf = fal
     capexBits.length ? capexBits.join(" · ") : null, capexWhy, capexQuality.available));
 
   // Free cash flow TTM. Score stays the TTM sign; the value string cites the
-  // quarterly FCF track's consistency when the series has accumulated.
-  const fcf = pnumN(f.freeCashFlow);
+  // quarterly FCF track's consistency when the series has accumulated. Since
+  // 2026-12-22 the sign is read AFTER stock pay (lib/stock-pay.mjs): pay in
+  // shares is a cost the statement adds back.
+  const { value: fcf, basis: fcfBasis } = fcfForScore(f);
+  const fcfAfterPay = fcfBasis === "after-stock-pay";
   const fcfHx = Array.isArray(f.fcfHistory) ? f.fcfHistory.filter((x) => pnumN(x?.value) != null) : [];
   const fcfPosQ = fcfHx.filter((x) => Number(x.value) > 0).length;
   const fcfVal = fcf == null ? null
-    : (fcf > 0 ? "positive" : "negative") + (fcfHx.length >= 4 ? ` (${fcfPosQ}/${fcfHx.length}q positive)` : "");
-  out.push(sig("fcf", "Free cash flow", fcf == null ? 0 : fcf > 0 ? 1 : -1, fcfVal, "TTM FCF sign", fcf != null));
+    : (fcf > 0 ? "positive" : "negative") + (fcfAfterPay ? " after stock pay" : "")
+      + (fcfHx.length >= 4 ? ` (${fcfPosQ}/${fcfHx.length}q positive${fcfAfterPay ? " before it" : ""})` : "");
+  out.push(sig("fcf", "Free cash flow", fcf == null ? 0 : fcf > 0 ? 1 : -1, fcfVal, fcfAfterPay ? "TTM FCF sign, stock pay counted as a cost" : "TTM FCF sign", fcf != null));
 
   // Net margin trend and the forward trajectory are no longer scored here:
   // both re-counted inputs this pillar already scores (guidance, revisions,
@@ -30266,7 +30330,8 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   if (pnum(f.targetMeanPrice) != null && spot != null) fb.push(`analyst target $${pnum(f.targetMeanPrice).toFixed(0)} (${pct((pnum(f.targetMeanPrice) / spot - 1) * 100)} vs spot)`);
   const g = d.aiSignals?.guidance?.direction; if (g && g !== "none") fb.push(`guidance ${g}`);
   if (pnum(f.trailingPE) != null) fb.push(`P/E ${pnum(f.trailingPE).toFixed(1)}`);
-  if (pnum(f.freeCashFlow) != null) fb.push(`FCF ${pnum(f.freeCashFlow) >= 0 ? "positive" : "negative"}`);
+  const fcfRead = fcfForScore(f);
+  if (fcfRead.value != null) fb.push(`FCF ${fcfRead.value >= 0 ? "positive" : "negative"}${fcfRead.basis === "after-stock-pay" ? " after stock pay" : ""}`);
   if (pnum(f.shortPercentOfFloat) != null && pnum(f.shortPercentOfFloat) >= 10) fb.push(`short interest ${pnum(f.shortPercentOfFloat).toFixed(0)}% of float`);
   if (pnum(f.dividendYield) != null && pnum(f.dividendYield) > 0) fb.push(`div yield ${pnum(f.dividendYield).toFixed(1)}%`);
   if (pnum(f.beta) != null) fb.push(`beta ${pnum(f.beta).toFixed(2)}`);
@@ -30846,7 +30911,11 @@ export function graderFullPictureBuilder(opts = {}, scored = [], env = {}) {
       const c = F.compute(now, def.inputs);
       let imp = {};
       try { imp = F.implied(now, def.inputs) || {}; } catch { imp = {}; }
-      out = { value: pnum(c?.value), street: pnum(c?.methods?.street?.value), used: Array.isArray(c?.used) ? c.used : [], impliedG1: pnum(imp.g1), inputG1: pnum(c?.inputs?.g1) };
+      // The outside view (2026-12-22): how often companies growing this fast
+      // delivered the growth today's price needs. Null when the switch is off.
+      let view = null;
+      try { view = outsideViewEnabled() ? F.outside(now, def.inputs, imp) : null; } catch { view = null; }
+      out = { value: pnum(c?.value), street: pnum(c?.methods?.street?.value), used: Array.isArray(c?.used) ? c.used : [], impliedG1: pnum(imp.g1), inputG1: pnum(c?.inputs?.g1), outside: view };
     } catch { out = null; }
     calcMemo[sym] = out;
     return out;
@@ -32364,6 +32433,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // whether this call opened under it (Track Record divider + split).
       ...(callReliefEnabled() ? { callReliefVersion: CALL_RELIEF_VERSION } : {}),
       ...(callReliefEnabled() && p.callRelief ? { callRelief: true } : {}),
+      // Free cash flow read after stock pay (lib/stock-pay.mjs, since
+      // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
+      ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).
@@ -35219,7 +35291,7 @@ function aiSlotTier(opts) {
   if (opts?.pickLevel === true) return "pick";
   return "bulk";
 }
-function acquireAiSlot(opts = {}) {
+export function acquireAiSlot(opts = {}) {
   const priority = opts.reserved === true;
   const tier = aiSlotTier(opts);
   const prev = _aiSlotChain;
@@ -41643,6 +41715,12 @@ async function main() {
   const got = Object.keys(chains).length;
   const rate = got / TICKERS.length;
   console.log(`Got ${got} / ${TICKERS.length} tickers (${(rate * 100).toFixed(0)}%).`);
+  {
+    const lk = yahooLockout.stats();
+    if (lk.lockoutErrors || lk.pauses || lk.resets) {
+      console.log(`Yahoo lockout breaker: ${lk.lockoutErrors} crumb/429 errors, ${lk.pauses} pause(s), ${lk.resets} session reset(s), probe ${lk.recovered ? "answered" : lk.stillLocked ? "refused" : "not needed"}.`);
+    }
+  }
   if (rate < MIN_SUCCESS_RATE) {
     throw new Error(
       `Only ${got} / ${TICKERS.length} tickers fetched (need ≥${Math.ceil(MIN_SUCCESS_RATE * TICKERS.length)}). ` +
@@ -42183,6 +42261,15 @@ async function main() {
     await updateEarningsEventsHistory(earningsHxStore, chains, ivHistory);
   } catch (err) {
     console.log(`Earnings-history update failed (keeping prior store): ${err.message}`);
+  }
+  // The 19:00 ET after-hours read (scripts/earnings-after-hours.mjs, job-owned,
+  // read before the wipe): each priced evening move goes on its print.
+  const earningsAfterHoursFile = await readPriorDataJson(EARNINGS_AFTER_HOURS_KEY);
+  try {
+    const { stamped } = stampAfterHoursReads(earningsHxStore, earningsAfterHoursFile);
+    if (stamped) console.log(`Earnings history: ${stamped} after-hours move(s) from the 19:00 ET read stamped on their prints`);
+  } catch (err) {
+    console.log(`After-hours earnings read not folded in: ${err.message}`);
   }
   try{
     const revenue=await backfillEarningsRevenue({store:earningsHxStore,chains:Object.fromEntries(Object.entries(chains).map(([s,d])=>[s,{...d,sector:SECTORS[s]}])),cikMap:await fetchCikMap(),readSec:readOwnershipSec,asOf:etDateKey()});
@@ -42809,6 +42896,36 @@ async function main() {
   }
   // Each stock's people view rides its own per-ticker file (public).
   attachCorporateViews(chains, corporate);
+  // Filing red flags (lib/filing-flags.mjs, 2026-12-22, owner: "implement
+  // 1-4"): late-filing notices, auditor changes and withdrawn statements from
+  // the Leadership collector's filing list, plus one read of each company's
+  // newest 10-Q / 10-K for "controls not effective" and going-concern
+  // sentences (rules only, no AI; once per report). Rides each stock's public
+  // research file as `filingFlags`; the valuation umbrella and the MCP read
+  // it. Changes no grade and blocks nothing. FILING_FLAGS=0 keeps the stored
+  // state and attaches nothing. Non-fatal.
+  let filingFlagsState = await readPriorDataJson(FILING_FLAGS_KEY);
+  if (!filingFlagsEnabled()) console.log("[filing-flags] off (FILING_FLAGS=0)");
+  else if (corporate?.companies) {
+    try {
+      const decisionRun = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
+      const flagSyms = TICKERS.filter((s) => SECTORS[s] !== "ETF" && corporate.companies[s]);
+      const nowMs = Date.parse(builtAtIso) || Date.now();
+      const out = await refreshFilingFlags({
+        prior: filingFlagsState, companies: corporate.companies, symbols: flagSyms, userAgent: SEC_USER_AGENT, nowMs,
+        // Three reports at most on the Top Picks runs, twenty on the others.
+        maxDocs: decisionRun ? 3 : 20, deadlineMs: decisionRun ? 15_000 : 75_000,
+      });
+      filingFlagsState = out.state;
+      const blocks = buildFilingFlags(out.state, corporate.companies, flagSyms, { nowMs });
+      const levels = {};
+      for (const [sym, b] of Object.entries(blocks)) { levels[b.level] = (levels[b.level] || 0) + 1; if (chains[sym]) chains[sym].filingFlags = b; }
+      // Counts only: this log is public.
+      console.log(`[filing-flags] ${out.stats.read} report(s) read of ${out.stats.requests} asked, ${out.stats.waiting} waiting; levels ${JSON.stringify(levels)}${out.stats.errors.length ? `; ${out.stats.errors.length} error(s): ${out.stats.errors[0]}` : ""}`);
+    } catch (err) {
+      console.warn(`[filing-flags] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
   // Company credit (lib/company-credit.mjs, 2026-12-01): each covered
   // company's bond spread over Treasuries from the iShares USIG / HYG daily
   // holdings files (once per ET day, plus a backfill of past dates on the
@@ -42950,6 +43067,7 @@ async function main() {
     { staleCopies: staleTickerCopies },
   );
   if (companyCreditState) await writeFile(resolve(DATA_DIR, COMPANY_CREDIT_KEY), JSON.stringify(companyCreditState), "utf8").catch((err) => console.warn(`[company-credit] state not written — ${err.message}`));
+  if (filingFlagsState) await writeFile(resolve(DATA_DIR, FILING_FLAGS_KEY), JSON.stringify(filingFlagsState), "utf8").catch((err) => console.warn(`[filing-flags] state not written — ${err.message}`));
   if (tastyMetrics) await writeFile(resolve(DATA_DIR, TASTY_METRICS_KEY), JSON.stringify(tastyMetrics), "utf8").catch(() => console.warn("[tastytrade] file not written"));
   if (schwabMarket) await writeFile(resolve(DATA_DIR, SCHWAB_FILE_KEY), JSON.stringify(schwabMarket), "utf8").catch(() => console.warn("[schwab] file not written"));
   await writeForcedLiquidation(DATA_DIR, forcedLiquidation);
@@ -44320,6 +44438,8 @@ async function main() {
         chains, symbols: TICKERS, sectors: SECTORS, industries: INDUSTRY_OF_TICKER,
         bands: valuationBandsPayload, scenarioEngine, grades: gradesIndex, earningsForecast: forecastForLab,
         growthProfileOf: (sym, label) => { const key = growthProfileKeyFor(sym, label); return key ? { key, ...GROWTH_PROFILES[key] } : null; },
+        // How often companies growing this fast kept it up (2026-12-22).
+        growthBaseRates: outsideViewEnabled() ? JSON.parse(await readFile(resolve(ROOT, GROWTH_BASE_RATES_PATH), "utf8").catch(() => "null")) : null,
         macro: macroBackdrop, rfrPct: Number.isFinite(riskFreeRate?.rate) ? riskFreeRate.rate * 100 : null,
         partyTracker, partyNow: macroPartyOnDate(etDateKey(new Date(builtAtIso))), partyTilt: macroPartyTiltFor, kindEtf: MACRO_KIND_PARTY_ETF, kindOf: macroContextKindOf,
         builtAtIso,
@@ -45088,6 +45208,9 @@ async function main() {
   // Track Record can show the latest snapshot days. The shadow-signal table
   // (lib/shadow-research.mjs) rides the same file and the evidence board.
   let shadowResearchToday = null;
+  // The daily closes every input is scored on (lib/ic-bar.mjs): the shadow
+  // table, the loop's inputs and the grade's rank skill share them.
+  let adjustedSeriesToday = null;
   let newsEventLogToday = null, newsEventMeasureToday = null, gradeV2HistoryToday = null, gradeV2MeasureToday = null;
   try {
     let dailySnap = { days: [] };
@@ -45095,6 +45218,7 @@ async function main() {
     try { dailySnap = JSON.parse(await readFile(resolve(DATA_DIR, "grades-daily.json"), "utf8")); } catch { /* first run */ }
     try { picksSnap = JSON.parse(await readFile(resolve(DATA_DIR, PICKS_ACCURACY_FILE), "utf8")); } catch { /* no enrolled book yet */ }
     const researchSeries = seriesFromChains(chains, { asOf: builtAtIso });
+    adjustedSeriesToday = researchSeries;
     const research = buildGradeResearch({
       days: dailySnap.days || [],
       series: researchSeries,
@@ -45103,7 +45227,7 @@ async function main() {
       builtAtIso,
     });
     try {
-      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, closed: picksSnap?.closed || [] });
+      shadowResearchToday = buildShadowResearch({ days: dailySnap.days || [], series: researchSeries, sectors: SECTORS, closed: picksSnap?.closed || [] });
       research.shadow = shadowResearchToday;
       console.log(`  · shadow research: ${shadowResearchToday.keys.length} key(s) over ${shadowResearchToday.days} day(s), ${shadowResearchToday.counts.pass} clear the bar, ${shadowResearchToday.counts.collecting} collecting`);
     } catch (err) {
@@ -45170,7 +45294,7 @@ async function main() {
     if (!loopState || loopBaked) return;
     loopBaked = true;
     try {
-      const loopBake = loopOnBake(loopState, { chains, outcomes: picksOutcomesState, today: etDateKey(new Date(builtAtIso)), builtAtIso, tradeBar: PICKS_MIN_CONVICTION, tuneMode: loopTuneMode, closed: accNow?.closed || [], control: loopControl, shadow: shadowResearchToday });
+      const loopBake = loopOnBake(loopState, { chains, outcomes: picksOutcomesState, today: etDateKey(new Date(builtAtIso)), builtAtIso, tradeBar: PICKS_MIN_CONVICTION, tuneMode: loopTuneMode, closed: accNow?.closed || [], control: loopControl, shadow: shadowResearchToday, series: adjustedSeriesToday, sectors: SECTORS });
       loopView = loopBake.view;
       const loopInfo = await writeLoopFiles(DATA_DIR, loopState, loopView);
       console.log(`wrote data/${loopInfo.stateKey} + data/${loopInfo.viewKey} — ${loopInfo.rows} ledger row(s), ${loopBake.filled} option outcome(s) filled${loopBake.pruned ? `, ${loopBake.pruned} pruned` : ""}, calibration on ${loopBake.model.rows} row(s)${loopBake.report ? `, weekly report for the week of ${loopBake.report.week}` : ""}, self-tuning ${loopBake.tune ? `${loopBake.tune.mode}${loopBake.tune.live ? ` v${loopBake.tune.current.n}` : ""}${loopBake.tune.frozen ? " (frozen)" : ""}` : "off"}, ${loopInfo.stateBytes} + ${loopInfo.viewBytes} bytes`);
@@ -45263,13 +45387,17 @@ async function main() {
     try { loopTests = loopView ? loopEvidenceTests(loopView) : []; } catch (err) {
       console.warn(`[loop] evidence rows skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
+    let rankIc = null;
+    try { rankIc = gradeRankIc(picksOutcomesState, { series: adjustedSeriesToday, sectors: SECTORS }); } catch (err) {
+      console.warn(`[outcomes] adjusted rank skill skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
     const board = buildEvidenceBoard({
       outcomes: picksOutcomesState, closed: accNow?.closed || [], open: accNow?.open || [], shadowDays, builtAtIso, today: todayEt,
       tradeBar: PICKS_MIN_CONVICTION, gradeModelVersion: GRADE_MODEL_VERSION, structurePolicyVersion: PICKS_STRUCTURE_POLICY_VERSION,
       extraTests: [...(regimeLabPayload?.evidence || []), ...loopTests, ...(webullW3 ? w3EvidenceTests(webullW3, todayEt) : []),
         ...(newsEventMeasureToday ? [newsEventsEvidenceTest(newsEventMeasureToday, { today: todayEt })].filter(Boolean) : []),
         ...(gradeV2MeasureToday ? [gradeV2EvidenceTest(gradeV2MeasureToday, { model: gradeV2Model })] : [])],
-      shadow: shadowResearchToday,
+      shadow: shadowResearchToday, rankIc,
     });
     const boardInfo = await writeEvidenceBoard(DATA_DIR, board);
     console.log(`wrote data/${boardInfo.key} — ${boardInfo.tests} test(s): ${Object.entries(board.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ")}${board.next ? `, next ${board.next.id} ${board.next.date}` : ""}`);
@@ -45691,6 +45819,8 @@ async function main() {
     // after the data wipe, so it was always reported missing; use the copy read
     // before the wipe (audit 2026-11-12).
     if (!sourcePayloads.has(OVERNIGHT_PREOPEN_KEY) && overnightPreopenFile) sourcePayloads.set(OVERNIGHT_PREOPEN_KEY, { payload: overnightPreopenFile });
+    // Same for the 19:00 ET after-hours earnings read (2026-12-22).
+    if (!sourcePayloads.has(EARNINGS_AFTER_HOURS_KEY) && earningsAfterHoursFile) sourcePayloads.set(EARNINGS_AFTER_HOURS_KEY, { payload: earningsAfterHoursFile });
     // The Webull data logs are request-time files read before the wipe
     // (webullW3): report the newest session each holds. A log switched off
     // in Owner Settings reads as written with no date; one that is on but

@@ -47,14 +47,24 @@ assert.equal(p.slots[0].state, "missed");
 assert.deepEqual(p.retry, { slot: "11:00", title: retryTitle("11:00", D) });
 assert.equal(p.alert, "open");
 
-// 3. Inside the first five minutes it is only "waiting".
+// 3. Inside the router's late allowance (+1 minute) it is only "waiting".
 p = planWatchdog([], at("11:03"));
 assert.equal(p.slots[0].state, "waiting");
 assert.equal(p.retry, null);
 assert.equal(p.alert, "none");
+p = planWatchdog([], at("11:05"));
+assert.equal(p.slots[0].state, "waiting", "a dispatch may still arrive at 11:05");
+p = planWatchdog([], at("11:06"));
+assert.equal(p.slots[0].state, "missed");
 
-// 4. A dispatch at 11:01 is a router no-op in daily.yml, so it does not count.
+// 4. daily.yml's router takes a dispatch up to 5 minutes late as the slot
+// (2026-12-22), so 11:01-11:05 counts; 11:06 is a router no-op and does not.
 p = planWatchdog([run("11:01")], at("11:20"));
+assert.equal(p.slots[0].state, "ok");
+assert.equal(p.retry, null);
+p = planWatchdog([run("11:05")], at("11:20"));
+assert.equal(p.slots[0].state, "ok");
+p = planWatchdog([run("11:06")], at("11:20"));
 assert.equal(p.slots[0].state, "missed");
 
 // 5. Build failed before publishing: retry.

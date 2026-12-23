@@ -448,7 +448,7 @@ await ok("wiring: Owner-only key read before the wipe, a data health row, six sw
 await ok("grader: the context stamp names the tastytrade line", async () => {
   const cfg = await import("../lib/top-picks-config.mjs");
   assert.equal(cfg.PICKS_GRADER_BROKER, process.env.PICKS_GRADER_BROKER !== "0");
-  if (cfg.PICKS_GRADER_BROKER) assert.match(cfg.PICKS_GRADER_CONTEXT_VERSION, /^2026-12-(?:10|22)-full:.*broker(?:,memory)?$/);
+  if (cfg.PICKS_GRADER_BROKER) assert.match(cfg.PICKS_GRADER_CONTEXT_VERSION, /^2026-12-\d\d-full:.*\bbroker\b/);
 });
 
 if (process.exitCode) console.error(`tastytrade smoke: FAILED (${passed} passed)`);

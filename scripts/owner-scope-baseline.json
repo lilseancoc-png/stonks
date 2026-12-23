@@ -1,13 +1,13 @@
 {
   "note": "Fingerprints for scripts/owner-scope-smoke.mjs. Update with --update only for a deliberate change, and say why in the PR.",
   "files": {
-    "scripts/build.mjs": "1fbca27e39ab518ce063d56fe3a0a2d9cae5a841a23131242df2884aaa4e2fab",
-    "lib/top-picks-config.mjs": "d3f55d6907a99526dc4ffd1aff7f4dfae76926d455e2963c1cad9e8c0afc5259",
+    "scripts/build.mjs": "25fb3ae429cf9921403e0aafd61847e26cf4f96e29bcaeff76464677488a5456",
+    "lib/top-picks-config.mjs": "3f998ce442355212961fffac8c5655522e7ee1674d8678c52e7d4306efd39560",
     "lib/datastore.mjs": "a30989318daab9f180b9541568ac2387d650d632d4c08e195fc70d9124eac628",
-    "lib/data-ownership.mjs": "a6ca079f6162531bfae27ab3e420e177199ddfef34e7c57a03cf9352ecac9e37",
+    "lib/data-ownership.mjs": "e1cd177d4ed2ef3e793ec72d3faa19f854bd5fc64a95f1633016d2b6a7e72201",
     "scripts/sync-data.mjs": "55fd3b2454f230de3827048d24a699d764d57b2b2c521c845ae9204aa7f375cd",
     "lib/webull-mirror.mjs": "b6eb4d38bd4c6c8578ff95e228b69c5e9f40d543875b6e9fe8cfc88c413bbf53",
-    "lib/grade-research.mjs": "2da93e738a8a0cb503ec24a53a8f95a91963ad1297d6cf6ce73c61b7ce38d43b"
+    "lib/grade-research.mjs": "0ce4df93ae1d9036543c0b7390a0bbedfd1b6af82ed09996d9b0dbb1b3c19916"
   },
   "calculators": {
     "gradeSpread": "cc24b0ff411b6ea0f8b37ba1a76524629f71aa4dd18f76b6e9c03f88c8b7b075",

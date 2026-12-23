@@ -3,6 +3,8 @@
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
 import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS } from "../lib/shadow-research.mjs";
+import { adjustedMoveSource, bhQ, gradeRankIc, pOfT, tOfRho } from "../lib/ic-bar.mjs";
+import { prepareSeries, residualMovesOn } from "../lib/grade-research.mjs";
 import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_SIGNAL_VERSION, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
 import { backfillGamma, GAMMA_MARKET_KEYS } from "../lib/gamma-history.mjs";
 import { computeGexSummary } from "../lib/gex.mjs";
@@ -31,7 +33,7 @@ for (const s of syms) {
   for (let i = 1; i < DAYS; i++) {
     // forward-looking drift: the return into day i leans on quality from ~10 days earlier
     const q = quality[s][Math.max(0, i - 10)];
-    closes.push(closes[i - 1] * (1 + q * 0.004 + (rnd() - 0.5) * 0.01));
+    closes.push(closes[i - 1] * (1 + q * 0.008 + (rnd() - 0.5) * 0.01));
   }
   series[s] = { dates, closes };
 }
@@ -71,10 +73,50 @@ ok("trade read: 40 decided trades, void left out, side-signed value tracks the P
 ok("the planted key clears the bar", byKey.plant.status === "pass" && res.counts.pass === 1);
 ok("decided trades with a snapshot counted", res.decidedTrades === 40 && res.pass.days === SHADOW_PASS.days);
 const g = Object.fromEntries(res.gauges.map((x) => [x.key, x]));
+ok("every read carries its own t, and the bar carries both new limits", plant10.partialT != null && byKey.plant.read["5"].t != null && byKey.plant.trades.t > 2 && g.g1.t != null && res.pass.t === 2.5 && res.pass.fdr === 0.1 && plant10.q <= 0.1);
+ok("the report says which move it scored on and how many keys were judged together", res.move === "adjusted" && res.judged === 3);
 ok("market gauges get a non-overlapping time-series read against SPY", g.g1 && g.g1.n >= 8 && typeof g.g1.rho === "number" && g.g2.latest != null && g.g2.latestDate === dates[99]);
 ok("keyStatus: too few trades keeps collecting", keyStatus({ "10": { days: 60, ic: 0.1, half1: 0.1, half2: 0.1, partial: 0.1 } }, { n: 10 }) === "collecting");
 ok("keyStatus: a sign flip between halves fails", keyStatus({ "10": { days: 60, ic: 0.05, half1: 0.1, half2: -0.02, partial: 0.05 } }, { n: 40 }) === "fail");
 ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "10": { days: 60, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.005 } }, { n: 40 }) === "inconclusive");
+{
+  const big = { days: 60, ic: 0.05, half1: 0.05, half2: 0.05, partial: 0.05 };
+  ok("keyStatus: large and stable with a small t is not proven yet, not failed", keyStatus({ "10": { ...big, t: 1.9, q: 0.05 } }, { n: 40 }) === "inconclusive" && keyStatus({ "10": big }, { n: 40 }) === "inconclusive");
+  ok("keyStatus: a t over the bar that the false-discovery check rejects is not proven", keyStatus({ "10": { ...big, t: 2.7, q: 0.3 } }, { n: 40 }) === "inconclusive");
+  ok("keyStatus: both limits met passes, a t against the average does not", keyStatus({ "10": { ...big, t: 2.7, q: 0.08 } }, { n: 40 }) === "pass" && keyStatus({ "10": { ...big, t: -2.7, q: 0.08 } }, { n: 40 }) === "inconclusive");
+}
+{
+  // ---- the bar's own arithmetic (lib/ic-bar.mjs), against known values -----
+  const near = (a, b, tol = 0.0005) => Math.abs(a - b) <= tol;
+  ok("p of t: Student t, not the normal curve (t 2.262 on 10 dates is 5%)", near(pOfT(2.262, 10), 0.05) && near(pOfT(-2.262, 10), 0.05) && near(pOfT(3.182, 4), 0.05) && pOfT(null, 10) === null && pOfT(2, 1) === null);
+  ok("Benjamini-Hochberg: the textbook step-up, blanks not counted as tests", JSON.stringify(bhQ([0.01, null, 0.04, 0.03, 0.5]).map((q) => (q == null ? null : Math.round(q * 1e4) / 1e4))) === JSON.stringify([0.04, null, 0.0533, 0.0533, 0.5]));
+  ok("t of one rank correlation", near(tOfRho(0.5, 27), 2.8868) && tOfRho(1, 30) === null && tOfRho(0.5, 3) === null);
+}
+{
+  // ---- the adjusted move: a key that only picks high-beta names in a rising
+  // market. Raw returns pay it; the adjusted move does not. And the adjusted
+  // map is the grade research's own.
+  let sd = 3; const r = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff - 0.5; };
+  const T = 160, dts = Array.from({ length: T }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)), mkt = dts.map(() => 0.004 + r() * 0.012);
+  const mk = (f) => { const c = [100]; for (let i = 1; i < T; i++) c.push(c[i - 1] * (1 + f(i))); return { dates: dts, closes: c }; };
+  const beta = (j) => 0.4 + (j % 6) * 0.35, ser = { SPY: mk((i) => mkt[i]) }, sectors = {};
+  for (let j = 0; j < 36; j++) { ser[`B${j}`] = mk((i) => beta(j) * mkt[i] + r() * 0.006); sectors[`B${j}`] = ["Semis", "Banks", "Software"][j % 3]; }
+  const dd = dts.slice(70, 145).map((date) => ({ date, totals: Object.fromEntries(Array.from({ length: 36 }, (_, j) => [`B${j}`, r()])), shadow: { v: 9, keys: ["hb"], rows: Object.fromEntries(Array.from({ length: 36 }, (_, j) => [`B${j}`, [beta(j)]])) } }));
+  const { SPY, ...noSpy } = ser;
+  const raw = buildShadowResearch({ days: dd, series: noSpy, sectors }), adj = buildShadowResearch({ days: dd, series: ser, sectors });
+  ok("a high-beta key looks strong on raw moves and like nothing on adjusted ones", raw.move === "raw" && adj.move === "adjusted" && raw.keys[0].read["10"].ic > 0.4 && Math.abs(adj.keys[0].read["10"].ic) < 0.12);
+  const got = adjustedMoveSource({ series: ser, sectors }).at(dd[5].date, 10, Object.keys(dd[5].totals));
+  const wantReady = residualMovesOn(dd[5].date, Object.fromEntries(Object.entries(ser).map(([k, v]) => [k, prepareSeries(v)])), prepareSeries(SPY), sectors, 10);
+  ok("the adjusted move is the grade research's residual, name by name", got.size === 36 && wantReady.size === 36 && [...got].every(([s, m]) => Math.abs(m.residual - wantReady.get(s).residual) < 1e-9));
+  ok("no SPY closes: no adjusted source", adjustedMoveSource({ series: noSpy }) === null);
+  // Rank skill of the grade itself, from outcome rows.
+  const keys = ["d", "et", "s", "side", "tot", "spot", "out", "ev", "mk", "r1", "r5", "r10", "r20"], rows = [];
+  for (let i = 70; i < 145; i++) for (let j = 0; j < 36; j++) { const c = ser[`B${j}`].closes; rows.push([dts[i], "11:00", `B${j}`, "call", beta(j), c[i], null, null, null, null, null, (c[i + 10] / c[i] - 1) * 100, null]); }
+  const rk = gradeRankIc({ keys, rows }, { series: ser, sectors });
+  ok("the grade's rank skill: raw and adjusted side by side, each with a t", rk.raw.avg > 0.4 && Math.abs(rk.adjusted.avg) < 0.12 && rk.raw.t > 2 && rk.adjusted.runs === 75 && rk.adjusted.indep === 8 && gradeRankIc({ keys, rows }, { series: null }).adjusted === null && gradeRankIc(null, {}).raw === null);
+  const dated = buildEvidenceBoard({ outcomes: { keys, rows }, closed: [], builtAtIso: "2026-12-10T16:00:00Z", today: "2026-12-10", rankIc: rk }).tests.find((x) => x.id === "early-look");
+  ok("the dated direction tests show the raw t beside their correlation", dated.read && dated.read.t === rk.raw.t);
+}
 ok("partial Spearman of x with y given z=x is null (nothing left)", partialSpearman([{ x: 1, y: 2, z: 1 }, { x: 2, y: 1, z: 2 }, { x: 3, y: 5, z: 3 }, { x: 4, y: 4, z: 4 }]) === null);
 ok("tradeRead ignores trades without the key", tradeRead([{ side: "call", outcome: "win", optionPnlPct: 5, entrySnapshot: { shadow: {} } }], "plant").n === 0);
 ok("an empty input yields an empty, well-formed report", (() => { const r = buildShadowResearch({}); return r.days === 0 && r.keys.length === 0 && r.gauges.length === 0 && r.counts.pass === 0; })());

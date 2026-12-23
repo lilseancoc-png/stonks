@@ -16,6 +16,7 @@ import { isStaleTickerCopy } from "../lib/stale-ticker-copy.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YahooFinance from "yahoo-finance2";
+import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { fetchOvernightSeries } from "../lib/overnight-fetch.mjs";
 import { buildOvernightCall, etParts } from "../lib/overnight-inputs.mjs";
 import { OVERNIGHT_PREOPEN_KEY, OVERNIGHT_LOG_KEY } from "../lib/overnight-log.mjs";
@@ -62,11 +63,12 @@ async function main() {
     return;
   }
   const callDate = etParts(nowMs).date;
-  const yahooFinance = new YahooFinance({
+  // Lockout breaker (lib/yahoo-session.mjs): pause, fresh session, one probe.
+  const { client: yahooFinance } = yahooClientWithBreaker(new YahooFinance({
     suppressNotices: ["yahooSurvey"],
     validation: { logErrors: false },
     fetchOptions: { headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" } },
-  });
+  }), { label: "Yahoo", pauseMs: 60_000 });
   const { series, failed } = await fetchOvernightSeries(yahooFinance, { nowMs, intradayDays: 6 });
   const calendar = await readJson("calendar.json");
   const log = await readJson(OVERNIGHT_LOG_KEY);

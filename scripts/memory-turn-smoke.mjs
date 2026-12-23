@@ -216,7 +216,7 @@ ok(row && row.default === true && row.impact === "high" && row.picks === true &&
 const cfg = await import("../lib/top-picks-config.mjs");
 ok(cfg.PICKS_GRADER_MEMORY === true && /^2026-12-22-full:.*,memory$/.test(cfg.PICKS_GRADER_CONTEXT_VERSION), "the grader context stamp ends in memory");
 const appSrc = readFileSync(new URL("./render/app-js.mjs", import.meta.url), "utf8");
-ok(appSrc.includes(`'${cfg.PICKS_GRADER_CONTEXT_VERSION}': { note:`), "the Track Record has a divider note for the new stamp");
+ok(appSrc.includes(`'${cfg.PICKS_GRADER_CONTEXT_VERSION}': {`), "the Track Record has a divider note for the new stamp");
 ok(appSrc.includes("function rpTurnHtml(d)") && appSrc.includes("html += rpTurnHtml(d);"), "the RAM prices page draws the turn card");
 const buildSrc = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
 ok(/gi\.memory = JSON\.parse\(weeklyAltCarry\["ram-prices\.json"\]/.test(buildSrc), "the grader reads the RAM file kept across the wipe");

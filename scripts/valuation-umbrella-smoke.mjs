@@ -271,7 +271,7 @@ const ev = U.evaluate(nv, dn);
   const ck = umbrellaCheck(st, { nowMs: Date.parse("2026-11-02T20:00:00Z") });
   ok(ck.status === "checked" && ck.pairs === Object.keys(payload.rows).length && ck.medianMissPct.mingstreet === 0, "a price that lands on the Mingstreet value scores a zero miss");
   ok(ck.medianMissPct.noChange > 0 && ck.direction && ck.direction.hitPct === 100, "no-change misses; direction right");
-  ok(ck.byVersion && ck.byVersion["2"] && ck.byVersion["2"].pairs === ck.pairs, "the check splits rows by umbrella version, so a rule change is checked on its own");
+  ok(ck.byVersion && ck.byVersion["3"] && ck.byVersion["3"].pairs === ck.pairs, "the check splits rows by umbrella version, so a rule change is checked on its own");
   st = updateUmbrellaLog(st, later, { nowMs: Date.parse("2028-01-02T15:00:00Z") });
   ok(!st.log["2026-08-03"], "days past the keep window drop out");
   ok(umbrellaCheck({}, {}).status === "collecting", "empty log");
