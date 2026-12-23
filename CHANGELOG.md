@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-23
 
+### Added
+
+- Site-down protection (docs/site-down.md): a plan for every job that needs the site, a private list of the Webull trades to handle by hand while it is down (options within three trading days of expiry, sales Webull has not made, shares without a stop), `scripts/restore-store.mjs` to put the private store back from the Mac copy into an empty place only, and a restore drill on GitHub four times a year. After an outage the two Webull jobs wait for a new deploy instead of running the old code over the missed days (repo variable `WEBULL_RETURN_GUARD=off` turns that off). No pick, engine rule or order changes; $0 AI (#1142).
+
 ### Changed
 
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
@@ -29,6 +33,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- The weekly Mac copy keeps its last good version of a file when a new download fails; before, it deleted that file until the next run (#1142).
 - Sports fixes left from the December 16 check: Player stats keeps NBA Cup games in a player's last 5 / 10 / 20 games (the season view still counts regular-season games only); the Sports data chip says when the last PrizePicks line scan failed or is over 20 hours old (NBA and NFL; MLB and soccer skip idle scans, so only a failed read counts there); Best bets on a day with no game left links the next day with games (and back); the spread and total list says a book's own price is used where one is stored; team stats say runs for MLB and goals for soccer; and "1 wins" reads "1 win". The audit coverage map counts `/mcp/sports` as the MCP function. No AI, no new request.
 
 ## 2026-12-22

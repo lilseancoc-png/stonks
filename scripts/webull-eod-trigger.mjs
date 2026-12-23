@@ -1,6 +1,7 @@
 import { mirrorTriggerToken, describeReviewKinds, describeKindCounts } from "../lib/webull-mirror.mjs";
 import { endOfDayWindow, scheduledClosingWindow } from "../lib/webull-execution-policy.mjs";
 import { runEndOfDayWindow } from "../lib/webull-mirror-window.mjs";
+import { mirrorUrl } from "../lib/site-return.mjs";
 
 // GitHub's own schedule has run 1.5-4.5 hours late (every November run so far
 // arrived after the close), so the 15:30 ET Top Picks build dispatches this
@@ -24,7 +25,7 @@ if (!current.monitor && !lateDispatch) {
 } else {
   const secret = process.env.R2_SECRET_ACCESS_KEY;
   if (!secret) throw new Error("Webull end-of-day: store authentication is missing");
-  const url = new URL(process.env.WEBULL_MIRROR_URL || "https://mingstreet.app/api/auth/webull-mirror");
+  const url = mirrorUrl(process.env.WEBULL_MIRROR_URL);
   url.searchParams.set("mode", "eod");
   const outcome = await runEndOfDayWindow({ session: endOfDayWindow, allowPostClose: lateDispatch, trigger: async () => {
     try {
