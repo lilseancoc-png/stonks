@@ -126,6 +126,8 @@ The `#vl-outlook` card under the headline numbers, two reads that change nothing
   lab run backwards), beside what analysts expect for next fiscal year, what the company
   guided to on its last call, and what the options' low case would need (the price with a
   10% chance of closing below, about a year out). Points of growth: under ten says little.
+  A dollar guide for next fiscal year is set against what analysts expect for this one. A
+  guide stated against the quarter before, or for a period that can not be placed, is left out.
   For NVDA and AMD it adds what Polymarket and Kalshi say an hour of a rented H200 will
   cost (`lib/gpu-rent.mjs`).
 - **Odds from option prices** (`lib/option-odds.mjs`): the chance of closing below or

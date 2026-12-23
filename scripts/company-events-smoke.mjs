@@ -139,6 +139,10 @@ await test("cards: only held, Top Picks and watched names, one per event, the op
   assert.deepEqual([cards.find((c) => c.sub === "rule").date, cards.find((c) => c.sub === "rule").label], ["2027-01-11", "Rule takes effect"]);
   assert.ok(companyEventCards({ ...base, held: new Set(), picks: new Set(), watch: new Set() }).length === 0);
 });
+await test("an event after the bell on an expiry day is read from the next expiry", () => {
+  const at = (time) => companyEventCards({ ...base, hearings: [], docs: [], companies: {}, calendar: { events: [{ type: "catalyst", symbol: "NVDA", date: "2027-01-15", time, category: "conference", title: "Keynote", confidence: "high" }] } })[0].implied[0].through;
+  assert.deepEqual([at("10:00 ET"), at(undefined), at("16:00 ET"), at("17:30 ET")], ["2027-01-15", "2027-01-15", "2027-02-12", "2027-02-12"]);
+});
 await test("caps: at most four of a kind, the ones naming the company first", () => {
   const many = Array.from({ length: 9 }, (_, i) => ({ ...hearing, id: `h${i}`, date: `2027-01-${String(5 + i).padStart(2, "0")}`, ...(i === 8 ? { why: { NVDA: ["name"], AMD: [] } } : {}) }));
   const out = companyEventCards({ ...base, hearings: many });

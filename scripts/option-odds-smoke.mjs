@@ -2,6 +2,7 @@
 // Odds from option prices (look-ahead fix 6, 2026-12-22): against worlds whose
 // true odds are known.  Offline.  node scripts/option-odds-smoke.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ncdf } from "../lib/greeks.mjs";
 import { expiryCurve, oddsCurves, shownCurves, priceOdds, keyLevels, optionOdds, eventMove, optionOddsOn } from "../lib/option-odds.mjs";
 
@@ -103,7 +104,15 @@ test("a move priced for one event is read from the expiries around it", () => {
   assert.ok(m.toDatePct > m.eventPct);
   assert.equal(eventMove(cs, "2027-01-20", { nowSec: NOW }).eventPct, null, "a quiet week has no event in it");
   assert.equal(eventMove(cs, "2027-05-05", { nowSec: NOW }).eventPct, null, "expiries three months apart can not single out a day");
+  // An event at the bell or later on an expiry day is read from the next expiry.
+  const close15 = cs.find((c) => c.date === "2027-01-15").closeSec, on15 = (atSec) => eventMove(cs, "2027-01-15", { nowSec: NOW, atSec }).through;
+  assert.equal(on15(null), "2027-01-15"); assert.equal(on15(close15 - 3600), "2027-01-15"); assert.ok(on15(close15) > "2027-01-15"); assert.ok(on15(close15 + 1800) > "2027-01-15");
   assert.equal(eventMove(cs, "2028-05-05", { nowSec: NOW }), null); assert.equal(eventMove([], "2027-01-12"), null);
+});
+
+test("stock page: the options table and the prediction odds strip have their own places", () => {
+  const page = readFileSync(new URL("./render/stock-page-js.mjs", import.meta.url), "utf8");
+  for (const id of ["stp-odds", "stp-opt-odds"]) assert.equal(page.split(`id="${id}"`).length - 1, 1, id);
 });
 
 test("shown expiries: none twice, none within ten days", () => {

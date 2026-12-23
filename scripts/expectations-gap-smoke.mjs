@@ -31,7 +31,36 @@ test("the company's guide: next quarter against the same one a year before", () 
   assert.equal(companyGuide(call([{ metric: "Net sales", value: "decline 3% to 5%", period: "Q4" }]), FUND).growthPct, -4);
 });
 
+test("a guide for next year is set against this year, not against last year", () => {
+  const one = (value, period, fund = FUND, on = "2026-11-17") => companyGuide(call([{ metric: "Revenue", value, period }], on), fund);
+  const next = one("$741 billion", "FY2028");
+  assert.deepEqual([next.growthPct, next.basis, next.on], [76.4, "next fiscal year", "what analysts expect for the year before it"], "741 on 420, not on 216");
+  assert.deepEqual([one("$741 billion", "next fiscal year").growthPct, one("$741 billion", "fiscal 2028").growthPct, one("$741 billion", "FY28").growthPct], [76.4, 76.4, 76.4]);
+  assert.deepEqual([one("growth of about 75%", "fiscal 2028").growthPct, one("growth of about 75%", "fiscal 2028").on], [75, "a year before"]);
+  assert.deepEqual([one("$430 billion", "fiscal 2027").growthPct, one("$430 billion", "FY27").basis, one("$430 billion", "full year").basis], [99.1, "the fiscal year", "the fiscal year"]);
+  assert.equal(companyGuide(call([{ metric: "Revenue", value: "$130 billion", period: "Q4 FY2027" }, { metric: "Revenue", value: "$430 billion", period: "FY2027" }, { metric: "Revenue", value: "$741 billion", period: "FY2028" }]), FUND).basis, "next fiscal year", "the year the analysts' growth is for");
+  assert.equal(one("$1.2 trillion", "fiscal 2030"), null, "a far-off aim"); assert.equal(one("$600 billion", "fiscal 2027 to 2029"), null); assert.equal(one("$216 billion", "FY2025"), null);
+  // The year ended before the call and the estimates have not moved on.
+  assert.deepEqual([one("$741 billion", "full year", FUND, "2027-02-24").growthPct, one("$741 billion", "FY2028", FUND, "2027-02-24").basis], [76.4, "next fiscal year"]);
+  // They moved on since the call: "the full year" was the one now over.
+  const moved = { ...FUND, annualEstimates: { y: { end: "2028-01-31", rev: 727e9, revYearAgo: 420e9 }, n: { end: "2029-01-31", rev: 900e9 } } };
+  assert.equal(one("$430 billion", "full year", moved), null); assert.equal(one("$741 billion", "FY2028", moved).growthPct, 76.4);
+  // A shop names the year that ends in January after the one before it.
+  const shop = { annualEstimates: { y: { end: "2027-01-31", rev: 107e9, revYearAgo: 105e9 }, n: { end: "2028-01-31", rev: 111e9 } } };
+  assert.deepEqual([one("$107 billion", "fiscal 2026", shop).basis, one("$111 billion", "fiscal 2027", shop).basis, one("$111 billion", "fiscal 2027", shop).growthPct], ["the fiscal year", "next fiscal year", 3.7]);
+  const dec = { annualEstimates: { y: { end: "2026-12-31", rev: 100e9, revYearAgo: 90e9 }, n: { end: "2027-12-31", rev: 112e9 } } };
+  assert.deepEqual([one("$99 billion", "2026", dec).growthPct, one("$110 billion", "2027", dec).growthPct, one("$88 billion", "2025", dec)], [10, 10, null]);
+});
+
+test("growth on the quarter before is not read as growth on a year before", () => {
+  const one = (value) => companyGuide(call([{ metric: "Revenue", value, period: "Q4" }]), { revenueHistory: [] });
+  for (const v of ["up about 3% sequentially", "up 3% quarter over quarter", "up 3% quarter-over-quarter", "3% growth QoQ", "up 3% q/q", "up 3% from the prior quarter", "up 3% versus Q3"]) assert.equal(one(v), null, v);
+  for (const v of ["up about 12% year over year", "12% growth", "up 12% from a year ago"]) assert.equal(one(v).growthPct, 12, v);
+  assert.equal(companyGuide(call([{ metric: "Revenue", value: "$130 billion, up 12% sequentially", period: "Q4" }]), FUND).growthPct, 91.2, "the dollars still count");
+});
+
 test("a guide that can not be placed is left out", () => {
+  assert.equal(companyGuide(call([{ metric: "Revenue", value: "$200 billion", period: "second half" }]), FUND), null, "half a year"); assert.equal(companyGuide(call([{ metric: "Revenue", value: "$300 billion", period: null }]), FUND), null, "no period given");
   assert.equal(companyGuide(call([{ metric: "Data Center revenue", value: "$118 billion", period: "Q4" }]), FUND), null, "a segment");
   assert.equal(companyGuide(call([{ metric: "Gross margin", value: "75%", period: "Q4" }]), FUND), null);
   assert.equal(companyGuide(call([{ metric: "Revenue", value: "$130 billion", period: "Q4", change: "withdrawn" }]), FUND), null);
