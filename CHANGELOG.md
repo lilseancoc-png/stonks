@@ -27,6 +27,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The MCP has a second address, `https://mingstreet.app/mcp/sports`, for the 28 Sports tools, their two prompts and the game-day card; `/mcp` now lists the stock tools only, so a stock connector loads about 64 KB instead of 134 KB of tool list. One Discord sign-in works for both; each address has its own sign-in metadata, server name and instructions, and a tool called at the wrong address says where it is. Add `/mcp/sports` as a second connector in Claude and ChatGPT. Owner Settings → Live site → "MCP Sports on its own address" (`MCP_SPLIT_SPORTS`) off puts the Sports tools back on `/mcp` too. No AI, no cost.
 - The 19 MCP tool descriptions that sat near the 1,024-character limit are shorter (now 646 to 789 characters), and the server instructions no longer say NBA / NFL only or miss the newer tools.
 
+### Fixed
+
+- Sports fixes left from the December 16 check: Player stats keeps NBA Cup games in a player's last 5 / 10 / 20 games (the season view still counts regular-season games only); the Sports data chip says when the last PrizePicks line scan failed or is over 20 hours old (NBA and NFL; MLB and soccer skip idle scans, so only a failed read counts there); Best bets on a day with no game left links the next day with games (and back); the spread and total list says a book's own price is used where one is stored; team stats say runs for MLB and goals for soccer; and "1 wins" reads "1 win". The audit coverage map counts `/mcp/sports` as the MCP function. No AI, no new request.
+
 ## 2026-12-22
 
 ### Added
