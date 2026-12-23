@@ -321,4 +321,39 @@ eq(waitMinutes(at("2026-11-26T21:18:00Z")), 0, "no wait on a holiday");
   eq(missing, [], "every job count label is printed by the trigger log");
 }
 
+// --- the saver on the GitHub runner (2026-12-22, lib/webull-data/local.mjs) --------------
+{
+  const local = await import("../lib/webull-data/local.mjs");
+  eq([local.runnerMode({}), local.runnerMode({ WEBULL_DATA_RUNNER: "GitHub" }), local.runnerMode({ WEBULL_DATA_RUNNER: "vercel" }), local.runnerMode({ WEBULL_DATA_RUNNER: "x" })], ["auto", "github", "vercel", "auto"], "runner mode");
+  eq(local.localKeys({ WEBULL_APP_KEY: " k ", WEBULL_APP_SECRET: "s" }), { appKey: "k", appSecret: "s", accessToken: null }, "keys read and trimmed");
+  eq(local.localKeys({ WEBULL_APP_KEY: "k" }), null, "no secret = no local run");
+  ok(local.hasStoreEnv({ R2_ACCOUNT_ID: "a", R2_ACCESS_KEY_ID: "b", R2_SECRET_ACCESS_KEY: "c", R2_BUCKET: "d" }) && !local.hasStoreEnv({ R2_SECRET_ACCESS_KEY: "c" }), "the store needs all four R2 values");
+  const jobs = [{ switchKey: "WEBULL_OPTION_SAVER" }, { switchKey: "WEBULL_FLOW_LOG" }];
+  eq(local.runnerSwitches(jobs, { WEBULL_FLOW_LOG: "0" }, {}), { WEBULL_DATA: true, WEBULL_OPTION_SAVER: true, WEBULL_FLOW_LOG: false }, "env turns a job off");
+  eq(local.runnerSwitches(jobs, {}, { WEBULL_DATA: "0" }).WEBULL_DATA, false, "the saved Owner Settings switch wins");
+  eq(local.runnerOptions({ WEBULL_OPTION_MAX_CONTRACTS: "500" }, "1"), { maxContracts: "500", strikeBand: "", minDte: "", maxDte: "", backfill: "1" }, "options from the env");
+  ok(local.refusedError({ code: "NETWORK" }) && local.refusedError({ status: 403 }) && local.refusedError({ status: 401 }) && local.refusedError({ code: "IP_NOT_ALLOWED" }), "refusals");
+  ok(!local.refusedError({ status: 429 }) && !local.refusedError({ status: 500 }) && !local.refusedError({ code: "SKIPPED" }) && !local.refusedError(null), "not refusals");
+  const probeOk = await local.probeWebull({ get: async (path, q) => { eq([path, q.symbols], ["/market-data/stocks/snapshots/list", "AAPL"], "probe is one stock snapshot"); return []; } });
+  eq(probeOk, { ok: true }, "probe answered");
+  eq(await local.probeWebull({ get: async () => { throw Object.assign(new Error("x"), { status: 403, code: "FORBIDDEN" }); } }), { ok: false, refused: true, status: 403, code: "FORBIDDEN" }, "probe refused");
+  // The loop: done when the runner says so; hands over when nothing works.
+  const clock = { t: 0 };
+  const loop = (steps) => { let i = 0; return local.runLocalLoop({ runStep: async () => { const s = steps[Math.min(i++, steps.length - 1)]; if (s instanceof Error) throw s; return s; }, deadline: 1e9, nowFn: () => clock.t, sleep: async (ms) => { clock.t += ms; } }); };
+  const day = (calls, errors, more) => ({ result: { ran: true, more, waitMs: 500, date: "2026-12-22", phase: "close", counts: { calls, errors }, day: { counts: {} } } });
+  let r = await loop([day(20, 1, true), { busy: true, retryAfterMs: 1000 }, day(20, 0, false)]);
+  eq([r.done, r.steps, r.handOver], [true, 3, null], "runs to the end, waiting out a busy lease");
+  r = await loop([day(6, 6, true)]);
+  eq([r.done, r.handOver], [false, "every Webull call failed on the GitHub runner"], "every call failing hands over to Vercel");
+  r = await loop([day(6, 1, true), day(6, 6, true), day(6, 0, false)]);
+  eq([r.done, r.handOver], [true, null], "a bad step after good ones does not hand over");
+  r = await loop([Object.assign(new Error("net"), { name: "WebullError", code: "NETWORK" })]);
+  eq(r.handOver, "Webull refused the GitHub runner", "a refused first step hands over");
+  r = await loop([{ result: { ran: false, more: false, reason: "runner off" } }]);
+  eq([r.done, r.handOver], [true, null], "runner off ends the day");
+  // The trigger reads the Webull keys only from its env; the workflow passes them.
+  const wf = readFileSync(new URL("../.github/workflows/webull-data.yml", import.meta.url), "utf8");
+  ok(["WEBULL_APP_KEY: ${{ secrets.WEBULL_APP_KEY }}", "WEBULL_APP_SECRET: ${{ secrets.WEBULL_APP_SECRET }}", "R2_BUCKET: ${{ secrets.R2_BUCKET }}", "npm ci"].every((x) => wf.includes(x)), "the workflow passes the keys and installs packages");
+}
+
 console.log(`webull-data smoke: ${checks} checks passed`);

@@ -911,8 +911,11 @@ async function auditSearchInterest({ report, dataDir, runStartedAt, now }) {
 }
 
 // The pre-open overnight call must be today's, captured before the US open
-// and stamped by this run. A --force test call is never publishable.
+// and stamped by this run. A --force test call is never publishable. The
+// same owner's evening run (19:00 ET) publishes the after-hours earnings read
+// instead, so the time of day picks the file.
 async function auditOvernight({ report, dataDir, runStartedAt, now }) {
+  if (Number(etParts(now).hour) % 24 >= 12) return auditAfterHoursRead({ report, dataDir, runStartedAt, now });
   const payload = await requireStampedFile(report, dataDir, "overnight-preopen.json", null, runStartedAt, now, ["builtAtIso"]);
   const call = payload?.call;
   if (!call || typeof call !== "object") return fail(report, "overnight-preopen.json: missing call");
@@ -927,6 +930,27 @@ async function auditOvernight({ report, dataDir, runStartedAt, now }) {
   const tone = call.tone;
   if (!tone || !Array.isArray(tone.buckets) || tone.buckets.length !== 5) fail(report, "overnight-preopen.json: tone must carry five groups");
   else pass(report, `overnight-preopen.json: ${call.date} call ${tone.label} (${tone.present}/5 groups) captured ${call.capturedAtIso}`);
+}
+
+// The 19:00 ET after-hours earnings read: today's, taken 17:00-21:59 ET,
+// stamped by this run, never a --force test read.
+async function auditAfterHoursRead({ report, dataDir, runStartedAt, now }) {
+  const key = "earnings-after-hours.json";
+  const payload = await requireStampedFile(report, dataDir, key, null, runStartedAt, now, ["builtAtIso"]);
+  if (!payload) return;
+  const day = payload.latest;
+  if (!day || typeof day !== "object") return fail(report, `${key}: missing latest entry`);
+  if (day.forced) fail(report, `${key}: a --force test read cannot be published`);
+  if (day.date !== etDateKey(now)) fail(report, `${key}: latest read is for ${day.date || "an unknown date"}, not ${etDateKey(now)}`);
+  const capturedMs = validMs(day.capturedAtIso);
+  const captured = capturedMs == null ? null : etParts(new Date(capturedMs));
+  const capturedMin = captured ? Number(captured.hour) * 60 + Number(captured.minute) : null;
+  if (capturedMin == null || capturedMin < 17 * 60 || capturedMin >= 22 * 60) {
+    fail(report, `${key}: capturedAtIso ${day.capturedAtIso || "missing"} is not inside 17:00-21:59 ET`);
+  }
+  if (!Array.isArray(day.reporters)) return fail(report, `${key}: reporters must be a list`);
+  if (!Array.isArray(payload.days) || !payload.days.some((d) => d?.date === day.date)) fail(report, `${key}: the latest read is not in the kept days`);
+  pass(report, `${key}: ${day.date} read ${day.reporters.length} reporter(s), ${day.priced ?? 0} priced, captured ${day.capturedAtIso}`);
 }
 
 async function auditBrief({ report, dataDir, runStartedAt, now }) {
@@ -1467,6 +1491,24 @@ async function selfTest() {
     await write("overnight-preopen.json", overnightCall("2026-07-30T13:20:00.000Z", { date: "2026-07-29" }));
     if (!(await auditFreshness(overnightOpts)).errors.some((m) => m.includes("not 2026-07-30"))) {
       throw new Error("self-test expected a prior-day overnight call to fail");
+    }
+    // The same owner's 19:00 ET run publishes the after-hours earnings read.
+    const ahRead = (capturedAtIso, extra = {}) => {
+      const latest = { date: "2026-07-30", capturedAtIso, session: "afterhours", reporters: [], priced: 0, pending: 0, indexes: [], ...extra };
+      return { builtAtIso: capturedAtIso, latest, days: [latest] };
+    };
+    const ahStart = new Date("2026-07-30T23:00:00.000Z");
+    const ahOpts = { owner: "overnight", dataDir: dir, runStartedAt: ahStart.toISOString(), now: new Date("2026-07-30T23:06:00.000Z"), expectedSymbols: ["TEST"] };
+    await write("earnings-after-hours.json", ahRead("2026-07-30T23:04:00.000Z"));
+    const ahReport = await auditFreshness(ahOpts);
+    if (ahReport.errors.length) throw new Error(renderReport(ahReport));
+    await write("earnings-after-hours.json", ahRead("2026-07-30T23:04:00.000Z", { forced: true }));
+    if (!(await auditFreshness(ahOpts)).errors.some((m) => m.includes("--force"))) {
+      throw new Error("self-test expected a forced after-hours read to fail");
+    }
+    await write("earnings-after-hours.json", ahRead("2026-07-30T19:30:00.000Z"));
+    if (!(await auditFreshness(ahOpts)).errors.some((m) => m.includes("17:00-21:59"))) {
+      throw new Error("self-test expected an after-hours read taken at 15:30 ET to fail");
     }
     await write("briefs.json", { builtAtIso: stamp });
     await write("ai-usage.json", {});
