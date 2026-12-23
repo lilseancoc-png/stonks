@@ -2004,7 +2004,7 @@ ok("classify: moderate grade + weak thesis → idea / watch", classifyPick(5, "w
   const d = mkTicker({ spot: 100 });
   d.earningsHx = {
     events: [{ date: "2026-04-30", surprisePct: 6.2, movePct: 4.1 }],
-    next: { date: "2026-08-05", session: "PM", daysUntil: 26, impliedMovePct: 7.5 },
+    next: { date: "2026-08-05", session: "PM", daysUntil: 26, impliedMovePct: 0.075 }, // stored as a fraction
   };
   d.capitalRaise = { kind: "buyback", title: "Board authorizes $5B buyback" };
   const r = {
@@ -2050,11 +2050,11 @@ ok("classify: moderate grade + weak thesis → idea / watch", classifyPick(5, "w
   ok("prompt: drift line absent when the print is beyond the window", !/PRE-EARNINGS DRIFT/.test(msg));
   d.earningsHx = {
     events: [
-      { date: "2025-10-29", pre10Pct: -3.0, pre15Pct: -4.0 },
-      { date: "2026-01-28", pre10Pct: 2.0, pre15Pct: 3.1 },
-      { date: "2026-04-30", surprisePct: 6.2, movePct: 4.1, pre10Pct: 1.2, pre15Pct: 2.5 },
+      { date: "2025-10-29", pre10Pct: -0.03, pre15Pct: -0.04 },
+      { date: "2026-01-28", pre10Pct: 0.02, pre15Pct: 0.031 },
+      { date: "2026-04-30", surprisePct: 6.2, movePct: 4.1, pre10Pct: 0.012, pre15Pct: 0.025 },
     ],
-    next: { date: "2026-08-05", session: "PM", daysUntil: 12, impliedMovePct: 7.5, pre10Pct: 1.0, pre15Pct: 1.9 },
+    next: { date: "2026-08-05", session: "PM", daysUntil: 12, impliedMovePct: 0.075, pre10Pct: 0.01, pre15Pct: 0.019 },
   };
   const msgDrift = buildThesisUserMessage(r, "call", null);
   ok("prompt: pre-earnings drift rides when the print is inside the window",
@@ -2698,7 +2698,7 @@ ok("capex YoY: mixed cohort uses only names in both years",
 const sigOf = (g, pillar, key) => g?.pillars?.[pillar]?.signals?.find((x) => x.key === key) || null;
 const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: data }, [], null, unusual, null, null, opts).ONE;
 
-// --- 2026-12-23 Stocktwits left the grade (PICKS_STOCKTWITS_VOTE=1 scores it again)
+// --- 2027-01-06 Stocktwits left the grade (PICKS_STOCKTWITS_VOTE=1 scores it again)
 {
   const posts = (bullishPct, bearishPct) => ({ msgCount24h: 20, bullishPct, bearishPct, sources: { stocktwits: {} } });
   const read = (social) => { const g = gradeOne(mkTicker({ social })); return { total: g.total, row: sigOf(g, "narrative", "social") }; };
@@ -2713,11 +2713,11 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
     // Settings are read when build.mjs loads, so the other side runs in a child process.
     const code = `const B = await import(${JSON.stringify(new URL("./build.mjs", import.meta.url).href)});
       const g = B.buildGradesIndex({ ONE: ${JSON.stringify(mkTicker({ social: posts(70, 10) }))} }, [], null, null, null, null, {}).ONE;
-      console.log("RESULT " + JSON.stringify([g.pillars.narrative.signals.find((x) => x.key === "social").score, B.GRADE_MODEL_VERSION, B.RETIRED_SIGNAL_KEYS.has("social")]));`;
+      console.log("RESULT " + JSON.stringify([g.pillars.narrative.signals.find((x) => x.key === "social").score, B.GRADE_MODEL_VERSION, B.thesisDriverKeys(["social"], g).length]));`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, PICKS_MACRO_CONTEXT: "1", FLOW_SIGNED: "1", PICKS_STOCKTWITS_VOTE: point ? "0" : "1" }, encoding: "utf8" });
     const got = (child.stdout.match(/^RESULT (.*)$/m) || [])[1];
     ok("stocktwits: the switch turns the point, the record tag and the driver list together",
-      got === JSON.stringify(point ? [0, "2026-12-no-stocktwits", true] : [1, "2026-12-eps-surprise", false]), got || child.stderr.slice(-400));
+      got === JSON.stringify(point ? [0, "2027-01-no-stocktwits", 0] : [1, "2026-12-eps-surprise", 1]), got || child.stderr.slice(-400));
   }
 }
 {
@@ -2785,7 +2785,7 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0", stockOn = PICKS_STOCKTWITS_VOTE;
     const want = !flowOn ? (macroOn ? "2026-11-macro-context" : "2026-11-price-pillar")
-      : `${stockOn ? "2026-12-eps-surprise" : "2026-12-no-stocktwits"}${macroOn ? "" : "-no-macro"}`;
+      : `${stockOn ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${macroOn ? "" : "-no-macro"}`;
     ok(`grade version is ${want}`, GRADE_MODEL_VERSION === want);
   }
 }

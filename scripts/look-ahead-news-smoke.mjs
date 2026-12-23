@@ -208,7 +208,7 @@ test("the engines' change list gets one dated line, once, and again when the swi
 // The grader reads "priced in" against the group, so new trades carry a tag.
 await (async () => {
   const { PICKS_GRADER_CONTEXT_VERSION } = await import("../lib/top-picks-config.mjs");
-  assert.match(PICKS_GRADER_CONTEXT_VERSION, /^2026-12-22-full:.*\bgroup$/);
+  assert.match(PICKS_GRADER_CONTEXT_VERSION, /^2027-01-06-full:.*\bgroup,gaps$/);
   const app = await readFile(new URL("./render/app-js.mjs", import.meta.url), "utf8");
   assert.ok(app.includes(`'${PICKS_GRADER_CONTEXT_VERSION}': {`), "the Track Record has a note for this exact stamp");
   passed++;

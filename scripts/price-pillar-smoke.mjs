@@ -13,7 +13,7 @@ import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import {
   buildGradesIndex, buildTopPicks, buildThesisUserMessage, graderContextBuilder, priorSupportResistance,
-  buildPickForecast, RETIRED_SIGNAL_KEYS, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, etDateKey,
+  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, etDateKey,
 } from './build.mjs';
 
 let checks = 0;
@@ -48,7 +48,7 @@ await check('grade version names the price-pillar fix', () => {
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0', stockOn = PICKS_STOCKTWITS_VOTE;
     assert.equal(GRADE_MODEL_VERSION, !flowOn ? (macroOn ? '2026-11-macro-context' : '2026-11-price-pillar')
-      : `${stockOn ? '2026-12-eps-surprise' : '2026-12-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
+      : `${stockOn ? '2026-12-eps-surprise' : '2027-01-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
   }
   assert(RETIRED_SIGNAL_KEYS.has('macd') && RETIRED_SIGNAL_KEYS.has('fiftyTwoWeek'));
 });
@@ -208,13 +208,50 @@ try {
   });
   await check('record: an open trade whose drivers were all retired votes is not closed as thesis-broken', async () => {
     const state = structuredClone(first);
-    state.open[0].thesis = { ...(state.open[0].thesis || {}), driverKeys: ['macd', 'fiftyTwoWeek', ...(PICKS_STOCKTWITS_VOTE ? [] : ['social'])], stopSpot: null };
+    state.open[0].thesis = { ...(state.open[0].thesis || {}), driverKeys: ['macd', 'fiftyTwoWeek'], stopSpot: null };
     const later = new Date(ms + 60000).toISOString();
     await engine.updatePicksAccuracyFile(chains, later, state, { AAPL: { total: 6, drivers: [{ key: 'epsGrowth', score: 1 }] } }, { enrollNewPicks: false });
     const after = JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8'));
     assert.equal(after.open.length, 1, JSON.stringify(after.closed?.[0]?.status));
     assert.notEqual(after.open[0].thesisStatus?.verdict, 'broken');
     assert.equal(after.open[0].thesisStatus?.driversTotal, 0);
+  });
+  await check('record: a fund put opened on short interest alone stays open when that vote has no figure', async () => {
+    // Paid exactly what the Put is worth now, so its mark is flat and only the thesis check can close it.
+    const run = async (signal, minutes) => {
+      const state = structuredClone(first), e = state.open[0], c = { ...e.contract, structure: 'long', mid: 1 };
+      c.mid = 1 + engine.markOptionToMarket({ side: 'put', contract: c }, { spot: data.spot }) / 100;
+      Object.assign(e, { symbol: 'SPY', side: 'put', cut: null, vehicleCut: null, scaleOut: null, optionPnlPct: 0, optHiPct: 0, optLoPct: 0, contract: c, thesis: { ...(e.thesis || {}), driverKeys: ['shortInterest'], stopSpot: null } });
+      delete e.exitPolicy;
+      const grade = { total: -5, drivers: [{ key: 'smaStack', score: -1 }], pillars: { mechanicals: { signals: [signal] } } };
+      await engine.updatePicksAccuracyFile({ SPY: { spot: data.spot } }, new Date(ms + minutes * 60000).toISOString(), state, { SPY: grade }, { enrollNewPicks: false });
+      return JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8'));
+    };
+    const kept = await run({ key: 'shortInterest', score: 0, available: false }, 2);
+    assert.equal(kept.open.length, 1, JSON.stringify(kept.closed?.[0]?.status));
+    assert.equal(kept.open[0].thesisStatus.driversTotal, 0);
+    assert.notEqual(kept.open[0].thesisStatus.verdict, 'broken');
+    // The vote has a figure and has gone quiet: the trade closes, as before.
+    const quiet = await run({ key: 'shortInterest', score: 0, available: true }, 3);
+    assert.equal(quiet.open.length, 0);
+    assert.equal(quiet.closed[0].status, 'thesis-broken');
+  });
+  await check('record: the short interest reason counts again with a figure, or with the switch off', () => {
+    const g = (available) => ({ pillars: { mechanicals: { signals: [{ key: 'shortInterest', available }] } } }), keys = ['shortInterest', 'smaStack', 'macd'];
+    assert.deepEqual(thesisDriverKeys(keys, g(false), true), ['smaStack']);
+    assert.deepEqual(thesisDriverKeys(keys, g(true), true), ['shortInterest', 'smaStack']);
+    assert.deepEqual(thesisDriverKeys(keys, g(false), false), ['shortInterest', 'smaStack'], 'switch off = as before');
+    assert.deepEqual(thesisDriverKeys(keys, null), ['shortInterest', 'smaStack']);
+    assert.deepEqual(thesisDriverKeys(undefined, g(false)), []);
+  });
+  await check('record: a trade opened on Stocktwits alone stays open while that row is not scored', () => {
+    const live = gradeOne({ social: { msgCount24h: 20, bullishPct: 50, bearishPct: 30, sources: { stocktwits: {} } } });
+    const row = live.pillars.narrative.signals.find((s) => s.key === 'social');
+    assert.equal(row.scored, PICKS_STOCKTWITS_VOTE ? undefined : false, 'the published grade says whether the row scores');
+    assert.deepEqual(thesisDriverKeys(['social', 'smaStack'], live), PICKS_STOCKTWITS_VOTE ? ['social', 'smaStack'] : ['smaStack']);
+    const g = (scored) => ({ pillars: { narrative: { signals: [{ key: 'social', score: 0, available: true, ...(scored === false ? { scored } : {}) }] } } });
+    assert.deepEqual(thesisDriverKeys(['social'], g(false)), [], 'not scored: nothing left to go quiet');
+    assert.deepEqual(thesisDriverKeys(['social'], g(true)), ['social'], 'scored again: the reason counts');
   });
 } finally { await rm(storage, { recursive: true, force: true }); }
 

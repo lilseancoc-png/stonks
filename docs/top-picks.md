@@ -111,7 +111,7 @@ signed balance of +0.30, −1 only at −0.40, because put buying is often a hed
 ≤0.5), open-interest call/put skew (+1 above 1.5,
 −1 only below 0.5), short interest (+1 only when ≥15% of float is short AND shorts
 are covering ≥5% AND the 5-session return is positive; −1 when shares short rise
-≥5%), unusual intraday volume + direction (±1; since 2026-11-17 the session so
+≥5%; no vote without a share-of-float figure, so none on funds), unusual intraday volume + direction (±1; since 2026-11-17 the session so
 far against the measured intraday curve, see "Intraday volume read").
 
 **Fundamentals** (slower, but the *event* signals still move fast):
@@ -223,7 +223,7 @@ Top Picks observation.
 **Narrative** (light — one AI read is noisy):
 news catalyst (bullish +2 / bearish −3, asymmetric), sector narrative (±2, faded
 by lifecycle). Social sentiment (Stocktwits) is shown but not scored since
-December 23, 2026 ("Stocktwits left the grade" below).
+January 6, 2027 ("Stocktwits left the grade" below).
 
 Continuous signals retain their raw values and documented transforms in the
 payload. Price/volume dislocations use the own-series z family above; IV Cost
@@ -1342,11 +1342,11 @@ earnings dates) always sent points, so only its false zeros change there.
 `GRADE_MODEL_VERSION` moves to `2026-12-eps-surprise` with a dated Track Record
 divider; the record is not reset. No new AI call. Test: `picks-smoke.mjs`.
 
-## Stocktwits left the grade, December 23, 2026
+## Stocktwits left the grade, January 6, 2027
 
 The Narrative pillar gave a stock +1 when the newest 30 Stocktwits posts were
 35 points or more bullish (bullish minus bearish share), and -1 when they were
-35 points or more bearish. The owner dropped that point. The posts are still
+35 points or more bearish. The owner dropped that point (approved December 23, 2026). The posts are still
 read on every build and shown on the stock page, in Crowd & positioning and on
 the grade card, where the row reads "shown but not scored".
 
@@ -1359,13 +1359,18 @@ before, and did not beat it over the next 1, 2, 5 or 10 sessions (0.0, -0.1,
 -0.6 and -0.8 points, none clear of chance). Sixty sessions is a short sample.
 
 - `PICKS_STOCKTWITS_VOTE=1` (Owner Settings, Top Picks, Engine) scores it again.
-- `GRADE_MODEL_VERSION` moves to `2026-12-no-stocktwits` with a dated Track
+- `GRADE_MODEL_VERSION` moves to `2027-01-no-stocktwits` with a dated Track
   Record divider; the record is not reset.
 - An open trade that listed the Stocktwits point among its entry reasons is
-  re-scored on its other reasons (`RETIRED_SIGNAL_KEYS`), so no trade closes
+  re-scored on its other reasons (`thesisDriverKeys` skips a row marked
+  `scored: false`; the saved picks page does the same), so no trade closes
   because of this change.
+- The LEAPS score reads the Narrative pillar, so a name's LEAPS score moves by
+  the same point.
 - No AI call is added. The AI grader no longer sees a Stocktwits line, because
-  its evidence table lists only the rows that score.
+  its evidence table lists only the rows that score. A grade that moves can ask
+  for one fresh grader read, but saved reads last five hours and the change goes
+  live after the last grader run of a day, so nothing is graded twice.
 
 Test: `picks-smoke.mjs`.
 
@@ -2572,6 +2577,55 @@ New record trades carry `stockPayVersion`, and the Track Record draws a dated
 divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
 `FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
 `node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
+
+## Missing figures in the AI grader's facts, January 6, 2027
+
+The final grader's message (`buildThesisUserMessage`) read every figure with
+`pnum`, and `Number(null)` is 0. So a figure we do not have was told to the
+grader as a real zero. Funds had no analyst target and read "analyst target $0
+(-100.0% vs spot)"; a company with no P/E read "P/E 0.0"; a stock whose next
+report was more than eight days away read "the straddle already implies a ±0.0%
+move", because the build only stores that figure in the last eight days.
+
+Since this change a missing figure is left out and a real zero still shows
+(`graderFigure`). It covers EPS and revenue growth, analyst target, P/E, beta,
+RSI, the 50-day average, the 52-week range, volume, the prior 20-day levels,
+open interest and its call/put ratio, the IV percentile and z-score, the IV
+changes, the option-implied report move, the run-up into a report (a missing
+15-day figure now falls back to the 10-day one), our own sales and EPS
+forecast, and a peer report's typical move (`graderContextBuilder`). A name
+with every figure reads word for word as before, apart from the report moves
+below. The other grader blocks (crowd, credit, tastytrade, news, valuation,
+market, engines, history, memory, macro) already left a missing figure out.
+
+The same change prints report moves in percent. The store keeps them as
+fractions, and the old text printed a 6.5% option-implied move as "±0.1%" and a
+5% run-up into a report as "+0.1%". Both now read right.
+
+The short interest vote follows too (`shortInterestVote`, Owner approved December
+23, 2026). FINRA's row carries a share-of-float figure only when Yahoo gives us
+the float, and no fund has one. The vote read the missing figure as 0% of float,
+so a fund lost a point whenever shorts rose 5% and could never gain one. Now a
+missing figure falls back to Yahoo's own share-of-float figure, and with neither
+there is no vote. On the December 23 list that is all 13 funds. Eight of them had
+lost the point on FINRA's November 30 report, and three to ten (five on average)
+on each of the ten reports from July 15. Their grade rises by one point, before
+the pillar limit, the option cost and the market adjustment. A grade that crosses
+zero can move by a little more or less, but it is too small to trade on either
+side. No stock is known to change: Yahoo had the figure for every covered stock
+we could check (64 of 71). The build log prints the counts, never the names.
+
+The change must not close a trade by itself. An open trade closes when every
+reason it was opened on has gone quiet, and a vote with no figure can't speak. So
+`thesisDriverKeys` leaves the short interest reason out of that check while the
+name has no figure, as it already does for retired votes.
+
+Switch: Owner Settings `PICKS_GRADER_SKIP_MISSING` (Engine hooks, on by
+default; off = the text as before). New record trades carry `gaps` at the end
+of the grader context stamp (`2027-01-06-full:...,gaps`), and the Track Record
+draws a dated divider. No AI cost: the message gets a little shorter, and saved
+grades stay in use for their five hours, so nothing is graded again because of
+it. Test: `node scripts/grader-missing-figures-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
 

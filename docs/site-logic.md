@@ -128,7 +128,7 @@ or conviction.
 
 - unusual option flow: `+1` at an aggressive call/put ratio of 1.5 or more, `-1` only at 0.5 or less;
 - open-interest call/put skew: `+1` above 1.5, `-1` only below 0.5;
-- short interest: `+1` only when at least 15% of float is short, shorts are covering, and the 5-session return is positive; `-1` when shares short rise 5% or more;
+- short interest: `+1` only when at least 15% of float is short, shorts are covering, and the 5-session return is positive; `-1` when shares short rise 5% or more; no vote without a share-of-float figure, so none on funds;
 - unusual stock volume plus direction: `±1`.
 
 ### Fundamentals
@@ -153,7 +153,7 @@ ETFs suppress the entire company-fundamentals pillar. A fund does not have corpo
 - ticker news: bullish `+2`, bearish `-3`;
 - industry/sector narrative: up to `±2`, faded as the narrative lifecycle ages.
 
-Social sentiment (Stocktwits) was `±1` until 2026-12-23. It is shown, not scored
+Social sentiment (Stocktwits) was `±1` until 2027-01-06. It is shown, not scored
 (`PICKS_STOCKTWITS_VOTE=1` scores it again).
 
 The Grade tab's News pane also carries a per-ticker retail sentiment tracker.

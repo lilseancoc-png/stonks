@@ -19556,7 +19556,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -19579,7 +19579,7 @@ export {
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -19801,12 +19801,12 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2026-12-22: the Earnings surprise vote reads Yahoo's surprise in the right
 // unit again (yahooEpsRow). Since 2026-09-07 a 20% beat was read as 0.2%, so the
 // vote was 0 for every stock.
-// 2026-12-23: Stocktwits no longer adds or takes a point in the Narrative
-// pillar (Owner decision). PICKS_STOCKTWITS_VOTE=1 brings the point and the
+// 2027-01-06: Stocktwits no longer adds or takes a point in the Narrative
+// pillar (Owner decision 2026-12-23). PICKS_STOCKTWITS_VOTE=1 brings the point and the
 // older tag back.
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : `${PICKS_STOCKTWITS_VOTE ? "2026-12-eps-surprise" : "2026-12-no-stocktwits"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
+  : `${PICKS_STOCKTWITS_VOTE ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
@@ -19819,7 +19819,17 @@ export const NEWS_READ_VERSION = newsReadVersion(process.env);
 // Signal keys the grade no longer scores. Open trades whose entry drivers
 // include them skip those keys in the thesis re-score (see the thesis check
 // in updatePicksAccuracyFile).
-export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek", ...(PICKS_STOCKTWITS_VOTE ? [] : ["social"])]);
+export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek"]);
+// The entry drivers an open trade is re-scored on. Leaves out the retired votes
+// and, since 2027-01-06, the votes that can't speak today, which is not the same
+// as going quiet, so they must not close a trade opened while they could: a row
+// shown but not scored (`scored: false`, the Stocktwits row), and the short
+// interest vote when today's grade has no figure for the name (every fund).
+export function thesisDriverKeys(driverKeys, grade, skipMissing = PICKS_GRADER_SKIP_MISSING) {
+  const silent = new Set(Object.values(grade?.pillars || {}).flatMap((p) => p?.signals || [])
+    .filter((s) => s?.scored === false || (skipMissing && s?.key === "shortInterest" && s.available === false)).map((s) => s.key));
+  return (Array.isArray(driverKeys) ? driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k) && !silent.has(k));
+}
 // 2026-11-17 audit: the Unusual volume vote reads volume since the open
 // against the measured "normal by now" curve (lib/volume-flags.mjs), not the
 // best single window of the day. VOLUME_SESSION_READ=0 restores the window
@@ -20791,6 +20801,62 @@ export function fiveSessionReturnPct(data) {
   return then > 0 ? (now / then - 1) * 100 : null;
 }
 
+// The short interest vote. FINRA's row has no share-of-float figure when Yahoo
+// gives us no float (every fund), and pnum(null) is 0, so the vote read "0% of
+// float": the stock or fund could lose the point when shorts were building and
+// never gain one. Since 2027-01-06 (Owner approved 2026-12-23) a missing figure
+// falls back to Yahoo's own share-of-float figure, and with neither there is no
+// vote. Same switch as the grader's missing figures; off = the vote as before.
+export function shortInterestVote(data, skipMissing = PICKS_GRADER_SKIP_MISSING) {
+  const val = graderFigure(skipMissing);
+  const f = data?.fundamentals || {};
+  const finraSi = f.shortInterest || null;
+  const siCurrent = shortInterestIsCurrent(finraSi?.settlementDate || f.dateShortInterest);
+  const si = siCurrent ? (val(finraSi?.percentFloat) ?? val(f.shortPercentOfFloat)) : null;
+  const sNow = val(finraSi?.sharesShort) ?? val(f.sharesShort);
+  const sPrev = val(finraSi?.priorSharesShort) ?? val(f.sharesShortPriorMonth);
+  const dtc = val(finraSi?.daysToCover) ?? val(f.shortRatio);
+  const siChange = val(finraSi?.changePct)
+    ?? (sNow != null && sPrev > 0 ? (sNow / sPrev - 1) * 100 : null);
+  let vote = 0, value = null, ok = false;
+  if (si != null) {
+    ok = true;
+    const siBits = [r1(si) + "% float"];
+    if (dtc != null) siBits.push(r1(dtc) + "d cover");
+    if (siChange != null) siBits.push((siChange >= 0 ? "+" : "") + r1(siChange) + "% vs prior");
+    // High short interest alone is, on average, a bearish predictor — shorts
+    // tend to be right. A squeeze read needs its trigger: heavy SI (≥15% of
+    // float) AND shorts covering (≥5% fewer shares short) AND price rising
+    // (positive 5-session return). Shorts building (≥5% more) stays −1.
+    const covering = sNow != null && sPrev != null && sPrev > 0 && sNow < sPrev * 0.95;
+    const building = sNow != null && sPrev != null && sPrev > 0 && sNow > sPrev * 1.05;
+    const ret5 = fiveSessionReturnPct(data);
+    if (building) vote = -1;
+    else if (si >= 15 && covering && ret5 != null && ret5 > 0) vote = 1;
+    if (ret5 != null) siBits.push((ret5 >= 0 ? "+" : "") + r1(ret5) + "% 5d");
+    value = siBits.join(" · ");
+  }
+  const note = skipMissing && siCurrent && si == null
+    ? "No share-of-float figure for this name (funds have none), so no vote"
+    : finraSi
+      ? `FINRA twice-monthly snapshot${finraSi.settlementDate ? ` · ${finraSi.settlementDate}` : ""}; squeeze needs ≥15% short + covering + 5d up`
+      : "Squeeze needs ≥15% short + covering + 5d up";
+  return { vote, value, note, ok };
+}
+
+// Counts for the build log (never names): covered funds and stocks with no
+// share-of-float figure, and how many of them the old vote took a point from.
+export function shortFloatGaps(chains, symbols = TICKERS) {
+  const out = { funds: 0, stocks: 0, lifted: 0 };
+  for (const sym of symbols) {
+    const before = shortInterestVote(chains?.[sym], false);
+    if (!before.ok || shortInterestVote(chains?.[sym], true).ok) continue;
+    out[SECTORS[sym] === "ETF" || CORP_FUND_SYMS.has(sym) ? "funds" : "stocks"]++;
+    if (before.vote < 0) out.lifted++;
+  }
+  return out;
+}
+
 function scoreMechanicals(sym, data, unusualPayload) {
   const out = [];
 
@@ -20826,37 +20892,8 @@ function scoreMechanicals(sym, data, unusualPayload) {
   out.push(sig("oiSkew", "Open interest C/P", oiScore, oiVal, "Call vs put open interest", !!oi));
 
   // Short interest (squeeze setup / unwind).
-  const f = data?.fundamentals || {};
-  const finraSi = f.shortInterest || null;
-  const siCurrent = shortInterestIsCurrent(finraSi?.settlementDate || f.dateShortInterest);
-  const si = siCurrent ? (pnum(finraSi?.percentFloat) ?? pnum(f.shortPercentOfFloat)) : null;
-  const sNow = pnum(finraSi?.sharesShort) ?? pnum(f.sharesShort);
-  const sPrev = pnum(finraSi?.priorSharesShort) ?? pnum(f.sharesShortPriorMonth);
-  const dtc = pnum(finraSi?.daysToCover) ?? pnum(f.shortRatio);
-  const siChange = pnum(finraSi?.changePct)
-    ?? (sNow != null && sPrev > 0 ? (sNow / sPrev - 1) * 100 : null);
-  let siScore = 0, siVal = null, siOk = false;
-  if (si != null) {
-    siOk = true;
-    const siBits = [r1(si) + "% float"];
-    if (dtc != null) siBits.push(r1(dtc) + "d cover");
-    if (siChange != null) siBits.push((siChange >= 0 ? "+" : "") + r1(siChange) + "% vs prior");
-    // High short interest alone is, on average, a bearish predictor — shorts
-    // tend to be right. A squeeze read needs its trigger: heavy SI (≥15% of
-    // float) AND shorts covering (≥5% fewer shares short) AND price rising
-    // (positive 5-session return). Shorts building (≥5% more) stays −1.
-    const covering = sNow != null && sPrev != null && sPrev > 0 && sNow < sPrev * 0.95;
-    const building = sNow != null && sPrev != null && sPrev > 0 && sNow > sPrev * 1.05;
-    const ret5 = fiveSessionReturnPct(data);
-    if (building) siScore = -1;
-    else if (si >= 15 && covering && ret5 != null && ret5 > 0) siScore = 1;
-    if (ret5 != null) siBits.push((ret5 >= 0 ? "+" : "") + r1(ret5) + "% 5d");
-    siVal = siBits.join(" · ");
-  }
-  const siNote = finraSi
-    ? `FINRA twice-monthly snapshot${finraSi.settlementDate ? ` · ${finraSi.settlementDate}` : ""}; squeeze needs ≥15% short + covering + 5d up`
-    : "Squeeze needs ≥15% short + covering + 5d up";
-  out.push(sig("shortInterest", "Short interest", clamp(siScore, -1, 1), siVal, siNote, siOk));
+  const si = shortInterestVote(data);
+  out.push(sig("shortInterest", "Short interest", si.vote, si.value, si.note, si.ok));
 
   // Unusual volume, direction-signed: prefer the hourly scanner read
   // (data.hourlyVolume, hourly-vs-20D-avg-hourly from volume-flags.json, attached
@@ -20913,7 +20950,7 @@ function scoreNarrative(sym, data, narratives, nowMs = Date.now()) {
   }
   out.push(sig("sectorNarrative", "Sector narrative", clamp(nScore, -2, 2), nVal, "Active market narrative", nOk));
 
-  // Social sentiment. Shown on the card, not scored since 2026-12-23
+  // Social sentiment. Shown on the card, not scored since 2027-01-06
   // (PICKS_STOCKTWITS_VOTE=1 scores it again).
   const so = data?.social || null;
   let soc = 0, socVal = null, socOk = false;
@@ -20921,7 +20958,9 @@ function scoreNarrative(sym, data, narratives, nowMs = Date.now()) {
     socOk = true; const net = (pnum(so.bullishPct) || 0) - (pnum(so.bearishPct) || 0); socVal = (net >= 0 ? "+" : "") + r1(net) + "%";
     if (PICKS_STOCKTWITS_VOTE) soc = net >= 35 ? 1 : net <= -35 ? -1 : 0;
   }
-  out.push(sig("social", "Social sentiment", soc, socVal, PICKS_STOCKTWITS_VOTE ? "Retail message-board net (24h)" : "Retail message-board net (24h), shown but not scored", socOk));
+  const socSig = sig("social", "Social sentiment", soc, socVal, PICKS_STOCKTWITS_VOTE ? "Retail message-board net (24h)" : "Retail message-board net (24h), shown but not scored", socOk);
+  if (!PICKS_STOCKTWITS_VOTE) socSig.scored = false;
+  out.push(socSig);
 
   const score = out.reduce((a, s) => a + s.score, 0);
   return { score, signals: out };
@@ -30344,8 +30383,16 @@ export function oddsGraderBlock(r) {
   return L.length ? `\n${L.join("\n")}` : "";
 }
 
+// Reads one figure for the grader's text: null when we do not have it. The
+// second reader is the old one, where a missing (null) figure became 0.
+const graderFigure = (skipMissing = PICKS_GRADER_SKIP_MISSING) => (skipMissing ? (x) => (x === "" ? null : pnumN(x)) : pnum);
+
 export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   const bull = side === "call";
+  // Number(null) is 0, so with plain pnum a figure we do not have read as a
+  // real zero ("P/E 0.0", "analyst target $0"). A missing figure is left out;
+  // a real 0 still shows (PICKS_GRADER_SKIP_MISSING, 0 = the text as before).
+  const val = graderFigure(extras?.skipMissing);
   const d = r.data || {};
   const f = d.fundamentals || {};
   const sym = r.sym;
@@ -30353,20 +30400,20 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   const sector = SECTORS[sym] || f.sector || "—";
   const kind = macroKindOf(sym, d);
   const profile = MACRO_PROFILES[kind] || MACRO_PROFILES.broad;
-  const spot = pnum(d.spot);
-  const pct = (x, dec = 1) => { const n = pnum(x); return n == null ? null : `${n >= 0 ? "+" : ""}${n.toFixed(dec)}%`; };
+  const spot = val(d.spot);
+  const pct = (x, dec = 1) => { const n = val(x); return n == null ? null : `${n >= 0 ? "+" : ""}${n.toFixed(dec)}%`; };
   const L = [];
   L.push(`TRADE: ${bull ? "BULLISH" : "BEARISH"} on ${name} — a 1–2 week ${bull ? "CALL" : "PUT"} options idea. Deterministic grade ${r.total >= 0 ? "+" : ""}${r.total} (conviction ${r.recommendation?.tier || "—"}).`);
   L.push(`BUSINESS: sector ${sector}; macro-kind "${kind}" — ${profile.note}.`);
 
   const t = d.technicals || {};
-  const rsi = pnum(t.rsi), hi = pnum(f.fiftyTwoWeekHigh), lo = pnum(f.fiftyTwoWeekLow);
+  const rsi = val(t.rsi), hi = val(f.fiftyTwoWeekHigh), lo = val(f.fiftyTwoWeekLow);
   const range = (spot != null && hi != null && lo != null && hi > lo) ? Math.round(((spot - lo) / (hi - lo)) * 100) : null;
   const pp = [];
   if (spot != null) pp.push(`spot $${spot.toFixed(2)}`);
   if (rsi != null) pp.push(`RSI ${rsi.toFixed(0)}`);
   if (range != null) pp.push(`${range}% of 52-wk range`);
-  if (spot != null && pnum(t.sma?.sma50) != null) pp.push(`${spot >= pnum(t.sma.sma50) ? "above" : "below"} 50D SMA`);
+  if (spot != null && val(t.sma?.sma50) != null) pp.push(`${spot >= val(t.sma.sma50) ? "above" : "below"} 50D SMA`);
   if (pp.length) L.push(`PRICE: ${pp.join(", ")}.`);
 
   // FULL EVIDENCE TABLE — the final pass sees EVERY scored signal the engine
@@ -30380,31 +30427,31 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
     const rows = (pil && Array.isArray(pil.signals) ? pil.signals : []).filter((s) => s && s.available !== false && s.score);
     if (!rows.length) continue;
     const fmtSig = (s) => `${s.label}${s.value != null ? ` (${s.value})` : ""} ${Math.sign(s.score) === sign ? "FOR" : "AGAINST"}${Math.abs(s.score) >= 2 ? "!" : ""}`;
-    L.push(`PILLAR — ${pillarNames[pk]} (score ${pnum(pil.score) >= 0 ? "+" : ""}${pil.score}): ${rows.map(fmtSig).join("; ")}.`);
+    L.push(`PILLAR — ${pillarNames[pk]} (score ${val(pil.score) >= 0 ? "+" : ""}${pil.score}): ${rows.map(fmtSig).join("; ")}.`);
   }
 
   // Technical structure & levels — the concrete map the prose should cite.
   const struct = [];
   for (const [lbl, v] of [["20D", t.sma?.sma20], ["50D", t.sma?.sma50], ["100D", t.sma?.sma100]]) {
-    const s = pnum(v);
+    const s = val(v);
     if (s != null && s > 0 && spot != null) struct.push(`${lbl} SMA $${s.toFixed(2)} (spot ${pct((spot / s - 1) * 100)})`);
   }
   // Levels from the sessions BEFORE today (technicals.srPrior). The old line
   // quoted a 20-day range that included today's own bar, so "support" was
   // often just today's low.
   const srp = priorSupportResistance(d);
-  const s20p = pnum(srp?.s20), r20p = pnum(srp?.r20);
+  const s20p = val(srp?.s20), r20p = val(srp?.r20);
   if (s20p != null && spot != null) struct.push(spot < s20p ? `broke below the prior 20-day low $${s20p.toFixed(2)}` : `prior 20-day low (support) $${s20p.toFixed(2)}`);
   if (r20p != null && spot != null) struct.push(spot > r20p ? `broke above the prior 20-day high $${r20p.toFixed(2)}` : `prior 20-day high (resistance) $${r20p.toFixed(2)}`);
-  const rvNow = pnum(t.volume?.rvol);
+  const rvNow = val(t.volume?.rvol);
   if (rvNow != null) struct.push(`volume ${rvNow.toFixed(1)}x normal`);
   const cs = r.streakRow?.current;
-  if (cs && pnum(cs.sameDays) >= 2) {
+  if (cs && val(cs.sameDays) >= 2) {
     // Name the KIND of streak (lib/streaks.mjs): a 3-day bounce below the
     // averages tends to fade, a run above them tends to keep going.
     const kind = streakReadForRow(r);
-    const dist20 = pnum(t.sma?.sma20) > 0 && spot != null ? (spot / pnum(t.sma.sma20) - 1) * 100 : null;
-    struct.push(`${cs.sameDays}-day ${cs.color} streak (${pct(cs.cumulativePct)} cumulative) — ${kind.label.toLowerCase()}${dist20 != null ? `, ${pct(dist20)} vs the 20-day average` : ""}${cs.volumeTrend ? `, volume ${cs.volumeTrend}` : ""}`);
+    const dist20 = val(t.sma?.sma20) > 0 && spot != null ? (spot / val(t.sma.sma20) - 1) * 100 : null;
+    struct.push(`${cs.sameDays}-day ${cs.color} streak${pct(cs.cumulativePct) != null ? ` (${pct(cs.cumulativePct)} cumulative)` : ""} — ${kind.label.toLowerCase()}${dist20 != null ? `, ${pct(dist20)} vs the 20-day average` : ""}${cs.volumeTrend ? `, volume ${cs.volumeTrend}` : ""}`);
   }
   if (struct.length) L.push(`TECHNICAL STRUCTURE: ${struct.join("; ")}.`);
   // The code chart read (lib/technical-analysis.mjs, PICKS_GRADER_CHART):
@@ -30418,26 +30465,26 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // expiry; the gamma score flags squeeze fuel.
   const oiRow = d.oiTrackerRow;
   if (oiRow && (oiRow.callWall || oiRow.putWall)) {
-    const wall = (w) => `$${w.strike}${pnum(w.oi) != null ? ` (${Math.round(w.oi).toLocaleString("en-US")} OI)` : ""}`;
+    const wall = (w) => `$${w.strike}${val(w.oi) != null ? ` (${Math.round(w.oi).toLocaleString("en-US")} OI)` : ""}`;
     const ob = [];
-    if (oiRow.callWall && pnum(oiRow.callWall.strike) != null) ob.push(`call wall ${wall(oiRow.callWall)}`);
-    if (oiRow.putWall && pnum(oiRow.putWall.strike) != null) ob.push(`put wall ${wall(oiRow.putWall)}`);
-    if (pnum(oiRow.cpRatio) != null) ob.push(`total OI ${pnum(oiRow.cpRatio).toFixed(2)} C/P`);
-    if (pnum(oiRow.score) != null && oiRow.score > 0) ob.push(`gamma-squeeze score ${oiRow.score}/5${oiRow.flagged ? " — flagged" : ""}`);
+    if (oiRow.callWall && val(oiRow.callWall.strike) != null) ob.push(`call wall ${wall(oiRow.callWall)}`);
+    if (oiRow.putWall && val(oiRow.putWall.strike) != null) ob.push(`put wall ${wall(oiRow.putWall)}`);
+    if (val(oiRow.cpRatio) != null) ob.push(`total OI ${val(oiRow.cpRatio).toFixed(2)} C/P`);
+    if (val(oiRow.score) != null && oiRow.score > 0) ob.push(`gamma-squeeze score ${oiRow.score}/5${oiRow.flagged ? " — flagged" : ""}`);
     if (ob.length) L.push(`OI POSITIONING (next 2 weeklies + next monthly${oiRow.scannedAt ? `, as of ${String(oiRow.scannedAt).slice(0, 10)}` : ""}): ${ob.join("; ")} — heavy walls often act as near-term magnets/resistance into expiry.`);
   }
 
   const fb = [];
   if (pct(f.earningsGrowthYoy) != null) fb.push(`EPS growth ${pct(f.earningsGrowthYoy)} YoY`);
   if (pct(f.revenueGrowthYoy) != null) fb.push(`revenue ${pct(f.revenueGrowthYoy)} YoY`);
-  if (pnum(f.targetMeanPrice) != null && spot != null) fb.push(`analyst target $${pnum(f.targetMeanPrice).toFixed(0)} (${pct((pnum(f.targetMeanPrice) / spot - 1) * 100)} vs spot)`);
+  if (val(f.targetMeanPrice) != null && spot != null) fb.push(`analyst target $${val(f.targetMeanPrice).toFixed(0)} (${pct((val(f.targetMeanPrice) / spot - 1) * 100)} vs spot)`);
   const g = d.aiSignals?.guidance?.direction; if (g && g !== "none") fb.push(`guidance ${g}`);
-  if (pnum(f.trailingPE) != null) fb.push(`P/E ${pnum(f.trailingPE).toFixed(1)}`);
+  if (val(f.trailingPE) != null) fb.push(`P/E ${val(f.trailingPE).toFixed(1)}`);
   const fcfRead = fcfForScore(f);
   if (fcfRead.value != null) fb.push(`FCF ${fcfRead.value >= 0 ? "positive" : "negative"}${fcfRead.basis === "after-stock-pay" ? " after stock pay" : ""}`);
-  if (pnum(f.shortPercentOfFloat) != null && pnum(f.shortPercentOfFloat) >= 10) fb.push(`short interest ${pnum(f.shortPercentOfFloat).toFixed(0)}% of float`);
-  if (pnum(f.dividendYield) != null && pnum(f.dividendYield) > 0) fb.push(`div yield ${pnum(f.dividendYield).toFixed(1)}%`);
-  if (pnum(f.beta) != null) fb.push(`beta ${pnum(f.beta).toFixed(2)}`);
+  if (val(f.shortPercentOfFloat) != null && val(f.shortPercentOfFloat) >= 10) fb.push(`short interest ${val(f.shortPercentOfFloat).toFixed(0)}% of float`);
+  if (val(f.dividendYield) != null && val(f.dividendYield) > 0) fb.push(`div yield ${val(f.dividendYield).toFixed(1)}%`);
+  if (val(f.beta) != null) fb.push(`beta ${val(f.beta).toFixed(2)}`);
   if (fb.length) L.push(`FUNDAMENTALS: ${fb.join(", ")}.`);
   const traj = r.pillars?.fundamentals?.trajectory;
   if (traj && traj.dir) L.push(`FUNDAMENTALS TRAJECTORY: ${traj.dir}${traj.confidence ? ` (${traj.confidence} confidence)` : ""}${traj.reason ? ` — ${traj.reason}` : ""}.`);
@@ -30460,23 +30507,26 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // (surprise vs the next-session move), plus the upcoming print with the
   // straddle-implied move when the market is already pricing one.
   const hx = d.earningsHx;
+  // The store keeps report moves and run-ups as fractions (0.065 = 6.5%). The
+  // text before 2027-01-06 printed them as points, 100 times too small.
+  const move = (x) => (extras?.skipMissing ?? PICKS_GRADER_SKIP_MISSING ? asPctPoints(val(x), "fraction") : val(x));
   if (hx && Array.isArray(hx.events) && hx.events.length) {
     const evs = hx.events.slice(-4).map((e) =>
       `${String(e.date).slice(0, 10)}: ${e.surprisePct != null ? `EPS surprise ${pct(asPctPoints(e.surprisePct, "points"))}` : "surprise n/a"}${e.movePct != null ? `, stock ${pct(asPctPoints(e.movePct))} next session` : ""}`);
     L.push(`EARNINGS TRACK RECORD: ${evs.join(" | ")}.`);
   }
   if (hx && hx.next && hx.next.date) {
-    L.push(`NEXT EARNINGS: ${String(hx.next.date).slice(0, 10)}${hx.next.session && hx.next.session !== "TBD" ? ` (${hx.next.session})` : ""}${pnum(hx.next.daysUntil) != null ? `, ${hx.next.daysUntil}d out` : ""}${pnum(hx.next.impliedMovePct) != null ? ` — the straddle already implies a ±${pnum(hx.next.impliedMovePct).toFixed(1)}% move` : ""}.`);
+    L.push(`NEXT EARNINGS: ${String(hx.next.date).slice(0, 10)}${hx.next.session && hx.next.session !== "TBD" ? ` (${hx.next.session})` : ""}${val(hx.next.daysUntil) != null ? `, ${hx.next.daysUntil}d out` : ""}${move(hx.next.impliedMovePct) != null ? ` — the straddle already implies a ±${move(hx.next.impliedMovePct).toFixed(1)}% move` : ""}.`);
   } else if (f.nextEarningsDate) L.push(`NEXT EARNINGS: ${String(f.nextEarningsDate).slice(0, 10)}`);
   // Pre-earnings drift — how this name historically trades INTO its prints
   // (per-print pre15Pct/pre10Pct run-ups from the earnings-history store) plus
   // the live run-up into the upcoming one. Only when the print is close enough
   // that a 1–2 week hold overlaps the run-up window; the store holds 4–8 prints,
   // so the count rides the line and the grader weighs it as a tendency.
-  const nextDays = pnum(hx?.next?.daysUntil);
+  const nextDays = val(hx?.next?.daysUntil);
   if (hx && hx.next && nextDays != null && nextDays <= PICKS_THESIS_DRIFT_DAYS) {
     const runs = (Array.isArray(hx.events) ? hx.events : [])
-      .map((e) => ({ v: pnum(e.pre15Pct) ?? pnum(e.pre10Pct), t: earningsRunupTrend(e.pre10Pct, e.pre15Pct) }))
+      .map((e) => ({ v: move(e.pre15Pct) ?? move(e.pre10Pct), t: earningsRunupTrend(e.pre10Pct, e.pre15Pct) }))
       .filter((x) => x.v != null && x.t);
     const db = [];
     if (runs.length) {
@@ -30485,7 +30535,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
       const avg = runs.reduce((a, x) => a + x.v, 0) / runs.length;
       db.push(`ran higher into ${up} and lower into ${down} of its last ${runs.length} print${runs.length === 1 ? "" : "s"} (avg ${pct(avg)} over the ~3 trading weeks before each; small sample — a tendency, not a law)`);
     }
-    const soFar = pnum(hx.next.pre15Pct) ?? pnum(hx.next.pre10Pct);
+    const soFar = move(hx.next.pre15Pct) ?? move(hx.next.pre10Pct);
     if (soFar != null) db.push(`current run-up into this print: ${pct(soFar)} so far`);
     if (db.length) L.push(`PRE-EARNINGS DRIFT (the hold window overlaps the run-up into the ${String(hx.next.date).slice(0, 10)} print): ${db.join("; ")}.`);
   }
@@ -30493,7 +30543,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // point forecast) when this name reports inside the hold.
   const efc = extras.earningsForecast;
   if (efc && nextDays != null && nextDays <= PICKS_THESIS_DRIFT_DAYS) {
-    const rev = pnum(efc.outputs?.revenue), base = pnum(efc.baseline?.revenue), eps = pnum(efc.outputs?.eps);
+    const rev = val(efc.outputs?.revenue), base = val(efc.baseline?.revenue), eps = val(efc.outputs?.eps);
     const bits = [];
     const money = (v) => Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : `$${(v / 1e6).toFixed(0)}M`;
     // The baseline is the same fiscal quarter a year ago when the history has
@@ -30528,7 +30578,7 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
     L.push(`MACRO CALENDAR (scheduled vol events inside the trade horizon — a 1–2 week hold rides THROUGH these; weigh them in your outlook, invalidation and entry call): ${cal.map((e) => `${e.label} ${e.date} (${e.daysOut === 0 ? "today" : `${e.daysOut}d`})`).join(" · ")}.`);
   }
 
-  const ivp = pnum(d.ivRank?.pctile), ivz = pnum(d.ivRank?.z);
+  const ivp = val(d.ivRank?.pctile), ivz = val(d.ivRank?.z);
   // Window mirrors selectStrategy's earningsSoon (strictly future) so the IV
   // prose can't tell the model "defined-risk into the event" after the print.
   const eventSoon = !!(f.nextEarningsDate && (() => { const ed = etDaysUntil(f.nextEarningsDate); return ed != null && ed >= 0 && ed <= PICKS_STRATEGY_EARNINGS_DAYS; })());
@@ -30556,13 +30606,13 @@ export function buildThesisUserMessage(r, side, macroRegime, extras = {}) {
   // which way it's being REpriced — climbing IV into no scheduled event often
   // means positioning ahead of news; bleeding IV cheapens premium.
   const ivr = extras?.ivRow;
-  if (ivr && (pnum(ivr.chg1dPct) != null || pnum(ivr.chg5dPct) != null || pnum(ivr.chg20dPct) != null)) {
+  if (ivr && (val(ivr.chg1dPct) != null || val(ivr.chg5dPct) != null || val(ivr.chg20dPct) != null)) {
     const im = [];
-    if (pnum(ivr.chg1dPct) != null) im.push(`1d ${pct(ivr.chg1dPct)}`);
-    if (pnum(ivr.chg5dPct) != null) im.push(`5d ${pct(ivr.chg5dPct)}`);
-    if (pnum(ivr.chg20dPct) != null) im.push(`20d ${pct(ivr.chg20dPct)}`);
+    if (val(ivr.chg1dPct) != null) im.push(`1d ${pct(ivr.chg1dPct)}`);
+    if (val(ivr.chg5dPct) != null) im.push(`5d ${pct(ivr.chg5dPct)}`);
+    if (val(ivr.chg20dPct) != null) im.push(`20d ${pct(ivr.chg20dPct)}`);
     const tags = [];
-    if (pnum(ivr.risingStreak) != null && ivr.risingStreak >= 2) tags.push(`${ivr.risingStreak} straight rising sessions`);
+    if (val(ivr.risingStreak) != null && ivr.risingStreak >= 2) tags.push(`${ivr.risingStreak} straight rising sessions`);
     if (ivr.tier) tags.push(`"${ivr.tier}" trend tier`);
     else if (ivr.elevated) tags.push("elevated vs its own history");
     L.push(`IV MOMENTUM: ${im.join(", ")}${tags.length ? ` — ${tags.join("; ")}` : ""}.`);
@@ -30944,23 +30994,24 @@ export function aiGraderCandidates(preScored, macroBackdrop, opts = {}) {
 // followers); opts.earningsForecast: earnings-forecast.json's payload.
 export const GRADER_PEER_EVENT_DAYS = 14;
 export function graderContextBuilder(opts = {}) {
+  const val = graderFigure(opts.skipMissing);
   const peers = {};
   for (const ev of Array.isArray(opts.spillover?.upcoming) ? opts.spillover.upcoming : []) {
     const d = pnum(ev?.daysUntil);
     if (!ev?.driver || d == null || d < 0 || d > GRADER_PEER_EVENT_DAYS) continue;
     for (const f of Array.isArray(ev.followers) ? ev.followers : []) {
       if (!f?.follower || !f.pairQualified) continue;
-      (peers[f.follower] ||= []).push({ driver: ev.driver, date: ev.date, session: ev.session || null, daysUntil: d, expMovePct: pnum(f.expB) ?? pnum(f.expA), impliedMovePct: pnum(ev.impliedMovePct) });
+      (peers[f.follower] ||= []).push({ driver: ev.driver, date: ev.date, session: ev.session || null, daysUntil: d, expMovePct: val(f.expB) ?? val(f.expA), impliedMovePct: val(ev.impliedMovePct) });
     }
   }
   const forecasts = {};
   for (const c of Array.isArray(opts.earningsForecast?.companies) ? opts.earningsForecast.companies : []) {
     const fc = c?.forecast;
-    if (!(c?.symbol && fc && fc.status !== "stale" && pnum(fc.outputs?.revenue) != null)) continue;
+    if (!(c?.symbol && fc && fc.status !== "stale" && val(fc.outputs?.revenue) != null)) continue;
     // The AI grader keeps reading the forward-tested rule. A rule promoted by
     // the Earnings Forecast history test changes the Owner page only, until
     // the Owner asks for it here too (2026-11-16).
-    forecasts[c.symbol] = fc.history?.active && pnum(fc.history.prior?.revenue) != null
+    forecasts[c.symbol] = fc.history?.active && val(fc.history.prior?.revenue) != null
       ? { ...fc, outputs: { ...fc.outputs, revenue: fc.history.prior.revenue, eps: fc.history.prior.eps ?? null } }
       : fc;
   }
@@ -32362,8 +32413,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Votes retired from the grade (RETIRED_SIGNAL_KEYS) can never fire
       // again, so they must not count as "gone quiet" on trades opened
       // before the change — a trade whose drivers were all retired votes
-      // would otherwise close as thesis-broken the next build.
-      const driverKeys = (Array.isArray(e.thesis.driverKeys) ? e.thesis.driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k));
+      // would otherwise close as thesis-broken the next build. The same goes
+      // for a short interest vote with no figure (thesisDriverKeys).
+      const driverKeys = thesisDriverKeys(e.thesis.driverKeys, g);
       let driversActive = null, gradeNow = null, gradeFlip = false;
       if (g) {
         const supportSign = isCall ? 1 : -1;
@@ -42105,6 +42157,8 @@ async function main() {
     `  · market structure ${marketStructureCount}/${TICKERS.length} tickers` +
     (marketStructure.errors.length ? ` (carried last-good after ${marketStructure.errors.join("; ")})` : ""),
   );
+  const floatGaps = shortFloatGaps(chains);
+  console.log(`  · no share-of-float figure for ${floatGaps.funds} funds and ${floatGaps.stocks} stocks: ${PICKS_GRADER_SKIP_MISSING ? "no short interest vote" : "read as 0%"} (short interest rose 5%+ in ${floatGaps.lifted} of them)`);
   // Fetch the macro backdrop (10Y yield + DXY) BEFORE per-ticker AI judgments
   // so the fallback paragraph (used when a ticker has no readable articles)
   // can quote live macro values instead of returning an empty take.
