@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-23
+
+### Fixed
+
+- Sports fixes left from the December 16 check: Player stats keeps NBA Cup games in a player's last 5 / 10 / 20 games (the season view still counts regular-season games only); the Sports data chip says when the last PrizePicks line scan failed or is over 20 hours old (NBA and NFL; MLB and soccer skip idle scans, so only a failed read counts there); Best bets on a day with no game left links the next day with games (and back); the spread and total list says a book's own price is used where one is stored; team stats say runs for MLB and goals for soccer; and "1 wins" reads "1 win". The audit coverage map counts `/mcp/sports` as the MCP function. No AI, no new request.
+
 ## 2026-12-22
 
 ### Added
