@@ -114,6 +114,22 @@ try {
   check(!(await down.page.locator('#start-failed').isVisible()), 'and its Try again reloads the page');
   await down.context.close();
 
+  // A refresh that fails keeps the good copy, and the date line keeps ageing ------
+  mode.data = { ...data, 'leaps-picks.json': { builtAtIso: at(2), picks: [] } };
+  const old = await openTab(browser, server.base, { tab: 'leaps', now: Date.now() });
+  const line = old.page.locator('#freshness-text');
+  await old.page.waitForFunction(() => /Updated 2 hours ago/.test(document.getElementById('freshness-text').textContent), null, { timeout: 10000 });
+  mode.data = { ...data, 'leaps-picks.json': null };
+  server.asks.data.length = 0;
+  await old.page.clock.fastForward(3 * H);
+  await old.page.evaluate(() => { document.querySelector('[data-page-tab="calendar"]').click(); document.querySelector('[data-page-tab="leaps"]').click(); });
+  await settle(old.page, 800);
+  check(server.asks.data.includes('leaps-picks.json'), 'coming back after three hours asks for the file again: ' + server.asks.data);
+  check(!(await old.page.locator('#page-pane-leaps .state-box.is-failed').count()), 'the failed refresh keeps the good copy');
+  check(/Updated 5 hours ago/.test(await line.innerText()), 'and its date line says how old it is: ' + await line.innerText());
+  await old.context.close();
+  mode.data = data;
+
   // Folded intros ------------------------------------------------------------------
   const intro = async (width) => {
     const s = await openTab(browser, server.base, { width, height: 844, tab: 'unified-signal-engine' });
