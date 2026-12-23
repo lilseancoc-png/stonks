@@ -757,6 +757,17 @@ async function main() {
     eq(log, Tn.mergeInputDays([], evRows), "days the ledger dropped are kept as they were");
   }
   {
+    // Four tries to earn a place: an input that never proved itself is done,
+    // one that did is tested on for as long as it keeps passing.
+    const all = sessions("2026-05-04", 126 * 6), tests = {};
+    const days = all.map((d, i) => ({ d, ic: { luck: (Math.floor(i / 5) % 2 ? 1 : -1) * 0.1 + 0.01, real: 0.2 + 0.05 * Math.sin(i), late: i < 126 * 3 ? (Math.floor(i / 5) % 2 ? 0.1 : -0.1) : 0.2 + 0.05 * Math.sin(i) } }));
+    let e = null;
+    for (let k = 1; k <= 6; k++) e = Tn.inputEvidence(days.slice(0, 126 * k), { tests, today: all[126 * k - 1] });
+    eq([tests.luck.n, tests.luck.verdict, e.luck.over, e.luck.proven, e.luck.watch], [4, null, true, null, null], "no fifth try");
+    eq([tests.real.n, tests.real.verdict, e.real.over ?? false], [6, "up", false], "a proven input is still tested");
+    eq([tests.late.n, tests.late.verdict], [6, "up"], "proven on its fourth try, tested on");
+  }
+  {
     // An average over the 0.03 line in both halves that swings from day to
     // day: the old rule called it proven, the t value does not.
     const shaky = [];

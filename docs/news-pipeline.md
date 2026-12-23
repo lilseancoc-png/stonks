@@ -398,7 +398,12 @@ Each event gets one row with its type, surprise, confidence, source tier and the
 stock's 1, 5, 10 and 20-session moves after the market (beta × SPY) and the
 sector are taken out (`residualMovesOn` in `lib/grade-research.mjs`, the grade
 research's own code, so there is one outcome tracker). Two items of one type on
-one name inside three sessions count once. 400 days, 6,000 rows at most.
+one name inside three sessions count once. Every row is kept whole for 90 days
+(`NEWS_EVENT_DETAIL_DAYS`, the longest any reader looks back); after that only
+the rows a measure can score (new, with a direction) stay, without their long
+text, up to 400 days. Until 2026-12-23 the log was cut at its newest 6,000 rows,
+about 22 trading days at the live rate, so a test of 126 days could never have
+ended; 40,000 is now only a guard on the file's size.
 
 `measureNewsEvents` reads each type against a bar written before the first row:
 30+ counted events, the 10-session residual (signed by the surprise) the same

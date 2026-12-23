@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {
   NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_TYPES, newsEventsEnabled, cleanNewsEvents, filingHardEvents, filingsFor, callChangesFor,
-  eventInputsBlock, eventInputsKey, moveSince, moveText, updateNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, countedEvents,
+  eventInputsBlock, eventInputsKey, moveSince, moveText, updateNewsEventLog, trimEventRows, measureNewsEvents, newsEventsEvidenceTest, countedEvents,
   impactOf, withImpact, pricedCheck, dailyVolPct, reviewList, engineEvents, longEvents, valuationPreset, eventNovelty, NEWS_EVENTS_VERSION,
 } from "../lib/news-events.mjs";
 import { eventBlock } from "../lib/engines/config.mjs";
@@ -158,6 +158,35 @@ test("measurement: a type passes only with 30+, the same sign in both halves, t 
   for (const r of rows) if (r.type === "guidance" && r.seen > "2026-08-15") r.m["10"].res = -9;
   assert.equal(of(at("2026-10-20"), "guidance").status, "pass"); assert.equal(JSON.stringify(book["news:guidance"]), kept, "a verdict is never worked out again");
   assert.ok(of(at("2026-10-20"), "product").n < 12, "a type that failed starts over on the events after its verdict");
+});
+
+// The live rate (December 2026): about 266 rows a trading day, 69 of them new
+// with a direction. A 6,000-row cap held 22 trading days of that, so no type
+// could ever span its 126.
+test("event log: at the live rate a type still gets its 126 days, and the readers their 90", () => {
+  const cal = [];
+  for (let d = Date.parse("2026-11-30T12:00:00Z"); cal.length < 190; d += 86400000) if (new Date(d).getUTCDay() % 6) cal.push(new Date(d).toISOString().slice(0, 10));
+  const today = cal[180], rows = [];
+  cal.slice(0, 180).forEach((seen, i) => {
+    for (let j = 0; j < 266; j++) {
+      const can = j < 69;
+      rows.push({ id: `S${j}|x|${i}`, sym: `S${j}`, seen, at: `${seen}T12:00:00Z`, seenAt: `${seen}T15:00:00Z`, type: NEWS_EVENT_TYPES[j % 11], novelty: can ? "new" : "known", confidence: "high", surprise: can || j % 2 ? 1 : 0, impact: "high", horizon: "quarters", title: `Story ${i}-${j}`, detail: "a line", why: ["a reason"], src: { kind: "headline", tier: "wire", text: true, link: "https://example.com/x" }, m: i < 170 ? { 10: { raw: 0, res: ((i * 7 + j * 13) % 9) - 4 } } : {} });
+    }
+  });
+  const { log } = updateNewsEventLog({ rows }, { builtAtIso: `${today}T16:00:00Z`, today, series: {}, sectors: {} });
+  const back90 = new Date(Date.parse(`${today}T12:00:00Z`) - 90 * 86400000).toISOString().slice(0, 10);
+  assert.equal(log.rows.filter((r) => r.seen >= back90).length, rows.filter((r) => r.seen >= back90).length, "every row of the last 90 days stays");
+  assert.ok(log.rows.filter((r) => r.seen >= back90).every((r) => r.detail && r.src.link), "and stays whole");
+  const old = log.rows.filter((r) => r.seen < back90);
+  assert.equal(old.length, rows.filter((r) => r.seen < back90 && r.novelty === "new").length, "older ones only when a measure can score them");
+  assert.ok(old.every((r) => !r.detail && !r.why && !r.src.link && r.title && r.src.kind && r.src.text === true && r.m), "without the long text");
+  const book = {}, m = measureNewsEvents(log, { spyDates: cal, verdicts: book, judge: true, today });
+  assert.ok(m.types.every((t) => t.days >= 126 && t.verdict), "every type is judged");
+  assert.equal(JSON.stringify(trimEventRows(log.rows, today)), JSON.stringify(log.rows), "trimming again changes nothing");
+  // Past the size guard the oldest rows no measure can score go first.
+  const tight = trimEventRows(rows.slice(-600), today, { maxRows: 300 });
+  assert.equal(tight.length, 300); assert.equal(tight.filter((r) => r.novelty === "new").length, rows.slice(-600).filter((r) => r.novelty === "new").length);
+  assert.equal(trimEventRows([{ ...rows[0], seen: "2025-01-02" }], today).length, 0, "nothing past 400 days");
 });
 
 // --- news against open trades ---------------------------------------------------------
