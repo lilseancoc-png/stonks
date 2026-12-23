@@ -20,6 +20,15 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-23
+
+### Changed
+- **Claude Sonnet 5.6 writes the stories, Briefs and earnings-call summaries** (Owner approved, $0.10 to $0.35 a day): same price per word as 5.5, but it always thinks before it writes. The Top Picks grader and every other Sonnet job stay on 5.5. Its thinking may add at most $0.30 a day (`AI_WRITEUPS_EXTRA_USD`), then the three go back to 5.5 until the next day; a write-up it cannot finish is asked once more on 5.5. Off switch `AI_WRITEUPS_SONNET56` (Owner Settings, AI & cost). (`scripts/insight-provider.mjs`, `scripts/build.mjs`)
+
+### Fixed
+- **Fewer stock news reads fall to the Gemini backup**: 74 of 1,242 did in the days measured, because the build started 30 Claude calls in the same instant and gave up after one wait. Calls now start 2 seconds apart (`AI_CLAUDE_PACING`) and a busy Claude is asked again up to three times. Same calls, same price.
+- **Fewer Sports paragraphs are thrown away**: 1,679 of 5,210 were, December 10 to 22. The facts name teams by code, and the check counted a team's full name as made up. Haiku now gets the full names, a paragraph that fails the check is asked once more with what was wrong, and the scan log counts the reasons and any call errors. After three failed scans on the same facts it stops trying. (`lib/sports/ai-notes.mjs`)
+
 ## 2026-12-22
 
 ### Added
