@@ -265,6 +265,9 @@ const full = run(m, engines, picks);
   // Without run prices the same trade waits for the day's bar.
   const late = run(exit, { open: [], closed: [gone] }, null, null, outIso.replace("20:30", "19:00"));
   ok(late.waiting === 1 && !late.file.rows.length && !late.file.skipped.length, "a trade with no price for its day waits");
+  // Bought just after midnight ET with no run prices: the last close, not the open still to come.
+  const night = shareTrade(m, "S05", { entryDate: `${days[I0]}T06:30:00.000Z`, contract: { structure: "shares", mid: px(m, "S05", I0 - 1), shares: 1, costPct: 0.1 }, optionPnlPct: r1(move(m, "S05", I0 - 1, I1, "c") - 0.1) });
+  near(only(run(m, { closed: [night] })).spy, move(m, "SPY", I0 - 1, I1, "c"), 0.006, "an overnight buy is measured from the last close");
   // Today's half-made bar is in the chart: it is no close.
   const half = at(m, day + 1, 0), early = run(half, { open: [], closed: [gone] }, null, null, `${days[day]}T21:00:00.000Z`.replace("21:00", "18:00"));
   ok(half.SPY._bars.at(-1).t === days[day] && early.waiting === 1, "today's unfinished bar is not read as a close");

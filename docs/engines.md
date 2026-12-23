@@ -3283,7 +3283,7 @@ split part by part at each part's own date and price.
 *Prices.* The market and the list are read at the trade's own run: the bake
 keeps each run's price of every name (as a ratio to the prior close) while an
 open trade was bought in that run. Older trades use the day's open (before
-12:45 ET) or close and are marked `basis: "daily"`. A trade with no finished
+12:45 ET, the last close before 4:00 AM ET) or close and are marked `basis: "daily"`. A trade with no finished
 bar yet waits up to 10 days, then is set aside with the reason. Top Picks are
 split at the real bid and ask result (`realFillPnlPct`), with the record's own
 result beside it. An option closed on a model price (or a pick with no real
