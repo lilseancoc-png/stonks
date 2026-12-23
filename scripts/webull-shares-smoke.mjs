@@ -373,6 +373,24 @@ await ok("shares: an engine share trade is bought as stock, held, reconciled and
   const tt = ledgerToTestTrades(ledger)[0];
   assert.equal(tt.instrument, "stock"); assert.equal(tt.fillOutcome, "filled"); assert.equal(tt.legs, "40 shares");
 });
+// Reversion's washout twin and its RSI(2) dip trial, on one stock in one run.
+// Until 2026-12-23 both had one ID, so Webull bought only the second one and
+// sold it when either closed.
+await ok("shares: an engine's own trade and its paper trial on one stock in one run are two positions", async () => {
+  const wb = fakeWebull(), own = shr("reversion", "SHR", 60, { setup: "oversold-bounce" }), trial = shr("reversion", "SHR", 33, { setup: "rsi2-dip", trial: true });
+  trial.tradeId += `-${ENGINES.reversion.setups["rsi2-dip"].idSuffix}`;
+  const step = async (er, ledger, at) => (await run({ client: wb, accountId: "PAPER1", acc: mergeEngineTrades(accOf([], [], er.builtAtIso), er, ledger, { shares: true }), ledger, nowMs: at })).ledger;
+  let ledger = await step(engOf([own, trial]), null, T0);
+  assert.deepEqual(wb.placed.map((o) => [o.side, o.quantity]), [["BUY", "60"], ["BUY", "33"]]);
+  wb.fillOpen(); ledger = await step(engOf([own, trial]), ledger, T0 + 3 * MIN);
+  assert.equal(ledger.reconciliation.status, "matched", JSON.stringify(ledger.reconciliation.alerts));
+  // The trial closes first: its 33 shares are sold, the engine's own 60 stay.
+  const built = "2026-11-20T16:02:00.000Z", one = engOf([own], [closedRow(trial)], built);
+  ledger = await step(one, ledger, T0 + 24 * H); wb.fillOpen(); ledger = await step(one, ledger, T0 + 24 * H + 3 * MIN);
+  assert.deepEqual(wb.placed.slice(2).map((o) => [o.side, o.quantity]), [["SELL", "33"]]);
+  assert.equal(ledger.trades[trial.tradeId].state, "closed"); assert.equal(ledger.trades[own.tradeId].state, "open"); assert.equal(ledger.trades[own.tradeId].openQty, 60);
+  assert.equal(ledger.reconciliation.status, "matched"); assert.ok(noShort(wb));
+});
 // A quote that has moved up `bump` (fraction) since the engine's price, so a
 // working order below the ask is replaced (the ladder's real trigger).
 const movedQuote = (bump) => async (t) => {

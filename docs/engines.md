@@ -2588,6 +2588,28 @@ shrink the engines' own trades. They still count toward the account caps
 does. Their trade IDs end `-FP` and `-CL` (`idSuffix`), so a trial and the
 engine's own share trade on the same name in the same run never share an ID.
 
+**Trade ID endings (every paper trial since 2026-12-23).** The eight older
+trials had no ending, so when one bought the same stock in the same run as its
+engine's own share trade (or an option's shares twin), both trades got one ID.
+On the bench that was the RSI(2) dip beside the washout bounce or the
+capitulation day, 241 times in 2007-2026. The Webull mirror keeps one trade per
+ID: it bought only the trial's small lot, never the engine's own shares, and
+sold it when either of the two closed. Now each has its own order and its own
+exit. New trades only: a saved trade keeps the ID it was opened with.
+
+| Engine | Trial or pooled setup: ending |
+|---|---|
+| Reversion | RSI(2) dip `RD`, channel low `CL`, extreme-fear bounce `XF` |
+| Macro | extreme-fear index funds `FI`, VIX rollover `VR`, credit ease `CE`, month-end `ME`, event desk `EV` |
+| Fundamentals | quality dip `QD` |
+| Flow | big-order buying `BO`, call volume surge `OS`, flow score `FS` |
+| Technicals | Fibonacci pullback `FP` |
+| Earnings | straddle `ST`, event desk `EV` |
+
+`T` (a core top-up) and `L2`, `L3` (dip ladder adds) belong to the book. A new
+trial needs two capital letters of its own in its engine: `engines-smoke` fails
+without them ("trade IDs").
+
 - **Fibonacci pullback** (Technicals, `ENGINES_TRIAL_FIB_PULLBACK`): an
   uptrend (price, 50-day and 200-day in order, 50-day rising) whose latest up
   leg of 4+ ATR gave back 38.2% to 65% (the lowest low of the last three
