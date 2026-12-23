@@ -193,7 +193,7 @@ try {
     check(/What the news, event.* gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
     if (shippedHasStoryGate) check(/Storyline gate/.test(gatesText), 'the gate scoreboard renders the storyline gate');
     check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
-    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
+    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for its 200 closes');
         if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
     check(/Market type/.test(text) && /10-year yield/.test(text), 'the market backdrop rendered');
     // History standing (2026-12-10, log only).

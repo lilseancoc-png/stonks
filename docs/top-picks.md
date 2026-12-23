@@ -1974,7 +1974,12 @@ were read from; the company storylines (`verdicts` in `news-storylines.json`,
 engine variants (`docs/engines.md`). Each keeps its other conditions. Only the
 daily build judges, never `regen-picks`, a build without SPY closes or a page.
 Shadow blocks are kept 160 days instead of 130 so a test's 126 days and their
-10-day results fit.
+10-day results fit. The engines page says nothing about bigger sizes or about a
+gate's skipped trades before 200 have closed (`SIZE_READ_MIN` a side,
+`GATE_READ_MIN` a kind; both were 20). Scores that only describe (the news read
+score, the gamma-wall check, the Unified Signal record) keep their own counts
+and may not move a pick or a rule: a change built on one needs a test of its own
+under this rule.
 
 Why: a test read again at every build is settled by its first lucky day.
 Measured on made-up data in which nothing predicts anything (2026-12-23; the

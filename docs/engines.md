@@ -2526,9 +2526,9 @@ Strategy engines, on; read by `engineSwitches` as `gateShadow` and passed to
 tab "What the news, event, credit, unlock and storyline gates skipped"): every engine's shadow
 trades a gate held back, by gate (`gateKindOf` reads the reason), held back /
 still open / cleared later, by engine, and options and shares apart (closed,
-won, average %, and a read once 20 of a kind have closed: the skipped trades
-lost on average = the gate helped; made money = it cost the engine those
-trades). Off: Fundamentals is looked at again next run with no shadow trade,
+won, average %, and a read once `GATE_READ_MIN` (200) of a kind have closed,
+20 until 2026-12-23: the skipped trades lost on average = the gate helped; made
+money = it cost the engine those trades). Off: Fundamentals is looked at again next run with no shadow trade,
 as before; the scoreboard still reads the other engines. No rules step (no
 real trade changes), no AI call, no new fetch; nothing reads or changes a Top
 Pick. Test: `node scripts/engines-smoke.mjs` ("gate shadows"),

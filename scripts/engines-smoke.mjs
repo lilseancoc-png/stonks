@@ -2934,17 +2934,19 @@ ok("gate shadows: a Fundamentals name the news gate holds back runs as a shadow 
   const d = ownerSettingDef("ENGINES_GATE_SHADOW"); assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build");
   assert.equal(gateKindOf("event gate: x"), "event"); assert.equal(gateKindOf("credit gate: x"), "credit"); assert.equal(gateKindOf("no free put slot"), null);
 });
-ok("gate shadows: the scoreboard reads each gate's skipped trades, options and shares apart, from 20 closes", () => {
+ok("gate shadows: the scoreboard reads each gate's skipped trades, options and shares apart, from 200 closes", () => {
   const sh = (why, pnl, shares = false, extra = {}) => ({ symbol: "X", side: "call", setup: "s", entryDate: "2026-11-01", exitDate: "2026-11-10", status: "time", outcome: pnl > 0 ? "win" : "loss", optionPnlPct: pnl, shadowWhy: why, contract: shares ? { structure: "shares" } : { strike: 1 }, ...extra });
-  const st = { engines: { reversion: { shadow: { open: [sh("event gate: e", 3)], closed: [...Array(20)].map((_, i) => sh("news gate: n", i % 2 ? -10 : -2)) } },
+  const st = { engines: { reversion: { shadow: { open: [sh("event gate: e", 3)], closed: [...Array(GATE_READ_MIN)].map((_, i) => sh("news gate: n", i % 2 ? -10 : -2)) } },
     technicals: { shadow: { open: [], closed: [sh("credit gate: c", 4, true), sh("no free slot", 50)] } } } };
   const g = gateScoreboard(st, { enabled: false });
   const k = Object.fromEntries(g.kinds.map((x) => [x.kind, x]));
-  assert.equal(g.enabled, false); assert.equal(g.held, 22, "the slot shadow is not a gate's");
-  assert.equal(k.news.options.closed, 20); assert.equal(k.news.options.avgPct, -6); assert.equal(k.news.options.read, "helped");
+  assert.equal(g.enabled, false); assert.equal(g.held, GATE_READ_MIN + 2, "the slot shadow is not a gate's");
+  assert.equal(k.news.options.closed, GATE_READ_MIN); assert.equal(k.news.options.avgPct, -6); assert.equal(k.news.options.read, "helped");
   assert.equal(k.event.open, 1); assert.equal(k.event.options.closed, 0);
   assert.equal(k.credit.shares.closed, 1); assert.equal(k.credit.shares.read, "too-few"); assert.equal(k.credit.byEngine[0].engine, "technicals");
-  assert.equal(GATE_READ_MIN, 20);
+  assert.equal(GATE_READ_MIN, 200, "the one pass rule's count of closed trades");
+  st.engines.reversion.shadow.closed.pop();
+  assert.equal(gateScoreboard(st).kinds.find((x) => x.kind === "news").options.read, "too-few", "one short of 200 says nothing yet");
   assert.deepEqual(gateScoreboard({}).kinds.map((x) => x.held), [0, 0, 0, 0, 0], "news, event, credit, and since 2026-12-22 unlock and story");
 });
 // ---- unlock gate (2026-12-22) -------------------------------------------------
