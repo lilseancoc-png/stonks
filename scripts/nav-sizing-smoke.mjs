@@ -127,7 +127,7 @@ await ok("registry: per-engine budget, whole premium, core lots, one dated rules
   // The theme cap on the account (2026-12-04): 10% of the account, a dated
   // step on the six signal engines only, none with the switch off.
   assert.equal(plan.caps.themeUsd, Math.round(plan.nav * 0.1));
-  // (Later-dated steps, such as the limits for the whole book of 2026-12-23, sit above it.)
+  // (Later-dated steps, such as the storyline pack and the limits for the whole book, sit above it.)
   let themeStep = sp.reversion.rules; while (themeStep && themeStep.date > "2026-12-04") themeStep = themeStep.before;
   assert.match(themeStep.note, /theme cap on the account/, "the newest step of its day (dated 2026-12-04, after the base's 2026-12-04 trial)");
   assert.equal(themeStep.date, "2026-12-04");

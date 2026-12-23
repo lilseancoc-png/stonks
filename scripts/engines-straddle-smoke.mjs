@@ -204,10 +204,11 @@ ok("switch: on by default, off retires it (open legs are still sold), Owner Sett
   // of 2026-12-02 on top of all of them, and one budget per signal of
   // 2026-12-03 on top of that.)
   // (The event desk trades of 2026-12-04 sit on top of all of those, and the
-  // entry EV gate, live 2026-12-04, on top of them, and the limits for the
-  // whole book of 2026-12-23 on top of everything.)
+  // entry EV gate, live 2026-12-04, on top of them, then the storyline pack of
+  // 2026-12-22 and the limits for the whole book on top of everything.)
   assert.match(ENGINES.earnings.rules.note, /^New rules \(limits for the whole book\)/);
-  const EV = ENGINES.earnings.rules.before;
+  assert.match(ENGINES.earnings.rules.before.note, /^New rules \(storyline pack\)/);
+  const EV = ENGINES.earnings.rules.before.before;
   assert.match(EV.note, /^New rules \(entry EV gate\)/);
   assert.match(EV.before.note, /^New rules: a paper trial is added, labeled unproven: the event desk's protect idea/);
   const R = EV.before.before;
