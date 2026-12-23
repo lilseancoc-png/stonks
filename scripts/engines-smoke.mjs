@@ -1057,7 +1057,7 @@ const WASHOUT = (over = {}) => baseF({ c: 90, pc: 93, sma20: 97, sma200: 85, sd2
 // Off by default: the rate-hike pause (owner, 2026-11-22). Every other fix is on.
 const DEFAULT_OFF_FIXES = new Set(["hikePause", "scaleOut"]);
 ok("fixes: the Owner Settings switches, all on by default but the rate-hike pause and scale-out", () => {
-  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate"]);
+  assert.deepEqual(ENGINE_FIX_IDS, ["retirePuts", "bounce", "size", "stockStop", "fillBasis", "riskSize", "conviction", "tecShares", "crashStand", "fearBounce", "convNoScore", "runInShares", "funPuts", "newsGate", "tapeSize", "loserBrake", "tecNoScore", "vixPause", "hikePause", "momSectors", "volTarget", "dearFull", "allocAdvise", "heldSameSide", "slotRetry", "runInEarly", "bounceSkip", "contractFit", "liquidAnd", "shareRisk", "optTimeExits", "tecNoTarget", "funPutsDown", "funShares", "funWeights", "eventGate", "creditGate", "scaleOut", "fearPutBrake", "reliefTape", "oppositeHalf", "themeCap", "dipLadder", "ivVehicle", "learnMeasure", "twinBudget", "evGate", "funSharesOnly", "funStockPay", "flowNoShortVol", "flowWallTarget", "coreResize", "storylineGate", "trendSteady", "coreWeekly"]);
   const sw = engineSwitches({});
   assert.deepEqual(sw.fixes, Object.fromEntries(ENGINE_FIX_IDS.map((id) => [id, !DEFAULT_OFF_FIXES.has(id)])));
   assert.equal(BOOK.optionUsd, 2000); assert.equal(sw.optionUsd, 2000);
@@ -3765,15 +3765,15 @@ ok("VIX and rates pack: switches, Owner Settings, rules step and the page's swit
   // The newest step on every signal engine and on Momentum and Rotation, dated 2026-11-21; Trend untouched.
   for (const id of [...FIXED_IDS.filter((x) => x !== "reversion"), "momentum"]) {
     // (The logic audit fixes, also 2026-11-21, sit on top of the signal engines.)
-    // (The core rebalance of 2026-12-22 sits on top of Momentum.)
-    const r = id === "momentum" ? ENGINES[id].rules.before : preAudit(ENGINES[id].rules);
+    // (The core rebalance of 2026-12-22 and the weekly parts of 2027-01-11 sit on top of Momentum.)
+    const r = id === "momentum" ? ENGINES[id].rules.before.before : preAudit(ENGINES[id].rules);
     assert.equal(r.date, "2026-11-21", id); assert.match(r.note, /^New rules \(VIX and rates pack\)/, id); assert.match(r.key, /\|hedge:[a-zA-Z,]+$/, id);
   }
-  assert.match(ENGINES.momentum.rules.before.note, /non-tech sector funds.*35%/);
-  for (const id of ["trend", "rotation"]) { assert.equal(ENGINES[id].rules.before.key ?? null, null, id); assert.equal(ENGINES[id].rules.before.n, 1, id); }
+  assert.match(ENGINES.momentum.rules.before.before.note, /non-tech sector funds.*35%/);
+  for (const [id, first] of [["trend", ENGINES.trend.rules.before.before], ["rotation", ENGINES.rotation.rules.before.before]]) { assert.equal(first.key ?? null, null, id); assert.equal(first.n, 1, id); }
   assert.doesNotMatch(ENGINES.reversion.rules.key, /hedge/); assert.equal(ENGINES.rotation.volTarget, undefined);
   // A running Momentum on its first rules takes the pack once.
-  const mom = engineSpecs({ coreResize: false }).momentum;
+  const mom = engineSpecs({ coreResize: false, coreWeekly: false }).momentum;
   const es = newEngineState(mom); es.rules = 1; delete es.rulesKey;
   const made = adoptRules(es, mom, TODAY);
   assert.equal(made.kind, "rules"); assert.match(made.text, /VIX and rates pack/); assert.equal(es.rules, 2); assert.equal(adoptRules(es, mom, TODAY), null);
@@ -5132,4 +5132,6 @@ ok("month-end rebalance trial (2026-12-22): window, read, one lot, sold on the m
 });
 // The monthly resize of core holdings (2026-12-22) has its own file.
 await import("./core-rebalance-smoke.mjs");
+await import("./steady-sizes-smoke.mjs");
+await import("./core-weekly-smoke.mjs");
 console.log(`${passed} engine checks passed${process.exitCode ? " (with failures)" : ""}`);

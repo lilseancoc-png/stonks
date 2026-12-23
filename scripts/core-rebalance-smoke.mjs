@@ -33,9 +33,13 @@ const momViews = (last, spots = {}, order = null) => {
 };
 
 const sw = engineSwitches({});
+// The whole engine at the month-end check, before the weekly parts of
+// 2027-01-11 (scripts/core-weekly-smoke.mjs tests the check by part).
+sw.fixes = { ...sw.fixes, coreWeekly: false };
 const base = engineSpecs(sw.fixes, sw.trials, sw.inst, sw.maxQty, sw.putMaxQty, sw.caps, sw.leads);
 const plan = navPlan({ nav: 10000000, scale: 1, factors: null, source: "webull", asOf: "2027-01-04T15:00:00Z" });
 // The volatility targets are left out here, so each lot is a round number.
+// The Trend follower's lot is its steady 85% of 10% (scripts/steady-sizes-smoke.mjs): $850,000.
 const flat = (sp) => Object.fromEntries(Object.entries(sp).map(([k, s]) => [k, s.core ? { ...s, volTarget: null } : s]));
 const sized = flat(navSpecs(base, plan));
 const run = (state, record, views, nowIso, over = {}) => stepBook(state, record, {
@@ -56,26 +60,28 @@ ok("the switch, the rules step and the setting", () => {
   assert.deepEqual([base.trend.resize.add, base.trend.resize.trim, base.momentum.resize.trim, base.rotation.resize.trim], [0.2, null, 0.2, 0.2]);
   const off = engineSpecs({ ...sw.fixes, coreResize: false }, sw.trials, sw.inst, sw.maxQty, sw.putMaxQty, sw.caps, sw.leads);
   for (const id of ["trend", "momentum", "rotation"]) {
-    assert.match(base[id].rules.note, /^New rules \(core rebalance\)/, id); assert.equal(base[id].rules.date, "2026-12-22"); assert.match(base[id].rules.key, /\|corebal:coreResize$/);
+    assert.match(base[id].rules.note, /^New rules \(core rebalance\)/, id); assert.equal(base[id].rules.date, "2026-12-22"); assert.match(base[id].rules.key, /\|corebal:coreResize\|coreweekly:$/);
     assert.equal(off[id].resize, null); assert.notEqual(off[id].rules.key, base[id].rules.key, "switching it is logged as a rule change");
-    // The account sizing's own step stays under it, at its own date.
-    assert.equal(sized[id].rules.date, "2026-12-22"); assert.match(sized[id].rules.before.note, /per-engine sizing/);
+    // The account sizing's own step stays under it, at its own date (the
+    // steady size sits on top of it on the Trend follower).
+    const r = id === "trend" ? sized[id].rules.before : sized[id].rules;
+    assert.equal(r.date, "2026-12-22"); assert.match(r.before.note, /per-engine sizing/);
   }
   for (const id of ["technicals", "reversion", "downside"]) assert.ok(!/corebal/.test(ENGINES[id].rules.key || ""), id);
   assert.equal(CLOSE_LABEL.resize, "sold back to the month's size");
 });
 
-ok("Trend: the old $50,000 lot is topped up to 10% of the account on January 4, once", () => {
+ok("Trend: the old $50,000 lot is topped up to its share of the account on January 4, once", () => {
   const { state, record } = oldTrend();
   assert.equal(held(record, "trend"), 100);
   // Later in December with account sizing on: nothing yet (the first read it acts on is December's).
   let out = run(state, record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z");
   assert.equal(out.opened.length + out.closed.length, 0); assert.equal(state.engines.trend.core.sized, undefined);
   out = run(state, record, trendViews("2026-12", 500), JAN4);
-  assert.deepEqual(out.opened.map((t) => [t.symbol, t.contract.shares, t.topUpOf]), [["SPY", 1900, record.open[0].tradeId]]);
-  assert.match(out.opened[0].tradeId, /^TRD:SPY-S-01\/04\/27-11:00-T$/); assert.match(out.opened[0].reasons[0], /\$50,000 held against \$1,000,000/);
-  assert.equal(held(record, "trend"), 2000); assert.equal(out.closed.length, 0);
-  assert.deepEqual([state.engines.trend.core.sized.SPY.act, state.engines.trend.core.sized.SPY.shares], ["add", 1900]);
+  assert.deepEqual(out.opened.map((t) => [t.symbol, t.contract.shares, t.topUpOf]), [["SPY", 1600, record.open[0].tradeId]]);
+  assert.match(out.opened[0].tradeId, /^TRD:SPY-S-01\/04\/27-11:00-T$/); assert.match(out.opened[0].reasons[0], /\$50,000 held against \$850,000/);
+  assert.equal(held(record, "trend"), 1700); assert.equal(out.closed.length, 0);
+  assert.deepEqual([state.engines.trend.core.sized.SPY.act, state.engines.trend.core.sized.SPY.shares], ["add", 1600]);
   // The same month again, 30% lower: no second top-up.
   for (const [iso, px] of [["2027-01-04T20:30:00.000Z", 500], ["2027-01-20T16:00:00.000Z", 350]]) { out = run(state, record, trendViews("2026-12", px), iso); assert.equal(out.opened.length + out.closed.length, 0, iso); }
   // Up 40% at February's check: the Trend follower never trims.
@@ -89,7 +95,7 @@ ok("Trend: the old $50,000 lot is topped up to 10% of the account on January 4, 
   // QQQ leads: both SPY lots go as "rotate" and QQQ opens at the full size.
   const vq = { ...trendViews("2027-02", 500), QQQ: view("QQQ", ramp(300, 600), "2027-02", { spot: 500 }) };
   out = run(state, record, vq, "2027-03-01T16:00:00.000Z");
-  assert.deepEqual(out.closed.map((t) => t.status), ["rotate", "rotate"]); assert.deepEqual(out.opened.map((t) => [t.symbol, t.contract.shares, t.topUpOf || null]), [["QQQ", 2000, null]]);
+  assert.deepEqual(out.closed.map((t) => t.status), ["rotate", "rotate"]); assert.deepEqual(out.opened.map((t) => [t.symbol, t.contract.shares, t.topUpOf || null]), [["QQQ", 1700, null]]);
 });
 
 ok("only with an account value, with the switch on, and outside the 20% band", () => {
@@ -97,8 +103,8 @@ ok("only with an account value, with the switch on, and outside the 20% band", (
     const { state, record } = oldTrend(), out = run(state, record, trendViews("2026-12", 500), JAN4, over);
     assert.equal(out.opened.length, 0, why); assert.equal(held(record, "trend"), 100, why);
   }
-  // 15% under the size: left alone, and still left alone when it falls further that month.
-  const { state, record } = oldTrend(); record.open[0].contract.shares = 1700;
+  // 15% under the size (1,450 of 1,700 shares): left alone, and still left alone when it falls further that month.
+  const { state, record } = oldTrend(); record.open[0].contract.shares = 1450;
   let out = run(state, record, trendViews("2026-12", 500), JAN4);
   assert.equal(out.opened.length, 0); assert.equal(state.engines.trend.core.sized.SPY.act, "keep");
   out = run(state, record, trendViews("2026-12", 300), "2027-01-15T16:00:00.000Z"); assert.equal(out.opened.length, 0);
@@ -113,7 +119,7 @@ ok("paused, stopped or over an account cap: nothing is bought, and it is tried a
   const out = run(state, record, v, JAN4, { navPlan: tight });
   assert.equal(out.opened.length, 0); assert.ok(out.candidates.trend.some((r) => /account cap: engine stock/.test(r.why || "")));
   assert.equal(state.engines.trend.shadow.open.length, 0, "never a shadow trade");
-  assert.equal(run(state, record, v, "2027-01-05T16:00:00.000Z").opened[0].contract.shares, 1900);
+  assert.equal(run(state, record, v, "2027-01-05T16:00:00.000Z").opened[0].contract.shares, 1600);
 });
 
 ok("Momentum: a full basket tops up what it keeps and still opens the new name", () => {
@@ -184,7 +190,7 @@ ok("switching it does not re-read the month's target, and a redone read keeps th
   const was = es.core; run(state, record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z"); assert.equal(es.core, was);
   run(state, record, trendViews("2026-12", 500), JAN4); es.core.rulesKey = "other"; // some other rule switched
   run(state, record, trendViews("2026-12", 300), "2027-01-15T16:00:00.000Z");
-  assert.equal(es.core.sized.SPY.act, "add"); assert.equal(held(record, "trend"), 2000);
+  assert.equal(es.core.sized.SPY.act, "add"); assert.equal(held(record, "trend"), 1700);
 });
 
 ok("the comparison with SPY keeps the small-lot weeks and the big-lot weeks apart", () => {

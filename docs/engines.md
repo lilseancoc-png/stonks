@@ -2162,7 +2162,9 @@ known (`lib/engines/nav-sizing.mjs`):
   share and Top Picks' 0.10%. The caps below do not move.
 - Core sleeves: Trend 10% of the account, Momentum 1% a name, Rotation 3% a
   fund; Trend and Rotation are cut at each monthly read to a 15% yearly
-  volatility target (Momentum keeps its 35% basket target). New holdings take
+  volatility target (Momentum keeps its 35% basket target). Since 2026-12-29
+  Trend holds a steady 85% of its 10% instead of the target ("Steadier engine
+  sizes" below). New holdings take
   the new lot at the next monthly read; a holding that stays in the target is
   brought to it once a month from January 2027 ("Core rebalance" below).
 - Per-trade caps: one share position 3% of the account; one option's premium
@@ -2190,7 +2192,7 @@ later day (`chooseNav`, `state.nav`). Else Owner Settings `ACCOUNT_NAV_USD`;
 else the last read for up to 45 days (`NAV.holdDays`, `held`, 2026-12-22: the
 mirror runs on the site, so while the site is paused nothing saves a new value,
 and on day six the engines would have dropped to the fixed dollars, $50,000 for
-a Trend lot instead of 10% of the account, and lost every % cap; the page says
+a Trend lot instead of its share of the account, and lost every % cap; the page says
 how old the value is); else the fixed-dollar sizing exactly as before. The
 mirror's own sizing follows the same order (`navForMirror`). The first engine run after
 the deploy has no saved value yet and sizes as before.
@@ -2274,6 +2276,168 @@ today's list (which flatters the Momentum basket), so read the comparison
 between rules, not the totals. $0 AI. Off: Owner Settings → Data & desks →
 Strategy engines → Bring core holdings to the month's size. Test: `node
 scripts/core-rebalance-smoke.mjs`.
+
+## Steadier engine sizes (2026-12-29)
+
+The Trend follower holds a steady 85% of its slice of the account in place of
+the 15% volatility target (rules step 32; owner: "Start all twelve",
+2026-12-22; from the volatility research). It acts only while sizes are set from
+the account.
+
+| Switch | On | Off |
+|---|---|---|
+| `ENGINES_TREND_STEADY` | every fund the Trend follower holds is 85% of its 10% of the account (8.5%, `TREND_STEADY`) | cut to 15% yearly volatility at each monthly read, up to the full 10% |
+
+- **The Trend follower on January 4, 2027.** The core rebalance tops a kept
+  holding up to 8.5% of the account at December's check, in place of the
+  volatility target's share of 10%; a new fund is bought at 8.5%. It never
+  trims, so a holding that has grown past 8.5% stays. Rehearsed on December 21
+  closes and a $9.99M account: QQQ leads SPY over 12 months, so the check would
+  sell the old SPY lot and buy 1,252 QQQ shares ($849,000) where the volatility
+  target would have bought 795 ($539,000). If SPY led it would top up to 1,160
+  shares ($849,000), about what the target gives ($859,000).
+- **Rules step.** `navSpecs` puts it in at its own date (`NAV.steadyDate`,
+  `partStep`), like the account sizing step and the theme cap, not as a
+  `*_PACK`: it exists only with an account value. On: the rules key does not
+  change, so the month's target is not read again when it arrives. Off: the key
+  gets `|steadysize:off`, the switch is logged as a rules change, and the
+  month's target is read again with the volatility number.
+- `navPlan` takes the registry (`specs`) and reads `steadySize` (a number, or
+  null for the volatility target).
+- Rotation (15%) and Momentum (35%) keep their volatility targets: on Rotation
+  the target did a little better than the same money held steady (Sharpe ratio
+  0.56 against 0.52), on Momentum it cut the worst drop from 44% to 29%.
+
+**It missed its test and went in by the owner's choice** (2026-12-23, "Keep only
+Trend's"). The fair test (2007 to November 20, 2026, all 19 monthly check days,
+constant $10M) gave t 2.0 at the same risk, where a pass needs 3:
+
+| The Trend follower | 15% volatility target | Steady 85% |
+|---|---|---|
+| Profit a year | $113,283 | $123,725 |
+| Sharpe ratio | 0.52 | 0.58 |
+| Average worst drop, share of the account | 3.63% | 3.23% |
+
+At the same risk that is +0.13% of the account a year, better on 19 of 19 check
+days, but -0.03% a year before 2017 and +0.29% after. Its rule card is decided
+on 2028-06-16. The other change tested with it, holding every engine's record
+factor at 1x, did not pass (t -0.7 on S&P 500 members of the time) and was
+dropped.
+
+Earlier tests. On daily closes from 2007 to November 2026: 12.2% a year
+against 11.2% for the target, Sharpe ratio 0.70 against 0.64, worst drop 25.9%
+against 27.1%, the same average money invested (t 1.2, so it may be luck; all
+of the gain is after 2016, the first half was level at 0.60 against 0.61).
+Targets of 12%, 18%, 20% and 25% did no better than the same money held steady.
+**Whole site** on the live-settings bench, 19.9 years on a constant $10M: $15.8M
+against $16.2M before, worst drop $761K against $777K. The Trend follower itself
+made $2.79M against $2.69M; the rest is which other trades happened to fit under
+the account caps, and it is noise: at 83%, 84%, 86% and 87% the whole site made
+$15.9M, $15.8M, $16.0M and $16.3M. $0 AI. Test: `node scripts/steady-sizes-smoke.mjs`.
+
+## Core engines in weekly parts (2027-01-11)
+
+A core engine read its rules once, at the month-end close, so its whole result
+hung on that one day. Run on each of the 19 possible check days, the same
+Momentum rules made 6.9% to 14.2% a year. That spread is luck. Hoffstein and
+co-authors at Newfound Research measured it and named it
+([Rebalance Timing Luck](https://www.thinknewfound.com/rebalance-timing-luck));
+what they suggest is done here: split the money and rebalance each part on its
+own day.
+
+With Owner Settings `ENGINES_CORE_WEEKLY` on (the default), the Trend follower,
+Momentum and the Rotation run in four equal parts from January 11, 2027
+(`CORE_WEEKLY` in `config.mjs`, `spec.weekly`):
+
+| Part | Checked at the close | January 2027 | Trades the next session |
+|---|---|---|---|
+| 1 | month-end | Dec 31 (the whole engine, under the core rebalance) | Jan 4 |
+| 2 | 5 sessions later | Jan 8 | Jan 11 |
+| 3 | 10 sessions later | Jan 15 | Jan 19 (the 18th is a holiday) |
+| 4 | 15 sessions later | Jan 25 | Jan 26 |
+
+- **Targets.** `es.core.parts[k]` holds each part's own target (`asOf`, `hold`,
+  `vol`, `sized` and the rest of what one monthly target had). `standParts`
+  re-reads a part at the first run after its own check day and at no other
+  time, with the same rules on closes from the same day of the earlier months
+  (`checkDays` and `closeOn` in `features.mjs`; SPY's calendar sets the days).
+  On January 11 every part starts from the target the engine is on, so only the
+  part checked on January 8 can trade. `es.core` itself is what the parts hold
+  together, for the page and for `view.core`.
+- **Shares.** `trade.slices` says how many open shares of a lot belong to each
+  part; they always add up to the lot's open shares. A lot bought before the
+  parts is split evenly once. A part buys at a quarter of the engine's lot, in
+  its own lot (trade ID ending `-P1` to `-P4`, a top-up `-P2T`), and fills the
+  engine's slots and run limit on its own count.
+- **Leaving a name.** A part that drops a name sells its own shares
+  (`partDrops`, one sale a lot a run, `parts[].drop` in `t.scale`). The lot
+  closes as `rotate` when no part that owns shares in it still wants it. Like
+  any core exit this runs while the engines are paused or stopped.
+- **Size check.** The core rebalance's bands apply to each part's own shares
+  against a quarter of the lot, once per check of that part, so a full holding
+  is never cut to a quarter.
+- **Switched off** after it started: the engine is back on its month-end target
+  at the next run. Names only later parts hold are sold, and the rest are sized
+  against the full lot again at once (`again` in the signal keys lets a name
+  already bought this month be bought back). Switched on again, the parts start
+  from that target.
+- The rules step is 28, dated 2027-01-11, on the three engines; switching it does
+  not re-read a target. Before January 11 the code does exactly what it did.
+- With no account value known the lots are the small fixed dollars, and a part's
+  quarter ($750 on Momentum) can be less than one share, which buys none. At
+  Webull the smallest stock order ($10,000) would lift such a quarter to
+  $10,000, more than the whole $3,000 lot. The last account value is kept for 45
+  days, so this needs a long outage.
+- A lot bought late at Webull (the site was down when the engine bought it) is
+  bought at the shares the record still holds: parts already sold are neither
+  bought nor sold there (`coreStillHeld`, `catchUp.soldBefore` in
+  `lib/webull-mirror.mjs`).
+- The history test's portfolio line counts a lot sold in part for what is left.
+- The account's stock cap counts what a lot in parts still holds, not its full
+  first cost (`navLimitWhy`).
+
+What the test said (the engines' own code, not a copy: one engine on its own
+money, 5 basis points a side, fills at the next open, 2007-04-02 to
+2026-11-20). The limit was set before the run: within 0.25 point a year of the
+average of all 19 check days, with a worst drop no deeper. Each engine ran with
+the sizing it has when the account value is known: Momentum with its 35%
+volatility target, the Rotation with its 15% target, the Trend follower at the
+steady 85% it gets on January 4, 2027.
+
+| | Range by check day | Average day | Four parts | Worst drop, average day | Four parts | |
+|---|---|---|---|---|---|---|
+| Momentum, S&P 500 members at the time | 6.85% to 14.18% | 10.62% | 10.70% | -38.4% | -38.1% | pass |
+| Momentum, our own list (hindsight) | 23.49% to 29.49% | 26.32% | 26.41% | -35.1% | -32.4% | pass |
+| Rotation | 8.18% to 10.98% | 9.32% | 9.08% | -26.2% | -24.8% | 0.24 under, a narrow pass |
+| Trend follower | 10.28% to 12.29% | 11.37% | 11.65% | -26.2% | -25.1% | 0.27 over, a narrow miss |
+
+**The Trend follower missed its test and went in by the owner's choice**
+("Include Trend", 2026-12-23): it landed 0.27 above the average day where 0.25
+was allowed. Two things to remember when its card is decided: its old day, the
+month-end, did best of all 19 (12.29% a year), which is luck but does mean the
+parts would have earned less than that day did; and four parts starting one to
+three sessions later landed 0.09 below to 0.46 above the average. Its parts can
+hold different funds, each at a quarter of its steady 8.5% of the account, and
+like the whole engine they are topped up and never cut back.
+
+A year of one check day lands on average 5.7 points from the average day on
+Momentum, 2.7 on the Rotation and 2.2 on the Trend follower; a year of the parts
+1.6, 1.0 and 1.0. Do not read the small gaps in the table as precision: parts
+starting one or two sessions later made 9.67% and 11.82% on Momentum, and on the
+Rotation the three other starts landed 0.04 below to 0.16 above the average. The
+parts are not expected to earn more, and turnover is the same (4.3 times a year
+on Momentum either way), in about four times as many smaller orders. With the
+parts' code on the month-end day alone, every run made the same trades as the
+old code to the share. Delisted S&P 500 members have no prices, so levels lean
+high; the comparison between check days is less affected.
+
+A first round had left out the 15% volatility target on the Rotation and the
+Trend follower. Without it they landed 0.02 and 0.32 above their average day, so
+the two verdicts are the same.
+
+The site's own history test and recent replay follow the same dates, so they
+keep one monthly check until January 11, 2027. Top Picks is not touched. $0 AI.
+Test: `node scripts/core-weekly-smoke.mjs`.
 
 ## Strategy review pack (2026-12-02)
 
