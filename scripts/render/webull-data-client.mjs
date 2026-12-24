@@ -208,7 +208,8 @@ export function renderWebullDataJs() {
   function wbHydrate(){
     if (typeof document === 'undefined' || !HAS_OWNER_ACCESS) return;
     var list = document.querySelectorAll('[data-wb]:not([data-wb-done])');
-    for (var i = 0; i < list.length; i++) wbFill(list[i]);
+    // A block on a page that is not open waits until that page is shown.
+    for (var i = 0; i < list.length; i++){ var pane = list[i].closest('.page-pane'); if (!pane || !pane.hidden) wbFill(list[i]); }
   }
   var wbQueued = false;
   function wbQueue(){ if (wbQueued) return; wbQueued = true; (window.requestAnimationFrame || setTimeout)(function(){ wbQueued = false; wbHydrate(); }); }
@@ -217,6 +218,7 @@ export function renderWebullDataJs() {
       for (var i = 0; i < muts.length; i++) if (muts[i].addedNodes && muts[i].addedNodes.length){ wbQueue(); return; }
     }).observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('stonks-owner-ready', wbQueue);
+    document.addEventListener('stonks-page-shown', wbQueue);
   }
   wbQueue();
   })();

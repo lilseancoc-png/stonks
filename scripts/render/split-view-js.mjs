@@ -223,7 +223,7 @@ export function renderSplitViewBindings() {
     if (splitToggle && !IS_EMBED) splitToggle.addEventListener('click', function(){
       if (splitIsOn()) splitClose(true);
       else {
-        var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+        var active = document.querySelector('[data-page-tab][aria-current="page"]');
         var current = active ? active.getAttribute('data-page-tab') : 'home';
         splitOpen(current, splitState.b);
       }

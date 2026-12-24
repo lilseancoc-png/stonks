@@ -606,7 +606,7 @@ export function renderValuationLabJs() {
   function vlChangedLabel(){ var n = vlChangedCount(); return n ? n + ' changed' : 'at defaults'; }
   function renderValuationLab(){
     var root = $('valuation-lab-root'); if (!root) return;
-    if (!vlState.data){ root.innerHTML = '<p class="hint">' + (vlState.error ? 'The lab could not be loaded (' + escapeHtml(vlState.error) + '). Every full build writes it; the first one after this deploys creates the file.' : 'Loading…') + '</p>'; return; }
+    if (!vlState.data){ stateInto(root, vlState.error === 'not written yet' ? 'empty' : vlState.error ? 'failed' : 'loading', { name: 'Valuation lab', detail: vlState.error === 'not written yet' ? 'It is written by every full build.' : vlState.error, retry: vlState.error && function(){ loadValuationLab(true); } }); return; }
     var want = null;
     try { want = (new URLSearchParams(location.search).get('symbol') || '').toUpperCase() || null; } catch (_) {}
     // First visit: the link's stock, else the last one viewed. Later, a link
