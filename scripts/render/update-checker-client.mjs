@@ -105,6 +105,8 @@ export function updateCheckerClient(window, document, ctx) {
     var filter=root.querySelector('[data-uc-filter]');if(filter)filter.onchange=function(){root.querySelectorAll('[data-uc-available="1"]').forEach(function(row){row.hidden=filter.value!=='all';});root.querySelector('.uc-all-clear').hidden=filter.value==='all'||data.issues>0;};
   }
   async function request(kind,signal){
+    var ready=kind==='summary' && ctx.ready?ctx.ready():null;
+    if(ready && ready.version===1 && ready.monitor)return ready;
     var response=await window.fetch('/api/auth/me?checker='+kind,{credentials:'same-origin',cache:'no-store',signal:signal});
     if(response.status===401 || response.status===403){reset();ctx.revoke();return null;}
     if(!response.ok)throw new Error('Status checks are unavailable. Try again.');
@@ -120,7 +122,8 @@ export function updateCheckerClient(window, document, ctx) {
     finally{window.clearTimeout(timer);if(current===generation){loading=false;render();}}
   }
   async function checkSummary(){
-    if(!ctx.owner() || document.hidden || summaryBusy)return;
+    // The notice sits in the page frame, which a pane inside the site does not show.
+    if(!ctx.owner() || ctx.pane || document.hidden || summaryBusy)return;
     summaryBusy=true;var current=++summarySerial;summaryController=new window.AbortController();var timer=window.setTimeout(function(){if(summaryController)summaryController.abort();},15000);
     try{var value=await request('summary',summaryController.signal);if(value && current===summarySerial && ctx.owner())notice(value.monitor,value.attentionCount);}
     catch(e){if(current===summarySerial && ctx.owner())notice({status:'unknown'});}

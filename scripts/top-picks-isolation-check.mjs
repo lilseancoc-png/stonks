@@ -5,6 +5,7 @@ import {mkdtemp,writeFile,symlink,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {publishedRiskFreeRate} from '../lib/render-risk-free-rate.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const temp=await mkdtemp(join(tmpdir(),'top-picks-isolation-'));
 // Local main can lag the remote by weeks, especially when another worktree
@@ -51,12 +52,12 @@ try {
   // Those are data, not code, so skip the rate and drop the build-stamped
   // manifest fields when a refresh commit sits between the two.
   const refreshed=execFileSync('git',['log','--format=%s',ref+'..HEAD','--','app.js','index.html'],{cwd:root,encoding:'utf8'}).split('\n').some(s=>/^chore:/.test(s));
-  if(!refreshed)for(const name of ['RFR','RFR_META'])assert.equal(app.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],priorApp.match(new RegExp('var '+name+' = ([^;]+);'))?.[1],name+' provenance changed');
   const html=await readFile(join(root,'index.html'),'utf8'),priorHtml=execFileSync('git',['show',ref+':index.html'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
-  const BUILD_STAMPED=['builtAt','builtAtIso','volumeFlagsMeta','oiMeta','nextFomcDates'];
+  if(!refreshed)assert.deepEqual(publishedRiskFreeRate({html,appJs:app}),publishedRiskFreeRate({html:priorHtml,appJs:priorApp}),'risk-free rate provenance changed');
+  const BUILD_STAMPED=['builtAt','builtAtIso','volumeFlagsMeta','oiMeta','nextFomcDates','riskFreeRate'];
   const manifest=doc=>{const raw=doc.match(/window\.STONKS_MANIFEST=(\{.*\});<\/script>/)?.[1];if(!raw||!refreshed)return raw;const m=JSON.parse(raw);for(const k of BUILD_STAMPED)delete m[k];return JSON.stringify(m);};
   assert(manifest(html));assert.equal(manifest(html),manifest(priorHtml),'Published research manifest changed');
-  const evidence={base:ref,checkedAt:new Date().toISOString(),equal:Object.keys(baseline),browserCalculators:calculators,preserved:refreshed?['STONKS_MANIFEST (code fields)']:['RFR','RFR_META','STONKS_MANIFEST'],refreshCommits:refreshed};
+  const evidence={base:ref,checkedAt:new Date().toISOString(),equal:Object.keys(baseline),browserCalculators:calculators,preserved:refreshed?['STONKS_MANIFEST (code fields)']:['risk-free rate','STONKS_MANIFEST'],refreshCommits:refreshed};
   await writeFile(join(tmpdir(),'top-picks-isolation-result.json'),JSON.stringify(evidence,null,2));
   console.log('Unchanged against '+ref.slice(0,9)+': '+Object.keys(baseline).join(', '));
 }finally{await rm(temp,{recursive:true,force:true});}

@@ -25,10 +25,11 @@ export function renderOverhaulCss() {
   .site-nav .discord-btn span, .site-nav .donate-btn span { display: none; }
   .site-nav .discord-btn, .site-nav .donate-btn { width: 34px; padding: 0; justify-content: center; }
 }
-/* Owners have more header controls; the two links drop their words sooner. */
+/* Owners have more header controls, and the header row stops growing at
+   1220px, so for them the two links are icons at every width. */
+body.is-owner .site-nav .discord-btn span, body.is-owner .site-nav .donate-btn span { display: none; }
+body.is-owner .site-nav .discord-btn, body.is-owner .site-nav .donate-btn { width: 34px; padding: 0; justify-content: center; }
 @media (max-width: 1600px) {
-  body.is-owner .site-nav .discord-btn span, body.is-owner .site-nav .donate-btn span { display: none; }
-  body.is-owner .site-nav .discord-btn, body.is-owner .site-nav .donate-btn { width: 34px; padding: 0; justify-content: center; }
   .auth-chip .auth-name { max-width: 90px; }
   .auth-chip, .auth-chip .auth-logout { white-space: nowrap; }
 }

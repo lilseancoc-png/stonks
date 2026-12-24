@@ -48,11 +48,11 @@ export function renderSplitViewBindings() {
       try { localStorage.setItem(SPLIT_KEY, JSON.stringify(splitState)); } catch (_) {}
     }
     function splitIsOn(){ return document.body.classList.contains('split-on'); }
-    function splitPickable(id){ return wfAllowed(id) && !!wfItem(id); }
+    function splitPickable(id){ return id !== 'mission-control' && wfAllowed(id) && !!wfItem(id); }
     // The picker lists every page this visitor can open, grouped by section.
     function splitOptionsHtml(){
       return wfVisibleSections().map(function(sec){
-        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).map(function(it){
+        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).filter(function(it){ return splitPickable(it[0]); }).map(function(it){
           return '<option value="' + it[0] + '">' + escapeHtml(it[1]) + '</option>';
         }).join('') + '</optgroup>';
       }).join('');
@@ -223,7 +223,7 @@ export function renderSplitViewBindings() {
     if (splitToggle && !IS_EMBED) splitToggle.addEventListener('click', function(){
       if (splitIsOn()) splitClose(true);
       else {
-        var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+        var active = document.querySelector('[data-page-tab][aria-current="page"]');
         var current = active ? active.getAttribute('data-page-tab') : 'home';
         splitOpen(current, splitState.b);
       }

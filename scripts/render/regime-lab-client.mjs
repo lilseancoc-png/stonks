@@ -305,7 +305,7 @@ export function renderRegimeLabJs() {
   function renderRegimeLab(){
     var root = $('regime-lab-root'); if (!root) return;
     var d = rglState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (rglState.error ? 'The Regime Lab could not be loaded (' + escapeHtml(rglState.error) + '). Every full build writes it; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, rglState.error === 'not written yet' ? 'empty' : rglState.error ? 'failed' : 'loading', { name: 'Regime Lab', detail: rglState.error === 'not written yet' ? 'It is written by every full build.' : rglState.error, retry: rglState.error && function(){ loadRegimeLab(true); } }); return; }
     var v = d.versions || {};
     var nav = '<nav class="rgl-nav" aria-label="Regime Lab sections">' + [['rgl-today', 'Today'], ['rgl-history', 'History'], ['rgl-positioning', 'Positioning'], ['rgl-stocks', 'Stocks'], ['rgl-books', 'Playbooks'], ['rgl-risk', 'Exits and risk'], ['rgl-oracle', 'Oracle'], ['rgl-crowd', 'Crowd'], ['rgl-catalog', 'Tests'], ['rgl-guards', 'Guards']].map(function(x){ return '<a href="#' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</nav>';
     root.innerHTML = nav +
