@@ -46,6 +46,7 @@ jobs:
           node scripts/vercel-bundle-check.mjs
           node scripts/vercel-bundle-check-smoke.mjs
           node scripts/update-checker-endpoints-smoke.mjs
+          node scripts/cpu-meter-smoke.mjs
           node scripts/top-picks-real-prices-smoke.mjs
           node scripts/engines-smoke.mjs
           node scripts/engines-mirror-smoke.mjs
@@ -149,6 +150,17 @@ jobs:
         # minutes. Offline, under a second.
         run: |
           node scripts/live-poll-guard-smoke.mjs
+      - name: Verify the deployed page files
+        # Smaller app.js and styles.css copies for the deploy (2026-12-22):
+        # they parse, get their own cache address, and any problem ships the
+        # readable file. Then the page shell's screen-reader and contrast
+        # rules. Offline, a few seconds.
+        run: |
+          node scripts/deploy-assets-smoke.mjs
+          node scripts/a11y-smoke.mjs
+          node scripts/owner-boot-smoke.mjs
+          node scripts/state-box-smoke.mjs
+          node scripts/since-look-smoke.mjs
       - name: Verify ChatGPT fallback
         # ChatGPT fallback (2026-12-18): off without OPENAI_API_KEY, chain order,
         # request and result shapes, cost and account-limit handling against a
@@ -187,3 +199,4 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/running-costs-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/site-ui-browser.mjs

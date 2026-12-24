@@ -20,6 +20,7 @@
 // the same reason the Black-Scholes greeks are duplicated. Keep them in sync.
 
 import { yahooFinance, withYahooTimeout } from "../lib/yahoo.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
 // ZQ contract symbols only: ZQ + CME month code (F G H J K M N Q U V X Z) +
 // 2-digit year + .CBT, e.g. ZQF26.CBT — plus the continuous front-month ZQ=F.
@@ -31,7 +32,7 @@ function isZqSymbol(s) {
   return s === "ZQ=F" || ZQ_SYMBOL_RE.test(s);
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "method not allowed" });
@@ -97,3 +98,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "fed-futures unavailable" });
   }
 }
+
+export default metered("fed-futures", handler);

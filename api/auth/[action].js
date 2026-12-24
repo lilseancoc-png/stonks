@@ -78,6 +78,7 @@ import {
   STATE_COOKIE,
   SESSION_TTL_SEC,
 } from "../../lib/session.mjs";
+import { metered } from "../../lib/cpu-meter.mjs";
 
 const DISCORD_AUTHORIZE = "https://discord.com/api/oauth2/authorize";
 const TOKEN_URL = "https://discord.com/api/oauth2/token";
@@ -149,7 +150,7 @@ export function mcpRouteOf(req) {
 // Owner Settings "Live site" switches (lib/owner-settings.mjs) can only turn
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
-const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_REFRESH_ONLY", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
@@ -224,7 +225,17 @@ async function applySiteSwitches(req, action) {
   syncSiteSwitches(siteSwitchCache.overrides);
 }
 
-export default async function handler(req, res) {
+// The part of the site a request belongs to, for the server time meter.
+export function meterPart(req) {
+  const action = mcpRouteOf(req)?.action || req.query?.action;
+  if (action !== "me") return action;
+  const q = req.query || {};
+  return q.checker != null ? "update checker" : q.sports != null ? `sports ${q.sports}` : q.data != null ? "site data" : "sign-in check";
+}
+
+export default metered(meterPart, handler);
+
+async function handler(req, res) {
   const mcpRoute = mcpRouteOf(req);
   await applySiteSwitches(req, mcpRoute?.action || req.query?.action);
   switch (mcpRoute?.action || req.query?.action) {
@@ -489,14 +500,36 @@ async function me(req, res) {
   if (!process.env.SESSION_SECRET) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
   const session = await getSession(req).catch(() => null);
   if (!session) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
-  return res.status(200).json({
+  const answer = {
     authed: true,
     enabled,
     name: session.name || null,
     sub: session.sub || null,
     trackRecord: session.tr === true,
     topPicks: session.tp === true,
-  });
+  };
+  // The Owner's one start-up read: the same answer plus the files and small
+  // reads every Owner page needs (lib/owner-boot.mjs). Any problem answers the
+  // plain session check, and the page asks for each part itself.
+  if (enabled && answer.trackRecord && answer.topPicks && req.method === "GET") {
+    try {
+      const boot = await import("../../lib/owner-boot.mjs");
+      const want = boot.bootWanted(req);
+      if (want && boot.ownerBootEnabled()) {
+        const [{ store }, checker] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/update-checker-http.mjs")]);
+        const body = await boot.ownerBootBody({
+          req, session: answer, want, store,
+          handlers: { "owner-controls": ownerControlsRoute, "owner-watchlist": ownerWatchlist, "checker-summary": checker.handleUpdateChecker },
+        });
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.statusCode = 200;
+        return res.end(body);
+      }
+    } catch (err) {
+      console.error("owner boot failed", { message: String(err?.message || err) });
+    }
+  }
+  return res.status(200).json(answer);
 }
 
 // --- private picks feed ------------------------------------------------------

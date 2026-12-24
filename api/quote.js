@@ -10,8 +10,9 @@
 // badge, and the volume to compute a live relative-volume read.
 
 import { fetchQuote, isValidSymbol } from "../lib/yahoo.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "method not allowed" });
@@ -47,3 +48,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "quote unavailable" });
   }
 }
+
+export default metered("quote", handler);

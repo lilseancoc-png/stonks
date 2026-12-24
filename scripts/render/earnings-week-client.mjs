@@ -55,7 +55,7 @@ export function renderEarningsWeekJs() {
     var root = document.getElementById('ewb-root');
     if (!root) return;
     var st = earningsWeekState, d = st.data;
-    if (!d){ root.innerHTML = '<p class="ewb-empty">' + (st.error ? 'The earnings week board could not load. Try again later.' : 'Loading the earnings week…') + '</p>'; return; }
+    if (!d){ stateInto(root, st.error ? 'failed' : 'loading', { name: 'Earnings week', retry: st.error && loadEarningsWeek }); return; }
     var rows = Array.isArray(d.rows) ? d.rows : [];
     var owner = HAS_OWNER_ACCESS && st.plan && st.plan.plans;
     var cols = [
