@@ -31299,9 +31299,16 @@ export async function readGradesDaily() {
 export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) {
   const days = (prev?.days || []).slice();
   const date = etDateStr(builtAtIso);
-  const totals = {}; for (const [sym, g] of Object.entries(gradesIndex)) totals[sym] = g.total;
+  const totals = {}, earlierTotals = {};
+  for (const [sym, g] of Object.entries(gradesIndex)) {
+    totals[sym] = g.total;
+    // The grade under the earlier What-if numbers, only where it differs
+    // (docs/site-logic.md "What-if numbers"). A test that wants one rule across
+    // the change reads `earlierTotals?.[sym] ?? totals[sym]`.
+    if (g.closingTotal != null && g.closingTotal !== g.total) earlierTotals[sym] = g.closingTotal;
+  }
   const idx = days.findIndex((d) => d.date === date);
-  const row = { date, totals };
+  const row = { date, totals, ...(Object.keys(earlierTotals).length ? { earlierTotals } : {}) };
   const keepShadow = shadow && shadow.rows && Object.keys(shadow.rows).length ? shadow : (idx >= 0 ? days[idx].shadow : null);
   if (keepShadow) row.shadow = keepShadow;
   if (idx >= 0) days[idx] = row; else days.push(row);
@@ -31309,7 +31316,7 @@ export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) 
   const kept = days.slice(-GRADES_DAILY_MAX_DAYS);
   const cut = kept.length - GRADES_DAILY_SHADOW_DAYS;
   const verdicts = parseVerdicts(prev?.verdicts);
-  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
+  return { days: kept.map((d, i) => { if (i >= cut || !d.shadow) return d; const { shadow: _old, ...rest } = d; return rest; }), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
 }
 export async function writeGradesDaily(payload) {
   const json = JSON.stringify(payload);

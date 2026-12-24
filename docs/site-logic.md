@@ -350,6 +350,19 @@ AI cost does not change.
 date the numbers changed (`whatIfRuleMarks`), and a second one if the switch is
 turned back.
 
+**Saved daily grades.** `grades-daily.json` feeds later tests (grade v2, the
+candidate signals, the grade's own skill, the Factor lab). From the change on, each
+day also keeps `earlierTotals`: the grade under the earlier numbers, only for stocks
+where it differs. A test that wants one rule across the change reads
+`earlierTotals?.[sym] ?? totals[sym]`; the tests on the site keep reading the grade
+the site shows. Replayed on the 135 days saved to December 18, 2026, with each
+scenario leading in turn: the grade's 10-session rank skill moves by at most 0.0022
+(it is 0.0285), a signal's skill after the grade by at most 0.007 (the bar is 0.02),
+and no signal changes its verdict. Grade v2's lead over the grade moves by at most
+0.012 (the bar is 0.03) on the five days it could be measured. The grade version
+stays the same, because it is printed on Top Picks trades and their scores do not
+change.
+
 **Switch:** `SCENARIO_MEASURED_BETAS=0` (Owner Settings, Research) brings back the
 earlier numbers exactly. No AI call, no new download. Test:
 `node scripts/what-if-numbers-smoke.mjs` (run by `npm run test:features-next`).

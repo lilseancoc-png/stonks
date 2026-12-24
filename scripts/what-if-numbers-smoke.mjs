@@ -18,7 +18,7 @@ import {
   buildScenarioEngine, jointBetas, JOINT_MIN_DAYS, measuredBetasEnabled, scenarioImpactFactory, whatIfRuleMarks, WHOLE_FIT_FUNDS,
 } from "../lib/scenario-engine.mjs";
 import {
-  buildGradesIndex, buildTopPicks, closingGradeOf, computeRegimeOverlay, isDominantHighGrossContinuation, prepareTopPicksScoring, SECTORS, TICKERS,
+  appendGradesDaily, buildGradesIndex, buildTopPicks, closingGradeOf, computeRegimeOverlay, isDominantHighGrossContinuation, prepareTopPicksScoring, SECTORS, TICKERS,
 } from "./build.mjs";
 import { entryPolicyFixture } from "./entry-policy-smoke.mjs";
 import { topPicksMarket } from "../lib/top-picks-market.mjs";
@@ -341,6 +341,21 @@ await check("a record gets one dated mark when the numbers change, and one more 
   assert.equal(whatIfRuleMarks(marks, { on: true, nowIso: "2027-01-07T16:00:00Z" }).length, 1, "one mark, not one a build");
   marks = whatIfRuleMarks(marks, { on: false, nowIso: "2027-01-08T16:00:00Z" });
   assert.deepEqual(marks.map((m) => m.rule), ["together", "earlier"]);
+});
+
+await check("the saved daily grades keep the earlier grade beside the new one, only where they differ", () => {
+  const grades = { AAA: { total: 4.4, closingTotal: 3.5 }, BBB: { total: 2 }, CCC: { total: -1, closingTotal: 0 } }, off_ = { AAA: { total: 3.5 }, BBB: { total: 2 }, CCC: { total: 0 } };
+  const shadow = { v: 1, keys: ["x"], rows: { AAA: [1] } };
+  const day = (g, iso, prev = null, sh = null) => appendGradesDaily(prev, g, iso, sh);
+  const a = day(grades, "2027-01-06T16:00:00Z", null, shadow).days[0], b = day(off_, "2027-01-06T16:00:00Z", null, shadow).days[0];
+  assert.deepEqual(a.earlierTotals, { AAA: 3.5, CCC: 0 }); assert.equal(b.earlierTotals, undefined, "nothing differs, nothing extra");
+  for (const s of Object.keys(b.totals)) assert.equal(a.earlierTotals[s] ?? a.totals[s], b.totals[s], "one rule across the change can be rebuilt");
+  // Later the day drops its shadow block to save room; the earlier grades stay.
+  let file = { days: [a] };
+  for (let i = 0; i < 170; i++) file = day(off_, new Date(Date.UTC(2027, 0, 7 + i, 16)).toISOString(), file, shadow);
+  assert.equal(file.days[0].date, "2027-01-06"); assert.equal(file.days[0].shadow, undefined); assert.deepEqual(file.days[0].earlierTotals, a.earlierTotals);
+  // The next build of the same day replaces them.
+  assert.equal(day(off_, "2027-01-06T20:00:00Z", { days: [a] }).days[0].earlierTotals, undefined);
 });
 
 console.log(`what-if-numbers-smoke: ${checks} checks passed`);
