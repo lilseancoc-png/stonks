@@ -2,6 +2,7 @@
 // Smoke test for the Update Checker's live endpoint probes
 // (lib/update-checker-endpoints.mjs, 2026-11-20).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ENDPOINT_PROBES, FUNCTION_PROBE_EVERY_MS, judgeProbe, probeEndpoints, downEndpoints } from "../lib/update-checker-endpoints.mjs";
 import { assessWorkflows } from "../lib/update-checker.mjs";
 import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine, etDay, SITE_ALARM_RUNS } from "../lib/update-checker-alarm.mjs";
@@ -158,6 +159,13 @@ await ok("a failing endpoint turns the monitor to 'endpoint', naming it", () => 
   assert.notEqual(assessWorkflows(base, now).status, "endpoint", "older reports without probes are unchanged");
   assert.equal(assessWorkflows(base, now).siteAlarm, null);
   assert.equal(assessWorkflows({ ...down, siteAlarm: { version: 1, state: "down", streak: 2 } }, now).siteAlarm.streak, 2, "the alarm reaches the page and the audit");
+});
+
+await ok("the workflow asks the live site from the hourly run and a run started by hand only", () => {
+  const yml = readFileSync(new URL("../.github/workflows/update-checker.yml", import.meta.url), "utf8");
+  const rule = yml.match(/PROBE_SITE: \$\{\{ (.+) \}\}/)[1].replace(/github\.event\.schedule/g, "schedule").replace(/github\.event_name/g, "event").replace(/==/g, "===");
+  const asks = new Function("event", "schedule", "return " + rule);
+  assert.deepEqual([["schedule", "17 * * * *"], ["schedule", "47 * * * *"], ["workflow_run"], ["workflow_dispatch"]].map((a) => asks(...a)), ["1", "0", "0", "1"]);
 });
 
 console.log(`update-checker endpoints smoke: ${passed} passed`);

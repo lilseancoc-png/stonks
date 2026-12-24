@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { MONITORED_WORKFLOWS, UPDATE_STATUS_KEY, summarizeWorkflowRun, mergeWorkflowReports, inspectPublishedFeatures, isOutputIssue, completed, CANCEL_BY_DESIGN, checkFeatureCadence, assessWorkflows } from '../lib/update-checker.mjs';
 import { probeEndpoints } from '../lib/update-checker-endpoints.mjs';
 import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine } from '../lib/update-checker-alarm.mjs';
-import { collectServerTime, serverTimeLine } from '../lib/server-time.mjs';
+import { collectServerTime, measuredToday, serverTimeLine } from '../lib/server-time.mjs';
 import { DIAGNOSTICS_VERSION, inspectWorkflowLog, readBoundedText, scanPublishedArtifacts } from '../lib/update-checker-diagnostics.mjs';
 export const RESCAN_PER_PASS=10;
 // How old the last site check may get before any run makes a new one.
@@ -108,6 +108,6 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   console.log('Update Checker saved: '+report.runs.length+' runs, '+(report.features?.length ?? 0)+' features, '+(report.artifacts?.checked ?? 0)+' stored artifacts; feature issues '+(report.featureSummary?.issues ?? 'not scanned')+', artifact issues '+(report.artifacts?.issueCount ?? 'not scanned')+'.');
   if(alarmLine)console.log(alarmLine);
   if(alarmNow){console.log('::error title=Site down::'+alarmLine);process.exitCode=1;}
-  if(timeLine)console.log(timeLine);
+  if(timeLine)console.log(timeLine+' '+measuredToday(time));
   if(timeNow){console.log('::error title=Server time::'+timeLine);process.exitCode=1;}
 }

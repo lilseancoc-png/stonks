@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { createMeter, CPU_METER_PREFIX } from "../lib/cpu-meter.mjs";
-import { SERVER_TIME, collectServerTime, serverTimeEstimate, serverTimeForPage, serverTimeLine, sumMeterDay } from "../lib/server-time.mjs";
+import { SERVER_TIME, collectServerTime, serverTimeEstimate, serverTimeForPage, serverTimeLine, sumMeterDay, measuredToday } from "../lib/server-time.mjs";
 
 let passed = 0;
 const ok = async (name, fn) => { await fn(); passed++; console.log("ok - " + name); };
@@ -128,6 +128,8 @@ await ok("the job sums objects, freezes old days, tidies its own files and alert
   let r = await collectServerTime({ store, now: "2026-12-24T20:00:00Z" });
   assert.deepEqual([r.days["2026-12-24"].ms, r.days["2026-12-24"].starts, r.days["2026-12-24"].requests, r.days["2026-12-24"].previewMs], [120000, 2, 12, 30000]);
   assert.equal(r.fail, false);
+  assert.equal(measuredToday(r), "Measured today (UTC): 12 calls on 2 server starts, 2 min.");
+  assert.match(measuredToday({ ...r, days: {} }), /no record for today/); assert.match(measuredToday(null), /no record/);
   const page = serverTimeForPage(r);
   assert.deepEqual(page.parts[0], { part: "site data", requests: 10, min: 1.5, share: 75 }); assert.match(page.line, /of the free 4 h in the last 30 days/);
   await put("2026-12-27", "c-1", { mcp: [5, 900000] });
