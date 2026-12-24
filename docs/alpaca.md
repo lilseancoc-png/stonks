@@ -41,6 +41,13 @@ prior files are kept.
 | Movers | `ALPACA_MOVERS` | every bake | The whole market's 50 most active stocks (covered ones marked) and the top gainers and losers, 60 days of history. |
 | Corporate actions | `ALPACA_CORP_ACTIONS` | once an ET day | Splits, reverse splits, spin-offs, mergers, name changes and dividends on the covered stocks, 30 days back and 90 ahead. |
 
+**Option trades** are read by the hourly unusual-flow scan, not the bake
+(`lib/flow-tape.mjs`, 2027-01, docs/top-picks.md "Read from every trade"): every
+trade of each flagged contract, for its side. `ALPACA` stops them; about 15
+requests a scan, at most 45 seconds during the day and 4 minutes after the
+close. `flow-tape.json` (Owner, written by the scan) keeps our own result (three
+numbers a flag), never the trades.
+
 Requests: up to about 80 a bake while the backfill runs (about five news
 pages a backfilled day), about 4 after (a news page or two, two screeners,
 and the corporate actions read once a day).
@@ -73,7 +80,8 @@ and the corporate actions read once a day).
 - **Data checks and source health**: the news check and the GDELT source row
   count Alpaca as the stand-in once its counts are fresh and cover seven days
   (on the GDELT row both for a low read and for a build where GDELT answered
-  for no stock, ahead of our own counts); three source rows (`alpaca-news`, `alpaca-movers`, `alpaca-corp-actions`).
+  for no stock, ahead of our own counts); four source rows (`alpaca-news`, `alpaca-movers`, `alpaca-corp-actions`,
+  `alpaca-option-trades`).
 - **Owner Market Brief**: a held name's news spike says "Alpaca story count";
   findings for splits, mergers or spin-offs on held names (priority 1),
   corporate actions on covered names (2), dividends going ex on held names

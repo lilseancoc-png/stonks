@@ -38107,7 +38107,11 @@ ${renderExportBindings()}
       '2026-12-eps-surprise': { note:'Earnings surprise vote works again: from September 7 a 20% beat was read as 0.2%, so the last report added nothing to any grade' },
       '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' },
       '2027-01-no-stocktwits': { note:'Stocktwits posts no longer add or take a point in the grade; they are still shown' },
-      '2027-01-no-stocktwits-no-macro': { note:'Stocktwits posts no longer add or take a point in the grade (macro read off)' }
+      '2027-01-no-stocktwits-no-macro': { note:'Stocktwits posts no longer add or take a point in the grade (macro read off)' },
+      '2027-01-all-trades': { note:'Unusual flow vote reads every trade in each flagged hour, spreads and stock-tied trades left out, not the last trade; Stocktwits posts no longer score' },
+      '2027-01-all-trades-no-macro': { note:'Unusual flow vote reads every trade in each flagged hour, not the last trade; Stocktwits posts no longer score (macro read off)' },
+      '2027-01-all-trades-stocktwits': { note:'Unusual flow vote reads every trade in each flagged hour, spreads and stock-tied trades left out, not the last trade' },
+      '2027-01-all-trades-stocktwits-no-macro': { note:'Unusual flow vote reads every trade in each flagged hour, not the last trade (macro read off)' }
     },
     exit: { '2026-10-22-tp25': { since:'2026-10-22', note:'Take-profit raised to +25%' }, '2026-11-22-hold10-stop60': { note:'Single calls held 10 sessions with a -60% stop: no take-profit and no stock stop (puts and spreads keep +25% / -50%)' } },
     dte: { '2026-11-22-short-dte': { note:'New picks buy contracts about a month out (21-45 days, ideal 25-35) instead of 30-90' } },
@@ -45349,6 +45353,8 @@ ${renderBookRiskJs()}
     // speak, so it doesn't count as gone quiet (thesisDriverKeys, build.mjs).
     var mech = (g.pillars && g.pillars.mechanicals && g.pillars.mechanicals.signals) || [];
     if (mech.some(function(s){ return s && s.key === 'shortInterest' && s.available === false; })) driverKeys = driverKeys.filter(function(k){ return k !== 'shortInterest'; });
+    // Same for the Unusual flow vote while the flags wait for their trades.
+    if (mech.some(function(s){ return s && s.key === 'unusualFlow' && s.unread === true; })) driverKeys = driverKeys.filter(function(k){ return k !== 'unusualFlow'; });
     // Same for a row that is shown but not scored (Stocktwits).
     var narr = (g.pillars && g.pillars.narrative && g.pillars.narrative.signals) || [];
     if (narr.some(function(s){ return s && s.key === 'social' && s.scored === false; })) driverKeys = driverKeys.filter(function(k){ return k !== 'social'; });

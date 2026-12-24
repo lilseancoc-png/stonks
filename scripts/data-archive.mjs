@@ -46,7 +46,8 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
   try { const b = await store.rawGet(PRUNED_KEY); if (b != null) pruned = readPruned(Buffer.from(b).toString("utf8")); } catch { /* none yet */ }
   const target = guardCleared(write ? store : dryStore(store, log), pruned, log);
   const flowLog = await readJson(dataDir, "unusual-log.json");
-  if (flowLog) await step("flow", () => archiveFlow(target, log, { nowIso, flowLog }));
+  const flowTape = await readJson(dataDir, "flow-tape.json");
+  if (flowLog) await step("flow", () => archiveFlow(target, log, { nowIso, flowLog, flowTape }));
   if (owner === "bake") {
     const grades = await readJson(dataDir, "grades.json");
     if (grades) await step("grades", () => archiveGrades(target, log, { nowIso, grades }));

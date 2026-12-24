@@ -3169,6 +3169,30 @@ SPCX, SKHY and CBRS were checked the same way: CBRS's prospectus steps had
 all passed by Nov 10 and it is not tracked; SPCX had only one unverified
 secondary source; SKHY is not tracked. None has a table.
 
+## Option flow from every trade (2027-01-06)
+
+Owner decision of December 23, 2026 ("Read every trade", build 53). One dated
+rules step on the Flow engine (step 35, `ALLTRADES_PACK`, key `|alltrades:`),
+one switch shared with the Top Picks grade (`FLOW_ALL_TRADES`, Owner Settings,
+Top Picks, Engine). No AI call, no paid data.
+
+A flagged print's side, and so the bullish and bearish counts, delta dollars and
+premium the engine reads today, come from every single trade in the hour that
+flagged it, with spreads, stock-tied trades and crosses left out
+(`lib/flow-tape.mjs`; the rule and its limits are in docs/top-picks.md "Read
+from every trade"). The entry bars, slots, sizes and exits are unchanged, and
+open trades are not touched: no exit reads the flow side. A print whose trades
+could not be read has no side, and a name with none has no flow today: the
+engine does not fall back to counting last trades (`flowRead`, `everyTrade`).
+The call volume surge and big-order trials read other numbers and don't move;
+the one flow score takes the new side as its first of five reads, and the
+`flowVote` stamp on every signal engine's trades comes from that score, so keep
+trades from before and after apart by entry date in any study of it.
+
+The engine page's data line counts the week's flags with a side, without one and
+still waiting. The rule card (`alltrades`, lib/engines/rule-cards.mjs) is read
+on July 30, 2027.
+
 ## Order flow clean-up (2026-12-22)
 
 Owner ask ("implement 5-7", the order flow research of 2026-12-20). One dated

@@ -13,7 +13,7 @@ import { topPicksMarket } from '../lib/top-picks-market.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import {
   buildGradesIndex, buildTopPicks, buildThesisUserMessage, graderContextBuilder, priorSupportResistance,
-  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, etDateKey,
+  buildPickForecast, RETIRED_SIGNAL_KEYS, thesisDriverKeys, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, PICKS_FLOW_ALL_TRADES, etDateKey,
 } from './build.mjs';
 
 let checks = 0;
@@ -48,7 +48,7 @@ await check('grade version names the price-pillar fix', () => {
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0', stockOn = PICKS_STOCKTWITS_VOTE;
     assert.equal(GRADE_MODEL_VERSION, !flowOn ? (macroOn ? '2026-11-macro-context' : '2026-11-price-pillar')
-      : `${stockOn ? '2026-12-eps-surprise' : '2027-01-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
+      : `${PICKS_FLOW_ALL_TRADES ? `2027-01-all-trades${stockOn ? '-stocktwits' : ''}` : stockOn ? '2026-12-eps-surprise' : '2027-01-no-stocktwits'}${macroOn ? '' : '-no-macro'}`);
   }
   assert(RETIRED_SIGNAL_KEYS.has('macd') && RETIRED_SIGNAL_KEYS.has('fiftyTwoWeek'));
 });

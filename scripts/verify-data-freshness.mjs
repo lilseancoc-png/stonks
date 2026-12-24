@@ -757,6 +757,9 @@ async function auditUnusual({ report, dataDir, runStartedAt, now }) {
   ]) {
     await requireStampedFile(report, dataDir, key, null, runStartedAt, now, paths);
   }
+  // The trades behind the flags (lib/flow-tape.mjs) come from Alpaca: a scan
+  // that could not write them still publishes, with a warning.
+  await warnCadence(report, dataDir, "flow-tape.json", ["updatedAt"], 90 * 60000, now);
   const unusualPayload = await requireJson(report, dataDir, "unusual.json");
   const volumePayload = await requireJson(report, dataDir, "volume-flags.json");
   await requireCurrentHistorySnapshot(
@@ -1221,6 +1224,7 @@ async function selfTest() {
     await write("unusual.json", { scannedAt: stamp });
     await write("unusual-history.json", { snapshots: [{ scannedAt: stamp }] });
     await write("unusual-log.json", { updatedAt: stamp, entries: [] });
+    await write("flow-tape.json", { version: 1, updatedAt: stamp, reads: {} });
     await write("volume-flags.json", { scannedAt: stamp });
     await write("volume-history.json", { snapshots: [{ scannedAt: stamp }] });
     await write("oi-history.json", validOiHistory);

@@ -61,6 +61,10 @@ try {
 try {
   scannerExtras.flowLog = JSON.parse(await readFile(resolve(DATA_DIR, "unusual-log.json"), "utf8"));
 } catch {}
+// The scan's read of every trade behind those flags (lib/flow-tape.mjs).
+try {
+  scannerExtras.flowTape = JSON.parse(await readFile(resolve(DATA_DIR, "flow-tape.json"), "utf8"));
+} catch {}
 // Signed takeover targets (buyout-target veto in buildTopPicks).
 try {
   scannerExtras.pendingBuyouts = JSON.parse(await readFile(resolve(DATA_DIR, "pending-buyouts.json"), "utf8"));
