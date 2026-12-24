@@ -7,8 +7,11 @@
 // boundary. See docs/private-data-migration.md §4.4.
 
 import { serveDataKey } from "../../lib/data-response.mjs";
+import { metered } from "../../lib/cpu-meter.mjs";
 
-export default async function handler(req, res) {
+export default metered("site data", handler);
+
+async function handler(req, res) {
   // Derive the store key from the request URL path only. Never trust
   // req.query.path: a client-supplied query could otherwise override the file.
   let key = "";

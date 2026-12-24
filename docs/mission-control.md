@@ -79,6 +79,15 @@ No AI, no new endpoint, no new file in the store.
 Measured on 2026-12-22 with a simulated trading session: the Desk space made 22
 requests to live endpoints in ten minutes, the same as the Heatmap page alone.
 
+Server time ([server-time.md](server-time.md)), counted the same way on
+2026-12-23: opening the Desk space makes about 30 function calls (its public
+files come from the edge cache), and each new build about 30 more as the
+windows reload. Left open for a whole trading day that is about 1,300 calls,
+two thirds of them the live prices one Heatmap page asks for. At an assumed 10
+to 30 ms a call it is 13 to 40 seconds a day out of the plan's four hours per
+30 days; the meter on the Update checker page shows the real figure. A browser
+tab in the background asks for no prices.
+
 ## Tests
 
 `node scripts/mission-control-browser.mjs` (Chromium; run by

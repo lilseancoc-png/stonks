@@ -623,4 +623,35 @@ try {
   assert.match(dsSrc, /async function putIfMatch[\s\S]{0,600}"If-Match": etag[\s\S]{0,40}"If-None-Match": "\*"/);
 }
 
+// Plain reads load the manifest once per generation (2026-12-24): while the
+// pointer names the generation this instance already checked, only the pointer
+// is read again; a new generation is read, a bad pointer still fails closed,
+// and a `fresh` read (publishes, checks) always reads it.
+{
+  const once = fakeRawStore({}), reads = [], realNow = Date.now; let clock = realNow();
+  const get = once.get;
+  once.get = async (key) => { reads.push(key.endsWith("/manifest.json") ? "manifest" : key === DATA_PUBLICATION_POINTER_KEY ? "pointer" : "object"); return get(key); };
+  Date.now = () => clock;
+  try {
+    const writer = withPublishedGenerations(once), reader = withPublishedGenerations(once);
+    const later = () => { clock += 5000; reads.length = 0; };
+    await writer.publishGeneration({ owner: "seed", updates: new Map([["AAPL.json", Buffer.from('{"v":1}')]]) });
+    await reader.get("AAPL.json");
+    later();
+    assert.equal(JSON.parse(String(await reader.get("AAPL.json"))).v, 1);
+    assert.deepEqual(reads, ["pointer", "object"]);
+    later(); await reader.getPublication({ fresh: true });
+    assert.deepEqual(reads, ["pointer", "manifest"]);
+    await writer.publishGeneration({ owner: "bake", updates: new Map([["AAPL.json", Buffer.from('{"v":2}')], ["MSFT.json", Buffer.from("{}")]]) });
+    later();
+    assert.equal(JSON.parse(String(await reader.get("AAPL.json"))).v, 2, "a new generation is seen at once");
+    assert.deepEqual(reads, ["pointer", "manifest", "object"]);
+    const good = JSON.parse(String(await get(DATA_PUBLICATION_POINTER_KEY)));
+    for (const bad of [{ ...good, version: 9 }, { ...good, generation: "other" }, { ...good, manifestKey: "x" }]) {
+      await once.put(DATA_PUBLICATION_POINTER_KEY, Buffer.from(JSON.stringify(bad)));
+      later(); await assert.rejects(reader.get("AAPL.json"), /publication/);
+    }
+  } finally { Date.now = realNow; }
+}
+
 console.log("private-store smoke test passed");

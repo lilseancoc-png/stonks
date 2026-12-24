@@ -6,7 +6,8 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    # The :17 run also probes the live site's functions (once an hour); the
+    # The :17 run also asks the live site (the home page every hour, its
+    # functions every three hours, lib/update-checker-endpoints.mjs); the
     # :47 run and every after-workflow run only read workflow results and the
     # store. Each probe wakes a Vercel function, and the free plan's Fluid
     # Active CPU allowance is 4 hours a month (2026-12-18).
