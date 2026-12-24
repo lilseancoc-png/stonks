@@ -39180,6 +39180,7 @@ ${renderExportBindings()}
     '</div>';
     var status = '<p class="hint acc-research-note">Review the engine against its mirrored Webull paper trades. Paper fills are simulated. Eligible trades can remain unfilled or be skipped. ' +
       (info.enabled ? 'The mirror is on' : 'The mirror is off') + (info.goLiveIso ? ', live since ' + accDateTime(info.goLiveIso) : '') + (info.lastRunIso ? ', last run ' + accDateTime(info.lastRunIso) : '') + '. All views share the filters below. Returns include known fee estimates; bid/ask scenarios are hypothetical.</p>';
+    status += engGapNote(null, true);
     status += WB_REVIEW.status(info, accuracyState.data || {});
     status += wbDataStatusHtml();
     var all = (info.trades || []);

@@ -501,6 +501,7 @@ try {
     await s.page.locator('#eng-sc-main').waitFor({ timeout: 15000 });
     text = await paneText(s);
     check(/engine=scorecard/.test(s.page.url()), 'the Scorecard has its own address');
+    check(/^Gap, December 17 to 23, 2026: the site was down/.test(await s.page.locator('.eng-gap').first().innerText()), 'the Scorecard marks the days the site was down');
     check(view.scorecard && Array.isArray(view.scorecard.rows) && (await s.page.locator('#eng-sc-main tbody tr').count()) === view.scorecard.rows.length + 1, 'the Scorecard lists every engine plus the book (' + (view.scorecard && view.scorecard.rows.length) + ')');
     check(/Weekly Sharpe/i.test(text) && /Book without it/i.test(text) && /By the market tape at entry/i.test(text) && /Options, shares and paper trials apart/i.test(text), 'the Scorecard shows Sharpe, the book without each engine, the tape split and the parts apart');
     check(/Loser brake/i.test(text) && (await s.page.locator('#eng-sc-brake tbody tr').count()) === (view.brake.rows || []).length && view.brake.rows.some((r) => r.on), 'the Scorecard shows the loser brake table with braked setups from the history prior');
