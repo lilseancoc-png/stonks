@@ -441,8 +441,9 @@ jobs:
     if: ${{ needs.route.outputs.mode == 'transcripts' }}
     runs-on: ubuntu-latest
     # Same reason as premarket-brief; a normal run takes a few minutes. The
-    # 19:00 ET run also holds the nightly AI analyst (up to 18 minutes).
-    timeout-minutes: 45
+    # 19:00 ET run also holds the news log (up to 5 minutes), the nightly AI
+    # analyst (up to 18) and, into January, the news text test (up to 14).
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -595,6 +596,26 @@ jobs:
             echo "No local AI ledger to keep."
           fi
 
+      - name: News log
+        # 2026-12-24 (lib/news-log.mjs, docs/news-log.md): one row for the
+        # newest finished session: bad news across the sector groups and the
+        # stocks' reactions from the saved Alpaca stories, and how many outlets
+        # wrote about each stock from one free Google News search a stock. The
+        # 09:00 ET run makes up a session the evening run missed and otherwise
+        # stops at once. No AI, no cost. Report only: nothing reads the log
+        # into a pick, a grade or a trade. Its state is a raw private record it
+        # writes itself. Owner Settings NEWS_LOG turns it off. The log prints
+        # counts only, never a ticker. A failure never fails the job.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.transcripts_flush.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node --import ./scripts/owner-settings-env.mjs scripts/news-log.mjs
+
       - name: Nightly AI analyst
         # 2026-12-22 (lib/nightly-analyst.mjs, docs/nightly-analyst.md): on a
         # trading day's 19:00 ET run only (the 09:00 run and holidays skip
@@ -630,6 +651,46 @@ jobs:
           set -euo pipefail
           node scripts/verify-data-freshness.mjs --owner=analyst
           node scripts/sync-data.mjs push --owner=analyst
+
+      - name: Fuller news text test
+        # 2026-12-23 (lib/news-text-test.mjs, docs/news-text-test.md): a
+        # one-time test, after the site's own reads above. On the 19:00 ET
+        # run only (the 09:00 run skips inside the script), the news read
+        # reads saved stories twice, headline only and with the text, and on
+        # its last night scores both. The script holds the money limits: at
+        # most $0.60 and 150 calls a night, $9 in all, no night once the day's
+        # AI spend is $4.50, never past the $5.50 guard; it ends by
+        # 2027-01-12. Its state is a raw private record it writes itself.
+        # Owner Settings NEWS_TEXT_TEST turns it off. The log prints counts,
+        # dollars and shares only, never a ticker. A failure never fails the job.
+        id: news_text_test
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.transcripts_flush.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 14
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          CLAUDE_RPM: ${{ vars.CLAUDE_RPM }}
+          AI_DAILY_TOKEN_CAP: ${{ vars.AI_DAILY_TOKEN_CAP_OVERRIDE }}
+          AI_DAILY_CALL_CAP: ${{ vars.AI_DAILY_CALL_CAP_OVERRIDE }}
+        run: node --import ./scripts/owner-settings-env.mjs scripts/news-text-test.mjs
+
+      - name: Keep the AI cost ledger after the news text test
+        # Only the two ledger files (owner "ledger", overlay only), when the
+        # test made a paid call. Its state is already saved by the script.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.news_text_test.outputs.spent == 'true' }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/sync-data.mjs push --owner=ledger
 
       - name: Commit verified transcripts (legacy public data)
         if: ${{ vars.PRIVATE_DATA_ENABLED != '1' }}

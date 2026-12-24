@@ -474,3 +474,5 @@ await import("./news-read-inputs-smoke.mjs");
 await import("./news-public-text-smoke.mjs");
 await import("./news-storylines-smoke.mjs");
 await import("./news-read-smoke.mjs");
+await import("./news-text-test-smoke.mjs");
+await import("./news-log-smoke.mjs");

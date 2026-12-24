@@ -116,11 +116,14 @@ eq(cleanNote(parseNote("no json here")), null, "no JSON, no note");
 eq(cleanNote({ headline: "h", findings: [] }), null, "no findings, no note");
 
 // --- the run, against a fake API -----------------------------------------------------
-function fakeApi(replies) {
+function fakeApi(replies, { deleteStatus = 200 } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), method: init.method, headers: init.headers, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
-    if (init.method === "DELETE") return new Response("{}", { status: 200 });
+    if (init.method === "DELETE") {
+      if (!deleteStatus) throw new TypeError("fetch failed");
+      return new Response("{}", { status: deleteStatus });
+    }
     if (String(url).endsWith("/v1/files")) return Response.json({ id: "file_1" });
     const r = replies.shift();
     if (r.httpStatus) return Response.json(r.body, { status: r.httpStatus });
@@ -178,6 +181,12 @@ const paused = { stop_reason: "pause_turn", container: { id: "cont_1" }, usage: 
   ok(!("thinking" in first.body) && !("temperature" in first.body), "no field Sonnet 5.5 refuses");
   eq([second.body.container, second.body.messages.length, second.body.messages[1].role], ["cont_1", 2, "assistant"], "the resume keeps the container and the paused turn");
   eq([del.method, del.url.endsWith("/v1/files/file_1")], ["DELETE", true], "the uploaded file is deleted after the run");
+  eq([up.body.get("expires_in_seconds"), run.fileDeleted], ["3600", true], "it also expires by itself after an hour, and the run says it was deleted");
+  ok(ANALYST_LIMITS.fileTtlSec * 1000 > ANALYST_LIMITS.runMs + 60_000 && ANALYST_LIMITS.fileTtlSec >= 3600, "the expiry outlives the longest run and is one the API takes");
+}
+for (const deleteStatus of [500, 0]) {
+  const run = await runAnalyst(pack, { apiKey: "k", fetchImpl: fakeApi([final], { deleteStatus }).fetchImpl, usageOf });
+  eq([run.status, run.fileDeleted], ["ok", false], "a delete that fails keeps the note and is reported");
 }
 {
   const api = fakeApi([final]);
