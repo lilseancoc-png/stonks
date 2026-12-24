@@ -132,7 +132,7 @@ import { buildMarketMap, MARKET_MAP_FILE, barsOf as marketMapBarsOf } from "../l
 import { runWideTier, wideTierEnabled, WIDE_TIER_KEY, WIDE_TIER_STATE_KEY, WIDE_QUOTE_FIELDS, WIDE_LIMITS, fetchWideListText, carryIntraday, unusualSymbols, barsFor as wideBarsFor } from "../lib/wide-tier.mjs";
 import { buildSiteSnapshot, nextSiteChanges, SITE_CHANGES_FILE } from "../lib/site-changes.mjs";
 import { buildMarketDays, buildMarketDayBriefs, MARKET_DAYS_FILE, MARKET_DAYS_BRIEFS_FILE } from "../lib/market-days.mjs";
-import { appendScenarioHistory, buildScenarioEngine, scenarioOverlayForSymbol } from "../lib/scenario-engine.mjs";
+import { appendScenarioHistory, buildScenarioEngine, scenarioOverlayForSymbol, whatIfRuleMarks } from "../lib/scenario-engine.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import {
   aiRejectionNote,
@@ -22585,7 +22585,10 @@ export function compareRegimeCandidates(a, b, macroBackdrop) {
   return a?.sym < b?.sym ? -1 : a?.sym > b?.sym ? 1 : 0;
 }
 
-export function computeRegimeOverlay(macroBackdrop, symbol, side, preRegimeTotal) {
+// oldRule reads the scenario moves worked out under the earlier What-if rule
+// (oldRuleMid, lib/scenario-engine.mjs). Only the grade that closes a Top Picks
+// trade asks for it; without the field both reads are the same.
+export function computeRegimeOverlay(macroBackdrop, symbol, side, preRegimeTotal, { oldRule = false } = {}) {
   const mr = macroBackdrop?.macroRegime || null;
   const engine = macroBackdrop?.scenarioEngine || null;
   const stress = pnumN(mr?.stress) ?? 0;
@@ -22619,7 +22622,9 @@ export function computeRegimeOverlay(macroBackdrop, symbol, side, preRegimeTotal
   const sensitivity = Array.isArray(engine?.sensitivities)
     ? engine.sensitivities.find((row) => row?.symbol === symbol)
     : null;
-  const underlyingPrimaryImpact = primary ? pnumN(sensitivity?.scenarios?.[primary.key]?.mid) : null;
+  const underlyingPrimaryImpact = primary
+    ? pnumN(oldRule && sensitivity?.oldRuleMid ? sensitivity.oldRuleMid[primary.key] : sensitivity?.scenarios?.[primary.key]?.mid)
+    : null;
   const primaryTradeImpact = underlyingPrimaryImpact != null
     ? r1((normalizedSide === "put" ? -1 : 1) * underlyingPrimaryImpact)
     : null;
@@ -22776,6 +22781,13 @@ function scoreTicker(sym, data, ctx) {
   const regimeOverlay = computeRegimeOverlay(macroBackdrop, sym, provSide, preRegimeTotal);
   let total = regimeOverlay.adjustedTotal;
   if (total * provSign < 0) total = 0;
+  // The same grade with the earlier What-if numbers, read only by the checks
+  // that close a Top Picks trade (closingGradeOf). It differs from `total` when
+  // the first scenario turns with or against the name: by half a point, plus the
+  // market support the grade loses with it in a dominant continuation (0.9 on
+  // the Dec 18, 2026 close build). With SCENARIO_MEASURED_BETAS off it is `total`.
+  let closingTotal = computeRegimeOverlay(macroBackdrop, sym, provSide, preRegimeTotal, { oldRule: true }).adjustedTotal;
+  if (closingTotal * provSign < 0) closingTotal = 0;
   const rec = tierForScore(total);
   const side = rec.tier === "no-trade" ? null : (total >= 0 ? "call" : "put");
 
@@ -22818,7 +22830,7 @@ function scoreTicker(sym, data, ctx) {
   drivers.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
 
   return {
-    sym, data, total, base: r1(base), preRegimeTotal,
+    sym, data, total, closingTotal, base: r1(base), preRegimeTotal,
     ...(macroFit ? { macroFit } : {}),
     recommendation: { ...rec },
     side,
@@ -25740,6 +25752,15 @@ function pickSideLean(picks) {
 // ============================================================================
 // buildGradesIndex — every ticker (FREE grade-any-ticker search).
 // ============================================================================
+// The grade that may close a Top Picks trade (thesis flip, event review, the
+// practice exits): the total under the earlier What-if numbers where it
+// differs, else the site grade. Trades were opened with these checks in place,
+// so a change to the What-if math must not close one.
+export function closingGradeOf(grade) {
+  if (!grade) return null;
+  return pnumN(grade.closingTotal) ?? pnum(grade.total);
+}
+
 export function buildGradesIndex(chains, narratives, streaksMap = null, unusualPayload = null, macroBackdrop = null, volumeFlags = null, opts = {}) {
   const { scored, peerIndex, tierCutoffs, regimeBand } = scoreAllTickers(chains, narratives, streaksMap, unusualPayload, macroBackdrop, volumeFlags, opts);
   const grades = {};
@@ -25782,6 +25803,7 @@ export function buildGradesIndex(chains, narratives, streaksMap = null, unusualP
     grades[r.sym] = {
       symbol: r.sym, side: r.recommendation.tier === "no-trade" ? null : ownSide,
       total: r.total, preRegimeTotal: r.preRegimeTotal ?? r.total,
+      ...(r.closingTotal != null && r.closingTotal !== r.total ? { closingTotal: r.closingTotal } : {}),
       conviction: Math.abs(r.total), recommendation: r.recommendation,
       pillars: r.pillars, drivers: r.drivers, spot: r.data?.spot ?? null, sector, peerGroup: pg,
       ...(r.macroFit ? { macroFit: { points: r.macroFit.points, kind: r.macroFit.kind } } : {}),
@@ -29783,6 +29805,7 @@ export function levRecordFromLog(log) {
     },
     // Every closed trade, the archived ones included (2026-12-04).
     allTime: allTimeSummary(closed, log?.archive, { valueOf: (e) => (Number.isFinite(e?.retPct) ? e.retPct : null), dateOf: (e) => e?.closedDate || null }),
+    ...(Array.isArray(log?.marks) && log.marks.length ? { marks: log.marks } : {}),
   };
 }
 
@@ -29897,6 +29920,10 @@ export function reconcileLevEtfLog(payload, priorLog, quotes, builtAtIso) {
     closed: folded.closed,
     archive: folded.archive,
   };
+  // The conviction these ideas are picked on reads the stock grade, so the day
+  // the grade's scenario part changed is kept with the record.
+  const marks = whatIfRuleMarks(priorLog?.marks, { nowIso: builtAtIso });
+  if (marks.length) log.marks = marks;
   return { log, record: levRecordFromLog(log) };
 }
 
@@ -31272,9 +31299,16 @@ export async function readGradesDaily() {
 export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) {
   const days = (prev?.days || []).slice();
   const date = etDateStr(builtAtIso);
-  const totals = {}; for (const [sym, g] of Object.entries(gradesIndex)) totals[sym] = g.total;
+  const totals = {}, earlierTotals = {};
+  for (const [sym, g] of Object.entries(gradesIndex)) {
+    totals[sym] = g.total;
+    // The grade under the earlier What-if numbers, only where it differs
+    // (docs/site-logic.md "What-if numbers"). A test that wants one rule across
+    // the change reads `earlierTotals?.[sym] ?? totals[sym]`.
+    if (g.closingTotal != null && g.closingTotal !== g.total) earlierTotals[sym] = g.closingTotal;
+  }
   const idx = days.findIndex((d) => d.date === date);
-  const row = { date, totals };
+  const row = { date, totals, ...(Object.keys(earlierTotals).length ? { earlierTotals } : {}) };
   const keepShadow = shadow && shadow.rows && Object.keys(shadow.rows).length ? shadow : (idx >= 0 ? days[idx].shadow : null);
   if (keepShadow) row.shadow = keepShadow;
   if (idx >= 0) days[idx] = row; else days.push(row);
@@ -31282,7 +31316,7 @@ export function appendGradesDaily(prev, gradesIndex, builtAtIso, shadow = null) 
   const kept = days.slice(-GRADES_DAILY_MAX_DAYS);
   const cut = kept.length - GRADES_DAILY_SHADOW_DAYS;
   const verdicts = parseVerdicts(prev?.verdicts);
-  return { days: kept.map((d, i) => (i < cut && d.shadow ? { date: d.date, totals: d.totals } : d)), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
+  return { days: kept.map((d, i) => { if (i >= cut || !d.shadow) return d; const { shadow: _old, ...rest } = d; return rest; }), ...(Object.keys(verdicts).length ? { verdicts } : {}) };
 }
 export async function writeGradesDaily(payload) {
   const json = JSON.stringify(payload);
@@ -32361,12 +32395,13 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // before the change — a trade whose drivers were all retired votes
       // would otherwise close as thesis-broken the next build.
       const driverKeys = (Array.isArray(e.thesis.driverKeys) ? e.thesis.driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k));
-      let driversActive = null, gradeNow = null, gradeFlip = false;
+      let driversActive = null, gradeNow = null, siteGrade = null, gradeFlip = false;
       if (g) {
         const supportSign = isCall ? 1 : -1;
         const liveSupport = new Set((g.drivers || []).filter((d) => d && d.score && Math.sign(d.score) === supportSign).map((d) => d.key));
         driversActive = driverKeys.filter((k) => liveSupport.has(k)).length;
-        gradeNow = pnum(g.total);
+        gradeNow = closingGradeOf(g);
+        siteGrade = pnum(g.total);
         gradeFlip = gradeNow != null && ((isCall && gradeNow <= -PICKS_MIN_CONVICTION) || (!isCall && gradeNow >= PICKS_MIN_CONVICTION));
       }
       const stopBreached = e.thesis.stopSpot != null && spot != null
@@ -32382,6 +32417,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
         priceProgressPct: priceProgress != null ? r1(priceProgress) : null,
         driversActive, driversTotal: driverKeys.length,
         gradeNow, gradeFlip, stopBreached,
+        // The stock page's grade, saved only when the exit check reads another
+        // number (closingGradeOf), so the page can show both.
+        ...(siteGrade != null && siteGrade !== gradeNow ? { siteGrade } : {}),
       };
     }
     marked.exitPolicy = e.exitPolicy || pickExitPolicy(e.contract?.structure);
@@ -32428,7 +32466,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const todayEt = etDateKey(builtAt);
       const ex = eventPlayExit(marked, {
         todayIso: todayEt, etNowMin: etMinutesOf(builtAt),
-        gradeNow: gradesIndex && gradesIndex[e.symbol] ? pnum(gradesIndex[e.symbol].total) : null,
+        gradeNow: closingGradeOf(gradesIndex?.[e.symbol]),
         heldSessions: tradingSessionsBetween(etDateKey(new Date(e.entryDate)), todayEt),
       });
       if (ex && ex.status) res = { status: ex.status, outcome: outcomeFromPnl(scaleOut && pnum(optionPnlPct) != null ? scaleOut.pnlPct / 2 + optionPnlPct / 2 : pnum(optionPnlPct)) };
@@ -32466,7 +32504,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const pnl = markOptionToMarket(sh, data) ?? (sh.shadowExit?.lastPnlPct == null ? null : pnum(sh.shadowExit.lastPnlPct));
       const held = tradingSessionsBetween(etDateKey(new Date(sh.entryDate)), todayEt);
       const isCall = sh.side === "call";
-      const gNow = gradesIndex && gradesIndex[sh.symbol] ? pnumN(gradesIndex[sh.symbol].total) : null;
+      const gNow = closingGradeOf(gradesIndex?.[sh.symbol]);
       const flip = gNow != null && (isCall ? gNow <= -PICKS_MIN_CONVICTION : gNow >= PICKS_MIN_CONVICTION);
       let sres = resolvePickOutcome({ exitPolicy: pol, isCall, cur: spot, ref: sh.entrySpot, expSec: sh.contract.expiry, entrySec: Math.floor(Date.parse(sh.entryDate) / 1000), nowSec, inUniverse: true, modeledOptPnlPct: pnl, thetaPctDay: sh.contract.thetaDay && sh.contract.mid ? Math.abs(sh.contract.thetaDay) / sh.contract.mid : null, structure: "long", stopUnder: pnum(sh.cut), vehicleStopUnder: pnumN(sh.vehicleCut), thesisBroken: flip, thesisFlip: flip, heldSessions: held });
       if (!sres && held != null && held >= SHADOW_MAX_SESSIONS) sres = { status: "shadow-timeout" };

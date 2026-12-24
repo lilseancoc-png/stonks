@@ -29,10 +29,16 @@ const near = (a, b, eps = 1e-9) => Number.isFinite(a) && Number.isFinite(b) && M
   ok("F5: +5% S&P with beta 1.2 -> +6% market contribution", near(up.contributions.market, 6) && near(up.mid, 6) && up.low < up.mid && up.mid < up.high && SI.anyShock({ spyPct: 5 }));
   const rates = SI.impact(vector, 30, { tenYBps: 50 });
   ok("F5: +50 bps on the 10-year scales the rate beta by 10-bp steps", near(rates.contributions.rates, -2) && rates.mid < 0);
+  // The earlier rule (SCENARIO_MEASURED_BETAS=0) keeps its VIX add-on.
   const vix = SI.impact(vector, 30, { vixPoints: 10 });
-  ok("F5: a VIX jump drags a high-beta name, never lifts it", vix.mid < 0 && near(vix.contributions.volatility, Math.round(Math.max(0, 1.2 - 0.8) * -10 * 0.12 * 10) / 10));
+  ok("F5: switch off, a VIX jump drags a high-beta name, never lifts it", vix.mid < 0 && near(vix.contributions.volatility, Math.round(Math.max(0, 1.2 - 0.8) * -10 * 0.12 * 10) / 10));
   const lowBeta = SI.impact({ ...vector, marketBeta: { value: 0.5 } }, 30, { vixPoints: 10 });
-  ok("F5: a low-beta name has no VIX drag", near(lowBeta.contributions.volatility, 0));
+  ok("F5: switch off, a low-beta name has no VIX drag", near(lowBeta.contributions.volatility, 0));
+  // The new rule: VIX rises when the S&P 500 falls, so its move is already in
+  // the market number and adds nothing of its own.
+  const together = { ...vector, volatility: { value: 0 } };
+  const vixNew = SI.impact(together, 30, { vixPoints: 10 }), both = SI.impact(together, 30, { spyPct: -5, vixPoints: 10 });
+  ok("F5: switch on, a VIX jump adds nothing on top of the market move", near(vixNew.contributions.volatility, 0) && near(vixNew.mid, 0) && near(both.mid, SI.impact(together, 30, { spyPct: -5 }).mid) && near(both.mid, -6));
   const calm = SI.impact(vector, 12, { spyPct: 5 }), wild = SI.impact(vector, 80, { spyPct: 5 });
   ok("F5: band width grows with the name's own vol and is clamped", (wild.high - wild.low) > (calm.high - calm.low) && (wild.high - wild.low) <= 28 + 1e-9 && (calm.high - calm.low) >= 4 - 1e-9);
   const oil = SI.impact(vector, 30, { oilPct: 10 });
@@ -177,6 +183,14 @@ const near = (a, b, eps = 1e-9) => Number.isFinite(a) && Number.isFinite(b) && M
   ok("G4: too little history -> null; no series -> null", buildCycleTrail({ series, calendar: cal.slice(0, 50) }) === null && buildCycleTrail({ series: {}, calendar: cal }) === null);
   const six = buildCycleTrail({ series, calendar: cal, months: 6 });
   ok("G4: a shorter trail has fewer points", six.points.length === 7);
+}
+
+// The What-if numbers themselves (docs/site-logic.md "What-if numbers") have their own test. It runs from here so CI
+// covers it with no new workflow step.
+{
+  const { spawnSync } = await import("node:child_process");
+  const run = spawnSync(process.execPath, [new URL("./what-if-numbers-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  ok("What-if numbers: what-if-numbers-smoke passes", run.status === 0);
 }
 
 console.log(`features-next-smoke: ${passes} passed, ${failures} failed`);

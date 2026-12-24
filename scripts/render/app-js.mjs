@@ -14208,6 +14208,13 @@ ${renderExportBindings()}
     var shocks = scenarioWhatIfShocks();
     var rows = engine.sensitivities || [];
     if (!rows.length) return '<p class="scenario-empty">Ticker sensitivity data is unavailable for this snapshot.</p>';
+    // Under the fitted-together rule a row carries its own move per VIX point,
+    // and it is 0: VIX rises when the S&P 500 falls, so that dial holds it. The
+    // VIX dial alone would list a column of zeros, so say what it does instead.
+    var vixQuiet = shocks.vixPoints !== 0 && rows.every(function(r){ return r.vector && r.vector.volatility && !Number(r.vector.volatility.value); });
+    if (vixQuiet && !SCENARIO_IMPACT.DIALS.some(function(d){ return d.key !== 'vixPoints' && shocks[d.key] !== 0; })) {
+      return '<p class="scenario-empty">The VIX dial alone changes no stock here: VIX usually jumps when the S&amp;P 500 falls, so the S&amp;P 500 dial already holds that move. VIX moves option prices, and Book risk on Open picks puts each preset’s VIX move on your open option trades.</p>';
+    }
     if (!SCENARIO_IMPACT.anyShock(shocks)) return '<p class="scenario-empty">Move a dial or pick a preset to see each stock’s expected move. Every dial at zero means no shock.</p>';
     var scored = rows.map(function(row){ return { row: row, imp: SCENARIO_IMPACT.impact(row.vector, row.annualizedVolPct, shocks) }; });
     scored.sort(function(a, b){ return b.imp.mid - a.imp.mid; });
@@ -14233,7 +14240,7 @@ ${renderExportBindings()}
         basketLine = '<p class="scenario-whatif-basket">Your basket (' + found.length + ' matched, equal weight): center <b class="' + (bavg >= 1 ? 'pos' : bavg <= -1 ? 'neg' : 'zero') + '">' + escapeHtml(scenarioSigned(bavg, '%')) + '</b>.</p>';
       }
     }
-    return '<p class="scenario-whatif-summary">Tracked universe center <b class="' + (avg >= 1 ? 'pos' : avg <= -1 ? 'neg' : 'zero') + '">' + escapeHtml(scenarioSigned(avg, '%')) + '</b> across ' + scored.length + ' names. Centers are stress estimates over 5–10 sessions, not price targets; the range widens with each name’s own volatility.</p>' + basketLine +
+    return '<p class="scenario-whatif-summary">Tracked universe center <b class="' + (avg >= 1 ? 'pos' : avg <= -1 ? 'neg' : 'zero') + '">' + escapeHtml(scenarioSigned(avg, '%')) + '</b> across ' + scored.length + ' names. Centers are stress estimates over 5–10 sessions, not price targets; the range widens with each name’s own volatility.' + (vixQuiet ? ' VIX moves option prices, not these stock moves.' : '') + '</p>' + basketLine +
       '<div class="scenario-exposures scenario-whatif-lists"><section><header><b>Gain most</b><span>center · range</span></header>' + (list(up, 'pos') || '<p class="scenario-empty">No name gains under these dials.</p>') + '</section>' +
       '<section><header><b>Lose most</b><span>center · range</span></header>' + (list(down, 'neg') || '<p class="scenario-empty">No name loses under these dials.</p>') + '</section></div>';
   }
@@ -14251,7 +14258,9 @@ ${renderExportBindings()}
       '<div class="scenario-dials">' + dials + '</div>' +
       '<div class="scenario-presets" role="group" aria-label="Preset shocks">' + presets + '</div>' +
       '<div id="scenario-whatif-result">' + scenarioWhatIfResultHtml(engine) + '</div>' +
-      '<p class="scenario-whatif-note">A CPI surprise has no measured per-stock beta here, so type it through the 2-year, 10-year and dollar dials. Each name’s betas come from its own daily returns against these markets over the past year, blended with its business profile where the sample is thin.</p></section>';
+      '<p class="scenario-whatif-note">A CPI surprise has no measured per-stock beta here, so type it through the 2-year, 10-year and dollar dials. Each name’s betas come from its own daily returns against these markets over the past year' + (engine.betaRule === 'together'
+        ? ', all fitted together so the market is counted once. A third of what the yields, the dollar and oil add is kept, with an industry guess for the dollar and oil.'
+        : ', blended with its business profile where the sample is thin.') + '</p></section>';
   }
   function renderScenarioEngine(){
     var host = document.getElementById('market-scenario-engine');
@@ -29911,8 +29920,12 @@ ${renderExportBindings()}
       }).join('') + '</div>';
     }
     var note = s.closedCount ? '' : '<span class="lev-stat-note">Record accumulates as flagged ideas close.</span>';
+    // The days the grade behind these ideas changed.
+    var marks = (Array.isArray(rec.marks) ? rec.marks : []).map(function(m){
+      return '<p class="lev-stat-note">' + escapeHtml((m.date || '') + ': ' + (m.note || '')) + '</p>';
+    }).join('');
     return '<div class="lev-record"><h3 class="lev-sub">Signal track record — flagged at live fund prices, closed when the signal breaks</h3>' +
-      '<div class="lev-stats">' + chips.join('') + note + '</div>' + closedChips + '</div>';
+      '<div class="lev-stats">' + chips.join('') + note + '</div>' + closedChips + marks + '</div>';
   }
   // Spark: the underlying's ~3-month closes, PLUS — when the bake shipped a
   // simulated k×-daily-reset path (sparkSim, net of fee+financing) — a dashed
@@ -45144,7 +45157,12 @@ ${renderBookRiskJs()}
     var bits = [];
     if (ts.priceProgressPct != null) bits.push((ts.priceProgressPct >= 0 ? '+' : '') + Number(ts.priceProgressPct).toFixed(1) + '% your way');
     if (ts.driversTotal) bits.push(ts.driversActive + '/' + ts.driversTotal + ' drivers still firing');
-    if (ts.gradeNow != null) bits.push('grade now ' + (ts.gradeNow >= 0 ? '+' : '') + Number(ts.gradeNow).toFixed(1));
+    // The exit check keeps the earlier What-if numbers (closingGradeOf in
+    // build.mjs), so it can sit a little apart from the grade on the stock page.
+    var gradeTxt = function(x){ return (x >= 0 ? '+' : '') + Number(x).toFixed(1); };
+    if (ts.gradeNow != null) bits.push(ts.siteGrade != null
+      ? 'grade now ' + gradeTxt(ts.siteGrade) + ' (the exit check reads ' + gradeTxt(ts.gradeNow) + ')'
+      : 'grade now ' + gradeTxt(ts.gradeNow));
     return '<div class="thesis-status ' + vCls + '">' +
       '<span class="thesis-status-verdict">' + escapeHtml(vLabel) + '</span>' +
       (bits.length ? ' <span class="thesis-status-bits">' + escapeHtml(bits.join(' · ')) + '</span>' : '') +
@@ -45389,7 +45407,11 @@ ${renderBookRiskJs()}
     if (!isFinite(minConv) || minConv <= 0) minConv = 4;
     var gradeNow = Number(g.total);
     if (!isFinite(gradeNow)) gradeNow = null;
-    var gradeFlip = gradeNow != null && (isCall ? gradeNow <= -minConv : gradeNow >= minConv);
+    // The record's exit check reads the grade under the earlier What-if numbers
+    // where it differs (closingGradeOf in build.mjs), so this check does too.
+    // The grade shown stays the site grade.
+    var gradeClose = g.closingTotal != null && isFinite(g.closingTotal) ? Number(g.closingTotal) : gradeNow;
+    var gradeFlip = gradeClose != null && (isCall ? gradeClose <= -minConv : gradeClose >= minConv);
     // Supporting-driver keys frozen in the saved thesis card, checked against
     // which drivers still vote the trade's side in the LIVE grade.
     var works = (p.thesisCard && Array.isArray(p.thesisCard.works)) ? p.thesisCard.works : [];
@@ -45421,7 +45443,7 @@ ${renderBookRiskJs()}
     if (gradeFlip || stopBreached || noSupport) verdict = 'broken';
     else if (progress != null && progress > 0 && (driverKeys.length === 0 || driversActive >= Math.ceil(driverKeys.length / 2))) verdict = 'on-track';
     else verdict = 'mixed';
-    return { verdict: verdict, gradeNow: gradeNow, gradeFlip: gradeFlip, stopBreached: stopBreached,
+    return { verdict: verdict, gradeNow: gradeNow, gradeClose: gradeClose, gradeFlip: gradeFlip, stopBreached: stopBreached,
       noSupport: noSupport, stop: stop, spot: spot, driversActive: driversActive,
       driversTotal: driverKeys.length, progressPct: progress };
   }
@@ -45461,7 +45483,7 @@ ${renderBookRiskJs()}
     var healthHtml = '';
     if (h.verdict === 'broken'){
       var why = [];
-      if (h.gradeFlip) why.push('the live grade has flipped to the opposite side (' + watchFmtGrade(h.gradeNow) + ')');
+      if (h.gradeFlip) why.push('the live grade has flipped to the opposite side (' + watchFmtGrade(h.gradeClose) + ')');
       if (h.stopBreached) why.push('the saved stop at $' + h.stop.toFixed(2) + ' is breached (spot $' + h.spot.toFixed(2) + ')');
       if (h.noSupport) why.push('none of the ' + h.driversTotal + ' supporting drivers behind the saved thesis are still firing');
       healthHtml = '<span class="pwl-tag pwl-health pwl-health-broken" title="' +

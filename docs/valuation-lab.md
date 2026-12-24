@@ -40,6 +40,10 @@ earnings) 35/0/35/15/0/0/0/15.
   `OIL_DAMP`). The market, dollar, oil and party moves together are capped at ±45%.
   A rate shock goes through every discount rate instead, so rates are never counted twice;
   the stock's measured rate response (`rate10y`, % per 10bp) is shown beside it as a check.
+  These dollar, oil and rate numbers hold only what the stock did beyond its move with the
+  S&P 500, so the market, dollar and oil dials can be added up (docs/site-logic.md
+  "What-if numbers"; `SCENARIO_MEASURED_BETAS=0` brings back the earlier ones). The
+  blended value at the default inputs does not use them.
 - **Policy and politics:** corporate tax change (points off the 21% federal rate, applied to
   the US share of profit), tariff cost (points of revenue, after tax, against today's net
   margin), foreign sales lost to retaliation (applied to the non-US share), party-in-power
