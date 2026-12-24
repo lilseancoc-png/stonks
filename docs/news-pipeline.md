@@ -13,6 +13,7 @@ thesis killers and only through the exits that already exist.
 | News event log | `lib/news-events.mjs` | `NEWS_EVENT_LOG` (Data & desks) | Owner `news-events.json` |
 | News against open trades | `lib/news-positions.mjs` | `NEWS_POSITION_FLAGS`, `NEWS_POSITION_ACT`, `NEWS_POSITION_PUTS` | Owner `news-positions.json` |
 | Press-release text (2026-12-22) | `lib/filing-release-text.mjs` | `NEWS_FILING_TEXT` (AI & cost) | kept texts ride `ticker-judgment-cache.json` |
+| News counts for one session (January 2027) | `lib/news-vote.mjs`, spec in [`top-picks.md`](top-picks.md) | `NEWS_ONE_SESSION` (Top Picks, Engine) | `newsVote` in Owner `news-events.json` |
 | News read score (2026-12-22) | `lib/news-read-score.mjs` | `NEWS_READ_SCORE` (Data & desks) | `readScore` in Owner `news-events.json` |
 | One story across sources | `lib/news-feed.mjs` (`mergeSameStories`) | `NEWS_STORY_MERGE` (Data & desks) | none |
 | Grade v2 challenger | `lib/grade-v2.mjs` | `GRADE_V2` (Research) | shadow keys in the existing files |

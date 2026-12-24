@@ -221,8 +221,9 @@ Top Picks observation.
 > price action (Technicals), flow (Mechanicals) and the macro Narrative.
 
 **Narrative** (light — one AI read is noisy):
-news catalyst (bullish +2 / bearish −3, asymmetric), sector narrative (±2, faded
-by lifecycle), social sentiment (±1).
+news catalyst (bullish +2 / bearish −3, asymmetric; counts until the first full
+session after the news has closed, see "News counts for one session"), sector
+narrative (±2, faded by lifecycle), social sentiment (±1).
 
 Continuous signals retain their raw values and documented transforms in the
 payload. Price/volume dislocations use the own-series z family above; IV Cost
@@ -756,7 +757,9 @@ negative). Each pick ships a `sizing` block (`weight`, `riskToStopPct`,
   thesis stays intact and the contract hasn't expired**. The invalidation exit
   (status `thesis-broken`) fires off the per-mark thesis re-score
   (`thesisStatus`, §9): the live grade flips to the opposite actionable side,
-  the frozen stop level is breached, or every supporting driver goes quiet.
+  the frozen stop level is breached, or every supporting driver goes quiet
+  (news that has had its one session is not "quiet"; see "News counts for one
+  session"). New single calls hold ten sessions and close early only on the flip.
   The old **14-day time stop** and the **pre-earnings exit** (≤2 days before a
   print) were retired — both force-closed trades whose thesis was still valid.
   A theta stop still cuts a dead-money bleeder (a vehicle failure, not a thesis
@@ -2279,6 +2282,89 @@ instead of the five newest headlines, and drops facts newer news has overturned
 `NEWS_FACT_CHECK`, both on). The vote's rule and weight are unchanged, so the
 grade version stays; new record trades carry `newsReadVersion` and the Track
 Record draws a dated divider.
+
+## News counts for one session (build 9, January 2027)
+
+The News catalyst vote is one number a stock: +2 for a good read, −3 for a bad
+one. It used to stay on for as long as the read kept that tone, days after the
+story was in the price. Now it counts until the close of the first full regular
+session after the news, then reads 0 (`lib/news-vote.mjs`, pure, no AI, no
+network). Owner Settings `NEWS_ONE_SESSION` (Top Picks, Engine; on). Off is the
+older vote and the older version tag, field for field.
+
+**When the clock starts.** At the later of:
+
+1. the build that first read the tone this way. A tone last seen within one full
+   session keeps its old start, so one neutral read in between does not make an
+   old story new;
+2. the time of the newest event that points the same way, is `new` (not a
+   repeat), has medium or high confidence and impact, and is not superseded
+   (`lib/news-events.mjs`).
+
+So with several stories, the newest fresh one the same way decides; older ones
+beside it do not cut it short, and a repeat does not extend it. The vote counts
+through the close of the first session that opens at or after the clock: news at
+8:00 AM counts through that day's close, news at 11:00 AM through the next day's.
+Weekends, holidays and 1:00 PM closes come from `lib/us-equity-calendar.mjs`.
+
+**What is stored.** `newsVote` in the Owner-only `news-events.json`: each
+stock's last tone, when each direction started and was last seen, and its newest
+fresh story each way (about 18 KB). Every full build steps it, also with the
+switch off, so turning it on needs no warm-up. The build log prints counts only.
+`regen-picks.mjs` reads the stored clocks. No state, a year the calendar does not
+list, or a failed step means the vote counts, as before.
+
+**Open trades are never closed by it.** A grade row whose vote has stopped
+carries `oldNews: { score, since, session, total }`, `total` being the same grade
+with the vote still in. An open trade is judged on whichever total favors it
+(`gradeForTrade`: the flip test, the review after an event, the shadow exits), and
+an old vote on its side still counts as a live reason (`stillSupports`). That is
+stricter than leaving news out of the check: a trade opened on news plus one other
+reason would otherwise close the day that other reason went quiet. So an open
+trade is judged as it was before this rule or more kindly, never worse. A tone
+that turns or disappears closes trades as before. `watchThesisHealth` on the page
+does the same for saved trades, and the Leveraged ETF log, which holds an entry
+while its grade stays over the bar, keeps one that would still pass with the old
+votes in (`gradesWithOldNews`).
+
+**What follows the grade.** New Top Picks (entry bar, size, order), the grade on
+the stock page, Stock picks, sector rotation, Leveraged ETFs, Unified Signal, the
+LEAPS desk's narrative points and the MCP grade readers. No strategy engine and
+not grade v2, which read the event log instead.
+
+**Marks.** Grade version `2027-01-news-one-session` (with `-no-macro` when the
+macro read is off), a dated Track Record divider from the first trade under it,
+and `nx: [points, grade with them, grade without]` on the run archive's rows (the
+stock-page grade, before the market-side adjustment), so the dropped votes can be
+checked against later returns.
+
+**First day live.** The clocks start empty, so every vote counts as new on the
+first build and the first ones stop after the next full session.
+
+**The test it had to pass**, written down before any price was read (project
+files, `bench/event-tests/news-one-session-2026-12-23/README.md`), on stored
+grades from Nov 9 to Dec 18, 2026 (57 runs), with story dates only from Nov 30:
+
+- 142 stock-days whose vote was old gained 0.25% on average toward the vote over
+  the next 10 sessions, after the stock's beta to SPY and the average covered
+  stock (95% range −0.87% to +1.34%). Fresh ones gained 0.55% (−0.27% to
+  +1.62%). Neither is clearly above zero, so the old votes were not shown to be
+  worth keeping.
+- Replaying Top Picks without them: 31 trades at +4.32% on average, against 33 at
+  +1.95%. The whole gap is two losing trades that no longer open (−46.8% and
+  −22.9%). Two trades show that the change did no harm, not that it helps.
+- The stored runs hold only the 11:00 and 15:30 tones before Dec 4, while the live
+  clock sees every full build, so it can start up to a session sooner. Labeled the
+  strictest way (each tone turned right after the run before it), 551 votes are old
+  instead of 377, the 10-session gain is 0.34% (−0.29% to +0.99%) and the replay
+  makes the same 31 trades.
+- A clock that ran on stories alone did better for the old votes (+1.33%, 0.48%
+  to 3.66%), on 37 votes from 8 days. That was a side check, not the rule, and is
+  the reason to look at `nx` again once there is more history.
+
+No AI cost: no new call and no new prompt text. A changed grade can only change
+which of the up to six names the grader reads. Test:
+`node scripts/news-vote-smoke.mjs` (run by `news-pipeline-smoke`).
 
 ## Who writes the market stories and the earnings-call summaries, December 23, 2026
 

@@ -48,7 +48,7 @@ await check('grade version names the price-pillar fix', () => {
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== '0', flowOn = process.env.FLOW_SIGNED !== '0';
     assert.equal(GRADE_MODEL_VERSION, !flowOn ? (macroOn ? '2026-11-macro-context' : '2026-11-price-pillar')
-      : macroOn ? '2026-12-eps-surprise' : '2026-12-eps-surprise-no-macro');
+      : `${process.env.NEWS_ONE_SESSION !== '0' ? '2027-01-news-one-session' : '2026-12-eps-surprise'}${macroOn ? '' : '-no-macro'}`);
   }
   assert(RETIRED_SIGNAL_KEYS.has('macd') && RETIRED_SIGNAL_KEYS.has('fiftyTwoWeek'));
 });

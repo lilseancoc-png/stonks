@@ -2761,7 +2761,7 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0";
     const want = !flowOn ? (macroOn ? "2026-11-macro-context" : "2026-11-price-pillar")
-      : macroOn ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
+      : `${process.env.NEWS_ONE_SESSION !== "0" ? "2027-01-news-one-session" : "2026-12-eps-surprise"}${macroOn ? "" : "-no-macro"}`;
     ok(`grade version is ${want}`, GRADE_MODEL_VERSION === want);
   }
 }

@@ -61,6 +61,10 @@ try {
 try {
   scannerExtras.flowLog = JSON.parse(await readFile(resolve(DATA_DIR, "unusual-log.json"), "utf8"));
 } catch {}
+// Each stock's news clock (lib/news-vote.mjs), as the last full build left it.
+try {
+  scannerExtras.newsVotes = JSON.parse(await readFile(resolve(DATA_DIR, "news-events.json"), "utf8")).newsVote || null;
+} catch {}
 // Signed takeover targets (buyout-target veto in buildTopPicks).
 try {
   scannerExtras.pendingBuyouts = JSON.parse(await readFile(resolve(DATA_DIR, "pending-buyouts.json"), "utf8"));

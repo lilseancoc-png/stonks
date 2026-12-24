@@ -38204,7 +38204,9 @@ ${renderExportBindings()}
       '2026-11-signed-flow-no-macro': { since:'2026-11-16', note:'Unusual flow vote reads whether each trade was bought or sold (macro read off)' },
       // No fixed dates: the divider dates from the first trade under the fix.
       '2026-12-eps-surprise': { note:'Earnings surprise vote works again: from September 7 a 20% beat was read as 0.2%, so the last report added nothing to any grade' },
-      '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' }
+      '2026-12-eps-surprise-no-macro': { note:'Earnings surprise vote works again (macro read off)' },
+      '2027-01-news-one-session': { note:'News counts for one session: a good or bad news read adds its points until the first full session after it has closed, then stops. Open trades are not closed by it' },
+      '2027-01-news-one-session-no-macro': { note:'News counts for one session (macro read off)' }
     },
     exit: { '2026-10-22-tp25': { since:'2026-10-22', note:'Take-profit raised to +25%' }, '2026-11-22-hold10-stop60': { note:'Single calls held 10 sessions with a -60% stop: no take-profit and no stock stop (puts and spreads keep +25% / -50%)' } },
     dte: { '2026-11-22-short-dte': { note:'New picks buy contracts about a month out (21-45 days, ideal 25-35) instead of 30-90' } },
@@ -45439,7 +45441,11 @@ ${renderBookRiskJs()}
     if (!isFinite(minConv) || minConv <= 0) minConv = 4;
     var gradeNow = Number(g.total);
     if (!isFinite(gradeNow)) gradeNow = null;
-    var gradeFlip = gradeNow != null && (isCall ? gradeNow <= -minConv : gradeNow >= minConv);
+    // A news vote that has had its session (g.oldNews, lib/news-vote.mjs) is
+    // not held against a saved trade: same rule as the site's own open trades.
+    var oldNews = g.oldNews && isFinite(Number(g.oldNews.total)) && isFinite(Number(g.oldNews.score)) ? g.oldNews : null;
+    var judged = gradeNow != null && oldNews ? (isCall ? Math.max(gradeNow, Number(oldNews.total)) : Math.min(gradeNow, Number(oldNews.total))) : gradeNow;
+    var gradeFlip = judged != null && (isCall ? judged <= -minConv : judged >= minConv);
     // Supporting-driver keys frozen in the saved thesis card, checked against
     // which drivers still vote the trade's side in the LIVE grade.
     var works = (p.thesisCard && Array.isArray(p.thesisCard.works)) ? p.thesisCard.works : [];
@@ -45452,6 +45458,7 @@ ${renderBookRiskJs()}
       var d = drv[i];
       if (d && d.key && d.score && (d.score > 0 ? 1 : -1) === supportSign) liveSupport[d.key] = 1;
     }
+    if (oldNews && (Number(oldNews.score) > 0 ? 1 : -1) === supportSign) liveSupport.catalyst = 1;
     var driversActive = 0;
     for (i=0; i<driverKeys.length; i++){ if (liveSupport[driverKeys[i]]) driversActive++; }
     // Stop breach vs the freshest spot in hand: the 30s live quote when the
