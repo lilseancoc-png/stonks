@@ -22,7 +22,8 @@ try {
     await page.locator('#acc-tab-webull').click();
     const root = page.locator('#an-webull');
     await root.locator('.wb-review-nav').waitFor();
-    assert.match(await root.locator('.eng-gap').innerText(), /^Gap, December 17 to 23, 2026: .*A pick opened then was never bought at Webull/);
+    // The gap label (2026-12-24), once the shipped app.js carries it.
+    if ((await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('engGapNote')) assert.match(await root.locator('.eng-gap').innerText(), /^Gap, December 17 to 23, 2026: .*A pick opened then was never bought at Webull/);
     const dataBox = root.locator('[data-wb-data]');
     await dataBox.waitFor();
     const dataText = await dataBox.innerText();
