@@ -2340,6 +2340,10 @@ before these have their verdicts.
 
 Tests: `node scripts/flow-tape-smoke.mjs`, and `node scripts/picks-smoke.mjs`
 with `FLOW_ALL_TRADES=0` and with `FLOW_SIGNED=0`.
+`node scripts/flow-tape-replay.mjs FLAGDIR` replays saved flags and saved
+builds both ways and prints totals: flags with a side, votes, grade lines, open
+trades the closing check would treat differently, Flow engine set-ups. It needs
+the trades and the archive on the owner's Mac.
 
 ## Flow scan: opening half hour and a bar per stock, November 17, 2026
 
