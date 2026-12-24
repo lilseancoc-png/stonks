@@ -44,6 +44,8 @@ import { computeGexSummary } from "../lib/gex.mjs";
 import { pickScanExpirations } from "../lib/scan-expirations.mjs";
 import { greeks as bsGreeks, bsPrice, yearsToExpiry } from "../lib/greeks.mjs";
 import { buildFlowExplanation } from "../lib/flow-explanation.mjs";
+import { FLOW_TAPE_KEY, TAPE_MAX_CALLS, tapeBudgetMs, tapeCounts, updateFlowTape } from "../lib/flow-tape.mjs";
+import { alpacaOn, createAlpacaClient } from "../lib/alpaca/client.mjs";
 import { tapeTag, stalePrint, contractDelta, lastTradeMs as flowLastTradeMs, joinNextDayOi, FLOW_DIRECTION_VERSION } from "../lib/flow-direction.mjs";
 import {
   flowScanSwitches,
@@ -1232,11 +1234,11 @@ async function runVolumePass({
   return merged;
 }
 
-// The Owner Settings page can turn the two flow switches off. The scanner
-// does not run under scripts/owner-settings-env.mjs, so copy just these two
-// keys from the hydrated settings file; a repo variable that is set wins. A
-// missing or unreadable file leaves both on.
-const FLOW_SETTING_KEYS = ["FLOW_OPEN_WINDOW", "FLOW_STOCK_BARS"];
+// The Owner Settings page can turn the two flow switches and the Alpaca
+// source off. The scanner does not run under scripts/owner-settings-env.mjs,
+// so copy just these keys from the hydrated settings file; a repo variable
+// that is set wins. A missing or unreadable file leaves them on.
+const FLOW_SETTING_KEYS = ["FLOW_OPEN_WINDOW", "FLOW_STOCK_BARS", "ALPACA"];
 async function applyFlowOwnerSettings(env = process.env) {
   try {
     const raw = await readFile(resolve(DATA_DIR, OWNER_SETTINGS_KEY), "utf8");
@@ -1248,6 +1250,28 @@ async function applyFlowOwnerSettings(env = process.env) {
     }
   } catch {
     // No settings file (or a bad one): the defaults stand.
+  }
+}
+
+// Read every trade behind the flags in the log (lib/flow-tape.mjs, build 53)
+// into flow-tape.json, Owner only. It runs with FLOW_ALL_TRADES off too, so
+// both votes stay logged; only the Alpaca switch stops it. A failure leaves
+// the flags waiting for the next scan and never fails this one. Counts only in
+// the log line: the Actions log is public.
+async function runFlowTape(entries, { nowMs, scanEtMin }) {
+  try {
+    const path = resolve(DATA_DIR, FLOW_TAPE_KEY);
+    let prior = null;
+    try { prior = JSON.parse(await readFile(path, "utf8")); } catch { /* first run */ }
+    const state = await updateFlowTape({
+      entries, prior, nowMs, on: alpacaOn(process.env),
+      client: createAlpacaClient({ maxCalls: TAPE_MAX_CALLS }), maxMs: tapeBudgetMs(scanEtMin),
+    });
+    await writeFile(path, JSON.stringify(state), "utf8");
+    const c = tapeCounts(state, entries), h = state.health;
+    console.log(`flow trades: ${h.read} flag${h.read === 1 ? "" : "s"} read this scan in ${h.calls} request${h.calls === 1 ? "" : "s"}${h.why ? ` (${h.why})` : ""}; of ${c.countable} that can count, ${c.side} with a side, ${c.even} without, ${c.unread} unread`);
+  } catch (err) {
+    console.log(`flow trades: skipped (${String(err?.message || err).split("\n")[0]})`);
   }
 }
 
@@ -1613,6 +1637,8 @@ async function main() {
   console.log(
     `wrote ${logPath} — ${kept.length} log entr${kept.length === 1 ? "y" : "ies"} retained (${LOG_WINDOW_MS / 86400000}-day window)`,
   );
+
+  await runFlowTape(kept, { nowMs, scanEtMin });
 
   if (flowCache) {
     await writeFlowExplanations(flowCache);

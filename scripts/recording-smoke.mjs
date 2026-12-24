@@ -250,7 +250,7 @@ ok("grader audit fields", aapl.ai.dr.length === 4 && aapl.ai.inv[0] === "Close u
 ok("rows without an AI entry carry no audit block", !("ai" in msft));
 
 // ---- Shadow signals: EPS revisions ----------------------------------------------
-ok("shadow version 13 keeps the EPS-revision, crowd, default-chance, borrow, distress, insider, prediction-odds, option-flow, Webull flow and policy and news keys, the dealer gamma (version 10) and option-to-stock volume (version 12) keys, and adds the Kalshi stock-perp keys", SHADOW_SIGNAL_VERSION === 13 && SHADOW_KEYS.slice(7, 10).join(",") === "er30,rn30,ar30" && SHADOW_KEYS.slice(10).join(",") === "sv,svz,bf,att,rdv,wkr,stw,pf,pgp,epd,ibr,fls,hfp,lrb,csh,ins,pmn,pmo,ufo,ufn,ufb,wfl,wft,wfl5,frn,nvr,ntn,gxn,osr,osd,kpg,kpf");
+ok("shadow version 14 keeps the EPS-revision, crowd, default-chance, borrow, distress, insider, prediction-odds, option-flow, Webull flow and policy and news keys, the dealer gamma (version 10) and option-to-stock volume (version 12) keys and the Kalshi stock-perp keys (version 13), and adds the every-trade option flow keys", SHADOW_SIGNAL_VERSION === 14 && SHADOW_KEYS.slice(7, 10).join(",") === "er30,rn30,ar30" && SHADOW_KEYS.slice(10).join(",") === "sv,svz,bf,att,rdv,wkr,stw,pf,pgp,epd,ibr,fls,hfp,lrb,csh,ins,pmn,pmo,ufo,ufn,ufb,wfl,wft,wfl5,frn,nvr,ntn,gxn,osr,osd,kpg,kpf,uft,uftb");
 const closes = Array.from({ length: 60 }, (_, i) => ({ c: 100 + i }));
 const sh = buildShadowSignals({
   NVDA: { spot: 160, _bars: closes, fundamentals: { fyEpsRevision: { period: "0y", pct30: 3.456, pct90: 5 }, epsRevisions: { y: { up7: 2, up30: 9, down30: 2, down90: 3 } }, analystRevisions: { upgrades: 3, downgrades: 1 } } },

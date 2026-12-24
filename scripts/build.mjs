@@ -263,6 +263,7 @@ import { buildShadowSignals, altDataGauges, resemblesGauges, insiderFromStructur
 import { fundCheck, optionVolumeTally, optionStockReads } from "../lib/option-stock-volume.mjs";
 import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVote, flowVotesBySymbol } from "../lib/flow-direction.mjs";
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
+import { FLOW_TAPE_KEY, cleanFlowTape, tapeCounts } from "../lib/flow-tape.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
@@ -4689,9 +4690,11 @@ export async function writeAutoPicksFile(picks, builtAtIso = new Date().toISOStr
   return { count: Object.keys(picks || {}).length, bytes: json.length };
 }
 
-// Public per-ticker body. Transient series and the LEAPS tail stay in memory.
+// Public per-ticker body. Transient series and the LEAPS tail stay in memory,
+// and so do the option flow reads scoring attaches (Owner only: since build 53
+// they come from Alpaca's trades).
 export function publicChainFilePayload(data) {
-  const { _bars, _patternBars, _intraday, _signalHeadlines, _newsEvents, _listedExpirations, _leapsChains, _fetchedAt, _optVol, autoPick: _legacyAutoPick, ...rest } = data;
+  const { signedFlow: _signedFlow, flowPersist: _flowPersist, flowPersistLegacy: _flowPersistLegacy, _bars, _patternBars, _intraday, _signalHeadlines, _newsEvents, _listedExpirations, _leapsChains, _fetchedAt, _optVol, autoPick: _legacyAutoPick, ...rest } = data;
   return {
     ...rest,
     priceSeries: buildPriceSeries(_bars),
@@ -19553,7 +19556,7 @@ import {
   PICKS_TIMING_VOL_CONFIRM, PICKS_TIMING_VOL_DRY, PICKS_TIMING_VOL_CLIMAX,
   PICKS_TIMING_PULLBACK_BAND, PICKS_EVENT_SOFT_BLOCKS, PICKS_EVENT_AWARE,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_ROTATION_PP_20D, PICKS_MACRO_FED_PRICED_PTS,
-  PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
+  PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_FLOW_ALL_TRADES, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
   PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
@@ -19577,7 +19580,7 @@ export {
   PICKS_MAX_AI_THESES, PICKS_MIN_CONVICTION, PICKS_TIER_STRONG, PICKS_TACTICAL_SIZE_MULT,
   PICKS_ENTRY_TIMING_VERSION, PICKS_TIMING_THRESHOLDS,
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
-  PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
+  PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_FLOW_ALL_TRADES, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
   PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
@@ -19804,9 +19807,13 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2027-01-06: Stocktwits no longer adds or takes a point in the Narrative
 // pillar (Owner decision 2026-12-23). PICKS_STOCKTWITS_VOTE=1 brings the point and the
 // older tag back.
+// 2027-01: the Unusual flow vote reads every trade in the flagged hour, packages
+// left out, not the last trade (lib/flow-tape.mjs, Owner decision 2026-12-23).
+// FLOW_ALL_TRADES=0 brings the last trade and the older tag back.
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : `${PICKS_STOCKTWITS_VOTE ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
+  : `${PICKS_FLOW_ALL_TRADES ? (PICKS_STOCKTWITS_VOTE ? "2027-01-all-trades-stocktwits" : "2027-01-all-trades")
+    : PICKS_STOCKTWITS_VOTE ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
@@ -19824,10 +19831,12 @@ export const RETIRED_SIGNAL_KEYS = new Set(["macd", "fiftyTwoWeek"]);
 // and, since 2027-01-06, the votes that can't speak today, which is not the same
 // as going quiet, so they must not close a trade opened while they could: a row
 // shown but not scored (`scored: false`, the Stocktwits row), and the short
-// interest vote when today's grade has no figure for the name (every fund).
+// interest vote when today's grade has no figure for the name (every fund). The
+// Unusual flow vote is one more while the name's flags still wait for their
+// trades (`unread`): an Alpaca outage must not close a trade.
 export function thesisDriverKeys(driverKeys, grade, skipMissing = PICKS_GRADER_SKIP_MISSING) {
   const silent = new Set(Object.values(grade?.pillars || {}).flatMap((p) => p?.signals || [])
-    .filter((s) => s?.scored === false || (skipMissing && s?.key === "shortInterest" && s.available === false)).map((s) => s.key));
+    .filter((s) => s?.scored === false || (s?.key === "unusualFlow" && s.unread === true) || (skipMissing && s?.key === "shortInterest" && s.available === false)).map((s) => s.key));
   return (Array.isArray(driverKeys) ? driverKeys : []).filter((k) => !RETIRED_SIGNAL_KEYS.has(k) && !silent.has(k));
 }
 // 2026-11-17 audit: the Unusual volume vote reads volume since the open
@@ -20866,7 +20875,9 @@ function scoreMechanicals(sym, data, unusualPayload) {
   // ask, or sold at the bid), weighted in delta dollars, half weight until
   // the next morning's open interest says it opened a position, a quarter if
   // it closed one. +1 from a balance of +0.30, -1 from -0.40 (put buying is
-  // often a hedge). FLOW_SIGNED=0 restores the older vote: ask-side call vs
+  // often a hedge). Since build 53 (FLOW_ALL_TRADES) the side is every trade's
+  // in the hour, packages left out (lib/flow-tape.mjs), not the last trade's.
+  // FLOW_SIGNED=0 restores the older vote: ask-side call vs
   // put counts today, else the side-blind 7-day call/put balance. The older
   // vote rides the signal as `legacy` so the two can be compared.
   const uRow = Array.isArray(unusualPayload?.tickers) ? unusualPayload.tickers.find((t) => t?.symbol === sym) : null;
@@ -20874,7 +20885,10 @@ function scoreMechanicals(sym, data, unusualPayload) {
   let flowSig;
   if (PICKS_FLOW_SIGNED) {
     const signed = signedFlowVote(data?.signedFlow || null);
-    flowSig = sig("unusualFlow", "Unusual flow", signed.vote, signed.value, "Signed flow: trades bought vs sold, in delta dollars, confirmed by next-day open interest", signed.ok);
+    flowSig = sig("unusualFlow", "Unusual flow", signed.vote, signed.value, PICKS_FLOW_ALL_TRADES
+      ? "Signed flow: bought vs sold over every trade in each flagged hour, multi-part orders left out, in delta dollars, confirmed by next-day open interest"
+      : "Signed flow: trades bought vs sold, in delta dollars, confirmed by next-day open interest", signed.ok);
+    if (!signed.ok && data?.signedFlow?.unread > 0) flowSig.unread = true;
   } else {
     flowSig = sig("unusualFlow", "Unusual flow", legacyFlow.vote, legacyFlow.value, "Aggressive call vs put prints", legacyFlow.ok);
   }
@@ -22878,15 +22892,19 @@ function scoreTicker(sym, data, ctx) {
 // scoreAllTickers:
 //   data.signedFlow         the signed read (lib/flow-direction.mjs): side of
 //                           each trade, delta dollars, next-morning OI. Feeds
-//                           the Unusual flow vote and the FLO engine.
+//                           the Unusual flow vote and the FLO engine. The side
+//                           is every trade's in the hour (opts.flowTape, the
+//                           scan's flow-tape.json) while FLOW_ALL_TRADES is on;
+//                           a missing file then means no side, never the last
+//                           trade's.
 //   data.flowPersist        what the FLO engine and older readers call the
 //                           week's balance: the signed balance, or with
 //                           FLOW_SIGNED=0 the older side-blind count.
 //   data.flowPersistLegacy  the older side-blind count (every call bullish,
 //                           every put bearish, 5+ flags), kept for the
 //                           side-by-side log.
-function flowPersistBySymbol(flowLog, nowMs = Date.now()) {
-  const signed = signedFlowBySymbol(flowLog, nowMs);
+function flowPersistBySymbol(flowLog, nowMs = Date.now(), flowTape = null) {
+  const signed = signedFlowBySymbol(flowLog, nowMs, { tape: PICKS_FLOW_ALL_TRADES ? cleanFlowTape(flowTape) : null });
   const legacy = legacyPersistBySymbol(flowLog, nowMs);
   return { signed, legacy };
 }
@@ -22922,7 +22940,7 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
   // via opts.flowLog). Attached per ticker for the same reason as oiTrackerRow
   // above — scoreMechanicals' unusual-flow fallback reads data.flowPersist,
   // which nothing set before this, so the branch was dead.
-  const flowBySym = flowPersistBySymbol(opts.flowLog);
+  const flowBySym = flowPersistBySymbol(opts.flowLog, Date.now(), opts.flowTape || null);
 
   const scored = [];
   const peerIndex = {};
@@ -22935,7 +22953,7 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
     data.signedFlow = flowBySym.signed[sym] || null;
     data.flowPersistLegacy = flowBySym.legacy[sym] || null;
     data.flowPersist = PICKS_FLOW_SIGNED
-      ? (data.signedFlow ? { balance: data.signedFlow.balance, signed: true } : null)
+      ? (data.signedFlow?.n ? { balance: data.signedFlow.balance, signed: true } : null)
       : data.flowPersistLegacy;
     const r = scoreTicker(sym, data, ctx);
     // Owner-only research rides the scored record, never the public chain or
@@ -40897,6 +40915,16 @@ async function loadUnusualLog() {
   }
 }
 
+// The scanner's read of every trade behind those flags (lib/flow-tape.mjs,
+// Owner only). Kept across the wipe the same way.
+async function loadFlowTape() {
+  try {
+    return JSON.parse(await readFile(resolve(DATA_DIR, FLOW_TAPE_KEY), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 // Volume-flag + cumulative-volume-snapshot files written by the hourly
 // scanner. Preserved across the daily build's data/ wipe the same way
 // unusual.json is.
@@ -42651,6 +42679,7 @@ async function main() {
   const unusual = await loadUnusualFlow();
   const unusualHistory = await loadUnusualHistory();
   const unusualLog = await loadUnusualLog();
+  const flowTape = await loadFlowTape();
   const volumeFlags = await loadVolumeFlags();
   const volumeHistory = await loadVolumeHistory();
   const oiTracker = await loadOiTracker();
@@ -43944,6 +43973,9 @@ async function main() {
   if (unusualLog) {
     await writeFile(resolve(DATA_DIR, UNUSUAL_LOG_FILE), JSON.stringify(unusualLog), "utf8");
   }
+  if (flowTape) {
+    await writeFile(resolve(DATA_DIR, FLOW_TAPE_KEY), JSON.stringify(flowTape), "utf8");
+  }
   if (volumeFlags) {
     await writeFile(resolve(DATA_DIR, VOLUME_FLAGS_FILE), JSON.stringify(volumeFlags), "utf8");
   }
@@ -44573,8 +44605,9 @@ async function main() {
     // pmPol / pmJmp gauges, only from this bake's tracker run.
     odds: predictionRun ? predictionShadow(predictionRun.state, { universe: TICKERS, famByKey: predictionRun.analysis.famByKey, nowMs: Date.parse(builtAtIso) }) : null,
     // Flow keys (version 7): the older Unusual flow vote beside the signed
-    // one, from the same fresh scan the grade reads.
-    flowVotes: scoringUnusual ? flowVotesBySymbol(scoringUnusual, unusualLog, Date.parse(builtAtIso)) : null,
+    // one, from the same fresh scan the grade reads. Version 14 adds the vote
+    // read from every trade (uft / uftb) beside the last trade's (ufn / ufb).
+    flowVotes: scoringUnusual ? flowVotesBySymbol(scoringUnusual, unusualLog, Date.parse(builtAtIso), { tape: flowTape ? cleanFlowTape(flowTape) : null }) : null,
     // Webull capital flow keys (version 8): wfl / wft / wfl5 per name.
     webullFlow: webullShadow.flow,
     // Policy and news keys (version 8): frn / nvr / ntn per name and the
@@ -44672,6 +44705,7 @@ async function main() {
     spillover: scenarioSpilloverMatrix || null,
     earningsForecast: earningsForecastPrepared?.payload || null,
     flowLog: scoringUnusual ? unusualLog : null,
+    flowTape: scoringUnusual ? flowTape : null,
     correlations: correlationsInfo?.payload?.stale ? null : (correlationsInfo?.payload || null),
     // §9.6 IC bridge — per-signal forward IC from the prior accuracy stats, so the
     // cross-sectional weights can lean toward signals that have actually predicted.
@@ -45531,6 +45565,9 @@ async function main() {
     brokerEarnings: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
     brokerIv: process.env.ENGINES_TASTY_IV !== "0" && tastyMetrics?.rows ? tastyIvFeed(tastyMetrics, TICKERS, tastyOwnOf) : null,
     unusual: scoringUnusual, crowdRollup: crowdPayload?.rollup || null,
+    // How many of the week's flags have their trades read (the option-flow
+    // data check and the Flow engine's data line); null = the last-trade rule.
+    flowReads: PICKS_FLOW_ALL_TRADES && scoringUnusual ? tapeCounts(cleanFlowTape(flowTape), unusualLog?.entries) : null,
     // Live data pack (2026-11-20): Webull large-order flow for the Flow
     // engine's big-order paper trial (sessions before today only), and
     // the policy and news read for Reversion's news tag (log only).

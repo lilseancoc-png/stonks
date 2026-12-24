@@ -2275,6 +2275,77 @@ stale check stay on either way. Tests: `node scripts/flow-direction-smoke.mjs`,
 `node scripts/picks-smoke.mjs` (and with `FLOW_SIGNED=0`),
 `node scripts/engines-smoke.mjs`.
 
+### Read from every trade, January 2027
+
+A flag covers an hour of trading, and the vote gave that whole hour the side of
+its **last trade**. The block trades research (December 23, 2026) read every
+trade behind 840 flags from December 9 to 18: the last trade was a median of one
+contract, it agreed with the direction of the hour's own single trades 48% to
+50% of the time, and 27% of the volume behind the voting flags was packages
+(spreads, trades tied to stock), which are often hedges. The owner chose to read
+every trade (build 53, December 23, 2026).
+
+`lib/flow-tape.mjs`, run by the hourly scan after it writes its log:
+
+- **Trades**: Alpaca's free option trade history (`/v1beta1/options/trades`, 15
+  minutes late), one contract at a time, newest first, from the day's start to
+  15 minutes before the scan. The window is the last trades that add up to the
+  volume that flagged.
+- **Packages out**: the exchange's label on each trade says whether it was a
+  plain single trade (`I S a b e` or none), a package (`c d` crosses, `f` to `m`
+  multi-leg, `n` to `s` tied to stock, and `k`) or something else. Only single
+  trades count.
+- **Side**: the tick rule. A trade above the last different price is a buy,
+  below it a sell, at the same price the last direction holds. It was right on
+  73% of the 240 trades a bid or ask could settle, 67% over all 480 readable.
+  The flag's net share is bought less sold over both; under 10% either way it
+  has no side (`TAPE_SIDE_MIN`).
+- **Weight**: the delta dollars above times the share of the hour that was
+  single trades. Next-morning open interest, age, the bars and the 3-contract,
+  $1M floor are unchanged. The scanner's own tag and stale check no longer
+  decide a side.
+- **A flag with no read has no side**, never the last trade's. Alpaca down, off
+  (`ALPACA=0`) or not answering means the vote stays out, the health row
+  "Every trade behind flagged options" and the option flow data check say so,
+  and the next scan reads what is missing. An open trade that listed the flow
+  vote among its reasons is not closed for it (`unread` on the grade row,
+  `thesisDriverKeys`). A contract Alpaca can't match settles with no side after
+  a day.
+- **Time**: a scan during the day reads for 45 seconds at most, because the
+  Daily build waits in the same queue; a scan before the open or after the
+  close for 4 minutes, which is where a backlog clears (the first fill of the
+  week's flags, or a day without Alpaca), before the 11:00 ET Top Picks run.
+- **Kept**: `flow-tape.json` (Owner only) holds three numbers a flag (`net`,
+  `single`, `n`), and the flow archive keeps them on each flag's row. Never the
+  trades. No AI call and no paid data.
+
+`FLOW_ALL_TRADES=0` (Owner Settings → Top Picks → Engine) goes back to the last
+trade for the grade and the Flow engine (rules step 35, `|alltrades:`).
+`FLOW_SIGNED=0` wins over it. `GRADE_MODEL_VERSION` moves to
+`2027-01-all-trades`.
+
+**Logged side by side** (shadow version 14): `ufn` / `ufb` stay the last-trade
+vote and balance, `uft` / `uftb` are the every-trade ones, whichever way the
+switch is. The read keeps running with the switch off.
+
+**What it can't promise.** Eight days of flags are too few to test returns, and
+the every-trade side was no steadier from one flag to the next (53% of 108
+pairs) than the last trade's (55% of 97). It reads the hour more truly; whether
+that predicts anything is unknown. It is judged once, by the one pass rule
+(`lib/pass-rule.mjs`: t 3 over 126 trading days, about July 2027), with `uftb`
+the key to read. The rule gives each key its own four tries. Counted as one
+idea, signed option flow is now logged four ways (`ufn`, `ufb`, `uft`, `uftb`;
+a vote and its balance are nearly the same read), which uses the idea's four:
+one of them passing alone is weak evidence, and no fifth version is logged
+before these have their verdicts.
+
+Tests: `node scripts/flow-tape-smoke.mjs`, and `node scripts/picks-smoke.mjs`
+with `FLOW_ALL_TRADES=0` and with `FLOW_SIGNED=0`.
+`node scripts/flow-tape-replay.mjs FLAGDIR` replays saved flags and saved
+builds both ways and prints totals: flags with a side, votes, grade lines, open
+trades the closing check would treat differently, Flow engine set-ups. It needs
+the trades and the archive on the owner's Mac.
+
 ## Flow scan: opening half hour and a bar per stock, November 17, 2026
 
 The Options activity audit (2026-11-17) found two gaps in the hourly scan that

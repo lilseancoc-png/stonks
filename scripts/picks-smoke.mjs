@@ -38,7 +38,7 @@ import {
   canDiff13FFirmSnapshot, findLatestTwo13Fs, mergeForm4TransactionRows,
   asPctPoints, stockQualityGate, computeStreakForTicker, confirmedDailyBars,
   capexCohortYoy, earningsEpsVerdict, yahooEpsRow, repairEpsSurprise,
-  freshMajorContractStatus, fiveSessionReturnPct, aiReserveBlocks, ensureTickerCoverage, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE,
+  freshMajorContractStatus, fiveSessionReturnPct, aiReserveBlocks, ensureTickerCoverage, GRADE_MODEL_VERSION, PICKS_STOCKTWITS_VOTE, PICKS_FLOW_ALL_TRADES, thesisDriverKeys,
   reconcileLevEtfLog, levEtfEntryInUniverse,
   scoreAllTickers, openPickPrecheck, prioritizeAiSlots, structuralVeto, aiGraderCandidates,
   appendGateLog, gateRowMoves, foldGateLog, computeGateStats, GATE_LOG_KEEP_DAYS, GATE_LOG_REPEAT_DAYS,
@@ -795,6 +795,10 @@ const sFlag = (symbol, side, tape, i, extra = {}) => mkFlag(symbol, side, 3 + i,
   strike: 100 + i * 5, tape, delta: side === "call" ? 0.35 : -0.35, spot: 120, last: 2.5, dte: 30, oi: 500, deltaVol: 3000, vol: 3500, ...extra,
 });
 const signedLog = (symbol, side, tape, n = 4, extra = {}) => ({ updatedAt: new Date().toISOString(), entries: Array.from({ length: n }, (_, i) => sFlag(symbol, side, tape, i, extra)) });
+// The reads that stand for a log's own labels: bought at the ask, sold at the
+// bid, balanced at the middle (every trade, build 53).
+const flowOpts = (log) => ({ flowLog: log, ...(PICKS_FLOW_ALL_TRADES ? { flowTape: { version: 1, reads: Object.fromEntries(log.entries.map((e) => [
+  [e.scannedAt, e.symbol, e.side, e.strike, e.expSec].join("|"), { net: ["ask", "abv"].includes(e.tape) ? 0.6 : ["bid", "blw"].includes(e.tape) ? -0.6 : 0.02, single: 1, n: 40 }])) } } : {}) });
 if (!FLOW_ON) {
   // FLOW_SIGNED=0: the older vote is back.
   const bOld = ufSig(buildGradesIndex(chains, [], null, unusualTape, null, null, {}).BULLA);
@@ -808,7 +812,7 @@ const gradesTape = buildGradesIndex(chains, [], null, unusualTape, null, null, {
 const bTape = ufSig(gradesTape.BULLA);
 ok("flow: ask-side call counts alone no longer vote; the older vote rides as legacy",
   bTape && !bTape.available && bTape.score === 0 && bTape.legacy === 1);
-const ufFrom = (log, sym = "BULLA") => ufSig(buildGradesIndex(chains, [], null, null, null, null, { flowLog: log })[sym]);
+const ufFrom = (log, sym = "BULLA") => ufSig(buildGradesIndex(chains, [], null, null, null, null, flowOpts(log))[sym]);
 const calBought = ufFrom(signedLog("BULLA", "call", "ask"));
 ok("flow: calls bought at the ask vote +1", calBought && calBought.available && calBought.score === 1 && /^\+1\.00/.test(calBought.value || ""));
 ok("flow: calls sold at the bid vote -1 (the selling side now counts)", ufFrom(signedLog("BULLA", "call", "bid"))?.score === -1);
@@ -817,7 +821,27 @@ ok("flow: puts bought at the ask vote -1", ufFrom(signedLog("BULLA", "put", "ask
 ok("flow: midpoint prints have no side", !ufFrom(signedLog("BULLA", "call", "mid"))?.available);
 ok("flow: same-day expiries are left out", !ufFrom(signedLog("BULLA", "call", "ask", 4, { dte: 0 }))?.available);
 ok("flow: contracts under $0.10 are left out", !ufFrom(signedLog("BULLA", "call", "ask", 4, { last: 0.05 }))?.available);
-ok("flow: stale prints are left out", !ufFrom(signedLog("BULLA", "call", "ask", 4, { tapeStale: true }))?.available);
+if (PICKS_FLOW_ALL_TRADES) {
+  // The side is every trade's in the hour (lib/flow-tape.mjs), so how old the
+  // last trade was no longer matters; whether the trades were read does.
+  const stale = signedLog("BULLA", "call", "ask", 4, { tapeStale: true });
+  ok("flow (every trade): an old last trade still votes on the hour's own trades", ufFrom(stale)?.score === 1);
+  const log = signedLog("BULLA", "call", "ask");
+  const gradeWith = (tape) => buildGradesIndex(chains, [], null, null, null, null, { flowLog: log, flowTape: tape }).BULLA;
+  const change = (f) => { const t = flowOpts(log).flowTape; for (const k of Object.keys(t.reads)) t.reads[k] = f(t.reads[k]); return t; };
+  ok("flow (every trade): sold on the hour's trades votes -1 even when the last trade was at the ask", ufSig(gradeWith(change((x) => ({ ...x, net: -0.4 }))))?.score === -1);
+  ok("flow (every trade): a balanced hour (under 10% either way) has no side", !ufSig(gradeWith(change((x) => ({ ...x, net: 0.09 }))))?.available);
+  ok("flow (every trade): an hour that was all spreads has no vote", !ufSig(gradeWith(change((x) => ({ ...x, net: null, single: 0 }))))?.available);
+  // No reads (Alpaca down): no vote, never the last trade's side, and a trade
+  // opened on this driver is not closed for it.
+  for (const [name, tape] of [["no file", null], ["an empty file", { version: 1, reads: {} }]]) {
+    const g = gradeWith(tape), row = ufSig(g);
+    ok(`flow (every trade): ${name} means no vote, marked unread`, row && !row.available && row.score === 0 && row.unread === true);
+    ok(`flow (every trade): ${name} does not count against an open trade`, thesisDriverKeys(["unusualFlow", "smaStack"], g).join() === "smaStack");
+  }
+  const quiet = gradeWith(change((x) => ({ ...x, net: 0 })));
+  ok("flow (every trade): a read that went quiet still counts against it", ufSig(quiet).unread === undefined && thesisDriverKeys(["unusualFlow"], quiet).length === 1);
+} else ok("flow: stale prints are left out", !ufFrom(signedLog("BULLA", "call", "ask", 4, { tapeStale: true }))?.available);
 ok("flow: fewer than 3 contracts stays unavailable", !ufFrom(signedLog("BULLA", "call", "ask", 2))?.available);
 {
   // Two calls bought but closed next morning vs two puts bought and opened:
@@ -837,7 +861,7 @@ if (FLOW_ON) ok("flow: a side-blind put-heavy log no longer scores; the older -1
 const gradesFPthin = buildGradesIndex(chains, [], null, null, null, null, { flowLog: { entries: flowLog.entries.slice(0, 4) } });
 ok("flow: thin log (<5 flags in the window) stays unavailable", ufSig(gradesFPthin.BEAR) && !ufSig(gradesFPthin.BEAR).available && ufSig(gradesFPthin.BEAR).score === 0);
 const gradesPosFam = buildGradesIndex(chains, [], null, unusualTape, null, vflags, {
-  flowLog: signedLog("BULLA", "call", "ask"),
+  ...flowOpts(signedLog("BULLA", "call", "ask")),
   oiTracker: { scannedAt: new Date().toISOString(), tickers: [{ symbol: "BULLA", callOiTotal: 9000, putOiTotal: 1000 }] },
 });
 const mechPos = gradesPosFam.BULLA.pillars.mechanicals;
@@ -2716,8 +2740,9 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
       console.log("RESULT " + JSON.stringify([g.pillars.narrative.signals.find((x) => x.key === "social").score, B.GRADE_MODEL_VERSION, B.thesisDriverKeys(["social"], g).length]));`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, PICKS_MACRO_CONTEXT: "1", FLOW_SIGNED: "1", PICKS_STOCKTWITS_VOTE: point ? "0" : "1" }, encoding: "utf8" });
     const got = (child.stdout.match(/^RESULT (.*)$/m) || [])[1];
+    const allTrades = !/^(0|off|false|no)$/i.test(process.env.FLOW_ALL_TRADES || "");
     ok("stocktwits: the switch turns the point, the record tag and the driver list together",
-      got === JSON.stringify(point ? [0, "2027-01-no-stocktwits", 0] : [1, "2026-12-eps-surprise", 1]), got || child.stderr.slice(-400));
+      got === JSON.stringify(point ? [0, allTrades ? "2027-01-all-trades" : "2027-01-no-stocktwits", 0] : [1, allTrades ? "2027-01-all-trades-stocktwits" : "2026-12-eps-surprise", 1]), got || child.stderr.slice(-400));
   }
 }
 {
@@ -2785,7 +2810,7 @@ const gradeOne = (data, opts = {}, unusual = null) => buildGradesIndex({ ONE: da
   {
     const macroOn = process.env.PICKS_MACRO_CONTEXT !== "0", flowOn = process.env.FLOW_SIGNED !== "0", stockOn = PICKS_STOCKTWITS_VOTE;
     const want = !flowOn ? (macroOn ? "2026-11-macro-context" : "2026-11-price-pillar")
-      : `${stockOn ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${macroOn ? "" : "-no-macro"}`;
+      : `${PICKS_FLOW_ALL_TRADES ? `2027-01-all-trades${stockOn ? "-stocktwits" : ""}` : stockOn ? "2026-12-eps-surprise" : "2027-01-no-stocktwits"}${macroOn ? "" : "-no-macro"}`;
     ok(`grade version is ${want}`, GRADE_MODEL_VERSION === want);
   }
 }

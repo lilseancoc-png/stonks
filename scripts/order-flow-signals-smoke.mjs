@@ -66,6 +66,9 @@ ok("the shadow block carries both keys, with the session they cover; the in-memo
   assert.equal(buildShadowSignals({ AAA: { spot: 160, _bars: bars } }, { builtAtIso: CLOSE }).osDay, undefined);
   const pub = publicChainFilePayload({ symbol: "AAA", spot: 160, chains: {}, _bars: [], _optVol: { contracts: 5 }, _fetchedAt: CLOSE });
   assert.ok(!JSON.stringify(pub).includes("_optVol") && !("_fetchedAt" in pub));
+  // The option flow reads (from Alpaca's trades since build 53) never reach the public file.
+  const flow = publicChainFilePayload({ symbol: "AAA", spot: 160, chains: {}, _bars: [], signedFlow: { balance: 1, src: "trades" }, flowPersist: { balance: 1 }, flowPersistLegacy: { balance: 1 } });
+  assert.ok(!/signedFlow|flowPersist/.test(JSON.stringify(flow)) && flow.spot === 160);
 });
 
 ok("O/S clears the bar only the way the idea said: low is bullish", () => {

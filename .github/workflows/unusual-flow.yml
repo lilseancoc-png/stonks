@@ -112,6 +112,11 @@ jobs:
         run: echo "FRESHNESS_RUN_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> "$GITHUB_ENV"
 
       - name: Scan for unusual flow
+        env:
+          # Every trade behind each flagged contract (lib/flow-tape.mjs, free
+          # Alpaca data). Without the key the flags stay unread and the scan
+          # runs as before.
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
         run: node scripts/scan-unusual.mjs
 
       - name: Refresh heatmap quotes
@@ -134,6 +139,7 @@ jobs:
         # mid-run merge no longer throws the hour's data away (2026-12-22).
         # A second move during the re-run still refuses.
         env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           PRIVATE_DATA_ENABLED: ${{ vars.PRIVATE_DATA_ENABLED }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
