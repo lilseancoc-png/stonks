@@ -20191,6 +20191,37 @@ body.tape-axm-open { overflow: hidden; }
   .bonds-ctx-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .bonds-ctx-actions .flow-decision-action { width: 100%; min-height: 42px; }
 }
+/* Market mood line (lib/market-mood.mjs) */
+.mood-root { display: flex; flex-direction: column; gap: var(--s-3); }
+.mood-line {
+  --mood-tone: var(--fng-neutral);
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  padding-left: var(--s-3);
+  border-left: 3px solid var(--mood-tone);
+}
+.mood-line.fng-band-extreme-fear { --mood-tone: var(--fng-extreme-fear); }
+.mood-line.fng-band-fear { --mood-tone: var(--fng-fear); }
+.mood-line.fng-band-greed { --mood-tone: var(--fng-greed); }
+.mood-line.fng-band-extreme-greed { --mood-tone: var(--fng-extreme-greed); }
+.mood-say strong { display: block; font-size: var(--fs-xl); color: var(--text); }
+.mood-say p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.mood-odds { display: flex; flex-direction: column; gap: 2px; }
+.mood-odds span, .mood-odds small { font-size: var(--fs-xs); color: var(--muted); }
+.mood-odds strong { font-size: var(--fs-lg); color: var(--text); }
+.mood-caveat { margin: 0; font-size: var(--fs-sm); color: var(--text); }
+.mood-more > summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); min-height: 24px; }
+.mood-table { width: 100%; max-width: 560px; margin: var(--s-3) 0; border-collapse: collapse; font-size: var(--fs-sm); }
+.mood-table th, .mood-table td { padding: 6px 8px; text-align: left; font-weight: 400; border-bottom: 1px solid var(--hairline); }
+.mood-table thead th { color: var(--muted); font-size: var(--fs-xs); }
+.mood-table .is-now th, .mood-table .is-now td { font-weight: 600; background: var(--surface-3); }
+.mood-gauges { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; gap: var(--s-2); font-size: var(--fs-sm); }
+.mood-gauges small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+@media (max-width: 720px) {
+  .mood-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .mood-say { grid-column: 1 / -1; }
+}
 .fng-root { display: flex; flex-direction: column; gap: var(--s-3); }
 .fng-decision {
   --fng-decision-tone: var(--fng-neutral);

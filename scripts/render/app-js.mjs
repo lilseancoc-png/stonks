@@ -35570,6 +35570,55 @@ ${renderExportBindings()}
       });
     });
   }
+  // The market mood line (lib/market-mood.mjs): one word for how fearful the
+  // market is, with how often a 5% fall and a 5% rise followed days like it.
+  // Hidden when the build sent none.
+  var MOOD_GAUGES = {
+    ts: ['VIX against 3-month VIX', 'Near or above 1 means traders pay up for protection right now.'],
+    pc: ['Put / call volume (Cboe, stocks)', 'Five-day average. More puts per call means more hedging.'],
+    fg: ['CNN Fear & Greed', 'The index below. A low score counts as fear.'],
+    hy: ['Risky bonds against Treasuries', 'How far the HYG fund fell behind the IEF fund over three months.'],
+    baa: ['Company borrowing cost', 'Baa corporate yield over the 10-year Treasury, in points.'],
+  };
+  var MOOD_BANDS = ['extreme-greed', 'greed', 'neutral', 'fear', 'extreme-fear'];
+  function renderMarketMood(m){
+    var card = document.getElementById('mood-section');
+    var root = document.getElementById('mood-root');
+    if (!card || !root) return;
+    var now = m && Array.isArray(m.levels) ? m.levels[m.level] : null;
+    if (!now || !m.odds) { card.hidden = true; return; }
+    card.hidden = false;
+    var o = m.odds;
+    var when = fmtDayUtc(m.day) || m.day;
+    var old = Date.now() - Date.parse(m.day + 'T21:00:00Z') > 8 * 86400000;
+    var eyebrow = document.getElementById('mood-eyebrow');
+    if (eyebrow) eyebrow.textContent = (old ? 'Old reading, ' : 'As of the ') + when + ' close';
+    var odds = function(label, n, usual){
+      return '<div class="mood-odds"><span>' + label + '</span><strong>' + n + ' in 100</strong><small>Any day: ' + usual + ' in 100</small></div>';
+    };
+    var rows = m.levels.map(function(l, i){
+      return '<tr' + (i === m.level ? ' class="is-now"' : '') + '><th scope="row">' + escapeHtml(l.name) + (i === m.level ? ' <small>now</small>' : '') + '</th><td>' + l.fall + ' in 100</td><td>' + l.rise + ' in 100</td></tr>';
+    }).join('');
+    var gauges = (m.gauges || []).map(function(g){
+      var spec = MOOD_GAUGES[g.id];
+      if (!spec) return '';
+      var read = g.z >= 0.5 ? 'more fearful than usual' : g.z <= -0.5 ? 'calmer than usual' : 'about usual';
+      var value = g.id === 'fg' ? Math.round(g.value) : g.id === 'hy' ? (g.value > 0 ? 'behind by ' : 'ahead by ') + Math.abs(g.value * 100).toFixed(1) + '%' : Number(g.value).toFixed(2);
+      return '<li><b>' + escapeHtml(spec[0]) + '</b> <span>' + value + ', ' + read + '</span><small>' + escapeHtml(spec[1]) + '</small></li>';
+    }).join('');
+    root.innerHTML =
+      '<div class="mood-line fng-band-' + (MOOD_BANDS[m.level] || 'neutral') + '">' +
+        '<div class="mood-say"><strong>' + escapeHtml(now.name) + '</strong><p>' + escapeHtml(m.says || '') + '</p></div>' +
+        odds('S&amp;P 500 fell 5% or more within a month', now.fall, o.fall) +
+        odds('S&amp;P 500 rose 5% or more within a month', now.rise, o.rise) +
+      '</div>' +
+      '<p class="mood-caveat">Mood tells how big the next moves may be, not which way they go. The VIX alone gives nearly the same odds. No pick, grade or trade uses this.</p>' +
+      '<details class="mood-more"><summary>All five moods and what goes in</summary>' +
+        '<table class="mood-table" data-nosort><thead><tr><th scope="col">Mood</th><th scope="col">Fell 5% or more</th><th scope="col">Rose 5% or more</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<ul class="mood-gauges">' + gauges + '</ul>' +
+        '<p class="hint">Mood is the plain average of these five, each compared with its own last three years. The odds count ' + Number(o.days).toLocaleString('en-US') + ' trading days from ' + String(o.from).slice(0, 4) + ' to ' + String(o.to).slice(0, 4) + ', split into five equal groups: how many were followed, within ' + o.within + ' trading days, by a close at least 5% lower or higher. Days next to each other share most of the same month, so the true odds are less certain than the day count suggests.</p>' +
+      '</details>';
+  }
   var fngRendered = false;
   function renderFearGreed(){
     var root = document.getElementById('fng-root');
@@ -35577,6 +35626,7 @@ ${renderExportBindings()}
     if (!root) return;
     var m = window.STONKS_MANIFEST || {};
     var d = m.fearGreed || null;
+    renderMarketMood(d && d.mood);
     if (!d) {
       root.innerHTML = '<p class="hint">No Fear &amp; Greed snapshot available — CNN\\'s endpoint may have been unreachable during the last build. Check back after the next refresh.</p>';
       if (eyebrow) eyebrow.textContent = '';

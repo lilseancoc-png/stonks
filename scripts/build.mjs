@@ -1,4 +1,4 @@
-import { sessionForDate, etClock } from "../lib/us-equity-calendar.mjs";
+import { sessionForDate, etClock, previousTradingDate } from "../lib/us-equity-calendar.mjs";
 import { isOwnershipBookKey } from "../lib/data-ownership.mjs";
 import { createOwnershipSecReader, expandOwnershipSubmissions, ownershipPrimaryUrl, ownershipNotice, ownershipRequestSignal } from "../lib/ownership-sec.mjs";
 import { packOwnershipBooks, ownershipBookClientFactory, retainOwnershipBooks } from "../lib/ownership-books.mjs";
@@ -128,6 +128,9 @@ import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLeve
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
 import { marketStructureCalendarEvents, ipoListingsFrom, LOCKUP_SCHEDULES, unlockGateFeed } from "../lib/market-dates.mjs";
 import { buildFedLiquidity } from "../lib/fed-liquidity.mjs";
+// Market mood line on the Market mood page (lib/market-mood.mjs, 2026-12-24):
+// display only, no AI, no download. Off: MARKET_MOOD=0.
+import { marketMoodOn, moodSources, updateMoodRows, moodPayload } from "../lib/market-mood.mjs";
 import { buildMarketMap, MARKET_MAP_FILE, barsOf as marketMapBarsOf } from "../lib/market-map.mjs";
 import { runWideTier, wideTierEnabled, WIDE_TIER_KEY, WIDE_TIER_STATE_KEY, WIDE_QUOTE_FIELDS, WIDE_LIMITS, fetchWideListText, carryIntraday, unusualSymbols, barsFor as wideBarsFor } from "../lib/wide-tier.mjs";
 import { buildSiteSnapshot, nextSiteChanges, SITE_CHANGES_FILE } from "../lib/site-changes.mjs";
@@ -18193,7 +18196,8 @@ export async function readFearGreedHistory() {
   try {
     const raw = await readFile(resolve(DATA_DIR, FNG_HISTORY_FILE), "utf8");
     const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.snapshots)) return { snapshots: parsed.snapshots };
+    // `mood`: the market mood line's own daily rows (lib/market-mood.mjs).
+    if (parsed && Array.isArray(parsed.snapshots)) return { snapshots: parsed.snapshots, ...(Array.isArray(parsed.mood) ? { mood: parsed.mood } : {}) };
     return { snapshots: [] };
   } catch (_) {
     return { snapshots: [] };
@@ -43520,6 +43524,30 @@ async function main() {
       console.warn(`[leaps] paper track skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
   }
+  // Market mood line (lib/market-mood.mjs): yesterday's close, from closes this
+  // build already holds. Only the page's copy of Fear & Greed carries it; the
+  // market read, the grader and the engines keep the plain CNN object.
+  let moodRows = fngHistoryPrev.mood || [], marketMood = null;
+  if (marketMoodOn()) {
+    try {
+      const lastClose = previousTradingDate(etDateKey());
+      const closes = (bars) => (bars || []).map((b) => [b.t, b.c]);
+      const bonds = sharedHistoryBars(historicalSourcePrev, ["HYG", "IEF"]);
+      const src = moodSources({
+        vix: closes(globalMarkets?.["^VIX"]?.bars), vix3m: closes(globalMarkets?.["^VIX3M"]?.bars),
+        putCall: (crowdPayload?.putCall?.history || []).map((r) => [r[0], r[2]]),
+        fearGreed: [...fngHistoryPrev.snapshots, ...(fngFresh?.history || [])].map((h) => [h.date, h.score]),
+        hyg: closes(bonds.HYG), ief: closes(bonds.IEF),
+        baa: sharedFredRows(historicalSourcePrev, "BAA10Y").map((r) => [r.date, r.value]),
+      });
+      moodRows = updateMoodRows(moodRows, src, lastClose);
+      marketMood = moodPayload(moodRows, lastClose);
+      console.log(`Market mood line: ${marketMood ? `${marketMood.levels[marketMood.level].name} at the ${marketMood.day} close` : "no session with all five gauges yet"}; ${moodRows.length} days kept`);
+    } catch (err) {
+      console.log(`  ⚠ Market mood line skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
+  const fearGreedPage = fearGreed ? { ...fearGreed, mood: marketMood || undefined } : fearGreed;
   const css = renderStylesCss();
   const js = renderAppJs({ riskFreeRate });
   const streaksJs = await readFile(resolve(ROOT, "js", "streaks.js"), "utf8");
@@ -43533,7 +43561,7 @@ async function main() {
     macroHeadlines: trends.macroHeadlines || [],
     unusual,
     spots,
-    fearGreed,
+    fearGreed: fearGreedPage,
     macro: macroBackdrop,
     volumeFlags,
     marketBackdrop,
@@ -44034,7 +44062,7 @@ async function main() {
   // history back into the freshly-recreated data/ dir. We always persist
   // history (even with no fresh snapshot) so prior days survive.
   if (fearGreed) {
-    await writeFearGreedFile(fearGreed);
+    await writeFearGreedFile(fearGreedPage);
     console.log(`wrote data/${FNG_FILE} — score ${fearGreed.score} (${fearGreed.rating})${fearGreed.stale ? " [stale]" : ""}`);
   }
   // The ET date, like every other daily history (a UTC date put a late
@@ -44043,7 +44071,7 @@ async function main() {
   const fngHistoryNext = fearGreed && !fearGreed.stale
     ? appendFearGreedHistory(fngHistoryPrev, fearGreed, todayIsoForFng, { isSession: isUsSessionDate })
     : fngHistoryPrev;
-  await writeFearGreedHistory(fngHistoryNext);
+  await writeFearGreedHistory({ ...fngHistoryNext, ...(moodRows.length ? { mood: moodRows } : {}) });
   console.log(`wrote data/${FNG_HISTORY_FILE} — ${fngHistoryNext.snapshots.length} daily snapshots`);
   // History standing (2026-12-10, lib/history-standing.mjs): where today's
   // rates, spreads, VIX, CPI inflation and Fear & Greed sit in their own

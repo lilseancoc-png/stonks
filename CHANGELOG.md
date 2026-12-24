@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-24
+
+### Added
+
+- **A market mood line** (build 50, Owner approved, no AI, no cost): the Market mood page opens with one word for how fearful the market is (Calm, Fairly calm, Normal, Uneasy, Fearful), and beside it how often the S&P 500 closed 5% lower or 5% higher within a month of days like it, next to the usual odds. It is the plain average of five gauges, each compared with its own last three years: VIX against 3-month VIX, Cboe put/call volume, CNN Fear & Greed, risky bonds against Treasuries, and the Baa bond spread. The odds come from 3,809 days since 2010. Mood tells how big the next moves may be, not which way, and VIX alone gives nearly the same odds; the page says both. No pick, grade, engine or trade reads it. Switch: Owner Settings → Data & desks → "Market mood line" (`MARKET_MOOD`).
+
 ## 2026-12-23
 
 ### Added
