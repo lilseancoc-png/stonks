@@ -191,6 +191,17 @@ try {
         await s.page.locator('input[data-scn-dial="spyPct"]').first().evaluate((el) => { el.value = '5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
         await s.page.waitForTimeout(150);
         ok(`F5 ${width}: moving a dial updates its label and the lists`, /\+5/.test(await s.page.locator('[data-scn-dial-val="spyPct"]').innerText()) && (await s.page.locator('#scenario-whatif-result .scenario-whatif-lists button[data-scn-grade]').count()) >= 2);
+        // VIX alone: the S&P 500 number already holds it, so the page says what
+        // the dial does instead of listing a column of zeros.
+        await s.page.locator('.scenario-preset-reset').first().click();
+        const dial = (key, v) => s.page.locator(`input[data-scn-dial="${key}"]`).first().evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+        await dial('vixPoints', '10');
+        await s.page.waitForTimeout(150);
+        const vixOut = await s.page.locator('#scenario-whatif-result').innerText();
+        ok(`F5 ${width}: the VIX dial alone explains itself, with no list of zeros`, /VIX moves option prices/.test(vixOut) && (await s.page.locator('#scenario-whatif-result button[data-scn-grade]').count()) === 0, vixOut.slice(0, 120));
+        await dial('spyPct', '-5');
+        await s.page.waitForTimeout(150);
+        ok(`F5 ${width}: with the S&P 500 dial the lists are back`, (await s.page.locator('#scenario-whatif-result .scenario-whatif-lists button[data-scn-grade]').count()) >= 2);
       }
       const trail = await s.page.locator('#market-cycle-clock svg polyline.cc-trail').count();
       ok(`G4 ${width}: the cycle clock draws its trail`, trail === 1, 'trail=' + trail);

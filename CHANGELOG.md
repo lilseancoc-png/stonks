@@ -26,6 +26,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - **A daily news log** (build 49, Owner approved, no AI, no cost): after the 7 PM ET job one row is saved on how many sector groups had unusually heavy bad news, how many outlets wrote about each stock and how fast its widest story spread, and how stocks moved on their own good and bad news. Two questions get one verdict each after 126 trading days, about July 7, 2027: does bad news across more groups, or a stock in more outlets, come before bigger moves the next week? The pass mark was written down before the first day (`docs/news-log.md`), with how likely the test is to show it. Report only: no pick, grade or trade reads it. Off switch: Owner Settings, AI & cost (`NEWS_LOG`).
 
+### Fixed
+
+- **The What-if numbers count the S&P 500 once** (build 52, Owner approved, no AI, no cost): each stock's yield, dollar and oil numbers were measured alone and then added to its market number, so the market was counted more than once. They are now measured together and a third of the non-market part is kept; a VIX move no longer adds a second charge on top of the market move, and the page says so when only that dial is moved. In eight history tests the new sum was closer than the S&P 500 number alone every time; the earlier one never was. On the December 18 close 3 of 83 stock grades move, by 0.5 to 0.9 points. No Top Pick changes, and the checks that close a Top Picks trade keep reading the grade worked out the earlier way. The Unified Signal and Leveraged ETF records show the date the numbers changed. Owner Settings `SCENARIO_MEASURED_BETAS` brings back the earlier numbers.
+
 ## 2026-12-23
 
 ### Added

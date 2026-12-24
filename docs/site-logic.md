@@ -275,7 +275,8 @@ The engine has four linked layers:
    channels, and a historical reference pattern. These ranges deliberately
    avoid single-point return forecasts.
 4. **Sensitivity map.** Every covered ticker receives empirical market,
-   10Y/2Y-rate, dollar, and oil sensitivities where history is sufficient,
+   10Y/2Y-rate, dollar, and oil sensitivities where history is sufficient
+   (fitted together, see "What-if numbers" below),
    combined with sector/business-profile growth, defensive, USD, commodity,
    AI/CapEx, geopolitical, volatility, and Event Spillover exposures. Scenario
    shocks multiplied by those sensitivities produce a conditional impact range,
@@ -288,6 +289,70 @@ away from concentrated downside. Neither layer can increase the pre-existing
 regime/edge budget. The Market Analysis UI also provides an equal-weight manual
 basket stress test. It does not revive or read the dormant portfolio stack, so
 the product does not claim to know a member's actual portfolio.
+
+#### What-if numbers: how a stock's sensitivities are measured
+
+Each stock has a number for the S&P 500, the 10-year and 2-year yields, the
+dollar and oil. The What-if dials, the forward scenarios, the scenario part of
+the stock grade and the Valuation lab's dollar, oil and rate notes all read them.
+
+Until build 52 (approved December 23, 2026) each number was measured alone and
+then added up. Yields, the dollar and oil often move together with the S&P 500,
+so the market was counted more than once. In eight history tests the sum was
+always further from what stocks did than the S&P 500 number alone.
+
+The rule now (`sensitivityForTicker`, `jointBetas`):
+
+- **S&P 500:** the stock's own beta, as before.
+- **Yields, the dollar, oil:** measured together with the S&P 500, so each holds
+  only what the stock did beyond its move with the market. A third of that is
+  kept, because the full number did not hold up on later dates. The fit reads up
+  to 252 trading days and needs 60 shared days.
+- **Industry guesses stay:** 35% of the dollar number and of the oil number is
+  still the industry guess. A stock with too little history has the guesses only.
+- **VIX adds nothing.** The earlier rule added a VIX charge for high-beta stocks
+  on top of the market move. With it the full rule failed five of eight history
+  tests, so it was taken out. A VIX move still changes option prices.
+- **Five funds keep the whole joint fit** and no guess: TLT, HYG, GLD, SLV and
+  USO (`WHOLE_FIT_FUNDS`). For a bond fund, yields are the whole story. This
+  split was chosen after seeing the fund results, so it is not a blind test. Put
+  a new bond or commodity fund on that list by hand
+  (`scripts/what-if-numbers-smoke.mjs` fails until someone decides).
+
+**What the tests showed** (4,554 periods, 2008 to 2026, average miss against the
+S&P 500 number alone): the earlier sum was worse in all eight, by 0.29 to 0.84
+points. The new rule is better in all eight, by 0.24 points on average. The gain
+is small on a normal day; the point is that the dials no longer mislead.
+
+**Limits.** Growth, AI spending and geopolitics dials have no market series to
+test, so their numbers are still set by hand. UUP stood in for the dollar index
+and USO for oil. For stocks with a high beta that rose with yields (AMD is the
+example), a market fall with higher yields now reads about 2 points too low; the
+earlier rule read about 3 points too high. That was found after the rule was set
+and was not tuned away.
+
+**The grade.** The scenario part of a stock grade (`computeRegimeOverlay`) can
+turn with these numbers. That moves a grade by up to 0.6 points, or by up to 2.5
+points while the risk-on run has the highest of the three market scores. It had on
+December 18, 2026, when 3 of 83 grades moved, by 0.5 to 0.9. Top Picks uses its own
+market score (`prepareTopPicksScoring`), taken before that step, so no pick,
+score, order or size changes. The checks that close a Top Picks trade, and the
+practice exits, keep reading the grade worked out the earlier way
+(`closingTotal`, `closingGradeOf`). The open trade shows that number, with the
+site grade beside it when they differ.
+
+The research copy of Top Picks (`sharedResearch`: the Volume page's pinned stocks,
+the Unified Signal, the Leveraged ETF overlap tag) ranks by the stock grade, so it can
+follow these numbers. Its AI grader pass still asks about six stocks at most, so the
+AI cost does not change.
+
+**Dated marks.** The Unified Signal record and the Leveraged ETF record print the
+date the numbers changed (`whatIfRuleMarks`), and a second one if the switch is
+turned back.
+
+**Switch:** `SCENARIO_MEASURED_BETAS=0` (Owner Settings, Research) brings back the
+earlier numbers exactly. No AI call, no new download. Test:
+`node scripts/what-if-numbers-smoke.mjs` (run by `npm run test:features-next`).
 
 This layer is a filter, not a forecast. Its 0–100 figures are transparent
 model-assisted risk scores / relative weights (not calibrated probabilities),
