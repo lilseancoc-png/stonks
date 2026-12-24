@@ -38,6 +38,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - **The Owner header no longer wraps "Log out" on wide screens**: above 1,600 px the Discord and Support links took back their words although the header row never grows past 1,220 px, which squeezed the name and the search box. For Owners they are icons at every width.
 - **Split view asks for the Update checker's status once, not once per side**: the notice sits in the sidebar, which a framed page does not show.
+- **The server time meter keeps only names it knows**: a part's name came from the web address, so a made-up address could have added its own words to the Update Checker page; unknown ones now count as "other". The meter's starting point is also set to November 24, so its first total matches the 3 h 38 min Vercel showed on December 23.
+- **An Update Checker run started by hand asks the live site again**: it had skipped the site check although the guide said it asks everything. Its log also says what the meter recorded today, so a meter that stopped saving shows at once.
 
 ### Perf
 
