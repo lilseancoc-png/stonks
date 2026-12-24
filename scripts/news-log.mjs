@@ -56,7 +56,8 @@ if (!session) skip("no finished session on the calendar");
 // nothing is overwritten.
 const raw = await store.rawGet(NEWS_LOG_KEY);
 const log = parseLog(raw == null ? null : raw.toString("utf8"));
-const firstRun = !Object.keys(log.rows).length;
+const firstRun = !log.start;
+log.start ||= session;
 const needsOutlets = !log.rows[session]?.s;
 // The 09:00 ET run has nothing to do when the evening run logged the day.
 if (!needsOutlets && log.rows[session]?.g && etClock(nowMs).date !== session) skip(`${session} is in`);
@@ -74,21 +75,22 @@ const stocks = Object.keys(chains).filter(groupOf).sort();
 // --- the saved stories ---
 const sessions = sessionsToRead(log, sessionsFrom(NEWS_ARCHIVE_START, session).slice(1));
 const dates = [...new Set(sessions.flatMap(windowDates))].sort();
-const days = new Map();
+const days = new Map(), broken = new Set();
 await mapLimit(dates, 8, async (d) => {
   const b = await store.get(newsDayKey(d));
   if (b == null) return;
-  try { days.set(d, (JSON.parse(b.toString("utf8")).articles || []).map(({ id, t, h, sym, role }) => ({ id, t, h, sym, role }))); } catch { /* counted as missing below */ }
+  try { days.set(d, (JSON.parse(b.toString("utf8")).articles || []).map(({ id, t, h, sym, role }) => ({ id, t, h, sym, role }))); } catch { broken.add(d); }
 });
 let read = 0, missing = 0;
 for (const d of sessions) {
-  // Both trading days of the window must be saved, or a gap would read as quiet.
-  if (!days.has(d) || !days.has(sessionWindow(d).prev)) { missing++; continue; }
+  // Both trading days of the window must be saved, and no day in it unreadable,
+  // or a gap would read as quiet. (A weekend day without a file had no story.)
+  if (!days.has(d) || !days.has(sessionWindow(d).prev) || windowDates(d).some((x) => broken.has(x))) { missing++; continue; }
   const counts = storyCounts(windowDates(d).flatMap((x) => days.get(x) || []), d, groupOf);
-  putStories(log, d, counts, reactions(counts.net, ownMoves(series, d, groupOf).own, groupOf), { live: isLive(log, d, { session, firstRun }) });
+  putStories(log, d, counts, reactions(counts.net, ownMoves(series, d, groupOf).own, groupOf), { live: isLive(log, d) });
   read++;
 }
-say(`news-log: read the saved stories of ${read} sessions${missing ? ` (${missing} without a saved day)` : ""}${firstRun ? "; first run, every day before today is only the past to compare with" : ""}`);
+say(`news-log: read the saved stories of ${read} sessions${missing ? ` (${missing} with a day missing or unreadable)` : ""}${firstRun ? "; first run, every day before today is only the past to compare with" : ""}`);
 
 // --- outlets, one search a stock ---
 // Read on the night even when the day's stories are not saved yet: they can be

@@ -32,11 +32,13 @@ are those out after the close before it, up to its own close.
 - **Unusually heavy**: a group's bad stories over five sessions are at least
   one standard deviation above its own past 250 sessions (at least 120).
 - The first run also reads the saved stories back to 2026-04-29, so each group
-  has a past from day one. Those older rows are never judged.
+  has a past from day one. Only sessions from the first run's own day on are
+  judged (`start` in the record, set once). An older day is never judged, also
+  when the first run could not read it and a later one can.
 - The newest five sessions' stories are read again each night (late stories,
   late closes). Outlets are read once, on the night.
 - The 09:00 ET run makes up a session the evening run missed. A session
-  without its saved stories is left out, not counted as quiet.
+  with a story day missing or unreadable is left out, not counted as quiet.
 - One story is one story when most words of the shorter title are in the
   longer one and the copies are within six hours (`sameStory`). Rewritten
   headlines count as different stories, so "outlets on its widest story" is a

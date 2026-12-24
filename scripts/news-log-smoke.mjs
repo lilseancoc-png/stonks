@@ -195,8 +195,11 @@ await test("the record: what is read again, and a bad one stops the run", () => 
   for (const d of DATES.slice(0, 10)) putStories(log, d, { n: 1, k: 1, g: {} }, {}, { live: false });
   assert.deepEqual(sessionsToRead(log, DATES.slice(0, 11)), DATES.slice(6, 11), "the newest five again");
   const next = DATES[10];
-  assert.deepEqual([isLive(emptyLog(), DATES[9], { session: DATES[9], firstRun: true }), isLive(emptyLog(), DATES[8], { session: DATES[9], firstRun: true })], [true, false], "the first run: only its own day");
-  assert.deepEqual([isLive(log, next, { session: next }), isLive(log, DATES[9], { session: next }), isLive(log, DATES[12], { session: DATES[13] })], [true, false, true], "a re-read past row stays past; a missed day made up is live");
+  assert.equal(isLive(log, next), false, "nothing is judged before a first run set the start");
+  log.start = next; delete log.rows[DATES[3]];
+  assert.ok(sessionsToRead(log, DATES.slice(0, 13)).includes(DATES[3]), "a day the first run could not read is tried again");
+  assert.deepEqual([DATES[3], DATES[9], next, DATES[12]].map((d) => isLive(log, d)), [false, false, true, true], "read late or read again, a day before the start is never judged; a missed evening after it is");
+  assert.equal(isLive(parseLog(JSON.stringify(log)), DATES[3]), false); assert.equal(parseLog(JSON.stringify(log)).start, next, "the start is kept");
   log.rows[DATES[9]].s = { A1: [1, 1, 1, null, 0] };
   putStories(log, DATES[9], { n: 2, k: 1, g: { Alpha: [2, 0, 0] } }, null, { live: true });
   assert.deepEqual(log.rows[DATES[9]], { n: 2, k: 1, g: { Alpha: [2, 0, 0] }, m: {}, s: { A1: [1, 1, 1, null, 0] }, live: 1 }, "outlets and reactions already in are kept");
