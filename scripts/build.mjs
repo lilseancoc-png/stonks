@@ -103,6 +103,7 @@ import { suggestOn, buildSuggestions, updateSuggestLog, statusOf as suggestStatu
 import { computeBookExposure } from "../lib/mcp/book-tools.mjs";
 import { bookSizesReader } from "../lib/mcp/read-only-store.mjs";
 import { NEWS_EVENTS_SCHEMA, NEWS_EVENTS_PROMPT, NEWS_EVENT_LOG_KEY, newsEventsEnabled, newsEventLogEnabled, updateNewsEventLog, readNewsEventLog, measureNewsEvents, newsEventsEvidenceTest, moveSince, eventMoveSince, relabelEvents, eventLabelsV2On, reportsMove, moveText, filingsFor, callChangesFor, callSessionOf, eventInputsBlock, eventInputsKey, cleanNewsEvents, filingHardEvents, eventNovelty, reviewList, engineEvents, longEvents, dailyVolPct, valuationPreset, applyFilingReads, storyEventsFor } from "../lib/news-events.mjs";
+import { newsOneSessionEnabled, stepNewsVotes, newsVoteRead, gradeForTrade, gradesWithOldNews, stillSupports } from "../lib/news-vote.mjs";
 // Priced in per story, after the market and the stock's own group (2026-12-22).
 import { makeStoryMoves } from "../lib/story-move.mjs";
 import { oddsCurves, optionOdds, optionOddsOn } from "../lib/option-odds.mjs";
@@ -19806,9 +19807,13 @@ export const PICKS_ACCURACY_RESET_EPOCH = "2026-08-08.top-picks-v3";
 // 2026-12-22: the Earnings surprise vote reads Yahoo's surprise in the right
 // unit again (yahooEpsRow). Since 2026-09-07 a 20% beat was read as 0.2%, so the
 // vote was 0 for every stock.
+// 2027-01: the News catalyst vote counts for one full session, then stops
+// (lib/news-vote.mjs, build 9). NEWS_ONE_SESSION=0 keeps the older vote and the
+// older version tag.
+export const NEWS_ONE_SESSION = newsOneSessionEnabled(process.env);
 const GRADE_MODEL_VERSION_BASE = PICKS_MACRO_CONTEXT ? "2026-11-macro-context" : "2026-11-price-pillar";
 export const GRADE_MODEL_VERSION = !PICKS_FLOW_SIGNED ? GRADE_MODEL_VERSION_BASE
-  : PICKS_MACRO_CONTEXT ? "2026-12-eps-surprise" : "2026-12-eps-surprise-no-macro";
+  : `${NEWS_ONE_SESSION ? "2027-01-news-one-session" : "2026-12-eps-surprise"}${PICKS_MACRO_CONTEXT ? "" : "-no-macro"}`;
 // 2026-11-17: the hourly scan behind the flow vote counts the opening half hour
 // and gives each stock its own volume bar (lib/flow-scan-rules.mjs). The grade
 // formula is unchanged, so this rides its own stamp, not the grade version.
@@ -20894,12 +20899,18 @@ function scoreMechanicals(sym, data, unusualPayload) {
   return { score: rest + positioning, signals: out, positioning: { raw: positioningRaw, capped: positioning, cap: POSITIONING_FAMILY_CAP } };
 }
 
-function scoreNarrative(sym, data, narratives, nowMs = Date.now()) {
+function scoreNarrative(sym, data, narratives, nowMs = Date.now(), newsVotes = null) {
   const out = [];
 
-  // News catalyst (asymmetric — bad news hurts more, the lesson).
+  // News catalyst (asymmetric — bad news hurts more, the lesson). It counts
+  // until the first full session after the news has closed (lib/news-vote.mjs);
+  // `oldNews` is the vote it no longer casts.
   const sent = currentNewsSentiment(data?.news, nowMs);
-  out.push(sig("catalyst", "News catalyst", sent === "bullish" ? 2 : sent === "bearish" ? -3 : 0, sent, "AI sentiment on recent headlines", !!sent));
+  const newsVote = sent === "bullish" ? 2 : sent === "bearish" ? -3 : 0;
+  const clock = newsVote && newsVotes ? newsVoteRead(newsVotes, sym, sent, nowMs) : null;
+  const oldNews = clock?.spent ? { score: newsVote, since: clock.since, session: clock.session } : null;
+  out.push(sig("catalyst", "News catalyst", oldNews ? 0 : newsVote, sent,
+    oldNews ? `Traded for a full session (${oldNews.session}), so it no longer counts` : "AI sentiment on recent headlines", !!sent));
 
   // Sector narrative (rides an active strong story, faded by lifecycle).
   let nScore = 0, nVal = null, nOk = false;
@@ -20925,7 +20936,7 @@ function scoreNarrative(sym, data, narratives, nowMs = Date.now()) {
   out.push(sig("social", "Social sentiment", soc, socVal, "Retail message-board net (24h)", socOk));
 
   const score = out.reduce((a, s) => a + s.score, 0);
-  return { score, signals: out };
+  return { score, signals: out, ...(oldNews ? { oldNews } : {}) };
 }
 
 // ============================================================================
@@ -22742,7 +22753,7 @@ function scoreTicker(sym, data, ctx) {
   const fund = scoreFundamentals(data, sectorMedianPE[sector], sectorCapex[sector], SECTORS[sym] === "ETF", { asOfIso, sym });
   const tech = scoreTechnicals(data, streakRow, regime);
   const mech = scoreMechanicals(sym, data, unusualPayload);
-  const narr = scoreNarrative(sym, data, narratives, asOfIso && Number.isFinite(Date.parse(asOfIso)) ? Date.parse(asOfIso) : Date.now());
+  const narr = scoreNarrative(sym, data, narratives, asOfIso && Number.isFinite(Date.parse(asOfIso)) ? Date.parse(asOfIso) : Date.now(), ctx.newsVotes);
   for (const p of [fund, tech, mech, narr]) p.score = clamp(p.score, -PICKS_PILLAR_CLAMP, PICKS_PILLAR_CLAMP);
 
   // Provisional side from the asset pillars; execution timing and IV are read
@@ -22821,8 +22832,18 @@ function scoreTicker(sym, data, ctx) {
   for (const p of [fund, tech, mech, narr]) for (const s of p.signals) if (s.score) drivers.push({ key: s.key, label: s.label, score: s.score });
   drivers.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
 
+  // A news vote that stopped counting: the same grade with the vote still in.
+  // Open trades are judged on whichever grade favors them (gradeForTrade), so
+  // no trade closes only because its story got a day older.
+  let oldNews = null;
+  if (narr.oldNews) {
+    oldNews = { ...narr.oldNews, total: scoreTicker(sym, data, { ...ctx, newsVotes: null }).total };
+    delete narr.oldNews;
+  }
+
   return {
     sym, data, total, base: r1(base), preRegimeTotal,
+    ...(oldNews ? { oldNews } : {}),
     ...(macroFit ? { macroFit } : {}),
     recommendation: { ...rec },
     side,
@@ -22868,7 +22889,8 @@ export function scoreAllTickers(chains, narratives, streaksMap, unusualPayload, 
   const regime = macroState === "severe-risk-off" ? "severe" : macroState === "risk-off" ? "risk-off" : macroState === "risk-on" ? "risk-on" : "neutral";
   const regimeBand = regime;
   const eventRisk = macroBackdrop?.eventRisk || null;
-  const ctx = { narratives, streaksMap, unusualPayload, sectorMedianPE, sectorCapex, ivUniverse, regime, eventRisk, macroBackdrop, asOfIso };
+  const newsVotes = NEWS_ONE_SESSION ? opts.newsVotes || null : null;
+  const ctx = { narratives, streaksMap, unusualPayload, sectorMedianPE, sectorCapex, ivUniverse, regime, eventRisk, macroBackdrop, asOfIso, newsVotes };
 
   // OI-tracker rows by symbol (scanner-owned extra, threaded via opts.oiTracker).
   // Attached per ticker so scoreMechanicals' OI C/P skew signal actually sees the
@@ -25789,6 +25811,7 @@ export function buildGradesIndex(chains, narratives, streaksMap = null, unusualP
       conviction: Math.abs(r.total), recommendation: r.recommendation,
       pillars: r.pillars, drivers: r.drivers, spot: r.data?.spot ?? null, sector, peerGroup: pg,
       ...(r.macroFit ? { macroFit: { points: r.macroFit.points, kind: r.macroFit.kind } } : {}),
+      ...(r.oldNews ? { oldNews: r.oldNews } : {}),
       regimeOverlay: r.regimeOverlay || null,
       sentiment: currentNewsSentiment(r.data?.news, Date.parse(opts.asOfIso) || Date.now()),
       rsi: r.data?.technicals?.rsi ?? null,
@@ -29656,6 +29679,11 @@ export function buildLeveragedEtfPicks(chains, gradesIndex, builtAtIso, macroReg
   candidates.sort((a, b) => b.conviction - a.conviction);
   const passing = candidates.filter((c) => c.pass);
   const ideas = passing.slice(0, LEVETF_MAX_IDEAS);
+  // An entry already open is not closed because its news got a day older
+  // (lib/news-vote.mjs): what would pass with the old votes still in stays open.
+  const asBefore = opts.oldNewsIn ? null : gradesWithOldNews(grades);
+  const before = asBefore ? buildLeveragedEtfPicks(chains, asBefore, builtAtIso, macroRegime, { ...opts, oldNewsIn: true }) : null;
+  const keepOpen = before ? [...before.ideas.map((i) => i.etf), ...before.stillPassing] : [];
   const watch = [
     ...passing.slice(LEVETF_MAX_IDEAS).map((c) => ({ ...c, missReason: "ranked-out" })),
     ...candidates.filter((c) => !c.pass),
@@ -29669,10 +29697,11 @@ export function buildLeveragedEtfPicks(chains, gradesIndex, builtAtIso, macroReg
     groupReads,
     // The reconcile's keep-open inputs, independent of the display caps:
     // stillPassing = EVERY vehicle above the bar that merely ranked out of
+    // (or fell under it only because old news stopped counting; keepOpen)
     // the top-8 (the watch list truncates at 10 rows for display, which must
     // not close a live entry), coverage = which registry underlyings/groups
     // actually had data this build (a missing grade keeps entries open).
-    stillPassing: passing.slice(LEVETF_MAX_IDEAS).map((c) => c.etf).filter(Boolean),
+    stillPassing: [...new Set([...passing.slice(LEVETF_MAX_IDEAS).map((c) => c.etf), ...keepOpen])].filter((etf) => etf && !ideas.some((i) => i.etf === etf)),
     coverage: { singles: gradedSingles, groups: groupReads.map((r) => r.group) },
     universe: {
       graded: Object.keys(grades).length,
@@ -32369,9 +32398,14 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       if (g) {
         const supportSign = isCall ? 1 : -1;
         const liveSupport = new Set((g.drivers || []).filter((d) => d && d.score && Math.sign(d.score) === supportSign).map((d) => d.key));
+        // News that has had its session is not a reason gone quiet, and a
+        // grade that only moved because its points ran out is not a flip
+        // (lib/news-vote.mjs). A tone that turned, or went away, still counts.
+        if (stillSupports(g, isCall)) liveSupport.add("catalyst");
         driversActive = driverKeys.filter((k) => liveSupport.has(k)).length;
         gradeNow = pnum(g.total);
-        gradeFlip = gradeNow != null && ((isCall && gradeNow <= -PICKS_MIN_CONVICTION) || (!isCall && gradeNow >= PICKS_MIN_CONVICTION));
+        const judged = gradeForTrade(g, isCall);
+        gradeFlip = judged != null && ((isCall && judged <= -PICKS_MIN_CONVICTION) || (!isCall && judged >= PICKS_MIN_CONVICTION));
       }
       const stopBreached = e.thesis.stopSpot != null && spot != null
         ? (isCall ? spot <= e.thesis.stopSpot : spot >= e.thesis.stopSpot) : false;
@@ -32432,7 +32466,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const todayEt = etDateKey(builtAt);
       const ex = eventPlayExit(marked, {
         todayIso: todayEt, etNowMin: etMinutesOf(builtAt),
-        gradeNow: gradesIndex && gradesIndex[e.symbol] ? pnum(gradesIndex[e.symbol].total) : null,
+        gradeNow: gradesIndex && gradesIndex[e.symbol] ? gradeForTrade(gradesIndex[e.symbol], isCall) : null,
         heldSessions: tradingSessionsBetween(etDateKey(new Date(e.entryDate)), todayEt),
       });
       if (ex && ex.status) res = { status: ex.status, outcome: outcomeFromPnl(scaleOut && pnum(optionPnlPct) != null ? scaleOut.pnlPct / 2 + optionPnlPct / 2 : pnum(optionPnlPct)) };
@@ -32470,7 +32504,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       const pnl = markOptionToMarket(sh, data) ?? (sh.shadowExit?.lastPnlPct == null ? null : pnum(sh.shadowExit.lastPnlPct));
       const held = tradingSessionsBetween(etDateKey(new Date(sh.entryDate)), todayEt);
       const isCall = sh.side === "call";
-      const gNow = gradesIndex && gradesIndex[sh.symbol] ? pnumN(gradesIndex[sh.symbol].total) : null;
+      const gNow = gradesIndex && gradesIndex[sh.symbol] ? gradeForTrade(gradesIndex[sh.symbol], isCall) : null;
       const flip = gNow != null && (isCall ? gNow <= -PICKS_MIN_CONVICTION : gNow >= PICKS_MIN_CONVICTION);
       let sres = resolvePickOutcome({ exitPolicy: pol, isCall, cur: spot, ref: sh.entrySpot, expSec: sh.contract.expiry, entrySec: Math.floor(Date.parse(sh.entryDate) / 1000), nowSec, inUniverse: true, modeledOptPnlPct: pnl, thetaPctDay: sh.contract.thetaDay && sh.contract.mid ? Math.abs(sh.contract.thetaDay) / sh.contract.mid : null, structure: "long", stopUnder: pnum(sh.cut), vehicleStopUnder: pnumN(sh.vehicleCut), thesisBroken: flip, thesisFlip: flip, heldSessions: held });
       if (!sres && held != null && held >= SHADOW_MAX_SESSIONS) sres = { status: "shadow-timeout" };
@@ -43122,6 +43156,24 @@ async function main() {
     console.warn(`⚠ long history not refreshed: ${String(err?.message || err).split("\n")[0]} — keeping the stored copy`);
   }
   const builtAtIso = new Date().toISOString();
+  // News counts for one session (lib/news-vote.mjs): this build's tone and
+  // events step each stock's clock. Kept in the event log file, stepped even
+  // with the switch off so turning it on needs no warm-up. A failed step keeps
+  // the last clocks; a vote with no clock counts.
+  let newsVotesNow = newsEventLogPrev?.newsVote || null;
+  try {
+    const tones = {}, current = {};
+    for (const [sym, d] of Object.entries(chains)) {
+      tones[sym] = currentNewsSentiment(d?.news, Date.parse(builtAtIso));
+      if (Array.isArray(d?._newsEvents?.list)) current[sym] = d._newsEvents.list;
+    }
+    newsVotesNow = stepNewsVotes(newsVotesNow, { tones, current, rows: newsLogRowsNow(), nowIso: builtAtIso });
+    const reads = Object.keys(tones).map((sym) => newsVoteRead(newsVotesNow, sym, tones[sym], Date.parse(builtAtIso))).filter(Boolean);
+    // Counts only: this log is public.
+    console.log(`News votes: ${reads.length} stock(s) with a good or bad read, ${reads.filter((r) => r.spent).length} already traded a full session${NEWS_ONE_SESSION ? " and no longer counted" : " (NEWS_ONE_SESSION=0, still counted)"}`);
+  } catch (err) {
+    console.warn(`[news-votes] step skipped, last clocks kept: ${String(err?.message || err).split("\n")[0].slice(0, 160)}`);
+  }
   // Scan timestamps remain on coverage. The artifact gets this generation's
   // stamp, which is created only after the network stages have completed.
   forcedLiquidation.builtAtIso = builtAtIso;
@@ -44623,6 +44675,8 @@ async function main() {
   };
   const scannerExtras = {
     forcedLiquidation,
+    // Each stock's news clock (lib/news-vote.mjs), read by the grade.
+    newsVotes: newsVotesNow,
     // tastytrade's vol line for the AI grader (lib/tastytrade.mjs,
     // PICKS_GRADER_BROKER): rows of the Owner-only metrics file. Context only.
     broker: PICKS_GRADER_BROKER && tastyMetrics?.rows ? { rows: tastyMetrics.rows, today: tastyToday } : null,
@@ -45808,6 +45862,8 @@ async function main() {
         upd.log.secondCheck = eventSecondCheckState;
         if (upd.log.review) upd.log.review = { ...upd.log.review, secondCheck: secondCheckSummary(eventSecondCheckState, process.env, etDateKey(new Date(builtAtIso))) };
       }
+      // Each stock's news clock (lib/news-vote.mjs), for the next build.
+      if (newsVotesNow) upd.log.newsVote = newsVotesNow;
       // Rows whose fact a newer item overturned stay on file, marked.
       if (NEWS_FACT_CHECK_ON) upd.log.rows = markSuperseded(upd.log.rows, newsCorrections).rows;
       // Was the read right? (lib/news-read-score.mjs, 2026-12-22): each new
