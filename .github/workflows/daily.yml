@@ -441,8 +441,9 @@ jobs:
     if: ${{ needs.route.outputs.mode == 'transcripts' }}
     runs-on: ubuntu-latest
     # Same reason as premarket-brief; a normal run takes a few minutes. The
-    # 19:00 ET run also holds the nightly AI analyst (up to 18 minutes).
-    timeout-minutes: 45
+    # 19:00 ET run also holds the news log (up to 5 minutes), the nightly AI
+    # analyst (up to 18) and, into January, the news text test (up to 14).
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -594,6 +595,26 @@ jobs:
           else
             echo "No local AI ledger to keep."
           fi
+
+      - name: News log
+        # 2026-12-24 (lib/news-log.mjs, docs/news-log.md): one row for the
+        # newest finished session: bad news across the sector groups and the
+        # stocks' reactions from the saved Alpaca stories, and how many outlets
+        # wrote about each stock from one free Google News search a stock. The
+        # 09:00 ET run makes up a session the evening run missed and otherwise
+        # stops at once. No AI, no cost. Report only: nothing reads the log
+        # into a pick, a grade or a trade. Its state is a raw private record it
+        # writes itself. Owner Settings NEWS_LOG turns it off. The log prints
+        # counts only, never a ticker. A failure never fails the job.
+        if: ${{ vars.PRIVATE_DATA_ENABLED == '1' && steps.transcripts_flush.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node --import ./scripts/owner-settings-env.mjs scripts/news-log.mjs
 
       - name: Nightly AI analyst
         # 2026-12-22 (lib/nightly-analyst.mjs, docs/nightly-analyst.md): on a
