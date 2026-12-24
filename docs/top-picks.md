@@ -2312,8 +2312,9 @@ every trade (build 53, December 23, 2026).
   `thesisDriverKeys`). A contract Alpaca can't match settles with no side after
   a day.
 - **Time**: a scan during the day reads for 45 seconds at most, because the
-  Daily build waits in the same queue; the one after the close for 4 minutes,
-  which is where the first fill of the week's flags happens.
+  Daily build waits in the same queue; a scan before the open or after the
+  close for 4 minutes, which is where a backlog clears (the first fill of the
+  week's flags, or a day without Alpaca), before the 11:00 ET Top Picks run.
 - **Kept**: `flow-tape.json` (Owner only) holds three numbers a flag (`net`,
   `single`, `n`), and the flow archive keeps them on each flag's row. Never the
   trades. No AI call and no paid data.

@@ -117,7 +117,8 @@ function crossings(out, a, b) {
     if (x !== y) { if (x) out[k].lose++; if (y) out[k].reach++; }
   }
 }
-const spans = [["days with the whole week of flags", fullWeek], ["all days, the first ones with part of the week", () => true]];
+const newest = (d) => d === days.at(-1);
+const spans = [["days with the whole week of flags", fullWeek], ["all days, the first ones with part of the week", () => true], ["the newest saved day (its open trades are what a first run would meet)", newest]];
 for (const [label, keep] of spans) {
   const st = { builds: 0, stocks: 0, voteChanged: 0, up: 0, down: 0, flipped: 0 }, table = {}, lineMoves = emptyLines();
   for (const d of days.filter(keep)) for (const run of loadDay("grades", d)?.runs || []) {

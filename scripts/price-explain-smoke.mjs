@@ -138,6 +138,16 @@ ok(JSON.stringify(ex).length < 40000, `breakdown stays small (${JSON.stringify(e
 const bare = buildPriceExplain({ row, lab, U: null, data: { _bars: bars(stockC), fundamentals: {} }, spy, peers: [], nowMs: Date.now() });
 ok(bare && bare.lenses.narrative.coverage.have < bare.lenses.narrative.coverage.of, "bare stock shows missing narrative inputs");
 ok(bare.lenses.narrative.blind.some((b) => /No news read/.test(b)), "bare stock: no-news hole named");
+// No option flow direction, for three different reasons: said as they are.
+{
+  const none = { balance: 0, bullUsd: 0, bearUsd: 0, n: 0, contracts: 0, src: "trades" };
+  const hole = (signedFlow) => buildPriceExplain({ row, lab, U: null, data: { _bars: bars(stockC), fundamentals: {}, signedFlow }, spy, peers: [], nowMs: Date.now() }).lenses.mechanical;
+  const said = (L) => L.blind.filter((b) => /option print/i.test(b));
+  ok(said(hole(null)).length === 1 && /No unusual option prints flagged/.test(said(hole(null))[0]), "no flags at all");
+  ok(said(hole({ ...none, unread: 2, even: 1 })).length === 1 && /still waiting for their trades/.test(said(hole({ ...none, unread: 2, even: 1 }))[0]), "flags whose trades are not read yet");
+  const even = hole({ ...none, unread: 0, even: 3 });
+  ok(said(even).length === 1 && /none had a clear side/.test(said(even)[0]) && even.coverage.missing.includes("Signed options flow"), "flags read, none with a clear side");
+}
 
 // Site-wide holes.
 const holes = explainHoles({ TEST: { explain: ex }, BARE: { explain: bare }, NONE: {} });

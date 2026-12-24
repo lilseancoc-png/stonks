@@ -44,8 +44,8 @@ prior files are kept.
 **Option trades** are read by the hourly unusual-flow scan, not the bake
 (`lib/flow-tape.mjs`, 2027-01, docs/top-picks.md "Read from every trade"): every
 trade of each flagged contract, for its side. `ALPACA` stops them; about 15
-requests a scan, at most 45 seconds during the day and 4 minutes after the
-close. `flow-tape.json` (Owner, written by the scan) keeps our own result (three
+requests a scan, at most 45 seconds during the day and 4 minutes before the
+open or after the close. `flow-tape.json` (Owner, written by the scan) keeps our own result (three
 numbers a flag), never the trades.
 
 Requests: up to about 80 a bake while the backfill runs (about five news

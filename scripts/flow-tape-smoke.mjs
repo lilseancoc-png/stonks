@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
   tradeKind, occSymbol, readTrades, readFlag, updateFlowTape, cleanFlowTape, emptyFlowTape, tapeCounts, tapeBudgetMs,
-  FLOW_TAPE_KEY, FLOW_TAPE_VERSION, TRADES_PATH, PAGE_LIMIT, MAX_FAILS_IN_A_ROW, TAPE_BUDGET_MS, TAPE_CLOSE_BUDGET_MS, THIN_SETTLE_MS,
+  FLOW_TAPE_KEY, FLOW_TAPE_VERSION, TRADES_PATH, PAGE_LIMIT, MAX_FAILS_IN_A_ROW, TAPE_BUDGET_MS, TAPE_OFF_HOURS_BUDGET_MS, THIN_SETTLE_MS,
 } from "../lib/flow-tape.mjs";
 import { signedFlowBySymbol, signedFlowVote, flowVotesBySymbol, flagKey, tapeSide, flowAllTradesOn, countablePrint, eligiblePrint, TAPE_SIDE_MIN } from "../lib/flow-direction.mjs";
 import { flowRowKey, archiveFlow, archiveKey, mergeFlowDay, unpackArchive } from "../lib/data-archive.mjs";
@@ -117,9 +117,9 @@ await ok("Alpaca down: the scan goes on, the flags wait, the last good time stay
   assert.deepEqual(Object.keys(cleanFlowTape({ version: FLOW_TAPE_VERSION, reads: { a: { net: 1, single: 1 }, b: { net: "x", single: 1 }, c: null, d: { net: null, single: 0 } } }).reads), ["a", "d"]);
 });
 
-await ok("time: a scan in the day stops at 45 seconds, newest flags first; the one after the close may take four minutes", async () => {
-  assert.equal(TAPE_BUDGET_MS, 45000); assert.equal(TAPE_CLOSE_BUDGET_MS, 240000);
-  for (const [min, want] of [[60, 45000], [389, 45000], [390, 240000], [395, 240000], [null, 45000], [NaN, 45000]]) assert.equal(tapeBudgetMs(min), want, String(min));
+await ok("time: a scan in the day stops at 45 seconds, newest flags first; one before the open or after the close may take four minutes", async () => {
+  assert.equal(TAPE_BUDGET_MS, 45000); assert.equal(TAPE_OFF_HOURS_BUDGET_MS, 240000);
+  for (const [min, want] of [[-30, 240000], [-1, 240000], [0, 45000], [60, 45000], [389, 45000], [390, 240000], [395, 240000], [null, 45000], [NaN, 45000]]) assert.equal(tapeBudgetMs(min), want, String(min));
   let ms = 0; const c = fake((p) => { ms += 20000; return good(p); });
   const entries = [5, 1, 3, 2, 4].map((h) => flag({ scannedAt: at(h) }));
   const s = await updateFlowTape({ entries, client: c, nowMs: NOW, clock: () => ms, maxMs: tapeBudgetMs(60) });
@@ -157,8 +157,11 @@ await ok("vote: under a 10% lean, all packages, or no read is no side; no read i
   assert.equal(TAPE_SIDE_MIN, 0.1);
   assert.deepEqual([0.1, 0.099, -0.1, -0.099, 0, null].map((net) => tapeSide({ net })), [1, 0, -1, 0, 0, 0]); assert.equal(tapeSide(null), 0);
   const log = { entries: three() }, [a, b] = log.entries;
-  assert.equal(signedFlowBySymbol(log, NOW, { tape: tapeFor(log.entries.map((e) => [e, 0.05])) }).NVDA, undefined);
-  assert.equal(signedFlowBySymbol(log, NOW, { tape: tapeFor(log.entries.map((e) => [e, null, 0])) }).NVDA, undefined);
+  // Read but balanced, or nothing but packages: no vote, and not "unread".
+  for (const reads of [log.entries.map((e) => [e, 0.05]), log.entries.map((e) => [e, null, 0])]) {
+    const flat = signedFlowBySymbol(log, NOW, { tape: tapeFor(reads) }).NVDA;
+    assert.deepEqual([flat.even, flat.unread, flat.n, flat.today.nBull, signedFlowVote(flat).ok], [3, 0, 0, 0, false]);
+  }
   const none = signedFlowBySymbol(log, NOW, { tape: emptyFlowTape() }).NVDA;
   assert.deepEqual([none.unread, none.n, none.bullUsd, signedFlowVote(none).ok], [3, 0, 0, false]);
   const some = signedFlowBySymbol(log, NOW, { tape: tapeFor([[a, 0.5], [b, 0.5]]) }).NVDA;
