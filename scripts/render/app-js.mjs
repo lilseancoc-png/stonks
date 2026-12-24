@@ -45407,7 +45407,11 @@ ${renderBookRiskJs()}
     if (!isFinite(minConv) || minConv <= 0) minConv = 4;
     var gradeNow = Number(g.total);
     if (!isFinite(gradeNow)) gradeNow = null;
-    var gradeFlip = gradeNow != null && (isCall ? gradeNow <= -minConv : gradeNow >= minConv);
+    // The record's exit check reads the grade under the earlier What-if numbers
+    // where it differs (closingGradeOf in build.mjs), so this check does too.
+    // The grade shown stays the site grade.
+    var gradeClose = g.closingTotal != null && isFinite(g.closingTotal) ? Number(g.closingTotal) : gradeNow;
+    var gradeFlip = gradeClose != null && (isCall ? gradeClose <= -minConv : gradeClose >= minConv);
     // Supporting-driver keys frozen in the saved thesis card, checked against
     // which drivers still vote the trade's side in the LIVE grade.
     var works = (p.thesisCard && Array.isArray(p.thesisCard.works)) ? p.thesisCard.works : [];
@@ -45439,7 +45443,7 @@ ${renderBookRiskJs()}
     if (gradeFlip || stopBreached || noSupport) verdict = 'broken';
     else if (progress != null && progress > 0 && (driverKeys.length === 0 || driversActive >= Math.ceil(driverKeys.length / 2))) verdict = 'on-track';
     else verdict = 'mixed';
-    return { verdict: verdict, gradeNow: gradeNow, gradeFlip: gradeFlip, stopBreached: stopBreached,
+    return { verdict: verdict, gradeNow: gradeNow, gradeClose: gradeClose, gradeFlip: gradeFlip, stopBreached: stopBreached,
       noSupport: noSupport, stop: stop, spot: spot, driversActive: driversActive,
       driversTotal: driverKeys.length, progressPct: progress };
   }
@@ -45479,7 +45483,7 @@ ${renderBookRiskJs()}
     var healthHtml = '';
     if (h.verdict === 'broken'){
       var why = [];
-      if (h.gradeFlip) why.push('the live grade has flipped to the opposite side (' + watchFmtGrade(h.gradeNow) + ')');
+      if (h.gradeFlip) why.push('the live grade has flipped to the opposite side (' + watchFmtGrade(h.gradeClose) + ')');
       if (h.stopBreached) why.push('the saved stop at $' + h.stop.toFixed(2) + ' is breached (spot $' + h.spot.toFixed(2) + ')');
       if (h.noSupport) why.push('none of the ' + h.driversTotal + ' supporting drivers behind the saved thesis are still firing');
       healthHtml = '<span class="pwl-tag pwl-health pwl-health-broken" title="' +

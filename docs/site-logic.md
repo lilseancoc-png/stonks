@@ -339,7 +339,8 @@ market score (`prepareTopPicksScoring`), taken before that step, so no pick,
 score, order or size changes. The checks that close a Top Picks trade, and the
 practice exits, keep reading the grade worked out the earlier way
 (`closingTotal`, `closingGradeOf`). The open trade shows that number, with the
-site grade beside it when they differ.
+site grade beside it when they differ. The "thesis broken" note on a saved
+watchlist idea reads that number too (`watchThesisHealth`).
 
 The research copy of Top Picks (`sharedResearch`: the Volume page's pinned stocks,
 the Unified Signal, the Leveraged ETF overlap tag) ranks by the stock grade, so it can

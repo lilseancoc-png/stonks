@@ -20,6 +20,7 @@ import {
 import {
   appendGradesDaily, buildGradesIndex, buildTopPicks, closingGradeOf, computeRegimeOverlay, isDominantHighGrossContinuation, prepareTopPicksScoring, SECTORS, TICKERS,
 } from "./build.mjs";
+import { renderAppJs } from "./render/app-js.mjs";
 import { entryPolicyFixture } from "./entry-policy-smoke.mjs";
 import { topPicksMarket } from "../lib/top-picks-market.mjs";
 import { buildValuationLab, valuationLabFactory } from "../lib/valuation-lab.mjs";
@@ -341,6 +342,18 @@ await check("a record gets one dated mark when the numbers change, and one more 
   assert.equal(whatIfRuleMarks(marks, { on: true, nowIso: "2027-01-07T16:00:00Z" }).length, 1, "one mark, not one a build");
   marks = whatIfRuleMarks(marks, { on: false, nowIso: "2027-01-08T16:00:00Z" });
   assert.deepEqual(marks.map((m) => m.rule), ["together", "earlier"]);
+});
+
+await check("a saved idea on the watchlist reads the same grade as the real exit check", () => {
+  const js = renderAppJs(), from = js.indexOf("function watchThesisHealth(w){"), to = js.indexOf("function watchHealthChipsHtml(w){");
+  assert.ok(from > 0 && to > from);
+  const health = (grade, side = "call") => new Function("picksGradesState", "picksLive", "watchSideOf", `${js.slice(from, to)}; return watchThesisHealth;`)(
+    { data: { minConviction: 4, grades: { AAA: grade } } }, { quotes: {} }, (s) => s)({ pick: { symbol: "AAA", side } });
+  for (const side of ["call", "put"]) for (const [total, closingTotal] of [[-4.4, -3.5], [-3.5, -4.4], [4.4, 3.5], [3.5, 4.4], [-5, undefined], [2, 0], [5, undefined]]) {
+    const g = { total, ...(closingTotal === undefined ? {} : { closingTotal }) }, h = health(g, side), real = closingGradeOf(g);
+    assert.equal(h.gradeFlip, side === "call" ? real <= -4 : real >= 4, `${side} ${total} / ${closingTotal}`);
+    assert.equal(h.gradeNow, total, "the grade shown is the site grade");
+  }
 });
 
 await check("the saved daily grades keep the earlier grade beside the new one, only where they differ", () => {
