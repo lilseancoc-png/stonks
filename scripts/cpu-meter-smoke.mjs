@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { createMeter, CPU_METER_PREFIX } from "../lib/cpu-meter.mjs";
-import { SERVER_TIME, collectServerTime, serverTimeEstimate, serverTimeForPage, serverTimeLine, sumMeterDay } from "../lib/server-time.mjs";
+import { SERVER_TIME, collectServerTime, serverTimeEstimate, serverTimeForPage, serverTimeLine, sumMeterDay, measuredToday } from "../lib/server-time.mjs";
 
 let passed = 0;
 const ok = async (name, fn) => { await fn(); passed++; console.log("ok - " + name); };
@@ -84,14 +84,26 @@ await ok("every deployed function is metered, and the sign-in function names its
   for (const f of files) assert.match(readFileSync(new URL(f.replace(/\[/g, "%5B").replace(/\]/g, "%5D"), root), "utf8"), /^export default metered\(/m, f);
   const { meterPart, default: handler } = await import("../api/auth/[action].js");
   assert.equal(typeof handler, "function");
-  for (const [query, want] of [[{ action: "me" }, "sign-in check"], [{ action: "me", data: "AAPL.json" }, "site data"], [{ action: "me", sports: "props" }, "sports props"], [{ action: "me", checker: "status" }, "update checker"], [{ action: "webull-mirror" }, "webull-mirror"], [{ action: "mcp" }, "mcp"]]) assert.equal(meterPart({ url: "/api/auth/" + query.action, query }), want);
+  for (const [query, want] of [[{ action: "me" }, "sign-in check"], [{ action: "me", data: "AAPL.json" }, "site data"], [{ action: "me", sports: "props" }, "sports props"], [{ action: "me", checker: "status" }, "update checker"], [{ action: "webull-mirror" }, "webull-mirror"], [{ action: "mcp" }, "mcp"], [{ action: "hello-there" }, "other"], [{ action: "constructor" }, "other"], [{ action: "me", sports: "my-words" }, "sports other"], [{ action: "me", sports: ["props", "x"] }, "sports other"]]) assert.equal(meterPart({ url: "/api/auth/" + query.action, query }), want);
+});
+
+await ok("a visitor's own words never become a part's name", async () => {
+  const src = readFileSync(new URL("../api/auth/%5Baction%5D.js", import.meta.url), "utf8"), sports = readFileSync(new URL("../lib/sports/http.mjs", import.meta.url), "utf8");
+  const names = (text) => [...text.matchAll(/["']([a-z-]+)["']/g)].map((m) => m[1]).sort(), setOf = (text, name) => names(text.match(new RegExp(`const ${name} = new Set\\(\\[(.*?)\\]\\)`, "s"))[1]);
+  const body = src.slice(src.indexOf("async function handler(req, res) {")), cases = [...body.slice(0, body.indexOf("\n}\n")).matchAll(/case "([a-z-]+)"/g)].map((m) => m[1]).filter((a) => a !== "me").sort();
+  assert.ok(cases.length > 25); assert.deepEqual(setOf(src, "METER_ACTIONS"), cases, "a new action needs its name in METER_ACTIONS");
+  assert.deepEqual(setOf(src, "METER_SPORTS"), [...setOf(sports, "GET_OPS"), ...setOf(sports, "POST_OPS")].sort(), "a new Sports route needs its name in METER_SPORTS");
+  const s = rig(), any = s.metered((r) => r.p, async () => { s.cpu += 600; });
+  for (const p of ["constructor", "valueof", "quote"]) { await any({ p }, {}); await s.settle(); }
+  assert.deepEqual(s.saved()[0][1].parts, { constructor: [1, 600], valueof: [1, 600], quote: [1, 600] }, "a built-in object name loses nothing");
+  assert.equal(sumMeterDay([s.saved()[0][1]]).ms, 1800);
 });
 
 const day = (min) => ({ ms: min / SERVER_TIME.margin * 60000, starts: 1, requests: 1, previewMs: 0, parts: { quote: [1, min / SERVER_TIME.margin * 60000] } });
 const daysFrom = (from, mins) => Object.fromEntries(mins.map((m, i) => [new Date(Date.parse(from) + i * 86400000).toISOString().slice(0, 10), day(m)]));
 await ok("the 30-day estimate starts from Vercel's own number and lets old days drop out", () => {
   const start = serverTimeEstimate({}, "2026-12-23T23:00:00Z");
-  assert.ok(Math.abs(start.usedMin - 214.4) < 0.2, "Nov 23 itself has left the window by Dec 23: " + start.usedMin);
+  assert.ok(Math.abs(start.usedMin - 218) < 0.2, "the number on Vercel's page that evening: " + start.usedMin);
   const light = daysFrom("2026-12-24", Array(26).fill(3));
   const later = serverTimeEstimate(light, "2027-01-18T12:00:00Z");
   assert.ok(Math.abs(later.usedMin - (26 * 3 + 1)) < 0.2, "by mid January only measured days are left: " + later.usedMin);
@@ -116,6 +128,8 @@ await ok("the job sums objects, freezes old days, tidies its own files and alert
   let r = await collectServerTime({ store, now: "2026-12-24T20:00:00Z" });
   assert.deepEqual([r.days["2026-12-24"].ms, r.days["2026-12-24"].starts, r.days["2026-12-24"].requests, r.days["2026-12-24"].previewMs], [120000, 2, 12, 30000]);
   assert.equal(r.fail, false);
+  assert.equal(measuredToday(r), "Measured today (UTC): 12 calls on 2 server starts, 2 min.");
+  assert.match(measuredToday({ ...r, days: {} }), /no record for today/); assert.match(measuredToday(null), /no record/);
   const page = serverTimeForPage(r);
   assert.deepEqual(page.parts[0], { part: "site data", requests: 10, min: 1.5, share: 75 }); assert.match(page.line, /of the free 4 h in the last 30 days/);
   await put("2026-12-27", "c-1", { mcp: [5, 900000] });

@@ -30,7 +30,10 @@ says roughly how much.
 handler)`; `scripts/cpu-meter-smoke.mjs` fails if a new one is not wrapped).
 When a request ends, the CPU used since the last one, cold start included, is
 added to that request's part (`site data`, `sports props`, `mcp`,
-`webull-mirror`, `quotes`, ...). After the answer is sent, the totals go to one
+`webull-mirror`, `quotes`, ...). A part's name never comes from a visitor's
+address: `api/auth/[action].js` lists the names it knows (`METER_ACTIONS`,
+`METER_SPORTS`; the smoke test compares them with the code) and the rest count
+as `other`. After the answer is sent, the totals go to one
 small private object per instance and day
 (`_stonks/cpu-meter/v1/<UTC day>/<instance>.json`): on the first request, then
 after each half second of new CPU or five minutes. It holds part names, counts
@@ -40,7 +43,9 @@ and milliseconds, nothing about a visitor. Every error is swallowed, and
 The Update Checker job (`lib/server-time.mjs`, on GitHub, no server time) adds
 the objects up, keeps 30 days of day sums in its report and deletes the
 meter's own objects a week after their day is summed. The Update Checker page
-shows the total against the 4 hours and the largest parts.
+shows the total against the 4 hours and the largest parts; the job's log says
+the same total and what the meter recorded today ("Measured today (UTC): ..."),
+so a meter that stopped saving shows at once.
 
 **Warning:** the job ends one run red per US Eastern day, so GitHub emails it,
 when the pace of the last three full days reaches 4 hours within a week, when
