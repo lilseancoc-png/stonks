@@ -117,8 +117,8 @@ function crossings(out, a, b) {
     if (x !== y) { if (x) out[k].lose++; if (y) out[k].reach++; }
   }
 }
-const newest = (d) => d === days.at(-1);
-const spans = [["days with the whole week of flags", fullWeek], ["all days, the first ones with part of the week", () => true], ["the newest saved day (its open trades are what a first run would meet)", newest]];
+const newest = (d) => d === days.at(-1), anyDay = () => true;
+const spans = [["days with the whole week of flags", fullWeek], ["all days, the first ones with part of the week", anyDay], ["the newest saved day (its open trades are what a first run would meet)", newest]];
 for (const [label, keep] of spans) {
   const st = { builds: 0, stocks: 0, voteChanged: 0, up: 0, down: 0, flipped: 0 }, table = {}, lineMoves = emptyLines();
   for (const d of days.filter(keep)) for (const run of loadDay("grades", d)?.runs || []) {
@@ -142,33 +142,51 @@ for (const [label, keep] of spans) {
 // ---- 3. Picks and open trades at the day's last build ------------------------------
 const PILLARS = ["fundamentals", "technicals", "mechanicals", "narrative"];
 // The market overlay on a new pre-overlay grade, from what the saved grade kept
-// of it (computeRegimeOverlay in scripts/build.mjs). The rare extra cut in a
-// strong market that keeps going isn't saved, so it is not here.
-function overlay(pre, side, o) {
+// of it (computeRegimeOverlay in scripts/build.mjs). `was` is the side it was
+// saved on: a name with the main scenario on one side is against it on the
+// other. `cut`: in a strong market that keeps going, a name against the main
+// scenario loses at least half a point (see strongMarket).
+function overlay(pre, side, o, was = side, cut = false) {
   if (!o || o.bias == null) return pre;
-  const conviction = Math.abs(pre), against = side === (o.tradeBias === o.bias ? 1 : -1) && o.alignment === "against-primary";
+  const conviction = Math.abs(pre), against = o.alignment === (side === was ? "against-primary" : "with-primary");
   let move = side * o.bias - (against ? 0.5 : 0);
+  if (against && cut) move = Math.min(move, -0.5);
   if (move > 0 && conviction < PICKS_MIN_CONVICTION) move = 0;
   if (move > 0 && conviction < PICKS_TIER_STRONG) move = Math.min(move, Math.max(0, PICKS_TIER_STRONG - 0.1 - conviction));
   return r1((pre < 0 ? -1 : 1) * Math.max(0, conviction + move));
 }
-// A saved grade with some votes replaced. The IV cost and any macro points are
-// carried as they were (on the grade's new side if it turned).
-function regrade(g, votes) {
-  let was = 0, base = 0; const drivers = [];
+const near = (a, b) => Math.abs(a - b) <= 0.051;
+const baseOf = (g) => PILLARS.reduce((a, k) => a + g.pillars[k].score, 0);
+// Whether that build ran in such a market: not saved, but only then do the
+// saved grades of names against the main scenario need the extra cut.
+function strongMarket(grades) {
+  let need = 0, refuse = 0;
+  for (const g of Object.values(grades)) {
+    const o = g?.regimeOverlay;
+    if (!g?.pillars || o?.alignment !== "against-primary" || !Number.isFinite(g.preRegimeTotal)) continue;
+    const side = baseOf(g) >= 0 ? 1 : -1, plain = near(overlay(g.preRegimeTotal, side, o), g.total), cut = near(overlay(g.preRegimeTotal, side, o, side, true), g.total);
+    if (cut && !plain) need++; else if (plain && !cut) refuse++;
+  }
+  return need > refuse;
+}
+// A saved grade with some votes replaced. The IV cost and what else sits between
+// the pillars and the saved pre-overlay grade (rounding, macro points) are
+// carried as they were, the IV cost on the grade's new side if it turned.
+function regrade(g, votes, cut = false) {
+  const was = baseOf(g); let base = 0; const drivers = [];
   for (const k of PILLARS) {
     const p = g.pillars[k], now = p.signals.map((s) => ({ key: s.key, score: votes[s.key] ?? s.score ?? 0 }));
     const rawWas = p.signals.reduce((a, s) => a + (s.score || 0), 0), rawNow = now.reduce((a, s) => a + s.score, 0);
-    was += p.score;
     base += Math.abs(clamp(rawWas) - p.score) < 0.051 ? clamp(rawNow) : clamp(p.score + rawNow - rawWas);
     drivers.push(...now.filter((s) => s.score));
   }
   drivers.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
-  const side = base >= 0 ? 1 : -1, iv = g.pillars.ivCost?.score || 0;
-  let pre = r1(base + iv * (side === (was >= 0 ? 1 : -1) ? 1 : -1));
+  const side = base >= 0 ? 1 : -1, old = was >= 0 ? 1 : -1, iv = g.pillars.ivCost?.score || 0;
+  const rest = g.preRegimeTotal && side === old ? g.preRegimeTotal - (was + iv) : 0;
+  let pre = r1(base + iv * (side === old ? 1 : -1) + rest);
   if (pre * side < 0) pre = 0;
-  const total = overlay(pre, side, g.regimeOverlay);
-  return { total: total * side < 0 ? 0 : total, drivers: drivers.slice(0, 6) };
+  const total = overlay(pre, side, g.regimeOverlay, old, cut);
+  return { total: total * side < 0 ? 0 : total, drivers: drivers.slice(0, 6), rest };
 }
 // The build's closing check on an open trade: the grade turned to the other
 // side, or none of its entry reasons is still there.
@@ -177,25 +195,29 @@ function closes(grade, keys, sign) {
   const flip = grade.total * sign <= -PICKS_MIN_CONVICTION;
   return { flip, closed: flip || (keys.length > 0 && !keys.some((k) => live.has(k))), under: grade.total * sign < PICKS_MIN_CONVICTION };
 }
-const same = { same: 0, differ: 0 }; let notRebuilt = 0;
+const same = { same: 0, differ: 0 }, rebuilt = { grades: 0, exact: 0, carriedOver: 0, strongMarketDays: 0, off: {} };
 for (const [label, keep] of spans) for (const stacked of [false, true]) {
   const out = { days: 0, stocks: 0, gradeChanged: 0, lines: emptyLines(), picks: { onLists: 0, fallUnderStrong: 0, otherStocksReachStrong: 0 },
-    open: { checks: 0, flowIsAReason: 0, closeEitherWay: 0, newlyClosed: 0, newlyKept: 0, sideFlipDiffers: 0, crosses4: 0 } };
+    open: { days: 0, open: 0, noGrade: 0, noReasons: 0, checks: 0, flowIsAReason: 0, closeEitherWay: 0, newlyClosed: 0, newlyKept: 0, sideFlipDiffers: 0, crosses4: 0 } };
   for (const d of days.filter(keep)) {
     const saved = fileOf("site", d, "grades.json");
     if (!saved?.grades) continue;
-    const v = votesAt(Date.parse(saved.builtAtIso)), now = {}; out.days++;
+    const v = votesAt(Date.parse(saved.builtAtIso)), now = {}, cut = strongMarket(saved.grades); out.days++;
+    const checking = keep === anyDay && !stacked;
+    if (checking && cut) rebuilt.strongMarketDays++;
     for (const [sym, g] of Object.entries(saved.grades)) {
       if (!g?.pillars) continue;
       const x = v.voteLast(sym), y = v.everyRead(sym), other = stacked ? { social: 0, ...(FUNDS.has(sym) ? { shortInterest: 0 } : {}) } : {};
-      const a = regrade(g, { ...other, unusualFlow: x }), b = regrade(g, { ...other, unusualFlow: y.vote });
+      const a = regrade(g, { ...other, unusualFlow: x }, cut), b = regrade(g, { ...other, unusualFlow: y.vote }, cut);
       now[sym] = { a, b, other, unread: !y.ok && (v.every[sym]?.unread || 0) > 0 };
       out.stocks++; if (a.total !== b.total) out.gradeChanged++;
       crossings(out.lines, a.total, b.total);
-      if (keep === fullWeek && !stacked) {
-        const kept = g.pillars.mechanicals.signals.find((s) => s.key === "unusualFlow")?.score || 0;
-        if (kept === x) same.same++; else same.differ++;
-        if (Math.abs(regrade(g, {}).total - g.total) > 0.051) notRebuilt++;
+      if (checking) {
+        // the first days miss flags from before the saved ones
+        if (fullWeek(d)) { const kept = g.pillars.mechanicals.signals.find((s) => s.key === "unusualFlow")?.score || 0; if (kept === x) same.same++; else same.differ++; }
+        const z = regrade(g, {}, cut); rebuilt.grades++;
+        if (Math.abs(z.rest) > 0.11) rebuilt.carriedOver++;
+        if (near(z.total, g.total)) rebuilt.exact++; else inc(rebuilt.off, `${d} ${g.regimeOverlay?.alignment || "no overlay"} by ${r1(z.total - g.total)}`);
       }
     }
     const strong = (z) => Math.abs(z.total) >= PICKS_TIER_STRONG, onList = new Set((fileOf("site", d, "picks.json")?.picks || []).map((p) => p.symbol));
@@ -203,9 +225,13 @@ for (const [label, keep] of spans) for (const stacked of [false, true]) {
       if (onList.has(sym)) { out.picks.onLists++; if (strong(n.a) && !strong(n.b)) out.picks.fallUnderStrong++; }
       else if (!strong(n.a) && strong(n.b)) out.picks.otherStocksReachStrong++;
     }
-    for (const e of fileOf("site", d, "picks-accuracy.json")?.open || []) {
+    const record = loadDay("backups", d)?.files?.["picks-accuracy.json"];
+    if (record) out.open.days++;
+    for (const e of record?.open || []) {
       const n = now[e.symbol], keys = e.thesis?.driverKeys;
-      if (!n || !Array.isArray(keys)) continue;
+      out.open.open++;
+      if (!n) { out.open.noGrade++; continue; }
+      if (!Array.isArray(keys)) { out.open.noReasons++; continue; }
       const sign = String(e.side).toLowerCase() === "put" ? -1 : 1, scored = keys.filter((k) => !(k in n.other));
       const a = closes(n.a, scored, sign), b = closes(n.b, scored.filter((k) => !(n.unread && k === "unusualFlow")), sign);
       out.open.checks++; if (keys.includes("unusualFlow")) out.open.flowIsAReason++;
@@ -218,7 +244,7 @@ for (const [label, keep] of spans) for (const stacked of [false, true]) {
   }
   say(`\nDAY'S LAST BUILD, ${label}${stacked ? ", with #1155 and #1157 applied" : ""}:`, out);
 }
-say("check: today's vote worked out here against the saved one", same, "| grades this script could not rebuild", notRebuilt);
+say("check: today's vote worked out here against the saved one", same, "\n  saved grades worked out again from their own votes", rebuilt);
 
 // ---- 4. The Flow engine ------------------------------------------------------------
 // Its main set-up's flow lines at every scan, then its real code at the day's
