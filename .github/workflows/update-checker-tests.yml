@@ -138,6 +138,7 @@ jobs:
         # Offline, a few seconds.
         run: |
           node scripts/owner-trades-smoke.mjs
+          node scripts/webull-owner-orders-smoke.mjs
       - name: Verify running costs
         # Running costs (2026-11-30): the cost settings, the US Eastern day
         # ledger and the optional Anthropic bill reader against a fake API.
