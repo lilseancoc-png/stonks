@@ -14,6 +14,10 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 // against the served board instead of the note.
 const savedUi = (await readFile(resolve(new URL('..', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-saved');
 if (!savedUi) console.log('NOTE: the committed app.js has no saved-board note yet (next site build); checking what an older page does with a served board');
+// The refresh-only page (2026-12-24, lib/sports/saved-board.mjs) also ships with
+// the next site build; an older page shows the same reason in its own header.
+const pressUi = (await readFile(resolve(new URL('..', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-needs-refresh');
+let pressOnly = false; // the flows below build on open, as with the switch off
 const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z');
 const at = new Date(now).toISOString(); let serverNow = now;
 const game = { game_id: 'g1', season: 2026, local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
@@ -63,7 +67,7 @@ const server = createServer(async (req, res) => {
         return new Promise((done) => { releaseHeldRecord = () => { res.setHeader('X-Fixture-Stale', '1'); send(body); done(); }; });
       };
     }
-    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => serverNow, env: { PRIVATE_DATA_ENABLED: '1' }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
+    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => serverNow, env: { PRIVATE_DATA_ENABLED: '1', ...(pressOnly ? {} : { SPORTS_REFRESH_ONLY: '0' }) }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
     return res.json({ enabled: true, authed: true, trackRecord: true, topPicks: true, user: { name: 'Fixture Owner' } });
   }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/data/')) return res.json({});
@@ -311,6 +315,44 @@ try {
     assert.deepEqual(errors, []); await ctx.close();
   }
   includeGoblins = false;
+  // Refresh only (2026-12-24): opening the page builds nothing on the server;
+  // Refresh does, and hours later the saved board shows with nothing to add.
+  {
+    pressOnly = true; serverNow = now; feedState = 'ok';
+    for (const key of objects.keys()) if (key.includes('/nba/payouts/')) objects.delete(key);
+    objects.delete(sportsKey('props-board', { sport: 'nba' }));
+    for (const width of [1440, 390]) {
+      serverNow = now;
+      const ctx = await browser.newContext({ viewport: { width, height: 1000 } }), pg = await ctx.newPage(), errors = [];
+      await pg.clock.install({ time: now });
+      await pg.route('**/*', (route) => new URL(route.request().url()).origin === base ? route.continue() : route.fulfill({ body: '' }));
+      pg.on('pageerror', (e) => errors.push(e.message));
+      const before = sourceCalls;
+      await pg.goto(base + '/?tab=sports-nba');
+      const pane = pg.locator('#sports-nba-root');
+      if (width === 1440) {
+        await pane.locator('.sp-props-status').filter({ hasText: /No saved board yet\./ }).waitFor();
+        if (pressUi) assert.equal(await pane.locator('[data-sp-needs-refresh]').count(), 1);
+        assert.equal(await pane.locator('.sp-prop').count(), 0);
+        await pg.clock.fastForward(121000); await pg.waitForTimeout(200);
+        assert.equal(sourceCalls, before, 'neither the open nor the next poll builds a board');
+        await pg.screenshot({ path: resolve(output, 'needs-refresh-' + width + '.png'), fullPage: true });
+        await pane.locator('[data-sp-props-refresh]').click();
+        await pane.locator('.sp-prop').nth(1).waitFor();
+        assert.ok(sourceCalls > before && lastForce, 'Refresh builds one');
+      }
+      const built = sourceCalls;
+      serverNow = now + 3 * 3600000; await pg.clock.setSystemTime(serverNow); await pg.reload();
+      await pane.locator('.sp-prop').nth(1).waitFor();
+      assert.equal(sourceCalls, built, 'three hours later the open page still builds nothing');
+      if (pressUi) await pane.locator('[data-sp-saved]').filter({ hasText: /3 hours ago\)\. Refresh lines & injuries reads the feeds now\. Lines, injuries and lineups may have changed since, so adding a pick waits for a refresh\./ }).waitFor();
+      assert.ok(await pane.locator('[data-sp-prop-add]').first().isDisabled(), 'nothing on an old board can be added');
+      assert.equal(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'no horizontal page overflow');
+      await pg.screenshot({ path: resolve(output, 'old-board-' + width + '.png'), fullPage: true });
+      assert.deepEqual(errors, []); await ctx.close();
+    }
+    pressOnly = false; serverNow = now;
+  }
   // Complete browser download over multiple response-size-bounded pages.
   const recordKey = sportsKey('prop-record', { sport: 'nba', season: 2026 });
   const largeRecord = JSON.parse(objects.get(recordKey));

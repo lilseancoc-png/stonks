@@ -13,14 +13,10 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const original=await readFile(resolve(root,'index.html'),'utf8');
-const originalApp=await readFile(resolve(root,'app.js'),'utf8');
 const manifestText=original.match(/window\.STONKS_MANIFEST=(\{.*\});<\/script>/)?.[1];
 assert.ok(manifestText,'existing shell manifest is required');
 const manifest=JSON.parse(manifestText);
-const rate=originalApp.match(/var RFR = ([^;]+);/)?.[1];
-const rateMeta=originalApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert.ok(rate && rateMeta,'existing risk-free rate and provenance are required');
-const app=renderAppJs({riskFreeRate:Number(rate),riskFreeRateMeta:JSON.parse(rateMeta)});
+const app=renderAppJs();
 new vm.Script(app);
 const styles=renderStylesCss();
 const rendered=renderHtml({...manifest,volumeFlags:manifest.volumeFlagsMeta,oi:manifest.oiMeta});

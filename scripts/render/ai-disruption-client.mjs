@@ -318,7 +318,7 @@ export function renderAiDisruptionJs() {
     var root = document.getElementById('aid-root'); if (!root) return;
     var d = aidState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (aidState.error ? 'The AI disruption page could not load. The next full update writes it; try again later.' : 'Loading the AI launch log…') + '</p>';
+      stateInto(root, aidState.error ? 'failed' : 'loading', { name: 'AI disruption', retry: aidState.error && function(){ loadAiDisruption(true); } });
       return;
     }
     if (!aidState.urlRead){

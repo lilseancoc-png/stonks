@@ -11,10 +11,13 @@ import { ownerMarketBriefCss } from './owner-market-brief-css.mjs';
 import { ownerOnlyCss } from '../../lib/owner-access-policy.mjs';
 import {topPicksMarketCss} from './top-picks-market-css.mjs';
 import { renderOwnershipExplorerCss } from './ownership-explorer-css.mjs';
+import { renderSinceLookCss } from './since-look-client.mjs';
+import { renderStateBoxCss } from './state-box.mjs';
 import { renderWorkspaceCss } from './workspace-css.mjs';
 import { renderWayfindingCss } from './wayfinding-css.mjs';
 import { renderDataDisplayCss } from './data-display-css.mjs';
 import { renderSplitViewCss } from './split-view-css.mjs';
+import { renderMissionCss } from './mission-control-css.mjs';
 import { renderExportCss } from './export-css.mjs';
 import { renderJournalCss } from './journal-css.mjs';
 import { renderViewsCss } from './views-css.mjs';
@@ -205,6 +208,7 @@ ${renderUnifiedSignalCss()}
   --text-muted:var(--muted);
   --up:var(--pos);
   --dn:var(--neg);
+  --down:var(--neg);
   --xt:.12s var(--ease-out);
   --r-md:var(--r-3);
   --r-sm:var(--r-2);
@@ -218,7 +222,8 @@ ${renderUnifiedSignalCss()}
 :root[data-theme="light"] {
   /* Light theme — a cool slate-gray trading canvas. It avoids the glare of
      white while keeping cards, controls, chart grids and dense tables clearly
-     separated. Text tokens retain WCAG-friendly contrast on every surface. */
+     separated. Every text token reads at 4.5:1 or better (WCAG AA) on each
+     surface and on its own soft tint; scripts/a11y-smoke.mjs checks it. */
   --bg:#e9eef5;
   --surface:#f2f5f8;
   --surface-2:#e9eef4;
@@ -228,27 +233,27 @@ ${renderUnifiedSignalCss()}
   --hairline:rgba(30,41,59,0.09);
   --text:#273449;
   --text-strong:#111827;
-  --muted:#64748b;
+  --muted:#556377;
   --muted-strong:#475569;
-  --accent:#9a6f12;
+  --accent:#805c0f;
   --accent-soft:rgba(154,111,18,0.10);
-  --accent-strong:#7d590a;
+  --accent-strong:#6a4a07;
   --accent-glow:rgba(154,111,18,0.20);
   --accent-glow-soft:rgba(154,111,18,0.10);
   --accent-tint-1:rgba(154,111,18,0.05);
   --accent-tint-2:rgba(154,111,18,0.10);
-  --pos:#0f9d5e;
+  --pos:#0b7144;
   --pos-soft:rgba(15,157,94,0.10);
   --pos-glow:rgba(15,157,94,0.16);
   --pos-tint:rgba(15,157,94,0.06);
-  --neg:#d8453f;
+  --neg:#ae3833;
   --neg-soft:rgba(216,69,63,0.10);
   --neg-glow:rgba(216,69,63,0.14);
   --neg-tint:rgba(216,69,63,0.06);
-  --warn:#b5700f;
+  --warn:#8b560c;
   --warn-soft:rgba(181,112,15,0.10);
   --warn-tint:rgba(181,112,15,0.07);
-  --info:#2f6fb5;
+  --info:#2a64a3;
   --info-soft:rgba(47,111,181,0.10);
   --info-tint:rgba(47,111,181,0.06);
   --violet:#6d47bd;
@@ -268,7 +273,7 @@ ${renderUnifiedSignalCss()}
   --glass-bg:color-mix(in srgb, var(--surface) 78%, transparent);
   --glass-border:color-mix(in srgb, var(--text-strong) 6%, var(--border));
   --glass-blur:saturate(150%) blur(16px);
-  --accent-dim:#0b7d4d;
+  --accent-dim:#0a7045;
   --accent-fg:#ffffff;
   --accent-line:color-mix(in srgb, var(--accent) 35%, var(--border));
   --gradient-card:var(--surface);
@@ -961,13 +966,13 @@ body.sidenav-open .side-nav {
 /* Active item — a softly brass-washed row, a hairline keyline, a rounded
    accent bar on the left edge and a brass glyph. The wash fades out to the
    right so the row reads lit-from-the-spine rather than flood-filled. */
-.page-tab[aria-selected="true"], .page-tab.is-hub-on {
+.page-tab[aria-current="page"], .page-tab.is-hub-on {
   color: var(--text-strong);
   font-weight: 600;
   background: linear-gradient(90deg, var(--accent-tint-2), var(--accent-tint-1) 78%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
 }
-.page-tab[aria-selected="true"]::before, .page-tab.is-hub-on::before {
+.page-tab[aria-current="page"]::before, .page-tab.is-hub-on::before {
   content: "";
   position: absolute;
   left: 0;
@@ -977,7 +982,7 @@ body.sidenav-open .side-nav {
   border-radius: var(--r-pill);
   background: var(--accent);
 }
-.page-tab[aria-selected="true"] .pt-ico, .page-tab.is-hub-on .pt-ico { color: var(--accent); opacity: 1; }
+.page-tab[aria-current="page"] .pt-ico, .page-tab.is-hub-on .pt-ico { color: var(--accent); opacity: 1; }
 .page-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .page-pane[hidden] { display: none; }
 /* Reference / legal / info pages (Buyer's manual, Chart patterns, What's
@@ -6238,7 +6243,6 @@ a.cmd-watch, a.cr-tkr, a.f13-sym, a.brief-chip, a.cal-chip-sym { text-decoration
 .rot-rules em { color: var(--text); font: 600 10.5px/1.25 var(--font-mono); font-style: normal; overflow-wrap: anywhere; }
 .rot-empty { display: flex; flex-direction: column; gap: 4px; padding: 13px; border: 1px dashed var(--border-strong); border-radius: 9px; color: var(--muted-strong); font: 400 12px/1.45 var(--font-sans); }
 .rot-empty b { color: var(--text-strong); }
-.rot-error { border-color: color-mix(in srgb, var(--neg) 45%, var(--border)); }
 .rot-stale { margin: 0; padding: 7px 9px; border-radius: 7px; background: var(--warn-soft); color: var(--warn); font: 600 10.5px/1.35 var(--font-sans); }
 .rot-foot { margin: 0; padding-top: 9px; border-top: 1px solid var(--border); color: var(--muted); font: 400 10.5px/1.45 var(--font-sans); }
 @media (max-width: 760px) {
@@ -6866,9 +6870,7 @@ a.cr-tkr:hover .stk-sym-go, a.cr-tkr:focus-visible .stk-sym-go { color: var(--ac
 .pb-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; color: var(--muted); font: 550 var(--fs-2xs)/1.25 var(--font-sans); }
 .pb-source { color: var(--accent); font-weight: 700; text-decoration: none; text-align: right; }
 a.pb-source:hover { text-decoration: underline; }
-.pb-empty, .pb-load-error { color: var(--muted); font: 550 var(--fs-sm)/1.45 var(--font-sans); }
-.pb-load-error { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--neg); border-radius: var(--r-2); background: var(--neg-soft); }
-.pb-load-error b { color: var(--text-strong); }
+.pb-empty { color: var(--muted); font: 550 var(--fs-sm)/1.45 var(--font-sans); }
 @media (max-width: 1120px) {
   .pb-root { grid-template-columns: minmax(0, 1fr); }
   .pb-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -13614,7 +13616,7 @@ a.cal-report-pm-item:hover { border-color: var(--accent); }
 .risk-desk.is-off { box-shadow: inset 3px 0 0 var(--neg); }
 .risk-desk.is-on { box-shadow: inset 3px 0 0 var(--pos); }
 .risk-desk.is-mixed { box-shadow: inset 3px 0 0 var(--border-strong); }
-.risk-desk.is-wait { opacity: 0.78; }
+.risk-desk.is-wait { border-style: dashed; background: transparent; }
 .risk-desk-kicker { display: flex; justify-content: space-between; gap: 8px; width: 100%; color: var(--muted); font: 700 var(--fs-2xs)/1.2 var(--font-mono); letter-spacing: var(--ls-caps); text-transform: uppercase; }
 .risk-desk b { color: var(--text-strong); font-size: var(--fs-sm); }
 .risk-desk strong { font-size: var(--fs-md); line-height: 1.2; }
@@ -14046,7 +14048,7 @@ a.cal-report-pm-item:hover { border-color: var(--accent); }
 .scenario-basket { margin-top: var(--s-4); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-3); background: var(--surface-2); }
 .scenario-basket > div:not(#scenario-basket-result) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
 .scenario-basket input { margin: 0; }
-.scenario-basket button { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-2); background: var(--accent); color: #fff; font-weight: 750; cursor: pointer; }
+.scenario-basket button { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-2); background: var(--accent); color: var(--accent-fg); font-weight: 750; cursor: pointer; }
 #scenario-basket-result > p { margin: 9px 0 0; color: var(--muted); font-size: var(--fs-xs); }
 .scenario-basket-result { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
 .scenario-basket-result > span { min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-2); background: var(--surface); }
@@ -16833,7 +16835,7 @@ body.tape-axm-open { overflow: hidden; }
 .acc-mc-card.sig-pos .acc-mc-num { color: var(--pos); }
 .acc-mc-card.sig-neg .acc-mc-num { color: var(--neg); }
 .acc-mc-lbl { font-size: 11px; color: var(--muted); }
-.acc-mc-run { cursor: pointer; background: var(--accent); color: #fff; border: none; border-radius: var(--r-pill); padding: 8px 18px; font-size: 13px; font-weight: 700; }
+.acc-mc-run { cursor: pointer; background: var(--accent); color: var(--accent-fg); border: none; border-radius: var(--r-pill); padding: 8px 18px; font-size: 13px; font-weight: 700; }
 .acc-mc-run:disabled { opacity: .5; cursor: not-allowed; }
 /* rare-anomaly dissection cards */
 .acc-mc-anom { background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--neg); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
@@ -25013,7 +25015,7 @@ input[type="checkbox"], input[type="radio"], summary {
 .ovn-context-head h3{margin:.22rem 0 0;font:750 1rem/1.3 var(--font-sans);color:var(--text-strong);}
 .ovn-horizons{display:inline-flex;align-items:center;gap:.18rem;padding:.2rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);}
 .ovn-horizons button{appearance:none;border:0;border-radius:6px;background:transparent;padding:.35rem .58rem;font:700 .68rem/1 var(--font-mono);color:var(--muted-strong);cursor:pointer;}
-.ovn-horizons button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent,#fff);box-shadow:var(--shadow-1);}
+.ovn-horizons button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);box-shadow:var(--shadow-1);}
 .ovn-horizons button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .ovn-carry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:.48rem;}
 .ovn-carry-card{appearance:none;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label label" "value move" "note note";gap:.18rem .45rem;align-items:baseline;padding:.6rem .65rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);text-align:left;color:var(--text);}
@@ -25288,10 +25290,13 @@ svg[data-ch]{ cursor: crosshair; touch-action: pan-y; pointer-events: all; }
   .ch-range-row { grid-template-columns: minmax(48px, auto) minmax(0, 1fr) auto; gap: 6px; }
 }
 ${renderWorkspaceCss()}
+${renderStateBoxCss()}
+${renderSinceLookCss()}
 ${renderViewsCss()}
 ${renderWayfindingCss()}
 ${renderDataDisplayCss()}
 ${renderSplitViewCss()}
+${renderMissionCss()}
 ${renderExportCss()}
 ${renderJournalCss()}
 
@@ -25641,7 +25646,6 @@ ${renderJournalCss()}
 
 /* --- Bottom tracker (Macro) ------------------------------------------ */
 .btm-root { display: flex; flex-direction: column; gap: 16px; }
-.btm-empty { margin: 0; color: var(--muted); font: 400 13px/1.5 var(--font-sans); }
 .btm-verdict { padding: 16px 18px; border: 1px solid var(--border); border-left: 3px solid var(--muted); border-radius: 12px; background: var(--surface-2); }
 .btm-verdict.btm-ok { border-left-color: var(--pos); }
 .btm-verdict.btm-mid { border-left-color: var(--warn, var(--accent)); }

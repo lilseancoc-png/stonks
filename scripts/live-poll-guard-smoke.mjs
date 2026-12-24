@@ -5,6 +5,7 @@
 // Run: node scripts/live-poll-guard-smoke.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { renderAppJs } from "./render/app-js.mjs";
 
 let checks = 0;
 const ok = (v, m) => { assert.ok(v, m); checks++; };
@@ -27,13 +28,14 @@ function fnSource(text, name) {
 
 // --- livePollDue with a stubbed page clock -----------------------------------------
 const body = fnSource(src, "livePollDue");
-const make = ({ hidden = false, state = "open", hour = 12, now = 1_000_000_000 }) =>
-  new Function("document", "getMarketStatus", "etNowParts", "Date", "LIVE_OFF_HOURS_MS", `${body}; return livePollDue;`)(
-    { hidden }, () => ({ state }), () => ({ hour }), { now: () => now }, 300000);
+const make = ({ hidden = false, state = "open", hour = 12, now = 1_000_000_000, skip = false }) =>
+  new Function("document", "getMarketStatus", "etNowParts", "Date", "LIVE_OFF_HOURS_MS", "paneSkipsTurn", `${body}; return livePollDue;`)(
+    { hidden }, () => ({ state }), () => ({ hour }), { now: () => now }, 300000, () => skip);
 const NOW = 1_000_000_000;
 eq(make({ hidden: true })(0), false, "hidden tab: no poll, even in the session");
 eq(make({ hidden: true, state: "closed" })(0), false, "hidden tab: no poll when closed");
 eq(make({ state: "open" })(NOW - 1000), true, "regular session: every tick");
+eq(make({ state: "open", skip: true })(0), false, "a small Mission Control window sits out every second tick");
 for (const state of ["after", "closed"]) {
   eq(make({ state })(0), true, `${state}: the first tick polls`);
   eq(make({ state })(NOW - 60000), false, `${state}: a minute later it waits`);
@@ -57,8 +59,15 @@ for (const [text, label] of [[src, "app-js.mjs"], [app, "app.js"]]) {
   ok(!text.includes("setInterval(revalidateOwnerAccess, 60000)"), `${label}: no every-minute session check`);
   ok(fnSource(text, "revalidateOwnerAccess").includes("Date.now() - ownerCheckAt < OWNER_CHECK_MIN_GAP_MS"), `${label}: focus checks at most once a minute`);
 }
-// The committed app.js carries the same guard as its template (the next build rewrites app.js from the template).
-eq(fnSource(app, "livePollDue"), body, "app.js guard matches the template");
-eq(fnSource(app, "revalidateOwnerAccess"), fnSource(src, "revalidateOwnerAccess"), "app.js session check matches the template");
+// The page that ships carries the same guard as its template. A pull request
+// never commits app.js (the next build rewrites it), so between a merge that
+// changes the renderer and that build the committed file trails: say so and
+// check what the renderer writes.
+const rendered = renderAppJs();
+if (rendered !== app) console.log("NOTE shipped app.js trails its renderer; the next build regenerates it");
+eq(fnSource(rendered, "livePollDue"), body, "app.js guard matches the template");
+eq(fnSource(rendered, "revalidateOwnerAccess"), fnSource(src, "revalidateOwnerAccess"), "app.js session check matches the template");
+// The windows of Mission Control leave the session check to the main window.
+ok(/if \(!HAS_OWNER_ACCESS \|\| IN_MISSION\) return;/.test(fnSource(rendered, "revalidateOwnerAccess")), "one session check covers every Mission Control window");
 
 console.log(`live-poll-guard smoke: ${checks} checks passed`);

@@ -25,6 +25,7 @@ import { SITE_SECTIONS, SITE_HUBS, TAB_BAR_SECTIONS, TAB_BAR_OWNER_SECTION } fro
 import { sectorGroupOfLabel } from '../../lib/sector-groups.mjs';
 import { DISCORD_INVITE_URL, KO_FI_URL } from '../../lib/links.mjs';
 import { i18nPickerHtml, i18nHeadScript } from './i18n-client.mjs';
+import { shellRiskFreeRate } from '../../lib/render-risk-free-rate.mjs';
 import { enginesSection } from './engines-client.mjs';
 import { ownerControlsBanner, ownerControlsPanel } from './owner-controls-client.mjs';
 
@@ -44,7 +45,7 @@ function docPanesHtml() {
   return DOC_ORDER.map((key) => {
     const d = DOC_PAGES[key];
     if (!d) return '';
-    return `<div class="page-pane doc-pane" id="page-pane-${key}" role="tabpanel" aria-labelledby="page-tab-${key}" hidden>` +
+    return `<div class="page-pane doc-pane" id="page-pane-${key}" role="region" aria-labelledby="page-tab-${key}" hidden>` +
       `<div class="doc-host" data-doc="${key}"></div>` +
       `<template data-doc-tpl="${key}"><style>${d.style}${DOC_THEME_OVERRIDE}</style>${d.body}</template>` +
       `</div>`;
@@ -63,6 +64,7 @@ const SIDE_NAV_ICONS = {
   'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
   'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
+  'mission-control': '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
   'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
   'pending-buyouts': '<rect x="2" y="5" width="8" height="14" rx="2"/><rect x="14" y="5" width="8" height="14" rx="2"/><path d="M7 12h10m-3-3 3 3-3 3"/>',
@@ -153,7 +155,7 @@ const SIDE_NAV_ICONS = {
 function sideNavItem(id, label, { selected = false, navHidden = false, alias = '', hub = '', hubRole = '' } = {}) {
   const icon = SIDE_NAV_ICONS[id] || '';
   const hubAttrs = hub ? ` data-hub="${hub}"${hubRole === 'lead' ? ' data-hub-lead="1"' : ' data-hub-member="1"'}` : '';
-  return `<button type="button" class="page-tab" role="tab" data-page-tab="${id}" aria-selected="${selected ? 'true' : 'false'}" aria-controls="page-pane-${id}" id="page-tab-${id}"${navHidden ? ' data-nav-hidden="1"' : ''}${hubAttrs}${alias ? ` data-nav-alias="${htmlEscape(alias)}"` : ''}><svg class="pt-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg><span class="pt-label">${label}</span></button>`;
+  return `<button type="button" class="page-tab" data-page-tab="${id}"${selected ? ' aria-current="page"' : ''} aria-controls="page-pane-${id}" id="page-tab-${id}"${navHidden ? ' data-nav-hidden="1"' : ''}${hubAttrs}${alias ? ` data-nav-alias="${htmlEscape(alias)}"` : ''}><svg class="pt-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg><span class="pt-label">${label}</span></button>`;
 }
 
 // The sidebar, rendered from the shared site map (site-map.mjs). Each group
@@ -199,9 +201,9 @@ function phoneTabBarHtml() {
   // The Owner trade pages get their own button, hidden until the Owner
   // sign-in check passes (app.js shows it), so public visitors never see it.
   const own = SITE_SECTIONS.find((s) => s.id === TAB_BAR_OWNER_SECTION && s.owner);
-  return secs.map((s) => `<button type="button" class="phone-tab" data-tabbar-section="${s.id}" aria-label="${htmlEscape(s.label)} pages">${ico(s.id)}<span>${htmlEscape(s.short)}</span></button>`).join('')
-    + (own ? `<button type="button" class="phone-tab" data-tabbar-section="${own.id}" data-tabbar-owner hidden aria-label="Owner trade pages">${ico('trades')}<span>${htmlEscape(own.short)}</span></button>` : '')
-    + `<button type="button" class="phone-tab" data-tabbar-search="1" aria-label="Search stocks and pages">${ico('search')}<span>Search</span></button>`;
+  return secs.map((s) => `<button type="button" class="phone-tab" data-tabbar-section="${s.id}">${ico(s.id)}<span>${htmlEscape(s.short)}</span></button>`).join('')
+    + (own ? `<button type="button" class="phone-tab" data-tabbar-section="${own.id}" data-tabbar-owner hidden>${ico('trades')}<span>${htmlEscape(own.short)}</span></button>` : '')
+    + `<button type="button" class="phone-tab" data-tabbar-search="1">${ico('search')}<span>Search</span></button>`;
 }
 
 // Collapsible explainer — keeps the full descriptive text on the page (nothing
@@ -566,6 +568,7 @@ export function trackRecordSection() {
         </div>
       </form>
     </dialog>
+    <div id="acc-load-state" hidden></div>
     <div class="acc-tabs" role="tablist" aria-label="Track record view">
       <button type="button" class="acc-tab" role="tab" aria-selected="true" aria-controls="acc-pane-summary" id="acc-tab-summary" data-acc-tab="summary">Summary</button>
       <button type="button" class="acc-tab" role="tab" aria-selected="false" aria-controls="acc-pane-recap" id="acc-tab-recap" data-acc-tab="recap">Week&nbsp;recap</button>
@@ -850,7 +853,7 @@ function overnightSection() {
     </header>
     ${infoNote('How to read overnight markets', `<p>Cross-market lead-lag signals. Asian cash markets and FX trade and close <em>before</em> the US opens, so an overnight move in a foreign peer is a leading read on its US counterpart — Samsung &amp; SK Hynix selling off in Seoul flags memory names like MU; a yen-carry unwind in Tokyo flags broad US risk. Use <b>24H / 5D / 20D</b> to separate a fresh overnight shock from a developing swing trend, then click any market card for its path, convention, source, and linked US names. The Japan-carry desk combines official Japan 2Y/10Y yields, the US-minus-Japan 10Y spread, AUD/JPY and EUR/JPY, and an effective-rate differential (EFFR minus the BOJ overnight call rate). Currency strength is a simple equal-weight relative comparison across USD, JPY, EUR, AUD and GBP. The USD/JPY volatility tile is a clearly labeled near-30-day FXY ATM-straddle proxy because the institutional OTC/CME benchmark requires licensed distribution.</p><p>Beyond tech, commodities and rates drive their own sectors: crude (energy &amp; fuel-heavy logistics), copper (industrials), gold/silver vs the dollar (metals), nat gas (power), long yields (banks, homebuilders, TLT) and bitcoin (crypto-levered names). Markets that close before the US open are genuine <b>leading</b> reads; <b>concurrent</b> (Europe, cash VIX/yields) and <b>24h</b> tiles are tagged as co-movement, not a lead. The latest completed sessions refresh from the fixed live market feed while this tab is open; longer histories and correlations remain tied to the verified build snapshot, so different market clocks can still carry different as-of dates.</p>`)}
     <div id="overnight-decision"></div>
-    <div id="overnight-broad" class="overnight-broad" aria-label="Global backdrop"></div>
+    <div id="overnight-broad" class="overnight-broad" role="group" aria-label="Global backdrop"></div>
     <div id="overnight-root" class="overnight-root">Loading overnight markets&hellip;</div>
     <p class="hint ovn-footnote">How the US links are measured <span class="tip" tabindex="0" role="button" aria-label="How correlation and sensitivity are measured" data-tip="Correlation (r) and sensitivity (&beta;) are computed from up to 150 trading days of daily-return overlap (sample size n is shown; faint or asterisked low-n fits are noisier). &beta; &times; the peer&rsquo;s move is a rough implied read, not a forecast. Yield moves are shown in basis points. Foreign closes can lag the US session by up to a day.">i</span> &middot; Not financial advice.</p>
   </section>`;
@@ -2127,7 +2130,7 @@ function strategiesSection() {
   </section>`;
 }
 
-export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sectorOverviews = {}, recentlyEnded = [], macroHeadlines = [], unusual = null, spots = {}, fearGreed = null, macro = null, volumeFlags = null, marketBackdrop = null, nextFomcDates = [], oi = null, assetVersion = null, assetVersions = null, renderedAtIso = null, dataDir = null }) {
+export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sectorOverviews = {}, recentlyEnded = [], macroHeadlines = [], unusual = null, spots = {}, fearGreed = null, macro = null, volumeFlags = null, marketBackdrop = null, nextFomcDates = [], oi = null, riskFreeRate = null, assetVersion = null, assetVersions = null, renderedAtIso = null, dataDir = null }) {
   const tickerCount = symbols.length;
   // Backfill industry on narratives loaded from older trends.json snapshots
   // (pre-taxonomy builds didn't tag one). Also accept legacy `triggers` as
@@ -2200,6 +2203,9 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
     oiMeta: oi
       ? { scannedAt: oi.scannedAt || null, scanType: oi.scanType || null }
       : null,
+    // The calculators' risk-free rate. It moves on most builds, so it lives
+    // here and not in app.js, which visitors keep until its code changes.
+    riskFreeRate: shellRiskFreeRate(riskFreeRate),
   };
   let inlineManifest;
   if (dataDir) {
@@ -2227,7 +2233,7 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
-<title>stonks</title>
+<title>Mingstreet</title>
 <meta name="description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news." />
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2237,10 +2243,10 @@ export function renderHtml({ symbols, builtAt, builtAtIso, narratives = [], sect
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta property="og:type" content="website">
-<meta property="og:title" content="stonks">
+<meta property="og:title" content="Mingstreet">
 <meta property="og:description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="stonks">
+<meta name="twitter:title" content="Mingstreet">
 <meta name="twitter:description" content="Track stock prices, market data, company fundamentals, earnings and sourced market news.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2258,25 +2264,25 @@ ${i18nHeadScript()}
     <button id="side-nav-toggle" class="icon-btn side-nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="true" aria-controls="side-nav">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
-    <a class="brand" href="/" aria-label="stonks home">
+    <a class="brand" href="/" aria-label="Mingstreet home">
       <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
         <circle cx="11" cy="11" r="3.3" fill="currentColor"/>
         <circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.4 2.6" opacity="0.55"/>
       </svg>
-      <span class="brand-word">stonks</span>
+      <span class="brand-word">Mingstreet</span>
     </a>
     </div>
     <nav class="site-nav">
-      <button id="cmd-palette-trigger" class="cmd-palette-trigger" type="button" aria-label="Search ticker, narrative, or tab" title="Jump to ticker, narrative, or tab (⌘K / Ctrl+K)">
+      <button id="cmd-palette-trigger" class="cmd-palette-trigger" type="button" title="Search stocks, pages and themes (⌘K / Ctrl+K)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <span class="cmd-palette-trigger-label">Search stocks, pages and themes…</span>
-        <kbd class="cmd-palette-trigger-kbd">⌘K</kbd>
+        <kbd class="cmd-palette-trigger-kbd" aria-hidden="true">⌘K</kbd>
       </button>
       <a class="discord-btn" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener" aria-label="Join the Ming Street Discord to discuss market research" title="Join the Discord to discuss market research">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.25.5c1.6.4 2.9 1 4.1 1.8a13.5 13.5 0 0 0-11.5 0c1.2-.8 2.6-1.4 4.1-1.8L11.6 3A19.8 19.8 0 0 0 6.7 4.4 20.6 20.6 0 0 0 3 18.6 19.9 19.9 0 0 0 8 21l.6-.9c-.9-.3-1.7-.7-2.4-1.2.2-.1.4-.3.6-.4a14.2 14.2 0 0 0 12.4 0c.2.1.4.3.6.4-.7.5-1.5.9-2.4 1.2l.6.9a19.9 19.9 0 0 0 5-2.4 20.6 20.6 0 0 0-3.7-14.2ZM9 15.3c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
         <span>Join Discord</span>
       </a>
-      <a class="donate-btn" href="${KO_FI_URL}" target="_blank" rel="noopener" aria-label="Support stonks on Ko-fi" title="Support stonks on Ko-fi">
+      <a class="donate-btn" href="${KO_FI_URL}" target="_blank" rel="noopener" aria-label="Support Mingstreet on Ko-fi" title="Support Mingstreet on Ko-fi">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M7.5 11.5c1-1.4 3-1.4 4 0 1-1.4 3-1.4 4 0 0 2.2-2 3.5-4 4.7-2-1.2-4-2.5-4-4.7Z"/></svg>
         <span>Support</span>
       </a>
@@ -2305,6 +2311,10 @@ ${i18nHeadScript()}
       <!-- Owner-only Export menu (export-js.mjs): hidden until the Owner session is confirmed. -->
       <button id="export-toggle" class="icon-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="export-panel" aria-label="Export this page: image, PDF, CSV, Excel or JSON" title="Export: image, PDF, CSV, Excel or JSON">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+      <!-- Owner-only Mission Control (mission-control-js.mjs): hidden until the Owner session is confirmed. -->
+      <button id="mission-toggle" class="icon-btn" type="button" hidden aria-pressed="false" aria-label="Mission Control: several pages live at once" title="Mission Control: several pages at once (Alt+M)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>
       </button>
       <button id="split-toggle" class="icon-btn" type="button" aria-pressed="false" aria-label="Split view: show two pages side by side" title="Split view: two pages side by side">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
@@ -2342,7 +2352,7 @@ ${i18nHeadScript()}
          the DOM, hidden, for code that reads its value. -->
     <button type="button" class="nav-search-btn" id="nav-search-btn" aria-label="Search stocks, pages and themes">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-      <span>Search the site</span><kbd class="cmd-palette-trigger-kbd">⌘K</kbd>
+      <span>Search the site</span><kbd class="cmd-palette-trigger-kbd" aria-hidden="true">⌘K</kbd>
     </button>
     <div class="nav-filter-box" hidden>
       <input id="nav-filter" type="search" aria-label="Filter navigation" aria-controls="workspace-tabs" autocomplete="off" spellcheck="false" tabindex="-1">
@@ -2353,12 +2363,13 @@ ${i18nHeadScript()}
     <section id="workspace-pinned" class="workspace-pinned" aria-label="Pinned pages" hidden><h2>Pinned</h2><div id="workspace-pinned-list"></div></section>
     <section id="workspace-recent" class="workspace-recent" aria-label="Recently viewed" hidden><h2>Recently viewed</h2><div id="workspace-recent-list" class="workspace-recent-list"></div></section>
   </div>
-<nav class="page-tabs" id="workspace-tabs" role="tablist" aria-orientation="vertical" aria-label="Page sections">
+<nav class="page-tabs" id="workspace-tabs" aria-label="Pages">
   ${sideNavGroupsHtml()}
 </nav>
 </aside>
 <main id="main-content" tabindex="-1">
-  <div class="page-pane" id="page-pane-home" role="tabpanel" aria-labelledby="page-tab-home">
+<div id="start-failed" hidden></div>
+  <div class="page-pane" id="page-pane-home" role="region" aria-labelledby="page-tab-home">
     <section class="landing-hero">
       <div class="landing-hero-main">
         <div class="landing-hero-copy">
@@ -2367,16 +2378,16 @@ ${i18nHeadScript()}
           <p class="landing-hero-sub">Review news, scheduled events, breadth, macro conditions, and source-backed company research across ${tickerCount} tracked names.</p>
         </div>
         <div class="landing-quick" role="group" aria-label="Trader shortcuts">
-          <button type="button" class="landing-quick-card" data-go="brief" aria-label="Read today's market brief">
+          <button type="button" class="landing-quick-card" data-go="brief">
             <span>Read the tape</span><b>Market brief</b><small>What changed and what matters now.</small><em aria-hidden="true">&rarr;</em>
           </button>
-          <button type="button" class="landing-quick-card" data-go="picks" aria-label="Open today's highest-conviction top picks">
+          <button type="button" class="landing-quick-card" data-go="picks">
             <span>Find a trade</span><b>Top picks</b><small>Contracts ranked with an explicit entry state.</small><em aria-hidden="true">&rarr;</em>
           </button>
-          <button type="button" class="landing-quick-card" data-go="grade" aria-label="Grade a ticker and option contract">
+          <button type="button" class="landing-quick-card" data-go="grade">
             <span>Look it up</span><b>Look up a stock</b><small>Check the name, levels and exact contract.</small><em aria-hidden="true">&rarr;</em>
           </button>
-          <button type="button" class="landing-quick-card" data-go="calendar" aria-label="Check upcoming market and earnings risk">
+          <button type="button" class="landing-quick-card" data-go="calendar">
             <span>Check the risk</span><b>Calendar</b><small>Earnings, macro releases and FOMC timing.</small><em aria-hidden="true">&rarr;</em>
           </button>
         </div>
@@ -2389,42 +2400,42 @@ ${i18nHeadScript()}
         <p class="landing-section-sub">Live readings from the latest build. Tap one to open its page.</p>
       </header>
       <div class="landing-glance">
-        <button type="button" class="landing-glance-tile" data-go="fear-greed" aria-label="Open Market mood">
+        <button type="button" class="landing-glance-tile" data-go="fear-greed">
           <span class="landing-glance-label">Market mood</span>
           <b class="landing-glance-stat" id="land-stat-fg">0–100</b>
           <small class="landing-glance-sub" id="land-sub-fg">fear to greed</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="bonds-usd" aria-label="Open Rates and the dollar">
+        <button type="button" class="landing-glance-tile" data-go="bonds-usd">
           <span class="landing-glance-label">Rates &amp; the dollar</span>
           <b class="landing-glance-stat" id="land-stat-bonds">10Y / DXY</b>
           <small class="landing-glance-sub" id="land-sub-bonds">yields and the dollar</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="news" aria-label="Open News">
+        <button type="button" class="landing-glance-tile" data-go="news">
           <span class="landing-glance-label" id="land-lbl-news">News</span>
           <b class="landing-glance-stat" id="land-stat-news">Headlines</b>
           <small class="landing-glance-sub" id="land-sub-news">ranked by market impact</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="flow" aria-label="Open Unusual options trades">
+        <button type="button" class="landing-glance-tile" data-go="flow">
           <span class="landing-glance-label">Unusual options trades</span>
           <b class="landing-glance-stat" id="land-stat-flow">—</b>
           <small class="landing-glance-sub" id="land-sub-flow">contracts flagged</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="narratives" aria-label="Open Market themes">
+        <button type="button" class="landing-glance-tile" data-go="narratives">
           <span class="landing-glance-label">Market themes</span>
           <b class="landing-glance-stat" id="land-stat-narratives">—</b>
           <small class="landing-glance-sub" id="land-sub-narratives">active themes</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="streaks" aria-label="Open Up/down streaks">
+        <button type="button" class="landing-glance-tile" data-go="streaks">
           <span class="landing-glance-label">Up/down streaks</span>
           <b class="landing-glance-stat" id="land-stat-streaks">G/R</b>
           <small class="landing-glance-sub" id="land-sub-streaks">active runs</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="f13" aria-label="Open Who owns what">
+        <button type="button" class="landing-glance-tile" data-go="f13">
           <span class="landing-glance-label">Who owns what</span>
           <b class="landing-glance-stat" id="land-stat-f13">Q</b>
           <small class="landing-glance-sub" id="land-sub-f13">latest 13F quarter</small>
         </button>
-        <button type="button" class="landing-glance-tile" data-go="picks" aria-label="Open Top picks">
+        <button type="button" class="landing-glance-tile" data-go="picks">
           <span class="landing-glance-label">Top picks</span>
           <b class="landing-glance-stat" id="land-stat-picks">Today</b>
           <small class="landing-glance-sub" id="land-sub-picks">highest conviction</small>
@@ -2434,8 +2445,10 @@ ${i18nHeadScript()}
     <section class="landing-section landing-desk-section" id="landing-desk" aria-labelledby="landing-desk-title" data-owner-only hidden>
       <header class="landing-section-head">
         <h2 class="landing-section-title" id="landing-desk-title">Your desk</h2>
-        <p class="landing-section-sub">Owner only. Open trades, the next Top Picks run, what changed in the Owner brief and alerts on your watchlist.</p>
+        <p class="landing-section-sub">Owner only. What changed since your last visit, open trades, the next Top Picks run, the Owner brief and alerts on your watchlist.</p>
+        <button type="button" class="mc-home-link" data-go="mission-control">Open Mission Control</button>
       </header>
+      <div class="since-box" id="landing-desk-since" hidden></div>
       <div class="landing-glance landing-desk" id="landing-desk-tiles" data-count="4"></div>
       <div class="wla-box" id="landing-desk-alerts" hidden></div>
     </section>
@@ -2450,63 +2463,65 @@ ${i18nHeadScript()}
     </section>
     <p class="landing-foot">Use the navigation menu or press <kbd>⌘K</kbd> to jump to available research.</p>
   </div>
-  <div class="page-pane" id="page-pane-brief" role="tabpanel" aria-labelledby="page-tab-brief" hidden>
+  <div class="page-pane" id="page-pane-brief" role="region" aria-labelledby="page-tab-brief" hidden>
   ${briefSection()}
   </div>
-  <div class="page-pane" id="page-pane-news" role="tabpanel" aria-labelledby="page-tab-news" hidden>
+  <div class="page-pane" id="page-pane-news" role="region" aria-labelledby="page-tab-news" hidden>
   ${newsFeedSection()}
   </div>
-  <div class="page-pane" id="page-pane-tickers" role="tabpanel" aria-labelledby="page-tab-tickers" hidden>
+  <div class="page-pane" id="page-pane-tickers" role="region" aria-labelledby="page-tab-tickers" hidden>
   ${tickersSection({ symbols, sectors: SECTORS, industries: INDUSTRY_OF_TICKER })}
   </div>
-  <div class="page-pane" id="page-pane-stock" role="tabpanel" aria-labelledby="page-tab-stock" hidden>
+  <div class="page-pane" id="page-pane-stock" role="region" aria-labelledby="page-tab-stock" hidden>
     <div class="stp-page" id="stock-root" aria-live="polite"><p class="stp-loading">Loading…</p></div>
   </div>
-  <div class="page-pane" id="page-pane-narratives" role="tabpanel" aria-labelledby="page-tab-narratives" hidden>
+  <div class="page-pane" id="page-pane-narratives" role="region" aria-labelledby="page-tab-narratives" hidden>
   ${narrativesSection()}
   </div>
-  <div class="page-pane" id="page-pane-update-checker" role="tabpanel" aria-labelledby="page-tab-update-checker" hidden>
+  <div class="page-pane" id="page-pane-update-checker" role="region" aria-labelledby="page-tab-update-checker" hidden>
     <section class="card"><header class="card-header"><h2 class="card-title">Update Checker</h2></header><p class="hint">Track failed builds and inspect published feature outputs. The checker records workflow failures even when the data build stops early.</p><div id="update-checker-root" aria-live="polite"></div></section>
   </div>
-  <div class="page-pane" id="page-pane-owner-settings" role="tabpanel" aria-labelledby="page-tab-owner-settings" hidden>
+  <div class="page-pane" id="page-pane-owner-settings" role="region" aria-labelledby="page-tab-owner-settings" hidden>
     ${ownerControlsBanner('settings')}
     ${ownerSettingsSection()}
   </div>
-  <div class="page-pane" id="page-pane-my-trades" role="tabpanel" aria-labelledby="page-tab-my-trades" hidden>
+  <div class="page-pane" id="page-pane-my-trades" role="region" aria-labelledby="page-tab-my-trades" hidden>
     ${ownerTradesSection()}
   </div>
-  <div class="page-pane" id="page-pane-running-costs" role="tabpanel" aria-labelledby="page-tab-running-costs" hidden>
+  <div class="page-pane" id="page-pane-running-costs" role="region" aria-labelledby="page-tab-running-costs" hidden>
     ${runningCostsSection()}
   </div>
-  <div class="page-pane" id="page-pane-data-archive" role="tabpanel" aria-labelledby="page-tab-data-archive" hidden>
+  <div class="page-pane" id="page-pane-data-archive" role="region" aria-labelledby="page-tab-data-archive" hidden>
     ${dataArchiveSection()}
   </div>
-  <div class="page-pane" id="page-pane-owner-market-brief" role="tabpanel" aria-labelledby="page-tab-owner-market-brief" hidden>
+  <!-- Mission Control draws over the page (mission-control-js.mjs); its pane stays empty. -->
+  <div class="page-pane" id="page-pane-mission-control" role="region" aria-labelledby="page-tab-mission-control" hidden></div>
+  <div class="page-pane" id="page-pane-owner-market-brief" role="region" aria-labelledby="page-tab-owner-market-brief" hidden>
     ${ownerMarketBriefSection()}
   </div>
-  <div class="page-pane" id="page-pane-nightly-analyst" role="tabpanel" aria-labelledby="page-tab-nightly-analyst" hidden>
+  <div class="page-pane" id="page-pane-nightly-analyst" role="region" aria-labelledby="page-tab-nightly-analyst" hidden>
     ${nightlyAnalystSection()}
   </div>
-  <div class="page-pane" id="page-pane-market" role="tabpanel" aria-labelledby="page-tab-market" hidden>
+  <div class="page-pane" id="page-pane-market" role="region" aria-labelledby="page-tab-market" hidden>
   <div class="mr-line" data-mr-line="market" role="region" aria-label="Market risk reads" hidden></div>
   ${marketAnalysisSection()}
   </div>
-  <div class="page-pane" id="page-pane-risk" role="tabpanel" aria-labelledby="page-tab-risk" hidden>
+  <div class="page-pane" id="page-pane-risk" role="region" aria-labelledby="page-tab-risk" hidden>
   <div class="mr-line" data-mr-line="risk" role="region" aria-label="Market risk reads" hidden></div>
   ${riskAnalysisSection()}
   </div>
-  <div class="page-pane" id="page-pane-picks" role="tabpanel" aria-labelledby="page-tab-picks" hidden>
+  <div class="page-pane" id="page-pane-picks" role="region" aria-labelledby="page-tab-picks" hidden>
     ${topPicksSection()}
   </div>
-  <div class="page-pane" id="page-pane-engines" role="tabpanel" aria-labelledby="page-tab-engines" hidden>
+  <div class="page-pane" id="page-pane-engines" role="region" aria-labelledby="page-tab-engines" hidden>
   ${ownerControlsBanner('engines')}
   ${enginesSection()}
   ${ownerControlsPanel()}
   </div>
-  <div class="page-pane" id="page-pane-leaps" role="tabpanel" aria-labelledby="page-tab-leaps" hidden>
+  <div class="page-pane" id="page-pane-leaps" role="region" aria-labelledby="page-tab-leaps" hidden>
   ${leapsSection()}
   </div>
-  <div class="page-pane" id="page-pane-stocks" role="tabpanel" aria-labelledby="page-tab-stocks" hidden>
+  <div class="page-pane" id="page-pane-stocks" role="region" aria-labelledby="page-tab-stocks" hidden>
   ${stockPicksSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="dca" aria-labelledby="owner-tool-dca-title">
       <header class="owner-suite-head">
@@ -2516,7 +2531,7 @@ ${i18nHeadScript()}
       <div id="owner-dca-root" class="owner-tool-root">Loading personalized DCA sizing&hellip;</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-rotation" role="tabpanel" aria-labelledby="page-tab-rotation" hidden>
+  <div class="page-pane" id="page-pane-rotation" role="region" aria-labelledby="page-tab-rotation" hidden>
   ${sectorRotationSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="rotation" aria-labelledby="owner-tool-rotation-title">
       <header class="owner-suite-head">
@@ -2526,7 +2541,7 @@ ${i18nHeadScript()}
       <details class="research-details" id="owner-rotation-panel"><summary>Open the sizing table</summary><div id="owner-rotation-root" class="owner-tool-root">Loading Sector Rotation sizing&hellip;</div></details>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-levetf" role="tabpanel" aria-labelledby="page-tab-levetf" hidden>
+  <div class="page-pane" id="page-pane-levetf" role="region" aria-labelledby="page-tab-levetf" hidden>
   ${leveragedEtfsSection()}
   <section class="owner-suite owner-desk-tool" data-owner-tool="lev" aria-labelledby="owner-tool-lev-title">
       <header class="owner-suite-head">
@@ -2536,7 +2551,7 @@ ${i18nHeadScript()}
       <details class="research-details" id="owner-lev-panel"><summary>Open the sizing table</summary><div id="owner-lev-root" class="owner-tool-root">Loading leveraged-ETF sizing&hellip;</div></details>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-open-picks" role="tabpanel" aria-labelledby="page-tab-open-picks" hidden>
+  <div class="page-pane" id="page-pane-open-picks" role="region" aria-labelledby="page-tab-open-picks" hidden>
   ${openPicksSection()}
   ${eventDeskSection()}
   ${storylinesSection()}
@@ -2564,10 +2579,10 @@ ${i18nHeadScript()}
       </details>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-track" role="tabpanel" aria-labelledby="page-tab-track" hidden>
+  <div class="page-pane" id="page-pane-track" role="region" aria-labelledby="page-tab-track" hidden>
   ${trackRecordSection()}
   </div>
-  <div class="page-pane" id="page-pane-heatmap" role="tabpanel" aria-labelledby="page-tab-heatmap" hidden>
+  <div class="page-pane" id="page-pane-heatmap" role="region" aria-labelledby="page-tab-heatmap" hidden>
     <section class="card" id="heatmap-section">
       <header class="card-header">
         <h2 class="card-title">Market heatmap</h2>
@@ -2670,139 +2685,139 @@ ${i18nHeadScript()}
       <section id="book-grade-return" class="book-view" hidden></section>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-calendar" role="tabpanel" aria-labelledby="page-tab-calendar" hidden>
+  <div class="page-pane" id="page-pane-calendar" role="region" aria-labelledby="page-tab-calendar" hidden>
   ${calendarSection()}
   </div>
-  <div class="page-pane" id="page-pane-pending-buyouts" role="tabpanel" aria-labelledby="page-tab-pending-buyouts" hidden>
+  <div class="page-pane" id="page-pane-pending-buyouts" role="region" aria-labelledby="page-tab-pending-buyouts" hidden>
   ${pendingBuyoutsSection()}
   </div>
-  <div class="page-pane" id="page-pane-earnings" role="tabpanel" aria-labelledby="page-tab-earnings" hidden>
+  <div class="page-pane" id="page-pane-earnings" role="region" aria-labelledby="page-tab-earnings" hidden>
   ${earningsTrackerSection()}
   </div>
-  <div class="page-pane" id="page-pane-calls" role="tabpanel" aria-labelledby="page-tab-calls" hidden>
+  <div class="page-pane" id="page-pane-calls" role="region" aria-labelledby="page-tab-calls" hidden>
   ${earningsCallsSection()}
   </div>
-  <div class="page-pane" id="page-pane-spillover" role="tabpanel" aria-labelledby="page-tab-spillover" hidden>
+  <div class="page-pane" id="page-pane-spillover" role="region" aria-labelledby="page-tab-spillover" hidden>
   ${spilloverSection()}
   </div>
-  <div class="page-pane" id="page-pane-quant" role="tabpanel" aria-labelledby="page-tab-quant" hidden>
+  <div class="page-pane" id="page-pane-quant" role="region" aria-labelledby="page-tab-quant" hidden>
   ${quantSection()}
   </div>
-  <div class="page-pane" id="page-pane-valuation-lab" role="tabpanel" aria-labelledby="page-tab-valuation-lab" hidden>
+  <div class="page-pane" id="page-pane-valuation-lab" role="region" aria-labelledby="page-tab-valuation-lab" hidden>
   ${valuationLabSection()}
   </div>
-  <div class="page-pane" id="page-pane-quant-labs" role="tabpanel" aria-labelledby="page-tab-quant-labs" hidden>
+  <div class="page-pane" id="page-pane-quant-labs" role="region" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
   ${irregularityRadarSection()}
   ${brokerVolSection()}
   </div>
-  <div class="page-pane" id="page-pane-sports-nba" role="tabpanel" aria-labelledby="page-tab-sports-nba" hidden>
+  <div class="page-pane" id="page-pane-sports-nba" role="region" aria-labelledby="page-tab-sports-nba" hidden>
     <section class="card sp-section" id="sports-nba-section">
       <header class="card-header"><h2 class="card-title">NBA</h2><span class="card-eyebrow">Owner · sports research</span></header>
       <p class="use-intro">Compare two-player PrizePicks combinations across the NBA slate, plus per-game analysis and a win/bust track record. Private research and paper picks only.</p>
       <div id="sports-nba-root" aria-live="polite">Open this view to load the NBA board.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-sports-nfl" role="tabpanel" aria-labelledby="page-tab-sports-nfl" hidden>
+  <div class="page-pane" id="page-pane-sports-nfl" role="region" aria-labelledby="page-tab-sports-nfl" hidden>
     <section class="card sp-section" id="sports-nfl-section">
       <header class="card-header"><h2 class="card-title">NFL</h2><span class="card-eyebrow">Owner · sports research</span></header>
       <p class="use-intro">One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.</p>
       <div id="sports-nfl-root" aria-live="polite">Open this view to load the NFL board.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-sports-mlb" role="tabpanel" aria-labelledby="page-tab-sports-mlb" hidden>
+  <div class="page-pane" id="page-pane-sports-mlb" role="region" aria-labelledby="page-tab-sports-mlb" hidden>
     <section class="card sp-section" id="sports-mlb-section">
       <header class="card-header"><h2 class="card-title">MLB</h2><span class="card-eyebrow">Owner · sports research</span></header>
       <p class="use-intro">The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.</p>
       <div id="sports-mlb-root" aria-live="polite">Open this view to load the MLB board.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-sports-soccer" role="tabpanel" aria-labelledby="page-tab-sports-soccer" hidden>
+  <div class="page-pane" id="page-pane-sports-soccer" role="region" aria-labelledby="page-tab-sports-soccer" hidden>
     <section class="card sp-section" id="sports-soccer-section">
       <header class="card-header"><h2 class="card-title">Soccer</h2><span class="card-eyebrow">Owner · sports research</span></header>
       <p class="use-intro">Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, MLS and the Champions League: player props, team bets with the draw, player analysis and a win/bust track record. Private research and paper picks only.</p>
       <div id="sports-soccer-root" aria-live="polite">Open this view to load the soccer board.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-sports-pick-builder" role="tabpanel" aria-labelledby="page-tab-sports-pick-builder" hidden>
+  <div class="page-pane" id="page-pane-sports-pick-builder" role="region" aria-labelledby="page-tab-sports-pick-builder" hidden>
     <section class="card sp-section" id="sports-pick-builder-section">
       <header class="card-header"><h2 class="card-title">Pick Builder</h2><span class="card-eyebrow">Owner · paper picks</span></header>
       <p class="use-intro">Put 1 to 6 picks together with the payout your app shows, see the chance it hits and what it is worth, and save it as a paper pick. Nothing is ever placed with a sportsbook.</p>
       <div id="sports-pick-builder-root" aria-live="polite">Open this view to load the Pick Builder.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-unified-signal-engine" role="tabpanel" aria-labelledby="page-tab-unified-signal-engine" hidden>
+  <div class="page-pane" id="page-pane-unified-signal-engine" role="region" aria-labelledby="page-tab-unified-signal-engine" hidden>
     <section class="card" id="unified-signal-section">
       <header class="card-header"><h2 class="card-title">Unified Signal Engine</h2><span class="card-eyebrow">Owner research · multiple perspectives</span></header>
       <p class="use-intro">Inspect the existing decision alongside separate investment and trading perspectives. Compare business assumptions with price, explore confirmed setups, and see where the views disagree. Research is unproven; entry checks and missing data stay visible.</p>
       <div id="unified-signal-root">Open this view to load the private decision snapshot.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-historical-data" role="tabpanel" aria-labelledby="page-tab-historical-data" hidden>
+  <div class="page-pane" id="page-pane-historical-data" role="region" aria-labelledby="page-tab-historical-data" hidden>
     <section class="card" id="historical-data-section">
       <header class="card-header"><h2 class="card-title">Historical Data</h2><span class="card-eyebrow">Owner · historical research</span></header>
       <p class="hint">Compare today's market with seasonal windows and past election cycles. Inspect the sample, the spread of outcomes and where this period differs.</p>
       <div id="historical-data-root" aria-live="polite">Open this view to load the historical snapshot.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-party-tracker" role="tabpanel" aria-labelledby="page-tab-party-tracker" hidden>
+  <div class="page-pane" id="page-pane-party-tracker" role="region" aria-labelledby="page-tab-party-tracker" hidden>
     <section class="card" id="party-tracker-section">
       <header class="card-header"><h2 class="card-title">Party tracker</h2><span class="card-eyebrow">Owner · market history</span></header>
       <p class="hint">See how the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate, from Bush’s inauguration through the latest close.</p>
       <div id="party-tracker-root" aria-live="polite">Open this view to load party control history.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-earnings-forecast" role="tabpanel" aria-labelledby="page-tab-earnings-forecast" hidden>
+  <div class="page-pane" id="page-pane-earnings-forecast" role="region" aria-labelledby="page-tab-earnings-forecast" hidden>
     <section class="card" id="earnings-forecast-section">
       <header class="card-header"><h2 class="card-title">Earnings Forecast</h2><span class="card-eyebrow">Owner research · company financials & valuation</span></header>
       <p class="use-intro">Inspect quarterly forecasts, retain company history, connect industry evidence, and model the next full year. Conditional valuations and forecast accuracy remain unproven.</p>
       <div id="earnings-forecast-root" aria-live="polite">Open this view to load the private forecast snapshot.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-forced-liquidation" role="tabpanel" aria-labelledby="page-tab-forced-liquidation" hidden>
+  <div class="page-pane" id="page-pane-forced-liquidation" role="region" aria-labelledby="page-tab-forced-liquidation" hidden>
     <section class="card" id="forced-liquidation-section">
       <header class="card-header"><h2 class="card-title">Forced Liquidation Tracker</h2><span class="card-eyebrow">Owner · SEC collateral research</span></header>
       <p class="hint">See which stocks in our universe have disclosed pledges and how many shares are involved. Pledges stay visible when loan terms are unknown. Open a filing for the evidence; price thresholds appear when enough terms are available.</p>
       <div id="forced-liquidation-root" aria-live="polite">Open this view to load SEC collateral disclosures.</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-index-cal" role="tabpanel" aria-labelledby="page-tab-index-cal" hidden>
+  <div class="page-pane" id="page-pane-index-cal" role="region" aria-labelledby="page-tab-index-cal" hidden>
   ${indexCalSection()}
   </div>
-  <div class="page-pane" id="page-pane-pattern-lab" role="tabpanel" aria-labelledby="page-tab-pattern-lab" hidden>
+  <div class="page-pane" id="page-pane-pattern-lab" role="region" aria-labelledby="page-tab-pattern-lab" hidden>
   ${patternLabSection()}
   </div>
-  <div class="page-pane" id="page-pane-overnight" role="tabpanel" aria-labelledby="page-tab-overnight" hidden>
+  <div class="page-pane" id="page-pane-overnight" role="region" aria-labelledby="page-tab-overnight" hidden>
   ${overnightSection()}
   </div>
-  <div class="page-pane" id="page-pane-flow" role="tabpanel" aria-labelledby="page-tab-flow" hidden>
+  <div class="page-pane" id="page-pane-flow" role="region" aria-labelledby="page-tab-flow" hidden>
   ${unusualFlowSection()}
   ${zeroDteSection()}
   </div>
-  <div class="page-pane" id="page-pane-ma-tracker" role="tabpanel" aria-labelledby="page-tab-ma-tracker" hidden>
+  <div class="page-pane" id="page-pane-ma-tracker" role="region" aria-labelledby="page-tab-ma-tracker" hidden>
   ${movingAverageTrackerSection()}
   </div>
-  <div class="page-pane" id="page-pane-volume" role="tabpanel" aria-labelledby="page-tab-volume" hidden>
+  <div class="page-pane" id="page-pane-volume" role="region" aria-labelledby="page-tab-volume" hidden>
   ${volumeCalendarSection()}
   ${volumeFlagsSection()}
   </div>
-  <div class="page-pane" id="page-pane-oi" role="tabpanel" aria-labelledby="page-tab-oi" hidden>
+  <div class="page-pane" id="page-pane-oi" role="region" aria-labelledby="page-tab-oi" hidden>
   ${gexSection()}
   ${oiTrackerSection()}
   </div>
-  <div class="page-pane" id="page-pane-grade" role="tabpanel" aria-labelledby="page-tab-grade" hidden>
+  <div class="page-pane" id="page-pane-grade" role="region" aria-labelledby="page-tab-grade" hidden>
   ${optionEvalSection()}
   </div>
-  <div class="page-pane" id="page-pane-compare" role="tabpanel" aria-labelledby="page-tab-compare" hidden>
+  <div class="page-pane" id="page-pane-compare" role="region" aria-labelledby="page-tab-compare" hidden>
   ${compareCompaniesSection()}
   </div>
-  <div class="page-pane" id="page-pane-strategies" role="tabpanel" aria-labelledby="page-tab-strategies" hidden>
+  <div class="page-pane" id="page-pane-strategies" role="region" aria-labelledby="page-tab-strategies" hidden>
   ${strategiesSection()}
   </div>
-  <div class="page-pane" id="page-pane-iv-trend" role="tabpanel" aria-labelledby="page-tab-iv-trend" hidden>
+  <div class="page-pane" id="page-pane-iv-trend" role="region" aria-labelledby="page-tab-iv-trend" hidden>
   ${ivTrendSection()}
   </div>
-  <div class="page-pane" id="page-pane-streaks" role="tabpanel" aria-labelledby="page-tab-streaks" hidden>
+  <div class="page-pane" id="page-pane-streaks" role="region" aria-labelledby="page-tab-streaks" hidden>
     <section class="card" id="streaks-section">
       <header class="card-header">
         <h2 class="card-title">Daily green / red streaks</h2>
@@ -2863,7 +2878,7 @@ ${i18nHeadScript()}
       <div id="streaks-footer" class="streaks-footer"></div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-fear-greed" role="tabpanel" aria-labelledby="page-tab-fear-greed" hidden>
+  <div class="page-pane" id="page-pane-fear-greed" role="region" aria-labelledby="page-tab-fear-greed" hidden>
     <section class="card" id="mood-section" hidden>
       <header class="card-header">
         <h2 class="card-title">Market mood</h2>
@@ -2880,7 +2895,7 @@ ${i18nHeadScript()}
       <div id="fng-root" class="fng-root">Loading Fear &amp; Greed…</div>
     </section>
   </div>
-  <div class="page-pane" id="page-pane-bonds-usd" role="tabpanel" aria-labelledby="page-tab-bonds-usd" hidden>
+  <div class="page-pane" id="page-pane-bonds-usd" role="region" aria-labelledby="page-tab-bonds-usd" hidden>
     <section class="card" id="bonds-live-card">
       <header class="card-header">
         <h2 class="card-title">Rates &amp; dollar monitor</h2>
@@ -3130,67 +3145,67 @@ ${i18nHeadScript()}
       </div>
     </details>
   </div>
-  <div class="page-pane" id="page-pane-ai-capex" role="tabpanel" aria-labelledby="page-tab-ai-capex" hidden>
+  <div class="page-pane" id="page-pane-ai-capex" role="region" aria-labelledby="page-tab-ai-capex" hidden>
   ${aiCapexSection()}
   </div>
-  <div class="page-pane" id="page-pane-ai-disruption" role="tabpanel" aria-labelledby="page-tab-ai-disruption" hidden>
+  <div class="page-pane" id="page-pane-ai-disruption" role="region" aria-labelledby="page-tab-ai-disruption" hidden>
   ${aiDisruptionSection()}
   </div>
-  <div class="page-pane" id="page-pane-ram-prices" role="tabpanel" aria-labelledby="page-tab-ram-prices" hidden>
+  <div class="page-pane" id="page-pane-ram-prices" role="region" aria-labelledby="page-tab-ram-prices" hidden>
   ${ramPricesSection()}
   </div>
-  <div class="page-pane" id="page-pane-accelerator-prices" role="tabpanel" aria-labelledby="page-tab-accelerator-prices" hidden>
+  <div class="page-pane" id="page-pane-accelerator-prices" role="region" aria-labelledby="page-tab-accelerator-prices" hidden>
   ${acceleratorPricesSection()}
   </div>
-  <div class="page-pane" id="page-pane-central-bank-gold" role="tabpanel" aria-labelledby="page-tab-central-bank-gold" hidden>
+  <div class="page-pane" id="page-pane-central-bank-gold" role="region" aria-labelledby="page-tab-central-bank-gold" hidden>
   ${centralBankGoldSection()}
   </div>
-  <div class="page-pane" id="page-pane-search-interest" role="tabpanel" aria-labelledby="page-tab-search-interest" hidden>
+  <div class="page-pane" id="page-pane-search-interest" role="region" aria-labelledby="page-tab-search-interest" hidden>
   ${searchInterestSection()}
   </div>
-  <div class="page-pane" id="page-pane-commodities" role="tabpanel" aria-labelledby="page-tab-commodities" hidden>
+  <div class="page-pane" id="page-pane-commodities" role="region" aria-labelledby="page-tab-commodities" hidden>
   ${commoditiesSection()}
   </div>
-  <div class="page-pane" id="page-pane-capital-raises" role="tabpanel" aria-labelledby="page-tab-capital-raises" hidden>
+  <div class="page-pane" id="page-pane-capital-raises" role="region" aria-labelledby="page-tab-capital-raises" hidden>
   ${capitalTimelineSection()}
   ${capitalRaisesSection()}
   ${ipoCreditSection()}
   </div>
-  <div class="page-pane" id="page-pane-bottom-tracker" role="tabpanel" aria-labelledby="page-tab-bottom-tracker" hidden>
+  <div class="page-pane" id="page-pane-bottom-tracker" role="region" aria-labelledby="page-tab-bottom-tracker" hidden>
   <div class="mr-line" data-mr-line="bottom-tracker" role="region" aria-label="Market risk reads" hidden></div>
   ${bottomTrackerSection()}
   </div>
-  <div class="page-pane" id="page-pane-f13" role="tabpanel" aria-labelledby="page-tab-f13" hidden>
+  <div class="page-pane" id="page-pane-f13" role="region" aria-labelledby="page-tab-f13" hidden>
   ${f13Section()}
   </div>
-  <div class="page-pane" id="page-pane-timeline" role="tabpanel" aria-labelledby="page-tab-timeline" hidden>
+  <div class="page-pane" id="page-pane-timeline" role="region" aria-labelledby="page-tab-timeline" hidden>
   ${buildTimelineSection()}
   </div>
-  <div class="page-pane" id="page-pane-contact" role="tabpanel" aria-labelledby="page-tab-contact" hidden>
+  <div class="page-pane" id="page-pane-contact" role="region" aria-labelledby="page-tab-contact" hidden>
   ${contactSection()}
   </div>
-  <div class="page-pane" id="page-pane-glossary" role="tabpanel" aria-labelledby="page-tab-glossary" hidden>
+  <div class="page-pane" id="page-pane-glossary" role="region" aria-labelledby="page-tab-glossary" hidden>
   ${glossarySection()}
   </div>
-  <div class="page-pane" id="page-pane-market-map" role="tabpanel" aria-labelledby="page-tab-market-map" hidden>
+  <div class="page-pane" id="page-pane-market-map" role="region" aria-labelledby="page-tab-market-map" hidden>
   ${marketMapSection()}
   </div>
-  <div class="page-pane" id="page-pane-crowd" role="tabpanel" aria-labelledby="page-tab-crowd" hidden>
+  <div class="page-pane" id="page-pane-crowd" role="region" aria-labelledby="page-tab-crowd" hidden>
   ${crowdSection()}
   </div>
-  <div class="page-pane" id="page-pane-prediction-markets" role="tabpanel" aria-labelledby="page-tab-prediction-markets" hidden>
+  <div class="page-pane" id="page-pane-prediction-markets" role="region" aria-labelledby="page-tab-prediction-markets" hidden>
   ${predictionMarketsSection()}
   </div>
-  <div class="page-pane" id="page-pane-history-rhymes" role="tabpanel" aria-labelledby="page-tab-history-rhymes" hidden>
+  <div class="page-pane" id="page-pane-history-rhymes" role="region" aria-labelledby="page-tab-history-rhymes" hidden>
   ${historyRhymesSection()}
   </div>
-  <div class="page-pane" id="page-pane-whats-changed" role="tabpanel" aria-labelledby="page-tab-whats-changed" hidden>
+  <div class="page-pane" id="page-pane-whats-changed" role="region" aria-labelledby="page-tab-whats-changed" hidden>
   ${whatsChangedSection()}
   </div>
-  <div class="page-pane" id="page-pane-past-day" role="tabpanel" aria-labelledby="page-tab-past-day" hidden>
+  <div class="page-pane" id="page-pane-past-day" role="region" aria-labelledby="page-tab-past-day" hidden>
   ${pastDaySection()}
   </div>
-  <div class="page-pane" id="page-pane-earnings-week" role="tabpanel" aria-labelledby="page-tab-earnings-week" hidden>
+  <div class="page-pane" id="page-pane-earnings-week" role="region" aria-labelledby="page-tab-earnings-week" hidden>
   ${earningsWeekSection()}
   </div>
   ${docPanesHtml()}
@@ -3199,7 +3214,7 @@ ${i18nHeadScript()}
   <div>Built <span id="footer-built-time" class="muted" data-built-at="${builtAtIso}">checking&hellip;</span></div>
   <div class="muted">All analytical and editorial content is AI-generated or algorithmically produced and may be wrong. Verify independently. Data: third-party sources. For information only — not investment advice.</div>
   <div><a class="foot-discord" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Discuss the research in our Discord</a></div>
-  <div><a class="foot-support" href="${KO_FI_URL}" target="_blank" rel="noopener">Support stonks on Ko-fi</a></div>
+  <div><a class="foot-support" href="${KO_FI_URL}" target="_blank" rel="noopener">Support Mingstreet on Ko-fi</a></div>
   <div><a href="/?tab=privacy">Privacy Policy</a> · <a href="/?tab=terms">Terms of Use</a> · <a href="/?tab=glossary">Words used on this site</a> · <a href="/?tab=contact">Send us a message</a> · <button type="button" class="link-btn foot-kb" data-kb-help>Keyboard shortcuts</button></div>
   <div class="muted foot-credit">Price charts by <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts&trade;</a>, Copyright &copy; 2025 TradingView, Inc.</div>
 </footer>
