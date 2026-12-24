@@ -99,6 +99,8 @@ const shares = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] -
 say("contracts by kind", shares(kinds), "| by label", shares(labels), "| labels on neither list", Object.keys(labels).filter((c) => c !== "(none)" && tradeKind(c) === "other"));
 
 // ---- 2. Votes and grade lines at every saved build -------------------------------
+// (a first count: the vote's points on the saved total, without the overlay's
+// limits; section 3 works the whole grade out)
 // Flags up to the build; next-morning open interest only for earlier days.
 function votesAt(t) {
   const today = etDate(new Date(t).toISOString());
@@ -138,8 +140,19 @@ for (const [label, keep] of spans) {
 
 // ---- 3. Picks and open trades at the day's last build ------------------------------
 const PILLARS = ["fundamentals", "technicals", "mechanicals", "narrative"];
-// A saved grade with some votes replaced. Everything outside the four pillars
-// (IV cost, the market overlay) is carried as it was.
+// The market overlay on a new pre-overlay grade, from what the saved grade kept
+// of it (computeRegimeOverlay in scripts/build.mjs). The rare extra cut in a
+// strong market that keeps going isn't saved, so it is not here.
+function overlay(pre, side, o) {
+  if (!o || o.bias == null) return pre;
+  const conviction = Math.abs(pre), against = side === (o.tradeBias === o.bias ? 1 : -1) && o.alignment === "against-primary";
+  let move = side * o.bias - (against ? 0.5 : 0);
+  if (move > 0 && conviction < PICKS_MIN_CONVICTION) move = 0;
+  if (move > 0 && conviction < PICKS_TIER_STRONG) move = Math.min(move, Math.max(0, PICKS_TIER_STRONG - 0.1 - conviction));
+  return r1((pre < 0 ? -1 : 1) * Math.max(0, conviction + move));
+}
+// A saved grade with some votes replaced. The IV cost and any macro points are
+// carried as they were (on the grade's new side if it turned).
 function regrade(g, votes) {
   let was = 0, base = 0; const drivers = [];
   for (const k of PILLARS) {
@@ -150,8 +163,10 @@ function regrade(g, votes) {
     drivers.push(...now.filter((s) => s.score));
   }
   drivers.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
-  const side = base >= 0 ? 1 : -1, rest = (g.total - was) * (side === (was >= 0 ? 1 : -1) ? 1 : -1);
-  const total = r1(base + rest);
+  const side = base >= 0 ? 1 : -1, iv = g.pillars.ivCost?.score || 0;
+  let pre = r1(base + iv * (side === (was >= 0 ? 1 : -1) ? 1 : -1));
+  if (pre * side < 0) pre = 0;
+  const total = overlay(pre, side, g.regimeOverlay);
   return { total: total * side < 0 ? 0 : total, drivers: drivers.slice(0, 6) };
 }
 // The build's closing check on an open trade: the grade turned to the other
