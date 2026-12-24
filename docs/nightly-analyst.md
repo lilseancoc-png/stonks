@@ -44,7 +44,9 @@ stored records. There is no new download.
 broker, token, secret or ends in key, and masks an order or account number
 inside a sentence, so none is sent.
 The rows go up as a file for the code tool; the prompt only describes the
-sections and field names. The uploaded file is deleted when the run ends.
+sections and field names. The uploaded file is deleted when the run ends, and
+the run's log line says whether that worked. It also carries a one-hour expiry
+(`fileTtlSec`), so a failed delete never leaves it there.
 
 ## The run
 
