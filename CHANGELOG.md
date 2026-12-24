@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-24
+
+### Added
+
+- **A daily news log** (build 49, Owner approved, no AI, no cost): after the 7 PM ET job one row is saved on how many sector groups had unusually heavy bad news, how many outlets wrote about each stock and how fast its widest story spread, and how stocks moved on their own good and bad news. Two questions get one verdict each after 126 trading days, about July 7, 2027: does bad news across more groups, or a stock in more outlets, come before bigger moves the next week? The pass mark was written down before the first day (`docs/news-log.md`), with how likely the test is to show it. Report only: no pick, grade or trade reads it. Off switch: Owner Settings, AI & cost (`NEWS_LOG`).
+
 ## 2026-12-23
 
 ### Added
