@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { UPDATE_FEATURES } from '../lib/update-checker.mjs';
@@ -57,6 +57,14 @@ try {
   check(await sources.locator('.uc-feature:visible').count()===0,'Recovered source checks clear on refresh');await extra.close();
   for(const [scenario,message] of [['stale-monitor','12 hours otherwise'],['stuck','queued or running for over 90 minutes'],['logs','AI calls failed']]){
     preview.setScenario(scenario);const diagnosticPage=await pageAt();await diagnosticPage.goto(preview.base+'/?tab=update-checker');await diagnosticPage.locator('#update-checker-root h3').first().waitFor();check((await diagnosticPage.locator('#update-checker-root').innerText()).includes(message),scenario+' surfaced');check(await diagnosticPage.locator('#update-checker-notice').isVisible(),scenario+' notice');await diagnosticPage.close();
+  }
+  // Server time against the free plan (2026-12-24); the committed bundle gets
+  // the panel with the next build.
+  if((await readFile(new URL('../app.js',import.meta.url),'utf8')).includes('data-uc-server-time'))for(const width of [1440,390]){
+    preview.setScenario('server-time');const timePage=await pageAt(width);await timePage.goto(preview.base+'/?tab=update-checker');const panel=timePage.locator('[data-uc-server-time]');await panel.waitFor();
+    const text=await panel.innerText();check(await panel.getAttribute('open')!=null && /of 240 free minutes used in 30 days · needs a look/.test(text) && /site data 20 min \(48%, 16400 requests\)/.test(text),'Server time warning and its largest parts: '+text);
+    check(await timePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Server time panel fits at '+width);
+    await panel.scrollIntoViewIfNeeded();await timePage.screenshot({path:output+'/server-time-'+width+'.png'});await timePage.close();
   }
   preview.setScenario('unknown');let page=await pageAt();await page.goto(preview.base+'/?tab=update-checker');await page.locator('.uc-feature').first().waitFor();check((await page.locator('#update-checker-root').innerText()).includes('No valid workflow report'),'Missing monitor is unknown');await page.close();
   preview.setScenario('hang');page=await pageAt();await page.goto(preview.base+'/?tab=update-checker');await page.clock.fastForward(21000);await page.locator('.uc-warning').waitFor();check(await page.locator('[data-uc-refresh]').isEnabled(),'Timeout permits retry');await page.close();

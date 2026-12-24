@@ -46,6 +46,7 @@ jobs:
           node scripts/vercel-bundle-check.mjs
           node scripts/vercel-bundle-check-smoke.mjs
           node scripts/update-checker-endpoints-smoke.mjs
+          node scripts/cpu-meter-smoke.mjs
           node scripts/top-picks-real-prices-smoke.mjs
           node scripts/engines-smoke.mjs
           node scripts/engines-mirror-smoke.mjs

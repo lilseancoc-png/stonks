@@ -11,7 +11,7 @@ import { join, dirname } from "node:path";
 import { CHECKS, JUDGMENT, AREAS, PRESETS, selectChecks, judgmentFor } from "../lib/audit/checks.mjs";
 import { createContext, dirStore } from "../lib/audit/context.mjs";
 import { runChecks, buildReport, publicLines, compareReports, reportMarkdown } from "../lib/audit/report.mjs";
-import { PAGE_PROBE_JS } from "../lib/audit/site.mjs";
+import { PAGE_PROBE_JS, REUSED_READ, reuseReads } from "../lib/audit/site.mjs";
 import { STANDING_RULES, RULE_CHECKS, rulesTable } from "../lib/audit/rules.mjs";
 import { assessPr, inMergeWindow, claimsOf, statesAudit } from "../lib/audit/threads.mjs";
 import { normalizeDataKey, inCheck, createTouches, sourceRead, setTouchSink } from "../lib/audit/touch.mjs";
@@ -390,6 +390,56 @@ await t("in-page probe runs on a real page", async () => {
     assert.equal(p.junk.length, 1); assert.equal(p.units.length, 1);
     assert.equal(p.unnamed, 1); assert.equal(p.sortBad.length, 1); assert.ok(p.overflow);
   } finally { await browser.close(); }
+});
+
+// Public files are read once per run and handed to the later page loads
+// (2026-12-24, server time); an error or a refusal is asked again each time.
+await t("page loads share one read of each public file", async () => {
+  for (const yes of ["/data/AAPL.json", "/api/auth/me?data=manifest-free.json", "/api/macro-live?tape=1"]) assert.ok(REUSED_READ.test(yes), yes);
+  for (const no of ["/", "/app.js", "/api/auth/me", "/api/auth/login", "/mcp"]) assert.ok(!REUSED_READ.test(no), no);
+  let pw;
+  try { pw = await import(process.env.PLAYWRIGHT_MODULE || "playwright"); pw = pw.chromium ? pw : pw.default; } catch { console.log("skip: Playwright not installed, reuse not run in a browser"); return; }
+  const { createServer } = await import("node:http");
+  const hits = {};
+  const server = createServer((req, res) => {
+    hits[req.url] = (hits[req.url] || 0) + 1;
+    const send = (status, type, cache, body, more = {}) => { res.writeHead(status, { "content-type": type, "cache-control": cache, ...more }); res.end(body); };
+    if (req.url === "/data/a.json") return send(307, "text/plain", "public", "", { location: "/api/auth/me?data=a.json" });
+    if (req.url === "/api/auth/me?data=a.json") return send(200, "application/json", "public, max-age=60", '{"n":7}');
+    if (req.url === "/data/owner.json") return send(401, "application/json", "private, no-store", "{}");
+    if (req.url === "/data/private.json") return send(200, "application/json", "private, no-store", "{}");
+    if (req.url === "/api/broken") return send(502, "application/json", "no-store", "{}");
+    if (req.url === "/api/auth/me") return send(200, "application/json", "public", "{}");
+    return send(200, "text/html", "no-store", "<p>page</p>");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${server.address().port}`, kept = new Map();
+  const browser = await pw.chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  try {
+    const seen = [];
+    const load = async () => {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      await reuseReads(context, origin, kept);
+      const page = await context.newPage(), statuses = [];
+      page.on("response", (r) => statuses.push(`${r.status()} ${new URL(r.url()).pathname}`));
+      await page.goto(origin + "/");
+      seen.push(await page.evaluate(async () => {
+        const got = {};
+        for (const u of ["/data/a.json", "/data/owner.json", "/data/private.json", "/api/broken", "/api/auth/me"]) { const r = await fetch(u); got[u] = [r.status, await r.text()]; }
+        return got;
+      }));
+      assert.ok(statuses.includes("401 /data/owner.json") && statuses.includes("502 /api/broken"), "the pass still sees refusals and server errors");
+      await context.close();
+    };
+    await Promise.all([load(), load()]); await load();
+    for (const got of seen) {
+      assert.deepEqual(got["/data/a.json"], [200, '{"n":7}']);
+      assert.deepEqual([got["/data/owner.json"][0], got["/api/broken"][0]], [401, 502]);
+    }
+    assert.equal(hits["/api/auth/me?data=a.json"], 1, "three page loads, one read of the public file");
+    for (const u of ["/api/broken", "/data/owner.json", "/data/private.json"]) assert.ok(hits[u] >= 2, `${u} is not kept`);
+    assert.equal(hits["/api/auth/me"], 3, "the sign-in check goes to the site every time");
+  } finally { await browser.close(); server.close(); }
 });
 
 await t("a failed test keeps the assert message that the tail drops", () => {

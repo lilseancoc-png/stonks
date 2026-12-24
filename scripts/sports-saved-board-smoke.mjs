@@ -5,7 +5,7 @@
 // saves its own board, and the next look serves that one. Offline, no AI.
 // Run: node scripts/sports-saved-board-smoke.mjs (also run by sports-props-smoke).
 import assert from 'node:assert/strict';
-import { SAVED_BOARD, SAVED_BOARD_VERSION, boardRules, boardRecord, boardSavable, picksDeadline, readSavedBoard, savedBoardUsable, servedBoard, writeSavedBoard, savedBoardOn, savedBoardLine } from '../lib/sports/saved-board.mjs';
+import { SAVED_BOARD, SAVED_BOARD_VERSION, boardRules, boardRecord, boardSavable, picksDeadline, readSavedBoard, savedBoardUsable, servedBoard, writeSavedBoard, savedBoardOn, savedBoardLine, refreshOnly, savedBoardForPage, needsRefreshBoard, onPageDays, payoutsUntil } from '../lib/sports/saved-board.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { localDate } from '../lib/sports/time.mjs';
@@ -102,7 +102,8 @@ const res = () => ({ headers: {}, setHeader(k, v) { this.headers[k] = v; }, stat
 let feeds = 0, writes = 0;
 const owner = async () => ({ sub: 'owner', tr: true, tp: true });
 const counted = { ...store, rawPut: async (k, v) => { writes++; objects.set(k, String(v)); } };
-const deps = (t, extra = {}) => ({ env: { PRIVATE_DATA_ENABLED: '1' }, getSession: owner, store: counted, now: () => t,
+const live90 = { PRIVATE_DATA_ENABLED: '1', SPORTS_REFRESH_ONLY: '0' };
+const deps = (t, extra = {}) => ({ env: live90, getSession: owner, store: counted, now: () => t,
   loadPropSources: async () => { feeds++; return { lines: { state: 'ok', lines: [], fetched_utc: new Date(t).toISOString() }, injuries: { state: 'ok', reports: [], observed_utc: new Date(t).toISOString() } }; }, ...extra });
 const get = async (q, t, extra) => { const r = res(); await handleSportsRequest({ method: 'GET', query: { sports: 'props', sport: 'nba', ...q }, headers: {} }, r, deps(t, extra)); return r; };
 
@@ -134,5 +135,50 @@ eq([feeds, d.body.saved?.by, d.body.saved?.saved_utc], [2, 'page', new Date(t2).
 
 const e = await get({ tz: zone }, t2 + 60000, { env: { PRIVATE_DATA_ENABLED: '1', SPORTS_SAVED_BOARD: '0' } });
 eq([feeds, e.body.saved], [3, undefined], 'with the switch off every look builds live, as before');
+
+// 7. Refresh only (2026-12-24): a page or a poll never builds a board.
+eq([refreshOnly({}), refreshOnly({ SPORTS_REFRESH_ONLY: '0' }), refreshOnly({ SPORTS_SAVED_BOARD: '0' })], [true, false, false], 'on by default; off with its switch or with no saved board');
+const page = (r, o = {}) => savedBoardForPage(r, { sport: 'nba', now, env: {}, tz: zone, payouts: [], ...o }).why;
+eq(page(rec), null, 'a fresh copy is served');
+eq(page(rec, { now: now + 5 * 3600000 }), null, 'a copy hours old is still served');
+eq(page(rec, { tz: 'America/New_York' }), null, 'to a page in any zone');
+eq(page(rec, { now: Date.parse('2026-12-23T14:00:00Z') }), null, 'and the next morning, while it covers that day');
+eq(page(rec, { now: now + 24 * 3600000 + 1 }), 'old', 'never past 24 hours');
+eq(page({ ...rec, view: { ...rec.view, window: { time_zone: zone, today: '2026-12-20', tomorrow: '2026-12-21' } } }), 'day', 'a copy that misses the page\u2019s today is not');
+eq(page({ ...rec, view: { ...rec.view, window: {} } }), 'day', 'nor one with no day');
+eq([page(null), page({ ...rec, version: 'x' }), page(rec, { sport: 'nfl' }), page(rec, { now: now - 120000 })], ['none', 'none', 'none', 'none'], 'no copy, an older version, another sport, a future copy');
+eq(page(rec, { env: { SPORTS_OUTLIER_BOOK: '0' } }), 'rules', 'nor one built under other rules');
+eq(page(rec, { payouts: [payout] }), 'payout', 'a payout in force is the one page build left');
+eq([payoutsUntil([payout], now), payoutsUntil([{ ...payout, expires_utc: new Date(now - 1).toISOString() }], now), payoutsUntil([], now)], [payout.expires_utc, null, null], 'and the page then waits for it to end');
+
+const slateRec = { ...rec, view: { ...rec.view, slates: ['today', 'opportunity_today', 'tomorrow', 'opportunity_tomorrow'].map((d) => ({ day: d, tag: d, picks: [], expires_utc: new Date(now + 300000).toISOString() })) } };
+const days = (v) => v.slates.map((s) => s.day + '=' + s.tag);
+eq(days(servedBoard(slateRec, { now, tz: zone })), ['today=today', 'opportunity_today=opportunity_today', 'tomorrow=tomorrow', 'opportunity_tomorrow=opportunity_tomorrow'], 'same day: slates as saved');
+const pastMidnightET = Date.parse('2026-12-23T06:00:00Z');
+eq(days(servedBoard(slateRec, { now: pastMidnightET, tz: 'America/New_York' })), ['today=tomorrow', 'opportunity_today=opportunity_tomorrow'], 'after midnight Eastern the copy\u2019s tomorrow is the page\u2019s today');
+eq(days(onPageDays(slateRec.view, { now: Date.parse('2026-12-22T09:00:00Z'), tz: 'Pacific/Honolulu' })), ['tomorrow=today', 'opportunity_tomorrow=opportunity_today'], 'and west of Pacific the other way');
+const oldView = servedBoard(slateRec, { now: now + 6 * 3600000, tz: zone }), closes = now + SAVED_BOARD.maxAgeMin * 60000;
+eq([oldView.saved.old, oldView.saved.picks_expired, oldView.saved.age_minutes], [true, true, 360], 'a copy past 90 minutes says so');
+ok([...oldView.games, ...oldView.slates, oldView.games[0].opportunity].every((x) => Date.parse(x.expires_utc) <= closes), 'and closes every pick on it');
+eq(Date.parse(rec.view.games[0].expires_utc), now + 300000, 'the stored copy is not changed');
+const noDeadline = servedBoard({ ...rec, sport: 'mlb', view: { ...rec.view, games: [{ game_id: 'm1', picks: [{}] }] } }, { now: now + 2 * 3600000, tz: zone });
+eq(noDeadline.games[0].expires_utc, new Date(closes).toISOString(), 'a game with no deadline of its own closes at 90 minutes too');
+eq(servedBoard(rec, { now: now + 60000, tz: zone }).saved.old, undefined, 'a newer copy is not old');
+
+const ask = needsRefreshBoard('nba', 'day', { now });
+eq([ask.state, ask.games, ask.slates, ask.sources.lines.state, ask.sources.lines.message === ask.message], ['needs_refresh', [], [], 'needs_refresh', true], 'with none the page asks for Refresh, in the shape it already reads');
+
+const pageEnv = { env: { PRIVATE_DATA_ENABLED: '1' } };
+objects.clear(); feeds = 0; writes = 0;
+const n1 = await get({ tz: zone }, now, pageEnv);
+eq([n1.code, n1.body.state, n1.body.why, feeds, writes], [200, 'needs_refresh', 'none', 0, 0], 'no copy: nothing is built, read or written');
+await writeSavedBoard(store, 'nba', rec);
+const n2 = await get({ tz: 'America/New_York' }, now + 6 * 3600000, pageEnv);
+eq([n2.body.saved?.old, n2.body.games.length, feeds, writes], [true, 2, 0, 0], 'hours later, in another zone: the saved copy, nothing built');
+const t3 = now + 6 * 3600000 + 60000;
+const n3 = await get({ tz: 'America/New_York', refresh: '1' }, t3, pageEnv);
+eq([n3.code, n3.body.saved, n3.body.window?.time_zone, feeds], [200, undefined, zone, 1], 'Refresh builds, in the saved zone');
+eq((await get({ tz: 'America/New_York' }, t3 + 120000, pageEnv)).body.saved, { version: SAVED_BOARD_VERSION, by: 'page', saved_utc: new Date(t3).toISOString(), age_minutes: 2, picks_expired: false }, 'so the next poll serves that board, not the older scan copy');
+eq(feeds, 1, 'and builds nothing');
 
 console.log(`sports saved board smoke passed (${checks} checks)`);
