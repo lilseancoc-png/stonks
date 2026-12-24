@@ -12733,28 +12733,28 @@ export const COMMODITY_TRACKERS = [
   },
   {
     key: "cocoa", label: "Cocoa", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "CC=F", unit: "USD/tonne", fmt: "usd0",
+    symbol: "CC=F", contracts: { root: "CC", suffix: ".NYB", months: "HKNUZ" }, unit: "USD/tonne", fmt: "usd0",
     sourceName: "ICE cocoa futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/CC%3DF/",
     note: "Core input for chocolate & confectionery — a sustained rally squeezes Hershey/Mondelez margins (or forces price hikes). Most supply comes from Ivory Coast + Ghana, so West African weather and politics move it.",
     watch: ["HSY", "MDLZ"],
   },
   {
     key: "cotton", label: "Cotton", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "CT=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "CT=F", contracts: { root: "CT", suffix: ".NYB", months: "HKNZ" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE cotton futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/CT%3DF/",
     note: "Fabric cost for apparel & textile makers — a spike hints at margin squeeze or inventory pain for clothing retailers and fast fashion; a slump is a tailwind.",
     watch: ["NKE", "TGT", "GAP"],
   },
   {
     key: "coffee", label: "Coffee (arabica)", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "KC=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "KC=F", contracts: { root: "KC", suffix: ".NYB", months: "HKNUZ" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE coffee futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/KC%3DF/",
     note: "Top input for coffee chains & packaged-beverage names — a read on cost pressure vs pricing power for SBUX and the drinks aisle of consumer staples.",
     watch: ["SBUX", "KDP"],
   },
   {
     key: "sugar", label: "Sugar (raw, #11)", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "SB=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "SB=F", contracts: { root: "SB", suffix: ".NYB", months: "HKNV" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE sugar #11 futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/SB%3DF/",
     note: "Sweetener cost for beverage & confectionery names — and a two-way tie into Brazilian ethanol economics (mills swing output between sugar and fuel).",
     watch: ["KO", "PEP", "HSY"],
@@ -12835,23 +12835,106 @@ export const COMMODITY_GROUPS = [
 // GLOBAL_MARKETS sweep uses (futures/ETF symbols bypass SYMBOL_RE by design —
 // that allowlist only guards the public /api proxies). altSymbols covers
 // contract renames (LBS=F random-length lumber was delisted for LBR=F).
-async function fetchCommodityDaily(def) {
-  const period2 = new Date();
-  const period1 = new Date(period2.getTime() - 420 * 24 * 3600 * 1000);
+//
+// Since 2026-12-21 Yahoo answers CC=F (cocoa) with today's bar and no history.
+// A symbol whose bars span under COMMODITY_SWEEP_MIN_DAYS days is "thin": its
+// bars go on the end of the series saved by earlier builds (`stored`), and for
+// a def with `contracts` the days in between come from the dated contract the
+// rolling price is following. The dated contract never supplies the older
+// points: a year back it was a far-off month at another price (coffee a year
+// ago: 345 rolling, 308 for March 2027).
+export async function fetchCommodityDaily(def, { stored = [], chart = (sym, opts) => yahooFinance.chart(sym, opts), now = new Date() } = {}) {
+  const period1 = new Date(now.getTime() - 420 * 24 * 3600 * 1000);
+  const read = async (sym) => ((await chart(sym, { period1, period2: now, interval: "1d" }))?.quotes || [])
+    .filter((q) => q && q.close != null && Number.isFinite(q.close))
+    .map((q) => ({ d: q.date ? new Date(q.date).toISOString().slice(0, 10) : null, v: q.close }))
+    .filter((b) => b.d);
   const symbols = [def.symbol, ...(def.altSymbols || [])];
-  let lastErr = null;
+  let lastErr = null, thin = null;
   for (const sym of symbols) {
     try {
-      const result = await yahooFinance.chart(sym, { period1, period2, interval: "1d" });
-      const series = (result?.quotes || [])
-        .filter((q) => q && q.close != null && Number.isFinite(q.close))
-        .map((q) => ({ d: q.date ? new Date(q.date).toISOString().slice(0, 10) : null, v: q.close }))
-        .filter((b) => b.d);
-      if (series.length < 2) throw new Error(`no usable bars for ${sym}`);
-      return { series, symbol: sym };
+      const series = await read(sym);
+      if (commoditySpanDays(series) >= COMMODITY_SWEEP_MIN_DAYS) return { series, symbol: sym };
+      if (series.length > (thin?.series.length || 0)) thin = { series, symbol: sym };
+      throw new Error(series.length < 2 ? `no usable bars for ${sym}` : `only ${series.length} bars for ${sym}`);
     } catch (err) { lastErr = err; }
   }
+  if (thin) {
+    const contract = await fetchCommodityContract(def, thin.series[thin.series.length - 1], read, now);
+    const series = spliceCommoditySeries({ stored, bars: thin.series, contract, now });
+    if (series.length >= 2) return { series, symbol: thin.symbol, thin: true, contract: contract?.symbol || null };
+  }
   throw lastErr || new Error(`no data for ${def.symbol}`);
+}
+
+function commoditySpanDays(series) {
+  return series.length < 2 ? 0 : (Date.parse(series[series.length - 1].d) - Date.parse(series[0].d)) / 86400000;
+}
+
+// The next three delivery months of a def's dated contracts, nearest first:
+// { root: "CC", suffix: ".NYB", months: "HKNUZ" } in December 2026 is
+// CCZ26.NYB, CCH27.NYB, CCK27.NYB.
+const FUTURES_MONTH_CODES = "FGHJKMNQUVXZ";
+export function commodityContractSymbols(def, now = new Date()) {
+  const { root, suffix, months } = def.contracts || {};
+  const out = [];
+  for (let i = 0; root && months && i < 24 && out.length < 3; i++) {
+    const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
+    const code = FUTURES_MONTH_CODES[at.getUTCMonth()];
+    if (months.includes(code)) out.push(`${root}${code}${String(at.getUTCFullYear()).slice(2)}${suffix || ""}`);
+  }
+  return out;
+}
+
+// The dated contract the rolling price is following: the one whose close that
+// day is nearest to the rolling bar, within 3% (an expired month answers 404).
+async function fetchCommodityContract(def, bar, read, now) {
+  let best = null;
+  for (const symbol of commodityContractSymbols(def, now)) {
+    try {
+      const series = await read(symbol);
+      const same = series.find((p) => p.d === bar.d);
+      const off = same ? Math.abs(same.v / bar.v - 1) : Infinity;
+      if (off <= 0.03 && (!best || off < best.off)) best = { symbol, series, off };
+      if (off <= 0.001) break;
+    } catch { /* expired or not listed: try the next month */ }
+  }
+  return best;
+}
+
+// One daily series from the saved points and the newest bars. The last saved
+// day is read again (it may have been saved mid-session), so on the day Yahoo
+// rolls to the next month the one-day change still compares one contract. Going
+// back from there, saved days that match the contract (within 0.5%) are when
+// the rolling price already followed it, so its every-day closes replace the
+// card's thinned ones and the 7-day change starts on the right day.
+// Saved points at another scale (a source or unit change) are left out.
+export function spliceCommoditySeries({ stored = [], bars = [], contract = null, now = new Date() }) {
+  const byDay = (a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const cutoff = new Date(now.getTime() - 420 * 86400000).toISOString().slice(0, 10);
+  const saved = stored.map((p) => (Array.isArray(p) ? { d: p[0], v: p[1] } : p))
+    .filter((p) => p && typeof p.d === "string" && p.d >= cutoff && Number.isFinite(p.v) && p.v > 0).sort(byDay);
+  // With nothing saved, a dated contract only speaks for its last few weeks.
+  const recent = new Date(now.getTime() - 45 * 86400000).toISOString().slice(0, 10);
+  const daily = new Map((contract ? contract.series : []).map((p) => [p.d, p.v]));
+  let i = saved.length - 1;
+  while (i > 0 && saved[i - 1].d >= recent && Math.abs(daily.get(saved[i - 1].d) / saved[i - 1].v - 1) <= 0.005) i--;
+  const from = contract ? (saved[i]?.d || recent) : bars[0]?.d;
+  const fresh = new Map([...daily].filter(([d]) => d >= from));
+  for (const p of bars) if (!fresh.has(p.d) && p.d >= from) fresh.set(p.d, p.v);
+  const tail = [...fresh].map(([d, v]) => ({ d, v })).sort(byDay);
+  if (!tail.length) return [];
+  const head = saved.filter((p) => p.d < tail[0].d);
+  const jump = head.length ? tail[0].v / head[head.length - 1].v : 1;
+  return jump > 0.6 && jump < 1.7 ? [...head, ...tail] : tail;
+}
+
+// The card's extra sentence while its series is put together this way
+// ("CCH27.NYB" reads as "March 2027").
+export function commodityThinNote({ symbol, contract }) {
+  const m = String(contract || "").match(/([FGHJKMNQUVXZ])(\d{2})\./);
+  const month = m && new Date(Date.UTC(2000 + Number(m[2]), FUTURES_MONTH_CODES.indexOf(m[1]), 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  return `Yahoo's rolling price (${symbol}) has lost its history, so ${month ? `recent days come from the ${month} contract it follows` : "each day's price is added to the ones we saved"} and older points are our saved copy.`;
 }
 
 async function fetchCommodityFred(def) {
@@ -13125,7 +13208,9 @@ function commodityChanges(series, cadence) {
   const out = [];
   const last = series[series.length - 1];
   const prev = series[series.length - 2];
-  const step = prev && Number.isFinite(prev.v) && prev.v !== 0 && Number.isFinite(last?.v)
+  // A daily step needs the session before it (a holiday weekend is 4-5 days).
+  const gapDays = (Date.parse(last?.d) - Date.parse(prev?.d)) / 86400000;
+  const step = prev && Number.isFinite(prev.v) && prev.v !== 0 && Number.isFinite(last?.v) && !(cadence !== "monthly" && gapDays > 5)
     ? r1((last.v / prev.v - 1) * 100) : null;
   if (cadence === "monthly") {
     out.push({ label: "m/m", pct: step });
@@ -13325,6 +13410,7 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
         spark: commoditySpark(f.series, def.cadence),
         stale: false,
       };
+      if (f.thin) item.note = `${def.note} ${commodityThinNote(f)}`;
       // Long monthly block: a new download or own series first, else the
       // prior copy when it came from the same source.
       const priorLong = priorItems.get(def.key)?.long;
@@ -13573,12 +13659,25 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
     else yahooDefs.push(def);
   }
   const fredDefs = COMMODITY_TRACKERS.filter((d) => d.kind === "fred");
+  const priorItemsByKey = new Map((Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]));
+  const priorSourceCache = (prior?.sourceCache && typeof prior.sourceCache === "object") ? prior.sourceCache : {};
+  const sourceCache = {};
   await runPooled(yahooDefs, COMMODITY_FETCH_CONCURRENCY, async (def) => {
     try {
-      fetched[def.key] = await fetchCommodityDaily(def);
+      const priorItem = priorItemsByKey.get(def.key);
+      const own = [def.symbol, ...(def.altSymbols || [])].includes(priorItem?.symbol);
+      const got = await fetchCommodityDaily(def, { stored: priorSourceCache[def.key]?.points || (own ? priorItem.spark : null) || [] });
+      fetched[def.key] = got;
+      // A thin feed's joined series is the only copy, so it is kept whole here
+      // (the card's own line is thinned to COMMODITY_SPARK_POINTS).
+      if (got.thin) {
+        sourceCache[def.key] = { symbol: got.symbol, contract: got.contract, points: got.series.map((p) => [p.d, Number(p.v.toPrecision(6))]) };
+        console.log(`    commodity ${def.key}: ${got.symbol} has no history at Yahoo; joined to the saved series${got.contract ? ` through ${got.contract}` : ""} (${got.series.length} points)`);
+      }
       // Politeness gap so the commodity sweep doesn't bunch against Yahoo.
       await new Promise((r) => setTimeout(r, 150));
     } catch (err) {
+      if (priorSourceCache[def.key]) sourceCache[def.key] = priorSourceCache[def.key];
       console.log(`    ⚠ commodity ${def.key} (${def.symbol}) fetch failed: ${err.message}`);
     }
   });
@@ -13590,8 +13689,6 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
     }
   }
   const etDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  const priorSourceCache = (prior?.sourceCache && typeof prior.sourceCache === "object") ? prior.sourceCache : {};
-  const sourceCache = {};
   for (const def of COMMODITY_TRACKERS.filter((d) => d.kind === "worldbank")) {
     try {
       const got = await fetchCommodityWorldBank(def, priorSourceCache[def.key], etDate);
@@ -13607,7 +13704,6 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
   // prior payload's `long` block is the cache); FRED and World Bank items use
   // the series they just downloaded.
   const long = {};
-  const priorItemsByKey = new Map((Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]));
   const longDue = COMMODITY_TRACKERS.filter((d) => (d.kind === "futures" || d.kind === "proxy") && !commodityLongFresh(d, priorItemsByKey.get(d.key)?.long, builtAtIso));
   await runPooled(longDue, COMMODITY_FETCH_CONCURRENCY, async (def) => {
     try {
