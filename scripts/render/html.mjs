@@ -2879,6 +2879,13 @@ ${i18nHeadScript()}
     </section>
   </div>
   <div class="page-pane" id="page-pane-fear-greed" role="region" aria-labelledby="page-tab-fear-greed" hidden>
+    <section class="card" id="mood-section" hidden>
+      <header class="card-header">
+        <h2 class="card-title">Market mood</h2>
+        <span class="card-eyebrow" id="mood-eyebrow"></span>
+      </header>
+      <div id="mood-root" class="mood-root"></div>
+    </section>
     <section class="card" id="fng-section">
       <header class="card-header">
         <h2 class="card-title">CNN Fear &amp; Greed Index</h2>

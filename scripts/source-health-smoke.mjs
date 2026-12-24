@@ -370,3 +370,5 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
 }
 
 console.log("source-health-smoke: ok");
+// Market mood line (2026-12-24): it sits beside Fear & Greed in the same file.
+await import("./market-mood-smoke.mjs");
