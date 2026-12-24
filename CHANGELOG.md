@@ -47,6 +47,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - **Lighter function start-up and data reads** (Owner approved): the Vercel Blob library, never used on the live site, is loaded only when that store is used (about 0.2 s of CPU per cold start), and the store's file list is read and checked once per publish instead of on every data read.
 - The Audit reads each public file from the live site once per run and reuses it for its other page loads (110 on a full run); the pages it checks are the same.
 
+### Fixed
+
+- **After an early close the Update checker no longer calls eight Owner pages stale**: on a 1:00 PM ET close the 3:30 PM ET build is skipped on purpose, but Top picks, Open picks, Track record, LEAPS, Stock picks, Leveraged ETFs, Sector rotation and Unified signal still read "missed its expected refresh 15:30 ET" until the next trading day. The check now expects the 11:00 AM ET build on those days. Display only, no AI.
+
 ## 2026-12-23
 
 ### Added
