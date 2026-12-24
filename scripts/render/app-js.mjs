@@ -35616,7 +35616,7 @@ ${renderExportBindings()}
       '<details class="mood-more"><summary>All five moods and what goes in</summary>' +
         '<table class="mood-table" data-nosort><thead><tr><th scope="col">Mood</th><th scope="col">Fell 5% or more</th><th scope="col">Rose 5% or more</th></tr></thead><tbody>' + rows + '</tbody></table>' +
         '<ul class="mood-gauges">' + gauges + '</ul>' +
-        '<p class="hint">Mood is the plain average of these five, each compared with its own last three years. The odds count ' + Number(o.days).toLocaleString('en-US') + ' trading days from ' + String(o.from).slice(0, 4) + ' to ' + String(o.to).slice(0, 4) + ', split into five equal groups: how many were followed, within ' + o.within + ' trading days, by a close at least 5% lower or higher. Days next to each other share most of the same month, so the true odds are less certain than the day count suggests.</p>' +
+        '<p class="hint">Mood is the plain average of these five, each compared with its own last three years. The odds count ' + Number(o.days).toLocaleString('en-US') + ' trading days from ' + String(o.from).slice(0, 4) + ' to ' + String(o.to).slice(0, 4) + ', split into five equal groups: how many were followed, within ' + o.within + ' trading days, by a close at least 5% lower or higher. Days in a row share most of the same month, so these are rough odds' + (o.sure ? ': the true Fearful ones are likely between ' + o.sure.fall.join(' and ') + ' in 100 for a fall and ' + o.sure.rise.join(' and ') + ' for a rise' : '') + '.</p>' +
       '</details>';
   }
   var fngRendered = false;

@@ -47,6 +47,7 @@ try {
     check(await s.page.locator('.mood-table tbody tr').count() === 5 && await s.page.locator('.mood-table tr.is-now').count() === 1, `${at}: five moods, today's marked`);
     const more = await s.page.locator('.mood-more').innerText();
     check(await s.page.locator('.mood-gauges li').count() === 5 && /behind by 3\.2%, more fearful than usual/.test(more) && /38, more fearful than usual/.test(more) && /0\.59, about usual/.test(more), `${at}: five gauges in plain words`);
+    check(/likely between 18 and 34 in 100 for a fall and 31 and 45 for a rise\./.test(more), `${at}: how sure the odds are`);
     check(await s.page.locator('#fng-root .fng-gauge').count() === 1, `${at}: Fear & Greed below it`);
     const problems = await pageProblems(s);
     check(problems.length === 0, `${at}: ${problems.join(' | ')}`);
