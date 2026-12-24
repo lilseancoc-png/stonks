@@ -25,7 +25,7 @@ export async function verifyLiveRefresh(appJs) {
     livePollTimer: null, livePollRequest: null, livePollQueued: null,
     Date: { now: () => now },
     document: { hidden: false, getElementById: () => pane },
-    $: () => null,
+    $: () => null, paneSkipsTurn: () => false,
     setInterval: fn => { timers.set(++timerId, fn); return timerId; },
     clearInterval: id => timers.delete(id),
     renderLiveRefreshIndicator: () => {}, renderLiveQuote: () => {}, evaluate: () => {},

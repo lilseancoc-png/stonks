@@ -147,3 +147,5 @@ try {
   await browser.close();
   await server.close();
 }
+// Mission Control, the Owner view that shows several of these pages at once.
+await import('./mission-control-browser.mjs');

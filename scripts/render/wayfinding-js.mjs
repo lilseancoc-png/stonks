@@ -21,7 +21,7 @@ export function renderWayfindingHelpers() {
     } catch (_) { return []; }
   }
   function wfNoteRecent(entry){
-    if (!entry) return;
+    if (!entry || IN_MISSION) return;
     var list = wfReadRecent();
     if (list[0] === entry) return;
     list = [entry].concat(list.filter(function(v){ return v !== entry; })).slice(0, 8);
@@ -390,7 +390,7 @@ export function renderWayfindingBindings() {
       tabs[i].focus();
     });
     function noteWayfindingVisit(name){
-      if (name !== 'home' && name !== 'grade') wfNoteRecent('tab:' + name);
+      if (name !== 'home' && name !== 'grade' && name !== 'mission-control') wfNoteRecent('tab:' + name);
       renderRecent();
     }
     renderTopics();

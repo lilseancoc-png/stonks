@@ -48,11 +48,11 @@ export function renderSplitViewBindings() {
       try { localStorage.setItem(SPLIT_KEY, JSON.stringify(splitState)); } catch (_) {}
     }
     function splitIsOn(){ return document.body.classList.contains('split-on'); }
-    function splitPickable(id){ return wfAllowed(id) && !!wfItem(id); }
+    function splitPickable(id){ return id !== 'mission-control' && wfAllowed(id) && !!wfItem(id); }
     // The picker lists every page this visitor can open, grouped by section.
     function splitOptionsHtml(){
       return wfVisibleSections().map(function(sec){
-        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).map(function(it){
+        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).filter(function(it){ return splitPickable(it[0]); }).map(function(it){
           return '<option value="' + it[0] + '">' + escapeHtml(it[1]) + '</option>';
         }).join('') + '</optgroup>';
       }).join('');

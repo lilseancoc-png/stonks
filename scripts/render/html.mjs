@@ -64,6 +64,7 @@ const SIDE_NAV_ICONS = {
   'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
   'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
   'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
+  'mission-control': '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
   'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
   'pending-buyouts': '<rect x="2" y="5" width="8" height="14" rx="2"/><rect x="14" y="5" width="8" height="14" rx="2"/><path d="M7 12h10m-3-3 3 3-3 3"/>',
@@ -2311,6 +2312,10 @@ ${i18nHeadScript()}
       <button id="export-toggle" class="icon-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="export-panel" aria-label="Export this page: image, PDF, CSV, Excel or JSON" title="Export: image, PDF, CSV, Excel or JSON">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
       </button>
+      <!-- Owner-only Mission Control (mission-control-js.mjs): hidden until the Owner session is confirmed. -->
+      <button id="mission-toggle" class="icon-btn" type="button" hidden aria-pressed="false" aria-label="Mission Control: several pages live at once" title="Mission Control: several pages at once (Alt+M)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>
+      </button>
       <button id="split-toggle" class="icon-btn" type="button" aria-pressed="false" aria-label="Split view: show two pages side by side" title="Split view: two pages side by side">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
       </button>
@@ -2441,6 +2446,7 @@ ${i18nHeadScript()}
       <header class="landing-section-head">
         <h2 class="landing-section-title" id="landing-desk-title">Your desk</h2>
         <p class="landing-section-sub">Owner only. What changed since your last visit, open trades, the next Top Picks run, the Owner brief and alerts on your watchlist.</p>
+        <button type="button" class="mc-home-link" data-go="mission-control">Open Mission Control</button>
       </header>
       <div class="since-box" id="landing-desk-since" hidden></div>
       <div class="landing-glance landing-desk" id="landing-desk-tiles" data-count="4"></div>
@@ -2488,6 +2494,8 @@ ${i18nHeadScript()}
   <div class="page-pane" id="page-pane-data-archive" role="region" aria-labelledby="page-tab-data-archive" hidden>
     ${dataArchiveSection()}
   </div>
+  <!-- Mission Control draws over the page (mission-control-js.mjs); its pane stays empty. -->
+  <div class="page-pane" id="page-pane-mission-control" role="region" aria-labelledby="page-tab-mission-control" hidden></div>
   <div class="page-pane" id="page-pane-owner-market-brief" role="region" aria-labelledby="page-tab-owner-market-brief" hidden>
     ${ownerMarketBriefSection()}
   </div>

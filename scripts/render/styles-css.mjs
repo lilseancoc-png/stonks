@@ -17,6 +17,7 @@ import { renderWorkspaceCss } from './workspace-css.mjs';
 import { renderWayfindingCss } from './wayfinding-css.mjs';
 import { renderDataDisplayCss } from './data-display-css.mjs';
 import { renderSplitViewCss } from './split-view-css.mjs';
+import { renderMissionCss } from './mission-control-css.mjs';
 import { renderExportCss } from './export-css.mjs';
 import { renderJournalCss } from './journal-css.mjs';
 import { renderViewsCss } from './views-css.mjs';
@@ -25264,6 +25265,7 @@ ${renderViewsCss()}
 ${renderWayfindingCss()}
 ${renderDataDisplayCss()}
 ${renderSplitViewCss()}
+${renderMissionCss()}
 ${renderExportCss()}
 ${renderJournalCss()}
 
