@@ -19,7 +19,8 @@ import { buildScenarioEngine } from '../lib/scenario-engine.mjs';
 import { buildCycleTrail } from '../lib/macro-context.mjs';
 
 const build = await import('./build.mjs');
-const { TICKERS, SECTORS, INDUSTRY_OF_TICKER, sectorGroupOf, buildEarningsTrackerPayload } = build;
+const { TICKERS, SECTORS, INDUSTRY_OF_TICKER, sectorGroupOf, buildEarningsTrackerPayload, renderAppJs } = build;
+const sourceAppJs = renderAppJs();
 
 const failures = [];
 let checks = 0;
@@ -191,17 +192,6 @@ try {
         await s.page.locator('input[data-scn-dial="spyPct"]').first().evaluate((el) => { el.value = '5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
         await s.page.waitForTimeout(150);
         ok(`F5 ${width}: moving a dial updates its label and the lists`, /\+5/.test(await s.page.locator('[data-scn-dial-val="spyPct"]').innerText()) && (await s.page.locator('#scenario-whatif-result .scenario-whatif-lists button[data-scn-grade]').count()) >= 2);
-        // VIX alone: the S&P 500 number already holds it, so the page says what
-        // the dial does instead of listing a column of zeros.
-        await s.page.locator('.scenario-preset-reset').first().click();
-        const dial = (key, v) => s.page.locator(`input[data-scn-dial="${key}"]`).first().evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
-        await dial('vixPoints', '10');
-        await s.page.waitForTimeout(150);
-        const vixOut = await s.page.locator('#scenario-whatif-result').innerText();
-        ok(`F5 ${width}: the VIX dial alone explains itself, with no list of zeros`, /VIX moves option prices/.test(vixOut) && (await s.page.locator('#scenario-whatif-result button[data-scn-grade]').count()) === 0, vixOut.slice(0, 120));
-        await dial('spyPct', '-5');
-        await s.page.waitForTimeout(150);
-        ok(`F5 ${width}: with the S&P 500 dial the lists are back`, (await s.page.locator('#scenario-whatif-result .scenario-whatif-lists button[data-scn-grade]').count()) >= 2);
       }
       const trail = await s.page.locator('#market-cycle-clock svg polyline.cc-trail').count();
       ok(`G4 ${width}: the cycle clock draws its trail`, trail === 1, 'trail=' + trail);
@@ -211,6 +201,25 @@ try {
       const problems = await pageProblems(s);
       ok(`market ${width}: clean page`, problems.length === 0, problems.join(' | '));
       await s.context.close();
+      // VIX alone: the S&P 500 number already holds it, so the page says what
+      // the dial does instead of listing a column of zeros. A pull request
+      // leaves the committed app.js alone (the next build renders it), so this
+      // tab reads app.js as the source renders it now.
+      const v = await openTab(browser, server.base, { width, tab: 'market', theme: width === 390 ? 'dark' : 'light' });
+      await v.page.route('**/app.js*', (route) => route.fulfill({ contentType: 'text/javascript', body: sourceAppJs }));
+      await v.page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(v.page, 1200);
+      await v.page.evaluate(() => { document.querySelectorAll('#page-pane-market details.market-secondary').forEach((d) => { d.open = true; if (d.querySelector('#market-scenario-engine')) d.hidden = false; }); });
+      const dial = (key, to) => v.page.locator(`input[data-scn-dial="${key}"]`).first().evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input', { bubbles: true })); }, to);
+      await dial('vixPoints', '10');
+      await v.page.waitForTimeout(150);
+      const vixOut = await v.page.locator('#scenario-whatif-result').innerText();
+      ok(`F5 ${width}: the VIX dial alone explains itself, with no list of zeros`, /VIX moves option prices/.test(vixOut) && (await v.page.locator('#scenario-whatif-result button[data-scn-grade]').count()) === 0, vixOut.slice(0, 120));
+      await dial('spyPct', '-5');
+      await v.page.waitForTimeout(150);
+      ok(`F5 ${width}: with the S&P 500 dial the lists are back`, (await v.page.locator('#scenario-whatif-result .scenario-whatif-lists button[data-scn-grade]').count()) >= 2);
+      ok(`F5 ${width}: no page error on the page as the source renders it`, v.errors.length === 0, v.errors.join(' | '));
+      await v.context.close();
       owner = false;
     }
     // Public: Who owns what cluster buying.
