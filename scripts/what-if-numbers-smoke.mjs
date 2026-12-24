@@ -154,6 +154,13 @@ await check("the switch: on unless set to 0, off, false or no", () => {
 // the rule; STAYS reads the same both ways. OLD and NEW are what the engine
 // hands the build with the switch off and on.
 const now = new Date().toISOString(), ms = Date.parse(now), DAY = 86400000;
+// Option prices read the clock, so two builds a few milliseconds apart can
+// differ in a last decimal. A side-by-side check runs with the clock held.
+const clockHeld = (run) => () => {
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [ms])); } static now() { return ms; } };
+  try { return run(); } finally { globalThis.Date = RealDate; }
+};
 const scenarioEngine = (rows, probs = { riskOffShiftPct: 20, riskOnContinuationPct: 60, riskOnExhaustionPct: 20 }) => ({
   transition: { probabilities: probs, fragility: { state: "stable", warningCount: 0, leadingCount: 6 } },
   decision: { grossMultiplier: 1 }, scenarios: [{ key: "lead", probability: { mid: 40 } }], sensitivities: rows,
@@ -168,7 +175,7 @@ const backdrop = (together, state, stress) => ({ macroRegime: macroRegime(state,
 const fixture = entryPolicyFixture();
 const universe = { MOVED: fixture.data, SECOND: fixture.data, STAYS: fixture.data };
 
-await check("the grade can move, and the closing grade is the earlier one for every stock", () => {
+await check("the grade can move, and the closing grade is the earlier one for every stock", clockHeld(() => {
   // A narrative vote gives these made-up stocks a grade for the overlay to move.
   const data = structuredClone(fixture.data);
   data.fundamentals = { ...data.fundamentals, earningsGrowthYoy: 60, revenueGrowthYoy: 45, targetMeanPrice: 150, forwardPE: 18, trailingPE: 20 };
@@ -186,7 +193,7 @@ await check("the grade can move, and the closing grade is the earlier one for ev
   }
   assert.ok(moved > 0, "the fixture must show a grade that moves, or this check proves nothing");
   assert.equal(closingGradeOf(null), null); assert.equal(closingGradeOf({ total: 3.2 }), 3.2); assert.equal(closingGradeOf({ total: 3.2, closingTotal: 0 }), 0);
-});
+}));
 await check("the largest move the overlay allows: 2.5 points in a dominant risk-on market, 0.6 in any other", () => {
   const worst = { dominant: 0, other: 0 };
   const probs = [[20, 60, 20], [5, 90, 5], [10, 80, 10], [60, 20, 20], [34, 33, 33], [0, 100, 0], [15, 70, 15]];
@@ -222,7 +229,7 @@ const rosterOf = (together, state, stress, side, legacyAi = false) => {
 const RECORD_ONLY = new Set(["legacyTotal", "legacyRegimeOverlay", "legacyTiming", "alignment", "primaryScenario", "scenarioImpact", "tradeAdjustment", "scenarioOverlay"]);
 const strip = (x) => (Array.isArray(x) ? x.map(strip) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => !RECORD_ONLY.has(k)).map(([k, v]) => [k, strip(v)])) : x);
 
-await check("Top Picks: same names, order, side, score, contract and size with the switch on and off", () => {
+await check("Top Picks: same names, order, side, score, contract and size with the switch on and off", clockHeld(() => {
   let shown = 0, gradeMoved = 0, orderMoved = 0;
   for (const [state, stress] of [["neutral", 0], ["risk-on", 4], ["risk-off", -4], ["severe-risk-off", -8]]) for (const side of ["call", "put"]) {
     const a = rosterOf(false, state, stress, side), b = rosterOf(true, state, stress, side);
@@ -237,14 +244,14 @@ await check("Top Picks: same names, order, side, score, contract and size with t
   }
   assert.ok(shown > 6, `the roster must not be empty (${shown})`);
   assert.ok(gradeMoved > 3 && orderMoved > 0, `the stock grades must move and swap places (${gradeMoved}, ${orderMoved})`);
-});
-await check("Top Picks: the market score is worked out before the overlay, so it never sees the What-if numbers", () => {
+}));
+await check("Top Picks: the market score is worked out before the overlay, so it never sees the What-if numbers", clockHeld(() => {
   for (const state of ["neutral", "risk-on", "risk-off"]) {
     const bd = (t) => backdrop(t, state, 0), as = topPicksMarket.assess({ macroRegime: macroRegime(state), asOf: now });
     const score = (t) => prepareTopPicksScoring({ scored: graded(t, state, 0) }, bd(t), as).scored.map((r) => [r.sym, r.total, r.tradeScore, r.side, r.recommendation, r.timing.state, r.stockConviction]);
     assert.deepEqual(score(true), score(false), state);
   }
-});
+}));
 
 // ---- 4. Closing a trade -----------------------------------------------------
 const storage = await mkdtemp(join(tmpdir(), "what-if-"));
