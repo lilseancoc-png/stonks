@@ -126,12 +126,15 @@ try{
  await page.locator('.tpm-score-audit > summary').click();
  await page.locator('#picks-detail-card [data-pick-tab="grade"]').click();
  await page.locator('.tpm-evidence[data-tpm-panel="market-context"] > summary').click();
+ let asked=requests;
  await page.clock.runFor(61000);
+ assert.equal(requests,asked+1,'The open page asks for one live review a minute');
  assert.equal(await page.locator('.tpm-score-audit').evaluate(el=>el.open),true,'A successful live review preserves the score explanation');
  assert.equal(await page.locator('[data-tpm-panel="market-context"]').evaluate(el=>el.open),true,'A successful live review preserves the market evidence panel');
  assert.equal(await page.locator('#picks-detail-card [data-pick-tab="grade"]').getAttribute('aria-selected'),'true','A successful live review preserves Grade view');
- fail=true;
+ fail=true;asked=requests;
  await page.clock.runFor(61000);
+ assert.equal(requests,asked+1,'The failed review was really requested');
  await page.locator('#picks-detail-card .tpm-scores strong').waitFor();
  assert.match(await page.locator('#picks-detail-card .tpm-scores strong').innerText(),/approval unavailable/,'An unavailable review holds an already-open detail view');
  const pausedRecord={...record,marketStudy:unavailableMarketStudyView(record.marketStudy,{builtAtIso:now,publication:true})};
