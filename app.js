@@ -240,7 +240,7 @@
     })
     .catch(function () { done(); });
   return api;
-})(window, document, { langs: ["en","zh-CN","zh-TW","ja","ko"], storageKey: 'stonks-lang', base: 'i18n/', version: "1d76d0724da8" });
+})(window, document, { langs: ["en","zh-CN","zh-TW","ja","ko"], storageKey: 'stonks-lang', base: 'i18n/', version: "e9364004445d" });
 
 
   function normalizeWorkspacePins(saved, valid){
@@ -261,7 +261,36 @@
   }
 
 
-  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["nightly-analyst","Nightly analyst","AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings","Each trading evening an AI reads the day's trades, fills, data checks and AI spend, and writes a short note with charts.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, changes in company reports.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA, NFL, MLB and soccer research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-mlb","MLB","Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks","MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.",0,""],["sports-soccer","Soccer","Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks","Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
+  var STATE_RETRY = Object.create(null);
+  var STATE_TEXT = { loading: 'Loading…', failed: 'This could not be loaded.', empty: 'Nothing to show yet.' };
+  function stateHtml(kind, o){
+    o = o || {};
+    var key = '';
+    if (typeof o.retry === 'function'){
+      key = String(o.key || o.name || 'page').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      STATE_RETRY[key] = o.retry;
+    }
+    return '<div class="state-box is-' + kind + '" role="status"' + (kind === 'loading' ? ' aria-busy="true"' : '') + '>' +
+      (o.name ? '<b>' + escapeHtml(o.name) + '</b>' : '') +
+      '<span>' + STATE_TEXT[kind] + '</span>' +
+      (o.detail ? '<p>' + escapeHtml(o.detail) + '</p>' : '') +
+      (key ? '<button type="button" class="state-retry" data-state-retry="' + key + '">Try again</button>' : '') + '</div>';
+  }
+  function stateInto(el, kind, o){ if (el){ el.hidden = false; el.innerHTML = stateHtml(kind, o); } }
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-state-retry]') : null;
+    var run = b && STATE_RETRY[b.getAttribute('data-state-retry')];
+    if (run) run();
+  });
+  // A failed load. The first one shows the message. A later refresh that fails
+  // keeps the good copy on screen (its own date says how old it is) and the
+  // next visit to the page asks again; it used to replace the page with an error.
+  function loadFailed(state, failed){
+    if (!state.data || state.data.loadError) state.data = failed;
+  }
+
+
+  var SITE_MAP = [["today","Today","Today","What is happening in the market right now",0,[["home","Home","","A one-screen overview of the market and every part of the site.",0,""],["brief","Market brief","Brief","A short digest of what moved, why, and what is coming up next.",0,"daily-brief"],["whats-changed","What changed","Since yesterday diff changes new walls crosses streaks insiders","What is new since the previous trading day: option walls and trades, average crosses, streaks, filings and insider trades.",0,"daily-brief"],["overnight","Overnight markets","","How Asian and European markets traded before the US open, and which US stocks they tend to lead.",0,"daily-brief"],["past-day","Past days","Time machine history date picker archive replay","Pick an earlier trading day and see the heatmap and index moves as they were.",0,"daily-brief"],["news","News","News desk","Market-moving stock and economic headlines, most important first.",0,""],["heatmap","Heatmap","","Every tracked stock as a tile: size is company value, color is how much it moved.",0,""],["calendar","Calendar","","Upcoming earnings reports, economic releases and Fed meetings.",0,""]]],["stocks","Stocks","Stocks","Look up, screen, compare and follow companies",0,[["stock","Look up a stock","Stock page quote ticker company chart","One company: its price chart, key numbers, news, earnings, options and who owns it.",0,""],["grade","Grade a stock","Grade a ticker stock report Look up","One stock in depth: its grade, setup signals, fundamentals and the option contract to trade.",1,""],["tickers","All stocks","Tickers","Every stock the site follows, with its price, returns and sector.",0,"screener"],["market-map","Market map","Fear map scatter chart wall sparklines correlation crowding breadth short interest crowded shorts","Every tracked stock on one screen: options fear, any two numbers, every chart, what moves together, breadth and short interest.",0,"screener"],["ma-tracker","Moving averages","MA tracker crossover","Stocks sitting close to their 20, 50, 100 or 200-day average price.",0,"price-signals"],["streaks","Up/down streaks","Streaks green red","Stocks on a run of up days or down days in a row.",0,"price-signals"],["volume","Trading volume","Volume shares","Days when a stock traded many more or fewer shares than usual.",0,"price-signals"],["compare","Compare stocks","Compare companies","Line up a few companies side by side on price, growth and valuation.",0,""],["f13","Who owns what","SEC ownership 13F Form 4 insider","What big investment funds bought and sold last quarter, plus recent insider trades.",0,"ownership"],["pending-buyouts","Pending buyouts","M&A mergers","Announced and rumored takeovers, and how far along each deal is.",0,"ownership"]]],["earnings","Earnings","Earnings","Results, what management said, and how peers react",0,[["earnings-week","Earnings week ahead","Earnings board implied move expected move straddle this week","Every covered report in the next 10 days: the move options expect next to the stock’s own past moves.",0,"earnings-hub"],["earnings","Earnings results","Earnings tracker","Which companies beat or missed expectations this season, and how their stocks reacted.",0,"earnings-hub"],["calls","Earnings calls","","What management said on each company’s latest earnings call, and what changed.",0,"earnings-hub"],["spillover","Earnings ripple effects","Event spillover","How one company’s earnings tend to move the other stocks in its industry.",0,"earnings-hub"]]],["options","Options activity","Options","Where traders are placing bets",0,[["flow","Unusual options trades","Unusual flow","Option trades far bigger than normal for that stock, a sign someone expects a move.",0,""],["oi","Options walls","Gamma exposure GEX","Price levels where large option positions can slow a stock down or speed it up.",0,""],["iv-trend","Rising volatility","Trending IV implied volatility","Stocks whose options are pricing in a bigger move than usual.",0,""]]],["market","Markets & economy","Market","The big picture: rates, commodities, mood, money and history",0,[["bonds-usd","Rates & the dollar","Bonds & USD Fed","Treasury yields, the US dollar and what the Fed is expected to do next.",0,""],["commodities","Commodities","","Oil, gold, copper and other raw materials, and the stocks that move with them.",0,"commodities-hub"],["central-bank-gold","Central-bank gold","","How much gold the world’s central banks are buying or selling.",0,"commodities-hub"],["fear-greed","Market mood","Fear & Greed","CNN’s Fear & Greed index: whether investors are acting scared or greedy, from 0 to 100.",0,"sentiment"],["crowd","Crowd & positioning","Positioning put call ratio COT commitments of traders margin debt short volume borrow fee Reddit mentions Wikipedia Stocktwits Kalshi odds perps Hyperliquid leveraged ETF flows","How traders are positioned and where the crowd is looking: put/call ratios, futures, margin debt, short selling, attention, odds.",0,"sentiment"],["prediction-markets","Prediction markets","Kalshi Polymarket odds betting markets election odds Fed cut odds tariffs ceasefire war recession odds event contracts what traders are betting on","What traders on Kalshi and Polymarket bet on: the Fed, policy, elections, wars, crypto and companies, and the stocks each bet could move.",0,"sentiment"],["search-interest","Search trends","Search interest Google","Which market themes people are searching for more or less this week.",0,"sentiment"],["capital-raises","Capital markets","Capital raises share sales buybacks IPOs credit issuance debt","Companies selling stock or debt or buying shares back, upcoming IPOs, and how easily companies and households can borrow.",0,""],["history-rhymes","Booms & busts","History rhymes historical case studies railroad railway mania panic of 1873 telecom fiber dot-com bubble 2008 financial crisis housing subprime AI data center buildout GPU debt depreciation credit default swaps CDS credit spreads default risk Merton","Railroads, telecom fiber and the 2008 housing crash beside today’s AI data center buildout, and how many of their warning signs show now.",0,"history-hub"],["pattern-lab","Pattern lab","Seasonality","Repeating patterns such as seasonality and how stocks behave after big moves.",0,"history-hub"],["index-cal","Daily index moves","Index calendar","A month grid of the major index funds’ daily moves, showing which days the whole market joined in.",0,"history-hub"]]],["industry","Industry trends","Industry","Real-world data behind the AI and chip trade",0,[["ai-capex","AI spending","AI CapEx","How much the biggest tech companies are spending on AI data centers.",0,"ai-hub"],["ai-disruption","AI disruption","AI launches labs OpenAI Anthropic Google Gemini Microsoft Copilot Meta xAI Grok release notes software disruption SaaS capture score","What the AI labs ship, how ready each launch is to take customers from traditional software, and which companies it targets.",0,"ai-hub"],["ram-prices","Memory chip prices","RAM prices DRAM","Weekly prices for computer memory, a read on the chip cycle.",0,"chip-prices"],["accelerator-prices","GPU cloud prices","Accelerator","What it costs to rent AI chips by the hour, a read on AI demand.",0,"chip-prices"]]],["learn","Learn & help","Learn","Guides and when the data updates",0,[["cheatsheet","Options guide","Buyer's manual","A plain-English guide to buying options: calls, puts, risk and timing.",0,"guides"],["chart-patterns","Chart patterns","","What common chart shapes look like and how traders read them.",0,"guides"],["glossary","Glossary","Words terms definitions meaning C/P OI IV percentile gamma","Plain-English meanings for the options and market words used on this site.",0,"guides"],["timeline","When data updates","Refresh schedule timeline","When each part of the site refreshes during the trading day.",0,"guides"],["contact","Send us a message","Contact us feedback message email support help question bug report","Send the site owners a question, idea or bug report, with an email or social link if you want a reply.",0,""],["privacy","Privacy Policy","","What this site collects and how it is used.",1,""],["terms","Terms of Use","","The terms for using this site. Nothing here is investment advice.",1,""]]],["owner","Owner · Desk","Owner","The private daily read",1,[["mission-control","Mission Control","All windows several pages at once multi view dashboard wall watch","Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.",0,""],["owner-market-brief","Owner Market Brief","Private digest outlook predictions scenarios research","The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.",0,"owner-brief"],["narratives","Market themes","Narratives","The big stories driving money right now, such as AI spending, and which stocks ride them.",0,"owner-brief"],["nightly-analyst","Nightly analyst","AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings","Each trading evening an AI reads the day's trades, fills, data checks and AI spend, and writes a short note with charts.",0,"owner-brief"],["market","Market analysis","","The cross-asset tape, risk barometer and regime history.",0,"market-risk"],["risk","Risk analysis","","Seven risk desks read together, with the reason when they disagree.",0,"market-risk"],["bottom-tracker","Bottom tracker","","Signs the market is washing out and turning.",0,"market-risk"],["unified-signal-engine","Unified Signal Engine","","Existing decisions with separate investment and trading perspectives.",0,""]]],["owner-ideas","Owner · Trades","Trades","Trade ideas and how they worked out",1,[["picks","Top picks","","The model’s highest-conviction option contracts for today.",0,""],["open-picks","Open picks","Check a position you hold Personal tools","Every open Webull paper trade, Top Picks and the strategy engines, with copy-ready trade lines and a checker for a contract you hold.",0,""],["track","Top Picks track record","","How every closed pick worked out.",0,""],["my-trades","My trades","Discretionary hand trades personal record owner trades Webull app quantamental","The trades you place by hand in Webull, with your own record, kept apart from the engines and Top Picks.",0,""],["engines","Strategy engines","Paper engines earnings macro technicals fundamentals flow reversion downside puts trend momentum rotation multi-asset allocator ERN MAC TEC FUN FLO REV DWN TRD MOM ROT","Ten rules-only paper engines beside Top Picks, each with its own trades and record, and the Allocator’s read of every setup.",0,""],["strategies","Strategy builder","Strategies","Pick a stock and build a defined-risk options trade, with its profit and loss at expiry.",0,""],["leaps","LEAPS","","Names scored for a one- to two-year options hold.",0,"idea-desks"],["stocks","Stock picks","Daily DCA dial VOO QQQ","Quality companies on a dip, as shares rather than options, and your daily VOO and QQQ amount.",0,"idea-desks"],["levetf","Leveraged ETFs","","Leveraged ETF setups from the same engine, with sizing for your account.",0,"idea-desks"],["rotation","Sector rotation","","Strong names sold with their sector that are now turning back up, with sizing for your account.",0,"idea-desks"]]],["owner-research","Owner · Research","Research","Private studies and data",1,[["quant-labs","Quant labs","Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry","Chance of a market fall, how honest the site's stated chances have been, factor and volatility reads, changes in company reports.",0,"research-labs"],["quant","Owner Lab","","Research screens, stored records, tests and gates, Regime Lab and the loop.",0,"research-labs"],["earnings-forecast","Earnings Forecast","Quarterly full-year valuation company history revenue EPS industry model","Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.",0,"company-models"],["valuation-lab","Valuation lab","Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts","Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.",0,"company-models"],["historical-data","Historical Data","","The stored history behind the private research.",0,"owner-history"],["party-tracker","Party tracker","Party-Tracker Democrats Republicans president house senate","How the market and each sector did when Democrats or Republicans held the presidency, the House, or the Senate.",0,"owner-history"],["forced-liquidation","Forced Liquidation Tracker","Pledged shares collateral leverage margin","SEC stock pledges, loan terms and estimated price thresholds, with missing terms kept visible.",0,""]]],["owner-admin","Owner · Admin","Admin","Settings and build health",1,[["owner-settings","Settings","Owner settings switches kill switch toggles config controls","Change Top Picks, research and live site switches on the site, with history and undo.",0,"admin"],["running-costs","Running costs","Costs budget spend API bill Claude Gemini Anthropic credit who pays Vercel R2 domain subscriptions","What the site costs to run each day against your budget, and who pays for each service.",0,"admin"],["data-archive","Data archive","Archive storage backup history saved data Mac drive copy R2 dated files missing days","Every day of collected data kept in the private store, what is missing, and how to copy it to your Mac and a drive.",0,"admin"],["update-checker","Update Checker","Build status failures feature health stale missing updates","Build failures and checks of published feature outputs.",0,"admin"]]],["sports","Sports","Sports","Private NBA, NFL, MLB and soccer research",1,[["sports-nba","NBA","Basketball players props points rebounds games win bust track record PrizePicks","NBA games, two-player PrizePicks combinations across the slate, supporting analysis and the prop track record.",0,""],["sports-nfl","NFL","Football players props passing yards receptions games win bust track record PrizePicks","NFL games, the best two PrizePicks props per game, supporting analysis and the prop track record.",0,""],["sports-mlb","MLB","Baseball players props hits total bases pitcher strikeouts games run line track record PrizePicks","MLB games, the best two PrizePicks props per game, hitter and pitcher analysis and the prop track record.",0,""],["sports-soccer","Soccer","Football soccer Premier League EPL LaLiga Bundesliga Serie A Ligue 1 MLS Champions League shots saves goals draw PrizePicks","Matches in six top leagues and the Champions League, player props, team bets with the draw, and the prop track record.",0,""],["sports-pick-builder","Pick Builder","Sports picks entry payout paper journal PrizePicks Betr","Build a 1 to 6 pick entry with its real payout, see the odds and save it as a paper pick.",0,""]]]];
   // Merged pages: hub id -> [label, blurb]. A page's hub is item[5].
   var SITE_HUBS = {"daily-brief":["Daily brief","The day in one place: the digest, what changed since the last session, the overnight markets and earlier days."],"screener":["Screener","Every tracked stock in one list or on one map, sorted and filtered on any number."],"price-signals":["Price signals","Moving averages, up/down streaks and unusual trading volume across every tracked stock."],"ownership":["Ownership & deals","What big funds and insiders bought and sold, and the takeovers still pending."],"earnings-hub":["Earnings","This season in one place: the week ahead, results, what management said and how peers react."],"commodities-hub":["Commodities","Raw material prices and the stocks they move, plus central-bank gold buying."],"sentiment":["Sentiment & odds","How investors feel, how traders are positioned, what prediction markets price and what people search for."],"history-hub":["History","Booms and busts, seasonal patterns and the daily index moves of past months."],"ai-hub":["AI tracker","What big tech spends on AI and what the AI labs ship."],"chip-prices":["Chip & AI prices","Memory chip prices and GPU rental prices, two weekly reads on the chip cycle."],"guides":["Guides","Plain-English guides to options, chart patterns, market words and when the data updates."],"owner-brief":["Owner brief","The private daily read, the market themes behind it and the nightly AI note."],"market-risk":["Market risk","Every market risk read in one place, with one line on where they agree and why they can differ."],"idea-desks":["Idea desks","LEAPS, stock picks, leveraged ETFs and sector rotation, each with its own sizing."],"research-labs":["Research labs","Quant labs and the Owner Lab research screens, records, tests, Regime Lab and loop."],"company-models":["Company models","Earnings forecasts and the valuation lab for single companies."],"owner-history":["Owner history","The stored history behind the private research, and how markets did under each party."],"admin":["Admin","Site switches with history and undo, running costs, and build health."]};
   var RECENT_KEY = 'stonks-recent-v1';
@@ -272,7 +301,7 @@
     } catch (_) { return []; }
   }
   function wfNoteRecent(entry){
-    if (!entry) return;
+    if (!entry || IN_MISSION) return;
     var list = wfReadRecent();
     if (list[0] === entry) return;
     list = [entry].concat(list.filter(function(v){ return v !== entry; })).slice(0, 8);
@@ -305,6 +334,94 @@
   function splitReportTab(name){
     if (!IS_EMBED) return;
     try { window.parent.postMessage({ stonksSplit: 1, tab: name }, window.location.origin); } catch (_) {}
+  }
+
+
+  // The frame's name says it is a Mission Control window; it survives a link
+  // that reloads the frame, which ?embed=1 does not.
+  var IN_MISSION = IS_EMBED && String(window.name || '').slice(0, 3) === 'mc-';
+  // view = one of several small windows, open = filling the screen,
+  // sleep = out of sight (every live refresh on the site stops for a hidden page).
+  var paneMode = 'view';
+  // Small windows refresh live prices every second 30-second turn.
+  function paneSkipsTurn(){ return IN_MISSION && paneMode === 'view' && Math.floor(Date.now() / 30000) % 2 === 1; }
+  if (IN_MISSION) (function(){
+    function real(key){
+      var d = Object.getOwnPropertyDescriptor(Document.prototype, key);
+      return d && d.get ? d.get.call(document) : undefined;
+    }
+    try {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: function(){ return paneMode === 'sleep' || !!real('hidden'); } });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: function(){ return paneMode === 'sleep' ? 'hidden' : real('visibilityState'); } });
+    } catch (_) {}
+    document.documentElement.classList.add('mc-view');
+    function dialogOpen(){
+      return Array.prototype.some.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]'), function(d){ return !d.hidden && d.getClientRects().length > 0; });
+    }
+    window.addEventListener('message', function(ev){
+      if (ev.source !== window.parent || ev.origin !== window.location.origin || !ev.data) return;
+      var mode = ev.data.stonksPane;
+      if (mode !== 'view' && mode !== 'open' && mode !== 'sleep') return;
+      var was = document.hidden;
+      paneMode = mode;
+      document.documentElement.classList.toggle('mc-view', mode !== 'open');
+      if (was !== document.hidden) document.dispatchEvent(new Event('visibilitychange'));
+    });
+    // Keys pressed inside an open window reach only that window: pass on the
+    // two that belong to Mission Control. Esc closes the page's own pop-ups first.
+    window.addEventListener('keydown', function(ev){
+      var toggle = ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyM';
+      if (!toggle){
+        if (ev.key !== 'Escape' || ev.isComposing) return;
+        var t = ev.target, tag = t && t.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+        if (document.body.classList.contains('cmd-palette-open') || dialogOpen()) return;
+      } else ev.preventDefault();
+      try { window.parent.postMessage({ stonksPaneKey: toggle ? 'toggle' : 'back' }, window.location.origin); } catch (_) {}
+    }, true);
+  })();
+  // One start-up read (sign-in, owner controls, the two start files) for all the
+  // windows. It is handed over as text, so each window parses its own copy, and
+  // only for a minute, the same limit takeBoot uses.
+  var MC_START = null, MC_STAMP = '', mcOnNewData = null;
+  function mcIsOwnerAnswer(me){ return !!(me && me.enabled && me.authed === true && me.trackRecord === true && me.topPicks === true); }
+  // The start file says when the site was last built: a new time means the
+  // windows are showing the build before.
+  function mcNoteBuild(me){
+    var file = me.boot && me.boot.data ? me.boot.data['manifest.json'] : null, meta = file && file._meta;
+    var stamp = meta ? String(meta.renderedAtIso || meta.dataBuiltAtIso || '') : '', old = MC_STAMP;
+    if (!stamp || stamp === old) return;
+    MC_STAMP = stamp;
+    if (old && mcOnNewData) mcOnNewData();
+  }
+  function mcKeepStart(me){
+    if (IS_EMBED || !mcIsOwnerAnswer(me) || !me.boot) return;
+    MC_START = { at: Date.now(), p: Promise.resolve(JSON.stringify(me)) };
+    mcNoteBuild(me);
+  }
+  // The 15-minute sign-in check asks for the start files too while Mission
+  // Control is up, at most every ten minutes.
+  function mcCheckHeaders(){
+    return document.body.classList.contains('mc-on') && (!MC_START || Date.now() - MC_START.at > 600000) ? { 'X-Mingstreet-Boot': 'page' } : {};
+  }
+  if (!IS_EMBED) window.STONKS_PANE_START = function(){
+    if (!HAS_OWNER_ACCESS) return null;
+    if (!MC_START || Date.now() - MC_START.at > 60000){
+      MC_START = { at: Date.now(), p: askSession({ 'X-Mingstreet-Boot': 'page' }).then(function(me){
+        if (!mcIsOwnerAnswer(me)) return null;
+        mcNoteBuild(me);
+        return JSON.stringify(me);
+      }).catch(function(){ MC_START = null; return null; }) };
+    }
+    return MC_START.p;
+  };
+  // A window's own start: the shared read, or its own when there is none.
+  function paneSharedStart(){
+    if (!IN_MISSION) return null;
+    try {
+      var ask = window.parent.STONKS_PANE_START, p = typeof ask === 'function' ? ask() : null;
+      return p ? Promise.resolve(p).then(function(text){ return text ? JSON.parse(text) : null; }) : null;
+    } catch (_) { return null; }
   }
 
 function recoveryCandidates(payload, options = {}, now = Date.now()) {
@@ -2125,6 +2242,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
     }
     function watchFailed(){ watchSync.state = 'error'; repaintWatch(false); }
     function watchRequest(method, body){
+      var ready = method === 'GET' ? takeBoot('api', 'owner-watchlist') : null;
+      if (ready) return Promise.resolve(ready);
       return fetch('/api/auth/owner-watchlist', method === 'GET' ? { cache: 'no-store', credentials: 'same-origin' } :
         { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function(r){ return r.ok ? r.json() : null; });
@@ -2477,7 +2596,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       if (t) t.textContent = title;
       var b = pane.querySelector('.wf-blurb');
       if (b) b.textContent = blurb || '';
-      try { document.title = title + ' · stonks'; } catch (_) {}
+      try { document.title = title + ' · Mingstreet'; } catch (_) {}
     }
     function pickTiles(syms){
       return '<div class="stp-pick-grid">' + syms.map(function(s){
@@ -2506,6 +2625,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         (big8.length ? '<h3 class="stp-h3">Largest companies</h3>' + tiles(big8) : '') +
         '<h3 class="stp-h3">Every stock A to Z</h3>' + tiles(list);
       bindSearch(root);
+      if (HAS_OWNER_ACCESS && !watchAlertsState.loaded && root.querySelector('[data-watch-alerts]')) loadWatchAlerts();
     }
     function searchBox(){
       return '<form class="stp-search" role="search" data-stock-search>' +
@@ -2808,7 +2928,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
         if (typeof after === 'function') { try { after(); } catch (_) {} }
       }).catch(function(){
         if (token !== state.token) return;
-        body.innerHTML = '<p class="stp-empty">This section could not load. Try again in a moment.</p>';
+        stateInto(body, 'failed', { name: 'This section', key: 'stock-section', retry: paintTab });
       });
     }
     // --- chatter vs price -----------------------------------------------------
@@ -3654,7 +3774,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('ewb-root');
     if (!root) return;
     var st = earningsWeekState, d = st.data;
-    if (!d){ root.innerHTML = '<p class="ewb-empty">' + (st.error ? 'The earnings week board could not load. Try again later.' : 'Loading the earnings week…') + '</p>'; return; }
+    if (!d){ stateInto(root, st.error ? 'failed' : 'loading', { name: 'Earnings week', retry: st.error && loadEarningsWeek }); return; }
     var rows = Array.isArray(d.rows) ? d.rows : [];
     var owner = HAS_OWNER_ACCESS && st.plan && st.plan.plans;
     var cols = [
@@ -3731,6 +3851,10 @@ function recoveryEvidence(row, data, now = Date.now()) {
       .then(function(j){ VN.cache[ck] = j; delete VN.pending[ck]; return j; });
     return VN.pending[ck];
   }
+  // A failed read is remembered as null, so a page that redraws does not ask
+  // again and again. A click on Try again forgets the failures first
+  // (initRefreshFeedback in app-js.mjs), or the button would get the same null.
+  function vnForgetFailed(){ for (var ck in VN.cache) if (VN.cache[ck] === null) delete VN.cache[ck]; }
   // 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st, 22nd.
   function vnOrd(n){
     var k = Math.round(Number(n));
@@ -3861,7 +3985,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     mmState.breadthCharts.forEach(function(h){ try { h.destroy(); } catch (_) {} });
     mmState.breadthCharts = [];
     if (!d){
-      root.innerHTML = '<p class="mm-empty">' + (mmState.error ? 'The market map could not load. It is written by the next full build; try again later.' : 'Loading the market map…') + '</p>';
+      stateInto(root, mmState.error ? 'failed' : 'loading', { name: 'Market map', retry: mmState.error && function(){ loadMarketMap(); } });
       return;
     }
     var asof = document.getElementById('mm-asof');
@@ -4278,7 +4402,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('wc-root');
     if (!root) return;
     var d = wcState.data;
-    if (!d){ root.innerHTML = '<p class="wc-empty">' + (wcState.error ? 'What changed could not load. The next full build writes it.' : 'Loading what changed…') + '</p>'; return; }
+    if (!d){ stateInto(root, wcState.error ? 'failed' : 'loading', { name: 'What changed', retry: wcState.error && function(){ wcState.error = false; loadWhatsChanged(); } }); return; }
     var asof = document.getElementById('wc-asof');
     if (asof) asof.textContent = d.builtAtIso ? 'Built ' + vnWhen(d.builtAtIso) : '';
     var items = (d.items || []).slice();
@@ -4423,7 +4547,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('pd-root');
     if (!root) return;
     var D = pdState.days;
-    if (!D){ root.innerHTML = '<p class="pd-empty">' + (pdState.error ? 'Past days could not load. The next full build writes it.' : 'Loading past days…') + '</p>'; return; }
+    if (!D){ stateInto(root, pdState.error ? 'failed' : 'loading', { name: 'Past days', retry: pdState.error && function(){ pdState.error = false; loadPastDays(); } }); return; }
     var dates = D.dates;
     var i = dates.indexOf(pdState.date);
     if (i < 0){ i = dates.length - 1; pdState.date = dates[i]; }
@@ -4813,7 +4937,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('crowd-root'); if (!root) return;
     var d = crowdState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (crowdState.error ? 'The crowd page could not load. The next full build writes it; try again later.' : 'Loading crowd and positioning data…') + '</p>';
+      stateInto(root, crowdState.error ? 'failed' : 'loading', { name: 'Crowd & positioning', retry: crowdState.error && function(){ loadCrowd(true); } });
       return;
     }
     var asof = document.getElementById('crowd-asof');
@@ -5194,7 +5318,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('pm-root'); if (!root) return;
     var d = pmkState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (pmkState.error ? 'The prediction markets page could not load. The next full build writes it; try again later.' : 'Loading prediction market odds…') + '</p>';
+      stateInto(root, pmkState.error ? 'failed' : 'loading', { name: 'Prediction markets', retry: pmkState.error && function(){ loadPrediction(true); } });
       return;
     }
     if (!pmkState.urlRead){
@@ -5599,7 +5723,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
     var root = document.getElementById('aid-root'); if (!root) return;
     var d = aidState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (aidState.error ? 'The AI disruption page could not load. The next full update writes it; try again later.' : 'Loading the AI launch log…') + '</p>';
+      stateInto(root, aidState.error ? 'failed' : 'loading', { name: 'AI disruption', retry: aidState.error && function(){ loadAiDisruption(true); } });
       return;
     }
     if (!aidState.urlRead){
@@ -6607,7 +6731,8 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function wbHydrate(){
     if (typeof document === 'undefined' || !HAS_OWNER_ACCESS) return;
     var list = document.querySelectorAll('[data-wb]:not([data-wb-done])');
-    for (var i = 0; i < list.length; i++) wbFill(list[i]);
+    // A block on a page that is not open waits until that page is shown.
+    for (var i = 0; i < list.length; i++){ var pane = list[i].closest('.page-pane'); if (!pane || !pane.hidden) wbFill(list[i]); }
   }
   var wbQueued = false;
   function wbQueue(){ if (wbQueued) return; wbQueued = true; (window.requestAnimationFrame || setTimeout)(function(){ wbQueued = false; wbHydrate(); }); }
@@ -6616,6 +6741,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
       for (var i = 0; i < muts.length; i++) if (muts[i].addedNodes && muts[i].addedNodes.length){ wbQueue(); return; }
     }).observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('stonks-owner-ready', wbQueue);
+    document.addEventListener('stonks-page-shown', wbQueue);
   }
   wbQueue();
   })();
@@ -7140,7 +7266,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function renderEvidenceBoard(){
     var root = $('evidence-board-root'); if (!root) return;
     var b = evbState.data;
-    if (!b){ root.innerHTML = '<p class="hint">' + (evbState.error ? 'The evidence board could not be loaded (' + escapeHtml(evbState.error) + '). It is written by every full build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!b){ stateInto(root, evbState.error === 'not written yet' ? 'empty' : evbState.error ? 'failed' : 'loading', { name: 'Evidence board', detail: evbState.error === 'not written yet' ? 'It is written by every full build.' : evbState.error, retry: evbState.error && function(){ loadEvidenceBoard(true); } }); return; }
     var counts = b.counts || {};
     var chips = Object.keys(EVB_STATUS).filter(function(k){ return counts[k]; }).map(function(k){ return '<span class="evb-chip ' + EVB_STATUS[k][1] + '">' + counts[k] + ' ' + EVB_STATUS[k][0].toLowerCase() + '</span>'; }).join('');
     var nextTest = b.next ? (b.tests || []).filter(function(t){ return t.id === b.next.id; })[0] : null;
@@ -7199,7 +7325,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function renderCostHistory(){
     var root = $('cost-history-root'); if (!root) return;
     var h = costState.data;
-    if (!h){ root.innerHTML = '<p class="hint">' + (costState.error ? 'The cost ledger could not be loaded (' + escapeHtml(costState.error) + '). It is written with every build; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!h){ stateInto(root, costState.error === 'not written yet' ? 'empty' : costState.error ? 'failed' : 'loading', { name: 'Cost ledger', detail: costState.error === 'not written yet' ? 'It is written by every full build.' : costState.error, retry: costState.error && function(){ loadCostHistory(true); } }); return; }
     var s = costSummary(h);
     if (!s){ root.innerHTML = '<p class="hint">No priced days yet.</p>'; return; }
     var lead = '<p class="evb-note">Estimated spend by AI provider, including input, output, and web searches. Gemini grounding is estimated at the overage rate. Average over the last 7 days <strong>' + costUsd(s.avg7) + '</strong> a day, last 30 days <strong>' + costUsd(s.avg30) + '</strong> a day (' + costUsd(s.total30) + ' in total' + (s.activeAvg != null ? ', ' + costUsd(s.activeAvg) + ' on days with AI calls' : '') + '); ' + s.over + ' of the last 30 days went over the ' + costUsd(s.target) + ' budget (set it on Owner · Admin → Running costs). ' + s.n + ' days on file, through ' + escapeHtml(evbDate(s.last)) + '.</p>';
@@ -7530,7 +7656,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function renderRegimeLab(){
     var root = $('regime-lab-root'); if (!root) return;
     var d = rglState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (rglState.error ? 'The Regime Lab could not be loaded (' + escapeHtml(rglState.error) + '). Every full build writes it; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, rglState.error === 'not written yet' ? 'empty' : rglState.error ? 'failed' : 'loading', { name: 'Regime Lab', detail: rglState.error === 'not written yet' ? 'It is written by every full build.' : rglState.error, retry: rglState.error && function(){ loadRegimeLab(true); } }); return; }
     var v = d.versions || {};
     var nav = '<nav class="rgl-nav" aria-label="Regime Lab sections">' + [['rgl-today', 'Today'], ['rgl-history', 'History'], ['rgl-positioning', 'Positioning'], ['rgl-stocks', 'Stocks'], ['rgl-books', 'Playbooks'], ['rgl-risk', 'Exits and risk'], ['rgl-oracle', 'Oracle'], ['rgl-crowd', 'Crowd'], ['rgl-catalog', 'Tests'], ['rgl-guards', 'Guards']].map(function(x){ return '<a href="#' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</nav>';
     root.innerHTML = nav +
@@ -7957,7 +8083,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function renderSelfLoop(){
     var root = $('self-loop-root'); if (!root) return;
     var d = slpState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (slpState.error ? 'The loop could not be loaded (' + escapeHtml(slpState.error) + '). Every full build writes it; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, slpState.error === 'not written yet' ? 'empty' : slpState.error ? 'failed' : 'loading', { name: 'Self-improving loop', detail: slpState.error === 'not written yet' ? 'It is written by every full build.' : slpState.error, retry: slpState.error && function(){ loadSelfLoop(true); } }); return; }
     var parts = [
       ['slp-status', 'Where the loop stands', slpStatusHtml],
       ['slp-report', 'Weekly report', slpReportHtml],
@@ -8440,7 +8566,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function renderQuantLabs(){
     var root = $('quant-labs-root'); if (!root) return;
     var d = qlState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (qlState.error ? 'The labs could not be loaded (' + escapeHtml(qlState.error) + '). Every full build writes them; the first one after this deploys creates the file.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, qlState.error === 'not written yet' ? 'empty' : qlState.error ? 'failed' : 'loading', { name: 'Quant labs', detail: qlState.error === 'not written yet' ? 'It is written by every full build.' : qlState.error, retry: qlState.error && function(){ loadQuantLabs(true); } }); return; }
     var tab = qlTabNow();
     var body = tab === 'odds' ? qlOddsHtml(d) : tab === 'calibration' ? qlCalibrationHtml(d) : tab === 'factors' ? qlFactorsHtml(d) : tab === 'vol' ? qlVolHtml(d) : tab === 'filings' ? qlFilingsHtml(d) : tab === 'registry' ? qlRegistryHtml(d) : qlSummaryHtml(d);
     root.innerHTML = vnTabsHtml(QL_TABS, tab, 'data-ql-tab') + '<div class="ql-body slp-section">' + body + '</div>' +
@@ -10393,7 +10519,7 @@ function recoveryEvidence(row, data, now = Date.now()) {
   function vlChangedLabel(){ var n = vlChangedCount(); return n ? n + ' changed' : 'at defaults'; }
   function renderValuationLab(){
     var root = $('valuation-lab-root'); if (!root) return;
-    if (!vlState.data){ root.innerHTML = '<p class="hint">' + (vlState.error ? 'The lab could not be loaded (' + escapeHtml(vlState.error) + '). Every full build writes it; the first one after this deploys creates the file.' : 'Loading…') + '</p>'; return; }
+    if (!vlState.data){ stateInto(root, vlState.error === 'not written yet' ? 'empty' : vlState.error ? 'failed' : 'loading', { name: 'Valuation lab', detail: vlState.error === 'not written yet' ? 'It is written by every full build.' : vlState.error, retry: vlState.error && function(){ loadValuationLab(true); } }); return; }
     var want = null;
     try { want = (new URLSearchParams(location.search).get('symbol') || '').toUpperCase() || null; } catch (_) {}
     // First visit: the link's stock, else the last one viewed. Later, a link
@@ -12328,8 +12454,9 @@ function engEvidenceNote(t){
     if (!HAS_OWNER_ACCESS) return;
     if (OC.loading || (OC.data && !force)) { ocRenderAll(); return; }
     OC.loading = true;
-    fetch('/api/auth/owner-controls', { cache: 'no-store', credentials: 'same-origin' })
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    var ready = takeBoot('api', 'owner-controls');
+    (ready ? Promise.resolve(ready) : fetch('/api/auth/owner-controls', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
       .then(function(j){ if (!ocValid(j)) throw new Error('bad reply'); OC.data = j; OC.error = null; })
       .catch(function(){ OC.error = 'load'; })
       .then(function(){ OC.loading = false; ocRenderAll(); });
@@ -12480,7 +12607,7 @@ function engEvidenceNote(t){
     if (!HAS_OWNER_ACCESS){ box.hidden = true; box.innerHTML = ''; return; }
     var d = OC.data;
     box.hidden = false;
-    if (!d){ box.innerHTML = '<p class="oc-empty">' + (OC.error ? 'The controls couldn’t load. Try again in a moment.' : 'Loading the controls…') + '</p>'; return; }
+    if (!d){ stateInto(box, OC.error ? 'failed' : 'loading', { name: 'Owner controls', detail: OC.error ? 'A failed read does not change what is saved.' : '', retry: OC.error && function(){ ocLoad(true); } }); return; }
     var dis = OC.saving ? ' disabled' : '';
     var dials = (d.dials || []).map(function(x){ return '<button type="button" class="oc-pill' + (x.level === d.dial.level ? ' is-on' : '') + (x.level !== 'normal' ? ' is-' + x.level : '') + '" data-oc-act="dial" data-oc-level="' + x.level + '" aria-pressed="' + (x.level === d.dial.level ? 'true' : 'false') + '" title="' + ocEsc(x.help) + '"' + dis + '>' + ocEsc(x.label) + '</button>'; }).join('');
     var lim = d.limits || {};
@@ -12850,6 +12977,106 @@ function engEvidenceNote(t){
     return sectorSplitBarsHtml(rows, { title: 'Long vs short exposure by sector group', aLabel: 'long delta $', bLabel: 'short delta $', fmt: usd,
       key: 'open-picks.bookSplit', defaultOpen: true, note: 'Calls and shares carry long stock exposure, puts short; a group with both is partly hedged, one bar alone is a one-way bet.' });
   }
+
+
+  var SINCE_LOOK = (function sinceLookFactory() {
+  // LATE_MS: how long after it happened a row may reach the list (a long weekend).
+  var GAP_MS = 30 * 60000, DAY_MS = 86400000, LATE_MS = 4 * DAY_MS;
+  // saved: { base, last, seen, cur } from the last visit, or null. A visit
+  // within 30 minutes of the last one is the same look, so a reload does not
+  // empty the card. first: nothing saved yet, so the card covers 24 hours.
+  // cur: ids of the rows on the list at the end of this look; seen: the ones
+  // from the look before. The list is written by full builds, so a trade can
+  // reach it hours after it happened: new means not listed last time, not
+  // newer than the last visit.
+  function visit(saved, now) {
+    var ok = saved && isFinite(saved.base) && isFinite(saved.last) && saved.last <= now + 60000 && saved.base <= saved.last;
+    if (!ok) return { base: now - DAY_MS, last: now, first: true };
+    if (now - saved.last > GAP_MS) return { base: saved.last, last: now, first: false, seen: saved.cur || null };
+    return { base: saved.base, last: now, first: !!saved.first, seen: saved.seen || null };
+  }
+  function id(r) { return [r.k, r.s, r.by || '', r.t].join('|'); }
+  function ids(recent) { return ((recent && recent.rows) || []).filter(Boolean).map(id); }
+  // recent: brief.desk.recent; log: the Owner controls log; seen: see visit.
+  function pick(recent, log, base, seen) {
+    var out = { closed: [], opened: [], grade: [], news: [], control: [], total: 0 }, bySym = {}, had = null;
+    if (Array.isArray(seen)) { had = {}; seen.forEach(function (k) { had[k] = 1; }); }
+    ((recent && recent.rows) || []).forEach(function (r) {
+      if (!r || !out[r.k] || !(Date.parse(r.t) > (had ? base - LATE_MS : base)) || (had && had[id(r)])) return;
+      // Rows are newest first. A name graded twice since then is one line that
+      // shows its whole move.
+      if (r.k === 'grade' && bySym[r.s]) { bySym[r.s].from = r.from; return; }
+      var row = {};
+      for (var key in r) row[key] = r[key];
+      if (r.k === 'grade') bySym[r.s] = row;
+      out[r.k].push(row);
+    });
+    (log || []).forEach(function (l) { if (l && !l.undone && Date.parse(l.at) > base) out.control.push(l); });
+    var size = function (r) { return (r.held ? 100 : 0) + Math.abs((r.to || 0) - (r.from || 0)); };
+    out.grade.sort(function (x, y) { return size(y) - size(x); });
+    out.total = out.closed.length + out.opened.length + out.grade.length + out.news.length + out.control.length;
+    return out;
+  }
+  return { visit: visit, pick: pick, ids: ids, GAP_MS: GAP_MS };
+})();
+  var SINCE_KEY = 'stonks-home-last-look', sinceVisit = null;
+  function sinceSave(){ try { localStorage.setItem(SINCE_KEY, JSON.stringify(sinceVisit)); } catch (_) {} }
+  // Counts this as a look: called when the desk has loaded, then each minute
+  // that Home is on screen.
+  function sinceLook(){
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(SINCE_KEY) || 'null'); } catch (_) {}
+    var next = SINCE_LOOK.visit(saved, Date.now());
+    // Storage blocked: every read is a first look, so keep the first one's start.
+    if (!sinceVisit || !next.first) sinceVisit = next; else sinceVisit.last = next.last;
+    var brief = homeDeskState.brief, recent = brief && brief.desk && brief.desk.recent;
+    if (recent && Array.isArray(recent.rows)) sinceVisit.cur = SINCE_LOOK.ids(recent); else if (saved && saved.cur) sinceVisit.cur = saved.cur;
+    sinceSave();
+  }
+  function sinceAgo(ms){
+    var h = Math.round(ms / 3600000);
+    return h < 1 ? 'under an hour ago' : h === 1 ? '1 hour ago' : h < 48 ? h + ' hours ago' : Math.round(h / 24) + ' days ago';
+  }
+  function sinceBy(r){ return r.by === 'Top Picks' ? 'Top Picks' : engName(r.by); }
+  function sinceSym(s){ return '<a class="wla-sym" href="' + STOCK_PAGE.href(s) + '">' + escapeHtml(s) + '</a>'; }
+  function sinceGroup(list, one, many, go, engine, cell){
+    if (!list.length) return '';
+    var MAX = 5;
+    return '<li class="since-row"><button type="button" class="since-n" data-go="' + go + '"' + (engine ? ' data-go-engine="' + engine + '"' : '') + '><b>' + list.length + '</b> ' + (list.length === 1 ? one : many) + '</button>' +
+      '<span class="since-items">' + list.slice(0, MAX).map(function(r){ return '<span>' + cell(r) + '</span>'; }).join('') +
+      (list.length > MAX ? '<span class="muted">+' + (list.length - MAX) + ' more</span>' : '') + '</span></li>';
+  }
+  function renderSinceLook(){
+    var box = document.getElementById('landing-desk-since');
+    if (!box) return;
+    var brief = homeDeskState.brief, recent = brief && brief.desk && brief.desk.recent;
+    // No list yet (the first full build writes it) or the switch is off.
+    if (!HAS_OWNER_ACCESS || !sinceVisit || !recent || !Array.isArray(recent.rows)){ box.hidden = true; box.innerHTML = ''; box.__html = ''; return; }
+    var base = Math.max(sinceVisit.base, Date.parse(recent.from) || 0);
+    var got = SINCE_LOOK.pick(recent, OC.data && OC.data.log, base, sinceVisit.seen);
+    var when = formatDisplayInstant(new Date(base), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+    var trade = function(r){ return sinceSym(r.s) + ' ' + escapeHtml(r.side) + (r.pct == null ? '' : ' <b class="' + (r.pct >= 0 ? 'sig-pos' : 'sig-neg') + '">' + escapeHtml(accPct(r.pct)) + '</b>') + ' <small>' + escapeHtml(sinceBy(r)) + '</small>'; };
+    var rows = sinceGroup(got.closed, 'trade closed', 'trades closed', 'track', '', trade) +
+      sinceGroup(got.opened, 'trade opened', 'trades opened', 'open-picks', '', trade) +
+      sinceGroup(got.news, 'news flag', 'news flags', 'open-picks', '', function(r){ return sinceSym(r.s) + ' ' + escapeHtml({ flag: 'flagged', tighten: 'stop tightened', close: 'marked to close' }[r.step] || 'flagged') + ' <small>' + escapeHtml(sinceBy(r)) + '</small>'; }) +
+      sinceGroup(got.grade, 'grade moved', 'grades moved', 'tickers', '', function(r){ return sinceSym(r.s) + ' ' + escapeHtml(num1(r.from) + ' to ' + num1(r.to)) + (r.held ? ' <small>held</small>' : ''); }) +
+      sinceGroup(got.control, 'control changed', 'controls changed', 'engines', 'controls', function(l){ return escapeHtml(String(l.text || l.act || 'change').slice(0, 90)); });
+    var html = '<div class="wla-head"><h3>' + (sinceVisit.first ? 'The last 24 hours' : 'Since you last looked') + '</h3>' +
+      '<span class="wla-sync">' + escapeHtml(when + ' · ' + sinceAgo(Date.now() - base)) + '</span></div>' +
+      (rows ? '<ul class="since-list">' + rows + '</ul><button type="button" class="since-done" data-since-done>Mark as seen</button>'
+        : '<p class="hint">Nothing new: no trade opened or closed, no news flag, no control change and no big grade move.</p>');
+    // Home redraws each minute; leave the box alone (and any focus in it) when
+    // nothing changed.
+    if (box.__html !== html){ box.innerHTML = html; box.__html = html; }
+    box.hidden = false;
+  }
+  function num1(v){ return v == null ? 'new' : (v > 0 ? '+' : '') + Number(v).toFixed(1); }
+  document.addEventListener('click', function(ev){
+    if (!sinceVisit || !(ev.target && ev.target.closest && ev.target.closest('[data-since-done]'))) return;
+    sinceVisit = { base: Date.now(), last: Date.now(), first: false, seen: sinceVisit.cur, cur: sinceVisit.cur };
+    sinceSave();
+    renderSinceLook();
+  });
 
 
   // ---- Chance of profit ---------------------------------------------------------
@@ -13500,8 +13727,7 @@ function validNewsFeedPayload(data) {
         : d.status === 'ready' ? 'Current' : 'Unavailable';
     const action = `data-risk-go="${esc(d.tab || '')}"`;
     const open = 'Open';
-    const accessible = `${d.name}, ${d.label || 'No read'}. ${open}.`;
-    return `<button type="button" class="risk-desk ${cls}" ${action} aria-label="${esc(accessible)}" title="${esc(d.measures || '')}">` +
+    return `<button type="button" class="risk-desk ${cls}" ${action} title="${esc(d.measures || '')}">` +
       `<span class="risk-desk-kicker"><span>${esc(d.horizon || '')}</span><em>${status}</em></span>` +
       `<b>${esc(d.name)}</b><strong>${esc(d.label || 'No read')}</strong>` +
       `<p>${esc(d.why || '')}</p><span class="risk-desk-open">${open}</span></button>`;
@@ -15997,7 +16223,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // the Owner analysis/idea/record desks and Owner Lab; this UI boundary keeps
   // destinations hidden until the owner session's compatibility claims resolve.
   // Discord mints both only after verifying the existing Top Picks owner role.
-  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"data-archive":1,"nightly-analyst":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-mlb":1,"sports-soccer":1,"sports-pick-builder":1};
+  var OWNER_TABS = {"update-checker":1,"owner-settings":1,"mission-control":1,"owner-market-brief":1,"grade":1,"strategies":1,"narratives":1,"earnings-forecast":1,"unified-signal-engine":1,"market":1,"risk":1,"bottom-tracker":1,"historical-data":1,"party-tracker":1,"forced-liquidation":1,"picks":1,"leaps":1,"stocks":1,"rotation":1,"levetf":1,"open-picks":1,"track":1,"my-trades":1,"running-costs":1,"data-archive":1,"nightly-analyst":1,"engines":1,"quant":1,"quant-labs":1,"valuation-lab":1,"sports-nba":1,"sports-nfl":1,"sports-mlb":1,"sports-soccer":1,"sports-pick-builder":1};
   var GATE_ON = false;
   var HAS_TRACK_RECORD = false;
   var HAS_TOP_PICKS = false;
@@ -16037,6 +16263,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (exportBtn) exportBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     var journalBtn = document.getElementById('journal-toggle');
     if (journalBtn) journalBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
+    var missionBtn = document.getElementById('mission-toggle');
+    if (missionBtn) missionBtn.hidden = !HAS_OWNER_ACCESS || IS_EMBED;
     // Phone tab bar: the Owner's Trades button (Top picks, Open picks, engines).
     Array.prototype.forEach.call(document.querySelectorAll('[data-tabbar-owner]'), function(b){ b.hidden = !HAS_OWNER_ACCESS; });
   }
@@ -16049,6 +16277,34 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var clean = String(key || '').replace(/^\/+/, '');
     return GATE_ON ? '/api/auth/me?data=' + encodeURIComponent(clean) + (HAS_OWNER_ACCESS ? '&owner=1' : '') : 'data/' + clean;
   }
+  // What the one Owner start-up read brought back (lib/owner-boot.mjs). Each
+  // part is used once, in place of its own request, and only in the first
+  // minute, so a page opened later still asks for the current copy. null means
+  // the part was not sent: the caller makes its own request, as it always did.
+  var OWNER_BOOT = null;
+  function takeBoot(kind, name){
+    var b = HAS_OWNER_ACCESS && OWNER_BOOT ? OWNER_BOOT : null;
+    var box = b && Date.now() - b.at < 60000 ? b[kind] : null;
+    if (!box || !Object.prototype.hasOwnProperty.call(box, name)) return null;
+    var v = box[name];
+    delete box[name];
+    return v && typeof v === 'object' ? v : null;
+  }
+  // A stored file as JSON, or null: from the start-up read when it has it.
+  function bootJson(key){
+    var ready = takeBoot('data', key);
+    if (ready) return Promise.resolve(ready);
+    return fetch(dataUrl(key), { cache: 'no-cache', credentials: 'same-origin' })
+      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  }
+  // Reads only Home shows: they run when Home opens, not on every page.
+  var homeOpen = false, homeWaiting = [];
+  function whenHomeOpens(fn){ if (homeOpen) fn(); else homeWaiting.push(fn); }
+  document.addEventListener('stonks-page-shown', function(ev){
+    if (homeOpen || !ev.detail || ev.detail.tab !== 'home') return;
+    homeOpen = true;
+    homeWaiting.splice(0).forEach(function(fn){ try { fn(); } catch (_) {} });
+  });
   // industry -> parent sector, derived from INDUSTRIES_BY_SECTOR for tab routing.
   var SECTOR_OF_INDUSTRY = (function(){
     var m = {};
@@ -16060,12 +16316,16 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return m;
   })();
   var ACTIVE_SECTOR = SECTOR_ORDER[0] || 'Technology';
-  var RFR = 0.04335;
-  // Provenance for the risk-free rate baked above. source is
-  // 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
-  // or 'fallback' (hardcoded 4.5% when both fail). The greeks tooltip
+  // Risk-free rate and its provenance, from the page's inline manifest. source
+  // is 'fresh' (today's ^IRX), 'cached' (last-good reading up to 14d old),
+  // or 'fallback' (hardcoded when both fail). The greeks tooltip
   // surfaces non-fresh sources so traders know the anchor is degraded.
-  var RFR_META = {"source":"fresh","asOf":"2026-12-23","ageDays":null};
+  var RFR_META = (function(){
+    var r = MANIFEST.riskFreeRate;
+    return r && typeof r.rate === 'number' && r.rate >= 0 && r.rate < 0.2
+      ? r : { rate: 0.045, source: 'fallback', asOf: null, ageDays: null };
+  })();
+  var RFR = RFR_META.rate;
   var CHAIN_CACHE = Object.create(null);
   var state = { symbol: null, spot: null, expirations: [], chains: {}, currentExp: null, news: null, technicals: null, priceSeries: null, intradaySeries: null, fundamentals: null, social: null, chainRequestSeq: 0 };
   var ownerAutoPicks = { data: null, pending: null };
@@ -16280,7 +16540,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       back.className = 'kb-help-backdrop';
       back.innerHTML = '<div class="kb-help" role="dialog" aria-modal="true" aria-labelledby="kb-help-title">' +
         '<h2 id="kb-help-title">Keyboard shortcuts</h2><table><tbody>' +
-        ROWS.map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
+        ROWS.concat(HAS_OWNER_ACCESS && !IS_EMBED ? [[[mac ? '⌥' : 'Alt', 'M'], 'Open or close Mission Control']] : []).concat(document.body.classList.contains('mc-on') ? [[['1', '–', '9'], 'Mission Control: open that window'], [[mac ? '⌘' : 'Ctrl', 'Z'], 'Mission Control: put back a window or space just removed']] : []).map(function(r){ return '<tr><td>' + r[0].map(function(k){ return '<kbd>' + escapeHtml(k) + '</kbd>'; }).join(' ') + '</td><td>' + escapeHtml(r[1]) + '</td></tr>'; }).join('') +
         '</tbody></table><button type="button" class="acc-mark-btn kb-help-close">Close</button></div>';
       document.body.appendChild(back);
       document.body.classList.add('kb-help-open');
@@ -16779,6 +17039,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (!btn || btn.disabled || btn.hasAttribute('data-own-feedback')) return;
       var text = (btn.textContent || '').trim();
       if (!LABEL.test(text) || text.length > 40) return;
+      vnForgetFailed();
       var scope = btn.closest('.page-pane') || document.body, key = sig(btn);
       btn.setAttribute('data-refresh-checking', '');
       btn.setAttribute('aria-busy', 'true');
@@ -17533,15 +17794,15 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function syncDocTitleToContract(){
     // Reflect the currently-selected contract in <title> so browser tabs,
     // bookmarks, and shared links read meaningfully ("AAPL $310 CALL ·
-    // stonks" beats the generic "stonks" title 119× over).
+    // Mingstreet" beats the generic "Mingstreet" title 119× over).
     try {
-      var base = 'stonks';
+      var base = 'Mingstreet';
       if (!state.symbol) { document.title = base; return; }
       var bits = [state.symbol];
       var c = findContract();
       if (c && c.s != null) bits.push('$' + c.s);
       bits.push((getOptType() || 'call').toUpperCase());
-      document.title = bits.join(' ') + ' · stonks';
+      document.title = bits.join(' ') + ' · Mingstreet';
       wfNoteRecent('sym:' + state.symbol);
     } catch (_) {}
   }
@@ -20137,12 +20398,13 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
   // home, which made shared URLs look broken.
   var PAGE_TAB_ALIASES = {
+    mission: 'mission-control', missioncontrol: 'mission-control',
     unified: 'unified-signal-engine', signals: 'unified-signal-engine', 'signal-engine': 'unified-signal-engine',
     historical: 'historical-data', history: 'historical-data', 'historical-data': 'historical-data',
     party: 'party-tracker', parties: 'party-tracker', 'party-tracker': 'party-tracker', democrats: 'party-tracker', republicans: 'party-tracker',
@@ -20238,6 +20500,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       lastAnalyticsTabPath = path;
     } catch (_) {}
   }
+  // The sidebar is a list of page buttons, not a tab widget: the open page is
+  // the one with aria-current="page".
+  function markPageTab(btn, on){
+    if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+  }
   // Sidebar page tabs (Home / Tickers / Narratives / … / Terms). The active
   // tab is mirrored into ?tab= so bookmarks and back/forward resume the view.
   function bindPageTabs(){
@@ -20250,6 +20517,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // Actionable tabs are internal Owner surfaces. Remove them from URL,
     // history, palette, and click resolution unless both role claims exist.
     if (!HAS_OWNER_ACCESS) valid = valid.filter(function(t){ return !OWNER_TABS[t]; });
+    // A window or split-view side never opens Mission Control inside itself.
+    if (IS_EMBED) valid = valid.filter(function(t){ return t !== 'mission-control'; });
     function resolveTab(t){ return resolvePageTabId(t, valid); }
     // Collapsible sidebar. Desktop (>=1024px, matching the CSS breakpoint):
     // the sidebar pushes the page content, defaults open, and the collapsed
@@ -20372,7 +20641,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     function syncWorkspacePins(){
       if (!pinButton || !pinnedList) return;
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var current = active && active.getAttribute('data-page-tab');
       var isPinned = pinnedIds.indexOf(current) >= 0;
       pinButton.textContent = isPinned ? 'Unpin this page' : 'Pin this page';
@@ -20403,7 +20672,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       syncWorkspacePins();
     }
     if (pinButton) pinButton.addEventListener('click', function(){
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var id = active && active.getAttribute('data-page-tab');
       if (!workspaceDestination(id)) return;
       if (pinnedIds.indexOf(id) >= 0) pinnedIds = pinnedIds.filter(function(pin){ return pin !== id; });
@@ -20460,7 +20729,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // The hub's sidebar entry stays lit while any of its pages is open.
     function wfSyncHubNav(hub){
       document.querySelectorAll('[data-hub-lead]').forEach(function(b){
-        b.classList.toggle('is-hub-on', !!hub && b.getAttribute('data-hub') === hub);
+        var on = !!hub && b.getAttribute('data-hub') === hub;
+        b.classList.toggle('is-hub-on', on);
+        // Inside a hub the open page's own button is out of the sidebar, so
+        // its visible entry carries the "you are here" mark for screen readers.
+        if (b.getAttribute('aria-current') === 'page') return;
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       });
     }
     function wfVisibleSections(){
@@ -20501,11 +20775,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
       }
       // Leading intro paragraphs (before the card's first real content).
       var kids = Array.prototype.slice.call(card.children);
+      var phone = !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
+      var explained = false;
       for (var i = 0; i < kids.length; i++){
         var k = kids[i];
-        if (k.matches('.card-header, header')) continue;
+        if (k.matches('.card-header, header, .oc-banner')) continue;
         if (k.matches('p.hint')){ about.appendChild(k); moved++; continue; }
-        if (k.matches('details.info-note')){
+        // On a phone the longer intros fold away too, so a page opens on its
+        // content; the one-line summary under the title stays.
+        if (phone && k.matches('p.use-intro')){ about.appendChild(k); moved++; continue; }
+        if (phone && k.matches('.owner-lab-intro')){
+          Array.prototype.forEach.call(k.querySelectorAll(':scope > div > p'), function(p){ about.appendChild(p); moved++; });
+          break;
+        }
+        if (!explained && k.matches('details.info-note')){
           var body = k.querySelector(':scope > .info-note-body');
           var sum = k.querySelector(':scope > summary');
           var h3 = document.createElement('h3');
@@ -20515,7 +20798,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
           if (body) about.appendChild(body);
           k.remove();
           moved++;
-          break;
+          explained = true;
+          continue;
         }
         break;
       }
@@ -20572,7 +20856,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
             '<div class="wf-meta"></div></div>' +
           '<nav class="wf-hub ui-tabs" hidden></nav>' +
           '<p class="wf-blurb"></p>' +
-          '<div class="wf-about" role="region" hidden></div>' +
+          '<div class="wf-about" role="region" aria-label="About this page" hidden></div>' +
           '<div class="wf-sibs" role="list"></div>';
         wfAdoptFirstCard(pane, head);
         var builtRow = head.querySelector('.wf-hub');
@@ -20703,7 +20987,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var recentList = document.getElementById('workspace-recent-list');
     function renderRecent(){
       if (!recentList) return;
-      var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+      var active = document.querySelector('[data-page-tab][aria-current="page"]');
       var current = active ? active.getAttribute('data-page-tab') : '';
       var html = wfReadRecent().filter(function(entry){
         var kind = entry.slice(0, 4), id = entry.slice(4);
@@ -20744,7 +21028,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       tabs[i].focus();
     });
     function noteWayfindingVisit(name){
-      if (name !== 'home' && name !== 'grade') wfNoteRecent('tab:' + name);
+      if (name !== 'home' && name !== 'grade' && name !== 'mission-control') wfNoteRecent('tab:' + name);
       renderRecent();
     }
     renderTopics();
@@ -20769,11 +21053,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
       try { localStorage.setItem(SPLIT_KEY, JSON.stringify(splitState)); } catch (_) {}
     }
     function splitIsOn(){ return document.body.classList.contains('split-on'); }
-    function splitPickable(id){ return wfAllowed(id) && !!wfItem(id); }
+    function splitPickable(id){ return id !== 'mission-control' && wfAllowed(id) && !!wfItem(id); }
     // The picker lists every page this visitor can open, grouped by section.
     function splitOptionsHtml(){
       return wfVisibleSections().map(function(sec){
-        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).map(function(it){
+        return '<optgroup label="' + escapeHtml(sec[1]) + '">' + wfSectionItems(sec).filter(function(it){ return splitPickable(it[0]); }).map(function(it){
           return '<option value="' + it[0] + '">' + escapeHtml(it[1]) + '</option>';
         }).join('') + '</optgroup>';
       }).join('');
@@ -20944,7 +21228,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (splitToggle && !IS_EMBED) splitToggle.addEventListener('click', function(){
       if (splitIsOn()) splitClose(true);
       else {
-        var active = document.querySelector('[data-page-tab][aria-selected="true"]');
+        var active = document.querySelector('[data-page-tab][aria-current="page"]');
         var current = active ? active.getAttribute('data-page-tab') : 'home';
         splitOpen(current, splitState.b);
       }
@@ -20960,6 +21244,1041 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
 
 
+    var MC_ID = 'mission-control', MC_KEY = 'stonks-mission-control-v1', MC_MAX = 9;
+    var MC_DEFAULTS = [{"id":"desk","name":"Desk","pages":["open-picks","engines","picks","market","heatmap","news"]},{"id":"morning","name":"Morning","pages":["owner-market-brief","overnight","calendar","whats-changed","earnings-week","fear-greed"]},{"id":"research","name":"Research","pages":["unified-signal-engine","valuation-lab","quant-labs","earnings-forecast","narratives","prediction-markets"]},{"id":"sports","name":"Sports","pages":["sports-nba","sports-nfl","sports-mlb","sports-soccer","sports-pick-builder"]}];
+    // How much of its real size a window's text keeps, by the text-size choice.
+    var MC_SCALE = { s: 0.42, m: 0.6, l: 0.85 };
+    var mcToggle = document.getElementById('mission-toggle');
+    var mcHost = null, mcStage = null, mcSpaces = null, mcCur = 'desk', mcSize = 'm', mcSeq = 1;
+    var mcTiles = {}, mcOpenId = '', mcEditing = false, mcFrom = 'home', mcRecent = [], mcSweep = null, mcUndo = null, mcUndoTimer = null;
+    function mcIsOn(){ return document.body.classList.contains('mc-on'); }
+    function mcSmall(){ try { return window.matchMedia('(max-width: 760px)').matches; } catch (_) { return false; } }
+    function mcStill(){
+      if (document.documentElement.classList.contains('reduce-motion')) return true;
+      try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+    }
+
+    // ---- Saved spaces -------------------------------------------------------
+    // A window is remembered by its page address (tab, stock, sub-tab), checked
+    // against the pages this visitor can open.
+    function mcCleanQ(q){
+      var p;
+      try { p = new URLSearchParams(String(q || '').slice(0, 400)); } catch (_) { return ''; }
+      p.delete('embed');
+      var tab = resolveTab(p.get('tab'));
+      if (!tab || tab === MC_ID || !wfAllowed(tab)) return '';
+      p.set('tab', tab);
+      return p.toString();
+    }
+    function mcTabOf(q){ return new URLSearchParams(q).get('tab') || 'home'; }
+    function mcLabel(q){
+      var p = new URLSearchParams(q), tab = p.get('tab') || 'home', it = wfItem(tab);
+      var sym = tab === 'stock' ? String(p.get('s') || '').toUpperCase() : '';
+      return sym ? sym + ' stock page' : it ? it[1] : tab;
+    }
+    // y: how far down the page the window was left (null: the top).
+    function mcWin(q, y){ return { id: 'w' + (mcSeq++), q: q, y: typeof y === 'number' && y > 0 ? y : null }; }
+    // A saved window is [address, scroll]; a plain address is a fresh one.
+    function mcWins(list){
+      return list.map(function(v){ var q = mcCleanQ(Array.isArray(v) ? v[0] : v); return q ? mcWin(q, Array.isArray(v) ? v[1] : null) : null; }).filter(Boolean).slice(0, MC_MAX);
+    }
+    function mcDefault(id){
+      for (var i = 0; i < MC_DEFAULTS.length; i++) if (MC_DEFAULTS[i].id === id) return MC_DEFAULTS[i];
+      return null;
+    }
+    function mcFromDefault(d){ return { id: d.id, name: d.name, w: mcWins(d.pages.map(function(id){ return 'tab=' + id; })) }; }
+    function mcLoadState(){
+      if (mcSpaces) return;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(MC_KEY) || 'null'); } catch (_) {}
+      var list = saved && Array.isArray(saved.spaces) ? saved.spaces : null;
+      mcSpaces = list ? list.filter(function(s){ return s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.w); }).slice(0, 12).map(function(s){
+        return { id: s.id.slice(0, 40), name: s.name.slice(0, 24) || 'Space', w: mcWins(s.w) };
+      }) : [];
+      if (!mcSpaces.length) mcSpaces = MC_DEFAULTS.map(mcFromDefault);
+      if (saved && MC_SCALE.hasOwnProperty(saved.size)) mcSize = saved.size;
+      mcCur = saved && (saved.cur === 'recent' || mcSpaceById(saved.cur)) ? saved.cur : mcSpaces[0].id;
+    }
+    function mcSave(){
+      try {
+        localStorage.setItem(MC_KEY, JSON.stringify({ v: 1, cur: mcCur, size: mcSize, spaces: mcSpaces.map(function(s){
+          return { id: s.id, name: s.name, w: s.w.map(function(w){ return [w.q, w.y]; }) };
+        }) }));
+      } catch (_) {}
+    }
+    function mcSpaceById(id){
+      for (var i = 0; i < mcSpaces.length; i++) if (mcSpaces[i].id === id) return mcSpaces[i];
+      return null;
+    }
+    // Recent: the last pages opened in this browser, newest first.
+    function mcReadRecent(){
+      var old = {};
+      mcRecent.forEach(function(w){ old[w.q] = w; });
+      mcRecent = wfReadRecent().map(function(e){
+        return mcCleanQ(e.slice(0, 4) === 'tab:' ? 'tab=' + e.slice(4) : e.slice(0, 4) === 'sym:' ? 'tab=stock&s=' + encodeURIComponent(e.slice(4)) : '');
+      }).filter(Boolean).slice(0, 6).map(function(q){ return old[q] || mcWin(q); });
+    }
+    function mcCurWins(){ return mcCur === 'recent' ? mcRecent : mcSpaceById(mcCur).w; }
+    function mcWinById(id){ return mcCurWins().filter(function(w){ return w.id === id; })[0] || null; }
+
+    // ---- The page around the windows ----------------------------------------
+    var MC_ICONS = {
+      again: '<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.2v2.9h-2.9"/>',
+      grid: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+      leave: '<path d="M6.5 3H3v10h10V9.5"/><path d="M9.5 2.5h4v4M13 3 7.5 8.5"/>',
+      big: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+      less: '<path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/>'
+    };
+    function mcIcon(name){ return '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MC_ICONS[name] + '</svg>'; }
+    function mcBuild(){
+      if (mcHost) return;
+      mcHost = document.createElement('div');
+      mcHost.id = 'mission-control-view';
+      mcHost.className = 'mc';
+      mcHost.setAttribute('role', 'region');
+      mcHost.setAttribute('aria-label', 'Mission Control');
+      mcHost.innerHTML =
+        '<div class="mc-bar mc-bar-all">' +
+          '<nav class="mc-spaces" aria-label="Spaces"></nav>' +
+          '<div class="mc-tools">' +
+            '<span class="mc-fresh"></span>' +
+            '<button type="button" class="mc-btn mc-x mc-wide" data-mc-refresh aria-label="Refresh every window" title="Refresh every window">' + mcIcon('again') + '</button>' +
+            '<div class="mc-size" role="group" aria-label="Text size in the windows">' +
+              '<button type="button" data-mc-size="s" aria-label="Small text, more of each page" title="Small text, more of each page">A</button>' +
+              '<button type="button" data-mc-size="m" aria-label="Medium text" title="Medium text">A</button>' +
+              '<button type="button" data-mc-size="l" aria-label="Large text, less of each page" title="Large text, less of each page">A</button>' +
+            '</div>' +
+            '<button type="button" class="mc-btn mc-x mc-wide" data-mc-big aria-pressed="false"></button>' +
+            '<button type="button" class="mc-btn" data-mc-add aria-haspopup="dialog" aria-expanded="false">Add window</button>' +
+            '<button type="button" class="mc-btn" data-mc-edit aria-pressed="false">Edit</button>' +
+            '<button type="button" class="mc-btn mc-x" data-mc-exit aria-label="Close Mission Control" title="Close Mission Control (Esc)">&times;</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mc-bar mc-bar-one" hidden>' +
+          '<button type="button" class="mc-btn mc-back" data-mc-back aria-label="All windows" title="Back to all windows (Esc)">' + mcIcon('grid') + '<span>All windows</span></button>' +
+          '<b class="mc-one-name"></b>' +
+          '<div class="mc-tools">' +
+            '<button type="button" class="mc-btn mc-x" data-mc-step="-1" aria-label="Previous window" title="Previous window">&#8249;</button>' +
+            '<button type="button" class="mc-btn mc-x" data-mc-step="1" aria-label="Next window" title="Next window">&#8250;</button>' +
+            '<button type="button" class="mc-btn mc-x" data-mc-refresh aria-label="Refresh this window" title="Refresh this window">' + mcIcon('again') + '</button>' +
+            '<button type="button" class="mc-btn mc-full" data-mc-full aria-label="Full page" title="Close Mission Control and open this page">' + mcIcon('leave') + '<span>Full page</span></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mc-edit" hidden></div>' +
+        '<div class="mc-stage"></div>' +
+        '<div class="mc-picker" role="dialog" aria-label="Add a window" hidden></div>' +
+        '<div class="mc-toast" hidden><span></span><button type="button" class="mc-btn" data-mc-undo>Undo</button></div>' +
+        '<p class="sr-only" role="status" aria-live="polite" data-mc-say></p>';
+      document.body.appendChild(mcHost);
+      mcStage = mcHost.querySelector('.mc-stage');
+      mcHost.addEventListener('click', mcOnClick);
+      mcHost.addEventListener('keydown', mcOnTileKey);
+      mcHost.addEventListener('keydown', mcOnPickKey);
+      mcHost.addEventListener('input', mcOnInput);
+      if (typeof ResizeObserver === 'function') new ResizeObserver(function(){ if (mcIsOn()) mcLayout(); }).observe(mcStage);
+      else window.addEventListener('resize', function(){ if (mcIsOn()) mcLayout(); });
+    }
+    // The pages' own freshness lines are left out of small windows, so say here
+    // when the site was built, and say it louder once a build has been missed.
+    function mcFresh(){
+      var banner = document.getElementById('freshness-banner'), iso = MC_STAMP || (banner && banner.getAttribute('data-built-at')) || '';
+      var el = mcHost.querySelector('.mc-fresh'), ageH = iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : NaN;
+      var missed = ageH > 36 ? freshnessMissedSessions(iso) : 0, old = ageH > 36 && missed !== 0;
+      el.classList.toggle('is-old', old);
+      el.textContent = !(ageH >= 0) ? '' : old ? 'Out of date: site last updated ' + formatDisplayDate(new Date(iso), { weekday: 'short', month: 'short', day: 'numeric' })
+        : 'Site updated ' + formatDisplayInstant(iso, ageH > 18 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' });
+    }
+    function mcSay(text){ var el = mcHost && mcHost.querySelector('[data-mc-say]'); if (el) el.textContent = text; }
+    function mcRenderBar(){
+      var nav = mcHost.querySelector('.mc-spaces');
+      nav.innerHTML = mcSpaces.concat([{ id: 'recent', name: 'Recent' }]).map(function(s){
+        return '<button type="button" class="mc-space" data-mc-space="' + escapeHtml(s.id) + '" aria-pressed="' + (s.id === mcCur) + '">' + escapeHtml(s.name) + '</button>';
+      }).join('') + (mcSpaces.length < 12 ? '<button type="button" class="mc-space mc-space-new" data-mc-new aria-label="New space" title="New space">+</button>' : '');
+      var on = nav.querySelector('[aria-pressed="true"]');
+      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - 16);
+      Array.prototype.forEach.call(mcHost.querySelectorAll('[data-mc-size]'), function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-mc-size') === mcSize)); });
+      var edit = mcHost.querySelector('[data-mc-edit]'), recent = mcCur === 'recent';
+      edit.textContent = recent ? 'Save as a space' : mcEditing ? 'Done' : 'Edit';
+      edit.title = recent ? '' : mcEditing ? 'Finish editing (Esc)' : 'Move, add or remove windows, or rename this space';
+      edit.setAttribute('aria-pressed', String(mcEditing && !recent));
+      edit.hidden = recent && !mcRecent.length;
+      mcHost.querySelector('[data-mc-add]').hidden = recent;
+      mcFresh();
+      mcHost.querySelector('.mc-bar-all').hidden = !!mcOpenId;
+      mcHost.querySelector('.mc-bar-one').hidden = !mcOpenId;
+      if (mcOpenId){
+        var w = mcWinById(mcOpenId), many = mcCurWins().length > 1;
+        mcHost.querySelector('.mc-one-name').textContent = w ? mcLabel(w.q) : '';
+        Array.prototype.forEach.call(mcHost.querySelectorAll('[data-mc-step]'), function(b){ b.hidden = !many; });
+      }
+      mcHost.classList.toggle('is-editing', mcEditing && !mcOpenId);
+      mcHost.classList.toggle('is-fixed', recent);
+      mcBigBar();
+      var row = mcHost.querySelector('.mc-edit'), sp = mcSpaceById(mcCur), show = mcEditing && !mcOpenId && !!sp;
+      if (show && row.getAttribute('data-for') !== sp.id){
+        row.setAttribute('data-for', sp.id);
+        row.innerHTML = '<label>Name of this space <input type="text" maxlength="24" data-mc-name value="' + escapeHtml(sp.name) + '"></label>' +
+          (mcDefault(sp.id) ? '<button type="button" class="mc-btn" data-mc-reset>Put back the starting windows</button>' : '') +
+          (mcSpaces.length > 1 ? '<button type="button" class="mc-btn" data-mc-delete>Delete this space</button>' : '') +
+          '<span class="mc-edit-note">Drag a window to move it. Spaces are saved in this browser.</span>';
+      }
+      if (!show) row.removeAttribute('data-for');
+      row.hidden = !show;
+    }
+
+    // ---- Windows --------------------------------------------------------------
+    function mcTile(w){
+      var t = mcTiles[w.id];
+      if (t) { t.win = w; return t; }
+      var el = document.createElement('section');
+      el.className = 'mc-tile is-waiting';
+      el.setAttribute('data-mc-tile', w.id);
+      el.innerHTML = '<div class="mc-name"><span class="mc-icon" aria-hidden="true"></span><b></b><kbd class="mc-num" aria-hidden="true"></kbd>' +
+          '<span class="mc-move"><button type="button" data-mc-shift="-1">&#8249;</button><button type="button" data-mc-shift="1">&#8250;</button><button type="button" data-mc-remove>&times;</button></span></div>' +
+        '<div class="mc-screen"><div class="mc-frame-box" inert></div><div class="mc-wait"></div><button type="button" class="mc-hit" data-mc-open tabindex="-1"></button></div>';
+      mcStage.appendChild(el);
+      t = mcTiles[w.id] = { id: w.id, win: w, el: el, box: el.querySelector('.mc-frame-box'), frame: null, state: 'idle', mode: '', off: 0, dirty: false, k: 1, scroll: null, timer: null };
+      mcNameTile(t);
+      mcBindScroll(t, el.querySelector('.mc-hit'));
+      mcBindDrag(t);
+      return t;
+    }
+    function mcNameTile(t){
+      var label = mcLabel(t.win.q), tab = mcTabOf(t.win.q);
+      t.el.setAttribute('aria-label', label);
+      t.el.querySelector('.mc-name b').textContent = label;
+      t.el.querySelector('.mc-hit').setAttribute('aria-label', 'Open ' + label);
+      t.el.querySelector('[data-mc-shift="-1"]').setAttribute('aria-label', 'Move ' + label + ' earlier');
+      t.el.querySelector('[data-mc-shift="1"]').setAttribute('aria-label', 'Move ' + label + ' later');
+      t.el.querySelector('[data-mc-remove]').setAttribute('aria-label', 'Remove ' + label);
+      var icon = document.querySelector('#page-tab-' + tab + ' svg'), slot = t.el.querySelector('.mc-icon');
+      slot.innerHTML = '';
+      if (icon) slot.appendChild(icon.cloneNode(true));
+      if (t.frame) t.frame.title = label;
+    }
+    function mcSrc(q){ return window.location.pathname + '?' + q + '&embed=1'; }
+    function mcWaitText(t){
+      var box = t.el.querySelector('.mc-wait');
+      if (t.state === 'failed') stateInto(box, 'failed', { name: mcLabel(t.win.q), key: 'mc-' + t.id, detail: 'This window did not load.', retry: function(){ mcReload(t); } });
+      else box.innerHTML = '<span class="mc-spin" aria-hidden="true"></span><span>' + (t.state === 'idle' ? 'Waiting its turn' : 'Loading') + '</span>';
+      t.el.classList.toggle('is-waiting', t.state !== 'ready');
+      t.el.classList.toggle('is-failed', t.state === 'failed');
+    }
+    function mcSetState(t, state){
+      t.state = state;
+      clearTimeout(t.timer);
+      if (state === 'loading') t.timer = setTimeout(function(){ if (t.state === 'loading') { mcSetState(t, 'failed'); mcPump(); } }, 45000);
+      mcWaitText(t);
+    }
+    function mcLoad(t){
+      mcSetState(t, 'loading');
+      t.dirty = false;
+      if (t.frame){ try { t.frame.contentWindow.location.replace(mcSrc(t.win.q)); return; } catch (_) { t.frame.remove(); t.frame = null; } }
+      var f = document.createElement('iframe');
+      f.className = 'mc-frame';
+      f.name = 'mc-' + t.id;
+      f.title = mcLabel(t.win.q);
+      f.src = mcSrc(t.win.q);
+      f.addEventListener('load', function(){
+        var ok = false;
+        try { ok = !!f.contentDocument.getElementById('main-content'); } catch (_) {}
+        if (!ok) { mcSetState(t, 'failed'); mcPump(); }
+      });
+      t.frame = f;
+      t.box.appendChild(f);
+      mcSizeFrame(t);
+    }
+    // Two windows load at a time (one on a phone), in reading order.
+    function mcPump(){
+      if (!mcIsOn()) return;
+      var wins = mcCurWins(), room = mcSmall() ? 1 : 2;
+      if (mcOpenId) wins = wins.filter(function(w){ return w.id === mcOpenId; });
+      wins.forEach(function(w){ if (mcTile(w).state === 'loading') room--; });
+      wins.forEach(function(w){ var t = mcTile(w); if (room > 0 && t.state === 'idle') { room--; mcLoad(t); } });
+    }
+    // Load a window again where it stands: same address, same scroll position.
+    function mcReload(t){
+      mcReadAddress(t);
+      mcSetState(t, 'idle');
+      mcPump();
+    }
+    function mcReadAddress(t){
+      if (!t.frame || t.state !== 'ready') return;
+      try {
+        var fw = t.frame.contentWindow, q = mcCleanQ(fw.location.search.slice(1) || 'tab=home');
+        if (q && mcTabOf(q) !== mcTabOf(t.win.q)) t.win.y = null;
+        if (q) t.win.q = q;
+        // An open window is wider, so its place on the page means nothing here.
+        if (!t.scroll && t.id !== mcOpenId) t.win.y = mcPinned(t) ? null : Math.round(fw.scrollY) || null;
+      } catch (_) {}
+    }
+    // Put a window back where it was left. Its data arrives after the page does,
+    // so try until the page is long enough, or give up after eight seconds.
+    // A page whose picture sits lower down starts there.
+    var MC_START_AT = { heatmap: 'heatmap-root' };
+    // Where that picture's top is now, -1 when it is not drawn (or not a page with one).
+    function mcStartTop(t){
+      var w = t.frame.contentWindow, id = MC_START_AT[mcTabOf(t.win.q)], el = id ? w.document.getElementById(id) : null;
+      return el && el.getClientRects().length && el.offsetHeight > 200 ? Math.max(0, el.getBoundingClientRect().top + w.scrollY - 12) : -1;
+    }
+    function mcAtStart(t){
+      try { var top = mcStartTop(t); return top >= 0 && Math.abs(t.frame.contentWindow.scrollY - top) < 4; } catch (_) { return false; }
+    }
+    // Still meant to be on its picture: nobody has scrolled it, even if something
+    // that arrived late has pushed the picture down.
+    function mcPinned(t){
+      try { return mcAtStart(t) || (!t.moved && t.win.y == null && mcStartTop(t) >= 0); } catch (_) { return false; }
+    }
+    function mcScrollBack(t){
+      var w = t.frame.contentWindow, tries = 0, held = 0, put = -1;
+      clearInterval(t.scroll);
+      t.scroll = null;
+      if (!t.win.y && !MC_START_AT[mcTabOf(t.win.q)]) return;
+      if (t.win.y == null) t.moved = false;
+      t.scroll = setInterval(function(){
+        try {
+          var at = t.win.y == null ? mcStartTop(t) : t.win.y, y = w.scrollY;
+          // Once open it is the reader's to scroll.
+          var mine = t.id !== mcOpenId || put < 0 || Math.abs(y - put) < 3 || Math.abs(y - at) < 3;
+          if (mine && at >= 0) { w.scrollTo({ top: at, behavior: 'instant' }); put = w.scrollY; }
+          held = at >= 0 && Math.abs(put - at) < 3 ? held + 1 : 0;
+          if (mine && ++tries < 32 && held < 6) return;
+        } catch (_) {}
+        clearInterval(t.scroll);
+        t.scroll = null;
+      }, 250);
+    }
+    function mcReadAddresses(cur){
+      Object.keys(mcTiles).forEach(function(id){ mcReadAddress(mcTiles[id]); });
+      if (cur) mcCur = cur;
+      mcSave();
+    }
+    // The page inside is trimmed (its title, menus and explainers put away)
+    // while the window is small. Done here and now, so it can be measured.
+    function mcTrim(t, small){ try { t.frame.contentDocument.documentElement.classList.toggle('mc-view', small); } catch (_) {} }
+    function mcSetMode(t, mode){
+      t.mode = mode;
+      if (t.frame && t.state === 'ready') mcTrim(t, mode !== 'open');
+      if (t.frame && t.state === 'ready') try { t.frame.contentWindow.postMessage({ stonksPane: mode }, window.location.origin); } catch (_) {}
+    }
+    // Every window on screen runs. One out of sight (behind an open window, in
+    // another space) rests after half a minute, so a quick look at one page does
+    // not make the others fetch everything again.
+    var MC_REST = 30000, mcRest = null;
+    function mcModes(){
+      var on = mcIsOn(), here = {}, soon = false;
+      if (on) mcCurWins().forEach(function(w){ here[w.id] = 1; });
+      Object.keys(mcTiles).forEach(function(id){
+        var t = mcTiles[id], mode = !here[id] ? 'sleep' : !mcOpenId ? 'view' : id === mcOpenId ? 'open' : 'sleep';
+        t.el.classList.toggle('is-off', !here[id]);
+        if (mode !== 'sleep') t.off = 0;
+        else {
+          if (!t.off) t.off = Date.now();
+          if (t.mode !== 'sleep' && Date.now() - t.off < MC_REST) { soon = true; return; }
+        }
+        if (t.mode !== mode) mcSetMode(t, mode);
+        if (mode === 'view' && t.dirty && t.state === 'ready') mcReload(t);
+      });
+      clearTimeout(mcRest);
+      mcRest = soon ? setTimeout(mcModes, MC_REST) : null;
+      if (!mcSweep && Object.keys(mcTiles).length) mcSweep = setInterval(mcSweepNow, 30000);
+    }
+    // Close windows nobody has looked at for five minutes (one on a phone).
+    function mcSweepNow(){
+      var keep = mcSmall() ? 60000 : 300000, here = {};
+      if (mcIsOn()) mcCurWins().forEach(function(w){ here[w.id] = 1; });
+      Object.keys(mcTiles).forEach(function(id){ var t = mcTiles[id]; if (!here[id] && t.off && Date.now() - t.off > keep) mcDrop(t); });
+      if (mcIsOn()) mcFresh();
+      if (mcIsOn() && !mcOpenId) mcCurWins().forEach(function(w){ var t = mcTiles[w.id]; if (t && t.state === 'ready' && !t.scroll && mcPinned(t) && !mcAtStart(t)) mcScrollBack(t); });
+      if (!Object.keys(mcTiles).length) { clearInterval(mcSweep); mcSweep = null; }
+    }
+    function mcDrop(t){
+      clearTimeout(t.timer);
+      clearInterval(t.scroll);
+      t.el.remove();
+      delete mcTiles[t.id];
+    }
+
+    // ---- Layout ---------------------------------------------------------------
+    // Rows and columns that make the smallest window as large as possible. A
+    // short last row stretches, so no space is wasted.
+    function mcRects(n, W, H, gap, bar){
+      var best = null;
+      for (var rows = 1; rows <= n; rows++){
+        var base = Math.floor(n / rows), extra = n % rows, most = base + (extra ? 1 : 0);
+        var h = (H - gap * (rows - 1)) / rows, w = (W - gap * (most - 1)) / most, score = Math.min(w / 1.25, h - bar);
+        if (!best || score > best.score) best = { rows: rows, base: base, extra: extra, h: h, score: score };
+      }
+      var out = [];
+      for (var r = 0; best && r < best.rows; r++){
+        var cols = best.base + (r < best.extra ? 1 : 0), cw = (W - gap * (cols - 1)) / cols;
+        for (var c = 0; c < cols; c++) out.push({ x: c * (cw + gap), y: r * (best.h + gap), w: cw, h: best.h });
+      }
+      return out;
+    }
+    function mcSizeFrame(t){
+      if (!t.frame) return;
+      var open = t.id === mcOpenId, w = t.box.clientWidth, h = t.box.clientHeight;
+      if (!w || !h) return;
+      // A window keeps a real page width (never under a phone's), then shrinks.
+      var vw = open ? w : Math.max(390, Math.round(w / MC_SCALE[mcSize]));
+      // A new width moves everything on the page: a picture that was in place
+      // is put back in place.
+      var pinned = t.vw && t.vw !== vw && t.state === 'ready' && !t.scroll && (t.id === mcOpenId ? mcAtStart(t) : mcPinned(t));
+      t.k = w / vw;
+      t.vw = vw;
+      t.frame.style.width = vw + 'px';
+      t.frame.style.height = Math.ceil(h / t.k) + 'px';
+      t.frame.style.transform = t.k === 1 ? 'none' : 'scale(' + t.k + ')';
+      if (pinned) { t.win.y = null; mcScrollBack(t); }
+    }
+    function mcLayout(){
+      if (!mcStage) return;
+      var wins = mcCurWins(), W = mcStage.clientWidth, H = mcStage.clientHeight, small = mcSmall();
+      var rects = mcRects(wins.length, W, H, small ? 8 : 12, small ? 26 : 32);
+      wins.forEach(function(w, i){
+        var t = mcTile(w), r = w.id === mcOpenId ? { x: 0, y: 0, w: W, h: H } : rects[i], s = t.el.style;
+        s.left = r.x + 'px'; s.top = r.y + 'px'; s.width = r.w + 'px'; s.height = r.h + 'px';
+        t.el.classList.toggle('is-open', w.id === mcOpenId);
+        t.el.querySelector('[data-mc-shift="-1"]').disabled = i === 0;
+        t.el.querySelector('[data-mc-shift="1"]').disabled = i === wins.length - 1;
+        t.el.querySelector('.mc-num').textContent = i + 1;
+        mcSizeFrame(t);
+      });
+      var empty = mcStage.querySelector('.mc-empty');
+      if (!wins.length && !empty){
+        empty = document.createElement('div');
+        empty.className = 'mc-empty';
+        mcStage.appendChild(empty);
+      }
+      if (empty && wins.length) empty.remove();
+      else if (empty) empty.innerHTML = mcCur === 'recent'
+        ? '<p>Pages you open show up here.</p>'
+        : '<p>No windows in this space yet.</p><button type="button" class="mc-btn" data-mc-add2>Add a window</button>';
+      mcRove();
+    }
+    // Arrow keys move between windows; Tab reaches the one that is current.
+    function mcHit(id){ return mcTiles[id] ? mcTiles[id].el.querySelector('.mc-hit') : null; }
+    function mcRove(id){
+      var wins = mcCurWins(), keep = id || '';
+      if (!keep) wins.forEach(function(w){ var h = mcHit(w.id); if (h && h.tabIndex === 0) keep = w.id; });
+      if (!mcWinById(keep)) keep = wins.length ? wins[0].id : '';
+      wins.forEach(function(w){ var h = mcHit(w.id); if (h) h.tabIndex = w.id === keep ? 0 : -1; });
+      return keep;
+    }
+    function mcOnTileKey(ev){
+      var hit = ev.target && ev.target.closest ? ev.target.closest('.mc-hit') : null;
+      if (!hit || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      var wins = mcCurWins(), id = hit.closest('[data-mc-tile]').getAttribute('data-mc-tile'), at = -1, to = -1;
+      wins.forEach(function(w, i){ if (w.id === id) at = i; });
+      if (ev.key === 'ArrowRight') to = at + 1;
+      else if (ev.key === 'ArrowLeft') to = at - 1;
+      else if (ev.key === 'Home') to = 0;
+      else if (ev.key === 'End') to = wins.length - 1;
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){
+        // The nearest window in the next row that way.
+        var a = hit.getBoundingClientRect(), best = Infinity, dir = ev.key === 'ArrowDown' ? 1 : -1;
+        wins.forEach(function(w, i){
+          var b = mcHit(w.id).getBoundingClientRect(), dy = (b.top - a.top) * dir;
+          var d = dy > 4 ? dy * 4 + Math.abs(b.left + b.width / 2 - a.left - a.width / 2) : Infinity;
+          if (d < best) { best = d; to = i; }
+        });
+      } else return;
+      ev.preventDefault();
+      if (!wins[to]) return;
+      mcRove(wins[to].id);
+      mcHit(wins[to].id).focus();
+    }
+    // The page inside a small window scrolls under the wheel or a finger.
+    function mcBindScroll(t, hit){
+      function by(px){ clearInterval(t.scroll); t.scroll = null; t.moved = true; try { t.frame.contentWindow.scrollBy({ top: px / t.k, left: 0, behavior: 'instant' }); } catch (_) {} }
+      hit.addEventListener('wheel', function(ev){
+        if (ev.ctrlKey || !t.frame) return;
+        ev.preventDefault();
+        by(ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY);
+      }, { passive: false });
+      var last = null, moved = 0;
+      hit.addEventListener('pointerdown', function(ev){ last = ev.pointerType === 'mouse' || mcEditing ? null : ev.clientY; moved = 0; });
+      hit.addEventListener('pointermove', function(ev){
+        if (last == null) return;
+        moved += Math.abs(ev.clientY - last);
+        if (moved > 8) by(last - ev.clientY);
+        last = ev.clientY;
+      });
+      ['pointerup', 'pointercancel'].forEach(function(k){ hit.addEventListener(k, function(){ last = null; }); });
+      hit.addEventListener('click', function(ev){ if (moved > 8) { ev.stopPropagation(); ev.preventDefault(); } moved = 0; });
+    }
+
+    // Drag a window onto another one's place: by its name with a mouse at any
+    // time, and by any part of it, with a finger too, while editing. The places
+    // stay where they are, so the others only step aside.
+    function mcBindDrag(t){
+      var grab = null, live = false, spots = null;
+      function move(ev){
+        if (!grab) return;
+        if (!live){
+          if (Math.abs(ev.clientX - grab.x) + Math.abs(ev.clientY - grab.y) < 7) return;
+          live = true;
+          mcUndoClear();
+          spots = mcRects(mcCurWins().length, mcStage.clientWidth, mcStage.clientHeight, mcSmall() ? 8 : 12, mcSmall() ? 26 : 32);
+          try { t.el.setPointerCapture(ev.pointerId); } catch (_) {}
+          t.el.classList.add('is-dragging');
+          mcHost.classList.add('is-arranging');
+        }
+        ev.preventDefault();
+        var sp = mcEditable(), box = mcStage.getBoundingClientRect(), x = ev.clientX - box.left, y = ev.clientY - box.top, at = mcIndexOf(t.id), to = -1;
+        spots.forEach(function(r, i){ if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) to = i; });
+        if (sp && at >= 0 && to >= 0 && to !== at) { sp.w.splice(to, 0, sp.w.splice(at, 1)[0]); mcLayout(); }
+        // Held at the same point of the window, even when its new place is a different size.
+        t.el.style.transform = 'translate(' + (x - grab.fx * t.el.offsetWidth - t.el.offsetLeft) + 'px,' + (y - grab.fy * t.el.offsetHeight - t.el.offsetTop) + 'px)';
+      }
+      function drop(){
+        if (live){
+          t.el.classList.remove('is-dragging');
+          mcHost.classList.remove('is-arranging');
+          t.el.style.transform = '';
+          t.dragged = true;
+          setTimeout(function(){ t.dragged = false; }, 50);
+          mcSave();
+          mcSay(mcLabel(t.win.q) + ' is window ' + (mcIndexOf(t.id) + 1) + ' of ' + mcCurWins().length + '.');
+        }
+        grab = null;
+        live = false;
+      }
+      t.el.addEventListener('pointerdown', function(ev){
+        if (ev.button || mcOpenId || !mcEditable() || mcCurWins().length < 2 || ev.target.closest('.mc-move, .mc-wait button')) return;
+        if (!mcEditing && !(ev.pointerType === 'mouse' && ev.target.closest('.mc-name'))) return;
+        var b = t.el.getBoundingClientRect();
+        grab = { x: ev.clientX, y: ev.clientY, fx: (ev.clientX - b.left) / b.width, fy: (ev.clientY - b.top) / b.height };
+      });
+      t.el.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel'].forEach(function(k){ t.el.addEventListener(k, drop); });
+      // A finger starts out held by the part it landed on; its handing over to
+      // the window is not the end of the drag.
+      t.el.addEventListener('lostpointercapture', function(ev){ if (ev.target === t.el) drop(); });
+      t.el.addEventListener('click', function(ev){ if (t.dragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+    }
+
+    // ---- Jump in and back -------------------------------------------------------
+    // The page keeps its place through a change of size: find the piece of it at
+    // a point of the window, and afterwards put that piece back there.
+    function mcSpot(t, fx, fy){
+      try {
+        var w = t.frame.contentWindow, x = w.innerWidth * fx, y = w.innerHeight * fy, el = null, kids, r, i, next;
+        kids = w.document.querySelectorAll('.page-pane');
+        for (i = 0; i < kids.length; i++) if (kids[i].getClientRects().length) next = kids[i];
+        while (next){
+          el = next; next = null;
+          if (el.tagName === 'TR' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') break;
+          for (i = 0, kids = el.children; i < kids.length && !next; i++){
+            r = kids[i].getBoundingClientRect();
+            if (r.width && r.top <= y && r.bottom > y && r.left <= x && r.right > x) next = kids[i];
+          }
+        }
+        if (!el) return null;
+        r = el.getBoundingClientRect();
+        return { el: el, part: Math.min(1, Math.max(0, (y - r.top) / (r.height || 1))), fy: fy, top: w.scrollY < 5 };
+      } catch (_) { return null; }
+    }
+    // Charts redraw a moment after the size changes, so settle it three times,
+    // unless the page has been scrolled since.
+    function mcToSpot(t, spot){
+      var set = null, turn = 0;
+      function go(){
+        if (!t.frame || t.scroll || !spot) return;
+        try {
+          var w = t.frame.contentWindow, r = spot.el.getBoundingClientRect(), y = r.top + spot.part * r.height + w.scrollY;
+          if (set !== null && Math.abs(w.scrollY - set) > 2) return;
+          // Already at the top and still in view there: stay at the top.
+          y = spot.top && y < w.innerHeight * 0.85 ? 0 : Math.max(0, y - w.innerHeight * spot.fy);
+          w.scrollTo({ top: y, behavior: 'instant' });
+          t.put = set = w.scrollY;
+        } catch (_) { return; }
+        if (turn < 2) setTimeout(go, [120, 380][turn++]);
+      }
+      go();
+    }
+    // Leaving an open window: back to where the small one was, or to what was on
+    // screen if the page was read further.
+    function mcPutAway(t){
+      var y = -1, spot = null;
+      try { y = t.frame.contentWindow.scrollY; } catch (_) {}
+      if (y < 5 || mcAtStart(t)) t.win.y = null;
+      else if (!(Math.abs(y - t.put) < 5 && t.from === mcTabOf(t.win.q))) spot = mcSpot(t, 0.5, 0.1);
+      mcTrim(t, true);
+      return function(){
+        if (spot) { clearInterval(t.scroll); t.scroll = null; t.moved = true; mcToSpot(t, spot); return; }
+        if (t.win.y || MC_START_AT[mcTabOf(t.win.q)]) mcScrollBack(t);
+        else try { t.frame.contentWindow.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) {}
+      };
+    }
+    function mcFlip(el, from, done){
+      var to = el.getBoundingClientRect();
+      if (mcStill() || !el.animate || !from || !from.width || !to.width) { done(); return; }
+      var a = el.animate([
+        { transformOrigin: '0 0', transform: 'translate(' + (from.left - to.left) + 'px,' + (from.top - to.top) + 'px) scale(' + from.width / to.width + ',' + from.height / to.height + ')' },
+        { transformOrigin: '0 0', transform: 'none' }
+      ], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      a.onfinish = a.oncancel = done;
+    }
+    function mcIndexOf(id){ var at = -1; mcCurWins().forEach(function(w, i){ if (w.id === id) at = i; }); return at; }
+    // quiet: the address bar already says so (Back, Forward, a reload).
+    // at: where in the window it was tapped, as parts of its width and height.
+    function mcJump(id, quiet, at){
+      var w = mcWinById(id);
+      if (!w || mcOpenId === id) return;
+      var t = mcTile(w), from = mcOpenId ? null : t.el.getBoundingClientRect(), prev = mcOpenId && mcTiles[mcOpenId], back = null, spot = null, home = t.state === 'ready' && mcPinned(t);
+      mcPicker(false);
+      if (prev) { mcReadAddress(prev); prev.box.inert = true; back = mcPutAway(prev); }
+      if (t.state === 'ready') { mcReadAddress(t); clearInterval(t.scroll); t.scroll = null; if (!home) spot = mcSpot(t, at ? at.x : 0.5, at ? at.y : 0.1); }
+      t.from = mcTabOf(w.q);
+      t.put = -9;
+      mcOpenId = id;
+      mcHost.classList.add('has-open');
+      mcRenderBar();
+      mcLayout();
+      mcModes();
+      if (back) back();
+      mcToSpot(t, spot);
+      if (home && !t.scroll) mcScrollBack(t);
+      mcPump();
+      t.box.inert = false;
+      t.el.classList.add('is-moving');
+      mcFlip(t.el, from, function(){ t.el.classList.remove('is-moving'); });
+      try { t.frame.contentWindow.focus(); } catch (_) {}
+      if (!quiet){
+        var mark = { mcWin: mcIndexOf(id), mcSpace: mcCur };
+        try { if (history.state && typeof history.state.mcWin === 'number') history.replaceState(mark, ''); else history.pushState(mark, ''); } catch (_) {}
+      }
+      mcSay(mcLabel(w.q) + ' is open. Press Escape for all windows.');
+    }
+    function mcBack(quiet){
+      if (!mcOpenId) return;
+      // Our own history step: let Back undo it, and popstate lands here again.
+      if (!quiet && history.state && typeof history.state.mcWin === 'number') { history.back(); return; }
+      var t = mcTiles[mcOpenId], from = t && t.el.getBoundingClientRect(), id = mcOpenId, back = null;
+      if (t) { mcReadAddress(t); mcNameTile(t); t.box.inert = true; if (t.state === 'ready') back = mcPutAway(t); }
+      mcOpenId = '';
+      mcHost.classList.remove('has-open');
+      mcRenderBar();
+      mcLayout();
+      if (back) back();
+      if (t) { t.el.classList.add('is-moving'); mcFlip(t.el, from, function(){ t.el.classList.remove('is-moving'); }); }
+      mcModes();
+      mcPump();
+      mcSave();
+      if (mcIsOn()) { mcRove(id); var hit = mcHit(id); if (hit) hit.focus({ preventScroll: true }); mcSay('All windows'); }
+    }
+    function mcStep(by){
+      var wins = mcCurWins(), at = mcIndexOf(mcOpenId);
+      if (at < 0 || wins.length < 2) return;
+      mcJump(wins[(at + by + wins.length) % wins.length].id);
+    }
+    // Open the window's page as the normal full page, at the same address.
+    function mcFull(){
+      var t = mcTiles[mcOpenId];
+      if (!t) return;
+      mcReadAddress(t);
+      mcFullTo(t.win.q);
+    }
+    function mcFullTo(q){
+      mcSave();
+      try { history.pushState(null, '', window.location.pathname + '?' + q); } catch (_) {}
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      try { window.scrollTo(0, 0); } catch (_) {}
+    }
+
+    // ---- Spaces and editing -------------------------------------------------------
+    function mcShowSpace(id){
+      if (id === 'recent') mcReadRecent();
+      if (id !== 'recent' && !mcSpaceById(id)) return;
+      if (id !== mcCur) mcEditing = false;
+      if (mcUndo && mcUndo.cur !== id) mcUndoClear();
+      mcReadAddresses(id);
+      mcRedraw();
+    }
+    function mcRedraw(){
+      mcRenderBar();
+      mcLayout();
+      mcModes();
+      mcPump();
+    }
+    function mcEditable(){ return mcSpaceById(mcCur); }
+    // Nothing here asks "are you sure": taking away a window or a space can be
+    // undone for ten seconds instead.
+    function mcKeep(){ mcReadAddresses(); return { cur: mcCur, editing: mcEditing, spaces: mcSpaces.map(function(s){ return { id: s.id, name: s.name, w: s.w.slice() }; }) }; }
+    function mcOffer(kept, text){
+      mcUndo = kept;
+      var box = mcHost.querySelector('.mc-toast');
+      box.querySelector('span').textContent = text;
+      box.hidden = false;
+      clearTimeout(mcUndoTimer);
+      mcUndoTimer = setTimeout(function wait(){ if (box.contains(document.activeElement) || box.matches(':hover')) mcUndoTimer = setTimeout(wait, 2000); else mcUndoClear(); }, 10000);
+      mcSay(text + ' Undo is available.');
+    }
+    function mcUndoClear(){
+      clearTimeout(mcUndoTimer);
+      mcUndo = null;
+      if (mcHost) mcHost.querySelector('.mc-toast').hidden = true;
+    }
+    function mcUndoNow(){
+      var u = mcUndo;
+      if (!u) return;
+      mcUndoClear();
+      mcSpaces = u.spaces;
+      mcCur = u.cur;
+      mcEditing = u.editing;
+      mcHost.querySelector('.mc-edit').removeAttribute('data-for');
+      mcSave();
+      mcRedraw();
+      mcFocusSpace();
+      mcSay('Put back.');
+    }
+    function mcAddQ(q){
+      var sp = mcEditable();
+      q = mcCleanQ(q);
+      if (!sp || !q) return;
+      if (sp.w.length >= MC_MAX) { mcSay('A space holds ' + MC_MAX + ' windows at most.'); return; }
+      mcUndoClear();
+      sp.w.push(mcWin(q));
+      mcSave();
+      mcRedraw();
+      mcSay(mcLabel(q) + ' added.');
+    }
+    function mcRemove(id){
+      var sp = mcEditable(), t = mcTiles[id];
+      var gone = mcWinById(id);
+      if (!sp || !gone) return;
+      var kept = mcKeep(), at = mcIndexOf(id);
+      sp.w = sp.w.filter(function(w){ return w.id !== id; });
+      if (t) mcDrop(t);
+      mcSave();
+      mcRedraw();
+      mcPickerRedraw();
+      mcOffer(kept, mcLabel(gone.q) + ' removed.');
+      // Focus goes to the window that took its place.
+      var next = sp.w[Math.min(at, sp.w.length - 1)], btn = next && mcTiles[next.id].el.querySelector('[data-mc-remove]');
+      if (btn && btn.getClientRects().length) btn.focus();
+    }
+    // A starting space that was deleted can be put in an empty one.
+    function mcFill(id){
+      var sp = mcEditable(), d = mcDefault(id);
+      if (!sp || !d || sp.w.length) return;
+      mcUndoClear();
+      sp.w = mcFromDefault(d).w;
+      if (/^Space [0-9]+$/.test(sp.name)) sp.name = d.name;
+      mcHost.querySelector('.mc-edit').removeAttribute('data-for');
+      mcEditing = false;
+      mcPicker(false);
+      mcSave();
+      mcRedraw();
+      mcFocusSpace();
+    }
+    function mcShift(id, by){
+      var sp = mcEditable(), at = mcIndexOf(id), to = at + by;
+      if (!sp || at < 0 || to < 0 || to >= sp.w.length) return;
+      mcUndoClear();
+      var w = sp.w.splice(at, 1)[0];
+      sp.w.splice(to, 0, w);
+      mcSave();
+      mcLayout();
+      mcSay(mcLabel(w.q) + ' is window ' + (to + 1) + ' of ' + sp.w.length + '.');
+      var btn = mcTiles[id].el.querySelector('[data-mc-shift="' + by + '"]');
+      if (btn.disabled) btn = mcTiles[id].el.querySelector('[data-mc-shift="' + (-by) + '"]');
+      btn.focus();
+    }
+    function mcNewSpace(name, qs){
+      var id = 's' + Date.now().toString(36);
+      mcUndoClear();
+      mcSpaces.push({ id: id, name: name, w: mcWins(qs) });
+      mcShowSpace(id);
+      mcEditing = true;
+      mcRedraw();
+      if (!qs.length) mcPicker(true);
+    }
+
+    // ---- Add a window ---------------------------------------------------------------
+    function mcPickerHtml(find){
+      var sp = mcEditable(), have = {}, text = String(find || '').trim().toLowerCase(), full = sp && sp.w.length >= MC_MAX;
+      if (sp) sp.w.forEach(function(w){ have[mcTabOf(w.q)] = 1; });
+      // How well a page fits the words typed: its name first, its older names last.
+      function fit(it){
+        var name = String(it[1]).toLowerCase(), also = String(it[2] || '').toLowerCase();
+        return name.indexOf(text) === 0 ? 0 : (' ' + name).indexOf(' ' + text) >= 0 ? 1 : name.indexOf(text) >= 0 ? 2 : (' ' + also).indexOf(' ' + text) >= 0 ? 3 : text.length > 2 && also.indexOf(text) >= 0 ? 4 : 9;
+      }
+      function btn(q, label, sub){ return '<button type="button" class="mc-pick" data-mc-pick="' + escapeHtml(q) + '"' + (full ? ' disabled' : '') + '>' + escapeHtml(label) + (sub ? '<small>' + escapeHtml(sub) + '</small>' : '') + '</button>'; }
+      var out = full ? '<p class="mc-pick-note">This space is full. Remove a window to add another.</p>' : '';
+      if (sp && !sp.w.length && !text) out += '<h3>Start with a ready-made set</h3><div class="mc-sets">' + MC_DEFAULTS.map(function(d){ return '<button type="button" class="mc-btn" data-mc-fill="' + d.id + '">' + escapeHtml(d.name) + '</button>'; }).join('') + '</div>';
+      var syms = text ? (MANIFEST.symbols || []).map(function(s){
+        var low = String(s).toLowerCase(), name = STOCK_PAGE.nameOf(s) || '';
+        return [low === text ? 0 : low.indexOf(text) === 0 ? 1 : text.length > 2 && (' ' + name.toLowerCase()).indexOf(' ' + text) >= 0 ? 2 : 9, s, name];
+      }).filter(function(x){ return x[0] < 9; }).sort(function(a, b){ return a[0] - b[0]; }).slice(0, 6) : [];
+      var stocks = syms.length ? '<h3>Stocks</h3><div>' + syms.map(function(x){ return btn('tab=stock&s=' + encodeURIComponent(x[1]), x[1], x[2] || 'stock page'); }).join('') + '</div>' : '';
+      var hits = [];
+      wfVisibleSections().forEach(function(sec){
+        var items = wfSectionItems(sec).filter(function(it){ return it[0] !== MC_ID; });
+        if (text) items.forEach(function(it){ var f = fit(it); if (f < 9) hits.push([f, it, sec[1]]); });
+        else if (items.length) out += '<h3>' + escapeHtml(sec[1]) + '</h3><div>' + items.map(function(it){ return btn('tab=' + it[0], it[1], have[it[0]] ? 'already here' : ''); }).join('') + '</div>';
+      });
+      hits.sort(function(a, b){ return a[0] - b[0]; });
+      var pages = hits.length ? '<h3>Pages</h3><div>' + hits.map(function(h){ return btn('tab=' + h[1][0], h[1][1], have[h[1][0]] ? 'already here' : h[2]); }).join('') + '</div>' : '';
+      // A ticker typed in full leads; otherwise a page with that name does.
+      if (text) out += syms.length && (!syms[0][0] || !hits.length || hits[0][0] > 1) ? stocks + pages : pages + stocks;
+      // The one Enter adds is marked.
+      return (text ? out.replace('class="mc-pick"', 'class="mc-pick is-first"') : out) || '<p class="mc-pick-note">No page or stock matches.</p>';
+    }
+    function mcPicker(open){
+      if (!mcHost) return;
+      var box = mcHost.querySelector('.mc-picker'), was = !box.hidden;
+      box.hidden = !open;
+      mcHost.querySelector('[data-mc-add]').setAttribute('aria-expanded', String(!!open));
+      if (open){
+        box.innerHTML = '<div class="mc-pick-head"><input type="search" data-mc-find placeholder="Find a page or a stock" aria-label="Find a page or a stock" autocomplete="off" spellcheck="false"><button type="button" class="mc-btn" data-mc-picked>Done</button></div><div class="mc-pick-list">' + mcPickerHtml('') + '</div>';
+        if (!mcSmall()) box.querySelector('input').focus();
+        // Company names, so "nvidia" finds NVDA (the Heatmap's own file).
+        STOCK_PAGE.names().then(function(){ var find = box.querySelector('[data-mc-find]'); if (find && find.value && document.activeElement === find) mcPickerRedraw(); });
+      } else if (was) { box.innerHTML = ''; var add = mcHost.querySelector('[data-mc-add]'); if (mcIsOn() && !mcOpenId && !add.hidden) add.focus(); }
+    }
+    function mcPickerRedraw(){
+      var box = mcHost.querySelector('.mc-picker'), list = box.querySelector('.mc-pick-list');
+      if (box.hidden) return;
+      var top = list.scrollTop;
+      list.innerHTML = mcPickerHtml(box.querySelector('[data-mc-find]').value);
+      list.scrollTop = top;
+    }
+    // Enter in the search adds the first match; up and down walk the list.
+    function mcOnPickKey(ev){
+      var t = ev.target, box = mcHost.querySelector('.mc-picker');
+      if (box.hidden || !box.contains(t) || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+      var all = Array.prototype.slice.call(box.querySelectorAll('.mc-pick:not(:disabled)')), find = box.querySelector('[data-mc-find]');
+      if (ev.key === 'Enter' && t === find && find.value.trim() && all[0]) { ev.preventDefault(); all[0].click(); find.focus(); find.select(); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault();
+      var next = t === find ? (ev.key === 'ArrowDown' ? all[0] : null) : all[all.indexOf(t) + (ev.key === 'ArrowDown' ? 1 : -1)] || (ev.key === 'ArrowUp' ? find : null);
+      if (next) next.focus();
+    }
+
+    // ---- Refresh, and leaving it up on a screen ----------------------------------
+    // The same as new data arriving: two windows at a time, from one start-up read.
+    var mcAsked = 0;
+    function mcRefresh(){
+      if (Date.now() - mcAsked < 4000) return;
+      mcAsked = Date.now();
+      MC_START = null;
+      mcCurWins().forEach(function(w){
+        var t = mcTiles[w.id];
+        if (!t || (mcOpenId && mcOpenId !== w.id)) return;
+        if (t.state === 'failed') mcReload(t);
+        else if (t.state === 'ready') { if (mcOpenId) mcReload(t); else t.dirty = true; }
+      });
+      mcModes();
+      mcSay(mcOpenId ? 'Refreshing this window' : 'Refreshing every window');
+    }
+    // Full screen puts the site header away too, and keeps the screen from
+    // turning off (where the browser allows it) until it is left.
+    var mcAwake = null;
+    function mcBigOn(){ return !!document.fullscreenElement; }
+    function mcCanBig(){ return !!(document.fullscreenEnabled && document.documentElement.requestFullscreen); }
+    function mcStayAwake(){
+      if (!mcBigOn() || !mcIsOn() || mcAwake || document.hidden || !navigator.wakeLock) return;
+      navigator.wakeLock.request('screen').then(function(lock){
+        if (!mcBigOn() || !mcIsOn()) { lock.release(); return; }
+        mcAwake = lock;
+        lock.addEventListener('release', function(){ if (mcAwake === lock) mcAwake = null; });
+      }).catch(function(){});
+    }
+    function mcBigBar(){
+      var b = mcHost.querySelector('[data-mc-big]'), on = mcBigOn(), text = on ? 'Leave full screen' : 'Full screen';
+      b.hidden = !mcCanBig();
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', text);
+      b.title = on ? 'Leave full screen (Esc)' : 'Full screen, and keep the screen on';
+      if (b.getAttribute('data-on') !== String(on)) { b.setAttribute('data-on', String(on)); b.innerHTML = mcIcon(on ? 'less' : 'big'); }
+    }
+    function mcBig(){
+      var p = mcBigOn() ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      if (p && p.catch) p.catch(function(){});
+    }
+    function mcBigChanged(){
+      document.body.classList.toggle('mc-big', mcBigOn() && mcIsOn());
+      if (mcAwake && !(mcBigOn() && mcIsOn())) { mcAwake.release(); mcAwake = null; }
+      mcStayAwake();
+      if (mcHost && mcIsOn()) { mcPlace(); mcBigBar(); mcLayout(); }
+    }
+
+    // ---- Clicks and keys --------------------------------------------------------------
+    function mcOnInput(ev){
+      var t = ev.target;
+      if (t.hasAttribute('data-mc-find')) { mcPickerRedraw(); mcHost.querySelector('.mc-pick-list').scrollTop = 0; }
+      else if (t.hasAttribute('data-mc-name')){
+        var sp = mcEditable();
+        if (!sp) return;
+        mcUndoClear();
+        sp.name = t.value.trim().slice(0, 24) || 'Space';
+        mcSave();
+        mcRenderBar();
+      }
+    }
+    function mcOnClick(ev){
+      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null, tile = ev.target && ev.target.closest ? ev.target.closest('[data-mc-tile]') : null;
+      var id = tile ? tile.getAttribute('data-mc-tile') : '', picking = !mcHost.querySelector('.mc-picker').hidden && !ev.target.closest('.mc-picker');
+      function has(k){ return !!b && b.hasAttribute(k); }
+      // With the list of pages up, a tap outside it only puts it away.
+      if (picking && (!b || has('data-mc-open'))) { mcPicker(false); return; }
+      if (!b) { if (tile && !mcEditing && ev.target.closest('.mc-name')) mcJump(id); return; }
+      if (has('data-mc-open')) {
+        var box = b.getBoundingClientRect();
+        // Enter and Space also click, with no place of their own.
+        mcJump(id, false, ev.detail ? { x: (ev.clientX - box.left) / box.width, y: (ev.clientY - box.top) / box.height } : null);
+      }
+      else if (has('data-mc-space')) { mcPicker(false); mcShowSpace(b.getAttribute('data-mc-space')); mcFocusSpace(); }
+      else if (has('data-mc-new')) mcNewSpace('Space ' + (mcSpaces.length + 1), []);
+      else if (has('data-mc-size')) { mcSize = b.getAttribute('data-mc-size'); mcSave(); mcRenderBar(); mcLayout(); }
+      else if (has('data-mc-add') || has('data-mc-add2')) mcPicker(mcHost.querySelector('.mc-picker').hidden);
+      else if (has('data-mc-picked')) mcPicker(false);
+      else if (has('data-mc-fill')) mcFill(b.getAttribute('data-mc-fill'));
+      else if (has('data-mc-undo')) mcUndoNow();
+      else if (has('data-mc-refresh')) mcRefresh();
+      else if (has('data-mc-big')) mcBig();
+      else if (has('data-mc-pick')) { mcAddQ(b.getAttribute('data-mc-pick')); mcPickerRedraw(); }
+      else if (has('data-mc-edit')) {
+        if (mcCur === 'recent') mcNewSpace('My pages', mcRecent.map(function(w){ return w.q; }));
+        else { mcEditing = !mcEditing; mcRedraw(); }
+      }
+      else if (has('data-mc-shift')) mcShift(id, Number(b.getAttribute('data-mc-shift')));
+      else if (has('data-mc-remove')) mcRemove(id);
+      else if (has('data-mc-reset')) {
+        var sp = mcEditable(), d = sp && mcDefault(sp.id);
+        if (d) {
+          var before = mcKeep();
+          sp.w.forEach(function(w){ if (mcTiles[w.id]) mcDrop(mcTiles[w.id]); });
+          sp.w = mcFromDefault(d).w;
+          mcSave(); mcRedraw();
+          mcOffer(before, 'The starting windows are back.');
+        }
+      }
+      else if (has('data-mc-delete')) {
+        var gone = mcEditable();
+        if (gone && mcSpaces.length > 1) {
+          var whole = mcKeep();
+          gone.w.forEach(function(w){ if (mcTiles[w.id]) mcDrop(mcTiles[w.id]); });
+          mcSpaces = mcSpaces.filter(function(s){ return s !== gone; });
+          mcEditing = false;
+          mcCur = mcSpaces[0].id;
+          mcSave(); mcRedraw(); mcFocusSpace();
+          mcOffer(whole, gone.name + ' deleted.');
+        }
+      }
+      else if (has('data-mc-back')) mcBack();
+      else if (has('data-mc-step')) mcStep(Number(b.getAttribute('data-mc-step')));
+      else if (has('data-mc-full')) mcFull();
+      else if (has('data-mc-exit')) mcExit();
+    }
+    function mcFocusSpace(){ var on = mcHost.querySelector('.mc-space[aria-pressed="true"]'); if (on) on.focus(); }
+    function mcExit(){ selectTab(mcFrom && mcFrom !== MC_ID && wfAllowed(mcFrom) ? mcFrom : 'home'); }
+    function mcToggleNow(){ if (mcIsOn()) mcExit(); else if (HAS_OWNER_ACCESS) selectTab(MC_ID); }
+    // One step back: the picker, then the open window, then editing, then the page.
+    function mcEscape(){
+      if (!mcHost.querySelector('.mc-picker').hidden) mcPicker(false);
+      else if (mcOpenId) mcBack();
+      else if (mcEditing) { mcEditing = false; mcRedraw(); }
+      else mcExit();
+    }
+    if (!IS_EMBED && HAS_OWNER_ACCESS){
+      if (mcToggle) mcToggle.addEventListener('click', function(){ closeWorkspaceSettings(false); mcToggleNow(); });
+      document.addEventListener('keydown', function(ev){
+        if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyM') { ev.preventDefault(); mcToggleNow(); return; }
+        if (!mcIsOn() || ev.defaultPrevented || ev.isComposing) return;
+        var undo = (ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && mcUndo;
+        var nth = /^[1-9]$/.test(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !mcOpenId ? Number(ev.key) : 0;
+        if (ev.key !== 'Escape' && !undo && !nth) return;
+        var c = document.body.classList, set = document.getElementById('workspace-settings');
+        if (c.contains('cmd-palette-open') || c.contains('kb-help-open') || c.contains('jr-picking') || (set && set.classList.contains('is-open'))) return;
+        if (ev.target && ev.target.closest && ev.target.closest('.jr-panel, .export-panel')) return;
+        if (ev.key !== 'Escape' && ev.target && ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;
+        if (nth && (!mcCurWins()[nth - 1] || !mcHost.querySelector('.mc-picker').hidden)) return;
+        ev.preventDefault();
+        if (undo) mcUndoNow();
+        else if (nth) mcJump(mcCurWins()[nth - 1].id);
+        else mcEscape();
+      });
+      document.addEventListener('fullscreenchange', mcBigChanged);
+      document.addEventListener('visibilitychange', mcStayAwake);
+      window.addEventListener('message', function(ev){
+        if (ev.origin !== window.location.origin || !ev.data || !mcHost) return;
+        var t = null;
+        Object.keys(mcTiles).forEach(function(id){ var f = mcTiles[id].frame; if (f && f.contentWindow === ev.source) t = mcTiles[id]; });
+        if (!t) return;
+        if (ev.data.stonksPaneKey) { if (mcIsOn()) { if (ev.data.stonksPaneKey === 'toggle') mcExit(); else mcEscape(); } return; }
+        if (ev.data.stonksSplit !== 1) return;
+        // The window finished starting, or someone moved to another page in it.
+        var first = t.state !== 'ready';
+        if (first) { mcSetState(t, 'ready'); mcScrollBack(t); }
+        mcReadAddress(t);
+        mcNameTile(t);
+        mcSetMode(t, t.mode || 'view');
+        if (first && t.id === mcOpenId) try { t.frame.contentWindow.focus(); } catch (_) {}
+        if (t.id === mcOpenId) mcRenderBar();
+        if (mcCur !== 'recent') mcSave();
+        mcPump();
+      });
+      window.addEventListener('pagehide', function(){ if (mcIsOn()) mcReadAddresses(); });
+      // The site has new data: load the windows again one after another. An open
+      // window waits until it is put back.
+      mcOnNewData = function(){
+        Object.keys(mcTiles).forEach(function(id){ if (mcTiles[id].state === 'ready') mcTiles[id].dirty = true; });
+        if (!mcHost) return;
+        mcRenderBar();
+        mcModes();
+      };
+    }
+
+    // ---- Open and close the page ----------------------------------------------------
+    // The windows sit right under the header, whatever height it has here.
+    function mcPlace(){
+      var header = document.querySelector('.site-header');
+      mcHost.style.top = (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) + 'px';
+    }
+    function mcEnter(nav){
+      if (IS_EMBED || !HAS_OWNER_ACCESS) return;
+      mcLoadState();
+      mcBuild();
+      var mark = nav && nav.replace && history.state && typeof history.state.mcWin === 'number' ? history.state : null;
+      if (!mcIsOn()){
+        mcFrom = exportTabNow();
+        if (splitState.on) { splitState.on = false; splitSave(); }
+        document.body.classList.add('mc-on');
+        if (mcToggle) { mcToggle.setAttribute('aria-pressed', 'true'); mcToggle.title = 'Close Mission Control (Alt+M)'; }
+        mcBigChanged();
+        window.addEventListener('resize', mcPlace);
+        mcPlace();
+        mcEditing = false;
+        mcShowSpace(mark && (mark.mcSpace === 'recent' || mcSpaceById(mark.mcSpace)) ? mark.mcSpace : mcCur);
+        if (!(nav && nav.replace)) { var first = mcHit(mcRove()); if (first) first.focus({ preventScroll: true }); }
+      }
+      if (mark){
+        if (mark.mcSpace !== mcCur && (mark.mcSpace === 'recent' || mcSpaceById(mark.mcSpace))) { mcBack(true); mcShowSpace(mark.mcSpace); }
+        var w = mcCurWins()[mark.mcWin];
+        if (w) mcJump(w.id, true);
+      } else mcBack(true);
+    }
+    function mcLeave(){
+      if (!mcIsOn()) return;
+      mcPicker(false);
+      mcUndoClear();
+      mcReadAddresses();
+      // Keys would keep going to a window that is no longer there.
+      if (mcHost.contains(document.activeElement)) { document.activeElement.blur(); window.focus(); }
+      document.body.classList.remove('mc-on');
+      if (document.body.classList.contains('mc-big')) mcBig();
+      mcBigChanged();
+      mcBack(true);
+      window.removeEventListener('resize', mcPlace);
+      if (mcToggle) { mcToggle.setAttribute('aria-pressed', 'false'); mcToggle.title = 'Mission Control: several pages at once (Alt+M)'; }
+      mcModes();
+    }
+
+
     var exportToggle = document.getElementById('export-toggle');
     var exportPanel = null, exportParts = [], exportChoice = 0, exportBusy = false, exportTab = 'home';
     var exportShot = null; // last picture made: { key, blob }
@@ -20968,7 +22287,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var EXPORT_SOURCES = {"home":["heatmap.json"],"brief":["briefs.json"],"news":["news-feed.json"],"heatmap":["heatmap.json"],"calendar":["calendar.json"],"overnight":["correlations.json"],"tickers":["heatmap.json","grades.json"],"compare":["grades.json"],"earnings":["earnings-tracker.json"],"calls":["earnings-calls.json"],"f13":["13f.json"],"pending-buyouts":["pending-buyouts.json"],"bonds-usd":["macro-history.json"],"commodities":["commodities.json"],"central-bank-gold":["central-bank-gold.json"],"capital-raises":["capital-raises.json","ipo-credit.json"],"flow":["unusual.json"],"volume":["volume-flags.json"],"oi":["oi-tracker.json"],"iv-trend":["iv-trending.json"],"ma-tracker":["ma-tracker.json"],"streaks":["streaks.json"],"pattern-lab":["pattern-recognition.json"],"spillover":["spillover-pairs.json"],"index-cal":["index-calendar.json"],"ai-capex":["ai-capex.json"],"ram-prices":["ram-prices.json"],"accelerator-prices":["accelerator-prices.json"],"search-interest":["search-interest.json"],"unified-signal-engine":["market-analysis.json","sector-rotation.json"],"market":["regime-history.json","correlations.json"],"risk":["market-analysis.json"],"bottom-tracker":["bottom-tracker.json"],"party-tracker":["party-tracker.json"],"history-rhymes":["history-rhymes.json","history-rhymes-owner.json"],"prediction-markets":["prediction-odds.json","prediction-odds-owner.json"],"ai-disruption":["ai-disruption.json","ai-disruption-owner.json"],"picks":["picks.json","picks-open.json"],"engines":["engines.json","engines-record.json"],"leaps":["leaps-picks.json"],"stocks":["stock-picks.json"],"rotation":["sector-rotation.json"],"levetf":["leveraged-etfs.json"],"open-picks":["picks-open.json","picks-accuracy.json"],"track":["picks-accuracy.json","picks-changes.json","picks-roster.json","grades-history.json"],"quant":["quant.json"],"quant-labs":["quant-labs.json","irregularity-radar.json","tastytrade-metrics.json"],"valuation-lab":["valuation-lab.json"],"earnings-forecast":["earnings-forecast.json"]};
     function exportOwner(){ return HAS_OWNER_ACCESS && !IS_EMBED; }
     function exportTabNow(){
-      var a = document.querySelector('[data-page-tab][aria-controls][aria-selected="true"]');
+      var a = document.querySelector('[data-page-tab][aria-controls][aria-current="page"]');
       return a ? a.getAttribute('data-page-tab') : 'home';
     }
     function exportPaneOf(tab){
@@ -21586,7 +22905,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         '<button type="button" class="export-x" data-export-close aria-label="Close export">&times;</button></div>';
       if (!exportParts.length){
         var split = document.body.classList.contains('split-on');
-        exportPanel.innerHTML = head + '<p class="export-empty">' + (split ? 'Close split view first, then export the page you want.' : skip ? 'This page is a guide, so there is no data to export. Open a data page such as Top picks or the track record.' : 'Nothing on this page can be exported yet. Wait for it to finish loading.') + '</p>';
+        exportPanel.innerHTML = head + '<p class="export-empty">' + (split ? 'Close split view first, then export the page you want.' : tab === 'mission-control' ? 'Open a window and choose Full page, then export that page.' : skip ? 'This page is a guide, so there is no data to export. Open a data page such as Top picks or the track record.' : 'Nothing on this page can be exported yet. Wait for it to finish loading.') + '</p>';
         return;
       }
       var parts = exportParts.map(function(p, i){
@@ -22420,7 +23739,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function touchedLately(){ return Date.now() - lastTouch < 1000; }
   function docs(){
     var list = [document];
-    Array.prototype.forEach.call(document.querySelectorAll('iframe.split-frame'), function(f){ try { if (f.contentDocument && f.contentDocument.body) list.push(f.contentDocument); } catch (e) {} });
+    Array.prototype.forEach.call(document.querySelectorAll('iframe.split-frame, .mc-tile:not(.is-off) iframe.mc-frame'), function(f){ try { if (f.contentDocument && f.contentDocument.body) list.push(f.contentDocument); } catch (e) {} });
     return list;
   }
   function startPick(mode){
@@ -22921,13 +24240,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // Picking a page from the main window (sidebar, search, a link) while
       // split view is on goes back to one full page.
       if (!splitInternalNav && splitIsOn()) splitClose(false);
+      if (name === 'mission-control') mcEnter(nav); else mcLeave();
       exportClose(false);
       resetNavFilter();
-      try { localStorage.setItem('stonks-page-tab', name); } catch (_) {}
+      if (!IN_MISSION) try { localStorage.setItem('stonks-page-tab', name); } catch (_) {}
       var activeBtn = null;
       tabs.forEach(function(btn){
         var sel = btn.getAttribute('data-page-tab') === name;
-        btn.setAttribute('aria-selected', sel ? 'true' : 'false');
+        markPageTab(btn, sel);
         if (sel) activeBtn = btn;
         var paneId = btn.getAttribute('aria-controls');
         var pane = paneId ? document.getElementById(paneId) : null;
@@ -22955,7 +24275,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (drawerWasOpen && workspaceMain) workspaceMain.focus({ preventScroll: true });
       // Inside a split-view pane the page change never adds a Back step.
       syncTabToUrl(name, IS_EMBED || !!(nav && nav.replace));
-      if (name !== 'grade') document.title = 'stonks';
+      if (name !== 'grade') document.title = 'Mingstreet';
       if (IS_EMBED) splitReportTab(name); else if (!splitInternalNav) trackPageTab(name);
       // A tab hop lands at the top of the destination pane — the scroll depth
       // of a long previous tab (e.g. a Brief ticker chip clicked from way down
@@ -23181,7 +24501,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // Picks count — async fetch the small picks.json. Skipped without the
       // Top Picks role (the landing card is removed at boot and the fetch
       // would just 401).
-      if (HAS_TOP_PICKS) fetch('/api/auth/top-picks', { cache: 'no-cache',signal:AbortSignal.timeout(15000) })
+      // These three fill Home tiles only, so they wait for Home to open.
+      if (HAS_TOP_PICKS) whenHomeOpens(function(){ fetch('/api/auth/top-picks', { cache: 'no-cache',signal:AbortSignal.timeout(15000) })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j || !Array.isArray(j.picks)) return;
@@ -23189,20 +24510,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
           setText('land-stat-picks', readyCount + ' ready');
           setText('land-sub-picks', (j.picks.length - readyCount) + ' watching');
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // 13F period — async fetch (tiny header read).
-      fetch(dataUrl('13f.json'), { cache: 'no-cache' })
+      whenHomeOpens(function(){ fetch(dataUrl('13f.json'), { cache: 'no-cache' })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j) return;
           if (j.period) setText('land-stat-f13', j.period);
           if (j.periodEnd) setText('land-sub-f13', 'period end ' + j.periodEnd);
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // Streaks — async fetch and show the green/red split (≥2-day runs).
-      fetch(dataUrl('streaks.json'), { cache: 'no-cache' })
+      whenHomeOpens(function(){ fetch(dataUrl('streaks.json'), { cache: 'no-cache' })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){
           if (!j || !Array.isArray(j.tickers)) return;
@@ -23216,7 +24537,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
           setText('land-stat-streaks', g + '↑ / ' + rd + '↓');
           setText('land-sub-streaks', 'active runs (≥2d)');
         })
-        .catch(function(){});
+        .catch(function(){}); });
 
       // "At a glance" fills whole rows: the grid takes its column count from
       // the tiles left after the role gate.
@@ -24164,7 +25485,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!state.symbol || !state.currentExp) return;
     renderLiveRefreshIndicator(currentMarketState());
     livePollTimer = setInterval(function(){
-      if (document.hidden) return;
+      if (document.hidden || paneSkipsTurn()) return;
       if (!state.symbol || !state.currentExp){ stopLivePolling(); return; }
       // Keep checking the session while options are closed, so a pre-market
       // visit can discover the opening bell without a ticker change/reload.
@@ -30323,7 +31644,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // and an evening tab about a tenth of what it did.
   var LIVE_OFF_HOURS_MS = 300000;
   function livePollDue(lastAt){
-    if (document.hidden) return false;
+    if (document.hidden || paneSkipsTurn()) return false;
     var st = getMarketStatus();
     if (st.state === 'open') return true;
     if (st.state === 'pre'){ var et = etNowParts(); if (et && et.hour >= 9 + 20/60) return true; }
@@ -33138,7 +34459,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     maybeRefreshMarket('activate');
     if (macroTape.timer) return;
     pollMacroTapeOnce();
-    macroTape.timer = setInterval(function(){ if (!document.hidden) pollMacroTapeOnce(); }, MACRO_TAPE_POLL_MS);
+    macroTape.timer = setInterval(function(){ if (!document.hidden && !paneSkipsTurn()) pollMacroTapeOnce(); }, MACRO_TAPE_POLL_MS);
   }
   function stopMacroTapeLive(){
     if (macroTape.timer){ clearInterval(macroTape.timer); macroTape.timer = null; }
@@ -38688,17 +40009,17 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('earnings-tracker.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ earningsState.data = (j && typeof j === 'object') ? j : { seasons: [] }; earningsState.loading = false; renderEarningsTracker(); })
-      .catch(function(){ earningsState.data = { seasons: [], loadError: true }; earningsState.loading = false; renderEarningsTracker(); });
+      .catch(function(){ loadFailed(earningsState, { seasons: [], loadError: true }); earningsState.loading = false; renderEarningsTracker(); });
   }
   function renderEarningsTracker(){
     var root = $('earnings-root'); var empty = $('earnings-empty'); var eye = $('earnings-eyebrow');
     if (!root) return;
     var d = earningsState.data;
-    if (!d){ root.textContent = 'Loading earnings tracker…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Earnings tracker' }); return; }
     var seasons = Array.isArray(d.seasons) ? d.seasons : [];
     if (!seasons.length){
       root.innerHTML = '';
-      if (empty){ empty.hidden = false; empty.textContent = d.loadError ? 'Could not load earnings tracker data.' : 'Earnings tracker data will appear after the next daily build refresh.'; }
+      if (empty){ stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Earnings tracker', detail: d.loadError ? '' : 'It fills in after the next daily build.', retry: d.loadError && loadEarningsTracker }); }
       return;
     }
     if (empty) empty.hidden = true;
@@ -39410,6 +40731,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       .then(function(j){ callsState.idx = (j && typeof j === 'object') ? j : { calls: {} }; callsState.loading = false; renderEarningsCalls(); })
       .catch(function(){ callsState.idx = { calls: {}, loadError: true }; callsState.loading = false; renderEarningsCalls(); });
   }
+  function eclCallFailed(sym){
+    return stateHtml('failed', { name: sym + ' call brief', key: 'call-brief', detail: 'A new call can take one more build to appear.',
+      retry: function(){ delete callsState.details[sym]; loadEarningsCallDetail(sym); renderEarningsCalls(); } });
+  }
   function loadEarningsCallDetail(sym){
     if (callsState.details[sym] || callsState.detailLoading === sym){ renderEarningsCalls(); return; }
     callsState.detailLoading = sym;
@@ -39707,7 +41032,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('calls-root'); var empty = $('calls-empty'); var eye = $('calls-eyebrow');
     if (!root) return;
     var idx = callsState.idx;
-    if (!idx){ root.textContent = 'Loading earnings calls…'; return; }
+    if (!idx){ stateInto(root, 'loading', { name: 'Earnings calls' }); return; }
     var entries = [];
     var callsMap = idx.calls && typeof idx.calls === 'object' ? idx.calls : {};
     for (var sym in callsMap){
@@ -39716,10 +41041,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!entries.length){
       root.innerHTML = '';
       if (empty){
-        empty.hidden = false;
-        empty.textContent = idx.loadError
-          ? 'Could not load earnings-call data.'
-          : 'Earnings-call summaries appear here as transcripts are published — the first batch lands over the next few builds.';
+        stateInto(empty, idx.loadError ? 'failed' : 'empty', { name: 'Earnings calls', detail: idx.loadError ? '' : 'Summaries appear here as transcripts are published.', retry: idx.loadError && loadEarningsCalls });
       }
       return;
     }
@@ -39731,7 +41053,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (!det){
         root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button><p class="ecl-dim ecl-note">Loading ' + escapeHtml(callsState.sym) + ' call brief…</p>';
       } else if (det.loadError){
-        root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button><p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(callsState.sym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>';
+        root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; All earnings calls</button>' + eclCallFailed(callsState.sym);
       } else {
         root.innerHTML = renderEarningsCallDetail(det);
       }
@@ -39794,15 +41116,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('calls-root'); var empty = $('calls-empty'); var eye = $('calls-eyebrow');
     if (!root) return;
     var idx = callsState.idx;
-    if (!idx){ root.textContent = 'Loading earnings calls…'; return; }
+    if (!idx){ stateInto(root, 'loading', { name: 'Earnings calls' }); return; }
     var entries = [];
     var callsMap = idx.calls && typeof idx.calls === 'object' ? idx.calls : {};
     for (var sym in callsMap) if (callsMap.hasOwnProperty(sym) && callsMap[sym]) entries.push(callsMap[sym]);
     if (!entries.length){
       root.innerHTML = '';
       if (empty){
-        empty.hidden = false;
-        empty.textContent = idx.loadError ? 'Could not load earnings-call data.' : 'Earnings-call summaries appear here as transcripts are published — the first batch lands over the next few builds.';
+        stateInto(empty, idx.loadError ? 'failed' : 'empty', { name: 'Earnings calls', detail: idx.loadError ? '' : 'Summaries appear here as transcripts are published.', retry: idx.loadError && loadEarningsCalls });
       }
       return;
     }
@@ -39811,7 +41132,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (callsState.sym){
       var det = callsState.details[callsState.sym];
       if (!det) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button><p class="ecl-dim ecl-note">Loading ' + escapeHtml(callsState.sym) + ' call brief…</p>';
-      else if (det.loadError) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button><p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(callsState.sym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>';
+      else if (det.loadError) root.innerHTML = '<button type="button" class="ecl-back" data-ecl-back="1">&larr; Call decision queue</button>' + eclCallFailed(callsState.sym);
       else root.innerHTML = renderEarningsCallDetail(det);
     } else {
       var annotated = entries.map(function(e){ return { entry:e, signal:eclSignal(e), stamp:String(e.callDate || ''), age:earningsCallAge(e), report:callReportContext(e,callsState.reports) }; });
@@ -39896,7 +41217,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         }).join('');
         var sd = callsState.details[splitSym];
         var pane = !sd ? '<p class="ecl-dim ecl-note">Loading ' + escapeHtml(splitSym) + ' call brief…</p>'
-          : sd.loadError ? '<p class="ecl-dim ecl-note">Could not load the ' + escapeHtml(splitSym) + ' call brief. It may still be baking — try again after the next scheduled full build.</p>'
+          : sd.loadError ? eclCallFailed(splitSym)
           : renderEarningsCallDetail(sd);
         splitBody = '<div class="ecl-split"><nav class="ecl-rail" aria-label="Earnings calls">' + rail + more + '</nav><div class="ecl-pane" aria-live="polite">' + pane + '</div></div>';
       }
@@ -40032,7 +41353,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function renderMaTracker(){
     var root = $('ma-tracker-root'); var empty = $('ma-tracker-empty'); var eye = $('ma-tracker-eyebrow');
     if (!root) return; var d = maTrackerState.data;
-    if (!d){ root.textContent = maTrackerState.loading ? 'Loading moving-average tracker…' : 'Moving-average tracker unavailable.'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Moving averages' }); return; }
+    if (d.loadError){ root.hidden = false; if (empty) empty.hidden = true; stateInto(root, 'failed', { name: 'Moving averages', retry: loadMaTracker }); return; }
     var rows = maTrackerCandidates();
     if (!HAS_OWNER_ACCESS) rows.sort(function(a,b){ return a.absDistancePct - b.absDistancePct || a.symbol.localeCompare(b.symbol); });
     if (eye) eye.textContent = rows.length + ' levels · ' + new Set(rows.map(function(row){ return row.symbol; })).size + ' stocks' + (maTrackerState.marketState === 'REGULAR' ? ' · live' : ' · build prices');
@@ -40055,7 +41377,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     root.innerHTML = summary + leaders + '<p class="ma-track-note"><b>Interpretation:</b> ranking measures evidence of an approaching cross; it does not estimate the probability that a cross will hold. Confirm with a daily close and volume before acting.</p>' + table + maTrackerAllHtml();
   }
   function loadMaTracker(){
-    if (maTrackerState.data || maTrackerState.loading){ renderMaTracker(); return; }
+    if ((maTrackerState.data && !maTrackerState.data.loadError) || maTrackerState.loading){ renderMaTracker(); return; }
     maTrackerState.loading = true;
     fetch(dataUrl('ma-tracker.json'), { cache: 'no-cache' }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ maTrackerState.data = j && typeof j === 'object' ? j : { tickers: [] }; maTrackerState.loading = false; renderMaTracker(); if (maTrackerLivePoller) maTrackerLivePoller.poke(); })
@@ -40610,19 +41932,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('ai-capex.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ aiCapexState.data = (j && typeof j === 'object') ? j : { companies: [] }; aiCapexState.loading = false; renderAiCapex(); })
-      .catch(function(){ aiCapexState.data = { companies: [], loadError: true }; aiCapexState.loading = false; renderAiCapex(); });
+      .catch(function(){ loadFailed(aiCapexState, { companies: [], loadError: true }); aiCapexState.loading = false; renderAiCapex(); });
   }
   function renderAiCapex(){
     var root = $('ai-capex-root'); var empty = $('ai-capex-empty'); var eye = $('ai-capex-eyebrow');
     if (!root) return;
     var d = aiCapexState.data;
-    if (!d){ root.textContent = 'Loading AI CapEx…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'AI CapEx' }); return; }
     var cos = Array.isArray(d.companies) ? d.companies : [];
     if (!cos.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="cx-empty-desk"><span class="cx-desk-kicker">AI buildout desk</span><h3>' + (d.loadError ? 'The CapEx snapshot could not be loaded' : 'No CapEx snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer an AI spending cycle from missing data. Use the live market and company earnings evidence until the SEC filing snapshot returns.' : 'The next successful daily build will restore the aggregate spending, revenue-burden and supplier read-through checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'AI CapEx', detail: 'Do not infer an AI spending cycle from missing data.', retry: loadAiCapex });
+      else root.innerHTML = '<section class="cx-empty-desk"><span class="cx-desk-kicker">AI buildout desk</span><h3>' + 'No CapEx snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful daily build will restore the aggregate spending, revenue-burden and supplier read-through checks.' + '</p>' +
         '<div class="cx-actions"><button type="button" class="cx-action cx-action-primary" data-cx-tab="heatmap">Open Heatmap</button><button type="button" class="cx-action" data-cx-tab="calls">Open Earnings calls</button></div></section>';
       bindAiCapexActions(root);
       return;
@@ -41003,21 +42326,22 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('ram-prices.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ ramPricesState.data = (j && typeof j === 'object') ? j : {}; ramPricesState.loading = false; renderRamPrices(); })
-      .catch(function(){ ramPricesState.data = { loadError: true }; ramPricesState.loading = false; renderRamPrices(); });
+      .catch(function(){ loadFailed(ramPricesState, { loadError: true }); ramPricesState.loading = false; renderRamPrices(); });
   }
   function renderRamPrices(){
     if (WEEKLY_ALT_TABS[freshnessActiveTab]) renderFreshness();
     var root = $('ram-prices-root'); var empty = $('ram-prices-empty'); var eye = $('ram-prices-eyebrow');
     if (!root) return;
     var d = ramPricesState.data;
-    if (!d){ root.textContent = 'Loading RAM prices…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'RAM prices' }); return; }
     var spot = d.spot && Array.isArray(d.spot.items) && d.spot.items.length ? d.spot : null;
     var retail = d.retail && Array.isArray(d.retail.categories) && d.retail.categories.length ? d.retail : null;
     if (!spot && !retail){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="rp-empty-desk"><span class="rp-desk-kicker">Memory-cycle desk</span><h3>' + (d.loadError ? 'The RAM price snapshot could not be loaded' : 'No RAM price snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer a tightening or easing cycle from missing data. Use current earnings and market evidence until both price layers return.' : 'The next successful Friday scan will restore wholesale, retail and category-breadth checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'RAM prices', detail: 'Do not infer a tightening or easing cycle from missing data.', retry: loadRamPrices });
+      else root.innerHTML = '<section class="rp-empty-desk"><span class="rp-desk-kicker">Memory-cycle desk</span><h3>' + 'No RAM price snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful Friday scan will restore wholesale, retail and category-breadth checks.' + '</p>' +
         '<div class="rp-actions"><button type="button" class="rp-action rp-action-primary" data-rp-tab="calls">Open Earnings calls</button></div></section>';
       bindRamPriceActions(root);
       return;
@@ -41427,7 +42751,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         renderAcceleratorPrices();
       })
       .catch(function(){
-        acceleratorPricesState.data = { loadError:true };
+        loadFailed(acceleratorPricesState, { loadError:true });
         acceleratorPricesState.loading = false;
         renderAcceleratorPrices();
       });
@@ -41439,13 +42763,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var empty = $('accelerator-prices-empty');
     if (!root) return;
     var data = acceleratorPricesState.data;
-    if (!data){ root.textContent = 'Loading GPU cloud prices...'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'GPU cloud prices' }); return; }
     var benchmarks = Array.isArray(data.benchmarks) ? data.benchmarks : [];
     if (!benchmarks.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable / no compute read';
-      root.innerHTML = '<section class="ap-empty-desk"><span>Compute-cost desk</span><h3>' +
-        (data.loadError ? 'The accelerator snapshot could not be loaded' : 'No accelerator prices are available yet') +
+      if (data.loadError) stateInto(root, 'failed', { name: 'GPU cloud prices', detail: 'Do not infer capacity tightening or easing from missing marketplace data.', retry: loadAcceleratorPrices });
+      else root.innerHTML = '<section class="ap-empty-desk"><span>Compute-cost desk</span><h3>' +
+        'No accelerator prices are available yet' +
         '</h3><p>Do not infer capacity tightening or easing from missing marketplace data. The next Friday scan will retry every provider independently.</p></section>';
       return;
     }
@@ -41670,19 +42995,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('central-bank-gold.json'), { cache:'no-cache' })
       .then(function(response){ if (!response.ok) throw new Error('HTTP ' + response.status); return response.json(); })
       .then(function(data){ centralBankGoldState.data = data && typeof data === 'object' ? data : {}; centralBankGoldState.loading = false; centralBankGoldState.fetchedAt = Date.now(); renderCentralBankGold(); })
-      .catch(function(){ centralBankGoldState.data = { loadError:true, countries:[], demand:[] }; centralBankGoldState.loading = false; renderCentralBankGold(); });
+      .catch(function(){ loadFailed(centralBankGoldState, { loadError:true, countries:[], demand:[] }); centralBankGoldState.loading = false; renderCentralBankGold(); });
   }
   function renderCentralBankGold(){
     var root = $('central-bank-gold-root');
     var eye = $('central-bank-gold-eyebrow');
     if (!root) return;
     var data = centralBankGoldState.data;
-    if (!data){ root.textContent = 'Loading central-bank gold data...'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'Central bank gold' }); return; }
     var countries = Array.isArray(data.countries) ? data.countries : [];
     var demand = Array.isArray(data.demand) ? data.demand : [];
     if (!countries.length && !demand.length){
       if (eye) eye.textContent = 'Unavailable | no signal';
-      root.innerHTML = '<section class="cbg-unavailable"><span>Official-sector gold desk</span><h3>' + (data.loadError ? 'The snapshot could not be loaded' : 'No central-bank gold snapshot is available yet') + '</h3><p>Do not infer demand or reserve changes from missing data. The next successful full build will restore this desk.</p></section>';
+      if (data.loadError) stateInto(root, 'failed', { name: 'Central bank gold', detail: 'Do not infer demand or reserve changes from missing data.', retry: loadCentralBankGold });
+      else root.innerHTML = '<section class="cbg-unavailable"><span>Official-sector gold desk</span><h3>' + 'No central-bank gold snapshot is available yet' + '</h3><p>Do not infer demand or reserve changes from missing data. The next successful full build will restore this desk.</p></section>';
       return;
     }
     var summary = data.summary || {};
@@ -41778,14 +43104,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
         searchInterestState.data = (j && typeof j === 'object') ? j : { rows: [] };
         searchInterestState.loading = false; searchInterestState.fetchedAt = Date.now(); renderSearchInterest();
       })
-      .catch(function(){ searchInterestState.data = { rows: [], loadError: true }; searchInterestState.loading = false; renderSearchInterest(); });
+      .catch(function(){ loadFailed(searchInterestState, { rows: [], loadError: true }); searchInterestState.loading = false; renderSearchInterest(); });
   }
   function renderSearchInterest(){
     if (WEEKLY_ALT_TABS[freshnessActiveTab]) renderFreshness();
     var root = $('search-interest-root'); var empty = $('search-interest-empty'); var eye = $('search-interest-eyebrow');
     if (!root) return;
     var d = searchInterestState.data;
-    if (!d){ root.textContent = 'Loading search interest...'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Search interest' }); return; }
     // The desk is theme-only. This also suppresses ticker rows from a legacy
     // snapshot while the private-store producer rolls over to the new schema.
     var rows = Array.isArray(d.rows) ? d.rows.filter(function(row){
@@ -41794,8 +43120,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!rows.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable | no signal';
-      root.innerHTML = '<section class="si-empty-desk"><span>Attention desk</span><h3>' +
-        (d.loadError ? 'The search-interest snapshot could not be loaded' : 'No search-interest snapshot is available yet') +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Search interest', detail: 'Do not infer public participation from missing data.', retry: loadSearchInterest });
+      else root.innerHTML = '<section class="si-empty-desk"><span>Attention desk</span><h3>' +
+        'No search-interest snapshot is available yet' +
         '</h3><p>Do not infer public participation from missing data. The next successful weekly Trends refresh will restore theme coverage.</p></section>';
       return;
     }
@@ -42521,17 +43848,17 @@ function scenarioEventPhase(ev, now = Date.now()) {
         renderBottomTracker();
         if (typeof mrRender === 'function') mrRender();
       })
-      .catch(function(){ bottomTrackerState.data = { loadError: true }; bottomTrackerState.loading = false; renderBottomTracker(); if (typeof mrRender === 'function') mrRender(); });
+      .catch(function(){ loadFailed(bottomTrackerState, { loadError: true }); bottomTrackerState.loading = false; renderBottomTracker(); if (typeof mrRender === 'function') mrRender(); });
   }
   function renderBottomTracker(){
     var root = $('bottom-tracker-root');
     var eye = $('bottom-tracker-eyebrow');
     if (!root) return;
     var d = bottomTrackerState.data;
-    if (!d){ root.textContent = 'Loading bottom tracker…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Market bottom' }); return; }
     if (d.loadError || !d.verdict){
       if (eye) eye.textContent = 'Unavailable';
-      root.innerHTML = '<p class="btm-empty">' + (d.loadError ? 'The bottom tracker could not be loaded. A missing file is not an all-clear.' : 'The bottom tracker appears after the next daily build.') + '</p>';
+      stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'Market bottom', detail: d.loadError ? 'A missing file is not an all-clear.' : 'It fills in after the next daily build.', retry: d.loadError && loadBottomTracker });
       return;
     }
     if (eye) eye.textContent = (d.asOf ? 'As of ' + d.asOf : 'Latest build');
@@ -42635,19 +43962,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
         commoditiesState.fetchedAt = Date.now();
         renderCommodities();
       })
-      .catch(function(){ commoditiesState.data = { loadError: true }; commoditiesState.loading = false; renderCommodities(); });
+      .catch(function(){ loadFailed(commoditiesState, { loadError: true }); commoditiesState.loading = false; renderCommodities(); });
   }
   function renderCommodities(){
     var root = $('commodities-root'); var empty = $('commodities-empty'); var eye = $('commodities-eyebrow');
     if (!root) return;
     var d = commoditiesState.data;
-    if (!d){ root.textContent = 'Loading commodities…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Commodities' }); return; }
     var items = Array.isArray(d.items) ? d.items : [];
     if (!items.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = 'Unavailable · no posture';
-      root.innerHTML = '<section class="cmd-empty-desk"><span class="cmd-desk-kicker">Equity impact desk</span><h3>' + (d.loadError ? 'The commodity snapshot could not be loaded' : 'No commodity snapshot is available yet') + '</h3>' +
-        '<p>' + (d.loadError ? 'Do not infer input-cost pressure or demand from missing data. Use the live market and company earnings evidence until the commodity map returns.' : 'The next successful daily build will restore the ranked sleeves and equity-impact checks.') + '</p>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Commodities', detail: 'Do not infer input-cost pressure or demand from missing data.', retry: loadCommodities });
+      else root.innerHTML = '<section class="cmd-empty-desk"><span class="cmd-desk-kicker">Equity impact desk</span><h3>' + 'No commodity snapshot is available yet' + '</h3>' +
+        '<p>' + 'The next successful daily build will restore the ranked sleeves and equity-impact checks.' + '</p>' +
         '<div class="cmd-actions"><button type="button" class="cmd-action cmd-action-primary" data-cmd-tab="calls">Open Earnings calls</button></div></section>';
       bindCommodityActions(root);
       return;
@@ -42826,7 +44154,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('capital-raises.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ capitalRaisesState.data = (j && typeof j === 'object') ? j : { events: [] }; capitalRaisesState.loading = false; renderCapitalRaises(); })
-      .catch(function(){ capitalRaisesState.data = { events: [], loadError: true }; capitalRaisesState.loading = false; renderCapitalRaises(); });
+      .catch(function(){ loadFailed(capitalRaisesState, { events: [], loadError: true }); capitalRaisesState.loading = false; renderCapitalRaises(); });
   }
   var CR_SORTS = [['newest', 'Newest'], ['amount', 'Largest stated amount'], ['ticker', 'Ticker A–Z']];
   var crSortBound = false, crLedgerOpen = false;
@@ -42840,13 +44168,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!root) return;
     renderCapTimeline();
     var d = capitalRaisesState.data;
-    if (!d){ root.textContent = 'Loading capital raises…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Capital raises' }); return; }
     var ev = Array.isArray(d.events) ? d.events : [];
     var freshness = crFreshness(d, ev);
     if (!ev.length){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = d.loadError ? 'load unavailable' : freshness.label.toLowerCase() + ' · 0 flags';
-      root.innerHTML = '<section class="cr-empty-desk">' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'Capital raises', detail: 'Do not infer a clean capital structure from a failed read.', retry: loadCapitalRaises });
+      else root.innerHTML = '<section class="cr-empty-desk">' +
         '<span class="cr-desk-kicker">' + (d.loadError ? 'Data unavailable' : 'Clear scan') + '</span>' +
         '<h3>' + (d.loadError ? 'Capital-event data could not load' : 'No financing headline needs action') + '</h3>' +
         '<p>' + (d.loadError ? 'Do not infer a clean capital structure from a failed read. Use the broader market and earnings workflows while this feed recovers.' : 'No recent issuer-confirmed raise, debt, convertible or buyback headline was flagged. Keep the scan in context with current earnings and market risk.') + '</p>' +
@@ -43118,7 +44447,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('cap-timeline-root'); var eye = $('cap-timeline-eyebrow');
     if (!root) return;
     var crD = capitalRaisesState.data, icD = ipoCreditState.data;
-    if (!crD && !icD){ root.textContent = 'Loading the timeline…'; return; }
+    if (!crD && !icD){ stateInto(root, 'loading', { name: 'Timeline' }); return; }
     if (!capTlState.bound){
       capTlState.bound = true;
       root.addEventListener('click', function(ev){
@@ -43356,19 +44685,19 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('pending-buyouts.json'), { cache:'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ pendingBuyoutsState.data = j && typeof j === 'object' ? j : {}; pendingBuyoutsState.loading = false; renderPendingBuyouts(); })
-      .catch(function(){ pendingBuyoutsState.data = { loadError:true, deals:[] }; pendingBuyoutsState.loading = false; renderPendingBuyouts(); });
+      .catch(function(){ loadFailed(pendingBuyoutsState, { loadError:true, deals:[] }); pendingBuyoutsState.loading = false; renderPendingBuyouts(); });
   }
   function renderPendingBuyouts(){
     var root = $('pending-buyouts-root'), empty = $('pending-buyouts-empty'), eye = $('pending-buyouts-eyebrow'), summary = $('pending-buyouts-summary');
     if (!root) return;
     pbBindControls();
     var data = pendingBuyoutsState.data;
-    if (!data){ root.textContent = pendingBuyoutsState.loading ? 'Loading pending buyouts…' : 'Open the tab to load pending buyouts.'; return; }
+    if (!data){ stateInto(root, 'loading', { name: 'Pending buyouts' }); return; }
     if (data.loadError){
       if (eye) eye.textContent = 'load unavailable';
       if (summary) summary.innerHTML = '';
       if (empty) empty.hidden = true;
-      root.innerHTML = '<div class="pb-load-error"><b>Buyout data could not load.</b><span>Do not infer that there are no pending deals. Verify current terms through company filings while the feed recovers.</span></div>';
+      stateInto(root, 'failed', { name: 'Pending buyouts', detail: 'Do not infer that there are no pending deals.', retry: loadPendingBuyouts });
       return;
     }
     var all = Array.isArray(data.deals) ? data.deals.slice() : [];
@@ -43635,18 +44964,19 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('ipo-credit.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ ipoCreditState.data = (j && typeof j === 'object') ? j : {}; ipoCreditState.loading = false; renderIpoCredit(); })
-      .catch(function(){ ipoCreditState.data = { loadError: true }; ipoCreditState.loading = false; renderIpoCredit(); });
+      .catch(function(){ loadFailed(ipoCreditState, { loadError: true }); ipoCreditState.loading = false; renderIpoCredit(); });
   }
   function renderIpoCredit(){
     var root = $('ipo-credit-root'); var empty = $('ipo-credit-empty'); var eye = $('ipo-credit-eyebrow');
     if (!root) return;
     renderCapTimeline();
     var d = ipoCreditState.data;
-    if (!d){ root.textContent = 'Loading IPOs & credit…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'IPOs & credit' }); return; }
     if (d.loadError || (!d.ipos && !d.raises && !d.credit)){
       if (empty) empty.hidden = true;
       if (eye) eye.textContent = d.loadError ? 'load unavailable' : 'awaiting first composite';
-      root.innerHTML = '<section class="ic-empty-desk"><span class="ic-decision-kicker">' + (d.loadError ? 'Data unavailable' : 'Awaiting coverage') + '</span>' +
+      if (d.loadError) stateInto(root, 'failed', { name: 'IPOs & credit', detail: 'Do not infer an open or closed funding window from a failed read.', retry: loadIpoCredit });
+      else root.innerHTML = '<section class="ic-empty-desk"><span class="ic-decision-kicker">' + (d.loadError ? 'Data unavailable' : 'Awaiting coverage') + '</span>' +
         '<h3>' + (d.loadError ? 'Funding-regime data could not load' : 'No capital-availability composite yet') + '</h3>' +
         '<p>' + (d.loadError ? 'Do not infer an open or closed funding window from a failed read. Use the broader market, rates, and issuer-level event workflows while this feed recovers.' : 'The IPO, bond, and bank-funding channels need to populate before this desk can classify the capital window.') + '</p>' +
         '<div class="ic-actions"><button type="button" class="ic-action ic-action-primary" data-ic-tab="bonds-usd">Open Bonds &amp; USD</button><button type="button" class="ic-action" data-ic-tab="capital-raises">Open Capital raises</button></div></section>';
@@ -44189,7 +45519,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         spilloverState.fetchedAt = Date.now();
         renderSpillover();
       })
-      .catch(function(){ spilloverState.data = { loadError: true }; spilloverState.loading = false; renderSpillover(); });
+      .catch(function(){ loadFailed(spilloverState, { loadError: true }); spilloverState.loading = false; renderSpillover(); });
   }
   function spillSymLink(sym){
     var s = String(sym || '').toUpperCase();
@@ -44300,10 +45630,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var eyebrow = document.getElementById('spillover-eyebrow');
     if (!root) return;
     var d = spilloverState.data;
-    if (!d){ root.textContent = 'Loading event spillover…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Event spillover' }); return; }
     var pairs = Array.isArray(d.pairs) ? d.pairs : [];
     if (d.loadError || !pairs.length){
-      root.innerHTML = ''; root.hidden = true; if (empty) empty.hidden = false;
+      if (empty) empty.hidden = true;
+      stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'Event spillover', detail: d.loadError ? '' : 'It fills in after the next daily build.', retry: d.loadError && loadSpillover });
       if (eyebrow) eyebrow.textContent = '';
       return;
     }
@@ -44613,7 +45944,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
     else if(sa && sa.recoveredAt && Date.parse(m.checkedAt)-Date.parse(sa.recoveredAt)<86400000)html+='<p class="uc-muted" data-uc-site-alarm>The live site answered again at '+esc(time(sa.recoveredAt))+'.</p>';
     // Live endpoint probes (2026-11-20): signed-out GETs of the site's own
     // functions; 500 or worse means a deployed function is crashing.
-    if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+'</p></article>';}).join('')+'</details>';}
+    if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. The home page is asked every hour, the functions every three hours (sooner after a failed answer). An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+(r.carried?' Asked at '+esc(time(r.checkedAt))+'.':'')+'</p></article>';}).join('')+'</details>';}
+    // Server time against the free plan's 4 hours (lib/server-time.mjs).
+    var st=m.serverTime;
+    if(st)html+='<details class="uc-workflows" data-uc-server-time'+(st.why?' open':'')+'><summary>Server time · about '+esc(Math.round(st.usedMin))+' of '+esc(st.limitMin)+' free minutes used in 30 days'+(st.why?' · needs a look':'')+'</summary><p'+(st.why?' class="uc-warning"':'')+'>'+esc(st.line)+'</p>'+(st.parts&&st.parts.length?'<p class="uc-muted">Largest parts, last '+esc(st.days)+' day'+(st.days===1?'':'s')+': '+st.parts.map(function(r){return esc(r.part)+' '+esc(r.min)+' min ('+esc(r.share)+'%, '+esc(r.requests)+' requests)';}).join(' · ')+'</p>':'')+'<p class="uc-muted">Vercel pauses the site at '+esc(st.limitMin)+' minutes. Measured inside the site’s own functions, so Vercel’s usage page can read a little higher.</p></details>';
     var a=data.artifacts;html+='<details class="uc-workflows"><summary>Stored data and log integrity'+(a?' · '+a.checked+' artifacts checked':' · awaiting scan')+'</summary>';
     if(a){html+='<p>'+a.issueCount+' integrity or stored-log issues. '+(a.complete?'Inventory scan completed.':'Inventory coverage is incomplete.')+'</p>';(a.issues||[]).forEach(function(row){html+='<article><h4>'+esc(row.key)+'</h4>'+badge(row.status)+'<p>'+esc(row.detail)+'</p></article>';});}html+='</details>';
     html+=feedChecksHtml(data.sources&&data.sources.engineFeeds);
@@ -44629,6 +45963,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var filter=root.querySelector('[data-uc-filter]');if(filter)filter.onchange=function(){root.querySelectorAll('[data-uc-available="1"]').forEach(function(row){row.hidden=filter.value!=='all';});root.querySelector('.uc-all-clear').hidden=filter.value==='all'||data.issues>0;};
   }
   async function request(kind,signal){
+    var ready=kind==='summary' && ctx.ready?ctx.ready():null;
+    if(ready && ready.version===1 && ready.monitor)return ready;
     var response=await window.fetch('/api/auth/me?checker='+kind,{credentials:'same-origin',cache:'no-store',signal:signal});
     if(response.status===401 || response.status===403){reset();ctx.revoke();return null;}
     if(!response.ok)throw new Error('Status checks are unavailable. Try again.');
@@ -44644,7 +45980,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     finally{window.clearTimeout(timer);if(current===generation){loading=false;render();}}
   }
   async function checkSummary(){
-    if(!ctx.owner() || document.hidden || summaryBusy)return;
+    // The notice sits in the page frame, which a pane inside the site does not show.
+    if(!ctx.owner() || ctx.pane || document.hidden || summaryBusy)return;
     summaryBusy=true;var current=++summarySerial;summaryController=new window.AbortController();var timer=window.setTimeout(function(){if(summaryController)summaryController.abort();},15000);
     try{var value=await request('summary',summaryController.signal);if(value && current===summarySerial && ctx.owner())notice(value.monitor,value.attentionCount);}
     catch(e){if(current===summarySerial && ctx.owner())notice({status:'unknown'});}
@@ -44655,6 +45992,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   return {load:load,reset:reset,checkSummary:checkSummary};
 })(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; },
+    pane: IS_EMBED,
+    ready: function(){ return takeBoot('api', 'checker-summary'); },
     revoke: function(){ applyAuth(null); enforceOwnerUi(document); var home=document.getElementById('page-tab-home'); if(home) home.click(); }
   });
   // Owner Settings page (lib/owner-settings.mjs, /api/auth/owner-settings).
@@ -48154,6 +49493,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       (L.propsNote && !L.propsPending ? ' <span class="sp-note" role="status">' + escape(L.propsNote) + '</span>' : '');
     if (L.propsErr) return '<div class="sp-props-status">' + (P ? 'Refresh failed. Previous analysis is shown with its original deadlines. ' : 'The prop analysis could not be loaded. ') + refresh + '</div>';
     if (!P) return '<div class="sp-props-status">Checking PrizePicks lines and player availability… ' + refresh + '</div>';
+    if (P.state === 'needs_refresh') return '<div class="sp-props-status" data-sp-needs-refresh><p>' + escape(P.message) + '</p>' + refresh + '</div>';
     const S = P.sources;
     const books = lg === 'nfl' && bookPicks(P);
     const selective = lg === 'nba' && !!S.lineups;
@@ -48176,9 +49516,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function savedAgo(P) { return Math.max(0, Math.round((Date.now() - Date.parse(P.saved.saved_utc)) / 60000)); }
   function savedNoteHtml(lg, P) {
     if (!P.saved) return '';
-    const n = savedAgo(P), ago = n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago';
+    const ago = lnAgo(savedAgo(P));
     return '<p class="sp-note" data-sp-saved>Board from ' + (P.saved.by === 'page' ? 'the last refresh' : 'the props scan') + ' at ' + escape(fmtClock(P.saved.saved_utc, zone())) + ' (' + ago + '). Refresh lines & injuries reads the feeds now' +
-      (lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
+      (P.saved.old ? '. Lines, injuries and lineups may have changed since, so adding a pick waits for a refresh.' : lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
   }
   function nbaSlateRow(day, id) {
     const S = league('nba').props?.slates?.find((s) => s.day === day);
@@ -48231,7 +49571,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + escape(p.player_name) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> ' + (OFFER_TEXT[p.offer_type] ? lineBadge(p.offer_type) : '<span class="sp-muted">Standard</span>') + '<br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p>' + aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
-        (stale ? '<p role="status">Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.</p>' : '') + nbaSlatePayoutHtml(day, primary) +
+        (stale ? '<p role="status">' + (league('nba').props?.saved ? 'These prices have run out. Press Refresh lines & injuries before adding this pair.' : 'Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.') + '</p>' : '') + nbaSlatePayoutHtml(day, primary) +
         '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '"' + (stale ? ' disabled' : '') + '>Add both to Pick Builder</button><p class="sp-note">Adds the exact lines and available market chances. A checked payout carries into an empty entry. Save in Pick Builder to track the combination; the standard per-game record remains separate.</p>' :
         '<p role="status">Pass. ' + (focused ? 'Fewer than two players from different teams cleared the lineup, market and tracking checks.' : 'Fewer than two players from different teams cleared the lineup and market checks.') + '</p>') +
       (others.length ? '<details><summary>Compare more pairs (' + others.length + ')</summary>' + others.map((R) => '<section class="sp-nba-pair" data-sp-slate-alternative="' + R.pair_id + '"><p>' + R.picks.map((p) => '<b>' + escape(nbaOfferLabel(p)) + '</b>').join('<br>') + '</p><p>Both hit: ' + nbaPct(R.pair.low) + '–' + nbaPct(R.pair.high) + (R.pair.probability != null ? ' · central ' + nbaPct(R.pair.probability) : '') + '</p>' + nbaSlatePayoutHtml(day, R) + '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '" data-sp-slate-pair-id="' + R.pair_id + '"' + (nbaSlateExpired(R) ? ' disabled' : '') + '>Add both to Pick Builder</button></section>').join('') + '</details>' : '') +
@@ -48248,7 +49588,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     D.pending = true; D.error = null;
     paint(page, 'board', boardHtml('nba'));
     api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then(() => {
-      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; loadProps(page, 'nba', false);
+      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; if (league('nba').props) league('nba').props.poll_after_utc = null; loadProps(page, 'nba', false);
     }, (err) => { D.pending = false; D.error = err.detail || err.message || 'Payout could not be checked.'; if (state.page === page) paint(page, 'board', boardHtml('nba')); });
   }
   function propsForGame(lg, g) {
@@ -48256,6 +49596,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (g.status !== 'scheduled' || Date.parse(g.start_utc) <= Date.now()) return '';
     if (L.propsErr && !P) return '<p class="sp-prop-empty">Prop analysis unavailable.</p>';
     if (!P) return '<p class="sp-prop-empty">Checking props…</p>';
+    if (P.state === 'needs_refresh') return '';
     if (lg !== 'nba' && Date.parse(P.expires_utc) <= Date.now()) return '<p class="sp-prop-empty">This analysis expired. Refresh lines and injuries.</p>';
     const game = P.games.find((v) => v.game_id === g.game_id);
     if (!game) return '<p class="sp-prop-empty">No analysis for this game yet.</p>';
@@ -50607,6 +51948,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (league(lg).view === 'lines') paint(page, 'ln-refresh', lnRefreshHtml(N));
     api('lines', fresh ? { sport: lg, refresh: 1 } : { sport: lg }).then((data) => {
       if (seq !== N.seq) return;
+      // Lines the Owner just refreshed stay up until a newer saved board is
+      // in, for up to 90 minutes: a plain open can only get a saved one.
+      if (!fresh && N.data && N.data.state === 'ok' && !N.data.saved && Date.parse(N.data.generated_utc) > Date.now() - 90 * 60000 && !(Date.parse(data.generated_utc) > Date.parse(N.data.generated_utc) && data.state === 'ok')) { N.data.checked_utc = data.checked_utc; return; }
       N.data = data; N.order = {};
       (data.stat_order || []).forEach((st, i) => { N.order[st] = i; });
       if (!N.stat || (N.stat !== 'all' && (data.stats || []).indexOf(N.stat) < 0)) N.stat = (data.stats || [])[0] || 'all';
@@ -50614,7 +51958,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }, (err) => { if (seq === N.seq) N.err = err; })
       .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); } });
   }
-  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n + ' min ago'; }
+  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago'; }
   function lnRefreshHtml(N) {
     return '<button type="button" class="sp-btn" data-sp-ln-refresh' + (N.pending ? ' disabled' : '') + '>' + (N.pending ? 'Reading lines…' : 'Refresh lines') + '</button>';
   }
@@ -50638,7 +51982,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!D) return '';
     const tz = zone();
     const errNote = N.err ? '<p class="sp-note sp-bad">The newest read failed; the lines below are from ' + escape(fmtTime(D.generated_utc, tz)) + '. Use Refresh lines to try again.</p>' : '';
-    if (D.state !== 'ok' && !(D.rows || []).length) return emptyBox(D.state === 'no_games' ? 'No ' + leagueName(lg) + ' games coming up.' : 'Lines are not available right now.', escape(D.message || 'Try Refresh lines in a minute.'));
+    if (D.state !== 'ok' && !(D.rows || []).length) return emptyBox(D.state === 'no_games' ? 'No ' + leagueName(lg) + ' games coming up.' : D.state === 'needs_refresh' ? 'No saved board yet.' : 'Lines are not available right now.', escape(D.message || 'Try Refresh lines in a minute.'));
     const games = new Map((D.games || []).map((g) => [g.game_id, g]));
     const toks = tokens(N.q);
     const base = D.rows.filter((r) => (!N.game || r.g === N.game) && (N.offer === 'all' || r.k === N.offer) && (!toks.length || toks.every((t) => lnHay(r, D, games).indexOf(t) >= 0)));
@@ -52274,7 +53618,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // `manual` = the "Refresh lines & injuries" button: show that it is working
   // at once, ask the server to re-read the feeds, and say when it finished.
   function loadProps(page, lg, manual, force) {
-    const L = league(lg), seq = ++L.propsSeq;
+    const L = league(lg);
+    // A board priced with a payout just checked was built for this page: the
+    // next look waits until that payout expires (lib/sports/saved-board.mjs).
+    if (!manual && !force && Date.parse(L.props?.poll_after_utc) > Date.now()) return;
+    const seq = ++L.propsSeq;
     host.clearTimeout(L.propsTimer);
     L.propsPending = true; L.propsErr = null;
     if (manual) { L.propsNote = ''; if (state.page === page) paint(page, 'board', boardHtml(lg)); }
@@ -52286,10 +53634,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (manual) L.propsNote = L.propsErr ? 'Refresh failed. Try again in a minute.' : 'Refreshed at ' + fmtClock(new Date().toISOString(), zone()) + '.';
       if (state.page === page) paint(page, 'board', boardHtml(lg));
       const next = L.props?.refresh_after_utc || L.props?.expires_utc;
-      const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now())) : 120000;
-      // The next look is never a forced feed read (2026-12-22): it gets the
-      // saved board (one store read) or, when none fits, a board built from
-      // the two-minute feed cache. Only the Refresh button forces a read.
+      const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now()), Math.min(600000, Date.parse(L.props.poll_after_utc) - Date.now() + 1000) || 0) : 120000;
+      // The next look is never a forced feed read (2026-12-22) and never a
+      // build (2026-12-24): it gets the last saved board (one store read).
+      // Only the Refresh button builds one.
       L.propsTimer = host.setTimeout(() => {
         const pane = doc.getElementById('page-pane-' + page);
         if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }
@@ -54429,7 +55777,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var advancedPanel = root.querySelector('#quant-advanced');
     var advancedOpen = advancedPanel && advancedPanel.open;
     var d = quantState.data;
-    if (!d){ root.textContent = 'Loading research…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Quant Lab' }); return; }
     var hasAny = ['sigma','vrp','pairs','surface','confluence','ped','dispersion','regime'].some(function(key){ return d[key] && typeof d[key] === 'object'; });
     if (d.loadError || !hasAny){
       root.innerHTML = ''; root.hidden = true;
@@ -54437,10 +55785,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       // "will appear after the next build" copy hid a 404/401 as if the data
       // simply hadn't been generated.
       if (empty){
-        empty.hidden = false;
-        empty.textContent = d.loadError
-          ? 'Could not load Quant Lab data' + (d.loadErrorDetail ? ' (' + d.loadErrorDetail + ')' : '') + '. Use Refresh research to retry.'
-          : 'No research snapshot is available yet. Diagnostics can still be used.';
+        stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Quant Lab', detail: d.loadError ? (d.loadErrorDetail || '') : 'No research snapshot is available yet. Diagnostics can still be used.', retry: d.loadError && loadQuantResearch });
       }
       if (eye) eye.textContent = '';
       return;
@@ -54802,17 +56147,17 @@ function scenarioEventPhase(ev, now = Date.now()) {
         ivTrendState.fetchedAt = Date.now();
         renderIvTrend();
       })
-      .catch(function(){ ivTrendState.data = { loadError: true }; ivTrendState.loading = false; renderIvTrend(); });
+      .catch(function(){ loadFailed(ivTrendState, { loadError: true }); ivTrendState.loading = false; renderIvTrend(); });
   }
   function renderIvTrend(){
     var root = $('iv-trend-root'); var empty = $('iv-trend-empty'); var eye = $('iv-trend-eyebrow');
     if (!root) return;
     var d = ivTrendState.data;
-    if (!d){ root.textContent = 'Loading Trending IV…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Trending IV' }); return; }
     var all = Array.isArray(d.tickers) ? d.tickers : [];
     if (!all.length){
       root.innerHTML = '';
-      if (empty){ empty.hidden = false; empty.textContent = d.loadError ? 'Could not load Trending-IV data.' : 'Trending-IV data will appear after the next daily build refresh (needs ~a month of IV history per name).'; }
+      if (empty){ stateInto(empty, d.loadError ? 'failed' : 'empty', { name: 'Trending IV', detail: d.loadError ? '' : 'It needs about a month of IV history per name.', retry: d.loadError && loadIvTrend }); }
       return;
     }
     if (empty) empty.hidden = true;
@@ -55298,12 +56643,12 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!root) return;
     var data = leapsState.data;
     if (leapsState.loading && !data){
-      root.innerHTML = '<p class="leaps-empty">Loading LEAPS scores…</p>';
+      stateInto(root, 'loading', { name: 'LEAPS scores' });
       return;
     }
     if (!data || data.loadError){
       if (eyebrow) eyebrow.textContent = '';
-      root.innerHTML = '<p class="leaps-empty">LEAPS scores are unavailable. They publish with the 11:00 and 15:30 ET Top Picks runs.</p>';
+      stateInto(root, 'failed', { name: 'LEAPS scores', detail: 'They publish with the 11:00 and 15:30 ET Top Picks runs.', retry: loadLeaps });
       return;
     }
     var picks = Array.isArray(data.picks) ? data.picks : [];
@@ -55377,7 +56722,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         leapsState.fetchedAt = Date.now();
         renderLeaps();
       })
-      .catch(function(){ leapsState.data = { loadError: true }; leapsState.loading = false; renderLeaps(); });
+      .catch(function(){ loadFailed(leapsState, { loadError: true }); leapsState.loading = false; renderLeaps(); });
   }
   // One cross-desk direction check for the Owner desks. Stock picks, Sector
   // rotation, LEAPS and Leveraged ETFs each tag a name when Top Picks holds an
@@ -55445,7 +56790,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         renderStocks();
         renderOwnerDca();
       })
-      .catch(function(){ stocksState.data = { loadError: true }; stocksState.loading = false; renderStocks(); renderOwnerDca(); });
+      .catch(function(){ loadFailed(stocksState, { loadError: true }); stocksState.loading = false; renderStocks(); renderOwnerDca(); });
   }
   // Close-price sparkline (~6 months, downsampled at bake time) with the
   // shared data-ch hover. Tone follows the window's net direction.
@@ -55949,8 +57294,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('owner-dca-root');
     if (!root) return;
     var d = stocksState.data;
-    if (!d){ root.innerHTML = '<p class="owner-tool-loading">Loading personalized DCA sizing&hellip;</p>'; return; }
-    if (d.loadError || !d.dca){ root.innerHTML = '<p class="owner-tool-loading">Personalized DCA sizing is unavailable right now.</p>'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'DCA sizing' }); return; }
+    if (d.loadError || !d.dca){ stateInto(root, d.loadError ? 'failed' : 'empty', { name: 'DCA sizing', retry: d.loadError && loadStocks }); return; }
     root.innerHTML = stkDcaBlock(d, true);
     bindDcaBase(root);
     bindBriefChips(root);
@@ -55959,9 +57304,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('stocks-root'); var eye = $('stocks-eyebrow');
     if (!root) return;
     var d = stocksState.data;
-    if (!d){ root.textContent = 'Loading stock picks…'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Stock Picks' }); return; }
     if (d.loadError && !Array.isArray(d.candidates)){
-      root.innerHTML = '<p class="stk-empty">Could not load Stock Picks data. It appears after the next scheduled build.</p>';
+      stateInto(root, 'failed', { name: 'Stock Picks', retry: loadStocks });
       return;
     }
     var rows = Array.isArray(d.candidates) ? d.candidates : [];
@@ -57582,10 +58927,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
       }
     }
     root.classList.add('rot-root');
-    if (rotationState.loading && !rotationState.data){ root.innerHTML = '<p class="rot-empty">Loading sector-rotation screen&hellip;</p>'; renderOwnerRotationSizing(); return; }
+    if (rotationState.loading && !rotationState.data){ stateInto(root, 'loading', { name: 'Sector Rotation' }); renderOwnerRotationSizing(); return; }
     if (rotationState.error && !rotationState.data){
-      root.innerHTML = '<div class="rot-empty rot-error"><b>Sector Rotation is unavailable right now.</b><span>The premium data request failed; no stale candidate is being presented as current. Use Retry below.</span></div>';
-      appendWorkspaceRetry(root.firstElementChild, loadSectorRotation);
+      stateInto(root, 'failed', { name: 'Sector Rotation', detail: 'No stale candidate is being presented as current.', retry: loadSectorRotation });
       renderOwnerRotationSizing();
       return;
     }
@@ -57654,8 +58998,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function renderOwnerRotationSizing(){
     var root = $('owner-rotation-root');
     if (!root) return;
-    if (rotationState.loading && !rotationState.data){ root.innerHTML = '<p class="owner-tool-loading">Loading Sector Rotation sizing&hellip;</p>'; return; }
-    if (rotationState.error && !rotationState.data){ root.innerHTML = '<p class="owner-tool-loading">Sector Rotation sizing is unavailable right now.</p>'; return; }
+    if (rotationState.loading && !rotationState.data){ stateInto(root, 'loading', { name: 'Sector Rotation sizing' }); return; }
+    if (rotationState.error && !rotationState.data){ stateInto(root, 'failed', { name: 'Sector Rotation sizing', retry: loadSectorRotation }); return; }
     var d = rotationState.data || {};
     var candidates = (Array.isArray(d.candidates) ? d.candidates : []).filter(function(c){ return rotRecoveryStatus(c) !== 'reject'; });
     var thresholds = d.thresholds && typeof d.thresholds === 'object' ? d.thresholds : {};
@@ -57790,7 +59134,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         renderLevEtf();
         loadLevQuotes();
       })
-      .catch(function(){ levState.data = { loadError: true }; levState.loading = false; renderLevEtf(); });
+      .catch(function(){ loadFailed(levState, { loadError: true }); levState.loading = false; renderLevEtf(); });
   }
   // One batched live-quote call for every instrument on the page (ideas +
   // watch rows that name an ETF) PLUS each idea's underlying/proxy symbol —
@@ -58219,9 +59563,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('levetf-root'); var eye = $('levetf-eyebrow');
     if (!root) return;
     var d = levState.data;
-    if (!d){ root.textContent = 'Loading leveraged ETF screen…'; renderOwnerLevSizing(); return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Leveraged ETFs' }); renderOwnerLevSizing(); return; }
     if (d.loadError && !Array.isArray(d.ideas)){
-      root.innerHTML = '<p class="lev-empty">Could not load the Leveraged ETFs data. It appears after the next scheduled build.</p>';
+      stateInto(root, 'failed', { name: 'Leveraged ETFs', retry: loadLevEtf });
       renderOwnerLevSizing();
       return;
     }
@@ -58272,8 +59616,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = $('owner-lev-root');
     if (!root) return;
     var d = levState.data;
-    if (!d){ root.innerHTML = '<p class="owner-tool-loading">Loading leveraged-ETF sizing&hellip;</p>'; return; }
-    if (d.loadError && !Array.isArray(d.ideas)){ root.innerHTML = '<p class="owner-tool-loading">Leveraged-ETF sizing is unavailable right now.</p>'; return; }
+    if (!d){ stateInto(root, 'loading', { name: 'Leveraged ETF sizing' }); return; }
+    if (d.loadError && !Array.isArray(d.ideas)){ stateInto(root, 'failed', { name: 'Leveraged ETF sizing', retry: loadLevEtf }); return; }
     var ideas = Array.isArray(d.ideas) ? d.ideas : [];
     var rows = ideas.map(function(i){
       var decision = levDecision(i);
@@ -58795,8 +60139,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var root = document.getElementById('brief-root');
     var eyebrow = document.getElementById('brief-eyebrow');
     if (!root) return;
-    if (briefState.loading && !briefState.data){ root.innerHTML = '<p class="brief-empty">Loading brief…</p>'; return; }
-    if (briefState.error && !briefState.data){ root.innerHTML = '<p class="brief-empty">Brief unavailable right now — try again shortly.</p>'; return; }
+    if (briefState.loading && !briefState.data){ stateInto(root, 'loading', { name: 'Brief' }); return; }
+    if (briefState.error && !briefState.data){ stateInto(root, 'failed', { name: 'Brief', retry: loadBrief }); return; }
     var data = briefState.data || {};
     // One rolling card, refreshed at the scheduled Brief windows. Fall back to the legacy
     // { morning, afternoon } shape (latest wins) so a pre-cutover briefs.json
@@ -59137,11 +60481,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!root) return;
     bindNewsFeedControls();
     if (newsFeedState.loading && !newsFeedState.data){
-      root.innerHTML = '<p class="news-feed-status">Loading the latest headline slate…</p>';
+      stateInto(root, 'loading', { name: 'News' });
       if (empty) empty.hidden = true; if (more) more.hidden = true; return;
     }
     if (newsFeedState.error && !newsFeedState.data){
-      root.innerHTML = '<p class="news-feed-status news-feed-error">News is unavailable right now. Re-open the tab to retry.</p>';
+      stateInto(root, 'failed', { name: 'News', retry: loadNewsFeed });
       if (empty) empty.hidden = true; if (more) more.hidden = true; return;
     }
     populateNewsFeedOptions();
@@ -59272,7 +60616,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         riskStackNote();
       })
       .catch(function(){
-        overnightState.data = { markets: {}, map: {}, regions: [], broad: [], tone: null, loadError: true };
+        loadFailed(overnightState, { markets: {}, map: {}, regions: [], broad: [], tone: null, loadError: true });
         overnightState.loading = false;
         renderOvernight();
         refreshOvernightWidgets();
@@ -59874,9 +61218,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (!root) return;
     var d = overnightState.data;
     var horizon = overnightState.horizon || '1d';
-    if (overnightState.loading && !d){ root.textContent = 'Loading overnight markets…'; return; }
+    if (overnightState.loading && !d){ stateInto(root, 'loading', { name: 'Overnight markets' }); return; }
     if (!d || !d.markets || !Object.keys(d.markets).length){
-      root.innerHTML = '<p class="overnight-empty">' + (d && d.loadError ? 'Couldn’t load overnight market data.' : 'Overnight market data will populate on the next market build.') + '</p>';
+      stateInto(root, d && d.loadError ? 'failed' : 'empty', { name: 'Overnight markets', detail: d && d.loadError ? '' : 'It fills in on the next market build.', retry: d && d.loadError && loadOvernight });
       if (decisionEl) decisionEl.innerHTML = '';
       if (broadEl) broadEl.innerHTML = '';
       if (eyebrow) eyebrow.textContent = '';
@@ -60140,7 +61484,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         renderCalendarConsumers();
       })
       .catch(function(){
-        calendarState.data = { events: [], loadError: true };
+        loadFailed(calendarState, { events: [], loadError: true });
         calendarState.loading = false;
         renderCalendarConsumers();
       });
@@ -60570,7 +61914,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function renderCalendarCoverage(data){
     var host = $('calendar-coverage');
     if (!host) return;
-    if (data.loadError){ host.hidden = false; host.innerHTML = '<p>Calendar could not be loaded. Event coverage is unavailable.</p>'; return; }
+    if (data.loadError){ stateInto(host, 'failed', { name: 'Calendar', detail: 'Event coverage is unavailable.', retry: loadCalendar }); return; }
     var c = data.coverage || {}, health = calendarHealth(data);
     var missing = c.earningsMissing || [];
     var sources = Object.entries(c.officialSources || {}).map(function(entry){ return calendarSourceLabel(entry[0]) + ': ' + (entry[1] ? 'loaded' : 'unavailable'); });
@@ -61841,7 +63185,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       } else {
         var whatA = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
         agendaBody = '<div class="cal-detail cal-detail-empty">' +
-          (data.loadError ? 'Couldn’t load the calendar — refresh the page to try again.' : 'No ' + whatA + 'events in the next 14 days. Switch to Month to look further out.') +
+          (data.loadError ? 'No events to show until the calendar loads.' : 'No ' + whatA + 'events in the next 14 days. Switch to Month to look further out.') +
         '</div>';
       }
       root.innerHTML = agendaBar + agendaBody;
@@ -61900,7 +63244,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var what = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
       detail = '<div class="cal-detail cal-detail-empty">' +
         (data.loadError
-          ? 'Couldn’t load the calendar — refresh the page to try again.'
+          ? 'No events to show until the calendar loads.'
           : 'No ' + what + 'events in ' + escapeHtml(fmtCalendarMonth(viewYm)) + '.') +
       '</div>';
     } else {
@@ -62497,7 +63841,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       return;
     }
     if (indexCalState.error && !days.length){
-      root.innerHTML = '<div class="idx-cal-empty">Couldn’t load daily index moves — refresh the page to try again.</div>';
+      stateInto(root, 'failed', { name: 'Daily index moves', retry: loadIndexCal });
       if (eyebrow) eyebrow.textContent = '';
       return;
     }
@@ -64443,7 +65787,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         riskStackNote();
       })
       .catch(function(){
-        heatmapState.data = { tickers: [], loadError: true };
+        loadFailed(heatmapState, { tickers: [], loadError: true });
         heatmapState.loading = false;
         renderHeatmap();
         riskStackNote();
@@ -65365,10 +66709,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       root.hidden = false;
       var alt0 = $('heatmap-alt'); if (alt0) alt0.hidden = true;
       root.classList.add('is-empty');
-      root.textContent = !isWideSrc
-        ? (data.loadError ? 'Heatmap data unavailable — re-open this tab to try again.' : 'No tickers to plot yet — the next daily build will populate this view.')
+      if (data.loadError) stateInto(root, 'failed', isWideSrc ? { name: 'The wide list', detail: 'Tracked still works.', retry: function(){ heatmapState.wide = null; loadHeatmapWide(); renderHeatmap(); } } : { name: 'Heatmap', retry: loadHeatmap });
+      else root.textContent = !isWideSrc
+        ? 'No tickers to plot yet — the next daily build will populate this view.'
         : data.off ? 'The wide list is turned off right now (Owner Settings, Data & desks). Switch back to Tracked to see our names.'
-        : data.loadError ? 'The wide list could not be loaded. Switch back to Tracked, or re-open this tab to try again.'
         : 'The wide list has not been built yet. It fills in after the next post-close update; Tracked still works.';
       if (eyebrow) eyebrow.textContent = '';
       renderHeatmapBreadth();
@@ -65978,7 +67322,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var pane = document.getElementById('page-pane-heatmap');
     if (!pane || pane.hidden) return;
     pollHeatmapLiveOnce();
-    heatmapState.livePollTimer = setInterval(pollHeatmapLiveOnce, 30000);
+    heatmapState.livePollTimer = setInterval(function(){ if (!paneSkipsTurn()) pollHeatmapLiveOnce(); }, 30000);
   }
   function stopHeatmapLivePolling(clearOverlay){
     heatmapState.liveRequest++;
@@ -69380,6 +70724,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var d = accuracyState.data || {};
     var closed = Array.isArray(d.closed) ? d.closed : [];
     var open = Array.isArray(d.open) ? d.open : [];
+    if (d.loadError){ accPaneSummary('acc-sum-summary', []); box.innerHTML = ''; return; } // #acc-load-state says why
     var rep = buildEngineReport(closed);
     var m = rep.m, L = rep.losses.length, W = rep.wins.length;
     var lead = '<p class="hint acc-an-lead">A rules-based read on how the picks engine is actually performing — computed from the resolved record (open positions excluded), no AI. Option P&amp;L is modeled, not realized fills.</p>';
@@ -69527,6 +70872,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       '<div class="acc-ctl"><span class="acc-ctl-lbl">Trades</span>' + accSeg('dataset', 'acc-ds-sc', accView.dataset, [{ value:'closed', label:'Resolved only' }, { value:'all', label:'Incl. open marks' }]) + '</div>' +
       '<div class="acc-ctl"><span class="acc-ctl-lbl">$ basis</span>' + accSeg('basis', 'acc-bs-sc', basis, [{ value:'notional', label:'$10k / trade' }, { value:'environment', label:'Market-sized' }, { value:'contract', label:'Per contract' }]) + '</div>' +
     '</div>';
+    if (!m.n && accuracyState.data && accuracyState.data.loadError){ accPaneSummary('acc-sum-scorecard', []); box.innerHTML = ''; return; }
     if (!m.n){ accPaneSummary('acc-sum-scorecard', []); box.innerHTML = toggles + '<p class="muted acc-an-note">No resolved trades yet — profitability metrics appear once picks start closing.' + accDatasetTip() + '</p>'; return; }
     var envMix = accEnvironmentMix(accDecided(trades));
     var basisTip = basis === 'notional' ? 'Assuming $' + ACC_NOTIONAL.toLocaleString() + ' bought per trade.'
@@ -71262,7 +72608,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
         openPicksState.data = (j && typeof j === 'object') ? j : { open: [] };
         if (freshnessActiveTab === 'open-picks') renderFreshness();
       })
-      .catch(function(){ openPicksState.data = { open: [], loadError: true }; })
+      .catch(function(){ loadFailed(openPicksState, { open: [], loadError: true }); })
       .then(function(){ openPicksState.loading = false; renderOpenPicks(); });
   }
   // A note at the top of Open picks when the latest Top Picks run did not
@@ -71417,7 +72763,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var d = openPicksState.data || {};
     var open = Array.isArray(d.open) ? d.open : [];
     if (d.loadError){
-      root.innerHTML = '<p class="muted">Couldn’t load the open picks. Re-open this tab to try again.</p>';
+      stateInto(root, 'failed', { name: 'Open picks', retry: loadOpenPicks });
       if (eyebrow) eyebrow.textContent = '';
       accPaneSummary('open-picks-sum', []);
       return;
@@ -72165,7 +73511,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var el = $('acc-recap'); if (!el) return;
     var d = accuracyState.data;
     if (!d) { el.textContent = 'Loading the week…'; return; }
-    if (d.loadError) { el.innerHTML = '<p class="muted">Couldn’t load the track record. Re-open this tab to try again.</p>'; return; }
+    if (d.loadError) { el.innerHTML = ''; return; }
     var r = WEEK_RECAP.build(d, { weekOf: recapView.weekOf });
     if (!r) { el.innerHTML = ''; return; }
     var t = r.record;
@@ -72221,6 +73567,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var emptyEl = $('accuracy-empty');
     var eyebrow = $('accuracy-eyebrow');
     var d = accuracyState.data || {};
+    var loadState = $('acc-load-state');
+    if (d.loadError) stateInto(loadState, 'failed', { name: 'Track record', detail: 'Nothing was changed. The numbers return when it loads.', retry: loadAccuracy });
+    else if (loadState){ loadState.hidden = true; loadState.innerHTML = ''; }
     var marketPolicySlot = $('an-market-policy');
     if (marketPolicySlot) {
       var horizon = marketPolicySlot.getAttribute('data-horizon') || '10';
@@ -72282,10 +73631,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     renderWebullEquity();
     renderWebullBreakdown();
     if (d.loadError){
-      // Surface the error on the default (Scorecard) pane — accuracy-root now
-      // lives in the hidden Picks pane, so an error written only there would be
-      // invisible until the user clicked over.
-      if (statsEl) statsEl.innerHTML = '<p class="muted">Couldn’t load the track record. Re-open this tab to try again.</p>';
+      // #acc-load-state above the sub-tabs says it, so it shows on every one.
+      if (statsEl) statsEl.innerHTML = '';
       root.innerHTML = '';
       if (eyebrow) eyebrow.textContent = '';
       accPaneSummary('acc-sum-picks', []);
@@ -75878,9 +77225,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
         var rmE = data.rosterMeta || null;
         empty.dataset.state = data.loadError ? 'error' : staleBuild ? 'stale' : 'empty';
         var nHeld = ((rmE && rmE.eliteGated && rmE.eliteGated.length) || 0) + ((rmE && rmE.safetyGated && rmE.safetyGated.length) || 0);
-        empty.textContent = data.loadError
-          ? 'Couldn’t load picks — re-open this tab to try again.'
-          : staleBuild
+        if (data.loadError) stateInto(empty, 'failed', { name: 'Top Picks', retry: loadPicks });
+        else empty.textContent = staleBuild
             ? 'No current Top Picks roster — the last carried snapshot is stale and has been withheld. Cash is a position; wait for a fresh build.'
           : (rmE && (rmE.eliteOnly || rmE.safetyFilter))
             ? ('No top picks today — nothing cleared the safety bar' + (nHeld ? ' (' + nHeld + ' name' + (nHeld === 1 ? '' : 's') + ' graded high but the data didn’t show a strong enough chance of profit, so held back)' : '') + '. A top pick only lists when the odds of making money are clearly in your favour — most days that is nothing, and cash is a position.')
@@ -78398,9 +79744,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
     bindCsvExports();
     bindCmdPalette();
     bindPinCompare();
-    // Prefetch overnight correlations so the Grade tab's per-ticker peer read
-    // is ready the moment a contract is graded (and the Overnight tab is warm).
-    if (typeof loadOvernight === 'function') loadOvernight();
+    // The overnight file (correlations.json) is not prefetched: Overnight,
+    // Market analysis, Risk analysis and the Grade tab's peer read each load it
+    // when they open.
 
     // Bind to the OPTION-TYPE group specifically. The page has several
     // [role="radiogroup"] elements (calendar/flow/volume filters) that sort
@@ -78645,7 +79991,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // accessibility trees. The server separately withholds their data.
   function enforceOwnerUi(root){
     if (HAS_OWNER_ACCESS || !root || !root.querySelectorAll) return;
-    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"data-archive\"],[data-go=\"data-archive\"],#page-pane-data-archive,[data-page-tab=\"nightly-analyst\"],[data-go=\"nightly-analyst\"],#page-pane-nightly-analyst,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-mlb\"],[data-go=\"sports-mlb\"],#page-pane-sports-mlb,[data-page-tab=\"sports-soccer\"],[data-go=\"sports-soccer\"],#page-pane-sports-soccer,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
+    var selector = "[data-owner-only],#book-grade-return,.flow-decision,.heatmap-decision,.heatmap-eod-decision,#news-feed-summary,.news-posture-triggers,.news-feed-decision,.news-decision,.brief-decision,.brief-analog,.ers-posture,.ers-search-signal,.ecl-decision,.ecl-plan-posture,.cmd-posture,.cx-posture,.rp-posture,.ic-posture,.bonds-ctx-posture,.fng-decision,.idx-cal-decision,.ma-track-summary,.ma-track-desk,.ma-track-leaders,.ma-track-note,#tickers-decision,#tickers-model-summary,#tickers-model-note,#tickers-ready,.ticker-grade,#tickers-scatter .sc-legend,#cmp-pillars,#cmp-summary,[data-ers-view=\"recovery\"],.recovery-screen,option[value=\"grade\"],#tickers-sort option[value=\"score\"],#tickers-sc-x option[value=\"score\"],#tickers-sc-y option[value=\"score\"],#tickers-sort option[value=\"conviction\"],#tickers-sort option[value=\"ready\"],#cmp-sec-metric option[value=\"call\"],#cmp-sec-metric option[value=\"put\"],[data-grade],[data-scn-grade],[data-f13-grade],.flow-grade-btn,[data-go=\"grade\"],[data-go=\"strategies\"],[data-go=\"narratives\"],[data-f13-tab=\"narratives\"],[data-page-tab=\"update-checker\"],[data-go=\"update-checker\"],#page-pane-update-checker,[data-page-tab=\"owner-settings\"],[data-go=\"owner-settings\"],#page-pane-owner-settings,[data-page-tab=\"mission-control\"],[data-go=\"mission-control\"],#page-pane-mission-control,[data-page-tab=\"owner-market-brief\"],[data-go=\"owner-market-brief\"],#page-pane-owner-market-brief,[data-page-tab=\"grade\"],[data-go=\"grade\"],#page-pane-grade,[data-page-tab=\"strategies\"],[data-go=\"strategies\"],#page-pane-strategies,[data-page-tab=\"narratives\"],[data-go=\"narratives\"],#page-pane-narratives,[data-page-tab=\"earnings-forecast\"],[data-go=\"earnings-forecast\"],#page-pane-earnings-forecast,[data-page-tab=\"unified-signal-engine\"],[data-go=\"unified-signal-engine\"],#page-pane-unified-signal-engine,[data-page-tab=\"market\"],[data-go=\"market\"],#page-pane-market,[data-page-tab=\"risk\"],[data-go=\"risk\"],#page-pane-risk,[data-page-tab=\"bottom-tracker\"],[data-go=\"bottom-tracker\"],#page-pane-bottom-tracker,[data-page-tab=\"historical-data\"],[data-go=\"historical-data\"],#page-pane-historical-data,[data-page-tab=\"party-tracker\"],[data-go=\"party-tracker\"],#page-pane-party-tracker,[data-page-tab=\"forced-liquidation\"],[data-go=\"forced-liquidation\"],#page-pane-forced-liquidation,[data-page-tab=\"picks\"],[data-go=\"picks\"],#page-pane-picks,[data-page-tab=\"leaps\"],[data-go=\"leaps\"],#page-pane-leaps,[data-page-tab=\"stocks\"],[data-go=\"stocks\"],#page-pane-stocks,[data-page-tab=\"rotation\"],[data-go=\"rotation\"],#page-pane-rotation,[data-page-tab=\"levetf\"],[data-go=\"levetf\"],#page-pane-levetf,[data-page-tab=\"open-picks\"],[data-go=\"open-picks\"],#page-pane-open-picks,[data-page-tab=\"track\"],[data-go=\"track\"],#page-pane-track,[data-page-tab=\"my-trades\"],[data-go=\"my-trades\"],#page-pane-my-trades,[data-page-tab=\"running-costs\"],[data-go=\"running-costs\"],#page-pane-running-costs,[data-page-tab=\"data-archive\"],[data-go=\"data-archive\"],#page-pane-data-archive,[data-page-tab=\"nightly-analyst\"],[data-go=\"nightly-analyst\"],#page-pane-nightly-analyst,[data-page-tab=\"engines\"],[data-go=\"engines\"],#page-pane-engines,[data-page-tab=\"quant\"],[data-go=\"quant\"],#page-pane-quant,[data-page-tab=\"quant-labs\"],[data-go=\"quant-labs\"],#page-pane-quant-labs,[data-page-tab=\"valuation-lab\"],[data-go=\"valuation-lab\"],#page-pane-valuation-lab,[data-page-tab=\"sports-nba\"],[data-go=\"sports-nba\"],#page-pane-sports-nba,[data-page-tab=\"sports-nfl\"],[data-go=\"sports-nfl\"],#page-pane-sports-nfl,[data-page-tab=\"sports-mlb\"],[data-go=\"sports-mlb\"],#page-pane-sports-mlb,[data-page-tab=\"sports-soccer\"],[data-go=\"sports-soccer\"],#page-pane-sports-soccer,[data-page-tab=\"sports-pick-builder\"],[data-go=\"sports-pick-builder\"],#page-pane-sports-pick-builder";
     if (root.matches && root.matches(selector)) { root.remove(); return; }
     root.querySelectorAll(selector).forEach(function(el){ el.remove(); });
   }
@@ -78655,15 +80001,18 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // day and night, and each check runs a Vercel function.
   var OWNER_CHECK_EVERY_MS = 900000, OWNER_CHECK_MIN_GAP_MS = 60000, ownerCheckAt = 0;
   function revalidateOwnerAccess(){
-    if (!HAS_OWNER_ACCESS) return;
+    // Mission Control's windows are covered by the main window's check.
+    if (!HAS_OWNER_ACCESS || IN_MISSION) return;
     if (Date.now() - ownerCheckAt < OWNER_CHECK_MIN_GAP_MS) return;
     ownerCheckAt = Date.now();
-    fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' })
+    fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin', headers: mcCheckHeaders() })
       .then(function(r){ return r.ok ? r.json() : null; })
       .catch(function(){ return null; })
       .then(function(me){
-        if (me && me.enabled && me.authed === true && me.trackRecord === true && me.topPicks === true) return;
+        if (me && me.enabled && me.authed === true && me.trackRecord === true && me.topPicks === true) { mcKeepStart(me); return; }
         applyAuth(null); // Hide private content synchronously before reloading.
+        var windows = document.getElementById('mission-control-view');
+        if (windows) windows.remove();
         enforceOwnerUi(document);
         window.location.reload();
       });
@@ -78701,7 +80050,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return null;
   }
   function homeDeskTile(go, label, stat, sub, statCls){
-    return '<button type="button" class="landing-glance-tile" data-go="' + go + '" aria-label="Open ' + escapeHtml(label) + '">' +
+    return '<button type="button" class="landing-glance-tile" data-go="' + go + '">' +
       '<span class="landing-glance-label">' + escapeHtml(label) + '</span>' +
       '<b class="landing-glance-stat' + (statCls ? ' ' + statCls : '') + '">' + stat + '</b>' +
       '<small class="landing-glance-sub">' + sub + '</small></button>';
@@ -78784,6 +80133,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     if (WEEK_RECAP.recapReady()) tiles.push(homeDeskTile('track', 'Week recap', 'Ready', 'opens, closes, the biggest miss and the busiest rule').replace('data-go="track"', 'data-go="track" data-acc-pref="recap"'));
     grid.setAttribute('data-count', String(tiles.length));
     grid.innerHTML = tiles.join('');
+    renderSinceLook();
     sec.hidden = false;
   }
   // A Home tile can open a Track Record sub-tab (after the page switch).
@@ -78862,7 +80212,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if ((home && !home.hidden) || (stock && !stock.hidden && document.querySelector('[data-watch-alerts]'))) watchAlertQuotes().then(renderWatchAlerts);
     }, 120000);
   }
-  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) loadWatchAlerts(); });
+  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) whenHomeOpens(loadWatchAlerts); });
   document.addEventListener('stonks-watchlist-changed', function(){ if (HAS_OWNER_ACCESS && watchAlertsState.loaded) watchAlertQuotes().then(renderWatchAlerts); else renderWatchAlerts(); });
   // Calendar subscribe (.ics): watchlist earnings plus the CPI and jobs
   // reports and FOMC decisions (lib/calendar-ics.mjs, served by
@@ -78907,23 +80257,25 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function loadHomeDesk(){
     if (!HAS_OWNER_ACCESS) { renderHomeDesk(); return; }
     renderHomeDesk();
-    var pOpen = fetch(dataUrl('picks-open.json'), { cache: 'no-cache' })
-      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
-    var pBrief = fetch(dataUrl('owner-market-brief.json'), { cache: 'no-cache', credentials: 'same-origin' })
-      .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
-    Promise.all([pOpen, pBrief]).then(function(res){
-      homeDeskState.open = res[0];
-      homeDeskState.brief = res[1];
+    Promise.all([bootJson('picks-open.json'), bootJson('owner-market-brief.json')]).then(function(res){
+      // A later read that fails keeps what is on screen.
+      homeDeskState.open = res[0] || homeDeskState.open;
+      homeDeskState.brief = res[1] || homeDeskState.brief;
       homeDeskState.loaded = true;
+      if (res[1]) sinceLook();
       renderHomeDesk();
     });
     // The next-run countdown ticks while Home is on screen.
     if (!homeDeskState.timer) homeDeskState.timer = setInterval(function(){
       var home = document.getElementById('page-pane-home');
-      if (home && !home.hidden && homeDeskState.loaded) renderHomeDesk();
+      if (!home || home.hidden || document.hidden || !homeDeskState.loaded) return;
+      // Back after a while: read the desk again, so the card has what changed.
+      if (sinceVisit && Date.now() - sinceVisit.last > SINCE_LOOK.GAP_MS){ sinceVisit.last = Date.now(); loadHomeDesk(); return; }
+      if (sinceVisit) sinceLook();
+      renderHomeDesk();
     }, 60000);
   }
-  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) loadHomeDesk(); });
+  document.addEventListener('stonks-owner-ready', function(){ if (HAS_OWNER_ACCESS) whenHomeOpens(loadHomeDesk); });
   function startApp(){
     var go = function(){
       enforceOwnerUi(document);
@@ -78967,7 +80319,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       var preBtns = document.querySelectorAll('[data-page-tab]');
       for (var pbi = 0; pbi < preBtns.length; pbi++) {
         var preSel = preBtns[pbi].getAttribute('data-page-tab') === preTab;
-        preBtns[pbi].setAttribute('aria-selected', preSel ? 'true' : 'false');
+        markPageTab(preBtns[pbi], preSel);
         var prePaneId = preBtns[pbi].getAttribute('aria-controls');
         var prePane = prePaneId ? document.getElementById(prePaneId) : null;
         if (prePane) prePane.hidden = !preSel;
@@ -79000,26 +80352,48 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // Boot: resolve membership + merge the manifest sidecars BEFORE first paint so
   // selectTab() sees the Owner claims and both public manifest sidecars are
   // present before first paint.
-  var authBoot = fetch('/api/auth/me', { cache: 'no-store' })
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(applyAuth)
+  // The session check also asks for what every Owner page needs, so an Owner
+  // page starts with one call instead of about 16 (lib/owner-boot.mjs). The
+  // server ignores the header for everyone else. An answer that can't be read
+  // is asked for again without it.
+  function askSession(headers){
+    return fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin', headers: headers })
+      .then(function(r){ return r.ok ? r.json() : null; });
+  }
+  var bootTab = '';
+  try { bootTab = initialPageTabFromUrl(PAGE_TAB_IDS); } catch (_) {}
+  // A Mission Control window takes the main window's answer when it has one.
+  var sharedStart = paneSharedStart();
+  function askStart(){ return askSession({ 'X-Mingstreet-Boot': bootTab === 'home' ? 'home' : 'page' }); }
+  var authBoot = (sharedStart ? sharedStart.catch(function(){ return null; }).then(function(me){ return me || askStart(); }) : askStart())
+    .catch(function(){ return askSession({}); })
+    .then(function(me){
+      if (bootTab === 'mission-control') mcKeepStart(me);
+      if (me && me.boot) OWNER_BOOT = { at: Date.now(), api: me.boot.api || {}, data: me.boot.data || {} };
+      applyAuth(me);
+    })
     .catch(function(){ applyAuth(null); });
   var bootP = [authBoot];
+  // Without a start-up file, pages such as Narratives, Options flow and Market
+  // mood look empty, as if the site had nothing to say. Say what happened.
+  function startFilesMissing(){
+    if (navigator.onLine === false) return; // the offline line covers it
+    stateInto(document.getElementById('start-failed'), 'failed', { name: 'Today’s data', key: 'start-files',
+      detail: 'Themes, options flow, stock prices and market mood can look empty until it loads.', retry: function(){ window.location.reload(); } });
+  }
   if (MANIFEST && MANIFEST.deferred) {
     bootP.push(
       authBoot.then(function(){
-        return fetch(dataUrl('manifest-free.json'), { cache: 'no-cache' })
-          .then(function(r){ return r.ok ? r.json() : null; })
-          .then(function(ext){ if (ext) applyManifest(ext); })
-          .catch(function(){});
+        return bootJson('manifest-free.json')
+          .then(function(ext){ if (ext) applyManifest(ext); else startFilesMissing(); })
+          .catch(startFilesMissing);
       })
     );
     bootP.push(
       authBoot.then(function(){
-        return fetch(dataUrl('manifest.json'), { cache: 'no-cache' })
-          .then(function(r){ return r.ok ? r.json() : null; })
-          .then(function(ext){ if (ext) applyManifest(ext); })
-          .catch(function(){});
+        return bootJson('manifest.json')
+          .then(function(ext){ if (ext) applyManifest(ext); else startFilesMissing(); })
+          .catch(startFilesMissing);
       })
     );
   }
