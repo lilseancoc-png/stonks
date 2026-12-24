@@ -11,6 +11,7 @@
 // enforces ownership at the DB layer.
 
 import { createClient } from "@supabase/supabase-js";
+import { metered } from "../lib/cpu-meter.mjs";
 
 function serviceClient() {
   const url = process.env.SUPABASE_URL;
@@ -55,7 +56,7 @@ function publicMessage(err, fallback) {
   return fallback;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // Dormant since #269 — the Portfolio tab was removed from the site, so this
   // endpoint has no live caller. Gate it hard (503) until deliberately
   // re-enabled, so the auth + Supabase surface isn't reachable in the
@@ -103,3 +104,5 @@ export default async function handler(req, res) {
     reopened: !!row.reopened,
   });
 }
+
+export default metered("delete-trade", handler);

@@ -25,6 +25,17 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Added
 
 - **A daily news log** (build 49, Owner approved, no AI, no cost): after the 7 PM ET job one row is saved on how many sector groups had unusually heavy bad news, how many outlets wrote about each stock and how fast its widest story spread, and how stocks moved on their own good and bad news. Two questions get one verdict each after 126 trading days, about July 7, 2027: does bad news across more groups, or a stock in more outlets, come before bigger moves the next week? The pass mark was written down before the first day (`docs/news-log.md`), with how likely the test is to show it. Report only: no pick, grade or trade reads it. Off switch: Owner Settings, AI & cost (`NEWS_LOG`).
+- **A server time meter with a warning** (Owner: "how do we make sure this doesn't happen anymore"): Vercel paused the site on December 17 at the free plan's 4 hours of server time per 30 days, and nothing had counted it. Every function now records the CPU it uses by part (part names, counts and milliseconds only), the Update Checker adds it up on GitHub, its page shows the total and the largest parts, and one run a day ends red, so GitHub emails it, when the pace would reach 4 hours within a week, little is left or one day is far too heavy ([docs/server-time.md](docs/server-time.md)). Off switch `CPU_METER=0` (Vercel). No AI cost.
+
+### Changed
+
+- **Sports pages build a props board only on Refresh** (Owner approved): an open or a poll used to build the whole board on Vercel whenever the saved copy did not fit, up to a minute of CPU each time. The page now shows the last saved board with its age, up to a day old, with started games out and every pick closed 90 minutes after it was saved; with none that fits it asks for a Refresh. An NBA payout the Owner entered still builds on its own while it is in force. Switch `SPORTS_REFRESH_ONLY` (Owner Settings, Live site).
+- **The health check wakes the site's functions every three hours, not every hour** (Owner approved): the home page is still asked every hour, so a paused site is seen as fast as before; a broken sign-in, data read or MCP can go unnoticed for up to three hours. A failed one is asked again an hour later.
+
+### Perf
+
+- **Lighter function start-up and data reads** (Owner approved): the Vercel Blob library, never used on the live site, is loaded only when that store is used (about 0.2 s of CPU per cold start), and the store's file list is read and checked once per publish instead of on every data read.
+- The Audit reads each public file from the live site once per run and reuses it for its other page loads (110 on a full run); the pages it checks are the same.
 
 ## 2026-12-23
 

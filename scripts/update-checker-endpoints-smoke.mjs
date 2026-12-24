@@ -2,7 +2,7 @@
 // Smoke test for the Update Checker's live endpoint probes
 // (lib/update-checker-endpoints.mjs, 2026-11-20).
 import assert from "node:assert/strict";
-import { ENDPOINT_PROBES, judgeProbe, probeEndpoints, downEndpoints } from "../lib/update-checker-endpoints.mjs";
+import { ENDPOINT_PROBES, FUNCTION_PROBE_EVERY_MS, judgeProbe, probeEndpoints, downEndpoints } from "../lib/update-checker-endpoints.mjs";
 import { assessWorkflows } from "../lib/update-checker.mjs";
 import { nextSiteAlarm, carrySiteAlarm, siteAlarmLine, etDay, SITE_ALARM_RUNS } from "../lib/update-checker-alarm.mjs";
 
@@ -94,6 +94,51 @@ await ok("probeEndpoints sends no credentials and survives network errors", asyn
   assert.equal(r.down, 1);
   assert.equal(r.unreachable, 1);
   assert.deepEqual(downEndpoints(r).map((x) => x.id), ["mcp-card"]);
+});
+
+await ok("home every hour, the functions every three (2026-12-24)", async () => {
+  assert.deepEqual(ENDPOINT_PROBES.filter((p) => !p.wakes).map((p) => p.id), ["home"], "only the static home page is free to ask");
+  assert.ok(FUNCTION_PROBE_EVERY_MS > 2 * 3600000 && FUNCTION_PROBE_EVERY_MS < 3 * 3600000);
+  const t0 = Date.parse("2026-12-24T12:17:00Z"), all = ENDPOINT_PROBES.length;
+  let hits = [], bad = {};
+  const fetchImpl = async (url) => { const p = url.replace("https://mingstreet.app", ""); hits.push(p); const s = bad[p] || bad["*"] || (p.startsWith("/api") ? 401 : 200); return { status: s, text: async () => "{}" }; };
+  const run = async (min, previous) => { hits = []; const at = new Date(t0 + min * 60000).toISOString(); return probeEndpoints({ fetchImpl, now: () => at, previous }); };
+  let r = await run(0, null);
+  assert.equal(hits.length, all, "no earlier check: everything is asked");
+  const first = r.checkedAt;
+  for (const min of [60, 125]) {
+    r = await run(min, r);
+    assert.deepEqual(hits, ["/"], "then only the home page");
+    assert.equal(r.rows.length, all);
+    assert.ok(r.rows.slice(1).every((x) => x.carried && x.checkedAt === first && x.status === "up"), "the function rows keep their own time");
+    assert.ok(!r.rows[0].carried && r.rows[0].checkedAt === r.checkedAt);
+  }
+  r = await run(175, r);
+  assert.equal(hits.length, all, "three hours on (a drifting run counts): all again");
+  assert.ok(r.rows.every((x) => !x.carried && x.checkedAt === r.checkedAt));
+  // A crashing function is asked again an hour later, so the alarm confirms it.
+  bad = { "/mcp": 500 };
+  r = await run(350, r);
+  let a = nextSiteAlarm(null, r, r.checkedAt);
+  assert.deepEqual([a.state, a.streak], ["down", 1]);
+  r = await run(410, r);
+  assert.deepEqual(hits, ["/", "/mcp"], "only the failed one and the home page");
+  a = nextSiteAlarm(a, r, r.checkedAt);
+  assert.deepEqual([a.streak, a.fail], [2, true], "an hour after it was first seen");
+  bad = {};
+  r = await run(470, r);
+  assert.equal(nextSiteAlarm(a, r, r.checkedAt).state, "up", "and it clears the same way");
+  // The whole site paused: the home page sees it within the hour, and every row is asked.
+  bad = { "*": 402 };
+  r = await run(530, r);
+  assert.equal(r.down, all, "a paused site is reported whole");
+  // Kept rows are no evidence: with no answer from the home page the alarm holds.
+  const quiet = { checkedAt: "x", rows: [{ id: "home", status: "unreachable" }, { id: "mcp", status: "up", carried: true }] };
+  assert.equal(nextSiteAlarm(a, quiet, new Date(t0).toISOString()).state, "down");
+  bad = {};
+  // An older report's rows have no time of their own: the report's time counts.
+  r = await run(60, { checkedAt: new Date(t0).toISOString(), rows: ENDPOINT_PROBES.map((p) => ({ id: p.id, path: p.path, status: "up" })) });
+  assert.equal(r.rows[1].checkedAt, new Date(t0).toISOString());
 });
 
 await ok("a failing endpoint turns the monitor to 'endpoint', naming it", () => {

@@ -2,6 +2,7 @@ import {getSession} from '../lib/session.mjs';
 import {store} from '../lib/datastore.mjs';
 import macroHandler from './macro-live.js';
 import {approvedTopPicks} from '../lib/top-picks-approval.mjs';
+import { metered } from "../lib/cpu-meter.mjs";
 let cached=null,pending=null;
 export async function topPicksLiveQuotes() {
   if(cached&&Date.now()-cached.at<30000)return cached.data;
@@ -28,4 +29,4 @@ export function createTopPicksHandler({session=getSession,dataStore=store,quotes
     } catch {return res.status(503).json({error:'Current market approval unavailable; wait before entering a new trade'});}
   };
 }
-export default createTopPicksHandler();
+export default metered("top-picks", createTopPicksHandler());

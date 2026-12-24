@@ -309,6 +309,23 @@ page-side PropLine reads and rebuilds. Test: `node
 scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
 `scripts/sports-props-browser.mjs`.
 
+**Boards are built on Vercel only on Refresh (2026-12-24, `refreshOnly`).**
+Vercel paused the site on Dec 17 at the free plan's 4 hours of server time a
+month, and a board the page builds itself is the heaviest thing the site does
+(up to a minute of CPU for a full NBA slate). So an open or a poll no longer
+builds one when the saved copy does not fit: a copy up to 24 hours old
+(`SAVED_BOARD.pageMaxAgeMin`), or saved the day before, is served with its
+age, without games that have started, and with every pick closed 90 minutes
+after it was saved, so nothing is added from old prices. A copy made under
+other rules or none at all gives `state: needs_refresh`: an empty board that
+says to press Refresh. "Refresh lines & injuries" (and Refresh lines on the
+Props board tab, `pageSlate` in `lib/sports/mcp-slate.mjs`) builds live as
+before and saves the board. One exception still builds on its own: an
+Owner-entered NBA payout in force, since that board is priced for one Owner.
+The Sports MCP tools are unchanged: a call past 90 minutes still builds live.
+Owner Settings site switch `SPORTS_REFRESH_ONLY` (off = the page builds as it
+did before).
+
 **Saved MCP slate (2026-12-22, `lib/sports/mcp-slate.mjs`, `mcp-slate-1`).**
 The heaviest Sports MCP answers (`sports_get_board`, `sports_safe_overs`,
 `sports_game_day`, `sports_best_bets`, `sports_build_entry`) and the Props

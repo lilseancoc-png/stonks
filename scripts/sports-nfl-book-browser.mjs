@@ -44,7 +44,7 @@ const server = createServer(async (req, res) => {
   res.send = (b) => res.end(b);
   if (url.pathname === '/api/auth/me') {
     req.headers['x-forwarded-proto'] = 'http'; req.query = Object.fromEntries(url.searchParams);
-    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => now, env: { PRIVATE_DATA_ENABLED: '1' }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
+    if (req.query.sports) return handleSportsRequest(req, res, { store, now: () => now, env: { PRIVATE_DATA_ENABLED: '1', SPORTS_REFRESH_ONLY: '0' }, getSession: async () => ({ sub: 'fixture-owner', tr: true, tp: true }), loadPropSources: sources });
     return res.json({ enabled: true, authed: true, trackRecord: true, topPicks: true, user: { name: 'Fixture Owner' } });
   }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/data/')) return res.json({});
