@@ -99,5 +99,6 @@ console.log(
   `nightly-analyst: ${run.status}, ${run.turns || 0} request(s), ${run.codeRuns || 0} code run(s), ` +
   `$${(Number(run.usd) || 0).toFixed(4)}` +
   (note ? `, ${note.findings.length} finding(s), ${note.charts.length} chart(s)` : "") +
-  (run.status === "ok" ? "" : `; ${run.why}`),
+  (run.status === "ok" ? "" : `; ${run.why}`) +
+  (run.fileDeleted == null ? "" : run.fileDeleted ? "; uploaded file deleted" : "; uploaded file NOT deleted, it expires within the hour"),
 );
