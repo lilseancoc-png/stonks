@@ -3052,7 +3052,9 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   while the site was down until its entry session ended, as in the pause that
   began on 17 December 2026. The mirror marks it `siteDown`
   (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
-  the record and counts.
+  the record and counts. The page marks the days as a gap
+  (`lib/site-gaps.mjs`, docs/site-down.md "The gap label"); the Owner chose
+  again on 2026-12-24 to keep counting these trades.
   The same goes for a trade a stuck sale kept from being sent
   (`lib/webull-sale-hold.mjs`, 2026-12-22; see
   [`webull-paper-controls.md`](webull-paper-controls.md) "A stuck sale"). The
