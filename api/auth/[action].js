@@ -225,12 +225,17 @@ async function applySiteSwitches(req, action) {
   syncSiteSwitches(siteSwitchCache.overrides);
 }
 
-// The part of the site a request belongs to, for the server time meter.
+// The part of the site a request belongs to, for the server time meter. The
+// address is a visitor's own text, so only names listed here are kept; the
+// rest count as "other" (cpu-meter-smoke compares the lists with the code).
+const METER_ACTIONS = new Set(["discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
+const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
 export function meterPart(req) {
-  const action = mcpRouteOf(req)?.action || req.query?.action;
-  if (action !== "me") return action;
-  const q = req.query || {};
-  return q.checker != null ? "update checker" : q.sports != null ? `sports ${q.sports}` : q.data != null ? "site data" : "sign-in check";
+  const q = req.query || {}, action = mcpRouteOf(req)?.action || q.action;
+  if (action !== "me") return METER_ACTIONS.has(action) ? action : "other";
+  if (q.checker != null) return "update checker";
+  if (q.sports != null) return METER_SPORTS.has(q.sports) ? `sports ${q.sports}` : "sports other";
+  return q.data != null ? "site data" : "sign-in check";
 }
 
 export default metered(meterPart, handler);
