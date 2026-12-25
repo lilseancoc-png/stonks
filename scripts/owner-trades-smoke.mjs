@@ -318,7 +318,9 @@ await ok("hand sale: the sleeve lists a fully filled one-leg sale after the base
   ]]).record;
   rec.orders[HEX(6)].label = "top-picks-match";
   const s = OT.ownerSleeve(rec, { positionBaseline: { capturedAtIso: "2026-11-01T00:00:00Z" } });
-  assert.deepEqual(s.sells.map((x) => [x.coid, x.key, x.qty, x.price, x.fees]), [[HEX(1), "CRWV|2027-01-15|PUT|70", 1, 9.5, 0.06]]);
+  assert.deepEqual(s.sells.filter((x) => !x.stock).map((x) => [x.coid, x.key, x.qty, x.price, x.fees]), [[HEX(1), "CRWV|2027-01-15|PUT|70", 1, 9.5, 0.06]]);
+  // A share sale is marked `stock`: only a stuck engine share sale may use it (adoptStuckHandSales, 2026-12-24).
+  assert.deepEqual(s.sells.filter((x) => x.stock).map((x) => [x.coid, x.key, x.qty, x.price]), [[HEX(7), "ZZZ", 5, 50]]);
   assert.equal(s.sells[0].filledIso, at(0));
 });
 await ok("hand sale: an exact sale of an engine's put is adopted as its exit (switch on); off, it waits as before", async () => {
@@ -633,7 +635,7 @@ await ok("isolation: no engine, record or metric code reads the Owner's trades",
   // which hands the Owner's open trades to their own `owner` block only.
   // lib/data-archive.mjs (2026-12-04): copies the record's bytes into the
   // private daily backup bundle and nothing else (checked below).
-  const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/render/owner-trades-client.mjs",
+  const allowed = new Set(["lib/owner-trades.mjs", "lib/webull-mirror.mjs", "api/auth/[action].js", "scripts/owner-trades-smoke.mjs", "scripts/owner-trades-browser.mjs", "scripts/webull-owner-orders-smoke.mjs", "scripts/render/owner-trades-client.mjs",
     "lib/mcp/read-only-store.mjs", "lib/data-archive.mjs"]);
   const archiveSrc = fs.readFileSync(path.join(ROOT, "lib/data-archive.mjs"), "utf8");
   assert.ok(!/owner-trades\.mjs|\/engines\/|engines-|picks-accuracy\.mjs/.test(archiveSrc.split("\n").filter((l) => /^\s*import\b/.test(l)).join("\n")), "the archive imports no Owner-trades, engine or record code");
