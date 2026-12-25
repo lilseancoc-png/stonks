@@ -38,6 +38,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **After an early close the Update checker no longer calls eight Owner pages stale**: on a 1:00 PM ET close the 3:30 PM ET build is skipped on purpose, but Top picks, Open picks, Track record, LEAPS, Stock picks, Leveraged ETFs, Sector rotation and Unified signal still read "missed its expected refresh 15:30 ET" until the next trading day. The check now expects the 11:00 AM ET build on those days. Display only, no AI.
 - **The cocoa price moves again** ($0, no AI, display only): since December 21 Yahoo answers its rolling cocoa symbol with today's price and no history, so the card stayed on its old copy and the Commodities source read "partial". The build now adds the new price to the series it already saved and fills the days in between from the dated futures contract the rolling price follows, says so on the card, and goes back to the plain read when Yahoo's history returns. Cotton, coffee and sugar have the same backup. The Running costs page also names the news text test.
 - **The Owner header no longer wraps "Log out" on wide screens**: above 1,600 px the Discord and Support links took back their words although the header row never grows past 1,220 px, which squeezed the name and the search box. For Owners they are icons at every width.
 - **Split view asks for the Update checker's status once, not once per side**: the notice sits in the sidebar, which a framed page does not show.
@@ -48,10 +49,6 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 - **Lighter function start-up and data reads** (Owner approved): the Vercel Blob library, never used on the live site, is loaded only when that store is used (about 0.2 s of CPU per cold start), and the store's file list is read and checked once per publish instead of on every data read.
 - The Audit reads each public file from the live site once per run and reuses it for its other page loads (110 on a full run); the pages it checks are the same.
-
-### Fixed
-
-- **After an early close the Update checker no longer calls eight Owner pages stale**: on a 1:00 PM ET close the 3:30 PM ET build is skipped on purpose, but Top picks, Open picks, Track record, LEAPS, Stock picks, Leveraged ETFs, Sector rotation and Unified signal still read "missed its expected refresh 15:30 ET" until the next trading day. The check now expects the 11:00 AM ET build on those days. Display only, no AI.
 
 ## 2026-12-23
 
