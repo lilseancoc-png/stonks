@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import {
   ANALYST_KEY, ANALYST_CALL_TYPE, ANALYST_MODEL, ANALYST_LIMITS, analystSettings, analystDecision, flatRecord,
-  buildDayPack, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote, nightlyCap, readMessageStream,
+  buildDayPack, holdsOf, ANALYST_SYSTEM, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote, nightlyCap, readMessageStream,
 } from "../lib/nightly-analyst.mjs";
 import { isPremiumKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -83,6 +83,17 @@ ok(!JSON.stringify(pack).includes("SECRET"), "no order, account or broker id rea
 eq(pack.engines.closed.map((t) => t.counted), [true, false], "void trades are marked not counted");
 eq(pack.engines.open[0].contract_structure, "single", "the contract is flattened");
 eq(pack.engines.open[0].optionPnlPct, 12.3457, "rounded");
+// A bullish stock trade is stored with side "call" and optionType "call" too.
+// Made-up symbols and round numbers.
+const vehicles = buildDayPack({ engines: { open: [
+  { symbol: "AAA", side: "call", instrument: "shares", contract: { structure: "shares", optionType: "call", shares: 10, mid: 100, usd: 1000 } },
+  { symbol: "BBB", side: "call", contract: { structure: "long", optionType: "call", strike: 100, qty: 1 } },
+  { symbol: "CCC", side: "put", contract: { structure: "long", optionType: "put", strike: 100, qty: 1 } },
+], closed: [] } }, { nowMs: EVENING }).pack.engines.open;
+eq(vehicles.map((t) => t.holds), ["stock", "call option", "put option"], "each engine trade says what it bought");
+eq(vehicles.map((t) => t.contract_optionType ?? null), [null, "call", "put"], "a stock trade carries no option type");
+eq([holdsOf({ side: "call" }), holdsOf(null)], [null, null], "nothing known, nothing claimed");
+ok(/side \(direction only/.test(ANALYST_SYSTEM) && /never from side/.test(ANALYST_SYSTEM), "the prompt says side is only the direction");
 eq(pack.aiSpend.days.map((d) => [d.d, d.usd]), [["2026-12-18", 3.1], ["2026-12-21", 2.75]], "today's live spend joins the history");
 eq(pack.aiSpend.budgetPerTradingDayUsd, 6, "the Owners' budget");
 eq(pack.webull.account.nav, 9990000, "account value rounded to a dollar");

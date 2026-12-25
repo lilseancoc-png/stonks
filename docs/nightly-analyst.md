@@ -42,7 +42,9 @@ stored records. There is no new download.
 
 `flatRecord` drops every field whose name contains order, account, client,
 broker, token, secret or ends in key, and masks an order or account number
-inside a sentence, so none is sent.
+inside a sentence, so none is sent. Each engine trade carries `holds` (stock,
+call option or put option), because `side` is only the direction: a bought
+stock is stored as side "call" too.
 The rows go up as a file for the code tool; the prompt only describes the
 sections and field names. The uploaded file is deleted when the run ends, and
 the run's log line says whether that worked. It also carries a one-hour expiry

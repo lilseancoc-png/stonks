@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-25
+
+### Fixed
+
+- **The nightly analyst no longer calls bought stock call options** ($0, no pick, grade or trade reads its note): a bullish stock trade is stored with side "call", so its data file now says what each engine trade bought (stock, call option or put option), and it is told that side is only the direction. (#1171)
+
 ## 2026-12-24
 
 ### Added
