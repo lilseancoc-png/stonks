@@ -38,6 +38,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **The nightly analyst no longer calls bought stock call options** ($0, no pick, grade or trade reads its note): a bullish stock trade is stored with side "call", so its data file now says what each engine trade bought (stock, call option or put option), and it is told that side is only the direction. (#1171)
 - **The cocoa price moves again** ($0, no AI, display only): since December 21 Yahoo answers its rolling cocoa symbol with today's price and no history, so the card stayed on its old copy and the Commodities source read "partial". The build now adds the new price to the series it already saved and fills the days in between from the dated futures contract the rolling price follows, says so on the card, and goes back to the plain read when Yahoo's history returns. Cotton, coffee and sugar have the same backup. The Running costs page also names the news text test.
 - **The Owner header no longer wraps "Log out" on wide screens**: above 1,600 px the Discord and Support links took back their words although the header row never grows past 1,220 px, which squeezed the name and the search box. For Owners they are icons at every width.
 - **Split view asks for the Update checker's status once, not once per side**: the notice sits in the sidebar, which a framed page does not show.
