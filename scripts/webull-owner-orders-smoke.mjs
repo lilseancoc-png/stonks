@@ -299,8 +299,9 @@ await ok("so does an open sell the site can't describe exactly; one on another s
 });
 
 await ok("a read that hangs is given up after its time budget, once a run", async () => {
-  let asked = 0; const never = () => { asked++; return new Promise(() => {}); }, order = { coid: "a", instrument: "EQUITY", symbol: "SSS", side: "SELL", qty: 5, filledQty: 0, status: "SUBMITTED", legs: [] };
-  const r = OT.ownerSellReader({ accountId: ACCOUNT, record: { orders: { a: order } }, budgetMs: 30 }), ask = { client: { openOrders: never, orderDetail: never }, symbol: "SSS" };
+  // A clock of its own: a real 30 ms timer can fire while Date.now still says 29.
+  let asked = 0, ms = 0; const never = () => { asked++; return new Promise(() => {}); }, order = { coid: "a", instrument: "EQUITY", symbol: "SSS", side: "SELL", qty: 5, filledQty: 0, status: "SUBMITTED", legs: [] };
+  const r = OT.ownerSellReader({ accountId: ACCOUNT, record: { orders: { a: order } }, budgetMs: 30, clock: () => (ms += 30) }), ask = { client: { openOrders: never, orderDetail: never }, symbol: "SSS" };
   assert.deepEqual(await r.read(ask), { ok: false, held: {}, filled: {}, unsure: { SSS: 5 } }); await r.read(ask); assert.equal(asked, 1, "nothing more is asked this run");
 });
 
