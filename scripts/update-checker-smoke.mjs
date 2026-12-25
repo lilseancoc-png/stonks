@@ -50,6 +50,10 @@ assert.equal(heartbeatLimitMinutes(Date.parse('2026-11-03T08:00:00Z')),720,'over
 assert.equal(heartbeatLimitMinutes(Date.parse('2026-11-26T17:00:00Z')),720,'market holiday uses the long window');
 assert.deepEqual(expectedBuildSlot(Date.parse('2026-11-02T15:50:00Z')),{date:'2026-11-02',minute:600},'winter-time due slot');
 assert.deepEqual(expectedBuildSlot(Date.parse('2026-10-30T14:50:00Z')),{date:'2026-10-30',minute:600},'summer-time due slot');
+// No 15:30 ET build runs after an early close (December 24, 2026).
+assert.deepEqual(expectedBuildSlot(Date.parse('2026-12-24T21:50:00Z'),[660,930]),{date:'2026-12-24',minute:660},'early close: the 15:30 build is not expected');
+assert.deepEqual(expectedBuildSlot(Date.parse('2026-12-28T15:00:00Z'),[660,930]),{date:'2026-12-24',minute:660},'nor the next trading morning');
+assert.deepEqual(expectedBuildSlot(Date.parse('2026-12-23T21:50:00Z'),[660,930]),{date:'2026-12-23',minute:930},'a full day still expects it');
 assert.equal(assessWorkflows(healthy,Date.parse('2026-11-02T15:50:00Z')).status,'overdue','missing morning dispatch detected before end of day');
 const active={...healthy.runs[0],id:20,status:'in_progress',conclusion:'pending',startedAt:'2026-11-01T15:00:00Z'};
 assert.equal(assessWorkflows({...healthy,runs:[active,...healthy.runs]},now).status,'stuck');

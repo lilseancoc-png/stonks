@@ -70,6 +70,9 @@ try {
     await settle(s.page, 400);
     const svg = s.page.locator('#history-rhymes-root .hr-svg[data-ch]').first();
     check(await svg.count() === 1, 'housing chart opts in to hover');
+    // In view first: a taller page (other fonts) puts the chart below the window.
+    await svg.scrollIntoViewIfNeeded();
+    await settle(s.page, 300);
     const box = await svg.boundingBox();
     await s.page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
     await settle(s.page, 200);
