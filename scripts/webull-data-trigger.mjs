@@ -18,12 +18,27 @@ const label = (err) => {
 };
 const keys = localKeys();
 if (!keys) { console.log("Key check: a key or secret is blank."); process.exit(1); }
-const raw = [process.env.WEBULL_APP_KEY, process.env.WEBULL_APP_SECRET];
-console.log(`Key check: same value in both ${keys.appKey === keys.appSecret ? "yes" : "no"}; space, quote, colon or equals sign inside ${raw.some((v) => /[\s"':=]/.test(String(v).trim())) ? "yes" : "no"}.`);
-try {
-  await createWebullClient({ ...keys, timeoutMs: 10000 }).get(STOCK_SNAPSHOT_PATH, { category: "US_STOCK", symbols: "AAPL" });
-  console.log("Key check: Webull accepted the keys.");
-} catch (err) {
-  console.log(`Key check: refused, status ${Number(err?.status) || "none"}: ${label(err)}.`);
-  process.exitCode = 1;
+const yn = (b) => (b ? "yes" : "no");
+const read = { "app key": process.env.WEBULL_APP_KEY, "app secret": process.env.WEBULL_APP_SECRET };
+const parts = {};
+for (const [name, v] of Object.entries(read)) {
+  const t = String(v).trim();
+  parts[name] = t.match(/[A-Za-z0-9_\-+/]{20,}/g) || [];
+  console.log(`Key check, ${name}: space inside ${yn(/[ \t]/.test(t))}, more than one line ${yn(/[\r\n]/.test(t))}, quote ${yn(/["'`]/.test(t))}, colon ${yn(/:/.test(t))}, equals sign ${yn(/=/.test(t))}, has a name like APP_KEY in it ${yn(/app.?(key|secret)|webull|token/i.test(t))}, long values found ${parts[name].length}.`);
 }
+const attempt = async (name, pair) => {
+  try {
+    await createWebullClient({ ...pair, timeoutMs: 10000 }).get(STOCK_SNAPSHOT_PATH, { category: "US_STOCK", symbols: "AAPL" });
+    console.log(`Key check, ${name}: Webull accepted the keys.`);
+    return true;
+  } catch (err) {
+    console.log(`Key check, ${name}: refused, status ${Number(err?.status) || "none"}: ${label(err)}.`);
+    return false;
+  }
+};
+let ok = await attempt("as saved", { appKey: keys.appKey, appSecret: keys.appSecret });
+// The same two values with only the extra characters around them left out.
+const k = parts["app key"].filter((x) => !/webull|app_/i.test(x)), s2 = parts["app secret"].filter((x) => !/webull|app_/i.test(x));
+const clean = k.length && s2.length ? { appKey: k[0], appSecret: s2[s2.length - 1] } : null;
+if (!ok && clean && (clean.appKey !== keys.appKey || clean.appSecret !== keys.appSecret)) ok = await attempt("extra characters left out", clean);
+if (!ok) process.exitCode = 1;
