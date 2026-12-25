@@ -36,9 +36,17 @@ const attempt = async (name, pair) => {
     return false;
   }
 };
-let ok = await attempt("as saved", { appKey: keys.appKey, appSecret: keys.appSecret });
-// The same two values with only the extra characters around them left out.
-const k = parts["app key"].filter((x) => !/webull|app_/i.test(x)), s2 = parts["app secret"].filter((x) => !/webull|app_/i.test(x));
-const clean = k.length && s2.length ? { appKey: k[0], appSecret: s2[s2.length - 1] } : null;
-if (!ok && clean && (clean.appKey !== keys.appKey || clean.appSecret !== keys.appSecret)) ok = await attempt("extra characters left out", clean);
+// The name typed in front of each value, as one of a fixed list, and whether
+// anything is left over once the name, "=" and the value are taken away.
+const pick = (v) => {
+  const t = String(v).trim(), eq = t.indexOf("=");
+  const name = eq > 0 ? t.slice(0, eq).trim().toUpperCase() : "", rest = (eq > 0 ? t.slice(eq + 1) : t).trim();
+  const which = /SECRET/.test(name) ? "a secret" : /API.?KEY/.test(name) ? "an API key" : /APP.?KEY/.test(name) ? "an app key" : /TOKEN/.test(name) ? "a token" : name ? "another name" : "no name";
+  return { which, live: /LIVE|PROD|REAL/.test(name), paper: /PAPER|SANDBOX|TEST/.test(name), rest, plain: /^[A-Za-z0-9]+$/.test(rest) };
+};
+const a = pick(read["app key"]), b = pick(read["app secret"]);
+for (const [n, x] of [["app key", a], ["app secret", b]]) console.log(`Key check, ${n} box: holds ${x.which}; name says real account ${yn(x.live)}, paper ${yn(x.paper)}; value is letters and digits only ${yn(x.plain)}, empty ${yn(!x.rest)}.`);
+console.log(`Key check: same value after the names ${yn(a.rest === b.rest)}.`);
+let ok = a.rest && b.rest ? await attempt("names left out", { appKey: a.rest, appSecret: b.rest }) : false;
+if (!ok && a.which === "a secret" && b.which !== "a secret") ok = await attempt("names left out and boxes swapped", { appKey: b.rest, appSecret: a.rest });
 if (!ok) process.exitCode = 1;
