@@ -299,7 +299,7 @@ function engEvidenceNote(t){
     }
     var w = opWb.by[id];
     if (!w) return '<span class="crd-dim">Not sent</span>';
-    var st = ENG_MIRROR_STATE[w.state] || engCap(w.state);
+    var st = w.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[w.state] || engCap(w.state);
     return engFillHtml(w) + '<div class="crd-dim">' + escapeHtml(st) + (w.paperPnlPct != null && isFinite(w.paperPnlPct) ? ' · ' + (w.paperPnlPct > 0 ? '+' : '') + Number(w.paperPnlPct).toFixed(1) + '%' : '') + '</div>';
   }
   var OP_WB_RANK = { filled: 0, partial: 1, pending: 2, shared: 3, missed: 4, 'not-bought': 5 };
@@ -1145,12 +1145,12 @@ function engEvidenceNote(t){
   function engMirrorTable(rows, withEngine){
     var cols = [
       { label: 'Trade', cell: function(t){ var px = engOrderPrefix(t); return '<b>' + escapeHtml(t.symbol || '') + '</b> ' + (t.instrument === 'stock' ? '<span class="eng-side eng-shr">Shares</span>' : engSide(t.side)) + '<div class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</div>' + (t.setup ? '<div class="crd-dim">' + escapeHtml(engWbSetupName(t)) + '</div>' : '') + (px ? '<div class="crd-dim" title="The first letters of this trade’s order IDs at Webull. Orders sent before November 16, 2026 start with plain ms.">Webull order IDs start ' + escapeHtml(px) + '</div>' : ''); }, sort: function(t){ return t.tradeId; } },
-      { label: 'State', cell: function(t){ return escapeHtml(ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
+      { label: 'State', cell: function(t){ return escapeHtml(t.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.saleWaits ? ' ' + engPill('Your open order', 'evb-s-unclear') : '') + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
       { label: 'Webull fill', cell: function(t){ return engFillHtml(t); }, sort: function(t){ return t.fillOutcome; } },
       { label: 'Position', cell: function(t){ return escapeHtml(String(t.legs || '').replace(/^BUY /, '')); }, nosort: true },
       { label: 'Entry', num: true, cell: function(t){ return (t.fillPrice == null ? '—' : engMoney(t.fillPrice)) + (t.engineEntryPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineEntryPrice) + (t.fillPrice != null && t.entryDiffPct != null ? ' (' + slpPts(t.entryDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.fillPrice; } },
       { label: 'Exit', num: true, cell: function(t){ return (t.closeFillPrice == null ? '—' : engMoney(t.closeFillPrice)) + (t.engineExitPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineExitPrice) + (t.closeFillPrice != null && t.exitDiffPct != null ? ' (' + slpPts(t.exitDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.closeFillPrice; } },
-      { label: 'Paper result', num: true, cell: function(t){ return engPnl(t.paperPnlPct) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
+      { label: 'Paper result', num: true, cell: function(t){ return (t.saleBlocked && t.state === 'closed' ? '<span class="crd-dim" title="This sale was held up at Webull, so its price says how long it waited, not how the engine did. It is in no average.">not counted</span>' : engPnl(t.paperPnlPct)) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
       { label: 'Notes', cell: function(t){ var sc = t.sharedContract; return (sc ? '<div class="eng-shared">Held by ' + escapeHtml(engName(sc.heldBy || 'flagship')) + (sc.heldById ? ' (' + escapeHtml(sc.heldById) + ')' : '') + '</div>' : '') + ((t.sharedWith || []).length ? '<div class="eng-shared eng-shared-holder">Also on: ' + t.sharedWith.map(function(x){ return escapeHtml(engName(x.source || 'flagship')) + (x.tradeId ? ' (' + escapeHtml(x.tradeId) + ')' : ''); }).join(', ') + '</div>' : '') + (t.note ? '<div class="crd-dim">' + escapeHtml(t.note) + '</div>' : ''); }, nosort: true },
     ];
     if (withEngine) cols.splice(1, 0, { label: 'Made by', cell: function(t){ return escapeHtml(t.madeBy || engName(t.engine)); }, sort: function(t){ return t.engine; } });
@@ -1178,7 +1178,7 @@ function engEvidenceNote(t){
     var gaps = rows.filter(function(t){ return t.fillPrice != null && t.entryDiffPct != null && isFinite(t.entryDiffPct); });
     var usd = 0, usdN = 0; done.forEach(function(t){ var u = engWbUsd(t); if (u != null) { usd += u; usdN++; } });
     return { sent: rows.filter(function(t){ return t.fillOutcome !== 'shared' && t.fillOutcome !== 'not-bought'; }).length, filled: n('filled') + n('partial'), missed: n('missed'),
-      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null; }).length, closed: done.length,
+      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null && !(t.saleBlocked && t.state === 'closed'); }).length, closed: done.length,
       win: done.length ? done.filter(function(t){ return Number(t.paperPnlPct) > 0; }).length / done.length : null,
       paper: avg(both, 'paperPnlPct'), engine: avg(both, 'enginePnlPct'), paperAll: avg(done, 'paperPnlPct'), usd: usdN ? usd : null, gap: avg(gaps, 'entryDiffPct') };
   }
@@ -1247,7 +1247,11 @@ function engEvidenceNote(t){
     var avgPaper = done.length ? done.reduce(function(a, t){ return a + Number(t.paperPnlPct); }, 0) / done.length : null;
     var state = !m.enabled ? engPill('Mirror off', 'evb-s-fail') : m.enginesMirror === false ? engPill('Engine trades not being added (ENGINES_MIRROR is off)', 'evb-s-collect') : engPill('Mirror on', 'evb-s-pass');
     var issues = ((m.health && m.health.issues) || []).filter(function(i){ return id === 'all' || /ENGINE|MIRROR|RECONCIL|ORDER|LOCK/.test(i.code || ''); });
-    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' + sizeLine + engGapNote(rows) +
+    // A sale that waits for the Owner's own order, or that Webull refuses
+    // (2026-12-24): the reason up here too, not only in the table's last column.
+    var stuck = rows.filter(function(t){ return (t.saleWaits || t.saleRefused) && t.note; });
+    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' +
+      (stuck.length ? '<ul class="eng-notes eng-stuck">' + stuck.map(function(t){ return '<li><b>' + escapeHtml(t.symbol || '') + '</b> <span class="crd-dim">' + escapeHtml(t.madeBy || engName(t.engine)) + '</span>: ' + escapeHtml(t.note) + '</li>'; }).join('') + '</ul>' : '') + sizeLine + engGapNote(rows) +
       slpKpis([
         ['Orders tracked', String(rows.length)],
         ['Filled', String(byOut('filled')), 'Every contract or share asked for was bought'],

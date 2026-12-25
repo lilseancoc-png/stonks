@@ -167,6 +167,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   // A sale Webull keeps refusing holds only its own stock (2026-12-22,
   // lib/webull-mirror.mjs saleReviewOnly).
   "WEBULL_SALE_HOLD",
+  // The Owner's own open sell orders looked at before an engine's sale
+  // (2026-12-24, lib/owner-trades.mjs ownerSellReader).
+  "WEBULL_OWNER_ORDERS",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
   // The Owner's P/L kept out of the engines' account value (2026-12-07).
@@ -1456,7 +1459,7 @@ async function ownerTradesRoute(req, res) {
     const view = ot.ownerTradesView(ot.readOwnerRecord(recBuf), { enabled: envOn(process.env.OWNER_TRADES), notes, ledger, journal,
       nameOf: (k) => ENGINES[k]?.name || String(k) });
     const alerts = rawLedger?.reconciliation?.ownerAlerts;
-    return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 200)) : [] });
+    return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 320)) : [] });
   } catch (err) {
     console.error("owner trades failed", { message: String(err?.message || err) });
     // Saved, but the page view could not be built: say so, and the page reloads.
@@ -1921,9 +1924,8 @@ async function webullMirror(req, res) {
       // leaves `owner` null: the mirror then runs exactly as before.
       // If this run's read or save fails, the last saved record still
       // explains what the Owner was already known to hold.
-      let owner = null, ownerScan = null, ownerParts = null;
+      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null;
       if (envOn(process.env.OWNER_TRADES)) {
-        let ot = null, known = null;
         try {
           ot = await import("../../lib/owner-trades.mjs");
           const nowMs = Date.now(), prev = ot.readOwnerRecord(await store.rawGet(ot.OWNER_TRADES_KEY), new Date(nowMs).toISOString());
@@ -1946,9 +1948,12 @@ async function webullMirror(req, res) {
         // The Owner's P/L, so the engines' account value leaves it out
         // (2026-12-07, Owner Settings NAV_WITHOUT_OWNER). No record: none.
         try { ownerParts = ot && known ? ot.ownerPnlParts(known) : null; } catch { ownerParts = null; }
+        // Before a sale: does an open order of the Owner's hold what the site
+        // is about to sell (2026-12-24, Owner Settings WEBULL_OWNER_ORDERS)?
+        if (ot && envOn(process.env.WEBULL_OWNER_ORDERS)) ownerSells = ot.ownerSellReader({ accountId: WEBULL_PAPER_ACCOUNT_ID, record: known });
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
+        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner, ownerSells,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.
         execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD),
@@ -1965,6 +1970,13 @@ async function webullMirror(req, res) {
         // Owner's own P/L (2026-12-07; lib/owner-trades.mjs ownerPnlAtMarks).
         ownerNav: { on: envOn(process.env.NAV_WITHOUT_OWNER), parts: ownerParts } });
       if (ownerScan) summary.ownerScan = ownerScan;
+      // An old order of the Owner's found filled or ended goes into their
+      // record. The run is done: a lost lease only means it is not written.
+      const found = known ? ownerSells?.updates() || [] : [];
+      if (found.length) {
+        try { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(ot.applyOrderUpdates(known, found))); }
+        catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
+      }
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };
