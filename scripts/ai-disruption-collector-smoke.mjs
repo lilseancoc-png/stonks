@@ -159,7 +159,7 @@ for (const title of ["Example lab turns off its old voice mode", "The slides bet
   const r = tagPost({ title, text: "Spreadsheets and slides. Available to Pro and Max users.", kind: "notes", product: "Claude" }, lab("anthropic"));
   ok(r.decision === "skip" && r.fields === null, `not a launch: ${title}`);
 }
-for (const title of ["Meeting notes with end-to-end support for Teams", "Claude now shuts out spam in your inbox", "Shipped: spreadsheets in Claude"]) eq(notALaunch(title), null, `still a launch: ${title}`);
+for (const title of ["Meeting notes with end-to-end support for Teams", "Claude Code brings end to end support for MCP", "Claude now shuts out spam in your inbox", "Shipped: spreadsheets in Claude"]) eq(notALaunch(title), null, `still a launch: ${title}`);
 ok(LAUNCHES.every((l) => !notALaunch(l.title)), "no launch in the hand-kept list reads as a switch-off or a round-up");
 
 // The rules on the backfill's own titles (titles only; live posts add the body).

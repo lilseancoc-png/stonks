@@ -117,6 +117,31 @@ ok('refreshed Kalshi prices are applied', second.state.contracts['K:KXTARIFFCN-2
   ok('only the missing ids are asked for again, once', asks.length === 2 && /closed=true/.test(asks[1]) && /id=9001/.test(asks[1]) && !/id=9021/.test(asks[1]));
   const p = buildPredictionPublic(done.state, done.status, { nowMs: NOW + 5400000, crowdKalshi });
   ok('it leaves the open list and joins the resolved one', !p.themes.flatMap((t) => t.contracts).some((x) => x.id === 'P:9001' && x.status === 'open') && p.resolved.some((x) => x.id === 'P:9001'));
+
+  // Decided long before its listed end: dated by Polymarket's own closing
+  // time, not by the build that first reads it.
+  const at = NOW + 5400000;
+  const polyTime = (ms) => new Date(ms).toISOString().replace('T', ' ').replace('Z', '46+00');
+  const settle = async (over) => {
+    const early = (url) => {
+      const u = new URL(url);
+      if (!(u.hostname.includes('gamma') && u.pathname === '/markets')) return fakeFetch(url);
+      const wantClosed = u.searchParams.get('closed') === 'true';
+      return fakeFetch(url).then((rows) => rows.map((m) => (m.id === 9001 ? { ...m, closed: true, active: false, outcomePrices: '["0","1"]', endDate: new Date(NOW + 400 * 86400000).toISOString(), ...over } : m)).filter((m) => !!m.closed === wantClosed));
+    };
+    const run = await updatePredictionState({ prior: structuredClone(second.state), nowMs: at, universe: UNIVERSE, chains: {}, fetchJson: early, crowdKalshi, budget: 400 });
+    return { c: run.state.contracts['P:9001'], pub: buildPredictionPublic(run.state, run.status, { nowMs: at, crowdKalshi }) };
+  };
+  const old = NOW - 36 * 86400000, recent = NOW - 5 * 86400000;
+  const long = await settle({ closedTime: polyTime(old) });
+  ok('a bet decided early is dated the day it closed', long.c.result === 'no' && Date.parse(long.c.resolvedAt) === old && long.c.closedAt === long.c.resolvedAt);
+  ok('an old result stays out of the last 30 days', !long.pub.resolved.some((x) => x.id === 'P:9001'));
+  const near = await settle({ closedTime: polyTime(recent) });
+  ok('a recent early result is listed on its own day', near.pub.resolved.some((x) => x.id === 'P:9001' && x.resolvedAt === new Date(recent).toISOString()));
+  for (const [name, closedTime] of [['missing', undefined], ['unreadable', 'soon'], ['future', polyTime(at + 86400000)]]) {
+    const r = await settle({ closedTime });
+    ok(`a ${name} closing time falls back to the build that read it`, r.c.result === 'no' && Date.parse(r.c.resolvedAt) === at);
+  }
 }
 
 // A venue outage keeps the prior state, marks the venue and never throws.

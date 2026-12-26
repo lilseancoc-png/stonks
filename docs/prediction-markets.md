@@ -112,7 +112,9 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   outcomes of one event. A contract stays tracked until it resolves; resolved
   contracts are kept 120 days. Polymarket leaves a closed market out of a
   by-id read unless `closed=true` is asked for, so the ids that did not come
-  back are asked for once more that way (`polyMarketsById`, 2026-12-26).
+  back are asked for once more that way (`polyMarketsById`, 2026-12-26). A
+  settled bet is dated by Polymarket's own `closedTime`, else by a listed end
+  that has passed, else by the build that read it.
 - **Every line of a question** (2026-11-29): a ladder of deadlines or levels
   ("rejoins NVIDIA by Nov 30 / Dec 31 / Mar 31") used to keep only the line
   nearest 50%, so the cheap near-dated line (the 7% one) was never saved. In
