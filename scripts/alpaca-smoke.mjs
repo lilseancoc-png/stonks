@@ -363,6 +363,9 @@ ok("seed's Owner-key check knows the archive", seedSrc.includes('"alpaca-news-20
   ok("movers: covered marked, $5+ cut, penny stocks only on request", mv.results.covered_among_most_active.includes("NVDA") && mv.results.gainers.every((g) => g.price >= 5) && !("gainers_all" in mv.results));
   const ca = await tools.get_corporate_actions.run(ctx, { symbol: "NVDA" });
   ok("corporate actions with dates and a note", ca.results.actions[0].type === "forward_split" && ca.results.actions[0].old_rate === 1 && ca.results.actions[0].new_rate === 4 && ca.results.actions[0].upcoming === true && /split/.test(ca.results.actions[0].note));
+  const caAll = (await tools.get_corporate_actions.run({ ...ctx, now: () => Date.parse("2026-12-18T15:00:00Z") }, {})).results.actions;
+  const upcoming = caAll.filter((a) => a.upcoming).map((a) => a.date), past = caAll.filter((a) => !a.upcoming).map((a) => a.date);
+  ok("corporate actions: upcoming first, nearest first, then the newest past ones", upcoming.length >= 2 && past.length >= 2 && caAll.slice(0, upcoming.length).every((a) => a.upcoming) && eq2(upcoming, [...upcoming].sort()) && eq2(past, [...past].sort().reverse()));
   const caNoDiv = await tools.get_corporate_actions.run(ctx, { dividends: false });
   ok("plain dividends can be left out", !caNoDiv.results.actions.some((a) => a.type === "cash_dividend"));
 }

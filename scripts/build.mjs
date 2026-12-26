@@ -211,7 +211,7 @@ import { buildSetupOdds, decidedTrades as setupDecidedTrades, oddsFor as setupOd
 import { createFileEvidenceStore, loadEvidenceWindow, runEvidenceRecord } from "../lib/evidence-record.mjs";
 import { ownerBriefCalendar, ownerBriefRunsOn } from '../lib/owner-market-brief.mjs';
 import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
-import { deskControls, webullFillSummary } from '../lib/owner-desk-state.mjs';
+import { deskControls, webullFillSummary, notAtWebullIds } from '../lib/owner-desk-state.mjs';
 import { deskRecent, sinceLookEnabled } from '../lib/since-look.mjs';
 import { BRIEF_ACCESS_POLICY_VERSION } from "../lib/public-data-policy.mjs";
 import { buildBriefExtendedHours, extendedSessionForKind } from "../lib/brief-extended-hours.mjs";
@@ -42657,6 +42657,9 @@ async function main() {
   // ledger is request-time-owned, hydrated by the pull, so it is read here,
   // before the wipe. A missing or bad ledger leaves the Webull line out.
   let ownerDeskForBrief = { controls: deskControls(ownerControlsRun), webull: null };
+  // Which open record trades the account never bought (notAtWebullIds), asked
+  // once the record files are written. null = the ledger was not read.
+  let notAtWebullOf = null;
   // The chance-of-profit check (lib/trade-pop.mjs) grades each stated chance
   // against the Webull fill too: the closed paper results, by trade ID.
   let webullClosedForPop = null;
@@ -42674,6 +42677,7 @@ async function main() {
     const ledgerRaw = await readFile(resolve(DATA_DIR, "webull-paper-ledger.json"), "utf8");
     const ledgerParsed = JSON.parse(ledgerRaw);
     ownerDeskForBrief.webull = webullFillSummary(ledgerParsed, { nowMs: Date.now() });
+    notAtWebullOf = (ids) => notAtWebullIds(ledgerParsed, ids);
     webullClosedForPop = webullPopOutcomes(ledgerParsed);
     webullSettleForEngines = webullSettleMap(ledgerParsed, Date.now());
     if (webullSettleForEngines.size) {
@@ -46721,10 +46725,11 @@ async function main() {
     // Policy and news on held names (data integration, 2026-11-19): open Top
     // Picks and strategy-engine trades against policy-news.json. Display only.
     try {
-      const held = [];
+      const held = [], openIds = [];
       for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) {
-        try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) held.push(t.symbol); } catch { /* no record yet */ }
+        try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) { held.push(t.symbol); openIds.push(key === PICKS_ACCURACY_FILE ? pickTradeId(t) : t.tradeId); } } catch { /* no record yet */ }
       }
+      if (notAtWebullOf) ownerDeskForBrief.notAtWebull = notAtWebullOf(openIds);
       ownerDeskForBrief.policy = policyNewsState ? heldPolicyNews(policyNewsState, held, { nowMs: ownerBriefNow.getTime() }) : [];
       // Alpaca corporate actions and the busy names outside our coverage.
       try {
