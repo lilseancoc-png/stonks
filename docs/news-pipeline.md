@@ -728,6 +728,12 @@ One running story per company in the Owner file `news-storylines.json`.
   days before; `settled` = the newest word says it ended (closed, dismissed,
   settled, completed, reinstated) or 21 quiet days; `developing` = the rest.
   The first news of a matter is never an escalation.
+- **Why it has that status** (2026-12-26): `statusWhy` names the story the
+  status rests on, and each item carries its own direction. The newest story
+  can point the other way (a court win on a matter that has been getting
+  worse), so the page tags it "Newest story is good news" and the MCP returns
+  `status_why` and `latest_direction`. The rules above are unchanged, and so is
+  the engines' gate.
 - **Severity** (rules): 3 major (a filing or label that names a serious event,
   a high-impact surprise of 2, or high impact with three days of news), 2
   serious, 1 minor.
