@@ -110,7 +110,9 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   contract is added when it is priced 3-97%, closes 2-800 days out, and has
   traded enough (Kalshi 2,000 contracts, Polymarket $50,000). At most six
   outcomes of one event. A contract stays tracked until it resolves; resolved
-  contracts are kept 120 days.
+  contracts are kept 120 days. Polymarket leaves a closed market out of a
+  by-id read unless `closed=true` is asked for, so the ids that did not come
+  back are asked for once more that way (`polyMarketsById`, 2026-12-26).
 - **Every line of a question** (2026-11-29): a ladder of deadlines or levels
   ("rejoins NVIDIA by Nov 30 / Dec 31 / Mar 31") used to keep only the line
   nearest 50%, so the cheap near-dated line (the 7% one) was never saved. In

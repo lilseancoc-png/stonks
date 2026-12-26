@@ -719,6 +719,18 @@ async function tool(name, args, opts) {
   const rx = await tool("get_odds_reactions", {});
   assert.equal(rx.isError, false, JSON.stringify(rx).slice(0, 400));
   assert.equal(rx.structuredContent.access, "owner");
+  assert.ok((await tool("get_odds_reactions", { limit: 1 })).structuredContent.results.alerts.length <= 1, "limit applies to the summary's lists");
+  // A contract past its end date with no result yet goes last and says so.
+  {
+    const theme = files["prediction-odds.json"].themes.find((t) => t.contracts.length > 1), first = theme.contracts[0], end = first.closeTime;
+    first.closeTime = new Date(now - 5 * 86_400_000).toISOString();
+    const past = (await tool("get_prediction_markets", { topic: theme.id, limit: 60 })).structuredContent;
+    const last = past.results.contracts[past.results.contracts.length - 1];
+    assert.ok(last.id === first.id && last.awaiting_result === true && past.results.contracts.filter((c) => c.awaiting_result).length === 1, "listed last, marked");
+    assert.ok(past.warnings.some((w) => /^AWAITING_RESULT: 1 /.test(w)));
+    assert.ok((await tool("get_prediction_markets", { contract_id: first.id })).structuredContent.warnings.some((w) => /^AWAITING_RESULT/.test(w)));
+    first.closeTime = end;
+  }
   assert.ok(rx.structuredContent.results.alerts.length >= 1 && rx.structuredContent.results.verdict_counts, "summary has alerts and verdict counts");
   const tests = (await tool("get_odds_reactions", { view: "tests", ticker: "SPY" })).structuredContent.results;
   assert.ok(tests.families.length && tests.families.every((f) => f.ticker === "SPY" && f.jumps.verdict), "tests filtered by stock");
@@ -834,6 +846,15 @@ async function tool(name, args, opts) {
   const capped = boundedJson(wide, { maxItems: 2 });
   assert.equal(capped.value.length, 3, "2 rows and a 'more' marker");
   assert.equal(boundedJson(wide, { maxItems: 100 }).value.length <= 13, true, "a large max_items still shrinks to fit");
+  // A list that runs into the future keeps today and the days after; a log
+  // keeps its newest rows (fixed 2026-12-26: the calendar kept its last days).
+  const daysFrom = (d, n) => Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(d) + i * 86_400_000).toISOString().slice(0, 10) }));
+  const datesOf = (v) => v.filter((x) => typeof x === "object").map((x) => x.date);
+  const ahead = boundedJson(daysFrom("2026-10-30", 30), { maxItems: 4, nowMs: now }).value;
+  assert.deepEqual(datesOf(ahead), ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"], "today and the days after it");
+  assert.ok(/3 earlier items/.test(ahead[0]) && /23 later items/.test(ahead[ahead.length - 1]), JSON.stringify([ahead[0], ahead[ahead.length - 1]]));
+  assert.deepEqual(datesOf(boundedJson(daysFrom("2026-10-04", 30), { maxItems: 4, nowMs: now }).value), ["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"], "a log that ends today keeps its newest rows");
+  assert.deepEqual(datesOf(boundedJson(daysFrom("2026-10-06", 30), { maxItems: 4, nowMs: now }).value), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"], "two days ahead of today: the last rows still fill the list");
 
   // Option chains.
   const oc = await tool("get_option_chain", { ticker: "nvda", strikes: 3 });
@@ -841,7 +862,10 @@ async function tool(name, args, opts) {
   const ocr = oc.structuredContent.results;
   assert.deepEqual(ocr.expirations.map((e) => e.date), ["2026-11-06", "2026-11-20"]);
   assert.equal(ocr.expiry, "2026-11-20", "defaults to the first expiry at least a week out");
-  assert.equal(ocr.dte, 17);
+  assert.equal(ocr.dte, 18, "calendar days from today's Eastern date (counting hours to midnight UTC read 17)");
+  // 9:30 PM ET is already the next day in UTC; the count stays on the Eastern date.
+  const lateCtx = { principal: { owner: true }, store, env: {}, now: () => Date.parse("2026-11-03T02:30:00Z") };
+  assert.equal((await TOOLS.find((t) => t.name === "get_option_chain").run(lateCtx, { ticker: "NVDA" })).results.dte, 18, "same count late in the evening");
   assert.equal(ocr.spot_as_of, "2026-11-02T14:58:00Z");
   assert.deepEqual(ocr.calls.map((c) => c.strike), [195, 200, 205], "nearest strikes to spot, in strike order");
   assert.deepEqual(ocr.calls[1], { strike: 200, bid: 2, ask: 3, mid: 2.5, last: 2.5, iv: 0.45, oi: 1000, volume: 50, moneyness_pct: 0 });
@@ -1230,6 +1254,15 @@ async function tool(name, args, opts) {
   // Shares.
   const sh = (await tool("evaluate_position", { symbol: "NVDA", kind: "shares", quantity: 150, cost: 180 }, ko)).structuredContent;
   assert.equal(sh.results.position.pnl_usd, Math.round((101 - 180) * 150), "live stock quote");
+  assert.ok(!sh.warnings.some((w) => /^STALE_BOOK/.test(w)), "a bid beside the last price is used");
+  // A closed market's old bid (717.24 against a last price of 632.60) is left
+  // out: selling is priced at the last price, and the answer says so.
+  files["QQQ.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "QQQ", spot: 632.6 };
+  const qq = (await tool("evaluate_position", { symbol: "QQQ", kind: "shares", quantity: 10, cost: 600 }, ko)).structuredContent;
+  assert.ok(qq.warnings.some((w) => /^STALE_BOOK/.test(w)), JSON.stringify(qq.warnings || qq).slice(0, 300));
+  const sellAll = qq.results.alternatives.find((a) => a.id === "sell");
+  assert.ok(!/717/.test(JSON.stringify(sellAll)) && /6,?326/.test(JSON.stringify(sellAll)), JSON.stringify(sellAll));
+  delete files["QQQ.json"];
   // Switch off: hidden.
   const offSw = { headers: ko.headers, extra: { MCP_OWNER_KEY: kKey, MCP_POSITION_EVAL: "0" } };
   assert.ok(!(await rpc("tools/list", {}, offSw)).body.result.tools.some((t) => t.name === "evaluate_position"), "the switch removes the tool");
@@ -1427,6 +1460,12 @@ async function tool(name, args, opts) {
   assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results), "public: no Owner fields");
   assert.equal(esPub.results.last_call.headline, "Data center sales rose again", "the call is public");
   assert.equal((await R("get_earnings_setup", { symbol: "AAPL" })).results.last_call, null, "no call saved: null");
+  // A stock outside the earnings week board reads its own upcoming report
+  // (`earningsHx.next`): date, session and implied move (fixed 2026-12-26).
+  files["AAPL.json"].earningsHx = { events: [], next: { date: "2026-12-03", session: "PM", impliedMovePct: 0.045 } };
+  const esNext = (await R("get_earnings_setup", { symbol: "AAPL" })).results.next_report;
+  assert.deepEqual([esNext.date, esNext.session, esNext.implied_move_pct], ["2026-12-03", "PM", 4.5]);
+  delete files["AAPL.json"].earningsHx;
 
   // compare_stocks
   const cs = await R("compare_stocks", { symbols: ["NVDA", "aapl"] });
@@ -1451,6 +1490,7 @@ async function tool(name, args, opts) {
   assert.equal(hv.results.market_risk.fall_odds[0].chance_pct, 22);
   assert.equal(hv.results.market_risk.booms_busts.whole_market_stage, "boom");
   assert.equal(hv.results.book.engine_open, 1);
+  assert.ok(!("not_at_webull" in hv.results.book), "a brief from before the labels says nothing");
   assert.equal(hv.results.top_picks_mode, "auto");
   assert.match(JSON.stringify(await tool("get_house_view", {}, pub)), /Unknown tool/, "hidden from public");
 
@@ -1463,6 +1503,19 @@ async function tool(name, args, opts) {
   const wc = await R("whats_changed_for_me", { since: "2026-11-01" });
   assert.deepEqual(wc.results.held_now.MU, ["fundamentals shares"]);
   assert.deepEqual(wc.results.held_now.SPY, ["macro put"]);
+  // A trade the paper account never bought is labeled and still counted
+  // (Owner decision, 2026-12-24); the label hides with MCP_BOOK_EXPOSURE.
+  files["owner-market-brief.json"].desk.notAtWebull = ["MAC-SPY-2"];
+  const wcTag = await R("whats_changed_for_me", { since: "2026-10-01" });
+  assert.deepEqual(wcTag.results.held_now.SPY, ["macro put (not at Webull)"]);
+  assert.deepEqual(wcTag.results.held_now.MU, ["fundamentals shares"], "a bought trade has no label");
+  assert.equal(wcTag.results.engines.opened.find((t) => t.symbol === "SPY").note, "not at Webull");
+  assert.ok(!("note" in wcTag.results.engines.opened.find((t) => t.symbol === "MU")));
+  const hvTag = (await R("get_house_view", {})).results.book;
+  assert.deepEqual([hvTag.engine_open, hvTag.not_at_webull], [2, { top_picks: 0, engines: 1 }], "still counted as open");
+  const noBook = { headers: so.headers, extra: { ...so.extra, MCP_BOOK_EXPOSURE: "0" } };
+  assert.deepEqual((await R("whats_changed_for_me", { since: "2026-11-01" }, noBook)).results.held_now.SPY, ["macro put"], "the book switch hides the label");
+  delete files["owner-market-brief.json"].desk.notAtWebull;
   files["engines-record.json"].open.pop();
   assert.deepEqual(wc.results.news_flags.map((f) => [f.symbol, f.made_by, f.action, f.rule, f.acted, f.label, f.surprise, f.title]),
     [["AMD", "fundamentals", "close", "guide-cut", true, "guidance", -2, "AMD cuts its outlook"]], "news flags read the rows' own fields");

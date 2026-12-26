@@ -8,7 +8,7 @@ import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS, REQUEST_TIME_EXCLUSIVE_KEYS } from "../lib/data-ownership.mjs";
 import { LAUNCHES, LABS, CAPTURE_WEIGHTS, CAPTURE_WEIGHTS_DRAFT, captureScore } from "../lib/ai-disruption/index.mjs";
 import { parseDateText, parseFeed, parseDatedSections, parseCards, readableSources, collectPosts } from "../lib/ai-disruption/collector.mjs";
-import { tagPost, launchIdFor, sameLaunch, titleSimilarity, plansIn } from "../lib/ai-disruption/tagger.mjs";
+import { tagPost, launchIdFor, sameLaunch, titleSimilarity, plansIn, notALaunch } from "../lib/ai-disruption/tagger.mjs";
 import { readReviewDoc, applyReviewRequest, cleanFields } from "../lib/ai-disruption/review.mjs";
 import {
   collectDue, foldPosts, updateDisruptionState, applyDecisions, buildDisruptionFiles, rowProblems, emptyState,
@@ -154,6 +154,14 @@ ok(titleSimilarity("Claude in Chrome now available to everyone", "Claude in Chro
 ok(sameLaunch({ lab: "openai", date: "2026-11-01", title: "ChatGPT Slides", url: "u" }, { lab: "openai", date: "2026-11-09", title: "x", url: "u" }), "same link = same launch");
 ok(!sameLaunch({ lab: "openai", date: "2026-11-01", title: "ChatGPT Slides" }, { lab: "google", date: "2026-11-01", title: "ChatGPT Slides" }), "different labs differ");
 
+// A switch-off or a weekly round-up is not a launch (2026-12-26).
+for (const title of ["Example lab turns off its old voice mode", "The slides beta is shutting down in March", "Sheets agent no longer available", "Example 3 will end support for plug-ins", "Also shipped this week: smaller agent fixes", "The week in agents: spreadsheets, slides and more"]) {
+  const r = tagPost({ title, text: "Spreadsheets and slides. Available to Pro and Max users.", kind: "notes", product: "Claude" }, lab("anthropic"));
+  ok(r.decision === "skip" && r.fields === null, `not a launch: ${title}`);
+}
+for (const title of ["Meeting notes with end-to-end support for Teams", "Claude now shuts out spam in your inbox", "Shipped: spreadsheets in Claude"]) eq(notALaunch(title), null, `still a launch: ${title}`);
+ok(LAUNCHES.every((l) => !notALaunch(l.title)), "no launch in the hand-kept list reads as a switch-off or a round-up");
+
 // The rules on the backfill's own titles (titles only; live posts add the body).
 let capAgree = 0, considered = 0;
 for (const l of LAUNCHES) {
@@ -231,6 +239,14 @@ ok(ed.status === "confirmed" && ed.coverage === 4 && ed.edited, "edit applies th
 ok(applied.launches.some((l) => l.id === queued.id && l.fromQueue && l.capabilities[0] === "data_analysis"), "a fixed queue item joins the log");
 ok(!applied.launches.some((l) => l.id === rejectId) && applied.rejected.includes(rejectId), "a rejected row leaves the log");
 ok(!applied.queue.some((q) => q.id === queued.id), "the queue item is gone");
+{
+  // One logged before the rule leaves the log; one the Owner confirmed stays.
+  const wrong = { ...autoRow, id: "2026-11-13-anthropic-voice-off", title: "Example lab turns off its old voice mode" };
+  const keptByOwner = { ...wrong, id: "2026-11-13-anthropic-voice-off-2" };
+  const rev = applyReviewRequest(readReviewDoc(null), { act: "confirm", id: keptByOwner.id }, { at: "2026-11-17T20:00:00Z" }).doc;
+  const got = applyDecisions({ registry: [], rows: [autoRow, wrong, keptByOwner], queue: [], review: rev }).launches.map((l) => l.id);
+  eq(got.sort(), [autoRow.id, keptByOwner.id].sort(), "a stored switch-off leaves the log unless the Owner confirmed it");
+}
 const badDoc = applyReviewRequest(readReviewDoc(null), { act: "edit", id: queued.id, fields: { availability: "ga", plans: [] } }, {}).doc;
 const badApplied = applyDecisions({ registry: [], rows: [], queue: run.state.queue, review: badDoc });
 ok(badApplied.queue.some((q) => q.id === queued.id && q.needs.length), "an incomplete fix leaves the item in the queue with what it needs");
