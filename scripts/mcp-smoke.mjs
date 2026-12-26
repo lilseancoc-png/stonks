@@ -1341,6 +1341,18 @@ async function tool(name, args, opts) {
     const all = await R("get_storylines", {}); assert.deepEqual(all.results.storylines.map((x) => x.symbol), ["NVDA"], "severity 2 and up unless asked");
     assert.deepEqual((await R("get_storylines", { min_severity: 1 })).results.storylines.map((x) => x.symbol), ["NVDA", "AAPL"], "worst first");
     assert.equal((await R("get_storylines", { symbol: "nvda" })).results.storylines.length, 1);
+    // What the status rests on, and which way each story points: the newest
+    // can be good news on a matter that has been getting worse (2026-12-26).
+    const turned = files["news-storylines.json"].lines.NVDA;
+    Object.assign(turned, { lead: "probe" });
+    Object.assign(turned.threads[0], { why: "4 bad-news items in 5 days, 1 in the 5 before", items: [{ at: "2026-11-01T14:00:00Z", title: "Judge tosses the made-up probe", dir: 1 }, { at: "2026-10-31T14:00:00Z", title: "Made-up probe widens", dir: -1 }] });
+    let sl = (await R("get_storylines", { symbol: "NVDA" })).results.storylines[0];
+    assert.deepEqual([sl.status, sl.direction, sl.latest_direction, sl.status_why, sl.threads[0].status_why], ["escalating", "bad news", "good news", "4 bad-news items in 5 days, 1 in the 5 before", "4 bad-news items in 5 days, 1 in the 5 before"]);
+    assert.deepEqual(sl.threads[0].latest.map((x) => x.direction), ["good news", "bad news"]);
+    // The model's read set the status: the story it quotes, not the rule's reason.
+    Object.assign(turned, { status: "developing", by: "read", read: { on: "2026-11-01", statusTitle: "Judge tosses the made-up probe" } });
+    sl = (await R("get_storylines", { symbol: "NVDA" })).results.storylines[0];
+    assert.equal(sl.status_why, "Judge tosses the made-up probe");
   }
 
   // Fixtures for the stock tools.
@@ -1369,6 +1381,14 @@ async function tool(name, args, opts) {
     { date: "2026-08-26", session: "PM", surprisePct: -2, impliedMoveEstPct: 0.06, movePct: 0.02, pre10Pct: -0.01, week1Pct: 0.03 },
   ], longRun: { n: 30, since: "2018-01-01", avgAbsMovePct: 0.0662, maxAbsMovePct: 0.1618 } };
   files["NVDA.json"].fundamentals = { revenue: 1e11, forwardPE: 30, revenueGrowthYoy: 50, grossMargin: 0.75, nextEarningsDate: "2026-11-05" };
+  // A rating shown beside newer news of a cut says so in the warnings.
+  const nvFile = files["NVDA.json"];
+  files["NVDA.json"] = { ...nvFile, credit: { v: 1, status: "ok", rating: "AA", ratingAgency: "S&P", ratingAsOf: "2025-06-01", outlook: "stable", spreadBp: 60, level: "ok", why: [], ratingNews: { title: "Moody's downgrades Nvidia", date: "2026-10-20", dir: "down", link: null } } };
+  const rated = await R("get_stock", { ticker: "NVDA" });
+  assert.ok(rated.warnings.some((w) => w.startsWith("RATING_NEWS: NVDA's rating here is AA from S&P as of 2025-06-01, but newer news (2026-10-20) says \"Moody's downgrades Nvidia\"")), JSON.stringify(rated.warnings));
+  files["NVDA.json"].credit.ratingNews = null;
+  assert.ok(!(await R("get_stock", { ticker: "NVDA" })).warnings.some((w) => w.startsWith("RATING_NEWS")), "no rating news, no warning");
+  files["NVDA.json"] = nvFile;
   // The earnings files in the shapes the build writes them: the call index
   // keyed by symbol (rows name it `sym`), the call's detail, the event plan
   // keyed by symbol, and the forecast's `companies` array.
@@ -1465,6 +1485,23 @@ async function tool(name, args, opts) {
   files["AAPL.json"].earningsHx = { events: [], next: { date: "2026-12-03", session: "PM", impliedMovePct: 0.045 } };
   const esNext = (await R("get_earnings_setup", { symbol: "AAPL" })).results.next_report;
   assert.deepEqual([esNext.date, esNext.session, esNext.implied_move_pct], ["2026-12-03", "PM", 4.5]);
+  // Sources that name another day are listed and warned about; tastytrade's
+  // date is the Owner's only; a day apart, or the last report under a wrong
+  // date, is not a disagreement (2026-12-26).
+  const calWas = files["calendar.json"].events, tastyWas = files["tastytrade-metrics.json"];
+  files["calendar.json"].events = [...calWas, { type: "earnings", symbol: "AAPL", date: "2026-11-24", session: "AM", source: "Nasdaq" }, { type: "earnings", symbol: "NVDA", date: "2026-11-12", session: "PM", source: "Nasdaq" }];
+  files["tastytrade-metrics.json"] = { asOf: "2026-11-02T14:00:00Z", rows: { AAPL: { earn: { date: "2026-12-10", session: "PM" } } } };
+  const esOwn = await R("get_earnings_setup", { symbol: "AAPL" }), esAny = await R("get_earnings_setup", { symbol: "AAPL" }, pub);
+  assert.deepEqual(esOwn.results.next_report.other_dates, [{ date: "2026-11-24", session: "AM", sources: ["Calendar page (Nasdaq)"] }, { date: "2026-12-10", session: "PM", sources: ["tastytrade"] }]);
+  assert.ok(esOwn.warnings.some((x) => /^DATE_DISAGREES: .*2026-12-03 here, 2026-11-24 from Calendar page \(Nasdaq\); 2026-12-10 from tastytrade/.test(x)), JSON.stringify(esOwn.warnings));
+  assert.deepEqual(esAny.results.next_report.other_dates.map((x) => x.date), ["2026-11-24"], "public: the Calendar's date only");
+  assert.ok(!/tastytrade/i.test(JSON.stringify(esAny)), "public: nothing from the Owner's feed, not even its name");
+  files["AAPL.json"].earningsHx.events = [{ date: "2026-10-29", session: "PM", epsActual: 1.9 }];
+  files["tastytrade-metrics.json"].rows.AAPL.earn = { date: "2026-12-04", session: "AM" };
+  const esSame = await R("get_earnings_setup", { symbol: "AAPL" });
+  assert.ok(!("other_dates" in esSame.results.next_report) && !esSame.warnings.some((x) => /DATE_DISAGREES/.test(x)), "one day apart, or 26 days after the last report: the same report");
+  files["calendar.json"].events = calWas;
+  if (tastyWas === undefined) delete files["tastytrade-metrics.json"]; else files["tastytrade-metrics.json"] = tastyWas;
   delete files["AAPL.json"].earningsHx;
 
   // compare_stocks

@@ -3035,6 +3035,35 @@ carried row leaves the name on our own read); a report date may come from a
 row carried up to 5 days. No rules step: no setup, bar or size changes. The history test
 never passes them. No AI.
 
+## Report dates that disagree (2026-12-26)
+
+Our report date comes from Yahoo and is checked against Nasdaq for the
+Calendar. On December 24, 2026 the sources named different days for ten
+covered stocks, and for two of them another source had the report earlier than
+we did, so the rules that stay out of a report were counting to the later day.
+
+`lib/report-dates.mjs` collects what Nasdaq, tastytrade and Webull each say
+(`reportDateFeed`; dates the build already has, no new request). When one has
+the coming report on an **earlier** day than ours (`disputedReport`: more than
+one day earlier, today or later, and at least 45 days after the last report),
+nobody knows which day is right, so the engines count to the earlier one:
+
+- Reversion stands aside 2 sessions before it, Fundamentals and Downside 6
+  (their usual report rules), and a share lot whose hold runs into it is sized
+  for the report.
+- Its source ends in `-backup` and it carries `dispute`, so it never opens a
+  run-in, a straddle or any trade of its own.
+- When the earlier day passes with no report, the next date takes over.
+- A later day elsewhere changes nothing: we already keep away from ours.
+
+The names are in the data note (`health.earnDisputed`). Not covered: the event
+desk's cards and protect ideas, and the public Earnings week board, which keep
+our date. The switch is Owner Settings `REPORT_DATE_CHECK` (on). Like the
+other report-date sources it is not a rules step, and the history test never
+passes it. No AI. Top Picks uses the same read (docs/top-picks.md "Report
+dates that disagree"). Test: `node scripts/report-dates-smoke.mjs` (run by
+engines-smoke).
+
 ## Webull settles the record (2026-12-11)
 
 Owner ask (review of the Webull book, 2026-12-11): the engine record should

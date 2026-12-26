@@ -13,7 +13,7 @@ import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle
 const output = process.env.STORYLINES_BROWSER_OUT || resolve(tmpdir(), 'stonks-storylines-browser');
 await mkdir(output, { recursive: true });
 const now = Date.now(), at = (d) => new Date(now - d * 86400000).toISOString(), day = (d) => at(d).slice(0, 10);
-const item = (d, title) => ({ at: at(d), title, src: 'Synthetic wire', kind: 'story', dir: -1 });
+const item = (d, title, dir = -1) => ({ at: at(d), title, src: 'Synthetic wire', kind: 'story', dir });
 const thread = (subject, label, status, severity, items) => ({ subject, label, status, severity, dir: -1, openedAt: at(20), lastAt: items[0].at, count: items.length, days: items.length, items });
 const line = (sym, status, severity, threads, extra = {}) => ({ sym, name: sym + ' Synthetic Corporation', status, severity, dir: -1, lead: threads[0].subject, label: threads[0].label, title: threads[0].items[0].title, openedAt: at(20), lastAt: threads[0].items[0].at, rule: { status, severity, dir: -1 }, threads, ...extra });
 const file = () => ({
@@ -22,6 +22,8 @@ const file = () => ({
     NVDA: line('NVDA', 'escalating', 3, [thread('export', 'Export rules and China', 'escalating', 3, [item(1, 'Synthetic company suspends some shipments while an analyst sees up to 20% of revenue at risk'), item(3, 'Synthetic company halts shipments after new curbs')]), thread('probe', 'Investigations', 'developing', 2, [item(5, 'Synthetic agency widens its probe')])], {
       by: 'read', read: { on: day(0), model: 'synthetic', summary: 'Shipments to one region are on hold. An analyst puts up to 20% of revenue at risk; the company says about 1%.', numbers: [{ value: '20%', what: 'revenue at risk', who: 'a synthetic analyst', quote: 'up to 20% of revenue could be at risk', at: at(1), src: 'Synthetic wire' }, { value: '1%', what: 'revenue at risk', who: 'the company', quote: 'about 1% of revenue', at: at(1), src: 'Synthetic wire' }], next: [{ date: day(-20), what: 'Hearing', quote: 'a hearing is set', src: 'Synthetic wire' }] } }),
     MSFT: line('MSFT', 'developing', 1, [thread('legal', 'Lawsuits', 'developing', 1, [item(6, 'Synthetic rival files a patent suit')])]),
+    // Getting worse, while the newest story is good news (2026-12-26).
+    INTC: line('INTC', 'escalating', 2, [{ ...thread('legal', 'Lawsuits', 'escalating', 2, [item(1, 'Synthetic judge sides with the company', 1), item(2, 'Synthetic states join the suit')]), why: '4 bad-news items in 5 days, 1 in the 5 before' }]),
     ADBE: line('ADBE', 'settled', 2, [thread('deal', 'Deals', 'settled', 2, [item(9, 'Synthetic deal closes')])]),
   },
   corrections: { NVDA: [{ id: 'c1', sym: 'NVDA', fact: 'The synthetic chief resigned in the autumn', now: 'The synthetic chief is back in the job', by: { title: 'Synthetic board reinstates its chief', at: at(20) }, at: at(1) }] },
@@ -43,6 +45,10 @@ try {
     await s.page.locator(root + ' summary').first().click();
     let text = await s.page.locator(root).innerText();
     check(/Getting worse/i.test(text) && /Major/i.test(text), 'Owner: status and severity: ' + text);
+    const turned = s.page.locator(root + ' details.sl-line').filter({ hasText: 'INTC' });
+    check(/Newest story is good news/i.test(await turned.locator('summary').innerText()), 'Owner: a story that turned says so');
+    await turned.locator('summary').click();
+    check(/Why getting worse: 4 bad-news items in 5 days, 1 in the 5 before/i.test(await turned.innerText()), 'Owner: what the status rests on');
     check(/20%/.test(text) && /the company/.test(text) && /Hearing/.test(text), 'Owner: the figures with who said them, and the next date');
     check(/back in the job/.test(text), 'Owner: the overturned fact shows');
     check(/Kept out of the news paragraph/i.test(text) && /shipments resume in March/.test(text), 'Owner: what the paragraph leaves out');

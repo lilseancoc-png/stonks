@@ -11,9 +11,10 @@ import {
   parseRatingsText, parseHoldingsCsv, issuerSpreads, creditRead, creditBlock, bucketReader, cleanIssuerName,
   issuerSymbolOf, holdingsPlan, ratingNewsOf, ratingsDue, refreshCompanyCredit, creditFetchers, creditFeed,
   creditGateRead, creditLine, companyCreditEnabled, notchOf, isInvestmentGrade, impliedBucket, addHistoryPoint,
-  fwpHits, holdingsUrl, COMPANY_CREDIT_KEY, CDS_NOTE, HIST_MAX, ISSUER_PATTERNS,
+  fwpHits, holdingsUrl, COMPANY_CREDIT_KEY, CDS_NOTE, HIST_MAX, ISSUER_PATTERNS, isRatingAction, keptRatingNews, normalizeCreditState,
 } from "../lib/company-credit.mjs";
-import { TREASURY_TENORS, TICKERS, companyCreditContext, creditDistress, structuralVeto } from "./build.mjs";
+import { TREASURY_TENORS, TICKERS, companyCreditContext, creditDistress, structuralVeto, headlineIsAboutSubject } from "./build.mjs";
+import { issuerCreditRatingFor } from "../lib/issuer-credit-ratings.mjs";
 import { creditBlock as engineCreditBlock, creditSizeMult, CREDIT_GATE, engineSwitches } from "../lib/engines/config.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -128,6 +129,27 @@ ok(feed.ORCL?.level === "distress" && feed.GOOGL?.level === "ok" && !("PLTR" in 
 const line = creditLine("ORCL", blk);
 ok(/ORCL credit: BBB- \(S&P, 2026-11-01\) stable outlook; bond spread \d+bp over Treasuries/.test(line) && /credit distress/.test(line) && /rating news/.test(line), "the grader line");
 
+// --- rating news: what counts, whose it is, and how long it is kept (2026-12-26) ----
+for (const t of ["Moody's downgrades Oracle to Baa3 on AI debt", "S&P cuts Nvidia credit rating to AA-, outlook negative", "Nvidia Credit Rating Cut to AA- as Governance Concerns Mount, S&P Says", "S&P Downgrades Nvidia by One Notch", "Moody\u2019s Ratings revises Oracle outlook to negative", "S&P Global Ratings lowers Nvidia to AA-", "Nvidia's S&amp;P downgrade explained"])
+  ok(isRatingAction(t), `a rating action: ${t}`);
+for (const t of ["S&P 500 cuts gains as Nvidia slips", "S&P, Nasdaq end lower as Nvidia outlook disappoints", "S&P cuts losses as Nvidia rebounds", "S&P, Nasdaq rise after Nvidia gets analyst upgrade", "S&P 500 futures cut losses; Nvidia outlook in focus", "HSBC downgrades Nvidia"])
+  ok(!isRatingAction(t), `not a rating action: ${t}`);
+const nvAbout = (t) => headlineIsAboutSubject(t, { symbol: "NVDA", name: "NVIDIA Corporation" });
+const nvNews = [{ title: "Moody's downgrades Oracle to Baa3", publishedAt: "2026-12-23T10:00:00Z" }, { title: "S&P cuts Nvidia credit rating to AA-", publishedAt: "2026-12-22T21:00:00Z", link: "https://example.com/nv" }];
+ok(ratingNewsOf(nvNews, "2026-08-01T00:00:00Z", { about: nvAbout }).title.includes("Nvidia") && ratingNewsOf(nvNews.slice(0, 1), null, { about: nvAbout }) === null, "another company's rating cut in the feed is not this company's news");
+const later = [{ title: "S&P cuts Nvidia credit rating to AA-", publishedAt: "2026-12-24T10:00:00Z" }];
+const vSp = { agency: "S&P" };
+ok(ratingNewsOf(later, "2026-12-22T00:00:00Z", { verified: vSp }) === null, "headlines about the verified action itself are not news against it");
+ok(ratingNewsOf([{ title: "Moody's downgrades Nvidia", publishedAt: "2026-12-24T10:00:00Z" }], "2026-12-22T00:00:00Z", { verified: vSp })?.dir === "down"
+  && ratingNewsOf([{ title: "S&P cuts Nvidia credit rating to A+", publishedAt: "2027-02-01T10:00:00Z" }], "2026-12-22T00:00:00Z", { verified: vSp })?.dir === "down", "another agency, or the same one weeks later, still is");
+const kept = { title: "S&P cuts Nvidia credit rating to AA-", date: "2026-12-22", dir: "down", link: null };
+ok(keptRatingNews({ kept, ratingAsOf: "2026-08-01", today: "2027-01-20" }) === kept && keptRatingNews({ kept, ratingAsOf: "2026-12-22", today: "2027-01-20" }) === null && keptRatingNews({ kept, ratingAsOf: null, today: "2027-07-20" }) === null, "news is kept until a rating dated on or after it, or 180 days");
+ok(keptRatingNews({ fresh: { title: "x", date: "2027-01-02" }, kept, today: "2027-01-20" }).title === "x" && keptRatingNews({ fresh: { title: "x", date: "2026-12-01" }, kept, today: "2027-01-20" }) === kept, "the newer of today's and the kept one shows");
+const nvRating = issuerCreditRatingFor("NVDA");
+ok(nvRating.rating === "AA-" && nvRating.outlook === "Negative" && nvRating.asOf === "2026-12-22" && nvRating.agency === "S&P" && /^https:\/\/www\.spglobal\.com\//.test(nvRating.sourceUrl), "the verified entry carries S&P's December 22 action and its link");
+const nvBlk = creditBlock({ sym: "NVDA", spreads: sp, hist: days.map((d) => [d, 60]), ratingInfo: { ratings: { sp: "AA", moodys: "Aa2", outlook: { sp: "stable" } }, filedAt: "2025-06-01", url: "u" }, verified: nvRating, buckets, today: "2026-12-26", headlines: nvNews, about: nvAbout });
+ok(nvBlk.rating === "AA-" && nvBlk.outlook === "negative" && nvBlk.ratingNews === null, "a dated cut wins over the older bond sale, and its own headline is not flagged against it");
+
 // --- bake plan and the refresh -----------------------------------------------------
 const plan = holdingsPlan({ dates: [], fetchedDay: null, tried: {} }, "2026-12-01");
 ok(plan.latest && plan.backfill.length === 6 && plan.backfill[0] === "2026-11-30", "latest once a day plus six backfill dates");
@@ -155,6 +177,17 @@ const res2 = await refreshCompanyCredit({ prior: res.state, symbols: ["GOOGL", "
 ok(res2.state.hist.GOOGL?.length === 1 && res2.blocks.GOOGL.status !== "no-bonds" && res2.state.errors.length === 0, "a second run the same day fetches nothing and keeps the read");
 const res3 = await refreshCompanyCredit({ prior: { ...res.state, fetchedDay: "2026-11-30" }, symbols: ["GOOGL"], today: "2026-12-01", treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText: async () => { throw new Error("HTTP 503"); }, backfill: false, sleep: async () => {} });
 ok(res3.state.errors.some((e) => /503/.test(e)) && res3.state.fetchedDay === "2026-11-30" && res3.blocks.GOOGL.spreadBp != null, "a failed download keeps the prior read and tries again next bake");
+
+// Rating news outlives the headline: remembered in the state, dropped once a
+// rating dated on or after it is on file.
+const rnArgs = { symbols: ["ORCL"], treasuryRows, tenors: TREASURY_TENORS, fredContext: fred, fetchText: async () => { throw new Error("down"); }, backfill: false, sleep: async () => {} };
+const rn1 = await refreshCompanyCredit({ ...rnArgs, prior: res.state, today: "2026-12-01", verifiedOf: () => verified, headlinesOf: () => [{ title: "Moody's downgrades Oracle to Baa3 on AI debt", publishedAt: "2026-11-20T10:00:00Z" }] });
+const rn2 = await refreshCompanyCredit({ ...rnArgs, prior: JSON.parse(JSON.stringify(rn1.state)), today: "2026-12-10", verifiedOf: () => verified, headlinesOf: () => [] });
+ok(rn1.state.ratingNews.ORCL?.date === "2026-11-20" && rn2.blocks.ORCL.ratingNews?.title.includes("Baa3") && rn2.state.ratingNews.ORCL, "the news still shows after its headline has left the feed");
+const rn3 = await refreshCompanyCredit({ ...rnArgs, prior: rn2.state, today: "2026-12-11", verifiedOf: () => ({ ...verified, asOf: "2026-12-05" }), headlinesOf: () => [] });
+ok(rn3.blocks.ORCL.ratingNews === null && !("ORCL" in rn3.state.ratingNews), "a newer verified rating clears it");
+ok(JSON.stringify(normalizeCreditState({ v: 1, ratings: {} }).ratingNews) === "{}", "an older state file without the field reads as none");
+ok(/aboutOf: \(sym\) => \(title\) => headlineIsAboutSubject\(title, \{ symbol: sym/.test(src("scripts/build.mjs")), "the bake checks whose rating the headline is about");
 
 // Audit 2026-12-04: Treasury's feed went down, so the latest holdings file
 // was read with no curve to price it and the day was marked done anyway. Now
