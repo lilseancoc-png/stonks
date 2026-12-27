@@ -121,6 +121,7 @@ import { concentrationFacts, pickConcentration, CONCENTRATION_VERSION, CONCENTRA
 import { FILING_FLAGS_KEY, filingFlagsEnabled, refreshFilingFlags, buildFilingFlags } from "../lib/filing-flags.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
+import { reportDateFeed, chainsWithDisputedReports } from "../lib/report-dates.mjs";
 import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
@@ -5024,6 +5025,41 @@ export function ivHistorySessionDate(date) {
 export function ivHistorySessionEntries(entries) {
   return (entries || []).filter((e) => e && typeof e.date === "string" && ivHistorySessionDate(e.date));
 }
+// Bad saved readings (2026-12-26). On a thin chain one session's quotes can
+// price the 30-day options several times too high, and the reading then sits
+// in the stock's own history for 18 months, where the percentile, the mean and
+// the spread read it as real. A PAST reading is dropped only when it stands
+// 2.5 times above (or below) both the sessions before it and the sessions
+// after it, and those two agree with each other, so a real jump that lasts is
+// kept, and so is the newest reading until two later sessions disagree with
+// it. A 25-delta skew past 100 volatility points (the put side that far from
+// the call side) is a broken quote too: only the skew is removed.
+export const IV_HISTORY_SPIKE = Object.freeze({ ratio: 2.5, side: 3, minSide: 2, agree: 1.6, maxSkew: 1 });
+export function ivHistoryWithoutSpikes(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const R = IV_HISTORY_SPIKE;
+  const mid = (rows) => {
+    const v = rows.map((e) => Number(e?.iv)).filter((x) => x > 0).sort((a, b) => a - b);
+    if (v.length < R.minSide) return null;
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  const far = (a, b) => a > b * R.ratio || a < b / R.ratio;
+  return list
+    .filter((e, i) => {
+      const iv = Number(e?.iv);
+      if (!(iv > 0)) return true;
+      const before = mid(list.slice(Math.max(0, i - R.side), i));
+      const after = mid(list.slice(i + 1, i + 1 + R.side));
+      if (before == null || after == null) return true;
+      if (Math.max(before, after) > Math.min(before, after) * R.agree) return true;
+      return !(far(iv, before) && far(iv, after));
+    })
+    .map((e) => {
+      if (!(Math.abs(Number(e?.s)) > R.maxSkew)) return e;
+      const { s: _badSkew, ...rest } = e;
+      return rest;
+    });
+}
 
 async function collectIvHistory(chains) {
   const today = etDateKey();
@@ -5043,8 +5079,8 @@ async function collectIvHistory(chains) {
     // Retire historical Yahoo placeholders as they are encountered. This also
     // self-heals any same-day bad sample written before the quote-quality gate
     // existed, without touching legitimate older observations.
-    const prior = ivHistorySessionEntries(await loadIvHistoryEntries(sym)).filter((entry) =>
-      isPlausibleOptionIv(entry.iv));
+    const prior = ivHistoryWithoutSpikes(ivHistorySessionEntries(await loadIvHistoryEntries(sym)).filter((entry) =>
+      isPlausibleOptionIv(entry.iv)));
     if (prior.length) {
       out.set(sym, {
         symbol: sym,
@@ -6012,6 +6048,9 @@ export function computeSkew25(data) {
   const put = hunt(chain.p, "put", spot * 0.9);
   const call = hunt(chain.c, "call", spot * 1.1);
   if (!put || !call) return null;
+  // 100 volatility points between the two sides is a broken quote on a thin
+  // chain, not a skew (2026-12-26): no reading rather than a wrong one.
+  if (Math.abs(put.iv - call.iv) > IV_HISTORY_SPIKE.maxSkew) return null;
   return {
     skew25: put.iv - call.iv,
     ivPut25: put.iv,
@@ -43455,6 +43494,7 @@ async function main() {
         fetchText: creditText, fetchJson: creditJson,
         cikOf: (sym) => cikMap?.get(sym) || null,
         headlinesOf: (sym) => chains[sym]?._signalHeadlines || null,
+        aboutOf: (sym) => (title) => headlineIsAboutSubject(title, { symbol: sym, name: String(chains[sym]?.fundamentals?.name || "").trim() }),
         verifiedOf: (sym) => issuerCreditRatingFor(sym),
         // The Top Picks runs read the latest file only; the past-date
         // backfill waits for the 10:00, 13:30 and 16:10 bakes.
@@ -44812,6 +44852,21 @@ async function main() {
     }
   }
   const regimeLabRun = regimeLabToday ? { today: regimeLabToday, stamp: labStamp(regimeLabToday) } : null;
+  // The next report day as every other source has it (2026-12-26,
+  // lib/report-dates.mjs), for the Top Picks run and the strategy engines.
+  // Broker dates count only while their own switches are on. Null = off.
+  let reportDates = null;
+  if (process.env.REPORT_DATE_CHECK !== "0") {
+    try {
+      reportDates = reportDateFeed({
+        todayEt: tastyToday, symbols: TICKERS, isEtf: tastyIsEtf, nasdaq: sessionMap,
+        tastytrade: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+        webull: webullW3?.backup ? earningsBackupMap(TICKERS, webullW3.backup, tastyToday, { isEtf: tastyIsEtf }) : null,
+      });
+    } catch (err) {
+      console.warn(`[report-dates] other sources not read: ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
   const refreshTopPicks = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
   if (refreshTopPicks) {
     // Self-improving loop, step 4: the live settings for this run. Null (no
@@ -44850,6 +44905,19 @@ async function main() {
         if (te.filled.length || te.sessions.length) console.log(`[tastytrade] earnings for this Top Picks run: ${te.filled.length} date(s) where no other source had one, ${te.sessions.length} report time(s) where ours was not set`);
       } catch (err) {
         console.warn(`[tastytrade] earnings fill skipped (${err?.code || "error"})`);
+      }
+    }
+    // Another source has a stock's coming report on an earlier day than ours
+    // (2026-12-26, lib/report-dates.mjs; Owner Settings REPORT_DATE_CHECK):
+    // this run keeps away from the earlier day, on the same copy, and never
+    // opens an earnings play for it. The log prints a count, no name.
+    if (reportDates) {
+      try {
+        const dd = chainsWithDisputedReports(picksChains, reportDates, tastyToday, { nowMs: Date.parse(builtAtIso) });
+        picksChains = dd.chains;
+        if (dd.disputed.length) console.log(`[report-dates] ${dd.disputed.length} name(s) whose next report another source has on an earlier day; this Top Picks run keeps away from the earlier one`);
+      } catch (err) {
+        console.warn(`[report-dates] check skipped: ${String(err?.message || err).split("\n")[0]}`);
       }
     }
     const picksInfo = await writeTopPicksFile(picksChains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, picksPrev, scoringVolumeFlags, riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, picksAccuracyPrev?.closed ?? null, gradesHistoryPrev?.latest ?? null, {...scannerExtras,marketAssessment,marketMode:topPicksMarketMode,ownerControls:ownerControlsRun,loopPlan}, picksAccuracyPrev?.open ?? null, true, thesisProseCachePrev, streaksInfo.map, regimeLabRun);
@@ -45601,6 +45669,9 @@ async function main() {
     // short (ENGINES_TASTY_IV): the options cheap / rich read that sets
     // options or shares. Fresh rows only for the IV; both off = as before.
     brokerEarnings: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+    // Every other source's next report day (2026-12-26): where one is earlier
+    // than ours, the engines keep away from the earlier day.
+    reportDates,
     brokerIv: process.env.ENGINES_TASTY_IV !== "0" && tastyMetrics?.rows ? tastyIvFeed(tastyMetrics, TICKERS, tastyOwnOf) : null,
     unusual: scoringUnusual, crowdRollup: crowdPayload?.rollup || null,
     // Live data pack (2026-11-20): Webull large-order flow for the Flow

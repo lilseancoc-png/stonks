@@ -30,6 +30,19 @@ export function storylinesClient(window, document, ctx) {
     try { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return esc(v); }
   }
   function statusText(l){ return l.status === 'escalating' && !(l.dir < 0) ? 'Moving fast' : STATUS[l.status] || l.status; }
+  // What the status rests on (statusWhy in lib/news-storylines.mjs), and which
+  // way a story points: the newest one can be good news on a matter that has
+  // been getting worse.
+  function whyOf(l){
+    if (l.rule && l.status !== l.rule.status) return l.read && l.read.statusTitle || '';
+    var t = (l.threads || []).filter(function(x){ return x.subject === l.lead; })[0];
+    return t && t.why || '';
+  }
+  function newestDir(l){
+    var t = (l.threads || []).filter(function(x){ return x.subject === l.lead; })[0];
+    return t && t.items && t.items[0] && t.items[0].dir || 0;
+  }
+  function dirTag(d){ return d > 0 ? ' <span class="sl-tag sl-good">Good news</span>' : d < 0 ? ' <span class="sl-tag sl-bad">Bad news</span>' : ''; }
   function rows(){
     var lines = file && file.lines || {}, out = [];
     Object.keys(lines).forEach(function(k){ if (lines[k] && lines[k].status) out.push(lines[k]); });
@@ -46,18 +59,20 @@ export function storylinesClient(window, document, ctx) {
   function lineHtml(l){
     var r = l.read || null, old = r && l.by !== 'read' && r.status && r.status !== l.status;
     var threads = (l.threads || []).map(function(t){
-      return '<li><b>' + esc(t.label) + '</b> <span class="os-muted">' + esc(STATUS[t.status] || t.status) + ' · ' + esc(SEVERITY[t.severity] || '') + ' · since ' + day(t.openedAt) + '</span><ul class="sl-items">' + (t.items || []).slice(0, 4).map(function(x){
-        return '<li>' + esc(x.title) + ' ' + source(x) + '</li>';
+      return '<li><b>' + esc(t.label) + '</b> <span class="os-muted">' + esc(STATUS[t.status] || t.status) + ' · ' + esc(SEVERITY[t.severity] || '') + ' · since ' + day(t.openedAt) + '</span>' + (t.why && t.subject !== l.lead ? '<div class="os-muted">Why ' + esc((STATUS[t.status] || t.status).toLowerCase()) + ': ' + esc(t.why) + '</div>' : '') + '<ul class="sl-items">' + (t.items || []).slice(0, 4).map(function(x){
+        return '<li>' + esc(x.title) + dirTag(x.dir) + ' ' + source(x) + '</li>';
       }).join('') + '</ul></li>';
     }).join('');
+    var why = whyOf(l), turn = l.status === 'escalating' && l.dir < 0 && newestDir(l) > 0;
     var numbers = r && r.numbers && r.numbers.length ? '<h5 class="sl-h5">Figures being argued over</h5><ul class="sl-items">' + r.numbers.map(function(x){
       return '<li><b>' + esc(x.value) + '</b> ' + esc(x.what) + (x.who ? ' <span class="os-muted">per ' + esc(x.who) + '</span>' : '') + '<br><span class="sl-quote">“' + esc(x.quote) + '”</span> ' + source(x) + '</li>';
     }).join('') + '</ul>' : '';
     var today = new Date().toISOString().slice(0, 10);
     var ahead = (r && r.next || []).filter(function(x){ return x.date >= today; });
     var next = ahead.length ? '<h5 class="sl-h5">Next dates</h5><ul class="sl-items">' + ahead.map(function(x){ return '<li><b>' + day(x.date) + '</b> ' + esc(x.what) + ' ' + source(x) + '</li>'; }).join('') + '</ul>' : '';
-    return '<details class="sl-line sl-' + esc(l.status) + '"><summary><span class="sl-sym">' + esc(l.sym) + '</span><span class="sl-tag sl-sev' + esc(l.severity) + '">' + esc(SEVERITY[l.severity] || '') + '</span><span class="sl-tag">' + esc(statusText(l)) + '</span><span class="sl-title"><b>' + esc(l.label) + ':</b> ' + esc(l.title) + '</span><span class="os-muted sl-when">' + day(l.lastAt) + '</span></summary>' +
+    return '<details class="sl-line sl-' + esc(l.status) + '"><summary><span class="sl-sym">' + esc(l.sym) + '</span><span class="sl-tag sl-sev' + esc(l.severity) + '">' + esc(SEVERITY[l.severity] || '') + '</span><span class="sl-tag">' + esc(statusText(l)) + '</span>' + (turn ? '<span class="sl-tag sl-good">Newest story is good news</span>' : '') + '<span class="sl-title"><b>' + esc(l.label) + ':</b> ' + esc(l.title) + '</span><span class="os-muted sl-when">' + day(l.lastAt) + '</span></summary>' +
       (r && r.summary ? '<p class="sl-sum">' + esc(r.summary) + ' <span class="os-muted">Read by Sonnet on ' + day(r.on) + (old ? '; the rules have moved it since' : '') + '.</span></p>' : '') +
+      (why ? '<p class="sl-why"><b>Why ' + esc(statusText(l).toLowerCase()) + ':</b> ' + esc(why) + '</p>' : '') +
       numbers + next + '<h5 class="sl-h5">Threads</h5><ul class="sl-items sl-threads">' + threads + '</ul></details>';
   }
   function correctionsHtml(){
@@ -133,6 +148,9 @@ export const storylinesCss = `
 .sl-when { font-size: 12px; white-space: nowrap; }
 .sl-tag { display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .sl-escalating .sl-tag.sl-sev3, .sl-escalating .sl-tag.sl-sev2 { color: var(--neg, #c0392b); border-color: currentColor; }
+.sl-tag.sl-good { color: var(--pos, #1e8449); border-color: currentColor; }
+.sl-tag.sl-bad { color: var(--neg, #c0392b); border-color: currentColor; }
+.sl-why { font-size: 13px; line-height: 1.5; margin: 8px 0; max-width: 760px; overflow-wrap: anywhere; }
 .sl-sum { font-size: 13px; line-height: 1.5; margin: 8px 0; max-width: 760px; }
 .sl-h5 { font: 600 12px/1.3 var(--font-sans); margin: 10px 0 4px; }
 .sl-items { margin: 4px 0 8px 18px; padding: 0; font-size: 13px; line-height: 1.45; }
