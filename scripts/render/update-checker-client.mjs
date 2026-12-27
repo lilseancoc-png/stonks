@@ -86,7 +86,10 @@ export function updateCheckerClient(window, document, ctx) {
     else if(sa && sa.recoveredAt && Date.parse(m.checkedAt)-Date.parse(sa.recoveredAt)<86400000)html+='<p class="uc-muted" data-uc-site-alarm>The live site answered again at '+esc(time(sa.recoveredAt))+'.</p>';
     // Live endpoint probes (2026-11-20): signed-out GETs of the site's own
     // functions; 500 or worse means a deployed function is crashing.
-    if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+'</p></article>';}).join('')+'</details>';}
+    if(m.endpoints && Array.isArray(m.endpoints.rows) && m.endpoints.rows.length){var epDown=m.endpoints.rows.filter(function(r){return r.status==='down';}).length;html+='<details class="uc-workflows uc-endpoints"'+(epDown?' open':'')+'><summary>Live endpoints · '+m.endpoints.rows.length+' checked'+(epDown?' · '+epDown+' failing':' · all answering')+'</summary><p class="uc-muted">Signed-out requests to the site at '+esc(time(m.endpoints.checkedAt))+'. The home page is asked every hour, the functions every three hours (sooner after a failed answer). An Owner endpoint should answer 401 when signed out; 500 or worse means the function is crashing.</p>'+m.endpoints.rows.map(function(r){return '<article><h4>'+esc(r.label)+' <span class="uc-muted">'+esc(r.path)+'</span></h4>'+badge(r.status)+'<p>'+esc(r.detail)+(r.carried?' Asked at '+esc(time(r.checkedAt))+'.':'')+'</p></article>';}).join('')+'</details>';}
+    // Server time against the free plan's 4 hours (lib/server-time.mjs).
+    var st=m.serverTime;
+    if(st)html+='<details class="uc-workflows" data-uc-server-time'+(st.why?' open':'')+'><summary>Server time · about '+esc(Math.round(st.usedMin))+' of '+esc(st.limitMin)+' free minutes used in 30 days'+(st.why?' · needs a look':'')+'</summary><p'+(st.why?' class="uc-warning"':'')+'>'+esc(st.line)+'</p>'+(st.parts&&st.parts.length?'<p class="uc-muted">Largest parts, last '+esc(st.days)+' day'+(st.days===1?'':'s')+': '+st.parts.map(function(r){return esc(r.part)+' '+esc(r.min)+' min ('+esc(r.share)+'%, '+esc(r.requests)+' requests)';}).join(' · ')+'</p>':'')+'<p class="uc-muted">Vercel pauses the site at '+esc(st.limitMin)+' minutes. Measured inside the site’s own functions, so Vercel’s usage page can read a little higher.</p></details>';
     var a=data.artifacts;html+='<details class="uc-workflows"><summary>Stored data and log integrity'+(a?' · '+a.checked+' artifacts checked':' · awaiting scan')+'</summary>';
     if(a){html+='<p>'+a.issueCount+' integrity or stored-log issues. '+(a.complete?'Inventory scan completed.':'Inventory coverage is incomplete.')+'</p>';(a.issues||[]).forEach(function(row){html+='<article><h4>'+esc(row.key)+'</h4>'+badge(row.status)+'<p>'+esc(row.detail)+'</p></article>';});}html+='</details>';
     html+=feedChecksHtml(data.sources&&data.sources.engineFeeds);
@@ -102,6 +105,8 @@ export function updateCheckerClient(window, document, ctx) {
     var filter=root.querySelector('[data-uc-filter]');if(filter)filter.onchange=function(){root.querySelectorAll('[data-uc-available="1"]').forEach(function(row){row.hidden=filter.value!=='all';});root.querySelector('.uc-all-clear').hidden=filter.value==='all'||data.issues>0;};
   }
   async function request(kind,signal){
+    var ready=kind==='summary' && ctx.ready?ctx.ready():null;
+    if(ready && ready.version===1 && ready.monitor)return ready;
     var response=await window.fetch('/api/auth/me?checker='+kind,{credentials:'same-origin',cache:'no-store',signal:signal});
     if(response.status===401 || response.status===403){reset();ctx.revoke();return null;}
     if(!response.ok)throw new Error('Status checks are unavailable. Try again.');
@@ -117,7 +122,8 @@ export function updateCheckerClient(window, document, ctx) {
     finally{window.clearTimeout(timer);if(current===generation){loading=false;render();}}
   }
   async function checkSummary(){
-    if(!ctx.owner() || document.hidden || summaryBusy)return;
+    // The notice sits in the page frame, which a pane inside the site does not show.
+    if(!ctx.owner() || ctx.pane || document.hidden || summaryBusy)return;
     summaryBusy=true;var current=++summarySerial;summaryController=new window.AbortController();var timer=window.setTimeout(function(){if(summaryController)summaryController.abort();},15000);
     try{var value=await request('summary',summaryController.signal);if(value && current===summarySerial && ctx.owner())notice(value.monitor,value.attentionCount);}
     catch(e){if(current===summarySerial && ctx.owner())notice({status:'unknown'});}

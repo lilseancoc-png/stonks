@@ -11,7 +11,9 @@ import {buildTopPicks,buildTopPicksPayload} from './build.mjs';
 import {topPicksMarket,topPicksMarketSources} from '../lib/top-picks-market.mjs';
 import {advanceMarketStudy,marketStudyView,unavailableMarketStudyView} from '../lib/top-picks-market-study.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const now=new Date().toISOString();
+// A fixed weekday afternoon: outside market hours the page checks the approval
+// less often (livePollDue), so with the real clock this failed every night.
+const now='2026-12-22T19:00:00.000Z';
 const macro={state:'neutral',stress:0,dataQuality:{sufficient:true},axes:{indexes:{score:0,available:true},vix:{score:0,available:true}},inputs:{indexes:{asOf:now,spy:{pctChange1d:0},qqq:{pctChange1d:0}},vix:{asOf:now,value:18}}};
 const assessment=topPicksMarket.assess({macroRegime:macro,asOf:now,...topPicksMarketSources({macro,asOf:now,
  heatmap:{builtAtIso:now,tickers:[{ch:1,mc:10},{ch:-1,mc:10}]},volume:{scannedAt:now,tickers:[{sector:'A',eod:{flagged:true,dayMovePct:1}},{sector:'B',eod:{flagged:true,dayMovePct:-1}}]},
@@ -26,7 +28,7 @@ for(let i=1;i<=15;i++)study=advanceMarketStudy(study,{publication:true,builtAtIs
 ]});
 const bars=Array.from({length:29},(_,i)=>({date:'2026-09-'+String(i+1).padStart(2,'0'),c:100-i*.3}));
 study=advanceMarketStudy(study,{builtAtIso:'2026-10-01T00:00:00Z',chains:{AAA:{_bars:bars},BBB:{_bars:bars}}});
-const record={...webullReviewFixture(Date.now()).accuracy,marketStudy:marketStudyView(study)};
+const record={...webullReviewFixture(Date.parse(now)).accuracy,marketStudy:marketStudyView(study)};
 const preview=await createWebullPreview();
 const output=process.env.TOP_PICKS_MARKET_BROWSER_OUT||resolve(tmpdir(),'stonks-top-picks-market-browser');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
@@ -124,12 +126,15 @@ try{
  await page.locator('.tpm-score-audit > summary').click();
  await page.locator('#picks-detail-card [data-pick-tab="grade"]').click();
  await page.locator('.tpm-evidence[data-tpm-panel="market-context"] > summary').click();
+ let asked=requests;
  await page.clock.runFor(61000);
+ assert.equal(requests,asked+1,'The open page asks for one live review a minute');
  assert.equal(await page.locator('.tpm-score-audit').evaluate(el=>el.open),true,'A successful live review preserves the score explanation');
  assert.equal(await page.locator('[data-tpm-panel="market-context"]').evaluate(el=>el.open),true,'A successful live review preserves the market evidence panel');
  assert.equal(await page.locator('#picks-detail-card [data-pick-tab="grade"]').getAttribute('aria-selected'),'true','A successful live review preserves Grade view');
- fail=true;
+ fail=true;asked=requests;
  await page.clock.runFor(61000);
+ assert.equal(requests,asked+1,'The failed review was really requested');
  await page.locator('#picks-detail-card .tpm-scores strong').waitFor();
  assert.match(await page.locator('#picks-detail-card .tpm-scores strong').innerText(),/approval unavailable/,'An unavailable review holds an already-open detail view');
  const pausedRecord={...record,marketStudy:unavailableMarketStudyView(record.marketStudy,{builtAtIso:now,publication:true})};

@@ -389,6 +389,7 @@ export function sportsFactory(host, doc, options) {
       (L.propsNote && !L.propsPending ? ' <span class="sp-note" role="status">' + escape(L.propsNote) + '</span>' : '');
     if (L.propsErr) return '<div class="sp-props-status">' + (P ? 'Refresh failed. Previous analysis is shown with its original deadlines. ' : 'The prop analysis could not be loaded. ') + refresh + '</div>';
     if (!P) return '<div class="sp-props-status">Checking PrizePicks lines and player availability… ' + refresh + '</div>';
+    if (P.state === 'needs_refresh') return '<div class="sp-props-status" data-sp-needs-refresh><p>' + escape(P.message) + '</p>' + refresh + '</div>';
     const S = P.sources;
     const books = lg === 'nfl' && bookPicks(P);
     const selective = lg === 'nba' && !!S.lineups;
@@ -411,9 +412,9 @@ export function sportsFactory(host, doc, options) {
   function savedAgo(P) { return Math.max(0, Math.round((Date.now() - Date.parse(P.saved.saved_utc)) / 60000)); }
   function savedNoteHtml(lg, P) {
     if (!P.saved) return '';
-    const n = savedAgo(P), ago = n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago';
+    const ago = lnAgo(savedAgo(P));
     return '<p class="sp-note" data-sp-saved>Board from ' + (P.saved.by === 'page' ? 'the last refresh' : 'the props scan') + ' at ' + escape(fmtClock(P.saved.saved_utc, zone())) + ' (' + ago + '). Refresh lines & injuries reads the feeds now' +
-      (lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
+      (P.saved.old ? '. Lines, injuries and lineups may have changed since, so adding a pick waits for a refresh.' : lg === 'nba' && P.saved.picks_expired ? '; NBA prices on these picks are older than five minutes, so adding one waits for a refresh.' : '.') + '</p>';
   }
   function nbaSlateRow(day, id) {
     const S = league('nba').props?.slates?.find((s) => s.day === day);
@@ -466,7 +467,7 @@ export function sportsFactory(host, doc, options) {
       (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + escape(p.player_name) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> ' + (OFFER_TEXT[p.offer_type] ? lineBadge(p.offer_type) : '<span class="sp-muted">Standard</span>') + '<br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p>' + aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
-        (stale ? '<p role="status">Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.</p>' : '') + nbaSlatePayoutHtml(day, primary) +
+        (stale ? '<p role="status">' + (league('nba').props?.saved ? 'These prices have run out. Press Refresh lines & injuries before adding this pair.' : 'Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.') + '</p>' : '') + nbaSlatePayoutHtml(day, primary) +
         '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '"' + (stale ? ' disabled' : '') + '>Add both to Pick Builder</button><p class="sp-note">Adds the exact lines and available market chances. A checked payout carries into an empty entry. Save in Pick Builder to track the combination; the standard per-game record remains separate.</p>' :
         '<p role="status">Pass. ' + (focused ? 'Fewer than two players from different teams cleared the lineup, market and tracking checks.' : 'Fewer than two players from different teams cleared the lineup and market checks.') + '</p>') +
       (others.length ? '<details><summary>Compare more pairs (' + others.length + ')</summary>' + others.map((R) => '<section class="sp-nba-pair" data-sp-slate-alternative="' + R.pair_id + '"><p>' + R.picks.map((p) => '<b>' + escape(nbaOfferLabel(p)) + '</b>').join('<br>') + '</p><p>Both hit: ' + nbaPct(R.pair.low) + '–' + nbaPct(R.pair.high) + (R.pair.probability != null ? ' · central ' + nbaPct(R.pair.probability) : '') + '</p>' + nbaSlatePayoutHtml(day, R) + '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '" data-sp-slate-pair-id="' + R.pair_id + '"' + (nbaSlateExpired(R) ? ' disabled' : '') + '>Add both to Pick Builder</button></section>').join('') + '</details>' : '') +
@@ -483,7 +484,7 @@ export function sportsFactory(host, doc, options) {
     D.pending = true; D.error = null;
     paint(page, 'board', boardHtml('nba'));
     api('nba-slate-payout', null, { sport: 'nba', tz: zone(), offer_ids: ids, payout_multiplier: Number(raw) }).then(() => {
-      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; loadProps(page, 'nba', false);
+      D.pending = false; league('nba').propsMsg = 'Payout confirmed for this exact pair.'; if (league('nba').props) league('nba').props.poll_after_utc = null; loadProps(page, 'nba', false);
     }, (err) => { D.pending = false; D.error = err.detail || err.message || 'Payout could not be checked.'; if (state.page === page) paint(page, 'board', boardHtml('nba')); });
   }
   function propsForGame(lg, g) {
@@ -491,6 +492,7 @@ export function sportsFactory(host, doc, options) {
     if (g.status !== 'scheduled' || Date.parse(g.start_utc) <= Date.now()) return '';
     if (L.propsErr && !P) return '<p class="sp-prop-empty">Prop analysis unavailable.</p>';
     if (!P) return '<p class="sp-prop-empty">Checking props…</p>';
+    if (P.state === 'needs_refresh') return '';
     if (lg !== 'nba' && Date.parse(P.expires_utc) <= Date.now()) return '<p class="sp-prop-empty">This analysis expired. Refresh lines and injuries.</p>';
     const game = P.games.find((v) => v.game_id === g.game_id);
     if (!game) return '<p class="sp-prop-empty">No analysis for this game yet.</p>';
@@ -2842,6 +2844,9 @@ export function sportsFactory(host, doc, options) {
     if (league(lg).view === 'lines') paint(page, 'ln-refresh', lnRefreshHtml(N));
     api('lines', fresh ? { sport: lg, refresh: 1 } : { sport: lg }).then((data) => {
       if (seq !== N.seq) return;
+      // Lines the Owner just refreshed stay up until a newer saved board is
+      // in, for up to 90 minutes: a plain open can only get a saved one.
+      if (!fresh && N.data && N.data.state === 'ok' && !N.data.saved && Date.parse(N.data.generated_utc) > Date.now() - 90 * 60000 && !(Date.parse(data.generated_utc) > Date.parse(N.data.generated_utc) && data.state === 'ok')) { N.data.checked_utc = data.checked_utc; return; }
       N.data = data; N.order = {};
       (data.stat_order || []).forEach((st, i) => { N.order[st] = i; });
       if (!N.stat || (N.stat !== 'all' && (data.stats || []).indexOf(N.stat) < 0)) N.stat = (data.stats || [])[0] || 'all';
@@ -2849,7 +2854,7 @@ export function sportsFactory(host, doc, options) {
     }, (err) => { if (seq === N.seq) N.err = err; })
       .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); } });
   }
-  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n + ' min ago'; }
+  function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago'; }
   function lnRefreshHtml(N) {
     return '<button type="button" class="sp-btn" data-sp-ln-refresh' + (N.pending ? ' disabled' : '') + '>' + (N.pending ? 'Reading lines…' : 'Refresh lines') + '</button>';
   }
@@ -2873,7 +2878,7 @@ export function sportsFactory(host, doc, options) {
     if (!D) return '';
     const tz = zone();
     const errNote = N.err ? '<p class="sp-note sp-bad">The newest read failed; the lines below are from ' + escape(fmtTime(D.generated_utc, tz)) + '. Use Refresh lines to try again.</p>' : '';
-    if (D.state !== 'ok' && !(D.rows || []).length) return emptyBox(D.state === 'no_games' ? 'No ' + leagueName(lg) + ' games coming up.' : 'Lines are not available right now.', escape(D.message || 'Try Refresh lines in a minute.'));
+    if (D.state !== 'ok' && !(D.rows || []).length) return emptyBox(D.state === 'no_games' ? 'No ' + leagueName(lg) + ' games coming up.' : D.state === 'needs_refresh' ? 'No saved board yet.' : 'Lines are not available right now.', escape(D.message || 'Try Refresh lines in a minute.'));
     const games = new Map((D.games || []).map((g) => [g.game_id, g]));
     const toks = tokens(N.q);
     const base = D.rows.filter((r) => (!N.game || r.g === N.game) && (N.offer === 'all' || r.k === N.offer) && (!toks.length || toks.every((t) => lnHay(r, D, games).indexOf(t) >= 0)));
@@ -4509,7 +4514,11 @@ export function sportsFactory(host, doc, options) {
   // `manual` = the "Refresh lines & injuries" button: show that it is working
   // at once, ask the server to re-read the feeds, and say when it finished.
   function loadProps(page, lg, manual, force) {
-    const L = league(lg), seq = ++L.propsSeq;
+    const L = league(lg);
+    // A board priced with a payout just checked was built for this page: the
+    // next look waits until that payout expires (lib/sports/saved-board.mjs).
+    if (!manual && !force && Date.parse(L.props?.poll_after_utc) > Date.now()) return;
+    const seq = ++L.propsSeq;
     host.clearTimeout(L.propsTimer);
     L.propsPending = true; L.propsErr = null;
     if (manual) { L.propsNote = ''; if (state.page === page) paint(page, 'board', boardHtml(lg)); }
@@ -4521,10 +4530,10 @@ export function sportsFactory(host, doc, options) {
       if (manual) L.propsNote = L.propsErr ? 'Refresh failed. Try again in a minute.' : 'Refreshed at ' + fmtClock(new Date().toISOString(), zone()) + '.';
       if (state.page === page) paint(page, 'board', boardHtml(lg));
       const next = L.props?.refresh_after_utc || L.props?.expires_utc;
-      const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now())) : 120000;
-      // The next look is never a forced feed read (2026-12-22): it gets the
-      // saved board (one store read) or, when none fits, a board built from
-      // the two-minute feed cache. Only the Refresh button forces a read.
+      const delay = L.props ? Math.max(lg === 'nba' ? 30000 : 1000, Math.min(120000, Date.parse(next) - Date.now()), Math.min(600000, Date.parse(L.props.poll_after_utc) - Date.now() + 1000) || 0) : 120000;
+      // The next look is never a forced feed read (2026-12-22) and never a
+      // build (2026-12-24): it gets the last saved board (one store read).
+      // Only the Refresh button builds one.
       L.propsTimer = host.setTimeout(() => {
         const pane = doc.getElementById('page-pane-' + page);
         if (state.page === page && L.view === 'games' && pane && !pane.hidden && !doc.hidden && options.owner()) { loadBoard(page, lg, false, false); }

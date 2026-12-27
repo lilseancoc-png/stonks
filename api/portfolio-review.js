@@ -20,6 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GoogleGenAI } from "@google/genai";
 import { fetchContract, fetchQuote, isValidSymbol } from "../lib/yahoo.mjs";
 import { bsPrice, expiryCloseEpochSec, greeks, yearsToExpiry } from "../lib/greeks.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
 const MAX_POSITIONS = 50;
 const RFR = 0.045;
@@ -545,7 +546,7 @@ function totalPortfolioPnlPct(hydrated) {
   return ((value - cost) / cost) * 100;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // Dormant since #269 — the Portfolio tab was removed from the site, so this
   // endpoint has no live caller. Gate it hard (503) until deliberately
   // re-enabled, so the auth + Supabase surface isn't reachable in the
@@ -675,3 +676,5 @@ export default async function handler(req, res) {
     generatedAt: new Date().toISOString(),
   });
 }
+
+export default metered("portfolio-review", handler);

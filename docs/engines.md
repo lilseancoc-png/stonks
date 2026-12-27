@@ -2648,6 +2648,28 @@ shrink the engines' own trades. They still count toward the account caps
 does. Their trade IDs end `-FP` and `-CL` (`idSuffix`), so a trial and the
 engine's own share trade on the same name in the same run never share an ID.
 
+**Trade ID endings (every paper trial since 2026-12-23).** The eight older
+trials had no ending, so when one bought the same stock in the same run as its
+engine's own share trade (or an option's shares twin), both trades got one ID.
+On the bench that was the RSI(2) dip beside the washout bounce or the
+capitulation day, 241 times in 2007-2026. The Webull mirror keeps one trade per
+ID: it bought only the trial's small lot, never the engine's own shares, and
+sold it when either of the two closed. Now each has its own order and its own
+exit. New trades only: a saved trade keeps the ID it was opened with.
+
+| Engine | Trial or pooled setup: ending |
+|---|---|
+| Reversion | RSI(2) dip `RD`, channel low `CL`, extreme-fear bounce `XF` |
+| Macro | extreme-fear index funds `FI`, VIX rollover `VR`, credit ease `CE`, month-end `ME`, event desk `EV` |
+| Fundamentals | quality dip `QD` |
+| Flow | big-order buying `BO`, call volume surge `OS`, flow score `FS` |
+| Technicals | Fibonacci pullback `FP` |
+| Earnings | straddle `ST`, event desk `EV` |
+
+`T` (a core top-up) and `L2`, `L3` (dip ladder adds) belong to the book. A new
+trial needs two capital letters of its own in its engine: `engines-smoke` fails
+without them ("trade IDs").
+
 - **Fibonacci pullback** (Technicals, `ENGINES_TRIAL_FIB_PULLBACK`): an
   uptrend (price, 50-day and 200-day in order, 50-day rising) whose latest up
   leg of 4+ ATR gave back 38.2% to 65% (the lowest low of the last three
@@ -3073,6 +3095,35 @@ carried row leaves the name on our own read); a report date may come from a
 row carried up to 5 days. No rules step: no setup, bar or size changes. The history test
 never passes them. No AI.
 
+## Report dates that disagree (2026-12-26)
+
+Our report date comes from Yahoo and is checked against Nasdaq for the
+Calendar. On December 24, 2026 the sources named different days for ten
+covered stocks, and for two of them another source had the report earlier than
+we did, so the rules that stay out of a report were counting to the later day.
+
+`lib/report-dates.mjs` collects what Nasdaq, tastytrade and Webull each say
+(`reportDateFeed`; dates the build already has, no new request). When one has
+the coming report on an **earlier** day than ours (`disputedReport`: more than
+one day earlier, today or later, and at least 45 days after the last report),
+nobody knows which day is right, so the engines count to the earlier one:
+
+- Reversion stands aside 2 sessions before it, Fundamentals and Downside 6
+  (their usual report rules), and a share lot whose hold runs into it is sized
+  for the report.
+- Its source ends in `-backup` and it carries `dispute`, so it never opens a
+  run-in, a straddle or any trade of its own.
+- When the earlier day passes with no report, the next date takes over.
+- A later day elsewhere changes nothing: we already keep away from ours.
+
+The names are in the data note (`health.earnDisputed`). Not covered: the event
+desk's cards and protect ideas, and the public Earnings week board, which keep
+our date. The switch is Owner Settings `REPORT_DATE_CHECK` (on). Like the
+other report-date sources it is not a rules step, and the history test never
+passes it. No AI. Top Picks uses the same read (docs/top-picks.md "Report
+dates that disagree"). Test: `node scripts/report-dates-smoke.mjs` (run by
+engines-smoke).
+
 ## Webull settles the record (2026-12-11)
 
 Owner ask (review of the Webull book, 2026-12-11): the engine record should
@@ -3090,7 +3141,9 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   while the site was down until its entry session ended, as in the pause that
   began on 17 December 2026. The mirror marks it `siteDown`
   (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
-  the record and counts.
+  the record and counts. The page marks the days as a gap
+  (`lib/site-gaps.mjs`, docs/site-down.md "The gap label"); the Owner chose
+  again on 2026-12-24 to keep counting these trades.
   The same goes for a trade a stuck sale kept from being sent
   (`lib/webull-sale-hold.mjs`, 2026-12-22; see
   [`webull-paper-controls.md`](webull-paper-controls.md) "A stuck sale"). The

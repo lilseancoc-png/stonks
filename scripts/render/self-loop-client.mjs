@@ -341,7 +341,7 @@ export function renderSelfLoopJs() {
   function renderSelfLoop(){
     var root = $('self-loop-root'); if (!root) return;
     var d = slpState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (slpState.error ? 'The loop could not be loaded (' + escapeHtml(slpState.error) + '). Every full build writes it; the first one after this deploys creates it.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, slpState.error === 'not written yet' ? 'empty' : slpState.error ? 'failed' : 'loading', { name: 'Self-improving loop', detail: slpState.error === 'not written yet' ? 'It is written by every full build.' : slpState.error, retry: slpState.error && function(){ loadSelfLoop(true); } }); return; }
     var parts = [
       ['slp-status', 'Where the loop stands', slpStatusHtml],
       ['slp-report', 'Weekly report', slpReportHtml],

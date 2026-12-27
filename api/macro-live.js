@@ -30,6 +30,7 @@
 
 import { yahooFinance, withYahooTimeout } from "../lib/yahoo.mjs";
 import { marketAnalysis } from "../lib/market-analysis.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
 // Mirrors the tile set in fetchMacroBackdrop (scripts/build.mjs). The 2Y is
 // deliberately NOT in this Yahoo set: Yahoo has no cash 2Y yield index, and
@@ -212,7 +213,7 @@ async function fetchFearGreedLive() {
   }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "method not allowed" });
@@ -339,3 +340,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "macro quotes unavailable" });
   }
 }
+
+export default metered("macro-live", handler);

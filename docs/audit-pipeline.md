@@ -28,7 +28,7 @@ The report's `table` holds one flat row per check (`id`, `title`, `group`, `wher
 |---|---|---|
 | `repo` | The checkout (tests, scripts, git) | never |
 | `store` | The private store (R2), or a hydrated `data/` folder with `--data DIR` | no store |
-| `site` | The live site over HTTP, pages in Playwright (Chromium, plus WebKit on full runs) | no network or no Playwright |
+| `site` | The live site over HTTP, pages in Playwright (Chromium, plus WebKit on full runs). Each public file is read once per run and reused for the other page loads (`reuseReads`), to save [server time](server-time.md) | no network or no Playwright |
 | `github` | The GitHub API (`GH_TOKEN`, falling back to `gh api` on a 401) | no token |
 | `bench` | `/mnt/project-files/bench/bench` (the backtest bench) | not in a Claude session |
 
@@ -176,8 +176,11 @@ covers threads with no PR (roadmaps, reviews, research), which must end with
 an audit of their own document or findings (standing rule `rules.self-audit`).
 
 **The public log** (the repo is public) prints only check ids, states and
-numeric counts: no finding text, no stock, trade, file or person. Findings
-stay in the report. The workflow uploads no artifact.
+numeric counts: no finding text, no stock, trade, file or person, no dollar
+size of the paper book and no win rate. `publicLines` leaves out every value
+whose key ends in `Usd`, `Pct` or `Rate`, so give such a value a key with that
+ending (`grossUsd`, `winRate`). They stay in the report, as findings do. The
+workflow uploads no artifact.
 
 ## Adding a check
 

@@ -4,7 +4,7 @@
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderRiskFreeRate } from '../lib/render-risk-free-rate.mjs';
+import { publishedRiskFreeRate, renderRiskFreeRate } from '../lib/render-risk-free-rate.mjs';
 import { contentAssetVersion } from "../lib/asset-version.mjs";
 import {
   FALLBACK_RISK_FREE_RATE,
@@ -192,23 +192,25 @@ const renderInput = {
 const css = renderStylesCss();
 // The committed data/rfr-history.json holds the last fetched 3M T-bill rate
 // (written by build.mjs, and it survives the build's data/ wipe). Thread it
-// through so the regenerated app.js keeps the real risk-free rate instead of
-// silently resetting greeks to the hardcoded FALLBACK_RISK_FREE_RATE (4.5%).
+// into the page's manifest so a regenerated page keeps the real risk-free rate
+// instead of silently resetting greeks to FALLBACK_RISK_FREE_RATE (4.5%).
 // This matters because daily.yml re-runs THIS script *after* build.mjs and
-// commits its app.js — and the hourly unusual-flow / twice-daily oi-tracker
-// workflows regen app.js from here too, with no build to bake the rate. Pass
-// it as the structured payload so the greeks tooltip's source label stays
-// honest ("fresh" only if captured today, else "cached").
-const [cachedRate,embeddedJs]=await Promise.all([
+// commits its page, and the hourly unusual-flow / twice-daily oi-tracker
+// workflows regen from here too, with no build to fetch the rate. It is the
+// structured payload so the greeks tooltip's source label stays honest
+// ("fresh" only if captured today, else "cached").
+const [cachedRate,priorHtml,priorAppJs]=await Promise.all([
   readRfrHistory().catch(()=>null),
+  readFile(resolve(ROOT,'index.html'),'utf8').catch(()=>''),
   readFile(resolve(ROOT,'app.js'),'utf8').catch(()=>''),
 ]);
-const riskFreeRate=renderRiskFreeRate({cached:cachedRate,embeddedJs,asOf:todayIsoForFomc,maxAgeDays:RFR_CACHE_MAX_DAYS,fallback:FALLBACK_RISK_FREE_RATE});
-const js = renderAppJs({ riskFreeRate });
+const riskFreeRate=renderRiskFreeRate({cached:cachedRate,published:publishedRiskFreeRate({html:priorHtml,appJs:priorAppJs}),asOf:todayIsoForFomc,maxAgeDays:RFR_CACHE_MAX_DAYS,fallback:FALLBACK_RISK_FREE_RATE});
+const js = renderAppJs();
 const streaksJs = await readFile(resolve(ROOT, "js", "streaks.js"), "utf8");
 const bookViewsJs = await readFile(resolve(ROOT, "js", "book-views.js"), "utf8");
 const html = renderHtml({
   ...renderInput,
+  riskFreeRate,
   renderedAtIso: new Date().toISOString(),
   assetVersions: {
     styles: contentAssetVersion(css),

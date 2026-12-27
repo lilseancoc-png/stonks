@@ -102,10 +102,10 @@ updates" page on the site lists the full schedule.
 
 ## AI insights
 
-GitHub Actions generates the site’s AI insights. Gemini is the default. In Claude mode, Haiku 5.5 handles ticker news, fundamentals, signals, Leadership filing extraction, earnings-season summaries and catalyst searches. Sonnet 5.5 writes market briefs, narratives, earnings-call summaries and final Top Picks theses.
+GitHub Actions generates the site’s AI insights. Gemini is the default. In Claude mode, Haiku 5.5 handles ticker news, fundamentals, signals, Leadership filing extraction, earnings-season summaries and catalyst searches. Sonnet 5.6 writes market briefs (`AI_BRIEFS_SONNET56` off in Owner Settings puts them back on Sonnet 5.5). Sonnet 5.5 writes the earnings-call summaries (`AI_CALLS_SONNET56` on moves them to 5.6), the narratives (`AI_STORIES_SONNET56`, the same) and the final Top Picks theses.
 
 1. Add a fresh `ANTHROPIC_API_KEY` in the repository’s **Settings → Secrets and variables → Actions → Secrets**. For an organization-scoped key, also set the Actions variable `ANTHROPIC_WORKSPACE_ID` to the workspace that will run the requests.
-2. Run **Claude live verification** from Actions to check the key, both Claude models, grounded search, and transcript batching with synthetic inputs. Select **verify_fallback** to check a Claude brief and a live Gemini failover.
+2. Run **Claude live verification** from Actions to check the key, the Claude models, grounded search, and transcript batching with synthetic inputs. Select **verify_fallback** to check a Claude brief and a live Gemini failover.
 3. For an 8:30 a.m. ET pre-market brief pilot, set the Actions variable `PREMARKET_AI_PROVIDER=claude`. The job logs show the model, tokens and estimated cost. The published brief records the model that wrote it.
 4. To enable Claude for all scheduled AI insights, set the Actions variable `AI_PROVIDER=claude` and clear the pilot override. To switch back to Gemini, clear both variables or set both to `gemini` and keep the Gemini secret in place.
 

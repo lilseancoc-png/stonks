@@ -7,6 +7,7 @@ import { UPDATE_FEATURES,inspectFeature } from '../lib/update-checker.mjs';
 import { fixtureReport,CHECKER_FIXTURE_TIME } from './fixtures/update-checker.mjs';
 export { CHECKER_FIXTURE_TIME } from './fixtures/update-checker.mjs';
 import { handleUpdateChecker } from '../lib/update-checker-http.mjs';
+import { serverTimeEstimate } from '../lib/server-time.mjs';
 
 export async function createUpdateCheckerPreview({port=0}={}) {
   const root=fileURLToPath(new URL('../',import.meta.url));
@@ -15,10 +16,10 @@ export async function createUpdateCheckerPreview({port=0}={}) {
   let scenario='owner',requests=0;
   const store={async rawGet(){
     if(scenario==='unknown')return null;
-    const report=fixtureReport(['feature-only','healthy','stale-monitor','stuck','sources'].includes(scenario));
+    const report=fixtureReport(['feature-only','healthy','server-time','stale-monitor','stuck','sources'].includes(scenario));
     if(scenario==='stale-monitor')report.checkedAt='2026-11-01T06:00:00Z';
     if(scenario==='stuck')report.runs.unshift({...report.runs[0],id:101,status:'in_progress',conclusion:'pending',startedAt:'2026-11-01T16:00:00Z'});
-    if(!['healthy','stale-monitor','stuck','sources'].includes(scenario))for(const f of report.features){
+    if(!['healthy','server-time','stale-monitor','stuck','sources'].includes(scenario))for(const f of report.features){
       if(f.id==='owner-market-brief')Object.assign(f,{status:'missing',detail:'No published output found.'});
       if(f.id==='calendar')Object.assign(f,{status:'invalid',detail:'Published output contains invalid JSON.'});
       if(f.id==='heatmap')Object.assign(f,{status:'stale',detail:'The output exceeds its freshness window.'});
@@ -31,6 +32,7 @@ export async function createUpdateCheckerPreview({port=0}={}) {
       };
       report.features=report.features.map(row=>payloads[row.id]?inspectFeature(UPDATE_FEATURES.find(s=>s.id===row.id),{builtAtIso:CHECKER_FIXTURE_TIME,...payloads[row.id]},Date.parse(CHECKER_FIXTURE_TIME)):row);
     }
+    if(scenario==='server-time'){const parts={'site data':[4100,300000],'sports props':[60,240000],'mcp':[90,90000]},ms=630000;const days=Object.fromEntries(['2026-12-28','2026-12-29','2026-12-30','2026-12-31'].map(d=>[d,{ms,starts:80,requests:4250,previewMs:0,parts}]));report.serverTime={version:1,checkedAt:'2026-12-31T20:00:00Z',days,estimate:serverTimeEstimate(days,'2026-12-31T20:00:00Z')};}
     if(scenario==='logs')report.runs[0].diagnostics.findings=[{kind:'ai-down',detail:'AI calls failed; cached output may have been reused.',count:2}];
     return Buffer.from(JSON.stringify(report));
   }};

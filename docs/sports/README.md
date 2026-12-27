@@ -309,6 +309,23 @@ page-side PropLine reads and rebuilds. Test: `node
 scripts/sports-saved-board-smoke.mjs` (run by `sports-props-smoke`) and
 `scripts/sports-props-browser.mjs`.
 
+**Boards are built on Vercel only on Refresh (2026-12-24, `refreshOnly`).**
+Vercel paused the site on Dec 17 at the free plan's 4 hours of server time a
+month, and a board the page builds itself is the heaviest thing the site does
+(up to a minute of CPU for a full NBA slate). So an open or a poll no longer
+builds one when the saved copy does not fit: a copy up to 24 hours old
+(`SAVED_BOARD.pageMaxAgeMin`), or saved the day before, is served with its
+age, without games that have started, and with every pick closed 90 minutes
+after it was saved, so nothing is added from old prices. A copy made under
+other rules or none at all gives `state: needs_refresh`: an empty board that
+says to press Refresh. "Refresh lines & injuries" (and Refresh lines on the
+Props board tab, `pageSlate` in `lib/sports/mcp-slate.mjs`) builds live as
+before and saves the board. One exception still builds on its own: an
+Owner-entered NBA payout in force, since that board is priced for one Owner.
+The Sports MCP tools are unchanged: a call past 90 minutes still builds live.
+Owner Settings site switch `SPORTS_REFRESH_ONLY` (off = the page builds as it
+did before).
+
 **Saved MCP slate (2026-12-22, `lib/sports/mcp-slate.mjs`, `mcp-slate-1`).**
 The heaviest Sports MCP answers (`sports_get_board`, `sports_safe_overs`,
 `sports_game_day`, `sports_best_bets`, `sports_build_entry`) and the Props
@@ -1332,8 +1349,14 @@ something visible.
   numbers; `lib/sports/ai-notes-collect.mjs` builds the items). The paragraph
   is 2 to 4 sentences, no advice. `checkNote` throws it away when it holds a
   number or a capitalized name that is not in the facts, or is a list or too
-  long; the template reasons then stay. A paragraph is written again only
-  when its facts change (hash per item), so quiet items cost nothing.
+  long. Since 2026-12-23 the prompt also gives the teams' full names (the
+  facts name teams by code only, and a full name used to count as made up),
+  a paragraph that is thrown away is asked once more, told what was wrong,
+  and the scan log counts why paragraphs were lost and which kind of error a
+  call hit (never the text). After three scans with the same facts and no
+  usable paragraph it stops trying (`AI_NOTES.maxMisses`); the template
+  reasons stay. A paragraph is written again only when its facts change (hash
+  per item), so quiet items cost nothing.
 - **Where it is kept.** `<sport>/ai-notes.json` (own lease
   `sports-ai-notes`; best bets and game cards kept 2 days, picks and the
   study 21, Sleeper 3; 1,500 at most). Sleeper flags carry theirs inside
@@ -1347,7 +1370,7 @@ something visible.
   no AI call.
 - **Cost.** About $0.0002 a paragraph at Haiku's prices; a busy day is a few
   cents. Hard caps: Sports' own $0.25 an ET day (`SPORTS_AI_MAX_USD`, at most
-  $2), 30 calls a sport a scan, and the site's daily AI budget (the scan reads
+  $2), 30 paragraphs a sport a scan (at most two calls each), and the site's daily AI budget (the scan reads
   the bake's `ai-usage.json` and stops when the site plus Sports would pass
   it). Sports spend is not yet on the Running costs page.
 - **Switch.** Owner Settings site switch `SPORTS_AI_NOTES` (Vercel `0` too):
