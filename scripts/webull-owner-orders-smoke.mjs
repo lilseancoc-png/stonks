@@ -458,6 +458,8 @@ await ok("the reads: none without an old working order, one list and no order re
   w.tp.status = "CANCELLED"; was = from(w); await w.run(D3("15:21"), [FLO]); assert.deepEqual(since(w, was), [1, 1]); assert.equal(mine(w).status, "CANCELLED");
   was = from(w); await w.run(D3("15:24"), [FLO]); assert.deepEqual(since(w, was), [0, 0], "and none after");
   w = await shared({ order: 90, on: false }); was = from(w); await w.run(D3("15:12"), [FLO]); assert.deepEqual(since(w, was), [0, 0], "switch off: not followed");
+  // Off is the old rule: nothing reads that order again, so nothing waits for it either.
+  w.fillOf(w.tp, L2(0), 4, "9"); for (const m of [2, 4]) await w.run(L2(m), [FLO]); assert.equal(w.of(FLO).state, "settled", "switch off: as before");
 });
 
 await ok("many old orders take turns, a few a run, and one Webull never answers for does not block the rest", async () => {

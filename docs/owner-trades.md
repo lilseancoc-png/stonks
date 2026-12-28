@@ -38,7 +38,7 @@ order the record still has as working is asked about on every run:
   shows has just ended, and is read at once.
 - An order that can't be read stays as it was and is asked again. While it
   works, the mirror never takes an engine's contracts for gone
-  (`handWorking`); an expired contract still settles.
+  (`handWorking`, same switch); an expired contract still settles.
 - A run without an older working order makes none of these reads. An option is
   no longer asked about a week after it expired.
 - An option bought by hand and never sold leaves the record with a count that
