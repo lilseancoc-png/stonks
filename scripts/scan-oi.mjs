@@ -31,7 +31,8 @@
 //                           against the previous trading-day snapshot.
 //                           Bounded so the file stays small.
 //
-// Gracefully degrades: when no prior-day snapshot exists (first run) ΔOI
+// Gracefully degrades: when no prior-day snapshot exists (first run), or the
+// provider has not updated open interest since the baseline scan, ΔOI
 // fields are null and the UI renders "—". When unusual.json is missing
 // the "aggressive ask flow" rule simply doesn't fire.
 
@@ -43,7 +44,7 @@ import { yahooClientWithBreaker } from "../lib/yahoo-session.mjs";
 import { TICKERS } from "./build.mjs";
 import { pickScanExpirations } from "../lib/scan-expirations.mjs";
 import { concentratedNearMoneyCall, oiWall } from "../lib/gamma-squeeze.mjs";
-import { previousDaySnapshot } from "../lib/oi-baseline.mjs";
+import { oiSettledRead, previousDaySnapshot } from "../lib/oi-baseline.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -722,6 +723,19 @@ async function main() {
     process.exit(1);
   }
 
+  // A morning when the provider skipped its update serves the day before's
+  // numbers again. Then there is no change to show: blank ΔOI and its chips
+  // instead of calling every strike unchanged (lib/oi-baseline.mjs).
+  const oiSettled = oiSettledRead({ history, baseline: prevOiLookup ? prevSnap : null, contracts: historyContracts, todayKey });
+  if (oiSettled.updated === false) {
+    for (const row of tickerRows) {
+      for (const s of row.strikes) Object.assign(s, { prevOi: null, oiDelta: null, oiDeltaPct: null, flagOiDelta30: false, flagOiDelta100: false });
+    }
+    console.log(`⚠ open interest has not updated since ${oiSettled.since}: ${oiSettled.unchanged} of ${oiSettled.shared} shared contracts carry the same number. ΔOI left blank.`);
+  } else if (oiSettled.sessions > 1) {
+    console.log(`  · ΔOI covers ${oiSettled.sessions} sessions (since ${oiSettled.baselineDate}).`);
+  }
+
   // Sort tickers: flagged first (highest score), then by score desc,
   // then by total OI desc. Gives the UI a sensible default order.
   tickerRows.sort((a, b) => {
@@ -736,10 +750,11 @@ async function main() {
     scanPurpose,
     // Providers publish open interest as a settled T+1 field. The evening
     // pass refreshes session volume/Vol-OI context, not today's net new OI.
-    deltaOiFresh: scanType === "premarket",
+    deltaOiFresh: scanType === "premarket" && oiSettled.updated !== false,
+    oiSettled,
     sessionVolumeFresh: scanType === "eod",
     etDate: todayKey,
-    baselineEtDate,
+    baselineEtDate: oiSettled.baselineDate ?? baselineEtDate,
     marketState: firstMarketState,
     summary: {
       tickerCount: tickerRows.length,
@@ -763,6 +778,7 @@ async function main() {
     etDate: todayKey,
     scanType,
     scanPurpose,
+    oiFrom: oiSettled.since,
     contracts: historyContracts,
   });
   history.snapshots = history.snapshots.slice(-HISTORY_MAX_SNAPSHOTS);

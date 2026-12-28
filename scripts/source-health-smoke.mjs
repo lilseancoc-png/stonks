@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SOURCES, SOURCE_HEALTH_KEEP_DAYS, OWN_NEWS_MIN_BASE_DAYS, ownNewsReady, scanPayload, assessSource, buildSourceHealth, parseSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
+import { SOURCES, SOURCE_HEALTH_KEEP_DAYS, OWN_NEWS_MIN_BASE_DAYS, ownNewsReady, scanPayload, assessSource, buildSourceHealth, reasonCode, sourceIssueList, parseSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { OWN_MIN_BASE_DAYS, ownNewsCoverage } from "../lib/policy-news/own-news.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -72,10 +72,54 @@ const quarterly = assessSource(def("ai-capex"), { builtAtIso: built, companies: 
 assert.equal(quarterly.state, "ok", "a quarterly source may be months old");
 const weekly = assessSource(def("ram-prices"), { builtAtIso: built, spot: { asOf: "2026-10-20", stale: false }, retail: { asOf: "2026-10-20", stale: false } }, now);
 assert.equal(weekly.state, "aged");
-// Central bank gold publishes each month about two months late (2026-11-16:
-// September data read as "aged" at 47 days).
-assert.equal(assessSource(def("central-bank-gold"), { builtAtIso: built, asOf: "2026-09-30", stale: false }, now).state, "ok", "two-month publication lag is not aged");
-assert.equal(assessSource(def("central-bank-gold"), { builtAtIso: built, asOf: "2026-08-15", stale: false }, now).state, "aged", "three months old is aged");
+// Central bank gold is dated by quarter end and a quarter shows up about six
+// weeks after it ends, so September data is the newest there is until
+// mid-February (2026-12-28: it read "aged" from December 19).
+assert.equal(assessSource(def("central-bank-gold"), { builtAtIso: built, asOf: "2026-09-30", stale: false }, now).state, "ok", "publication lag is not aged");
+assert.equal(assessSource(def("central-bank-gold"), { builtAtIso: built, asOf: "2026-09-30", stale: false }, Date.parse("2027-02-10T21:15:00Z")).state, "ok", "September data just before the December quarter is out");
+assert.equal(assessSource(def("central-bank-gold"), { builtAtIso: built, asOf: "2026-06-15", stale: false }, now).state, "aged", "a missed quarter is aged");
+
+// Why a part is not fresh (2026-12-28): a fixed word list, because the build
+// log and the data-health issue are public and an error text can hold a
+// ticker, a contract or a web address.
+assert.equal(reasonCode("KXJOBLESSCLAIMS: HTTP 429"), "HTTP 429");
+assert.equal(reasonCode(new Error("The operation was aborted due to timeout")), "timed out");
+assert.equal(reasonCode("fetch failed"), "no connection");
+assert.equal(reasonCode("no open events"), "empty answer");
+assert.equal(reasonCode("non-JSON response"), "unreadable answer");
+assert.equal(reasonCode("NVDA https://example.com/secret?key=1 broke"), "error");
+assert.equal(reasonCode(null), null);
+{
+  const series = (n, bad) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`S${i}`, i < bad ? { stale: true, carriedForward: true, error: "HTTP 429 NVDA" } : { stale: false, value: i + 1 }]));
+  const row = assessSource(def("crowd-kalshi"), { kalshi: { stale: false, carriedForward: false, asOf: built, error: "2 series failed: S0: HTTP 429", series: series(11, 2) } }, now);
+  assert.equal(row.state, "partial"); assert.equal(row.why, "HTTP 429 on 2 parts");
+  assert.match(row.detail, /2 of 12 parts carried \(HTTP 429 on 2 parts\)\./); assert.doesNotMatch(JSON.stringify(row), /NVDA/);
+  assert.equal(assessSource(def("crowd-kalshi"), { kalshi: { stale: false, asOf: built, error: "HTTP 429", series: series(11, 0) } }, now).why, undefined, "a fresh part's old error text is not a reason");
+}
+// Open interest the provider did not update (Dec 24, 2026).
+{
+  const oi = (oiSettled) => assessSource(def("oi-tracker"), { scannedAt: built, etDate: "2026-11-09", oiSettled }, now);
+  assert.equal(oi({ updated: true, since: "2026-11-09" }).state, "ok"); assert.equal(oi({ updated: null }).state, "ok"); assert.equal(oi(undefined).state, "ok", "an older file has no read");
+  const bad = oi({ updated: false, since: "2026-11-06" });
+  assert.equal(bad.state, "partial"); assert.match(bad.detail, /not updated since 2026-11-06/); assert.equal(bad.why, "not updated by the provider");
+}
+// A company feed that turns away one build and was read earlier the same day
+// is late, not failed; one with no good read for over a day is failed.
+{
+  const feed = (rows) => assessSource(def("news"), { asOf: built, sourceHealth: [{ id: "ok", status: "ok", lastSuccessAt: built }, ...rows] }, now);
+  const late = feed([{ id: "a", status: "error", error: "HTTP 403", lastSuccessAt: "2026-11-09T18:30:00Z" }]);
+  assert.equal(late.state, "ok"); assert.equal(late.late, 1); assert.match(late.detail, /1 of 2 feeds did not answer this build/);
+  const lost = feed([{ id: "a", status: "error", error: "HTTP 403", lastSuccessAt: "2026-11-07T18:30:00Z" }, { id: "b", status: "error", error: "HTTP 403", lastSuccessAt: "2026-11-09T18:30:00Z" }]);
+  assert.equal(lost.state, "partial"); assert.equal(lost.failed, 1); assert.equal(lost.why, "HTTP 403");
+  assert.equal(feed([{ id: "a", status: "error", error: "HTTP 403", lastSuccessAt: null }]).state, "partial", "never read");
+  assert.equal(feed([{ id: "a", status: "partial", lastSuccessAt: built }]).state, "partial", "a partial read is still partial");
+}
+// Corporate actions: the same list two days running is a quiet day.
+assert.equal(def("alpaca-corp-actions").unchangedOk, true);
+// The build log's list: every source not fresh now, none that is.
+assert.deepEqual(sourceIssueList({ sources: [
+  { id: "x", state: "ok", streak: 4, review: true }, { id: "b", state: "partial", streak: 1, detail: "secret NVDA" },
+  { id: "a", state: "carried", streak: 4, why: "HTTP 429 on 2 parts" }] }), ["a:carried (HTTP 429 on 2 parts, 4 days)", "b:partial"]);
 
 // buildSourceHealth: the history upserts by ET day (worst state wins within a
 // day), prunes to 60 days and computes streaks and bad days.
@@ -342,7 +386,7 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   const h = {
     builtAtIso: built,
     sources: [
-      { id: "a", label: "Fear & Greed", provider: "CNN", state: "aged", streak: 3, detail: "secret NVDA detail" },
+      { id: "a", label: "Fear & Greed", provider: "CNN", state: "aged", streak: 3, why: "HTTP 429", detail: "secret NVDA detail" },
       { id: "b", label: "Option chains", provider: "Yahoo", state: "partial", streak: 2, detail: "x" },
       { id: "c", label: "Missing one", provider: "X", state: "missing", streak: 1 },
       { id: "d", label: "Fine", provider: "Y", state: "ok", streak: 0 },
@@ -356,7 +400,7 @@ assert.equal(res.statusCode, 200); assert.equal(res.body.sources, null);
   assert.deepEqual(a.feeds.map((f) => f.id), ["news"]);
   assert.match(a.title, /2 bad 3\+ build days/);
   assert.doesNotMatch(a.md + a.title + JSON.stringify(a), /NVDA|secret|4 of 64/, "no detail strings or tickers in the public issue");
-  assert.match(a.md, /\| Fear & Greed \| CNN \| aged \| 3 \|/);
+  assert.match(a.md, /\| Fear & Greed \| CNN \| aged \| HTTP 429 \| 3 \|/);
   const ok = buildDataHealthAlert({ ...h, sources: h.sources.filter((r) => r.streak < 3), engineFeeds: { feeds: [] } });
   assert.equal(ok.status, "ok");
   assert.equal(buildDataHealthAlert(null).status, "unknown");

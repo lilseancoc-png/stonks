@@ -9,6 +9,7 @@ import {
   commoditySeriesFromSweep,
   fetchCommodityDaily,
   fetchCommodityWorldBank,
+  parseContainerFreightIndex,
   parseHhdcPage3,
   parsePinkSheetMonthly,
   pinkSheetMonthlyUrl,
@@ -342,6 +343,36 @@ assert.equal(hhdc[1].total, 18.66);
   assert.ok(fresh.series[0].d >= day(45) && fresh.series.length > 20);
   // Saved points in another unit are dropped, not joined.
   assert.deepEqual(spliceCommoditySeries({ stored: [["2026-12-23", 57.3]], bars: [{ d: "2026-12-24", v: 5692 }], now }), [{ d: "2026-12-24", v: 5692 }]);
+}
+
+// Container freight index from TradingEconomics (2026-12-28), beside the
+// monthly US price index; the Drewry and Manheim pages are no longer asked.
+{
+  const page = (line, body = "") => `<html><head><meta name="description" content="${line}"></head><body><h1>Containerized Freight Index</h1>${body}<p>Shanghai 2026 2025 100 Points</p></body></html>`;
+  const line = "Containerized Freight Index rose to 3,881.20 Points on December 25, 2026, up 1.79% from the previous day. Over the past month, Containerized Freight Index's price has risen 10.77%, and is up 52.1% compared to the same time last year.";
+  const ov = parseContainerFreightIndex(page(line));
+  assert.deepEqual([ov.value, ov.unit, ov.asOfText, ov.changeText], [3881.2, "points", "December 25, 2026", "+10.77% over a month"]);
+  assert.equal(parseContainerFreightIndex(page("", `<p>${line}</p>`)).value, 3881.2, "the page text alone is enough");
+  const at = (text) => parseContainerFreightIndex(page(text))?.value ?? null;
+  assert.equal(at("Containerized Freight Index traded flat at 2,180 Points on March 6, 2026."), 2180);
+  assert.equal(at("Containerized Freight Index fell to 992.4 Points on March 6, 2026, down 3% from the previous day."), 992.4);
+  assert.equal(parseContainerFreightIndex(page("Containerized Freight Index fell to 992 Points on March 6, 2026. Over the past month, Containerized Freight Index's price has fallen 4.5%.")).changeText, "−4.5% over a month");
+  assert.equal(at("Containerized Freight Index is expected to trade at 2026"), null, "a year is not a level");
+  assert.equal(at("Containerized Freight Index increased 25 points or 1.2% since the beginning of 2026"), null, "a change is not a level");
+  assert.equal(at("Containerized Freight Index rose to 88,120 Points on March 6, 2026"), null, "outside believable levels");
+  assert.equal(parseContainerFreightIndex("<title>Just a moment...</title>"), null);
+  assert.equal(parseContainerFreightIndex(null), null);
+
+  const builtAtIso = "2026-12-28T15:00:00Z";
+  const freight = (overlays, prior) => { const p = buildCommoditiesPayload({ overlays, prior, builtAtIso }); return { item: p.items.find((i) => i.key === "freight"), hist: p.overlayHistory.freight }; };
+  const first = freight({ freight: ov }, null);
+  assert.deepEqual([first.item.overlay.value, first.item.overlay.asOf, first.hist.length], [3881.2, "December 25, 2026", 1]);
+  const old = (label) => ({ items: [{ key: "freight", overlay: { label, value: 3900 } }], overlayHistory: { freight: [{ d: "2026-12-01", v: 3900 }] } });
+  assert.equal(freight({ freight: ov }, old(ov.label)).hist.length, 2, "the same index keeps its history");
+  assert.equal(freight({ freight: ov }, old("Drewry World Container Index (composite)")).hist.length, 1, "another index starts a new history");
+  const missed = freight({}, old(ov.label));
+  assert.deepEqual([missed.item.overlay.stale, missed.hist.length], [true, 1], "a missed read keeps the last one, marked");
+  for (const key of ["freight", "used-vehicles"]) assert.doesNotMatch(byKey.get(key).note, /Drewry|when reachable/, `${key}: no promise of a source that never answers`);
 }
 
 console.log("commodities smoke: ok");

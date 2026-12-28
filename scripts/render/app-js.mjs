@@ -15547,6 +15547,11 @@ ${renderExportBindings()}
     return Math.abs(k - sp) / sp * 100;
   }
 
+  // "2026-12-23" -> "Dec 23".
+  function oiDayLabel(date){
+    var d = new Date(String(date || '') + 'T12:00:00Z');
+    return isFinite(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  }
   function oiFreshnessMeta(){
     var iso = OI && OI.scannedAt;
     var scan = new Date(iso || '');
@@ -15560,17 +15565,24 @@ ${renderExportBindings()}
     }
     var gap = marketSessionGap(iso);
     var scanType = String((OI && OI.scanType) || '').toLowerCase();
-    var baseline = !!(OI && OI.summary && OI.summary.hadBaseline);
+    // The provider can skip a morning and serve the day before's open interest
+    // again (oiSettled, lib/oi-baseline.mjs). Then there is no change to show.
+    var settled = (OI && OI.oiSettled) || {};
+    var frozen = settled.updated === false;
+    var baseline = !!(OI && OI.summary && OI.summary.hadBaseline) && !frozen;
+    var frozenDetail = 'Open interest has not updated since ' + (oiDayLabel(settled.since) || 'the last scan') + ', so there is no day-over-day change to show.';
+    var spanNote = settled.sessions > 1 ? ' ΔOI covers ' + settled.sessions + ' sessions, because the provider skipped an update.' : '';
     var typeLabel = scanType === 'premarket' ? 'Pre-market' : scanType === 'eod' ? 'EOD volume/positioning' : 'Manual';
     if (gap === 0){
       return {
         current: true,
         baseline: baseline,
+        frozen: frozen,
         tone: baseline ? 'current' : 'incomplete',
         label: typeLabel + ' positioning snapshot',
-        detail: scanType === 'eod'
-          ? (baseline ? 'Completed-session volume is fresh; OI and ΔOI remain the morning settled observation.' : 'Completed-session volume is fresh, but no prior-day ΔOI baseline is available.')
-          : (baseline ? 'Latest settled OI with a prior-day ΔOI baseline.' : 'Latest settled OI, but no prior-day ΔOI baseline.'),
+        detail: frozen ? (scanType === 'eod' ? 'Completed-session volume is fresh. ' : '') + frozenDetail : scanType === 'eod'
+          ? (baseline ? 'Completed-session volume is fresh; OI and ΔOI remain the morning settled observation.' + spanNote : 'Completed-session volume is fresh, but no prior-day ΔOI baseline is available.')
+          : (baseline ? 'Latest settled OI with a prior-day ΔOI baseline.' + spanNote : 'Latest settled OI, but no prior-day ΔOI baseline.'),
         gap: gap,
       };
     }
@@ -15581,9 +15593,10 @@ ${renderExportBindings()}
       return {
         current: true,
         baseline: baseline,
+        frozen: frozen,
         tone: baseline ? 'carry' : 'incomplete',
         label: 'Current prior-session positioning',
-        detail: baseline ? 'Latest completed-session volume map; settled OI refreshes at the pre-market scan.' : 'Latest completed-session map, but no prior-day ΔOI baseline.',
+        detail: frozen ? 'Latest completed-session volume map. ' + frozenDetail : baseline ? 'Latest completed-session volume map; settled OI refreshes at the pre-market scan.' + spanNote : 'Latest completed-session map, but no prior-day ΔOI baseline.',
         gap: gap,
       };
     }
@@ -15727,8 +15740,8 @@ ${renderExportBindings()}
       headline = 'This OI map is reference only.';
       copy = 'The strongest old concentration is ' + top.symbol + ', but walls and squeeze scores must be rebuilt before they can guide a current-session watchlist.';
     } else if (!freshness.baseline){
-      headline = 'The OI map is incomplete without a ΔOI baseline.';
-      copy = 'Wall size is visible, but the desk cannot separate new positioning from carried contracts until the next comparable scan.';
+      headline = freshness.frozen ? 'Open interest did not update for this scan.' : 'The OI map is incomplete without a ΔOI baseline.';
+      copy = 'Wall size is visible, but the desk cannot separate new positioning from carried contracts until the next ' + (freshness.frozen ? 'update.' : 'comparable scan.');
     } else if (setup){
       headline = top.symbol + ' has a ' + top.score + '/5 potential squeeze setup.';
       copy = 'The positioning rules align, but price still has to break the OI call wall with real share-volume and repeat call demand. OI is not an entry trigger.';
@@ -15748,7 +15761,7 @@ ${renderExportBindings()}
       confirm = 'The pre-market scan refreshes settled OI; the EOD pass refreshes completed-session volume. Price still confirms at the current wall.';
       invalidate = 'Fresh data moves the wall, removes the score, or shows the apparent OI increase was only stale carry-forward.';
     } else if (!freshness.baseline){
-      confirm = 'The next comparable scan establishes a baseline and shows call OI genuinely increasing at the same wall.';
+      confirm = (freshness.frozen ? 'The next open-interest update' : 'The next comparable scan establishes a baseline and') + ' shows call OI genuinely increasing at the same wall.';
       invalidate = 'The next scan shows no net-new call positioning or relocates the wall away from spot.';
     }
     var wallDistance = top.callDistPct == null
@@ -15762,7 +15775,7 @@ ${renderExportBindings()}
     var focusStatus = top.flagged
       ? (freshness.current && freshness.baseline ? 'potential squeeze' : 'unconfirmed score')
       : 'watch only';
-    var freshOiValue = freshness.baseline ? stats.new30 + ' strikes ≥30%' : 'Baseline pending';
+    var freshOiValue = freshness.baseline ? stats.new30 + ' strikes ≥30%' : freshness.frozen ? 'No update yet' : 'Baseline pending';
     var freshOiSub = freshness.baseline
       ? stats.new100 + ' doubled · top ' + deltaText
       : 'wall size only · no day-over-day read';
@@ -16053,7 +16066,9 @@ ${renderExportBindings()}
         var scanLabel = OI.scanType === 'premarket' ? 'pre-market settled OI' : (OI.scanType === 'eod' ? 'EOD volume/positioning' : 'manual');
         var when = fmtScannedAt(OI.scannedAt);
         if (when) parts.push(scanLabel + ' scan · ' + when);
-        if (!OI.summary.hadBaseline) parts.push('no ΔOI baseline yet');
+        if (OI.oiSettled && OI.oiSettled.updated === false) parts.push('open interest not updated since ' + (oiDayLabel(OI.oiSettled.since) || 'the last scan'));
+        else if (!OI.summary.hadBaseline) parts.push('no ΔOI baseline yet');
+        else if (OI.oiSettled && OI.oiSettled.sessions > 1) parts.push('OI change covers ' + OI.oiSettled.sessions + ' sessions (since ' + oiDayLabel(OI.oiSettled.baselineDate) + ')');
         eyebrow.textContent = parts.join(' · ');
       } else if (OI && OI.scannedAt){
         var when2 = fmtScannedAt(OI.scannedAt);
@@ -23373,8 +23388,8 @@ ${renderExportBindings()}
   // silver), copper, softs (cocoa, cotton,
   // coffee, sugar, palm oil), industrial inputs (lumber, potash, lithium),
   // freight (container rates, Baltic Dry) and used-vehicle values. Futures/ETF
-  // items carry daily bars; FRED items are monthly. Three cards can carry a
-  // scraped native-benchmark overlay (Drewry WCI / true BDI / Manheim). Baked
+  // items carry daily bars; FRED items are monthly. The two freight cards can
+  // carry the index itself as an overlay (Shanghai container / true BDI). Baked
   // by writeCommoditiesFile in scripts/build.mjs.
   var commoditiesState = { data: null, loading: false };
   var CMD_GROUPS = [
@@ -23691,7 +23706,7 @@ ${renderExportBindings()}
       if (o.m1Pct != null) ochips += rpChip(o.m1Pct, '30d');
       ov = '<div class="cmd-overlay">' +
         '<span class="cmd-overlay-label">' + escapeHtml(o.label || '') + '</span>' +
-        '<span class="cmd-overlay-val">' + cmdFmtVal(o.value, it.key === 'freight' ? 'usd0' : 'index') +
+        '<span class="cmd-overlay-val">' + cmdFmtVal(o.value, 'index') +
           (o.unit ? ' <span class="cmd-card-unit">' + escapeHtml(o.unit) + '</span>' : '') + '</span>' +
         (o.changeText ? '<span class="cmd-overlay-ch">' + escapeHtml(o.changeText) + '</span>' : '') + ochips +
         '<span class="cmd-overlay-src">' + escapeHtml(o.sourceName || '') +
