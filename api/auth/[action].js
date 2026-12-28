@@ -1791,6 +1791,7 @@ async function webullMirror(req, res) {
       import("../../lib/extended-hours.mjs"),
     ]);
     const lease = await store.withLease("webull-paper", async (guard) => {
+      const leaseAt = Date.now();
       const [accBuf, ledgerBuf] = await Promise.all([store.get("picks-accuracy.json"), store.get(mirror.LEDGER_KEY)]);
       if (accBuf == null) return { ran: false, reason: "track record unavailable" };
       let acc = JSON.parse(accBuf.toString("utf8"));
@@ -1924,7 +1925,7 @@ async function webullMirror(req, res) {
       // leaves `owner` null: the mirror then runs exactly as before.
       // If this run's read or save fails, the last saved record still
       // explains what the Owner was already known to hold.
-      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null;
+      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null, handReads = null;
       if (envOn(process.env.OWNER_TRADES)) {
         try {
           ot = await import("../../lib/owner-trades.mjs");
@@ -1932,7 +1933,10 @@ async function webullMirror(req, res) {
           if (prev.unreadable) ownerScan = "record unreadable";
           else {
             known = prev;
-            const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard,
+            // Hand orders older than the scan's window are followed until they
+            // fill or end (2026-12-28, with WEBULL_OWNER_ORDERS).
+            if (envOn(process.env.WEBULL_OWNER_ORDERS)) handReads = mirror.handOrderReads(client, ledger);
+            const scan = await ot.scanOwnerOrders({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: prev, ledger, nowMs, check: guard, follow: handReads,
               topSets: ot.topPicksLegSets(acc, nowMs, mirror.mirrorLegs), context: ot.entryContext(acc, new Date(nowMs).toISOString()) });
             known = scan.record;
             ownerScan = scan.ok ? "read" : "partial";
@@ -1971,11 +1975,16 @@ async function webullMirror(req, res) {
         ownerNav: { on: envOn(process.env.NAV_WITHOUT_OWNER), parts: ownerParts } });
       if (ownerScan) summary.ownerScan = ownerScan;
       // An old order of the Owner's found filled or ended goes into their
-      // record. The run is done: a lost lease only means it is not written.
+      // record, and the old orders not read yet are read with the calls the run
+      // left over. The run is done: a lost lease only means it is not written.
       const found = known ? ownerSells?.updates() || [] : [];
-      if (found.length) {
-        try { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(ot.applyOrderUpdates(known, found))); }
-        catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
+      if (found.length || handReads) {
+        try {
+          const late = found.length ? ot.applyOrderUpdates(known, found) : known;
+          // Not after a slow run: the function stops at 60 seconds.
+          const rest = handReads && !summary.skipped && Date.now() - leaseAt < 40000 ? await ot.followOldOrders({ client: handReads.client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: late, ledger, list: false, spare: handReads.left, check: guard }) : { record: late, asked: 0 };
+          if (found.length || rest.asked) { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(rest.record)); }
+        } catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
       }
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;

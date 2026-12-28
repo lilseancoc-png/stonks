@@ -22,6 +22,31 @@ the Owner's orders still working from the last day; the first read starts an
 hour before the record began. At most 3 pages and 5 seconds. Webull documents
 no page size or sort order for this endpoint, so the window stays short.
 
+**Older orders are followed until they fill or end (2026-12-28,
+`followOldOrders`, switch `WEBULL_OWNER_ORDERS`).** The window lets go of a
+working order a day after it was placed. Until 2026-12-28 nothing read it again
+unless an engine's sale was due, so a take-profit that filled days later stayed
+open on My trades with its gain in the engines' account value, an engine's
+shares in that stock waited, and a fill of exactly what an engine holds of the
+same contract made the site take the engine's contracts for gone. Now every
+order the record still has as working is asked about on every run:
+
+- Webull's open-orders list first. An order on it with the fills the record has
+  is as it was; a changed size is saved.
+- Any other is read by its own ID (`orderDetail`), 3 at most at a time, the one
+  that waited longest first. An order the list showed before and no longer
+  shows has just ended, and is read at once.
+- An order that can't be read stays as it was and is asked again. While it
+  works, the mirror never takes an engine's contracts for gone
+  (`handWorking`); an expired contract still settles.
+- A run without an older working order makes none of these reads. An option is
+  no longer asked about a week after it expired.
+- An option bought by hand and never sold leaves the record with a count that
+  no sale takes down. Once it has expired and Webull no longer shows it, the
+  holdings check leaves it out (`positions()` in `lib/webull-mirror.mjs`), so it
+  can't pause the engines' buys. My trades still shows the trade. One exercised
+  into shares still shows up as a changed stock holding, as before.
+
 - Orders in the ledger (any attempt, `brokerPosition.orderId`) and orders in
   the holdings baseline (`positionBaseline.externalOrders`, approved group
   bindings) are the mirror's, never the Owner's. A manual entry the mirror
@@ -34,9 +59,15 @@ no page size or sort order for this endpoint, so the window stays short.
   is kept as `unparsed` and left out of the numbers.
 
 The order-history endpoint is not one of the mirror's rate-limited endpoints
-(`lib/webull-quota.mjs`), so the scan spends none of the engines' Webull call
-budget and makes no `orderDetail` call. Before an engine's sale the site also
-reads the Owner's open orders (below), with at most three `orderDetail` calls.
+(`lib/webull-quota.mjs`), and neither is the open-orders list, so the scan
+spends none of the engines' Webull call budget on them. `orderDetail` is one of
+the engines' endpoints. The reads by ID are counted in the same log
+(`handOrderReads`): before the mirror's work they use only what is left once
+every order of the mirror's can be read and its reserve is kept (an order that
+just left the list gets its one read regardless), and after it what the run did
+not use. They share the scan's 5 seconds, then 3 seconds after the run. Before
+an engine's sale the site also reads the Owner's open orders (below), with at
+most three `orderDetail` calls.
 
 ## Where the data lives
 
@@ -97,6 +128,8 @@ mirror only to explain holdings:
   (2026-12-24, `ownerSellReader`).** If one holds what the engine is about to
   sell, the sale waits and the reason is on the Engines page and on My trades.
   It never holds an engine's buys, and a sale that waited has no paper result.
+  If an Owner order sold the engine's part too, the trade says it has to be
+  fixed by hand, whichever read found the fill first (2026-12-28).
   The Owner's orders are never changed or cancelled. Site switch
   `WEBULL_OWNER_ORDERS`; the rules are in
   [`webull-paper-controls.md`](webull-paper-controls.md).
@@ -203,9 +236,10 @@ a mirrored stock pauses the engines as it did before.
   check sees (and its 15% cash floor). Software can't split one account's
   cash. The account value the engines size from does leave the Owner's P/L
   out (above).
-- A good-till-cancelled Owner order that fills more than a day after it was
-  placed may be missed, unless an engine's sale of the same thing is due (its
-  order is then read by ID).
+- An Owner order older than a day that Webull's open-orders list does not show
+  is read after the run when the engines need the calls before it, so its fill
+  can reach My trades one run later. With `WEBULL_OWNER_ORDERS` off it is not
+  followed at all.
 - Webull's history can lag its holdings by a few minutes: a hand trade filled
   just before a run can pause engine orders for that one run, as it did
   before this feature. The next run explains it.
@@ -216,7 +250,8 @@ a mirrored stock pauses the engines as it did before.
 Later: a Discretionary curve over time, a 5- and 20-day "what if you had
 held" exit check, and journal links shown in `get_journal`.
 
-Cost: $0 AI. One extra Webull order-history read per mirror run. Build 2
+Cost: $0 AI. One extra Webull order-history read per mirror run, and while an
+older hand order is working one open-orders read. Build 2
 adds no AI call and no Webull call: marks use the site's own quote endpoints
 from the Owner's browser, and the book reads published build files.
 Test: `node scripts/owner-trades-smoke.mjs`.
