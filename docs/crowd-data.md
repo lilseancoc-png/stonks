@@ -67,6 +67,13 @@ across builds (60 days for most, 250 sessions for put/call, 160 weeks for COT,
   `#rgl-crowd-body`): the open book with each trade's attention,
   short-pressure, flags and warnings, the most and least crowded names, and a
   link to the public page.
+- Both Kalshi reads (the ladders and the stock perps) go through one paced
+  queue (`pacedFetch` in `lib/crowd/util.mjs`, 2026-12-28): calls start 0.55
+  seconds apart, an HTTP 429 waits 1.5 to 4 seconds (Kalshi's
+  `x-ratelimit-reset` when it is longer) and tries again, and each 429 widens
+  the gap. Kalshi's headers give the reason: a list call costs 100 of 600
+  points per address and 200 points come back a second, so about two calls a
+  second. Before that a burst lost two of the ladders on most builds.
 - Source health lists each block as `crowd-*` (`lib/source-health.mjs`); the
   Update checker expects `sources` and `rollup`; the site catalog's feature map
   (`lib/site-catalog/feature-sources.mjs`) has `crowd`.

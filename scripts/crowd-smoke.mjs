@@ -21,6 +21,7 @@ import { publicDataPayload } from "../lib/public-data-policy.mjs";
 import { buildShadowSignals } from "../lib/shadow-signals.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { TICKERS, crowdGraderLines, shadowRowFor } from "./build.mjs";
+import { pacedFetch, retryAfterOf, PACED_GAP_MS } from "../lib/crowd/util.mjs";
 
 let passed = 0;
 function ok(name, fn) {
@@ -552,6 +553,48 @@ okAsync("Kalshi series between releases is not a failure, and a long gap is", as
   assert.equal(stuck.ok, false, "40+ days with no open event fails again");
   const broken = await fetchKalshi({ prior, todayEt: TODAY, nowIso: NOW, fetchImpl: async () => ({}), series: [def] });
   assert.equal(broken.ok, false, "a body with no event list is a failure");
+});
+
+// Pacing and the 429 retry for the Kalshi reads (2026-12-28).
+okAsync("paced fetch spaces calls, waits out a 429 and stops asking a closed door", async () => {
+  let t = 0;
+  const clock = { now: () => t, sleep: async (ms) => { t += ms; } };
+  const busy = (extra = {}) => Object.assign(new Error("HTTP 429"), { status: 429, ...extra });
+  const seen = [];
+  let calls = 0;
+  const get = pacedFetch(async (url) => { seen.push(t); if (++calls === 2) throw busy(); return url; }, { gapMs: 250, waitsMs: [1000, 3000], ...clock });
+  assert.deepEqual([await get("a"), await get("b"), await get("c")], ["a", "b", "c"]);
+  assert.deepEqual(seen, [0, 250, 1250, 1750], "the second call is asked again a second later, then the gap is wider");
+  // Two calls at once share the queue.
+  t = 0; const both = [];
+  const pair = pacedFetch(async () => { both.push(t); }, { gapMs: 250, now: () => t, sleep: async (ms) => { t = Math.max(t, 0) + ms; } });
+  await pair(); await Promise.all([pair(), pair()]);
+  assert.equal(both.length, 3);
+  // Another error is not retried; Retry-After is kept to the longest wait.
+  let n = 0;
+  await assert.rejects(pacedFetch(async () => { n++; throw Object.assign(new Error("HTTP 500"), { status: 500 }); }, clock)("x"), /HTTP 500/);
+  assert.equal(n, 1);
+  t = 0; const starts = [];
+  await assert.rejects(pacedFetch(async () => { starts.push(t); throw busy({ retryAfterMs: 90000 }); }, { waitsMs: [1000, 3000], ...clock })("x"), /HTTP 429/);
+  assert.deepEqual(starts, [0, 3000, 6000]);
+  // A closed door: two calls use their tries, the rest get one each.
+  n = 0; t = 0;
+  const shut = pacedFetch(async () => { n++; throw busy(); }, { waitsMs: [1000, 3000], ...clock });
+  for (let i = 0; i < 9; i++) await assert.rejects(shut("x"), /HTTP 429/);
+  assert.equal(n, 3 + 3 + 7);
+  assert.ok(t < 20000, `nine refused reads took ${t} ms`);
+  // Kalshi sends no Retry-After, only the seconds until its allowance is full;
+  // 200 points a second at 100 a call is two calls a second.
+  const h = (o) => ({ get: (k) => o[k] ?? null });
+  assert.equal(retryAfterOf(h({ "x-ratelimit-reset": "2.745" })), 2745);
+  assert.equal(retryAfterOf(h({ "retry-after": "5", "x-ratelimit-reset": "2" })), 5000);
+  assert.equal(retryAfterOf(h({ "x-ratelimit-reset": "1766889000" })), null);
+  assert.equal(retryAfterOf(h({})), null);
+  assert.ok(PACED_GAP_MS >= 500);
+  // The whole Kalshi read survives one refused series.
+  let k = 0;
+  const kalshi = await fetchKalshi({ prior: null, todayEt: TODAY, nowIso: NOW, fetchImpl: pacedFetch(async () => { if (++k === 1) throw busy(); return kalshiEvents; }, clock), series: [{ ticker: "KXINX", label: "S&P 500 close", kind: "range", group: "index", maxEvents: 2 }] });
+  assert.equal(kalshi.series.KXINX.ok, true);
 });
 
 // ---- P1 perps

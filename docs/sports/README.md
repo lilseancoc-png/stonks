@@ -532,7 +532,13 @@ about twice that if a late cron run lands right after a dispatch).
 `SPORTS_ON_TIME=off` (repo variable) turns it off. Since
 2026-11-17 a failed or busy research capture no longer stops the props
 record: the run warns with the failure's label (`research=<step>/<kind>`)
-and records the props anyway.
+and records the props anyway. Since 2026-12-28 a game record over its size
+limit (32 MB, 4 MB zipped) that holds only captures it must keep gives up its
+raw feed responses, in-between captures first and the newest last, and keeps
+every decision, line, book price and pick (`slimForRoom` in
+`lib/sports/nba-research.mjs`; the replay marks such a capture `slim`). A game
+that still cannot fit loses that one capture; the other games and the index
+are saved.
 Both production and Actions need the free line-feed key; Actions also uses
 the existing R2 secrets and `PRIVATE_DATA_ENABLED` repository variable.
 

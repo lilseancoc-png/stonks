@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { refreshScheduleFactory } from "../lib/refresh-schedule.mjs";
 import { closureTables } from "../lib/us-equity-calendar.mjs";
-import { previousDaySnapshot } from "../lib/oi-baseline.mjs";
+import { previousDaySnapshot, oiFirstSeen, oiMoved, oiSettledRead } from "../lib/oi-baseline.mjs";
 import { readContactDoc, addMessage, applyInboxOp, pruneRecent } from "../lib/contact-messages.mjs";
 import { DOC_PAGES, DOC_THEME_OVERRIDE } from "./render/docs.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -95,6 +95,25 @@ eq(previousDaySnapshot({ snapshots: [snap("2026-11-13", "eod"), snap("2026-11-14
 eq(previousDaySnapshot({ snapshots: [snap("2026-11-26", "pre"), snap("2026-11-26", "eod")] }, "2026-11-27")?.etDate, "2026-11-26", "with only holiday scans kept it falls back to the newest earlier one");
 eq(previousDaySnapshot({ snapshots: [snap("2026-11-17", "pre")] }, "2026-11-17"), null, "a cold start (only today) has no baseline");
 eq(previousDaySnapshot({ snapshots: [snap("2031-01-02", "eod")] }, "2031-01-03")?.etDate, "2031-01-02", "a year outside the calendar is treated as a trading day");
+
+// 7b. A morning when the provider keeps serving the day before's numbers
+//     (Dec 24, 2026) is told apart from a quiet one.
+const oiRows = (add = 0, n = 60) => Array.from({ length: n }, (_, i) => ({ symbol: `S${i % 6}`, side: i % 2 ? "call" : "put", strike: 100 + i, expSec: 1798700000, oi: 1000 + i + (i % 10 ? add : 0) }));
+const oiSnap = (etDate, kind, add, extra = {}) => ({ etDate, kind, contracts: oiRows(add), ...extra });
+const dec22 = oiSnap("2026-12-22", "eod", 0), dec23 = oiSnap("2026-12-23", "eod", 7);
+const oiRead = (snapshots, todayKey, contracts) => { const history = { snapshots }; return oiSettledRead({ history, baseline: previousDaySnapshot(history, todayKey), contracts, todayKey }); };
+let oi = oiRead([dec22, dec23], "2026-12-24", oiRows(7));
+eq([oi.updated, oi.shared, oi.unchanged, oi.since, oi.sessions].join(), "false,60,60,2026-12-23,0", "the same numbers a day later are not a new reading");
+oi = oiRead([dec22], "2026-12-23", oiRows(7));
+eq([oi.updated, oi.unchanged, oi.since, oi.baselineDate, oi.sessions].join(), "true,6,2026-12-23,2026-12-22,1", "one contract in ten unchanged is a normal morning");
+const frozenDay = oiSnap("2026-12-24", "eod", 7);
+oi = oiRead([dec22, dec23, frozenDay], "2026-12-28", oiRows(19));
+eq([oi.updated, oi.baselineDate, oi.sessions].join(), "true,2026-12-23,2", "the morning after covers the skipped day too (Dec 25 was a holiday)");
+oi = oiRead([{ ...frozenDay, oiFrom: "2026-12-23" }], "2026-12-28", oiRows(7));
+eq([oi.updated, oi.since].join(), "false,2026-12-23", "the day the numbers first appeared is stored, so it outlives the kept scans");
+eq(oiMoved(oiRows(0, 49), oiRows(0, 49)).updated, null, "under 50 shared contracts nothing is claimed");
+eq(oiFirstSeen({ snapshots: [dec22, dec23] }, dec23), "2026-12-23", "numbers that moved start on their own day");
+eq(oiRead([], "2026-12-28", oiRows(0)).updated, null, "a cold start claims nothing");
 
 // 8. The hourly flow scan ends green on an NYSE holiday (Q17, 2026-11-17):
 //    a route job reads the same calendar and gates the scan job.
