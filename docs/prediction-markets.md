@@ -170,9 +170,11 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   2027-01-15). Kalshi words its hold as a move of nothing ("Hike rates by
   0bps", outcome "Fed maintains rate"), so it used to carry the hike's links,
   and a likelier hold read as bad for SPY, QQQ, IWM and TLT on the page, the
-  stock pages and the MCP tools, and in the logged `pmn` and `pmo`. The Fed
-  gauge, the Fed's expected move and Polymarket's "No change" were always read
-  right.
+  stock pages and the MCP tools, and in the logged `pmn` and `pmo`. The same
+  goes for contracts that count moves, on both venues ("Will the Fed cut rates
+  0 times?", "Will no Fed rate hikes happen in 2027?"); "more than 0 cuts" is
+  still a cut. The Fed gauge, the Fed's expected move and Polymarket's "No
+  change" were always read right.
 - **Release guesses** (`consensus.mjs`): for CPI (month over month), core CPI
   (year over year), payrolls, unemployment, jobless claims and the Fed decision, the middle of Kalshi's level ladder (the level priced
   at 50%) and its 80% band, kept each bake; the guess used for a release is the

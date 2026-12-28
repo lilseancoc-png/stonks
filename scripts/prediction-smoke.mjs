@@ -55,6 +55,13 @@ ok('leader names from the Leadership collector', leaderTerms({ XYZ: { corporate:
   ok('a real hike and a real cut keep their links', kalshiFed('Will the Federal Reserve Hike rates by 25bps at their January 2027 meeting?', 'Hike 25bps').find((l) => l.sym === 'SPY')?.sign === -1
     && kalshiFed('Will the Federal Reserve Cut rates by >25bps at their January 2027 meeting?', 'Cut >25bps').find((l) => l.sym === 'SPY')?.sign === 1);
   ok('a hold is told from a move by its own words', isFedHold('Hike rates by 0 bps') && isFedHold('Cut by 0 basis points') && !isFedHold('Hike by 0.25%') && !isFedHold('Hike by 50bps') && !isFedHold('Cut by 100bps'));
+  // Contracts that count moves say a hold as a zero.
+  const counts = [['Will the Fed cut rates 0 times?', 'Exactly 0 cuts'], ['Will there be exactly 0 Fed rate hikes in 2027?', 'Exactly 0'], ['Will no Fed rate cuts happen in 2027?', '0'], ['Will no Fed rate hikes happen in 2027?', '0'], ['Will the Fed cut rates 0 times at emergency meetings?', '0 cuts'], ['Will no Fed rate cuts happen in 2026?', '0 (0 bps)']];
+  ok('a count of zero cuts or hikes links no stock', counts.every((c) => kalshiFed(...c).length === 0));
+  const spy = (...c) => kalshiFed(...c).find((l) => l.sym === 'SPY')?.sign;
+  ok('a count of one or more keeps its link', spy('Will the Fed cut rates 1 time?', 'Exactly 1 cut') === 1 && spy('Will the Fed cut rates 10 times?', 'Exactly 10 cuts') === 1 && spy('Will 10 Fed rate cuts happen in 2027?', '10 (250 bps)') === 1
+    && spy('Will there be exactly 2 Fed rate hikes in 2027?', 'Exactly 2') === -1 && spy('Will the Fed cut rates more than 0 times?', 'More than 0 cuts') === 1 && spy('Will the Fed hike rates?', '>0 hikes') === -1);
+  ok('zero dissents on a real cut is still a cut', spy('Will the Federal Funds Rate Decision be 25bp cut AND dissents be 0 for Jan 2027?', 'Rate: 25bp cut, Dissents: 0') === 1);
   process.env.PREDICTION_KALSHI_FIXES = '0';
   ok('switched off, the hold carries the hike again', !kalshiFixesOn() && kalshiFed(...zero).find((l) => l.sym === 'SPY')?.rule === 'fed-hike');
   delete process.env.PREDICTION_KALSHI_FIXES;

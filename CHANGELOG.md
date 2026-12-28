@@ -24,7 +24,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
-- **A likelier "Fed holds rates" is no longer shown as bad news for stocks** (Owner's yes on build 58; $0, no AI call; no pick, grade, size or engine changes): Kalshi words its hold as "Hike rates by 0bps", and the tracker read that as a hike, so each of these contracts said a hold hurts SPY, QQQ, IWM and TLT on Prediction odds, the stock pages, the owner's odds tests and the MCP tools. A hold now links to no stock, as Polymarket's "No change" always did. The Fed gauge and the market's expected Fed move were already right.
+- **A likelier "Fed holds rates" is no longer shown as bad news for stocks** (Owner's yes on build 58; $0, no AI call; no pick, grade, size or engine changes): Kalshi words its hold as "Hike rates by 0bps", and the tracker read that as a hike, so each of these contracts said a hold hurts SPY, QQQ, IWM and TLT on Prediction odds, the stock pages, the owner's odds tests and the MCP tools. A hold now links to no stock, as Polymarket's "No change" always did, and so does a count of zero ("Will the Fed cut rates 0 times?"). The Fed gauge and the market's expected Fed move were already right.
 - **Kalshi's odds are read at the speed Kalshi allows**: each day's three list builds asked too fast and were refused twice. The tracker now keeps count of Kalshi's own limit, prices every contract it follows before it looks for new ones, and reads Polymarket beside it, so a build that runs out of time never loses a price. The Sports futures reads use the same count. Off switch: Owner Settings, "Kalshi: steady reads, and a Fed hold is not a hike".
 
 ## 2026-12-28
