@@ -22,13 +22,19 @@ export function leverageDistressFixture(builtAtIso='2026-10-27T20:10:00Z'){
   ];
   return {version:LEVERAGE_DISTRESS_VERSION,builtAtIso,parserVersion:1,
     hotFunds:{latestPeriod:'2026-06-30',ytdYear:2026,funds,
-      counts:{screened:1180,flagged:2,alert:1,watch:1,pressure:1,deleveraging:0,hedgedExcluded:46,lowCoverage:22},
+      counts:{screened:1180,flagged:2,alert:1,watch:1,pressure:1,deleveraging:0,hedgedExcluded:46,lowCoverage:22,leftOut:2,cannotTell:3,cannotTellOverLine:1},
+      filersChecked:'2026-10-20',
+      leftOut:[{cik:'0000000201',name:'Placeholder Industries (synthetic)',kind:'company',label:'Company',why:'A company reporting its own stakes in other companies',level:'alert',bestReturnPct:71.2,stockValue:6.1e9},
+        {cik:'0000000202',name:'Example Pension Reserve (synthetic)',kind:'public-money',label:'State or pension money',why:'A government, central bank or pension investor',level:'watch',bestReturnPct:33.4,stockValue:22e9}],
+      cannotTell:[{cik:'0000000301',name:'Sample Arbitrage Fund (synthetic)',period:'2026-06-30',stockReturnPct:46.5,overLine:true,stockValue:3.4e9,callNotional:5.2e9,putNotional:6.8e9,held:['SMCI','VST']},
+        {cik:'0000000302',name:'Example Options Book One (synthetic)',period:'2026-06-30',stockReturnPct:12.1,overLine:false,stockValue:9.8e9,callNotional:14e9,putNotional:13e9,held:[]},
+        {cik:'0000000303',name:'Example Options Book Two (synthetic)',period:'2026-06-30',stockReturnPct:null,overLine:false,stockValue:4.4e9,callNotional:6e9,putNotional:5.1e9,held:[]}],
       benchmark:{label:'Median $3B+ book (synthetic)',ytd:12.8,qoq:6.1},
       coverage:{bulk:{status:'ok'},pendingPass:null},
       stockLinks:[
-        {symbol:'NVDA',funds:1,alertFunds:1,pressureFunds:1,sharesHeld:13.4e6,pctFloat:.05,daysOfVolume:.07,stressedShares:13.4e6,stressedDaysOfVolume:.07,holders:[{fund:funds[0].name,pctOfBook:27.5},{fund:funds[0].name,putCall:'CALL',pctOfBook:21.6}]},
-        {symbol:'SMCI',funds:1,alertFunds:1,pressureFunds:1,sharesHeld:11.8e6,pctFloat:2.0,daysOfVolume:.6,stressedShares:11.8e6,stressedDaysOfVolume:.6,holders:[{fund:funds[0].name,pctOfBook:12.2}]},
-        {symbol:'VST',funds:1,alertFunds:0,pressureFunds:0,sharesHeld:3.3e6,pctFloat:.97,daysOfVolume:.8,stressedShares:0,stressedDaysOfVolume:0,holders:[{fund:funds[1].name,pctOfBook:15}]}]},
+        {symbol:'NVDA',unknownFunds:0,unknownShares:0,unknownDaysOfVolume:0,funds:1,alertFunds:1,pressureFunds:1,sharesHeld:13.4e6,pctFloat:.05,daysOfVolume:.07,stressedShares:13.4e6,stressedDaysOfVolume:.07,holders:[{fund:funds[0].name,pctOfBook:27.5},{fund:funds[0].name,putCall:'CALL',pctOfBook:21.6}]},
+        {symbol:'SMCI',unknownFunds:1,unknownShares:5.9e6,unknownDaysOfVolume:.3,funds:1,alertFunds:1,pressureFunds:1,sharesHeld:11.8e6,pctFloat:2.0,daysOfVolume:.6,stressedShares:11.8e6,stressedDaysOfVolume:.6,holders:[{fund:funds[0].name,pctOfBook:12.2}]},
+        {symbol:'VST',unknownFunds:1,unknownShares:1.2e6,unknownDaysOfVolume:.3,funds:1,alertFunds:0,pressureFunds:0,sharesHeld:3.3e6,pctFloat:.97,daysOfVolume:.8,stressedShares:0,stressedDaysOfVolume:0,holders:[{fund:funds[1].name,pctOfBook:15}]}]},
     rebalance:{asOf:builtAtIso,note:'Synthetic assets for the preview.',rows:[
       {underlying:'SMCI',closed:true,price:39.8,movePct:-9.2,products:[{sym:'SMCX',lev:2,aum:3.1e8}],tradeUsd:-5.7e7,side:'sell',shares:-1.43e6,pctOfAdv:4.8},
       {underlying:'NVDA',closed:true,price:154.1,movePct:-4.4,products:[{sym:'NVDL',lev:2,aum:4.2e9},{sym:'NVDS',lev:-1.5,aum:1.0e8}],tradeUsd:-3.8e8,side:'sell',shares:-2.47e6,pctOfAdv:1.2}]},

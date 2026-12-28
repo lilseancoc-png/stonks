@@ -2,7 +2,7 @@
 // universe and after the grade, a grade-copy reads near zero after the grade,
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
-import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS, SHADOW_WATCH } from "../lib/shadow-research.mjs";
+import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, KEY_VALID_FROM_DATE, shadowDays, SHADOW_PASS, SHADOW_WATCH } from "../lib/shadow-research.mjs";
 import { adjustedMoveSource, bhQ, gradeRankIc, pOfT, tOfRho } from "../lib/ic-bar.mjs";
 import { prepareSeries, residualMovesOn } from "../lib/grade-research.mjs";
 import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_SIGNAL_VERSION, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
@@ -121,6 +121,20 @@ ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "
 ok("partial Spearman of x with y given z=x is null (nothing left)", partialSpearman([{ x: 1, y: 2, z: 1 }, { x: 2, y: 1, z: 2 }, { x: 3, y: 5, z: 3 }, { x: 4, y: 4, z: 4 }]) === null);
 ok("tradeRead ignores trades without the key", tradeRead([{ side: "call", outcome: "win", optionPnlPct: 5, entrySnapshot: { shadow: {} } }], "plant").n === 0);
 ok("an empty input yields an empty, well-formed report", (() => { const r = buildShadowResearch({}); return r.days === 0 && r.keys.length === 0 && r.gauges.length === 0 && r.counts.pass === 0; })());
+
+{
+  // ---- hfp was wrong until its fund list was cleaned: older days and trades are
+  // left out of the read, by date; the other keys keep every day (2027-01-06).
+  const from = KEY_VALID_FROM_DATE.hfp, at = (n) => new Date(Date.parse(from + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const day = (date) => ({ date, totals: { A: 1, B: 2 }, shadow: { v: 13, keys: ["fls", "hfp", "lrb"], rows: { A: [1, 2, 3], B: [4, 0, 6] }, mkt: { g: 1 } } });
+  const raw = [day(at(-30)), day(at(-1)), day(at(0)), day(at(1))], copy = JSON.stringify(raw), got = shadowDays(raw);
+  ok("days before the fix lose hfp and nothing else", got.length === 4 && got.slice(0, 2).every((d) => JSON.stringify(d.shadow) === JSON.stringify({ v: 13, keys: ["fls", "lrb"], rows: { A: [1, 3], B: [4, 6] }, mkt: { g: 1 } })));
+  ok("the day of the fix and later days keep it, and the stored rows are not changed", got.slice(2).every((d) => d.shadow.keys.length === 3 && d.shadow.rows.A[1] === 2) && JSON.stringify(raw) === copy);
+  const trade = (entryDate, kind) => ({ side: "call", outcome: "win", optionPnlPct: 5, entryDate, entrySnapshot: { shadow: { hfp: 2, fls: 1 } }, ...(kind ? { eventPlay: { kind } } : {}) });
+  const trades = [trade(at(-1)), trade(at(0)), trade(at(3)), trade(undefined)], plays = [trade(at(-1), "earnings"), trade(at(2), "earnings")];
+  ok("trades opened before the fix are left out for hfp only", tradeRead(trades, "hfp").n === 2 && tradeRead(trades, "fls").n === 4 && eventTradeRead(plays, "hfp").n === 1 && eventTradeRead(plays, "fls").n === 2);
+  ok("the report counts only the days since the fix", buildShadowResearch({ days: raw }).keys.find((k) => k.key === "hfp").daysLogged === 2 && buildShadowResearch({ days: raw }).keys.find((k) => k.key === "fls").daysLogged === 4);
+}
 
 // ---- shadow v3 with crowd facts and the market gauges ----------------------
 const bars = Array.from({ length: 60 }, (_, i) => ({ c: 100 + i, v: 1000 }));

@@ -19556,7 +19556,7 @@ import {
   PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CROWD_SQUEEZE_FEE, PICKS_CROWD_SQUEEZE_FEE_LO, PICKS_CROWD_SQUEEZE_SVZ, PICKS_CREDIT_VETO,
   PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC, PICKS_MACRO_PUTCALL_CBOE_HI, PICKS_MACRO_PUTCALL_CBOE_VHI, PICKS_MACRO_PUTCALL_CBOE_LO,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_CHART, PICKS_GRADER_HISTORY, PICKS_GRADER_BROKER, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_FUND_STRESS, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_AI_SKIP_WHEN_NONE_READY, PICKS_ENTRY_READY_BAR, PICKS_ENTRY_EXTENDED_DIST,
   PICKS_ENTRY_EXTENDED_HARD, PICKS_ENTRY_CHASE_RSI_HARD, PICKS_ENTRY_EXTREME_DIST,
   PICKS_ENTRY_EXTREME_RSI, PICKS_ENTRY_EXTREME_RET5D, PICKS_ENTRY_PULLBACK_ATR_MULT,
@@ -19579,7 +19579,7 @@ export {
   PICKS_SINGLES_DEFAULT, PICKS_SINGLE_MAX_COST, PICKS_STRUCTURE_POLICY_VERSION,
   PICKS_MACRO_CONTEXT, PICKS_MACRO_POINTS, PICKS_MACRO_BLOCK_PTS, PICKS_FLOW_SIGNED, PICKS_STOCKTWITS_VOTE,
   PICKS_CROWD_SQUEEZE_VETO, PICKS_CREDIT_VETO, PICKS_CROWD_GRADER, PICKS_ODDS_GRADER, PICKS_MACRO_PUTCALL_SRC,
-  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_CONTEXT_VERSION,
+  PICKS_GRADER_NEWS, PICKS_GRADER_VALUATION, PICKS_GRADER_MARKET, PICKS_GRADER_ENGINES, PICKS_GRADER_HISTORY, PICKS_GRADER_MEMORY, PICKS_GRADER_SKIP_MISSING, PICKS_GRADER_FUND_STRESS, PICKS_GRADER_CONTEXT_VERSION,
   PICKS_MARKET_SIDE, PICKS_MARKET_SIDE_BAR, PICKS_MARKET_AGAINST_BAR, PICKS_MARKET_SIDE_VERSION,
   PICKS_SOFT_WAITS, PICKS_CALL_HOLD, PICKS_SKEW_RELATIVE, PICKS_EDGE_GATE_LAST_N,
 };
@@ -30324,9 +30324,11 @@ function macroGraderBlock(r, side, macroContext) {
 // condition, not a direction, and the lines say so. About 120 tokens.
 // Since 2026-11-12 a third line carries the name's credit and forced-selling
 // facts from the day's shadow row (lib/shadow-signals.mjs v5: Merton default
-// chance, pledge stress, hot-fund pressure, leveraged-ETF rebalance, cluster
-// selloff, insider buyers vs sellers, option-implied borrow), only when one
-// is notable. Same switch; nothing reaches the grader while it is off.
+// chance, pledge stress, leveraged-ETF rebalance, insider buyers vs sellers,
+// option-implied borrow), only when one is notable. Same switch; nothing
+// reaches the grader while it is off. Since 2027-01-06 it names no stressed
+// funds (PICKS_GRADER_FUND_STRESS=1 puts hot-fund pressure and the cluster
+// selloff back, word for word).
 export const GRADER_DISTRESS_NOTABLE = Object.freeze({ epd: 5, fls: 50, hfp: 0.5, lrb: 5, ins: 1, ibr: 3 });
 export function shadowRowFor(shadow, sym) {
   const vals = shadow?.rows?.[sym];
@@ -30335,7 +30337,7 @@ export function shadowRowFor(shadow, sym) {
   shadow.keys.forEach((k, i) => { if (vals[i] != null && Number.isFinite(Number(vals[i]))) out[k] = Number(vals[i]); });
   return Object.keys(out).length ? out : null;
 }
-export function crowdGraderLines(r, side, gauges = null, shadowRow = null) {
+export function crowdGraderLines(r, side, gauges = null, shadowRow = null, fundStress = PICKS_GRADER_FUND_STRESS) {
   const L = [];
   // Number(null) is 0, so a missing reading must be left out here, not shown as 0.
   const n = (v, d = 2) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v).toFixed(d));
@@ -30364,12 +30366,12 @@ export function crowdGraderLines(r, side, gauges = null, shadowRow = null) {
     const parts = [];
     if (h.epd >= T.epd) parts.push(`equity-implied five-year default chance ${n(h.epd, 1)}% (Merton model, not a market quote)`);
     if (h.fls >= T.fls) parts.push(`pledged-share stress ${Math.round(h.fls)}/100 (insiders' pledged stock near a margin call)`);
-    if (h.hfp >= T.hfp) parts.push(`stressed hot funds hold ${n(h.hfp, 1)} days of its volume`);
+    if (fundStress && h.hfp >= T.hfp) parts.push(`stressed hot funds hold ${n(h.hfp, 1)} days of its volume`);
     if (Math.abs(h.lrb) >= T.lrb) parts.push(`leveraged-ETF close-of-day rebalance ${h.lrb < 0 ? "selling" : "buying"} about ${n(Math.abs(h.lrb), 0)}% of daily volume`);
-    if (h.csh === 1) parts.push("part of today's hot-fund cluster selloff");
+    if (fundStress && h.csh === 1) parts.push("part of today's hot-fund cluster selloff");
     if (Math.abs(h.ins) >= T.ins) parts.push(`insiders: ${h.ins > 0 ? `${Math.round(h.ins)} more buyers than sellers` : `${Math.round(-h.ins)} more sellers than buyers`} (open-market, 30 days)`);
     if (h.ibr >= T.ibr) parts.push(`option-implied borrow ${n(h.ibr, 1)}%/yr`);
-    if (parts.length) L.push(`CREDIT AND FORCED SELLING ON ${r.sym} — ${parts.join("; ")}. These are conditions, not a direction: forced selling can overshoot and then reverse.`);
+    if (parts.length) L.push(`CREDIT AND FORCED SELLING ON ${r.sym} — ${parts.join("; ")}. These are conditions, not a direction${fundStress ? ": forced selling can overshoot and then reverse" : ""}.`);
   }
   return L;
 }

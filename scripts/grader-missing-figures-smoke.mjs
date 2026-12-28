@@ -211,12 +211,12 @@ t("short interest: the build log counts funds and stocks, never names", () => {
 t("the switch, its Owner Settings row, the stamp and the dated note", () => {
   assert.equal(PICKS_GRADER_SKIP_MISSING, true);
   assert.equal(say(full(), undefined), say(full(), true), "on by default");
-  assert.match(PICKS_GRADER_CONTEXT_VERSION, /^2027-01-06-full:.*,gaps$/);
+  assert.match(PICKS_GRADER_CONTEXT_VERSION, /^2027-01-06-full:.*,gaps(,nofunds)?$/);
   const app = readFileSync(new URL("./render/app-js.mjs", import.meta.url), "utf8");
   assert.ok(app.includes(`'${PICKS_GRADER_CONTEXT_VERSION}': { since:'2027-01-06'`));
   const row = OWNER_SETTINGS.find((d) => d.key === "PICKS_GRADER_SKIP_MISSING");
   assert.ok(row && row.default === true && row.picks === true && row.confirm === true && row.impact === "high" && row.scope === "build");
-  const off = spawnSync(process.execPath, ["--input-type=module", "-e", "const c = await import(process.argv[1]); console.log(JSON.stringify([c.PICKS_GRADER_SKIP_MISSING, c.PICKS_GRADER_CONTEXT_VERSION]));", fileURLToPath(new URL("../lib/top-picks-config.mjs", import.meta.url))], { env: { ...process.env, PICKS_GRADER_SKIP_MISSING: "0" }, encoding: "utf8" });
+  const off = spawnSync(process.execPath, ["--input-type=module", "-e", "const c = await import(process.argv[1]); console.log(JSON.stringify([c.PICKS_GRADER_SKIP_MISSING, c.PICKS_GRADER_CONTEXT_VERSION]));", fileURLToPath(new URL("../lib/top-picks-config.mjs", import.meta.url))], { env: { ...process.env, PICKS_GRADER_SKIP_MISSING: "0", PICKS_GRADER_FUND_STRESS: "1" }, encoding: "utf8" });
   const [on, stamp] = JSON.parse(off.stdout);
   assert.equal(on, false);
   assert.match(stamp, /^2026-12-22-full:.*,group$/, "off = the stamp as before");

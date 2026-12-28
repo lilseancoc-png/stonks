@@ -3,6 +3,7 @@
 // covers parsing, carry-forward, the once-a-day guards, the public rollup and
 // the Owner join. Run: node scripts/crowd-smoke.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseShortVolumeFile, fetchShortVolume, summarizeShortVolume } from "../lib/crowd/short-volume.mjs";
 import { parsePutCallPage, fetchPutCall } from "../lib/crowd/put-call.mjs";
@@ -20,6 +21,8 @@ import { buildCrowdPayload, buildCrowdOwner, buildSymbolRollup, crowdScoresForRo
 import { publicDataPayload } from "../lib/public-data-policy.mjs";
 import { buildShadowSignals } from "../lib/shadow-signals.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
+import { PICKS_GRADER_FUND_STRESS } from "../lib/top-picks-config.mjs";
+import { OWNER_SETTINGS } from "../lib/owner-settings.mjs";
 import { TICKERS, crowdGraderLines, shadowRowFor } from "./build.mjs";
 
 let passed = 0;
@@ -834,6 +837,37 @@ ok("grader lines add credit and forced-selling facts only when notable", () => {
   assert.equal(crowdGraderLines({ sym: "CALM" }, "put", null, shadowRowFor(shadow, "CALM")).length, 0, "nothing notable, no line");
   const src = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
   assert.match(src, /PICKS_CROWD_GRADER \? crowdGraderBlock\(r, tradeSide, graderCrowd, shadowRowFor\(opts\.shadow, r\.sym\)\) : ""/, "only behind the crowd-grader switch");
+});
+
+ok("the grader reads no stressed-fund words; the switch restores the old text exactly (2027-01-06)", () => {
+  const row = { epd: 8.2, fls: 72, hfp: 2.6, lrb: -12, csh: 1, ins: -2, ibr: 3.4 };
+  const say = (r, ...on) => crowdGraderLines({ sym: "XYZ" }, "call", null, r, ...on);
+  const HEAD = "CREDIT AND FORCED SELLING ON XYZ — ";
+  // The text of scripts/build.mjs before the change, word for word.
+  const OLD = HEAD + "equity-implied five-year default chance 8.2% (Merton model, not a market quote); pledged-share stress 72/100 (insiders' pledged stock near a margin call); stressed hot funds hold 2.6 days of its volume; leveraged-ETF close-of-day rebalance selling about 12% of daily volume; part of today's hot-fund cluster selloff; insiders: 2 more sellers than buyers (open-market, 30 days); option-implied borrow 3.4%/yr. These are conditions, not a direction: forced selling can overshoot and then reverse.";
+  assert.deepEqual(say(row, true), [OLD], "on = the text before 2027-01-06");
+  const NOW = OLD.replace("; stressed hot funds hold 2.6 days of its volume", "").replace("; part of today's hot-fund cluster selloff", "").replace(": forced selling can overshoot and then reverse", "");
+  assert.deepEqual(say(row, false), [NOW], "off = only those three phrases are gone");
+  assert.deepEqual(say(row), [NOW], "off is the default");
+  assert.equal(PICKS_GRADER_FUND_STRESS, false);
+  // A name whose only notable facts were the fund ones gets no line at all.
+  assert.deepEqual(say({ hfp: 2.6, csh: 1 }), []);
+  assert.deepEqual(say({ hfp: 2.6 }, true), [HEAD + "stressed hot funds hold 2.6 days of its volume. These are conditions, not a direction: forced selling can overshoot and then reverse."]);
+  assert.deepEqual(say({ csh: 1 }, true), [HEAD + "part of today's hot-fund cluster selloff. These are conditions, not a direction: forced selling can overshoot and then reverse."]);
+  // Nothing else in the crowd block depends on the switch.
+  const gauges = { cotEsLevZ: -1.4, putCallEquity: 0.7 }, r = { sym: "XYZ", crowd: { sv: 48.2, att: 90 } };
+  assert.deepEqual(crowdGraderLines(r, "call", gauges, null, true), crowdGraderLines(r, "call", gauges, null, false));
+  // The switch reaches the settings module and the stamp only from the env.
+  const read = (env) => JSON.parse(spawnSync(process.execPath, ["--input-type=module", "-e", "const c = await import(process.argv[1]); console.log(JSON.stringify([c.PICKS_GRADER_FUND_STRESS, c.PICKS_GRADER_CONTEXT_VERSION]));", new URL("../lib/top-picks-config.mjs", import.meta.url).href], { env: { ...process.env, ...env }, encoding: "utf8" }).stdout);
+  assert.match(read({})[1], /^2027-01-06-full:.*,gaps,nofunds$/, "new trades are stamped");
+  const back = read({ PICKS_GRADER_FUND_STRESS: "1" });
+  assert.equal(back[0], true);
+  assert.match(back[1], /^2027-01-06-full:.*,gaps$/, "on = the stamp without this change");
+  assert.match(read({ PICKS_CROWD_GRADER: "0" })[1], /,gaps$/, "no tag while the whole crowd block is off");
+  assert.match(read({ PICKS_GRADER_SKIP_MISSING: "0" })[1], /^2027-01-06-full:.*,group,nofunds$/);
+  assert.match(read({ PICKS_GRADER_SKIP_MISSING: "0", PICKS_GRADER_FUND_STRESS: "1" })[1], /^2026-12-22-full:.*,group$/);
+  const row2 = OWNER_SETTINGS.find((d) => d.key === "PICKS_GRADER_FUND_STRESS");
+  assert.ok(row2 && row2.default === false && row2.picks === true && row2.confirm === true && row2.impact === "high" && row2.scope === "build");
 });
 
 ok("grader lines leave out a missing reading instead of showing 0", () => {

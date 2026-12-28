@@ -11,10 +11,11 @@ import { liquidationEventFacts, extractLiquidationFiling, collectLiquidationSec 
 import { buildForcedLiquidationPayload, pledgeStressScore, LIQUIDATION_EVIDENCE_VERSION } from '../lib/forced-liquidation.mjs';
 import { rebalanceTrade, rebalanceFunds, leveragedEtfRebalance, detectClusterSelloff, updateClusterLog, impliedQuarterReturn, bookStats, classifyBook, collapseBookRows,
   hotFundLevel, fundReturnSeries, estimateTopHoldingsMove, updateFundSnapshots, fundPressureState, issuerNameKey, parse13FInfoTableXml, sessionMove,
-  normalizeBookRows, splitAdjustedEndPrices, splitFactor, priceBasisCheck, hotFundStockLinks,
+  normalizeBookRows, splitAdjustedEndPrices, splitFactor, priceBasisCheck, hotFundStockLinks, buildHotFundsView, coveredCompanyKeys, stockOnlyReturn, HOT_FUND_POLICY,
   LEVERAGE_DISTRESS_KEY, LEVERAGE_DISTRESS_STATE_KEY } from '../lib/leverage-distress.mjs';
 import { parse13FDataSetLinks, planHotFundPass, neededPeriods, readZipDirectory, zipEntryStream, tsvRows, parseSecDmy, process13FWindow, selectBooks } from '../lib/hot-funds-sec.mjs';
-import { refreshLeverageDistress } from './refresh-leverage-distress.mjs';
+import { refreshLeverageDistress, emptyLeverageDistress } from './refresh-leverage-distress.mjs';
+import { HOT_FUND_FILERS, HOT_FUND_FILER_KINDS, HOT_FUND_FILERS_CHECKED, hotFundFilerKind } from '../lib/hot-fund-filers.mjs';
 import { isPremiumKey, roleClaimForKey } from '../lib/premium-keys.mjs';
 import { isBakeOwnedKey } from '../lib/data-ownership.mjs';
 import { liquidationFixture, liquidationFixtureBase as b, liquidationFixtureNow as now, liquidationFixtureChain } from './fixtures/forced-liquidation.mjs';
@@ -206,6 +207,66 @@ eq(link.funds >= 1, true); eq(link.pressureFunds, 1); eq(link.sharesHeld, 30e6);
 ok(Number.isFinite(hf.benchmark.qoq));
 ok(out.payload.rebalance.rows.length === 1 && out.payload.rebalance.rows[0].products.length === 2);
 eq(out.payload.clusters.shadow, true);
+
+// Who counts as a fund (2027-01-06): the same books, with one thing changed at
+// a time. The names here are made up; a filer number comes from the table.
+{
+  const NOW = '2026-10-27T20:00:00Z', chains = { ATLS: { ...atlasChain, _bars: [...Array(25)].map((_, i) => ({ t: new Date(Date.UTC(2026, 8, 20 + i)).toISOString().slice(0, 10), c: 140, v: 1e6 })).filter(r => ![0, 6].includes(new Date(r.t).getUTCDay())).concat(atlasChain._bars.filter(r => r.t < '2026-09-01' || r.t > '2026-10-20')).sort((a, b) => a.t.localeCompare(b.t)) } };
+  const fresh = () => structuredClone(out.state.hotFunds);
+  const see = state => {
+    const view = buildHotFundsView({ state, quotes: { ATLS: { price: 130, asOf: NOW, currency: 'USD', low52: 90, high52: 270 } }, now: NOW, chains });
+    return { view, links: hotFundStockLinks(view.funds, ['ATLS'], chains, view.cannotTell.filter(b => b.overLine)) };
+  };
+  const rename = (state, from, to) => { for (const p of Object.values(state.periods)) for (const part of [p.funds, p.returns]) if (part?.[from]) { part[to] = part[from]; delete part[from]; } state.latest.funds[to] = state.latest.funds[from]; delete state.latest.funds[from]; return state; };
+  const base = see(fresh());
+  eq([base.view.funds.length, base.view.leftOut.length, base.links[0].pressureFunds], [1, 0, 1], 'a filer nobody has checked counts as a fund');
+  ok(base.links[0].stressedDaysOfVolume > 20, 'and its shares count as stressed');
+  eq(base.view.filersChecked, HOT_FUND_FILERS_CHECKED); ok(/^\d{4}-\d{2}-\d{2}$/.test(HOT_FUND_FILERS_CHECKED));
+
+  // Every kind in the table, by filer number, padded or not.
+  eq(Object.keys(HOT_FUND_FILERS).sort(), Object.keys(HOT_FUND_FILER_KINDS).sort());
+  const all = Object.values(HOT_FUND_FILERS).flatMap(k => Object.keys(k));
+  eq(new Set(all).size, all.length, 'a filer sits in one kind only'); ok(all.every(c => /^[1-9]\d*$/.test(c)));
+  for (const [kind, filers] of Object.entries(HOT_FUND_FILERS)) {
+    const cik = Object.keys(filers)[0], got = see(rename(fresh(), '1', cik));
+    eq([got.view.funds.length, got.view.counts.flagged, got.links.length], [0, 0, 0], `${kind}: not a fund, so no stock is in stressed hands`);
+    eq(got.view.leftOut.map(f => [f.cik, f.kind, f.label, f.level]), [[cik, kind, HOT_FUND_FILER_KINDS[kind].label, 'alert']]); eq(got.view.counts.leftOut, 1);
+    eq(hotFundFilerKind(cik.padStart(10, '0')).kind, kind); eq(hotFundFilerKind(Number(cik)).kind, kind);
+  }
+  eq(hotFundFilerKind('1'), null); eq(hotFundFilerKind(null), null); eq(hotFundFilerKind(''), null);
+
+  // A company the site covers is that company, table or not; a similar name is not.
+  eq([...coveredCompanyKeys({ X: { fundamentals: { name: 'Atlas Fabrication Inc' } }, Y: {}, Z: { fundamentals: { name: '' } } })], [issuerNameKey('ATLAS FABRICATION INC')]);
+  const own = fresh(); own.periods['2026-06-30'].funds['1'].name = 'ATLAS FABRICATION INC';
+  eq([see(own).view.funds.length, see(own).view.leftOut[0].kind, see(own).links.length], [0, 'company', 0], 'a covered company reporting its own stakes is not a fund');
+  const near2 = fresh(); near2.periods['2026-06-30'].funds['1'].name = 'ATLAS CAPITAL PARTNERS LP';
+  eq(see(near2).view.funds.length, 1, 'a fund with a similar name still counts');
+  // Below the line nothing is listed as left out.
+  const quiet = rename(fresh(), '2', Object.keys(HOT_FUND_FILERS.company)[0]);
+  eq(see(quiet).view.leftOut, []);
+
+  // An option-hedged book: cannot tell. Never flagged, never stressed.
+  eq([base.view.counts.cannotTell, base.view.counts.cannotTellOverLine, base.view.counts.hedgedExcluded], [1, 0, 1]);
+  eq(base.view.cannotTell[0].overLine, false); eq([base.links[0].unknownFunds, base.links[0].unknownShares, base.links[0].unknownDaysOfVolume], [0, 0, 0]);
+  const hedge = fresh(), book = hedge.periods['2026-06-30'].funds['1'].stats; book.callNotional = 9e9; book.putNotional = 8e9;
+  ok(classifyBook(book).hedged);
+  const h = see(hedge);
+  eq([h.view.funds.length, h.view.counts.cannotTell, h.view.counts.cannotTellOverLine, h.view.cannotTell[0].name], [0, 2, 1, 'HOT CAPITAL LP'], 'the hedged book over the line is listed first');
+  ok(h.view.cannotTell[0].stockReturnPct > 100);
+  eq(h.links.map(l => [l.symbol, l.funds, l.pressureFunds, l.stressedShares, l.stressedDaysOfVolume, l.sharesHeld, l.holders.length]), [['ATLS', 0, 0, 0, 0, 0, 0]], 'its shares are not stressed shares');
+  eq([h.links[0].unknownFunds, h.links[0].unknownShares], [1, 30e6], 'stock rows only: the calls are left out'); near(h.links[0].unknownDaysOfVolume, base.links[0].stressedDaysOfVolume, 0.01, 'the same days of volume, in the other column');
+  eq(hotFundStockLinks([], ['ATLS'], chains), []); eq(hotFundStockLinks([], [], chains, h.view.cannotTell), [], 'only our stocks');
+  // A hedged filer from the table is left out, not listed as cannot tell.
+  const both = rename(hedge, '1', Object.keys(HOT_FUND_FILERS['public-money'])[0]), b2 = see(both).view;
+  eq([b2.leftOut.length, b2.leftOut[0].level, b2.counts.cannotTell, b2.counts.hedgedExcluded], [1, null, 1, 2]);
+  // Thin price coverage says nothing about the return.
+  eq(stockOnlyReturn({ ytd: 80, ytdCoverage: 0.4, qoq: 12, coverage: 0.9 }), 12); eq(stockOnlyReturn({ ytd: 80, ytdCoverage: 0.4, qoq: 12, coverage: 0.4 }), null);
+  // The payload the page reads: symbols only on the hedged rows, and an empty build keeps the shape.
+  ok(hf.cannotTell.every(f => Array.isArray(f.held) && !('universe' in f)));
+  const none = emptyLeverageDistress(NOW, 'x').hotFunds;
+  eq([none.leftOut, none.cannotTell, none.counts.leftOut, none.counts.cannotTell, none.counts.cannotTellOverLine], [[], [], 0, 0, 0]);
+  eq(Object.keys(hf.counts).filter(k => !(k in none.counts)), []); ok(HOT_FUND_POLICY.maxListed >= 26);
+}
 
 // Live move and snapshots.
 const top = [{ cusip: 'x', ticker: 'AAA', value: 1000, shares: 10, price: 100 }, { cusip: 'y', ticker: 'BBB', value: 1000, shares: 10, price: 100, putCall: 'PUT' }];
