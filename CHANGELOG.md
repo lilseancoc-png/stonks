@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-28
 
+### Added
+
+- **What drives each stock** (Owner only; $0, no AI call and no download; no pick, grade, gate or engine reads it): a new Owner · Research page and a card at the top of each stock's Overview say what holds the price away from its 200-day average now (the market, its peer group, fundamentals, or a re-pricing with no new numbers), since when, and what did so before. The page also has a board of every covered stock and a list of recent changes of driver. One dated row per stock is saved each session so the labels can be judged later. Switch: `STOCK_DRIVERS`. Spec: `docs/stock-drivers.md`.
+
 ### Changed
 
 - **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)

@@ -102,6 +102,7 @@ const SIDE_NAV_ICONS = {
   spillover: '<circle cx="12" cy="12" r="2.5"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/><path d="M12 2a10 10 0 0 1 10 10"/>',
   quant: '<path d="M18 6.5V4H6l6.5 8L6 20h12v-2.5"/>',
   'valuation-lab': '<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/>',
+  'stock-drivers': '<path d="M4 20V4"/><path d="M4 6h9"/><path d="M4 12h15"/><path d="M4 18h6"/>',
   'quant-labs': '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
   'historical-data': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   'party-tracker': '<path d="M4 20h16M6 20V9M10 20V9M14 20V9M18 20V9M3 9h18M12 3l8 6H4z"/>',
@@ -1114,6 +1115,18 @@ function valuationLabSection() {
     <div class="owner-lab-intro"><div><h3>What is it worth, and what is the market seeing?</h3><p>A price is what the last buyer was willing to pay. This page values a stock eight ways (cash flow, an earnings path, peer multiples, its own past multiples, growth-adjusted P/E, rate-justified earnings power, book value plus excess returns and the analysts' target), blends them with weights you set, and compares the answer with the market price. Move any input (rates, growth, margins, multiples, the market, the dollar, oil, taxes, tariffs, which party holds power) or pick one of 28 environments, and every number updates. Then it works backwards: what today's price assumes, which input matters most, the range of outcomes, how the company compares with last year and with the analysts, and what the analysts or the model may be missing. No AI. Nothing here changes a pick or a grade.</p></div></div>
     <p class="hint" id="valuation-lab-status" role="status" aria-live="polite">The lab loads on first open.</p>
     <div id="valuation-lab-root" class="vl-root"></div>
+  </section>`;
+}
+
+// What drives each stock (2026-12-28, Owner · Research): every stock by the
+// force that put it where it is against its 200-day average. Rendered by
+// scripts/render/stock-drivers-client.mjs from stock-drivers.json.
+function stockDriversSection() {
+  return `<section class="card" id="stock-drivers-section">
+    <header class="card-header"><h2 class="card-title">What drives each stock</h2><span class="card-eyebrow">Owner · which force is in charge</span></header>
+    <div class="owner-lab-intro"><div><h3>One main driver usually sets the price. Which one is it now?</h3><p>Every stock’s distance from its 200-day average is split into four parts that add up: the market, its sector, fundamentals, and the part where the stock was re-priced by itself. The biggest one is in charge until another takes over. This explains a price; it does not forecast one, and no pick, grade or engine reads it.</p></div></div>
+    <p class="hint" id="stock-drivers-status" role="status" aria-live="polite">Loads on first open.</p>
+    <div id="stock-drivers-root"></div>
   </section>`;
 }
 
@@ -2705,6 +2718,9 @@ ${i18nHeadScript()}
   </div>
   <div class="page-pane" id="page-pane-valuation-lab" role="region" aria-labelledby="page-tab-valuation-lab" hidden>
   ${valuationLabSection()}
+  </div>
+  <div class="page-pane" id="page-pane-stock-drivers" role="region" aria-labelledby="page-tab-stock-drivers" hidden>
+  ${stockDriversSection()}
   </div>
   <div class="page-pane" id="page-pane-quant-labs" role="region" aria-labelledby="page-tab-quant-labs" hidden>
   ${quantLabsSection()}
