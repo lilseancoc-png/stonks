@@ -687,7 +687,7 @@ news text test (which must keep the order it started with until it ends in
 January) and the news log are untouched.
 
 Rules only, $0. The prompt is unchanged. Names that had option pages in their
-list may be read once more on the first bake (a few cents). Off is the earlier
+list may be read once more on the first bake (about seven names, about 2 cents). Off is the earlier
 behavior. New record trades carry the change in `newsReadVersion` ("-titles").
 
 ### Facts only Alpaca reports (`NEWS_STORIES_IN_TEXT`, `lib/news-public-text.mjs`)

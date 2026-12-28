@@ -25,6 +25,7 @@ const ADVERTS = [
   "Live Cell Encapsulation - Global Market Size, Share, Growth, and Forecast 2026-2035 Featuring Analysis of Merck",
   "Global AI Supercomputer Market Outlook to 2035: Trends and Competitive Analysis Featuring Meta, IBM, HP",
   "Airborne Surveillance - Capitalize on the $9 Billion Global Market by 2032 Against Airbus, Boeing, Lockheed Martin",
+  "Citizen Services Platforms, Profiling Accenture, IBM, ServiceNow & 70 Other Key Players",
   "AI Edge Computing Presents a $137.7 Billion Global Market Opportunity by 2032 - AWS, Cisco, and Intel Battle for Share",
 ];
 // Real stories that use the same words.
@@ -33,6 +34,7 @@ const REAL = [
   "AMD's Su says AI data-center chip market to reach $1 trillion by 2030",
   "Micron sees HBM market to hit $100 billion by 2028, a 40% CAGR",
   "Nvidia moves to capitalize on $200 billion sovereign AI market",
+  "Palantir points to a $200 billion market opportunity by 2030 - and wants a third of it",
   "IBM expects quantum biz to generate $5B in annual revenue by 2030",
   "Schwab Center for Financial Research Reveals Its 2027 Market Outlook: Between Disruption and Equilibrium",
   "Stock Market Outlook 2027 | Bloomberg Surveillance", "Oil market report 2027 | IEA sees a glut",
