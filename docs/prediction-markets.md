@@ -99,6 +99,7 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
 | `prediction-odds.json` | Public | Tracked contracts by topic with chance, 1 / 7 / 30-day change, a 30-day line, resolve date, venue link, and the covered stocks each can move (with the direction if YES, where the rule sets one); big moves; recently resolved; the market's expected number for coming CPI / jobs / Fed releases and how recent ones came out; `bySymbol` for the stock page strip |
 | `prediction-odds-owner.json` | Owner | The odds tests, the jump log with what stocks did next, the run-up watch, open Top Picks trades with linked odds moving, per-name shadow values, untracked candidates |
 | `prediction-odds-state.json` | Owner, internal | Every tracked contract's daily (16:00 ET) and hourly history, and the release guesses. Read before the bake wipes `data/` (`OPTIONAL_BAKE_KEYS`). Never served by the MCP |
+| `earnings-odds.json`, `earnings-odds-state.json` | Owner | Kalshi's contracts on company revenue, profit per share and guidance (2026-12-28), read from this tracker's own daily list without a call of their own and shown on the Earnings Forecast page. They are not tracked contracts: no link, shadow input or test here reads them. See [earnings-forecast.md](earnings-forecast.md) |
 
 ## What is tracked
 
@@ -240,6 +241,7 @@ Verdicts: `holds`, `odds-lead`, `run-up-follows` (pass); `odds-echo`,
 |---|---|---|
 | `PREDICTION_TRACKER=0` | repo variable (`daily.yml`), Owner Settings | No venue reads; the prior files carry forward (public file marked stale) |
 | `PICKS_ODDS_GRADER=1` | repo variable, Owner Settings (Engine hooks, off by default, needs a confirm) | Adds linked odds lines to the AI grader prompt |
+| `KALSHI_EARNINGS=0` | Owner Settings | No contracts on company results are saved; the last files carry forward |
 | `SPORTS_KALSHI=0` | repo variable (`sports-data.yml`) | Skips the Kalshi sports reads |
 
 ## Tests

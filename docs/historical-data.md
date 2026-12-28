@@ -82,6 +82,8 @@ every bake. The two ICE credit spreads the Bottom tracker needs
 (`BAMLH0A0HYM2`, `BAMLC0A0CM`) ride the same once-a-day refresh as
 `SHARED_FRED_EXTRA`; FRED publishes only about three years of them, so they
 are kept whenever a download has rows and never appear in the coverage list.
+Twelve monthly exchange rates (`EXUSEU`, `EXJPUS` and ten more, 2026-12-28)
+ride the same list, last, for the Earnings Forecast's own-currencies rule.
 With `FRED_API_KEY` set, FRED downloads use the official API first.
 
 Pattern lab's index seasonality (months, weekdays, turn of month, expiration

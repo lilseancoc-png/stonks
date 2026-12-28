@@ -78,6 +78,18 @@ odds.harvestListing(state, { events: [], series: new Map(), universe: COVERED, d
 ok(state.listed.complete && Object.keys(state.series).length === 4 && Object.keys(state.events).length === 2, 'an empty answer takes nothing away');
 odds.harvestListing(state, { events: [nflx], series: SERIES, universe: COVERED, date: '2027-01-11', complete: true, nowMs: NOW + 9000000 });
 same(state.events['KXNFLXREV-26Q4'].days.length, 1, 'one row a day');
+{
+  const s = structuredClone(state);
+  odds.harvestListing(s, { events: [], series: new Map([['KXAAPLREV', { title: 'Apple total revenue' }]]), universe: COVERED, date: '2027-01-12', complete: true, nowMs: NOW + DAY });
+  same(Object.keys(s.series).length, 4, 'a day when half of the series list failed keeps the names already known');
+  odds.harvestListing(s, { events: [], series: SERIES, universe: ['AAPL'], date: '2027-01-13', complete: true, nowMs: NOW + 2 * DAY });
+  same(Object.keys(s.series), ['KXAAPLREV'], 'a company the site stops covering is dropped');
+  const long = odds.emptyEarningsOdds();
+  for (let i = 0; i < 160; i++) odds.harvestListing(long, { events: [nflx], series: SERIES, universe: COVERED, date: 'x' + i, complete: true, nowMs: NOW - (160 - i) * DAY });
+  const days = long.events['KXNFLXREV-26Q4'].days;
+  same([days.length, days.filter((r) => r.steps).length, days[0].mid === days.at(-1).mid], [140, 10, true], 'at most 140 days, every step for the newest ten, the middle for all');
+  ok(JSON.stringify(long).length < 40000, `a season of one ladder stays small (${JSON.stringify(long).length} characters)`);
+}
 
 // --- the slow reads ---
 const reports = { AAPL: '2027-01-14', NFLX: '2027-01-20' };

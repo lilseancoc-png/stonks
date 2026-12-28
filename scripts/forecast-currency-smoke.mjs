@@ -11,13 +11,15 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { placeOf, currencySplit, keepSplit, splitAt, currencyRates, currencyShift, isChipCompany, CURRENCY_SERIES, CURRENCY_FRED_IDS, CURRENCY_MAX_SHIFT, CURRENCY_SPLITS_KEPT } from '../lib/forecast-currency.mjs';
 import { companyOrigins, buildHistoryLab, growthRules, LAB_MODELS } from '../lib/earnings-forecast-lab.mjs';
-import { selectCohort, FORECAST_KEY } from '../lib/earnings-forecast.mjs';
+import { selectCohort, FORECAST_KEY, makeObservation } from '../lib/earnings-forecast.mjs';
 import { SHARED_FRED_IDS } from '../lib/historical-sources.mjs';
 import { OWNER_SETTINGS } from '../lib/owner-settings.mjs';
 import { isPremiumKey, roleClaimForKey } from '../lib/premium-keys.mjs';
-import { valuationGraderLines } from '../lib/grader-context.mjs';
+import { buildValuationLab, valuationLabFactory } from '../lib/valuation-lab.mjs';
+import { attachUmbrella } from '../lib/valuation-umbrella.mjs';
+import { valuationFixture } from './valuation-lab-smoke.mjs';
 import { prepareEarningsForecast, readForecastState } from './refresh-earnings-forecast.mjs';
-import { graderContextBuilder, buildThesisUserMessage } from './build.mjs';
+import { graderContextBuilder, graderFullPictureBuilder, buildThesisUserMessage } from './build.mjs';
 import { entryPolicyFixture } from './entry-policy-smoke.mjs';
 import { historyUniverse, currencyFred, currencyScale } from './fixtures/earnings-forecast-history.mjs';
 
@@ -203,8 +205,36 @@ const origins = originsOf(planted), prior = { winner: { id: 'latest', label: 'La
     compared++;
   }
   eq(compared, symbols.length * 2, 'every company, both sides');
-  const inner = (r, s) => valuationGraderLines({ sym: s, data: { spot: 100 } }, 'call', { calc: { value: 110, used: ['Peers'] }, row: { symbol: s, story: { ourForecast: get(r, s).forecast.outputs } } });
-  ok(symbols.every((s) => inner(on, s).length > 0 && JSON.stringify(inner(on, s)) === JSON.stringify(inner(off, s))), 'the valuation lines it reads do not carry the forecast');
+  // And over time: new rates freeze extra forecasts with the rule on, then a
+  // quarter is reported and scored. What the base rule learns from its own
+  // results, and so the grader's text, must not see any of it.
+  const later = (days) => new Date(Date.parse(asOf) + days * 86400000).toISOString();
+  const withResult = (st, [from, start, end], day) => { const x = structuredClone(st), filed = later(day - 1).slice(0, 10), seen = later(day); for (const s of symbols) x.observations[s].push(...x.observations[s].filter((o) => o.end === from).map((o) => makeObservation({ ...o, id: undefined, start, end, value: o.metric === 'dilutedShares' ? o.value : o.value * 1.03, accession: end + s, filed, availableAt: seen, firstSeenAt: seen }))); return x; };
+  const walk = async (opts) => {
+    const at = (day, st) => run({ ...opts, now: () => later(day) }, st), one = await at(0, state);
+    const two = await at(45, withResult(one.state, ['2026-06-30', '2026-07-01', '2026-09-30'], 37)), three = await at(52, two.state);
+    return [one, two, three, await at(86, withResult(three.state, ['2026-09-30', '2026-10-01', '2026-12-31'], 80))];
+  };
+  const onWalk = await walk({}), offWalk = await walk({ currencyStep: false }), noneWalk = await walk({ promoteWinner: false });
+  ok(onWalk[2].state.runs.length > onWalk[1].state.runs.length && offWalk[2].state.runs.length === offWalk[1].state.runs.length, 'a new month of rates freezes extra forecasts only with the rule on');
+  ok(onWalk[3].state.evaluations.length > offWalk[3].state.evaluations.length && offWalk[3].state.evaluations.length > offWalk[1].state.evaluations.length, 'two quarters are reported and scored, the extra forecasts too');
+  onWalk.forEach((r, i) => { for (const s of symbols) for (const side of ['call', 'put']) ok(message(r, s, side) === message(offWalk[i], s, side) && message(r, s, side) === message(noneWalk[i], s, side) && /SITE EARNINGS FORECAST/.test(message(r, s, side)), `${s} ${side}, step ${i + 1}: the grader reads the same words over time`); });
+  // The other way in: the grader also reads the previous Valuation lab file,
+  // whose rows carry our forecast. The whole path is run here (rows, umbrella,
+  // the grader's block) with today's forecast and one far away from it.
+  const fx = valuationFixture(), far = structuredClone(fx.earningsForecast);
+  for (const c of far.companies) for (const k of ['revenue', 'eps', 'netIncome']) if (c.forecast?.outputs?.[k] != null) c.forecast.outputs[k] *= 1.4;
+  const at = '2026-11-30T16:00:00Z', lab = (earningsForecast) => {
+    const file = buildValuationLab({ chains: fx.chains, symbols: Object.keys(fx.chains), sectors: fx.sectors, industries: {}, bands: fx.bands, scenarioEngine: fx.scenarioEngine, grades: fx.grades, earningsForecast, builtAtIso: at });
+    attachUmbrella(file, valuationLabFactory(), { chains: fx.chains, ctx: { recessionOdds: 30 }, nowMs: Date.parse(at) });
+    return file;
+  };
+  const plainLab = lab(fx.earningsForecast), moved = lab(far), names = Object.keys(plainLab.rows);
+  ok(names.some((s) => JSON.stringify(plainLab.rows[s]) !== JSON.stringify(moved.rows[s])), 'the forecast does reach the Valuation lab file');
+  const block = (file, s, side) => graderFullPictureBuilder({ builtAtIso: at, graderInputs: { valuation: { rows: file.rows, builtAtIso: at } } }, [], { news: false, valuation: true, market: false, engines: false, history: false, memory: false })({ sym: s, data: fx.chains[s] }, side);
+  let blocks = 0;
+  for (const s of names) for (const side of ['call', 'put']) { const text = block(plainLab, s, side); if (/VALUATION ON/.test(text)) blocks++; ok(text === block(moved, s, side), s + ' ' + side + ': the valuation lines the grader reads do not move with the forecast'); }
+  ok(blocks > 0 && names.some((s) => /umbrella value/.test(block(plainLab, s, 'call'))), 'with real valuation and umbrella lines to compare');
 }
 
 // --- switch and access -------------------------------------------------------------------------------------

@@ -196,7 +196,7 @@ with its own promotion rule.
 ## History test (2026-11-16)
 
 The **History test** view replays every stored quarter of every listed company
-and scores eight revenue rules on it. No AI call, no paid source and no new
+and scores nine revenue rules on it. No AI call, no paid source and no new
 download: it reads the filed numbers the forecast already stores, plus two
 free FRED series from the shared long-history cache (factory output `INDPRO`,
 the broad dollar `DTWEXBGS`). Code: `lib/earnings-forecast-lab.mjs` (pure),
@@ -220,12 +220,14 @@ picks up at its next weekly SEC re-check.
 | Recent growth weighted | Candidate | The last four rates, newest counted most |
 | Growth trend | Candidate | The newest rate plus the change from the one before |
 | Current rule plus drivers | Candidate | The current rule moved by three numbers known before the result: how companies that already reported that quarter came in against their own forecasts, the change in factory output, and the dollar against a year ago. Weights are refitted before every quarter on earlier quarters only |
+| Latest growth plus own currencies | Candidate (2026-12-28) | Latest growth moved by what the company's own currencies do to its reported sales: see "The currency rule" below. Chip companies are left out |
 | Pick the best so far | Check only | Before each quarter, uses whichever rule had the smallest miss so far. It tests the choosing itself and is never used |
 
 **When a candidate replaces the current rule.** It needs 100 or more
 company-quarters over 12 or more calendar quarters, a smaller average miss than
 the current rule on the same quarters, a t value (quarters as the unit, so one
-bad season counts once) at or above the bar for four tries (2.50), and a
+bad season counts once) at or above the bar for five tries (2.58; it was 2.50
+for four before the currency rule), and a
 smaller miss in both halves of the history. Among the rules that pass, the one
 with the largest improvement is used. Once in use it stays while it is still
 ahead with t at or above 1, so it does not flip back and forth. With too
@@ -302,8 +304,106 @@ run also showed that a bank filing only net revenue
 last in the revenue list, so total revenue still wins when both are filed.
 
 Tests: `node scripts/earnings-forecast-lab-smoke.mjs` (logic, 120 checks) and
-`node scripts/earnings-forecast-history-browser.mjs` (page, 76 checks), both on
+`node scripts/earnings-forecast-history-browser.mjs` (page, 109 checks), both on
 made-up companies from `scripts/fixtures/earnings-forecast-history.mjs`.
+
+### The currency rule (2026-12-28)
+
+A company that sells in euros reports fewer dollars when the euro falls. Growth
+already carries last quarter's currency move, so the rule adds only the change:
+
+`forecast = latest growth forecast x (1 + this quarter's effect - last quarter's effect)`
+
+where an effect is the sum over the company's currencies of its share of sales
+times that currency's move against a year ago (`currencyShift`, capped at 15%).
+
+- **Shares** come from the sales by country or region each company files, which
+  the build already downloads for the "Business & factors" view
+  (`lib/forecast-currency.mjs`, `placeOf` reads the filed names). A place with
+  no currency of its own ("Other international", "EMEA") uses the broad dollar.
+  A split is used only when its lines add up to filed revenue. Every split is
+  kept with its filing date from now on (`currencySplits` in the state file).
+- **Rates** are twelve monthly FRED series (`EXUSEU`, `EXJPUS`, ...) plus the
+  broad dollar already in use, read through the shared long-history cache after
+  everything else that cache holds. A month that is not over uses the month
+  before.
+- **Chip companies are left out** (`isChipCompany`): their contracts are priced
+  in dollars, and the test before the build found no gain on them.
+- **It must beat Latest growth too.** Beating the current rule would only show
+  that Latest growth is good. So on the companies it touches it must also be
+  closer than Latest growth, in both halves, at the same t bar (`vsLatest`).
+  Only then can it be in use; every other company keeps Latest growth. If it
+  steps back or is switched off, Latest growth returns with its own start date.
+- **What it changes.** The Owner page's revenue forecast (and the EPS that
+  follows) for those companies, nothing else. The Top Picks grader reads the
+  numbers from before the history test, as before: its text is the same byte
+  for byte with the rule on, off or not in use, also after new monthly rates
+  freeze extra forecasts and two quarters are reported and scored. The grader's
+  other way in, the previous Valuation lab file, is checked too: its rows carry
+  our forecast as text, but none of the values the grader reads move with it
+  (`scripts/forecast-currency-smoke.mjs`, every company, both sides).
+- **Switch.** Owner Settings → Data & desks → "Earnings Forecast: count
+  each company's own currencies" (`EARNINGS_FORECAST_CURRENCY`, on by default). Off removes the
+  rule from the test and the bar goes back to four tries.
+
+**What the tests showed.** Before the build, on filed sales by country: the
+average miss fell from 10.08% to 9.83% on our own 46 companies (t 2.6), and
+from 8.6% to 8.4% on 495 wider ones on top of Latest growth (t 4.0). With the
+lab code itself on ten of the page's companies (377 quarters), Latest growth
+missed by 6.3% on average and the currency rule by 6.0% (t 4.1, 2.58 needed),
+ahead in both halves. **Most of that is the dollar in general.** On our 46
+companies about half of the gain was; on these ten, the same foreign share for
+every company and the broad dollar alone gave 0.23 of the 0.29-point gain, and
+each company's own foreign share with the broad dollar gave 0.28. So a
+company's own currencies add little beyond how much it sells abroad. With the
+sign turned round the rule did worse than Latest growth (t -7.4), and with
+rates a year out of step too (t -3.3), so it is not a fluke of adding a term.
+The same signal did not predict stock returns (0.10% a month, t 0.8), so it
+stays out of every score.
+
+**Limits.** Older quarters are replayed with the newest split, because older
+splits were not stored; hedges are not counted; and the rates are monthly
+averages, not the rates a company books at.
+
+### Kalshi's contracts on company results (2026-12-28)
+
+Kalshi lists contracts such as "Will Netflix's revenue be above $13.4 billion in
+Q4 2026?" for about 49 of the companies this site covers: revenue, profit per
+share, and revenue, capital spending or EBITDA guidance. Each step's price is
+the market's chance, so a row of steps gives a middle (50%) and a likely range
+(the 75% and 25% points). The Forecast view shows them beside analysts and our
+forecast for the same quarter, and the **Kalshi contracts** view lists every
+covered company, every step, the change over a week and how close they came.
+
+- **Context only.** No grade, pick, engine, forecast, shadow input or AI prompt
+  reads them. Owner-only files: `earnings-odds.json` (the page) and
+  `earnings-odds-state.json` (daily history).
+- **No extra call for the daily look.** `updatePredictionState` hands its own
+  downloaded list to `harvestListing` (`onKalshiListing`); the tracker's
+  contracts, state, files and calls are the same with and without it. One day's
+  list can be read over several builds, so the saver only adds.
+- **Slow reads.** At most 20 a build, two seconds apart, one at a time, after
+  Top Picks and only on builds that do not run it, never when Kalshi refused
+  something earlier in the build, and none after the first refusal: results of
+  ladders that left the list, then companies reporting within ten days that a
+  completely read list did not show (`readMissing`).
+- **Storage.** One row per ladder and day: every step for the newest ten days,
+  then the middle, range, volume and analysts for 140 (the dated archive keeps
+  each day's full copy).
+- **Reading a ladder.** Chances are the middle of bid and ask (no more than 20
+  cents apart); steps that cross are averaged. "Thin" means fewer than 1,000
+  contracts traded or an average gap over 10 cents. Kalshi settles profit per
+  share on the GAAP figure while analysts forecast adjusted profit, so those two
+  are shown but never scored against each other. Guidance contracts also pay
+  nothing when no guidance is given, so they get no middle.
+- **The score** compares the last look on a day before the contract closed, for
+  Kalshi and for analysts, with the revenue Kalshi settled on. Judge it after
+  February's reports.
+- **Switch.** Owner Settings → Data & desks → "Kalshi contracts on company
+  results" (`KALSHI_EARNINGS`, on by default). Off keeps the last files.
+
+Tests: `node scripts/forecast-currency-smoke.mjs` (297 checks) and
+`node scripts/earnings-odds-smoke.mjs` (82 checks), both offline.
 
 ## Cost and controls
 
