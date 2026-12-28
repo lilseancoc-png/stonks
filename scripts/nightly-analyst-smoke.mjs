@@ -127,12 +127,13 @@ eq(cleanNote(parseNote("no json here")), null, "no JSON, no note");
 eq(cleanNote({ headline: "h", findings: [] }), null, "no findings, no note");
 
 // --- the run, against a fake API -----------------------------------------------------
-function fakeApi(replies, { deleteStatus = 200 } = {}) {
+function fakeApi(replies, { deleteStatus = 200, refuseOnce = "" } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), method: init.method, headers: init.headers, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
     if (init.method === "DELETE") {
       if (!deleteStatus) throw new TypeError("fetch failed");
+      if (refuseOnce && String(url).endsWith(refuseOnce)) { refuseOnce = ""; return new Response("{}", { status: 500 }); }
       return new Response("{}", { status: deleteStatus });
     }
     if (String(url).endsWith("/v1/files")) return Response.json({ id: "file_1" });
@@ -198,6 +199,27 @@ const paused = { stop_reason: "pause_turn", container: { id: "cont_1" }, usage: 
 for (const deleteStatus of [500, 0]) {
   const run = await runAnalyst(pack, { apiKey: "k", fetchImpl: fakeApi([final], { deleteStatus }).fetchImpl, usageOf });
   eq([run.status, run.fileDeleted], ["ok", false], "a delete that fails keeps the note and is reported");
+}
+// Files Claude's own code saved: listed in the command's result, no expiry.
+{
+  const saved = (...ids) => ({ type: "bash_code_execution_tool_result", tool_use_id: "s1", content: { type: "bash_code_execution_result", stdout: "", return_code: 0, content: ids.map((file_id) => ({ type: "bash_code_execution_output", file_id })) } });
+  const failedCode = { type: "bash_code_execution_tool_result", tool_use_id: "s9", content: { type: "bash_code_execution_tool_result_error", error_code: "unavailable" } };
+  const p2 = { ...paused, content: [...paused.content, saved("file_a", "file_b"), failedCode] }, f2 = { ...final, content: [saved("file_b", "file_1", "file_c"), ...final.content] };
+  const deletes = (api) => api.calls.filter((c) => c.method === "DELETE").map((c) => c.url.split("/").pop()).sort();
+  const go = (api, extra = {}) => runAnalyst(pack, { apiKey: "k", fetchImpl: api.fetchImpl, usageOf, ...extra });
+  let api = fakeApi([p2, f2]), run = await go(api);
+  eq([run.status, run.fileDeleted, run.filesMade, run.filesMadeDeleted], ["ok", true, 3, 3], "files Claude made in any request are deleted and counted");
+  eq(deletes(api), ["file_1", "file_a", "file_b", "file_c"], "each once, the upload not counted as one of them");
+  api = fakeApi([p2, f2], { refuseOnce: "file_b" }); run = await go(api);
+  eq([run.filesMadeDeleted, deletes(api).filter((id) => id === "file_b").length], [3, 2], "a refused delete gets a second try");
+  run = await go(fakeApi([p2, f2], { deleteStatus: 500 }));
+  eq([run.status, run.fileDeleted, run.filesMade, run.filesMadeDeleted], ["ok", false, 3, 0], "deletes that keep failing are reported and keep the note");
+  api = fakeApi([{ ...p2, usage: { usd: 0.6 } }]); run = await go(api, { maxUsd: 0.5 });
+  eq([run.status, run.filesMadeDeleted], ["over-cap", 2], "a run stopped at the cap still cleans up");
+  api = fakeApi([{ events: eventsOf(p2).slice(0, -2) }]); run = await go(api);
+  eq([run.status, deletes(api)], ["failed", ["file_1", "file_a", "file_b"]], "so does an answer that was cut off");
+  run = await go(fakeApi([paused, final]));
+  eq([run.filesMade, run.filesMadeDeleted], [0, 0], "a normal run made none");
 }
 {
   const api = fakeApi([final]);

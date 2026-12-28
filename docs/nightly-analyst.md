@@ -50,6 +50,13 @@ sections and field names. The uploaded file is deleted when the run ends, and
 the run's log line says whether that worked. It also carries a one-hour expiry
 (`fileTtlSec`), so a failed delete never leaves it there.
 
+A file Claude's own code saves to its output folder would go to our Files
+storage too, with no expiry. The prompt never asks for one, and the run
+deletes any that a result lists (`madeFileIds`, two tries each) and counts
+them in the log line. An answer cut off mid-stream can only clean up the files
+it had already reported. The code container is separate: Anthropic can keep
+its data, our rows included, for up to 30 days, and nothing here shortens that.
+
 ## The run
 
 `runAnalyst` sends one Messages API request to Claude Sonnet 5.5 at medium

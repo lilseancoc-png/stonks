@@ -100,5 +100,6 @@ console.log(
   `$${(Number(run.usd) || 0).toFixed(4)}` +
   (note ? `, ${note.findings.length} finding(s), ${note.charts.length} chart(s)` : "") +
   (run.status === "ok" ? "" : `; ${run.why}`) +
-  (run.fileDeleted == null ? "" : run.fileDeleted ? "; uploaded file deleted" : "; uploaded file NOT deleted, it expires within the hour"),
+  (run.fileDeleted == null ? "" : run.fileDeleted ? "; uploaded file deleted" : "; uploaded file NOT deleted, it expires within the hour") +
+  (!run.filesMade ? "" : `; ${run.filesMadeDeleted} of ${run.filesMade} file(s) Claude made deleted` + (run.filesMadeDeleted < run.filesMade ? ", the rest stay in our Anthropic Files storage until deleted by hand" : "")),
 );
