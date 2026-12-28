@@ -35,7 +35,7 @@ A group change moves the labels from that day on. Raise `STOCK_DRIVERS_VERSION` 
 - `stock-drivers-log.json` (Owner only, archived): one row per stock a session, the label as it was known that evening. The first write wins. It keeps 400 sessions and never fills an old gap.
 - `research/stock-drivers/estimate-history-seed.json`: weekly estimates from before the site saved its own (DoltHub `post-no-preference/earnings`, CC BY-SA 4.0), joined to the site's own rows where those begin.
 
-Only finished sessions are read. A stock with fewer than 220 is listed as too new. A failure keeps the stored files. Build logs print counts only, because they are public.
+Only finished sessions are read. A stock with fewer than 220 is listed as too new. A failure keeps the stored files. A record that is there but can't be read is never written over; the page says it needs a repair. Build logs print counts only, because they are public.
 
 **Switch:** `STOCK_DRIVERS=0` (Owner Settings → Research). The page says it is off, the card disappears, and sessions while it is off are missing from the record for good.
 

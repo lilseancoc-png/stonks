@@ -73,7 +73,7 @@ export function renderStockDriversJs() {
   function drvEnds(x){
     var next = x.next && x.held > 1 ? ' Next results: ' + escapeHtml(drvDate(x.next)) + '.' : '';
     if (x.deal) return 'The deal closes, changes or breaks.' + next;
-    var t = ['The market turns.' + (x.gap < 0 ? ' In our test, falls led by the market were the ones where the price itself came back most.' : ''),
+    var t = ['The market turns.',
       'Its group turns, or its own results pull it away from the group.',
       'The next results report, or a change in analysts’ estimates.',
       'A results report puts numbers behind the move, or the reason for it settles.',
@@ -240,7 +240,7 @@ export function renderStockDriversJs() {
       '<li>Re-priced is the rest: the stock moved by itself with no new numbers. That can be a narrative, money flows or the chart. The page does not name which: it lists the biggest days and the saved stories that point the same way.</li>' +
       '<li>The driver is the part that is at least 40% of all four and 10 points ahead of the next.</li>' +
       '<li>Confidence says how clear the lead is: Low when the part is under half of all four, a change is under way, or one name in the group decides the answer. It is not a tested chance.</li>' +
-      '<li>The labels are saved each session so they can be judged later: ' + (log.sessions || 0) + ' session' + (log.sessions === 1 ? '' : 's') + ' so far' + (log.start ? ', since ' + escapeHtml(drvDate(log.start)) : '') + (drvFin(log.perYear) ? ', ' + log.perYear + ' changes a year per stock (4 to 5 expected)' : '') + '.</li>' +
+      '<li>' + (log.unreadable ? 'The saved record of labels could not be read at this build, so nothing was added to it. It needs a repair.' : 'The labels are saved each session so they can be judged later: ' + (log.sessions || 0) + ' session' + (log.sessions === 1 ? '' : 's') + ' so far' + (log.start ? ', since ' + escapeHtml(drvDate(log.start)) : '') + (drvFin(log.perYear) ? ', ' + log.perYear + ' changes a year per stock (4 to 5 expected)' : '') + '.') + '</li>' +
       '<li>' + escapeHtml(d.sources || '') + '</li></ul></details></section></div>';
     drvRenderStock();
   }

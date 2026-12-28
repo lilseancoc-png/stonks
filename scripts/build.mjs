@@ -33522,6 +33522,14 @@ async function writeHeatmapFile(chains, builtAtIso, priorEodSummary = null, prio
   };
 }
 
+// The saved record: null when there is none yet, false when the file is there
+// but can't be read. A false one is never written over (400 sessions sit in it).
+export async function readStockDriversLog(dataDir = DATA_DIR) {
+  try {
+    const log = JSON.parse(await readFile(resolve(dataDir, STOCK_DRIVERS_LOG_KEY), "utf8"));
+    return log?.days && typeof log.days === "object" && !Array.isArray(log.days) ? log : false;
+  } catch (err) { return err?.code === "ENOENT" ? null : false; }
+}
 // The driver files. Runs after the wide list is written, because most peer
 // groups hold names from it. Reads only what this build already has.
 export async function writeStockDriverFiles({ chains, earningsStore = null, estimates = null, builtAtIso, priorLog = null, dataDir = DATA_DIR, env = process.env }) {
@@ -33552,13 +33560,15 @@ export async function writeStockDriverFiles({ chains, earningsStore = null, esti
       }),
     });
     if (!out) { console.log(`[stock-drivers] no price history this build; the stored copy is left as it was`); return null; }
-    const { log, added } = updateDriversLog(priorLog, out.days, { builtAt: builtAtIso });
-    out.file.log = driversLogCheck(log);
+    const unreadable = priorLog === false;
+    const { log, added } = unreadable ? { log: null, added: 0 } : updateDriversLog(priorLog, out.days, { builtAt: builtAtIso });
+    out.file.log = unreadable ? { unreadable: true } : driversLogCheck(log);
+    if (unreadable) console.warn(`[stock-drivers] the saved record is there but can't be read; nothing is written over it`);
     const json = JSON.stringify(out.file);
     await writeFile(resolve(dataDir, STOCK_DRIVERS_KEY), json, "utf8");
     if (added) await put(STOCK_DRIVERS_LOG_KEY, log);
     // Counts only: build logs are public.
-    console.log(`wrote data/${STOCK_DRIVERS_KEY} — ${Object.keys(out.file.stocks).length} names (${out.file.skipped.length} without enough history), ${json.length} bytes; record: ${added} row(s) added, ${out.file.log.sessions} session(s)`);
+    console.log(`wrote data/${STOCK_DRIVERS_KEY} — ${Object.keys(out.file.stocks).length} names (${out.file.skipped.length} without enough history), ${json.length} bytes; record: ${added} row(s) added, ${out.file.log.sessions ?? "unknown"} session(s)`);
     return out;
   } catch (err) {
     console.warn(`[stock-drivers] skipped — ${String(err?.message || err).split("\n")[0]}`);
@@ -42398,7 +42408,7 @@ async function main() {
   // ahead, graded when they pass. Read before the wipe like the rest.
   const forwardCallsPrev = await readPriorDataJson(FORWARD_CALLS_KEY);
   // The driver record (one row a session): read before the wipe.
-  const stockDriversLogPrev = await readPriorDataJson(STOCK_DRIVERS_LOG_KEY);
+  const stockDriversLogPrev = await readStockDriversLog();
   // Event desk suggestions (lib/event-suggest.mjs): the Owner's approve /
   // skip (request-time, hydrated) and the Webull held sizes for the protect
   // rule (the ledger and its report reset, both request-time), read before

@@ -256,7 +256,7 @@ await t("the page's file: every stock whole, small, and the page only draws it",
 
 await t("the build step: files, switch, failure, and a public log without a single stock name", async () => {
   const { mkdtemp, readFile, readdir, rm, writeFile } = await import("node:fs/promises"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
-  const { writeStockDriverFiles } = await import("./build.mjs");
+  const { writeStockDriverFiles, readStockDriversLog } = await import("./build.mjs");
   const { bars } = madeUpDrivers(), dir = await mkdtemp(join(tmpdir(), "drivers-")), said = [], real = [console.log, console.warn];
   const chains = Object.fromEntries(["SPY", "NVDA", "CSCO", "NKE", "ZS", "WMT", "CRWD", "PANW", "FTNT", "OKTA"].map((s) => [s, { marketState: "REGULAR", _patternBars: [...bars[s], { t: "2026-12-28", c: 1, v: 1 }], fundamentals: { name: s }, earningsHx: { events: [], next: { date: "2027-02-01" } }, ivRank: { iv: 0.4, mean: 0.5 } }]));
   const run = async (o = {}) => { console.log = console.warn = (m) => said.push(String(m)); try { return await writeStockDriverFiles({ chains, builtAtIso: "2026-12-28T16:00:00Z", dataDir: dir, env: {}, ...o }); } finally { [console.log, console.warn] = real; } };
@@ -270,6 +270,17 @@ await t("the build step: files, switch, failure, and a public log without a sing
     // Later the same day: the page file is new, the record is not touched.
     await rm(join(dir, "stock-drivers-log.json")); await run({ priorLog: log });
     assert.deepEqual(await readdir(dir), ["stock-drivers.json"], "no new row, no write");
+    // A record that is there but can't be read is never written over: the page
+    // is still new and says so. None at all is a first run and starts one.
+    assert.equal(await readStockDriversLog(dir), null);
+    for (const bad of ["", "{\"days\":{\"2026-12-23\":", "null", "[]", "{\"v\":1}", "{\"days\":[]}"]) {
+      await writeFile(join(dir, "stock-drivers-log.json"), bad);
+      const prior = await readStockDriversLog(dir); assert.equal(prior, false, bad);
+      const out = await run({ priorLog: prior }); assert.equal(Object.keys(out.file.stocks).length, 9);
+      assert.equal(await readFile(join(dir, "stock-drivers-log.json"), "utf8"), bad); assert.deepEqual((await read("stock-drivers.json")).log, { unreadable: true });
+    }
+    await writeFile(join(dir, "stock-drivers-log.json"), JSON.stringify(log)); assert.deepEqual(await readStockDriversLog(dir), log);
+    await rm(join(dir, "stock-drivers-log.json"));
     // Off: the page says so and the record stays where it is.
     await run({ env: { STOCK_DRIVERS: "0" }, priorLog: log }); assert.equal((await read("stock-drivers.json")).off, true); assert.equal((await readdir(dir)).length, 1);
     // Nothing usable, or broken input: no throw and the stored copy stays.

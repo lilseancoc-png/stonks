@@ -80,6 +80,15 @@ try {
     const s = await open({ tab: 'stock', extra: '&s=NVDA' }); await s.page.waitForSelector('#stp-tab-body .stp-returns'); assert.ok(await s.page.locator('#stp-driver').isHidden()); await s.context.close();
   }
   // A public visitor.
+  // A daily record that can't be read: the page works and says so.
+  {
+    answer = { ...file, log: { unreadable: true } };
+    const t = await open({ width: 1440, theme: 'light', extra: '' });
+    await t.page.waitForSelector('#drv-one .drv-title');
+    assert.match(await t.page.locator('#stock-drivers-root').textContent(), /record of labels could not be read at this build[\s\S]*needs a repair\./);
+    assert.ok(!/sessions? so far/.test(await t.page.locator('#stock-drivers-root').textContent()));
+    await t.context.close();
+  }
   answer = file; owner = false; site.asks.data.length = 0;
   const pub = await open({ extra: '&symbol=NVDA' }); assert.ok(await pub.page.locator('#page-pane-stock-drivers').isHidden()); await pub.context.close();
   const ps = await open({ tab: 'stock', extra: '&s=NVDA' }); await ps.page.waitForSelector('#stp-tab-body .stp-returns');
