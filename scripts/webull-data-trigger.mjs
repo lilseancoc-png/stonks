@@ -41,11 +41,12 @@ else {
   const c = createTastyClient({ creds: parseTastyCredentials(process.env), maxCalls: 6 });
   if (!c.ready) say("tastytrade", "no login on GitHub");
   else {
+    try { const m = await c.marketMetrics(["SPY"]); say("tastytrade", `volatility read ${Object.keys(m?.rows || m || {}).length ? "returned" : "empty"}`); } catch (err) { say("tastytrade", `volatility read failed: ${code(err)}${/token exchange/i.test(err.message) ? " at the login step" : ""}`); }
     const opts = [tastyOptionSymbol("NVDA", "2027-01-15", "call", 200), tastyOptionSymbol("SPY", "2027-01-15", "call", 700)];
     const r = await c.quotes({ equity: ["NVDA", "SPY"], option: opts });
     const age = (s) => { const t = Date.parse(r.rows?.[s]?.updatedAt || ""); return Number.isFinite(t) ? `${Math.round((Date.now() - t) / 3600000)} h old` : "no time"; };
     for (const s of ["NVDA", "SPY", ...opts]) say("tastytrade", `${s.trim().length > 6 ? "option" : "stock"} quote ${r.rows?.[s] ? `returned, ${age(s)}` : "missing"}`);
-    say("tastytrade", `errors: ${(r.errors || []).map((e) => code({ message: e, name: /token|login/i.test(e) ? "login failed" : "request failed" })).join("; ") || "none"}`);
+    say("tastytrade", `errors: ${(r.errors || []).map((e) => code({ message: e, name: "failed" }) + (/token exchange/i.test(e) ? " at the login step" : " at the price step")).join("; ") || "none"}`);
   }
 }
 
