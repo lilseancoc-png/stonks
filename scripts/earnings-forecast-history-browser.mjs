@@ -12,7 +12,8 @@ import { resolve } from 'node:path';
 import { createEarningsPreview } from './earnings-forecast-preview.mjs';
 import { prepareEarningsForecast, readForecastState } from './refresh-earnings-forecast.mjs';
 import { selectCohort } from '../lib/earnings-forecast.mjs';
-import { historyUniverse, historyFred } from './fixtures/earnings-forecast-history.mjs';
+import { historyUniverse, historyFred, currencyFred, currencyScale } from './fixtures/earnings-forecast-history.mjs';
+import { emptyEarningsOdds, harvestListing, buildEarningsOdds } from '../lib/prediction/earnings-odds.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const out = process.env.EARNINGS_HISTORY_BROWSER_OUT || resolve(tmpdir(), 'stonks-earnings-forecast-history-browser');
@@ -37,13 +38,49 @@ const before = structuredClone(winner); delete before.historyTest; for (const c 
 await save('before', before);
 assert.equal(winner.historyTest.verdict, 'promoted'); assert.equal(stands.historyTest.verdict, 'current-stands'); assert.equal(thin.historyTest.verdict, 'collecting');
 
+// Currencies win on top of the newer-growth rule (2026-12-28), and Kalshi's
+// contracts on the same companies' results sit beside it.
+async function currencyPayload(currencyStep = true) {
+  const fred = currencyFred(), abroad = (c) => (c < 8 ? { eur: 0.4, jpy: 0.2 } : null), uni = historyUniverse({ shock: 0.005, scale: currencyScale(fred, abroad) }), symbols = Object.keys(uni);
+  const state = await readForecastState(resolve(dir, 'none-currency')), chains = Object.fromEntries(symbols.map((s, i) => [s, { spot: 100, quoteAsOf: asOf, quoteProvenance: { currency: 'USD' }, fundamentals: { name: 'Made-up company ' + i, marketCap: (40 - i) * 1e10, financialCurrency: 'USD', forwardPE: 20 } }]));
+  state.cohort = selectCohort(chains, symbols, {}, asOf);
+  symbols.forEach((s, i) => {
+    state.observations[s] = uni[s];
+    const last = uni[s].find((o) => o.metric === 'revenue' && o.end === '2026-06-30').value, parts = i < 8 ? { 'United States': 0.4, Germany: 0.4, Japan: 0.2 } : { 'United States': 1 };
+    state.mix[s] = { product: null, filed: '2026-08-01', accession: 'a', geographic: { currency: 'USD', period: { periodType: 'quarter', currentPeriod: { endDate: '2026-06-30' } }, reconciliation: { status: 'matched' }, rows: Object.entries(parts).map(([name, w]) => ({ name, value: last * w, previousValue: null })) } };
+  });
+  return (await prepareEarningsForecast({ previous: state, chains, universe: symbols, sectors: {}, cikMap: new Map(), now: () => asOf, fred, currencyStep, fetchImpl: () => { throw Error('The browser fixture must not contact a provider'); } })).payload;
+}
+const currency = await save('currency', await currencyPayload());
+assert.equal(currency.historyTest.winner.id, 'currency');
+function oddsPayload() {
+  const at = Date.parse(asOf), end = currency.companies[0].forecast.target.end, when = new Date(end + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }), mid = currency.companies[0].forecast.outputs.revenue;
+  const market = (event, k, p, gap = 0.04, volume = '900.00') => ({ ticker: event + '-' + k, strike_type: 'greater', floor_strike: k, yes_sub_title: 'Above ' + k, yes_bid_dollars: (p - gap / 2).toFixed(4), yes_ask_dollars: (p + gap / 2).toFixed(4), volume_fp: volume, open_interest_fp: '10.00', status: 'active', result: '', close_time: '2027-03-31T14:00:00Z', rules_secondary: 'Use the line labeled “Revenues” in the statement. Made-up fiscal period end date: ' + when + '.' });
+  const event = (id, series, markets) => ({ event_ticker: id, series_ticker: series, title: 'Made-up results in Q4 2026', sub_title: 'Q4 2026', markets });
+  const events = [
+    event('KXHAREV-26Q4', 'KXHAREV', [[0.97, 0.9], [0.99, 0.7], [1.01, 0.4], [1.03, 0.1]].map(([x, p]) => market('KXHAREV-26Q4', Math.round(mid * x), p))),
+    event('KXHAEPS-26Q4', 'KXHAEPS', [[-0.5, 0.9], [-0.25, 0.6], [0.1, 0.2]].map(([k, p]) => market('KXHAEPS-26Q4', k, p, 0.04, '20.00'))),
+    event('KXHBGUIDREV-27Q1', 'KXHBGUIDREV', [[1e9, 0.6], [1.1e9, 0.3]].map(([k, p]) => market('KXHBGUIDREV-27Q1', k, p))),
+  ];
+  const state = emptyEarningsOdds(), series = new Map([['KXHAREV', { title: 'Made-up total revenue' }], ['KXHAEPS', { title: 'Made-up GAAP diluted EPS' }], ['KXHBGUIDREV', { title: 'Made-up revenue guidance' }]]);
+  harvestListing(state, { events, series, universe: ['HA', 'HB'], date: '2026-11-16', complete: true, nowMs: at });
+  const page = buildEarningsOdds(state, { nowMs: at, chains: { HA: { fundamentals: { revenueForwardEstimates: [{ period: '0q', date: end, value: mid * 0.98 }] } } } });
+  // The fixture's companies are H00, H01, ...; Kalshi's names hold letters only.
+  page.companies = { H00: page.companies.HA, H01: page.companies.HB };
+  return page;
+}
+const odds = oddsPayload();
+await save('odds', odds);
+await save('oddsScored', { ...odds, settled: [{ event: 'KXHAREV-26Q3', symbol: 'H00', kind: 'revenue', period: { type: 'quarter', label: 'Q3 2026', end: '2026-09-30' }, day: '2026-11-01', kalshi: 9.9e9, analysts: 9.8e9, actual: 1e10, kalshiMiss: 0.01, analystsMiss: 0.02, thin: false, closedAt: '2026-11-02T21:05:00Z' }], score: { revenue: { n: 1, kalshi: 0.01, analysts: 0.02, kalshiCloser: 1 } } });
+await save('oddsBad', { version: 1, companies: { H00: [{ kind: 'revenue', steps: [], url: 'javascript:alert(1)' }] } });
+
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
 let checks = 0;
 const check = (cond, label) => { assert.ok(cond, label); checks++; };
 const JUNK = /undefined|NaN|\[object Object\]|Infinity/;
 
-async function open(name, { width = 1440, theme = 'light' } = {}) {
-  const preview = await createEarningsPreview({ payloadFile: files[name] });
+async function open(name, { width = 1440, theme = 'light', odds: oddsName = null } = {}) {
+  const preview = await createEarningsPreview({ payloadFile: files[name], oddsFile: oddsName ? files[oddsName] : null });
   const ctx = await browser.newContext({ viewport: { width, height: 1000 } }), page = await ctx.newPage(), errors = [];
   await page.addInitScript((t) => localStorage.setItem('stonks-theme', t), theme);
   await page.clock.install({ time: new Date(asOf) });
@@ -142,6 +179,50 @@ try {
     await b.root.locator('.ef-tabs [data-ef-view="history"]').click();
     check(/has not run yet/.test(await b.root.innerText()) && b.errors.length === 0, 'an older page file shows one hint, not a broken view');
     await b.close();
+  }
+  // Currencies and Kalshi's contracts.
+  for (const vp of [{ width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }]) {
+    const tag = 'currencies ' + vp.width + ' ' + vp.theme, s = await open('currency', { ...vp, odds: 'odds' }), step = currency.companies[0].currencyStep;
+    const box = s.root.locator('.ef-currency'), said = await box.innerText();
+    check(step.inUse && await box.count() === 1 && /60\.0% of sales are outside the US/.test(said) && (step.shift === 0 || (step.shift > 0 ? /adds /.test(said) : /takes /.test(said))), tag + ': the forecast says what currencies change: ' + said);
+    await box.locator('summary').click();
+    check(await box.locator('tbody tr').count() === 2 && !JUNK.test(await box.innerText()), tag + ': one row per currency');
+    const card = s.root.locator('.ef-kalshi'), cardText = await card.innerText();
+    check(await card.count() === 1 && await card.locator('tbody tr').count() === 2 && /Revenue/.test(cardText) && /thin/.test(cardText) && /change nothing in this forecast/.test(cardText), tag + ': Kalshi’s two ladders for the quarter sit under the forecast');
+    check(/−\$0\.\d\d/.test(cardText) && !/\$-/.test(cardText) && !JUNK.test(cardText), tag + ': a loss per share reads −$0.18, never $-0.18');
+    check(await noOverflow(s.page), tag + ': no sideways scroll on the forecast');
+    await s.page.screenshot({ path: resolve(out, 'currency-' + vp.width + '-' + vp.theme + '.png'), fullPage: true });
+    await card.locator('[data-ef-view="kalshi"]').click();
+    const view = await s.root.innerText();
+    check(await s.root.locator('.ef-tabs [data-ef-view="kalshi"]').getAttribute('aria-pressed') === 'true' && /3 are open on 2 companies we cover/.test(view), tag + ': the button opens the Kalshi view');
+    check(/No middle/.test(view) && /Revenue guidance/.test(view) && /H01/.test(view), tag + ': other companies are listed, and guidance claims no middle');
+    check(/No saved contract has settled yet/.test(view) && !JUNK.test(view), tag + ': no score before a result');
+    check((await s.root.locator('.ef-table a').evaluateAll((a) => a.map((x) => x.href))).every((h) => h.startsWith('https://kalshi.com/markets/kx')), tag + ': links go to Kalshi');
+    await s.root.locator('details.ef-method summary').first().click();
+    check(/70%/.test(await s.root.locator('details.ef-method').first().innerText()), tag + ': every step is one tap away');
+    check(await noOverflow(s.page), tag + ': no sideways scroll on the Kalshi view');
+    await s.page.screenshot({ path: resolve(out, 'kalshi-' + vp.width + '-' + vp.theme + '.png'), fullPage: true });
+    await s.root.locator('[data-ef-company="H05"]').click();
+    check(/No open contract on H05/.test(await s.root.innerText()), tag + ': a company without contracts says so');
+    await s.root.locator('.ef-tabs [data-ef-view="history"]').click();
+    const test = await s.root.locator('[data-ef-currency-test]').innerText();
+    check(await s.root.locator('.ef-table').first().locator('tbody tr').count() === currency.historyTest.models.length && test.length > 40 && !JUNK.test(test), tag + ': the History test lists the currency rule and what it added');
+    await s.page.screenshot({ path: resolve(out, 'currency-history-' + vp.width + '-' + vp.theme + '.png'), fullPage: true });
+    check(s.errors.length === 0, tag + ': no page errors (' + s.errors.join(' | ') + ')');
+    await s.close();
+  }
+  {
+    const s = await open('currency', { odds: 'oddsScored' });
+    await s.root.locator('.ef-tabs [data-ef-view="kalshi"]').click();
+    check(/1 of 1/.test(await s.root.innerText()) && /1\.0%/.test(await s.root.innerText()), 'a settled quarter shows both misses');
+    await s.close();
+    for (const odds of [null, 'oddsBad']) {
+      const b = await open('currency', { odds });
+      check(await b.root.locator('.ef-kalshi').count() === 0 && await b.root.locator('.ef-range').count() === 1, 'no contracts file, or a bad one: the forecast page still works');
+      await b.root.locator('.ef-tabs [data-ef-view="kalshi"]').click();
+      check(/have not been saved yet/.test(await b.root.innerText()) && !/javascript:/.test(await b.root.innerHTML()) && b.errors.length === 0, 'and the view says why it is empty');
+      await b.close();
+    }
   }
   console.log(`earnings-forecast history browser: ok (${checks} checks; screenshots in ${out})`);
 } finally {

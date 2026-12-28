@@ -45,7 +45,7 @@ export function renderEarningsForecastCss(){return `
 .ef-workbench input:focus-visible,.ef-workbench select:focus-visible,.ef-detail button:focus-visible { outline:2px solid var(--muted-strong);outline-offset:3px; }
 .ef-workbench input,.ef-workbench select { scroll-margin-top:210px; }
 .ef-workbench label { display:flex;flex-direction:column;gap:7px;min-width:0;color:var(--muted-strong);font-size:12px; }
-.ef-workbench button,.ef-scenario > button { background:var(--surface);color:var(--text);border:1px solid var(--border);padding:9px 12px;border-radius:5px;font-size:12px;cursor:pointer; }
+.ef-workbench button,.ef-scenario > button,.ef-kalshi > button { background:var(--surface);color:var(--text);border:1px solid var(--border);padding:9px 12px;border-radius:5px;font-size:12px;cursor:pointer; }
 .ef-workbench button:disabled { opacity:.5;cursor:default; }
 .ef-workbench .ef-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
 .ef-workbench .ef-controls label { min-width:0; }
@@ -97,10 +97,13 @@ export function renderEarningsForecastCss(){return `
 .ef-history-rules td:first-child small { display:block;margin-top:2px;color:var(--muted);font-size:11px; }
 .ef-history-rules td:not(:first-child) { white-space:nowrap;font-variant-numeric:tabular-nums; }
 .ef-history-rules th,.ef-history-rules th.ts-th { white-space:normal;vertical-align:bottom; }
-.ef-range, .ef-currency { margin:6px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px; }
-.ef-range h3, .ef-currency h3 { margin:0 0 8px;font-size:13px; }
+.ef-range, .ef-currency, .ef-kalshi { margin:6px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px; }
+.ef-range h3, .ef-currency h3, .ef-kalshi h3 { margin:0 0 8px;font-size:13px; }
 .ef-currency p { margin:0 0 8px; }
 .ef-currency .ef-method { margin:0; }
+.ef-kalshi td small, .ef-kalshi-view td small { display:block;margin-top:2px;color:var(--muted);font-size:11px;font-weight:400; }
+.ef-kalshi td:not(:first-child), .ef-kalshi-view td:not(:first-child) { font-variant-numeric:tabular-nums; }
+.ef-kalshi .ef-subtle { margin:8px 0; }
 .ef-range-row { display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--border);font-size:13px; }
 .ef-range-row > span:first-child { color:var(--muted-strong);font-size:12px; }
 .ef-range-row b { display:block;color:var(--text-strong);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }

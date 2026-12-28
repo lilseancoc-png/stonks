@@ -196,6 +196,7 @@ import { updateAlpaca, readAlpacaPrior, readAlpacaNewsDays, writeAlpacaFiles, al
 import { alpacaDesk } from "../lib/alpaca/market.mjs";
 import { createAlpacaClient } from "../lib/alpaca/client.mjs";
 import { buildScorecard as buildDisruptionScorecard, pressureAt as disruptionPressureAt } from "../lib/ai-disruption/scorecard.mjs";
+import { readEarningsOddsPrior, writeEarningsOdds, emptyEarningsOdds, harvestListing, readMissing, buildEarningsOdds } from '../lib/prediction/earnings-odds.mjs';
 import { updatePredictionState, fedNextDecision, bakeMaxMs, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, predictionContextFor, predictionGraderLines, pricesFromChains, readPredictionPrior, writePredictionFiles, PREDICTION_KEY, PREDICTION_OWNER_KEY } from "../lib/prediction/index.mjs";
 import { buildHistoryRhymes, buildHistoryRhymesOwner, historyRhymesSummary, capexDoubtOn, HISTORY_RHYMES_KEY, HISTORY_RHYMES_OWNER_KEY, HISTORY_RHYMES_FRED, REPORTED_CDS } from "../lib/history-rhymes.mjs";
 import { buildEnginesHistory, ENGINES_HISTORY_KEY, ENGINES_HISTORY_RESULTS } from "../lib/engines-history.mjs";
@@ -42579,6 +42580,13 @@ async function main() {
   // PREDICTION_TRACKER=0 skips the reads and carries the prior files forward.
   let predictionRun = null;
   const predictionPrior = await readPredictionPrior(DATA_DIR);
+  // Kalshi's contracts on company results (lib/prediction/earnings-odds.mjs,
+  // 2026-12-28, Owner-only): picked out of the list the tracker downloads
+  // anyway. Its own state and files; nothing in the tracker, the grade or a
+  // pick reads them. KALSHI_EARNINGS=0 carries the prior files forward.
+  const earningsOddsOn = !/^(?:0|false)$/i.test(process.env.KALSHI_EARNINGS || "1");
+  const earningsOddsPrior = await readEarningsOddsPrior(DATA_DIR);
+  const earningsOddsState = earningsOddsOn ? structuredClone(earningsOddsPrior.state || emptyEarningsOdds()) : null;
   if (/^(?:0|false)$/i.test(process.env.PREDICTION_TRACKER || "1")) {
     console.log("Prediction odds: PREDICTION_TRACKER=0, carrying the prior files forward.");
   } else {
@@ -42591,6 +42599,7 @@ async function main() {
         prior: predictionPrior.state, nowMs: Date.now(), universe: TICKERS, chains,
         crowdKalshi: crowdPayload?.kalshi || null, log: (line) => console.log(line),
         maxMs: bakeMaxMs({ decisionRun: predictionDecisionRun }),
+        onKalshiListing: earningsOddsState ? (list) => { harvestListing(earningsOddsState, { ...list, universe: TICKERS }); } : null,
       });
       const predictionAnalysis = analyzePrediction(predictionState, { prices: pricesFromChains(chains, TICKERS) });
       const predictionPub = buildPredictionPublic(predictionState, predictionStatus, { crowdKalshi: crowdPayload?.kalshi || null, consensusRowsWithMoves: predictionAnalysis.consensusRowsWithMoves });
@@ -46348,6 +46357,27 @@ async function main() {
     }
   } catch (err) {
     console.warn(`[prediction] write skipped — ${String(err?.message || err).split("\n")[0]}`);
+  }
+  // Earnings contracts (Owner-only, context only): up to 20 slow reads for
+  // results and missed companies, only on builds that do not run Top Picks and
+  // only when Kalshi refused nothing earlier in this build. Then the two files.
+  try {
+    if (earningsOddsState) {
+      let direct = null;
+      if (predictionRun && !(predictionRun.status?.rateLimited > 0) && /^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1")) {
+        const nextReports = Object.fromEntries(TICKERS.map((sym) => [sym, String(chains[sym]?.fundamentals?.nextEarningsDate || "").slice(0, 10)]).filter(([, d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
+        direct = await readMissing(earningsOddsState, { nextReports });
+      }
+      const page = buildEarningsOdds(earningsOddsState, { chains, nowIso: builtAtIso });
+      await writeEarningsOdds(DATA_DIR, { state: earningsOddsState, page });
+      console.log(`wrote earnings contracts — ${page.counts.events} open on ${page.counts.companies} companies, ${page.counts.settled} settled${direct?.wanted ? `; ${direct.calls} direct read(s), ${direct.settled} result(s)${direct.stopped ? `, stopped: ${direct.stopped}` : ""}` : ""}`);
+    } else {
+      await writeEarningsOdds(DATA_DIR, earningsOddsPrior);
+      console.log("Earnings contracts: KALSHI_EARNINGS=0, carrying the prior files forward.");
+    }
+  } catch (err) {
+    console.warn(`[earnings-odds] skipped — ${String(err?.message || err).split("\n")[0]}`);
+    try { await writeEarningsOdds(DATA_DIR, earningsOddsPrior); } catch { /* the stored copies stay */ }
   }
   // Event desk build C (lib/event-desk.mjs, 2026-12-03, Owner-only
   // event-desk.json): a card for each Fed decision, CPI, jobs report and core

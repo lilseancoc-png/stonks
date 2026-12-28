@@ -1397,6 +1397,8 @@ async function tool(name, args, opts) {
   files["earnings-week-plan.json"] = { version: 1, builtAtIso: "2026-11-02T14:00:00Z", plans: { NVDA: { side: "call", conviction: 6.2, openTrade: false, action: "wait", votes: { tape: 1 }, reason: "the run-in is already large" } } };
   files["earnings-forecast.json"] = { builtAtIso: "2026-11-02T14:00:00Z", companies: [{ symbol: "AAPL", forecast: { status: "ready" } }, { symbol: "NVDA", forecast: { status: "ready", target: { label: "Quarter ending 2026-10-31", end: "2026-10-31" }, currency: "USD", cutoffAt: "2026-11-01T00:00:00Z",
     outputs: { revenue: 54123456789.4, eps: 1.23456, netIncome: 3e10 }, bands: { revenue: { p50: [5.2e10, 5.6e10], p80: [5e10, 5.8e10] }, eps: { p50: [1.1, 1.3], p80: [1, 1.4] } }, baseline: { revenue: 3.5e10, eps: 0.8 }, history: { label: "Drivers", active: true, status: "in use" }, warnings: [], manifest: { big: "x" } } }] };
+  files["earnings-forecast.json"].companies[1].currencyStep = { shift: -0.009, now: 0.004, before: 0.013, abroad: 0.58, amount: -4.87e8, inUse: true, parts: [] };
+  files["earnings-odds.json"] = { version: 1, builtAtIso: "2026-11-02T14:00:00Z", companies: { NVDA: [{ event: "KXNVDAREV-27Q3", kind: "revenue", period: { type: "quarter", label: "Q3 2027", end: "2026-10-31" }, basis: null, mid: 5.45e10, lo: 5.4e10, hi: 5.5e10, analysts: 5.4e10, weekAgo: { day: "2026-10-26", mid: 5.4e10 }, volume: 4200, thin: false, asOf: "2026-11-02T14:00:00Z", steps: [{ k: 5.4e10, p: 0.7 }], url: "https://kalshi.com/markets/kxnvdarev" }] } };
   files["AAPL.json"] = { builtAtIso: "2026-11-02T14:00:00Z", symbol: "AAPL", spot: 230, fundamentals: { forwardPE: 28 }, technicals: { rsi: 45 } };
   files["rfr-history.json"] = { rate: 0.04 };
   files["owner-market-brief.json"] = { builtAtIso: "2026-11-02T14:10:00Z", headline: "Market posture · neutral", summary: "s", changesSince: "2026-11-01T20:00:00Z", changes: [{ kind: "new", title: "t", tab: "market" }],
@@ -1476,8 +1478,12 @@ async function tool(name, args, opts) {
   assert.deepEqual([es.results.top_picks_event_plan.action, es.results.top_picks_event_plan.side, es.results.top_picks_event_plan.conviction, es.results.top_picks_event_plan.reason], ["wait", "call", 6.2, "the run-in is already large"]);
   const ef = es.results.earnings_forecast;
   assert.ok(ef && ef.quarter === "Quarter ending 2026-10-31" && ef.revenue === 54123456789 && ef.eps === 1.23 && ef.revenue_range.p50[0] === 5.2e10 && ef.eps_range.p80[1] === 1.4 && ef.history_rule.in_use === true && !("manifest" in ef), JSON.stringify(ef));
+  assert.deepEqual(ef.currencies, { sales_abroad_pct: 58, this_quarter_pct: 0.4, last_quarter_pct: 1.3, revenue_change: -487000000, in_forecast: true });
+  const kc = es.results.kalshi_contracts;
+  assert.ok(kc.contracts.length === 1 && kc.contracts[0].middle === 5.45e10 && kc.contracts[0].analysts === 5.4e10 && kc.contracts[0].thin === false && !("steps" in kc.contracts[0]), JSON.stringify(kc));
+  assert.equal((await R("get_earnings_setup", { symbol: "AAPL" })).results.kalshi_contracts, null, "no open contract: null");
   const esPub = await R("get_earnings_setup", { symbol: "NVDA" }, pub);
-  assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results), "public: no Owner fields");
+  assert.ok(!("top_picks_event_plan" in esPub.results) && !("earnings_forecast" in esPub.results) && !("kalshi_contracts" in esPub.results), "public: no Owner fields");
   assert.equal(esPub.results.last_call.headline, "Data center sales rose again", "the call is public");
   assert.equal((await R("get_earnings_setup", { symbol: "AAPL" })).results.last_call, null, "no call saved: null");
   // A stock outside the earnings week board reads its own upcoming report

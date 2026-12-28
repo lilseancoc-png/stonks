@@ -20,7 +20,7 @@ export function earningsForecastFactory(host,doc,options,scenarioFactory,researc
     return j?.version===1&&Number.isFinite(Date.parse(j.builtAtIso))&&Array.isArray(j.companies)&&j.companies.length<=60&&new Set(j.companies.map(c=>c?.symbol)).size===j.companies.length&&j.companies.every(issuer)&&list(j.methodology,m=>typeof m==='string')&&optional(j.context,c=>list(c,x=>x&&finite(x.value)))&&optional(j.industryEvidence,e=>list(e,industry))&&optional(j.historyTest,t=>t&&typeof t.read==='string'&&typeof t.verdict==='string'&&list(t.models,m=>m&&typeof m.id==='string'&&typeof m.label==='string'));
   }
   function save(){try{host.localStorage.setItem('stonks-earnings-forecast-view',JSON.stringify({symbol:state.symbol,view:state.view}));}catch{}}
-  function restore(){try{const s=JSON.parse(host.localStorage.getItem('stonks-earnings-forecast-view')||'{}');if(typeof s.symbol==='string')state.symbol=s.symbol;if(['forecast','assumptions','business','record','history','sources','valuation','company','industry'].includes(s.view))state.view=s.view;}catch{}}
+  function restore(){try{const s=JSON.parse(host.localStorage.getItem('stonks-earnings-forecast-view')||'{}');if(typeof s.symbol==='string')state.symbol=s.symbol;if(['forecast','assumptions','business','record','history','kalshi','sources','valuation','company','industry'].includes(s.view))state.view=s.view;}catch{}}
   function table(headers,rows){return '<div class="ef-table-scroll"><table class="ef-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
   function metric(label,value,caption){return '<div class="ef-metric"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(caption)+'</small></div>';}
   function notice(text){return '<p class="ef-notice" role="status">'+esc(text)+'</p>';}
@@ -56,6 +56,7 @@ export function earningsForecastFactory(host,doc,options,scenarioFactory,researc
       rangeLine(f,ccy)+
       (f.history?.active?'<p class="ef-subtle">Revenue rule in use: <b>'+esc(f.history.label)+'</b>, which missed by less than the earlier rule in both halves of the stored history, by more than chance allows (see History test). The earlier rule would say '+esc(fmt(f.history.prior?.revenue,ccy))+'.</p>':'')+
       currencyLine(c,ccy)+
+      kalshiCard(c)+
       '<p class="ef-subtle">'+esc(f.bands?'Point forecast with ranges from past misses; scenario ranges are not probability intervals':f.uncertainty||'Uncalibrated forecast')+'. Target end date is estimated from the issuer’s fiscal calendar.</p>'+
       '<div class="ef-columns"><section><h3>How the forecast is built</h3>'+table(['Financial bridge','Forecast'],[
         ['Revenue',fmt(o.revenue,ccy)],['Gross profit',fmt(o.grossProfit,ccy)],['Operating income',fmt(o.operatingIncome,ccy)],['Net nonoperating items',fmt(a.nonoperating,ccy)],['Pretax income',fmt(o.pretaxIncome,ccy)],['Taxes',fmt(o.taxes,ccy)],['Common-income adjustment',fmt(a.commonIncomeAdjustment,ccy)],['Net income',fmt(o.netIncome,ccy)],['Forecast diluted shares',finite(a.dilutedShares)?esc(new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2}).format(a.dilutedShares)):'Unavailable'],['Diluted EPS',fmt(o.eps,ccy,true)]
@@ -117,6 +118,49 @@ export function earningsForecastFactory(host,doc,options,scenarioFactory,researc
       '<details class="ef-method"><summary>Currency by currency</summary>'+table(['Currency','Share of sales','This quarter against a year ago','Last quarter against a year ago'],x.parts.map(r=>[esc(names[r.code]||r.code),esc(p1(r.share).replace('+','')),esc(p1(r.now)),esc(p1(r.before))]))+
       '<p class="ef-subtle">Plus means the currency rose against the dollar, which lifts sales reported in dollars. Shares come from the split the company filed for the period ending '+esc(x.splitEnd)+'; places it does not name use the broad dollar.'+(x.partial?' Months that are not over yet use the latest full month.':'')+' Hedges are not counted.</p></details></section>';
   }
+  // Kalshi's contracts on company results (earnings-odds.json): today's
+  // ladders beside analysts and our own forecast. Context only.
+  const KALSHI_KIND={revenue:'Revenue',eps:'Profit per share','guidance-revenue':'Revenue guidance','guidance-capex':'Capital spending guidance','guidance-ebitda':'EBITDA guidance'};
+  const kalshiMoney=(n,eps)=>!finite(n)?'n/a':(n<0?'−':'')+(eps?'$'+Math.abs(n).toFixed(2):'$'+(Math.abs(n)>=1e9?(Math.abs(n)/1e9).toFixed(Math.abs(n)>=1e11?1:2)+'B':(Math.abs(n)/1e6).toFixed(1)+'M'));
+  const kalshiMid=(x,eps)=>finite(x.mid)?kalshiMoney(x.mid,eps):x.bound?(x.bound.side==='below'?'Below ':'Above ')+kalshiMoney(x.bound.k,eps):'No middle';
+  function kalshiList(symbol){return state.odds?.companies?.[symbol]||[];}
+  // Our frozen forecast for the same quarter, when there is one.
+  function ourFor(symbol,x){
+    const f=state.data.companies.find(c=>c.symbol===symbol)?.forecast;
+    if(!f?.target?.end||!x.period?.end||x.period.type!=='quarter'||f.currency&&f.currency!=='USD'||Math.abs(Date.parse(f.target.end)-Date.parse(x.period.end))>16*86400000)return null;
+    return x.kind==='revenue'?f.outputs?.revenue??null:x.kind==='eps'?f.outputs?.eps??null:null;
+  }
+  function kalshiRow(symbol,x,named){
+    const eps=x.kind==='eps',ours=ourFor(symbol,x);
+    return [...(named?['<b>'+esc(symbol)+'</b>']:[]),
+      '<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(KALSHI_KIND[x.kind]||x.kind)+'</a><small>'+esc((x.period?.label||'')+(x.basis?' · '+x.basis:''))+'</small>',
+      esc(kalshiMid(x,eps))+(finite(x.lo)&&finite(x.hi)?'<small>'+esc(kalshiMoney(x.lo,eps)+' to '+kalshiMoney(x.hi,eps))+'</small>':''),
+      esc(finite(x.analysts)?kalshiMoney(x.analysts,eps):'n/a')+(eps&&finite(x.analysts)&&x.basis==='GAAP'?'<small>adjusted</small>':''),
+      esc(finite(ours)?kalshiMoney(ours,eps):'n/a'),
+      esc(Number(x.volume||0).toLocaleString('en-US'))+(x.thin?'<small>thin</small>':'')];
+  }
+  const KALSHI_HEAD=['Contract','Kalshi’s middle','Analysts','Our forecast','Contracts traded'];
+  function kalshiCard(c){
+    const rows=kalshiList(c.symbol).filter(x=>x.period?.type==='quarter'&&['revenue','eps'].includes(x.kind)&&ourFor(c.symbol,x)!==null);
+    if(!rows.length)return '';
+    return '<section class="ef-kalshi" aria-label="Kalshi contracts"><h3>What Kalshi traders expect</h3>'+table(KALSHI_HEAD,rows.map(x=>kalshiRow(c.symbol,x,false)))+'<p class="ef-subtle">Prices seen '+esc(stamp(rows[0].asOf))+'. They are shown for comparison and change nothing in this forecast.</p><button type="button" data-ef-view="kalshi">All contracts</button></section>';
+  }
+  function kalshiView(c){
+    const o=state.odds;
+    if(!o)return notice('Kalshi’s contracts have not been saved yet. They appear after the next full build.');
+    const mine=kalshiList(c.symbol),rest=Object.entries(o.companies||{}).filter(([s])=>s!==c.symbol).sort((a,b)=>a[0].localeCompare(b[0])),s=o.score?.revenue||{},p1=n=>finite(n)?(n*100).toFixed(1)+'%':'n/a';
+    const old=o.listed?.date&&(Date.parse(o.builtAtIso)-Date.parse(o.listed.date))/86400000>5;
+    return '<div class="ef-kalshi-view"><p class="ef-subtle">Kalshi sells contracts that pay $1 if a company reports above a set number. The price is the market’s chance of that, so a row of them gives a middle and a likely range. '+esc(String(o.counts?.events||0))+' are open on '+esc(String(o.counts?.companies||0))+' companies we cover. They change no grade, pick, engine trade or forecast.</p>'+
+      (old?notice('Kalshi’s list was last read on '+o.listed.date+'. The prices below may be old.'):'')+
+      '<h3>'+esc(c.symbol)+'</h3>'+(mine.length?table(KALSHI_HEAD,mine.map(x=>kalshiRow(c.symbol,x,false)))+
+        mine.map(x=>'<details class="ef-method"><summary>'+esc((KALSHI_KIND[x.kind]||x.kind)+', '+(x.period?.label||'period not named'))+': every step</summary>'+table(['Reported above','Chance'],x.steps.map(r=>[esc(kalshiMoney(r.k,x.kind==='eps')),esc(finite(r.p)?Math.round(r.p*100)+'%':'No price')]))+
+          '<p class="ef-subtle">'+esc((x.line?'Settles on the line “'+x.line+'”. ':'')+(finite(x.spread)?'Buyers and sellers are '+Math.round(x.spread*100)+' cents apart on average. ':'')+(x.weekAgo&&finite(x.mid)?'A week earlier the middle was '+kalshiMoney(x.weekAgo.mid,x.kind==='eps')+'. ':'')+(String(x.kind).startsWith('guidance')?'These also pay nothing if the company gives no guidance, so there is no middle.':''))+'</p></details>').join('')
+        :'<p class="ef-subtle">No open contract on '+esc(c.symbol)+' right now. Kalshi usually lists the next quarter a few weeks before the report.</p>')+
+      (rest.length?'<h3>Other companies we cover</h3>'+table(['Company',...KALSHI_HEAD],rest.flatMap(([sym,list])=>list.map(x=>kalshiRow(sym,x,true)))):'')+
+      '<h3>How close were they?</h3>'+(s.n?'<div class="ef-metrics">'+metric('Quarters settled',String(s.n),'Revenue, with both numbers saved')+metric('Kalshi’s average miss',p1(s.kalshi),'The day before the contract closed')+metric('Analysts’ average miss',p1(s.analysts),'Saved the same day')+metric('Kalshi was closer',s.kalshiCloser+' of '+s.n,'Judged after February’s reports')+'</div>'+
+        table(['Company','Quarter','Kalshi','Analysts','Reported'],(o.settled||[]).filter(r=>r.kind==='revenue').slice(0,40).map(r=>['<b>'+esc(r.symbol)+'</b>',esc(r.period?.label||''),esc(kalshiMoney(r.kalshi))+(r.thin?'<small>thin</small>':''),esc(kalshiMoney(r.analysts)),esc(kalshiMoney(r.actual))])):'<p class="ef-subtle">No saved contract has settled yet. The comparison with analysts starts with the January reports and is judged after February’s.</p>')+
+      '<details class="ef-method"><summary>How to read these</summary>'+(o.limits||[]).map(m=>'<p>'+esc(m)+'</p>').join('')+'</details></div>';
+  }
   function historyView(c){
     const t=state.data.historyTest;
     if(!t)return notice('The history test has not run yet. It appears after the next full build.');
@@ -166,11 +210,11 @@ export function earningsForecastFactory(host,doc,options,scenarioFactory,researc
       (age>4?notice('This published snapshot is more than four days old. Forecast cutoffs remain unchanged; newer inputs may be missing.'):'')+
       (j.cohort?.missing?.length?notice('Ranking excludes '+j.cohort.missing.length+' companies with unavailable market caps. The list may change once they are ranked.'):'')+
       '<div class="ef-layout"><nav class="ef-companies" aria-label="Companies">'+nav(j.companies,c)+'</nav><div class="ef-detail"><div class="ef-company-head"><div><p class="ef-kicker">'+(c.former?'Left the list on '+esc(c.former.leftAt.slice(0,10))+' · was rank '+esc(c.rank):'Rank '+esc(c.rank)+' of '+current.length+(c.joinedAt?' · joined '+esc(c.joinedAt.slice(0,10)):''))+'</p><h3>'+esc(c.name)+'</h3><p>'+esc(state.view==='valuation'?'Next four fiscal quarters · approximately twelve months':state.view==='company'?'Rolling three-year reported company history':state.view==='industry'?'Industry observations and company research connections':f.target?.label||'Target period unavailable')+'</p></div><span class="ef-status">'+esc(f.status==='ready'?'Unproven forecast':f.status)+'</span></div>'+
-      '<div class="ef-tabs" aria-label="Company research views">'+[['forecast','Forecast'],['assumptions','Assumptions'],['business','Business & factors'],['record','Track record'],['history','History test'],['sources','Sources'],['company','Company record'],['valuation','Full year & value'],['industry','Industry evidence']].map(([v,l])=>'<button type="button" data-ef-view="'+v+'" aria-pressed="'+(state.view===v)+'">'+l+'</button>').join('')+'</div>'+
+      '<div class="ef-tabs" aria-label="Company research views">'+[['forecast','Forecast'],['assumptions','Assumptions'],['business','Business & factors'],['record','Track record'],['history','History test'],['kalshi','Kalshi contracts'],['sources','Sources'],['company','Company record'],['valuation','Full year & value'],['industry','Industry evidence']].map(([v,l])=>'<button type="button" data-ef-view="'+v+'" aria-pressed="'+(state.view===v)+'">'+l+'</button>').join('')+'</div>'+
       (f.status==='stale'?notice('Financial coverage is stale. Treat the values below as historical assumptions until sources recover.'):'')+
       (c.collectionError?notice('Source refresh incomplete: '+c.collectionError+'. The last accepted observations remain intact.'):'')+
       (f.warnings||[]).map(notice).join('')+
-      (research&&['valuation','company','industry'].includes(state.view)?research.render(c,j,state.view):state.view==='forecast'?forecastView(c):state.view==='assumptions'?assumptionsView(c):state.view==='business'?businessView(c):state.view==='record'?recordView(c):state.view==='history'?historyView(c):sourcesView(c))+
+      (research&&['valuation','company','industry'].includes(state.view)?research.render(c,j,state.view):state.view==='forecast'?forecastView(c):state.view==='assumptions'?assumptionsView(c):state.view==='business'?businessView(c):state.view==='record'?recordView(c):state.view==='history'?historyView(c):state.view==='kalshi'?kalshiView(c):sourcesView(c))+
       '<footer class="ef-foot"><span>Frozen cutoff '+esc(stamp(f.cutoffAt))+' · '+esc(f.modelVersion||'No supported model')+'</span><button type="button" data-ef-export>Export forecast JSON</button></footer></div></div>';
     bind();
   }
@@ -200,13 +244,21 @@ export function earningsForecastFactory(host,doc,options,scenarioFactory,researc
     });
   }
   function updateResults(){const c=company(),target=root()?.querySelector('[data-ef-results]'),summary=root()?.querySelector('[data-ef-summary]');if(c&&target)target.innerHTML=scenarioResults(c,draft(c));if(c&&summary)summary.innerHTML=scenarioSummary(c,draft(c));}
+  // The contracts are a second, optional file: the page works without it.
+  async function loadOdds(){
+    try{
+      const r=await host.fetch('/api/auth/me?data=earnings-odds.json',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return null;
+      const j=await r.json(),rows=x=>Array.isArray(x)&&x.every(r=>r&&typeof r.kind==='string'&&Array.isArray(r.steps)&&typeof r.url==='string'&&r.url.startsWith('https://kalshi.com/'));
+      return options.owner()&&j?.version===1&&j.companies&&typeof j.companies==='object'&&Object.values(j.companies).every(rows)?j:null;
+    }catch{return null;}
+  }
   async function load(force=false){
     if(!options.owner()){reset();return;}
     if(state.pending)return;if(state.data&&!force){render();return;}
     state.pending=true;state.error=null;render();
-    try{const r=await host.fetch('/api/auth/me?data=earnings-forecast.json',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error(r.status===401?'Owner access is required.':'The forecast snapshot is unavailable.');const j=await r.json();if(!valid(j))throw Error('The forecast snapshot failed validation.');if(options.owner())state.data=j;}
-    catch(e){state.error=e.message;state.data=null;research?.reset();state.drafts={};state.scenarioMessage=null;}finally{state.pending=false;render();}
+    try{const r=await host.fetch('/api/auth/me?data=earnings-forecast.json',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error(r.status===401?'Owner access is required.':'The forecast snapshot is unavailable.');const j=await r.json();if(!valid(j))throw Error('The forecast snapshot failed validation.');if(options.owner())state.data=j;state.odds=await loadOdds();}
+    catch(e){state.error=e.message;state.data=null;state.odds=null;research?.reset();state.drafts={};state.scenarioMessage=null;}finally{state.pending=false;render();}
   }
-  function reset(){research?.reset();state.data=null;state.drafts={};state.scenarioMessage=null;state.error=null;const el=root();if(el)el.textContent='Owner access is required to open Earnings Forecast.';}
+  function reset(){research?.reset();state.data=null;state.odds=null;state.drafts={};state.scenarioMessage=null;state.error=null;const el=root();if(el)el.textContent='Owner access is required to open Earnings Forecast.';}
   restore();return {load,reset};
 }

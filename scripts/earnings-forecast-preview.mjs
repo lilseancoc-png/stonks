@@ -6,7 +6,7 @@ import { fileURLToPath,pathToFileURL } from 'node:url';
 import { earningsFixture } from './fixtures/earnings-forecast.mjs';
 import { prepareEarningsForecast } from './refresh-earnings-forecast.mjs';
 import { buildIndustryEvidence } from '../lib/company-research.mjs';
-export async function createEarningsPreview({port=0,payloadFile=null}={}){
+export async function createEarningsPreview({port=0,payloadFile=null,oddsFile=null}={}){
   const root=fileURLToPath(new URL('../',import.meta.url));let payload;
   if(payloadFile)payload=JSON.parse(await readFile(payloadFile,'utf8'));
   else{
@@ -38,6 +38,7 @@ export async function createEarningsPreview({port=0,payloadFile=null}={}){
       if(scenario==='changed-mix'){const j=structuredClone(payload);j.companies[0].mix.product.period.currentPeriod.endDate='2025-01-31';return json(j);}
       return json(payload);
     }
+    if(key==='earnings-odds.json'){res.setHeader('Cache-Control','private, no-store');if(denied)return json({error:'Owner required'},401);return oddsFile?json(JSON.parse(await readFile(oddsFile,'utf8'))):json({error:'Not yet built'},404);}
     if(key==='manifest.json'||key==='manifest-free.json')return json(manifest);
     if(key)return json({});if(u.pathname.startsWith('/api/'))return json({entries:[],items:[]});if(u.pathname.startsWith('/_vercel/'))return res.end('');
     const path=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!path.startsWith(root))return json({},404);
