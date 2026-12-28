@@ -97,8 +97,10 @@ export function renderEarningsForecastCss(){return `
 .ef-history-rules td:first-child small { display:block;margin-top:2px;color:var(--muted);font-size:11px; }
 .ef-history-rules td:not(:first-child) { white-space:nowrap;font-variant-numeric:tabular-nums; }
 .ef-history-rules th,.ef-history-rules th.ts-th { white-space:normal;vertical-align:bottom; }
-.ef-range { margin:6px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px; }
-.ef-range h3 { margin:0 0 8px;font-size:13px; }
+.ef-range, .ef-currency { margin:6px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px; }
+.ef-range h3, .ef-currency h3 { margin:0 0 8px;font-size:13px; }
+.ef-currency p { margin:0 0 8px; }
+.ef-currency .ef-method { margin:0; }
 .ef-range-row { display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--border);font-size:13px; }
 .ef-range-row > span:first-child { color:var(--muted-strong);font-size:12px; }
 .ef-range-row b { display:block;color:var(--text-strong);font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }

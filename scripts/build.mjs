@@ -43208,6 +43208,10 @@ async function main() {
       fred: (id) => sharedFredRows(historicalSourcePrev, id),
       earningsEvents: Object.fromEntries(Object.entries(earningsHxStore?.tickers || {}).map(([sym, row]) => [sym, Array.isArray(row?.events) ? row.events : []])),
       promoteWinner: process.env.EARNINGS_FORECAST_WINNER !== '0',
+      // Each company's own currencies as one more rule in that test
+      // (lib/forecast-currency.mjs): the sales split and the rates are both
+      // already on hand.
+      currencyStep: process.env.EARNINGS_FORECAST_CURRENCY !== '0', industries: INDUSTRY_OF_TICKER,
     });
   } catch (err) {
     console.warn(`⚠ earnings forecast not refreshed: ${err?.message || err} — keeping the previous snapshot`);
