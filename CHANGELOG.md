@@ -34,6 +34,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - The forced-liquidation SEC scan asks once more when EDGAR's search answers with a server error, which left 8 of 10 builds on Dec 23 and 24 with a partial scan. (#1174)
 - **NBA research captures are no longer lost on busy nights**: a game record at its size limit gives up raw feed copies instead of the new capture, and one game that cannot fit no longer stops the rest. (#1174)
 - The Container freight card shows the Shanghai container index beside the monthly US price index. The two pages it and the Used vehicles card tried before never gave a reading and are no longer asked. (#1174)
+- **The audit's public log no longer prints two averages of the Owner-only record** ($0; no pick, grade or engine reads them): the model-against-real-fills check printed the average modeled and the average real result per trade, because their names missed the rule of 2026-12-23 that keeps results out of that log. They stay in the Owner's report, and a test now fails on any such number under another name. The count of journal calls marked right leaves the log too, and the log guard also hides a stock written as `$AAA`.
+
+### Docs
+
+- Owner Settings states the measured extra cost of the Briefs on Sonnet 5.6, about $0.05 a trading day; it said $0.03.
 
 ## 2026-12-26
 
