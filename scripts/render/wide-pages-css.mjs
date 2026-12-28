@@ -12,6 +12,8 @@ export function renderWidePagesCss() {
   :where(main) :where(p, .hint, dd, blockquote) { max-width: 88ch; }
   /* Drawings that scale with their box stop at the size they had before. */
   :where(main) :where(svg[viewBox][role="img"]:not([preserveAspectRatio="none"])) { max-width: 1120px; }
+  /* Owner cards that set their own 1,080 px. */
+  #data-archive-section, #event-desk-section, #nightly-analyst-section, #owner-settings-section, #owner-trades-section, #running-costs-section, #storylines-section { max-width: none; }
   /* The footer now reaches the corner: keep its text clear of the back-to-top button. */
   .site-footer { padding-right: 72px; }
 }

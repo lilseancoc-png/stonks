@@ -44,8 +44,9 @@ if (process.argv[1]?.endsWith("score-bars-smoke.mjs")) {
   ok(put.parts.technicals === 3.1 && put.down === B.read(samplePicks[1]).down, "a bearish read supports a put");
   ok(against.parts.fundamentals < 0 && against.parts.option < 0, "good fundamentals and a dear option work against a put");
   ok(B.read(samplePicks[3]).parts.market < 0, "a risk-off market takes from a call");
+  ok(B.read({ ...samplePicks[0], side: "put" }).net > 0, "a record that keeps a put's strength above zero still reads left to right");
   eq(B.read({ symbol: "X", total: 5 }), null, "a pick without its parts draws nothing");
-  eq([B.read({ symbol: "X", side: "call", pillars: {} }), B.read(null)], [null, null]);
+  eq([B.read({ symbol: "X", side: "call", pillars: {} }), B.read({ symbol: "X", side: "call", total: 6, pillars: { fundamentals: { signals: [] } } }), B.read(null)], [null, null, null], "no pillar scores, no bar");
   const old = B.read({ symbol: "OLD", side: "call", total: 6, pillars: { fundamentals: { score: 2 }, technicals: { score: 3 }, ivCost: { score: 0.5 } } });
   eq([old.parts.option, old.parts.market, old.parts.narrative], [0.5, 0.5, 0], "an older record: whatever is left over is the market step");
 
