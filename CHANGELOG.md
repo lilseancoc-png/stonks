@@ -22,6 +22,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-28
 
+### Added
+
+- **Search finds a page by everyday words** ($0, no AI call, no extra request; no pick, grade or trade reads it): the Ctrl+K search, the sidebar's page filter and Mission Control's page finder now match each typed word against a page's name, its everyday names, its group and its description, so "insider buying" opens Who owns what and "rate cut odds" opens Rates & the dollar. A ticker or company name typed in full still leads, small typing slips are forgiven, and Owner pages stay hidden from visitors. Off switch: Owner Settings, "Search matches each word". New tests: `site-search-smoke`, `site-search-browser`.
+
 ### Changed
 
 - **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)

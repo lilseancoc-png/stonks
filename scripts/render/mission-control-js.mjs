@@ -877,7 +877,16 @@ export function renderMissionBindings() {
       var sp = mcEditable(), have = {}, text = String(find || '').trim().toLowerCase(), full = sp && sp.w.length >= MC_MAX;
       if (sp) sp.w.forEach(function(w){ have[mcTabOf(w.q)] = 1; });
       // How well a page fits the words typed: its name first, its older names last.
+      // Search by word (site-search.mjs) gives each page a score; 0 is the best fit here.
+      var found = null;
+      if (text && SITE_SEARCH){
+        found = {};
+        var all = [];
+        wfVisibleSections().forEach(function(sec){ wfSectionItems(sec).forEach(function(it){ all.push({ id: it[0], label: it[1], alias: it[2], blurb: it[3], group: sec[1] + (it[5] && SITE_HUBS[it[5]] ? ' ' + SITE_HUBS[it[5]][0] : '') }); }); });
+        SITE_SEARCH.findPages(SITE_SEARCH.pageIndex(all), text).forEach(function(x){ found[x.page.id] = Math.max(0, 5 * (1 - x.score)); });
+      }
       function fit(it){
+        if (found) return found.hasOwnProperty(it[0]) ? found[it[0]] : 9;
         var name = String(it[1]).toLowerCase(), also = String(it[2] || '').toLowerCase();
         return name.indexOf(text) === 0 ? 0 : (' ' + name).indexOf(' ' + text) >= 0 ? 1 : name.indexOf(text) >= 0 ? 2 : (' ' + also).indexOf(' ' + text) >= 0 ? 3 : text.length > 2 && also.indexOf(text) >= 0 ? 4 : 9;
       }

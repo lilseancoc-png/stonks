@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
+import { siteSearchFactory } from '../lib/site-search.mjs';
 
+// Checked with the word search and, as SITE_SEARCH_WORDS=0 ships it, without.
 export function verifyNavFilter(appJs) {
+  verify(appJs, siteSearchFactory());
+  verify(appJs, null);
+}
+
+function verify(appJs, search) {
   const start = appJs.indexOf('    function updateNavFilter(){');
   const end = appJs.indexOf('    if (navFilter) {', start);
   assert(start >= 0 && end > start);
@@ -22,9 +29,9 @@ export function verifyNavFilter(appJs) {
   const input = { value: '' };
   const clear = { hidden: true };
   const status = { hidden: true, textContent: '' };
-  const create = Function('navFilter', 'navFilterClear', 'navFilterStatus', 'navGroups', 'valid',
+  const create = Function('navFilter', 'navFilterClear', 'navFilterStatus', 'navGroups', 'valid', 'SITE_SEARCH',
     `var navGroupState = null; var navMatches = []; ${appJs.slice(start, end)}; return {updateNavFilter, resetNavFilter};`);
-  const filter = create(input, clear, status, [events, owner], ['calendar', 'earnings']);
+  const filter = create(input, clear, status, [events, owner], ['calendar', 'earnings'], search);
   input.value = 'earnings';
   filter.updateNavFilter();
   assert.equal(events.open, true, 'search temporarily expands collapsed groups');
@@ -34,6 +41,9 @@ export function verifyNavFilter(appJs) {
   input.value = 'events';
   filter.updateNavFilter();
   assert.equal(status.textContent, '2 workspaces found', 'group names are searchable');
+  input.value = 'events tracker';
+  filter.updateNavFilter();
+  assert.equal(status.textContent, search ? '1 workspace found' : 'No matches. Try a topic like earnings or macro.', 'each word is matched on its own');
   input.value = 'top picks';
   filter.updateNavFilter();
   assert.match(status.textContent, /No matches/);

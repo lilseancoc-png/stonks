@@ -94,12 +94,12 @@ try {
   const stocksNav = html.match(/<details class="side-nav-group" data-nav-group="stocks"[\s\S]*?<\/details>/)?.[0] || "";
   assert.match(stocksNav, /data-page-tab="ma-tracker"[^>]*data-hub="price-signals" data-hub-lead="1"[^>]*data-nav-alias="[^"]*Up\/down streaks[^"]*Trading volume[^"]*"[^>]*>[\s\S]*?<span class="pt-label">Price signals<\/span>[\s\S]*?data-page-tab="streaks"[^>]*data-hub-member="1"[\s\S]*?data-page-tab="volume"[^>]*data-hub-member="1"/);
   const marketGroupNav = html.match(/<details class="side-nav-group" data-nav-group="market"[\s\S]*?<\/details>/)?.[0] || "";
-  assert.match(marketGroupNav, /data-page-tab="index-cal"[^>]*data-hub-member="1"[^>]*data-nav-alias="Index calendar"/);
+  assert.match(marketGroupNav, /data-page-tab="index-cal"[^>]*data-hub-member="1"[^>]*data-nav-alias="Index calendar[ "]/);
   assert.equal((html.match(/data-hub-lead="1"/g) || []).length, 18, "one sidebar entry per merged page");
   const earningsNav = html.match(/<details class="side-nav-group" data-nav-group="earnings"[\s\S]*?<\/details>/)?.[0] || "";
   assert.match(earningsNav, /data-page-tab="earnings"[\s\S]*?data-page-tab="calls"[\s\S]*?data-page-tab="spillover"/);
   for (const id of ["grade", "privacy", "terms"]) assert.match(html, new RegExp('data-page-tab="' + id + '"[^>]*data-nav-hidden="1"'), id + " stays linkable but out of the visible menu");
-  assert.match(optionsNav, /data-nav-alias="Unusual flow"/, "Older page names stay searchable");
+  assert.match(optionsNav, /data-nav-alias="Unusual flow[ "]/, "Older page names stay searchable");
   assert.doesNotMatch(optionsNav, /data-page-tab="(?:picks|stocks|rotation|levetf|track)"/);
   assert.doesNotMatch(html.match(/<details class="side-nav-group" data-nav-group="today"[\s\S]*?<\/details>/)?.[0] || "", /data-page-tab="market"/);
   assert.match(html, /id="phone-tabbar"[\s\S]*?data-tabbar-section="today"[\s\S]*?data-tabbar-section="stocks"[\s\S]*?data-tabbar-section="market"[\s\S]*?data-tabbar-section="options"[\s\S]*?data-tabbar-search="1"/);

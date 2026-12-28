@@ -10324,10 +10324,11 @@ a.pb-source:hover { text-decoration: underline; }
 .cmd-palette-row-sub {
   color: var(--muted);
   font: 400 13px/1.3 inherit;
-  margin-left: auto;
+  /* The name keeps its room; the description takes what is left. */
+  flex: 1 1 0; min-width: 24%;
+  text-align: right;
   white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
-  max-width: 40%;
 }
 .cmd-palette-empty {
   list-style: none;
