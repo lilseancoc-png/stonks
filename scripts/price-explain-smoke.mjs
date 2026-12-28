@@ -139,6 +139,15 @@ const bare = buildPriceExplain({ row, lab, U: null, data: { _bars: bars(stockC),
 ok(bare && bare.lenses.narrative.coverage.have < bare.lenses.narrative.coverage.of, "bare stock shows missing narrative inputs");
 ok(bare.lenses.narrative.blind.some((b) => /No news read/.test(b)), "bare stock: no-news hole named");
 
+// A foreign company's report: the store keeps its sales in its own currency,
+// the sentence says dollars (lib/foreign-accounts.mjs).
+{
+  const said = (reported) => buildPriceExplain({ row, lab, U, data: { ...data, fundamentals: { ...data.fundamentals, ...(reported ? { reported } : {}) } }, spy, peers, nowMs: Date.parse("2026-12-01T18:00:00Z") }).lenses.narrative.factors.find((x) => x.key === "report").text;
+  ok(/on \$127\.6B of revenue|on \$128B of revenue/.test(said(null)), `sales as they are for a dollar reporter (${said(null).slice(0, 120)})`);
+  ok(/on \$3\.9B of revenue|on \$4B of revenue|on \$3\.85B of revenue/.test(said({ currency: "TWD", rate: 33.14 })), `sales in dollars for a foreign one (${said({ currency: "TWD", rate: 33.14 }).slice(0, 120)})`);
+  ok(!/of revenue/.test(said({ currency: "TWD", rate: null })), "no sales without a rate");
+}
+
 // Site-wide holes.
 const holes = explainHoles({ TEST: { explain: ex }, BARE: { explain: bare }, NONE: {} });
 ok(holes.names === 2, "holes count names with a breakdown");

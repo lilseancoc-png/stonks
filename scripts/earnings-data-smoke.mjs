@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { earningsWeek1DueDate, secRevenueForReport, backfillEarningsRevenue } from '../lib/earnings-data.mjs';
+import { accountsInDollars, reportedAccounts } from '../lib/foreign-accounts.mjs';
 
 assert.equal(earningsWeek1DueDate('2026-10-29','AM'),'2026-11-05');
 assert.equal(earningsWeek1DueDate('2026-10-29','PM'),'2026-11-06');
@@ -43,9 +44,21 @@ assert.equal((await backfillEarningsRevenue({store:failed,chains,cikMap,readSec,
 assert.equal((await backfillEarningsRevenue({store:failed,chains,cikMap,readSec,asOf:'2026-11-03'})).filled,1);
 const build=await readFile(new URL('build.mjs',import.meta.url),'utf8');
 const match=build.match(/function revenueActualForEarningsEvent\(data, dateIso\) \{[\s\S]*?\n\}/)[0];
-const picker=vm.runInNewContext('('+match+')');
+const picker=vm.runInNewContext('('+match+')',{reportedAccounts});
 assert.equal(picker({fundamentals:{revenueHistory:[{date:'2026-09-30',value:null}]}},'2026-10-29'),null,'Null revenue cannot become zero');
 assert.equal(picker({fundamentals:{revenueHistory:[{date:'2026-03-31',value:1}]}},'2026-10-29'),null,'Old quarter cannot fill a new report');
+const abroad=accountsInDollars({financialCurrency:'TWD',revenueHistory:[{date:'2026-09-30',value:320}]},{rate:32,rateDate:'2026-10-28'});
+assert.equal(abroad.revenueHistory[0].value,10);
+assert.equal(picker({fundamentals:abroad},'2026-10-29'),320,'The store keeps a foreign quarter as reported');
+// Its filed figures are asked for in the currency the company files in.
+{
+  const eur={cik:1,facts:{'us-gaap':{[tag]:{units:{EUR:[fact]}}}}};
+  const s={tickers:{ASML:{events:[{date:'2026-10-29',epsActual:1,revenueActual:null}]}}};
+  const c={ASML:{fundamentals:accountsInDollars({financialCurrency:'EUR',revenue:1e9},{rate:0.9352,rateDate:'2026-10-28'})}};
+  assert.equal(c.ASML.fundamentals.financialCurrency,'USD');
+  assert.equal((await backfillEarningsRevenue({store:s,chains:c,cikMap:new Map([['ASML',1]]),readSec:async()=>({ok:true,text:async()=>JSON.stringify(eur)}),asOf:'2026-11-02'})).filled,1);
+  assert.equal(s.tickers.ASML.events[0].revenueActual,fact.val);
+}
 // Run the real producer after collection, with model calls disabled.
 const key=process.env.GEMINI_API_KEY;delete process.env.GEMINI_API_KEY;
 try {
@@ -73,6 +86,12 @@ try {
     assert.equal(st.avgAbsMovePct,0.07,'every print');
   }
   assert.equal(data.AMZN.earningsHx.events[0].revenueSource.sourceUrl,event.revenueSource.sourceUrl);
+  {
+    const l3={tickers:{AMZN:{events:[{date:'2026-10-21',session:'PM',epsActual:1,epsEstimate:1,movePct:0.01}]}}};
+    const d3={AMZN:{fundamentals:accountsInDollars({name:'A',financialCurrency:'TWD',revenueHistory:[{date:'2026-09-30',value:320}]},{rate:32,rateDate:'2026-10-30'})}};
+    const r3=(await buildEarningsTrackerPayload(l3,d3,'2026-11-02T20:00:00Z')).seasons.flatMap(s=>s.rows).find(r=>r.sym==='AMZN');
+    assert.deepEqual([r3.revenueActual,r3.revenueCurrency],[320,'TWD'],'a foreign quarter is shown in the currency it was reported in');
+  }
   // Funds don't report earnings: a stored fund row (SPY carried a 2005 "print")
   // is dropped, never fetched again, and never attached to the page.
   const {updateEarningsEventsHistory}=await import('./build.mjs');
