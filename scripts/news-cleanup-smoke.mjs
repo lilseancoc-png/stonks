@@ -64,6 +64,7 @@ const REAL = [
   "Micron CEO: HBM market to reach $100 billion by 2028 | Micron stock jumps", "Micron: Capitalize On HBM's 40% CAGR",
   "Nvidia says AI chip market forecast to grow from $200 billion to $1 trillion by 2030",
   "AI chip market 2026-2030: Nvidia's lead to shrink, Morgan Stanley says", "Nvidia, AMD dominate as AI chip market to reach $1 trillion by 2030",
+  "Intel's plan: capture 20% of the foundry market by 2030", "Tesla: Capture the robotaxi market by 2030",
 ];
 
 if (process.argv[2] === "bake") await bake();
