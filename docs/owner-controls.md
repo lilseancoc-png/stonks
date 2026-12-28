@@ -65,6 +65,14 @@ part, and a buy Webull never confirmed is only looked up until the Resume.
   today's prices, before it presses anything, so one bad number does nothing (a
   wrong price Webull repeats in both readings would still press it). A reading
   that fails skips only this limit for that run and logs a warning.
+- **The Owner's hand trades never press it.** Their P/L is taken out of the
+  value at Webull's prices of the same run (docs/owner-trades.md `engineNav`).
+  When a run has no fresh price for one of them, the loss is not judged in that
+  run, with a warning, and the day's starting value stays; otherwise a put
+  $250,000 down whose price went missing would read as a 2.5% engine loss. A
+  gain in a hand trade can hide an engine loss only until the end of the run
+  that meets it, because the first check works with the prices of the run
+  before; that one run's new trades may still be bought.
 - **Off switch:** Owner Settings -> Account limits -> Automatic Stop
   (`OWNER_AUTO_HALT`, on by default, a Vercel value wins), read live at the next
   mirror run. It also does nothing while `OWNER_CONTROLS` is off, because no

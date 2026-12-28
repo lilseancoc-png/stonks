@@ -96,6 +96,19 @@ await ok("each limit presses at its number and not one below", () => {
   assert.deepEqual(kinds({ before: y, account: null }), [], "no reading, no verdict");
   // The Owner's own hand trades are out of the value the engines size from.
   assert.deepEqual(kinds({ before: { ...y, navLessOwner: true }, account: { ...acct(9_700_000), engineNav: 10_000_000, navLessOwner: true } }), [], "the Owner's own loss presses nothing");
+  // The same, by the numbers the ledger keeps, in every way a price can fail.
+  const own = (nav, pnl, o = {}, ms = T0) => ({ nav, engineNav: nav - pnl, navLessOwner: true, ownerPnlUsd: pnl, ownerPnlFrom: "marks", asOf: iso(ms), ...o });
+  const eve = (nav, pnl, o) => own(nav, pnl, o, T0 - 19 * 60 * MIN), read = (o) => autoStopDay({ ...base, ...o });
+  assert.deepEqual(kinds({ before: eve(10_000_000, 250_000), account: own(9_770_000, 20_000) }), [], "their puts give back $230,000, the engines are flat");
+  assert.deepEqual(kinds({ before: eve(10_000_000, 20_000), account: own(10_020_000, 250_000) }), ["loss"], "their puts gain $230,000 and hide nothing: the engines are down 2.1%");
+  let x = read({ before: eve(9_750_000, -250_000), account: own(9_750_000, 0, { ownerUnpriced: 1 }) });
+  assert.deepEqual([x.hits, x.unjudged, x.maybeLoss, x.day.downPct, x.day.base.nav], [[], true, true, null, 10_000_000], "a hand trade with no price today sits at cost: not judged, the start kept");
+  x = read({ before: eve(10_000_000, 250_000), account: own(9_770_000, 250_000, { ownerPnlFrom: "last" }) });
+  assert.deepEqual([x.hits, x.unjudged, x.maybeLoss], [[], true, true], "an earlier run's prices: not judged");
+  assert.equal(read({ account: own(9_770_000, 250_000, { ownerPnlFrom: "last" }) }).day.base, null, "and never a day's starting value");
+  assert.equal(read({ before: eve(10_000_000, 0, { ownerPnlFrom: "last" }), account: own(9_700_000, 0) }).day.base.nav, 9_700_000, "nor taken from the day before");
+  assert.deepEqual(kinds({ before: eve(10_000_000, 0, { ownerUnpriced: 1 }), account: own(9_790_000, 0, { ownerUnpriced: 1 }) }), ["loss"], "no price for the same trade on both days: still judged");
+  assert.equal(read({ saved: { date: "2027-01-13", base: { nav: 10_250_000, asOf: iso(T0 - MIN), lessOwner: true, unpriced: 1 } }, account: own(10_000_000, -250_000) }).day.base.nav, 10_250_000, "its price is back: the day starts again at this reading");
   const all = autoStopDay({ ...base, before: y, account: acct(9_700_000), ledger: refused(6), records: [{ open: many(31) }] });
   assert.equal(autoStopText(all.hits), "the account is down 3.0% today, about $300,000 (the limit is 2%); 6 different orders refused by Webull today (the limit is 5); 31 new trades today (the limit is 30)");
   assert.deepEqual([all.day.trades, all.day.refused, all.day.downPct, all.day.date], [31, 6, 3, "2027-01-13"]);
@@ -210,6 +223,33 @@ await ok("run: down 2% is read twice before it presses", async () => {
   w = wire({ records: [acc] }); web = fakeWebull({ navs: [null] });
   r = await run(web, acc, w, led());
   assert.deepEqual(w.pressed, []); assert.ok(Object.keys(r.summary.warnings || {}).some((k) => /did not check the 2% loss/.test(k)));
+});
+
+await ok("run: a move in the Owner's own puts never presses it, and never hides the engines' loss for longer than one run", async () => {
+  // 500 puts bought at $10.00; Webull's positions reply gives the price, or none.
+  const row = (price) => ({ symbol: "OWN", quantity: "500", instrument_type: "OPTION", option_strategy: "SINGLE", legs: [{ symbol: "OWN", option_type: "PUT", option_expire_date: "2027-03-19", option_exercise_price: "100", quantity: "500", ...(price == null ? {} : { last_price: String(price) }) }] });
+  const parts = { cashUsd: -500_000, open: [{ symbol: "OWN", instrument: "OPTION", units: 500, cashUsd: -500_000, legs: [{ side: "BUY", type: "PUT", strike: 100, expiry: "2027-03-19" }] }] };
+  const day = async ({ was, nav, positions }) => {
+    const acc = accOf(), w = wire({ records: [acc] }), web = fakeWebull({ navs: [nav] }); web.positions = positions;
+    const led = { trades: {}, runs: [], account: { nav: was.nav, engineNav: was.nav - was.pnl, navLessOwner: true, ownerPnlUsd: was.pnl, ownerPnlFrom: "marks", asOf: iso(T0 - 19 * 60 * MIN) } };
+    const r = await run(web, acc, w, led, { ownerNav: { on: true, parts } });
+    return { kinds: w.pressed.flat().map((h) => h.kind), stop: r.ledger.autoStop, unchecked: Object.keys(r.summary.warnings || {}).some((k) => /no fresh Webull price for the owner's trades/.test(k)) };
+  };
+  // Up $250,000 yesterday, level today; the engines did nothing.
+  let d = await day({ was: { nav: 10_250_000, pnl: 250_000 }, nav: 10_000_000, positions: async () => [row(10)] });
+  assert.deepEqual([d.kinds, d.stop.downPct, d.unchecked], [[], 0, false]);
+  d = await day({ was: { nav: 10_250_000, pnl: 250_000 }, nav: 10_000_000, positions: async () => { throw new Error("positions down"); } });
+  assert.deepEqual([d.kinds, d.stop.downPct, d.unchecked], [[], null, true], "no positions reply: not judged, and the run says so");
+  // Down $250,000 both days, no price today.
+  d = await day({ was: { nav: 9_750_000, pnl: -250_000 }, nav: 9_750_000, positions: async () => [row(null)] });
+  assert.deepEqual([d.kinds, d.stop.base.nav, d.unchecked], [[], 10_000_000, true], "no price: not judged");
+  // The puts gain $250,000 while the engines lose $250,000: the account stands still.
+  d = await day({ was: { nav: 10_000_000, pnl: 0 }, nav: 10_000_000, positions: async () => [row(15)] });
+  assert.deepEqual([d.kinds, d.stop.downPct], [["loss"], 2.5], "pressed by the end of that run");
+  // Every hand trade closed: nothing to price, so no positions reply is needed.
+  parts.open = []; parts.cashUsd = 40_000;
+  d = await day({ was: { nav: 10_040_000, pnl: 40_000 }, nav: 9_830_000, positions: async () => { throw new Error("positions down"); } });
+  assert.deepEqual([d.kinds, d.stop.downPct, d.unchecked], [["loss"], 2.1, false]);
 });
 
 await ok("run: five refusals in one run press it before the run ends", async () => {
