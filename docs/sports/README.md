@@ -785,9 +785,11 @@ AI call. Context only: nothing reaches a pick, a grade or a model.
 - **Read (`lib/sports/venue-futures.mjs`, `readVenueFutures`).** The data job
   (`sports-ingest.mjs`, twice a day) reads Kalshi's season-long markets and
   Polymarket US's `futures` markets and writes `<sport>/venue-futures.json`
-  (only when a venue answered; a slow venue stops at 60 s). Since 2026-12-11
-  Kalshi requests start 250 ms apart and a 429 is tried twice more after 1.5
-  s and 4 s (`KALSHI_PACE`). NBA best record reads `KXNBARECORD`'s `...BEST`
+  (only when a venue answered; a slow venue stops at 60 s). Since 2027-01-15
+  Kalshi requests stay inside its allowance (`lib/kalshi-pace.mjs`: five at
+  once, then just under two a second; they started 250 ms apart before, twice
+  as fast as Kalshi allows) and a 429 is tried twice more after 1.5 s and 4 s
+  (`KALSHI_PACE`). NBA best record reads `KXNBARECORD`'s `...BEST`
   event; `KXNBAMOSTWINS` is a "65+ wins" ladder, not a one-winner market. MLB
   champion reads `KXMLB` and Polymarket US `mlb-ws-<date>-w`, and an event
   marked not mutually exclusive is skipped for one-winner markets. Markets

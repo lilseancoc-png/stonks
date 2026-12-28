@@ -20,6 +20,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2027-01-15
+
+### Fixed
+
+- **A likelier "Fed holds rates" is no longer shown as bad news for stocks** (Owner's yes on build 58; $0, no AI call; no pick, grade, size or engine changes): Kalshi words its hold as "Hike rates by 0bps", and the tracker read that as a hike, so each of these contracts said a hold hurts SPY, QQQ, IWM and TLT on Prediction odds, the stock pages, the owner's odds tests and the MCP tools. A hold now links to no stock, as Polymarket's "No change" always did, and so does a count of zero ("Will the Fed cut rates 0 times?"). The Fed gauge and the market's expected Fed move were already right.
+- **Kalshi's odds are read at the speed Kalshi allows**: each day's three list builds asked too fast and were refused twice. The tracker now keeps count of Kalshi's own limit, prices every contract it follows before it looks for new ones, and reads Polymarket beside it, so a build that runs out of time never loses a price. The Sports futures reads use the same count. Off switch: Owner Settings, "Kalshi: steady reads, and a Fed hold is not a hike".
+
 ## 2026-12-28
 
 ### Changed
@@ -29,6 +36,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **Kalshi's guess for CPI, core CPI and unemployment is no longer half a step too low** (Owner's yes on build 38 of the Dec 22 build list): these reports come out in tenths, so "above 0.3%" pays only from 0.4%, and its price is now read as the chance of more than 0.35%. Over 52 CPI releases the average miss falls from +0.038 to -0.012 and the 80% range holds 87% of the time instead of 72%. Guesses already stored are corrected where they are read, a settled ladder without a number from Kalshi gives the published number (2.4, not 2.35), and the Owner file and MCP `get_odds_reactions` keep the old reading beside the new one (`ladder_readings`). Payrolls, claims and the Fed are unchanged; no pick, grade or size reads it, and the only trade that does is the Macro engine's trade after a report (the event desk's reaction idea). The same fix reads Kalshi's archive prices as dollars: they were divided by 100, so every past release's guess that came from the archive (markets settled more than about two months ago) landed on the lowest level; those guesses are dropped and read once more, five releases a build. Checked with the site's own code on 107 past CPI, core CPI and unemployment reports: average miss -0.016 (it was +0.034) and the 80% range holds 87% of the time (77%). $0 AI. (#1135)
 - **The open-interest tracker says when open interest did not update** ($0; no pick, grade or engine reads these change numbers): on Dec 24 the provider served the Dec 23 numbers all day and every strike read "no change". The tracker now compares each scan with the last session's, leaves the change blank, says since when, and the next morning says its change covers two sessions. (#1174)
 - **Kalshi's odds ladders stop dropping out of Crowd & positioning**: the reads are spaced out and a "too many requests" answer is tried again; jobless claims and the 10-year yield had been missing on most builds since Dec 21. (#1174)
 - The forced-liquidation SEC scan asks once more when EDGAR's search answers with a server error, which left 8 of 10 builds on Dec 23 and 24 with a partial scan. (#1174)

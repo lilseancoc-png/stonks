@@ -3,13 +3,15 @@
 // Runs offline against a fake Kalshi + Polymarket API built from the venues'
 // documented response shapes. node scripts/prediction-smoke.mjs
 import assert from 'node:assert/strict';
-import { classifyTheme, themeFor, linksFor, companyMatches, leaderTerms, titleSimilarity, THEME_CAPS, withoutDeadlines, isExcludedContract } from '../lib/prediction/catalog.mjs';
+import { classifyTheme, themeFor, linksFor, isFedHold, companyMatches, leaderTerms, titleSimilarity, THEME_CAPS, withoutDeadlines, isExcludedContract } from '../lib/prediction/catalog.mjs';
+import { splitLevel, printStepOf } from '../lib/crowd/kalshi.mjs';
 import { kalshiProb, polyQuote, kalshiCandleProb, createClient } from '../lib/prediction/venues.mjs';
 import { kalshiCandidates, polyCandidates, pickFromEvent, selectContracts } from '../lib/prediction/select.mjs';
 import { etCloseMs, etDate, mergeFine, dailyAt, setDaily, noteSnapshot, changeOver, dailySeries, hourlySeries } from '../lib/prediction/history.mjs';
 import { analyzeReactions, bhAdjust, signFlipP, findJumps, mergeJumps, familyCut, corrP, tTwoSidedP } from '../lib/prediction/reactions.mjs';
-import { ladderRead, actualFromSettled, settleConsensus, consensusRows, consensusTest, expectedFromSnaps } from '../lib/prediction/consensus.mjs';
+import { ladderRead, actualFromSettled, settleConsensus, backfillConsensus, CONSENSUS_HISTORY_READ, snapshotConsensus, consensusRows, consensusTest, consensusPublic, expectedFromSnaps, readingCheck } from '../lib/prediction/consensus.mjs';
 import { updatePredictionState, bakeMaxMs, BAKE_MAX_MS, BAKE_MAX_MS_DECISION, buildPredictionPublic, buildPredictionOwner, analyzePrediction, predictionShadow, fedNextDecision, provenSign, predictionContextFor, predictionGraderLines, pricesFromChains, PREDICTION_KEY, PREDICTION_OWNER_KEY, PREDICTION_STATE_KEY } from '../lib/prediction/index.mjs';
+import { KALSHI_LIMIT, kalshiCost, kalshiFixesOn, kalshiPacer } from '../lib/kalshi-pace.mjs';
 import { isPremiumKey } from '../lib/premium-keys.mjs';
 import { OPTIONAL_BAKE_KEYS } from '../lib/data-ownership.mjs';
 
@@ -46,6 +48,24 @@ ok('leader names from the Leadership collector', leaderTerms({ XYZ: { corporate:
   const hold = linksFor({ theme: 'fed', eventTitle: 'Fed decision in December (rate cut?)', title: 'Will the Fed hold?', outcome: 'No change' }, set);
   ok('a cut outcome links SPY and TLT up', cut.find((l) => l.sym === 'TLT')?.sign === 1 && cut.find((l) => l.sym === 'SPY')?.sign === 1);
   ok('a no-change outcome is not read as a cut', !hold.some((l) => l.rule === 'fed-cut'));
+  // Kalshi words its hold as a hike of nothing (2027-01-15).
+  const kalshiFed = (title, outcome) => linksFor({ theme: 'fed', eventTitle: 'Fed decision in Jan 2027?', title, outcome }, set);
+  const zero = ['Will the Federal Reserve Hike rates by 0bps at their January 2027 meeting?', 'Fed maintains rate'];
+  ok("Kalshi's hold (a hike by 0bps) links no stock", kalshiFed(...zero).length === 0);
+  ok('a real hike and a real cut keep their links', kalshiFed('Will the Federal Reserve Hike rates by 25bps at their January 2027 meeting?', 'Hike 25bps').find((l) => l.sym === 'SPY')?.sign === -1
+    && kalshiFed('Will the Federal Reserve Cut rates by >25bps at their January 2027 meeting?', 'Cut >25bps').find((l) => l.sym === 'SPY')?.sign === 1);
+  ok('a hold is told from a move by its own words', isFedHold('Hike rates by 0 bps') && isFedHold('Cut by 0 basis points') && !isFedHold('Hike by 0.25%') && !isFedHold('Hike by 50bps') && !isFedHold('Cut by 100bps'));
+  // Contracts that count moves say a hold as a zero.
+  const counts = [['Will the Fed cut rates 0 times?', 'Exactly 0 cuts'], ['Will there be exactly 0 Fed rate hikes in 2027?', 'Exactly 0'], ['Will no Fed rate cuts happen in 2027?', '0'], ['Will no Fed rate hikes happen in 2027?', '0'], ['Will the Fed cut rates 0 times at emergency meetings?', '0 cuts'], ['Will no Fed rate cuts happen in 2026?', '0 (0 bps)']];
+  ok('a count of zero cuts or hikes links no stock', counts.every((c) => kalshiFed(...c).length === 0));
+  const spy = (...c) => kalshiFed(...c).find((l) => l.sym === 'SPY')?.sign;
+  ok('a count of one or more keeps its link', spy('Will the Fed cut rates 1 time?', 'Exactly 1 cut') === 1 && spy('Will the Fed cut rates 10 times?', 'Exactly 10 cuts') === 1 && spy('Will 10 Fed rate cuts happen in 2027?', '10 (250 bps)') === 1
+    && spy('Will there be exactly 2 Fed rate hikes in 2027?', 'Exactly 2') === -1 && spy('Will the Fed cut rates more than 0 times?', 'More than 0 cuts') === 1 && spy('Will the Fed hike rates?', '>0 hikes') === -1);
+  ok('a move of more than 0bps keeps its link', spy('Will the Fed cut by >0bps in March 2027?', 'Cut >0bps') === 1 && spy('Will the Fed cut by > 0 bps in March 2027?', 'Cut') === 1 && spy('Will the Fed hike by more than 0 bps in March 2027?', 'Hike') === -1 && spy('Will the Fed hike rates by at least 0 basis points?', 'Hike') === -1);
+  ok('zero dissents on a real cut is still a cut', spy('Will the Federal Funds Rate Decision be 25bp cut AND dissents be 0 for Jan 2027?', 'Rate: 25bp cut, Dissents: 0') === 1);
+  process.env.PREDICTION_KALSHI_FIXES = '0';
+  ok('switched off, the hold carries the hike again', !kalshiFixesOn() && kalshiFed(...zero).find((l) => l.sym === 'SPY')?.rule === 'fed-hike');
+  delete process.env.PREDICTION_KALSHI_FIXES;
   const tariff = linksFor({ theme: 'policy', title: 'Will the US raise tariffs on China above 60%?' }, set);
   ok('new tariffs link importers down', tariff.find((l) => l.sym === 'AAPL')?.sign === -1 && tariff.find((l) => l.sym === 'WMT')?.sign === -1);
   const ease = linksFor({ theme: 'policy', title: 'Will the Supreme Court strike down the tariffs?' }, set);
@@ -74,10 +94,10 @@ ok('Kalshi candle with only a trade price', kalshiCandleProb({ price: { close_do
   ok('a resolved Polymarket market reads its result', done.result === 'yes' && done.status === 'settled');
 }
 
-import { NOW, iso, DAY, UNIVERSE, callLog, fakeFetch, crowdKalshi, polyEvents, kalshiEvents } from './prediction-fixture.mjs';
+import { NOW, iso, DAY, UNIVERSE, NO_WAIT, callLog, fakeFetch, crowdKalshi, polyEvents, kalshiEvents } from './prediction-fixture.mjs';
 
 // ---- one bake -------------------------------------------------------------
-const { state, status } = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400 });
+const { state, status } = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
 const ids = Object.keys(state.contracts);
 ok('Fed outcomes, tariff, ceasefire, House, Bitcoin and Nvidia contracts are tracked', ['K:KXFEDDECISION-26DEC-H0', 'K:KXFEDDECISION-26DEC-C25', 'K:KXTARIFFCN-26-T60', 'P:9001', 'P:9021', 'K:KXNVDACEO-26-JH'].every((id) => ids.includes(id)));
 ok('sports and mention markets are never tracked', !ids.some((id) => /NFL|MENTION|9011/.test(id)));
@@ -87,14 +107,15 @@ ok('every call stays inside the budget', status.calls <= 400 && callLog.length =
 ok('new contracts are backfilled with hourly history', state.contracts['K:KXTARIFFCN-26-T60'].backfill.done && dailySeries(state.contracts['K:KXTARIFFCN-26-T60']).length > 150);
 ok('backfilled days are exact 16:00 ET closes', dailyAt(state.contracts['P:9001'], '2026-11-12')?.q === 1);
 ok('both venues read fresh', status.venues.kalshi.ok && status.venues.polymarket.ok);
-ok('the settled CPI ladders give an actual number', state.consensus.events['KXCPI-26M1']?.actual === 0.25);
+// Settled "above 0.2" yes and "above 0.3" no: the published number was 0.3.
+ok('the settled CPI ladders give the published number', state.consensus.events['KXCPI-26M1']?.actual === 0.3);
 ok('CPI history guesses come from hourly prices', Number.isFinite(state.consensus.events['KXCPI-26M1']?.expected));
 ok('the open CPI release keeps a guess snapshot', state.consensus.events['KXCPI-26DEC']?.snaps?.length === 1);
 ok('the Fed decision keeps cut minus hike', Math.abs(state.consensus.events['KXFEDDECISION-26DEC'].snaps[0][2] - 0.4) < 0.02);
 
 // A second bake the same day does not rediscover and stays cheap.
 callLog.length = 0;
-const second = await updatePredictionState({ prior: state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400 });
+const second = await updatePredictionState({ prior: state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
 ok('a later bake the same day skips discovery', !second.status.discovered && !callLog.some((u) => u.includes('/series?') || u.includes('/events?status=open')));
 ok('a later bake refreshes tracked prices in batches', callLog.filter((u) => u.includes('/markets?tickers=')).length === 1 && callLog.filter((u) => u.includes('gamma-api.polymarket.com/markets?')).length === 1);
 ok('a later bake uses few calls', second.status.calls <= 6);
@@ -111,7 +132,7 @@ ok('refreshed Kalshi prices are applied', second.state.contracts['K:KXTARIFFCN-2
     const wantClosed = u.searchParams.get('closed') === 'true';
     return fakeFetch(url).then((rows) => rows.map((m) => (m.id === 9001 ? { ...m, closed: true, active: false, outcomePrices: '["0","1"]' } : m)).filter((m) => !!m.closed === wantClosed));
   };
-  const done = await updatePredictionState({ prior: structuredClone(second.state), nowMs: NOW + 5400000, universe: UNIVERSE, chains: {}, fetchJson: closedFetch, crowdKalshi, budget: 400 });
+  const done = await updatePredictionState({ prior: structuredClone(second.state), nowMs: NOW + 5400000, universe: UNIVERSE, chains: {}, fetchJson: closedFetch, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
   const c = done.state.contracts['P:9001'];
   ok('a closed Polymarket bet is read and settled', c.status === 'settled' && c.result === 'no');
   ok('only the missing ids are asked for again, once', asks.length === 2 && /closed=true/.test(asks[1]) && /id=9001/.test(asks[1]) && !/id=9021/.test(asks[1]));
@@ -129,7 +150,7 @@ ok('refreshed Kalshi prices are applied', second.state.contracts['K:KXTARIFFCN-2
       const wantClosed = u.searchParams.get('closed') === 'true';
       return fakeFetch(url).then((rows) => rows.map((m) => (m.id === 9001 ? { ...m, closed: true, active: false, outcomePrices: '["0","1"]', endDate: new Date(NOW + 400 * 86400000).toISOString(), ...over } : m)).filter((m) => !!m.closed === wantClosed));
     };
-    const run = await updatePredictionState({ prior: structuredClone(second.state), nowMs: at, universe: UNIVERSE, chains: {}, fetchJson: early, crowdKalshi, budget: 400 });
+    const run = await updatePredictionState({ prior: structuredClone(second.state), nowMs: at, universe: UNIVERSE, chains: {}, fetchJson: early, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
     return { c: run.state.contracts['P:9001'], pub: buildPredictionPublic(run.state, run.status, { nowMs: at, crowdKalshi }) };
   };
   const old = NOW - 36 * 86400000, recent = NOW - 5 * 86400000;
@@ -145,7 +166,7 @@ ok('refreshed Kalshi prices are applied', second.state.contracts['K:KXTARIFFCN-2
 }
 
 // A venue outage keeps the prior state, marks the venue and never throws.
-const down = await updatePredictionState({ prior: second.state, nowMs: NOW + 7200000, universe: UNIVERSE, chains: {}, fetchJson: () => Promise.reject(new Error('fetch failed')), crowdKalshi: null, budget: 400 });
+const down = await updatePredictionState({ prior: second.state, nowMs: NOW + 7200000, universe: UNIVERSE, chains: {}, fetchJson: () => Promise.reject(new Error('fetch failed')), crowdKalshi: null, budget: 400, clientOptions: NO_WAIT });
 ok('an outage keeps every contract', Object.keys(down.state.contracts).length === Object.keys(second.state.contracts).length);
 ok('an outage marks both venues not fresh', !down.status.venues.kalshi.ok && !down.status.venues.polymarket.ok);
 
@@ -154,7 +175,7 @@ const pub = buildPredictionPublic(second.state, second.status, { nowMs: NOW + 36
 ok('public payload carries themes with contracts', pub.themes.find((t) => t.id === 'geopolitics').contracts.some((c) => c.id === 'P:9001'));
 ok('public contracts carry a 30-day line and stock links', pub.themes.flatMap((t) => t.contracts).every((c) => c.spark.length === 30 && Array.isArray(c.links)));
 ok('bySymbol lists NVDA', pub.bySymbol.NVDA?.some((x) => x.id === 'K:KXNVDACEO-26-JH'));
-ok('the upcoming CPI release shows the market guess', pub.consensus.upcoming.some((u) => u.series === 'KXCPI' && Math.abs(u.expected - 0.28) < 0.03));
+ok('the upcoming CPI release shows the market guess', pub.consensus.upcoming.some((u) => u.series === 'KXCPI' && Math.abs(u.expected - 0.3278) < 0.001));
 ok('recent releases show guess and actual', pub.consensus.recent.length === 3 && pub.consensus.recent.every((x) => Number.isFinite(x.actual) && Number.isFinite(x.expected)));
 ok('public payload is not an Owner key', !isPremiumKey(PREDICTION_KEY));
 ok('owner and state payloads are Owner keys', isPremiumKey(PREDICTION_OWNER_KEY) && isPremiumKey(PREDICTION_STATE_KEY));
@@ -312,15 +333,15 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   // Every call times out: three per venue, then no more.
   const f1 = hang();
   const t1 = Date.now();
-  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: f1, timeoutMs: 20, maxMs: 5000 });
+  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: f1, timeoutMs: 20, maxMs: 5000, clientOptions: NO_WAIT });
   ok('a venue that never answers gets three calls, then none', f1.count() === 6);
   ok('the run says why it stopped early', /kalshi not answering/.test(r1.status.stopped) && /polymarket not answering/.test(r1.status.stopped));
   ok('hanging venues cost well under a second at a 20 ms timeout', Date.now() - t1 < 1500);
   // The same with tracked contracts: none dropped, no history fill given up.
-  const base = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch });
+  const base = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, clientOptions: NO_WAIT });
   const kept = Object.keys(base.state.contracts).length;
   const f2 = hang();
-  const r2 = await updatePredictionState({ prior: base.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: f2, timeoutMs: 20, maxMs: 5000 });
+  const r2 = await updatePredictionState({ prior: base.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: f2, timeoutMs: 20, maxMs: 5000, clientOptions: NO_WAIT });
   ok('tracked contracts are all kept when both venues hang', kept > 0 && Object.keys(r2.state.contracts).length === kept);
   ok('a timeout never marks a history fill as given up', Object.values(r2.state.contracts).every((c) => !c.backfill?.partial || base.state.contracts[c.id]?.backfill?.partial));
   ok('prices stay on their last stored value', Object.values(r2.state.contracts).every((c) => c.last?.p === base.state.contracts[c.id]?.last?.p));
@@ -328,7 +349,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   let n3 = 0;
   const slow = async () => { n3 += 1; await sleep(40); return { events: [], series: [], markets: [] }; };
   const t3 = Date.now();
-  const r3 = await updatePredictionState({ prior: base.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: slow, timeoutMs: 200, maxMs: 150, forceDiscover: true });
+  const r3 = await updatePredictionState({ prior: base.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: slow, timeoutMs: 200, maxMs: 150, forceDiscover: true, clientOptions: NO_WAIT });
   ok('the overall time limit stops a slow run', r3.status.stopped === 'time limit' && Date.now() - t3 < 900 && n3 < 12);
   ok('the limit is shorter on a decision run and can be overridden', bakeMaxMs({ decisionRun: true, env: {} }) === BAKE_MAX_MS_DECISION && bakeMaxMs({ env: {} }) === BAKE_MAX_MS && BAKE_MAX_MS_DECISION < BAKE_MAX_MS && bakeMaxMs({ env: { PREDICTION_MAX_SECONDS: '30' } }) === 30000);
   // A 4xx is an answer: it never trips the breaker.
@@ -341,6 +362,92 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const c5 = createClient({ fetchJson: async () => { act += 1; peak = Math.max(peak, act); await sleep(3); act -= 1; return {}; }, concurrency: 4 });
   await Promise.all(Array.from({ length: 40 }, (_, i) => c5.get(`https://gamma-api.polymarket.com/${i}`)));
   ok('never more than four calls run at once', peak === 4 && c5.active === 0);
+}
+
+// ---- Kalshi's allowance (2027-01-15) ---------------------------------------
+// A clock of our own: `sleep` waits on it, `run` moves it to the next wake-up
+// until the work is done, so minutes of pacing take no real time.
+const ownClock = () => {
+  let t = NOW, waiting = [];
+  const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise((r) => setImmediate(r)); };
+  return {
+    now: () => t,
+    sleep: (ms) => new Promise((resolve) => { waiting.push({ at: t + Math.max(0, ms), resolve }); }),
+    async run(work) {
+      let done = false;
+      const end = work.finally(() => { done = true; });
+      end.catch(() => {});
+      for (await settle(); !done; await settle()) {
+        assert.ok(waiting.length, 'the work waits on something the test clock does not move');
+        waiting.sort((a, b) => a.at - b.at);
+        const next = waiting.shift();
+        t = Math.max(t, next.at);
+        next.resolve();
+      }
+      return end;
+    },
+  };
+};
+// Kalshi as measured: 600 points, 200 back a second, a 429 when short.
+const kalshiServer = (clock, answer, { others = 0 } = {}) => {
+  let left = KALSHI_LIMIT.points - others, at = clock.now();
+  const seen = { asked: [], refused: 0 };
+  const fetchJson = async (url) => {
+    if (!url.includes('kalshi')) return answer(url);
+    seen.asked.push(url);
+    left = Math.min(KALSHI_LIMIT.points, left + ((clock.now() - at) / 1000) * KALSHI_LIMIT.perSec);
+    at = clock.now();
+    if (left < kalshiCost(url)) { seen.refused += 1; throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfterMs: 1000 }); }
+    left -= kalshiCost(url);
+    await clock.sleep(50);
+    return answer(url);
+  };
+  return { fetchJson, seen };
+};
+{
+  const K = 'https://api.elections.kalshi.com/trade-api/v2';
+  ok('a price history costs half a list call', kalshiCost(`${K}/series/A/markets/B/candlesticks?x=1`) === 50 && kalshiCost(`${K}/events?limit=200`) === 100);
+  // 40 list calls: none refused, and close to the two a second allowed.
+  const clock = ownClock(), srv = kalshiServer(clock, () => ({}));
+  const client = createClient({ fetchJson: srv.fetchJson, now: clock.now, sleep: clock.sleep });
+  await clock.run(Promise.all(Array.from({ length: 40 }, () => client.get(`${K}/events`))));
+  const took = (clock.now() - NOW) / 1000;
+  ok('forty list calls stay inside the allowance', srv.seen.refused === 0 && srv.seen.asked.length === 40 && took > 17 && took < 22);
+  // The same calls at the old pace are refused.
+  const clock2 = ownClock(), srv2 = kalshiServer(clock2, () => ({}));
+  const old = createClient({ fetchJson: srv2.fetchJson, now: clock2.now, sleep: clock2.sleep, kalshiPace: null });
+  await clock2.run(Promise.allSettled(Array.from({ length: 40 }, () => old.get(`${K}/events`))));
+  ok('the old pace was refused', srv2.seen.refused >= 2);
+  // Another reader on the same address has used the points up.
+  const clock3 = ownClock(), srv3 = kalshiServer(clock3, () => ({}), { others: 600 });
+  const c3 = createClient({ fetchJson: srv3.fetchJson, now: clock3.now, sleep: clock3.sleep });
+  const got = await clock3.run(Promise.allSettled(Array.from({ length: 12 }, () => c3.get(`${K}/events`))));
+  ok('a refused start slows down and every call is answered', srv3.seen.refused >= 1 && got.every((r) => r.status === 'fulfilled') && c3.stopped === null);
+  const p = kalshiPacer({ now: () => NOW, sleep: async () => {} });
+  p.refused(); const once = p.perSec; p.refused(); p.refused();
+  ok('a refusal halves the pace, never under one list call a second', once === 100 && p.perSec === 100 && kalshiPacer({ perSec: 400, now: () => NOW }).perSec === 400);
+}
+{
+  // A list build: the core series, then every tracked price, then the long
+  // list, so a stop on time costs new contracts and never a price.
+  const base = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, clientOptions: NO_WAIT });
+  const kind = (url) => (/series_ticker=/.test(url) ? 'core' : /\/markets\?tickers=/.test(url) ? 'prices' : /\/series\?/.test(url) ? 'categories' : /\/events\?/.test(url) && /kalshi/.test(url) ? 'list' : null);
+  const run = async (maxMs = null) => {
+    const clock = ownClock(), srv = kalshiServer(clock, fakeFetch);
+    const r = await clock.run(updatePredictionState({ prior: structuredClone(base.state), nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: srv.fetchJson, forceDiscover: true, maxMs, clientOptions: { now: clock.now, sleep: clock.sleep } }));
+    const order = srv.seen.asked.map(kind).filter(Boolean);
+    return { ...r, order: order.filter((k, i) => k !== order[i - 1]), refused: srv.seen.refused, open: Object.values(r.state.contracts).filter((c) => c.venue === 'kalshi' && c.status === 'open').length };
+  };
+  const all = await run();
+  ok('tracked prices come before the long list', all.order.slice(0, 4).join() === 'core,prices,categories,list' && all.refused === 0);
+  const cut = await run(1500);
+  ok('a list build cut short still prices every tracked contract', cut.status.stopped === 'time limit' && cut.open > 0 && cut.status.venues.kalshi.fresh === cut.open);
+  process.env.PREDICTION_KALSHI_FIXES = '0';
+  const off = await run();
+  delete process.env.PREDICTION_KALSHI_FIXES;
+  ok('switched off, the old order is back', off.order[0] === 'categories' && off.order[1] === 'core');
+  const same = (r) => JSON.stringify(Object.values(r.state.contracts).map((c) => [c.id, c.status, c.last?.p, c.theme]).sort());
+  ok('both ways track the same contracts at the same prices', same(all) === same(off));
 }
 
 // ---- rate limits and refused history reads (2026-11-16 builds) -------------
@@ -410,7 +517,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
     if (/gamma-api/.test(url)) return [];
     return { events: [], markets: [], series: [] };
   };
-  const r6 = await updatePredictionState({ prior, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6 });
+  const r6 = await updatePredictionState({ prior, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6, clientOptions: NO_WAIT });
   const hist = urls.filter((u) => /prices-history/.test(u)).map((u) => new URL(u));
   const ranges = hist.filter((u) => u.searchParams.has('start')).map((u) => Number(u.searchParams.get('end')) - Number(u.searchParams.get('start')));
   ok('Polymarket history is read from the Data API, never the retired CLOB path', hist.length > 0 && hist.every((u) => u.hostname === 'data-api.polymarket.com' && u.searchParams.has('token_id')) && !urls.some((u) => /clob\./.test(u)));
@@ -427,7 +534,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   ok('a refused read is marked, and asked once more at most (the week top-up)', c8.backfill?.done === true && c8.backfill.partial === true && c8.topUpDate === etDate(NOW) && hist.filter((u) => u.searchParams.get('token_id') === 'tok3').length === 2);
   // A quiet market's missed closes: the stored close stands until the next trade.
   const gap = { ...poly(4), backfill: { done: true }, d0: '2026-11-05', dv: [0.35], dq: '1' };
-  const r7 = await updatePredictionState({ prior: { ...prior, contracts: { 'P:4': gap } }, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6 });
+  const r7 = await updatePredictionState({ prior: { ...prior, contracts: { 'P:4': gap } }, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fetch6, clientOptions: NO_WAIT });
   const c9 = r7.state.contracts['P:4'];
   ok('missed closes are filled from the last week', dailyAt(c9, '2026-11-08')?.p === 0.35 && dailyAt(c9, '2026-11-11')?.p === 0.41 && dailyAt(c9, '2026-11-12')?.p === 0.45 && c9.topUpDate === etDate(NOW));
 }
@@ -445,7 +552,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
     return fakeFetch(url);
   };
   const before = callLog.length;
-  const d1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
+  const d1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: cutShort, clientOptions: NO_WAIT });
   const calls = callLog.slice(before);
   const coreAt = calls.findIndex((u) => /series_ticker=KXFEDDECISION&status=open/.test(u));
   const listAt = calls.findIndex((u) => /\/events\?status=open/.test(u));
@@ -456,11 +563,11 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   let dn = d1;
   const tryDates = [];
   for (let i = 1; i < 6; i += 1) {
-    dn = await updatePredictionState({ prior: dn.state, nowMs: NOW + i * 600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort });
+    dn = await updatePredictionState({ prior: dn.state, nowMs: NOW + i * 600000, universe: UNIVERSE, chains: {}, fetchJson: cutShort, clientOptions: NO_WAIT });
     tryDates.push(dn.state.discoveredDate);
   }
   ok('after six tries in a day the cut-short listing stands', tryDates.slice(0, 4).every((d) => d !== etDate(NOW)) && tryDates[4] === etDate(NOW) && !dn.state.discoveryTries && !dn.state.kalshiListing);
-  const full = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch });
+  const full = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, clientOptions: NO_WAIT });
   ok('a complete listing is read once a day', full.state.discoveredDate === etDate(NOW) && !full.state.discoveryTries);
   // Source health sees refused reads and a list cut short (2026-12-22).
   ok('a cut-short list and its refused page are counted for source health', d1.status.venues.kalshi.cutShort === true && d1.status.venues.kalshi.errors >= 1);
@@ -480,11 +587,11 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
     }
     return fakeFetch(url);
   };
-  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const r1 = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: longList, clientOptions: NO_WAIT });
   const firstMin = longLog[0].searchParams.get('min_close_ts');
   ok('a listing past the page cap keeps its cursor for the next build', r1.state.kalshiListing?.cursor === 'c30' && r1.state.kalshiListing.pages === 30 && r1.state.discoveredDate !== etDate(NOW));
   const seen1 = longLog.length;
-  const r2 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  const r2 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList, clientOptions: NO_WAIT });
   const resumed = longLog[seen1];
   ok('the next build goes on from that cursor with the same min_close_ts', resumed.searchParams.get('cursor') === 'c30' && resumed.searchParams.get('min_close_ts') === firstMin && longLog.length - seen1 === 15);
   ok('the day is read once the list ends', r2.state.discoveredDate === etDate(NOW) && !r2.state.kalshiListing && !r2.state.discoveryTries);
@@ -493,7 +600,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const stale = JSON.parse(JSON.stringify(r1.state));
   stale.kalshiListing.date = '2000-01-01';
   const seen2 = longLog.length;
-  await updatePredictionState({ prior: stale, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList });
+  await updatePredictionState({ prior: stale, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: longList, clientOptions: NO_WAIT });
   ok('a cursor from another day is ignored', !longLog[seen2].searchParams.get('cursor'));
   // A cursor Kalshi refuses: start from the top in the same build.
   const refuseLog = [];
@@ -505,7 +612,7 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
     }
     return longList(url);
   };
-  const r3 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: refuse });
+  const r3 = await updatePredictionState({ prior: r1.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: refuse, clientOptions: NO_WAIT });
   ok('a refused stored cursor reads the list from the top in the same build', refuseLog.length === 31 && !refuseLog[1].searchParams.get('cursor') && r3.state.kalshiListing?.cursor === 'c30' && r3.state.kalshiListing.pages === 30);
   // The Fed decision is kept even when the Fed topic list is full.
   const busy = {};
@@ -654,6 +761,93 @@ ok('grader lines mark an unknown direction with ?', predictionGraderLines(ctx).s
   const first = calls; settled = true;
   await settleConsensus(st, client, { nowMs: at + 3.5 * 3600000 });
   ok('the next bake reads only the waiting series and gets the actual', calls === first + 1 && st.consensus.events['KXCPI-26NOV'].actual === 0.4 && st.consensus.settledCheck.KXCPI === '2026-12-10');
+}
+
+// 2026-12-23: CPI and unemployment come out in tenths, so "above 0.3" pays from
+// 0.4 and its price speaks for 0.35. Read at 0.3 the guess was half a step low.
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  ok('a level on a publishable number splits half a step from it', near(splitLevel(0.3, 'greater', 0.1), 0.35) && near(splitLevel(0.3, 'greater_or_equal', 0.1), 0.25) && near(splitLevel(0.3, 'less', 0.1), 0.25) && near(splitLevel(0.3, 'less_or_equal', 0.1), 0.35));
+  ok('Kalshi levels such as 4.099999 and 0.2999 count as on the number, and negatives work', near(splitLevel(4.099999, 'greater', 0.1), 4.15) && near(splitLevel(-0.1, 'greater', 0.1), -0.05) && near(splitLevel(0, 'greater', 0.1), 0.05));
+  ok('a level already between two numbers stays, and so does any level without a step', near(splitLevel(4.25, 'greater', 0.1), 4.25) && near(splitLevel(4.25, 'less', 0.1), 4.25) && splitLevel(143, 'greater') === 143 && splitLevel(null, 'greater', 0.1) === null);
+  ok('only CPI, core CPI and unemployment have a step', ['KXCPI', 'KXCPICOREYOY', 'KXU3'].every((s) => printStepOf(s) === 0.1) && ['KXPAYROLLS', 'KXJOBLESSCLAIMS', 'KXINX', 'KXFEDDECISION', undefined].every((s) => printStepOf(s) === 0));
+
+  const lad = [{ floor: 0.2, strikeType: 'greater', prob: 0.9 }, { floor: 0.3, strikeType: 'greater', prob: 0.5 }, { floor: 0.4, strikeType: 'greater', prob: 0.1 }];
+  const read = ladderRead(lad, 0.1);
+  ok('the stepped read moves the guess and its range up half a step', near(read.median, 0.35) && near(read.lo, 0.25) && near(read.hi, 0.45) && near(read.shift, 0.05) && ladderRead(lad).shift === undefined);
+  const flat = [0.1, 0.2, 0.3, 0.4].map((f) => ({ floor: f, cap: null, strikeType: 'greater', prob: 0.3 }));
+  ok('a ladder with no 50% crossing moves by the same half step', ladderRead(flat).median != null && near(ladderRead(flat, 0.1).median - ladderRead(flat).median, 0.05));
+
+  const yes = (f) => ({ strike_type: 'greater', floor_strike: f, result: 'yes' }), no = (f) => ({ strike_type: 'greater', floor_strike: f, result: 'no' });
+  ok('a settled ladder gives the published number', actualFromSettled([yes(0.3), no(0.4)], { series: 'KXCPI' }) === 0.4 && actualFromSettled([yes(0.3)], { series: 'KXCPI' }) === 0.4 && actualFromSettled([no(0.1)], { series: 'KXCPI' }) === 0.1);
+  ok('a result Kalshi wrote as "Above 2.3%" is read from the ladder: 2.4', actualFromSettled([{ ...yes(2.3), expiration_value: 'Above 2.3%' }, { ...no(2.4), expiration_value: 'Above 2.3%' }], { series: 'KXCPICOREYOY' }) === 2.4);
+  ok('payrolls keep the middle of the gap', actualFromSettled([{ strike_type: 'greater', floor_strike: 100000, result: 'yes' }, { strike_type: 'greater', floor_strike: 125000, result: 'no' }], { series: 'KXPAYROLLS', scale: 1000 }) === 112.5);
+
+  // Stored guesses: one with no shift was read the old way and is corrected
+  // where it is read, once; one with a shift is taken as it is.
+  const old = expectedFromSnaps({ series: 'KXCPI', closeTime: iso(NOW), snaps: [[NOW - 7200000, 0.29, 0.2, 0.4]] });
+  ok('an old stored guess is corrected when it is read', near(old.value, 0.34) && near(old.lo, 0.25) && near(old.hi, 0.45) && near(old.shift, 0.05));
+  const fresh = expectedFromSnaps({ series: 'KXCPI', closeTime: iso(NOW), snaps: [[NOW - 7200000, 0.34, 0.25, null, 0.05]] });
+  ok('a new stored guess is not moved twice', fresh.value === 0.34 && fresh.lo === 0.25 && fresh.hi === null);
+  const pay = expectedFromSnaps({ series: 'KXPAYROLLS', closeTime: iso(NOW), snaps: [[NOW - 7200000, 120, 60, 180]] });
+  ok('a payrolls guess is not moved', pay.value === 120 && pay.shift === 0);
+
+  const day = (d) => `${d}T13:30:00Z`;
+  const st = { consensus: { events: {
+    A: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-09-11'), expected: 0.29, expectedLo: 0.2, expectedHi: 0.38, actual: 0.4, snaps: [] },
+    B: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-08-12'), expected: 0.25, expectedLo: 0.16, expectedHi: 0.34, expectedShift: 0.05, actual: 0.2, snaps: [] },
+    C: { series: 'KXCPI', kind: 'macro', closeTime: day('2026-07-14'), expected: 0.25, actual: 0.25, snaps: [] },
+    P: { series: 'KXPAYROLLS', kind: 'macro', closeTime: day('2026-09-04'), expected: 120, actual: 143, snaps: [] },
+    F: { series: 'KXFEDDECISION', kind: 'fed', closeTime: day('2026-09-16'), actual: 0, snaps: [[Date.parse(day('2026-09-15')), 0.4]] },
+  } } };
+  const rows = Object.fromEntries(consensusRows(st).map((x) => [x.event, x]));
+  ok('the September CPI guess reads 0.34, with the old 0.29 beside it', near(rows.A.expected, 0.34) && near(rows.A.surprise, 0.06) && near(rows.A.hi, 0.43) && near(rows.A.old.expected, 0.29) && near(rows.A.old.surprise, 0.11) && Number.isFinite(rows.A.old.z));
+  ok('a guess stored the new way stays, and its old reading is half a step under', near(rows.B.expected, 0.25) && near(rows.B.old.expected, 0.2) && near(rows.B.surprise, -0.05));
+  ok('a stored result between two publishable numbers becomes the published one', rows.C.actual === 0.3 && near(rows.C.surprise, 0));
+  ok('payrolls and the Fed have no second reading', rows.P.expected === 120 && !rows.P.old && !rows.F.old && rows.F.z === -1.6);
+  const chk = readingCheck(Object.values(rows));
+  ok('the Owner check compares both readings on the stepped releases only', chk.n === 3 && near(chk.now.avgMiss, 0.0033) && near(chk.old.avgMiss, 0.0533) && chk.now.insideN === 2 && chk.now.insidePct === 100 && chk.old.insidePct === 50);
+  const pubRecent = consensusPublic(st, { rows: consensusRows(st), nowMs: NOW }).recent;
+  ok('the public file carries the corrected guess and not the comparison', pubRecent.some((x) => near(x.expected, 0.34)) && pubRecent.every((x) => x.old === undefined));
+
+  const snapState = { consensus: { events: {} } };
+  snapshotConsensus(snapState, { nowMs: NOW, crowdKalshi: { series: { KXCPI: { ok: true, events: [{ eventTicker: 'KXCPI-27JAN', closeTime: iso(NOW + 5 * DAY), markets: lad.map((m) => ({ ...m, cap: null })) }] }, KXPAYROLLS: { ok: true, events: [{ eventTicker: 'KXPAYROLLS-27JAN', closeTime: iso(NOW + 5 * DAY), markets: [{ floor: 100, strikeType: 'greater', prob: 0.6 }, { floor: 125, strikeType: 'greater', prob: 0.4 }] }] } } } });
+  const cpiSnap = snapState.consensus.events['KXCPI-27JAN'].snaps[0], paySnap = snapState.consensus.events['KXPAYROLLS-27JAN'].snaps[0];
+  ok('each bake stores the corrected guess with its shift; payrolls store none', near(cpiSnap[1], 0.35) && near(cpiSnap[4], 0.05) && paySnap[1] === 112.5 && paySnap.length === 4);
+}
+
+// ---- Kalshi's archive sends dollars as text (2026-12-23) -------------------
+{
+  const near = (a, b) => Math.abs(a - b) < 5.1e-4;
+  const arch = (bid, ask, px = null) => ({ yes_bid: { close: bid }, yes_ask: { close: ask }, price: { close: px } });
+  ok('an archive candle is read as dollars, a bare number as cents', kalshiCandleProb(arch('0.5700', '0.6500', '0.6500')) === 0.61 && kalshiCandleProb(arch('0.9700', '1.0000')) === 0.985 && kalshiCandleProb(arch(57, 65)) === 0.61 && kalshiCandleProb(arch(null, null)) === null);
+
+  // The February 2026 CPI ladder as Kalshi's archive sent it on 2026-12-23.
+  const book = { '0.0': ['0.9700', '1.0000'], 0.1: ['0.9400', '0.9700'], 0.2: ['0.5700', '0.6500'], 0.3: ['0.1300', '0.1800'], 0.4: ['0.0000', '0.0300'], 0.5: ['0.0000', '0.0200'] };
+  const close = '2026-03-11T12:29:00Z', at = Date.parse(close) / 1000 - 7200;
+  const asked = [];
+  const client = { left: () => 100, noteError: () => {}, kalshi: async (path) => {
+    asked.push(path);
+    if (!path.startsWith('/historical/')) throw Object.assign(new Error('HTTP 404'), { status: 404 });
+    const [bid, ask] = book[/-T(\d\.\d)\//.exec(path)[1]];
+    return { candlesticks: [{ end_period_ts: at, ...arch(bid, ask) }] };
+  } };
+  const ev = (over) => ({ series: 'KXCPI', kind: 'macro', closeTime: close, actual: 0.3, snaps: [], strikes: Object.keys(book).map((l) => ({ t: `KXCPI-26FEB-T${l}`, f: Number(l), c: null, s: 'greater' })), ...over });
+  const st = { consensus: { events: {
+    BAD: ev({ expectedTried: true, expected: 0, expectedLo: null, expectedHi: null, expectedSource: 'history' }),
+    NONE: ev({ expectedTried: true }),
+    GOOD: ev({ expectedTried: true, expected: 0.21, expectedLo: 0.1, expectedHi: 0.33, expectedSource: 'history' }),
+    LIVE: ev({ expectedTried: true, snaps: [[Date.parse(close) - 7200000, 0.22, null, null]] }),
+  } } };
+  await backfillConsensus(st, client, { maxCalls: 60 });
+  const e = st.consensus.events;
+  // 0.61 above 0.2 and 0.155 above 0.3: the middle sits at 0.224 on the ladder, 0.274 on the published step.
+  ok('a guess read a hundred times too low is dropped and read again', near(e.BAD.expected, 0.2742) && near(e.BAD.expectedLo, 0.1659) && near(e.BAD.expectedHi, 0.3893) && e.BAD.historyRead === CONSENSUS_HISTORY_READ && near(e.NONE.expected, 0.2742));
+  ok('a guess with a range, and one kept live, are left alone', e.GOOD.expected === 0.21 && e.GOOD.expectedShift === undefined && e.LIVE.expected === undefined);
+  const before = asked.length;
+  e.NONE.expectedLo = e.NONE.expectedHi = null;
+  await backfillConsensus(st, client, { maxCalls: 60 });
+  ok('each release is read again once only', before === 24 && asked.length === before);
 }
 
 console.log(`prediction-smoke: ${passed} checks passed`);
