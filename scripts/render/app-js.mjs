@@ -162,7 +162,7 @@ ${calendarForDisplay.toString()}
 ${newsDateIsCurrent.toString()}
 ${currentNewsSentiment.toString()}
 ${validNewsFeedPayload.toString()}
-  var marketAnalysis = (${marketAnalysisFactory.toString()})();
+  var marketAnalysis = (${marketAnalysisFactory.toString()})(function () { return { holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS }; });
   var RISK_STACK = (${riskStackFactory.toString()})();
   // One shock-to-move rule for the scenario paths and the What-if dials (source: lib/scenario-engine.mjs).
   var SCENARIO_IMPACT = (${scenarioImpactFactory.toString()})();

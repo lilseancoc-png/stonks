@@ -20,6 +20,15 @@ Code: `lib/company-credit.mjs`. Test: `node scripts/company-credit-smoke.mjs`.
   source link and an age label (`current` up to a year, `dated` up to two,
   `stale` after). Rating news in the stock's own headlines after that date is
   flagged (`ratingNews`), never turned into a new rating.
+- **What counts as rating news** (`ratingNewsOf`, 2026-12-26). The headline
+  must name the company and say an agency acted ("S&P lowers", "outlook to
+  negative", "rating lowered to AA-"); a headline about the S&P 500 index is
+  not one. The newest match is shown. It is kept for 180 days (`keptRatingNews`,
+  `RATING_NEWS_RULES`), because headlines leave the feed within days, and goes
+  as soon as a rating dated on or after it arrives. For 10 days after a
+  hand-verified action, that agency's own headlines are skipped: they report
+  the same action. The MCP's `get_stock` says `RATING_NEWS` when the newest
+  news is an upgrade or a downgrade the shown rating does not have yet.
 
 ## Sources (all free, no key)
 

@@ -2373,6 +2373,31 @@ Owner Settings `WEBULL_BACKUPS` (off = no backups anywhere). Every fill and
 every disagreement with the main source is listed in the Owner-only
 `webull-backup-check.json` and on Market analysis.
 
+## Report dates that disagree, December 26, 2026
+
+When Nasdaq, tastytrade or Webull has a stock's next report on an earlier day
+than ours, the Top Picks run reads the earlier day (`chainsWithDisputedReports`
+in `lib/report-dates.mjs`, on a copy of the chains map, never in a public
+file). The usual report rules then apply to it: a new pick's timing score drops
+from seven sessions before the report, it always waits inside two, and a pick
+with the report within 14 days takes a debit vertical, not a single option. No
+earnings play opens on a day the sources disagree on (`earningsEventPlay`
+returns `ok: false` while `next.dispute` is set; that reason is also in the
+entry read the AI grader sees inside the seven sessions), and the implied move
+is left out (options were not priced for that day). A date within 45 days of
+the last report, or one day from ours, is not a disagreement. When the earlier
+day passes with no report, the next date takes over. The build log prints a
+count, no name. Switch: Owner Settings `REPORT_DATE_CHECK` (on). No extra AI
+call. The engines use the same read (docs/engines.md).
+
+The same day three smaller inputs were cleaned. After an early close the market
+tape keeps its VIX reading (Yahoo stops it at 13:15 ET and still says the
+market is open, so the 30-minute rule dropped it); runs while the market is
+open read as before. A past IV reading that stands 2.5 times off the sessions
+on both sides of it is dropped from the stock's own IV history, and a put-call
+skew past 100 volatility points is no longer read (`ivHistoryWithoutSpikes`,
+`computeSkew25`). Both are corrections of wrong readings with no switch.
+
 ## Chance of profit, November 22, 2026
 
 Every new record trade gets a `pop` stamp at enrollment (`picksTradePop` in
