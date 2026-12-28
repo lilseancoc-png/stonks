@@ -84,8 +84,9 @@ Picks per run is capped at today's 6 so the AI grader never reads more names.
   index.html again at the end of every build and after every flow and open
   interest scan. Its first import, `scripts/page-settings-env.mjs`, applies the
   same saved values (since 2026-12-28; before that a page switch turned off
-  here came back on at the next render). If the file can't be read, a page
-  switch stays the way the current page has it (`PAGE_SWITCH_OFF` in
+  here came back on at the next render). The build empties `data/`, so its own
+  last render reads `owner-settings-applied.json` instead. With neither file, a
+  page switch stays the way the current page has it (`PAGE_SWITCH_OFF` in
   `lib/page-settings.mjs`; a new switch read at render time needs a line there).
 - The bake writes `owner-settings-applied.json` (Owner-only) with what it used,
   what was pinned and what it skipped; the page shows it as "Last build to read

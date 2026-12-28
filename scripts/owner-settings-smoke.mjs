@@ -199,6 +199,14 @@ ok(/unset/.test(none.stdout), "no file = no change");
     eq(apply(raw, onPage), ["page", null], `no readable settings (${raw}): on stays on`);
   }
   eq(apply(null, {}), ["page", null], "no page yet: the default");
+  {
+    const report = JSON.stringify({ applied: { [KEY]: false, PICKS_SHORT_DTE: false }, pinned: [] });
+    const run = (raw, rep, pages) => { const env = {}; return [applyPageSettings({ raw, report: rep, pages, env }).from, env]; };
+    eq(run(null, report, onPage), ["report", { [KEY]: "0", PICKS_SHORT_DTE: "0" }], "no settings file: what the build used");
+    eq(run(saved({}), report, onPage), ["settings", {}], "the settings file wins over an older report");
+    eq(run(null, JSON.stringify({ applied: {} }), offPage), ["report", {}], "a build on the defaults turns the page back on");
+    eq(run(null, "{}", offPage), ["page", { [KEY]: "0" }], "a report without values is not used");
+  }
   eq([apply(saved({ [KEY]: false }), onPage, { [KEY]: "1" }), apply(null, offPage, { [KEY]: "1" })], [["settings", "1"], ["page", "1"]], "a repo variable wins");
   eq(pageSwitchesOff(null), [], "no pages, nothing off");
 
@@ -210,8 +218,8 @@ ok(/unset/.test(none.stdout), "no file = no change");
     for (const d of ["lib", "js", "i18n", "node_modules"]) symlinkSync(resolve(d), join(root, d));
     mkdirSync(join(root, "data"));
     writeFileSync(join(root, "data", "trends.json"), JSON.stringify({ builtAtIso: "2026-12-24T21:00:00Z", narratives: [] }));
-    const file = join(root, "data", OWNER_SETTINGS_KEY);
-    const env = { ...process.env }; delete env[KEY]; delete env.OWNER_SETTINGS_DATA_DIR;
+    const file = join(root, "data", OWNER_SETTINGS_KEY), report = join(root, "data", OWNER_SETTINGS_APPLIED_KEY);
+    const env = { ...process.env }; delete env[KEY]; delete env.PICKS_SHORT_DTE; delete env.OWNER_SETTINGS_DATA_DIR;
     const render = (raw) => {
       if (raw === undefined) rmSync(file, { force: true }); else writeFileSync(file, raw);
       const r = spawnSync(process.execPath, ["scripts/regen-static.mjs"], { cwd: root, env, encoding: "utf8" });
@@ -222,6 +230,11 @@ ok(/unset/.test(none.stdout), "no file = no change");
     eq(render(saved({ [KEY]: false })), "off", "a scan's render keeps a saved off");
     eq(render(undefined), "off", "settings file missing: the page stays off");
     eq(render(saved({})), "on", "turned back on");
+    // The build's own last render: data/ was emptied, only its report is there.
+    const dayRange = () => /Needs (\d+–\d+) days/.exec(readFileSync(join(root, "app.js"), "utf8"))?.[1];
+    eq(dayRange(), "21–45", "default contract window in words");
+    writeFileSync(report, JSON.stringify({ applied: { [KEY]: false, PICKS_SHORT_DTE: false } }));
+    eq([render(undefined), dayRange()], ["off", "30–90"], "the build's last render uses what the build used");
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
