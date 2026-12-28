@@ -319,8 +319,9 @@ times that currency's move against a year ago (`currencyShift`, capped at 15%).
 
 - **Shares** come from the sales by country or region each company files, which
   the build already downloads for the "Business & factors" view
-  (`lib/forecast-currency.mjs`, `placeOf` reads the filed names). A place with
-  no currency of its own ("Other international", "EMEA") uses the broad dollar.
+  (`lib/forecast-currency.mjs`, `placeOf` reads the filed names). A region
+  ("Europe", "Asia Pacific") uses a mix fixed before the test, and a line that
+  names no place ("Other countries") uses the broad dollar.
   A split is used only when its lines add up to filed revenue. Every split is
   kept with its filing date from now on (`currencySplits` in the state file).
 - **Rates** are twelve monthly FRED series (`EXUSEU`, `EXJPUS`, ...) plus the
@@ -361,9 +362,9 @@ rates a year out of step too (t -3.3), so it is not a fluke of adding a term.
 The same signal did not predict stock returns (0.10% a month, t 0.8), so it
 stays out of every score.
 
-**Limits.** Older quarters are replayed with the newest split, because older
-splits were not stored; hedges are not counted; and the rates are monthly
-averages, not the rates a company books at.
+**Limits.** Quarters from before December 2026 are replayed with the oldest
+split kept, because earlier ones were not stored; hedges are not counted; and
+the rates are monthly averages, not the rates a company books at.
 
 ### Kalshi's contracts on company results (2026-12-28)
 
