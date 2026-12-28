@@ -9,7 +9,7 @@ export function renderWidePagesCss() {
 @media (min-width: 1200px) {
   :root { --w-content: 2280px; --w-shell: 2380px; }
   /* Tables, grids and charts take the room; running text keeps a line the eye can follow. */
-  :where(main) :where(p, .hint, dd, blockquote) { max-width: 88ch; }
+  :where(main) :where(p, .hint, dd, blockquote, details > ul > li, .brief-analog-v) { max-width: 88ch; }
   /* Drawings that scale with their box stop at the size they had before. */
   :where(main) :where(svg[viewBox][role="img"]:not([preserveAspectRatio="none"])) { max-width: 1120px; }
   /* Owner cards that set their own 1,080 px. */
