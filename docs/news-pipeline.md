@@ -17,6 +17,7 @@ thesis killers and only through the exits that already exist.
 | One story across sources | `lib/news-feed.mjs` (`mergeSameStories`) | `NEWS_STORY_MERGE` (Data & desks) | none |
 | Grade v2 challenger | `lib/grade-v2.mjs` | `GRADE_V2` (Research) | shadow keys in the existing files |
 | Better inputs for the read (2026-12-22) | `lib/news-read-inputs.mjs` | `NEWS_READ_STORIES` (AI & cost) | none |
+| Option price pages and report adverts (2026-12-28) | `lib/news-cleanup.mjs` | `NEWS_TITLE_CLEANUP` (AI & cost) | none |
 | Superseded facts (2026-12-22) | `lib/news-facts.mjs`, `lib/news-story-memory.mjs`, `lib/news-subjects.mjs` | `NEWS_FACT_CHECK` (AI & cost) | Owner `news-story-memory.json` |
 | Company storylines (2026-12-22) | `lib/news-storylines.mjs` | `NEWS_STORYLINES`, `NEWS_STORYLINES_AI`, `ENGINES_STORYLINE_GATE` | Owner `news-storylines.json` |
 
@@ -657,6 +658,38 @@ for byte.
 - The bake waits up to 20 seconds for this build's stories
   (`NEWS_STORIES_WAIT_MS`), then goes on with the stored days.
 
+### Option price pages and report adverts (`NEWS_TITLE_CLEANUP`, `lib/news-cleanup.mjs`)
+
+Google News returns two things for a stock search that are not news. Counted on
+the saved headlines of Dec 4 to 18, 2026 (17,844 places in 3,707 reads):
+
+- **Option price pages**, "HYG270122P00071000 Interactive Stock Chart": 361
+  places, all for funds but one (HYG 173 of 220, UVXY 85 of 100, SLV 61 of 102,
+  IWM 30 of 130). A title that opens with an option contract's code is left out
+  in the three places headlines are fetched, before the newest are kept, so an
+  older real story takes the place. Everything downstream (the read, the page's
+  headlines, the News desk, our own news counts, the read's cache) gets the list
+  without them. For up to a week after a change of the switch our own counts
+  (`lib/policy-news/own-news.mjs`) read low for those funds, because the days
+  they compare with still hold the pages.
+- **Adverts for market research reports**, "... Market Forecast to Grow from
+  $4.84 Billion (2026) to $15.37 Billion by 2032, Profiling IBM & 20 Other Key
+  Players": 597 places, 103 of IBM's 275. They name the company, so the
+  relevance order put them with its real news. They are now a tier of their own
+  behind opinion pieces and roundups. They stay in the list and are still read
+  when a stock has fewer than eight other items.
+
+The advert rule needs a report seller's wording. "CAGR", a market size or a year
+alone is not enough, because companies say those too ("Supply Grows on a 25%
+CAGR Basis"). All 340 titles both rules hit were read by hand: no real story.
+The rule sits in the read's order only: `isRecapTitle`, the story memory, the
+news text test (which must keep the order it started with until it ends in
+January) and the news log are untouched.
+
+Rules only, $0. The prompt is unchanged. Names that had option pages in their
+list may be read once more on the first bake (a few cents). Off is the earlier
+behavior. New record trades carry the change in `newsReadVersion` ("-titles").
+
 ### Facts only Alpaca reports (`NEWS_STORIES_IN_TEXT`, `lib/news-public-text.mjs`)
 
 On (the default), the paragraph and the fundamentals fields may state a fact that
@@ -790,4 +823,4 @@ the put close are rules only: $0.
 
 `node scripts/news-pipeline-smoke.mjs` (also in the Update Checker CI job; it runs `event-labels-smoke.mjs` and `news-read-smoke.mjs`), `node scripts/news-positions-browser.mjs` (the Open picks panel, Owner and public, 1440 light and 390 dark), plus
 `data-checks-smoke`, `owner-settings-smoke`, `render-smoke`, `news-smoke`,
-`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (who is sent the text, and the check behind `NEWS_STORIES_IN_TEXT` off, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark).
+`picks-smoke`, `engines-smoke` and `shadow-research-smoke`. Section 6: `news-read-inputs-smoke` (runs the real read on the NVDA case with a stand-in model, switches on and off) and `news-storylines-smoke` (both run by `news-pipeline-smoke`), `news-public-text-smoke` (who is sent the text, and the check behind `NEWS_STORIES_IN_TEXT` off, also run by `news-pipeline-smoke`), `storylines-browser` (the Open picks section, Owner and public, 1440 light and 390 dark), `news-cleanup-smoke` (option price pages and report adverts, with the real read switched on and off, also run by `news-pipeline-smoke`).

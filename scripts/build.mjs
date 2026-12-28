@@ -96,6 +96,7 @@ import { deskTradesById, eventDeskMode } from "../lib/engines/event-desk-trades.
 import { guardPublicLog, aiCallNamesStock } from "../lib/public-log.mjs";
 import { newsStoriesInText, PUBLIC_TEXT_PROMPT, NOTHING_PUBLIC, readCorpus, keepPublic, ownerNotes } from "../lib/news-public-text.mjs";
 import { newsReadStoriesOn, storiesBySymbol, joinStories, pickReadRows, publicHeadlines, cacheRows, forcingTitles, READ_SLOTS, READ_STORIES_PROMPT } from "../lib/news-read-inputs.mjs";
+import { newsCleanupOn, dropOptionPages } from "../lib/news-cleanup.mjs";
 import { newsFactCheckOn, newsReadVersion, readCorrections, pruneCorrections, addCorrections, buildFactCheck, factCheckBlock, annotateCall, checkSuperseded, dropStaleEvents, dropStaleSentences, markSuperseded, SUPERSEDED_PROMPT, SUPERSEDED_SCHEMA } from "../lib/news-facts.mjs";
 import { STORY_MEMORY_KEY, readMemory as readStoryMemory, updateMemory as updateStoryMemory, seedMemory as seedStoryMemory } from "../lib/news-story-memory.mjs";
 import { STORYLINES_KEY, newsStorylinesOn, readStorylines, buildStorylines, storylineReadPass, engineStorylines, applyRead as applyStorylineRead, updateStorylineLog, measureStorylines, storylineCounts, storylineDayUse } from "../lib/news-storylines.mjs";
@@ -38178,11 +38179,22 @@ export async function fetchMacroHeadlines() {
 // Descriptions remain summaries. Link lists and repeated titles are discarded
 // before article enrichment and are never represented as article text.
 const RSS_FETCH_TIMEOUT_MS = 10000;
+// Yahoo's price page for one option contract is no headline: it is left out
+// here, before the newest are kept, so nothing that reads this list (the news
+// read, the News desk, our own news counts, the archive) sees it.
+// NEWS_TITLE_CLEANUP=0 (Owner Settings) keeps the pages (lib/news-cleanup.mjs).
+const NEWS_CLEANUP_ON = newsCleanupOn();
+const _optionPages = { dropped: 0, names: new Set() };
+function withoutOptionPages(symbol, rows) {
+  const out = dropOptionPages(rows, { on: NEWS_CLEANUP_ON });
+  if (out.length < rows.length) { _optionPages.dropped += rows.length - out.length; _optionPages.names.add(symbol); }
+  return out;
+}
 async function fetchTickerRssHeadlines(symbol) {
   try {
     const res = await fetchWithTimeout(`https://finance.yahoo.com/rss/headline?s=${encodeURIComponent(symbol)}`, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/rss+xml, text/xml" } }, RSS_FETCH_TIMEOUT_MS);
     if (!res.ok) return [];
-    return parseNewsRss(await res.text(), 30).map(h => ({ ...h, publisher: "Yahoo Finance", sourceKind: "aggregator" })).sort((a,b) => Date.parse(b.publishedAt || 0)-Date.parse(a.publishedAt || 0)).slice(0, AI_NEWS_COUNT);
+    return withoutOptionPages(symbol, parseNewsRss(await res.text(), 30)).map(h => ({ ...h, publisher: "Yahoo Finance", sourceKind: "aggregator" })).sort((a,b) => Date.parse(b.publishedAt || 0)-Date.parse(a.publishedAt || 0)).slice(0, AI_NEWS_COUNT);
   } catch { return []; }
 }
 
@@ -38214,7 +38226,7 @@ async function fetchGoogleNewsRssHeadlines(symbol) {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/rss+xml, text/xml" } }, RSS_FETCH_TIMEOUT_MS);
     if (!res.ok) return [];
     GOOGLE_NEWS_READS.answered++;
-    return parseNewsRss(await res.text(), 100).filter(h => isReputablePublisher(h.publisher)).map(h => {
+    return withoutOptionPages(symbol, parseNewsRss(await res.text(), 100).filter(h => isReputablePublisher(h.publisher))).map(h => {
       const suffix = " - " + h.publisher;
       return { ...h, title: h.title.endsWith(suffix) ? h.title.slice(0,-suffix.length) : h.title };
     }).sort((a,b) => Date.parse(b.publishedAt || 0)-Date.parse(a.publishedAt || 0)).slice(0,AI_NEWS_COUNT*2);
@@ -38275,7 +38287,7 @@ async function fetchTickerHeadlines(symbol) {
       const db = b.publishedAt ? Date.parse(b.publishedAt) : 0;
       return db - da;
     });
-    return mergeStoriesIfOn(mergeTickerNewsRows(normalized, Date.now(), AI_NEWS_COUNT));
+    return mergeStoriesIfOn(mergeTickerNewsRows(withoutOptionPages(symbol, normalized), Date.now(), AI_NEWS_COUNT));
   } catch (err) {
     console.log(`    ⚠ ${symbol} headline fetch failed: ${err.message}`);
     return [];
@@ -40630,7 +40642,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
         // egress IPs) the headline still passes through with title +
         // publisher + date — the AI prompt knows how to ground a take in that.
         const picked = NEWS_READ_STORIES_ON
-          ? pickReadRows(joined, { names: (t) => headlineIsAboutSubject(t, materialSubject), material: isMaterialAiHeadline })
+          ? pickReadRows(joined, { names: (t) => headlineIsAboutSubject(t, materialSubject), material: isMaterialAiHeadline, adverts: NEWS_CLEANUP_ON })
           : null;
         const headlines = await enrichHeadlinesWithBodies(picked ? picked.rows : rawHeadlines, picked ? READ_SLOTS : ARTICLE_FETCH_TOP);
         const withBody = headlines.filter((h) => h.body).length;
@@ -40738,6 +40750,7 @@ export async function attachTickerJudgments(chains, macroBackdrop, priorCache = 
     if (eventSources.releaseStats) console.log(releaseStatsLine(eventSources.releaseStats));
   }
   // Counts only: this log is public.
+  if (NEWS_CLEANUP_ON) console.log(`Option price pages left out of the headlines: ${_optionPages.dropped} from ${_optionPages.names.size} name(s).`);
   if (NEWS_READ_STORIES_ON) console.log(`News read inputs: ${readCov.withStories} fresh reads used ${readCov.storedRows} stored stories (${readCov.stories} on file)${storyInputs ? "" : "; stored stories not ready"}.`);
   if (NEWS_FACT_CHECK_ON) console.log(`Superseded facts: ${readCov.facts} facts checked in ${readCov.asked} reads, ${readCov.found} overturned, ${readCov.refused} answers refused, ${readCov.sentences} sentence(s) and ${readCov.events} event(s) taken out.`);
   if (NEWS_PUBLIC_SPLIT_ON) console.log(`Public news text: ${readCov.notes} Owner note(s), ${readCov.held} sentence(s) held back from the public text.`);

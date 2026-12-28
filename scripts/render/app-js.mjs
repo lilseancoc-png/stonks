@@ -38244,7 +38244,11 @@ ${renderExportBindings()}
     newsread: {
       '2026-12-22': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance) and drops facts newer news has overturned, so the news vote can change' },
       '2026-12-22-stories': { note:'News read sees more and better stories on each company (up to 8, ranked by relevance); overturned-facts check off' },
-      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' }
+      '2026-12-22-facts': { note:'News read drops facts newer news has overturned; extra company stories off' },
+      '2026-12-22-titles': { note:'News read no longer gets price pages of single option contracts, and adverts for market research reports come last' },
+      '2026-12-22-stories-titles': { note:'News read no longer gets price pages of single option contracts, and adverts for market research reports come last; overturned-facts check off' },
+      '2026-12-22-facts-titles': { note:'News read no longer gets price pages of single option contracts; extra company stories off' },
+      'titles-only': { note:'News read no longer gets price pages of single option contracts; extra company stories and the overturned-facts check off' }
     },
     // No fixed date: the divider dates from the first trade under the rule.
     storymodel: { '2026-12-23-sonnet-5-6': { note:'Claude Sonnet 5.6 writes the market stories: fewer are read as late in their life, so the Sector narrative vote moves by about 1 point for some stocks, mostly on the short side' } },
