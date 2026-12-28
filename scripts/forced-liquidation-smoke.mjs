@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { liquidationTrigger,distanceToLiquidation,liquidationVelocity,assessLiquidationObservation,buildForcedLiquidationPayload,forcedLiquidationContext,mergeLiquidationObservations,liquidationMarketFromChain,LIQUIDATION_KEY } from '../lib/forced-liquidation.mjs';
-import { extractLiquidationFiling,resolveCollateralIssuer,liquidationRecentFilings,collectLiquidationSec,secArchiveUrl } from '../lib/forced-liquidation-sec.mjs';
+import { extractLiquidationFiling,resolveCollateralIssuer,liquidationRecentFilings,collectLiquidationSec,secArchiveUrl,LIQUIDATION_SEARCHES,LIQUIDATION_PARSER_VERSION } from '../lib/forced-liquidation-sec.mjs';
 import { collectLiquidationMarkets } from './refresh-forced-liquidation.mjs';
 import { isPremiumKey,roleClaimForKey } from '../lib/premium-keys.mjs';
 import { isBakeOwnedKey } from '../lib/data-ownership.mjs';
@@ -95,6 +95,46 @@ const steady=flaky(500,0);await scan(steady);
 const once=flaky(500,1),onceScan=await scan(once);eq(onceScan.coverage.status,'ok','one passing 500 does not leave the scan partial');eq(onceScan.coverage.retriesThisRun,1);eq(once.count(),steady.count()+1);
 const twice=flaky(500,2),twiceScan=await scan(twice);eq(twiceScan.coverage.status,'partial');ok(twiceScan.coverage.errors.some(e=>/SEC HTTP 500/.test(e.message)));eq(twice.count(),steady.count()+1,'asked once more, not forever');
 const refused=flaky(403,1),refusedScan=await scan(refused);eq(refusedScan.coverage.retriesThisRun,0);eq(refusedScan.coverage.status,'partial');
+// EDGAR fails a different search on every build, so a day's scans add up
+// (2026-12-28): a search that answered an earlier scan of the same US Eastern
+// day may fail now, one with no answer today keeps the scan partial.
+eq(LIQUIDATION_SEARCHES.length,8);eq(new Set(LIQUIDATION_SEARCHES.map(x=>x.id)).size,8);eq(new Set(LIQUIDATION_SEARCHES.map(x=>x.forms)).size,8);
+const [firstSearch,secondSearch]=LIQUIDATION_SEARCHES;
+const dayScan=async({prior=null,at,down=[],universe=['ATLS'],hits={},...options})=>{
+  const asked=[];
+  const result=await collectLiquidationSec({prior:prior&&{version:1,...prior},universe,now:at,delayMs:0,...options,fetchImpl:async url=>{
+    if(!url.includes('search-index'))return fetchImpl(url);
+    const forms=new URL(url).searchParams.get('forms');if(asked.at(-1)!==forms)asked.push(forms);
+    if(down.includes(forms))return {...response(null),ok:false,status:500};
+    return hits[forms]?response({hits:{total:{value:1},hits:[hits[forms]]}}):fetchImpl(url);
+  }});
+  return {...result,asked};
+};
+const morning='2026-10-26T14:00:00.000Z',midday='2026-10-26T16:00:00.000Z',lateEt='2026-10-27T03:30:00.000Z',nextDay='2026-10-27T14:00:00.000Z';
+const scanA=await dayScan({at:morning,down:[firstSearch.forms]});
+eq(scanA.coverage.status,'partial','a search with no answer today leaves the scan partial');eq(scanA.coverage.lastSuccessAt,null);eq(Object.keys(scanA.coverage.searchedAt).length,7);eq(scanA.coverage.searchedAt[firstSearch.id],undefined);
+const late={_id:'0000000001-26-000099:doc.htm',_source:{adsh:'0000000001-26-000099',form:'DEF 14A',file_date:'2026-10-26',ciks:['0000000001']}};
+const scanB=await dayScan({prior:scanA,at:midday,down:[secondSearch.forms],hits:{'DEF 14A,DEFA14A':late}});
+eq(scanB.coverage.status,'ok','the two scans together answered every search');eq(scanB.asked.length,8,'every search is asked again');
+eq(scanB.coverage.lastSuccessAt,morning,'a scan completed over two builds is as old as its oldest search');eq(scanB.coverage.errors.length,0);eq(scanB.coverage.coveredSearches.length,1);eq(scanB.coverage.coveredSearches[0].answeredAt,morning);
+ok(scanB.coverage.inspected['0000000001-26-000099:https://www.sec.gov/Archives/edgar/data/1/000000000126000099/doc.htm'],'a filing that arrives after the first answer is still read');
+eq((await dayScan({prior:scanB,at:'2026-10-26T20:10:00.000Z'})).coverage.requestsThisRun,0,'a complete scan is reused');
+eq((await dayScan({prior:scanB,at:'2026-10-27T07:59:00.000Z'})).coverage.requestsThisRun,0,'reused until its oldest answer is 18 hours old');
+eq((await dayScan({prior:scanB,at:'2026-10-27T08:00:00.000Z'})).asked.length,8,'read again once its oldest answer is 18 hours old');
+const scanC=await dayScan({prior:scanA,at:midday,down:[firstSearch.forms]});eq(scanC.coverage.status,'partial','a search that never answers is never ok');eq(scanC.coverage.lastSuccessAt,null);
+eq((await dayScan({prior:scanA,at:lateEt,down:[secondSearch.forms]})).coverage.status,'ok','the day is the US Eastern one, not UTC');
+const reset=await dayScan({prior:scanA,at:nextDay,down:[secondSearch.forms]});eq(reset.coverage.status,'partial',"yesterday's answers do not count");eq(Object.keys(reset.coverage.searchedAt).length,7);
+eq((await dayScan({prior:scanA,at:midday,down:[secondSearch.forms],universe:['ATLS','OTHR']})).coverage.status,'partial','a changed stock list starts over');
+eq((await dayScan({prior:{...scanA,coverage:{...scanA.coverage,parserVersion:LIQUIDATION_PARSER_VERSION-1}},at:midday,down:[secondSearch.forms]})).coverage.status,'partial','a changed parser starts over');
+eq((await dayScan({prior:{...scanA,coverage:{...scanA.coverage,searchedAt:{...scanA.coverage.searchedAt,[secondSearch.id]:'2026-10-26T18:00:00.000Z'}}},at:midday,down:[secondSearch.forms]})).coverage.status,'partial','a time ahead of the scan does not count');
+eq((await dayScan({prior:{...scanA,coverage:{...scanA.coverage,searchedAt:undefined}},at:midday,down:[secondSearch.forms]})).coverage.status,'partial','a file saved before the change starts over');
+const lastSearch=LIQUIDATION_SEARCHES.at(-1),lastMissing=await dayScan({at:morning,down:[lastSearch.forms]});
+eq((await dayScan({prior:lastMissing,at:midday,maxRequests:2})).asked[0],lastSearch.forms,'a search with no answer today goes first');
+const cut=await dayScan({at:morning,maxRequests:5});eq(cut.coverage.status,'partial','a search the budget never reached is not an answer');eq(Object.keys(cut.coverage.searchedAt).length,4);eq(cut.coverage.requestsThisRun,5);
+// The Top Picks check that reads the scan stays off until every search has
+// answered, and its three-day limit is unchanged.
+const healthy=(coverage,at)=>buildForcedLiquidationPayload({observations:[],coverage,builtAtIso:at}).coverage.scanHealthy;
+eq(healthy(scanA.coverage,morning),false);eq(healthy(scanC.coverage,midday),false);eq(healthy(scanB.coverage,midday),true);eq(healthy(scanB.coverage,'2026-10-29T14:30:00.000Z'),false);
 const cached=await collectLiquidationSec({prior:{version:1,...collected},universe:['ATLS'],now,fetchImpl:()=>{throw new Error('unexpected fetch');},delayMs:0});eq(cached.coverage.requestsThisRun,0);
 const failed=await collectLiquidationSec({prior:fixture.payload,universe:Object.keys(fixture.chains),now:'2026-10-27T20:00:00Z',fetchImpl:async()=>{throw new Error('offline');},delayMs:0});eq(failed.coverage.status,'unavailable');eq(failed.observations.length,fixture.observations.length);eq(failed.coverage.lastSuccessAt,now);
 const marketFallback=await collectLiquidationMarkets({observations:[b],previous:{ATLS:market},quoteClient:{quote:async()=>{throw new Error('quote unavailable');},chart:async()=>({quotes:[]}),quoteSummary:async()=>({})},now});eq(marketFallback.markets.ATLS.quoteAsOf,market.quoteAsOf);eq(marketFallback.coverage.errors.length,1);
