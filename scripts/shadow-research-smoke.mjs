@@ -2,7 +2,7 @@
 // universe and after the grade, a grade-copy reads near zero after the grade,
 // noise stays "collecting" or "fail", trades are read from entry snapshots,
 // market gauges get a time-series read, and the evidence board carries it.
-import { buildShadowResearch, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS, SHADOW_WATCH } from "../lib/shadow-research.mjs";
+import { buildShadowResearch, shadowDays, falseRead, FALSE_READS, eventRead, partialSpearman, keyStatus, tradeRead, eventTradeRead, gaugeValue, GAUGE_VALID_FROM_VERSION, SHADOW_PASS, SHADOW_WATCH } from "../lib/shadow-research.mjs";
 import { adjustedMoveSource, bhQ, gradeRankIc, pOfT, tOfRho } from "../lib/ic-bar.mjs";
 import { prepareSeries, residualMovesOn } from "../lib/grade-research.mjs";
 import { buildShadowSignals, shadowValue, shadowMarketGauges, SHADOW_KEYS, SHADOW_SIGNAL_VERSION, SHADOW_LABELS, SHADOW_MARKET_LABELS, altDataGauges, resemblesGauges, insiderFromStructure } from "../lib/shadow-signals.mjs";
@@ -119,6 +119,19 @@ ok("keyStatus: a read the grade already explains is inconclusive", keyStatus({ "
   ok("the dated direction tests show the raw t beside their correlation", dated.read && dated.read.t === rk.raw.t);
 }
 ok("partial Spearman of x with y given z=x is null (nothing left)", partialSpearman([{ x: 1, y: 2, z: 1 }, { x: 2, y: 1, z: 2 }, { x: 3, y: 5, z: 3 }, { x: 4, y: 4, z: 4 }]) === null);
+{
+  // The default chance logged for foreign reporters before their accounts were
+  // in dollars is left out, on that day too; everyone else's stays.
+  const { through } = FALSE_READS[0], next = new Date(Date.parse(through) + 86400000).toISOString().slice(0, 10);
+  const day = (date) => ({ date, totals: {}, shadow: { v: 9, keys: ["r21", "epd"], rows: { TSM: [1, 13.3], NVDA: [2, 0.4], ASML: [3, null] } } });
+  const stored = [day("2026-12-24"), day(through), day(next)], before = JSON.stringify(stored), read = shadowDays(stored);
+  ok("false reads: the wrong default chances are blank through the go-live day", read[0].shadow.rows.TSM[1] === null && read[1].shadow.rows.TSM[1] === null && read[2].shadow.rows.TSM[1] === 13.3);
+  ok("false reads: that name's other keys and every other name stay, and the log is not changed", read[0].shadow.rows.TSM[0] === 1 && read[0].shadow.rows.NVDA === stored[0].shadow.rows.NVDA && read[2].shadow === stored[2].shadow && JSON.stringify(stored) === before);
+  ok("false reads: only this key, these names, these days", falseRead("epd", "TSM", through) && !falseRead("epd", "TSM", next) && !falseRead("epd", "NVDA", through) && !falseRead("r21", "TSM", through));
+  const trade = (symbol, entryDate) => ({ symbol, entryDate, side: "put", outcome: "win", optionPnlPct: 5, eventPlay: { kind: "earnings" }, entrySnapshot: { shadow: { epd: 13 } } });
+  const trades = [trade("NVO", "2026-12-01T16:00:00Z"), trade("NVO", `${next}T16:00:00Z`), trade("NVDA", "2026-12-01T16:00:00Z")];
+  ok("false reads: trades too", tradeRead(trades, "epd").n === 2 && eventTradeRead(trades, "epd").n === 2);
+}
 ok("tradeRead ignores trades without the key", tradeRead([{ side: "call", outcome: "win", optionPnlPct: 5, entrySnapshot: { shadow: {} } }], "plant").n === 0);
 ok("an empty input yields an empty, well-formed report", (() => { const r = buildShadowResearch({}); return r.days === 0 && r.keys.length === 0 && r.gauges.length === 0 && r.counts.pass === 0; })());
 

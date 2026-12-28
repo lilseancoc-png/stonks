@@ -2802,8 +2802,8 @@ US dollars"); without an exchange rate the yield is left out of the average.
 
 A foreign company's rank row carries `usd` (true in dollars, null with its cash
 flow left out). The switch or the first rate refreshes only those rows, not the
-whole rank, so no other stock re-ranks on the day; a run without a rate keeps a
-row already in dollars. A holding that leaves the top third then closes as
+whole rank, so no other stock re-ranks on the day; a run without a rate, or
+on which the company's accounts did not load, keeps a row already in dollars. A holding that leaves the top third then closes as
 `rank-out`, as always. Entry, exits, slots and sizing are unchanged. Test:
 `node scripts/engines-smoke.mjs`. Its [rule card](#rule-cards-2026-12-22) is
 read on 2027-06-30 and asks whether the number is right (against the companies'

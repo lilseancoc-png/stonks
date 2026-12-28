@@ -2611,15 +2611,17 @@ peer and valuation lines for these four, and the model default chance (`epd`,
 the shadow log's Merton read of debt against market value). Three of the four
 read about 13% over five years, and the grader was told, because its line
 starts at 5%; in dollars they read under 2% and the line is gone. Their `epd`
-values logged before January 5, 2027 are false: leave them out of any test of
-that key. No vote in the deterministic grade reads a figure that changes: the
+values logged through January 5, 2027 are false, so the Evidence board leaves
+them out (`FALSE_READS` in `lib/shadow-research.mjs`); the log itself is not
+changed, so any other test of that key must do the same. No vote in the deterministic grade reads a figure that changes: the
 free cash flow vote reads only the sign, and growth and margins do not move.
 (With no rate at all the cash flow is blank, so that one vote is not cast.) New
 record trades carry `foreignUsdVersion`, and the Track Record draws a dated
 divider (`ACC_RULE_DIMS` key `foreignusd`). The Fundamentals engine's rank
 (docs/engines.md) and the Valuation lab (docs/valuation-lab.md) have their own
-notes; Compare, the Factor lab's cash flow yields, the earnings recovery yield
-and the size of a news event against sales read dollars too.
+notes; Compare, the Factor lab's cash flow yields and the size of a news event
+against sales read dollars too. The earnings recovery page left a foreign
+company's cash flow yield blank for want of a conversion, and now shows it.
 
 Kill switch: Owner Settings `FOREIGN_ACCOUNTS_USD` (off = the reported figures
 everywhere, saved history included). The build log gives counts only. One free

@@ -5116,6 +5116,11 @@ ok("foreign accounts in dollars: the rank's cash flow yield is converted, only t
   const now = run(32, "2026-11-18"); assert.equal(now[one].usd, true); assert.equal(now[one].asOf, "2026-11-18"); assert.ok(now[one].q < was[one].q);
   const gap = run(null, "2026-11-19"); assert.deepEqual(gap[one], now[one], "a run without a rate keeps the dollar row");
   assert.equal(run(33, "2026-11-20")[one].asOf, "2026-11-18", "a new rate is not a reason to re-rank");
+  // Its accounts did not load at all: the number stays, as any company's does.
+  for (const live of [null, { segments: {} }]) {
+    const v = at(32); v[one] = { ...v[one], fund: { ...v[one].fund, live } };
+    assert.deepEqual(structuredClone(standRank(es, v, { today: "2026-11-20" }).rows[one]), now[one], JSON.stringify(live));
+  }
   for (const s of syms) if (s !== one) assert.equal(gap[s].asOf, "2026-11-16", s);
   const back = run(32, "2026-11-23", false); assert.equal("usd" in back[one], false); assert.equal(back[one].q, was[one].q);
   // The live book reads the rule from the engine's own specs.
