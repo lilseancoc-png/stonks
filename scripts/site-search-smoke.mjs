@@ -2,6 +2,7 @@
 // right page, tickers still lead, and no Owner page reaches a visitor.
 //   node scripts/site-search-smoke.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { SITE_SECTIONS, SITE_HUBS } from "./render/site-map.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -52,6 +53,15 @@ ok(S.textScore("AI Infrastructure Buildout", "Technology", "ai buildout") > S.te
 
 // The sidebar filter keeps a page when every word is there; slips are a last resort.
 ok(S.has("Ownership & deals Who owns what Insider buying", "insider deals") && !S.has("Ownership & deals", "insider") && S.has("anything", ""));
+// Typing a page's name letter by letter never hides it, in any language the site has.
+for (const p of all) for (let k = 1; k <= p.label.length; k++) assert.ok(S.has(p.label, p.label.slice(0, k)), `the sidebar keeps "${p.label}" at "${p.label.slice(0, k)}"`);
+for (const lang of ["zh-CN", "zh-TW", "ja", "ko"]) {
+  const words = JSON.parse(readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), "utf8")).strings;
+  const names = all.map((p) => words[p.label]).filter((v) => typeof v === "string" && /[^\x00-\x7f]/.test(v));
+  ok(names.length > 40, `${lang}: page names to check`);
+  for (const v of names) for (const part of v.split(/[\x00-\x7f]+/).filter(Boolean)) for (let i = 0; i < part.length; i++) assert.ok(S.has(v, part.slice(i, i + 2)), `${lang}: "${part.slice(i, i + 2)}" finds ${v}`);
+  ok(!S.has(names[0], "\u9f98") && names.filter((v) => S.has(v, names[0])).length < 5, `${lang}: other names drop out`);
+}
 ok(S.close("Commodities", "comodities") && S.close("Rising volatility", "volitility") && !S.close("Calendar", "nba") && !S.close("Earnings results", "mission control"));
 
 // Visitors: Owner pages are never searched for them. The page list comes from
