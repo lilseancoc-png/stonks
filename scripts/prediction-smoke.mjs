@@ -61,6 +61,7 @@ ok('leader names from the Leadership collector', leaderTerms({ XYZ: { corporate:
   const spy = (...c) => kalshiFed(...c).find((l) => l.sym === 'SPY')?.sign;
   ok('a count of one or more keeps its link', spy('Will the Fed cut rates 1 time?', 'Exactly 1 cut') === 1 && spy('Will the Fed cut rates 10 times?', 'Exactly 10 cuts') === 1 && spy('Will 10 Fed rate cuts happen in 2027?', '10 (250 bps)') === 1
     && spy('Will there be exactly 2 Fed rate hikes in 2027?', 'Exactly 2') === -1 && spy('Will the Fed cut rates more than 0 times?', 'More than 0 cuts') === 1 && spy('Will the Fed hike rates?', '>0 hikes') === -1);
+  ok('a move of more than 0bps keeps its link', spy('Will the Fed cut by >0bps in March 2027?', 'Cut >0bps') === 1 && spy('Will the Fed cut by > 0 bps in March 2027?', 'Cut') === 1 && spy('Will the Fed hike by more than 0 bps in March 2027?', 'Hike') === -1 && spy('Will the Fed hike rates by at least 0 basis points?', 'Hike') === -1);
   ok('zero dissents on a real cut is still a cut', spy('Will the Federal Funds Rate Decision be 25bp cut AND dissents be 0 for Jan 2027?', 'Rate: 25bp cut, Dissents: 0') === 1);
   process.env.PREDICTION_KALSHI_FIXES = '0';
   ok('switched off, the hold carries the hike again', !kalshiFixesOn() && kalshiFed(...zero).find((l) => l.sym === 'SPY')?.rule === 'fed-hike');
