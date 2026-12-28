@@ -270,6 +270,7 @@ import { signedFlowBySymbol, legacyPersistBySymbol, signedFlowVote, legacyFlowVo
 import { flowScanVersion } from "../lib/flow-scan-rules.mjs";
 import { volumeSwitches, volumeReadVersion } from "../lib/volume-flags.mjs";
 import { STOCK_PAY_VERSION, stockPayEnabled, stockPayOf, fcfForScore } from "../lib/stock-pay.mjs";
+import { FOREIGN_ACCOUNTS_VERSION, foreignAccountsOn, convertForeignAccounts, historyInDollars, reportedAccounts, reportedCurrency } from "../lib/foreign-accounts.mjs";
 import { buildShadowResearch } from "../lib/shadow-research.mjs";
 import { parseVerdicts } from "../lib/pass-rule.mjs";
 import { gradeRankIc } from "../lib/ic-bar.mjs";
@@ -2003,6 +2004,10 @@ export function yahooEpsRow(h) {
   };
 }
 
+// The exchange rate each currency was last converted at, from the last build's
+// files, for a build whose own rate request fails (lib/foreign-accounts.mjs).
+const _savedForeignRates = new Map();
+
 async function fetchFundamentals(symbol) {
   const modules = [
     "summaryDetail",
@@ -2303,6 +2308,14 @@ async function fetchFundamentals(symbol) {
   try {
     priorFund = JSON.parse(await readFile(resolve(DATA_DIR, `${symbol}.json`), "utf8"))?.fundamentals || null;
   } catch { /* first run / hydration miss — no prior */ }
+  // A foreign company's saved block is in dollars with the reported figures
+  // beside it. This build's rows are in the company's own currency, so the
+  // quarters are merged with the reported ones (lib/foreign-accounts.mjs).
+  if (priorFund?.reported) {
+    const { currency, rate, rateDate } = priorFund.reported;
+    if (rate > 0 && String(rateDate || "") > String(_savedForeignRates.get(currency)?.rateDate || "")) _savedForeignRates.set(currency, { rate, rateDate });
+    priorFund = reportedAccounts(priorFund);
+  }
   const mergeQuarterValues = (priorRows, freshRows, cap = 12) => {
     const byDate = new Map();
     for (const row of Array.isArray(priorRows) ? priorRows : []) {
@@ -2501,7 +2514,10 @@ async function fetchFundamentals(symbol) {
     // maintained as verified, agency-qualified entries rather than inferred
     // from leverage ratios. Missing coverage stays null.
     creditRating: issuerCreditRatingFor(symbol),
-    financialCurrency: typeof fd.financialCurrency === "string" ? fd.financialCurrency.toUpperCase() : null,
+    // A foreign company whose currency Yahoo leaves out for a build keeps the
+    // one it had, or its figures would read as dollars that day.
+    financialCurrency: typeof fd.financialCurrency === "string" ? fd.financialCurrency.toUpperCase()
+      : (reportedCurrency(priorFund) || "USD") !== "USD" ? reportedCurrency(priorFund) : null,
     revenue: num(fd.totalRevenue),
     dividendYield: pct(sd.dividendYield),
     payoutRatio: pct(sd.payoutRatio),
@@ -5221,7 +5237,10 @@ async function loadFundHistoryEntries(symbol) {
 // A flaked ticker keeps its old series. Today's point replaces any earlier
 // point with the same ET date, so the five daily bakes do not stack copies.
 // Points older than one year are dropped on every write.
-async function collectFundamentalsHistory(chains) {
+// A foreign company's points are kept in dollars, each at its own day's rate,
+// with the reported figures beside them (`foreign`: what the conversion pass
+// returned; lib/foreign-accounts.mjs).
+async function collectFundamentalsHistory(chains, foreign = null) {
   const today = etDateKey();
   const out = new Map();
   const tracked = new Set(TICKERS);
@@ -5237,11 +5256,18 @@ async function collectFundamentalsHistory(chains) {
     if (prior.length) out.set(sym, prior);
   }
   for (const sym of TICKERS) {
-    const point = fundHistoryPoint(chains?.[sym]);
+    const data = chains?.[sym], f = data?.fundamentals;
+    const point = fundHistoryPoint(f?.reported ? { ...data, fundamentals: reportedAccounts(f) } : data);
     if (!point) continue;
     const prior = (out.get(sym) || []).filter((e) => e.date !== today);
     prior.push({ date: today, version: 2, ...point });
     out.set(sym, trimFundHistory(prior, today));
+  }
+  if (foreign) {
+    for (const [sym, entries] of out) {
+      const f = chains?.[sym]?.fundamentals, currency = reportedCurrency(f);
+      out.set(sym, historyInDollars(entries, { on: foreign.on, currency, bars: foreign.bars?.[currency], today, rate: f?.reported?.rate }));
+    }
   }
   return out;
 }
@@ -7650,10 +7676,11 @@ export function earningsBackfillNeeded(entry, todayIso) {
 // Yahoo's quarterly financials carry actual revenue by quarter end, while the
 // earnings event carries the later announcement date; a 100-day window matches
 // the same contract attachEarningsHx uses for its fiscal-quarter label.
+// In the company's own currency, as reported: the earnings store keeps a
+// quarter for years, beside filed SEC figures in that currency.
 function revenueActualForEarningsEvent(data, dateIso) {
-  const history = Array.isArray(data?.fundamentals?.revenueHistory)
-    ? data.fundamentals.revenueHistory
-    : [];
+  const rows = reportedAccounts(data?.fundamentals)?.revenueHistory;
+  const history = Array.isArray(rows) ? rows : [];
   for (let i = history.length - 1; i >= 0; i--) {
     const row = history[i];
     if (!row?.date || row.date > dateIso) continue;
@@ -8419,7 +8446,7 @@ export async function buildEarningsTrackerPayload(store, chains, builtAtIso, pri
         revenueActual: typeof ev.revenueActual === "number" && isFinite(ev.revenueActual)
           ? ev.revenueActual
           : revenueActualForEarningsEvent(data, ev.date),
-        revenueCurrency: data?.fundamentals?.financialCurrency || null,
+        revenueCurrency: reportedCurrency(data?.fundamentals),
         revenueSource: ev.revenueSource || null,
         eps: earningsEpsVerdict(ev),                    // beat | miss | inline | null
         guidance: earningsGuidanceBucket(ev.guidance),  // up | inline | down | null
@@ -12094,7 +12121,8 @@ export async function buildAiCapexPayload(cikMap, chains, builtAtIso, prior = nu
     // SEC's XBRL feed sometimes stops carrying a filer (TSMC's 20-F stops at
     // FY2024). When it is more than ~14 months stale, roll it forward from the
     // quarterly cash-flow rows the bake already fetched from Yahoo.
-    const fund = chains?.[ticker]?.fundamentals || {};
+    // As reported: each quarter is converted at its own average rate here.
+    const fund = reportedAccounts(chains?.[ticker]?.fundamentals) || {};
     const secEndIso = reduced.annual.length ? reduced.annual[reduced.annual.length - 1].endIso : null;
     let source = "sec";
     let fallback = null;
@@ -12326,6 +12354,9 @@ async function fetchAiCapexFxBars(currency) {
   const { bars } = await fetchGlobalMarketBars(`${currency}=X`);
   return bars;
 }
+// The same series for the companies' accounts (lib/foreign-accounts.mjs), with
+// the retries the ticker fetch has.
+const fetchForeignRateBars = (currency) => withYahooRetry(() => fetchAiCapexFxBars(currency), { label: `${currency}=X` });
 
 async function writeAiCapexFile(cikMap, chains, builtAtIso, prior = null, { briefs = {}, earningsHxStore = null } = {}) {
   const payload = await buildAiCapexPayload(cikMap, chains, builtAtIso, prior, {
@@ -32674,6 +32705,7 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // Free cash flow read after stock pay (lib/stock-pay.mjs, since
       // 2026-12-22): Track Record divider. Unset with FCF_AFTER_STOCK_PAY=0.
       ...(stockPayEnabled() ? { stockPayVersion: STOCK_PAY_VERSION } : {}),
+      ...(foreignAccountsOn() ? { foreignUsdVersion: FOREIGN_ACCOUNTS_VERSION } : {}),
       // The Owner's market mode when the trade opened (since 2026-11-07).
       ...(picksPayload?.rosterMeta?.marketMode?.mode ? { marketMode: picksPayload.rosterMeta.marketMode.mode } : {}),
       // Owner controls that touched this trade (risk dial, watch, catalyst).
@@ -42158,6 +42190,16 @@ async function main() {
   });
   console.log("Fetching option chains for", TICKERS.length, "tickers…");
   const chains = await fetchAllTickerChains();
+  // Foreign companies' accounts in US dollars, once, before anything reads
+  // them (lib/foreign-accounts.mjs, FOREIGN_ACCOUNTS_USD). Counts only.
+  const foreignAccounts = await convertForeignAccounts(chains, {
+    on: foreignAccountsOn(), today: etDateKey(), barsOf: fetchForeignRateBars, savedRate: (cur) => _savedForeignRates.get(cur) || null,
+  });
+  if (foreignAccounts.companies) {
+    const fa = foreignAccounts;
+    console.log(`Foreign accounts: ${fa.companies} companies report in another currency; ${fa.on ? `${fa.converted} converted to dollars at ${fa.currencies.length} exchange rate${fa.currencies.length === 1 ? "" : "s"}${fa.saved ? ` (${fa.saved} from the last build)` : ""}, ${fa.blank} left blank for want of a rate` : "switched off, left as reported"}.`);
+  }
+  if (foreignAccounts.noCurrency) console.log(`Foreign accounts: ${foreignAccounts.noCurrency} compan${foreignAccounts.noCurrency === 1 ? "y has" : "ies have"} no reporting currency from Yahoo; read as dollars.`);
   const got = Object.keys(chains).length;
   const rate = got / TICKERS.length;
   console.log(`Got ${got} / ${TICKERS.length} tickers (${(rate * 100).toFixed(0)}%).`);
@@ -42762,7 +42804,7 @@ async function main() {
   // data/iv-history/ before writeChainFiles wipes the directory, then
   // returns an in-memory map to flush back after the wipe.
   const ivHistory = await collectIvHistory(chains);
-  const fundHistory = await collectFundamentalsHistory(chains);
+  const fundHistory = await collectFundamentalsHistory(chains, foreignAccounts);
   // Attach IV percentiles from the just-updated map so scoring and strategy
   // selection use this run's ATM IV, not yesterday's persisted last sample.
   await attachIvRanks(chains, ivHistory);

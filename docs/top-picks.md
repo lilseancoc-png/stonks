@@ -2570,6 +2570,62 @@ divider (`ACC_RULE_DIMS` key `stockpay`). Kill switch: Owner Settings
 `FCF_AFTER_STOCK_PAY` (off = the reported figure in all of them). No AI call. Tests:
 `node scripts/picks-smoke.mjs`, `node scripts/reality-checks-smoke.mjs`.
 
+## Foreign companies' accounts in US dollars, January 5, 2027
+
+Yahoo gives a company's revenue, cash flow, cash and debt in the currency it
+reports in, beside a market value and a share price in US dollars. The site
+read both as dollars. Four covered stocks report in another currency: Taiwan
+Semiconductor (TWD), Novo Nordisk (DKK), Alibaba (CNY) and ASML (EUR). Taiwan
+Semiconductor's cash flow read as 81% of its market value; it is about 2.4%.
+
+`lib/foreign-accounts.mjs` converts once, right after the Yahoo fetch
+(`convertForeignAccounts` in `scripts/build.mjs`), so every later reader gets
+dollars and none needs its own rule.
+
+- **One rate for the whole block**: the latest daily close of Yahoo's
+  `<CUR>=X`, at most 7 days old; a close more than 10% off the median of its
+  last 20 sessions is a bad tick and is passed over. Growth rates and margins
+  inside the block stay exactly as reported.
+- **No rate, no figure.** The rate saved by the last build is used for up to 7
+  days; after that the money is blank, never the foreign number.
+- **What is converted**: `FOREIGN_MONEY_KEYS` (revenue, cash flow, cash, debt,
+  the quarterly series, sales estimates, buybacks and stock pay). Price to
+  sales is worked out again from the converted revenue, and price to book from
+  the balance sheet (debt over debt-to-equity), because Yahoo's own mixes
+  currencies for some of these companies (ASML read 1,154x).
+- **What is not**: anything per share. The price, the P/E ratios and the
+  analysts' price targets are already in dollars per US share (one Taiwan
+  Semiconductor receipt is five local shares). The EPS estimates can be in the
+  company's own currency and are never used as money.
+- **`fundamentals.reported`** keeps the currency, the rate, its date and the
+  figures as reported. A store that builds up over months reads those through
+  `reportedAccounts(f)`: the earnings store, the company history, the estimate
+  archive, the merge with the last build's quarters and the AI capex page
+  (which converts each quarter at its own average rate). In dollars, every
+  day's exchange rate would read as a change. `data/fundamentals-history` keeps
+  dollars, each day at its own rate, with the reported figures in `raw`.
+- A company that reports in dollars comes back as the same object.
+
+**What it changes in Top Picks.** The AI grader's price to sales, price to book,
+peer and valuation lines for these four, and the model default chance (`epd`,
+the shadow log's Merton read of debt against market value). Three of the four
+read about 13% over five years, and the grader was told, because its line
+starts at 5%; in dollars they read under 2% and the line is gone. Their `epd`
+values logged before January 5, 2027 are false: leave them out of any test of
+that key. No vote in the deterministic grade reads a figure that changes: the
+free cash flow vote reads only the sign, and growth and margins do not move.
+(With no rate at all the cash flow is blank, so that one vote is not cast.) New
+record trades carry `foreignUsdVersion`, and the Track Record draws a dated
+divider (`ACC_RULE_DIMS` key `foreignusd`). The Fundamentals engine's rank
+(docs/engines.md) and the Valuation lab (docs/valuation-lab.md) have their own
+notes; Compare, the Factor lab's cash flow yields, the earnings recovery yield
+and the size of a news event against sales read dollars too.
+
+Kill switch: Owner Settings `FOREIGN_ACCOUNTS_USD` (off = the reported figures
+everywhere, saved history included). The build log gives counts only. One free
+Yahoo price request per currency a build; no AI call. Test:
+`node scripts/foreign-accounts-smoke.mjs`.
+
 ## ML ranker shadow key, December 4, 2026
 
 Owner decision (ML roadmap R2): build the ML ranker as a shadow signal only.

@@ -157,7 +157,9 @@ Test: `node scripts/forward-calls-smoke.mjs`.
   days (`pressureAt` in `lib/ai-disruption/scorecard.mjs` on this build's
   launch log). Three more since 2026-12-22 (`lib/stock-pay.mjs`): free cash
   flow yield after stock pay (`fcfPay`), the reported yield on the same stocks
-  and quarters (`fcfRep`, so the two can be compared; dollar reporters only)
+  and quarters (`fcfRep`, so the two can be compared; dollar reporters only
+  until 2027-01-05, when the four foreign reporters joined, converted to
+  dollars by `lib/foreign-accounts.mjs`)
   and low stock pay against revenue (`stockPay`). An input no stock has that
   week is not stored, and the
   backfilled weeks carry none, so nothing is made up. They are listed apart

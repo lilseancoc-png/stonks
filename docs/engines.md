@@ -2788,6 +2788,27 @@ read on 2028-06-16 from the Factor lab's weekly rows, which log both yields
 (`fcfPay`, `fcfRep`): the one after stock pay should rank stocks better by
 0.005 in rank correlation.
 
+## Foreign accounts in dollars (2027-01-05)
+
+Rules step 36 (`FOREIGN_USD_PACK`, key `|ccyfix:`, Fundamentals only), switch
+`FOREIGN_ACCOUNTS_USD` (one switch for the whole site, Owner Settings → Top
+Picks). The rank's free cash flow yield, one of four quality numbers (about
+7.5% of the rank), divided cash flow in the company's own currency by a market
+value in dollars. Four covered stocks report in another currency (Taiwan
+Semiconductor, Novo Nordisk, Alibaba, ASML), and their yields were off by 0.3
+to 78 points. The build now converts their accounts before any engine runs
+(`lib/foreign-accounts.mjs`, docs/top-picks.md "Foreign companies' accounts in
+US dollars"); without an exchange rate the yield is left out of the average.
+
+A foreign company's rank row carries `usd` (true in dollars, null with its cash
+flow left out). The switch or the first rate refreshes only those rows, not the
+whole rank, so no other stock re-ranks on the day; a run without a rate keeps a
+row already in dollars. A holding that leaves the top third then closes as
+`rank-out`, as always. Entry, exits, slots and sizing are unchanged. Test:
+`node scripts/engines-smoke.mjs`. Its [rule card](#rule-cards-2026-12-22) is
+read on 2027-06-30 and asks whether the number is right (against the companies'
+own published accounts), not whether four stocks earn more.
+
 ## Midday options and close entries (2026-12-22)
 
 The owner picked two changes from the entry timing research (Claude Doc

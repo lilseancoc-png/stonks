@@ -175,6 +175,18 @@ margin says which figure is used. A company whose four newest quarters do not ca
 numbers keeps the reported one. In an investment phase only capital spending comes back into
 the margin, not the stock pay.
 
+**Foreign accounts in dollars** (since 2027-01-05, `lib/foreign-accounts.mjs`, switch
+`FOREIGN_ACCOUNTS_USD`, docs/top-picks.md "Foreign companies' accounts in US dollars"). Also not
+on the card. Taiwan Semiconductor, Novo Nordisk, Alibaba and ASML report in their own currency;
+the lab used to divide those sums by a US share count and call the result dollars. Revenue, cash
+flow, cash, debt and sales estimates now arrive in dollars, so the cash-flow method, the sales
+multiples, book value and the implied growth are in one currency. A note on the page names the
+currency, the rate and its date. With no rate the methods that need those figures stay off. The
+analysts' next-year EPS is not used as a stand-in for forward EPS there, because it can be in the
+company's own currency. The company's own sales guide ("What the price expects") is read in the
+currency it was given in: a dollar guide is set against sales converted at today's rate and says
+so, a local-currency guide against the sales as reported.
+
 **Growth the price needs, against history** (`lib/valuation-base-rates.mjs`, switch
 `VALUATION_OUTSIDE_VIEW`). The lab solves for the sales growth today's price needs and states
 it as an average a year over five years, because the first-year rate fades. It then looks up

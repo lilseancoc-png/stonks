@@ -1,5 +1,6 @@
 // Offline contract check for AI CapEx ticker coverage and SEC taxonomy routing.
 import assert from "node:assert/strict";
+import { accountsInDollars } from "../lib/foreign-accounts.mjs";
 import { AI_CAPEX_TICKERS, AI_CAPEX_GUIDANCE, buildAiCapexPayload } from "./build.mjs";
 import {
   parseCapexGuidanceValue,
@@ -207,6 +208,13 @@ assert.equal(quarterlyToUsd(twdQuarters, { currency: "TWD", fxBars: null }), nul
   assert.equal(tsm.rev.fyLatest.label, "FY2025");
   assert.match(tsm.sourceNote, /converted from TWD/);
   assert.equal(tsm.guidance.low, 60e9, "TSM baseline guide attached");
+  // The site's block is in dollars at one rate (lib/foreign-accounts.mjs); this
+  // page still converts each reported quarter at its own.
+  globalThis.fetch = async (url) => ({ ok: true, json: async () => staleSec(/Revenue/.test(String(url)) ? 88e9 : 29e9) });
+  const inDollars = { TSM: { fundamentals: accountsInDollars(chains.TSM.fundamentals, { rate: 33.14, rateDate: "2026-10-16" }) } };
+  const again = await buildAiCapexPayload(new Map([["TSM", "1046179"]]), inDollars, "2026-10-19T12:00:00.000Z", null, { fetchFxBars: async () => fxBars });
+  globalThis.fetch = originalFetch;
+  assert.deepEqual(again.companies[0], tsm, "the same figures from a converted block");
 }
 
 // --- Mixed fiscal years are labeled as mixed ---

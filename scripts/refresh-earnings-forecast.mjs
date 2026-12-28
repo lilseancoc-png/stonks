@@ -6,6 +6,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { attachCompanyResearch, buildIndustryEvidence } from '../lib/company-research.mjs';
 import { LAB_VERSION, companyOrigins, originsKey, buildHistoryLab, archiveConsensus, forecastBands } from '../lib/earnings-forecast-lab.mjs';
 import { archiveEstimates } from '../lib/estimate-history.mjs';
+import { reportedAccounts } from '../lib/foreign-accounts.mjs';
 import { quarterlyFacts, FORECAST_KEY, FORECAST_STATE_KEY, contentHash, makeObservation, normalizeCompanyFacts, mergeObservations, selectCohort, forecastQuarter, evaluateRuns, buildForecastPayload, businessMix, finite, conservativePublication, reconstructedBacktest, knownReportedPeriod, cohortDue, acceptCohort, rerankCohort, segmentInputMix } from '../lib/earnings-forecast.mjs';
 
 const DAY=86400000;
@@ -143,9 +144,10 @@ export async function prepareEarningsForecast({previous,chains,universe,sectors,
   const cutoffAt=now();
   // Both fiscal years' EPS and sales estimates for every covered stock, kept
   // when they change (lib/estimate-history.mjs, 2026-12-22): free sources keep
-  // no history of the sales estimate.
+  // no history of the sales estimate. In the company's own currency: in
+  // dollars every day's exchange rate would read as a change of estimate.
   state.estimates ||= {};
-  for(const [sym,data] of Object.entries(chains||{})){try{archiveEstimates(state.estimates,sym,data?.fundamentals,cutoffAt.slice(0,10));}catch{/* one stock's bad row never stops the forecast */}}
+  for(const [sym,data] of Object.entries(chains||{})){try{archiveEstimates(state.estimates,sym,reportedAccounts(data?.fundamentals),cutoffAt.slice(0,10));}catch{/* one stock's bad row never stops the forecast */}}
   state.evaluations=evaluateRuns(state.runs,state.observations,cutoffAt);
   // History test (lib/earnings-forecast-lab.mjs): each company's replay is
   // reused until its public facts change. A failure keeps the last test.
@@ -161,7 +163,7 @@ export async function prepareEarningsForecast({previous,chains,universe,sectors,
         origins[c.symbol]=kept[c.symbol].rows;
       }
       state.consensus ||= {};
-      for(const c of state.cohort?.companies||[])archiveConsensus(state.consensus,c.symbol,chains[c.symbol]?.fundamentals,cutoffAt.slice(0,10));
+      for(const c of state.cohort?.companies||[])archiveConsensus(state.consensus,c.symbol,reportedAccounts(chains[c.symbol]?.fundamentals),cutoffAt.slice(0,10));
       lab=buildHistoryLab({origins,fred,earningsEvents,evaluations:state.evaluations,consensus:state.consensus,asOf:cutoffAt,prior:state.lab,promote:promoteWinner});
       state.lab={version:LAB_VERSION,builtAt:cutoffAt,origins:kept,winner:lab.winner,summary:lab.summary,bands:lab.bands,calibration:lab.calibration};
     }catch(e){lab=null;state.lab={...(state.lab||{}),error:String(e?.message||e).slice(0,200)};}
