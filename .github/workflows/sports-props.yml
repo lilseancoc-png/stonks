@@ -30,6 +30,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Weekend backup (2026-12-28, lib/sports-sunday.mjs seedKeeper): a scan that
+  # starts from 10 PM ET on Friday or Saturday also starts the next day's
+  # game-day keeper (sports-sunday.yml), because GitHub's own morning timer
+  # came more than five hours late on Dec 26 and 27. Any other scan does
+  # nothing here. GitHub API only; no AI, no odds request, no private store.
+  # Off with the keeper: repo variable SPORTS_SUNDAY=off. A fault here never
+  # marks the scan itself as failed.
+  weekend-keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/sports-sunday.mjs
+            lib/sports-sunday.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Start the next day's weekend keeper
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPORTS_SUNDAY: ${{ vars.SPORTS_SUNDAY || 'on' }}
+          SPORTS_ON_TIME_REF: ${{ github.event.repository.default_branch }}
+          SPORTS_SUNDAY_LEG: seed
+        run: node scripts/sports-sunday.mjs
+
   picks:
     if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
     runs-on: ubuntu-latest

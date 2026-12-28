@@ -513,15 +513,22 @@ dropped every Sunday props scan between 05:43 and 23:05 UTC on 2026-12-13
 games at 5:00 and 8:20 PM), so 30 morning triggers each weekend day (every
 10 minutes, 12:07-16:57 UTC) try to start one run, the first that gets in stays
 up, sleeps, and runs the same on-time check at :37 past each hour from 13:37
-to 22:37 UTC (9:37 AM to 6:37 PM ET in winter). Before GitHub's 6-hour job
+to 22:37 UTC (8:37 AM to 5:37 PM ET in winter). Before GitHub's 6-hour job
 limit it starts its own follow-up and stops. Later triggers wait their
 turn (GitHub keeps one waiting and cancels the older); one that gets in after
 a keeper ended takes over from that hour and at worst repeats that hour's
 check, which dispatches nothing that started in the last 40 minutes. There
 is no "another keeper is up" check: the concurrency group already runs one
 at a time, and the GitHub API can still list a keeper that just ended as
-running. A trigger that lands after 7 PM ET (a new UTC day) does not wait
-for the next day's checks. It adds no AI call and no new
+running. On Dec 26 and 27, 2026 none of those triggers landed before 12:37
+and 12:58 PM ET, so since 2026-12-28 the props scans that start from 10 PM ET
+on Friday and Saturday (cron-job.org sends them on time) start the next day's
+keeper as well (`seedKeeper`, the `weekend-keeper` job in `sports-props.yml`;
+the whole hour counts, not one scan's minute, and a scan in the small hours
+counts too). That keeper sleeps through the night, hands over after 5.5 hours
+and runs the first check on time; a second start waits in the queue as a
+spare. A trigger that lands on Sunday evening stops instead of waiting for
+Monday. It adds no AI call and no new
 script logic (the check is `scripts/sports-on-time.mjs`), and on an NFL
 weekend day it adds roughly 50 to 110 PropLine requests. `SPORTS_SUNDAY=off`
 (repo variable) turns it off; test `node scripts/sports-sunday-smoke.mjs`.
