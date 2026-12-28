@@ -22,6 +22,11 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-28
 
+### Added
+
+- **The Earnings Forecast counts each company's own currencies** ($0, no AI call; no pick, grade or engine reads it, and the Top Picks grader's text is unchanged): a ninth rule in the history test moves "Latest growth" by what the company's currencies do to its reported sales, from the sales by country it files. Chip companies are left out. It is used only while it also beats Latest growth on the companies it touches. On our own 46 companies the average miss fell from 10.08% to 9.83% (t 2.6); on ten companies on the page, on top of today's rule, from 6.3% to 6.0% (t 4.1). Most of the gain is the dollar in general (about half on the 46, four fifths on the ten), not each company's own currencies. Switch: Owner Settings "Earnings Forecast: count each company's own currencies". (#1181)
+- **Kalshi's contracts on company revenue, profit per share and guidance are saved once a day and shown beside analysts** on the Earnings Forecast page and in `get_earnings_setup` (Owner only, context only, $0): about 49 of our companies have them. They come from the list the odds tracker already downloads, plus up to 20 slow reads on builds that do not run Top Picks. Switch: Owner Settings "Kalshi contracts on company results". (#1181)
+
 ### Changed
 
 - **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)

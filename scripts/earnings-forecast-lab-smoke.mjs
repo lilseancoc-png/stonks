@@ -39,7 +39,7 @@ const originsOf = (uni, at = asOf) => Object.fromEntries(Object.entries(uni).map
   ok(short.seasonal === 100 && short.latest === null && short.trend === null, 'no growth history leaves the growth rules empty');
   eq(labQuarter('2025-03-31'), '2025-Q1', 'calendar quarter of a quarter end');
   eq(labQuarter('2025-04-05'), '2025-Q1', 'a 52/53-week quarter ending early next month stays in its quarter');
-  eq(LAB_MODELS.filter((m) => m.role === 'candidate').length, 4, 'four candidate rules');
+  eq(LAB_MODELS.filter((m) => m.role === 'candidate').length, 5, 'five candidate rules, own currencies among them (scripts/forecast-currency-smoke.mjs)');
   ok(LAB_MODELS.every((m) => m.label && m.hint && !/[—]/.test(m.label + m.hint)), 'every rule has a plain label and hint');
   eq(HISTORY_YEARS, 11, 'eleven fiscal years of filed history are kept');
 }

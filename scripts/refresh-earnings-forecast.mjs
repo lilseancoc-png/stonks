@@ -6,7 +6,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { attachCompanyResearch, buildIndustryEvidence } from '../lib/company-research.mjs';
 import { LAB_VERSION, companyOrigins, originsKey, buildHistoryLab, archiveConsensus, forecastBands } from '../lib/earnings-forecast-lab.mjs';
 import { archiveEstimates } from '../lib/estimate-history.mjs';
-import { quarterlyFacts, FORECAST_KEY, FORECAST_STATE_KEY, contentHash, makeObservation, normalizeCompanyFacts, mergeObservations, selectCohort, forecastQuarter, evaluateRuns, buildForecastPayload, businessMix, finite, conservativePublication, reconstructedBacktest, knownReportedPeriod, cohortDue, acceptCohort, rerankCohort, segmentInputMix } from '../lib/earnings-forecast.mjs';
+import { currencySplit, keepSplit, isChipCompany } from '../lib/forecast-currency.mjs';
+import { quarterlyFacts, FORECAST_KEY, FORECAST_STATE_KEY, contentHash, makeObservation, normalizeCompanyFacts, mergeObservations, selectCohort, forecastQuarter, evaluateRuns, buildForecastPayload, businessMix, finite, conservativePublication, reconstructedBacktest, knownReportedPeriod, cohortDue, acceptCohort, rerankCohort, segmentInputMix, reconcileBusinessMix } from '../lib/earnings-forecast.mjs';
 
 const DAY=86400000;
 export async function readForecastState(dataDir) {
@@ -55,17 +56,42 @@ function attachHistoryTest(state,payload){
   const lab=state.lab;
   if(!lab?.summary)return payload;
   payload.historyTest={...lab.summary,...(lab.error?{stale:true}:{})};
-  for(const c of payload.companies||[]){const bands=forecastBands(lab.bands,c.symbol,c.forecast?.outputs);if(bands)c.forecast={...c.forecast,bands};}
+  for(const c of payload.companies||[]){
+    const bands=forecastBands(lab.bands,c.symbol,c.forecast?.outputs);if(bands)c.forecast={...c.forecast,bands};
+    // Shown only beside the forecast it was worked out for.
+    const step=lab.currencySteps?.[c.symbol];if(step&&step.targetEnd===c.forecast?.target?.end)c.currencyStep={...step,inUse:!!(c.forecast.history?.active&&c.forecast.history.id==='currency')};
+  }
   payload.methodology?.push('History test: every stored quarter is forecast again from what was public seven days before its filing, by a fixed set of revenue rules. A rule replaces the current one only when it is closer in both halves of the history by more than chance allows for the number of rules tried.',
     'Ranges: the 50% and 80% ranges come from how far reported results landed from past forecasts, the company\'s own misses shrunk toward every company\'s. They are checked on quarters the range never saw; the History test view shows how often results landed inside.',
     'Analyst estimates: free sources keep no past revenue estimates, so today\'s are archived from this build on and compared once each quarter is reported. Past EPS estimates stored with each earnings report are compared on their own (adjusted) basis.');
+  if(lab.summary.models?.some(m=>m.id==='currency'))payload.methodology?.push('Own currencies: a company that sells abroad reports in dollars, so its growth moves with the currencies it sells in. The step adds this quarter\'s currency move minus last quarter\'s, each against a year earlier and weighted by the company\'s sales by place from its SEC filings (Federal Reserve monthly average rates). It is used only while it beats Latest growth alone in both halves of the history. Chip companies and companies with no usable split are left out, and hedges are not counted.');
   return payload;
+}
+
+// Each company's sales by currency, one row per period, kept from the split its
+// filings already gave us (no download). Only companies the currency step may
+// touch: not chips, reporting in dollars, with a split that adds up.
+function currencySplits(state,{chains,sectors,industries,cutoffAt}){
+  state.currencySplits ||= {};
+  const out={};
+  for(const c of [...(state.cohort?.companies||[]),...Object.values(state.former||{})]){
+    const sym=c.symbol,obs=state.observations[sym]||[];
+    if(out[sym]||!obs.length||obs.some(o=>o.metric==='revenue'&&o.currency!=='USD'))continue;
+    if(isChipCompany({sector:sectors?.[sym],industry:industries?.[sym]||chains?.[sym]?.fundamentals?.industry}))continue;
+    if(state.mix?.[sym]?.geographic){
+      const mix=reconcileBusinessMix(state.mix[sym],obs,cutoffAt,'USD'),g=mix.geographic;
+      const split=currencySplit({rows:g.rows,total:g.reconciliation.reportedTotal,end:g.reconciliation.sourcePeriodEnd,filed:mix.filed||null});
+      if(split)state.currencySplits[sym]=keepSplit(state.currencySplits[sym],split);
+    }
+    if(state.currencySplits[sym]?.length)out[sym]=state.currencySplits[sym];
+  }
+  return out;
 }
 
 // fred(id) returns [{date,value}] from the shared long-history cache;
 // earningsEvents is {SYMBOL: stored earnings reports}. Both are optional and
 // already in memory: the history test adds no download.
-export async function prepareEarningsForecast({previous,chains,universe,sectors,cikMap=null,fetchImpl=fetch,now=()=>new Date().toISOString(),maxRequests=48,maxBytes=120e6,enabled=true,macroContext=null,fred=null,earningsEvents=null,historyTest=true,promoteWinner=true}) {
+export async function prepareEarningsForecast({previous,chains,universe,sectors,cikMap=null,fetchImpl=fetch,now=()=>new Date().toISOString(),maxRequests=48,maxBytes=120e6,enabled=true,macroContext=null,fred=null,earningsEvents=null,historyTest=true,promoteWinner=true,currencyStep=true,industries=null}) {
   const state=structuredClone(previous),startedAt=now(),today=startedAt.slice(0,10),artifacts=new Map();
   state.collectionError=null;
   state.reconstructed ||= {};
@@ -162,8 +188,9 @@ export async function prepareEarningsForecast({previous,chains,universe,sectors,
       }
       state.consensus ||= {};
       for(const c of state.cohort?.companies||[])archiveConsensus(state.consensus,c.symbol,chains[c.symbol]?.fundamentals,cutoffAt.slice(0,10));
-      lab=buildHistoryLab({origins,fred,earningsEvents,evaluations:state.evaluations,consensus:state.consensus,asOf:cutoffAt,prior:state.lab,promote:promoteWinner});
-      state.lab={version:LAB_VERSION,builtAt:cutoffAt,origins:kept,winner:lab.winner,summary:lab.summary,bands:lab.bands,calibration:lab.calibration};
+      lab=buildHistoryLab({origins,fred,earningsEvents,evaluations:state.evaluations,consensus:state.consensus,asOf:cutoffAt,prior:state.lab,promote:promoteWinner,
+        currency:currencyStep?{splits:currencySplits(state,{chains,sectors,industries,cutoffAt})}:null});
+      state.lab={version:LAB_VERSION,builtAt:cutoffAt,origins:kept,winner:lab.winner,summary:lab.summary,bands:lab.bands,calibration:lab.calibration,...(currencyStep?{currencySteps:{}}:{})};
     }catch(e){lab=null;state.lab={...(state.lab||{}),error:String(e?.message||e).slice(0,200)};}
   }
   for(const c of state.cohort?.companies||[]){
@@ -177,9 +204,11 @@ export async function prepareEarningsForecast({previous,chains,universe,sectors,
     let run=forecastQuarter(args);
     // A rule that passed the history test supplies the revenue; forecastQuarter
     // decides whether it is used (see `historyModel` there).
-    if(lab?.winner&&promoteWinner&&run.target&&finite(run.comparison?.baseRevenue)){
-      const known=quarterlyFacts(args.observations,cutoffAt).filter(q=>q.currency===run.currency&&q.basis===run.basis);
-      const historyModel=lab.liveRevenue({symbol:c.symbol,known,targetEnd:run.target.end,baseRevenue:run.comparison.baseRevenue,cutoffAt});
+    if(lab&&run.target&&finite(run.comparison?.baseRevenue)){
+      const known=quarterlyFacts(args.observations,cutoffAt).filter(q=>q.currency===run.currency&&q.basis===run.basis),targetEnd=run.target.end;
+      const step=lab.liveCurrency({symbol:c.symbol,known,targetEnd,cutoffAt});
+      if(step)state.lab.currencySteps[c.symbol]=step;
+      const historyModel=lab.liveRevenue({symbol:c.symbol,known,targetEnd,baseRevenue:run.comparison.baseRevenue,cutoffAt});
       if(historyModel)run=forecastQuarter({...args,historyModel});
     }
     if(['ready','partial'].includes(run.status)&&finite(run.outputs?.revenue)){

@@ -58,6 +58,8 @@ jobs:
           node scripts/quant-labs-smoke.mjs
           node scripts/factor-universe-smoke.mjs
           node scripts/earnings-forecast-lab-smoke.mjs
+          node scripts/forecast-currency-smoke.mjs
+          node scripts/earnings-odds-smoke.mjs
           node scripts/flow-direction-smoke.mjs
           node scripts/ai-disruption-smoke.mjs
           node scripts/ai-disruption-collector-smoke.mjs
