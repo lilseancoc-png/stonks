@@ -44,7 +44,7 @@ export const contactCss = `
 .contact-count { justify-self: end; font: 400 12px/1 var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
 .contact-hp { position: absolute !important; left: -10000px !important; width: 1px; height: 1px; overflow: hidden; }
 .contact-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.contact-send { background: var(--accent); color: #1a1408; border: 0; border-radius: 8px; padding: 10px 18px; font: 700 14px/1 var(--font-sans); cursor: pointer; min-height: 40px; }
+.contact-send { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 8px; padding: 10px 18px; font: 700 14px/1 var(--font-sans); cursor: pointer; min-height: 40px; }
 .contact-send:hover, .contact-send:focus-visible { background: var(--accent-strong); }
 .contact-send[disabled] { opacity: .6; cursor: progress; }
 .contact-status { margin: 0; font-size: 13px; color: var(--muted-strong); }

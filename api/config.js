@@ -10,7 +10,9 @@
 // safe to ship publicly; Row Level Security in Postgres is what actually
 // enforces per-user access. The service-role key is never returned here.
 
-export default function handler(req, res) {
+import { metered } from "../lib/cpu-meter.mjs";
+
+function handler(req, res) {
   // Dormant since #269 — the Portfolio tab was removed from the site, so this
   // endpoint has no live caller. Gate it hard (503) until deliberately
   // re-enabled, so the auth + Supabase surface isn't reachable in the
@@ -34,3 +36,5 @@ export default function handler(req, res) {
     anonKey: process.env.SUPABASE_ANON_KEY || "",
   });
 }
+
+export default metered("config", handler);

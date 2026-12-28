@@ -35,7 +35,8 @@ no page size or sort order for this endpoint, so the window stays short.
 
 The order-history endpoint is not one of the mirror's rate-limited endpoints
 (`lib/webull-quota.mjs`), so the scan spends none of the engines' Webull call
-budget, and no `orderDetail` call is made.
+budget and makes no `orderDetail` call. Before an engine's sale the site also
+reads the Owner's open orders (below), with at most three `orderDetail` calls.
 
 ## Where the data lives
 
@@ -88,6 +89,17 @@ mirror only to explain holdings:
   needs `OWNER_TRADES` on). This is the only way an Owner trade reaches an
   engine trade, and only to end one the Owner already ended; it never counts
   in any engine metric.
+- **The same for a stuck trade (2026-12-24, `adoptStuckHandSales`).** When the
+  engine's own sale is due and cannot go through, one filled hand sale of
+  exactly what it still holds closes it, contracts or shares, also while the
+  Owner holds the same thing themselves. Switch `WEBULL_OWNER_ORDERS`.
+- **The Owner's open sell orders are read before an engine's sale
+  (2026-12-24, `ownerSellReader`).** If one holds what the engine is about to
+  sell, the sale waits and the reason is on the Engines page and on My trades.
+  It never holds an engine's buys, and a sale that waited has no paper result.
+  The Owner's orders are never changed or cancelled. Site switch
+  `WEBULL_OWNER_ORDERS`; the rules are in
+  [`webull-paper-controls.md`](webull-paper-controls.md).
 
 The sleeve never creates, changes or cancels an order. If this run's read
 fails, the last saved record still explains what the Owner was known to hold;
@@ -192,7 +204,8 @@ a mirrored stock pauses the engines as it did before.
   cash. The account value the engines size from does leave the Owner's P/L
   out (above).
 - A good-till-cancelled Owner order that fills more than a day after it was
-  placed may be missed.
+  placed may be missed, unless an engine's sale of the same thing is due (its
+  order is then read by ID).
 - Webull's history can lag its holdings by a few minutes: a hand trade filled
   just before a run can pause engine orders for that one run, as it did
   before this feature. The next run explains it.

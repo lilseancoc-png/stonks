@@ -48,7 +48,7 @@ for (const field of ["expected", "smallest", "decide", "measure", "unit", "basis
   const { [field]: _, ...rest } = card;
   ok(checkRuleCards(specs(step()), [rest]).some((p) => p.includes(`${field}:`)), `a card without ${field} fails`);
 }
-for (const [why, over] of [["no effect at all", { expected: 0 }], ["a number written as text", { expected: "0.4" }], ["the smallest effect over the expected one", { smallest: 0.5 }], ["opposite directions", { smallest: -0.1 }], ["a decision before the step", { decide: "2027-01-05" }], ["a decision years out", { decide: "2029-01-05" }], ["a date that does not exist", { decide: "2027-02-30" }], ["a verdict without its read", { decided: { date: "2027-04-30", verdict: "keep" } }]]) {
+for (const [why, over] of [["no effect at all", { expected: 0 }], ["a number written as text", { expected: "0.4" }], ["the smallest effect over the expected one", { smallest: 0.5 }], ["opposite directions", { smallest: -0.1 }], ["a decision before the step", { decide: "2027-01-05" }], ["a decision years out", { decide: "2029-01-05" }], ["a date that does not exist", { decide: "2027-02-30" }], ["a verdict without its read", { decided: { date: "2027-04-30", verdict: "keep" } }], ["a verdict before its date", { decided: { date: "2027-04-29", verdict: "keep", read: "+0.5 points over 90 trades" } }]]) {
   ok(cardProblems({ ...card, ...over }).length === 1, `refused: ${why}`);
 }
 eq(cardProblems({ ...card, expected: -3, smallest: -1 }), [], "an effect can be a drop, such as a smaller worst loss");

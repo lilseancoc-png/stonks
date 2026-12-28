@@ -102,7 +102,14 @@ await ok("the log: a row when a story turns, once in two weeks, measured after t
   assert.equal(updateStorylineLog({ rows: [] }, { ...args, lines: { NVDA: { ...lines.NVDA, status: "settled" } } }).added, 0, "first seen settled is history");
   const row = (i, res) => ({ id: "r" + i, sym: "X", seen: "2026-10-01", status: "escalating", severity: 3, dir: -1, m: { [STORYLINE_PASS.horizon]: { raw: res, res } } });
   assert.equal(measureStorylines({ rows: [] }).status, "waiting"); assert.equal(measureStorylines({ rows: [row(1, -2)] }).status, "collecting");
-  assert.equal(measureStorylines({ rows: Array.from({ length: 40 }, (_, i) => row(i, i % 2 ? -3 : -1)) }).status, "pass"); assert.equal(measureStorylines({ rows: Array.from({ length: 40 }, (_, i) => row(i, i < 20 ? -3 : 1)) }).status, "fail");
+  // Judged once, when the escalations span 126 trading days (the one pass rule).
+  const days = Array.from({ length: 200 }, (_, i) => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10)), rowsTo = (n, res) => Array.from({ length: n }, (_, i) => ({ ...row(i, res(i)), seen: days[i] }));
+  const good = (i) => (i % 2 ? -3 : -1), book = {}, on = (n, res, o = {}) => measureStorylines({ rows: rowsTo(n, res) }, { spyDates: days, verdicts: book, judge: true, today: days[n + 10], ...o });
+  assert.equal(on(125, good).status, "watch"); assert.deepEqual(book, {}, "125 days are not 126"); assert.equal(on(126, good, { judge: false }).status, "watch"); assert.equal(on(126, good, { spyDates: null }).status, "watch"); assert.deepEqual(book, {});
+  assert.equal(on(126, good).status, "pass"); assert.equal(book.storylines[0].on, days[136]); assert.equal(on(180, (i) => (i < 126 ? good(i) : 9)).status, "pass", "the verdict stands");
+  const lost = {}, half = (i) => (i < 63 ? -3 : 1); assert.equal(on(126, half, { verdicts: lost }).status, "fail"); const later = on(180, (i) => (i <= 136 ? half(i) : good(i)), { verdicts: lost });
+  assert.deepEqual([later.n, later.status, later.verdict.verdict, lost.storylines.length], [43, "watch", "fail", 1], "a second try reads only the days after the first verdict");
+  assert.deepEqual(readStorylines({ v: 1, verdicts: book }).verdicts, book);
 });
 
 await ok("the engines' feed: only bad, escalating, severity 2 or 3, and only from a fresh file", () => {

@@ -193,7 +193,7 @@ try {
     check(/What the news, event.* gates skipped/.test(gatesText) && /News gate/.test(gatesText) && /Event gate/.test(gatesText) && /Credit gate/.test(gatesText), 'the gate scoreboard renders each gate');
     if (shippedHasStoryGate) check(/Storyline gate/.test(gatesText), 'the gate scoreboard renders the storyline gate');
     check((await s.page.locator('#eng-all-gates > .acc-tscroll tbody tr, #eng-all-gates .slp-table').count()) >= 1, 'the gate scoreboard has its table');
-    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for 20 closes');
+    check(/1 cleared later/.test(gatesText) && /Too few to judge/.test(gatesText), 'the gate scoreboard counts a cleared shadow and waits for its 200 closes');
         if (view.marketRiskTags?.tagged) check(/Market-risk tags: \d+ engine trades/.test(text), 'the market-risk tag count shows');
     check(/Market type/.test(text) && /10-year yield/.test(text), 'the market backdrop rendered');
     // History standing (2026-12-10, log only).
@@ -501,6 +501,11 @@ try {
     await s.page.locator('#eng-sc-main').waitFor({ timeout: 15000 });
     text = await paneText(s);
     check(/engine=scorecard/.test(s.page.url()), 'the Scorecard has its own address');
+    // The gap label (2026-12-24), once the shipped app.js carries it; the
+    // renderer itself is covered by site-down-smoke.
+    const shippedHasGap = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('engGapNote');
+    if (!shippedHasGap) console.log('NOTE shipped app.js trails its renderer (gap label); the next build regenerates it');
+    else check(/^Gap, December 17 to 23, 2026: the site was down/.test(await s.page.locator('.eng-gap').first().innerText()), 'the Scorecard marks the days the site was down');
     check(view.scorecard && Array.isArray(view.scorecard.rows) && (await s.page.locator('#eng-sc-main tbody tr').count()) === view.scorecard.rows.length + 1, 'the Scorecard lists every engine plus the book (' + (view.scorecard && view.scorecard.rows.length) + ')');
     check(/Weekly Sharpe/i.test(text) && /Book without it/i.test(text) && /By the market tape at entry/i.test(text) && /Options, shares and paper trials apart/i.test(text), 'the Scorecard shows Sharpe, the book without each engine, the tape split and the parts apart');
     check(/Loser brake/i.test(text) && (await s.page.locator('#eng-sc-brake tbody tr').count()) === (view.brake.rows || []).length && view.brake.rows.some((r) => r.on), 'the Scorecard shows the loser brake table with braked setups from the history prior');
@@ -513,7 +518,10 @@ try {
     check(/engine=experiments/.test(s.page.url()), 'Experiments has its own address');
     check((await s.page.locator('.eng-var').count()) === view.variants.rows.length && view.variants.rows.length >= 8, 'Experiments lists every variant (' + view.variants.rows.length + ')');
     check(/never sent to Webull/.test(text) && /What it tests/.test(text) && /Worth adopting if/.test(text), 'each variant states its change, what it tests and when it is worth adopting');
-    check(/Projected read: about Sep 1, 2027 at 0\.4 paired closes a week \(after its end date: it ends before it can be read\)/.test(await s.page.locator('.eng-var').first().innerText()), 'a variant shows its projected read date and that it ends first');
+    // The one pass rule (2026-12-23) renamed "Projected read".
+    const shippedHasPassRule = (await readFile(new URL('../app.js', import.meta.url), 'utf8')).includes('Enough paired closes');
+    if (!shippedHasPassRule) console.log('NOTE shipped app.js trails its renderer (one pass rule wording); the next build regenerates it');
+    check((shippedHasPassRule ? /Enough paired closes: about Sep 1, 2027 at 0\.4 paired closes a week \(after its end date: it ends before it can be read\)/ : /Projected read: about Sep 1, 2027 at 0\.4 paired closes a week \(after its end date: it ends before it can be read\)/).test(await s.page.locator('.eng-var').first().innerText()), 'a variant shows when it has enough paired closes and that it ends first');
     await clean(s, 'Experiments');
     await s.page.screenshot({ path: resolve(output, 'experiments-1440.png'), fullPage: true });
 

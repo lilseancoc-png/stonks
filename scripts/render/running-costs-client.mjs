@@ -277,7 +277,7 @@ export function runningCostsClient(window, document, ctx) {
       budgetFormHtml() + servicesHtml(n) +
       '<h3 class="ot-h">Anthropic’s own bill</h3>' + billHtml() +
       '<h3 class="ot-h">Recent changes</h3>' + historyHtml() +
-      '<p class="os-muted">AI cost is estimated per call from the token counts each provider returns, at list prices (Claude Sonnet 5.5 $2 / $10 and Haiku 5.5 $0.10 / $0.50 per million input / output tokens, web searches $0.01 each; Gemini at Google’s paid rates). Ledger updated ' + esc(when(hist.updatedAt)) + '.' + (hist.config && hist.config.at ? ' Budget last applied by the ' + esc(when(hist.config.at)) + ' build.' : '') + '</p>' +
+      '<p class="os-muted">AI cost is estimated per call from the token counts each provider returns, at list prices (Claude Sonnet 5.5 and 5.6 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million input / output tokens, web searches $0.01 each; Gemini at Google’s paid rates). Ledger updated ' + esc(when(hist.updatedAt)) + '.' + (hist.config && hist.config.at ? ' Budget last applied by the ' + esc(when(hist.config.at)) + ' build.' : '') + '</p>' +
       '<p class="os-toolbar"><button type="button" class="book-more" data-rc-refresh' + (loading ? ' disabled' : '') + '>' + (loading ? 'Refreshing…' : 'Refresh') + '</button></p>';
     bind(root);
   }

@@ -346,3 +346,8 @@ console.log(`data-checks-smoke: ${passed} passed`);
 
 // The learned per-stock price checks (R3, 2026-12-04) ride the same CI step.
 await import("./price-sanity-smoke.mjs");
+
+// Two more checks on saved data that had no CI step (2026-12-26): each
+// company's own bond spread and rating, and the option volatility history.
+await import("./company-credit-smoke.mjs");
+await import("./iv-history-smoke.mjs");

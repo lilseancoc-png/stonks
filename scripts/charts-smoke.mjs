@@ -99,7 +99,7 @@ assert.equal(ragged.p50[2], null, 'a step with fewer than three episodes is left
 // generated, so a regex like /\d+/ silently becomes /d+/. They must be written
 // doubled (\\d). Factory modules pasted in with toString() are exempt.
 const LOST = /(?<!\\)\\[dswDSWb.()[\]/+*?]/;
-for (const file of ['app-js', 'chart-kit-js', 'export-js', 'recovery-js', 'split-view-js', 'stock-page-js', 'wayfinding-js']) {
+for (const file of ['app-js', 'chart-kit-js', 'export-js', 'mission-control-js', 'recovery-js', 'split-view-js', 'stock-page-js', 'wayfinding-js']) {
   const lines = readFileSync(new URL(`./render/${file}.mjs`, import.meta.url), 'utf8').split('\n');
   const bad = lines.map((l, i) => LOST.test(l) ? `${file}.mjs:${i + 1}: ${l.trim().slice(0, 100)}` : null).filter(Boolean);
   assert.deepEqual(bad, [], 'single-backslash escapes in a template literal');

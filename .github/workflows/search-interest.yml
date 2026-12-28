@@ -14,10 +14,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: stonks-data-commit
-  cancel-in-progress: false
-
 jobs:
   route:
     runs-on: ubuntu-latest
@@ -62,6 +58,12 @@ jobs:
     needs: route
     if: ${{ needs.route.outputs.run == 'true' }}
     runs-on: ubuntu-latest
+    # The shared data queue, held by this job only: a new pending run in it
+    # cancels an older pending one, so the companion cron slot (a no-op, often
+    # hours late) must not enter it and cost a waiting stock build its turn.
+    concurrency:
+      group: stonks-data-commit
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
         with:

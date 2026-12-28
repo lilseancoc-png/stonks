@@ -1,0 +1,42 @@
+name: Restore drill
+
+# Practice for an outage or a lost store, four times a year
+# (scripts/site-down-drill.mjs, docs/site-down.md). Copies the private store
+# into this runner, restores the copy into an empty folder, compares every
+# file, then breaks things on purpose and checks each one is caught.
+# Read-only on the live store: any write throws. The log prints counts and
+# sizes only, nothing is uploaded, and the runner's disk is wiped after. No
+# AI, no Webull call, no deploy. Set for the small hours ET, when no build
+# runs; a late GitHub cron run is fine.
+on:
+  schedule:
+    - cron: "20 6 3 1,4,7,10 *"
+  workflow_dispatch:
+
+concurrency:
+  group: stonks-restore-drill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    if: ${{ vars.PRIVATE_DATA_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Copy, restore, compare, and break it on purpose
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/site-down-drill.mjs

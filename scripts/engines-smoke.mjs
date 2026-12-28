@@ -19,7 +19,7 @@ import { trendRead, momentumRead, rotationRead, standCore, evalCore, ret12, ret1
 import { HEDGE, vixTrack, hedgePauseWhy, isTechName, basketVol, volScale, auxView, BOUNCE, bounceSkipWhy, breadthUnder50 } from "../lib/engines/hedge.mjs";
 import { ALLOC, allocObserve, allocDecide, allocKey, allocStamp, allocBook, allocPriorFrom, allocView, allocRowLive, emptyAlloc } from "../lib/engines/allocator.mjs";
 import { evalTechnicals, evalReversion, evalMacro, evalEarnings, evalFundamentals, evalFlow, evalDownside, DOWNSIDE, withSkips, thesisCheck } from "../lib/engines/signals.mjs";
-import { stepBook, emptyRecord, emptyState, engineTradeId, scalePlanFor, scaleOutCheck, tradeLedger, reviewTrade } from "../lib/engines/book.mjs";
+import { stepBook as stepBookActual, emptyRecord, emptyState, engineTradeId, scalePlanFor, scaleOutCheck, tradeLedger, reviewTrade } from "../lib/engines/book.mjs";
 import { LEAD_ENGINES, LEAD_CHOICES, LEAD_DEFAULT, parseLeads } from "../lib/engines/config.mjs";
 import { pickContract, quoteContract, contractKey, sharesContract, positionUsd, optionQty, contractsOf, exitFill, sizeOption, sizeShares, convictionRead, entryPxOf, flatPositionUsd, dteOf } from "../lib/engines/contracts.mjs";
 import { SIZE_WEIGHTS, premiumMaxQty, sideMaxPremiumUsd } from "../lib/engines/config.mjs";
@@ -42,7 +42,7 @@ import { pickTradeId } from "../lib/pick-trade-text.mjs";
 import { isNeverTrade, isSharesOnly, neverTradeView, NEVER_TRADE, SHARES_ONLY } from "../lib/never-trade.mjs";
 import { BRAKE, brakeRead, brakeMult, brakeObserve, brakeSeed, brakeView, brakePrior, emptyBrake } from "../lib/engines/brake.mjs";
 import { buildScorecard, SCORECARD, weekOf, weeksBetween, sharpeOf, worstDrop } from "../lib/engines/scorecard.mjs";
-import { VARIANTS, VARIANT_LIMITS, validateVariants, variantSpec, runVariants, pairedRead, variantsView, variantEnds } from "../lib/engines/variants.mjs";
+import { VARIANTS, VARIANT_LIMITS, validateVariants, variantSpec, runVariants, pairedRead, judgeVariants, variantsView, variantEnds } from "../lib/engines/variants.mjs";
 // The strategy review pack (2026-12-02).
 import { REVIEW } from "../lib/engines/config.mjs";
 import { flowScore } from "../lib/engines/signals.mjs";
@@ -53,6 +53,8 @@ import { navPlan as navPlanOf } from "../lib/engines/nav-sizing.mjs";
 import { WIDE_MOM, monthEndsOf, wideRows, stepWideMomentum, wideMomentumView } from "../lib/engines/wide-momentum.mjs";
 import { gateScoreboard, gateKindOf, GATE_READ_MIN } from "../lib/engines/gate-shadow.mjs";
 import { monthEndWindow, payoutPct } from "../lib/engines/month-end.mjs";
+import { STRADDLE } from "../lib/engines/straddle.mjs";
+import { EVENT_TRADES } from "../lib/engines/event-desk-trades.mjs";
 // Every rules step dated 2026-12-22 or later needs a rule card (expected
 // effect, smallest useful effect, decision date): importing the check runs it.
 import "./rule-cards-smoke.mjs";
@@ -60,6 +62,14 @@ import "./rule-cards-smoke.mjs";
 let passed = 0;
 const ok = (name, fn) => { try { fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
 const okAsync = async (name, fn) => { try { await fn(); passed++; } catch (err) { console.error(`FAIL ${name}\n  ${err?.stack || err}`); process.exitCode = 1; } };
+// Every run of the book in this file: no trade it opens may carry an ID that
+// is already on the record or that another trade of the same run carries.
+const stepBook = (state, record, input) => {
+  const out = stepBookActual(state, record, input), n = new Map();
+  for (const t of [...(record.open || []), ...(record.closed || [])]) n.set(t.tradeId, (n.get(t.tradeId) || 0) + 1);
+  for (const t of out?.opened || []) assert.equal(n.get(t.tradeId) || 1, 1, `two trades share the ID ${t.tradeId} (${t.setup})`);
+  return out;
+};
 
 // ---- synthetic data --------------------------------------------------------
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1519,6 +1529,41 @@ const honestInput = (views, over = {}) => {
   return bookInput(views, { chains: data, sizing: RISK, fillBasis: true,
     pick: (view, side, spec, c, o = {}) => pickContract(data[view.sym], side, contractFor(spec, c?.setup), { nowMs: ms, avoid: o.avoid || null, symbol: view.sym }), ...over });
 };
+ok("trade IDs: no two setups of an engine can make the same ID in one run", () => {
+  // The straddle and the event desk make their IDs in their own files.
+  const ending = (d) => (d.straddle ? STRADDLE.idSuffix : d.eventDesk ? EVENT_TRADES.idSuffix : d.idSuffix || null);
+  const tags = ENGINE_IDS.map((id) => ENGINES[id].tag);
+  assert.equal(new Set(tags).size, tags.length, "each engine has its own tag");
+  for (const id of ENGINE_IDS) {
+    const seen = new Map();
+    for (const [k, d] of Object.entries(ENGINES[id].setups || {})) {
+      const x = ending(d);
+      // An engine's own setups hold one trade a name between them, so they
+      // share the plain ID. A paper trial, or a setup with its own pool, can
+      // open the same name in the same run: it needs an ending of its own.
+      // "T" (a core top-up) and "L2" (a dip ladder add) are taken by the book.
+      if (d.trial || d.pool) assert.match(x || "", /^[A-Z]{2}$/, `${id} ${k}: a paper trial or a pooled setup needs its own idSuffix (two capital letters)`);
+      else { assert.equal(x, null, `${id} ${k}: one of the engine's own setups keeps the plain ID`); continue; }
+      // The event desk's two ideas share one ending: its file never opens an
+      // ID that is already open.
+      if (d.eventDesk) continue;
+      assert.ok(!seen.has(x) && x !== EVENT_TRADES.idSuffix, `${id} ${k}: the ending ${x} is taken by ${seen.get(x) || "the event desk"}`);
+      seen.set(x, k);
+    }
+  }
+  // Through the book: a washout opens its call, the call's shares twin and
+  // the RSI(2) dip trial's shares, all on one stock in one run.
+  const rec = emptyRecord(), out = stepBook(emptyState(), rec, honestInput({ CCC: V("CCC", { ...WASHOUT(), sma5: 95 }) }, { engines: ["reversion"], shares: true, specs: engineSpecs(undefined, undefined, { reversion: "both" }) }));
+  const of = (setup, shr) => out.opened.find((t) => t.setup === setup && isSharesTrade(t) === shr);
+  const call = of("oversold-bounce", false), twin = of("oversold-bounce", true), dip = of("rsi2-dip", true);
+  assert.equal(out.opened.length, 3);
+  assert.deepEqual([call.tradeId, twin.tradeId, dip.tradeId], ["REV:CCC-C-11/16/26-11:00", "REV:CCC-S-11/16/26-11:00", "REV:CCC-S-11/16/26-11:00-RD"]);
+  assert.equal(call.twin, twin.tradeId); assert.equal(twin.twinOf, call.tradeId);
+  // A trial trade saved before 2026-12-23 keeps the ID it was opened with.
+  const old = { ...dip, tradeId: "REV:CCC-S-11/16/26-11:00" }, rec2 = { ...emptyRecord(), open: [old] };
+  const later = stepBook(emptyState(), rec2, bookInput({ CCC: V("CCC", { ...WASHOUT(), sma5: 95 }) }, { engines: ["reversion"], shares: true, marksOnly: true, nowIso: NOW_PM, late: true }));
+  assert.equal(later.opened.length, 0); assert.deepEqual([...rec2.open, ...rec2.closed].map((t) => t.tradeId), ["REV:CCC-S-11/16/26-11:00"]);
+});
 ok("honest: the exit fill is the chain's bid, else the mid less half the entry spread", () => {
   assert.deepEqual(exitFill({ mid: 2, bid: 1.9, ask: 2.1, source: "chain" }, { spreadPct: 10 }), { px: 1.9, basis: "bid" });
   assert.deepEqual(exitFill({ mid: 2, source: "model" }, { spreadPct: 10 }), { px: 1.9, basis: "est" });
@@ -1825,6 +1870,8 @@ ok("contract cap: an Owner Settings number from 1 to 200, and a size-bucket read
   // Too few on one side: no verdict.
   const few = sizingCompare(rows.slice(0, 6), []).buckets.options.read;
   assert.equal(few.state, "too-few"); assert.equal(few.need, SIZE_READ_MIN);
+  // 200 a side (lib/pass-rule.mjs, 2026-12-23): one trade short is no answer.
+  assert.equal(SIZE_READ_MIN, 200); assert.equal(sizingCompare(rows.slice(1, 2 * SIZE_READ_MIN), []).buckets.options.read.state, "too-few");
   // A worse sized-up group reads as hurting.
   const flip = sizingCompare(rows.slice(0, 2 * SIZE_READ_MIN).map((r) => ({ ...r, optionPnlPct: -r.optionPnlPct })), []).buckets.options.read;
   assert.equal(flip.state, "hurts");
@@ -2945,17 +2992,19 @@ ok("gate shadows: a Fundamentals name the news gate holds back runs as a shadow 
   const d = ownerSettingDef("ENGINES_GATE_SHADOW"); assert.ok(d && d.kind === "switch" && d.default === true && d.group === "Strategy engines" && d.scope === "build");
   assert.equal(gateKindOf("event gate: x"), "event"); assert.equal(gateKindOf("credit gate: x"), "credit"); assert.equal(gateKindOf("no free put slot"), null);
 });
-ok("gate shadows: the scoreboard reads each gate's skipped trades, options and shares apart, from 20 closes", () => {
+ok("gate shadows: the scoreboard reads each gate's skipped trades, options and shares apart, from 200 closes", () => {
   const sh = (why, pnl, shares = false, extra = {}) => ({ symbol: "X", side: "call", setup: "s", entryDate: "2026-11-01", exitDate: "2026-11-10", status: "time", outcome: pnl > 0 ? "win" : "loss", optionPnlPct: pnl, shadowWhy: why, contract: shares ? { structure: "shares" } : { strike: 1 }, ...extra });
-  const st = { engines: { reversion: { shadow: { open: [sh("event gate: e", 3)], closed: [...Array(20)].map((_, i) => sh("news gate: n", i % 2 ? -10 : -2)) } },
+  const st = { engines: { reversion: { shadow: { open: [sh("event gate: e", 3)], closed: [...Array(GATE_READ_MIN)].map((_, i) => sh("news gate: n", i % 2 ? -10 : -2)) } },
     technicals: { shadow: { open: [], closed: [sh("credit gate: c", 4, true), sh("no free slot", 50)] } } } };
   const g = gateScoreboard(st, { enabled: false });
   const k = Object.fromEntries(g.kinds.map((x) => [x.kind, x]));
-  assert.equal(g.enabled, false); assert.equal(g.held, 22, "the slot shadow is not a gate's");
-  assert.equal(k.news.options.closed, 20); assert.equal(k.news.options.avgPct, -6); assert.equal(k.news.options.read, "helped");
+  assert.equal(g.enabled, false); assert.equal(g.held, GATE_READ_MIN + 2, "the slot shadow is not a gate's");
+  assert.equal(k.news.options.closed, GATE_READ_MIN); assert.equal(k.news.options.avgPct, -6); assert.equal(k.news.options.read, "helped");
   assert.equal(k.event.open, 1); assert.equal(k.event.options.closed, 0);
   assert.equal(k.credit.shares.closed, 1); assert.equal(k.credit.shares.read, "too-few"); assert.equal(k.credit.byEngine[0].engine, "technicals");
-  assert.equal(GATE_READ_MIN, 20);
+  assert.equal(GATE_READ_MIN, 200, "the one pass rule's count of closed trades");
+  st.engines.reversion.shadow.closed.pop();
+  assert.equal(gateScoreboard(st).kinds.find((x) => x.kind === "news").options.read, "too-few", "one short of 200 says nothing yet");
   assert.deepEqual(gateScoreboard({}).kinds.map((x) => x.held), [0, 0, 0, 0, 0], "news, event, credit, and since 2026-12-22 unlock and story");
 });
 // ---- unlock gate (2026-12-22) -------------------------------------------------
@@ -3353,7 +3402,7 @@ ok("exit pack: Reversion and Macro options hold for their sessions with no targe
 });
 ok("variants: the registry stays inside its limits, each changes one thing with a stated hypothesis", () => {
   assert.deepEqual(validateVariants(), []);
-  assert.deepEqual({ ...VARIANT_LIMITS }, { perEngine: 3, total: 20, minPaired: 30, holmT: 2.4, months: 6, closedKept: 300 });
+  assert.deepEqual({ ...VARIANT_LIMITS }, { perEngine: 3, total: 20, minPaired: 30, t: 3, watchT: 2.5, months: 6, settleDays: 60, closedKept: 300 });
   assert.deepEqual(VARIANTS.map((v) => v.id), ["TEC-bar65", "TEC-stop2.5", "REV-rsi2-7500", "MAC-riskoff-aside", "FUN-top-calls", "DWN-budget75",
     "DWN-timeonly", "FLO-loose", "FLO-fade-puts", "ERN-gap-drift", "MAC-fixed-exits", "REV-fixed-exits", "TEC-target"]);
   const four = [...VARIANTS, { ...VARIANTS[0], id: "TEC-x" }];
@@ -3517,7 +3566,7 @@ ok("variants: a time-only book buys the parent's count and holds what the parent
   assert.equal(record.closed[0]?.status, "take-profit"); assert.equal(book.record.open.length, 1); assert.equal(book.record.closed.length, 0);
   assert.ok(!record.open.concat(record.closed).some((t) => /~/.test(t.tradeId)), "no variant trade in the live record");
 });
-ok("variants: the paired read counts a signal one book skipped as $0, waits for open trades, and needs 30 pairs and t 2.4", () => {
+ok("variants: the paired read counts a signal one book skipped as $0, and waits for open trades", () => {
   const v = { id: "T", engine: "technicals", scope: null, started: "2026-11-21", kind: "behavior" };
   const since = "2026-11-21T00:00:00Z";
   const par = [SC("technicals", "2026-11-24", 10, { signalKey: "a", entryDate: "2026-11-21T16:00:00Z" }), SC("technicals", "2026-11-24", -10, { signalKey: "b", entryDate: "2026-11-21T16:00:00Z" }),
@@ -3541,6 +3590,33 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   const row = variantsView({}, rec, { today: "2026-11-24", list: [sz] }).rows[0];
   assert.equal(row.kind, "sizing"); assert.equal(row.parent.n, 1, "only trades opened since it started"); assert.equal(row.parent.usd, 100); assert.equal(row.variant.usd, 150); assert.equal(row.status, "collecting");
 });
+ok("variants: judged once, after the end date, at t 3; before it the read is only worth watching", () => {
+  const v = { id: "T", engine: "technicals", scope: null, started: "2026-01-02", kind: "behavior", change: "x", hypothesis: "y", promoteIf: "z" }, ends = variantEnds(v);
+  assert.equal(ends, "2026-07-04");
+  const day = (i) => new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10);
+  // Pair i: the variant beats the parent by `gap` points, give or take `spread`.
+  const world = (n, gap, spread, extra = []) => {
+    const mk = (i, pnl, o = {}) => SC("technicals", day(i + 5), pnl, { signalKey: `k${i}`, entryDate: day(i) + "T16:00:00Z", ...o });
+    const record = { open: extra.filter((t) => !t.exitDate), closed: Array.from({ length: n }, (_, i) => mk(i, 0)).concat(extra.filter((t) => t.exitDate)) };
+    return { record, state: { variants: { books: { T: { since: "2026-01-02T00:00:00Z", record: { open: [], closed: Array.from({ length: n }, (_, i) => mk(i, gap + (i % 2 ? spread : -spread))) } } } } } };
+  };
+  const at = (w, today) => { judgeVariants(w.state, w.record, { today, list: [v] }); return variantsView(w.state, w.record, { today, list: [v] }).rows[0]; };
+  const good = world(40, 5, 8), before = at(good, ends);
+  assert.equal(before.status, "watch", before.label); assert.match(before.label, /judged once, after 2026-07-04/); assert.equal(good.state.variants.verdicts, undefined, "not on its last day");
+  const after = at(good, "2026-07-05");
+  assert.equal(after.status, "ahead"); assert.ok(good.state.variants.verdicts.T.t >= 3); assert.equal(good.state.variants.verdicts.T.on, "2026-07-05");
+  // The verdict stands whatever the books say later, and only once is it given.
+  good.state.variants.books.T.record.closed.forEach((t) => { t.optionPnlPct = -50; });
+  assert.deepEqual(judgeVariants(good.state, good.record, { today: "2026-08-20", list: [v] }), []); assert.equal(at(good, "2026-08-20").status, "ahead");
+  assert.equal(at(world(40, 3, 8), "2026-07-05").status, "no-difference", "t 2.4, the old bar, is no longer enough");
+  assert.equal(at(world(40, 3.3, 8), ends).status, "watch"); assert.equal(at(world(40, 1, 8), ends).status, "collecting");
+  assert.equal(at(world(40, -5, 8), "2026-07-05").status, "behind"); assert.equal(at(world(29, 5, 8), "2026-07-05").status, "too-few");
+  // A pair still open holds the verdict up to 60 days; a parent trade opened
+  // after the end date is not one the variant skipped.
+  const late = [{ ...SC("technicals", "2026-07-10", 0, { signalKey: "o", entryDate: "2026-07-01T16:00:00Z" }), exitDate: null }, SC("technicals", "2026-07-20", 60, { signalKey: "after", entryDate: "2026-07-06T16:00:00Z" })];
+  const held = world(40, 5, 8, late);
+  assert.equal(at(held, "2026-07-21").status, "ended"); assert.equal(at(held, "2026-09-03").status, "ahead"); assert.equal(held.state.variants.verdicts.T.n, 40);
+});
 // The stock split guard (2026-11-20) keeps its checks in its own file; CI
 // runs them through this one.
 {
@@ -3562,6 +3638,12 @@ ok("variants: the paired read counts a signal one book skipped as $0, waits for 
   // The order flow signals (2026-12-22: O/S, the gamma size read, the wall check).
   const of = spawnSync(process.execPath, [new URL("./order-flow-signals-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (of.status !== 0) { console.log("FAIL order flow signals smoke"); process.exitCode = 1; }
+  // The one pass rule (2026-12-23): random signals pass at most 1 time in 20.
+  const pr = spawnSync(process.execPath, [new URL("./pass-rule-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (pr.status !== 0) { console.log("FAIL pass rule smoke"); process.exitCode = 1; }
+  // Report dates the sources disagree on (2026-12-26).
+  const rd = spawnSync(process.execPath, [new URL("./report-dates-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (rd.status !== 0) { console.log("FAIL report dates smoke"); process.exitCode = 1; }
 }
 
 // --- The VIX and rates pack (2026-11-21) -----------------------------------

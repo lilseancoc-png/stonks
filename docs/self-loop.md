@@ -352,18 +352,21 @@ result looks good:
 
 ### The promotion check (C3)
 
-A challenger reads **ready** only when all of these hold:
+The check is made **once** (the one pass rule, `lib/pass-rule.mjs`, 2026-12-23),
+on the trades of the challenger's first 126 sessions (`JUDGE_SESSIONS`), 20
+sessions later (`SETTLE_SESSIONS`) when the last of them have finished. A
+challenger reads **ready** only when all of these hold that day:
 
 | Check | Bar |
 |---|---|
-| Sessions since the start | 30+ (`MIN_SESSIONS`) |
+| Sessions since the start | 146: 126 judged and 20 to finish |
 | Decided trades in its book | 40+ (`MIN_TRADES`) |
 | Edge over the replica, after costs | 2+ points a trade (`MIN_EDGE`) |
 | Both halves of its time | better than the replica in each |
 | The newest fifth (holdout) | better than the replica |
 | Best three trades dropped | still better than the replica |
 | Costs doubled | its own average still above zero |
-| t value of its edge, 5-session blocks | above the bar for the number of trials |
+| t value of its edge, 5-session blocks | 3 or more, and above the bar for the number of trials |
 
 The t value is Newey-West (one lag), so neighbouring blocks that share open
 trades cannot inflate it; it can only come out lower than the plain t. The bar
@@ -371,9 +374,14 @@ is a one-sided 5% test split over every challenger ever started (Bonferroni)
 and read off Student's t with one degree of freedom fewer than the blocks (a
 normal quantile when there are under three): 2.02 with one trial and six
 blocks, 3.36 with five trials and six blocks, 2.72 with five trials and twelve
-blocks. Trying more things, or judging on fewer blocks, raises the bar. A challenger with enough sessions and
-trades that is not ahead, or one that reaches 60 sessions, is retired as **no
-edge**; a ready one keeps its verdict in the finished list.
+blocks. Trying more things, or judging on fewer blocks, raises the bar; on 126
+sessions it goes over 3 from about 17 trials on. Before that day a
+challenger that meets every other check at a t of 2.5 reads **watch**, which
+decides nothing, and one that is behind after 30 sessions and 40 trades is
+dropped early as **no edge**. Until 2026-12-23 the check was made at every build
+from session 30 to 60. The ledger keeps 90 run days, so a running challenger
+carries its own older trades with it (`kept`, `keepTrades`): the verdict is the
+same as on the whole history.
 
 ### What passing means (C4)
 
@@ -410,8 +418,8 @@ part of a code change.
 | Id | Change | How | Who decides |
 |---|---|---|---|
 | S1 | Stated odds on each pick card | the count model's 10-session chance, the option reaching +25% first, and the stated value after costs ("Loop odds" line) | automatic, live only |
-| S3 | Input weights | once a week, after the weekly report: an input whose per-run rank correlation over the newest 60 sessions is 0.03+ with the same sign in both halves (40+ sessions), a t of 2.5+ and a pass of the 10% false-discovery check over every input (both since 2026-12-22), drifts toward `1 + 5 x average x n / (n + 60)`, inside 0.5x-1.5x, at most 0.1 a week; one no longer proven eases back 0.1 a week | automatic |
-| S4 | Auto-mute | an input whose correlation is -0.03 or worse with both halves negative, and the same t and false-discovery limits, goes to weight 0; it comes back at 0.5x once both halves are at or above zero with 40+ sessions | automatic |
+| S3 | Input weights | once a week, after the weekly report: an input whose last test proved it drifts toward `1 + 5 x average x n / (n + 60)`, inside 0.5x-1.5x, at most 0.1 a week. A test is 126 sessions, judged once (since 2026-12-23): a per-day rank correlation of 0.03+ with the same sign in both halves, a t of 3+ and a pass of the 10% false-discovery check over every input. That verdict holds until the next test, which reads new sessions only; an input its last test did not prove eases back 0.1 a week, and one whose fourth test (or a later one) did not prove it is not tested again | automatic |
+| S4 | Auto-mute | an input whose last test found it at -0.03 or worse with both halves negative, and the same t and false-discovery limits, goes to weight 0; it comes back at 0.5x once a later test no longer says so and both halves of its newest read (40+ sessions) are at or above zero | automatic |
 | S2 | Expected-value gate | a name whose stated option value after costs is below zero does not open (gate `loop-ev`); offered once the count model has 200 graded rows over 40 run days, never while it is learning | the Owner |
 | C3 | A challenger that passed step 3's check | `mute` (weight 0), `up` (weight 1.5), `bar` (trade bar 3.5-6) or `ev-gate` | the Owner |
 
@@ -497,12 +505,14 @@ outcomes start to land about two weeks after the first run, the model crosses
 estimates (roughly three to four weeks of runs). The early look at direction
 skill is November 23 and the full test December 7, as already planned.
 The first challenger can start with the first weekly report, and none can read
-ready before 30 sessions (about six weeks) after it started. Better-calibrated
+ready before 146 sessions (about seven months) after it started. Better-calibrated
 odds do not by themselves mean more winners: the loop's job is to say how good
 the engine is, honestly, and to find the parts worth changing. Self-tuning
 goes live only when the Owner switches it on (the December 7 date lock was
 lifted on 2026-11-16). A weight moves only for an input proven (the bar in
-S3 above, on the move after market and sector) over
-40+ sessions of ledger rows, which the ledger reaches around the second week of
-January 2027, so until then the only live changes possible are the Owner's
-approvals (the value gate, a passed challenger) and the odds on the cards.
+S3 above, on the move after market and sector) on
+126 sessions, which the ledger reaches around mid-May 2027, so until then the
+only live changes possible are the Owner's
+approvals (the value gate, a passed challenger) and the odds on the cards. The
+day-by-day rank correlations are kept past the ledger's 90 run days in
+`inputDays` (170 days) for this.

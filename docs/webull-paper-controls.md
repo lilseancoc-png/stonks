@@ -100,6 +100,58 @@ even after the sale filled. Now:
 
 Off = one stuck sale holds every new buy, as before; the review still clears.
 
+**The Owner's open orders before a sale (`WEBULL_OWNER_ORDERS`, 2026-12-24).**
+Webull sets aside what an open sell order covers. An Owner's own order that
+also covers an engine's contracts or shares makes Webull refuse the engine's
+sale (HTTP 417 `OPENAPI_ORDER_NOT_SUPPORT_REVERSE_OPTION`) on
+every try. Owner: "Check and explain". No AI. Before a sale (an
+exit, a scale-out or a resting stop) with no order of its own working,
+`ownerOrderOn` asks `ownerSellReader` (`lib/owner-trades.mjs`):
+
+- **What is read.** Webull's open-orders list, once a run and only when a sale
+  is due (3 pages at most). A working sell in the Owner's saved record that the
+  list does not show is read by its own ID (3 at most), because the scan stops
+  re-reading an order a day after it was placed. Both are reads: no Owner order
+  is ever placed, changed or cancelled. An order found filled, ended or
+  changed in size is written back to the Owner's record (`applyOrderUpdates`). All reads of one
+  run get 8 seconds together; one that hangs is given up.
+- **The rule.** What Webull holds, less the other tracked trades' working
+  sells, less the Owner's open sells, has to cover the sale. A take-profit and
+  a stop sent as one group count once. A spread order, a sale that opens a
+  short, an order that can't be described exactly, and one Webull could not be
+  asked about count only once Webull has refused the sale that day. The note then
+  says "most likely", and the site tries once in the next session.
+- **Held.** Nothing is sent and a resting stop stays on. The trade's note
+  (Engines page, Notes) says which order holds it and what to do, and so does
+  My trades under "Needs a look" (`ownerAlerts`). It is not a review
+  (`t.ownerOrderHold`): it raises no alert, keeps no window open and holds no
+  engine buy, not even in the same stock. The next run asks again and sells
+  once the order allows it; tries from before that do not count.
+- **Not held, and Webull still refuses.** At most 3 refusals a day
+  (`SALE_REFUSALS_PER_DAY`), the last kept for the closing window, then the
+  review `SALE_REFUSED` with Webull's last answer in the note. The next session
+  tries again. A call-limit answer (429) is not a refusal.
+- **Neither read worked.** The sale is sent as before, with the warning "open
+  orders placed by hand not read - sales sent as before" and the 3-a-day limit.
+- **A hand sale closes a stuck trade** (`adoptStuckHandSales`): one filled
+  Owner sale of exactly what the engine still holds, contracts or shares,
+  filled after the site first could not sell, while Webull's holdings match to
+  the unit. It works while the Owner holds the same contract too. One order
+  that sells both holdings is never split between two records: the note says
+  the trade has to be fixed by hand.
+- **No paper result.** The price a held-up sale got says how long it was stuck,
+  not how the engine did. The prices stay on the pages and in the CSV, but the
+  trade has no paper result (`saleWasBlocked`: held by an Owner order, refused
+  with a `REVERSE` code, or closed by a stuck hand sale), so the Webull
+  averages, the fill checks, the chance-of-profit check and "The engines
+  beside you" leave it out. The engine's own record is untouched. The account's
+  cash and the optional day-loss limit still see the real money.
+
+Off = the old rule: the sale is sent unasked and tried up to 12 times a day.
+Needs My trades (`OWNER_TRADES`) on; closing a trade by a hand sale also needs
+`WEBULL_HAND_CLOSE`. Test:
+`node scripts/webull-owner-orders-smoke.mjs`.
+
 **Resting stops (`WEBULL_SHARE_GUARD`).** Each open engine share trade with
 an engine stop under its last price keeps a broker STOP_LOSS sell order at
 Webull for its whole open count at that stop (`buildStopOrder`: EQUITY,

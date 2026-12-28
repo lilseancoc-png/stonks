@@ -105,6 +105,12 @@
     "test:leaps-score": "node scripts/leaps-score-smoke.mjs",
     "test:private-store": "node scripts/private-store-smoke.mjs",
     "test:render": "node scripts/render-smoke.mjs",
+    "test:deploy-assets": "node scripts/deploy-assets-smoke.mjs",
+    "test:a11y": "node scripts/a11y-smoke.mjs",
+    "test:owner-boot": "node scripts/owner-boot-smoke.mjs",
+    "test:state-box": "node scripts/state-box-smoke.mjs",
+    "test:since-look": "node scripts/since-look-smoke.mjs",
+    "test:site-ui-browser": "node scripts/site-ui-browser.mjs",
     "test:sports": "node scripts/sports-smoke.mjs && node scripts/sports-nfl-smoke.mjs && node scripts/sports-nba-smoke.mjs && node scripts/sports-pick-smoke.mjs && node scripts/sports-model-smoke.mjs && node scripts/nba-team-context-smoke.mjs && node scripts/sports-line-archive-smoke.mjs && node scripts/sports-joint-smoke.mjs && node scripts/sports-mcp-smoke.mjs && node scripts/sports-team-smoke.mjs && node scripts/sports-win-by-smoke.mjs && node scripts/sports-stats-smoke.mjs && node scripts/sports-props-smoke.mjs && node scripts/sports-props-audit-smoke.mjs && node scripts/sports-props-backtest-smoke.mjs && node scripts/nba-alpha-smoke.mjs && node scripts/nba-slate-ev-smoke.mjs && node scripts/sports-clv-smoke.mjs && node scripts/sports-read-cache-smoke.mjs",
     "test:sports-props": "node scripts/sports-props-smoke.mjs && node scripts/sports-props-audit-smoke.mjs && node scripts/sports-props-backtest-smoke.mjs && node scripts/nba-alpha-smoke.mjs && node scripts/nba-slate-ev-smoke.mjs && node scripts/sports-clv-smoke.mjs",
     "test:nba-team-context": "node scripts/nba-team-context-smoke.mjs",
@@ -194,5 +200,8 @@
     "aws4fetch": "^1.0.20",
     "jose": "^6.2.3",
     "yahoo-finance2": "^3.14.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

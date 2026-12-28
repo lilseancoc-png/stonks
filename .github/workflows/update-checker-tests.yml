@@ -46,6 +46,7 @@ jobs:
           node scripts/vercel-bundle-check.mjs
           node scripts/vercel-bundle-check-smoke.mjs
           node scripts/update-checker-endpoints-smoke.mjs
+          node scripts/cpu-meter-smoke.mjs
           node scripts/top-picks-real-prices-smoke.mjs
           node scripts/engines-smoke.mjs
           node scripts/engines-mirror-smoke.mjs
@@ -73,6 +74,9 @@ jobs:
           node scripts/scan-on-current-main-smoke.mjs
           node scripts/collect-or-lose-smoke.mjs
           node scripts/earnings-after-hours-smoke.mjs
+          # No pick, theme or news tone beside a stock's name in the public
+          # build logs (2026-12-23).
+          node scripts/public-log-smoke.mjs
           npm run test:ai-capex
           npm run test:owner-settings
       - name: Verify the MCP server
@@ -80,6 +84,12 @@ jobs:
         # limit. PR #1081 broke it unseen (2026-12-13): only the
         # report-only Audit workflow ran it. Offline, a few seconds.
         run: node scripts/mcp-smoke.mjs
+      - name: Verify site-down protection
+        # Site-down protection (2026-12-23, docs/site-down.md): the restore
+        # into an empty place, the private outage list, the wait for a new
+        # deploy and the whole restore drill, all on made-up data. Offline,
+        # a few seconds.
+        run: node scripts/site-down-smoke.mjs
       - name: Verify the 2026-11-19 to 11-22 builds
         # Webull data, Owner controls, wide tier, policy news, chance of
         # profit and the journal shipped with tests but no CI step
@@ -128,6 +138,7 @@ jobs:
         # Offline, a few seconds.
         run: |
           node scripts/owner-trades-smoke.mjs
+          node scripts/webull-owner-orders-smoke.mjs
       - name: Verify running costs
         # Running costs (2026-11-30): the cost settings, the US Eastern day
         # ledger and the optional Anthropic bill reader against a fake API.
@@ -140,6 +151,17 @@ jobs:
         # minutes. Offline, under a second.
         run: |
           node scripts/live-poll-guard-smoke.mjs
+      - name: Verify the deployed page files
+        # Smaller app.js and styles.css copies for the deploy (2026-12-22):
+        # they parse, get their own cache address, and any problem ships the
+        # readable file. Then the page shell's screen-reader and contrast
+        # rules. Offline, a few seconds.
+        run: |
+          node scripts/deploy-assets-smoke.mjs
+          node scripts/a11y-smoke.mjs
+          node scripts/owner-boot-smoke.mjs
+          node scripts/state-box-smoke.mjs
+          node scripts/since-look-smoke.mjs
       - name: Verify ChatGPT fallback
         # ChatGPT fallback (2026-12-18): off without OPENAI_API_KEY, chain order,
         # request and result shapes, cost and account-limit handling against a
@@ -152,6 +174,12 @@ jobs:
         # page, against a fake API. Offline, under a second.
         run: |
           node scripts/nightly-analyst-smoke.mjs
+      - name: Verify blind check of the AI grader
+        # Blind check of the grader (2026-12-23): the live grader question is
+        # unchanged, what each re-read hides, the $6 stop and the public log,
+        # with made-up answers. Offline, a few seconds.
+        run: |
+          node scripts/grader-check-smoke.mjs
       - name: Verify browser behavior
         run: |
           npm install --prefix "$RUNNER_TEMP/checker-browser" --no-audit --no-fund playwright@1.64.1
@@ -172,3 +200,4 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/running-costs-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/site-ui-browser.mjs

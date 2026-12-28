@@ -48,6 +48,7 @@ try {
     check((await s.page.locator('#vu-card .vu-table tbody tr').count()) === 7, vp.name + ': seven factors (trends not counted in this file)');
     check((await s.page.locator('#vu-card [data-vu-odds]').count()) === 11, vp.name + ': odds boxes (geo has no lifted box)');
     check((await s.page.locator('#vu-card .vu-bridge .vl-tr').count()) === 8, vp.name + ': bridge from clean through six factors to ours');
+    check((await s.page.locator('#vu-card .vu-rungs tbody tr').count()) === 2 && /If export rules tighten: how big, by who says so/.test(text) && /Our worse case/.test(text), vp.name + ': the export-rule ladder, the rung in use marked');
     check(/What would change it/.test(text) && (await s.page.locator('#vu-card .vu-moves li').count()) >= 4, vp.name + ': what would change it');
     check(/Three-month check: collecting/.test(text), vp.name + ': three-month check status');
     check(!JUNK.test(text), vp.name + ': no raw values');

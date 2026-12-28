@@ -71,7 +71,11 @@ eq(secSubmissionsUrl("320193"), "https://data.sec.gov/submissions/CIK0000320193.
 // Collector: one source state, carry on failure, cache within the TTL
 const bodies = { "0000320193": apple, "0001045810": nvda, "0001046179": tsm };
 const calls = [];
+// The 5.02 filing's own page (2026-12-22): a resignation and a new interim CEO.
+const DOC_502 = '<html><body><p>Item 5.02 Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers.</p><p>On November 11, 2026, the Board accepted the resignation of Jen-Hsun Huang as President, Chief Executive Officer and a member of the Board. The Board appointed Colette M. Kress as interim Chief Executive Officer.</p><p>Item 9.01 Exhibits.</p></body></html>';
+const docCalls = [];
 const fetchImpl = async (url, opts) => {
+  if (url.startsWith("https://www.sec.gov/Archives/")) { docCalls.push(url); assert.match(opts.headers["user-agent"], /mingstreet/i); return new Response(DOC_502, { status: 200 }); }
   calls.push(url);
   assert.match(opts.headers["user-agent"], /mingstreet/i);
   const cik = /CIK(\d{10})/.exec(url)[1];
@@ -87,6 +91,10 @@ eq(s1.events.length, 3);
 eq(s1.coverage.failed, ["ZZZ"]);
 eq(s1.coverage.foreignFilers, ["TSM"]);
 eq(s1.names.ZZZ.error, "HTTP 503");
+eq(docCalls.length, 1, "only the 5.02 filing's page is read");
+const s1lead = s1.events.find((e) => e.facts.items.includes("5.02"));
+eq(s1lead.facts.leadership.kind, "change", "what the filing says is kept");
+eq(/Officer or director leaving, another named \(Item 5\.02\)/.test(s1lead.title), true, "and it names the row: " + s1lead.title);
 calls.length = 0;
 const later = new Date(now.getTime() + 10 * 60000);
 const s2 = await collectSecFilingNews({ filers, prior: s1, fetchImpl: async (url) => { calls.push(url); return new Response("down", { status: 500 }); }, now: later });
@@ -113,13 +121,47 @@ const stale = await collectSecFilingNews({ filers, prior: s1, fetchImpl: async (
 eq(stale.events.length, 0, "carried events still leave after seven days");
 const callsTsm = [];
 const s4 = await collectSecFilingNews({ filers, prior: s1, fetchImpl: async (url) => { callsTsm.push(url); return fetchImpl(url, { headers: { "user-agent": "mingstreet" } }); }, now: new Date(now.getTime() + 2 * 3600000), gapMs: 0 });
-eq(callsTsm.some((u) => /0001046179/.test(u)), false, "a foreign filer is re-read once a day, not every 45 minutes");
+eq(callsTsm.some((u) => /CIK0001046179/.test(u)), false, "a foreign filer is re-read once a day, not every 45 minutes");
 eq(callsTsm.some((u) => /0000320193/.test(u)), true);
 eq(s4.names.TSM.status, "cached");
 eq(s2.lastSuccessAt, s1.lastSuccessAt, "a run with only cached names does not move lastSuccessAt");
 const t0 = Date.now();
 await collectSecFilingNews({ filers: { AAPL: "0000320193", NVDA: "0001045810", TSM: "0001046179" }, fetchImpl, now, concurrency: 1, gapMs: 100 });
 eq(Date.now() - t0 >= 200, true, "readers pause between reads");
+
+// What a 5.02 filing says, and late-filing notices (2026-12-22)
+const page = (body) => `<html><body><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>${body}</p><p>Item 9.01 Exhibits.</p></body></html>`;
+const oneFiling = (row) => submissions({ cik: "0001045810", name: "NVIDIA CORP", tickers: ["NVDA"], rows: [row] });
+const readOne = async (row, body, extra = {}) => {
+  const seen = [];
+  const st = await collectSecFilingNews({ filers: { NVDA: "0001045810" }, gapMs: 0, now: extra.now || now, userAgent: "mingstreet", ...extra, fetchImpl: extra.fetchImpl || (async (url) => { seen.push(url); return url.includes("data.sec.gov") ? Response.json(oneFiling(row)) : new Response(page(body), { status: 200 }); }) });
+  return { st, seen, e: st.events[0] };
+};
+const row502 = { acc: "0001045810-26-000090", date: "2026-11-23", at: "2026-11-23T11:05:00.000Z", form: "8-K", items: "5.02,9.01", doc: "nvda-20261122.htm" };
+const back = await readOne(row502, "On November 22, 2026, the Board reinstated Jen-Hsun Huang as President, Chief Executive Officer and a member of the Board, effective immediately.", { now: new Date("2026-11-24T03:00:00Z") });
+eq([back.e.facts.leadership.kind, back.e.title], ["reinstate", "NVIDIA CORP files an 8-K: Officer or director reinstated (Item 5.02)"]);
+eq(/reinstated Jen-Hsun Huang/.test(back.e.facts.leadership.line), true, "the sentence that says so is kept");
+const payRow = { acc: "0001045810-26-000100", date: "2026-12-09", at: "2026-12-09T21:30:00.000Z", form: "8-K", items: "5.02,9.01", doc: "nvda-20261207.htm" };
+const payNow = new Date("2026-12-10T03:00:00Z");
+const pay = await readOne(payRow, "On December 7, 2026, the Compensation Committee approved changes to executive compensation. Jen-Hsun Huang resigned as President and Chief Executive Officer on November 11, 2026. Following Mr. Huang's reinstatement, his base salary was reduced to $1.", { now: payNow });
+eq([pay.e.facts.leadership.kind, /Executive pay only, nobody joins or leaves \(Item 5\.02\)/.test(pay.e.title)], ["pay", true]);
+const cached = await readOne(payRow, "", { now: new Date(payNow.getTime() + 5 * 60000), prior: pay.st });
+eq([cached.seen.length, cached.e.facts.leadership.kind], [0, "pay"], "read once: a cached name keeps the read");
+const reread = await readOne(payRow, "", { now: new Date(payNow.getTime() + 60 * 60000), prior: pay.st });
+eq([reread.seen.length, reread.e.facts.leadership.kind, reread.e.title], [1, "pay", pay.e.title], "a refreshed list keeps the read by accession");
+let tryState = null, docTries = 0;
+for (let i = 0; i < 5; i++) {
+  const r = await readOne(payRow, "", { now: new Date(payNow.getTime() + i * 60 * 60000), prior: tryState, fetchImpl: async (url) => { if (url.includes("data.sec.gov")) return Response.json(oneFiling(payRow)); docTries++; return new Response("busy", { status: 503 }); } });
+  tryState = r.st;
+}
+eq([docTries, tryState.events[0].title], [3, "NVIDIA CORP files an 8-K: Director or officer change, or executive pay (Item 5.02)"], "a page that fails three times is left with its item label");
+const lateRow = { acc: "0001045810-26-000097", date: "2026-12-04", at: "2026-12-04T22:10:00.000Z", form: "NT 10-Q", items: "", doc: "nvda-nt10q.htm" };
+const lateOne = await readOne(lateRow, "", { now: new Date("2026-12-05T03:00:00Z") });
+eq([lateOne.e.title, lateOne.e.facts.eventClass, lateOne.seen.length], ["NVIDIA CORP tells the SEC its 10-Q will be late (Form NT 10-Q)", "late-filing", 1], "a late-filing notice is a row, with no extra download");
+const off = await readOne(lateRow, "", { now: new Date("2026-12-05T03:00:00Z"), readFilings: false });
+eq(off.st.events.length, 0, "NEWS_FILING_READ=0: no late notices");
+const off502 = await readOne(payRow, "", { now: payNow, readFilings: false });
+eq([off502.seen.length, off502.e.facts.leadership], [1, undefined], "and no filing pages");
 
 // Through the official-source collector and into the News feed
 const universe = ["AAPL", "NVDA", "TSM", "SPY"];
@@ -148,5 +190,8 @@ const feed2 = buildNewsFeedPayload({ builtAtIso: now.toISOString(), now, tickerH
 eq(feed2.items.find((i) => /4\.02/.test(i.title)).impact, "high", "a restatement filing is high impact");
 eq(feed2.items.find((i) => /8\.01/.test(i.title)).impact, "context", "an 'other events' filing stays context");
 eq(validNewsFeedPayload({ ...feed, sourceHealth: [], sourceCoverage: state.coverage }), true);
+
+const lateFeed = buildNewsFeedPayload({ builtAtIso: now.toISOString(), now, tickerHeadlines: [{ ...rows[0], title: "X tells the SEC its 10-Q will be late (Form NT 10-Q)", eventId: "sec8k:0000000001-26-000009", link: "https://www.sec.gov/Archives/edgar/data/1/a.htm", facts: { form: "NT 10-Q", items: [], eventClass: "late-filing" } }], marketHeadlines: [], chains: {}, sectors: {}, priorItems: [] });
+eq(lateFeed.items[0].impact, "high", "a late-filing notice is high impact on the News page");
 
 console.log(`sec-filing-news-smoke: ${checks} checks passed`);
