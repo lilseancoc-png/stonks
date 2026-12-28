@@ -119,6 +119,8 @@ eq(scanB.coverage.status,'ok','the two scans together answered every search');eq
 eq(scanB.coverage.lastSuccessAt,morning,'a scan completed over two builds is as old as its oldest search');eq(scanB.coverage.errors.length,0);eq(scanB.coverage.coveredSearches.length,1);eq(scanB.coverage.coveredSearches[0].answeredAt,morning);
 ok(scanB.coverage.inspected['0000000001-26-000099:https://www.sec.gov/Archives/edgar/data/1/000000000126000099/doc.htm'],'a filing that arrives after the first answer is still read');
 eq((await dayScan({prior:scanB,at:'2026-10-26T20:10:00.000Z'})).coverage.requestsThisRun,0,'a complete scan is reused');
+eq((await dayScan({prior:scanB,at:'2026-10-27T07:59:00.000Z'})).coverage.requestsThisRun,0,'reused until its oldest answer is 18 hours old');
+eq((await dayScan({prior:scanB,at:'2026-10-27T08:00:00.000Z'})).asked.length,8,'read again once its oldest answer is 18 hours old');
 const scanC=await dayScan({prior:scanA,at:midday,down:[firstSearch.forms]});eq(scanC.coverage.status,'partial','a search that never answers is never ok');eq(scanC.coverage.lastSuccessAt,null);
 eq((await dayScan({prior:scanA,at:lateEt,down:[secondSearch.forms]})).coverage.status,'ok','the day is the US Eastern one, not UTC');
 const reset=await dayScan({prior:scanA,at:nextDay,down:[secondSearch.forms]});eq(reset.coverage.status,'partial',"yesterday's answers do not count");eq(Object.keys(reset.coverage.searchedAt).length,7);
