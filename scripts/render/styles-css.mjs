@@ -35,6 +35,8 @@ import { renderLeadershipCss } from './leadership-css.mjs';
 import { renderChartsCss } from './charts-css.mjs';
 import { renderTablesCss } from './tables-css.mjs';
 import { renderPolishCss } from './polish-css.mjs';
+import { renderScoreBarsCss } from './score-bars-css.mjs';
+import { renderWidePagesCss } from './wide-pages-css.mjs';
 import { renderSiteNextCss } from './site-next-css.mjs';
 import { renderViewsNextCss } from './views-next-css.mjs';
 import { renderCrowdCss } from './crowd-css.mjs';
@@ -25742,5 +25744,7 @@ ${renderOwnerControlsCss()}
 ${renderOwnerInsightCss()}
 ${renderTradePopCss()}
 ${renderI18nCss()}
+${renderScoreBarsCss()}
+${renderWidePagesCss()}
 `);
 }

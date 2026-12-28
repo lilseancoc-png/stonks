@@ -488,6 +488,7 @@ export function topPicksSection() {
     </div>
       <div id="picks-whatif" class="picks-whatif-host" hidden></div>
       <div id="picks-liquidation-watch" class="fl-picks-watch" hidden></div>
+      <div id="picks-score-bars" class="score-bars" hidden></div>
       <div id="picks-grid" class="picks-grid">Loading top picks…</div>
       <div id="picks-empty" class="picks-empty" hidden>No actionable picks in this build — nothing cleared every bar (a strong grade, a strong thesis <em>and</em> a confirmed buy-now entry). A short or empty list is by design: the engine holds cash rather than pad a weak tape, and strong names still waiting on their entry sit in the watch list with a trigger price.</div>
       <p class="picks-foot">Picks rebuild from scratch on every refresh. Each actionable pick clears the conviction ranking, an absolute quality floor <em>and</em> a confirmed buy-now entry (never an extended/overbought chase), and a contract whose modeled two-week target scenario supports the profit exit after quote costs. The list can be short, or empty, on a poor day.</p>

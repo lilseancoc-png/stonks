@@ -22,8 +22,13 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-28
 
+### Added
+
+- **Score bars on Top Picks** (Owner only; $0, no AI call, no extra request; changes no pick, score or trade): one bar per pick shows what its score is made of, from the four pillars to option cost and the market step, with what works against the trade on the left. "Show the numbers" lists the same parts as a table, and a tap opens the pick. Off switch: Owner Settings, "Score bars on Top Picks". New tests: `score-bars-smoke`, `score-bars-browser`.
+
 ### Changed
 
+- **Pages use the whole screen** ($0, display only): on a screen wider than 1,200 pixels every page fills the space beside the sidebar instead of stopping at 1,120 pixels, so tables show more columns without scrolling. Running text keeps a readable line, and phones and tablets look the same. Off switch: Owner Settings, "Pages use the whole screen". New tests: `wide-pages-smoke`, `wide-pages-browser`.
 - **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)
 - The Weekly Alt Data refresh takes its place in the shared data queue only when it has work to do, so its empty second timer can no longer cancel a waiting stock build. (#1174)
 
