@@ -174,7 +174,7 @@ import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 import { refreshFilingText, refreshQuarterText } from "../lib/labs/filing-text.mjs";
 import { joinedRows as loopJoinedRows } from "../lib/self-loop/ledger.mjs";
 import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } from "../lib/engines/config.mjs";
-import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
+import { buildSourceHealth, loadSourceHealth, readSourcePayloads, sourceIssueList, writeSourceHealth } from "../lib/source-health.mjs";
 import { collectStaleTickerCopies } from "../lib/stale-ticker-copy.mjs";
 import { buildDataHealthAlert, DATA_HEALTH_REPORT_FILE } from "../lib/data-health-alert.mjs";
 import { checkEngineFeeds, guardEngineInputs, dataChecksMode, dataChecksLearnedOn, compactChecks, feedsSwitchedOff, checkNewsEvents } from "../lib/data-checks.mjs";
@@ -12714,15 +12714,16 @@ export async function writeCentralBankGoldFile(builtAtIso, prior = null) {
 // Sixteen commodity, input-cost and demand signals with a direct read on
 // tracked equities: precious metals (gold, silver), softs (cocoa, cotton,
 // coffee, sugar, palm oil), industrial inputs (lumber, potash, lithium),
-// freight (container rates, Baltic Dry) and used-vehicle values (Manheim
-// proxy). Every tracker has a RELIABLE base series through
-// already-proven fetch mechanics — Yahoo futures/ETF daily bars (the same
+// freight (container rates, Baltic Dry) and used-vehicle values. Every tracker
+// has a RELIABLE base series through already-proven fetch mechanics — Yahoo futures/ETF daily bars (the same
 // chart() path the GLOBAL_MARKETS sweep uses), FRED monthly series
 // (fetchFredSeries) or the World Bank's monthly Pink Sheet workbook (potash,
-// fetchCommodityWorldBank) — because the "native" sources for three of them (Drewry
-// WCI, the true BDI, the Manheim index) sit behind bot walls and publish no
-// history. Those three get a BEST-EFFORT scrape overlay that decorates the
-// card when it succeeds, accumulating its own daily history across builds
+// fetchCommodityWorldBank). The two freight cards also get a BEST-EFFORT
+// overlay of the index itself from TradingEconomics (the Shanghai container
+// index and the true Baltic Dry). Drewry's container page and the Manheim
+// used-vehicle page turn away every automated read (never one reading saved,
+// checked 2026-12-28), so neither is asked any more. The overlay decorates the
+// card when it succeeds and accumulates its own daily history across builds
 // (read-before-wipe, like the RAM spot side) so w/w-style changes deepen over
 // time. Per-item graceful degradation: a failed fetch carries the prior item
 // forward marked stale; a never-fetched item ships as `missing` and the tab
@@ -12840,7 +12841,7 @@ export const COMMODITY_TRACKERS = [
     key: "freight", label: "Container freight", group: "freight", kind: "fred", cadence: "monthly",
     series: "PCU483111483111", unit: "US PPI index (monthly)", fmt: "index",
     sourceName: "BLS PPI (deep-sea freight) via FRED", sourceUrl: "https://fred.stlouisfed.org/series/PCU483111483111",
-    note: "Ocean-freight cost inflation & shipping capacity tightness — a margin watch for importers/retailers and a demand read for logistics. Base series: US PPI for deep-sea freight; the weekly Drewry WCI composite overlays when reachable.",
+    note: "Ocean-freight cost inflation & shipping capacity tightness — a margin watch for importers/retailers and a demand read for logistics. Base series: US PPI for deep-sea freight, monthly; the Shanghai container freight index (weekly spot rates from Shanghai) is shown beside it.",
     watch: ["AMZN", "WMT", "TGT"],
   },
   {
@@ -12855,7 +12856,7 @@ export const COMMODITY_TRACKERS = [
     key: "used-vehicles", label: "Used vehicles", group: "consumer", kind: "fred", cadence: "monthly",
     series: "CUSR0000SETA02", unit: "US CPI index (monthly)", fmt: "index",
     sourceName: "BLS CPI (used cars & trucks) via FRED", sourceUrl: "https://fred.stlouisfed.org/series/CUSR0000SETA02",
-    note: "Used-vehicle values read auto-retail health, loan residuals (auto lenders / captive finance arms) and big-ticket consumer appetite. Base series: CPI used cars & trucks; the Manheim index (the industry benchmark, ~2 months ahead of CPI) overlays when reachable.",
+    note: "Used-vehicle values read auto-retail health, loan residuals (auto lenders / captive finance arms) and big-ticket consumer appetite. Series: CPI used cars & trucks. The industry benchmark, the Manheim index, runs about two months ahead of it but has no free feed.",
     watch: ["CVNA", "KMX", "ALLY"],
   },
 ];
@@ -13282,7 +13283,7 @@ function commoditySpark(series, cadence) {
   return pts.map((p) => [p.d, Number(p.v.toPrecision(6))]);
 }
 
-// --- Best-effort overlays (bot-walled native sources) ------------------------
+// --- Best-effort overlays (the freight indexes themselves) -------------------
 // Each returns { sourceName, sourceUrl, label, unit, value, asOf?, changeText? }
 // or null. Parsers target PROSE patterns, not markup (publishers keep the
 // sentence shape stable far longer than their DOM), are exported for offline
@@ -13315,45 +13316,26 @@ function commodityHtmlToText(html) {
     .replace(/\s+/g, " ");
 }
 
-// Drewry publishes the WCI composite weekly in a stable sentence: "…composite
-// index increased 2% to $4,639 per 40ft container…".
-export function parseDrewryWci(html) {
+// TradingEconomics states the container index in one sentence, in the page's
+// description and again in its text: "Containerized Freight Index rose to
+// 3,881.20 Points on December 25, 2026, up 1.79% from the previous day. Over
+// the past month, ... price has risen 10.77%". Only that sentence is read, so
+// a year, a percent or another index on the page can never pass as the level.
+export function parseContainerFreightIndex(html) {
   if (!html) return null;
-  const text = commodityHtmlToText(html);
-  const m = text.match(/composite index[\s\S]{0,300}?\$\s*([\d,]+(?:\.\d{1,2})?)\s*per\s*40\s*-?\s*(?:ft|foot)/i);
+  const meta = (String(html).match(/<meta[^>]+(?:property="og:description"|name="description")[^>]+content="([^"]+)"/i) || [])[1] || "";
+  const text = `${commodityHtmlToText(meta)} ${commodityHtmlToText(html)}`;
+  const m = text.match(/Containerized Freight Index\s+[a-z][a-z ]{0,40}?\b(?:to|at)\s+([\d,]+(?:\.\d+)?)\s*(?:index )?points\b(?:\s+on\s+([A-Z][a-z]+ \d{1,2}, 20\d\d))?/i);
   if (!m) return null;
   const value = Number(m[1].replace(/,/g, ""));
-  if (!Number.isFinite(value) || value < 500 || value > 25000) return null;
-  const win = text.slice(Math.max(0, m.index - 200), m.index + m[0].length + 100);
-  const cm = win.match(/\b(increased|decreased|rose|fell|climbed|dropped|declined|gained|lost)\s+(?:by\s+)?([\d.]+)%/i);
-  const down = cm && /decreased|fell|dropped|declined|lost/i.test(cm[1]);
+  if (!Number.isFinite(value) || value < 300 || value > 25000) return null;
+  const month = text.slice(m.index, m.index + 600).match(/past month,[^.]{0,80}?\b(risen|fallen|increased|decreased|gained|lost|up|down)\s+(?:by\s+)?([\d.]+)%/i);
+  const down = month && /fallen|decreased|lost|down/i.test(month[1]);
   return {
-    sourceName: "Drewry WCI", sourceUrl: "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry",
-    label: "Drewry World Container Index (composite)", unit: "USD per 40ft container",
-    value, changeText: cm ? `${down ? "−" : "+"}${cm[2]}% w/w` : null,
-  };
-}
-
-// Manheim/Cox publish the UVVI monthly: a mid-hundreds index with one decimal
-// near the phrase, plus a y/y move in prose.
-export function parseManheimUvvi(html) {
-  if (!html) return null;
-  const text = commodityHtmlToText(html);
-  const at = text.search(/Used Vehicle Value Index/i);
-  if (at < 0) return null;
-  const win = text.slice(at, at + 800);
-  const vm = win.match(/\b([1-3]\d{2}\.\d)\b/);
-  if (!vm) return null;
-  const value = Number(vm[1]);
-  if (!Number.isFinite(value) || value < 100 || value > 400) return null;
-  const ym = win.match(/\b(increased|decreased|declined|rose|fell|was up|was down|up|down)\s+([\d.]+)%\s*(?:from a year ago|year[- ]over[- ]year|YoY|from [A-Z][a-z]+ 20\d\d)/i);
-  const down = ym && /decreased|declined|fell|was down|down/i.test(ym[1]);
-  const mm = win.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/);
-  return {
-    sourceName: "Manheim (Cox Automotive)", sourceUrl: "https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html",
-    label: "Manheim Used Vehicle Value Index", unit: "index (Jan 1997 = 100)",
-    value, changeText: ym ? `${down ? "−" : "+"}${ym[2]}% y/y` : null,
-    asOfText: mm ? `${mm[1]} ${mm[2]}` : null,
+    sourceName: "TradingEconomics", sourceUrl: "https://tradingeconomics.com/commodity/containerized-freight-index",
+    label: "Shanghai Containerized Freight Index", unit: "points",
+    value, changeText: month ? `${down ? "−" : "+"}${month[2]}% over a month` : null,
+    asOfText: m[2] || null,
   };
 }
 
@@ -13373,20 +13355,9 @@ export function parseTradingEconomicsBdi(html) {
   };
 }
 
-async function fetchDrewryWciOverlay() {
-  for (const url of [
-    "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry",
-    "https://www.drewry.co.uk/trackers-and-indices/latest-trackers-and-indices/world-container-index-assessed-by-drewry",
-  ]) {
-    const parsed = parseDrewryWci(await fetchCommoditySourceHtml(url));
-    if (parsed) return parsed;
-  }
-  return null;
-}
-
-async function fetchManheimOverlay() {
-  return parseManheimUvvi(await fetchCommoditySourceHtml(
-    "https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html",
+async function fetchContainerFreightOverlay() {
+  return parseContainerFreightIndex(await fetchCommoditySourceHtml(
+    "https://tradingeconomics.com/commodity/containerized-freight-index",
   ));
 }
 
@@ -13398,9 +13369,8 @@ async function fetchBdiOverlay() {
 
 // item key → overlay fetcher.
 const COMMODITY_OVERLAY_FETCHERS = {
-  freight: fetchDrewryWciOverlay,
+  freight: fetchContainerFreightOverlay,
   "baltic-dry": fetchBdiOverlay,
-  "used-vehicles": fetchManheimOverlay,
 };
 
 // The def fields the payload re-stamps every build (so copy/note edits ship
@@ -13480,9 +13450,13 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
     // Overlay: upsert today's scraped value into the accumulated history
     // (carried across the data/ wipe via the pre-read prior); on a miss,
     // carry the prior overlay forward marked stale but keep the history.
-    const prevHist = Array.isArray(prevOverlayHist[def.key])
-      ? prevOverlayHist[def.key].filter((p) => p && p.d && Number.isFinite(p.v)) : [];
     const ov = overlays[def.key];
+    const prevOv = priorItems.get(def.key)?.overlay;
+    // A new source starts its own history: dollars a container and index
+    // points must never make one line.
+    const newSource = !!(ov && prevOv?.label && prevOv.label !== ov.label);
+    const prevHist = !newSource && Array.isArray(prevOverlayHist[def.key])
+      ? prevOverlayHist[def.key].filter((p) => p && p.d && Number.isFinite(p.v)) : [];
     if (ov && Number.isFinite(ov.value)) {
       const hist = prevHist.filter((p) => p.d !== etDate);
       hist.push({ d: etDate, v: ov.value });
@@ -13496,7 +13470,6 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
       };
     } else {
       if (prevHist.length) overlayHistory[def.key] = prevHist.slice(-COMMODITY_HISTORY_MAX);
-      const prevOv = priorItems.get(def.key)?.overlay;
       if (prevOv && prevOv.value != null) item.overlay = { ...prevOv, stale: true };
     }
     return item;
@@ -42881,7 +42854,7 @@ async function main() {
   // outage while the other refreshes. Read it before the wholesale wipe.
   const priorCentralBankGold = await readPriorCentralBankGold();
   // Prior commodities snapshot - per-item last-good carry-forward on a fetch
-  // miss, plus the accumulated scrape-overlay history (Drewry/BDI/Manheim),
+  // miss, plus the accumulated scrape-overlay history (container freight, Baltic Dry),
   // so it must be pre-read before the wipe like the other histories.
   const priorCommodities = await readPriorCommodities();
   // Treasury auction results accumulate (one Fiscal Data read per ET day).
@@ -43997,7 +43970,7 @@ async function main() {
     console.log(`  ⚠ Central-bank gold step failed (non-fatal): ${err.message}`);
   }
   // Commodity price tracker (Yahoo futures/ETF + FRED monthly + best-effort
-  // Drewry/BDI/Manheim overlays) — per-item last-good carry-forward (graceful).
+  // freight overlays) — per-item last-good carry-forward (graceful).
   try {
     const commoditiesInfo = await writeCommoditiesFile(builtAtIso, priorCommodities, globalMarkets);
     console.log(`wrote data/commodities.json — ${commoditiesInfo.fresh}/${commoditiesInfo.total} fresh, ${commoditiesInfo.overlays} overlay${commoditiesInfo.overlays === 1 ? "" : "s"}, ${commoditiesInfo.bytes} bytes${commoditiesInfo.stale ? " [stale — kept last-good]" : ""}`);
@@ -46667,8 +46640,8 @@ async function main() {
     } catch (err) {
       console.warn(`[data-health] report skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
-    const flagged = health.sources.filter((r) => r.review).map((r) => `${r.id}:${r.state}`);
-    console.log(`wrote data/${healthInfo.key} — ${health.counts.ok}/${health.counts.sources} sources fresh${flagged.length ? `, review ${flagged.join(", ")}` : ""}, ${healthInfo.bytes} bytes`);
+    const notFresh = sourceIssueList(health);
+    console.log(`wrote data/${healthInfo.key} — ${health.counts.ok}/${health.counts.sources} sources fresh${notFresh.length ? `, not fresh ${notFresh.join(", ")}` : ""}, ${healthInfo.bytes} bytes`);
   } catch (err) {
     console.warn(`[source-health] skipped — ${String(err?.message || err).split("\n")[0]}`);
   }

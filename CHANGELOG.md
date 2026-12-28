@@ -20,6 +20,21 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-28
+
+### Changed
+
+- **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)
+- The Weekly Alt Data refresh takes its place in the shared data queue only when it has work to do, so its empty second timer can no longer cancel a waiting stock build. (#1174)
+
+### Fixed
+
+- **The open-interest tracker says when open interest did not update** ($0; no pick, grade or engine reads these change numbers): on Dec 24 the provider served the Dec 23 numbers all day and every strike read "no change". The tracker now compares each scan with the last session's, leaves the change blank, says since when, and the next morning says its change covers two sessions. (#1174)
+- **Kalshi's odds ladders stop dropping out of Crowd & positioning**: the reads are spaced out and a "too many requests" answer is tried again; jobless claims and the 10-year yield had been missing on most builds since Dec 21. (#1174)
+- The forced-liquidation SEC scan asks once more when EDGAR's search answers with a server error, which left 8 of 10 builds on Dec 23 and 24 with a partial scan. (#1174)
+- **NBA research captures are no longer lost on busy nights**: a game record at its size limit gives up raw feed copies instead of the new capture, and one game that cannot fit no longer stops the rest. (#1174)
+- The Container freight card shows the Shanghai container index beside the monthly US price index. The two pages it and the Used vehicles card tried before never gave a reading and are no longer asked. (#1174)
+
 ## 2026-12-26
 
 ### Fixed

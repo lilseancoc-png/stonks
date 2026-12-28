@@ -322,7 +322,7 @@ for (const sport of requested ? [requested] : ALL) {
         // run says why without printing keys or provider text.
         const f = evidence.failure;
         console.log(`::warning::nba: research recording failed${f ? ` (research=${f.step}/${f.kind})` : ''}; recording the props anyway`);
-      }
+      } else if (evidence.skipped) console.log(`::warning::nba: research capture left out for ${evidence.skipped} game(s) (research=${evidence.failure?.step}/${evidence.failure?.kind}); the other games were saved`);
     }
     // A feed the picks need is down: no pick can be recorded, but the pass log
     // (2026-12-13) notes it per game, so the record says why (best effort).
