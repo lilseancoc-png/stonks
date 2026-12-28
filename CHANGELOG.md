@@ -20,6 +20,21 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-31
+
+### Added
+
+- **Sports keeps each sportsbook's exact last price before a game** ($0, no extra request, no AI call; switch "Sports closing prices"): the hourly props scan replaces every book's line and prices at each read until the game starts. The Best Bets record then grades each pick against the real closing price when a scan ran within 45 minutes of the start, and says how many of its closes are exact.
+
+### Changed
+
+- **The line history keeps a price step for every 1-point move, not 3.** Best Bets, the outlier list and the book grid read a book's price from these steps, so the prices and gaps they show are now good to 1 point of chance instead of 3. Checks that ask whether a book has moved (a stale price, a pick'em app behind the books, news before the books) still count only a line change or a 3-point move. A very busy day goes back to 3-point steps by itself.
+- **The Best Bets record keeps the book, price and gap of every priced bet, lost ones too.** Bets graded in the last 21 days are filled in from their saved copies.
+
+### Fixed
+
+- **NFL receiving-yards lines under 7.5 yards no longer read near 0% or 100%** ($0, switch "NFL low receiving-yards lines"): when books post different numbers there, a price was moved between them with a spread of 0.4 to 9 yards where real results miss by 10 and more. The spread is now never under 10 yards. Other lines, stats and sports are unchanged, and so is our own forecast.
+
 ## 2026-12-28
 
 ### Changed

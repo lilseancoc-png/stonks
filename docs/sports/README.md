@@ -632,9 +632,15 @@ player. `lib/sports/line-history.mjs`.
   pair priced closest to even) with its Over / Under American prices and the
   no-vig Over chance; and each game's books' median total, home margin and
   no-vig home win (and draw) chance. A step is saved when a line moves, when a
-  book's Over chance moves 3 points or more without a line move, and when a
-  standard line leaves the board while its game still has other lines
-  ("pulled"; a re-post steps back to a number).
+  book's Over chance moves 1 point or more without a line move (3 points before
+  2026-12-31; each day's file says the coarsest step in it as `price_step`),
+  and when a standard line leaves the board while its game still
+  has other lines ("pulled"; a re-post steps back to a number).
+- **When a book last moved.** The checks that ask "has this book moved since"
+  (a stale price in best bets and outlier bets, a pick'em app that lags the
+  books, news before books) read `movedAt` (`lib/sports/line-steps.mjs`): the
+  last line change or 3-point move, the same size of move as before, so a
+  1-point drift never makes another book's price look stale.
 - **When.** A step's time is PropLine's own change stamp (`last_change_at`)
   when it falls inside the window since the last step (marked exact), else
   the time of the scan that first saw it. Scans run hourly from 9:37 AM to
@@ -669,6 +675,37 @@ player. `lib/sports/line-history.mjs`.
 - **Switch.** `SPORTS_LINE_HISTORY=0` (Vercel), or the Owner Settings site
   switch "Sports line history" (the hourly scan reads it from the store),
   stops new steps; stored files stay readable.
+
+### Closing prices (2026-12-28)
+
+The steps say when a price moved, but the price a book showed at the start was
+only known to within a step, and a line that never moved had no reading near
+the start at all. `lib/sports/closing-prices.mjs` keeps each book's exact last
+price before the game.
+
+- **What is kept.** One row per book for every player line and every game, in
+  one gzipped file per sport and ET game date
+  (`<sport>/closing-prices/<date>.json.gz`): when it was read, the line, both
+  American prices, the no-vig Over chance to four decimals and the provider's
+  change time; for a game, the total, spread and moneyline with their prices.
+  Each props scan replaces the rows of the books it read, moved or not. A book
+  that takes a line down while posting others has its row marked, and a marked
+  row is never read as a closing price.
+- **Only before the start.** A game that has started by the time the file is
+  written is left alone, since its prices may already be in-play ones.
+- **Who writes it.** The props scan only (GitHub), inside the line history's
+  own lease, from the lines it already read: no new request, no AI, nothing on
+  Vercel. The scan's log says how many prices it kept. A damaged file is never
+  started over, and a failure here never costs the steps.
+- **Who reads it.** The best-bets record's closing read (below).
+- **Size.** Steps of 1 point make the line-history file grow faster, so past
+  12 MB (before compression) a day goes back to 3-point steps by itself; the
+  ceiling is 24 MB.
+- **Switch.** `SPORTS_CLOSING_PRICES=0` (Vercel), or the Owner Settings site
+  switch "Sports closing prices": no closing file, 3-point steps, and the
+  record reads the close from the steps, as before. Off with the line history.
+- **Test.** `node scripts/sports-closing-prices-smoke.mjs` (run by
+  `sports-line-history-smoke`).
 
 ## Kalshi and Polymarket game lines (2026-12-10)
 
@@ -1014,6 +1051,20 @@ request, no AI call. Research only: never a pick, a model input or an order.
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
   needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
   until then every view says there is no proven edge.
+- **Price and gap on every bet (2026-12-28).** A graded moneyline, spread,
+  total, book prop or outlier-book entry keeps its book, its American price and
+  its gap over fair (`edge`), won or lost, with `price_assumed` where the price
+  was; before, a losing bet kept none of them. Entries graded earlier are
+  filled in from their own frozen copy while it is still kept (21 days).
+- **Exact closing price (`bb-clv-2`, 2026-12-28).** Where the day has closing
+  prices (above) and any of the books the read needs was read within 45
+  minutes of the start, the read at the start uses those books' exact prices:
+  `clv.exact` is 1, `age` is how long before the start they were read, and a
+  priced bet also keeps its own book's closing line and price on our side
+  (`own_line`, `own_price`). Otherwise it uses each book's newest price or
+  step, as before. `record.summary.closing` counts the exact reads per list
+  (`exact`, `exact_priced`, `exact_return_at_close`); the props list's cutoff
+  and length are not judged before 300 bets have one (`CLV.exactGoal`).
 - **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
   pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
   when its copy was frozen and at the game's start, with the same measure
@@ -1396,7 +1447,13 @@ through the MCP. No AI call and no new PropLine request.
 - **Landing spot (`lib/sports/book-grid.mjs`).** A book's line moved by its
   price: line + sd x z(no-vig Over chance), sd = the model's own spread for
   the stat at that line (`spreadFor`), else 1.15 x sqrt(line) (`sd_source`
-  `line_scale`). The **consensus** is the median landing spot across priced
+  `line_scale`). Since 2026-12-28 NFL receiving yards never use a spread under
+  10 yards (`LOW_LINE_SPREAD`): under a line of about 7.5 the model's rule
+  falls to 0.4 yards at a 0.5 line, while real results there miss by 10 and
+  more, so a price moved between two books' numbers read near 0% or 100%. The
+  rule passes 10 yards at 7.5, so nothing above changes. On such a line the
+  landing spot may sit under 0, which keeps a book's own chance at its own
+  line. Switch `SPORTS_LOW_LINE_SPREAD=0` (Vercel or Owner Settings). The **consensus** is the median landing spot across priced
   books; a book 1.5+ points and 12%+ away (3+ books) is an outlier. PrizePicks
   has no price, so its line is shown against the consensus with the books'
   Over chance there (`consensus_over`).
@@ -1965,6 +2022,7 @@ and the MCP’s general key filter refuses it (only the Sports MCP tools’ own 
 | `model` | `{sport}/model.json` | data jobs (stat model numbers and their check, plus the same-game links as `joint`; about 120 KB for NBA, 70 KB for NFL) |
 | `lines` | `{sport}/lines/{YYYY-MM-DD}.json` | props scans (every pregame PrizePicks main line matched to a stored player, by game date in ET; since 2026-11-11; NBA also keeps each game's sportsbook spread and total under `games`) |
 | `line-history` | `{sport}/line-history/{YYYY-MM-DD}.json.gz` | props scans and the Owner props board (every step of every line, gzipped, by game date in ET; since 2026-12-03, see Line history) |
+| `closing-prices` | `{sport}/closing-prices/{YYYY-MM-DD}.json.gz` | props scans (each book's exact last price before each game, gzipped, by game date in ET; since 2026-12-28, see Closing prices) |
 | `statcast` | `mlb/statcast.json` | MLB data job (Baseball Savant expected stats per finished season, three kept; since 2026-12-03) |
 | `market-check` | `soccer/market-check.json` | soccer data job (football-data.co.uk closing 1X2 prices matched to the frozen forecasts, with the graded summary; since 2026-12-03) |
 | `injuries` | `{sport}/injuries.json` | NFL data job (the official injury report, newest week; since 2026-11-11) |
@@ -3304,6 +3362,7 @@ node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, ro
 node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
 node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
 node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
+node scripts/sports-closing-prices-smoke.mjs # closing prices, 1-point steps, the exact closing read, price and gap on every bet, low receiving-yards lines (also run by sports-line-history-smoke)
 node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390
