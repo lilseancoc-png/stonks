@@ -1,6 +1,9 @@
 // Regenerates index.html, app.js, and styles.css from the existing
 // data/trends.json + data/*.json without re-running the Yahoo + Gemini
 // pipeline in build.mjs. Useful when only the page renderers changed.
+// Keep this import first: the render files read the Owner's page switches when
+// they load or render, so the saved settings must be in the env before them.
+import "./page-settings-env.mjs";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

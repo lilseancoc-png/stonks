@@ -3,7 +3,7 @@
 // server route. Offline: the store is replaced by an in-memory map.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   readOwnerSettingsDoc, applyOwnerSettingsRequest, ownerSettingsView, applyOwnerSettingsToEnv,
   runtimeEnvOverrides, picksTag, describePicksTag,
 } from "../lib/owner-settings.mjs";
+import { PAGE_SWITCH_OFF, applyPageSettings, pageSwitchesOff } from "../lib/page-settings.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { REQUEST_TIME_EXCLUSIVE_KEYS, OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -183,6 +184,46 @@ eq(JSON.parse(run.stdout.trim().split("\n").pop()), { n: 3, s: false, r: "PICKS_
 const none = spawnSync(process.execPath, ["--import", "./scripts/owner-settings-env.mjs", "-e", "console.log(process.env.PICKS_COUNT ?? 'unset')"], { env: { ...process.env, OWNER_SETTINGS_DATA_DIR: join(dir, "missing"), PICKS_COUNT: undefined }, encoding: "utf8" });
 eq(none.status, 0, "no file never fails the build");
 ok(/unset/.test(none.stdout), "no file = no change");
+
+// regen-static.mjs renders the page files again after every build and scan, so
+// it reads the saved settings too (lib/page-settings.mjs).
+{
+  const KEY = "SITE_SEARCH_WORDS", offPage = { "app.js": `x ${PAGE_SWITCH_OFF[KEY].says} y` }, onPage = { "app.js": "var SITE_SEARCH = (function(){})();" };
+  const apply = (raw, pages, start = {}) => { const env = { ...start }; const out = applyPageSettings({ raw, pages, env }); return [out.from, env[KEY] ?? null]; };
+  const saved = (values) => JSON.stringify({ values });
+  for (const key of Object.keys(PAGE_SWITCH_OFF)) eq([ownerSettingDef(key)?.scope, ownerSettingDef(key)?.kind], ["build", "switch"], `${key} is a build switch`);
+  eq(apply(saved({ [KEY]: false }), onPage), ["settings", "0"], "a saved off turns the page off");
+  eq(apply(saved({}), offPage), ["settings", null], "back on the default turns the page on again");
+  for (const raw of [null, "", "{broken", "null", "{}", "[]"]) {
+    eq(apply(raw, offPage), ["page", "0"], `no readable settings (${raw}): off stays off`);
+    eq(apply(raw, onPage), ["page", null], `no readable settings (${raw}): on stays on`);
+  }
+  eq(apply(null, {}), ["page", null], "no page yet: the default");
+  eq([apply(saved({ [KEY]: false }), onPage, { [KEY]: "1" }), apply(null, offPage, { [KEY]: "1" })], [["settings", "1"], ["page", "1"]], "a repo variable wins");
+  eq(pageSwitchesOff(null), [], "no pages, nothing off");
+
+  // The real script, on a copy of the code with a nearly empty data folder.
+  const root = mkdtempSync(join(tmpdir(), "page-settings-"));
+  try {
+    cpSync("scripts", join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    for (const d of ["lib", "js", "i18n", "node_modules"]) symlinkSync(resolve(d), join(root, d));
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "data", "trends.json"), JSON.stringify({ builtAtIso: "2026-12-24T21:00:00Z", narratives: [] }));
+    const file = join(root, "data", OWNER_SETTINGS_KEY);
+    const env = { ...process.env }; delete env[KEY]; delete env.OWNER_SETTINGS_DATA_DIR;
+    const render = (raw) => {
+      if (raw === undefined) rmSync(file, { force: true }); else writeFileSync(file, raw);
+      const r = spawnSync(process.execPath, ["scripts/regen-static.mjs"], { cwd: root, env, encoding: "utf8" });
+      eq(r.status, 0, r.stderr);
+      return pageSwitchesOff({ "app.js": readFileSync(join(root, "app.js"), "utf8") }).includes(KEY) ? "off" : "on";
+    };
+    eq(render(undefined), "on", "first render, no settings: on");
+    eq(render(saved({ [KEY]: false })), "off", "a scan's render keeps a saved off");
+    eq(render(undefined), "off", "settings file missing: the page stays off");
+    eq(render(saved({})), "on", "turned back on");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
 
 // --- request side -----------------------------------------------------------------------
 eq(runtimeEnvOverrides({ values: { MCP_ENABLED: false, WEBULL_MIRROR: false, CONTACT_ENABLED: true, PICKS_COUNT: 2 } }), { MCP_ENABLED: "0", WEBULL_MIRROR: "off" }, "site switches only turn things off");

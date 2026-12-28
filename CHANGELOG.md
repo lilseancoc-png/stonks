@@ -33,6 +33,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **A page switch turned off in Owner Settings stays off** ($0, no AI call): only the main build read the saved settings, while the page files are rendered again at the end of that build and after every flow and open interest scan, which put the feature back. That render now reads the same settings, and leaves a switch as the page has it when it can't read them. Of the older settings only "Shorter contracts" shows on a page (the day range in one sentence on the option chain), and it now stays right too.
 - **The open-interest tracker says when open interest did not update** ($0; no pick, grade or engine reads these change numbers): on Dec 24 the provider served the Dec 23 numbers all day and every strike read "no change". The tracker now compares each scan with the last session's, leaves the change blank, says since when, and the next morning says its change covers two sessions. (#1174)
 - **Kalshi's odds ladders stop dropping out of Crowd & positioning**: the reads are spaced out and a "too many requests" answer is tried again; jobless claims and the 10-year yield had been missing on most builds since Dec 21. (#1174)
 - The forced-liquidation SEC scan asks once more when EDGAR's search answers with a server error, which left 8 of 10 builds on Dec 23 and 24 with a partial scan. (#1174)
