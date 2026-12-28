@@ -674,14 +674,19 @@ the saved headlines of Dec 4 to 18, 2026 (17,844 places in 3,707 reads):
   they compare with still hold the pages.
 - **Adverts for market research reports**, "... Market Forecast to Grow from
   $4.84 Billion (2026) to $15.37 Billion by 2032, Profiling IBM & 20 Other Key
-  Players": 597 places, 103 of IBM's 275. They name the company, so the
+  Players": 596 places, 103 of IBM's 275. They name the company, so the
   relevance order put them with its real news. They are now a tier of their own
   behind opinion pieces and roundups. They stay in the list and are still read
   when a stock has fewer than eight other items.
 
-The advert rule needs a report seller's wording. "CAGR", a market size or a year
-alone is not enough, because companies say those too ("Supply Grows on a 25%
-CAGR Basis"). All 340 titles both rules hit were read by hand: no real story.
+The advert rule needs a phrase only report sellers use, or a report's name AND a
+seller's pitch ("Capitalize on", "Featuring", "Battle for Share", "NVIDIA, AMD
+Dominate"). "CAGR", "other key players", a market size or a market outlook alone
+is not enough, because companies and reporters say those too ("HBM market to
+reach $100 billion by 2028", Boeing's yearly "Commercial Market Outlook to
+2045"). In doubt a title stays ranked as news: an advert too many costs one
+place, a lost story costs more. All 339 titles both rules hit were read by hand:
+no real story.
 The rule sits in the read's order only: `isRecapTitle`, the story memory, the
 news text test (which must keep the order it started with until it ends in
 January) and the news log are untouched.
