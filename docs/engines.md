@@ -2285,9 +2285,9 @@ co-authors at Newfound Research measured it and named it
 what they suggest is done here: split the money and rebalance each part on its
 own day.
 
-With Owner Settings `ENGINES_CORE_WEEKLY` on (the default), Momentum and the
-Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
-`config.mjs`, `spec.weekly`):
+With Owner Settings `ENGINES_CORE_WEEKLY` on (the default), the Trend follower,
+Momentum and the Rotation run in four equal parts from January 11, 2027
+(`CORE_WEEKLY` in `config.mjs`, `spec.weekly`):
 
 | Part | Checked at the close | January 2027 | Trades the next session |
 |---|---|---|---|
@@ -2321,7 +2321,7 @@ Rotation run in four equal parts from January 11, 2027 (`CORE_WEEKLY` in
   against the full lot again at once (`again` in the signal keys lets a name
   already bought this month be bought back). Switched on again, the parts start
   from that target.
-- The rules step is 28, dated 2027-01-11, on the two engines; switching it does
+- The rules step is 28, dated 2027-01-11, on the three engines; switching it does
   not re-read a target. Before January 11 the code does exactly what it did.
 - With no account value known the lots are the small fixed dollars, and a part's
   quarter ($750 on Momentum) can be less than one share, which buys none. At
@@ -2350,12 +2350,15 @@ volatility target, the Rotation and the Trend follower with their 15% target.
 | Rotation | 8.18% to 10.98% | 9.32% | 9.08% | -26.2% | -24.8% | 0.24 under, a narrow pass |
 | Trend follower | 8.88% to 12.14% | 10.86% | 11.33% | -27.7% | -27.4% | 0.47 over, a miss |
 
-The Trend follower landed past the limit, above the average, so it keeps one
-check a month. Two things to know before moving it: its day now, the month-end,
-was among the best of the 19 (12.12% a year), which is luck and not a reason to
-stay, but it does mean the parts would have earned less than that day did; and
-four parts starting one to three sessions later landed 0.23 below to 0.98 above
-the average, so the 0.47 is mostly the day the parts start on.
+**The Trend follower missed its test and went in by the owner's choice**
+("Include Trend", 2026-12-28): it landed 0.47 above the average day where 0.25
+was allowed. Two things to remember when its card is decided: its old day, the
+month-end, was among the best of the 19 (12.12% a year), which is luck but does
+mean the parts would have earned less than that day did; and four parts starting
+one to three sessions later landed 0.23 below to 0.98 above the average, so the
+0.47 is mostly the day the parts start on. Its parts can hold different funds.
+Each reads the 15% volatility target at its own check, so their sizes can differ
+too; like the whole engine they are topped up and never cut back.
 
 A year of one check day lands on average 5.7 points from the average day on
 Momentum, 2.7 on the Rotation and 2.8 on the Trend follower; a year of the parts

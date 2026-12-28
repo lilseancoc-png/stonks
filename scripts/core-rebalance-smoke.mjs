@@ -59,7 +59,7 @@ ok("the switch, the rules step and the setting", () => {
   assert.deepEqual([base.trend.resize.add, base.trend.resize.trim, base.momentum.resize.trim, base.rotation.resize.trim], [0.2, null, 0.2, 0.2]);
   const off = engineSpecs({ ...sw.fixes, coreResize: false }, sw.trials, sw.inst, sw.maxQty, sw.putMaxQty, sw.caps, sw.leads);
   for (const id of ["trend", "momentum", "rotation"]) {
-    assert.match(base[id].rules.note, /^New rules \(core rebalance\)/, id); assert.equal(base[id].rules.date, "2026-12-22"); assert.match(base[id].rules.key, id === "trend" ? /\|corebal:coreResize$/ : /\|corebal:coreResize\|coreweekly:$/);
+    assert.match(base[id].rules.note, /^New rules \(core rebalance\)/, id); assert.equal(base[id].rules.date, "2026-12-22"); assert.match(base[id].rules.key, /\|corebal:coreResize\|coreweekly:$/);
     assert.equal(off[id].resize, null); assert.notEqual(off[id].rules.key, base[id].rules.key, "switching it is logged as a rule change");
     // The account sizing's own step stays under it, at its own date.
     assert.equal(sized[id].rules.date, "2026-12-22"); assert.match(sized[id].rules.before.note, /per-engine sizing/);

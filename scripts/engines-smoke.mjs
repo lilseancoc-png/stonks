@@ -3818,7 +3818,7 @@ ok("VIX and rates pack: switches, Owner Settings, rules step and the page's swit
     assert.equal(r.date, "2026-11-21", id); assert.match(r.note, /^New rules \(VIX and rates pack\)/, id); assert.match(r.key, /\|hedge:[a-zA-Z,]+$/, id);
   }
   assert.match(ENGINES.momentum.rules.before.before.note, /non-tech sector funds.*35%/);
-  for (const [id, first] of [["trend", ENGINES.trend.rules.before], ["rotation", ENGINES.rotation.rules.before.before]]) { assert.equal(first.key ?? null, null, id); assert.equal(first.n, 1, id); }
+  for (const [id, first] of [["trend", ENGINES.trend.rules.before.before], ["rotation", ENGINES.rotation.rules.before.before]]) { assert.equal(first.key ?? null, null, id); assert.equal(first.n, 1, id); }
   assert.doesNotMatch(ENGINES.reversion.rules.key, /hedge/); assert.equal(ENGINES.rotation.volTarget, undefined);
   // A running Momentum on its first rules takes the pack once.
   const mom = engineSpecs({ coreResize: false, coreWeekly: false }).momentum;

@@ -66,13 +66,12 @@ ok("the switch, the rules step and the setting", () => {
   assert.equal(sw.fixes.coreWeekly, true); assert.equal(engineSwitches({ ENGINES_CORE_WEEKLY: "0" }).fixes.coreWeekly, false);
   const d = ownerSettingDef("ENGINES_CORE_WEEKLY"); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build"); assert.match(d.help, /January 11, 2027/); assert.match(d.help, /Changes no Top Pick/);
   assert.deepEqual([...CORE_WEEKLY.days], [0, 5, 10, 15]); assert.equal(CORE_WEEKLY.from, "2027-01-11");
-  for (const id of ["momentum", "rotation"]) {
+  for (const id of ["trend", "momentum", "rotation"]) {
     assert.match(base[id].rules.note, /^New rules \(weekly parts\)/); assert.equal(base[id].rules.date, "2027-01-11"); assert.match(base[id].rules.key, /\|corebal:coreResize\|coreweekly:coreWeekly$/);
     assert.equal(base[id].rules.n, monthly[id].rules.n + 1); assert.equal(monthly[id].weekly, null); assert.match(monthly[id].rules.note, /core rebalance/); assert.notEqual(monthly[id].rules.key, base[id].rules.key);
   }
-  // The Trend follower missed the test's limit and keeps one check a month.
-  for (const id of ["trend", "technicals", "reversion", "fundamentals"]) assert.ok(!/coreweekly/.test(ENGINES[id].rules.key || "") && !ENGINES[id].weekly, id);
-  assert.equal(weeklyOn(on.momentum, "2027-01-08"), false); assert.equal(weeklyOn(on.momentum, "2027-01-11"), true); assert.equal(weeklyOn(off.momentum, "2027-01-11"), false); assert.equal(weeklyOn(on.trend, "2027-01-11"), false);
+  for (const id of ["technicals", "reversion", "fundamentals"]) assert.ok(!/coreweekly/.test(ENGINES[id].rules.key || "") && !ENGINES[id].weekly, id);
+  assert.equal(weeklyOn(on.momentum, "2027-01-08"), false); assert.equal(weeklyOn(on.momentum, "2027-01-11"), true); assert.equal(weeklyOn(off.momentum, "2027-01-11"), false); assert.equal(weeklyOn(on.trend, "2027-01-11"), true); assert.equal(weeklyOn(off.trend, "2027-01-11"), false);
 });
 
 ok("the check days and the days they trade, holidays included", () => {
@@ -199,6 +198,62 @@ ok("a rules switch re-reads the parts without trading them twice, and the pack's
   assert.deepEqual(moves(run(b, "2027-01-13", {}, S12)), [0, 0, 0]);
   assert.ok(es.core.parts.every((p, k) => p.rulesKey !== "other" || p.asOf !== was[k].asOf || k > 1), "parts whose check is still the latest are read again"); assert.ok(es.coreLog.length <= log + 1);
   assert.equal(es.core.parts[1].sized.S00.act, "keep");
+});
+
+// ---- The Trend follower: one fund in each part ------------------------------
+// SPY is up 20% on the year and QQQ 5%, but QQQ was cheap around January 8,
+// 2026, so only the check at +5 sessions reads QQQ as the stronger one.
+const NEVER = ["2030-01-01", "2030-01-01"];
+const funds = (today, spots = {}, cheap = ["2026-01-06", "2026-01-12"]) => ({
+  SPY: viewOf("SPY", (d) => (d < "2026-07-01" ? 500 : 600), today, { spot: spots.SPY ?? null }),
+  QQQ: viewOf("QQQ", (d) => (d >= cheap[0] && d <= cheap[1] ? 300 : d < "2026-07-01" ? 475 : 500), today, { spot: spots.QQQ ?? null }),
+  TLT: viewOf("TLT", () => 100, today),
+});
+const runT = (b, today, over = {}, spots, cheap) => run(b, today, { engines: ["trend"], views: funds(today, spots, cheap), ...over });
+const TLOT = on.trend.lotUsd, TFULL = Math.floor(TLOT / 600);
+ok("Trend: a quarter of the lot moves to the other fund, and back at the next check", () => {
+  const b = book(); assert.equal(TLOT, 1000000);
+  assert.deepEqual(moves(runT(b, "2027-01-04")), [1, 0, 0]); assert.equal(held(b, "SPY"), TFULL);
+  const out = runT(b, "2027-01-11"), es = b.state.engines.trend;
+  assert.deepEqual(es.core.parts.map((p) => p.hold), [["SPY"], ["QQQ"], ["SPY"], ["SPY"]]); assert.deepEqual(moves(out), [1, 0, 1]);
+  assert.ok(Math.abs(held(b, "SPY") - TFULL * 0.75) <= 1); assert.equal(held(b, "QQQ"), Math.floor(TLOT / 4 / 500)); assert.match(out.opened[0].tradeId, /^TRD:QQQ-S-01\/11\/27-11:00-P2$/);
+  for (const d of ["2027-01-12", "2027-01-19", "2027-01-26", "2027-02-01"]) assert.deepEqual(moves(runT(b, d)), [0, 0, 0], d);
+  // Two funds are open in an engine with one place: each part fills its own.
+  const e = buildEnginesView({ record: b.record, state: b.state, ctx: {}, builtAtIso: "2027-02-01T16:00:00.000Z", specs: on, today: "2027-02-01" }).engines.find((x) => x.id === "trend"); assert.equal(e.slotUse.used, 1); assert.equal(e.holdings.parts.length, 4);
+  const feb = runT(b, "2027-02-08"); assert.deepEqual(feb.closed.map((t) => [t.symbol, t.status]), [["QQQ", "rotate"]]); assert.ok(Math.abs(held(b, "SPY") - TFULL) <= 2);
+  // Switched off with two funds open: one fund at the full size again.
+  const c = book(); runT(c, "2027-01-04"); runT(c, "2027-01-11"); const back = runT(c, "2027-01-13", { specs: off });
+  assert.deepEqual(back.closed.map((t) => t.symbol), ["QQQ"]); assert.equal(c.state.engines.trend.core.parts, undefined); assert.ok(Math.abs(held(c, "SPY") - TFULL) <= 2);
+});
+
+ok("Trend: a price move tops a quarter up at its check and never cuts one back", () => {
+  const b = book(); runT(b, "2027-01-04", {}, {}, NEVER);
+  assert.deepEqual(moves(runT(b, "2027-01-11", {}, { SPY: 900 }, NEVER)), [0, 0, 0], "up 50%: left alone"); assert.equal(held(b, "SPY"), TFULL);
+  assert.deepEqual(moves(runT(b, "2027-01-19", {}, { SPY: 400 }, NEVER)), [1, 0, 0]); assert.ok(Math.abs(slicesOf(b, "SPY")[2] * 400 - TLOT / 4) <= 400);
+  assert.deepEqual(slicesOf(b, "SPY").map((x, k) => k === 2 || Math.abs(x - TFULL / 4) <= 1), [true, true, true, true]);
+});
+
+ok("Trend: the size follows the volatility read at each quarter's own check, up and never down", () => {
+  // As it runs live: the 15% volatility target. SPY swings 1% a day, with 10%
+  // swings on July 6 to 8, 2026 (in the 126 sessions before December 31, out of
+  // them by January 8) and again on January 19 to 21, 2027.
+  const live = navSpecs(base, plan), wild = [["2026-07-06", "2026-07-08"], ["2027-01-19", "2027-01-21"]]; assert.equal(live.trend.volTarget, 0.15);
+  const spy = (d, i) => (d < "2026-07-01" ? 500 : 600) * (i % 2 ? 1 + (wild.some(([a, z]) => d >= a && d <= z) ? 0.1 : 0.01) : 1);
+  const go = (b, d, over = {}) => run(b, d, { engines: ["trend"], specs: live, views: { ...funds(d, {}, NEVER), SPY: viewOf("SPY", spy, d, { spot: 600 }) }, ...over });
+  const b = book(); go(b, "2027-01-04"); const es = b.state.engines.trend, small = es.core.vol.scale, first = held(b, "SPY");
+  assert.ok(small < 0.6, `${small}`); assert.equal(first, Math.floor(Math.round(TLOT * small) / 600));
+  // January 11: volatility fell, so part 2 alone is topped up to its quarter of the bigger size.
+  const up = go(b, "2027-01-11"), big = es.core.parts[1].vol.scale; assert.ok(big > 0.85, `${big}`); assert.deepEqual(moves(up), [1, 0, 0]);
+  const near = (k, scale) => Math.abs(slicesOf(b, "SPY")[k] * 600 - TLOT / 4 * scale) <= 1200;
+  assert.deepEqual([near(0, small), near(1, big), near(2, small), near(3, small)], [true, true, true, true]); assert.deepEqual(es.core.parts.map((p) => p.vol.scale), [small, big, small, small]);
+  assert.equal(es.core.parts[1].sized.SPY.act, "add"); assert.equal(es.core.parts[1].sized.SPY.lotUsd, Math.round(Math.round(TLOT * big) / 4));
+  assert.deepEqual(moves(go(b, "2027-01-12")), [0, 0, 0]);
+  // January 19: part 3 the same. January 26: volatility is up again, so part 4 reads a small size and is left alone.
+  assert.deepEqual(moves(go(b, "2027-01-19")), [1, 0, 0]); assert.ok(near(2, big));
+  assert.deepEqual(moves(go(b, "2027-01-26")), [0, 0, 0]); const again = es.core.parts[3].vol.scale; assert.ok(again < 0.6 && near(3, small), `${again}`);
+  // February 8: part 2 holds the big size, its check reads the small one: not cut.
+  go(b, "2027-02-01"); const before = held(b, "SPY"); assert.deepEqual(moves(go(b, "2027-02-08")), [0, 0, 0]); assert.equal(held(b, "SPY"), before); assert.ok(es.core.parts[1].vol.scale < 0.6 && near(1, big));
+  assert.equal(es.core.parts[1].sized.SPY.act, "keep");
 });
 
 ok("on the fixed lots (no account value): the parts still rotate, nothing is resized", () => {
