@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,6 +16,8 @@ import { archiveKey, packArchive } from "../lib/data-archive.mjs";
 import { PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
 import { RESTORE_STATE_KEY, checkCopy, folderStore, planRestore, restoreStore } from "../lib/store-restore.mjs";
 import { heldQty, outageCountsText, outageFullText, outageList } from "../lib/outage-list.mjs";
+import { SITE_GAPS, siteGapAt } from "../lib/site-gaps.mjs";
+import { renderEnginesJs } from "./render/engines-client.mjs";
 import { DEFAULT_MIRROR_URL, lastCompletedSession, mirrorUrl, missedSessions, pageBuiltAt, pageIsStale, siteDown } from "../lib/site-return.mjs";
 import { MONITORED_WORKFLOWS } from "../lib/update-checker.mjs";
 import { runExport } from "./archive-export.mjs";
@@ -406,5 +408,24 @@ const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   ok(/needs\.ping\.outputs\.unreachable == '1'/.test(wf("webull-mirror.yml")) && /outage-list\.mjs --counts/.test(wf("webull-mirror.yml")), "the outage list runs only when the site is not answering");
   const doc = readFileSync(join(REPO, "docs/site-down.md"), "utf8");
   for (const name of ["restore-store.mjs", "outage-list.mjs", "webull-return-guard.mjs", "restore-drill.yml", "WEBULL_MIRROR_URL", "WEBULL_RETURN_GUARD", "webull-data.yml", "archive-export.mjs"]) ok(doc.includes(name), `the guide covers ${name}`);
+}
+
+// --- 8. The dated gap label (lib/site-gaps.mjs) ----------------------------------------------
+{
+  const g = SITE_GAPS[0];
+  ok(SITE_GAPS.every((x) => Date.parse(x.startIso) < Date.parse(x.endIso) && x.label && x.from && x.until), "every gap has a start, an end and its words");
+  eq([siteGapAt("2026-12-17T21:30:00Z"), siteGapAt("2026-12-18T15:13:00Z")?.id, siteGapAt("2026-12-23T19:35:00Z")?.id, siteGapAt("2026-12-24T03:56:00Z"), siteGapAt(null), siteGapAt("x")], [null, g.id, g.id, null, null, null], "only an instant inside the pause is in the gap");
+  // The page's own copy, run as the browser runs it.
+  const src = renderEnginesJs(), at = src.indexOf("  function engGapAt("), stop = src.indexOf("  function engCell(k)");
+  ok(at > 0 && stop > at, "the page carries the gap label");
+  const page = new Function("ENG_SITE_GAPS", "escapeHtml", `${src.slice(at, stop)}; return { engGapAt, engGapNote };`)(SITE_GAPS, (x) => String(x));
+  for (const iso of ["2026-12-17T15:11:00Z", g.startIso, "2026-12-21T15:13:00Z", g.endIso, "", null]) eq(page.engGapAt(iso)?.id ?? null, siteGapAt(iso)?.id ?? null, `the page and the library agree on ${iso}`);
+  eq([page.engGapNote([]), page.engGapNote([{ entryDate: "2026-12-04T16:10:00Z", exitDate: "2026-12-24T15:13:00Z" }])], ["", ""], "a record the pause never touched has no label");
+  for (const t of [{ entryDate: "2026-12-18T15:13:00Z" }, { entryDate: "2026-12-11T15:13:00Z", exitDate: "2026-12-18T15:13:00Z" }, { engineEntryIso: "2026-12-22T15:13:00Z" }, { engineEntryIso: "2026-12-14T18:38:00Z", engineExitIso: "2026-12-21T15:13:00Z" }]) ok(page.engGapNote([t]).includes("Gap, December 17 to 23, 2026"), "opened or closed in the pause shows the label");
+  eq((page.engGapNote().match(/eng-gap/g) || []).length, SITE_GAPS.length, "the Scorecard shows every gap");
+  ok(/A pick opened then was never bought/.test(page.engGapNote(null, true)) && !/engine record/.test(page.engGapNote(null, true)), "Top Picks fills have their own words");
+  // A label only: nothing that trades, sizes, counts or grades may read it.
+  const readers = (dir) => readdirSync(join(REPO, dir), { recursive: true }).filter((f) => /\.mjs$/.test(f) && readFileSync(join(REPO, dir, f), "utf8").includes("site-gaps.mjs"));
+  eq([readers("lib"), readers("api"), readers("scripts").sort()], [[], [], ["render/engines-client.mjs", "site-down-smoke.mjs"]], "only the page reads the gap list");
 }
 console.log(`site down smoke: ${n} checks passed`);

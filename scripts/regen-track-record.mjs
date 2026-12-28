@@ -9,10 +9,8 @@ import { trackRecordSection } from './render/html.mjs';
 import { contentAssetVersion } from '../lib/asset-version.mjs';
 
 const root = new URL('../', import.meta.url);
-const [oldApp, oldCss, oldHtml] = await Promise.all(['app.js', 'styles.css', 'index.html'].map(f => readFile(new URL(f, root), 'utf8')));
-const rate = oldApp.match(/var RFR = ([^;]+);/)?.[1], meta = oldApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert(rate && meta, 'existing rate provenance required');
-const rendered = renderAppJs({ riskFreeRate: Number(rate), riskFreeRateMeta: JSON.parse(meta) });
+const [oldCss, oldHtml] = await Promise.all(['styles.css', 'index.html'].map(f => readFile(new URL(f, root), 'utf8')));
+const rendered = renderAppJs();
 function section(text, start, end) {
   const first = text.indexOf(start), last = text.indexOf(end, first);
   assert(first >= 0 && last > first, 'Track Record markers required');

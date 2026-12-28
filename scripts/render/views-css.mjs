@@ -193,7 +193,7 @@ body { padding-bottom: var(--cmp-tray-space, 0px); }
 .cmp-tray-note { color: var(--warn, #d9a441); font: 500 12px/1.3 var(--font-sans); }
 .cmp-tray-actions { display: inline-flex; gap: 6px; margin-left: auto; }
 .cmp-tray-actions button { min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--muted-strong); font: 600 12px/1 var(--font-sans); cursor: pointer; }
-.cmp-tray-actions .cmp-tray-open { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.cmp-tray-actions .cmp-tray-open { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .cmp-tray-actions .cmp-tray-open:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 560px) {
   .cmp-tray { left: 16px; right: 16px; transform: none; bottom: 72px; max-width: none; padding: 8px 10px; }

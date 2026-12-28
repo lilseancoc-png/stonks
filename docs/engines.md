@@ -2341,26 +2341,25 @@ money, 5 basis points a side, fills at the next open, 2007-04-02 to
 2026-11-20). The limit was set before the run: within 0.25 point a year of the
 average of all 19 check days, with a worst drop no deeper. Each engine ran with
 the sizing it has when the account value is known: Momentum with its 35%
-volatility target, the Rotation with its 15% target, the Trend follower at the
-steady 85% it gets on January 4, 2027.
+volatility target, the Rotation and the Trend follower with their 15% target.
 
 | | Range by check day | Average day | Four parts | Worst drop, average day | Four parts | |
 |---|---|---|---|---|---|---|
 | Momentum, S&P 500 members at the time | 6.85% to 14.18% | 10.62% | 10.70% | -38.4% | -38.1% | pass |
 | Momentum, our own list (hindsight) | 23.49% to 29.49% | 26.32% | 26.41% | -35.1% | -32.4% | pass |
 | Rotation | 8.18% to 10.98% | 9.32% | 9.08% | -26.2% | -24.8% | 0.24 under, a narrow pass |
-| Trend follower | 10.28% to 12.29% | 11.37% | 11.65% | -26.2% | -25.1% | 0.27 over, a narrow miss |
+| Trend follower | 8.88% to 12.14% | 10.86% | 11.33% | -27.7% | -27.4% | 0.47 over, a miss |
 
-The Trend follower landed just past the limit, on the good side, so it keeps
-one check a month. Two things to know before moving it: its day now, the
-month-end, did best of all 19 (12.29% a year), which is luck and not a reason to
+The Trend follower landed past the limit, above the average, so it keeps one
+check a month. Two things to know before moving it: its day now, the month-end,
+was among the best of the 19 (12.12% a year), which is luck and not a reason to
 stay, but it does mean the parts would have earned less than that day did; and
-four parts starting one to three sessions later landed 0.09 below to 0.46 above
-the average.
+four parts starting one to three sessions later landed 0.23 below to 0.98 above
+the average, so the 0.47 is mostly the day the parts start on.
 
 A year of one check day lands on average 5.7 points from the average day on
-Momentum, 2.7 on the Rotation and 2.2 on the Trend follower; a year of the parts
-1.6, 1.0 and 1.0. Do not read the small gaps in the table as precision: parts
+Momentum, 2.7 on the Rotation and 2.8 on the Trend follower; a year of the parts
+1.6, 1.0 and 1.1. Do not read the small gaps in the table as precision: parts
 starting one or two sessions later made 9.67% and 11.82% on Momentum, and on the
 Rotation the three other starts landed 0.04 below to 0.16 above the average. The
 parts are not expected to earn more, and turnover is the same (4.3 times a year
@@ -2689,6 +2688,28 @@ shrink the engines' own trades. They still count toward the account caps
 (open risk, a name across the engines, engine stock), as every open trade
 does. Their trade IDs end `-FP` and `-CL` (`idSuffix`), so a trial and the
 engine's own share trade on the same name in the same run never share an ID.
+
+**Trade ID endings (every paper trial since 2026-12-23).** The eight older
+trials had no ending, so when one bought the same stock in the same run as its
+engine's own share trade (or an option's shares twin), both trades got one ID.
+On the bench that was the RSI(2) dip beside the washout bounce or the
+capitulation day, 241 times in 2007-2026. The Webull mirror keeps one trade per
+ID: it bought only the trial's small lot, never the engine's own shares, and
+sold it when either of the two closed. Now each has its own order and its own
+exit. New trades only: a saved trade keeps the ID it was opened with.
+
+| Engine | Trial or pooled setup: ending |
+|---|---|
+| Reversion | RSI(2) dip `RD`, channel low `CL`, extreme-fear bounce `XF` |
+| Macro | extreme-fear index funds `FI`, VIX rollover `VR`, credit ease `CE`, month-end `ME`, event desk `EV` |
+| Fundamentals | quality dip `QD` |
+| Flow | big-order buying `BO`, call volume surge `OS`, flow score `FS` |
+| Technicals | Fibonacci pullback `FP` |
+| Earnings | straddle `ST`, event desk `EV` |
+
+`T` (a core top-up) and `L2`, `L3` (dip ladder adds) belong to the book. A new
+trial needs two capital letters of its own in its engine: `engines-smoke` fails
+without them ("trade IDs").
 
 - **Fibonacci pullback** (Technicals, `ENGINES_TRIAL_FIB_PULLBACK`): an
   uptrend (price, 50-day and 200-day in order, 50-day rising) whose latest up
@@ -3115,6 +3136,35 @@ carried row leaves the name on our own read); a report date may come from a
 row carried up to 5 days. No rules step: no setup, bar or size changes. The history test
 never passes them. No AI.
 
+## Report dates that disagree (2026-12-26)
+
+Our report date comes from Yahoo and is checked against Nasdaq for the
+Calendar. On December 24, 2026 the sources named different days for ten
+covered stocks, and for two of them another source had the report earlier than
+we did, so the rules that stay out of a report were counting to the later day.
+
+`lib/report-dates.mjs` collects what Nasdaq, tastytrade and Webull each say
+(`reportDateFeed`; dates the build already has, no new request). When one has
+the coming report on an **earlier** day than ours (`disputedReport`: more than
+one day earlier, today or later, and at least 45 days after the last report),
+nobody knows which day is right, so the engines count to the earlier one:
+
+- Reversion stands aside 2 sessions before it, Fundamentals and Downside 6
+  (their usual report rules), and a share lot whose hold runs into it is sized
+  for the report.
+- Its source ends in `-backup` and it carries `dispute`, so it never opens a
+  run-in, a straddle or any trade of its own.
+- When the earlier day passes with no report, the next date takes over.
+- A later day elsewhere changes nothing: we already keep away from ours.
+
+The names are in the data note (`health.earnDisputed`). Not covered: the event
+desk's cards and protect ideas, and the public Earnings week board, which keep
+our date. The switch is Owner Settings `REPORT_DATE_CHECK` (on). Like the
+other report-date sources it is not a rules step, and the history test never
+passes it. No AI. Top Picks uses the same read (docs/top-picks.md "Report
+dates that disagree"). Test: `node scripts/report-dates-smoke.mjs` (run by
+engines-smoke).
+
 ## Webull settles the record (2026-12-11)
 
 Owner ask (review of the Webull book, 2026-12-11): the engine record should
@@ -3132,7 +3182,9 @@ the brake, the scorecard or the NAV record factor, and set no cooldown):
   while the site was down until its entry session ended, as in the pause that
   began on 17 December 2026. The mirror marks it `siteDown`
   (`openedWhileDown`), no order was ever sent, and it runs to its own exit on
-  the record and counts.
+  the record and counts. The page marks the days as a gap
+  (`lib/site-gaps.mjs`, docs/site-down.md "The gap label"); the Owner chose
+  again on 2026-12-24 to keep counting these trades.
   The same goes for a trade a stuck sale kept from being sent
   (`lib/webull-sale-hold.mjs`, 2026-12-22; see
   [`webull-paper-controls.md`](webull-paper-controls.md) "A stuck sale"). The

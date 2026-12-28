@@ -15,6 +15,7 @@
 // slp* / evb* formatters, rglEt, escapeHtml, $, dataUrl, quantFetchJson,
 // VIEWS, lineSvgHtml and tlTradeId from that scope. ES5 only.
 import { ENGINES, ENGINE_IDS, FLAGSHIP } from '../../lib/engines/config.mjs';
+import { SITE_GAPS } from '../../lib/site-gaps.mjs';
 
 export const ENGINE_TABS = Object.freeze([
   { id: FLAGSHIP.id, name: FLAGSHIP.name, tag: FLAGSHIP.tag },
@@ -65,6 +66,7 @@ export function renderEnginesJs() {
   return `
   // ---- Strategy engines (their own Owner page) ------------------------------
   var ENG_TABS = ${JSON.stringify(ENGINE_TABS)};
+  var ENG_SITE_GAPS = ${JSON.stringify(SITE_GAPS)};
   var ENG_SUBS = [['now', 'Now'], ['record', 'Track record'], ['learn', 'Setups and learning'], ['history', 'History test'], ['webull', 'Webull paper']];
   var ENG_HIST = [['live', 'As the engine runs', 'Shadow-start setups held back and the learning rules switched on: the closest read of how the engine runs today.', 'shadow-start setups held back, learning on'], ['held', 'Learning off', 'Shadow-start setups held back, learning rules off.', 'shadow-start setups held back, no learning'], ['raw', 'Every setup', 'Every setup trading from day one and no learning: the unpicked read.', 'every setup from day one, no learning']];
   var ENG_ENV = [['rates', 'Fed policy'], ['inflation', 'Inflation'], ['conditions', 'Financial conditions'], ['curve', 'Yield curve'], ['vix', 'VIX level'], ['recession', 'Economy']];
@@ -106,6 +108,24 @@ export function renderEnginesJs() {
   // Chart axis day: "Aug 10" (with the year when the points span more than one).
   function engAxisDay(iso, withYear){ var m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(String(iso || '')); if (!m) return String(iso || ''); return ENG_MONTHS[+m[2] - 1] + ' ' + (+m[3]) + (withYear ? " '" + m[1].slice(2) : ''); }
   function engAxisEvery(n){ var narrow = typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 560; return Math.max(1, Math.ceil(n / (narrow ? 3 : 6))); }
+  // Days the site was down (lib/site-gaps.mjs, 2026-12-24): a dated label
+  // beside the numbers they touch. It changes no number.
+  function engGapAt(iso){
+    var t = Date.parse(iso || '');
+    return isFinite(t) ? ENG_SITE_GAPS.filter(function(g){ return t >= Date.parse(g.startIso) && t < Date.parse(g.endIso); })[0] || null : null;
+  }
+  // rows: only the gaps in which one of these trades was opened or closed; no
+  // rows = every gap. picks: the Top Picks wording, for the Track Record's Real
+  // fills view (app-js.mjs), where a pick opened in a gap may have no row at all.
+  function engGapNote(rows, picks){
+    return ENG_SITE_GAPS.filter(function(g){
+      return !rows || rows.some(function(t){ return engGapAt(t.entryDate || t.engineEntryIso) === g || engGapAt(t.exitDate || t.engineExitIso) === g; });
+    }).map(function(g){
+      return '<p class="evb-note eng-gap"><b>Gap, ' + escapeHtml(g.label) + ':</b> the site was down from ' + escapeHtml(g.from) + ' to ' + escapeHtml(g.until) + ', so no order reached Webull. ' + (picks
+        ? 'Top Picks kept its own record. A pick opened then was never bought at Webull and may have no row here. It still counts on the Track Record.'
+        : 'The engines kept trading on their own record. Trades they opened then were never bought at Webull and still count on the engine record. Trades they closed then were sold at Webull only after the site came back, so the Webull result can differ.') + '</p>';
+    }).join('');
+  }
   function engCell(k){ return ENG_CELL[k] || String(k || '—'); }
   function engCap(s){ s = String(s == null ? '' : s); return s ? s.charAt(0).toUpperCase() + s.slice(1) : '—'; }
   function engSide(s){ return s === 'put' ? '<span class="eng-side eng-put">Put</span>' : '<span class="eng-side eng-call">Call</span>'; }
@@ -279,7 +299,7 @@ function engEvidenceNote(t){
     }
     var w = opWb.by[id];
     if (!w) return '<span class="crd-dim">Not sent</span>';
-    var st = ENG_MIRROR_STATE[w.state] || engCap(w.state);
+    var st = w.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[w.state] || engCap(w.state);
     return engFillHtml(w) + '<div class="crd-dim">' + escapeHtml(st) + (w.paperPnlPct != null && isFinite(w.paperPnlPct) ? ' · ' + (w.paperPnlPct > 0 ? '+' : '') + Number(w.paperPnlPct).toFixed(1) + '%' : '') + '</div>';
   }
   var OP_WB_RANK = { filled: 0, partial: 1, pending: 2, shared: 3, missed: 4, 'not-bought': 5 };
@@ -678,6 +698,7 @@ function engEvidenceNote(t){
     var arch = s.archived && s.archived.n ? '<p class="evb-note">' + s.archived.n + ' older trades are folded into totals (' + s.archived.wins + ' wins, ' + s.archived.losses + ' losses, ' + engUsd(s.archived.sumUsd) + ' at their sizes) and are not in the tables below.</p>' : '';
     var more = (e.closedTotal || 0) > (e.closed || []).length ? '<p class="evb-note">Showing the newest ' + (e.closed || []).length + ' of ' + e.closedTotal + ' closed trades. The Export menu has the full record.</p>' : '';
     return '<p class="evb-lead">This record belongs to ' + escapeHtml(e.name) + ' only. It is kept apart from the Top Picks Track Record and from every other engine. Results are modeled from option marks at each run, like the Top Picks record; the Webull paper tab shows what the paper account actually filled.</p>' +
+      engGapNote((e.open || []).concat(e.closed || [])) +
       engStatKpis(s, [['Largest drop', s.maxDrawdownUsd ? '−$' + Number(s.maxDrawdownUsd).toLocaleString('en-US') : '—', 'Largest fall from a peak of the running total']]) +
       engCurveHtml(s.curve, e.name + ' running total in dollars') +
       (e.sharesStats ? slpSection('eng-shares', 'Share trades', '<p class="evb-note">Setups that buy stock instead of a call, scored on their own: results are % of the share price after 0.1% costs, so they are never mixed into the option win rate and average above. The closed-trades table below lists both kinds (the Shares badge marks these).' + (e.sharesStats.archived && e.sharesStats.archived.n ? ' ' + e.sharesStats.archived.n + ' older share trades are folded into totals.' : '') + '</p>' +
@@ -987,6 +1008,7 @@ function engEvidenceNote(t){
   function engCoreRecordHtml(e, d){
     var s = e.sharesStats || {};
     return '<p class="evb-lead">This record belongs to ' + escapeHtml(e.name) + ' only. Each row is one holding from the month it was bought to the month a check swapped it out, in % of the share price after 0.1% costs a round trip.</p>' +
+      engGapNote((e.open || []).concat(e.closed || [])) +
       engShareKpis(s, [['Open now', (s.open || 0) + ' (' + engUsd(s.openUsd) + ')', 'Unrealized on the latest prices'], ['Largest drop', s.maxDrawdownUsd ? '−$' + Number(s.maxDrawdownUsd).toLocaleString('en-US') : '—']], 'core') +
       engCurveHtml(s.curve, e.name + ' running total in dollars') +
       slpSection('eng-closed', 'Closed holdings', engClosedTable(e, d)) +
@@ -1134,7 +1156,7 @@ function engEvidenceNote(t){
     var w = by[t.tradeId];
     if (!w) return '<span class="crd-dim">Not sent</span>';
     var res = w.paperPnlPct != null ? '<div class="crd-dim">Webull ' + engPnl(w.paperPnlPct) + '</div>' : '';
-    return engFillHtml(w) + res;
+    return engFillHtml(w) + (w.fillOutcome === 'missed' && engGapAt(t.entryDate) ? '<div class="crd-dim">the site was down</div>' : '') + res;
   }
   function engAtWebullSort(t){ var by = engMirrorById(), w = by && by[t.tradeId]; return w ? (w.paperPnlPct != null ? w.paperPnlPct : -1e9) : -2e9; }
   var ENG_AT_WEBULL_TIP = 'What the shared Webull paper account filled for this trade (filled, partly filled or missed) and its paper result. Not sent = the trade predates the mirror, was kept off it by a switch, or the mirror has not run since.';
@@ -1142,12 +1164,12 @@ function engEvidenceNote(t){
   function engMirrorTable(rows, withEngine){
     var cols = [
       { label: 'Trade', cell: function(t){ var px = engOrderPrefix(t); return '<b>' + escapeHtml(t.symbol || '') + '</b> ' + (t.instrument === 'stock' ? '<span class="eng-side eng-shr">Shares</span>' : engSide(t.side)) + '<div class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</div>' + (t.setup ? '<div class="crd-dim">' + escapeHtml(engWbSetupName(t)) + '</div>' : '') + (px ? '<div class="crd-dim" title="The first letters of this trade’s order IDs at Webull. Orders sent before November 16, 2026 start with plain ms.">Webull order IDs start ' + escapeHtml(px) + '</div>' : ''); }, sort: function(t){ return t.tradeId; } },
-      { label: 'State', cell: function(t){ return escapeHtml(ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
+      { label: 'State', cell: function(t){ return escapeHtml(t.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.saleWaits ? ' ' + engPill('Your open order', 'evb-s-unclear') : '') + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
       { label: 'Webull fill', cell: function(t){ return engFillHtml(t); }, sort: function(t){ return t.fillOutcome; } },
       { label: 'Position', cell: function(t){ return escapeHtml(String(t.legs || '').replace(/^BUY /, '')); }, nosort: true },
       { label: 'Entry', num: true, cell: function(t){ return (t.fillPrice == null ? '—' : engMoney(t.fillPrice)) + (t.engineEntryPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineEntryPrice) + (t.fillPrice != null && t.entryDiffPct != null ? ' (' + slpPts(t.entryDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.fillPrice; } },
       { label: 'Exit', num: true, cell: function(t){ return (t.closeFillPrice == null ? '—' : engMoney(t.closeFillPrice)) + (t.engineExitPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineExitPrice) + (t.closeFillPrice != null && t.exitDiffPct != null ? ' (' + slpPts(t.exitDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.closeFillPrice; } },
-      { label: 'Paper result', num: true, cell: function(t){ return engPnl(t.paperPnlPct) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
+      { label: 'Paper result', num: true, cell: function(t){ return (t.saleBlocked && t.state === 'closed' ? '<span class="crd-dim" title="This sale was held up at Webull, so its price says how long it waited, not how the engine did. It is in no average.">not counted</span>' : engPnl(t.paperPnlPct)) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
       { label: 'Notes', cell: function(t){ var sc = t.sharedContract; return (sc ? '<div class="eng-shared">Held by ' + escapeHtml(engName(sc.heldBy || 'flagship')) + (sc.heldById ? ' (' + escapeHtml(sc.heldById) + ')' : '') + '</div>' : '') + ((t.sharedWith || []).length ? '<div class="eng-shared eng-shared-holder">Also on: ' + t.sharedWith.map(function(x){ return escapeHtml(engName(x.source || 'flagship')) + (x.tradeId ? ' (' + escapeHtml(x.tradeId) + ')' : ''); }).join(', ') + '</div>' : '') + (t.note ? '<div class="crd-dim">' + escapeHtml(t.note) + '</div>' : ''); }, nosort: true },
     ];
     if (withEngine) cols.splice(1, 0, { label: 'Made by', cell: function(t){ return escapeHtml(t.madeBy || engName(t.engine)); }, sort: function(t){ return t.engine; } });
@@ -1175,7 +1197,7 @@ function engEvidenceNote(t){
     var gaps = rows.filter(function(t){ return t.fillPrice != null && t.entryDiffPct != null && isFinite(t.entryDiffPct); });
     var usd = 0, usdN = 0; done.forEach(function(t){ var u = engWbUsd(t); if (u != null) { usd += u; usdN++; } });
     return { sent: rows.filter(function(t){ return t.fillOutcome !== 'shared' && t.fillOutcome !== 'not-bought'; }).length, filled: n('filled') + n('partial'), missed: n('missed'),
-      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null; }).length, closed: done.length,
+      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null && !(t.saleBlocked && t.state === 'closed'); }).length, closed: done.length,
       win: done.length ? done.filter(function(t){ return Number(t.paperPnlPct) > 0; }).length / done.length : null,
       paper: avg(both, 'paperPnlPct'), engine: avg(both, 'enginePnlPct'), paperAll: avg(done, 'paperPnlPct'), usd: usdN ? usd : null, gap: avg(gaps, 'entryDiffPct') };
   }
@@ -1244,7 +1266,11 @@ function engEvidenceNote(t){
     var avgPaper = done.length ? done.reduce(function(a, t){ return a + Number(t.paperPnlPct); }, 0) / done.length : null;
     var state = !m.enabled ? engPill('Mirror off', 'evb-s-fail') : m.enginesMirror === false ? engPill('Engine trades not being added (ENGINES_MIRROR is off)', 'evb-s-collect') : engPill('Mirror on', 'evb-s-pass');
     var issues = ((m.health && m.health.issues) || []).filter(function(i){ return id === 'all' || /ENGINE|MIRROR|RECONCIL|ORDER|LOCK/.test(i.code || ''); });
-    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' + sizeLine +
+    // A sale that waits for the Owner's own order, or that Webull refuses
+    // (2026-12-24): the reason up here too, not only in the table's last column.
+    var stuck = rows.filter(function(t){ return (t.saleWaits || t.saleRefused) && t.note; });
+    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' +
+      (stuck.length ? '<ul class="eng-notes eng-stuck">' + stuck.map(function(t){ return '<li><b>' + escapeHtml(t.symbol || '') + '</b> <span class="crd-dim">' + escapeHtml(t.madeBy || engName(t.engine)) + '</span>: ' + escapeHtml(t.note) + '</li>'; }).join('') + '</ul>' : '') + sizeLine + engGapNote(rows) +
       slpKpis([
         ['Orders tracked', String(rows.length)],
         ['Filled', String(byOut('filled')), 'Every contract or share asked for was bought'],
@@ -1496,7 +1522,7 @@ function engEvidenceNote(t){
       if ((hl.thinBars || []).length) miss.push('too little price history: ' + hl.thinBars.map(escapeHtml).join(', '));
       if ((hl.staleBars || []).length) miss.push('price history out of date: ' + hl.staleBars.map(escapeHtml).join(', '));
       if ((hl.badInput || []).length) miss.push('input could not be read (left out this run only): ' + hl.badInput.map(function(r){ return escapeHtml(r.symbol); }).join(', '));
-      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnTasty || []).length ? ' Report date and time from tastytrade (neither the main source nor Webull had one; same use): ' + hl.earnTasty.map(escapeHtml).join(', ') + '.' : '') + ((hl.tastyIv || []).length ? ' Options cheap or rich read from the tastytrade past-year IV percentile (our own IV history is still short): ' + hl.tastyIv.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
+      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnTasty || []).length ? ' Report date and time from tastytrade (neither the main source nor Webull had one; same use): ' + hl.earnTasty.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnDisputed || []).length ? ' Another source has the next report on an earlier day than ours, so the engines keep away from the earlier day and open no trade for it: ' + hl.earnDisputed.map(escapeHtml).join(', ') + '.' : '') + ((hl.tastyIv || []).length ? ' Options cheap or rich read from the tastytrade past-year IV percentile (our own IV history is still short): ' + hl.tastyIv.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
     }
 
     var R = d.research, hist = '';
@@ -1667,6 +1693,7 @@ function engEvidenceNote(t){
     var histHtml = ref ? '<p class="evb-note">The same sleeves in the ' + escapeHtml(String(ref.from || '').slice(0, 4)) + ' to ' + escapeHtml(String(ref.to || '').slice(0, 4)) + ' history test on real option prices (Cboe implied volatility where an index exists). ' + (hb ? 'The whole book: Sharpe ' + slpNum(hb.sharpe, 2) + (hb.halves ? ' (' + slpNum(hb.halves[0], 2) + ' and ' + slpNum(hb.halves[1], 2) + ' by half)' : '') + ', about ' + slpNum(hb.effectiveBets, 1) + ' separate bets across ' + (hb.sleeves || 0) + ' sleeves. ' : '') + 'Aggregates only.</p>' + (hrows ? slpTable([['Sleeve'], ['Trades', 1], ['A year', 1], ['Return a trade', 1], ['Win rate', 1], ['t value', 1], ['Sharpe', 1], ['Worst drop', 1], ['First / second half', 1, 'Return a trade in each half of the test']], hrows) : '') : '<p class="hint">The history reference file is not in this build.</p>';
 
     return '<p class="evb-lead">How each engine is doing on its own, from its closed trades. The numbers are the live record only: closed trades, realized dollars on the day each trade closed. Measurement only; nothing here sizes or opens a trade.</p>' +
+      engGapNote() +
       slpSection('eng-sc-main', 'Each engine' + (sc.from ? ' (since ' + escapeHtml(engDay(sc.from)) + ')' : ''), main) +
       slpSection('eng-sc-parts', 'Options, shares and paper trials apart', partsHtml + '<p class="evb-note">Trades, return a trade, win rate and dollars. They are different units, so they are kept apart.</p>') +
       slpSection('eng-sc-tape', 'By the market tape at entry', tapeHtml) +

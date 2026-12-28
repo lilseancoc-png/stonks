@@ -453,7 +453,7 @@ export function renderQuantLabsJs() {
   function renderQuantLabs(){
     var root = $('quant-labs-root'); if (!root) return;
     var d = qlState.data;
-    if (!d){ root.innerHTML = '<p class="hint">' + (qlState.error ? 'The labs could not be loaded (' + escapeHtml(qlState.error) + '). Every full build writes them; the first one after this deploys creates the file.' : 'Loading…') + '</p>'; return; }
+    if (!d){ stateInto(root, qlState.error === 'not written yet' ? 'empty' : qlState.error ? 'failed' : 'loading', { name: 'Quant labs', detail: qlState.error === 'not written yet' ? 'It is written by every full build.' : qlState.error, retry: qlState.error && function(){ loadQuantLabs(true); } }); return; }
     var tab = qlTabNow();
     var body = tab === 'odds' ? qlOddsHtml(d) : tab === 'calibration' ? qlCalibrationHtml(d) : tab === 'factors' ? qlFactorsHtml(d) : tab === 'vol' ? qlVolHtml(d) : tab === 'filings' ? qlFilingsHtml(d) : tab === 'registry' ? qlRegistryHtml(d) : qlSummaryHtml(d);
     root.innerHTML = vnTabsHtml(QL_TABS, tab, 'data-ql-tab') + '<div class="ql-body slp-section">' + body + '</div>' +

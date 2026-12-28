@@ -20,6 +20,9 @@ assert.doesNotMatch(
   "weekly routing must not combine an immutable cron hour with the delayed runner's calendar date",
 );
 
+assert.doesNotMatch(weekly, /^concurrency:/m, "the companion slot's no-op run must not enter the shared data queue");
+assert.match(weekly, /\n  refresh:\n[\s\S]*?\n    concurrency:\n      group: stonks-data-commit\n      cancel-in-progress: false\n    steps:/, "the refresh job itself still takes its turn in the shared data queue");
+
 assert.ok(!existsSync(new URL("../.github/workflows/overnight-preopen.yml", import.meta.url)), "the pre-open call is saved only by the 09:00 ET daily.yml run");
 
 const daily = workflow("daily.yml");

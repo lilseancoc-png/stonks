@@ -25,6 +25,17 @@ Webull does: Webull's keys are held only by the site.
 | `archive-export.mjs` on the Mac (Sundays) | Copies the store as usual. The receipt cannot be sent, so the store clears nothing | None needed; the next Sunday sends it |
 | `update-checker.yml` | Runs, and turns red once a day while the site is down (docs/update-checker.md "Site-down alarm") | That red run is the signal |
 
+### The gap label
+
+`lib/site-gaps.mjs` lists the days the site was down (first: December 17 to 23,
+2026). The Strategy engines page prints each gap on the Scorecard, and on the
+Track record and Webull paper tabs of every engine with a trade opened or
+closed inside it. The Track Record's Real fills view says it for Top Picks,
+because a pick opened in a pause can be missing from the Webull log altogether.
+It is a label only. Trades the engines opened in a pause stay on their record
+and count (Owner, 2026-12-22 and 2026-12-24), and no Top Picks result changes.
+After another pause, add a row with its start and end.
+
 ### The outage list
 
 `scripts/outage-list.mjs` reads the saved Webull log and the two records and

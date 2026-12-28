@@ -78,6 +78,7 @@ import {
   STATE_COOKIE,
   SESSION_TTL_SEC,
 } from "../../lib/session.mjs";
+import { metered } from "../../lib/cpu-meter.mjs";
 
 const DISCORD_AUTHORIZE = "https://discord.com/api/oauth2/authorize";
 const TOKEN_URL = "https://discord.com/api/oauth2/token";
@@ -149,7 +150,7 @@ export function mcpRouteOf(req) {
 // Owner Settings "Live site" switches (lib/owner-settings.mjs) can only turn
 // a feature OFF on top of the Vercel env. Read for the few actions they gate,
 // cached for 30 seconds per warm instance; a failed read keeps the Vercel env.
-const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
+const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOARD", "SPORTS_REFRESH_ONLY", "SPORTS_MCP_SLATE", "SPORTS_LINE_HISTORY", "SPORTS_KALSHI_PROPS", "SPORTS_STALE_LINE", "SPORTS_NBA_LOOSE_FLOOR", "SPORTS_NBA_LINEUP_FALLBACK", "SPORTS_NBA_OFFICIAL_INJURIES", "SPORTS_BOOK_GRID", "SPORTS_UNDERDOG", "SPORTS_PICKEM_APPS", "SPORTS_PROPLINE_BUDGET", "SPORTS_PM_GAMES", "SPORTS_PM_PROPS", "SPORTS_PM_FUTURES", "SPORTS_PM_SIGNALS", "SPORTS_SLEEPER", "SPORTS_WEATHER", "SPORTS_BEST_BETS", "SPORTS_OUTLIER_BOOK", "SPORTS_DISTRIBUTIONS", "SPORTS_PLAYER_WIDTH", "SPORTS_AI_NOTES", "SPORTS_PAYOUT_COMPARE", "SPORTS_BOOK_STUDY", "MCP_ENABLED", "MCP_PUBLIC_ACCESS", "WEBULL_MIRROR", "WEBULL_SHARES", "WEBULL_QTY", "WEBULL_PICKS_SIZING",
   // The core catch-up (2026-12-02, lib/webull-mirror.mjs coreCatchUpOk).
   "WEBULL_CORE_CATCHUP",
   "WEBULL_CONTRACT_CHECK", "WEBULL_REAL_FEES", "WEBULL_STOCK_QUOTES",
@@ -166,6 +167,9 @@ const SITE_SWITCH_KEYS = ["CONTACT_ENABLED", "SPORTS_ENABLED", "SPORTS_SAVED_BOA
   // A sale Webull keeps refusing holds only its own stock (2026-12-22,
   // lib/webull-mirror.mjs saleReviewOnly).
   "WEBULL_SALE_HOLD",
+  // The Owner's own open sell orders looked at before an engine's sale
+  // (2026-12-24, lib/owner-trades.mjs ownerSellReader).
+  "WEBULL_OWNER_ORDERS",
   // The Owner's own hand-placed trades (2026-11-29, lib/owner-trades.mjs).
   "OWNER_TRADES",
   // The Owner's P/L kept out of the engines' account value (2026-12-07).
@@ -224,7 +228,22 @@ async function applySiteSwitches(req, action) {
   syncSiteSwitches(siteSwitchCache.overrides);
 }
 
-export default async function handler(req, res) {
+// The part of the site a request belongs to, for the server time meter. The
+// address is a visitor's own text, so only names listed here are kept; the
+// rest count as "other" (cpu-meter-smoke compares the lists with the code).
+const METER_ACTIONS = new Set(["discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
+const METER_SPORTS = new Set(["status", "board", "game", "players", "player", "leaders", "teams", "journal", "props", "props-record", "nba-research", "line-history", "book-grid", "book-accuracy", "book-study", "futures", "best-bets", "distribution", "weather", "lines", "evaluate", "save-entry", "revise-entry", "nba-pair", "nba-slate-payout", "compare-payouts"]);
+export function meterPart(req) {
+  const q = req.query || {}, action = mcpRouteOf(req)?.action || q.action;
+  if (action !== "me") return METER_ACTIONS.has(action) ? action : "other";
+  if (q.checker != null) return "update checker";
+  if (q.sports != null) return METER_SPORTS.has(q.sports) ? `sports ${q.sports}` : "sports other";
+  return q.data != null ? "site data" : "sign-in check";
+}
+
+export default metered(meterPart, handler);
+
+async function handler(req, res) {
   const mcpRoute = mcpRouteOf(req);
   await applySiteSwitches(req, mcpRoute?.action || req.query?.action);
   switch (mcpRoute?.action || req.query?.action) {
@@ -489,14 +508,36 @@ async function me(req, res) {
   if (!process.env.SESSION_SECRET) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
   const session = await getSession(req).catch(() => null);
   if (!session) return res.status(200).json({ authed: false, enabled, trackRecord: false, topPicks: false });
-  return res.status(200).json({
+  const answer = {
     authed: true,
     enabled,
     name: session.name || null,
     sub: session.sub || null,
     trackRecord: session.tr === true,
     topPicks: session.tp === true,
-  });
+  };
+  // The Owner's one start-up read: the same answer plus the files and small
+  // reads every Owner page needs (lib/owner-boot.mjs). Any problem answers the
+  // plain session check, and the page asks for each part itself.
+  if (enabled && answer.trackRecord && answer.topPicks && req.method === "GET") {
+    try {
+      const boot = await import("../../lib/owner-boot.mjs");
+      const want = boot.bootWanted(req);
+      if (want && boot.ownerBootEnabled()) {
+        const [{ store }, checker] = await Promise.all([import("../../lib/datastore.mjs"), import("../../lib/update-checker-http.mjs")]);
+        const body = await boot.ownerBootBody({
+          req, session: answer, want, store,
+          handlers: { "owner-controls": ownerControlsRoute, "owner-watchlist": ownerWatchlist, "checker-summary": checker.handleUpdateChecker },
+        });
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.statusCode = 200;
+        return res.end(body);
+      }
+    } catch (err) {
+      console.error("owner boot failed", { message: String(err?.message || err) });
+    }
+  }
+  return res.status(200).json(answer);
 }
 
 // --- private picks feed ------------------------------------------------------
@@ -1418,7 +1459,7 @@ async function ownerTradesRoute(req, res) {
     const view = ot.ownerTradesView(ot.readOwnerRecord(recBuf), { enabled: envOn(process.env.OWNER_TRADES), notes, ledger, journal,
       nameOf: (k) => ENGINES[k]?.name || String(k) });
     const alerts = rawLedger?.reconciliation?.ownerAlerts;
-    return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 200)) : [] });
+    return res.status(200).json({ ...view, ownerAlerts: Array.isArray(alerts) ? alerts.slice(0, 20).map((a) => String(a).slice(0, 320)) : [] });
   } catch (err) {
     console.error("owner trades failed", { message: String(err?.message || err) });
     // Saved, but the page view could not be built: say so, and the page reloads.
@@ -1883,9 +1924,8 @@ async function webullMirror(req, res) {
       // leaves `owner` null: the mirror then runs exactly as before.
       // If this run's read or save fails, the last saved record still
       // explains what the Owner was already known to hold.
-      let owner = null, ownerScan = null, ownerParts = null;
+      let owner = null, ownerScan = null, ownerParts = null, ot = null, known = null, ownerSells = null;
       if (envOn(process.env.OWNER_TRADES)) {
-        let ot = null, known = null;
         try {
           ot = await import("../../lib/owner-trades.mjs");
           const nowMs = Date.now(), prev = ot.readOwnerRecord(await store.rawGet(ot.OWNER_TRADES_KEY), new Date(nowMs).toISOString());
@@ -1908,9 +1948,12 @@ async function webullMirror(req, res) {
         // The Owner's P/L, so the engines' account value leaves it out
         // (2026-12-07, Owner Settings NAV_WITHOUT_OWNER). No record: none.
         try { ownerParts = ot && known ? ot.ownerPnlParts(known) : null; } catch { ownerParts = null; }
+        // Before a sale: does an open order of the Owner's hold what the site
+        // is about to sell (2026-12-24, Owner Settings WEBULL_OWNER_ORDERS)?
+        if (ot && envOn(process.env.WEBULL_OWNER_ORDERS)) ownerSells = ot.ownerSellReader({ accountId: WEBULL_PAPER_ACCOUNT_ID, record: known });
       }
       const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
-        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner,
+        sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner, ownerSells,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.
         execution: { exitChase: envOn(process.env.WEBULL_EXIT_CHASE), restingStops: envOn(process.env.WEBULL_SHARE_GUARD),
@@ -1927,6 +1970,13 @@ async function webullMirror(req, res) {
         // Owner's own P/L (2026-12-07; lib/owner-trades.mjs ownerPnlAtMarks).
         ownerNav: { on: envOn(process.env.NAV_WITHOUT_OWNER), parts: ownerParts } });
       if (ownerScan) summary.ownerScan = ownerScan;
+      // An old order of the Owner's found filled or ended goes into their
+      // record. The run is done: a lost lease only means it is not written.
+      const found = known ? ownerSells?.updates() || [] : [];
+      if (found.length) {
+        try { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(ot.applyOrderUpdates(known, found))); }
+        catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
+      }
       // Counts and the session name only (this reply reaches a public log).
       if (sessionPass) summary.enginesSession = sessionPass;
       if (Object.keys(stockEvents).length) summary.webullData = { ...(summary.webullData || {}), ...stockEvents };

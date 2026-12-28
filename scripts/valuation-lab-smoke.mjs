@@ -214,6 +214,27 @@ ok(valuationLabEnabled({}) && valuationLabEnabled({ VALUATION_LAB: "1" }) && !va
   ok(out.ai_calls === 0 && out.results.read.headline.length > 20, "zero AI calls, read included");
   ok(Array.isArray(out.results.rate_growth_grid.rows) && out.results.top_drivers.length > 0, "grid and drivers");
   await assert.rejects(() => tool.run(ctx(true), { symbol: "ZZZZ" }), /no valuation row|coverage/); checks++;
+  // A full answer can pass what an AI app reads in one go (2026-12-26): the
+  // long parts are shortened, least needed first, and the answer says which.
+  const { fitResults, VALUE_SECTIONS } = await import("../lib/mcp/valuation-tools.mjs");
+  ok(!out.warnings.some((w) => /^TRIMMED/.test(w)), "a short answer is not cut");
+  const big = structuredClone(payload), long = (id) => `${id} `.padEnd(900, "x");
+  const bigRow = Array.isArray(big.rows) ? big.rows.find((r) => r.symbol === "MEGA") : big.rows.MEGA;
+  bigRow.explain = { summary: "s", attribution: { beta: 1 }, lenses: Object.fromEntries(["a", "b", "c", "d"].map((k) => [k, { label: k, stance: "up", factors: Array.from({ length: 15 }, (_, i) => ({ label: `f${i}`, pull: "up", text: long(`t${k}${i}`), evidence: long(`e${k}${i}`), source: "s" })), blind: [{ what: long(`b${k}`) }] }])) };
+  big.explainHoles = { names: 80, missing: [], notCollected: Array.from({ length: 12 }, (_, i) => ({ what: long(`h${i}`), why: long(`w${i}`) })) };
+  const bigStore = { get: async (k) => (k === VALUATION_LAB_KEY ? Buffer.from(JSON.stringify(big)) : null) };
+  const ask = (args) => tool.run({ principal: { owner: true }, store: bigStore, now: () => Date.parse("2026-11-17T17:00:00Z") }, { symbol: "MEGA", ...args });
+  const cut = await ask({});
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  const warn = cut.warnings.find((w) => /^TRIMMED/.test(w));
+  ok(warn && /data_holes/.test(warn) && /why_priced_here/.test(warn) && bytes(cut) <= 48_000, `cut to fit: ${bytes(cut)} bytes, ${warn}`);
+  ok(cut.results.why_priced_here.lenses.a.factors.length === 15 && cut.results.why_priced_here.lenses.a.factors[0].reading.length === 160, "every factor stays, its text is shortened");
+  for (const k of ["modeled_value", "inputs", "methods", "rate_growth_grid", "top_drivers", "range_of_outcomes"]) if (k in out.results) assert.deepEqual(cut.results[k], (await tool.run(ctx(true), { symbol: "MEGA" })).results[k], k + " is never cut");
+  checks++;
+  const holesKept = await ask({ sections: ["data_holes"] });
+  ok(holesKept.results.data_holes.not_collected[0].why === long("w0"), "a part asked for by name is cut last");
+  ok(VALUE_SECTIONS.every((k) => k in out.results), "every part that can be cut is a part of the answer: " + VALUE_SECTIONS.filter((k) => !(k in out.results)));
+  assert.deepEqual(fitResults({ a: 1, story: { stats: long("s") } }, { maxBytes: null }).cut, []); checks++;
 }
 
 // ---- Round 2: new methods, dials, environments, range, story ----------------

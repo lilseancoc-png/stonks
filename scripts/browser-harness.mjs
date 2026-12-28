@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { coverProblems } from './cover-check.mjs';
+import { bootWanted, ownerBootBody } from '../lib/owner-boot.mjs';
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -16,6 +17,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 // mode.data: Map/object key -> payload | (key) => payload | null (404).
 // mode.failData / mode.failApi: every /data and /api request answers 503.
 // mode.owner(): whether /api/auth/me reports the Owner session.
+// mode.boot: also answer the one Owner start-up read (lib/owner-boot.mjs), as
+// the live site does; without it every part falls back to its own request.
 // mode.api(url, req): payload for one /api route | null (404) | undefined (default handling).
 export async function startSiteServer(mode = {}) {
   const asks = { data: [], api: [] };
@@ -36,7 +39,15 @@ export async function startSiteServer(mode = {}) {
       if (typeof mode.api === 'function') { const custom = await mode.api(url, req); if (custom !== undefined) return custom === null ? json({ error: 'Not found' }, 404) : json(custom); }
       if (url.pathname === '/api/auth/me') {
         const owner = typeof mode.owner === 'function' ? mode.owner() : !!mode.owner;
-        return json(owner ? { enabled: true, authed: true, authenticated: true, trackRecord: true, topPicks: true, user: { name: 'Synthetic owner' } } : { enabled: true, authed: false, authenticated: false });
+        const session = owner ? { enabled: true, authed: true, authenticated: true, trackRecord: true, topPicks: true, user: { name: 'Synthetic owner' } } : { enabled: true, authed: false, authenticated: false };
+        const want = owner && mode.boot && !mode.failData ? bootWanted(req) : null;
+        if (!want) return json(session);
+        const read = async (key) => (typeof mode.data === 'function' ? mode.data(key) : mode.data instanceof Map ? mode.data.get(key) : mode.data?.[key]);
+        const part = (path) => async (_q, out) => { const v = typeof mode.api === 'function' ? await mode.api(new URL(path, 'http://127.0.0.1'), req) : null; return v ? out.status(200).json(v) : out.status(404).json({}); };
+        const body = await ownerBootBody({ req, session, want, store: { get: async (key) => { const v = await read(key); return v == null ? null : JSON.stringify(v); } },
+          handlers: { 'owner-controls': part('/api/auth/owner-controls'), 'owner-watchlist': part('/api/auth/owner-watchlist'), 'checker-summary': part('/api/auth/me?checker=summary') } });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(body);
       }
       if (req.method === 'POST') return json({ error: 'read-only' }, 405);
       return json({});

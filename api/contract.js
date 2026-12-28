@@ -13,8 +13,9 @@
 // marketState } — the same shape fetchContract emits.
 
 import { fetchContract, isValidSymbol } from "../lib/yahoo.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // NOT gated behind PORTFOLIO_ENABLED: unlike the Supabase-backed portfolio
   // endpoints, this is a pure Yahoo proxy with no auth surface, and the Top
   // Picks tab's "Check a position you hold" tool calls it for live marks on
@@ -72,3 +73,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "contract unavailable" });
   }
 }
+
+export default metered("contract", handler);

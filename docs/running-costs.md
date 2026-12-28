@@ -37,8 +37,8 @@ because of it.
 
 AI is the only cost that changes with use. Every call is priced as it happens
 from the token counts the provider returns, at list prices (`estimateAiBucketCost`
-in `scripts/build.mjs`: Claude Sonnet 5.5 $2 / $10 and Haiku 5.5 $0.10 / $0.50
-per million input / output tokens, cached reads at the cache rate, web searches
+in `scripts/build.mjs`: Claude Sonnet 5.5 and 5.6 $2 / $10, Haiku 5.5 $0.10 / $0.50
+per million input / output tokens (thinking counts as output), cached reads at the cache rate, web searches
 $0.01; Gemini at Google's paid rates).
 
 - `recordAiUsage` adds each call's cost to its US Eastern day in the usage

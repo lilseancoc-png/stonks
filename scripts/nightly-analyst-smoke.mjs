@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import {
   ANALYST_KEY, ANALYST_CALL_TYPE, ANALYST_MODEL, ANALYST_LIMITS, analystSettings, analystDecision, flatRecord,
-  buildDayPack, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote, nightlyCap, readMessageStream,
+  buildDayPack, holdsOf, ANALYST_SYSTEM, packShape, analystUserText, parseNote, cleanNote, runAnalyst, mergeAnalystFile, parseAnalystFile, latestNote, nightlyCap, readMessageStream,
 } from "../lib/nightly-analyst.mjs";
 import { isPremiumKey, roleClaimForKey } from "../lib/premium-keys.mjs";
 import { OWNER_PAGE_IDS } from "../lib/owner-access-policy.mjs";
@@ -83,6 +83,17 @@ ok(!JSON.stringify(pack).includes("SECRET"), "no order, account or broker id rea
 eq(pack.engines.closed.map((t) => t.counted), [true, false], "void trades are marked not counted");
 eq(pack.engines.open[0].contract_structure, "single", "the contract is flattened");
 eq(pack.engines.open[0].optionPnlPct, 12.3457, "rounded");
+// A bullish stock trade is stored with side "call" and optionType "call" too.
+// Made-up symbols and round numbers.
+const vehicles = buildDayPack({ engines: { open: [
+  { symbol: "AAA", side: "call", instrument: "shares", contract: { structure: "shares", optionType: "call", shares: 10, mid: 100, usd: 1000 } },
+  { symbol: "BBB", side: "call", contract: { structure: "long", optionType: "call", strike: 100, qty: 1 } },
+  { symbol: "CCC", side: "put", contract: { structure: "long", optionType: "put", strike: 100, qty: 1 } },
+], closed: [] } }, { nowMs: EVENING }).pack.engines.open;
+eq(vehicles.map((t) => t.holds), ["stock", "call option", "put option"], "each engine trade says what it bought");
+eq(vehicles.map((t) => t.contract_optionType ?? null), [null, "call", "put"], "a stock trade carries no option type");
+eq([holdsOf({ side: "call" }), holdsOf(null)], [null, null], "nothing known, nothing claimed");
+ok(/side \(direction only/.test(ANALYST_SYSTEM) && /never from side/.test(ANALYST_SYSTEM), "the prompt says side is only the direction");
 eq(pack.aiSpend.days.map((d) => [d.d, d.usd]), [["2026-12-18", 3.1], ["2026-12-21", 2.75]], "today's live spend joins the history");
 eq(pack.aiSpend.budgetPerTradingDayUsd, 6, "the Owners' budget");
 eq(pack.webull.account.nav, 9990000, "account value rounded to a dollar");
@@ -116,11 +127,14 @@ eq(cleanNote(parseNote("no json here")), null, "no JSON, no note");
 eq(cleanNote({ headline: "h", findings: [] }), null, "no findings, no note");
 
 // --- the run, against a fake API -----------------------------------------------------
-function fakeApi(replies) {
+function fakeApi(replies, { deleteStatus = 200 } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), method: init.method, headers: init.headers, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
-    if (init.method === "DELETE") return new Response("{}", { status: 200 });
+    if (init.method === "DELETE") {
+      if (!deleteStatus) throw new TypeError("fetch failed");
+      return new Response("{}", { status: deleteStatus });
+    }
     if (String(url).endsWith("/v1/files")) return Response.json({ id: "file_1" });
     const r = replies.shift();
     if (r.httpStatus) return Response.json(r.body, { status: r.httpStatus });
@@ -178,6 +192,12 @@ const paused = { stop_reason: "pause_turn", container: { id: "cont_1" }, usage: 
   ok(!("thinking" in first.body) && !("temperature" in first.body), "no field Sonnet 5.5 refuses");
   eq([second.body.container, second.body.messages.length, second.body.messages[1].role], ["cont_1", 2, "assistant"], "the resume keeps the container and the paused turn");
   eq([del.method, del.url.endsWith("/v1/files/file_1")], ["DELETE", true], "the uploaded file is deleted after the run");
+  eq([up.body.get("expires_in_seconds"), run.fileDeleted], ["3600", true], "it also expires by itself after an hour, and the run says it was deleted");
+  ok(ANALYST_LIMITS.fileTtlSec * 1000 > ANALYST_LIMITS.runMs + 60_000 && ANALYST_LIMITS.fileTtlSec >= 3600, "the expiry outlives the longest run and is one the API takes");
+}
+for (const deleteStatus of [500, 0]) {
+  const run = await runAnalyst(pack, { apiKey: "k", fetchImpl: fakeApi([final], { deleteStatus }).fetchImpl, usageOf });
+  eq([run.status, run.fileDeleted], ["ok", false], "a delete that fails keeps the note and is reported");
 }
 {
   const api = fakeApi([final]);

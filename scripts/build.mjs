@@ -1,4 +1,4 @@
-import { sessionForDate, etClock } from "../lib/us-equity-calendar.mjs";
+import { sessionForDate, etClock, previousTradingDate } from "../lib/us-equity-calendar.mjs";
 import { isOwnershipBookKey } from "../lib/data-ownership.mjs";
 import { createOwnershipSecReader, expandOwnershipSubmissions, ownershipPrimaryUrl, ownershipNotice, ownershipRequestSignal } from "../lib/ownership-sec.mjs";
 import { packOwnershipBooks, ownershipBookClientFactory, retainOwnershipBooks } from "../lib/ownership-books.mjs";
@@ -72,7 +72,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import {
-  CLAUDE_INSIGHT_MODELS, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, createInsightClient, geminiFallbackEnabled,
+  CLAUDE_ANALYSIS_MODEL, CLAUDE_INSIGHT_MODELS, CLAUDE_WRITEUP_MODEL, INSIGHT_PROVIDER, INSIGHT_KEY_NAME, claudePacingOn, createInsightClient, geminiFallbackEnabled,
   geminiFallbackModel, hasInsightKey, insightModel, isClaudeModel, isOpenAiModel, openaiFallbackEnabled,
   openaiFallbackModel,
 } from "./insight-provider.mjs";
@@ -121,6 +121,7 @@ import { concentrationFacts, pickConcentration, CONCENTRATION_VERSION, CONCENTRA
 import { FILING_FLAGS_KEY, filingFlagsEnabled, refreshFilingFlags, buildFilingFlags } from "../lib/filing-flags.mjs";
 import { refreshCompanyCredit, companyCreditEnabled, COMPANY_CREDIT_KEY, isInvestmentGrade, creditFeed, creditLine, creditGateRead, creditFetchers } from "../lib/company-credit.mjs";
 import { refreshTastyMetrics, tastyEnabled, tastyOffPayload, tastyChecks, tastyIvFeed, tastyEarningsMap, chainsWithTastyEarnings, tastyGraderLine, tastyShadowLog, tastyShadowSummary, TASTY_METRICS_KEY } from "../lib/tastytrade.mjs";
+import { reportDateFeed, chainsWithDisputedReports } from "../lib/report-dates.mjs";
 import { schwabEnabled, schwabOffPayload, schwabFileIsThisRun, SCHWAB_FILE_KEY } from "../lib/schwab.mjs";
 import { fetchFinraMarketStructure, attachShortInterestToChains, chainPutCallTotals, impliedBorrowRate } from "../lib/market-structure.mjs";
 import { fedwatchAnchor } from "../lib/fedwatch-anchor.mjs";
@@ -128,6 +129,9 @@ import { MACRO_HISTORY_KEEP, VIX_RANK_WINDOW, macroLevelsFromBackdrop, macroLeve
 import { TREASURY_AUCTIONS_KEY, TREASURY_AUCTIONS_LOOKBACK_DAYS, TREASURY_AUCTIONS_BACKFILL_VERSION, TREASURY_AUCTIONS_BACKFILL_DAYS, treasuryAuctionsUrl, parseTreasuryAuctionRows, parseTreasuryAuctions, treasuryDirectUrl, parseTreasuryDirectRows, treasuryDirectNeeded, treasuryFallbackDue, emptyTreasuryAuctions, upsertTreasuryAuctions, treasuryAuctionsFetchedToday, summarizeTreasuryAuctions } from "../lib/treasury-auctions.mjs";
 import { marketStructureCalendarEvents, ipoListingsFrom, LOCKUP_SCHEDULES, unlockGateFeed } from "../lib/market-dates.mjs";
 import { buildFedLiquidity } from "../lib/fed-liquidity.mjs";
+// Market mood line on the Market mood page (lib/market-mood.mjs, 2026-12-24):
+// display only, no AI, no download. Off: MARKET_MOOD=0.
+import { marketMoodOn, moodSources, updateMoodRows, moodPayload } from "../lib/market-mood.mjs";
 import { buildMarketMap, MARKET_MAP_FILE, barsOf as marketMapBarsOf } from "../lib/market-map.mjs";
 import { runWideTier, wideTierEnabled, WIDE_TIER_KEY, WIDE_TIER_STATE_KEY, WIDE_QUOTE_FIELDS, WIDE_LIMITS, fetchWideListText, carryIntraday, unusualSymbols, barsFor as wideBarsFor } from "../lib/wide-tier.mjs";
 import { buildSiteSnapshot, nextSiteChanges, SITE_CHANGES_FILE } from "../lib/site-changes.mjs";
@@ -170,7 +174,7 @@ import { webullSettleMap } from "../lib/engines/webull-settle.mjs";
 import { refreshFilingText, refreshQuarterText } from "../lib/labs/filing-text.mjs";
 import { joinedRows as loopJoinedRows } from "../lib/self-loop/ledger.mjs";
 import { engineName as strategyEngineName, MACRO_ETFS as ENGINES_MACRO_ETFS } from "../lib/engines/config.mjs";
-import { buildSourceHealth, loadSourceHealth, readSourcePayloads, writeSourceHealth } from "../lib/source-health.mjs";
+import { buildSourceHealth, loadSourceHealth, readSourcePayloads, sourceIssueList, writeSourceHealth } from "../lib/source-health.mjs";
 import { collectStaleTickerCopies } from "../lib/stale-ticker-copy.mjs";
 import { buildDataHealthAlert, DATA_HEALTH_REPORT_FILE } from "../lib/data-health-alert.mjs";
 import { checkEngineFeeds, guardEngineInputs, dataChecksMode, dataChecksLearnedOn, compactChecks, feedsSwitchedOff, checkNewsEvents } from "../lib/data-checks.mjs";
@@ -208,7 +212,8 @@ import { buildSetupOdds, decidedTrades as setupDecidedTrades, oddsFor as setupOd
 import { createFileEvidenceStore, loadEvidenceWindow, runEvidenceRecord } from "../lib/evidence-record.mjs";
 import { ownerBriefCalendar, ownerBriefRunsOn } from '../lib/owner-market-brief.mjs';
 import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
-import { deskControls, webullFillSummary } from '../lib/owner-desk-state.mjs';
+import { deskControls, webullFillSummary, notAtWebullIds } from '../lib/owner-desk-state.mjs';
+import { deskRecent, sinceLookEnabled } from '../lib/since-look.mjs';
 import { BRIEF_ACCESS_POLICY_VERSION } from "../lib/public-data-policy.mjs";
 import { buildBriefExtendedHours, extendedSessionForKind } from "../lib/brief-extended-hours.mjs";
 import { EARNINGS_AFTER_HOURS_KEY, stampAfterHoursReads } from "../lib/earnings-after-hours.mjs";
@@ -5020,6 +5025,41 @@ export function ivHistorySessionDate(date) {
 export function ivHistorySessionEntries(entries) {
   return (entries || []).filter((e) => e && typeof e.date === "string" && ivHistorySessionDate(e.date));
 }
+// Bad saved readings (2026-12-26). On a thin chain one session's quotes can
+// price the 30-day options several times too high, and the reading then sits
+// in the stock's own history for 18 months, where the percentile, the mean and
+// the spread read it as real. A PAST reading is dropped only when it stands
+// 2.5 times above (or below) both the sessions before it and the sessions
+// after it, and those two agree with each other, so a real jump that lasts is
+// kept, and so is the newest reading until two later sessions disagree with
+// it. A 25-delta skew past 100 volatility points (the put side that far from
+// the call side) is a broken quote too: only the skew is removed.
+export const IV_HISTORY_SPIKE = Object.freeze({ ratio: 2.5, side: 3, minSide: 2, agree: 1.6, maxSkew: 1 });
+export function ivHistoryWithoutSpikes(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const R = IV_HISTORY_SPIKE;
+  const mid = (rows) => {
+    const v = rows.map((e) => Number(e?.iv)).filter((x) => x > 0).sort((a, b) => a - b);
+    if (v.length < R.minSide) return null;
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  const far = (a, b) => a > b * R.ratio || a < b / R.ratio;
+  return list
+    .filter((e, i) => {
+      const iv = Number(e?.iv);
+      if (!(iv > 0)) return true;
+      const before = mid(list.slice(Math.max(0, i - R.side), i));
+      const after = mid(list.slice(i + 1, i + 1 + R.side));
+      if (before == null || after == null) return true;
+      if (Math.max(before, after) > Math.min(before, after) * R.agree) return true;
+      return !(far(iv, before) && far(iv, after));
+    })
+    .map((e) => {
+      if (!(Math.abs(Number(e?.s)) > R.maxSkew)) return e;
+      const { s: _badSkew, ...rest } = e;
+      return rest;
+    });
+}
 
 async function collectIvHistory(chains) {
   const today = etDateKey();
@@ -5039,8 +5079,8 @@ async function collectIvHistory(chains) {
     // Retire historical Yahoo placeholders as they are encountered. This also
     // self-heals any same-day bad sample written before the quote-quality gate
     // existed, without touching legitimate older observations.
-    const prior = ivHistorySessionEntries(await loadIvHistoryEntries(sym)).filter((entry) =>
-      isPlausibleOptionIv(entry.iv));
+    const prior = ivHistoryWithoutSpikes(ivHistorySessionEntries(await loadIvHistoryEntries(sym)).filter((entry) =>
+      isPlausibleOptionIv(entry.iv)));
     if (prior.length) {
       out.set(sym, {
         symbol: sym,
@@ -6008,6 +6048,9 @@ export function computeSkew25(data) {
   const put = hunt(chain.p, "put", spot * 0.9);
   const call = hunt(chain.c, "call", spot * 1.1);
   if (!put || !call) return null;
+  // 100 volatility points between the two sides is a broken quote on a thin
+  // chain, not a skew (2026-12-26): no reading rather than a wrong one.
+  if (Math.abs(put.iv - call.iv) > IV_HISTORY_SPIKE.maxSkew) return null;
   return {
     skew25: put.iv - call.iv,
     ivPut25: put.iv,
@@ -8645,7 +8688,12 @@ const transcriptKeyForSym = (sym) => `transcript-${sym}.json`;
 // compact formatting alone must not trigger a paid re-summary of the archive.
 const TRANSCRIPT_SUMMARY_VERSION = "ect3";
 export const TRANSCRIPT_BRIEF_FORMAT = "compact-v1";
-const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "analysis");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_CALLS_SONNET56 on. Off by default: the
+// guidance read here (transcriptGuidanceDirection) reaches the Earnings engine
+// and the stock news read, and on six calls 5.5 gave the same direction twice
+// on all six while 5.6 differed on three: right on one (a cut 5.5 missed), wrong on
+// one, one arguable. Measured 2026-12-23; docs/top-picks.md has the three.
+const AI_TRANSCRIPT_MODEL = insightModel(process.env.AI_TRANSCRIPT_MODEL || "gemini-3.6-flash", "calls");
 const AI_TRANSCRIPT_THINK = Number(process.env.AI_TRANSCRIPT_THINK ?? 512);
 // Twelve lets an earnings-heavy day and the launch backfill clear twice as
 // quickly without increasing simultaneous full-model pressure; concurrency
@@ -9283,7 +9331,7 @@ async function summarizeEarningsCall(sym, meta) {
         config: transcriptSummaryGenerateConfig(isClaudeModel(model) ? "claude" : "gemini"),
         contents: userMessage,
       });
-      recordTranscriptUsage({ model, symbol: sym, usage: response?.usageMetadata });
+      recordTranscriptUsage({ model: response?.fallbackModel || model, symbol: sym, usage: response?.usageMetadata });
       break;
     } catch (err) {
       lastErr = err;
@@ -9513,6 +9561,9 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           commitTranscript(meta, { ...parseTranscriptSummaryResponse(r.response), sourceInput: meta.sourceInput });
         } catch (err) {
           delete probes[r.sym];
+          // Answered with nothing (a refusal, broken JSON): ask again inline,
+          // where Sonnet 5.5 is the second try.
+          if (!err.transcriptContentFailure) retryInline.add(r.sym);
           failTranscript(r.sym, err);
         }
       }
@@ -9689,7 +9740,7 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
   const batchKeyed = hasInsightKey(process.env, INSIGHT_PROVIDER) || hasInsightKey(process.env, "gemini");
   if (batchItems.length && transcriptBatchEnabled() && !pendingBatch && batchKeyed) {
     const batchProvider = hasInsightKey(process.env, INSIGHT_PROVIDER) ? INSIGHT_PROVIDER : "gemini";
-    const model = batchProvider === INSIGHT_PROVIDER ? AI_TRANSCRIPT_MODEL : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
+    const model = batchProvider === INSIGHT_PROVIDER ? writeupModelNow(AI_TRANSCRIPT_MODEL) : geminiFallbackModel(AI_TRANSCRIPT_MODEL);
     const ai = createInsightClient(AI_HTTP_TIMEOUT_MS, batchProvider);
     const prepared = batchItems.map((p) => {
       const sourceInput = prepareTranscriptInput(p.parsed.text, transcriptMaxChars());
@@ -9725,7 +9776,10 @@ export async function updateEarningsCallsData({ prior = null, earningsHxStore = 
           try {
             recordTranscriptUsage({ model, symbol: r.sym, usage: r.response?.usageMetadata, mode: "batch" });
             commitTranscript({ ...p.meta, batch: true }, { ...parseTranscriptSummaryResponse(r.response), sourceInput: p.sourceInput });
-          } catch (err) { failTranscript(r.sym, err); }
+          } catch (err) {
+            if (!err.transcriptContentFailure) retryInline.add(r.sym);
+            failTranscript(r.sym, err);
+          }
         }
         inlineItems = parsedItems.filter((p) => retryInline.has(p.item.sym));
       } else if (batchJobDone(job.state)) {
@@ -12660,15 +12714,16 @@ export async function writeCentralBankGoldFile(builtAtIso, prior = null) {
 // Sixteen commodity, input-cost and demand signals with a direct read on
 // tracked equities: precious metals (gold, silver), softs (cocoa, cotton,
 // coffee, sugar, palm oil), industrial inputs (lumber, potash, lithium),
-// freight (container rates, Baltic Dry) and used-vehicle values (Manheim
-// proxy). Every tracker has a RELIABLE base series through
-// already-proven fetch mechanics — Yahoo futures/ETF daily bars (the same
+// freight (container rates, Baltic Dry) and used-vehicle values. Every tracker
+// has a RELIABLE base series through already-proven fetch mechanics — Yahoo futures/ETF daily bars (the same
 // chart() path the GLOBAL_MARKETS sweep uses), FRED monthly series
 // (fetchFredSeries) or the World Bank's monthly Pink Sheet workbook (potash,
-// fetchCommodityWorldBank) — because the "native" sources for three of them (Drewry
-// WCI, the true BDI, the Manheim index) sit behind bot walls and publish no
-// history. Those three get a BEST-EFFORT scrape overlay that decorates the
-// card when it succeeds, accumulating its own daily history across builds
+// fetchCommodityWorldBank). The two freight cards also get a BEST-EFFORT
+// overlay of the index itself from TradingEconomics (the Shanghai container
+// index and the true Baltic Dry). Drewry's container page and the Manheim
+// used-vehicle page turn away every automated read (never one reading saved,
+// checked 2026-12-28), so neither is asked any more. The overlay decorates the
+// card when it succeeds and accumulates its own daily history across builds
 // (read-before-wipe, like the RAM spot side) so w/w-style changes deepen over
 // time. Per-item graceful degradation: a failed fetch carries the prior item
 // forward marked stale; a never-fetched item ships as `missing` and the tab
@@ -12718,28 +12773,28 @@ export const COMMODITY_TRACKERS = [
   },
   {
     key: "cocoa", label: "Cocoa", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "CC=F", unit: "USD/tonne", fmt: "usd0",
+    symbol: "CC=F", contracts: { root: "CC", suffix: ".NYB", months: "HKNUZ" }, unit: "USD/tonne", fmt: "usd0",
     sourceName: "ICE cocoa futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/CC%3DF/",
     note: "Core input for chocolate & confectionery — a sustained rally squeezes Hershey/Mondelez margins (or forces price hikes). Most supply comes from Ivory Coast + Ghana, so West African weather and politics move it.",
     watch: ["HSY", "MDLZ"],
   },
   {
     key: "cotton", label: "Cotton", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "CT=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "CT=F", contracts: { root: "CT", suffix: ".NYB", months: "HKNZ" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE cotton futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/CT%3DF/",
     note: "Fabric cost for apparel & textile makers — a spike hints at margin squeeze or inventory pain for clothing retailers and fast fashion; a slump is a tailwind.",
     watch: ["NKE", "TGT", "GAP"],
   },
   {
     key: "coffee", label: "Coffee (arabica)", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "KC=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "KC=F", contracts: { root: "KC", suffix: ".NYB", months: "HKNUZ" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE coffee futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/KC%3DF/",
     note: "Top input for coffee chains & packaged-beverage names — a read on cost pressure vs pricing power for SBUX and the drinks aisle of consumer staples.",
     watch: ["SBUX", "KDP"],
   },
   {
     key: "sugar", label: "Sugar (raw, #11)", group: "softs", kind: "futures", cadence: "daily",
-    symbol: "SB=F", unit: "US¢/lb", fmt: "cents",
+    symbol: "SB=F", contracts: { root: "SB", suffix: ".NYB", months: "HKNV" }, unit: "US¢/lb", fmt: "cents",
     sourceName: "ICE sugar #11 futures (Yahoo)", sourceUrl: "https://finance.yahoo.com/quote/SB%3DF/",
     note: "Sweetener cost for beverage & confectionery names — and a two-way tie into Brazilian ethanol economics (mills swing output between sugar and fuel).",
     watch: ["KO", "PEP", "HSY"],
@@ -12786,7 +12841,7 @@ export const COMMODITY_TRACKERS = [
     key: "freight", label: "Container freight", group: "freight", kind: "fred", cadence: "monthly",
     series: "PCU483111483111", unit: "US PPI index (monthly)", fmt: "index",
     sourceName: "BLS PPI (deep-sea freight) via FRED", sourceUrl: "https://fred.stlouisfed.org/series/PCU483111483111",
-    note: "Ocean-freight cost inflation & shipping capacity tightness — a margin watch for importers/retailers and a demand read for logistics. Base series: US PPI for deep-sea freight; the weekly Drewry WCI composite overlays when reachable.",
+    note: "Ocean-freight cost inflation & shipping capacity tightness — a margin watch for importers/retailers and a demand read for logistics. Base series: US PPI for deep-sea freight, monthly; the Shanghai container freight index (weekly spot rates from Shanghai) is shown beside it.",
     watch: ["AMZN", "WMT", "TGT"],
   },
   {
@@ -12801,7 +12856,7 @@ export const COMMODITY_TRACKERS = [
     key: "used-vehicles", label: "Used vehicles", group: "consumer", kind: "fred", cadence: "monthly",
     series: "CUSR0000SETA02", unit: "US CPI index (monthly)", fmt: "index",
     sourceName: "BLS CPI (used cars & trucks) via FRED", sourceUrl: "https://fred.stlouisfed.org/series/CUSR0000SETA02",
-    note: "Used-vehicle values read auto-retail health, loan residuals (auto lenders / captive finance arms) and big-ticket consumer appetite. Base series: CPI used cars & trucks; the Manheim index (the industry benchmark, ~2 months ahead of CPI) overlays when reachable.",
+    note: "Used-vehicle values read auto-retail health, loan residuals (auto lenders / captive finance arms) and big-ticket consumer appetite. Series: CPI used cars & trucks. The industry benchmark, the Manheim index, runs about two months ahead of it but has no free feed.",
     watch: ["CVNA", "KMX", "ALLY"],
   },
 ];
@@ -12820,23 +12875,106 @@ export const COMMODITY_GROUPS = [
 // GLOBAL_MARKETS sweep uses (futures/ETF symbols bypass SYMBOL_RE by design —
 // that allowlist only guards the public /api proxies). altSymbols covers
 // contract renames (LBS=F random-length lumber was delisted for LBR=F).
-async function fetchCommodityDaily(def) {
-  const period2 = new Date();
-  const period1 = new Date(period2.getTime() - 420 * 24 * 3600 * 1000);
+//
+// Since 2026-12-21 Yahoo answers CC=F (cocoa) with today's bar and no history.
+// A symbol whose bars span under COMMODITY_SWEEP_MIN_DAYS days is "thin": its
+// bars go on the end of the series saved by earlier builds (`stored`), and for
+// a def with `contracts` the days in between come from the dated contract the
+// rolling price is following. The dated contract never supplies the older
+// points: a year back it was a far-off month at another price (coffee a year
+// ago: 345 rolling, 308 for March 2027).
+export async function fetchCommodityDaily(def, { stored = [], chart = (sym, opts) => yahooFinance.chart(sym, opts), now = new Date() } = {}) {
+  const period1 = new Date(now.getTime() - 420 * 24 * 3600 * 1000);
+  const read = async (sym) => ((await chart(sym, { period1, period2: now, interval: "1d" }))?.quotes || [])
+    .filter((q) => q && q.close != null && Number.isFinite(q.close))
+    .map((q) => ({ d: q.date ? new Date(q.date).toISOString().slice(0, 10) : null, v: q.close }))
+    .filter((b) => b.d);
   const symbols = [def.symbol, ...(def.altSymbols || [])];
-  let lastErr = null;
+  let lastErr = null, thin = null;
   for (const sym of symbols) {
     try {
-      const result = await yahooFinance.chart(sym, { period1, period2, interval: "1d" });
-      const series = (result?.quotes || [])
-        .filter((q) => q && q.close != null && Number.isFinite(q.close))
-        .map((q) => ({ d: q.date ? new Date(q.date).toISOString().slice(0, 10) : null, v: q.close }))
-        .filter((b) => b.d);
-      if (series.length < 2) throw new Error(`no usable bars for ${sym}`);
-      return { series, symbol: sym };
+      const series = await read(sym);
+      if (commoditySpanDays(series) >= COMMODITY_SWEEP_MIN_DAYS) return { series, symbol: sym };
+      if (series.length > (thin?.series.length || 0)) thin = { series, symbol: sym };
+      throw new Error(series.length < 2 ? `no usable bars for ${sym}` : `only ${series.length} bars for ${sym}`);
     } catch (err) { lastErr = err; }
   }
+  if (thin) {
+    const contract = await fetchCommodityContract(def, thin.series[thin.series.length - 1], read, now);
+    const series = spliceCommoditySeries({ stored, bars: thin.series, contract, now });
+    if (series.length >= 2) return { series, symbol: thin.symbol, thin: true, contract: contract?.symbol || null };
+  }
   throw lastErr || new Error(`no data for ${def.symbol}`);
+}
+
+function commoditySpanDays(series) {
+  return series.length < 2 ? 0 : (Date.parse(series[series.length - 1].d) - Date.parse(series[0].d)) / 86400000;
+}
+
+// The next three delivery months of a def's dated contracts, nearest first:
+// { root: "CC", suffix: ".NYB", months: "HKNUZ" } in December 2026 is
+// CCZ26.NYB, CCH27.NYB, CCK27.NYB.
+const FUTURES_MONTH_CODES = "FGHJKMNQUVXZ";
+export function commodityContractSymbols(def, now = new Date()) {
+  const { root, suffix, months } = def.contracts || {};
+  const out = [];
+  for (let i = 0; root && months && i < 24 && out.length < 3; i++) {
+    const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
+    const code = FUTURES_MONTH_CODES[at.getUTCMonth()];
+    if (months.includes(code)) out.push(`${root}${code}${String(at.getUTCFullYear()).slice(2)}${suffix || ""}`);
+  }
+  return out;
+}
+
+// The dated contract the rolling price is following: the one whose close that
+// day is nearest to the rolling bar, within 3% (an expired month answers 404).
+async function fetchCommodityContract(def, bar, read, now) {
+  let best = null;
+  for (const symbol of commodityContractSymbols(def, now)) {
+    try {
+      const series = await read(symbol);
+      const same = series.find((p) => p.d === bar.d);
+      const off = same ? Math.abs(same.v / bar.v - 1) : Infinity;
+      if (off <= 0.03 && (!best || off < best.off)) best = { symbol, series, off };
+      if (off <= 0.001) break;
+    } catch { /* expired or not listed: try the next month */ }
+  }
+  return best;
+}
+
+// One daily series from the saved points and the newest bars. The last saved
+// day is read again (it may have been saved mid-session), so on the day Yahoo
+// rolls to the next month the one-day change still compares one contract. Going
+// back from there, saved days that match the contract (within 0.5%) are when
+// the rolling price already followed it, so its every-day closes replace the
+// card's thinned ones and the 7-day change starts on the right day.
+// Saved points at another scale (a source or unit change) are left out.
+export function spliceCommoditySeries({ stored = [], bars = [], contract = null, now = new Date() }) {
+  const byDay = (a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const cutoff = new Date(now.getTime() - 420 * 86400000).toISOString().slice(0, 10);
+  const saved = stored.map((p) => (Array.isArray(p) ? { d: p[0], v: p[1] } : p))
+    .filter((p) => p && typeof p.d === "string" && p.d >= cutoff && Number.isFinite(p.v) && p.v > 0).sort(byDay);
+  // With nothing saved, a dated contract only speaks for its last few weeks.
+  const recent = new Date(now.getTime() - 45 * 86400000).toISOString().slice(0, 10);
+  const daily = new Map((contract ? contract.series : []).map((p) => [p.d, p.v]));
+  let i = saved.length - 1;
+  while (i > 0 && saved[i - 1].d >= recent && Math.abs(daily.get(saved[i - 1].d) / saved[i - 1].v - 1) <= 0.005) i--;
+  const from = contract ? (saved[i]?.d || recent) : bars[0]?.d;
+  const fresh = new Map([...daily].filter(([d]) => d >= from));
+  for (const p of bars) if (!fresh.has(p.d) && p.d >= from) fresh.set(p.d, p.v);
+  const tail = [...fresh].map(([d, v]) => ({ d, v })).sort(byDay);
+  if (!tail.length) return [];
+  const head = saved.filter((p) => p.d < tail[0].d);
+  const jump = head.length ? tail[0].v / head[head.length - 1].v : 1;
+  return jump > 0.6 && jump < 1.7 ? [...head, ...tail] : tail;
+}
+
+// The card's extra sentence while its series is put together this way
+// ("CCH27.NYB" reads as "March 2027").
+export function commodityThinNote({ symbol, contract }) {
+  const m = String(contract || "").match(/([FGHJKMNQUVXZ])(\d{2})\./);
+  const month = m && new Date(Date.UTC(2000 + Number(m[2]), FUTURES_MONTH_CODES.indexOf(m[1]), 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  return `Yahoo's rolling price (${symbol}) has lost its history, so ${month ? `recent days come from the ${month} contract it follows` : "each day's price is added to the ones we saved"} and older points are our saved copy.`;
 }
 
 async function fetchCommodityFred(def) {
@@ -13110,7 +13248,9 @@ function commodityChanges(series, cadence) {
   const out = [];
   const last = series[series.length - 1];
   const prev = series[series.length - 2];
-  const step = prev && Number.isFinite(prev.v) && prev.v !== 0 && Number.isFinite(last?.v)
+  // A daily step needs the session before it (a holiday weekend is 4-5 days).
+  const gapDays = (Date.parse(last?.d) - Date.parse(prev?.d)) / 86400000;
+  const step = prev && Number.isFinite(prev.v) && prev.v !== 0 && Number.isFinite(last?.v) && !(cadence !== "monthly" && gapDays > 5)
     ? r1((last.v / prev.v - 1) * 100) : null;
   if (cadence === "monthly") {
     out.push({ label: "m/m", pct: step });
@@ -13143,7 +13283,7 @@ function commoditySpark(series, cadence) {
   return pts.map((p) => [p.d, Number(p.v.toPrecision(6))]);
 }
 
-// --- Best-effort overlays (bot-walled native sources) ------------------------
+// --- Best-effort overlays (the freight indexes themselves) -------------------
 // Each returns { sourceName, sourceUrl, label, unit, value, asOf?, changeText? }
 // or null. Parsers target PROSE patterns, not markup (publishers keep the
 // sentence shape stable far longer than their DOM), are exported for offline
@@ -13176,45 +13316,26 @@ function commodityHtmlToText(html) {
     .replace(/\s+/g, " ");
 }
 
-// Drewry publishes the WCI composite weekly in a stable sentence: "…composite
-// index increased 2% to $4,639 per 40ft container…".
-export function parseDrewryWci(html) {
+// TradingEconomics states the container index in one sentence, in the page's
+// description and again in its text: "Containerized Freight Index rose to
+// 3,881.20 Points on December 25, 2026, up 1.79% from the previous day. Over
+// the past month, ... price has risen 10.77%". Only that sentence is read, so
+// a year, a percent or another index on the page can never pass as the level.
+export function parseContainerFreightIndex(html) {
   if (!html) return null;
-  const text = commodityHtmlToText(html);
-  const m = text.match(/composite index[\s\S]{0,300}?\$\s*([\d,]+(?:\.\d{1,2})?)\s*per\s*40\s*-?\s*(?:ft|foot)/i);
+  const meta = (String(html).match(/<meta[^>]+(?:property="og:description"|name="description")[^>]+content="([^"]+)"/i) || [])[1] || "";
+  const text = `${commodityHtmlToText(meta)} ${commodityHtmlToText(html)}`;
+  const m = text.match(/Containerized Freight Index\s+[a-z][a-z ]{0,40}?\b(?:to|at)\s+([\d,]+(?:\.\d+)?)\s*(?:index )?points\b(?:\s+on\s+([A-Z][a-z]+ \d{1,2}, 20\d\d))?/i);
   if (!m) return null;
   const value = Number(m[1].replace(/,/g, ""));
-  if (!Number.isFinite(value) || value < 500 || value > 25000) return null;
-  const win = text.slice(Math.max(0, m.index - 200), m.index + m[0].length + 100);
-  const cm = win.match(/\b(increased|decreased|rose|fell|climbed|dropped|declined|gained|lost)\s+(?:by\s+)?([\d.]+)%/i);
-  const down = cm && /decreased|fell|dropped|declined|lost/i.test(cm[1]);
+  if (!Number.isFinite(value) || value < 300 || value > 25000) return null;
+  const month = text.slice(m.index, m.index + 600).match(/past month,[^.]{0,80}?\b(risen|fallen|increased|decreased|gained|lost|up|down)\s+(?:by\s+)?([\d.]+)%/i);
+  const down = month && /fallen|decreased|lost|down/i.test(month[1]);
   return {
-    sourceName: "Drewry WCI", sourceUrl: "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry",
-    label: "Drewry World Container Index (composite)", unit: "USD per 40ft container",
-    value, changeText: cm ? `${down ? "−" : "+"}${cm[2]}% w/w` : null,
-  };
-}
-
-// Manheim/Cox publish the UVVI monthly: a mid-hundreds index with one decimal
-// near the phrase, plus a y/y move in prose.
-export function parseManheimUvvi(html) {
-  if (!html) return null;
-  const text = commodityHtmlToText(html);
-  const at = text.search(/Used Vehicle Value Index/i);
-  if (at < 0) return null;
-  const win = text.slice(at, at + 800);
-  const vm = win.match(/\b([1-3]\d{2}\.\d)\b/);
-  if (!vm) return null;
-  const value = Number(vm[1]);
-  if (!Number.isFinite(value) || value < 100 || value > 400) return null;
-  const ym = win.match(/\b(increased|decreased|declined|rose|fell|was up|was down|up|down)\s+([\d.]+)%\s*(?:from a year ago|year[- ]over[- ]year|YoY|from [A-Z][a-z]+ 20\d\d)/i);
-  const down = ym && /decreased|declined|fell|was down|down/i.test(ym[1]);
-  const mm = win.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/);
-  return {
-    sourceName: "Manheim (Cox Automotive)", sourceUrl: "https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html",
-    label: "Manheim Used Vehicle Value Index", unit: "index (Jan 1997 = 100)",
-    value, changeText: ym ? `${down ? "−" : "+"}${ym[2]}% y/y` : null,
-    asOfText: mm ? `${mm[1]} ${mm[2]}` : null,
+    sourceName: "TradingEconomics", sourceUrl: "https://tradingeconomics.com/commodity/containerized-freight-index",
+    label: "Shanghai Containerized Freight Index", unit: "points",
+    value, changeText: month ? `${down ? "−" : "+"}${month[2]}% over a month` : null,
+    asOfText: m[2] || null,
   };
 }
 
@@ -13234,20 +13355,9 @@ export function parseTradingEconomicsBdi(html) {
   };
 }
 
-async function fetchDrewryWciOverlay() {
-  for (const url of [
-    "https://www.drewry.co.uk/supply-chain-advisors/supply-chain-expertise/world-container-index-assessed-by-drewry",
-    "https://www.drewry.co.uk/trackers-and-indices/latest-trackers-and-indices/world-container-index-assessed-by-drewry",
-  ]) {
-    const parsed = parseDrewryWci(await fetchCommoditySourceHtml(url));
-    if (parsed) return parsed;
-  }
-  return null;
-}
-
-async function fetchManheimOverlay() {
-  return parseManheimUvvi(await fetchCommoditySourceHtml(
-    "https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html",
+async function fetchContainerFreightOverlay() {
+  return parseContainerFreightIndex(await fetchCommoditySourceHtml(
+    "https://tradingeconomics.com/commodity/containerized-freight-index",
   ));
 }
 
@@ -13259,9 +13369,8 @@ async function fetchBdiOverlay() {
 
 // item key → overlay fetcher.
 const COMMODITY_OVERLAY_FETCHERS = {
-  freight: fetchDrewryWciOverlay,
+  freight: fetchContainerFreightOverlay,
   "baltic-dry": fetchBdiOverlay,
-  "used-vehicles": fetchManheimOverlay,
 };
 
 // The def fields the payload re-stamps every build (so copy/note edits ship
@@ -13310,6 +13419,7 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
         spark: commoditySpark(f.series, def.cadence),
         stale: false,
       };
+      if (f.thin) item.note = `${def.note} ${commodityThinNote(f)}`;
       // Long monthly block: a new download or own series first, else the
       // prior copy when it came from the same source.
       const priorLong = priorItems.get(def.key)?.long;
@@ -13340,9 +13450,13 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
     // Overlay: upsert today's scraped value into the accumulated history
     // (carried across the data/ wipe via the pre-read prior); on a miss,
     // carry the prior overlay forward marked stale but keep the history.
-    const prevHist = Array.isArray(prevOverlayHist[def.key])
-      ? prevOverlayHist[def.key].filter((p) => p && p.d && Number.isFinite(p.v)) : [];
     const ov = overlays[def.key];
+    const prevOv = priorItems.get(def.key)?.overlay;
+    // A new source starts its own history: dollars a container and index
+    // points must never make one line.
+    const newSource = !!(ov && prevOv?.label && prevOv.label !== ov.label);
+    const prevHist = !newSource && Array.isArray(prevOverlayHist[def.key])
+      ? prevOverlayHist[def.key].filter((p) => p && p.d && Number.isFinite(p.v)) : [];
     if (ov && Number.isFinite(ov.value)) {
       const hist = prevHist.filter((p) => p.d !== etDate);
       hist.push({ d: etDate, v: ov.value });
@@ -13356,7 +13470,6 @@ export function buildCommoditiesPayload({ fetched = {}, overlays = {}, prior = n
       };
     } else {
       if (prevHist.length) overlayHistory[def.key] = prevHist.slice(-COMMODITY_HISTORY_MAX);
-      const prevOv = priorItems.get(def.key)?.overlay;
       if (prevOv && prevOv.value != null) item.overlay = { ...prevOv, stale: true };
     }
     return item;
@@ -13558,12 +13671,25 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
     else yahooDefs.push(def);
   }
   const fredDefs = COMMODITY_TRACKERS.filter((d) => d.kind === "fred");
+  const priorItemsByKey = new Map((Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]));
+  const priorSourceCache = (prior?.sourceCache && typeof prior.sourceCache === "object") ? prior.sourceCache : {};
+  const sourceCache = {};
   await runPooled(yahooDefs, COMMODITY_FETCH_CONCURRENCY, async (def) => {
     try {
-      fetched[def.key] = await fetchCommodityDaily(def);
+      const priorItem = priorItemsByKey.get(def.key);
+      const own = [def.symbol, ...(def.altSymbols || [])].includes(priorItem?.symbol);
+      const got = await fetchCommodityDaily(def, { stored: priorSourceCache[def.key]?.points || (own ? priorItem.spark : null) || [] });
+      fetched[def.key] = got;
+      // A thin feed's joined series is the only copy, so it is kept whole here
+      // (the card's own line is thinned to COMMODITY_SPARK_POINTS).
+      if (got.thin) {
+        sourceCache[def.key] = { symbol: got.symbol, contract: got.contract, points: got.series.map((p) => [p.d, Number(p.v.toPrecision(6))]) };
+        console.log(`    commodity ${def.key}: ${got.symbol} has no history at Yahoo; joined to the saved series${got.contract ? ` through ${got.contract}` : ""} (${got.series.length} points)`);
+      }
       // Politeness gap so the commodity sweep doesn't bunch against Yahoo.
       await new Promise((r) => setTimeout(r, 150));
     } catch (err) {
+      if (priorSourceCache[def.key]) sourceCache[def.key] = priorSourceCache[def.key];
       console.log(`    ⚠ commodity ${def.key} (${def.symbol}) fetch failed: ${err.message}`);
     }
   });
@@ -13575,8 +13701,6 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
     }
   }
   const etDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  const priorSourceCache = (prior?.sourceCache && typeof prior.sourceCache === "object") ? prior.sourceCache : {};
-  const sourceCache = {};
   for (const def of COMMODITY_TRACKERS.filter((d) => d.kind === "worldbank")) {
     try {
       const got = await fetchCommodityWorldBank(def, priorSourceCache[def.key], etDate);
@@ -13592,7 +13716,6 @@ export async function writeCommoditiesFile(builtAtIso, prior = null, globalMarke
   // prior payload's `long` block is the cache); FRED and World Bank items use
   // the series they just downloaded.
   const long = {};
-  const priorItemsByKey = new Map((Array.isArray(prior?.items) ? prior.items : []).filter((i) => i && i.key).map((i) => [i.key, i]));
   const longDue = COMMODITY_TRACKERS.filter((d) => (d.kind === "futures" || d.kind === "proxy") && !commodityLongFresh(d, priorItemsByKey.get(d.key)?.long, builtAtIso));
   await runPooled(longDue, COMMODITY_FETCH_CONCURRENCY, async (def) => {
     try {
@@ -18182,7 +18305,8 @@ export async function readFearGreedHistory() {
   try {
     const raw = await readFile(resolve(DATA_DIR, FNG_HISTORY_FILE), "utf8");
     const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.snapshots)) return { snapshots: parsed.snapshots };
+    // `mood`: the market mood line's own daily rows (lib/market-mood.mjs).
+    if (parsed && Array.isArray(parsed.snapshots)) return { snapshots: parsed.snapshots, ...(Array.isArray(parsed.mood) ? { mood: parsed.mood } : {}) };
     return { snapshots: [] };
   } catch (_) {
     return { snapshots: [] };
@@ -32524,6 +32648,9 @@ export async function updatePicksAccuracyFile(chains, builtAtIso, priorState = n
       // What the per-stock news read is given (since 2026-12-22); unset while
       // NEWS_READ_STORIES and NEWS_FACT_CHECK are both off.
       ...(NEWS_READ_VERSION ? { newsReadVersion: NEWS_READ_VERSION } : {}),
+      // Who wrote the market stories behind the Sector narrative vote: stamped
+      // when it was Sonnet 5.6 (AI_STORIES_SONNET56), unset for any other model.
+      ...(storyModelVersion(opts.storyModel) ? { storyModelVersion: storyModelVersion(opts.storyModel) } : {}),
       // Option-structure rule set (singles by default since 2026-11-07),
       // stamped so the Track Record draws a divider. Unset while
       // PICKS_SINGLES_DEFAULT=0 (the earlier engine mix).
@@ -35072,7 +35199,9 @@ let _judgmentPromptCache = null;
 // fail with "prepayment credits depleted" without it. Defaults to AI_MODEL
 // (now gemini-2.5-flash-lite). Override with NARRATIVES_MODEL=gemini-2.5-pro
 // etc. after adding billing in AI Studio.
-const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "analysis");
+// Under Claude: Sonnet 5.5, or 5.6 with AI_STORIES_SONNET56 on (off by default:
+// the grade's Sector narrative vote reads the stories; storyModelVersion below).
+const NARRATIVES_MODEL = insightModel(process.env.NARRATIVES_MODEL || AI_MODEL, "stories");
 
 // ── Model-fallback ladder for 503 "high demand" storms ───────────────────────
 // A 503 is a PER-MODEL load-shed (one capacity pool spiking), so retrying the
@@ -35168,10 +35297,54 @@ function aiModelChain(primary) {
   const ladder = alive.length ? alive : chain;
   return openai ? [...ladder, openai] : ladder;
 }
+// What the write-ups may cost over Sonnet 5.5 in one (UTC) day. Sonnet 5.6 has
+// the same prices but always thinks before it writes, and writes more; the
+// adapter reports both, and any answer it had to ask for again on 5.5, as
+// `extraUsd` on each call. Once the day's total reaches AI_WRITEUPS_EXTRA_USD
+// ($0.30 unless the Owner Settings say otherwise; 0 = no limit) every write-up
+// uses Sonnet 5.5 for the rest of the day. The call that crosses the line still
+// finishes, so $0.30 keeps a day inside $0.35.
+export const AI_WRITEUPS_EXTRA_USD_DEFAULT = 0.3;
+export function writeupsExtraUsdFrom(env = {}) {
+  const raw = env.AI_WRITEUPS_EXTRA_USD;
+  if (raw == null || String(raw).trim() === "") return AI_WRITEUPS_EXTRA_USD_DEFAULT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : AI_WRITEUPS_EXTRA_USD_DEFAULT;
+}
+function writeupsExtraToday() {
+  let total = 0;
+  for (const byModel of Object.values(_aiUsageState?.dates?.[new Date().toISOString().slice(0, 10)] || {})) {
+    for (const b of Object.values(byModel)) total += Number(b.extraUsd) || 0;
+  }
+  return total;
+}
+let _writeupsExtraLogged = false;
+export function writeupModelNow(model, env = process.env) {
+  if (model !== CLAUDE_WRITEUP_MODEL) return model;
+  const limit = writeupsExtraUsdFrom(env);
+  const extra = limit > 0 ? writeupsExtraToday() : 0;
+  if (limit <= 0 || extra < limit) return model;
+  if (!_writeupsExtraLogged) {
+    _writeupsExtraLogged = true;
+    console.log(`  ⚠ Sonnet 5.6 added $${extra.toFixed(2)} today (limit $${limit.toFixed(2)}); the write-ups use Sonnet 5.5 for the rest of the day.`);
+  }
+  return CLAUDE_ANALYSIS_MODEL;
+}
+// Sonnet 5.6's stories move the grade's Sector narrative vote a little: in six
+// paired calls on 2026-12-23 it named the same stories and sides but called
+// fewer of them late in their life, so more names on the short side lost the
+// full 2 points instead of 1. So AI_STORIES_SONNET56 is off by default; with it
+// on, new trades carry this stamp and the Track Record draws a divider.
+// `model` is who wrote the stories the run used.
+export const STORY_MODEL_VERSION = "2026-12-23-sonnet-5-6";
+export function storyModelVersion(model) {
+  return model === CLAUDE_WRITEUP_MODEL ? STORY_MODEL_VERSION : null;
+}
 // The model to use on a given 0-based retry attempt: primary first, then walk the
 // fallback chain, clamping at the last entry. Exported so the sibling scanners
 // (scan-unusual / refresh-heatmap) get the same ladder for their AI calls.
 export function aiModelForAttempt(primary, attempt) {
+  primary = writeupModelNow(primary);
   const openai = INSIGHT_PROVIDER === "claude" && isClaudeModel(primary) ? openaiChainTail(primary) : null;
   if (openai) {
     // Walk the fixed Claude -> Gemini -> ChatGPT steps from this try's place,
@@ -35243,6 +35416,14 @@ const AI_RPM = INSIGHT_PROVIDER === "claude"
   : (Number(process.env.AI_RPM) || 100);
 const AI_WINDOW_MS = 60000;
 const AI_SLOT_POLL_BUFFER_MS = 120;
+// With AI_CLAUDE_PACING on (Owner Settings, AI & cost; off by default) the
+// slots are also spread evenly under Claude, one every 2 s at 30 a minute. The
+// window alone lets 30 calls start in the same instant, which Anthropic's
+// limiter refuses: 56 rate limits in 12 builds, 33 of them again after the
+// wait, so those news reads went to Gemini.
+const AI_SLOT_GAP_MS = INSIGHT_PROVIDER === "claude" && claudePacingOn()
+  ? Math.floor(AI_WINDOW_MS / AI_RPM)
+  : 0;
 // Hard DAILY token + request ceilings (across all models sharing
 // data/ai-usage.json). The ledger used to be
 // cost-REPORTING only — nothing stopped a runaway retry loop or a misbehaving
@@ -35476,12 +35657,15 @@ export function acquireAiSlot(opts = {}) {
         while (_aiSlotTimestamps.length && now - _aiSlotTimestamps[0] >= AI_WINDOW_MS) {
           _aiSlotTimestamps.shift();
         }
-        if (_aiSlotTimestamps.length < AI_RPM) {
+        const full = _aiSlotTimestamps.length >= AI_RPM;
+        const gapMs = _aiSlotTimestamps.length ? AI_SLOT_GAP_MS - (now - _aiSlotTimestamps.at(-1)) : 0;
+        if (!full && gapMs <= 0) {
           _aiSlotTimestamps.push(now);
           return;
         }
-        // Wait until the oldest timestamp falls out of the window, then re-check.
-        const waitMs = AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS;
+        // Wait out the gap since the last slot or, with the window full, until
+        // its oldest timestamp falls out. Then re-check.
+        const waitMs = full ? AI_WINDOW_MS - (now - _aiSlotTimestamps[0]) + AI_SLOT_POLL_BUFFER_MS : gapMs;
         await new Promise((r) => setTimeout(r, waitMs));
       }
     } finally {
@@ -35627,6 +35811,7 @@ export function recordAiUsage({ model, callType, symbol, usage, mode, searchQuer
   bucket.thoughtTokens += usage?.thoughtsTokenCount || 0;
   bucket.searchQueries = (bucket.searchQueries || 0) + Math.max(0, Number(searchQueries) || 0);
   if (Number.isFinite(usage?.estimatedUsd)) bucket.estimatedUsd = (bucket.estimatedUsd || 0) + usage.estimatedUsd;
+  if (usage?.extraUsd > 0) bucket.extraUsd = (bucket.extraUsd || 0) + usage.extraUsd; // writeupModelNow
   if (mode) bucket.mode = mode;
   // Running costs page (lib/ai-cost-history.mjs addEtCost): this call's cost
   // on its US Eastern day, priced like the bucket above. Bookkeeping only.
@@ -36121,7 +36306,7 @@ export async function writeNewsFeedFile({ prior, builtAtIso, chains, marketHeadl
   await writeFile(resolve(DATA_DIR, NEWS_FEED_FILE), json, "utf8");
   return { ...payload.counts, bytes: json.length };
 }
-const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "analysis");
+const AI_BRIEF_MODEL = insightModel(process.env.AI_BRIEF_MODEL || "gemini-3.1-flash-lite", "briefs");
 // Kind boundaries: the 08:30 Brief-only job and any build before 10:00 ET frame
 // the brief as the MORNING setup; 16:00 ET onward (the close bake) as the
 // AFTERNOON closing read; everything between is the INTRADAY session read.
@@ -37717,6 +37902,7 @@ export async function generateBrief(ai, kind, dateKey, signals) {
     }
   }
   if (!response) throw lastErr ?? new Error("no response from AI provider");
+  model = response.fallbackModel || model;
   let brief;
   try {
     brief = parseBriefResponse(response.text, signals);
@@ -41012,11 +41198,15 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   // inputTokens. Exposed for the collapsed-story holdback only — the daily
   // cap still moves exclusively inside recordAiUsage / acquireAiSlot.
   let promptTokenCount = null;
+  let aiModel = null;
   for (let attempt = 0; attempt < attemptLimit; attempt++) {
+    const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
     try {
       await acquireAiSlot({ reserved: true });
-      const narrativeModel = aiModelForAttempt(NARRATIVES_MODEL, attempt);
-      const think = narrativeThinkingOn(narrativeModel);
+      // Sonnet 5.6 writes the stories at low effort. Over six paired calls on
+      // 2026-12-23 that cost $0.18 a call to 5.5's $0.16; medium effort cost
+      // $0.26, past the $0.35 a day the Owner approved for the write-ups.
+      const think = narrativeThinkingOn(narrativeModel) && narrativeModel !== CLAUDE_WRITEUP_MODEL;
       response = await ai.generateContent({
         model: narrativeModel,
         // System prompt goes in config.systemInstruction (NOT inlined into
@@ -41053,7 +41243,8 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
         },
       });
       const usage = response?.usageMetadata;
-      recordAiUsage({ model: aiModelForAttempt(NARRATIVES_MODEL, attempt), callType: "narratives", usage });
+      aiModel = response?.fallbackModel || narrativeModel;
+      recordAiUsage({ model: aiModel, callType: "narratives", usage });
       const recordedInput = Number(usage?.promptTokenCount);
       if (Number.isFinite(recordedInput) && recordedInput > 0) promptTokenCount = recordedInput;
       break;
@@ -41061,7 +41252,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
       lastErr = err;
       // Classify with the standard helper but use the narrative-specific
       // backoff schedule when the error is transient.
-      const wait = classifyAiError(err, attempt, aiModelForAttempt(NARRATIVES_MODEL, attempt));
+      const wait = classifyAiError(err, attempt, narrativeModel);
       if (wait == null || attempt === attemptLimit - 1) throw err;
       const narrativeWait = NARRATIVE_RETRY_BACKOFF_MS[attempt] ?? 15000;
       // Honour the rate-limit hint from classifyAiError when it's larger than
@@ -41306,7 +41497,7 @@ async function generateMarketNarratives(ai, chains, previousNames, macroHeadline
   }
 
   const covered = ensureTickerCoverage(cleaned, validSymbols);
-  return { narratives: covered, sectorOverviews, promptTokenCount };
+  return { narratives: covered, sectorOverviews, promptTokenCount, aiModel };
 }
 
 // Walk back through prior snapshots to discover when each narrative first
@@ -41645,7 +41836,8 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
     try { keylessHeadlines = await fetchMacroHeadlines(); } catch (_) { /* degrade to empty */ }
     return { narratives: [], sectorOverviews: {}, recentlyEnded: [], history: previousHistory, macroHeadlines: keylessHeadlines };
   }
-  const ai = createInsightClient(aiUpgradeSwitchOn("narrative")
+  // Sonnet 5.6 always thinks, whatever the switch says (up to two minutes a call).
+  const ai = createInsightClient(aiUpgradeSwitchOn("narrative") || NARRATIVES_MODEL === CLAUDE_WRITEUP_MODEL
     ? Math.max(AI_HTTP_TIMEOUT_MS, NARRATIVE_THINKING_TIMEOUT_MS)
     : AI_HTTP_TIMEOUT_MS);
   // Real names only, unioned across the last few newest-first snapshots.
@@ -41701,6 +41893,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
         // Older snapshots stamped the coverage filler bullish; normalize it.
         narratives: lastGood.narratives.map((n) => (n?.autogenerated ? { ...n, sentiment: "neutral" } : n)),
         sectorOverviews: lastGood.sectorOverviews || {},
+        aiModel: lastGood.aiModel || null,
       }
       : await generateMarketNarratives(ai, chains, previousNames, headlinesForPrompt, narrativeUserMessage);
     if (!reused) {
@@ -41783,6 +41976,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
       // A carried-forward extraction keeps its own input signature so the
       // exact-input cache never matches today's prompt against yesterday's read.
       aiInputSig: skipRefresh ? (lastGood.aiInputSig || null) : activeInputSig,
+      aiModel: raw.aiModel || null,
       aiGeneratedAtIso: reused
         ? (lastGood.aiGeneratedAtIso || lastGood.builtAtIso)
         : builtAtIso,
@@ -41828,6 +42022,7 @@ async function attachMarketNarratives(chains, previousHistory, macroReleaseReads
         history: previousHistory,
         macroHeadlines,
         aiInputSig: lastGood.aiInputSig || null,
+        aiModel: lastGood.aiModel || null,
         aiGeneratedAtIso: lastGood.aiGeneratedAtIso || lastGood.builtAtIso || null,
       };
     }
@@ -42474,6 +42669,9 @@ async function main() {
   // ledger is request-time-owned, hydrated by the pull, so it is read here,
   // before the wipe. A missing or bad ledger leaves the Webull line out.
   let ownerDeskForBrief = { controls: deskControls(ownerControlsRun), webull: null };
+  // Which open record trades the account never bought (notAtWebullIds), asked
+  // once the record files are written. null = the ledger was not read.
+  let notAtWebullOf = null;
   // The chance-of-profit check (lib/trade-pop.mjs) grades each stated chance
   // against the Webull fill too: the closed paper results, by trade ID.
   let webullClosedForPop = null;
@@ -42491,6 +42689,7 @@ async function main() {
     const ledgerRaw = await readFile(resolve(DATA_DIR, "webull-paper-ledger.json"), "utf8");
     const ledgerParsed = JSON.parse(ledgerRaw);
     ownerDeskForBrief.webull = webullFillSummary(ledgerParsed, { nowMs: Date.now() });
+    notAtWebullOf = (ids) => notAtWebullIds(ledgerParsed, ids);
     webullClosedForPop = webullPopOutcomes(ledgerParsed);
     webullSettleForEngines = webullSettleMap(ledgerParsed, Date.now());
     if (webullSettleForEngines.size) {
@@ -42655,7 +42854,7 @@ async function main() {
   // outage while the other refreshes. Read it before the wholesale wipe.
   const priorCentralBankGold = await readPriorCentralBankGold();
   // Prior commodities snapshot - per-item last-good carry-forward on a fetch
-  // miss, plus the accumulated scrape-overlay history (Drewry/BDI/Manheim),
+  // miss, plus the accumulated scrape-overlay history (container freight, Baltic Dry),
   // so it must be pre-read before the wipe like the other histories.
   const priorCommodities = await readPriorCommodities();
   // Treasury auction results accumulate (one Fiscal Data read per ET day).
@@ -43268,6 +43467,7 @@ async function main() {
         fetchText: creditText, fetchJson: creditJson,
         cikOf: (sym) => cikMap?.get(sym) || null,
         headlinesOf: (sym) => chains[sym]?._signalHeadlines || null,
+        aboutOf: (sym) => (title) => headlineIsAboutSubject(title, { symbol: sym, name: String(chains[sym]?.fundamentals?.name || "").trim() }),
         verifiedOf: (sym) => issuerCreditRatingFor(sym),
         // The Top Picks runs read the latest file only; the past-date
         // backfill waits for the 10:00, 13:30 and 16:10 bakes.
@@ -43438,8 +43638,32 @@ async function main() {
       console.warn(`[leaps] paper track skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
   }
+  // Market mood line (lib/market-mood.mjs): yesterday's close, from closes this
+  // build already holds. Only the page's copy of Fear & Greed carries it; the
+  // market read, the grader and the engines keep the plain CNN object.
+  let moodRows = fngHistoryPrev.mood || [], marketMood = null;
+  if (marketMoodOn()) {
+    try {
+      const lastClose = previousTradingDate(etDateKey());
+      const closes = (bars) => (bars || []).map((b) => [b.t, b.c]);
+      const bonds = sharedHistoryBars(historicalSourcePrev, ["HYG", "IEF"]);
+      const src = moodSources({
+        vix: closes(globalMarkets?.["^VIX"]?.bars), vix3m: closes(globalMarkets?.["^VIX3M"]?.bars),
+        putCall: (crowdPayload?.putCall?.history || []).map((r) => [r[0], r[2]]),
+        fearGreed: [...fngHistoryPrev.snapshots, ...(fngFresh?.history || [])].map((h) => [h.date, h.score]),
+        hyg: closes(bonds.HYG), ief: closes(bonds.IEF),
+        baa: sharedFredRows(historicalSourcePrev, "BAA10Y").map((r) => [r.date, r.value]),
+      });
+      moodRows = updateMoodRows(moodRows, src, lastClose);
+      marketMood = moodPayload(moodRows, lastClose);
+      console.log(`Market mood line: ${marketMood ? `${marketMood.levels[marketMood.level].name} at the ${marketMood.day} close` : "no session with all five gauges yet"}; ${moodRows.length} days kept`);
+    } catch (err) {
+      console.log(`  ⚠ Market mood line skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
+  const fearGreedPage = fearGreed ? { ...fearGreed, mood: marketMood || undefined } : fearGreed;
   const css = renderStylesCss();
-  const js = renderAppJs({ riskFreeRate });
+  const js = renderAppJs();
   const streaksJs = await readFile(resolve(ROOT, "js", "streaks.js"), "utf8");
   const html = renderHtml({
     symbols,
@@ -43451,12 +43675,13 @@ async function main() {
     macroHeadlines: trends.macroHeadlines || [],
     unusual,
     spots,
-    fearGreed,
+    fearGreed: fearGreedPage,
     macro: macroBackdrop,
     volumeFlags,
     marketBackdrop,
     nextFomcDates,
     oi: oiTracker,
+    riskFreeRate,
     dataDir: DATA_DIR,
     renderedAtIso: builtAtIso,
     assetVersions: {
@@ -43745,7 +43970,7 @@ async function main() {
     console.log(`  ⚠ Central-bank gold step failed (non-fatal): ${err.message}`);
   }
   // Commodity price tracker (Yahoo futures/ETF + FRED monthly + best-effort
-  // Drewry/BDI/Manheim overlays) — per-item last-good carry-forward (graceful).
+  // freight overlays) — per-item last-good carry-forward (graceful).
   try {
     const commoditiesInfo = await writeCommoditiesFile(builtAtIso, priorCommodities, globalMarkets);
     console.log(`wrote data/commodities.json — ${commoditiesInfo.fresh}/${commoditiesInfo.total} fresh, ${commoditiesInfo.overlays} overlay${commoditiesInfo.overlays === 1 ? "" : "s"}, ${commoditiesInfo.bytes} bytes${commoditiesInfo.stale ? " [stale — kept last-good]" : ""}`);
@@ -43792,6 +44017,7 @@ async function main() {
     history: trends.history,
     builtAtIso,
     aiInputSig: trends.aiInputSig || null,
+    aiModel: trends.aiModel || null,
     aiGeneratedAtIso: trends.aiGeneratedAtIso || null,
   });
   if (unusual) {
@@ -43951,7 +44177,7 @@ async function main() {
   // history back into the freshly-recreated data/ dir. We always persist
   // history (even with no fresh snapshot) so prior days survive.
   if (fearGreed) {
-    await writeFearGreedFile(fearGreed);
+    await writeFearGreedFile(fearGreedPage);
     console.log(`wrote data/${FNG_FILE} — score ${fearGreed.score} (${fearGreed.rating})${fearGreed.stale ? " [stale]" : ""}`);
   }
   // The ET date, like every other daily history (a UTC date put a late
@@ -43960,7 +44186,7 @@ async function main() {
   const fngHistoryNext = fearGreed && !fearGreed.stale
     ? appendFearGreedHistory(fngHistoryPrev, fearGreed, todayIsoForFng, { isSession: isUsSessionDate })
     : fngHistoryPrev;
-  await writeFearGreedHistory(fngHistoryNext);
+  await writeFearGreedHistory({ ...fngHistoryNext, ...(moodRows.length ? { mood: moodRows } : {}) });
   console.log(`wrote data/${FNG_HISTORY_FILE} — ${fngHistoryNext.snapshots.length} daily snapshots`);
   // History standing (2026-12-10, lib/history-standing.mjs): where today's
   // rates, spreads, VIX, CPI inflation and Fear & Greed sit in their own
@@ -44599,6 +44825,21 @@ async function main() {
     }
   }
   const regimeLabRun = regimeLabToday ? { today: regimeLabToday, stamp: labStamp(regimeLabToday) } : null;
+  // The next report day as every other source has it (2026-12-26,
+  // lib/report-dates.mjs), for the Top Picks run and the strategy engines.
+  // Broker dates count only while their own switches are on. Null = off.
+  let reportDates = null;
+  if (process.env.REPORT_DATE_CHECK !== "0") {
+    try {
+      reportDates = reportDateFeed({
+        todayEt: tastyToday, symbols: TICKERS, isEtf: tastyIsEtf, nasdaq: sessionMap,
+        tastytrade: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+        webull: webullW3?.backup ? earningsBackupMap(TICKERS, webullW3.backup, tastyToday, { isEtf: tastyIsEtf }) : null,
+      });
+    } catch (err) {
+      console.warn(`[report-dates] other sources not read: ${String(err?.message || err).split("\n")[0]}`);
+    }
+  }
   const refreshTopPicks = !/^(?:0|false)$/i.test(process.env.REFRESH_TOP_PICKS || "1");
   if (refreshTopPicks) {
     // Self-improving loop, step 4: the live settings for this run. Null (no
@@ -44637,6 +44878,19 @@ async function main() {
         if (te.filled.length || te.sessions.length) console.log(`[tastytrade] earnings for this Top Picks run: ${te.filled.length} date(s) where no other source had one, ${te.sessions.length} report time(s) where ours was not set`);
       } catch (err) {
         console.warn(`[tastytrade] earnings fill skipped (${err?.code || "error"})`);
+      }
+    }
+    // Another source has a stock's coming report on an earlier day than ours
+    // (2026-12-26, lib/report-dates.mjs; Owner Settings REPORT_DATE_CHECK):
+    // this run keeps away from the earlier day, on the same copy, and never
+    // opens an earnings play for it. The log prints a count, no name.
+    if (reportDates) {
+      try {
+        const dd = chainsWithDisputedReports(picksChains, reportDates, tastyToday, { nowMs: Date.parse(builtAtIso) });
+        picksChains = dd.chains;
+        if (dd.disputed.length) console.log(`[report-dates] ${dd.disputed.length} name(s) whose next report another source has on an earlier day; this Top Picks run keeps away from the earlier one`);
+      } catch (err) {
+        console.warn(`[report-dates] check skipped: ${String(err?.message || err).split("\n")[0]}`);
       }
     }
     const picksInfo = await writeTopPicksFile(picksChains, scoringNarratives, builtAtIso, scoringUnusual, macroBackdrop, picksPrev, scoringVolumeFlags, riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, picksAccuracyPrev?.closed ?? null, gradesHistoryPrev?.latest ?? null, {...scannerExtras,marketAssessment,marketMode:topPicksMarketMode,ownerControls:ownerControlsRun,loopPlan}, picksAccuracyPrev?.open ?? null, true, thesisProseCachePrev, streaksInfo.map, regimeLabRun);
@@ -45319,8 +45573,8 @@ async function main() {
       const loopForecast = loopState?.ledger && loopState.lastRun?.date === loopDay
         ? (symbol, side) => loopForecastFor(loopState.ledger, { date: loopDay, symbol, side, modelRows: loopState.lastRun?.modelRows ?? null, modelDays: loopState.lastRun?.modelDays ?? null })
         : null;
-      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, marketRisk: marketRiskNow });
-      console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed${acc.winRate != null ? `, ${(acc.winRate * 100).toFixed(0)}% win rate` : ""}`);
+      const acc = await updatePicksAccuracyFile(chains, builtAtIso, picksAccuracyPrev, gradesIndex, { shadow: shadowSignalsToday, lab: regimeLabRun, ownerControls: ownerControlsRun, rfr: riskFreeRate?.rate ?? FALLBACK_RISK_FREE_RATE, loopForecast, newsCloses: newsClosesRun, storyModel: trends?.aiModel, marketRisk: marketRiskNow });
+      console.log(`wrote data/${PICKS_ACCURACY_FILE} — ${acc.open} open, ${acc.closed} closed`);
     } catch (err) {
       console.warn(`[picks] accuracy tracker skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
@@ -45388,6 +45642,9 @@ async function main() {
     // short (ENGINES_TASTY_IV): the options cheap / rich read that sets
     // options or shares. Fresh rows only for the IV; both off = as before.
     brokerEarnings: process.env.TASTYTRADE_EARNINGS !== "0" && tastyMetrics?.rows ? tastyEarningsMap(tastyMetrics, tastyToday, { isEtf: tastyIsEtf }) : null,
+    // Every other source's next report day (2026-12-26): where one is earlier
+    // than ours, the engines keep away from the earlier day.
+    reportDates,
     brokerIv: process.env.ENGINES_TASTY_IV !== "0" && tastyMetrics?.rows ? tastyIvFeed(tastyMetrics, TICKERS, tastyOwnOf) : null,
     unusual: scoringUnusual, crowdRollup: crowdPayload?.rollup || null,
     // Live data pack (2026-11-20): Webull large-order flow for the Flow
@@ -46383,8 +46640,8 @@ async function main() {
     } catch (err) {
       console.warn(`[data-health] report skipped — ${String(err?.message || err).split("\n")[0]}`);
     }
-    const flagged = health.sources.filter((r) => r.review).map((r) => `${r.id}:${r.state}`);
-    console.log(`wrote data/${healthInfo.key} — ${health.counts.ok}/${health.counts.sources} sources fresh${flagged.length ? `, review ${flagged.join(", ")}` : ""}, ${healthInfo.bytes} bytes`);
+    const notFresh = sourceIssueList(health);
+    console.log(`wrote data/${healthInfo.key} — ${health.counts.ok}/${health.counts.sources} sources fresh${notFresh.length ? `, not fresh ${notFresh.join(", ")}` : ""}, ${healthInfo.bytes} bytes`);
   } catch (err) {
     console.warn(`[source-health] skipped — ${String(err?.message || err).split("\n")[0]}`);
   }
@@ -46512,10 +46769,11 @@ async function main() {
     // Policy and news on held names (data integration, 2026-11-19): open Top
     // Picks and strategy-engine trades against policy-news.json. Display only.
     try {
-      const held = [];
+      const held = [], openIds = [];
       for (const key of [PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY]) {
-        try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) held.push(t.symbol); } catch { /* no record yet */ }
+        try { for (const t of JSON.parse(await readFile(resolve(DATA_DIR, key), "utf8"))?.open || []) if (t?.symbol) { held.push(t.symbol); openIds.push(key === PICKS_ACCURACY_FILE ? pickTradeId(t) : t.tradeId); } } catch { /* no record yet */ }
       }
+      if (notAtWebullOf) ownerDeskForBrief.notAtWebull = notAtWebullOf(openIds);
       ownerDeskForBrief.policy = policyNewsState ? heldPolicyNews(policyNewsState, held, { nowMs: ownerBriefNow.getTime() }) : [];
       // Alpaca corporate actions and the busy names outside our coverage.
       try {
@@ -46561,6 +46819,14 @@ async function main() {
     // Automatic data checks (lib/data-checks.mjs): a finding when an engine
     // feed failed this bake's check.
     ownerDeskForBrief.dataChecks = compactChecks(engineDataChecks);
+    // Home's "Since you last looked" card (lib/since-look.mjs): the last two
+    // weeks of trades opened and closed, grade moves and news flags.
+    if (sinceLookEnabled()) try {
+      const [picks, engines, grades, news] = await Promise.all([PICKS_ACCURACY_FILE, ENGINES_RECORD_KEY, GRADES_HISTORY_FILE, NEWS_POSITIONS_KEY].map((key) => readFile(resolve(DATA_DIR, key), "utf8").then(JSON.parse).catch(() => null)));
+      ownerDeskForBrief.recent = deskRecent({ picks, engines, grades, news }, { nowMs: ownerBriefNow.getTime() });
+    } catch (err) {
+      console.warn(`[owner-brief] recent changes for Home skipped — ${String(err?.message || err).split("\n")[0]}`);
+    }
     const ownerBrief = await publishOwnerMarketBrief({ dataDir: DATA_DIR, builtAtIso: ownerBriefNow.toISOString(), publicScan, publicCore, previous: priorOwnerMarketBrief, desk: ownerDeskForBrief });
     console.log(`wrote data/owner-market-brief.json — ${ownerBrief.ideas.length} research priorities; no extra model calls`);
   } catch (err) {
@@ -46579,6 +46845,7 @@ async function writeTrendFiles({
   history,
   builtAtIso,
   aiInputSig = null,
+  aiModel = null,
   aiGeneratedAtIso = null,
 }) {
   // writeChainFiles wiped data/ a moment ago, so write into the freshly
@@ -46586,6 +46853,7 @@ async function writeTrendFiles({
   const current = JSON.stringify({
     builtAtIso,
     aiInputSig,
+    aiModel,
     aiGeneratedAtIso,
     narratives,
     sectorOverviews: sectorOverviews || {},

@@ -10,14 +10,10 @@ import { renderAppJs } from './render/app-js.mjs';
 import { contentAssetVersion } from '../lib/asset-version.mjs';
 const root = fileURLToPath(new URL('..',import.meta.url));
 const original = await readFile(resolve(root,'index.html'),'utf8');
-const oldApp = await readFile(resolve(root,'app.js'),'utf8');
 const manifestText = original.match(/window\.STONKS_MANIFEST=(\{.*\});<\/script>/)?.[1];
 assert(manifestText,'published shell manifest required');
 const manifest = JSON.parse(manifestText);
-const rate = oldApp.match(/var RFR = ([^;]+);/)?.[1];
-const meta = oldApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert(rate && meta,'existing rate provenance required');
-const app = renderAppJs({riskFreeRate:Number(rate),riskFreeRateMeta:JSON.parse(meta)});
+const app = renderAppJs();
 new vm.Script(app);
 const rendered = renderHtml({...manifest,volumeFlags:manifest.volumeFlagsMeta,oi:manifest.oiMeta});
 function section(html,id) {

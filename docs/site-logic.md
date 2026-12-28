@@ -1283,6 +1283,8 @@ source failures are disclosed and never silently presented as fresh.
 
 Sixteen trackers in six groups cover WTI crude and natural gas, gold and silver, cocoa, cotton, coffee, sugar, palm oil, copper, lumber, potash, lithium, container freight, Baltic Dry, and used vehicles. Reliable base series come from Yahoo futures/ETF proxies, FRED, or (potash) the World Bank's monthly Pink Sheet. Bot-wall/native series may add best-effort overlays.
 
+When Yahoo's rolling symbol answers with too little history (cocoa's `CC=F` since December 21, 2026: today's bar only), the card is not left on its old copy. Its new bars go on the end of the series saved by earlier builds, and for the four ICE softs (cocoa, cotton, coffee, sugar) the days in between come from the dated contract whose close matches the rolling price (`contracts` on the tracker, `fetchCommodityDaily`, `spliceCommoditySeries`). The dated contract never supplies the older points, because a year back it traded at another price. The card's note says so, the joined series is kept whole in `sourceCache` while this lasts, and a series with its history back is read as before. A one-day change needs the session before it, else it is left blank. As with any rolling price, a change measured across a contract roll includes the gap between the two contracts, so the 30-day change can be off by that gap for up to 45 days.
+
 Decision horizons:
 
 - 30 days for market series;

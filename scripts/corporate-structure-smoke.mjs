@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseOwnershipXml, samePerson, prettySecName, shareClassOf, parseDisplayName, parseEftsHits, officerTitle, prettyCompanyName, isEntityName, matchScore, foldName, tidyPersonName } from '../lib/corporate-structure/forms.mjs';
 import { foldFiling, holdingTotals } from '../lib/corporate-structure/holdings.mjs';
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
-import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice } from '../lib/corporate-structure/collector.mjs';
+import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice, errorCounts } from '../lib/corporate-structure/collector.mjs';
 import { buildCorporateViews, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
 import { leadershipSentences, leadershipRead, isBackground, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
@@ -727,5 +727,8 @@ const musk = (v) => v.people.find((p) => /Musk/.test(p.name));
 const tLow = musk(tsla(699_580_882)), tSame = musk(tsla(1_100_000_000));
 ok(tLow.holdings.source === 'proxy' && tLow.holdings.total === 699_580_882 && Math.abs(tLow.pctVoting - 19.8) < 0.1, 'a newer, lower proxy table sets the holding: ' + JSON.stringify({ src: tLow.holdings.source, total: tLow.holdings.total, vote: tLow.pctVoting }));
 ok(tSame.holdings.source === 'filings' && tSame.holdings.total === 1_123_324_786, 'a proxy table close to the filings keeps the filing lines: ' + JSON.stringify({ src: tSame.holdings.source, total: tSame.holdings.total }));
+
+// The public build log says what failed and how often, never which stock.
+ok(errorCounts([{ stage: 'filing', symbol: 'AAPL', message: 'SEC HTTP 500' }, { stage: 'filing', symbol: 'META', message: 'SEC HTTP 500' }, { stage: 'proxy-ai', symbol: 'TSLA', message: 'TSLA proxy: Unexpected token < in JSON' }]) === 'filing HTTP 500 x2, proxy-ai unreadable answer x1', 'error counts by stage and reason: ' + errorCounts([{ stage: 'filing', symbol: 'AAPL', message: 'SEC HTTP 500' }]));
 
 console.log(`corporate-structure-smoke: ${n} checks passed`);

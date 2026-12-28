@@ -253,6 +253,11 @@ try {
   });
   await engine.updatePicksAccuracyFile(chains, now, { open: [], closed: [] }, null, { ownerControls: ctl() });
   await check('record: no control in force stamps nothing', async () => assert.equal(JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8')).open[0].ownerControls, undefined));
+  // Who wrote the market stories: only Sonnet 5.6 stamps the trade.
+  for (const [model, want] of [['claude-sonnet-5-6', engine.STORY_MODEL_VERSION], ['claude-sonnet-5-5', undefined], [null, undefined]]) {
+    await engine.updatePicksAccuracyFile(chains, now, { open: [], closed: [] }, null, { storyModel: model });
+    await check(`record: stories by ${model} ${want ? 'stamp' : 'do not stamp'} the trade`, async () => assert.equal(JSON.parse(await readFile(join(storage, 'data/picks-accuracy.json'), 'utf8')).open[0].storyModelVersion, want));
+  }
   const avoidState = structuredClone(first);
   const after = new Date(ms + 120000).toISOString();
   let doc = applyOwnerControlsRequest(null, { act: 'avoid', sym: 'AAPL', close: true, confirm: true }, { at: new Date(ms + 60000).toISOString() }).doc;

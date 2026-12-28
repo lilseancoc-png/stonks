@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { renderRiskFreeRate } from '../lib/render-risk-free-rate.mjs';
+import { publishedRiskFreeRate, renderRiskFreeRate, shellRiskFreeRate } from '../lib/render-risk-free-rate.mjs';
 import { buildStockChecklist, fundHistoryPoint, sanitizeFundamentalsHistory, publicChainFilePayload, TICKERS } from './build.mjs';
 import { buildGradeResearch, seriesFromChains } from '../lib/grade-research.mjs';
 import { retainCompanyHistory, buildCompanyRecord, buildIndustryEvidence, attachCompanyResearch, COMPANY_HISTORY_BYTE_LIMIT } from '../lib/company-research.mjs';
@@ -12,14 +12,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeEarningsForecast, readForecastState } from './refresh-earnings-forecast.mjs';
 
-const embeddedJs='var RFR = 0.04040;\nvar RFR_META = {"source":"fresh","asOf":"2026-10-27","ageDays":null};';
-const rateArgs={embeddedJs,asOf:'2026-10-27',maxAgeDays:14,fallback:.045};
+// The rate a published page carries: in the manifest, or in app.js on a page
+// rendered before the rate moved out of it (2026-12-22).
+const appJsRate='var RFR = 0.04040;\nvar RFR_META = {"source":"fresh","asOf":"2026-10-27","ageDays":null};';
+const published=publishedRiskFreeRate({html:'<script>window.STONKS_MANIFEST='+JSON.stringify({symbols:[],riskFreeRate:shellRiskFreeRate({rate:.0404,source:'fresh',asOf:'2026-10-27'})})+';</script>',appJs:'var RFR = RFR_META.rate;'});
+assert.deepEqual(published,{rate:.0404,source:'fresh',asOf:'2026-10-27',ageDays:null});
+assert.deepEqual(publishedRiskFreeRate({html:'<script>window.STONKS_MANIFEST={"symbols":[]};</script>',appJs:appJsRate}),published,'a page rendered before the move still gives its rate');
+assert.equal(publishedRiskFreeRate({html:'',appJs:'var RFR = RFR_META.rate;'}),null);
+assert.equal(shellRiskFreeRate(null),null);assert.equal(shellRiskFreeRate({rate:.4}),null,'an impossible rate is not published');
+const rateArgs={published,asOf:'2026-10-27',maxAgeDays:14,fallback:.045};
 assert.equal(renderRiskFreeRate(rateArgs).rate,.0404,'sparse local data cannot erase a valid published Treasury rate');
 assert.equal(renderRiskFreeRate({...rateArgs,cached:{rate:.04,capturedAt:'2026-10-26',asOf:'2026-10-26'}}).rate,.0404,'newer published rate wins over stale local cache');
 assert.equal(renderRiskFreeRate({...rateArgs,cached:{rate:.041,capturedAt:'2026-10-27',asOf:'2026-10-27'}}).rate,.041);
 assert.equal(renderRiskFreeRate({...rateArgs,asOf:'2026-11-12'}).source,'fallback','published rates still expire');
 assert.equal(renderRiskFreeRate({...rateArgs,asOf:'2026-10-26'}).source,'fallback','future rates cannot leak backward');
-assert.equal(renderRiskFreeRate({...rateArgs,embeddedJs:embeddedJs.replace('fresh','fallback')}).source,'fallback');
+assert.equal(renderRiskFreeRate({...rateArgs,published:{...published,source:'fallback'}}).source,'fallback');
 
 function find(value,pattern){if(Array.isArray(value))return value.flatMap(x=>find(x,pattern));if(value&&typeof value==='object')return [...(value.q&&pattern.test(value.q)?[value]:[]),...Object.values(value).flatMap(x=>find(x,pattern))];return [];}
 const checklist=f=>buildStockChecklist('TEST',{spot:100,fundamentals:{marketCap:10000,freeCashFlow:100,...f}},{},null,[],[]);

@@ -29,6 +29,7 @@
 
 import { store } from "../lib/datastore.mjs";
 import { getSession } from "../lib/session.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
 const KEY = "picks-watchlist.json";
 const MAX_ITEMS = 30;
@@ -82,7 +83,7 @@ async function readItems() {
   return items.filter((it) => it && it.pick && typeof it.pick.symbol === "string");
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // Gate disabled → endpoint does not exist (mirrors api/data: no
   // unauthenticated store access; the client falls back to localStorage).
   if (process.env.PRIVATE_DATA_ENABLED !== "1") {
@@ -207,3 +208,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "watchlist unavailable" });
   }
 }
+
+export default metered("watchlist", handler);

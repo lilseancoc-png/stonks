@@ -3,7 +3,8 @@ import vm from 'node:vm';
 import {computeMacroRegime,computeHeadlineGeoTone,applyMacroRegimePersistence} from './build.mjs';
 import {marketRefresh,marketRefreshFactory} from '../lib/market-refresh.mjs';
 import {renderAppJs} from './render/app-js.mjs';
-import {marketAnalysis} from '../lib/market-analysis.mjs';
+import {marketAnalysis,marketAnalysisFactory} from '../lib/market-analysis.mjs';
+import {closureTables} from '../lib/us-equity-calendar.mjs';
 import {buildScenarioEngine} from '../lib/scenario-engine.mjs';
 const app=renderAppJs({riskFreeRate:.04});
 const ctx=vm.createContext({marketAnalysis,Date,Math,console});
@@ -74,6 +75,44 @@ check('live details carry the input used by their actual vote',()=>{
 });
 check('old or untimestamped quotes do not become checked inputs',()=>{
  const b=computeMacroRegime(healthy());for(const asOf of ['2020-01-01',null]){const r=ctx.computeLiveMacroRegime(b,{vix:{value:35,asOf,marketState:'REGULAR'}});assert.equal(r.inputs.vix.value,18);assert.equal(r.axes.vix.live,false);assert.equal(r.live,false);}
+});
+check('the last price before a close still counts while the market is shut, never while it trades',()=>{
+ const vix=(asOf,marketState='REGULAR')=>({value:16,asOf,marketState});
+ const ok=(leg,now)=>marketAnalysis.sourceUsable(leg,Date.parse(now));
+ // The 2026-12-24 half day: VIX stopped at 13:15 ET and still said REGULAR.
+ const half=vix('2026-12-24T18:15:00Z');
+ for(const now of ['2026-12-24T18:40:00Z','2026-12-24T21:15:00Z','2026-12-26T15:00:00Z','2026-12-28T13:30:00Z'])assert.equal(ok(half,now),true,now);
+ assert.equal(ok(half,'2026-12-28T14:30:00Z'),false,'a new session is trading');
+ assert.equal(ok(half,'2026-12-28T21:30:00Z'),false,'a newer session has finished');
+ assert.equal(ok(vix('2026-12-24T16:45:00Z'),'2026-12-24T21:15:00Z'),false,'stopped 75 minutes before the close');
+ assert.equal(ok(vix('2026-12-23T21:15:00Z'),'2026-12-24T21:15:00Z'),false,'the day before');
+ // A normal day: 16:15 ET is a closing price, 14:00 ET is not, and a quote
+ // that stopped an hour ago in a live session is still old.
+ assert.equal(ok(vix('2026-12-22T21:15:00Z'),'2026-12-22T23:00:00Z'),true);
+ assert.equal(ok(vix('2026-12-22T19:00:00Z'),'2026-12-22T23:00:00Z'),false);
+ assert.equal(ok(vix('2026-12-22T16:00:00Z'),'2026-12-22T17:00:00Z'),false);
+ assert.equal(ok(vix('2026-12-22T16:40:00Z'),'2026-12-22T17:00:00Z'),true);
+ // Summer time, and a pre-market print after the last close.
+ assert.equal(ok(vix('2026-07-15T20:10:00Z'),'2026-07-15T22:00:00Z'),true);
+ assert.equal(ok(vix('2026-12-23T09:00:00Z'),'2026-12-23T13:30:00Z'),true);
+ // Unchanged: 96 hours at most, never from the future, never without a time.
+ assert.equal(ok(vix('2026-12-18T21:15:00Z','CLOSED'),'2026-12-23T13:30:00Z'),false);
+ assert.equal(ok(vix('2026-12-24T18:15:00Z'),'2026-12-24T18:00:00Z'),false);
+ assert.equal(ok(vix(null),'2026-12-24T21:15:00Z'),false);
+ // The tape reads again after a half day.
+ const axes=()=>({indexes:{score:1,label:'Indexes +0.40%'},vix:{score:0,label:'VIX 16.0'},dxy:{score:0,label:'dollar flat'}});
+ const inputs={indexes:{asOf:'2026-12-24T18:00:00Z',marketState:'POST'},vix:half,dxy:{asOf:'2026-12-24T20:00:00Z',marketState:'REGULAR'}};
+ assert.equal(marketAnalysis.coverage(axes(),inputs,Date.parse('2026-12-24T21:15:00Z')).sufficient,true);
+ const live=marketAnalysis.coverage(axes(),inputs,Date.parse('2026-12-28T15:00:00Z'));
+ assert.equal(live.sufficient,false);assert(live.coreMissing.includes('vix'));
+ // The browser copy: app.js pastes the factory in and hands it its own table.
+ const T=closureTables();const page=vm.runInNewContext(`(${marketAnalysisFactory.toString()})(function(){return T;})`,{T,Date,Intl,Math,JSON});
+ assert.equal(page.sourceUsable(half,Date.parse('2026-12-24T21:15:00Z')),true);
+ // A read before the page has set its table must not lose the table for good.
+ let table={};const early=marketAnalysisFactory(()=>table);
+ assert.equal(early.sourceUsable(half,Date.parse('2026-12-24T21:15:00Z')),false);
+ table=T;assert.equal(early.sourceUsable(half,Date.parse('2026-12-24T21:15:00Z')),true);
+ assert.match(renderAppJs(),/var marketAnalysis = \(function marketAnalysisFactory[\s\S]*?\}\)\(function \(\) \{ return \{ holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS \}; \}\);/);
 });
 check('missing core evidence cannot generate scenario forecasts',()=>{
  const r=buildScenarioEngine({macroRegime:computeMacroRegime({})});assert.equal(r.unavailable,true);assert.equal(r.transition.probabilities,null);assert.equal(r.scenarios.length,0);
