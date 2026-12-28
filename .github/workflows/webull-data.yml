@@ -56,25 +56,15 @@ jobs:
           cache: "npm"
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Save today's Webull data
-        timeout-minutes: 103
+      - name: Temporary key check (not for merge)
+        timeout-minutes: 5
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          WEBULL_APP_KEY: ${{ secrets.WEBULL_APP_KEY }}
-          WEBULL_APP_SECRET: ${{ secrets.WEBULL_APP_SECRET }}
-          WEBULL_ACCESS_TOKEN: ${{ secrets.WEBULL_ACCESS_TOKEN }}
-          WEBULL_DATA_RUNNER: ${{ vars.WEBULL_DATA_RUNNER }}
-          WEBULL_OPTION_MAX_CONTRACTS: ${{ vars.WEBULL_OPTION_MAX_CONTRACTS }}
-          WEBULL_OPTION_STRIKE_BAND: ${{ vars.WEBULL_OPTION_STRIKE_BAND }}
-          WEBULL_OPTION_MIN_DTE: ${{ vars.WEBULL_OPTION_MIN_DTE }}
-          WEBULL_OPTION_MAX_DTE: ${{ vars.WEBULL_OPTION_MAX_DTE }}
-          EVENT_NAME: ${{ github.event_name }}
-          TRIGGER_SCHEDULE: ${{ github.event.schedule }}
-          WEBULL_DATA_BACKFILL: ${{ inputs.backfill || '' }}
-          WEBULL_DATA_MINUTES: ${{ inputs.minutes || '50' }}
-          WEBULL_DATA_WAIT: ${{ inputs.wait || '' }}
-          WEBULL_DATA_STRICT: '1'
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_OPENAI_FALLBACK: ${{ vars.AI_OPENAI_FALLBACK }}
+          AI_OPENAI_MODEL: ${{ vars.AI_OPENAI_MODEL }}
+          AI_OPENAI_ANALYSIS_MODEL: ${{ vars.AI_OPENAI_ANALYSIS_MODEL }}
+          TASTYTRADE_API_KEY: ${{ secrets.TASTYTRADE_API_KEY }}
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/webull-data-trigger.mjs

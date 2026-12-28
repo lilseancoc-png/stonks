@@ -1,52 +1,60 @@
-// TEMPORARY, on this branch only, never merged: one read-only stock quote
-// call to Webull's paper host with the Actions secrets, and a fixed label for
-// why it was refused. No store, no site call, no order. Prints no key, no
-// ticker and no text from Webull.
-import { createWebullClient } from "../lib/webull-client.mjs";
-import { localKeys } from "../lib/webull-data/local.mjs";
-import { STOCK_SNAPSHOT_PATH } from "../lib/webull-data/options.mjs";
+// TEMPORARY key check (not for merge). Prints fixed words, HTTP statuses and
+// counts only: never a value, a length, a quote or an account detail.
+import { createTastyClient, parseTastyCredentials, tastyOptionSymbol } from "../lib/tastytrade.mjs";
+import { createAlpacaClient } from "../lib/alpaca/client.mjs";
+import { createOpenAiClient, openaiFallbackEnabled, openaiModels } from "./insight-provider.mjs";
 
-const label = (err) => {
-  const s = `${err?.code || ""} ${err?.message || ""}`;
-  if (/x-signature/i.test(s) || /signature/i.test(s)) return "signature refused (key known, secret does not match)";
-  if (/access-token|token/i.test(s)) return "access token missing or invalid";
-  if (/timestamp/i.test(s)) return "timestamp refused";
-  if (/invalid credentials|verify your credentials|correct environment|app.?key/i.test(s)) return "app key not known to the paper environment";
-  if (/permission|subscri|entitle/i.test(s)) return "no permission for this data";
-  if (err?.code === "NETWORK") return "no answer";
-  return "other reason";
+const say = (name, text) => console.log(`CHECK ${name}: ${text}`);
+const code = (err) => {
+  const m = String(err?.message || "");
+  const http = m.match(/HTTP (\d{3})/);
+  const kind = m.match(/\(([a-z_]+(?:\/[a-z_]+)?)(?:, account limit)?\)/);
+  return `${http ? `HTTP ${http[1]}` : String(err?.name || "error")}${kind ? ` ${kind[1]}` : ""}`;
 };
-const keys = localKeys();
-if (!keys) { console.log("Key check: a key or secret is blank."); process.exit(1); }
-const yn = (b) => (b ? "yes" : "no");
-const read = { "app key": process.env.WEBULL_APP_KEY, "app secret": process.env.WEBULL_APP_SECRET };
-const parts = {};
-for (const [name, v] of Object.entries(read)) {
-  const t = String(v).trim();
-  parts[name] = t.match(/[A-Za-z0-9_\-+/]{20,}/g) || [];
-  console.log(`Key check, ${name}: space inside ${yn(/[ \t]/.test(t))}, more than one line ${yn(/[\r\n]/.test(t))}, quote ${yn(/["'`]/.test(t))}, colon ${yn(/:/.test(t))}, equals sign ${yn(/=/.test(t))}, has a name like APP_KEY in it ${yn(/app.?(key|secret)|webull|token/i.test(t))}, long values found ${parts[name].length}.`);
-}
-const attempt = async (name, pair) => {
+const status = async (url, headers) => {
   try {
-    await createWebullClient({ ...pair, timeoutMs: 10000 }).get(STOCK_SNAPSHOT_PATH, { category: "US_STOCK", symbols: "AAPL" });
-    console.log(`Key check, ${name}: Webull accepted the keys.`);
-    return true;
-  } catch (err) {
-    console.log(`Key check, ${name}: refused, status ${Number(err?.status) || "none"}: ${label(err)}.`);
-    return false;
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  } catch (err) { return { status: 0, body: null, why: err?.name }; }
+};
+
+// ChatGPT backup: is the key saved, does OpenAI accept it, can it pay for a call?
+const raw = process.env.OPENAI_API_KEY || "";
+if (!raw.trim()) say("chatgpt", "no key saved on GitHub under OPENAI_API_KEY");
+else {
+  const k = raw.trim();
+  say("chatgpt", `key saved; ${/^sk-[A-Za-z0-9_-]+$/.test(k) ? "looks like a secret key" : /OPENAI_API_KEY\s*=/.test(k) ? "the name is saved in front of the key" : "does not look like a plain secret key"}; backup ${openaiFallbackEnabled(process.env) ? "on" : "switched off"}`);
+  const list = await status("https://api.openai.com/v1/models", { authorization: `Bearer ${k}` });
+  const ids = new Set((list.body?.data || []).map((m) => m.id));
+  const want = Object.values(openaiModels(process.env));
+  say("chatgpt", `sign-in ${list.status === 200 ? "accepted" : `refused (HTTP ${list.status})`}; models the site uses: ${want.map((m) => `${m} ${ids.has(m) ? "yes" : "no"}`).join(", ")}`);
+  for (const model of want) {
+    try {
+      const r = await createOpenAiClient(60000).generateContent({ model, contents: "Reply with the one word OK.", config: { maxOutputTokens: 16 } });
+      say("chatgpt", `${model} answered: ${/ok/i.test(String(r?.text || "")) ? "yes" : "an empty or odd answer"}`);
+    } catch (err) { say("chatgpt", `${model} failed: ${code(err)}`); }
   }
-};
-// The name typed in front of each value, as one of a fixed list, and whether
-// anything is left over once the name, "=" and the value are taken away.
-const pick = (v) => {
-  const t = String(v).trim(), eq = t.indexOf("=");
-  const name = eq > 0 ? t.slice(0, eq).trim().toUpperCase() : "", rest = (eq > 0 ? t.slice(eq + 1) : t).trim();
-  const which = /SECRET/.test(name) ? "a secret" : /API.?KEY/.test(name) ? "an API key" : /APP.?KEY/.test(name) ? "an app key" : /TOKEN/.test(name) ? "a token" : name ? "another name" : "no name";
-  return { which, live: /LIVE|PROD|REAL/.test(name), paper: /PAPER|SANDBOX|TEST/.test(name), rest, plain: /^[A-Za-z0-9]+$/.test(rest) };
-};
-const a = pick(read["app key"]), b = pick(read["app secret"]);
-for (const [n, x] of [["app key", a], ["app secret", b]]) console.log(`Key check, ${n} box: holds ${x.which}; name says real account ${yn(x.live)}, paper ${yn(x.paper)}; value is letters and digits only ${yn(x.plain)}, empty ${yn(!x.rest)}.`);
-console.log(`Key check: same value after the names ${yn(a.rest === b.rest)}.`);
-let ok = a.rest && b.rest ? await attempt("names left out", { appKey: a.rest, appSecret: b.rest }) : false;
-if (!ok && a.which === "a secret" && b.which !== "a secret") ok = await attempt("names left out and boxes swapped", { appKey: b.rest, appSecret: a.rest });
-if (!ok) process.exitCode = 1;
+}
+
+// tastytrade: does the login on GitHub return live option quotes right now?
+{
+  const c = createTastyClient({ creds: parseTastyCredentials(process.env), maxCalls: 6 });
+  if (!c.ready) say("tastytrade", "no login on GitHub");
+  else {
+    const opts = [tastyOptionSymbol("NVDA", "2027-01-15", "call", 200), tastyOptionSymbol("SPY", "2027-01-15", "call", 700)];
+    const r = await c.quotes({ equity: ["NVDA", "SPY"], option: opts });
+    const age = (s) => { const t = Date.parse(r.rows?.[s]?.updatedAt || ""); return Number.isFinite(t) ? `${Math.round((Date.now() - t) / 3600000)} h old` : "no time"; };
+    for (const s of ["NVDA", "SPY", ...opts]) say("tastytrade", `${s.trim().length > 6 ? "option" : "stock"} quote ${r.rows?.[s] ? `returned, ${age(s)}` : "missing"}`);
+    say("tastytrade", `errors: ${(r.errors || []).map((e) => code({ message: e, name: /token|login/i.test(e) ? "login failed" : "request failed" })).join("; ") || "none"}`);
+  }
+}
+
+// Alpaca, Claude and Gemini: is each key accepted? (list reads, free)
+{
+  const a = createAlpacaClient({ env: process.env, maxCalls: 2 });
+  if (!a.ok) say("alpaca", "no key"); else { const r = await a.data("/v1beta1/news", { limit: 1 }); say("alpaca", r.status === 200 ? "accepted" : `HTTP ${r.status}`); }
+  const c = await status("https://api.anthropic.com/v1/models?limit=1", { "x-api-key": (process.env.ANTHROPIC_API_KEY || "").trim(), "anthropic-version": "2023-06-01" });
+  say("claude", c.status === 200 ? "accepted" : `HTTP ${c.status}`);
+  const g = await status("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { "x-goog-api-key": (process.env.GEMINI_API_KEY || "").trim() });
+  say("gemini", g.status === 200 ? "accepted" : `HTTP ${g.status}`);
+}
