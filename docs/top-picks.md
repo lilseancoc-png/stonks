@@ -2172,9 +2172,9 @@ did not run leaves its key out, it never logs a fake zero):
 |---|---|---|
 | `ibr` | option-implied borrow rate, % a year (put-call parity) | the chain (`impliedBorrow`, lib/market-structure.mjs); the stand-in while the IBKR borrow file (`bf`) cannot be reached from the GitHub runner |
 | `fls` | highest stress score of a confirmed, current share pledge (0-100) | `forced-liquidation.json` |
-| `hfp` | days of the stock's volume held by stressed hot funds (0 when the 13F screen ran and no stressed fund holds it) | `leverage-distress.json` |
+| `hfp` | days of the stock's volume held by stressed hot funds (0 when the 13F screen ran and no stressed fund holds it). Read by the tests from 2027-01-06 on: earlier rows counted companies' own stakes (`KEY_VALID_FROM_DATE`) | `leverage-distress.json` |
 | `lrb` | leveraged single-stock ETF close-of-day rebalance as % of average volume, signed (selling negative) | `leverage-distress.json` |
-| `csh` | 1 when the name is in today's hot-fund cluster selloff, else 0 | `leverage-distress.json` |
+| `csh` | 1 when the name is one of today's heavy-volume droppers in the cluster read, else 0. Price and volume only: it never looked at the fund list, and it is 1 on days with no cluster flagged too | `leverage-distress.json` |
 | `ins` | distinct open-market insider buyers minus sellers over 30 days | the Leadership collector's state (`corporate-structure.json`, read before the wipe and refreshed in the bake, passed to `insiderFromStructure`); only names whose Form 4 record (`completeFrom`) covers the whole window, so the first names log about 30 days after the collector's first full sweep |
 
 **New market gauges** in the `mkt` row: `gpu30` (H100 rental price, 30-day
@@ -2200,8 +2200,9 @@ challenger on paper (docs/self-loop.md); it is never applied by the tuner.
 `PICKS_CROWD_GRADER=1` (off by default; an Owner Settings engine hook) now also
 gives the AI grader one line of credit and forced-selling facts when one is
 notable (`crowdGraderLines`, `GRADER_DISTRESS_NOTABLE`: default chance 5%+,
-pledge stress 50+, half a day of hot-fund volume, a 5%+ rebalance, a cluster
-selloff, any net insider count, 3%+ implied borrow).
+pledge stress 50+, a 5%+ rebalance, any net insider count, 3%+ implied borrow;
+until 2027-01-06 also half a day of hot-fund volume and a cluster selloff, see
+"Stressed funds out of the AI grader's text").
 
 ## Dealer gamma history, December 22, 2026
 
@@ -2524,7 +2525,7 @@ the rest unchanged):
 
 | Switch | Block | Source |
 |---|---|---|
-| `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. A missing reading is left out, not shown as 0 (since 2026-12-22). | `crowd.json`, the day's shadow row |
+| `PICKS_CROWD_GRADER` | The crowd lines and the credit and forced-selling line (`crowdGraderLines`). On by default since this change. A missing reading is left out, not shown as 0 (since 2026-12-22). No stressed funds since 2027-01-06 (`PICKS_GRADER_FUND_STRESS`). | `crowd.json`, the day's shadow row |
 | `PICKS_GRADER_NEWS` | NEWS EVENTS: up to four labeled events still in force (high or medium impact or flagged for a read, not low confidence, 7 days for "days" events and 90 for "quarters"), each with surprise, horizon and the priced-in check (`pricedCheck`: the move after SPY since the event against 1.5 daily moves per surprise point), plus up to two older quarters-long events from the event log (`longEvents`). A high-impact event against the trade's side that is not or partly priced adds one line asking the grader to say how the thesis survives it. | `data._newsEvents`, `news-events.json` (read before the wipe) |
 | `PICKS_GRADER_VALUATION` | VALUATION: the Valuation lab's blended value at default inputs, the analysts' average target, the first-year revenue growth today's price implies, and the umbrella's value, stress and all-clear values, chance above the price and the two biggest worries by odds, all against today's price. A call on a stock 25%+ above the blended value, or a put on one 25%+ below, gets one sentence asking for a near-term catalyst. Since 2026-12-22 one clause says what growth the price needs over five years and how often companies growing as fast delivered it (`VALUATION_OUTSIDE_VIEW`, docs/valuation-lab.md "Reality checks"); it adds the tag `outside` to the grader stamp (`2026-12-22-full:...`). | the prior build's `valuation-lab.json` (read before the wipe; the lab is rebuilt after Top Picks) |
 | `PICKS_GRADER_MARKET` | MARKET TYPE AND MARKET RISK: the Regime Lab cell and era with its paper playbook (labeled unproven), the Bottom tracker verdict and the Quant labs odds of a 10% fall in 3 and 6 months and a 20% fall in 12 months (and, inside a decline, of the low holding). The same block for every name. | `regimeLabRun`, `marketRiskStamp` |
@@ -2629,6 +2630,42 @@ of the grader context stamp (`2027-01-06-full:...,gaps`), and the Track Record
 draws a dated divider. No AI cost: the message gets a little shorter, and saved
 grades stay in use for their five hours, so nothing is graded again because of
 it. Test: `node scripts/grader-missing-figures-smoke.mjs`.
+
+## Stressed funds out of the AI grader's text, January 6, 2027
+
+Owner approved December 28, 2026 ("Fix the grader and tracker"). The grader's
+credit and forced-selling line (`crowdGraderLines`) could say three things about
+funds in trouble. All three are gone:
+
+- "stressed hot funds hold X days of its volume" (`hfp`). The fund list counted
+  companies' own stakes and state money as funds, so the warning was false on
+  the names it reached. A correct one has no use either: on 13F filings from
+  2013 to 2026, stocks held by stressed funds did no worse than similar stocks
+  (docs/forced-liquidation.md "What the test found").
+- "part of today's hot-fund cluster selloff" (`csh`). That read never looked at
+  a fund: it marks a stock that fell hard on heavy volume, also on days when no
+  cluster was flagged.
+- The ending "forced selling can overshoot and then reverse", which came with
+  every such line. The same test found no bounce after the selling. The line now
+  ends "These are conditions, not a direction."
+
+The rest of the line stays word for word: default chance, pledged shares, the
+leveraged ETF rebalance, insiders and option-implied borrow were not part of the
+test. A name whose only notable part was one of the two fund phrases now gets no
+line. No grade point, gate, engine or order reads either number.
+
+Both numbers are still logged every day for later tests. `hfp` counts real
+funds only from this date, so the Evidence board reads it from this date on
+(`KEY_VALID_FROM_DATE` in `lib/shadow-research.mjs`); `csh` did not change. The
+shadow log version stays as it is.
+
+Switch: Owner Settings `PICKS_GRADER_FUND_STRESS` (Engine hooks, off by default;
+on = the old text exactly, over the corrected fund list). New record trades carry
+`nofunds` at the end of the grader context stamp (`2027-01-06-full:...,gaps,nofunds`),
+which draws one Track Record divider together with "Missing figures" above. No AI
+cost: no new call, and the message gets shorter. Tests: `node
+scripts/crowd-smoke.mjs`, `node scripts/grader-missing-figures-smoke.mjs`,
+`node scripts/leverage-distress-smoke.mjs`.
 
 ## ML ranker shadow key, December 4, 2026
 

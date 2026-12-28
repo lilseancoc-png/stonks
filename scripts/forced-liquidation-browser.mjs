@@ -130,7 +130,13 @@ try{
     await root.locator('[data-fl-view="method"]').click();ok((await root.innerText()).includes('Trigger price = outstanding loan ÷ (pledged shares × maintenance LTV)'));
     await root.locator('[data-fl-view="funds"]').click();await root.locator('[data-fl-fund]').first().waitFor();
     ok((await root.locator('[data-fl-fund]').count())===2,'hot funds listed');ok((await root.innerText()).includes('Alert · 40%+'),'alert level shown');
-    ok((await root.innerText()).includes('Our stocks held by hot funds'),'stock links shown');
+    const fundText=await root.innerText();
+    ok(fundText.includes('How hard our stocks would be for these funds to leave'),'stock links shown');ok(fundText.includes('It does not say the stock falls'),'the page says what the days of volume do not mean');
+    ok(!/overshoot|then reverse/i.test(fundText),'no direction claimed');
+    ok((await root.locator('.fl-metric').filter({hasText:'Cannot tell'}).innerText()).includes('1 whose stocks alone gained 30%+'),'hedged books are counted as cannot tell');
+    ok((await root.locator('tr',{hasText:'SMCI'}).filter({hasText:'hedged book'}).count())===1,'a stock shows its cannot-tell shares apart from the stressed ones');
+    for(const [label,name,part] of [['Left out','Placeholder Industries (synthetic)','Company'],['Cannot tell','Sample Arbitrage Fund (synthetic)','Over the 30% line']]){const box=root.locator('details.fl-info').filter({has:page.locator('summary',{hasText:label})});ok(!(await box.locator('table').isVisible()),label+' starts folded');await box.locator('summary').click();const row=box.locator('tbody tr').first();ok((await row.innerText()).includes(name)&&(await row.innerText()).includes(part),label+' names the filer and why');await box.scrollIntoViewIfNeeded();if(label==='Left out')await page.screenshot({path:resolve(output,'left-out-'+width+'-'+theme+'.png'),fullPage:false});ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' fits');}
+    await page.screenshot({path:resolve(output,'cannot-tell-'+width+'-'+theme+'.png'),fullPage:false});
     await page.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0);});await page.screenshot({path:resolve(output,'funds-'+width+'-'+theme+'.png'),fullPage:false});
     await root.locator('[data-fl-fund]').first().click();await root.locator('.fl-detail').waitFor();
     ok((await root.locator('.fl-detail tbody tr').count())===6,'top holdings listed');ok((await root.locator('.fl-detail a').first().getAttribute('href')).startsWith('https://www.sec.gov/'),'filing links stay on sec.gov');

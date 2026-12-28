@@ -143,7 +143,10 @@ export async function refreshLeverageDistress({ prior = null, priorState = null,
     coverage.quotes = { requested: wanted.length, received: Object.keys(q.quotes).length, errors: q.errors.slice(0, 5) };
   }
   view = buildHotFundsView({ state: hf, quotes, priorFunds: prior?.hotFunds?.funds || [], now, chains });
-  const links = hotFundStockLinks(view.funds, universe, chains);
+  const links = hotFundStockLinks(view.funds, universe, chains, view.cannotTell.filter(b => b.overLine));
+  // Which of our stocks a hedged book holds is on the stock rows; the list
+  // itself needs only the names.
+  view.cannotTell = view.cannotTell.map(({ universe: held, ...book }) => ({ ...book, held: [...new Set(held.filter(h => !h.putCall).map(h => h.symbol))] }));
 
   // 5. Leveraged ETF assets and the close-of-day rebalance estimate.
   const funds = rebalanceFunds(levEtfSingles, levEtfMore, universe);
@@ -171,6 +174,6 @@ export async function refreshLeverageDistress({ prior = null, priorState = null,
 // Minimal payload for a build that cannot collect (keeps the page honest).
 export function emptyLeverageDistress(now, message) {
   return { version: LEVERAGE_DISTRESS_VERSION, builtAtIso: now, parserVersion: HOT_FUND_PARSER_VERSION,
-    hotFunds: { asOf: now, latestPeriod: null, funds: [], stockLinks: [], counts: { screened: 0, flagged: 0, shown: 0, alert: 0, watch: 0, hedgedExcluded: 0, lowCoverage: 0, pressure: 0, deleveraging: 0 }, benchmark: {}, policy: HOT_FUND_POLICY, coverage: { bulk: { status: 'failed', message } } },
+    hotFunds: { asOf: now, latestPeriod: null, funds: [], stockLinks: [], counts: { screened: 0, flagged: 0, shown: 0, alert: 0, watch: 0, hedgedExcluded: 0, lowCoverage: 0, leftOut: 0, cannotTell: 0, cannotTellOverLine: 0, pressure: 0, deleveraging: 0 }, leftOut: [], cannotTell: [], benchmark: {}, policy: HOT_FUND_POLICY, coverage: { bulk: { status: 'failed', message } } },
     rebalance: { asOf: now, rows: [] }, clusters: { today: null, log: [], policy: CLUSTER_POLICY, shadow: true }, errors: [{ stage: 'collect', message }] };
 }
