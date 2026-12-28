@@ -14,6 +14,7 @@ import { resolve } from 'node:path';
 import { startSiteServer, launchBrowser, openTab, pageProblems, selfTest, settle } from './browser-harness.mjs';
 import { applyOwnerSettingsRequest, ownerSettingsView, readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
 import { runningCostsConfigFromEnv } from '../lib/running-costs.mjs';
+import { previousTradingDate } from '../lib/us-equity-calendar.mjs';
 
 const output = process.env.RUNNING_COSTS_BROWSER_OUT || resolve(tmpdir(), 'stonks-running-costs-browser');
 await mkdir(output, { recursive: true });
@@ -23,8 +24,7 @@ await mkdir(output, { recursive: true });
 const etToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const weekend = (d) => [0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay());
-let lastTrading = addDays(etToday, -1);
-while (weekend(lastTrading)) lastTrading = addDays(lastTrading, -1);
+const lastTrading = previousTradingDate(etToday); // the page's own calendar: skips holidays, not only weekends
 const etDays = [];
 for (let i = 29; i >= 0; i--) {
   const d = addDays(etToday, -i);
