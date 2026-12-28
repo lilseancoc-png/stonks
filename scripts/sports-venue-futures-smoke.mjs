@@ -165,6 +165,11 @@ ok(soccer.state === 'ok' && soccer.markets.eng_title?.league === 'eng.1' && socc
       return t === 'KXNBA' ? { events: [champ] } : { events: [] };
     } });
   ok(r.markets.champion?.venues.kalshi && r.venues.kalshi.retried === 2 && waits.includes(KALSHI_PACE.retryWaitMs[0]) && waits.includes(KALSHI_PACE.retryWaitMs[1]) && !r.venues.kalshi.error, 'a 429 waits and asks again: the champion market is read on the third try');
+  // Since 2027-01-15 the reads stay inside Kalshi's allowance: five at once, a
+  // wait before every one after that.
+  const pauses = [];
+  const paced = await readVenueFutures({ sport: 'nba', now: NOW, env: {}, venues: ['kalshi'], sleep: async (ms) => { pauses.push(ms); }, fetchJson: async () => ({ events: [] }) });
+  ok(paced.venues.kalshi.requests > 8 && pauses.length === paced.venues.kalshi.requests - 5 && pauses.every((ms) => ms > 0), 'Kalshi reads past the first five wait their turn');
   let refused = 0;
   const r2 = await readVenueFutures({ sport: 'nba', now: NOW, env: {}, venues: ['kalshi'], sleep: noSleep, fetchJson: async (url) => {
     if (url.includes('series_ticker=KXNBA&')) { refused++; throw Object.assign(new Error('x'), { status: 429 }); }

@@ -26,14 +26,21 @@ venue is slow or down (`lib/prediction/venues.mjs`, `bakeMaxMs` in
   a release's expected value is read again at the next build.
 - What was read before the stop is kept and published; the build log line
   says "stopped early" and why, and `state.lastRun.stopped` records it.
-- Kalshi calls start at least 120 ms apart (`KALSHI_MIN_GAP_MS`). A 429
-  ("too many requests", seen on the 2026-11-16 builds) waits for the
-  venue's Retry-After (1 second by default, 3 at most) and tries once more,
-  and doubles that venue's gap for the rest of the build. A second 429 is
-  treated like a call that got no answer: it is tried again at a later
-  build, and three in a row stop that venue ("kalshi rate limit"). Before
-  this, two 429s on one contract's history fill gave the fill up for good;
-  fills given up on a 429 or a 400 get one more go (`backfill.retried`).
+- Kalshi is read at the speed it allows (`lib/kalshi-pace.mjs`, 2027-01-15).
+  Its own headers give 600 points per address, 200 back a second; a list call
+  (events, markets, series) costs 100, a price history 50. The tracker keeps
+  its own count a little under that (500 and 180), so a build asks for five
+  lists at once and then just under two a second; calls also start at least
+  120 ms apart (`KALSHI_MIN_GAP_MS`). Before this it asked every 120 ms, and
+  each of the day's three list builds was refused twice.
+- A 429 ("too many requests", which another program on the same address can
+  still cause) waits for the venue's Retry-After or `x-ratelimit-reset` (1
+  second by default, 3 at most), tries once more, and halves the pace for the
+  rest of the build, never under one list a second. A second 429 is treated
+  like a call that got no answer: it is tried again at a later build, and
+  three in a row stop that venue ("kalshi rate limit"). Before 2026-11-16,
+  two 429s on one contract's history fill gave the fill up for good; fills
+  given up on a 429 or a 400 get one more go (`backfill.retried`).
 - When Polymarket refuses a history range read (HTTP 400, also seen on
   2026-11-16, hourly and daily alike), the fill reads the market's whole
   history once as daily bars (`interval=max`), keeps the last year and is
@@ -47,8 +54,12 @@ broad listing; an event in both counts once. Contracts from these series are
 kept past the topic caps, because the Fed gauge and the Fed rows of the
 release test read only the Kalshi Fed decision. A listing that stops early (a
 refused page, the time limit) leaves the day unmarked, so the next build reads
-it again, up to three tries a day (`state.discoveryTries`). The first live
+it again, up to six tries a day (`state.discoveryTries`). The first live
 day (2026-11-16) kept four Kalshi contracts and no Fed decision market.
+Since 2027-01-15 the order is: the core series, the price of every contract
+already tracked, then the broad listing with Polymarket's events read beside
+it. A build that runs out of time loses part of the search for new contracts,
+which the next build goes on with, and no tracked price.
 
 **Topics from the question's words.** A venue category ("Finance",
 "Economy") only files a question when its own words set no topic. A covered
@@ -155,6 +166,13 @@ expectations gap ([valuation-lab.md](valuation-lab.md)); no pick, grade or engin
   read the text (`withoutDeadlines`). Company, election and Fed-chair links
   have no preset direction; the tests learn one, and the Owner pages act on a
   learned direction only after a held-out test passes (`provenSign`).
+  A Fed contract that pays when nothing changes gets no link (`isFedHold`,
+  2027-01-15). Kalshi words its hold as a move of nothing ("Hike rates by
+  0bps", outcome "Fed maintains rate"), so it used to carry the hike's links,
+  and a likelier hold read as bad for SPY, QQQ, IWM and TLT on the page, the
+  stock pages and the MCP tools, and in the logged `pmn` and `pmo`. The Fed
+  gauge, the Fed's expected move and Polymarket's "No change" were always read
+  right.
 - **Release guesses** (`consensus.mjs`): for CPI (month over month), core CPI
   (year over year), payrolls, unemployment, jobless claims and the Fed decision, the middle of Kalshi's level ladder (the level priced
   at 50%) and its 80% band, kept each bake; the guess used for a release is the
@@ -256,6 +274,7 @@ Verdicts: `holds`, `odds-lead`, `run-up-follows` (pass); `odds-echo`,
 | Switch | Where | Effect |
 |---|---|---|
 | `PREDICTION_TRACKER=0` | repo variable (`daily.yml`), Owner Settings | No venue reads; the prior files carry forward (public file marked stale) |
+| `PREDICTION_KALSHI_FIXES=0` | Owner Settings ("Kalshi: steady reads, and a Fed hold is not a hike") | Back to a call every 120 ms, the old order, and the hike's links on a hold (links are set at the next build that looks for new contracts) |
 | `PICKS_ODDS_GRADER=1` | repo variable, Owner Settings (Engine hooks, off by default, needs a confirm) | Adds linked odds lines to the AI grader prompt |
 | `SPORTS_KALSHI=0` | repo variable (`sports-data.yml`) | Skips the Kalshi sports reads |
 

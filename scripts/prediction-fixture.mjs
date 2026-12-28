@@ -50,6 +50,9 @@ const path = (key, tSec) => {
   const step = Math.floor(tSec / (86400 * 17)) % 2 ? 0.15 : 0;
   return Math.max(0.02, Math.min(0.98, Math.round((base + step) * 10000) / 10000));
 };
+// The tests' reads do not wait for Kalshi's pace (prediction-smoke.mjs tests
+// the pace itself on a clock of its own).
+export const NO_WAIT = Object.freeze({ kalshiPace: null, minGapMs: {} });
 export const callLog = [];
 export function fakeFetch(url) {
   callLog.push(url);
@@ -132,8 +135,8 @@ export function fixtureChains(syms = ['SPY', 'TLT', 'NVDA', 'GLD', 'TSM', 'WMT']
 
 // Two bakes (discover, then refresh) and the public and Owner payloads.
 export async function predictionFixture() {
-  const first = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400 });
-  const second = await updatePredictionState({ prior: first.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400 });
+  const first = await updatePredictionState({ prior: null, nowMs: NOW, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
+  const second = await updatePredictionState({ prior: first.state, nowMs: NOW + 3600000, universe: UNIVERSE, chains: {}, fetchJson: fakeFetch, crowdKalshi, budget: 400, clientOptions: NO_WAIT });
   const chains = fixtureChains();
   const prices = pricesFromChains(chains, Object.keys(chains));
   const an = analyzePrediction(second.state, { prices, nowMs: NOW + 3600000 });
