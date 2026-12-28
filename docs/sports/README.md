@@ -640,7 +640,12 @@ player. `lib/sports/line-history.mjs`.
   (a stale price in best bets and outlier bets, a pick'em app that lags the
   books, news before books) read `movedAt` (`lib/sports/line-steps.mjs`): the
   last line change or 3-point move, the same size of move as before, so a
-  1-point drift never makes another book's price look stale.
+  1-point drift never makes another book's price look stale. The time is
+  about the one the old steps gave, not always the same: when prices move fast
+  it is usually a little earlier. Two readers take the steps themselves and
+  shift a little too: the NBA stale-line flag, which compares prices at the
+  time PrizePicks set its line, and the count of price changes on a game's
+  moneyline, which rises.
 - **When.** A step's time is PropLine's own change stamp (`last_change_at`)
   when it falls inside the window since the last step (marked exact), else
   the time of the scan that first saw it. Scans run hourly from 9:37 AM to
