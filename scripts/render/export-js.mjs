@@ -248,6 +248,8 @@ export function renderExportBindings() {
       for (var i = 0; i < ts.length; i++){
         if (!exportShown(ts[i])) continue;
         if (part.keep && !part.keep.some(function(k){ return k.contains(ts[i]); })) continue;
+        // A chart's own number table is offered by itself, never in place of the page's data.
+        if (part.page && ts[i].closest('[data-chart-numbers]')) continue;
         var t = exportReadTable(ts[i], exportTableName(ts[i], i));
         if (t) found.push(t);
       }
