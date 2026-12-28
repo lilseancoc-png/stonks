@@ -90,8 +90,9 @@ export function selfLoopFixture({ runs = 50 } = {}) {
 export function tuneViewFixture() {
   const rows = [];
   // The noise moves from day to day: a rank correlation that never varies
-  // has no t value, and nothing without one is proven.
-  sessions("2026-10-12", 50).forEach((d, di) => {
+  // has no t value, and nothing without one is proven. Long enough for each
+  // input's 126-session test to be over.
+  sessions("2026-06-01", 133).forEach((d, di) => {
     for (let j = 0; j < 10; j++) { const good = j - 5; rows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + Math.sin(j * 5 + di) * 2, sig: { rsiMomentum: good, smaStack: 4 - j } }); }
   });
   const tune = Tn.emptyTune();
@@ -624,7 +625,7 @@ async function main() {
   eq(bt.map((t) => t.d), ["2026-06-01", "2026-06-04"], "held for its two sessions, then free again");
   // A challenger that drops the names a bad input pushed over the bar.
   const cRows = [];
-  const cdays = sessions("2026-01-05", 70);
+  const cdays = sessions("2026-01-05", 160);
   cdays.forEach((d, di) => {
     for (let j = 0; j < 8; j++) {
       const badVote = j < 3 ? 2 : 0;
@@ -634,17 +635,25 @@ async function main() {
   });
   const goodCh = Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0], startEt: "10:00" }, { trials: 3 });
   eq(goodCh.status, "ready", JSON.stringify(goodCh.checks));
-  ok(goodCh.diff > 20 && goodCh.trades === 350 && goodCh.baseTrades === 560, `mute beats the replica (${goodCh.diff})`);
+  ok(goodCh.diff > 20 && goodCh.trades === 630 && goodCh.baseTrades === 1008, `mute beats the replica on its first 126 sessions (${goodCh.diff})`);
   eq(goodCh.live, true, "a mute can be applied live by step 4");
   // Only runs after the build that started it: a 16:10 start leaves out that
   // day's runs, a start with no clock counts from the next day.
-  eq(Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0], startEt: "16:10" }, { trials: 3 }).trades, 345, "the 11:00 run before a 16:10 start is not in its book");
-  eq(Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0] }, { trials: 3 }).trades, 345);
-  ok(goodCh.tNeed > Ch.tBar(3) && goodCh.blocks >= 13, `the bar is the Student t one for ${goodCh.blocks} blocks (${goodCh.tNeed})`);
+  eq(Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0], startEt: "16:10" }, { trials: 3 }).trades, 630, "the 11:00 run before a 16:10 start is not in its book");
+  eq(Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[120] }, { trials: 3 }).trades, 39 * 5, "a start without a clock counts from the next day");
+  eq([goodCh.tNeed, goodCh.blocks], [3, 26], "126 sessions are 26 blocks, and the bar is t 3");
+  ok(Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0], startEt: "10:00" }, { trials: 40 }).tNeed > 3.2, "with forty tries behind it the trials bar is the higher one");
+  {
+    // Judged once, on the build that has its 126 sessions finished: a good
+    // read before that is only something to watch.
+    const at = (n) => Ch.judgeChallenger(cRows.filter((r) => r.d <= cdays[n - 1]), { id: "mute:bad", kind: "mute", key: "bad", start: cdays[0], startEt: "10:00" }, { trials: 3 });
+    eq([at(29), at(30), at(145), at(146)].map((j) => [j.status, j.watch]), [["running", false], ["running", true], ["running", true], ["ready", false]]);
+    eq(at(146).diff, at(160).diff, "later sessions change nothing in the verdict");
+  }
   const worse = Ch.judgeChallenger(cRows, { id: "bar:5.5", kind: "bar", value: 5.5, start: cdays[0] }, { trials: 3 });
   eq(worse.trades, 0);
-  eq(worse.status, "no-edge", "70 sessions with nothing to show is retired");
-  const young = Ch.judgeChallenger(cRows, { id: "mute:bad", kind: "mute", key: "bad", start: cdays[50] }, { trials: 3 });
+  eq(worse.status, "no-edge", "nothing to show on its judging day: no edge");
+  const young = Ch.judgeChallenger(cRows.slice(0, 70 * 8), { id: "mute:bad", kind: "mute", key: "bad", start: cdays[50] }, { trials: 3 });
   eq(young.status, "running", "judged only on runs after it started: 20 sessions is not enough");
   eq(young.sessions, 19, "a start with no clock counts from the next day");
   ok(!young.checks.sessions, "the sessions check fails");
@@ -667,13 +676,23 @@ async function main() {
   eq(book.active.map((x) => x.id), ["mute:bad", "bar:5", "bar:3.5"]);
   eq(book.trials, 3, "a full book starts nothing new");
   step = Ch.stepChallengers(book, { rows: upTo(45), diagnosis: diag, today: cdays[45], startNew: false });
-  ok(step.ready.some((r) => r.id === "mute:bad"), "the mute passed the check after 45 sessions");
-  ok(book.active.some((x) => x.id === "mute:bad"), "and keeps running until its time limit");
-  ok(book.done.some((x) => x.id === "bar:5"), "the bar at 5 took the same names as the replica (every name is a 5): no edge, retired");
-  step = Ch.stepChallengers(book, { rows: upTo(69), diagnosis: diag, today: cdays[69], startNew: false });
-  ok(book.done.some((x) => x.id === "mute:bad") && !book.active.some((x) => x.id === "mute:bad"), "finished at its time limit, verdict kept");
-  ok(step.ready.some((r) => r.id === "mute:bad"), "a finished ready challenger is still listed as ready");
-  const after = Ch.stepChallengers(book, { rows: upTo(69), diagnosis: diag, today: cdays[69], startNew: true });
+  ok(!step.ready.length && step.running.find((r) => r.id === "mute:bad")?.watch === true, "after 45 sessions the mute is worth watching, not passed");
+  ok(book.done.some((x) => x.id === "bar:5"), "the bar at 5 took the same names as the replica (every name is a 5): no edge, dropped early");
+  {
+    // The ledger holds 90 run days and a test needs 146: from here the rows
+    // before that are gone, as they are live, and the trades kept with the
+    // challenger stand in for them. The verdict is the one the whole history gives.
+    const spec = JSON.parse(JSON.stringify(book.active.find((x) => x.id === "mute:bad")));
+    const whole = Ch.judgeChallenger(upTo(147), { ...spec, kept: undefined }, { trials: 3 });
+    for (let i = 46; i <= 147; i++) step = Ch.stepChallengers(book, { rows: upTo(i).filter((r) => r.d > cdays[i - 90 < 0 ? 0 : i - 90]), diagnosis: diag, today: cdays[i], startNew: false });
+    const got = book.done.find((x) => x.id === "mute:bad");
+    ok(got && !got.kept && got.end === cdays[146], "judged on its set day, the kept trades dropped");
+    const { sessions: _a, ...a } = got.result, { sessions: _b, ...b } = whole;
+    eq(a, b, "the same verdict as with every row still there");
+  }
+  ok(!book.active.some((x) => x.id === "mute:bad"), "finished, verdict kept");
+  ok(step.ready.some((r) => r.id === "mute:bad"), "a judged challenger that passed is listed as ready");
+  const after = Ch.stepChallengers(book, { rows: upTo(147).filter((r) => r.d > cdays[57]), diagnosis: diag, today: cdays[147], startNew: true });
   ok(!after.started || after.started.id !== "mute:bad", "the same change is not tried again right away");
   eq(Ch.parseChallengers({ active: [{ id: "x", kind: "nope", start: "2026-01-01" }, { id: "mute:a", kind: "mute", key: "a", start: "2026-01-01" }], done: [null], trials: 7 }).active.length, 1, "bad entries dropped");
   ok(view.challengers && view.challengers.trials >= 1, `the fixture started challengers with its weekly reports (${view.challengers?.trials})`);
@@ -706,8 +725,8 @@ async function main() {
   const basePlan = Tn.loopLivePlan(tState, { mode: "on", today: "2026-12-07" });
   ok(basePlan && basePlan.version === 0 && basePlan.tuned === false, "on past the floor: the base version, nothing tuned");
 
-  // S3 / S4: evidence over the last 60 sessions, both halves.
-  const evDays = sessions("2026-09-01", 50);
+  // S3 / S4: each input is judged once per 126 sessions, both halves.
+  const evDays = sessions("2026-05-04", 130);
   const evRows = [];
   evDays.forEach((d, di) => {
     for (let j = 0; j < 10; j++) {
@@ -715,29 +734,56 @@ async function main() {
       evRows.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: good * 0.8 + Math.sin(j * 5 + di) * 2, sig: { good, bad } });
     }
   });
-  const evid = Tn.inputEvidence(evRows);
+  const read = (rows, opts = { today: "2026-12-04" }) => Tn.inputEvidence(Tn.mergeInputDays([], rows), opts);
+  const evTests = {}, evid = read(evRows, { tests: evTests, today: "2026-12-04" });
   eq(evid.good.proven, "up");
   eq(evid.bad.proven, "down");
-  ok(evid.good.days === 50 && evid.good.h1 > 0 && evid.good.h2 > 0);
-  const shortEvid = Tn.inputEvidence(evRows.filter((r) => r.d <= evDays[30]));
-  eq(shortEvid.good.proven, null, "under 40 sessions nothing is proven");
-  ok(evid.good.t >= 2.5 && evid.good.q <= 0.1 && evid.bad.t <= -2.5, "a proven input carries its t and q");
+  ok(evid.good.days === 130 && evid.good.h1 > 0 && evid.good.h2 > 0);
+  ok(evid.good.t >= 3 && evid.good.q <= 0.1 && evid.bad.t <= -3, "a proven input carries its t and q");
+  {
+    const upToDay = (n) => evRows.filter((r) => r.d <= evDays[n - 1]);
+    const e39 = read(upToDay(39)), e125 = read(upToDay(125));
+    eq([e39.good.watch, e39.good.proven, e125.good.watch, e125.bad.watch, e125.good.proven], [null, null, "up", "down", null], "before 126 sessions a strong read is only watched");
+    // The verdict stands, whatever the next sessions say, until 126 new ones are in.
+    eq([evTests.good.on, evTests.good.n, evTests.good.verdict], ["2026-12-04", 1, "up"]);
+    const flip = sessions("2026-12-07", 126).flatMap((d, di) => Array.from({ length: 10 }, (_, j) => ({ d, et: "11:00", s: `E${j}`, side: "call", y5: (5 - j) * 0.8 + Math.sin(j * 5 + di) * 2, sig: { good: j - 5, bad: 4 - j } })));
+    const next = (n, today) => read([...evRows, ...flip.slice(0, n * 10)], { tests: evTests, today });
+    const mid = next(125, "2027-05-28");
+    eq([mid.good.proven, mid.good.days, mid.good.watch, evTests.good.n], ["up", 125, "down", 1], "125 sessions the other way: still up");
+    const second = next(126, "2027-06-04");
+    eq([second.good.proven, second.bad.proven, evTests.good.n, evTests.good.days], ["down", "up", 2, 126], "the second test reads the new sessions only");
+    // The day-by-day log outlives the ledger's 90 run days.
+    const log = Tn.mergeInputDays(Tn.mergeInputDays([], upToDay(100)), evRows.filter((r) => r.d > evDays[60]));
+    eq(log, Tn.mergeInputDays([], evRows), "days the ledger dropped are kept as they were");
+  }
+  {
+    // Four tries to earn a place: an input that never proved itself is done,
+    // one that did is tested on for as long as it keeps passing.
+    const all = sessions("2026-05-04", 126 * 6), tests = {};
+    const days = all.map((d, i) => ({ d, ic: { luck: (Math.floor(i / 5) % 2 ? 1 : -1) * 0.1 + 0.01, real: 0.2 + 0.05 * Math.sin(i), late: i < 126 * 3 ? (Math.floor(i / 5) % 2 ? 0.1 : -0.1) : 0.2 + 0.05 * Math.sin(i) } }));
+    let e = null;
+    for (let k = 1; k <= 6; k++) e = Tn.inputEvidence(days.slice(0, 126 * k), { tests, today: all[126 * k - 1] });
+    eq([tests.luck.n, tests.luck.verdict, e.luck.over, e.luck.proven, e.luck.watch], [4, null, true, null, null], "no fifth try");
+    eq([tests.real.n, tests.real.verdict, e.real.over ?? false], [6, "up", false], "a proven input is still tested");
+    eq([tests.late.n, tests.late.verdict], [6, "up"], "proven on its fourth try, tested on");
+  }
   {
     // An average over the 0.03 line in both halves that swings from day to
     // day: the old rule called it proven, the t value does not.
     const shaky = [];
     evDays.forEach((d, di) => { for (let j = 0; j < 10; j++) shaky.push({ d, et: "11:00", s: `E${j}`, side: "call", y5: j, sig: { swing: (Math.floor(di / 5) % 5 < 3 ? 1 : -1) * (j - 5) } }); });
-    const e = Tn.inputEvidence(shaky).swing;
-    ok(e.avg >= 0.03 && e.h1 > 0 && e.h2 > 0 && Math.abs(e.t) < 2.5, `fixture shape ${JSON.stringify(e)}`);
+    const e = read(shaky).swing;
+    ok(e.avg >= 0.03 && e.h1 > 0 && e.h2 > 0 && Math.abs(e.t) < 3, `fixture shape ${JSON.stringify(e)}`);
     eq(e.proven, null, "a large average with a small t is not proven");
   }
   {
-    // Forty noise inputs, 60 sessions, the same one-in-ten false-find limit:
-    // the check runs over every input together.
+    // Forty noise inputs, 130 sessions, the same one-in-ten false-find limit:
+    // the check runs over every input together. (Many more, checked at every
+    // step: scripts/pass-rule-smoke.mjs.)
     let seed = 11; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
     const noise = [];
-    sessions("2026-08-03", 60).forEach((d) => { for (let j = 0; j < 40; j++) noise.push({ d, et: "11:00", s: `N${j}`, side: "call", y5: rnd() - 0.5, sig: Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`k${k}`, rnd() - 0.5])) }); });
-    const ev = Object.values(Tn.inputEvidence(noise));
+    sessions("2026-05-04", 130).forEach((d) => { for (let j = 0; j < 40; j++) noise.push({ d, et: "11:00", s: `N${j}`, side: "call", y5: rnd() - 0.5, sig: Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`k${k}`, rnd() - 0.5])) }); });
+    const ev = Object.values(read(noise));
     eq(ev.length, 40);
     ok(ev.filter((x) => x.proven).length === 0, "none of forty noise inputs is proven");
   }
@@ -747,7 +793,7 @@ async function main() {
   ok(firstStep.changes.every((c) => typeof c.why === "string" && c.why.length > 10));
   for (let i = 0; i < 20; i++) wts = Tn.proposeWeights(wts, evid).weights;
   ok(wts.good > 1.1 && wts.good <= Tn.W_MAX, `the weight settles under the cap (${wts.good})`);
-  const target = Math.min(1.5, 1 + 5 * evid.good.avg * (50 / 110));
+  const target = Math.min(1.5, 1 + 5 * evid.good.avg * (130 / 190));
   ok(Math.abs(wts.good - Math.round(target * 100) / 100) <= 0.1, "it stops at the shrunk target");
   eq(Tn.proposeWeights({ good: 1.3 }, {}).weights, { good: 1.2 }, "no longer proven: eases back 0.1 a week");
   eq(Tn.proposeWeights({ bad: 0 }, { bad: { days: 45, avg: 0.01, h1: 0.01, h2: 0.0, proven: null } }).weights, { bad: 0.5 }, "a muted input that recovers comes back at 0.5");

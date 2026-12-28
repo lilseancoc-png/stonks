@@ -4,12 +4,12 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { normalizeOdds, loadPropSources, loadPropSourcesWithRetry, RETRY_WAIT_MS, FORCE_REUSE_MS, teamCode } from '../lib/sports/prop-sources.mjs';
 import { normalizeNBAQuotes, nbaMarketForProp, impliedAmerican, nbaPairEstimate, checkNBAPayout, selectNBAProps, selectNBASlate, nbaPicksExpiry, shinProbabilities } from '../lib/sports/nba-market.mjs';
 import { nbaRoleScenario, nbaTeamOpportunity } from '../lib/sports/nba-role.mjs';
 import { recommendationsView } from '../lib/sports/props.mjs';
-import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary, exportNBAResearch, decodeNBAResearch, encodeNBAResearch } from '../lib/sports/nba-research.mjs';
+import { captureNBAResearch, researchFailure, nbaPairAction, nbaResearchSummary, exportNBAResearch, decodeNBAResearch, encodeNBAResearch, trimCase } from '../lib/sports/nba-research.mjs';
 import { handleSportsRequest, recordLoader } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeNBALineups, nbaLineupMiss } from '../lib/sports/nba-lineups.mjs';
@@ -373,6 +373,31 @@ const exported = await exportNBAResearch({ store, season: 2026, gameId: game.gam
 const exportedData = JSON.parse(gunzipSync(exported)); assert.equal(exportedData.research.points.length, 2);
 assert.throws(() => encodeNBAResearch({ too_big: 'x'.repeat(32 * 1024 * 1024) }), (e) => e.status === 413);
 assert.doesNotThrow(() => encodeNBAResearch({ busy_slate: 'x'.repeat(17 * 1024 * 1024) }), 'a 17 MB game record (Nov 21 slate) now fits');
+// A record of only pinned captures gives up raw feed responses rather than the
+// new capture (2026-12-28; two evening scans of Dec 23 saved nothing).
+{
+  const mb = (n) => 'x'.repeat(n * 1024 * 1024), pt = (id, n) => ({ snapshot_id: id, input_hash: 'h', prizepicks: [mb(n)], sportsbook: ['b'], picks: [id], quotes: ['q'] });
+  const rec = (sizes) => ({ points: sizes.map((n, i) => pt('s' + i, n)), issued: [{ snapshot_id: 's1' }, { snapshot_id: 's2' }], paper: null, dropped_intermediate: 0, index_head: {} });
+  let d = rec([9, 9, 9, 9]), out = decodeNBAResearch(trimCase(d));
+  assert.deepEqual(out.points.map((p) => [p.snapshot_id, p.slim === true, p.prizepicks == null]), [['s0', false, false], ['s1', true, true], ['s2', true, true], ['s3', false, false]], 'the in-between pinned captures give up raw responses first');
+  assert.ok(out.points.every((p) => p.picks.length && p.quotes.length)); assert.equal(out.dropped_intermediate, 0); assert.equal(out.index_head.retained, 4);
+  d = rec([20, 1, 1, 20]); out = decodeNBAResearch(trimCase(d));
+  assert.deepEqual(out.points.map((p) => p.slim === true), [true, true, true, false], 'then the first capture, and the newest last');
+  assert.equal(decodeNBAResearch(trimCase(rec([1, 1, 1, 1]))).points.some((p) => p.slim), false, 'a record that fits keeps everything');
+  d = rec([9, 9, 9, 9]); d.issued = []; out = decodeNBAResearch(trimCase(d));
+  assert.deepEqual([out.points.map((p) => p.snapshot_id), out.dropped_intermediate], [['s0', 's2', 's3'], 1], 'an unpinned capture is still dropped whole first');
+  assert.throws(() => trimCase({ ...rec([1, 1]), notes: mb(33) }), (e) => e.status === 413, 'a record that cannot fit still says so');
+  // One game that cannot fit no longer costs the others, or the index, theirs.
+  const bigObjects = new Map(objects), bigStore = { ...store, rawGet: async (k) => bigObjects.has(k) ? Buffer.from(bigObjects.get(k)) : null, rawPut: async (k, value) => bigObjects.set(k, String(value)) };
+  const other = { ...v, research_input: v.research_input, research_sources: v.research_sources, games: [{ ...v.games[0], research: v.games[0].research }, { ...v.games[0], research: v.games[0].research, game_id: 'other-game' }] }; delete other.games[0].research_snapshot_id; delete other.games[1].research_snapshot_id;
+  const full = decodeNBAResearch(JSON.parse(objects.get(key))); full.points = full.points.slice(0, 1); full.points[0].fingerprint = 'older'; full.notes = ''; full.points.forEach((p) => { delete p.prizepicks; delete p.sportsbook; });
+  full.notes = 'x'.repeat(32 * 1024 * 1024 - Buffer.byteLength(JSON.stringify(full)) - 100); bigObjects.set(key, JSON.stringify(encodeNBAResearch(full)));
+  const got = await captureNBAResearch({ store: bigStore, view: other, now });
+  assert.deepEqual([got.state, got.skipped, got.added, got.failure], ['ok', 1, 1, { step: 'game', kind: 'size-limit' }]);
+  assert.equal(bigObjects.get(key), JSON.stringify(encodeNBAResearch(full)), 'the full record stays as it was');
+  assert.ok(!other.games[0].research_snapshot_id && other.games[1].research_snapshot_id);
+  assert.ok(JSON.parse(bigObjects.get(sportsKey('nba-research-index', { sport: 'nba', season: 2026 }))).games['other-game']);
+}
 // An interrupted index write is repaired from the self-contained game object,
 // even if the game starts before the next collector gets to it.
 const clone = new Map(objects), indexKey = sportsKey('nba-research-index', { sport: 'nba', season: 2026 });
@@ -393,6 +418,11 @@ try {
   assert.equal((await captureNBAResearch({ store: outageStore, view: outageView, now: now + 30000 })).state, 'ok');
   const outageFile = join(dir, 'outage.json.gz'); await writeFile(outageFile, await exportNBAResearch({ store: outageStore, season: 2026, gameId: game.game_id }));
   const replay = JSON.parse(execFileSync(process.execPath, ['scripts/replay-nba-research.mjs', outageFile], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }));
+  // A slim capture has no raw responses to rebuild its id from; the decision still replays.
+  const slimCopy = JSON.parse(gunzipSync(exported)); Object.assign(slimCopy.research.points[0], { slim: true }); delete slimCopy.research.points[0].prizepicks; delete slimCopy.research.points[0].sportsbook;
+  const slimFile = join(dir, 'slim.json.gz'); await writeFile(slimFile, gzipSync(JSON.stringify(slimCopy)));
+  const slimReplay = JSON.parse(execFileSync(process.execPath, ['scripts/replay-nba-research.mjs', slimFile], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }));
+  assert.deepEqual([slimReplay.matched, slimReplay.results[0].slim, slimReplay.results[1].slim], [2, true, undefined]);
   assert.equal(replay.snapshots, 3); assert.equal(replay.matched, 3); assert.equal(replay.results.filter((r) => r.declined_source).length, 1, 'outage evidence reproduces the original source gate');
 }
 finally { await rm(dir, { recursive: true, force: true }); }
@@ -487,5 +517,6 @@ await import('./sports-book-data-smoke.mjs');
   const between = src.slice(research, record);
   assert.doesNotMatch(between, /evidence[^\n]*(?:continue|throw)/, 'a research result never skips or stops the props record');
   assert.match(between, /::warning::nba: research recording failed/, 'a failed capture is a run warning with its label');
+  assert.match(between, /::warning::nba: research capture left out for /, 'a game left out for size is a run warning with a count');
   console.log('NBA props record survives a failed research capture.');
 }

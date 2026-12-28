@@ -364,7 +364,7 @@ export function renderPredictionJs() {
     var root = document.getElementById('pm-root'); if (!root) return;
     var d = pmkState.data;
     if (!d){
-      root.innerHTML = '<p class="crd-empty">' + (pmkState.error ? 'The prediction markets page could not load. The next full build writes it; try again later.' : 'Loading prediction market odds…') + '</p>';
+      stateInto(root, pmkState.error ? 'failed' : 'loading', { name: 'Prediction markets', retry: pmkState.error && function(){ loadPrediction(true); } });
       return;
     }
     if (!pmkState.urlRead){

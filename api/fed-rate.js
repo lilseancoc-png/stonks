@@ -11,6 +11,8 @@
 //      DFF series, so it's both more authoritative and more reliable.
 //   2. FRED:DFF CSV — fallback only, when NY Fed is unreachable.
 
+import { metered } from "../lib/cpu-meter.mjs";
+
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 // Keep the worst-case sequential path (primary timeout + fallback timeout)
@@ -83,7 +85,7 @@ async function fetchFredDff() {
   }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "method not allowed" });
@@ -108,3 +110,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "fed-rate unavailable" });
   }
 }
+
+export default metered("fed-rate", handler);

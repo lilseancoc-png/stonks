@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   GDELT_QUERIES, gdeltUrl, gdeltDateMs, parseTimeline, volumeRead, toneRead, readGdelt,
 } from "../lib/policy-news/gdelt.mjs";
+import { SENATE_HEARINGS_URL } from "../lib/congress-hearings.mjs";
 import { normalizeDoc, tagDoc, parseDocsPage, docsUrl, readFederalRegister, FR_DOCS_URL, FR_PI_URL } from "../lib/policy-news/federal-register.mjs";
 import {
   updatePolicyNews, policyNewsDue, policyNewsShadow, policyNewsSummary, heldPolicyNews, foldGdelt, foldFederalRegister,
@@ -189,6 +190,7 @@ const goodFetch = (calls) => fakeFetch([
   [(u) => u.includes("timelinetone"), { body: toneBody }],
   [(u) => u.includes(encodeURIComponent('"Netflix"')), { body: spikeBody }],
   [(u) => u.includes("timelinevolraw"), { body: flatBody }],
+  [(u) => u === SENATE_HEARINGS_URL, { body: "<css_meetings_scheduled><meeting><matter>No committee hearings scheduled</matter></meeting></css_meetings_scheduled>" }],
 ], calls);
 const syms = ["NFLX", "MSFT", "UNH", "NVDA", "SPY"];
 const FAST = { gapMs: 0, retryMs: 0 };
@@ -200,7 +202,7 @@ ok("a second bake the same day reads nothing", !run2.ran.fr && !run2.ran.gdelt &
 const run3 = await updatePolicyNews({ prior: run1.state, nowMs: NOW + 24 * H, symbols: syms, fetchImpl: fakeFetch([[() => true, { status: 503, body: "down" }]], []), env: {}, gdeltOpts: FAST, log: () => {} });
 ok("a failed next-day read keeps the prior blocks, marked stale", run3.state.fr.stale && run3.state.gdelt.stale && run3.state.fr.docs.length === run1.state.fr.docs.length && run3.state.gdelt.days.NFLX.length === 1);
 const calls4 = [];
-const run4 = await updatePolicyNews({ prior: run1.state, nowMs: NOW + 24 * H, symbols: syms, fetchImpl: goodFetch(calls4), env: { FEDERAL_REGISTER: "0", GDELT_NEWS: "0" }, gdeltOpts: FAST, log: () => {} });
+const run4 = await updatePolicyNews({ prior: run1.state, nowMs: NOW + 24 * H, symbols: syms, fetchImpl: goodFetch(calls4), env: { FEDERAL_REGISTER: "0", GDELT_NEWS: "0", CONGRESS_HEARINGS: "0" }, gdeltOpts: FAST, log: () => {} });
 ok("both switches off: no request, prior kept", calls4.length === 0 && !run4.ran.fr && !run4.ran.gdelt && run4.state.fr.docs.length === run1.state.fr.docs.length && run4.why === "both switched off");
 {
   const partial = cleanPolicyNews(run1.state);

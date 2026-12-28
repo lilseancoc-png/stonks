@@ -1725,10 +1725,12 @@ ok("daily: appendGradesDaily upserts a day", gd.days.length === 1 && gd.days[0].
   ok("daily: the shadow block rides the day's row", withShadow.days[0].shadow?.rows?.BULLA?.[0] === 1.5);
   const regen = appendGradesDaily(withShadow, grades, today);
   ok("daily: a later upsert without shadow keeps the day's shadow", regen.days[0].shadow?.rows?.BULLA?.[0] === 1.5 && regen.days[0].totals.BULLA != null);
-  const old = Array.from({ length: 140 }, (_, i) => ({ date: `2025-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`, totals: { BULLA: 1 }, shadow: sh }));
-  const trimmed = appendGradesDaily({ days: old }, grades, today, sh);
-  ok("daily: only the newest 130 rows keep shadow, totals stay on every row",
-    trimmed.days.filter((d) => d.shadow).length === 130 && trimmed.days.every((d) => d.totals) && !trimmed.days[0].shadow);
+  const old = Array.from({ length: 180 }, (_, i) => ({ date: `2025-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`, totals: { BULLA: 1 }, shadow: sh }));
+  const verdicts = { "shadow:r21": [{ on: "2026-05-14", verdict: "fail" }] };
+  const trimmed = appendGradesDaily({ days: old, verdicts }, grades, today, sh);
+  ok("daily: only the newest 160 rows keep shadow, totals stay on every row",
+    trimmed.days.filter((d) => d.shadow).length === 160 && trimmed.days.every((d) => d.totals) && !trimmed.days[0].shadow);
+  ok("daily: the verdicts already given stay in the file (lib/pass-rule.mjs)", JSON.stringify(trimmed.verdicts) === JSON.stringify(verdicts) && !("verdicts" in withShadow));
 }
 
 const rh = appendRegimeHistory({ days: [] }, riskOff.macroRegime, "put", new Date().toISOString());

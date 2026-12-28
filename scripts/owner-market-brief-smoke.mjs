@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { buildOwnerMarketBrief, OWNER_BRIEF_KEY, OWNER_BRIEF_SOURCES, openDayExpiry, sourceStatus } from '../lib/owner-market-brief.mjs';
+import { buildOwnerMarketBrief, ownerBriefWithoutBroker, OWNER_BRIEF_KEY, OWNER_BRIEF_SOURCES, openDayExpiry, sourceStatus } from '../lib/owner-market-brief.mjs';
 import { OWNER_PAGE_IDS, SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { isPremiumKey, roleClaimForKey } from '../lib/premium-keys.mjs';
 import { isBakeOwnedKey } from '../lib/data-ownership.mjs';
 import { publishOwnerMarketBrief } from './publish-owner-market-brief.mjs';
-import { deskControls, webullFillSummary, engineLimitHolds, fillLine } from '../lib/owner-desk-state.mjs';
+import { deskControls, webullFillSummary, engineLimitHolds, fillLine, notAtWebullIds } from '../lib/owner-desk-state.mjs';
 import { activeControls, readOwnerControlsDoc, accountLimits } from '../lib/owner-controls.mjs';
 import { publicDataPayload } from '../lib/public-data-policy.mjs';
 import { ownerBriefFixture } from './fixtures/owner-market-brief.mjs';
@@ -37,7 +37,7 @@ assert.equal(report.forecasts[0].eps,2.4);assert.equal(report.forecasts[0].cutof
 // (display only, 2026-11-17); it is not market evidence for the brief.
 // The nightly analyst is an AI note written after the day (2026-12-22),
 // read by the Owner; the brief does not feed on another AI's note.
-for(const page of OWNER_PAGE_IDS.filter(id=>!['owner-market-brief','update-checker','owner-settings','my-trades','running-costs','data-archive','nightly-analyst','engines','quant-labs','valuation-lab'].includes(id)&&!SPORTS_PAGE_IDS.includes(id)))assert(OWNER_BRIEF_SOURCES.some(s=>s.id===page),'New Owner page needs a brief adapter: '+page);
+for(const page of OWNER_PAGE_IDS.filter(id=>!['owner-market-brief','update-checker','owner-settings','mission-control','my-trades','running-costs','data-archive','nightly-analyst','engines','quant-labs','valuation-lab'].includes(id)&&!SPORTS_PAGE_IDS.includes(id)))assert(OWNER_BRIEF_SOURCES.some(s=>s.id===page),'New Owner page needs a brief adapter: '+page);
 assert(!OWNER_BRIEF_SOURCES.some(s=>String(s.key||'').startsWith('_stonks/')),'Raw internal records never enter brief synthesis');
 assert(isPremiumKey(OWNER_BRIEF_KEY));assert.deepEqual(roleClaimForKey(OWNER_BRIEF_KEY),['tr','tp']);assert(isBakeOwnedKey(OWNER_BRIEF_KEY));
 for(const [value,status] of [[null,'missing'],[{},'undated'],[{builtAtIso:'invalid'},'undated'],[{builtAtIso:'2026-10-24T15:05:00Z'},'future'],[{builtAtIso:'2026-10-01T15:05:00Z'},'stale']])assert.equal(sourceStatus(value,Date.parse(fixture.builtAtIso)).status,status);
@@ -86,6 +86,14 @@ const newVerdict=structuredClone(fixture);newVerdict.builtAtIso='2026-10-23T15:1
   assert.equal(wb.gapPct.picks,0.5);assert.equal(wb.gapPct.engines,null);
   assert.equal(fillLine(wb.picks),'1 of 3 filled, 1 partly, 1 missed');
   assert.equal(webullFillSummary({trades:{}},{nowMs:now}),null);assert.equal(webullFillSummary(null),null);
+  // Open record trades the account never bought, by ID: a label, not a count.
+  assert.deepEqual(notAtWebullIds(ledger,['a','b','c','d','e','c','not-in-ledger',null,'__proto__']),['c','d'],'Missed and never-sent trades, each once');
+  assert(notAtWebullIds(ledger,['c']).length===1&&!notAtWebullIds(ledger,['a','b','e']).length,'Bought, partly bought and shared trades have no label');
+  assert.deepEqual(notAtWebullIds(null,['c']),[]);assert.deepEqual(notAtWebullIds(ledger,null),[]);
+  const labeled=buildOwnerMarketBrief({...fixture,desk:{controls:ctl,webull:wb,notAtWebull:['c',7]}});
+  assert.deepEqual(labeled.desk.notAtWebull,['c']);assert(!('notAtWebull' in buildOwnerMarketBrief({...fixture,desk:{controls:ctl,webull:wb}}).desk),'No ledger read = no list');
+  assert(!('notAtWebull' in ownerBriefWithoutBroker(labeled).desk)&&!('webull' in ownerBriefWithoutBroker(labeled).desk),'Nothing from Webull by default');
+  const kept=ownerBriefWithoutBroker(labeled,{keepNotAtWebull:true});assert(kept.desk.notAtWebull.length===1&&!('webull' in kept.desk),'The switch keeps the IDs only');
   const engines={runs:[{iso:'2026-10-23T15:20:00Z'}],checks:{MSFT:[{engine:'TEC',why:'account limit: 3 new trades a day reached'}],NVDA:[{engine:'FUN',why:'run limit'}]}};
   const holds=engineLimitHolds(engines,now);assert.equal(holds.n,1);assert.deepEqual(holds.syms,['MSFT']);
   assert.equal(engineLimitHolds({...engines,runs:[{iso:'2026-10-20T15:20:00Z'}]},now),null,'An old run says nothing about today');

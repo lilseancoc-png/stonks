@@ -24,6 +24,8 @@ const context = vm.createContext({ console, Date, isFinite, $, escapeHtml,
   ACC_STATUS_LABEL: { "hit-tp-prem": "take profit" }, chHoverAttr: () => "",
   // app.js resolves a record's sector bucket from its symbol (lib/sector-groups.mjs).
   accSectorOf: (e) => (e && e.sector) || "Unknown",
+  // The site-down gap label comes from the engines client (its words: site-down-smoke).
+  engGapNote: () => "",
 });
 function $(id) { return id === "an-webull" ? box : null; }
 vm.runInContext(app.slice(start, end), context);

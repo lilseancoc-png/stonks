@@ -5,12 +5,16 @@ import {
   COMMODITY_GROUPS,
   COMMODITY_TRACKERS,
   buildCommoditiesPayload,
+  commodityContractSymbols,
   commoditySeriesFromSweep,
+  fetchCommodityDaily,
   fetchCommodityWorldBank,
+  parseContainerFreightIndex,
   parseHhdcPage3,
   parsePinkSheetMonthly,
   pinkSheetMonthlyUrl,
   icMergeLateListings,
+  spliceCommoditySeries,
 } from "./build.mjs";
 
 const byKey = new Map(COMMODITY_TRACKERS.map((item) => [item.key, item]));
@@ -265,6 +269,110 @@ assert.equal(hhdc[1].total, 18.66);
   assert.equal(merged.items.find((r) => r.symbol === "AAA").mcap, 100, "cached rows stay frozen");
   assert.equal(merged.lateAdded, 1);
   assert.equal(icMergeLateListings(cached, year.slice(0, 1), "2026Q2"), cached, "nothing new leaves the snapshot as is");
+}
+
+// A rolling symbol that lost its history (cocoa's CC=F since 2026-12-21).
+{
+  const now = new Date("2026-12-24T21:10:00Z");
+  const day = (back) => new Date(now.getTime() - back * 86400000).toISOString().slice(0, 10);
+  const weekday = (d) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
+  const bars = (from, value) => Array.from({ length: from + 1 }, (_, i) => day(from - i)).filter(weekday)
+    .map((d, i) => ({ date: new Date(`${d}T09:00:00Z`), close: value(d, i) }));
+  const cocoa = byKey.get("cocoa");
+  assert.deepEqual(commodityContractSymbols(cocoa, now), ["CCZ26.NYB", "CCH27.NYB", "CCK27.NYB"]);
+  assert.deepEqual(commodityContractSymbols(byKey.get("sugar"), new Date("2026-10-02T12:00:00Z")), ["SBV26.NYB", "SBH27.NYB", "SBK27.NYB"]);
+  assert.deepEqual(commodityContractSymbols(byKey.get("lumber"), now), [], "a tracker with no contract list asks for none");
+
+  const yahoo = (answers) => {
+    const calls = [];
+    return { calls, chart: async (sym) => { calls.push(sym); if (!answers[sym]) throw new Error("Not Found"); return { quotes: answers[sym] }; } };
+  };
+  const today = [{ date: now, close: 5692 }];
+  const march = bars(400, (d) => (d === "2026-12-24" ? 5692 : d === "2026-12-23" ? 5730 : 7000));
+  const may = bars(400, () => 5766);
+  // Saved by earlier builds: every fourth day, the last one Friday the 18th.
+  const saved = bars(370, () => 6000).map((b) => [b.date.toISOString().slice(0, 10), b.close]).filter(([d], i) => d <= "2026-12-18" && (i % 4 === 0 || d === "2026-12-18"));
+
+  // Healthy: one request, nothing joined.
+  let y = yahoo({ "CC=F": march });
+  let got = await fetchCommodityDaily(cocoa, { stored: saved, chart: y.chart, now });
+  assert.deepEqual([y.calls, got.thin, got.series.length], [["CC=F"], undefined, march.length]);
+
+  // Today's bar only: the matching contract fills the gap after the saved days.
+  y = yahoo({ "CC=F": today, "CCH27.NYB": march, "CCK27.NYB": may });
+  got = await fetchCommodityDaily(cocoa, { stored: saved, chart: y.chart, now });
+  assert.deepEqual(y.calls, ["CC=F", "CCZ26.NYB", "CCH27.NYB"], "the expired month is skipped and the match ends the search");
+  assert.deepEqual([got.symbol, got.thin, got.contract], ["CC=F", true, "CCH27.NYB"]);
+  assert.deepEqual(got.series.filter((p) => p.d < "2026-12-18").map((p) => [p.d, p.v]), saved.slice(0, -1), "older points stay the saved ones, not the contract's");
+  assert.deepEqual(got.series.slice(-5).map((p) => p.d), ["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]);
+  const item = buildCommoditiesPayload({ fetched: { cocoa: got }, builtAtIso: now.toISOString() }).items.find((i) => i.key === "cocoa");
+  assert.deepEqual([item.last, item.asOf, item.stale, item.symbol, item.changes[0].pct], [5692, "2026-12-24", false, "CC=F", -0.7]);
+  assert.match(item.note, /rolling price \(CC=F\) has lost its history, so recent days come from the March 2027 contract/);
+
+  // Saved days that already matched the contract get its every-day closes, so
+  // the 7-day change starts on the 17th, not on the last thinned point.
+  const followed = saved.map(([d, v]) => [d, d >= "2026-12-14" ? 7000 : v]);
+  const filled = await fetchCommodityDaily(cocoa, { stored: followed, chart: y.chart, now });
+  const firstDay = followed.find(([d]) => d >= "2026-12-14")[0];
+  assert.deepEqual(filled.series.filter((p) => p.d >= firstDay), march.map((b) => ({ d: b.date.toISOString().slice(0, 10), v: b.close })).filter((p) => p.d >= firstDay));
+  assert.ok(filled.series.some((p) => p.d === "2026-12-17") && !followed.some(([d]) => d === "2026-12-17"), "the 17th was missing and is now there");
+
+  // The next build reads its own saved series and changes nothing twice.
+  const again = await fetchCommodityDaily(cocoa, { stored: got.series.map((p) => [p.d, p.v]), chart: y.chart, now });
+  assert.deepEqual(again.series, got.series);
+
+  // The roll: when the rolling price moves to May, the last saved day is read
+  // from May too, so the one-day change compares one contract.
+  const rolled = await fetchCommodityDaily(cocoa, { stored: got.series.filter((p) => p.d <= "2026-12-23").map((p) => [p.d, p.v]), chart: yahoo({ "CC=F": [{ date: now, close: 5766 }], "CCH27.NYB": march, "CCK27.NYB": may }).chart, now });
+  assert.equal(rolled.contract, "CCK27.NYB");
+  assert.deepEqual(rolled.series.slice(-3).map((p) => p.v), [7000, 5766, 5766]);
+
+  // No contract answers: today's bar goes on the saved series, with no 1-day
+  // change across the missing days, and the next session has one.
+  got = await fetchCommodityDaily(cocoa, { stored: saved, chart: yahoo({ "CC=F": today }).chart, now });
+  assert.deepEqual([got.contract, got.series.length], [null, saved.length + 1]);
+  const lone = buildCommoditiesPayload({ fetched: { cocoa: got }, builtAtIso: now.toISOString() }).items.find((i) => i.key === "cocoa");
+  assert.deepEqual([lone.changes[0], lone.asOf], [{ label: "1d", pct: null }, "2026-12-24"]);
+  assert.match(lone.note, /each day's price is added to the ones we saved/);
+
+  // Nothing saved and no contract: one bar is still not a series.
+  await assert.rejects(fetchCommodityDaily(cocoa, { chart: yahoo({ "CC=F": today }).chart, now }), /no usable bars for CC=F/);
+  await assert.rejects(fetchCommodityDaily(cocoa, { stored: saved, chart: yahoo({}).chart, now }), /Not Found/, "an outage keeps the last good copy");
+  // Nothing saved: a dated contract speaks for its last 45 days only.
+  const fresh = await fetchCommodityDaily(cocoa, { chart: yahoo({ "CC=F": today, "CCH27.NYB": march }).chart, now });
+  assert.ok(fresh.series[0].d >= day(45) && fresh.series.length > 20);
+  // Saved points in another unit are dropped, not joined.
+  assert.deepEqual(spliceCommoditySeries({ stored: [["2026-12-23", 57.3]], bars: [{ d: "2026-12-24", v: 5692 }], now }), [{ d: "2026-12-24", v: 5692 }]);
+}
+
+// Container freight index from TradingEconomics (2026-12-28), beside the
+// monthly US price index; the Drewry and Manheim pages are no longer asked.
+{
+  const page = (line, body = "") => `<html><head><meta name="description" content="${line}"></head><body><h1>Containerized Freight Index</h1>${body}<p>Shanghai 2026 2025 100 Points</p></body></html>`;
+  const line = "Containerized Freight Index rose to 3,881.20 Points on December 25, 2026, up 1.79% from the previous day. Over the past month, Containerized Freight Index's price has risen 10.77%, and is up 52.1% compared to the same time last year.";
+  const ov = parseContainerFreightIndex(page(line));
+  assert.deepEqual([ov.value, ov.unit, ov.asOfText, ov.changeText], [3881.2, "points", "December 25, 2026", "+10.77% over a month"]);
+  assert.equal(parseContainerFreightIndex(page("", `<p>${line}</p>`)).value, 3881.2, "the page text alone is enough");
+  const at = (text) => parseContainerFreightIndex(page(text))?.value ?? null;
+  assert.equal(at("Containerized Freight Index traded flat at 2,180 Points on March 6, 2026."), 2180);
+  assert.equal(at("Containerized Freight Index fell to 992.4 Points on March 6, 2026, down 3% from the previous day."), 992.4);
+  assert.equal(parseContainerFreightIndex(page("Containerized Freight Index fell to 992 Points on March 6, 2026. Over the past month, Containerized Freight Index's price has fallen 4.5%.")).changeText, "−4.5% over a month");
+  assert.equal(at("Containerized Freight Index is expected to trade at 2026"), null, "a year is not a level");
+  assert.equal(at("Containerized Freight Index increased 25 points or 1.2% since the beginning of 2026"), null, "a change is not a level");
+  assert.equal(at("Containerized Freight Index rose to 88,120 Points on March 6, 2026"), null, "outside believable levels");
+  assert.equal(parseContainerFreightIndex("<title>Just a moment...</title>"), null);
+  assert.equal(parseContainerFreightIndex(null), null);
+
+  const builtAtIso = "2026-12-28T15:00:00Z";
+  const freight = (overlays, prior) => { const p = buildCommoditiesPayload({ overlays, prior, builtAtIso }); return { item: p.items.find((i) => i.key === "freight"), hist: p.overlayHistory.freight }; };
+  const first = freight({ freight: ov }, null);
+  assert.deepEqual([first.item.overlay.value, first.item.overlay.asOf, first.hist.length], [3881.2, "December 25, 2026", 1]);
+  const old = (label) => ({ items: [{ key: "freight", overlay: { label, value: 3900 } }], overlayHistory: { freight: [{ d: "2026-12-01", v: 3900 }] } });
+  assert.equal(freight({ freight: ov }, old(ov.label)).hist.length, 2, "the same index keeps its history");
+  assert.equal(freight({ freight: ov }, old("Drewry World Container Index (composite)")).hist.length, 1, "another index starts a new history");
+  const missed = freight({}, old(ov.label));
+  assert.deepEqual([missed.item.overlay.stale, missed.hist.length], [true, 1], "a missed read keeps the last one, marked");
+  for (const key of ["freight", "used-vehicles"]) assert.doesNotMatch(byKey.get(key).note, /Drewry|when reachable/, `${key}: no promise of a source that never answers`);
 }
 
 console.log("commodities smoke: ok");

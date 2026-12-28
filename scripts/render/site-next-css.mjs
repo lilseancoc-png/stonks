@@ -78,6 +78,7 @@ export function renderSiteNextCss() {
 .gl-list { display: grid; gap: 10px; margin: 8px 0 0; }
 .gl-list dt { font: 650 14px/1.3 var(--font-sans); color: var(--text-strong); }
 .gl-list dd { margin: 2px 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--muted-strong); }
+.gl-list dd a { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---- Keyboard help overlay ------------------------------------------------ */
 .kb-help-backdrop {

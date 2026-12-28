@@ -22,10 +22,11 @@ import {
   yahooQuoteMove,
   withYahooTimeout,
 } from "../lib/yahoo.mjs";
+import { metered } from "../lib/cpu-meter.mjs";
 
 const MAX_SYMBOLS = 150;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "method not allowed" });
@@ -114,3 +115,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: "quotes unavailable" });
   }
 }
+
+export default metered("quotes", handler);

@@ -9,15 +9,13 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 
 const root = new URL('../', import.meta.url);
 const [oldApp, oldCss, original] = await Promise.all(['app.js', 'styles.css', 'index.html'].map(f => readFile(new URL(f, root), 'utf8')));
-const rate = oldApp.match(/var RFR = ([^;]+);/)?.[1], meta = oldApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert(rate && meta && Number.isFinite(Number(rate)), 'existing rate provenance required');
 function replaceSection(current, rendered, first, last) {
   const start = current.indexOf(first), end = current.indexOf(last, start);
   const renderedStart = rendered.indexOf(first), renderedEnd = rendered.indexOf(last, renderedStart);
   assert(start >= 0 && end > start && renderedStart >= 0 && renderedEnd > renderedStart, 'Webull section markers required');
   return current.slice(0, start) + rendered.slice(renderedStart, renderedEnd) + current.slice(end);
 }
-const rendered = renderAppJs({ riskFreeRate: Number(rate), riskFreeRateMeta: JSON.parse(meta) });
+const rendered = renderAppJs();
 const app = replaceSection(oldApp, rendered, '  var wbTest = ', '  // --- Per-pick "Strategy & entry details"');
 new vm.Script(app);
 const css = replaceSection(oldCss, renderStylesCss(), '.wb-diag {', '.acc-eq-area.up {');

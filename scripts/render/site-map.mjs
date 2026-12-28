@@ -130,6 +130,7 @@ export const SITE_SECTIONS = [
   {
     id: 'owner', label: 'Owner · Desk', short: 'Owner', desc: 'The private daily read', owner: true,
     items: [
+      { id: 'mission-control', label: 'Mission Control', alias: 'All windows several pages at once multi view dashboard wall watch', blurb: 'Several pages live on one screen. Tap one to jump into it, or leave them all up and watch.' },
       { id: 'owner-market-brief', hub: 'owner-brief', label: 'Owner Market Brief', alias: 'Private digest outlook predictions scenarios research', blurb: 'The full site read, with private research, conditional paths, counterevidence and a curated review shortlist.' },
       { id: 'narratives', hub: 'owner-brief', label: 'Market themes', alias: 'Narratives', blurb: 'The big stories driving money right now, such as AI spending, and which stocks ride them.' },
       { id: 'nightly-analyst', hub: 'owner-brief', label: 'Nightly analyst', alias: 'AI analyst evening review night note engine trades Top Picks Webull fills data health AI spend charts findings', blurb: 'Each trading evening an AI reads the day\'s trades, fills, data checks and AI spend, and writes a short note with charts.' },
@@ -157,7 +158,7 @@ export const SITE_SECTIONS = [
   {
     id: 'owner-research', label: 'Owner · Research', short: 'Research', desc: 'Private studies and data', owner: true,
     items: [
-      { id: 'quant-labs', hub: 'research-labs', label: 'Quant labs', alias: 'Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry', blurb: 'Chance of a market fall, how honest the site\'s stated chances have been, factor and volatility reads, annual report changes.' },
+      { id: 'quant-labs', hub: 'research-labs', label: 'Quant labs', alias: 'Market odds drawdown chance calibration factors volatility forecast annual report risk factors registry', blurb: 'Chance of a market fall, how honest the site\'s stated chances have been, factor and volatility reads, changes in company reports.' },
       { id: 'quant', hub: 'research-labs', label: 'Owner Lab', blurb: 'Research screens, stored records, tests and gates, Regime Lab and the loop.' },
       { id: 'earnings-forecast', hub: 'company-models', label: 'Earnings Forecast', alias: 'Quarterly full-year valuation company history revenue EPS industry model', blurb: 'Quarterly forecasts for the top 20 covered companies, company history, full-year valuation and linked industry evidence.' },
       { id: 'valuation-lab', hub: 'company-models', label: 'Valuation lab', alias: 'Valuation DCF discounted cash flow fair value intrinsic value price discovery multiples peers PEG book value residual income rate sensitivity reverse DCF what is priced in scenarios tariffs taxes election analysts', blurb: 'Value a stock eight ways in 28 environments, then see what the price assumes and what analysts may be missing.' },

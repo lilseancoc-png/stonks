@@ -7,7 +7,7 @@ import { addCandidates } from "../lib/self-loop/challengers.mjs";
 import { optionVolumeTally, optionStockReads, lastFinishedSession, OS_KEYS, OS_WANT, fundCheck } from "../lib/option-stock-volume.mjs";
 import { buildShadowSignals, SHADOW_KEYS, SHADOW_LABELS, SHADOW_SIGNAL_VERSION } from "../lib/shadow-signals.mjs";
 import { buildShadowResearch, keyStatus, partialSpearman, SHADOW_PASS } from "../lib/shadow-research.mjs";
-import { moveSizeRead, sizeStatus, usualMove, SIZE_KEYS } from "../lib/shadow-move-size.mjs";
+import { moveSizeRead, sizeStatus, usualMove, SIZE_KEYS, SIZE_WATCH } from "../lib/shadow-move-size.mjs";
 import { gammaWallCheck, wallCases, WALL_CHECK_SESSIONS, WALL_CHECK_MIN } from "../lib/engines/gamma-wall-check.mjs";
 import { publicChainFilePayload, SECTORS, TICKERS } from "./build.mjs";
 
@@ -69,7 +69,7 @@ ok("the shadow block carries both keys, with the session they cover; the in-memo
 });
 
 ok("O/S clears the bar only the way the idea said: low is bullish", () => {
-  const read = (s) => ({ 10: { days: 60, ic: 0.05 * s, half1: 0.05 * s, half2: 0.04 * s, partial: 0.05 * s, t: 4 * s, p: 0.0001, q: 0.001 } });
+  const read = (s) => ({ 10: { days: 126, ic: 0.05 * s, half1: 0.05 * s, half2: 0.04 * s, partial: 0.05 * s, t: 4 * s, p: 0.0001, q: 0.001 } });
   assert.equal(keyStatus(read(-1), { n: 40 }, SHADOW_PASS, OS_WANT), "pass"); assert.equal(keyStatus(read(1), { n: 40 }, SHADOW_PASS, OS_WANT), "fail");
   assert.equal(keyStatus(read(1), { n: 40 }), "pass", "a key with no stated side is judged as before");
   const r = rng(11), dates = weekdays("2026-08-03", 60), names = Array.from({ length: 24 }, (_, i) => `O${i}`), series = {};
@@ -109,10 +109,10 @@ ok("size read: finds smaller moves after high gamma, and nothing in noise", () =
   const on = buildShadowResearch(sizeWorld(true)), off = buildShadowResearch(sizeWorld(false));
   const a = on.keys.find((k) => k.key === "gxn"), b = off.keys.find((k) => k.key === "gxn");
   assert.equal(a.size.days, 60); assert.equal(a.size.names, 40); assert.ok(a.size.ic < -0.1 && a.size.t < -2.5 && a.size.partial < -0.02, JSON.stringify(a.size));
-  assert.equal(a.status, "size-helps"); assert.equal(b.status, "size-no-help", JSON.stringify(b.size));
+  assert.equal(a.status, "size-watch"); assert.equal(b.status, "size-collecting", JSON.stringify(b.size)); assert.equal(sizeStatus(b.size, -1, SIZE_WATCH), "no-help");
   assert.ok(a.size.daysApart >= 11 && a.size.daysApart <= 13, "one day in five");
   // It is not a direction test: it never counts among the keys that pass or fail that bar.
-  assert.equal(on.counts.pass + on.counts.fail + on.counts.inconclusive + on.counts.collecting, on.keys.length - 1);
+  assert.equal(on.counts.pass + on.counts.watch + on.counts.fail + on.counts.inconclusive + on.counts.collecting, on.keys.length - 1);
   assert.equal(on.keys.find((k) => k.key === "vrp").size, undefined);
   // Nor is it one of the tries the false-discovery check counts.
   assert.ok(on.keys.find((k) => k.key === "vrp").read["10"].q != null); assert.equal(a.read["10"].q, undefined);
@@ -124,16 +124,16 @@ ok("size read: funds are left out, so an index fund's small leftover move can't 
   for (const d of w.days) for (const f of funds) { d.shadow.rows[f] = [0, 5 + r()]; d.totals[f] = 0; }
   const size = (sectors) => buildShadowResearch({ ...w, sectors }).keys.find((k) => k.key === "gxn").size;
   const all = size(null), stocks = size(Object.fromEntries(funds.map((f) => [f, "ETF"])));
-  assert.equal(all.names, 50); assert.ok(all.ic < -0.2 && all.status === "helps", JSON.stringify(all));
-  assert.equal(stocks.names, 40); assert.ok(Math.abs(stocks.ic) < 0.05 && stocks.status === "no-help", JSON.stringify(stocks));
+  assert.equal(all.names, 50); assert.ok(all.ic < -0.2 && sizeStatus(all, -1, SIZE_WATCH) === "helps", JSON.stringify(all));
+  assert.equal(stocks.names, 40); assert.ok(Math.abs(stocks.ic) < 0.05 && sizeStatus(stocks, -1, SIZE_WATCH) === "no-help", JSON.stringify(stocks));
   // Every covered fund counts as one, DRAM (filed under Semis) included.
   const isFund = fundCheck(SECTORS), funds2 = TICKERS.filter(isFund);
   for (const f of ["SPY", "TLT", "HYG", "KWEB", "EWY", "DRAM"]) assert.ok(funds2.includes(f), f);
   assert.ok(!funds2.includes("MU") && !funds2.includes("SPCX") && funds2.length < 20);
 });
-ok("size read: the status words, and nothing before 40 days", () => {
-  const r = { days: 40, ic: -0.08, half1: -0.05, half2: -0.1, t: -3, partial: -0.05 };
-  assert.equal(sizeStatus(r, -1), "helps"); assert.equal(sizeStatus({ ...r, days: 39 }, -1), "collecting");
+ok("size read: the status words, and nothing before 126 days", () => {
+  const r = { days: 126, ic: -0.08, half1: -0.05, half2: -0.1, t: -3, partial: -0.05 };
+  assert.equal(sizeStatus(r, -1), "helps"); assert.equal(sizeStatus({ ...r, days: 125 }, -1), "collecting"); assert.equal(sizeStatus({ ...r, days: 40, t: -2.6 }, -1, SIZE_WATCH), "helps"); assert.equal(sizeStatus({ ...r, t: -2.6 }, -1), "unclear");
   assert.equal(sizeStatus({ ...r, ic: 0.08, half1: 0.05, half2: 0.1, t: 3 }, -1), "no-help", "bigger moves are not the idea");
   assert.equal(sizeStatus({ ...r, half2: 0.01 }, -1), "no-help"); assert.equal(sizeStatus({ ...r, ic: -0.03 }, -1), "no-help");
   assert.equal(sizeStatus({ ...r, t: -2 }, -1), "unclear"); assert.equal(sizeStatus({ ...r, partial: 0.01 }, -1), "unclear", "option prices already say it");
@@ -141,11 +141,18 @@ ok("size read: the status words, and nothing before 40 days", () => {
   assert.equal(moveSizeRead([], "osr", { movesOn: () => new Map() }), null); assert.deepEqual(Object.keys(SIZE_KEYS), ["gxn"]);
   assert.equal(buildShadowResearch({ days: [], series: {} }).keys.length, 0);
 });
+ok("size read: judged once, on 126 days, and the verdict stands", () => {
+  // 40 names, 160 sessions of rows; the build with the 126th result judges.
+  const w = sizeWorld(true, 7, 70, 160), book = {}, at = (n, judge = true) => buildShadowResearch({ days: w.days.slice(0, n), series: Object.fromEntries(Object.entries(w.series).map(([s, x]) => [s, { dates: x.dates.slice(0, 70 + n), closes: x.closes.slice(0, 70 + n) }])), verdicts: book, judge, today: w.days[n - 1].date }).keys.find((k) => k.key === "gxn");
+  assert.equal(at(130).status, "size-watch"); assert.equal(book["size:gxn"], undefined);
+  assert.equal(at(131).status, "size-helps"); const [v] = book["size:gxn"]; assert.equal(v.verdict, "pass"); assert.equal(v.on, w.days[130].date); assert.equal(v.days, 126); assert.ok(v.t <= -3);
+  assert.equal(at(150).status, "size-helps"); assert.equal(book["size:gxn"].length, 1);
+});
 ok("size read: the usual move needs 20 sessions up to that day and never looks past it", () => {
   const dates = weekdays("2026-06-01", 40), closes = dates.map((_, i) => (i <= 25 ? 100 + (i % 2) : 100 + (i % 2) * 30)), stock = { dates, closes, index: new Map(dates.map((d, i) => [d, i])) };
   const u = usualMove(stock, dates[25]);
   assert.ok(u > 2 && u < 2.6, String(u)); assert.equal(usualMove(stock, dates[19]), null); assert.equal(usualMove(stock, "2026-06-06"), null);
-  assert.ok(partialSpearman([]) == null && SHADOW_PASS.days === 40);
+  assert.ok(partialSpearman([]) == null && SHADOW_PASS.days === 126);
 });
 
 // ---- the gamma-wall check --------------------------------------------------------

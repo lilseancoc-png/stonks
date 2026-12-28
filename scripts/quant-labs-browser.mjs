@@ -68,6 +68,11 @@ try {
       check(problems.length === 0, `${vp.name} ${tab}: ` + problems.join(' | '));
       await s.page.screenshot({ path: resolve(output, `${vp.name}-${tab}.png`), fullPage: true });
     }
+    // The newest quarterly reports, with what changed behind the arrow.
+    await s.page.locator('#quant-labs-root [data-ql-tab="filings"]:not(.ql-linkbtn)').first().click();
+    await settle(s.page, 250);
+    const rep = await s.page.locator('#quant-labs-root').innerText();
+    check(/Newest quarterly reports/i.test(rep) && /Grew/.test(rep) && /Says nothing material changed/.test(rep) && /Annual reports/i.test(rep), vp.name + ': quarterly reports above the annual ones');
     // Tables and charts that must be there.
     await s.page.locator('#quant-labs-root [data-ql-tab="odds"]:not(.ql-linkbtn)').first().click();
     await settle(s.page, 250);
@@ -165,7 +170,7 @@ try {
     haveFile = false;
     const s = await openLabs({ width: 1200, height: 900, theme: 'light' });
     await s.page.waitForFunction(() => /No labs file yet|not available/.test(document.querySelector('#owner-labs-status')?.textContent || ''), null, { timeout: 15000 });
-    check(/could not be loaded/.test(await s.page.locator('#quant-labs-root').innerText()), 'a missing file shows one hint, not a broken page');
+    check(/could not be loaded|Nothing to show yet/.test(await s.page.locator('#quant-labs-root').innerText()), 'a missing file shows one hint, not a broken page');
     check(s.errors.length === 0, 'no page errors on a missing file');
     const problems = (await pageProblems(s)).filter((p) => !/blank/.test(p));
     check(problems.length === 0, 'missing file: ' + problems.join(' | '));

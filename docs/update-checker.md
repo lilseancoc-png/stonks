@@ -19,7 +19,14 @@ It also asks the live site a few signed-out questions
 (`lib/update-checker-endpoints.mjs`) about once an hour: on the :17 run, and on
 any other run once the last answers are an hour old (`PROBE_EVERY_MS`), because
 GitHub starts most :17 runs late. Runs in between keep the last answers with
-their own time.
+their own time. Since 2026-12-24 each hourly check asks only the home page (a
+static file: no server time, and a paused project answers 402 there too) and
+the functions every three hours (`FUNCTION_PROBE_EVERY_MS`), to save the free
+plan's server time; the rows kept from the last ask say when that was. A
+function that failed is asked again an hour later, and a home page that does
+not answer means everything is asked. So a broken function can go unnoticed
+for up to three hours, a paused site for one. A run started by hand and the
+Audit ask everything.
 
 The five full-build slots are 10:00, 11:00, 13:30, 15:30 and 16:10 ET. A missing
 successful publication becomes overdue 45 minutes after its slot. The shared
@@ -39,7 +46,7 @@ The hourly check above asks the live site (`lib/update-checker-endpoints.mjs`).
 A probe that answers 500 or worse, or HTTP 402 (how Vercel answers every path
 of a paused project; before 2026-12-22 the signed-out probes counted a 402 as
 healthy), is down. `lib/update-checker-alarm.mjs` keeps `siteAlarm` in the
-status record: once two checks in a row, 45 minutes or more apart
+status record: once two hourly checks in a row, 45 minutes or more apart
 (`SITE_ALARM_GAP_MS`), see the site down, the job ends red with one
 `Site down` line (labels and HTTP codes only), at most once per US Eastern day
 while it stays down. GitHub emails a failed scheduled run to whoever last

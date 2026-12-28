@@ -5,7 +5,7 @@
 // umbrella reads. Run: node scripts/filing-flags-smoke.mjs
 
 import assert from "node:assert/strict";
-import { scanReport, flagRowsOf, controlsSection, refreshFilingFlags, buildFilingFlags, filingFlagsFor, governanceFromFlags, filingFlagsEnabled, sentencesOf, FILING_FLAGS_VERSION, FILING_FLAG_RULES, FILING_FLAGS_KEY } from "../lib/filing-flags.mjs";
+import { scanReport, flagRowsOf, controlsSection, refreshFilingFlags, buildFilingFlags, filingFlagsFor, governanceFromFlags, legalPossibleRead, filingFlagsEnabled, sentencesOf, FILING_FLAGS_VERSION, FILING_FLAG_RULES, FILING_FLAGS_KEY } from "../lib/filing-flags.mjs";
 import { readSubmissions } from "../lib/corporate-structure/collector.mjs";
 import { isPremiumKey } from "../lib/premium-keys.mjs";
 import { OPTIONAL_BAKE_KEYS } from "../lib/data-ownership.mjs";
@@ -65,6 +65,22 @@ ok("going concern: stated doubt counts, the accounting policy line and an allevi
   assert.equal(scanReport(doc("Failure to refinance could raise substantial doubt about our ability to continue as a going concern.", GOOD)).goingConcern, false);
   assert.equal(scanReport(doc("The warrants were weighted between a going concern scenario and an IPO scenario.", GOOD)).goingConcern, false);
 });
+ok("legal losses called reasonably possible and possibly material: the statement counts, a denial, the policy line and tax lines do not", () => {
+  const yes = (t) => assert.ok(legalPossibleRead([t]), t), no = (t) => assert.equal(legalPossibleRead([t]), null, t);
+  yes("We believe fines or penalties from these investigations are reasonably possible and could be material to our results.");
+  yes("We are not currently able to estimate the reasonably possible losses from this litigation, which could be material.");
+  yes("It is reasonably possible that an adverse outcome in one or more of these proceedings could have a material adverse effect on our results in a period.");
+  no("The amount of reasonably possible losses from legal proceedings would not have a material effect on our financial position.");
+  no("There are other matters in which the Firm has determined a loss to be reasonably possible, but the Firm does not believe, based on current knowledge and after consultation with counsel, that such losses could have a material adverse effect on its statements from legal proceedings.");
+  no("We disclose a claim when it is at least reasonably possible that a loss could be material.");
+  no("It is reasonably possible that unrecognized tax benefits from audit settlements could change by a material amount.");
+  no("Lawsuits could have a material adverse effect on our business.");
+  const r = scanReport(doc("Fines or penalties are reasonably possible and could be material.", GOOD));
+  assert.match(r.legalPossible, /could be material/); assert.equal(scanReport(doc("", GOOD)).legalPossible, null);
+  const scans = { "0000000001-26-000900": { ...r, filed: "2026-11-20", form: "10-Q" } };
+  const f = filingFlagsFor(company([["10-Q", "2026-11-20", "0000000001-26-000900", "q3.htm"]]), { scans }, { nowMs: NOW });
+  assert.equal(f.legalPossible.filed, "2026-11-20"); assert.equal(f.level, "clear", "a warning about a loss is not a red flag");
+});
 ok("the contents page never wins over the item itself", () => {
   const s = controlsSection(["Item 4. Controls and Procedures", "54", "Item 1. Legal Proceedings", "x", "Item 4. Controls and Procedures", "Our disclosure controls were effective. ".repeat(5), "PART II"]);
   assert.match(s, /were effective/);
@@ -108,6 +124,19 @@ ok("a failed read is kept as failed and tried again a day later, three times at 
   for (let i = 0; i < 5; i++) { const r = await refreshFilingFlags({ prior, companies, symbols: ["ACME"], fetchImpl, gapMs: 0, nowMs: t }); prior = r.state; t += 86400000; if (i >= 3) assert.equal(r.stats.requests, 0, `try ${i + 1}`); }
   const b = filingFlagsFor(companies.ACME, prior.docs.ACME, { nowMs: NOW });
   assert.equal(b.level, "unread"); assert.equal(b.controls, null);
+});
+ok("a version 1 read keeps its flag while its report waits for the new read, and after that read fails", async () => {
+  const acc = "0000000001-26-000900";
+  const companies = { ACME: company([["10-Q", "2026-11-20", acc, "q3.htm"]]) };
+  const v1 = { version: 1, docs: { ACME: { at: "2026-12-01T00:00:00Z", scans: { [acc]: { form: "10-Q", filed: "2026-11-20", at: "2026-12-01T00:00:00Z", controls: "not-effective", controlsQuote: "Not effective.", goingConcern: false } } } } };
+  const wait = await refreshFilingFlags({ prior: v1, companies, symbols: ["ACME"], fetchImpl: null, gapMs: 0, maxDocs: 0, nowMs: NOW });
+  assert.equal(wait.stats.waiting, 1); assert.equal(filingFlagsFor(companies.ACME, wait.state.docs.ACME, { nowMs: NOW }).weaknessOpen, true);
+  let prior = v1, asked = 0;
+  const down = async () => { asked += 1; return { ok: false, status: 503, headers: new Headers(), text: async () => "" }; };
+  for (let i = 0; i < 5; i++) prior = (await refreshFilingFlags({ prior, companies, symbols: ["ACME"], fetchImpl: down, gapMs: 0, nowMs: NOW + i * 86400000 })).state;
+  assert.equal(asked, 3, "three tries at the new read, then it is left alone"); assert.equal(filingFlagsFor(companies.ACME, prior.docs.ACME, { nowMs: NOW }).weaknessOpen, true);
+  const good = await refreshFilingFlags({ prior: v1, companies, symbols: ["ACME"], fetchImpl: async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => doc("", p("Our disclosure controls and procedures were effective.")) }), gapMs: 0, nowMs: NOW });
+  assert.equal(good.stats.read, 1); assert.notEqual(good.state.docs.ACME.scans[acc].legalPossible, undefined);
 });
 ok("levels: clear, watch, a report still late, and no list yet", () => {
   const scans = { "0000000001-26-000900": { controls: "effective", goingConcern: false, filed: "2026-11-20", form: "10-Q" } };

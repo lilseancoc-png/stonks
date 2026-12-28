@@ -7,10 +7,8 @@ import {renderStylesCss} from './render/styles-css.mjs';
 import {trackRecordSection,topPicksSection} from './render/html.mjs';
 import {contentAssetVersion} from '../lib/asset-version.mjs';
 const root=new URL('../',import.meta.url);
-const [original,priorApp]=await Promise.all(['index.html','app.js'].map(p=>readFile(new URL(p,root),'utf8')));
-const rate=priorApp.match(/var RFR = ([^;]+);/)?.[1],meta=priorApp.match(/var RFR_META = ([^;]+);/)?.[1];
-assert(rate&&meta,'Existing risk-free-rate provenance is required');
-const app=renderAppJs({riskFreeRate:Number(rate),riskFreeRateMeta:JSON.parse(meta)}),css=renderStylesCss();
+const original=await readFile(new URL('index.html',root),'utf8');
+const app=renderAppJs(),css=renderStylesCss();
 new vm.Script(app);
 let html=original;
 for(const [id,render]of[['picks-section',topPicksSection],['accuracy-section',trackRecordSection]]){

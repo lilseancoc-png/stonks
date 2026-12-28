@@ -7,6 +7,12 @@
 // derived from R2_SECRET_ACCESS_KEY (lib/webull-mirror.mjs). Strict runs fail
 // the workflow on errors, alerts and pending work other than an order still
 // working inside its price allowance.
+// When the site itself does not answer (a paused site's 402 page, a gateway
+// error, no connection) it also writes unreachable=1 to $GITHUB_OUTPUT, and
+// webull-mirror.yml then prints what needs doing by hand (counts only,
+// scripts/outage-list.mjs, docs/site-down.md).
+import { appendFileSync } from "node:fs";
+import { mirrorUrl, siteDown } from "../lib/site-return.mjs";
 import { mirrorTriggerToken, describeReviewKinds, describeKindCounts as describeKinds } from "../lib/webull-mirror.mjs";
 import { runMirrorWindow } from "../lib/webull-mirror-window.mjs";
 
@@ -15,20 +21,25 @@ const strict = process.env.WEBULL_MIRROR_STRICT === "1";
 // legitimately queued 11:00/15:30 build. The server enforces exchange hours.
 const followUps = ["2", "4"].includes(process.env.WEBULL_MIRROR_FOLLOW_UPS) ? Number(process.env.WEBULL_MIRROR_FOLLOW_UPS) : 0;
 const secret = process.env.R2_SECRET_ACCESS_KEY || "";
-const url = process.env.WEBULL_MIRROR_URL || "https://mingstreet.app/api/auth/webull-mirror";
+const url = mirrorUrl(process.env.WEBULL_MIRROR_URL);
 if (!secret) {
   console.log("Webull mirror: no store secret, skipped.");
   process.exit(strict ? 1 : 0);
 }
+let down = false;
 async function trigger() {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${mirrorTriggerToken(secret)}` },
-    signal: AbortSignal.timeout(90000),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${mirrorTriggerToken(secret)}` },
+      signal: AbortSignal.timeout(90000),
+    });
+  } catch (err) { down = siteDown({ error: err?.name || "error" }); throw err; }
   // ran / not-ran plus the fixed off reason (mirror off, keys missing, market
   // closed) and an error count; never the order or account details.
   const body = await res.json().catch(() => null);
+  down = siteDown({ ok: res.ok, json: body !== null });
   const why = body?.ran === false ? `, not run (${String(body.reason || body.summary?.skipped || "unknown").slice(0, 60)})`
     : body?.error ? `, failed (${["code", "status", "kind"].filter((k) => body[k] != null).map((k) => `${k} ${String(body[k]).slice(0, 40)}`).join(", ") || "no code"}${body.detail ? `: ${String(body.detail).slice(0, 120)}` : ""})`
     : body?.ran === true ? `, ran${body.summary?.note ? ` (${String(body.summary.note).slice(0, 60)})` : ""}${body.summary?.errors ? `, ${Number(body.summary.errors) || 0} errors${describeKinds(body.summary.errorKinds) ? ` (${describeKinds(body.summary.errorKinds)})` : ""}` : ""}` : "";
@@ -65,4 +76,8 @@ try {
 } catch (err) {
   console.log(`Webull mirror: request failed (${err?.name || "error"})`);
   if (strict) process.exitCode = 1;
+}
+if (down) {
+  console.log("Webull mirror: the site is not answering, so no order can reach Webull. See docs/site-down.md.");
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "unreachable=1\n");
 }
