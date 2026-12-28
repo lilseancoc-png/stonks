@@ -384,6 +384,9 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .sl-when { font-size: var(--t-12); white-space: nowrap; }
 .sl-tag { display: inline-block; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--border); font-size: var(--t-11); color: var(--muted); white-space: nowrap; }
 .sl-escalating .sl-tag.sl-sev3, .sl-escalating .sl-tag.sl-sev2 { color: var(--neg); border-color: currentColor; }
+.sl-tag.sl-good { color: var(--pos); border-color: currentColor; }
+.sl-tag.sl-bad { color: var(--neg); border-color: currentColor; }
+.sl-why { font-size: var(--t-13); line-height: 1.5; margin: 8px 0; max-width: 760px; overflow-wrap: anywhere; }
 .sl-sum { font-size: var(--t-13); line-height: 1.5; margin: 8px 0; max-width: 760px; }
 .sl-h5 { font: 600 var(--t-12)/1.3 var(--font-sans); margin: 10px 0 4px; }
 .sl-items { margin: 4px 0 8px 18px; padding: 0; font-size: var(--t-13); line-height: 1.45; }

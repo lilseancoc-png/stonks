@@ -10881,7 +10881,7 @@ function engEvidenceNote(t){
     }
     var w = opWb.by[id];
     if (!w) return '<span class="crd-dim">Not sent</span>';
-    var st = ENG_MIRROR_STATE[w.state] || engCap(w.state);
+    var st = w.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[w.state] || engCap(w.state);
     return engFillHtml(w) + '<div class="crd-dim">' + escapeHtml(st) + (w.paperPnlPct != null && isFinite(w.paperPnlPct) ? ' · ' + (w.paperPnlPct > 0 ? '+' : '') + Number(w.paperPnlPct).toFixed(1) + '%' : '') + '</div>';
   }
   var OP_WB_RANK = { filled: 0, partial: 1, pending: 2, shared: 3, missed: 4, 'not-bought': 5 };
@@ -11727,12 +11727,12 @@ function engEvidenceNote(t){
   function engMirrorTable(rows, withEngine){
     var cols = [
       { label: 'Trade', cell: function(t){ var px = engOrderPrefix(t); return '<b>' + escapeHtml(t.symbol || '') + '</b> ' + (t.instrument === 'stock' ? '<span class="eng-side eng-shr">Shares</span>' : engSide(t.side)) + '<div class="crd-dim eng-id">' + escapeHtml(t.tradeId || '') + '</div>' + (t.setup ? '<div class="crd-dim">' + escapeHtml(engWbSetupName(t)) + '</div>' : '') + (px ? '<div class="crd-dim" title="The first letters of this trade’s order IDs at Webull. Orders sent before November 16, 2026 start with plain ms.">Webull order IDs start ' + escapeHtml(px) + '</div>' : ''); }, sort: function(t){ return t.tradeId; } },
-      { label: 'State', cell: function(t){ return escapeHtml(ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
+      { label: 'State', cell: function(t){ return escapeHtml(t.saleWaits ? 'Waiting to sell' : ENG_MIRROR_STATE[t.state] || engCap(t.state)) + (t.saleWaits ? ' ' + engPill('Your open order', 'evb-s-unclear') : '') + (t.needsReview ? ' ' + engPill('Needs review', 'evb-s-fail') : ''); }, sort: function(t){ return t.state; } },
       { label: 'Webull fill', cell: function(t){ return engFillHtml(t); }, sort: function(t){ return t.fillOutcome; } },
       { label: 'Position', cell: function(t){ return escapeHtml(String(t.legs || '').replace(/^BUY /, '')); }, nosort: true },
       { label: 'Entry', num: true, cell: function(t){ return (t.fillPrice == null ? '—' : engMoney(t.fillPrice)) + (t.engineEntryPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineEntryPrice) + (t.fillPrice != null && t.entryDiffPct != null ? ' (' + slpPts(t.entryDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.fillPrice; } },
       { label: 'Exit', num: true, cell: function(t){ return (t.closeFillPrice == null ? '—' : engMoney(t.closeFillPrice)) + (t.engineExitPrice != null ? '<div class="crd-dim">engine ' + engMoney(t.engineExitPrice) + (t.closeFillPrice != null && t.exitDiffPct != null ? ' (' + slpPts(t.exitDiffPct, 1) + '%)' : '') + '</div>' : ''); }, sort: function(t){ return t.closeFillPrice; } },
-      { label: 'Paper result', num: true, cell: function(t){ return engPnl(t.paperPnlPct) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
+      { label: 'Paper result', num: true, cell: function(t){ return (t.saleBlocked && t.state === 'closed' ? '<span class="crd-dim" title="This sale was held up at Webull, so its price says how long it waited, not how the engine did. It is in no average.">not counted</span>' : engPnl(t.paperPnlPct)) + (t.enginePnlPct != null ? '<div class="crd-dim">engine ' + slpPts(t.enginePnlPct, 1) + '%</div>' : ''); }, sort: function(t){ return t.paperPnlPct; } },
       { label: 'Notes', cell: function(t){ var sc = t.sharedContract; return (sc ? '<div class="eng-shared">Held by ' + escapeHtml(engName(sc.heldBy || 'flagship')) + (sc.heldById ? ' (' + escapeHtml(sc.heldById) + ')' : '') + '</div>' : '') + ((t.sharedWith || []).length ? '<div class="eng-shared eng-shared-holder">Also on: ' + t.sharedWith.map(function(x){ return escapeHtml(engName(x.source || 'flagship')) + (x.tradeId ? ' (' + escapeHtml(x.tradeId) + ')' : ''); }).join(', ') + '</div>' : '') + (t.note ? '<div class="crd-dim">' + escapeHtml(t.note) + '</div>' : ''); }, nosort: true },
     ];
     if (withEngine) cols.splice(1, 0, { label: 'Made by', cell: function(t){ return escapeHtml(t.madeBy || engName(t.engine)); }, sort: function(t){ return t.engine; } });
@@ -11760,7 +11760,7 @@ function engEvidenceNote(t){
     var gaps = rows.filter(function(t){ return t.fillPrice != null && t.entryDiffPct != null && isFinite(t.entryDiffPct); });
     var usd = 0, usdN = 0; done.forEach(function(t){ var u = engWbUsd(t); if (u != null) { usd += u; usdN++; } });
     return { sent: rows.filter(function(t){ return t.fillOutcome !== 'shared' && t.fillOutcome !== 'not-bought'; }).length, filled: n('filled') + n('partial'), missed: n('missed'),
-      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null; }).length, closed: done.length,
+      open: rows.filter(function(t){ return t.fillPrice != null && t.paperPnlPct == null && !(t.saleBlocked && t.state === 'closed'); }).length, closed: done.length,
       win: done.length ? done.filter(function(t){ return Number(t.paperPnlPct) > 0; }).length / done.length : null,
       paper: avg(both, 'paperPnlPct'), engine: avg(both, 'enginePnlPct'), paperAll: avg(done, 'paperPnlPct'), usd: usdN ? usd : null, gap: avg(gaps, 'entryDiffPct') };
   }
@@ -11829,7 +11829,11 @@ function engEvidenceNote(t){
     var avgPaper = done.length ? done.reduce(function(a, t){ return a + Number(t.paperPnlPct); }, 0) / done.length : null;
     var state = !m.enabled ? engPill('Mirror off', 'evb-s-fail') : m.enginesMirror === false ? engPill('Engine trades not being added (ENGINES_MIRROR is off)', 'evb-s-collect') : engPill('Mirror on', 'evb-s-pass');
     var issues = ((m.health && m.health.issues) || []).filter(function(i){ return id === 'all' || /ENGINE|MIRROR|RECONCIL|ORDER|LOCK/.test(i.code || ''); });
-    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' + sizeLine + engGapNote(rows) +
+    // A sale that waits for the Owner's own order, or that Webull refuses
+    // (2026-12-24): the reason up here too, not only in the table's last column.
+    var stuck = rows.filter(function(t){ return (t.saleWaits || t.saleRefused) && t.note; });
+    return lead + '<p class="eng-status-line">' + state + ' <span class="crd-dim">Last mirror run ' + escapeHtml(rglEt(m.lastRunIso)) + '.</span></p>' +
+      (stuck.length ? '<ul class="eng-notes eng-stuck">' + stuck.map(function(t){ return '<li><b>' + escapeHtml(t.symbol || '') + '</b> <span class="crd-dim">' + escapeHtml(t.madeBy || engName(t.engine)) + '</span>: ' + escapeHtml(t.note) + '</li>'; }).join('') + '</ul>' : '') + sizeLine + engGapNote(rows) +
       slpKpis([
         ['Orders tracked', String(rows.length)],
         ['Filled', String(byOut('filled')), 'Every contract or share asked for was bought'],
@@ -12081,7 +12085,7 @@ function engEvidenceNote(t){
       if ((hl.thinBars || []).length) miss.push('too little price history: ' + hl.thinBars.map(escapeHtml).join(', '));
       if ((hl.staleBars || []).length) miss.push('price history out of date: ' + hl.staleBars.map(escapeHtml).join(', '));
       if ((hl.badInput || []).length) miss.push('input could not be read (left out this run only): ' + hl.badInput.map(function(r){ return escapeHtml(r.symbol); }).join(', '));
-      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnTasty || []).length ? ' Report date and time from tastytrade (neither the main source nor Webull had one; same use): ' + hl.earnTasty.map(escapeHtml).join(', ') + '.' : '') + ((hl.tastyIv || []).length ? ' Options cheap or rich read from the tastytrade past-year IV percentile (our own IV history is still short): ' + hl.tastyIv.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
+      health = '<p class="evb-note">Data check at the last run: ' + hl.views + ' of ' + hl.universe + ' names had everything the engines read.' + (miss.length ? ' Left out: ' + miss.join('; ') + '.' : '') + ((hl.earnBackup || []).length ? ' Report date from Webull (the main source had none; used only to hold back new entries near the report, never to open one): ' + hl.earnBackup.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnTasty || []).length ? ' Report date and time from tastytrade (neither the main source nor Webull had one; same use): ' + hl.earnTasty.map(escapeHtml).join(', ') + '.' : '') + ((hl.earnDisputed || []).length ? ' Another source has the next report on an earlier day than ours, so the engines keep away from the earlier day and open no trade for it: ' + hl.earnDisputed.map(escapeHtml).join(', ') + '.' : '') + ((hl.tastyIv || []).length ? ' Options cheap or rich read from the tastytrade past-year IV percentile (our own IV history is still short): ' + hl.tastyIv.map(escapeHtml).join(', ') + '.' : '') + '</p>' + engFlowHealthHtml(hl) + engNewsHealthHtml(hl) + engGuardHtml(hl);
     }
 
     var R = d.research, hist = '';
@@ -13340,7 +13344,7 @@ function validNewsFeedPayload(data) {
   if (data.sourceCoverage != null && (typeof data.sourceCoverage !== "object" || Array.isArray(data.sourceCoverage) || !["issuerSymbols","fdaSymbols"].every(key => data.sourceCoverage[key] == null || strings(data.sourceCoverage[key])))) return false;
   return true;
 }
-  var marketAnalysis = (function marketAnalysisFactory() {
+  var marketAnalysis = (function marketAnalysisFactory(readCalendar) {
   const number = (value) => value == null || value === '' || typeof value === 'boolean'
     ? null : Number.isFinite(Number(value)) ? Number(value) : null;
   const finite = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -13350,6 +13354,40 @@ function validNewsFeedPayload(data) {
       : value instanceof Date ? value.getTime() : Date.parse(value);
     return Number.isFinite(ms) && ms >= Date.UTC(2000, 0, 1) ? new Date(ms).toISOString() : null;
   }
+  let calendar = null, clock = null;
+  function etClock(ms) {
+    clock = clock || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const p = {};
+    for (const part of clock.formatToParts(new Date(ms))) p[part.type] = part.value;
+    return { date: p.year + '-' + p.month + '-' + p.day, minute: Number(p.hour) * 60 + Number(p.minute) };
+  }
+  // The most recent finished US stock session at `now`, as { date, closeMinute }
+  // in New York time; null while one is trading (09:30 to 16:00, 13:00 on a
+  // half day).
+  function lastFinishedSession(now) {
+    // app.js sets its calendar further down the file: keep only a filled one.
+    if (!calendar || !calendar.holidays) calendar = (readCalendar && readCalendar()) || {};
+    const at = etClock(now), day = new Date(at.date + 'T12:00:00Z');
+    for (let back = 0; back < 12; back++) {
+      const date = day.toISOString().slice(0, 10), weekday = day.getUTCDay();
+      if (weekday !== 0 && weekday !== 6 && !(calendar.holidays || {})[date]) {
+        const closeMinute = (calendar.halfDays || {})[date] ? 780 : 960;
+        if (date < at.date || at.minute >= closeMinute) return { date, closeMinute };
+        if (at.minute >= 570) return null;
+      }
+      day.setUTCDate(day.getUTCDate() - 1);
+    }
+    return null;
+  }
+  // Is this the last price of the most recent finished session? It was taken in
+  // that session's last 30 minutes or later. A quote that stopped earlier in
+  // the day, or belongs to an older session, is not one.
+  function closingQuote(date, now) {
+    const session = lastFinishedSession(now);
+    if (!session) return false;
+    const taken = etClock(Date.parse(date));
+    return taken.date > session.date || (taken.date === session.date && taken.minute >= session.closeMinute - 30);
+  }
   function sourceUsable(leg, now = Date.now()) {
     if (!leg) return false;
     const date = timestamp(leg.asOf);
@@ -13357,8 +13395,13 @@ function validNewsFeedPayload(data) {
     const age = now - Date.parse(date);
     // Closed markets and official daily series can legitimately carry across
     // a weekend. A trading quote must be recent; unknown times never look live.
-    const maxAge = leg.marketState === 'REGULAR' ? 30 * 60e3 : 96 * 3600e3;
-    return age >= -5 * 60e3 && age <= maxAge;
+    if (age < -5 * 60e3 || age > 96 * 3600e3) return false;
+    if (leg.marketState !== 'REGULAR' || age <= 30 * 60e3) return true;
+    // Yahoo can keep saying REGULAR after the last print: on the 2026-12-24
+    // half day VIX stopped at 13:15 ET and still read REGULAR, so the tape had
+    // no VIX until the next session. With the market shut, the closing price
+    // is the current one.
+    return closingQuote(date, now);
   }
   function liveLeg(leg, now = Date.now()) {
     return sourceUsable(leg, now) ? leg : null;
@@ -13510,7 +13553,7 @@ function validNewsFeedPayload(data) {
     return input;
   }
   return { number, finite, timestamp, sourceUsable, liveLeg, dailyMoves, creditAxis, contextAxes, indexLabel, geoTone, coverage, contributions, freshInputs, mergedInputs };
-})();
+})(function () { return { holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS }; });
   var RISK_STACK = (function riskStackFactory() {
   const PAIR = {
     'fear-greed|gamma': 'Fear & Greed is how scared or crowded positioning has been. Gamma is whether SPY’s listed open interest would dampen or amplify the next price move. A fearful mood and a pinning gamma book can sit together: people are hedged, and the options complex would tend to mute the next swing rather than extend it.',
@@ -34964,6 +35007,11 @@ function scenarioEventPhase(ev, now = Date.now()) {
     return Math.abs(k - sp) / sp * 100;
   }
 
+  // "2026-12-23" -> "Dec 23".
+  function oiDayLabel(date){
+    var d = new Date(String(date || '') + 'T12:00:00Z');
+    return isFinite(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  }
   function oiFreshnessMeta(){
     var iso = OI && OI.scannedAt;
     var scan = new Date(iso || '');
@@ -34977,17 +35025,24 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     var gap = marketSessionGap(iso);
     var scanType = String((OI && OI.scanType) || '').toLowerCase();
-    var baseline = !!(OI && OI.summary && OI.summary.hadBaseline);
+    // The provider can skip a morning and serve the day before's open interest
+    // again (oiSettled, lib/oi-baseline.mjs). Then there is no change to show.
+    var settled = (OI && OI.oiSettled) || {};
+    var frozen = settled.updated === false;
+    var baseline = !!(OI && OI.summary && OI.summary.hadBaseline) && !frozen;
+    var frozenDetail = 'Open interest has not updated since ' + (oiDayLabel(settled.since) || 'the last scan') + ', so there is no day-over-day change to show.';
+    var spanNote = settled.sessions > 1 ? ' ΔOI covers ' + settled.sessions + ' sessions, because the provider skipped an update.' : '';
     var typeLabel = scanType === 'premarket' ? 'Pre-market' : scanType === 'eod' ? 'EOD volume/positioning' : 'Manual';
     if (gap === 0){
       return {
         current: true,
         baseline: baseline,
+        frozen: frozen,
         tone: baseline ? 'current' : 'incomplete',
         label: typeLabel + ' positioning snapshot',
-        detail: scanType === 'eod'
-          ? (baseline ? 'Completed-session volume is fresh; OI and ΔOI remain the morning settled observation.' : 'Completed-session volume is fresh, but no prior-day ΔOI baseline is available.')
-          : (baseline ? 'Latest settled OI with a prior-day ΔOI baseline.' : 'Latest settled OI, but no prior-day ΔOI baseline.'),
+        detail: frozen ? (scanType === 'eod' ? 'Completed-session volume is fresh. ' : '') + frozenDetail : scanType === 'eod'
+          ? (baseline ? 'Completed-session volume is fresh; OI and ΔOI remain the morning settled observation.' + spanNote : 'Completed-session volume is fresh, but no prior-day ΔOI baseline is available.')
+          : (baseline ? 'Latest settled OI with a prior-day ΔOI baseline.' + spanNote : 'Latest settled OI, but no prior-day ΔOI baseline.'),
         gap: gap,
       };
     }
@@ -34998,9 +35053,10 @@ function scenarioEventPhase(ev, now = Date.now()) {
       return {
         current: true,
         baseline: baseline,
+        frozen: frozen,
         tone: baseline ? 'carry' : 'incomplete',
         label: 'Current prior-session positioning',
-        detail: baseline ? 'Latest completed-session volume map; settled OI refreshes at the pre-market scan.' : 'Latest completed-session map, but no prior-day ΔOI baseline.',
+        detail: frozen ? 'Latest completed-session volume map. ' + frozenDetail : baseline ? 'Latest completed-session volume map; settled OI refreshes at the pre-market scan.' + spanNote : 'Latest completed-session map, but no prior-day ΔOI baseline.',
         gap: gap,
       };
     }
@@ -35144,8 +35200,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
       headline = 'This OI map is reference only.';
       copy = 'The strongest old concentration is ' + top.symbol + ', but walls and squeeze scores must be rebuilt before they can guide a current-session watchlist.';
     } else if (!freshness.baseline){
-      headline = 'The OI map is incomplete without a ΔOI baseline.';
-      copy = 'Wall size is visible, but the desk cannot separate new positioning from carried contracts until the next comparable scan.';
+      headline = freshness.frozen ? 'Open interest did not update for this scan.' : 'The OI map is incomplete without a ΔOI baseline.';
+      copy = 'Wall size is visible, but the desk cannot separate new positioning from carried contracts until the next ' + (freshness.frozen ? 'update.' : 'comparable scan.');
     } else if (setup){
       headline = top.symbol + ' has a ' + top.score + '/5 potential squeeze setup.';
       copy = 'The positioning rules align, but price still has to break the OI call wall with real share-volume and repeat call demand. OI is not an entry trigger.';
@@ -35165,7 +35221,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       confirm = 'The pre-market scan refreshes settled OI; the EOD pass refreshes completed-session volume. Price still confirms at the current wall.';
       invalidate = 'Fresh data moves the wall, removes the score, or shows the apparent OI increase was only stale carry-forward.';
     } else if (!freshness.baseline){
-      confirm = 'The next comparable scan establishes a baseline and shows call OI genuinely increasing at the same wall.';
+      confirm = (freshness.frozen ? 'The next open-interest update' : 'The next comparable scan establishes a baseline and') + ' shows call OI genuinely increasing at the same wall.';
       invalidate = 'The next scan shows no net-new call positioning or relocates the wall away from spot.';
     }
     var wallDistance = top.callDistPct == null
@@ -35179,7 +35235,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     var focusStatus = top.flagged
       ? (freshness.current && freshness.baseline ? 'potential squeeze' : 'unconfirmed score')
       : 'watch only';
-    var freshOiValue = freshness.baseline ? stats.new30 + ' strikes ≥30%' : 'Baseline pending';
+    var freshOiValue = freshness.baseline ? stats.new30 + ' strikes ≥30%' : freshness.frozen ? 'No update yet' : 'Baseline pending';
     var freshOiSub = freshness.baseline
       ? stats.new100 + ' doubled · top ' + deltaText
       : 'wall size only · no day-over-day read';
@@ -35470,7 +35526,9 @@ function scenarioEventPhase(ev, now = Date.now()) {
         var scanLabel = OI.scanType === 'premarket' ? 'pre-market settled OI' : (OI.scanType === 'eod' ? 'EOD volume/positioning' : 'manual');
         var when = fmtScannedAt(OI.scannedAt);
         if (when) parts.push(scanLabel + ' scan · ' + when);
-        if (!OI.summary.hadBaseline) parts.push('no ΔOI baseline yet');
+        if (OI.oiSettled && OI.oiSettled.updated === false) parts.push('open interest not updated since ' + (oiDayLabel(OI.oiSettled.since) || 'the last scan'));
+        else if (!OI.summary.hadBaseline) parts.push('no ΔOI baseline yet');
+        else if (OI.oiSettled && OI.oiSettled.sessions > 1) parts.push('OI change covers ' + OI.oiSettled.sessions + ' sessions (since ' + oiDayLabel(OI.oiSettled.baselineDate) + ')');
         eyebrow.textContent = parts.join(' · ');
       } else if (OI && OI.scannedAt){
         var when2 = fmtScannedAt(OI.scannedAt);
@@ -43264,8 +43322,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
   // silver), copper, softs (cocoa, cotton,
   // coffee, sugar, palm oil), industrial inputs (lumber, potash, lithium),
   // freight (container rates, Baltic Dry) and used-vehicle values. Futures/ETF
-  // items carry daily bars; FRED items are monthly. Three cards can carry a
-  // scraped native-benchmark overlay (Drewry WCI / true BDI / Manheim). Baked
+  // items carry daily bars; FRED items are monthly. The two freight cards can
+  // carry the index itself as an overlay (Shanghai container / true BDI). Baked
   // by writeCommoditiesFile in scripts/build.mjs.
   var commoditiesState = { data: null, loading: false };
   var CMD_GROUPS = [
@@ -43582,7 +43640,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (o.m1Pct != null) ochips += rpChip(o.m1Pct, '30d');
       ov = '<div class="cmd-overlay">' +
         '<span class="cmd-overlay-label">' + escapeHtml(o.label || '') + '</span>' +
-        '<span class="cmd-overlay-val">' + cmdFmtVal(o.value, it.key === 'freight' ? 'usd0' : 'index') +
+        '<span class="cmd-overlay-val">' + cmdFmtVal(o.value, 'index') +
           (o.unit ? ' <span class="cmd-card-unit">' + escapeHtml(o.unit) + '</span>' : '') + '</span>' +
         (o.changeText ? '<span class="cmd-overlay-ch">' + escapeHtml(o.changeText) + '</span>' : '') + ochips +
         '<span class="cmd-overlay-src">' + escapeHtml(o.sourceName || '') +
@@ -47084,7 +47142,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     services: [{"id":"claude","label":"Claude API","kind":"metered","payerKey":"COST_PAYER_CLAUDE","payerDefault":"minime","what":"Every scheduled AI call: the news read, the Top Picks grader, market themes, briefs and earnings-call summaries.","tracked":"Priced per call from the token counts Anthropic returns, at Anthropic's list prices. With an admin key, Anthropic's own bill is shown beside it."},{"id":"gemini","label":"Gemini API (backup)","kind":"metered","payerKey":"COST_PAYER_GEMINI","payerDefault":"unset","what":"Only used when a Claude call fails and the Gemini fallback is on.","tracked":"Priced per call from Google's token counts at the paid rates. Google's own bill needs a billing export and is not read."},{"id":"vercel","label":"Vercel","kind":"plan","plan":"Hobby (free)","payerKey":"COST_PAYER_VERCEL","payerDefault":"free","usdKey":"COST_VERCEL_USD","per":"month","what":"Hosts the site and its server functions."},{"id":"r2","label":"Cloudflare R2","kind":"plan","plan":"Free tier (10 GB)","payerKey":"COST_PAYER_R2","payerDefault":"free","usdKey":"COST_R2_USD","per":"month","what":"The private data store every build reads and writes."},{"id":"github","label":"GitHub","kind":"plan","plan":"Free (public repo, Actions included)","payerKey":"COST_PAYER_GITHUB","payerDefault":"free","usdKey":"COST_GITHUB_USD","per":"month","what":"The code and the scheduled builds (GitHub Actions)."},{"id":"domain","label":"Domain (mingstreet.app)","kind":"plan","plan":"Yearly renewal","payerKey":"COST_PAYER_DOMAIN","payerDefault":"unset","usdKey":"COST_DOMAIN_USD","per":"year","what":"The site's web address."},{"id":"other","label":"Other subscriptions","kind":"plan","plan":"Anything else (a data feed, a Vercel Pro upgrade…)","payerKey":"COST_PAYER_OTHER","payerDefault":"unset","usdKey":"COST_OTHER_USD","per":"month","what":"Add any paid plan the site uses that is not listed here."}],
     freeServices: [["cron-job.org","Starts the on-time builds"],["PropLine odds API","Sports lines, free key"],["Webull OpenAPI","Paper trading account"],["Market data","Yahoo, SEC, FRED, BLS, Treasury, OpenFIGI, GDELT, CBOE"],["Discord","Owner sign-in and alerts"]],
     payers: [["unset","Not set"],["minime","MiniMe"],["lilsean","LilSean"],["shared","Shared"],["free","Free plan, nobody pays"]],
-    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read","event-second-check":"Event desk: second check","event-second-check-key":"Event desk: answer-key run","event-desk-read":"Event desk: card reads","nightly-analyst":"Nightly AI analyst","storyline-read":"Company storylines","grader-check":"Blind check of the grader"},
+    typeLabels: {"ticker-judgment":"Stock news read","ticker-judgment-cache":"News read cache","pick-thesis":"Top Picks grader","pick-thesis-research":"Top Picks web research","narratives":"Market themes","news":"News read","fundamentals":"Fundamentals read","signals":"News signals","earnings-call":"Earnings-call summaries","earnings-season":"Earnings season read","corporate-structure":"Leadership read","event-second-check":"Event desk: second check","event-second-check-key":"Event desk: answer-key run","event-desk-read":"Event desk: card reads","nightly-analyst":"Nightly AI analyst","storyline-read":"Company storylines","grader-check":"Blind check of the grader","news-text-test":"Fuller news text test"},
     go: function(tab){ var button = document.getElementById('page-tab-' + tab); if(button) button.click(); }
   });
   // Data archive page (lib/data-archive.mjs, docs/data-archive.md): the dated
@@ -47539,6 +47597,19 @@ function scenarioEventPhase(ev, now = Date.now()) {
     try { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return esc(v); }
   }
   function statusText(l){ return l.status === 'escalating' && !(l.dir < 0) ? 'Moving fast' : STATUS[l.status] || l.status; }
+  // What the status rests on (statusWhy in lib/news-storylines.mjs), and which
+  // way a story points: the newest one can be good news on a matter that has
+  // been getting worse.
+  function whyOf(l){
+    if (l.rule && l.status !== l.rule.status) return l.read && l.read.statusTitle || '';
+    var t = (l.threads || []).filter(function(x){ return x.subject === l.lead; })[0];
+    return t && t.why || '';
+  }
+  function newestDir(l){
+    var t = (l.threads || []).filter(function(x){ return x.subject === l.lead; })[0];
+    return t && t.items && t.items[0] && t.items[0].dir || 0;
+  }
+  function dirTag(d){ return d > 0 ? ' <span class="sl-tag sl-good">Good news</span>' : d < 0 ? ' <span class="sl-tag sl-bad">Bad news</span>' : ''; }
   function rows(){
     var lines = file && file.lines || {}, out = [];
     Object.keys(lines).forEach(function(k){ if (lines[k] && lines[k].status) out.push(lines[k]); });
@@ -47555,18 +47626,20 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function lineHtml(l){
     var r = l.read || null, old = r && l.by !== 'read' && r.status && r.status !== l.status;
     var threads = (l.threads || []).map(function(t){
-      return '<li><b>' + esc(t.label) + '</b> <span class="os-muted">' + esc(STATUS[t.status] || t.status) + ' · ' + esc(SEVERITY[t.severity] || '') + ' · since ' + day(t.openedAt) + '</span><ul class="sl-items">' + (t.items || []).slice(0, 4).map(function(x){
-        return '<li>' + esc(x.title) + ' ' + source(x) + '</li>';
+      return '<li><b>' + esc(t.label) + '</b> <span class="os-muted">' + esc(STATUS[t.status] || t.status) + ' · ' + esc(SEVERITY[t.severity] || '') + ' · since ' + day(t.openedAt) + '</span>' + (t.why && t.subject !== l.lead ? '<div class="os-muted">Why ' + esc((STATUS[t.status] || t.status).toLowerCase()) + ': ' + esc(t.why) + '</div>' : '') + '<ul class="sl-items">' + (t.items || []).slice(0, 4).map(function(x){
+        return '<li>' + esc(x.title) + dirTag(x.dir) + ' ' + source(x) + '</li>';
       }).join('') + '</ul></li>';
     }).join('');
+    var why = whyOf(l), turn = l.status === 'escalating' && l.dir < 0 && newestDir(l) > 0;
     var numbers = r && r.numbers && r.numbers.length ? '<h5 class="sl-h5">Figures being argued over</h5><ul class="sl-items">' + r.numbers.map(function(x){
       return '<li><b>' + esc(x.value) + '</b> ' + esc(x.what) + (x.who ? ' <span class="os-muted">per ' + esc(x.who) + '</span>' : '') + '<br><span class="sl-quote">“' + esc(x.quote) + '”</span> ' + source(x) + '</li>';
     }).join('') + '</ul>' : '';
     var today = new Date().toISOString().slice(0, 10);
     var ahead = (r && r.next || []).filter(function(x){ return x.date >= today; });
     var next = ahead.length ? '<h5 class="sl-h5">Next dates</h5><ul class="sl-items">' + ahead.map(function(x){ return '<li><b>' + day(x.date) + '</b> ' + esc(x.what) + ' ' + source(x) + '</li>'; }).join('') + '</ul>' : '';
-    return '<details class="sl-line sl-' + esc(l.status) + '"><summary><span class="sl-sym">' + esc(l.sym) + '</span><span class="sl-tag sl-sev' + esc(l.severity) + '">' + esc(SEVERITY[l.severity] || '') + '</span><span class="sl-tag">' + esc(statusText(l)) + '</span><span class="sl-title"><b>' + esc(l.label) + ':</b> ' + esc(l.title) + '</span><span class="os-muted sl-when">' + day(l.lastAt) + '</span></summary>' +
+    return '<details class="sl-line sl-' + esc(l.status) + '"><summary><span class="sl-sym">' + esc(l.sym) + '</span><span class="sl-tag sl-sev' + esc(l.severity) + '">' + esc(SEVERITY[l.severity] || '') + '</span><span class="sl-tag">' + esc(statusText(l)) + '</span>' + (turn ? '<span class="sl-tag sl-good">Newest story is good news</span>' : '') + '<span class="sl-title"><b>' + esc(l.label) + ':</b> ' + esc(l.title) + '</span><span class="os-muted sl-when">' + day(l.lastAt) + '</span></summary>' +
       (r && r.summary ? '<p class="sl-sum">' + esc(r.summary) + ' <span class="os-muted">Read by Sonnet on ' + day(r.on) + (old ? '; the rules have moved it since' : '') + '.</span></p>' : '') +
+      (why ? '<p class="sl-why"><b>Why ' + esc(statusText(l).toLowerCase()) + ':</b> ' + esc(why) + '</p>' : '') +
       numbers + next + '<h5 class="sl-h5">Threads</h5><ul class="sl-items sl-threads">' + threads + '</ul></details>';
   }
   function correctionsHtml(){
@@ -67995,7 +68068,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
     // splits the record. Riskier is stamped for the scorecard, no divider.
     { key:'dial', get:function(e){ return e && e.ownerControls && e.ownerControls.dial === 'safer' ? 'safer' : ''; } }
   ];
-  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","FCF_AFTER_STOCK_PAY":"Count stock pay as a cost","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","NEWS_READ_STORIES":"Better stories for the stock news read","NEWS_FACT_CHECK":"Drop facts newer news has overturned","NEWS_STORIES_IN_TEXT":"Use Alpaca facts in the news paragraph","NEWS_FILING_TEXT":"Press-release text in the news read","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","AI_CLAUDE_PACING":"Space out Claude calls","AI_CALLS_SONNET56":"Sonnet 5.6 for earnings calls","AI_STORIES_SONNET56":"Sonnet 5.6 for the market stories","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","TASTYTRADE":"tastytrade vol metrics and report times","TASTYTRADE_EARNINGS":"Report dates and times from tastytrade","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENT_LABELS_V3":"Serious news reads high, one count per story","EVENT_PRICED_GROUP":"Priced in, against the stock's own group","NEWS_FILING_READ":"Read what a leadership filing says","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","NEWS_POSITION_PUTS":"Close puts on confirmed good news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_BROKER":"tastytrade vol line in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_GRADER_MEMORY":"Memory turn line in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
+  var OWNER_SETTING_LABELS = {"PICKS_EVENT_AWARE":"Event plays","PICKS_MARKET_SIDE":"Market-side lanes","PICKS_CALL_RELIEF":"Call relief on a rates-only risk-off","FCF_AFTER_STOCK_PAY":"Count stock pay as a cost","PICKS_MACRO_CONTEXT":"Macro context block","PICKS_CREDIT_VETO":"Credit distress block","FLOW_SIGNED":"Signed option flow","FLOW_OPEN_WINDOW":"Flow scan: count the opening half hour","FLOW_STOCK_BARS":"Flow scan: a bar per stock","VOLUME_MEASURED_CURVE":"Measured intraday volume curve","VOLUME_SESSION_READ":"Session-so-far volume vote","PICKS_MACRO_BLOCK_PTS":"Macro block strength","PICKS_SINGLES_DEFAULT":"Single options by default","PICKS_STRATEGY_AUTO":"Pick the option structure","PICKS_EDGE_GATE":"Raise the bar after losses","PICKS_SHORT_DTE":"Shorter contracts (about a month)","PICKS_SOFT_WAITS":"Lift soft timing waits","PICKS_CALL_HOLD":"Hold exit for calls","PICKS_CALL_HOLD_SESSIONS":"Hold exit: sessions","PICKS_SKEW_RELATIVE":"Put skew against the market","PICKS_EDGE_GATE_LAST_N":"Losing-streak brake: newest closes","PICKS_COUNT":"Most picks per run","PICKS_MAX_OPEN_POSITIONS":"Most open trades","PICKS_MAX_NEW_PER_FACTOR_RUN":"New trades per stock group per run","PICKS_SINGLE_MAX_COST":"Single option cost cap","PICKS_FOMC_ALWAYS_DEFER":"Wait out Fed, CPI, PPI and jobs days","PICKS_EVENT_RISK":"Event risk check","PICKS_STRATEGY_EARNINGS_DAYS":"Earnings window for spreads","PICKS_CREDIT_INTO_MACRO_EVENT":"Credit spreads into macro events","PICKS_MACRO_REGIME":"Market tape on the picks","PICKS_MACRO_INDEX":"Indexes (SPY and QQQ)","PICKS_MACRO_CREDIT":"Credit spreads","PICKS_MACRO_BREADTH":"Breadth","PICKS_MACRO_PUTCALL":"Put/call","PICKS_MACRO_BONDVOL":"Bond volatility (MOVE)","PICKS_MACRO_SENTIMENT":"Fear & Greed","PICKS_MACRO_INFLATION":"Inflation and jobs","PICKS_MACRO_COMMODITY":"Oil and gold shocks","PICKS_MACRO_NEWS":"War, tariff and Iran headlines","PICKS_MACRO_GLOBAL":"Overnight markets","PICKS_MACRO_ROTATION":"Sector rotation","AI_THESIS":"AI final grader","AI_THESIS_SEARCH":"Web search before grading","NEWS_EVENTS":"Structured news events","NEWS_READ_STORIES":"Better stories for the stock news read","NEWS_FACT_CHECK":"Drop facts newer news has overturned","NEWS_STORIES_IN_TEXT":"Use Alpaca facts in the news paragraph","NEWS_FILING_TEXT":"Press-release text in the news read","AI_TICKER_EXPLICIT_CACHE":"Explicit prompt cache","AI_NEWS_DEEPER":"Deeper stock news read","AI_RESEARCH_DEEPER":"Deeper Top Picks research","AI_CLAUDE_429_RETRY":"Retry Claude on a rate limit","AI_CLAUDE_PACING":"Space out Claude calls","AI_CALLS_SONNET56":"Sonnet 5.6 for earnings calls","AI_STORIES_SONNET56":"Sonnet 5.6 for the market stories","PREDICTION_MARKETS":"Prediction-market odds","COMPANY_CREDIT":"Company credit (bond spreads, ratings)","TASTYTRADE":"tastytrade vol metrics and report times","TASTYTRADE_EARNINGS":"Report dates and times from tastytrade","REPORT_DATE_CHECK":"Keep away from the earlier report date","NEWS_STORY_MERGE":"One story across sources","EVENT_LABELS_V2":"Stricter news event labels","EVENT_LABELS_V3":"Serious news reads high, one count per story","EVENT_PRICED_GROUP":"Priced in, against the stock's own group","NEWS_FILING_READ":"Read what a leadership filing says","EVENTS_SECOND_CHECK":"Second check on big news","NEWS_POSITION_ACT":"Close on buyout or thesis-killer news","NEWS_POSITION_PUTS":"Close puts on confirmed good news","PICKS_CROWD_SQUEEZE_VETO":"Crowd squeeze veto","PICKS_CROWD_GRADER":"Crowd lines in the AI grader","PICKS_GRADER_NEWS":"News events in the AI grader","PICKS_GRADER_VALUATION":"Valuation in the AI grader","PICKS_GRADER_MARKET":"Market type in the AI grader","PICKS_GRADER_ENGINES":"Strategy engines in the AI grader","PICKS_GRADER_CHART":"Chart read in the AI grader","PICKS_GRADER_BROKER":"tastytrade vol line in the AI grader","PICKS_GRADER_HISTORY":"History standing in the AI grader","PICKS_GRADER_MEMORY":"Memory turn line in the AI grader","PICKS_ODDS_GRADER":"Prediction odds in the AI grader","PICKS_MACRO_PUTCALL_SRC":"Put/call source for the market tape","SELF_TUNE":"Self-tuning"};
   function ownerSettingsTagText(tag){
     if (tag === 'default') return 'back on the defaults';
     return String(tag || '').split(',').filter(Boolean).map(function(part){
@@ -68921,7 +68994,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
   }
   function render(report, lens, groupBy) {
     const r = report, s = r.stats, n = s.n;
-    const note = '<p class="wb-sample-note" role="status">' + n + ' verified closed trades in this selection · ' + s.total + ' mirrored trades. ' + s.recordN + '/' + n + ' closed trades matched to saved pick records.' + (s.excludedClosed ? ' ' + s.excludedClosed + ' closed trade' + (s.excludedClosed === 1 ? '' : 's') + ' excluded because fills or quantities are unverified.' : '') + (s.undated ? ' ' + s.undated + ' closed trade' + (s.undated === 1 ? ' has' : 's have') + ' no paper close timestamp. These results remain in totals but are excluded from time charts; drawdown is withheld.' : '') + (n < 30 ? ' Early sample; patterns can change substantially as trades close.' : '') + (s.unknownFees ? ' ' + s.unknownFees + ' closed trade' + (s.unknownFees === 1 ? ' has' : 's have') + ' no recorded fee estimate.' : '') + '</p>';
+    const note = '<p class="wb-sample-note" role="status">' + n + ' verified closed trades in this selection · ' + s.total + ' mirrored trades. ' + s.recordN + '/' + n + ' closed trades matched to saved pick records.' + (s.excludedClosed ? ' ' + s.excludedClosed + ' closed trade' + (s.excludedClosed === 1 ? '' : 's') + ' excluded: fills or quantities are unverified, or the sale was held up at Webull.' : '') + (s.undated ? ' ' + s.undated + ' closed trade' + (s.undated === 1 ? ' has' : 's have') + ' no paper close timestamp. These results remain in totals but are excluded from time charts; drawdown is withheld.' : '') + (n < 30 ? ' Early sample; patterns can change substantially as trades close.' : '') + (s.unknownFees ? ' ' + s.unknownFees + ' closed trade' + (s.unknownFees === 1 ? ' has' : 's have') + ' no recorded fee estimate.' : '') + '</p>';
     let metrics = '', charts = '';
     if (lens === 'performance') {
       metrics = metric(format(s.pnl, '$'), 'Realized paper P&L', s.moneyN + ' trades with both fill prices', sign(s.pnl)) + metric(format(s.drawdown, '$'), 'Largest closed-trade drawdown', 'From the prior realized P&L peak', s.drawdown < 0 ? 'sig-neg' : '') + metric(format(s.expectancy, '$'), 'Average P&L per trade', 'Recorded contract quantities; known fees', sign(s.expectancy)) + metric(s.noLosses ? 'No losses' : s.profitFactor == null ? '—' : s.profitFactor.toFixed(2) + '×', 'Profit factor', 'Gross winning dollars ÷ gross losing dollars');
@@ -69400,7 +69473,7 @@ function scenarioEventPhase(ev, now = Date.now()) {
       if (t.qtyBasis === 'risk' && t.riskPerContract != null) quantities += '<br><small>Sized by risk: about $' + escapeHtml(Math.round(t.riskPerContract)) + ' at risk a contract</small>';
       var history = WB_REVIEW.executionHistory(t);
       return '<tr><td><b>' + escapeHtml(t.tradeId) + '</b><br><small>' + escapeHtml(t.legs || '') + '</small>' + ((t.labels || []).length ? '<br><small>' + escapeHtml(t.labels.join(' · ')) + '</small>' : '') + (t.note && (t.state !== 'closed' || t.needsReview) && (t.labels || []).join(' ').indexOf(t.note) < 0 ? '<br><small>' + escapeHtml(t.note) + '</small>' : '') + '</td>' +
-        '<td>' + escapeHtml(t.state === 'entering' && !t.entryTries ? 'queued' : STATE[t.state] || t.state || '') + (t.needsReview || t.state === 'closed' && !WB_ANALYTICS.isClosed(t) ? '<br><strong class="sig-neg">Needs broker review</strong>' : '') + quantities + '</td>' +
+        '<td>' + escapeHtml(t.state === 'entering' && !t.entryTries ? 'queued' : t.saleWaits ? 'waiting to sell: your own open order holds it' : STATE[t.state] || t.state || '') + (t.needsReview || t.state === 'closed' && !t.saleBlocked && !WB_ANALYTICS.isClosed(t) ? '<br><strong class="sig-neg">Needs broker review</strong>' : '') + quantities + '</td>' +
         '<td>' + (accUsd(t.engineEntryPrice) || '—') + ' → ' + (accUsd(t.fillPrice) || '—') + (ec != null ? ' <small class="' + (ec <= 0 ? 'sig-pos' : 'sig-neg') + '">(' + accPct(ec) + ')</small>' : '') + '<br><small>' + wbTime(t.engineEntryIso) + ' → ' + wbTime(t.fillIso) + '</small></td>' +
         '<td>' + (t.engineExitPrice != null || t.closeFillPrice != null ? (accUsd(t.engineExitPrice) || '—') + ' → ' + (accUsd(t.closeFillPrice) || '—') + (xc != null ? ' <small class="' + (xc <= 0 ? 'sig-pos' : 'sig-neg') + '">(' + accPct(xc) + ')</small>' : '') + '<br><small>' + wbTime(t.engineExitIso) + ' → ' + wbTime(t.closeFillIso) + '</small>' : '—') + '</td>' +
         '<td class="' + wbSignCls(wbNum(t.enginePnlPct)) + '">' + accPct(wbNum(t.enginePnlPct)) + '</td>' +
