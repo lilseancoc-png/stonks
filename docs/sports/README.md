@@ -1793,7 +1793,7 @@ gives no rest edge.
 
 **Card view (since 2026-12-29, optional; NFL, MLB and soccer).** The Classic /
 Card view switch on a player page, or "Player cards" on a sport's page, opens a
-second layout (`scripts/render/sports-player-view-client.mjs`, pasted in by
+second layout (`sports/player-view.mjs` and `player-view.css`, pasted in by
 `sports/render.mjs`). NBA pages keep their own workspace and do not offer it
 (`cardsFor` in `sports-client.mjs`). The choice is kept on the
 device (`stonks-sports-player-view`); Classic is the default and the off switch.

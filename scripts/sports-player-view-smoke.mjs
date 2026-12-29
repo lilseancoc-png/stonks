@@ -1,15 +1,15 @@
 // The optional card view of a Sports player page
-// (scripts/render/sports-player-view-client.mjs): it is off until chosen, its
+// (sports/player-view.mjs): it is off until chosen, its
 // counts and ranks match the ones the rest of Sports uses, it never calls a
 // stand-in line posted, it leaves out a book that took its line down, and each
 // chart keeps its hover readout. No network, no store.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { sportsFactory } from './render/sports-client.mjs';
-import { sportsCardViewFactory } from './render/sports-player-view-client.mjs';
-import { renderSportsPlayerViewCss } from './render/sports-player-view-css.mjs';
 import { renderSports } from '../sports/render.mjs';
 import { nbaWorkspace } from '../sports/nba.mjs';
+import { sportsCardViewFactory } from '../sports/player-view.mjs';
 import { SPORTS_STATS } from '../lib/sports/schema.mjs';
 import { positionGroup } from '../lib/sports/models.mjs';
 
@@ -165,9 +165,11 @@ const src = sportsCardViewFactory.toString();
 ok(typeof vm.runInNewContext('(' + src + ')', {}) === 'function', 'the factory stands alone');
 eq([...new Set([...src.matchAll(/H\.api\('([a-z-]+)'/g)].map((m) => m[1]))].sort(), ['book-grid', 'teams'], 'only the two stored reads it names');
 ok(!/refresh/.test(src.match(/H\.loadLines\([^)]*\)/g).join('')) && !/loadLines\(page, lg, (true|1)/.test(src), 'it never asks for a live line read');
-const css = renderSportsPlayerViewCss();
+const css = readFileSync(new URL('../sports/player-view.css', import.meta.url), 'utf8');
 eq(css.split('{').length, css.split('}').length, 'CSS braces close');
 ok(!/#[0-9a-f]{3,8}\b/i.test(css), 'site colors only');
+// Every rule names the card view, its entry button or the view switch, so NBA's pages keep their own look.
+eq([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].trim().startsWith('@') ? [] : m[1].split(/,(?![^(]*\))/)).map((s) => s.trim()).filter((s) => !/\.sp-cv|data-sp-pview|data-sp-cv/.test(s)), [], 'no rule reaches a page without the view');
 const { app, styles } = renderSports();
 ok(app.includes("'stonks-sports-player-view'") && styles.includes(css), 'the Sports site gets the view and its styles');
 

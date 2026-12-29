@@ -5,14 +5,13 @@ import { SPORTS_STATS, SOCCER_LEAGUES } from '../lib/sports/schema.mjs';
 import { SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { chartHoverJs, chartHoverCss } from '../scripts/render/chart-hover.mjs';
 import { renderSportsCss } from '../scripts/render/sports-css.mjs';
-import { sportsCardViewFactory } from '../scripts/render/sports-player-view-client.mjs';
-import { renderSportsPlayerViewCss } from '../scripts/render/sports-player-view-css.mjs';
 import { contentAssetVersion } from '../lib/asset-version.mjs';
 import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
 import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
+import { sportsCardViewFactory } from './player-view.mjs';
 
 import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scripts/render/i18n-client.mjs';
 
@@ -47,7 +46,8 @@ const aliases = {
 export function renderSports() {
   const locales = Object.fromEntries(I18N_LANGS.filter(l => l.code !== 'en').map(({ code }) =>
     [code, siteLocale('sports', readFileSync(new URL(`../i18n/${code}.json`, import.meta.url), 'utf8'))]));
-  const styles = readFileSync(new URL('./shell.css', import.meta.url), 'utf8') + renderI18nCss() + chartHoverCss + renderSportsCss() + renderSportsPlayerViewCss()
+  const styles = readFileSync(new URL('./shell.css', import.meta.url), 'utf8') + renderI18nCss() + chartHoverCss + renderSportsCss()
+    + readFileSync(new URL('./player-view.css', import.meta.url), 'utf8')
     + readFileSync(new URL('./nba.css', import.meta.url), 'utf8');
   const app = `(() => {
   "use strict";

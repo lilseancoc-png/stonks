@@ -56,8 +56,8 @@ held-out check per kind of bet; refit by the data job into
 (`tbPrice` in `sports-client.mjs`) copies `priceTeamBet`; change one, change
 the other (`sports-team-smoke` compares them). Clicking a player opens a full
 player page (`?player=<id>`, seven tabs incl. the team's next five games),
-not a side panel. **Card view (2026-12-29, optional; `scripts/render/sports-player-view-client.mjs`
-+ `sports-player-view-css.mjs`):** a second layout of the NFL, MLB and soccer player
+not a side panel. **Card view (2026-12-29, optional; `sports/player-view.mjs`
++ `player-view.css`):** a second layout of the NFL, MLB and soccer player
 pages on the Sports deployment (NBA keeps its workspace, `sports/nba.mjs`), chosen per
 device (`stonks-sports-player-view` in localStorage; Classic is the default and the
 off switch), pasted into `sportsFactory` through `options.cardView` by
