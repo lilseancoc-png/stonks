@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { closingPricesOn, closingRow, foldClosing, loadClosingPrices, readClosingPrices, CLOSING_FIELDS } from '../lib/sports/closing-prices.mjs';
-import { recordLineHistory, readLineHistory, priceStepFor, FINE_MAX_BYTES, BOOK_PRICE_STEP, COARSE_PRICE_STEP } from '../lib/sports/line-history.mjs';
+import { lineHistoryOn, recordLineHistory, readLineHistory, priceStepFor, FINE_MAX_BYTES, BOOK_PRICE_STEP, COARSE_PRICE_STEP } from '../lib/sports/line-history.mjs';
 import { movedAt } from '../lib/sports/line-steps.mjs';
 import { closingRead, closingSummary, clvRead, gradeBestBets, updateBestBetsRecord, rankBookProp, CLV } from '../lib/sports/best-bets.mjs';
 import { spreadFor, landingSpot, overAtLine, lowLineSpreadOn, LOW_LINE_SPREAD } from '../lib/sports/book-grid.mjs';
@@ -231,10 +231,48 @@ ok(Object.keys(LOW_LINE_SPREAD).join() === 'nfl' && Object.keys(LOW_LINE_SPREAD.
 
 // ---- Wiring ----------------------------------------------------------------------
 eq(runtimeEnvOverrides({ values: { SPORTS_CLOSING_PRICES: false, SPORTS_LOW_LINE_SPREAD: false } }), { SPORTS_CLOSING_PRICES: '0', SPORTS_LOW_LINE_SPREAD: '0' }, 'the Owner Settings switches turn them off');
-const api = read('../api/auth/[action].js'), scanSrc = read('./refresh-sports-props.mjs'), job = read('./sports-ingest.mjs');
+const api = read('../sports/api/auth/[action].js'), scanSrc = read('./refresh-sports-props.mjs'), job = read('./sports-ingest.mjs');
 for (const k of ['SPORTS_CLOSING_PRICES', 'SPORTS_LOW_LINE_SPREAD']) ok(new RegExp(`const SITE_SWITCH_KEYS = \\[[^\\]]*"${k}"`).test(api) && new RegExp(`SITE_KEYS = \\[[^\\]]*'${k}'`).test(scanSrc) && new RegExp(`SITE_KEYS = \\[[^\\]]*'${k}'`).test(job), k + ' reaches the pages, the scan and the data job');
 eq((scanSrc.match(/closing: true, clock: Date\.now/g) || []).length, 2, 'both line-history writes of the scan keep the closing prices');
 ok(!/closing: true/.test(read('../lib/sports/http.mjs')), 'nothing on Vercel does');
 ok(boardRules('nfl', { SPORTS_LOW_LINE_SPREAD: '0' }) !== boardRules('nfl', {}) && slateRules('nfl', { SPORTS_LOW_LINE_SPREAD: '0' }) !== slateRules('nfl', {}), 'a saved board or answer built under the other spread is not served');
+
+// ---- Both switches on the Sports site itself -------------------------------------
+// The real handlers over one memory store: the Sports Settings dialog lists both,
+// turning them off there reaches the site's own reads and the two jobs' file, and
+// the Stocks site neither shows nor accepts them.
+{
+  const KEYS = ['SPORTS_CLOSING_PRICES', 'SPORTS_LOW_LINE_SPREAD'];
+  const before = Object.fromEntries(['PRIVATE_DATA_ENABLED', 'SESSION_SECRET', ...KEYS].map((k) => [k, process.env[k]]));
+  for (const k of KEYS) delete process.env[k];
+  Object.assign(process.env, { PRIVATE_DATA_ENABLED: '1', SESSION_SECRET: 'fixture-secret-for-the-settings-check-0123456789' });
+  const mem = new Map(), { store } = await import('../lib/datastore.mjs');
+  Object.assign(store, { backend: 'memory', get: async (k) => mem.get(k) ?? null, put: async (k, v) => { mem.set(k, Buffer.from(v)); } });
+  const { signSession, SESSION_COOKIE } = await import('../lib/session.mjs');
+  const { OWNER_SETTINGS_KEY } = await import('../lib/owner-settings.mjs');
+  const sites = { sports: (await import('../sports/api/auth/[action].js')).default, stocks: (await import('../api/auth/[action].js')).default };
+  const call = async (site, body) => {
+    const cookie = SESSION_COOKIE + '=' + await signSession({ sub: '1', tr: true, tp: true, ...(site === 'sports' ? { site } : {}) });
+    const out = { headers: {}, setHeader() {}, status(n) { this.code = n; return this; }, json(v) { this.body = v; }, end() {} };
+    await sites[site]({ url: '/api/auth/owner-settings', method: body ? 'POST' : 'GET', query: { action: 'owner-settings' }, body,
+      headers: { host: site + '.example', origin: 'https://' + site + '.example', cookie, 'content-type': 'application/json' } }, out);
+    return out;
+  };
+  const shown = (r) => (r.body?.settings || []).filter((s) => KEYS.includes(s.key)).map((s) => [s.key, s.value]);
+  const saved = () => runtimeEnvOverrides(mem.get(OWNER_SETTINGS_KEY) ?? null);
+  const width = () => spreadFor(nflModel, 'nfl', 'receiving_yards', 3.5).sd;
+  eq(shown(await call('sports')), KEYS.map((k) => [k, true]), 'the Sports Settings list both, on');
+  const onStocks = await call('stocks');
+  ok(onStocks.code === 200 && onStocks.body.settings.length > 0 && !shown(onStocks).length, 'the Stocks Settings list neither');
+  eq((await call('stocks', { act: 'set', values: { SPORTS_CLOSING_PRICES: false }, confirm: true })).code, 400, 'and refuse to change them');
+  eq(shown(await call('sports', { act: 'set', values: { SPORTS_LOW_LINE_SPREAD: false }, confirm: true })), [[KEYS[0], true], [KEYS[1], false]], 'one off on Sports');
+  ok(!lowLineSpreadOn() && width() === offSd && closingPricesOn(), 'the Sports site reads the old spread at once, and the other switch stays on');
+  await call('sports', { act: 'set', values: { SPORTS_CLOSING_PRICES: false }, confirm: true });
+  eq(saved(), { SPORTS_CLOSING_PRICES: '0', SPORTS_LOW_LINE_SPREAD: '0' }, 'both jobs read both switches off from the Sports store');
+  ok(!closingPricesOn() && lineHistoryOn(), 'closing prices off leaves the line history on');
+  await call('sports', { act: 'reset-all', confirm: true });
+  ok(closingPricesOn() && lowLineSpreadOn() && width() === low.sd && !Object.keys(saved()).length, 'reset brings both back');
+  for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+}
 
 console.log(`sports-closing-prices-smoke: ${checks} checks passed`);

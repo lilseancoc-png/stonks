@@ -114,7 +114,7 @@ eq([r.state, st2.puts], ['ok', 0], 'pregame only');
 eq(lineHistoryOn({ SPORTS_LINE_HISTORY: '0' }), false);
 eq((await recordLineHistory({ store: st2, sport: 'nba', ...scan(), now: T0, env: { SPORTS_LINE_HISTORY: '0' } })).state, 'off', 'kill switch');
 eq(runtimeEnvOverrides({ values: { SPORTS_LINE_HISTORY: false } }), { SPORTS_LINE_HISTORY: '0' }, 'the Owner Settings switch turns it off');
-ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_LINE_HISTORY"/.test(readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8')), 'the switch reaches the props board (api site switches)');
+ok(/const SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_LINE_HISTORY"/.test(readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8')), 'the switch reaches the props board (api site switches)');
 ok(/SPORTS_LINE_HISTORY/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'and the hourly scan');
 eq((await recordLineHistory({ store: { rawGet: async () => null }, sport: 'nba', ...scan(), now: T0, env })).state, 'skipped', 'needs R2');
 const bad = fakeR2(); bad.objects.set(key, Buffer.from('not gzip'));

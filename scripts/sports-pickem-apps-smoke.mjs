@@ -241,7 +241,7 @@ ok(V.players[0].pickem_apps?.length === 3, 'the slate view carries the app lines
 
 // ---- 9. Owner Settings switch reaches the request and the scan ---------------------
 ok(OWNER_SETTINGS.some((x) => x.key === 'SPORTS_PICKEM_APPS' && x.scope === 'site' && x.default === true), 'SPORTS_PICKEM_APPS is an Owner Settings site switch, on');
-const api = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8');
 ok(/SITE_SWITCH_KEYS = \[[^\]]*"SPORTS_PICKEM_APPS"/.test(api), 'and reaches the request (SITE_SWITCH_KEYS)');
 const scanSrc = readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PICKEM_APPS'/.test(scanSrc) && /pickem=\$\{pickemCountsLine/.test(scanSrc), 'the props scan reads it and logs counts per app');

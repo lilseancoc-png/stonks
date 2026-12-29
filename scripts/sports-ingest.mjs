@@ -82,6 +82,7 @@ async function main() {
     store = { rawGet: async () => null, rawPut: async () => { throw new Error('dry run must not write'); }, backend: 'dry-run' };
   } else {
     store = (await import('../lib/datastore.mjs')).store;
+    await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
     if (store.backend !== 'r2') throw new Error('Sports records need the R2 store (set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
     // The Owner Settings site switches that reach this job ("Sports line
     // history", "Sports stale-line flag", "Soccer closing-odds check", and

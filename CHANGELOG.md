@@ -20,6 +20,18 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## [Unreleased]
+
+### Changed
+
+- Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
+
+### Fixed
+
+- Keep saved settings, history, undo and deployment alerts scoped to each website.
+- Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
+- Restore Sports links after a Discord retry and hide cached boards when owner access expires.
+
 ## 2026-12-31
 
 ### Added
