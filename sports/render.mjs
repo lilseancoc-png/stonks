@@ -9,6 +9,7 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
+import { nbaRankings } from './nba-rankings.mjs';
 import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
 import { sportsCardViewFactory } from './player-view.mjs';
@@ -57,6 +58,7 @@ export function renderSports() {
   (${startSports.toString()})(${sportsFactory.toString()}, {
     nbaWorkspace: ${nbaWorkspace.toString()},
     nbaPlays: ${nbaPlays.toString()},
+    nbaRankings: ${nbaRankings.toString()},
     cardView: ${sportsCardViewFactory.toString()},
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},

@@ -24,6 +24,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
+
 - Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
 - Every Mingstreet Sports tab and the sign-in card use the NBA page's purple, in dark and light. NFL, MLB, Soccer and Pick Builder were green, so the page changed color on a tab switch. Colors only: no layout, number or pick changes.
 - NFL forecasts: a quarterback listed as the starter is projected only from games where he threw 10 or more passes, once he has two of them, so a backup who takes over is no longer averaged with the games he sat. When a runner or receiver is ruled out, 40% of his carries and targets go to his position group instead of 80%. Both change NFL picks; Owner Settings switches "NFL quarterbacks: starts only" and "NFL fill-ins: 40% of the missing work" bring the old numbers back. No AI cost.
