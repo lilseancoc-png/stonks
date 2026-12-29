@@ -1012,8 +1012,13 @@ request, no AI call. Research only: never a pick, a model input or an order.
   (`updateBestBetsRecord`, `<sport>/best-bets-record.json`, 4,000 entries):
   each list and tier on the last copy, the first copy apart, return per $1 on
   priced picks, each piece of player-line evidence, and the verdict. "Proven"
-  needs 30+ graded "clears" lines with the whole Wilson range above 57.7%;
-  until then every view says there is no proven edge.
+  needs 300+ graded "clears" lines with the whole Wilson range above 57.7%.
+  From 30 the same range reads "ahead so far, not proven" (`edge: 'ahead'`,
+  since 2026-12-29); below that every view says there is no proven edge. The
+  record is read again after each day of games, so luck gets many chances: a
+  list with no edge met the old 30-line rule at some point in 12% of simulated
+  runs to 300 lines (6 a day). From 300 on it is 8% by 600 lines, so a
+  "proven" list still needs watching.
 - **Closing line (`bb-clv-1`, 2026-12-22).** The data job reads each graded
   pick twice from the stored line history (`<sport>/line-history/<date>.json.gz`),
   when its copy was frozen and at the game's start, with the same measure
@@ -1109,9 +1114,10 @@ writes). Research only: never a pick, a model input or an order.
   the win rate (`return_check`, since 2026-12-13): each graded bet's return
   per $1, a book bet at its own price, a pick'em app pick at a 2-pick 3x Power
   play's per-pick payout (1/0.577); a bet whose price was assumed (-110) is
-  left out. Proven only with 30+ decided and the whole 95% range of the return
-  above zero. The earlier rule (win range above the bets' average need) could
-  call a losing record proven when the wins paid less than the losses cost.
+  left out. Ahead from 30 decided and proven from 300, each with the whole 95%
+  range of the return above zero. The earlier rule (win range above the bets'
+  average need) could call a losing record proven when the wins paid less than
+  the losses cost.
 - **Switch.** Owner Settings site switch `SPORTS_OUTLIER_BOOK` (Vercel `0`
   too): off drops the list, the tag and the field; the record stays. Test:
   `node scripts/sports-outlier-book-smoke.mjs` (run by

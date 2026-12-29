@@ -1163,7 +1163,12 @@ try {
       await page.locator('#sports-nba-root [data-sp-tb-add]').click();
       assert(/Added Game total over [\d.]+\. The entry has 1 pick/.test(await page.locator('#sports-nba-root [data-sp-part="tb-msg"]').innerText()), 'Team bets adds the checked bet to the Pick Builder');
       await page.unroute(quarterGame, quarterResponse);
-      checks += 19;
+      // Taking the pick out of the entry takes the "Added" note with it.
+      await page.locator('#sports-nba-root [data-sp-part="tb-msg"] [data-sp-goto]').click();
+      await page.locator('#sports-pick-builder-root [data-sp-remove="0"]').click();
+      await page.locator('#sports-pick-builder-root [data-sp-remove]').waitFor({ state: 'detached' });
+      assert.equal(await page.locator('#sports-nba-root [data-sp-part="tb-msg"]').textContent(), '', 'a removed pick no longer reads as added on the league page');
+      checks += 20;
       await page.goto(base + '/?tab=sports-nba');
       await page.locator('#sports-nba-root [data-sp-zone]').waitFor();
       await page.locator('#sports-nba-root [data-sp-zone]').selectOption('America/New_York');
