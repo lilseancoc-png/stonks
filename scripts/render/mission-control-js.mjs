@@ -19,7 +19,6 @@ export const MISSION_SPACES = Object.freeze([
   { id: 'desk', name: 'Desk', pages: ['open-picks', 'engines', 'picks', 'market', 'heatmap', 'news'] },
   { id: 'morning', name: 'Morning', pages: ['owner-market-brief', 'overnight', 'calendar', 'whats-changed', 'earnings-week', 'fear-greed'] },
   { id: 'research', name: 'Research', pages: ['unified-signal-engine', 'valuation-lab', 'quant-labs', 'earnings-forecast', 'narratives', 'prediction-markets'] },
-  { id: 'sports', name: 'Sports', pages: ['sports-nba', 'sports-nfl', 'sports-mlb', 'sports-soccer', 'sports-pick-builder'] },
 ]);
 
 // Top level: what a copy of the site does when it runs inside a window, and the
@@ -140,6 +139,8 @@ export function renderMissionBindings() {
       var p;
       try { p = new URLSearchParams(String(q || '').slice(0, 400)); } catch (_) { return ''; }
       p.delete('embed');
+      p.delete('entry');
+      p.delete('player');
       var tab = resolveTab(p.get('tab'));
       if (!tab || tab === MC_ID || !wfAllowed(tab)) return '';
       p.set('tab', tab);
@@ -168,8 +169,12 @@ export function renderMissionBindings() {
       try { saved = JSON.parse(localStorage.getItem(MC_KEY) || 'null'); } catch (_) {}
       var list = saved && Array.isArray(saved.spaces) ? saved.spaces : null;
       mcSpaces = list ? list.filter(function(s){ return s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.w); }).slice(0, 12).map(function(s){
-        return { id: s.id.slice(0, 40), name: s.name.slice(0, 24) || 'Space', w: mcWins(s.w) };
-      }) : [];
+        var wins = mcWins(s.w);
+        // Keep any Stocks windows added to the retired default workspace.
+        if (s.id === 'sports' && !wins.length) return null;
+        var name = s.id === 'sports' && s.name === 'Sports' ? 'Saved windows' : s.name;
+        return { id: s.id.slice(0, 40), name: name.slice(0, 24) || 'Space', w: wins };
+      }).filter(Boolean) : [];
       if (!mcSpaces.length) mcSpaces = MC_DEFAULTS.map(mcFromDefault);
       if (saved && MC_SCALE.hasOwnProperty(saved.size)) mcSize = saved.size;
       mcCur = saved && (saved.cur === 'recent' || mcSpaceById(saved.cur)) ? saved.cur : mcSpaces[0].id;

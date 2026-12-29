@@ -315,7 +315,7 @@ ok(!/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(read('../lib/sports/weather-tr
 {
   const src = (rel) => read(rel);
   ok(/key: "SPORTS_WEATHER", scope: "site"/.test(src('../lib/owner-settings.mjs')) && /SPORTS_WEATHER: "0"/.test(src('../lib/owner-settings.mjs')), 'switch: an Owner Settings live site switch');
-  ok(/"SPORTS_WEATHER"/.test(src('../api/auth/[action].js')), 'switch: synced into the request env');
+  ok(/"SPORTS_WEATHER"/.test(src('../sports/api/auth/[action].js')), 'switch: synced into the request env');
   const scan = src('./refresh-sports-props.mjs');
   ok(/'SPORTS_WEATHER'/.test(scan) && /readWeatherFor/.test(scan) && scan.indexOf('readWeatherFor') < scan.lastIndexOf('bestBets'), 'scan: the props scan reads weather before Best bets');
   const http = src('../lib/sports/http.mjs');

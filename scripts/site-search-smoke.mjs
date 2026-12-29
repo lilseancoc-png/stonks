@@ -24,7 +24,7 @@ for (const [q, id] of [
   ["insider buying", "f13"], ["interest rates", "bonds-usd"], ["open interest", "oi"], ["max pain", "grade"], ["win rate", "track"],
   ["fed meeting", "calendar"], ["200 day moving average", "ma-tracker"], ["gold", "central-bank-gold"], ["oil price", "commodities"],
   ["earnings calendar", "earnings-week"], ["merger", "pending-buyouts"], ["volat", "iv-trend"], ["Fear & Greed", "fear-greed"],
-  ["MA tracker", "ma-tracker"], ["Unusual flow", "flow"], ["my positions", "open-picks"], ["nba picks", "sports-nba"], ["s&p", "index-cal"],
+  ["MA tracker", "ma-tracker"], ["Unusual flow", "flow"], ["my positions", "open-picks"], ["s&p", "index-cal"],
   ["what is delta", "glossary"], ["kill switch", "owner-settings"], ["News", "news"], ["watchlist", "home"],
 ]) ok(top(q).includes(id), `"${q}" must reach ${id}, got ${top(q).join(", ") || "nothing"}`);
 eq(top("Fear & Greed")[0], "fear-greed", "an old page name still leads");
@@ -39,6 +39,7 @@ eq(S.words("p/e"), ["p&e"]);
 eq([S.words("news"), S.words("the"), S.words("  &  ")], [["news"], ["the"], []]);
 eq(top("news")[0], "news", "news is not the plural of new");
 eq([top(""), top("zzzz"), top("&")], [[], [], []]);
+eq(["nba", "nfl props", "soccer"].map((q) => top(q)), [[], [], []], "Sports is its own site: no page here answers for it");
 
 // Stocks: a ticker typed in full leads every page; a company name leads too.
 const page = (q) => S.findPages(S.pageIndex(all), q)[0]?.score || 0;

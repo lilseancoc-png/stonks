@@ -117,7 +117,7 @@ ok(sportsKey('venue-signals', { sport: 'nba' }).endsWith('nba/venue-signals.json
 const store = { rawGet: async (k) => (k.endsWith('venue-signals.json') ? '{}' : null) };
 ok(await sportsReadOnlyStore(store).rawGet(sportsKey('venue-signals', { sport: 'nfl' })) != null, 'the MCP store may read it');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PM_SIGNALS", scope: "site"/.test(settings) && /SPORTS_PM_SIGNALS: "0"/.test(settings) && /"SPORTS_PM_SIGNALS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_PM_SIGNALS", scope: "site"/.test(settings) && /SPORTS_PM_SIGNALS: "0"/.test(settings) && /"SPORTS_PM_SIGNALS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_SIGNALS'/.test(scan) && /updateSignals\(prior,/.test(scan) && /gradeSignals\(next, finals/.test(scan), 'the props scan reads the switch, adds the points and grades finished games');
 ok(/load\('venue-signals'/.test(read('../lib/sports/read.mjs')) && /gameSignals\(signalRec/.test(read('../lib/sports/read.mjs')), 'the game view loads the record');

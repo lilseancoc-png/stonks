@@ -165,9 +165,13 @@ Requires Node 20+. With the private data store enabled, run
 
 ## Deployment
 
-The site is hosted on **Vercel**; a push to `main` deploys it. See
-`docs/private-data-migration.md` for the private data store and Owner
-sign-in settings.
+Mingstreet Stocks builds from the repository root. A push to `main` deploys
+the Stocks project. See [private data and sign-in](docs/private-data-migration.md).
+
+[Stocks](https://mingstreet.app) and [Sports](https://mingstreet-sports.vercel.app) use separate Vercel projects, private Blob stores and R2 buckets.
+Build it locally with `npm run build:sports` and check both sites with
+`npm run test:sites`. Follow the [Sports deployment guide](docs/sports-deployment.md)
+for private storage, Discord role verification, scheduled jobs and recovery.
 
 The Supabase portfolio feature (`js/portfolio.js`, `api/portfolio-review.js`,
 `supabase/schema.sql`) is dormant: the code is kept but no page loads it.

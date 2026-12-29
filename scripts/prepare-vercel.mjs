@@ -5,6 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { minifyAsset, minifyOn, pointPageAt } from "../lib/deploy-assets.mjs";
+import { siteLocale } from "../lib/site-locales.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = resolve(root, "public");
@@ -38,7 +39,12 @@ await rm(output, { recursive: true, force: true });
 for (const asset of assets) {
   const target = resolve(output, asset);
   await mkdir(dirname(target), { recursive: true });
-  await copyFile(resolve(root, asset), target);
+  const source = resolve(root, asset);
+  if (asset.startsWith("i18n/")) {
+    await writeFile(target, siteLocale("stocks", await readFile(source, "utf8")));
+  } else {
+    await copyFile(source, target);
+  }
 }
 console.log(`Staged ${assets.length} browser assets in public/.`);
 
@@ -57,4 +63,9 @@ if (minifyOn()) {
     console.log(`${name}: ${note}.`);
   }
   await writeFile(page, html, "utf8");
+}
+
+if (process.env.VERCEL_ENV === 'production') {
+  const { deploymentBackup } = await import('../lib/site-storage.mjs');
+  await deploymentBackup('stocks');
 }

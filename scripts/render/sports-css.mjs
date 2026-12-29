@@ -627,6 +627,9 @@ export function renderSportsCss() {
   .sp-odds-table th small { display: none; }
   .sp-odds-table th { padding-right: 8px; }
   .sp-pc-table td:nth-child(5), .sp-pc-table th:nth-child(5), .sp-pc-table td:nth-child(6), .sp-pc-table th:nth-child(6) { display: none; }
+  /* Leave room for all three numeric columns on narrow screens. */
+  .sp-pc-table th, .sp-pc-table td { padding-inline: 3px; }
+  .sp-pc-table th[scope="row"], .sp-pc-table td:last-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .sp-pc-table th small { display: block; }
   .sp-price-field { margin-left: 0; }
 }

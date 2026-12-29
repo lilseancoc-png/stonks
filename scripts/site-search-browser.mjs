@@ -35,19 +35,19 @@ try {
     await open(s.page);
 
     // Every page name, plus everyday words for Owner pages.
-    for (const q of [...pages.map((p) => p.label), 'win rate', 'kill switch', 'nba picks', 'fair value', 'paper trades', 'positions', 'a']) {
+    for (const q of [...pages.map((p) => p.label), 'win rate', 'kill switch', 'fair value', 'paper trades', 'positions', 'a']) {
       const got = await search(s.page, q);
       if (!isOwner) assert.ok(got.every(([kind, name]) => kind !== 'Grade' && !(ownerLabels.has(name) && !openLabels.has(name))), `${at}: "${q}" shows ${JSON.stringify(got)}`);
     }
     ok(true, `${at}: names searched`);
     if (words) {
-      for (const [q, id] of [['insider buying', 'f13'], ['rate cut odds', 'bonds-usd'], ['earnings transcript', 'calls'], ['open interest', 'oi'], ['comodities', 'commodities'], ...(isOwner ? [['win rate', 'track'], ['kill switch', 'owner-settings'], ['nba picks', 'sports-nba']] : [])]) {
+      for (const [q, id] of [['insider buying', 'f13'], ['rate cut odds', 'bonds-usd'], ['earnings transcript', 'calls'], ['open interest', 'oi'], ['comodities', 'commodities'], ...(isOwner ? [['win rate', 'track'], ['kill switch', 'owner-settings']] : [])]) {
         const got = await search(s.page, q);
         ok(got.slice(0, 3).some(([kind, name]) => kind === 'Page' && name === label[id]), `${at}: "${q}" must reach ${id}, got ${JSON.stringify(got.slice(0, 4))}`);
       }
       eq((await search(s.page, 'nvda')).slice(0, isOwner ? 2 : 1), [['Stock', 'NVDA'], ['Grade', 'NVDA']].slice(0, isOwner ? 2 : 1), `${at}: a ticker leads`);
       eq((await search(s.page, 'gold'))[0], ['Page', label['central-bank-gold']], `${at}: the page with that name leads`);
-      eq(await search(s.page, 'zzzz'), [], `${at}: nothing matches`);
+      for (const q of ['nba', 'zzzz']) eq(await search(s.page, q), [], `${at}: "${q}" matches nothing`);
       ok(await s.page.evaluate(() => /No matches/.test(document.getElementById('cmd-palette-results').textContent)), `${at}: and says so`);
       // The list fits the box, and the first row opens with Enter.
       await search(s.page, 'insider buying');
@@ -63,7 +63,7 @@ try {
       return [...document.querySelectorAll('.side-nav-group:not([hidden]):not(.nav-filter-hidden) .page-tab')].filter((b) => !b.hidden && !b.classList.contains('nav-filter-hidden') && !b.hasAttribute('data-hub-member') && !b.hasAttribute('data-nav-hidden')).map((b) => b.dataset.pageTab);
     }, q);
     const everyone = new Set(await filter(''));
-    if (!isOwner) for (const q of ['win rate', 'top picks', 'kill', 'nba', 'engines', 'a']) assert.ok((await filter(q)).every((id) => !pages.find((p) => p.id === id).owner), `${at}: sidebar "${q}" shows an Owner page`);
+    if (!isOwner) for (const q of ['win rate', 'top picks', 'kill', 'engines', 'a']) assert.ok((await filter(q)).every((id) => !pages.find((p) => p.id === id).owner), `${at}: sidebar "${q}" shows an Owner page`);
     if (words) {
       ok((await filter('insider buying')).includes('f13'), `${at}: the sidebar finds Ownership & deals by its everyday words`);
       if (isOwner) ok((await filter('win rate')).includes('track'), `${at}: the sidebar finds the track record`);
