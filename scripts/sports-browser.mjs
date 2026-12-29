@@ -816,6 +816,8 @@ try {
         assert.deepEqual(teamsShown, ['SA'], 'a team opens its players');
         assert.equal(await page.locator(NR + '[data-sp-view="players"]').getAttribute('aria-pressed'), 'true');
         await page.locator(NR + '[data-sp-lead-team]').selectOption('');
+        // 2026-12-29: names may break inside a word on NBA phones, and the column once shrank to a letter a line.
+        assert((await page.$$eval(NR + '.sp-lead tbody [data-sp-player]', (els) => Math.min(...els.map((e) => e.closest('td').offsetWidth)))) >= (width === 390 ? 150 : 100), 'the player column keeps room for a name');
         await page.locator(NR + '[data-sp-lsort="rebounds"]').click();
         const rebs = await page.$$eval(NR + '.sp-lead tbody tr', (trs) => trs.map((tr) => Number(tr.querySelector('td.is-sorted').textContent)));
         assert(rebs.length === 50 && rebs.every((v, i) => i === 0 || v <= rebs[i - 1]), 'rebounds sort high to low, 50 at a time');

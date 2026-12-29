@@ -461,6 +461,10 @@ export function renderSportsCss() {
 /* Props board (2026-12-13): sticky player column, game time under the teams, room for the search box. */
 .sp-ln-table td:nth-child(2), .sp-ln-table th:nth-child(2) { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
 .sp-ln-table td { white-space: nowrap; }
+/* Phones, NBA: names wrap there and may break inside a word (sports/nba.css), so the browser shrank this column to a letter a line. */
+@media (max-width: 720px) {
+  #sports-nba-root :is(.sp-ln-table, .sp-lead) td:nth-child(2) { min-width: 156px; }
+}
 .sp-ln-time { display: block; font-size: 11px; }
 .sp-field-q input { width: 13rem; max-width: 100%; }
 .sp-lead td:nth-child(2), .sp-lead th:nth-child(2), .sp-teamtable td:first-child, .sp-teamtable th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
