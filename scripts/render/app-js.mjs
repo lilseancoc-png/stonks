@@ -32,12 +32,7 @@ import { trackRecordResetClient } from './track-record-reset-client.mjs';
 import {topPicksMarketClientFactory} from './top-picks-market-client.mjs';
 import { historicalDataFactory } from './historical-data-client.mjs';
 import { partyTrackerFactory } from './party-tracker-client.mjs';
-import { sportsFactory } from './sports-client.mjs';
-import { oddsCalcFactory } from '../../lib/sports/odds-calc.mjs';
-import { decodePrefill as sportsDecodePrefill } from '../../lib/sports/prefill.mjs';
-import { SPORTS_STATS, SOCCER_LEAGUES } from '../../lib/sports/schema.mjs';
-// The Sports pages' stat names and groups (no combo recipes: the server sums those).
-const SPORTS_STAT_CATALOG = Object.fromEntries(Object.entries(SPORTS_STATS).map(([lg, list]) => [lg, list.map((s) => ({ id: s.id, label: s.label, short: s.short, group: s.group, model: !!s.model }))]));
+import { chartHoverJs } from './chart-hover.mjs';
 import { earningsForecastFactory } from './earnings-forecast-client.mjs';
 import { companyResearchClientFactory } from './company-research-client.mjs';
 import { fullYearValuationFactory } from '../../lib/full-year-valuation.mjs';
@@ -961,109 +956,7 @@ ${scenarioEventPhase.toString()}
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
-  var chHover = { svg: null, pts: null, el: null, tip: null, line: null, dot: null };
-  function chEnsureNodes(){
-    if (chHover.tip) return;
-    var tip = document.createElement('div'); tip.className = 'ch-tip'; tip.setAttribute('role', 'status');
-    var line = document.createElement('div'); line.className = 'ch-line';
-    var dot = document.createElement('div'); dot.className = 'ch-dot';
-    tip.style.display = 'none'; line.style.display = 'none'; dot.style.display = 'none';
-    document.body.appendChild(line); document.body.appendChild(dot); document.body.appendChild(tip);
-    chHover.tip = tip; chHover.line = line; chHover.dot = dot;
-  }
-  function chHide(){
-    if (chHover.tip){
-      chHover.tip.style.display = 'none';
-      chHover.line.style.display = 'none';
-      chHover.dot.style.display = 'none';
-    }
-    chHover.svg = null; chHover.pts = null; chHover.el = null;
-  }
-  function chShow(svg, clientX, clientY){
-    var pts = (svg === chHover.svg) ? chHover.pts : null;
-    if (!pts){
-      try { pts = JSON.parse(svg.getAttribute('data-ch')); } catch(_){ pts = null; }
-      if (!pts || !pts.length){ chHide(); return; }
-      chHover.svg = svg; chHover.pts = pts;
-    }
-    if (!svg.getScreenCTM || !svg.createSVGPoint) return;
-    var ctm = svg.getScreenCTM();
-    if (!ctm) return;
-    var inv; try { inv = ctm.inverse(); } catch(_){ return; }
-    var q = svg.createSVGPoint(); q.x = clientX; q.y = clientY;
-    var v = q.matrixTransform(inv);
-    // Snap to the nearest point by viewBox x — charts are x-ordered series.
-    // A scatter (data-ch-xy) snaps to the nearest point in both directions,
-    // measured in screen pixels, so a dot far above the cursor never wins.
-    var xy = svg.hasAttribute('data-ch-xy');
-    var sx = Math.abs(ctm.a) || 1, sy = Math.abs(ctm.d) || 1;
-    var dist = function(p){
-      var dx = (p[0] - v.x) * sx;
-      if (!xy) return Math.abs(dx);
-      var dy = (p[1] - v.y) * sy;
-      return dx * dx + dy * dy;
-    };
-    var bestD = dist(pts[0]), tied = [pts[0]];
-    for (var i=1; i<pts.length; i++){
-      var d = dist(pts[i]);
-      if (d < bestD - 0.01){ bestD = d; tied = [pts[i]]; }
-      else if (d <= bestD + 0.01) tied.push(pts[i]);
-    }
-    // One point per x keeps the original snap. Two lines that share an x
-    // (median and this year's path) follow whichever line the cursor is near.
-    var best = tied[0];
-    if (!xy && tied.length > 1){
-      var bestDy = Infinity;
-      for (var t=0; t<tied.length; t++){
-        var dy = Math.abs((tied[t][1] - v.y) * sy);
-        if (dy < bestDy){ bestDy = dy; best = tied[t]; }
-      }
-    }
-    var s = svg.createSVGPoint(); s.x = best[0]; s.y = best[1];
-    var sp = s.matrixTransform(ctm);
-    var rect = svg.getBoundingClientRect();
-    chEnsureNodes();
-    chHover.line.style.display = '';
-    chHover.line.style.left = sp.x + 'px';
-    chHover.line.style.top = rect.top + 'px';
-    chHover.line.style.height = rect.height + 'px';
-    chHover.dot.style.display = '';
-    chHover.dot.style.left = sp.x + 'px';
-    chHover.dot.style.top = sp.y + 'px';
-    chTipAt(String(best[2] || ''), sp.x, sp.y);
-  }
-  // Fill the shared tooltip ('\\n' in a label = a line break) and place it
-  // above (x, y), flipping below when clipped at the top and clamped to the
-  // viewport horizontally (flip to the left of the point near the edge).
-  function chTipAt(label, x, y){
-    chEnsureNodes();
-    var tip = chHover.tip;
-    var lines = String(label || '').split('\\n');
-    var htmlOut = '';
-    for (var li=0; li<lines.length; li++) htmlOut += '<span class="' + (li ? 'ch-tip-line' : 'ch-tip-lead') + '">' + escapeHtml(lines[li]) + '</span>';
-    tip.innerHTML = htmlOut;
-    tip.style.display = '';
-    var tw = tip.offsetWidth, th = tip.offsetHeight;
-    var vx = x + 12;
-    if (vx + tw > window.innerWidth - 8) vx = Math.max(8, x - tw - 12);
-    var vy = y - th - 12;
-    if (vy < 8) vy = Math.min(window.innerHeight - th - 8, y + 14);
-    tip.style.left = vx + 'px';
-    tip.style.top = vy + 'px';
-  }
-  // HTML bar charts (no SVG to snap to): any element carrying
-  // data-ch-tip="label" shows the same tooltip at the pointer's x, above the
-  // element, on hover, tap or keyboard focus. No crosshair or dot.
-  function chShowEl(el, clientX){
-    if (chHover.svg) chHide();
-    chEnsureNodes();
-    chHover.line.style.display = 'none';
-    chHover.dot.style.display = 'none';
-    chHover.el = el;
-    var rect = el.getBoundingClientRect();
-    var x = clientX == null ? rect.left + rect.width / 2 : Math.max(rect.left, Math.min(rect.right, clientX));
-    chTipAt(el.getAttribute('data-ch-tip'), x, rect.top);
-  }
+${chartHoverJs}
   // Retry / Refresh feedback (2026-11-12). Those buttons re-load their data,
   // but when the answer is the same (still no file, or nothing new since the
   // last build) the page redraws identically and the click looks dead. One
@@ -1110,32 +1003,6 @@ ${scenarioEventPhase.toString()}
       }, 700);
     }, true);
   })();
-  (function initChartHover(){
-    function onMove(ev){
-      var t = ev.target;
-      var svg = (t && t.closest) ? t.closest('svg[data-ch]') : null;
-      if (svg){ if (chHover.el) chHide(); chShow(svg, ev.clientX, ev.clientY); return; }
-      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
-      if (el){ chShowEl(el, ev.clientX); return; }
-      if (chHover.svg || chHover.el) chHide();
-    }
-    function onFocus(ev){
-      var t = ev.target;
-      var el = (t && t.closest) ? t.closest('[data-ch-tip]') : null;
-      if (el) chShowEl(el, null);
-      else if (chHover.el) chHide();
-    }
-    function onBlur(){ if (chHover.el) chHide(); }
-    // pointermove covers mouse; pointerdown makes a tap show the readout on
-    // touch. Scroll/resize invalidate the fixed-position overlay, so hide.
-    document.addEventListener('pointermove', onMove, { passive: true });
-    document.addEventListener('pointerdown', onMove, { passive: true });
-    document.addEventListener('focusin', onFocus);
-    document.addEventListener('focusout', onBlur);
-    document.addEventListener('scroll', chHide, { passive: true, capture: true });
-    window.addEventListener('resize', chHide);
-  })();
-
   // ---------------------------------------------------------------------
   // Shared drag-to-compare interaction for time-series charts. A chart opts
   // in with data-cr={d:[labels],s:[{n, v:[]}]}; the delegated handler then
@@ -4459,7 +4326,7 @@ ${scenarioEventPhase.toString()}
   // resolve the URL's initial tab synchronously at script-evaluation time (the
   // anti-flash pre-select in the boot block) before the /api/auth/me +
   // manifest fetches settle and bind() runs the full selectTab.
-  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','sports-nba','sports-nfl','sports-mlb','sports-soccer','sports-pick-builder','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
+  var PAGE_TAB_IDS = ['home','update-checker','owner-settings','mission-control','owner-market-brief','tickers','stock','narratives','brief','news','market','risk','unified-signal-engine','historical-data','party-tracker','earnings-forecast','forced-liquidation','rotation','picks','leaps','stocks','heatmap','calendar','pending-buyouts','earnings','calls','spillover','quant','quant-labs','valuation-lab','levetf','index-cal','pattern-lab','overnight','ma-tracker','flow','volume','oi','iv-trend','grade','compare','strategies','streaks','fear-greed','f13','bonds-usd','ai-capex','ai-disruption','ram-prices','accelerator-prices','central-bank-gold','search-interest','commodities','capital-raises','bottom-tracker','open-picks','track','my-trades','engines','running-costs','data-archive','nightly-analyst','cheatsheet','chart-patterns','timeline','contact','glossary','earnings-week','market-map','crowd','prediction-markets','history-rhymes','whats-changed','past-day','privacy','terms'];
   // Friendly aliases so deep-links people might guess work too.
   // Visible labels diverge from internal IDs (e.g. "Unusual flow" → flow,
   // "13F filings" → f13). Without this, ?tab=unusual silently fell back to
@@ -4469,7 +4336,6 @@ ${scenarioEventPhase.toString()}
     unified: 'unified-signal-engine', signals: 'unified-signal-engine', 'signal-engine': 'unified-signal-engine',
     historical: 'historical-data', history: 'historical-data', 'historical-data': 'historical-data',
     party: 'party-tracker', parties: 'party-tracker', 'party-tracker': 'party-tracker', democrats: 'party-tracker', republicans: 'party-tracker',
-    sports: 'sports-nba', nba: 'sports-nba', basketball: 'sports-nba', nfl: 'sports-nfl', football: 'sports-nfl', mlb: 'sports-mlb', baseball: 'sports-mlb', soccer: 'sports-soccer', 'football-soccer': 'sports-soccer', epl: 'sports-soccer', 'premier-league': 'sports-soccer', 'pick-builder': 'sports-pick-builder', 'sports-picks': 'sports-pick-builder', 'paper-picks': 'sports-pick-builder',
     forecast: 'earnings-forecast', 'earnings-forecast': 'earnings-forecast',
     liquidation: 'forced-liquidation', 'forced-liquidation-tracker': 'forced-liquidation', 'forced-liquidation': 'forced-liquidation',
     unusual: 'flow', 'unusual-flow': 'flow',
@@ -4745,14 +4611,15 @@ ${renderExportBindings()}
       // (the unchanged-URL guard below already no-ops most of those).
       try {
         var url = new URL(window.location.href);
-        // ?player= opens a Sports player page; it belongs to the tab it was
-        // opened on and is dropped when the page changes.
-        if (url.searchParams.get('tab') !== name) url.searchParams.delete('player');
         if (name === 'home') {
           // Home is the canonical bare landing state. Grade contract params
           // must leave with it or a reload re-opens Grade via ?s=.
           ['tab', 's', 'exp', 'k', 't', 'view'].forEach(function(key){ url.searchParams.delete(key); });
         } else url.searchParams.set('tab', name);
+        // Retired Sports bookmarks can carry private paper picks. Never
+        // propagate these parameters into a shareable Stocks link.
+        url.searchParams.delete('entry');
+        url.searchParams.delete('player');
         if (name !== 'compare') url.searchParams.delete('cmp');
         // engine / ev pick a strategy engine and its view on the Strategy engines page only.
         if (name !== 'engines') { url.searchParams.delete('engine'); url.searchParams.delete('ev'); }
@@ -5111,7 +4978,6 @@ ${renderExportBindings()}
         if (name === 'bottom-tracker' && typeof loadBottomTracker === 'function') loadBottomTracker();
         if (name === 'historical-data') historicalData.load();
         if (name === 'party-tracker') partyTracker.load();
-        if (name === 'sports-nba' || name === 'sports-nfl' || name === 'sports-mlb' || name === 'sports-soccer' || name === 'sports-pick-builder') sports.load(name);
         if (name === 'earnings-forecast') earningsForecast.load();
         if (name === 'forced-liquidation') forcedLiquidation.load();
         if (name === 'unified-signal-engine') unifiedSignal.load();
@@ -26108,16 +25974,6 @@ ${renderExportBindings()}
     owner: function(){ return HAS_OWNER_ACCESS; },
     url: function(){ return '/api/auth/me?data=party-tracker.json'; }
   });
-  // Owner Sports section (NBA, NFL, MLB, soccer, Pick Builder): gated /api/auth/me?sports=... only.
-  var sports = (${sportsFactory.toString()})(window, document, {
-    owner: function(){ return HAS_OWNER_ACCESS; },
-    go: function(id){ var tab = document.querySelector('[data-page-tab="' + id + '"]'); if (tab) tab.click(); },
-    hover: chHoverAttr,
-    oddsCalc: (${oddsCalcFactory.toString()})(),
-    decodePrefill: ${sportsDecodePrefill.toString()},
-    statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},
-    soccerLeagues: ${JSON.stringify(SOCCER_LEAGUES.map((l) => ({ id: l.id, label: l.label, short: l.short })))}
-  });
   var earningsForecast = (${earningsForecastFactory.toString()})(window, document, { owner: function(){ return HAS_OWNER_ACCESS; } }, ${earningsScenarioFactory.toString()}, ${companyResearchClientFactory.toString()}, ${fullYearValuationFactory.toString()});
   var forcedLiquidation = (${forcedLiquidationFactory.toString()})(window, document, {
     owner: function(){ return HAS_OWNER_ACCESS; }, evidenceVersion: ${LIQUIDATION_EVIDENCE_VERSION},
@@ -32051,7 +31907,8 @@ ${renderExportBindings()}
     fetch(dataUrl('calendar.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(json){
-        calendarState.data = calendarForDisplay((json && Array.isArray(json.events)) ? json : { events: [] }, CALENDAR_SYMBOLS, CALENDAR_STOCKS);
+        if (!json || !Array.isArray(json.events)) throw new Error('Missing calendar events');
+        calendarState.data = calendarForDisplay(json, CALENDAR_SYMBOLS, CALENDAR_STOCKS);
         // Compatibility with snapshots produced before holidays had their own type.
         calendarState.data.events = calendarState.data.events.map(function(e){
           return /holiday/i.test(String(e.category || '') + ' ' + String(e.title || '')) && (e.type === 'fed' || e.type === 'holiday')
@@ -32528,6 +32385,14 @@ ${renderExportBindings()}
   function renderCalendarBriefing(data){
     var host = $('calendar-briefing');
     if (!host) return;
+    var contextSummary = $('calendar-context-summary');
+    // A failed fetch is different from a calendar with no scheduled events.
+    if (!data || data.loadError || !Array.isArray(data.events)){
+      host.hidden = true;
+      host.textContent = '';
+      if (contextSummary) contextSummary.textContent = 'Event coverage is unavailable.';
+      return;
+    }
     var b = buildCalendarBriefing(data, calEtTodayMs());
     var focus = b.focus;
     var showLabel = focus
@@ -32540,7 +32405,6 @@ ${renderExportBindings()}
     }
     host.hidden = false;
     host.className = 'cal-briefing is-' + b.tone;
-    var contextSummary = $('calendar-context-summary');
     if (contextSummary) contextSummary.textContent = b.activeLabel + ': ' + b.activeSummary;
     host.innerHTML = '<div class="cal-brief-main">' +
         '<span class="cal-brief-eyebrow">' + escapeHtml(b.eyebrow) + '</span>' +
@@ -49679,7 +49543,7 @@ ${renderBookRiskJs()}
       document.dispatchEvent(new CustomEvent('stonks-owner-ready'));
       // Routes are pruned above before bind() collects allowed destinations.
       // The whole group starts hidden to prevent an entitlement-check flash.
-      // Owner and Sports are both Owner-only groups; reveal or remove each.
+      // Reveal or remove the Owner groups.
       Array.prototype.forEach.call(document.querySelectorAll('[data-role-group="owner"]'), function(ownerGroup){
         if (HAS_OWNER_ACCESS && ownerGroup.querySelector('[data-page-tab]')) ownerGroup.hidden = false;
         else if (ownerGroup.parentNode) ownerGroup.parentNode.removeChild(ownerGroup);

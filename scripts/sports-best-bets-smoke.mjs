@@ -304,7 +304,7 @@ const mcp = read('../lib/mcp/sports-books-tools.mjs');
 ok(/name: "sports_best_bets"/.test(mcp) && /sports_best_bets/.test(read('../docs/mcp.md')), 'MCP tool and its docs row');
 ok(/best-bets\|best-bets-record/.test(read('../lib/mcp/read-only-store.mjs')), 'the MCP reader may read both records');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_BEST_BETS", scope: "site"/.test(settings) && /SPORTS_BEST_BETS: "0"/.test(settings) && /"SPORTS_BEST_BETS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_BEST_BETS", scope: "site"/.test(settings) && /SPORTS_BEST_BETS: "0"/.test(settings) && /"SPORTS_BEST_BETS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_BEST_BETS'/.test(scan) && /freezeBestBets\(/.test(scan), 'the props scan freezes the summary');
 const ingest = read('../lib/sports/ingest.mjs');

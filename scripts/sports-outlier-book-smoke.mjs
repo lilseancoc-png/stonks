@@ -216,7 +216,7 @@ ok(OUTLIER_BET.units === 1.5 && OUTLIER_BET.share === 0.12 && OUTLIER_BET.minOth
 ok(/attachOutlierBooks\(/.test(read('../lib/sports/http.mjs')) && /defineProperty\(result, 'model'/.test(read('../lib/sports/props.mjs')), 'the props board tags its picks');
 ok(/"outlier_book"\]/.test(read('../lib/mcp/sports-books-tools.mjs')) && /outlierPlayerBets/.test(read('../lib/mcp/sports-more-tools.mjs')), 'MCP: best-bets list and board tag');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_OUTLIER_BOOK", scope: "site"/.test(settings) && /SPORTS_OUTLIER_BOOK: "0"/.test(settings) && /"SPORTS_OUTLIER_BOOK"/.test(read('../api/auth/[action].js')) && /'SPORTS_OUTLIER_BOOK'/.test(read('./refresh-sports-props.mjs')), 'Owner Settings site switch, read by the scan');
+ok(/key: "SPORTS_OUTLIER_BOOK", scope: "site"/.test(settings) && /SPORTS_OUTLIER_BOOK: "0"/.test(settings) && /"SPORTS_OUTLIER_BOOK"/.test(read('../sports/api/auth/[action].js')) && /'SPORTS_OUTLIER_BOOK'/.test(read('./refresh-sports-props.mjs')), 'Owner Settings site switch, read by the scan');
 ok(/'outlier_book'/.test(read('../scripts/render/sports-client.mjs')) && /outlierTagHtml/.test(read('../scripts/render/sports-client.mjs')), 'the page lists them and tags the board');
 ok(!/outlier_book/.test(read('../lib/sports/ai-notes-collect.mjs').match(/BEST_LIMITS = [^\n]+/)[0]), 'no AI paragraph for this list ($0 AI)');
 ok(/outlier-book/i.test(read('../docs/sports/README.md')) && /outlier_book/.test(read('../docs/mcp.md')), 'docs');

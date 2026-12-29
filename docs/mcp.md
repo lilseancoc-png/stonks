@@ -1,24 +1,14 @@
-# Mingstreet MCP server
+# Mingstreet connectors
 
-Mingstreet exposes its research to AI apps (ChatGPT, Claude, Claude Code, Cursor, the MCP Inspector, or any
-other MCP client) at two addresses:
+The two Vercel projects each serve `/mcp`. Each connector needs its own Discord authorization.
+The Stocks address is `https://mingstreet.app/mcp`. For Sports, use `<sports-origin>/mcp` after
+[configuring the Sports project](sports-deployment.md). The former Stocks path `/mcp/sports` retires
+at cutover. A request parameter or an old `MCP_SPLIT_SPORTS` setting cannot change the catalog.
 
-```
-https://mingstreet.app/mcp          stocks, options, the paper book and every site page
-https://mingstreet.app/mcp/sports   the Owner Sports tools (NBA, NFL, MLB, soccer)
-```
-
-Since 2026-12-23 the 28 `sports_*` tools, their two prompts and the game-day card live only at `/mcp/sports`,
-so an app that connects for stocks no longer loads about 70 KB of Sports tool descriptions (the full list was
-about 141 KB, Sports a little over half of it). Add each address as its own connector. One Discord sign-in
-works for both: the token's audience is `<origin>/mcp` either way. Owner Settings → Live site → **MCP Sports
-on its own address** (`MCP_SPLIT_SPORTS`, on) turned off puts the Sports tools back on `/mcp` as well;
-`/mcp/sports` keeps working either way. A Sports tool called at `/mcp` answers "Unknown tool here: … is on the
-Sports server at …/mcp/sports" (and the other way round), but only to a caller who may use that tool.
-
-It is **read-only**, makes **zero AI calls**, and is **Owner-only by default**. The AI app signs in with the
-same Discord owner role as the site's Owner login. Code: `lib/mcp/`. Tests: `node scripts/mcp-smoke.mjs` and
-`node scripts/sports-mcp-smoke.mjs`.
+Stocks provides market research and paper book tools. Sports provides the `sports_*` tools,
+Sports prompts and the game-day card. Both default to Owner access. The Sports entry check
+records supplied payouts in the private payout log. Run `npm run test:sites`, `npm run test:mcp`
+and `node scripts/sports-mcp-smoke.mjs` to check both deployments offline.
 
 "Works with any AI app" means any MCP client can connect and sign in, not that anyone can: every client still
 goes through the Discord owner check. The server speaks every published MCP protocol version, accepts public
@@ -28,7 +18,7 @@ offers `search`/`fetch` for apps that only use those two tools.
 
 ## Connect
 
-The same addresses work everywhere: `https://mingstreet.app/mcp` and, for Sports, `https://mingstreet.app/mcp/sports`
+The same addresses work everywhere: `https://mingstreet.app/mcp` and, for Sports, `<sports-origin>/mcp`
 (add it the same way, as a second connector, e.g. named `mingstreet-sports`). Pick the way your app supports.
 
 ### 1. Remote connector with sign-in (most apps, recommended)
@@ -56,7 +46,7 @@ a prompt menu. A prompt is only text: it names the tools to call, in order, and 
 reads nothing and costs nothing; your app's model then calls the tools as usual. A prompt is listed only when every
 tool it names is in your tool list, so signed-out callers see only the public ones and a switched-off section
 (`SPORTS_ENABLED=0`, `MCP_POSITION_EVAL=0`, `MCP_BOOK_EXPOSURE=0`) hides its prompts too. The two Sports prompts are
-listed at `/mcp/sports`, with the Sports tools (2026-12-23).
+listed at `<sports-origin>/mcp` alongside the Sports tools.
 
 | Prompt | Who | Arguments | Tools it names |
 |---|---|---|---|
@@ -141,9 +131,7 @@ never works. Comparison is constant-time (`ownerKeyMatches` in `lib/mcp/oauth.mj
 
 - `https://mingstreet.app/.well-known/mcp.json` (also `/.well-known/mcp/server-card.json`): a public server card
   with the endpoint, transport, protocol versions and how to sign in. It names no tools.
-- The card lists the Sports address under `related` (with its own protected-resource metadata URL).
-- Opening `https://mingstreet.app/mcp` or `/mcp/sports` in a browser shows a short "add this to your AI app"
-  page that names the other address.
+- Each site publishes its own card and setup page at `/mcp` on its own origin.
 - `401` replies carry `WWW-Authenticate` with the protected-resource metadata URL, which is how MCP clients
   find the sign-in.
 
@@ -198,6 +186,7 @@ never works. Comparison is constant-time (`ownerKeyMatches` in `lib/mcp/oauth.mj
 | `get_ai_launches` | any | `ai-disruption.json` (the AI disruption launch log, `lib/mcp/ai-disruption-tools.mjs`): what the AI labs shipped, newest first, each with its capabilities, plans, availability, autonomy, customer-capture score (0-100), status (`auto` = rule-tagged, `confirmed` = checked by the Owner) and the companies it targets with how a hit reaches them; filters `lab`, `capability`, `company` (ticker or name), `status`, `since`, `query`, `limit`; `id` returns one launch with every target |
 | `get_ai_capability_board` | any | `ai-disruption.json`: per capability, the best score each lab has shipped, the launch that set it and the score it replaced, launches per lab, and who sells that capability (core, add-on, adjacent); `capability` narrows to one |
 | `get_ai_exposure` | any | `ai-disruption.json`: one company (`company`, ticker or name): what it sells that the labs ship, its defense, and the launches aimed at it in `days` (default 180) with how each could reach it; `MENTION_ONLY` warning for a company outside coverage. Descriptive only, no stock score |
+| `sports_get_data_health` | owner | Props scan, lines, injuries, book prices and PropLine quota. Set `problems_only` to limit the list to issues. |
 | `sports_list_games` | owner | Owner Sports: today's and tomorrow's NBA, NFL, MLB or soccer games (soccer: each game's `league`) (`leagueView('board')`), in a chosen US time zone, with each game's spread and total and the team model's win chance (`team_win`) |
 | `sports_find_players` | owner | Owner Sports: player search by name, for the ids the other Sports tools take |
 | `sports_get_game` | owner | Owner Sports: one game, its teams and each team's recent players with averages per measure (`last5`, `last10`, `average`, …), each keyed by stat; main stats unless `stats` names others, combos included; each player's average against this opponent; `matchup` with both teams' records, scoring and what each defense allows by position (league ranks, 1 = fewest allowed) and the stored meetings `weather` (2026-12-11): the tracked game-window forecast, alerts, the weather-adjusted total and how both teams did in past weather games (`sports_weather` for more); switch `SPORTS_WEATHER`. |
@@ -326,9 +315,7 @@ accident.
 Mingstreet acts as both the resource server and a minimal authorization server, and it stores nothing:
 
 - `/.well-known/oauth-protected-resource[/mcp]`: `resource = <origin>/mcp`, authorization server = `<origin>`.
-  `/.well-known/oauth-protected-resource/mcp/sports`: `resource = <origin>/mcp/sports`, `resource_name`
-  "Mingstreet Sports", the same authorization server (clients check that the resource matches the server URL).
-  A sign-in may ask for either resource (`resourceAllowed`); the token's audience is `<origin>/mcp` for both.
+  Each server checks the token audience against its own `<origin>/mcp`.
 - `/.well-known/oauth-authorization-server` (also served at `/.well-known/openid-configuration`, with or
   without a `/mcp` suffix or prefix): S256 PKCE, `none`, `client_secret_post` and `client_secret_basic` client
   auth, `iss` returned on redirect.
@@ -367,16 +354,13 @@ cookies can't act as MCP tokens.
 | `MCP_PUBLIC_ACCESS=1` | Allow tokenless use of public tools (see above) |
 | `MCP_OWNER_KEY` | Optional Owner key (32+ characters) for clients without OAuth; unset = off (see Connect, way 3) |
 | `MCP_PUBLIC_ORIGIN` | Override the issuer/resource origin (normally derived from the request host) |
-| `MCP_SPLIT_SPORTS=0` | Put the `sports_*` tools, prompts and game-day card back on `/mcp` too (2026-12-23); `/mcp/sports` still answers. Also an Owner Settings site switch |
 | `SPORTS_MCP_SLATE=0` | The heavy Sports tools (`sports_get_board`, `sports_safe_overs`, `sports_game_day`, `sports_best_bets`, `sports_build_entry`) build every answer live instead of serving the props scan's saved copy (`<sport>/mcp-slate.json`, 2026-12-22, `lib/sports/mcp-slate.mjs`; served only when a live build would match, with `served_from` and a `SAVED_SLATE` warning; `fresh: true` reads live per call). Also an Owner Settings site switch |
 
-Required and already set: `PRIVATE_DATA_ENABLED=1`, the R2 keys, `SESSION_SECRET`, the `DISCORD_*` owner
-variables. No Discord app change is needed.
+Both projects require `PRIVATE_DATA_ENABLED=1`, the R2 keys, a project-specific
+`SESSION_SECRET` and the Discord owner variables. Register the callback for each host.
 
-- **Routing.** `vercel.json` rewrites `/mcp`, `/mcp/`, `/mcp/sports` (to `mcp?scope=sports`), `/.well-known/oauth-*` (with or without `/mcp/sports`), `/.well-known/openid-configuration`,
-  `/.well-known/mcp.json`, `/.well-known/mcp/server-card.json` and `/oauth/*` to `api/auth/[action].js`
-  (`mcp`, `mcp-meta`, `mcp-oauth`), so the MCP uses no extra serverless function (Hobby limit 12). The handler routes by `req.query.action` and falls
-  back to the request path (`mcpRouteOf`), so it works whichever form of the URL Vercel passes after a rewrite.
+- **Routing.** Each project's `vercel.json` maps `/mcp`, discovery and OAuth URLs to
+  its own `api/auth/[action].js`. The entry point supplies the catalog to `lib/mcp/routes.mjs`.
 - **Protocol.** Stateless Streamable HTTP with JSON responses and no `Mcp-Session-Id`. It serves 2026-07-28
   (`server/discover`, `Mcp-Method`/`Mcp-Name` checked against the body) and 2024-11-05 / 2025-03-26 /
   2025-06-18 / 2025-11-25 (`initialize` negotiates). `GET /mcp` returns 405 because there is no server push (a
