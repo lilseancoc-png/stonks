@@ -296,6 +296,10 @@ only, no AI.
   dates and trades stay, so the insider buying the picks read stays the same.
 - A person has one voting figure on every tab, `votesOf` in `assemble.mjs`: the
   proxy statement's own where it prints one, else shares times votes per share.
+- The insiders' share of the votes is the proxy's group row. Without one it is
+  the sum of the insiders' figures, where two insiders who report the same stake
+  count once. Such a sum never says "a majority": from 50% it is left out unless
+  one insider has a majority alone.
 - The view shows the 11 largest lines and folds the rest into one, so the lines
   add up to the total.
 

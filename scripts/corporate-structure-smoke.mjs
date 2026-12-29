@@ -6,7 +6,7 @@ import { parseOwnershipXml, samePerson, prettySecName, shareClassOf, parseDispla
 import { foldFiling, holdingTotals, lineKey, upgradeLines, LINES_VERSION } from '../lib/corporate-structure/holdings.mjs';
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
 import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice, errorCounts } from '../lib/corporate-structure/collector.mjs';
-import { buildCorporateViews, votesOf, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
+import { buildCorporateViews, votesOf, insiderVoteSum, controlRead, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
 import { leadershipSentences, leadershipRead, isBackground, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
 import { form4Xml, fakeSec, fakeAi, TECH_CIK, SOCIAL_CIK, TECH_PROXY_HTML, TECH_PROXY_AI, SOCIAL_PROXY_AI } from './fixtures/corporate-structure.mjs';
@@ -102,6 +102,15 @@ const sumOf = (c) => holdingTotals(c.owners['0002000009']).total;
 {
   // One voting figure a person; many holdings fold into one last line.
   ok(votesOf({ pctVoting: 2.91, proxy: { votingPercent: 3.58 } }) === 3.58 && votesOf({ pctVoting: 2.91, proxy: { votingPercent: null } }) === 2.91 && votesOf({ pctVoting: null }) === null, 'the proxy vote figure wins on every view');
+  // Two insiders who report the same shared stake (2026-12-29).
+  const holder = (name, votingPercent, shares) => ({ name, id: name, proxy: { votingPercent, holdings: [{ className: 'Class B', shares }] } });
+  const shared = [holder('A', 30, 900), holder('B', 30, 900), holder('C', 5, 100)], part = [holder('A', 30, 900), holder('B', 28, 850)];
+  const read = (current, groupRow = null, holders = []) => controlRead({ current, holders, groupRow, classes: [], facts: null, insiderVotes: insiderVoteSum(current), insiderEcon: 0 });
+  ok(insiderVoteSum(shared) === 35 && insiderVoteSum([holder('A', 0.2, 10), holder('B', 0.2, 10)]) === 0.4, 'a shared stake counts once in the insiders sum, two small equal grants count twice');
+  ok(read(shared).insidersVotingPct === 35 && read(shared).level === 'sway', 'the insiders figure holds the shared stake once');
+  ok(read(part).level === 'sway' && read(part).insidersVotingPct === null && !/, a majority/.test(read(part).summary), 'a sum over 50% without the proxy group row is no majority');
+  ok(read(part, { votingPercent: 58 }).level === 'insiders' && read(part, { votingPercent: 58 }).insidersVotingPct === 58, 'the proxy group row still says a majority');
+  ok(read([holder('A', 60, 900), holder('B', 3, 20)]).insidersVotingPct === 63 && read([holder('A', 60, 900), holder('B', 45, 800)]).insidersVotingPct === 100, 'one insider with a majority keeps the sum, 100% at most');
   const client = readFileSync(new URL('./render/leadership-client.mjs', import.meta.url), 'utf8');
   ok((client.match(/p\.pctVoting/g) || []).length === 1, 'the page reads a person\'s votes in one place');
   const many = { symbol: 'EXT', cik: TECH_CIK, sub: { section16: true }, sweep: { at: '2026-12-02T00:00:00Z', through: '2026-12-02', pending: [] }, read: {}, owners: {} };
