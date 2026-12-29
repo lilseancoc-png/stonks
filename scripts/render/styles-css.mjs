@@ -24,7 +24,7 @@ import { renderViewsCss } from './views-css.mjs';
 import { renderRecoveryCss } from './recovery-css.mjs';
 import { renderHistoricalDataCss } from './historical-data-css.mjs';
 import { renderPartyTrackerCss } from './party-tracker-css.mjs';
-import { renderSportsCss } from './sports-css.mjs';
+import { chartHoverCss } from './chart-hover.mjs';
 import { renderEarningsForecastCss } from './earnings-forecast-css.mjs';
 import { renderForcedLiquidationCss } from './forced-liquidation-css.mjs';
 import { renderUnifiedSignalCss } from './unified-signal-css.mjs';
@@ -75,7 +75,6 @@ ${renderOwnershipExplorerCss()}
 ${renderRecoveryCss()}
 ${renderHistoricalDataCss()}
 ${renderPartyTrackerCss()}
-${renderSportsCss()}
 ${renderEarningsForecastCss()}
 ${renderForcedLiquidationCss()}
 ${renderUnifiedSignalCss()}
@@ -25210,31 +25209,7 @@ svg[data-ch]{ cursor: crosshair; touch-action: pan-y; pointer-events: all; }
 .is-range-comparing .fng-spark-tip,
 .is-range-comparing .cmp-chart-cross,
 .is-range-comparing .cmp-chart-dot { display: none !important; }
-.ch-line{
-  position: fixed; z-index: 960; width: 0;
-  border-left: 1px dashed color-mix(in srgb, var(--text) 78%, transparent);
-  pointer-events: none;
-}
-.ch-dot{
-  position: fixed; z-index: 961; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
-  border-radius: 50%; background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
-  pointer-events: none;
-}
-.ch-tip{
-  position: fixed; z-index: 962; width: max-content; max-width: min(360px, calc(100vw - 16px));
-  padding: 6px 9px; border-radius: var(--r-2);
-  background: var(--text-strong); color: var(--surface);
-  font-size: 12px; font-weight: 500; line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  /* Lines break only at the label's own line breaks unless one is wider than
-     the box; then it wraps on spaces so a value is not split mid-number. */
-  white-space: normal; overflow-wrap: break-word;
-  box-shadow: 0 4px 14px rgb(0 0 0 / .2);
-  pointer-events: none;
-}
-.ch-tip-lead { display: block; font-weight: 700; }
-.ch-tip-line { display: block; }
+${chartHoverCss}
 .ch-range-band {
   position: fixed;
   z-index: 958;

@@ -19,7 +19,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   archiveOn, archiveFlow, archiveGrades, archiveNews, archiveChains, archiveSignal, archiveBackups, archiveStatus,
-  archiveKey, unpackArchive, isBackupLocalKey, BACKUP_RAW_KEYS, BACKUP_RAW_PREFIXES, BACKUP_RAW_PATTERN, ARCHIVE_PREFIX,
+  archiveKey, unpackArchive, isBackupLocalKey, BACKUP_RAW_KEYS, ARCHIVE_PREFIX,
 } from "../lib/data-archive.mjs";
 import { archiveSiteAndStocks, archiveRuns } from "../lib/data-archive-site.mjs";
 import { readPruned, guardCleared, clearWithReceipt, ensureReceiptToken, PRUNED_KEY } from "../lib/data-archive-receipt.mjs";
@@ -86,15 +86,13 @@ export async function runDataArchive({ store, dataDir, owner, nowIso = new Date(
       for (const n of (await readdir(dataDir).catch(() => [])).filter(isBackupLocalKey)) {
         try { localFiles[n] = await readFile(resolve(dataDir, n), "utf8"); } catch { /* skip */ }
       }
-      const rawKeys = [...BACKUP_RAW_KEYS];
-      for (const prefix of BACKUP_RAW_PREFIXES) {
-        try { for (const o of await store.rawList(prefix)) rawKeys.push(o.key); } catch { /* prefix unreadable */ }
-      }
-      try { for (const o of await store.rawList("_stonks/sports/v1/")) if (BACKUP_RAW_PATTERN.test(o.key)) rawKeys.push(o.key); } catch { /* sports unreadable */ }
+      const rawKeys = BACKUP_RAW_KEYS.filter(k => !k.startsWith("_stonks/sports/"));
       // Since 2026-12-05 a backup leaves the store only once the Mac holds it
       // (the receipt step below), never by age alone (owner: "after my mac
       // downloads the data we can remove that site data next week").
-      return archiveBackups(target, log, { nowIso, localFiles, rawKeys, prune: false });
+      const stockTarget = { ...target, rawGet: async key => key === "owner-settings.json"
+        ? siteSettingsBytes(await target.rawGet(key), "stocks") : target.rawGet(key) };
+      return archiveBackups(stockTarget, log, { nowIso, localFiles, rawKeys, prune: false });
     });
     // Every page's data at the end of the day, every stock's files, and the
     // decision files of this build (lib/data-archive-site.mjs). The stock

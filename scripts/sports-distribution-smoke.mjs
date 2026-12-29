@@ -310,7 +310,7 @@ ok(/'distribution'/.test(http.match(/const GET_OPS = [^\n]+/)[0]) && /'distribut
 ok(/name: "sports_distribution"/.test(read('../lib/mcp/sports-books-tools.mjs')) && /sports_distribution/.test(read('../docs/mcp.md')), 'MCP tool and its docs row');
 ok(/distributions\|distribution-record/.test(read('../lib/mcp/read-only-store.mjs')), 'the MCP reader may read both records');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_DISTRIBUTIONS", scope: "site"/.test(settings) && /SPORTS_DISTRIBUTIONS: "0"/.test(settings) && /"SPORTS_DISTRIBUTIONS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_DISTRIBUTIONS", scope: "site"/.test(settings) && /SPORTS_DISTRIBUTIONS: "0"/.test(settings) && /"SPORTS_DISTRIBUTIONS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_DISTRIBUTIONS'/.test(scan) && /freezeDistributions\(/.test(scan), 'the props scan freezes the curves');
 ok(/updateDistributionRecord\(/.test(read('../lib/sports/ingest.mjs')) && /SITE_KEYS = \[[^\]]*'SPORTS_DISTRIBUTIONS'/.test(read('./sports-ingest.mjs')), 'the data job grades them');

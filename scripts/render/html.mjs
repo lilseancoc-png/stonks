@@ -59,11 +59,6 @@ function docPanesHtml() {
 const SIDE_NAV_ICONS = {
   'update-checker': '<path d="M4 4h16v16H4zM7 12h3l2-5 2 10 2-5h2"/>',
   'owner-settings': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-  'sports-nba': '<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5v19"/><path d="M5.3 5.3c2.6 2.4 2.6 11 0 13.4M18.7 5.3c-2.6 2.4-2.6 11 0 13.4"/>',
-  'sports-nfl': '<path d="M20.5 3.5c-6-1-12.6.9-15.7 4S2.5 17.5 3.5 20.5c3 1 10-.2 13.2-3.3s4.8-9.7 3.8-13.7z"/><path d="m9 15 6-6M10.5 10.5l3 3M12.5 8.5l3 3M8.5 12.5l3 3"/>',
-  'sports-mlb': '<circle cx="12" cy="12" r="9.5"/><path d="M6.2 4.6c2.3 2.2 2.3 12.6 0 14.8M17.8 4.6c-2.3 2.2-2.3 12.6 0 14.8"/><path d="m7.6 8 1.6-.4M7.9 12h1.6M7.6 16l1.6.4M16.4 8l-1.6-.4M16.1 12h-1.6M16.4 16l-1.6.4"/>',
-  'sports-soccer': '<circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 2.5v5M16.3 10.6l4.6-1.4M14.7 15.6l2.8 4M9.3 15.6l-2.8 4M7.7 10.6 3.1 9.2"/>',
-  'sports-pick-builder': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="m15 16 1.5 1.5L19 15"/>',
   'mission-control': '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>',
   'owner-market-brief': '<path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h4"/>',
   'nightly-analyst': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 3.5v3M13.5 5h3"/>',
@@ -2711,41 +2706,6 @@ ${i18nHeadScript()}
   ${quantLabsSection()}
   ${irregularityRadarSection()}
   ${brokerVolSection()}
-  </div>
-  <div class="page-pane" id="page-pane-sports-nba" role="region" aria-labelledby="page-tab-sports-nba" hidden>
-    <section class="card sp-section" id="sports-nba-section">
-      <header class="card-header"><h2 class="card-title">NBA</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">Compare two-player PrizePicks combinations across the NBA slate, plus per-game analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-nba-root" aria-live="polite">Open this view to load the NBA board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-nfl" role="region" aria-labelledby="page-tab-sports-nfl" hidden>
-    <section class="card sp-section" id="sports-nfl-section">
-      <header class="card-header"><h2 class="card-title">NFL</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-nfl-root" aria-live="polite">Open this view to load the NFL board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-mlb" role="region" aria-labelledby="page-tab-sports-mlb" hidden>
-    <section class="card sp-section" id="sports-mlb-section">
-      <header class="card-header"><h2 class="card-title">MLB</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-mlb-root" aria-live="polite">Open this view to load the MLB board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-soccer" role="region" aria-labelledby="page-tab-sports-soccer" hidden>
-    <section class="card sp-section" id="sports-soccer-section">
-      <header class="card-header"><h2 class="card-title">Soccer</h2><span class="card-eyebrow">Owner · sports research</span></header>
-      <p class="use-intro">Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, MLS and the Champions League: player props, team bets with the draw, player analysis and a win/bust track record. Private research and paper picks only.</p>
-      <div id="sports-soccer-root" aria-live="polite">Open this view to load the soccer board.</div>
-    </section>
-  </div>
-  <div class="page-pane" id="page-pane-sports-pick-builder" role="region" aria-labelledby="page-tab-sports-pick-builder" hidden>
-    <section class="card sp-section" id="sports-pick-builder-section">
-      <header class="card-header"><h2 class="card-title">Pick Builder</h2><span class="card-eyebrow">Owner · paper picks</span></header>
-      <p class="use-intro">Put 1 to 6 picks together with the payout your app shows, see the chance it hits and what it is worth, and save it as a paper pick. Nothing is ever placed with a sportsbook.</p>
-      <div id="sports-pick-builder-root" aria-live="polite">Open this view to load the Pick Builder.</div>
-    </section>
   </div>
   <div class="page-pane" id="page-pane-unified-signal-engine" role="region" aria-labelledby="page-tab-unified-signal-engine" hidden>
     <section class="card" id="unified-signal-section">

@@ -10,7 +10,7 @@ Owner file is asked for.
 
 ## Using it
 
-- **Spaces** are saved sets of windows: Desk, Morning, Research and Sports to
+- **Spaces** are saved sets of windows: Desk, Morning and Research to
   start with, plus **Recent** (the last six pages opened in this browser). `+`
   makes a new one; **Edit** renames, reorders, removes windows, deletes a space
   or puts back the starting windows. A space holds nine windows at most and
