@@ -72,6 +72,14 @@ beat holding the S&P 500 in the 1972-2026 and 2006-2026 research
   cannot reshuffle the book. A holding closes only as `rotate` ("swapped at
   the monthly check") when the next check drops it (`thesisCheck`). No stops,
   no targets, no time limit, no learning, no cooldown.
+- **When the month's last close is late (2027-01-02).** The target used to be
+  read once a month from whatever closes the first run had, so a run that got
+  the bars late fixed the whole month on the day before the last. It is read
+  again in the same month when a later month-end close has come (`asOf`) or
+  when a fund that had none, or an older one than SPY's, has caught up
+  (`reads.missing`, `reads.late`); never with older closes. With no QQQ
+  history, the Momentum basket keeps the target it has instead of skipping its
+  sector switch and buying ten stocks for the month.
 - **Trend follower (TRD).** Compares SPY's and QQQ's 12-month returns and
   holds the stronger if it beat T-bills; otherwise TLT if TLT beat T-bills;
   otherwise nothing. T-bills = the average fed funds rate over the 12 months
@@ -2431,8 +2439,8 @@ November 2026, two days before share orders reached the paper account, so it
 was never bought there. While it is still held, the mirror buys it once in a
 regular session at the engine's mark now (`coreCatchUpOk`,
 `applyCoreCatchUp`, `CORE_CATCH_UP = ["trend"]`); the ledger trade keeps
-`catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label. A
-missed catch-up stays missed. Since 2026-12-22 the same switch also catches up
+`catchUp: { recordEntryPrice, recordEntryIso }` and a "Bought late" label.
+Since 2026-12-22 the same switch also catches up
 a holding of any core engine (Trend follower, Momentum basket, Multi-asset
 rotation) bought while no mirror run came for its whole entry session, as in
 the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
@@ -2440,6 +2448,16 @@ the site pause that began on 17 December 2026 (`coreMissedWhileDown`,
 account would otherwise sit out the month. It is bought once, at the mark on
 the first regular-session run back; signal trades from that stretch are never
 bought and stay on their engine's record (see "Webull settles the record").
+Since 2027-01-02 a core buy that ended missed on a day the mirror did run is
+tried again too (`coreRetryOk`, `catchUp.why: "missed"`): once a day, in a
+later regular session, at the engine's mark then, while the engine still holds
+the lot, up to `CORE_RETRY_MAX` (10) times (`catchUp.tries`). Before, a price
+that ran from the limit or orders paused all day on the first session of a
+month left the account out of that holding for the month, while the engine's
+record kept it. The earlier orders stay on the trade marked `earlier` and count
+toward no limit of the new try. Not tried again: after a "not enough cash" or
+cash-floor hold, with an order in doubt or a check open, once anything filled,
+or a trade the Owner controls or an account limit turned away.
 One combined SPY order for Trend and the
 Multi-asset rotation was not built: Webull already holds the shares as one
 SPY position, separate stock orders cost the same, and one order would mix

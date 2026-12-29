@@ -940,9 +940,12 @@ function engEvidenceNote(t){
   function engCoreReads(e, h){
     var r = h.reads || {};
     var cash = r.cash != null ? slpNum(r.cash, 2) + '%' : '—';
-    if (e.id === 'rotation') return '<span class="eng-chip"><b>Funds ranked:</b> ' + (r.ranked || 0) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>' + ((r.missing || []).length ? '<span class="eng-chip"><b>No history:</b> ' + r.missing.map(escapeHtml).join(', ') + '</span>' : '');
-    if (e.id === 'trend') return '<span class="eng-chip"><b>SPY 12 months:</b> ' + engPnl(r.SPY) + '</span><span class="eng-chip"><b>QQQ:</b> ' + engPnl(r.QQQ) + '</span><span class="eng-chip"><b>TLT:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>';
-    return '<span class="eng-chip"><b>SPY month-end:</b> ' + engMoney(r.spy) + ' vs 10-month average ' + engMoney(r.spyAvg10) + (r.spyAbove ? ' (above)' : ' (under)') + '</span><span class="eng-chip"><b>TLT 12 months:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span><span class="eng-chip"><b>Stocks ranked:</b> ' + (r.ranked || 0) + '</span>';
+    // Funds whose history or month-end close had not come when this was read.
+    var gaps = (r.missing || []).concat(r.late || []);
+    var gapChip = gaps.length ? '<span class="eng-chip"><b>No month-end close yet:</b> ' + gaps.map(escapeHtml).join(', ') + '</span>' : '';
+    if (e.id === 'rotation') return '<span class="eng-chip"><b>Funds ranked:</b> ' + (r.ranked || 0) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>' + gapChip;
+    if (e.id === 'trend') return '<span class="eng-chip"><b>SPY 12 months:</b> ' + engPnl(r.SPY) + '</span><span class="eng-chip"><b>QQQ:</b> ' + engPnl(r.QQQ) + '</span><span class="eng-chip"><b>TLT:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span>' + gapChip;
+    return '<span class="eng-chip"><b>SPY month-end:</b> ' + engMoney(r.spy) + ' vs 10-month average ' + engMoney(r.spyAvg10) + (r.spyAbove ? ' (above)' : ' (under)') + '</span><span class="eng-chip"><b>TLT 12 months:</b> ' + engPnl(r.TLT) + '</span><span class="eng-chip"><b>T-bills:</b> ' + cash + '</span><span class="eng-chip"><b>Stocks ranked:</b> ' + (r.ranked || 0) + '</span>' + gapChip;
   }
   // The core rebalance (2026-12-22): what this month's check did to the size
   // of each holding it kept.
