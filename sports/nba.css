@@ -86,7 +86,8 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
 .nb-switch [data-nb=side][aria-pressed=true] { color:var(--nb-hit); border-color:color-mix(in srgb,var(--nb-hit) 40%,transparent); background:color-mix(in srgb,var(--nb-hit) 14%,transparent) }
 .nb-compare { margin-top:10px }
 .nb-compare label { margin-left:auto; display:flex; gap:8px; align-items:center; font-size:12px; color:var(--muted-strong) }
-.nb-compare input { font-size:14px; color:var(--text); width:78px; text-align:center; padding:4px }
+.nb-compare input { font-size:14px; color:var(--text); width:78px; text-align:center; padding:4px; appearance:textfield }
+.nb-compare input::-webkit-inner-spin-button,.nb-compare input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0 }
 .nb-caption,.nb-blank { font-size:12px; line-height:1.45; color:var(--muted); margin:9px 0 0; overflow-wrap:anywhere }
 .nb-blank { text-align:center; padding:25px 8px }
 .nb-summary,.nb-windows { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:16px }
@@ -190,7 +191,7 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   .nb-compare,.nb-controls { gap:6px }
   .nb-switch button { padding-inline:6px }
   .nb-compare label { gap:4px }
-  .nb-compare input { width:62px; font-size:16px }
+  .nb-compare input { width:70px; font-size:16px }
   .nb-compare button[data-nb=reset] { padding-inline:5px }
   .nb-controls select { max-width:105px; padding-inline:4px }
   .nb-card { padding-inline:10px }
@@ -241,7 +242,6 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   .nb-bar b { padding:0 1px }
   .nb-pp-label { right:calc(100% - 22px) }
   .nb-compare button { font-size:11px }
-  .nb-compare input { width:58px }
   .nb-cards button { min-width:190px; padding:10px }
   #sports-nba-root .sp-prop-title { flex-wrap:wrap; gap:6px }
   #sports-nba-root .sp-prop-title > div { min-width:185px }
