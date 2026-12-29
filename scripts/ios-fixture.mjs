@@ -16,7 +16,12 @@ try {
  const dump=async (name,bytes)=>{console.log('Fixture '+name);const b=bytes.toString('base64');for(let i=0;i<b.length;i+=2048)console.log('FData:'+b.slice(i,i+2048));console.log('End Fixture')};
  const name=board?'board':'player';
  const html=await page.evaluate(()=>{const el=document.documentElement.cloneNode(true);el.querySelectorAll('script,dialog,template,.page-pane:not(#page-pane-sports-nba),link').forEach(e=>e.remove());return '<!DOCTYPE html>'+el.outerHTML});
- await dump(name+'-html',gzipSync(html));
- await dump(name,await page.screenshot({type:'jpeg',quality:75}));
+
+ await dump(name,await page.screenshot({type:'jpeg',quality:74,clip:{x:0,y:0,width:390,height:Math.min(1920,await page.evaluate(()=>document.body.scrollHeight))},fullPage:true}));
+ for(const w of [320,375,390,430]) {
+   await page.setViewportSize({width:w,height:844});
+   const dims=await page.evaluate(()=>[innerWidth,document.body.scrollWidth,document.documentElement.scrollWidth,document.querySelector('.nb-plot,.nb-cards')?.getBoundingClientRect().top]);
+   console.log('Dimensions',name,w,dims)
+ }
  console.log('Width',await page.evaluate(()=>[innerWidth,document.body.scrollWidth,document.documentElement.scrollWidth]));
 } finally {await browser.close();server.close();}

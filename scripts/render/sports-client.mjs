@@ -412,14 +412,17 @@ export function sportsFactory(host, doc, options) {
         '<button type="button" class="sp-btn" data-sp-stat-picker="' + id + '" aria-pressed="' + (L.nbaStatPicker === id) + '">' + title + '</button>').join(' ') + '</div>' : '';
     return '<div class="sp-props-status"><b>' + (lg === 'nba' ? 'NBA prop picker' : books ? 'Best NFL prop per team, priced by the sportsbooks' : 'Best 2 player props per game') + '</b>' + (lg === 'nfl' ? edgeHtml(P.edge) : '') + '<p>' +
       (S.lines.state === 'ok' ? escape(S.lines.count + ' standard' + (lg === 'nba' ? ' + ' + (S.lines.goblin_count || 0) + ' 👺 Goblin' + (S.lines.demon_count != null ? ' + ' + S.lines.demon_count + ' 😈 Demon' : '') : '') + ' selections checked · lines read ' + fmtClock(S.lines.fetched_utc || P.generated_utc, zone())) : escape(S.lines.message || 'Line feed unavailable.')) + '</p>' +
+      (lg === 'nba' ? refresh + savedNoteHtml(lg, P) + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
+        '<details class="nb-method"><summary>Sources &amp; method</summary>' : '') +
       '<p><a href="https://prop-line.com/odds-api/book/prizepicks" target="_blank" rel="noopener noreferrer">PrizePicks via PropLine</a>' + (S.injuries.none ? ' · no free injury report for this league, so availability is not checked' : ' · <a href="https://www.espn.com/' + lg + '/injuries" target="_blank" rel="noopener noreferrer">ESPN injuries</a>' +
-      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' + refresh + savedNoteHtml(lg, P) + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '') +
-      (lg === 'nba' ? '<details class="nb-method"><summary>How these lines are checked</summary><p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : '') +
+      (S.injuries.observed_utc ? ' · report ' + escape(fmtTime(S.injuries.observed_utc, zone())) : ' · injury report unavailable')) + '</p>' +
+      (lg === 'nba' ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh two-way reference quotes checked. At least three operators are needed per prop.' : S.reference?.message || 'Sportsbook comparisons unavailable; research only.') + '</p>' : refresh + savedNoteHtml(lg, P) + (P.note ? '<p class="sp-note">' + escape(P.note) + '</p>' : '')) +
       (books ? '<p class="sp-note">' + escape(S.reference?.state === 'ok' ? S.reference.count + ' fresh sportsbook quotes checked. A pick needs its line priced by at least three books.' : S.reference?.message || 'Sportsbook prices are unavailable; NFL picks wait for them.') + '</p>' : '') +
       (selective ? '<p class="sp-note">' + (S.lineups.state === 'ok' ? S.lineups.teams + ' confirmed team lineups' : 'Confirmed lineup feed unavailable') + ' · tracking history from ' + (S.tracking?.games || 0) + ' games.</p>' : '') +
       '<p class="sp-note">' + (selective ? 'The picker can pass when lineup, role or market evidence is insufficient. ' : lg === 'nba' ? 'NBA candidates compare PrizePicks with sportsbook prices and current role context. The estimates are experimental. ' : books ? 'Each team\u2019s pick is the PrizePicks line whose lowest no-vig chance across at least three sportsbooks is highest. Recent form, the model and the matchup are shown under Why this pick but do not choose it; on real PrizePicks lines the NFL model scored worse than a coin flip. ' : 'Ranks combine recent form, workload, opponent defense, splits, rest and availability. A rank score is not a win chance. ') + (lg === 'nba' ? 'The daily pair compares players across games, with two different teams. Per-game alternatives are below. Looks for a newer board every 2 minutes while visible; Refresh lines & injuries reads the feeds now.' : 'Each pair needs one player from each team; uncovered slots stay open. Looks for a newer board every 2 minutes while this page is visible; Refresh lines & injuries reads the feeds now.') + '</p>' +
-      (lg === 'nba' ? '</details>' : '') +
+      (lg === 'nba' && P.tracking?.state !== 'ok' ? '</details>' : '') +
       '<p class="sp-note">' + escape(P.tracking?.state === 'ok' ? 'Track record saves the first pair per game. Live rankings can change; the recorded lines and reasoning stay fixed.' : P.tracking?.message || 'Recording status unavailable.') + ' <button type="button" class="sp-link" data-sp-view="record">View prop track record</button></p>' +
+      (lg === 'nba' && P.tracking?.state === 'ok' ? '</details>' : '') +
       picker + (L.propsMsg ? '<p role="status">' + escape(L.propsMsg) + ' <button type="button" class="sp-link" data-sp-goto="' + BUILDER + '">Open Pick Builder</button></p>' : '') + '</div>';
   }
   // The saved board (lib/sports/saved-board.mjs): when and by what it was
@@ -1583,7 +1586,7 @@ export function sportsFactory(host, doc, options) {
     return '<h5>Last games</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th>Date</th><th>Game</th><th>Result</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') +
       ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' +
       list.map((g) => '<tr' + (g.played ? '' : ' class="sp-dnp"') + '><td>' + escape(fmtDay(g.date)) + '</td><td>' + (g.home ? 'vs ' : '@ ') + team(g.opponent) + (g.played ? '' : ' <span class="sp-muted">did not play</span>') + '</td><td>' + resultHtml(g) + '</td>' +
-        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n" data-stat="' + escape(SHORT[st] || st) + '">' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   }
   function upcomingHtml(P, lg) {
     const U = P.upcoming || [];
@@ -1674,7 +1677,8 @@ export function sportsFactory(host, doc, options) {
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg);
     return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + heading +
-      '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      (nba ? '<div class="nb-page-tabs">' : '') + '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
+      (nba ? nba.pageMenu(TABS) + '</div>' : '') +
       '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((TABS.find(([k]) => k === tab) || TABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div>' + (nba ? '</div></div>' : '') + '</div>';
   }
 
@@ -2943,7 +2947,7 @@ export function sportsFactory(host, doc, options) {
   }
 
   function gamesView(lg) {
-    return '<div class="sp-board-tools"><h3>Games</h3><div class="sp-search"><label class="sp-find"><span>Find a game or player</span><input type="search" data-sp-search autocomplete="off" spellcheck="false" placeholder="Player name, or a team code like BOS" value="' + escape(league(lg).query) + '"></label>' +
+    return '<div class="sp-board-tools"><h3>Games</h3><div class="sp-search"><label class="sp-find"><span>Find a game or player</span><input type="search" data-sp-search autocomplete="off" spellcheck="false" placeholder="' + (lg === 'nba' ? 'Search players or teams' : 'Player name, or a team code like BOS') + '" value="' + escape(league(lg).query) + '"></label>' +
       '<div data-sp-part="results" aria-live="polite">' + resultsHtml(lg) + '</div></div></div><div data-sp-part="board" aria-live="polite">' + boardHtml(lg) + '</div><div data-sp-part="game">' + gamePanelHtml(lg) + '</div>';
   }
   function viewHtml(lg) {
@@ -4700,6 +4704,7 @@ export function sportsFactory(host, doc, options) {
   function showView(page, lg, v) {
     const L = league(lg);
     L.view = v;
+    if (lg === 'nba') nbaView?.reveal(part(page, 'league-nav')?.querySelector('[data-sp-view="' + v + '"]'));
     root(page)?.querySelectorAll('[data-sp-view]').forEach((b) => b.setAttribute('aria-pressed', b.getAttribute('data-sp-view') === v ? 'true' : 'false'));
     if (v === 'players' && !L.leaders.data) loadTable(page, lg, 'leaders');
     else if (v === 'teams' && !L.teams.data) loadTable(page, lg, 'teams');

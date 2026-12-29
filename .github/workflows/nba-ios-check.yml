@@ -34,5 +34,6 @@ jobs:
               routes=p[p.index('        const nbaPlayerURL ='):p.index("        await page.locator('#sports-nba-root [data-sp-search]').fill('lebron');",p.index('        const nbaPlayerURL ='))] if name=='player' else ""
               Path('scripts/'+name+'-ios.mjs').write_text(pre+tail.replace('/*cookie*/',extra).replace('/*routes*/',routes).replace('/*board*/',str(int(name=='board'))))
           PY
+          cp sports/public/favicon.svg sports/public/fixture.svg
           node scripts/board-ios.mjs
           node scripts/player-ios.mjs
