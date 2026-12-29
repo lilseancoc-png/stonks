@@ -26,9 +26,9 @@ export async function startSports(factory, options, labels, aliases) {
     if (!res.ok) throw new Error('Request failed');
     return res.json();
   }
-  function locked(text) {
+  function locked(text, allowLogin = true) {
     status.textContent = text;
-    login.hidden = false;
+    login.hidden = !allowLogin;
     document.body.dataset.activeTab = 'login';
   }
   function sessionEnded() {
@@ -54,8 +54,11 @@ export async function startSports(factory, options, labels, aliases) {
   };
   let me;
   try { me = await json('me'); }
-  catch { return locked('Could not check your sign-in. Reload this page to try again.'); }
-  if (!me.enabled || !me.authed || !me.trackRecord || !me.topPicks) {
+  catch { return locked('Could not check your sign-in. Reload this page to try again.', false); }
+  if (!me.enabled) {
+    return locked('Owner sign-in is not enabled on this site yet. The league boards and Pick Builder remain private.', false);
+  }
+  if (!me.authed || !me.trackRecord || !me.topPicks) {
     const denied = new URLSearchParams(location.search).has('denied');
     return locked(denied ? 'Discord could not verify owner access. Check the account and role, then try again.'
       : 'Sign in with an owner account to open the league boards and Pick Builder.');

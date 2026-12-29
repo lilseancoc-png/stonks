@@ -13,7 +13,7 @@ const sessionStorage = {
   removeItem: key => storage.delete(key),
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
-async function open(search, { owner = true, status = 200, error } = {}) {
+async function open(search, { enabled = true, owner = true, status = 200, error } = {}) {
   const location = new URL('https://sports.test/' + search);
   const navigate = (_, __, path) => { location.href = new URL(path, location).href; };
   const requests = [], listeners = {}, nodes = new Map();
@@ -47,7 +47,7 @@ async function open(search, { owner = true, status = 200, error } = {}) {
       const operation = new URL(path, location).searchParams.get('sports');
       requests.push(operation || path);
       if (path === '/api/auth/me') return Response.json({
-        enabled: true, authed: owner, trackRecord: owner, topPicks: owner, sports: owner,
+        enabled, authed: owner, trackRecord: owner, topPicks: owner, sports: owner,
       });
       if (path === '/api/auth/owner-settings') {
         if (init.body) settings = applyOwnerSettingsRequest(settings, JSON.parse(init.body), { site: 'sports' }).doc;
@@ -66,8 +66,14 @@ async function open(search, { owner = true, status = 200, error } = {}) {
 const entry = encodePrefill({ operator: 'betr', legs: [
   { sport: 'nba', game_id: '123', player_id: '456', stat: 'points', side: 'over', threshold: 22.5 },
 ] });
+const unconfigured = await open('?tab=sports-nba', { enabled: false });
+assert.equal(unconfigured.active(), 'login');
+assert.equal(unconfigured.element('.login').hidden, true);
+assert.match(unconfigured.element('status').textContent, /sign-in is not enabled/);
+assert.deepEqual(unconfigured.requests, ['/api/auth/me']);
 const guest = await open('?tab=Sports-Pick-Builder&entry=' + entry, { owner: false });
 assert.deepEqual(guest.requests, ['/api/auth/me']);
+assert.equal(guest.element('.login').hidden, false);
 guest.element('.login').onclick();
 const retry = await open('?denied=role', { owner: false });
 retry.element('.login').onclick();
