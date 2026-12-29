@@ -33,6 +33,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- Player tracking, five repairs (Mingstreet Sports, Owner-only; switch `SPORTS_ROSTERS` for the first three):
+  - NFL: a regular on injured reserve counts as out for his teammates even when the injury report leaves him off, and the page says so beside his name. "Active" no longer shows as a warning.
+  - NBA: a game a player missed is worked out from his team's schedule. "Without this teammate" now reads real games, and the page's log and the season table show them. NBA picks can change: games with a rotation player out were nearly always passed on, and many can now be judged. On 21,402 stored PrizePicks lines, the ones this opens did no worse than the rest (forecast side right 52.2% against 50.1%).
+  - NBA and MLB: a player's team is today's roster team, read twice a day by the data job. A trade or a waiver shows before the next game, and a roster that can't be read changes nothing.
+  - Player search finds names with ø, æ, ß and similar letters by their plain spelling, and De'Aaron or C.J. without the marks.
+  - Soccer leaves out the MLS All-Star games of July 2025 and July 2026, which counted as league games.
 - NFL stats whose chance has done worse than a coin flip on our graded picks are hidden again. When a stat also failed the test on real lines (receptions, receiving yards, carries), its chance was still shown and still counted in the props ranking.
 - The NFL player page, Pick Builder and connector now give a fill-in the same share of a ruled-out teammate's work as the props board; they gave him none.
 - Card view shows "Out" or "Doubtful" in place of a forecast for a player who is not expected to play, and the MLB and soccer forecast notes say what the model really reads.
