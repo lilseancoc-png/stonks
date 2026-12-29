@@ -1,4 +1,5 @@
 // Fixture-only coverage for the NBA overview and its private archive join.
+import './nba-plays-smoke.mjs';
 import assert from 'node:assert/strict';
 import { nbaWorkspace } from '../sports/nba.mjs';
 import { buildPlayerLog } from '../lib/sports/read.mjs';

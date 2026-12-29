@@ -10,6 +10,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
   const cap = x => String(x || '').toUpperCase();
   const date = s => /^\d{4}-\d{2}-\d{2}/.test(s) ? +s.slice(5, 7) + '/' + +s.slice(8, 10) : '—';
   const statName = { points: 'Points', rebounds: 'Rebounds', assists: 'Assists', threes: '3PM', pra: 'PRA' };
+  const short = { points:'PTS', rebounds:'REB', assists:'AST', threes:'3PM', pra:'PRA' };
   const groupName = { all: 'All', G: 'Guards', F: 'Forwards', C: 'Centers' };
   const logo = code => {
     const t = String(code || '').toLowerCase();
@@ -27,7 +28,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (src ? '<img alt="" referrerpolicy="no-referrer" decoding="async" loading="' + (size === 'nb-hero' ? 'eager' : 'lazy') + '" src="' + src + '">' : '') +
       (size ? logo(p.team) : '') + '</span>';
   }
-  function board(games) {
+  function board(games, plays) {
     const l = L(), players = new Map();
     for (const g of games) {
       const snapshot = l.props?.games?.find(x => x.game_id === g.game_id);
@@ -38,8 +39,14 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
         players.set(pick.player_id,pick);
       }
     }
+    if (plays) {
+      const visible = new Set(games.map(g => g.game_id));
+      for (const day of ['today','tomorrow']) for (const pick of plays.poolFor(day)) {
+        if (visible.has(pick.game_id) && !players.has(pick.player_id)) players.set(pick.player_id,pick);
+      }
+    }
     if (!players.size) return '';
-    return '<section class="nb-board"><div class="nb-board-title"><b>Player lines</b><span>Last scan · Select a player for game history</span></div>' +
+    return '<section class="nb-board"><div class="nb-board-title"><b>Player lines</b><span>Tap a player for game history</span></div>' +
       '<div class="nb-cards">' + [...players.values()].slice(0,16).map(p =>
         '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + esc(p.side) +
         '" data-nb-quote="' + fmt(p.threshold) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(cap(p.team) + ' vs ' + cap(p.opponent)) +
@@ -53,6 +60,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     l.nba = { id, stat: from?.dataset?.nbStat, side: from?.dataset?.nbSide === 'under' ? 'under' : 'over',
       board: value && n(+value) ? +value : null, fixed: value ? true : null, custom: null, range: '10', venue: 'all' };
   }
+  const searchIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 16 5 5"/></svg>';
   function rail(P) {
     const l = L(), pool = new Map();
     function add(p) {
@@ -68,7 +76,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     if (l.view === 'players') (l.leaders.data?.players || []).filter(p => !l.leaders.team || p.team === l.leaders.team).forEach(add);
     if (l.view === 'lines') (l.lines.data?.rows || []).forEach(r => add({ player_id: r.p, name: r.n, team: r.t }));
     for (const g of l.props?.games || []) (g.picks || []).forEach(add);
-    const search = '<button type="button" data-nb-find aria-label="Find another NBA player" title="Find another player"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>';
+    const search = '<button type="button" data-nb-find aria-label="Find another NBA player" title="Find another player">' + searchIcon + '</button>';
     return '<aside class="nb-rail" aria-label="NBA players">' + search + [...pool.values()].map(p => {
       const here = p.player_id === P.player.player_id;
       return '<button type="button" ' + (here ? 'aria-current="true" disabled' : 'data-sp-player="' + esc(p.player_id) + '"') +
@@ -81,6 +89,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       '<div class="nb-search" hidden><input type="search" placeholder="Find a player" aria-label="Find an NBA player" autocomplete="off" data-nb-query><button type="button" data-nb-find>Close</button><div role="status"></div></div>' +
       '<div class="nb-head">' + back + '<div class="nb-who">' + photo(p, 'nb-hero') + '<div><h3 class="sp-pp-name">' + esc(p.name) + '</h3><span>' +
       esc([cap(p.team), p.position].filter(Boolean).join(' · ')) + listed + '</span></div></div>' +
+      '<button type="button" class="nb-phone-find" data-nb-find aria-label="Switch player">' + searchIcon + '</button>' +
       '<div class="nb-metric"><small>Next game</small><b>' + (u ? (u.home ? 'vs ' : '@ ') + esc(cap(u.opponent)) : '—') + '</b></div>' +
       '<div class="nb-metric"><small>Last 10 · PTS</small><b>' + one(avg(P.games.filter(g => g.played && n(g.stats?.points)).slice(0, 10).map(g => g.stats.points))) + '</b></div>' +
       '<div class="nb-metric"><small>Last 10 · MIN</small><b>' + one(avg(P.games.filter(g => g.played && n(g.minutes)).slice(0, 10).map(g => g.minutes))) + '</b></div></div>';
@@ -147,7 +156,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     return '<div class="nb-chart"><div class="nb-axis">' + axis + '</div><div class="nb-scroll"><div class="nb-plot" style="--nb-games:' + rows.length + ';min-width:' + rows.length * 44 + 'px">' +
       bars + ref(d.mean, 'avg') + (d.fixed && n(d.line) ? ref(d.line, 'ref') : '') +
       '</div></div><span class="nb-pp-label" title="Pregame PrizePicks line">PP</span></div>' +
-      '<div class="nb-readout" data-nb-readout>' + readout(rows.at(-1)) + '</div>';
+      '<div class="nb-readout" data-nb-readout aria-live="polite">' + readout(rows.at(-1)) + '</div>';
   }
   function readout({ g, v, original }) {
     return '<strong>' + esc(g.date) + ' ' + vs(g) + '</strong><span>Actual <b>' + fmt(v) + '</b></span><span>Pregame <b>' + fmt(original) +
@@ -159,16 +168,16 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     const forecast = P.forecast?.forecasts?.[d.stat];
     const missing = d.rows.length - d.graded - d.pushes;
     return '<section class="nb-card nb-trends"><div class="nb-stats">' +
-      primary.map(st => btn('stat', st, statName[st], st === d.stat)).join('') +
-      (more.length ? '<select aria-label="Other NBA stats" data-nb-select="stat">' + opts([['','More'], ...more.map(st => [st,label(st)])], d.stat) + '</select>' : '') +
+      primary.map(st => btn('stat', st, '<span class="nb-long">' + statName[st] + '</span><span class="nb-short">' + short[st] + '</span>', st === d.stat, 'aria-label="' + statName[st] + '"')).join('') +
+      (more.length ? '<label class="nb-other"><span class="nb-short">More⌄</span><select aria-label="Other NBA stats" data-nb-select="stat">' + opts([['','More'], ...more.map(st => [st,label(st)])], d.stat) + '</select></label>' : '') +
       '</div><div class="nb-controls"><div class="nb-switch">' + btn('side','over','Over',c.side === 'over') + btn('side','under','Under',c.side === 'under') +
       '</div><h4>' + esc(label(d.stat)) + '</h4><select aria-label="Home or away" data-nb-select="venue">' +
       opts([['all','All games'],['home','Home'],['away','Away']], c.venue) + '</select></div>' +
       '<div class="nb-controls nb-compare"><div class="nb-switch">' + btn('mode','archive','Game lines',!d.fixed) + btn('mode','fixed','Fixed line',d.fixed) + '</div>' +
-      '<label>Line <input type="number" step="any" min="0" max="1000" placeholder="Set" aria-label="Comparison line" data-nb-line value="' + (n(d.line) ? fmt(d.line) : '') + '"></label>' +
-      (n(c.custom) || n(c.board) ? btn('reset','auto','Reset',false) : '') + '</div>' +
+      '<label><span>Line</span><input type="number" inputmode="decimal" step="any" min="0" max="1000" placeholder="Set" aria-label="Comparison line" data-nb-line value="' + (n(d.line) ? fmt(d.line) : '') + '"></label>' +
+      (n(c.custom) || n(c.board) ? btn('reset','auto','<span class="nb-long">Reset</span><span class="nb-short">↺</span>',false,'aria-label="Reset line"') : '') + '</div>' +
       '<div class="nb-caption">' + (d.fixed ? esc(d.source) : 'Each game’s last recorded PrizePicks line') + '</div>' +
-      '<div class="nb-summary">' + [['Graph avg',one(d.mean)],['Avg minutes',one(d.minutes)],['Model',forecast?.status === 'ok' ? one(forecast.mean) : '—'],[side(c) + ' hit rate',pct(d)]].map(([k,v]) =>
+      '<div class="nb-summary">' + [['Average',one(d.mean)],['Avg min',one(d.minutes)],['Model',forecast?.status === 'ok' ? one(forecast.mean) : '—'],[side(c) + ' hit rate',pct(d)]].map(([k,v]) =>
         '<div><small>' + k + '</small><b>' + v + '</b></div>').join('') + '</div>' +
       chart(d) +
       '<div class="nb-keys"><span class="hit">Hit</span><span class="miss">Miss</span>' + (d.pushes ? '<span class="push">Push</span>' : '') + '<span class="na">No line</span><span class="old">Pregame</span><span class="avg">Average</span>' +
@@ -260,6 +269,15 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (history.length ? table(history,c.expanded ? history.length : 5) : '<p class="nb-blank">No archived lines in this sample.</p>') + '</section></div>';
   }
 
+  function reveal(button) {
+    const row = button?.parentElement;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft += button.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - button.offsetWidth) / 2;
+  }
+  function pageMenu(tabs) {
+    return '<label class="nb-page-menu" title="All player tabs"><span aria-hidden="true">⌄</span>' +
+      '<select data-nb-tabs aria-label="All player tabs">' + opts([['','Go to…'], ...tabs], '') + '</select></label>';
+  }
   function bind(root) {
     const find = sel => root.querySelector(sel);
     root.addEventListener('error', e => {
@@ -297,13 +315,26 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
         find('[data-nb-readout]').innerHTML = readout(row);
       }
     }
-    root.addEventListener('pointerover',inspect);
+    root.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') inspect(e); });
+    root.addEventListener('click',inspect);
     root.addEventListener('focusin',inspect);
     root.addEventListener('click',e => {
+      const shortcut = e.target.closest('[data-nb-view]');
+      if (shortcut) {
+        shortcut.closest('details').open = false;
+        const view = [...root.querySelectorAll('.sp-league-nav [data-sp-view]')].find(b => b.dataset.spView === shortcut.dataset.nbView);
+        view?.click();
+        view?.focus({preventScroll:true});
+        return;
+      }
+      const selected = e.target.closest('.sp-ptabs [data-sp-ptab]');
+      if (selected) reveal(selected);
       if (e.target.closest('[data-nb-find]')) {
         const search = find('.nb-search');
         search.hidden = !search.hidden;
-        find(search.hidden ? '.nb-rail [data-nb-find]' : '[data-nb-query]').focus();
+        const mobile = find('.nb-phone-find');
+        const opener = mobile?.offsetWidth ? mobile : find('.nb-rail [data-nb-find]');
+        (search.hidden ? opener : find('[data-nb-query]'))?.focus();
         return;
       }
       const jump = e.target.closest('[data-nb-jump]')?.dataset.nbJump;
@@ -333,6 +364,12 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     }
     root.addEventListener('change',e => {
       const t = e.target, c = L().nba;
+      if (t.matches('[data-nb-tabs]')) {
+        const tab = [...root.querySelectorAll('[data-sp-ptab]')].find(b => b.dataset.spPtab === t.value);
+        tab?.click();
+        t.value = '';
+        return;
+      }
       if (t.matches('[data-nb-select]')) {
         if (t.dataset.nbSelect === 'stat') changeStat(c,t.value);
         else c.venue = t.value;
@@ -382,5 +419,5 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     });
     return { latest, refresh };
   }
-  return { photo, logo, board, start, header, overview, data, bind };
+  return { photo, logo, board, start, header, overview, data, bind, pageMenu, reveal };
 }
