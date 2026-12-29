@@ -28,4 +28,11 @@ jobs:
           SPORTS_R2_ACCESS_KEY_ID: ${{ secrets.SPORTS_R2_ACCESS_KEY_ID }}
           SPORTS_R2_SECRET_ACCESS_KEY: ${{ secrets.SPORTS_R2_SECRET_ACCESS_KEY }}
           SPORTS_R2_BUCKET: ${{ secrets.SPORTS_R2_BUCKET }}
-        run: node scripts/copy-sports-storage.mjs
+        run: node scripts/copy-sports-storage.mjs --seal
+      - name: Confirm independent recovery with only Sports credentials
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.SPORTS_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.SPORTS_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.SPORTS_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.SPORTS_R2_BUCKET }}
+        run: node scripts/backup-sports.mjs
