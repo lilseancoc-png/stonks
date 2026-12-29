@@ -348,7 +348,11 @@ await ok("catch-up: a core holding bought while the site was down is bought once
 await ok("core retry: a core buy that missed is tried again the next session at that day's mark, until it fills; a signal trade stays missed", async () => {
   const FRI = Date.parse("2026-11-20T16:10:00Z"), MON = Date.parse("2026-11-23T16:10:00Z");
   const mom = (pct = 0) => shr("momentum", "MOMX", 20, { optionPnlPct: pct }), rev = (pct = 0) => shr("reversion", "REVX", 20, { optionPnlPct: pct });
-  const go = (wb, rows, ledger, nowMs, { sizing = live(), closed = false } = {}) => run({ client: wb, accountId: "PAPER1", sizing, nowMs, ledger, acc: mergeEngineTrades(accOf(), closed ? engOf([], rows.map((e) => closedRow(e))) : engOf(rows), ledger, { shares: true }) });
+  // Every kept lot carries the day its engine last read its target: that day's run, unless a test says otherwise.
+  const go = (wb, rows, ledger, nowMs, { sizing = live(), closed = false, targetOn = new Date(nowMs).toISOString().slice(0, 10) } = {}) => {
+    const held = rows.map((e) => ({ ...e, ...(e.engine === "momentum" && targetOn ? { targetOn } : {}) }));
+    return run({ client: wb, accountId: "PAPER1", sizing, nowMs, ledger, acc: mergeEngineTrades(accOf(), closed ? engOf([], held.map((e) => closedRow(e))) : engOf(held), ledger, { shares: true }) });
+  };
   // Thursday: nothing fills and the day orders expire at the close, so both end the session missed.
   const day = async (wb, rows, ledger, start) => { for (const m of [0, 3, 6, 9]) ({ ledger } = await go(wb, rows, ledger, start + m * MIN)); for (const o of wb.orders.values()) if (o.status === "SUBMITTED") o.status = "EXPIRED"; ({ ledger } = await go(wb, rows, ledger, start + 5.5 * H)); return ledger; };
   const missedOnThursday = async (wb) => { const ledger = await day(wb, [mom(), rev()], null, T0); assert.deepEqual([mom(), rev()].map((e) => [ledger.trades[e.tradeId].state, ledger.trades[e.tradeId].filledQty]), [["missed", 0], ["missed", 0]]); return ledger; };
@@ -381,8 +385,8 @@ await ok("core retry: a core buy that missed is tried again the next session at 
   assert.equal(ledger.trades[id].state, "missed"); const early = wb.placed.length;
   ({ ledger } = await go(wb, [mom(4)], ledger, T0 + 3 * H));
   assert.equal(wb.placed.length, early); assert.equal(ledger.trades[id].catchUp, undefined);
-  // Left alone: after the close, sold by its engine, the switch off, share orders off, ten tries, a cash hold, a check still open.
-  for (const [why, nowMs, o, change] of [["after the close", Date.parse("2026-11-20T22:00:00Z"), {}], ["sold by its engine", FRI, { closed: true }], ["switched off", FRI, { sizing: live({ coreCatchUp: false }) }],
+  // Left alone: before that day's engine run (last month's holding may be about to go), after the close, sold by its engine, the switch off, share orders off, ten tries, a cash hold, a check still open.
+  for (const [why, nowMs, o, change] of [["target last read the day before", FRI, { targetOn: "2026-11-19" }], ["no read stamped", FRI, { targetOn: null }], ["after the close", Date.parse("2026-11-20T22:00:00Z"), {}], ["sold by its engine", FRI, { closed: true }], ["switched off", FRI, { sizing: live({ coreCatchUp: false }) }],
     ["share orders off", FRI, { sizing: live({ shares: false }) }], ["ten tries", FRI, {}, (t) => { t.catchUp = { tries: 10 }; }], ["cash hold", FRI, {}, (t) => { t.cashHold = { needUsd: 1 }; }], ["under review", FRI, {}, (t) => { t.needsReview = true; }]]) {
     wb = fakeWebull(); ledger = await missedOnThursday(wb); const before = wb.placed.length;
     if (change) change(ledger.trades[id]);

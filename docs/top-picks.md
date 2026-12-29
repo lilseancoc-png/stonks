@@ -446,7 +446,10 @@ counts while at most one whole session lies between its day and today
 (2027-01-02, `recentDaily` in `lib/market-analysis.mjs`). The plain 96-hour
 limit dropped its vote on the first session after every three-day weekend, for
 the tape and for the engines that read it. In 2026 that was seven sessions; the
-vote would have been +1 on four and 0 on three.
+vote would have been +1 on four and 0 on three. It can change which picks open
+on such a day, so new trades carry `marketReadVersion`
+(`2027-01-credit-after-long-weekend`), a dated Track Record divider (key
+`marketread`). It is a repair and has no switch.
 
 Automatic saved-analysis refresh reuses the deployment ID returned by the
 existing quote poll. A changed ID signals a check; returning to Market Analysis

@@ -205,6 +205,23 @@ ok("a month read before its last close came is read again once it has, and never
   for (const [v, iso] of [[full(), "2027-01-04T17:00:00.000Z"], [old(), "2027-01-04T18:30:00.000Z"]]) { out = run(state, record, v, iso); assert.equal(out.opened.length + out.closed.length, 0, iso); assert.deepEqual(state.engines.trend.core.hold, ["QQQ"], iso); }
 });
 
+ok("a kept lot is stamped with the day its target was read, which Webull waits for before it tries a missed buy again", () => {
+  const { state, record } = oldTrend(), lot = () => record.open.find((t) => t.symbol === "SPY");
+  assert.equal(lot().targetOn, undefined, "bought at this run, stamped from the next one");
+  run(state, record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z"); assert.equal(lot().targetOn, "2026-12-23");
+  // January 4: SPY's history does not come, so nothing is read and December's stamp stays.
+  const { SPY, ...none } = trendViews("2026-12", 500); assert.ok(SPY);
+  run(state, record, none, "2027-01-04T15:00:00.000Z"); assert.equal(state.engines.trend.core.month, "2026-11"); assert.equal(lot().targetOn, "2026-12-23");
+  // A run that prices the lot but cannot read the target (no T-bill rate) does not stamp it either.
+  run(state, record, trendViews("2026-12", 500), "2027-01-04T15:30:00.000Z", { ctx: { date: "2027-01-04", byId: {}, macro: {}, regime: { cell: "up-calm" }, macroState: "neutral" } });
+  assert.equal(state.engines.trend.core.month, "2026-11"); assert.equal(lot().targetOn, "2026-12-23");
+  run(state, record, trendViews("2026-12", 500), JAN4); assert.equal(state.engines.trend.core.month, "2026-12"); assert.equal(lot().targetOn, "2027-01-04");
+  // Dropped by the new month's target: closed at that run, with no stamp for the day.
+  const b = oldTrend(); run(b.state, b.record, trendViews("2026-11", 510), "2026-12-23T16:00:00.000Z");
+  const out = run(b.state, b.record, { ...trendViews("2026-12", 500), QQQ: view("QQQ", ramp(300, 600), "2026-12", { spot: 500 }) }, JAN4);
+  assert.deepEqual(out.closed.map((t) => [t.symbol, t.status, t.targetOn]), [["SPY", "rotate", "2026-12-23"]]);
+});
+
 ok("a fund whose last close is older than SPY's is named, and read again when it comes", () => {
   const { state, record } = oldTrend();
   const v = lastDay(trendViews("2026-12", 500), "2026-12-31"); lastDay(v, "2026-12-30", ["QQQ"]);

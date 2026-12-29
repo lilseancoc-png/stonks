@@ -2453,7 +2453,11 @@ bought and stay on their engine's record (see "Webull settles the record").
 Since 2027-01-02 a core buy that ended missed on a day the mirror did run is
 tried again too (`coreRetryOk`, `catchUp.why: "missed"`): once a day, in a
 later regular session, at the engine's mark then, while the engine still holds
-the lot, up to `CORE_RETRY_MAX` (10) times (`catchUp.tries`). Before, a price
+the lot, up to `CORE_RETRY_MAX` (10) times (`catchUp.tries`). It waits for that
+day's engine run: the engine stamps each lot it keeps with the day it read its
+target (`targetOn`), and without today's stamp nothing is bought. So on the
+first session of a month a holding the new month's target drops is never bought
+back first. Before, a price
 that ran from the limit or orders paused all day on the first session of a
 month left the account out of that holding for the month, while the engine's
 record kept it. The earlier orders stay on the trade marked `earlier` and count
@@ -3198,7 +3202,11 @@ in the engines' change logs.
 The monthly reads and the Webull buys of the core engines were repaired the
 same day ("Core engines: Trend follower and Momentum basket", and
 `WEBULL_CORE_CATCHUP` in "Strategy review pack").
-$0 AI, no new request; no Top Pick reads any of it. Test:
+One repair of the same day does reach Top Picks: the market read keeps the
+credit spread's vote after a three-day weekend (docs/top-picks.md, `recentDaily`),
+and Top Picks and the engines read the same tape. New Top Picks trades carry a
+dated Track Record divider for it. No Top Pick reads anything else here.
+$0 AI, no new request. Test:
 `node scripts/engines-repairs-smoke.mjs` (run by engines-smoke).
 
 ## Webull settles the record (2026-12-11)
