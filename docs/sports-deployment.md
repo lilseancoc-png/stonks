@@ -16,6 +16,10 @@ reject the other site's API actions. The retired `/mcp/sports` address no longer
 serves a connector. Reauthorize on the new origin. Move bookmarks by retaining
 the query string on the Sports host. Unsaved drafts stay in the old browser origin.
 
+The builds split translation files using `i18n/site-keys.json`. Add Sports
+labels to `sportsOnly` and common controls to `shared`. All other translated
+keys ship on Stocks alone. Run `npm run test:sites` after translation changes.
+
 ## Storage and jobs
 
 Each production project has a different R2 read/write identity limited to that

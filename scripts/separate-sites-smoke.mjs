@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { renderSports } from "../sports/render.mjs";
+import { siteLocale } from "../lib/site-locales.mjs";
 import { SPORTS_PAGE_IDS } from "../lib/owner-access-policy.mjs";
 import { SESSION_COOKIE, signSession } from "../lib/session.mjs";
 import { OWNER_SETTINGS_KEY, OWNER_SETTINGS_APPLIED_KEY } from "../lib/owner-settings.mjs";
@@ -157,7 +158,19 @@ for (const key of [OWNER_SETTINGS_KEY, OWNER_SETTINGS_APPLIED_KEY]) {
 
 const read = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
 const stockAssets = ["index.html", "app.js", "styles.css", "vercel.json"].map(read).join("\n");
-const { html, app } = renderSports();
+const { html, app, locales } = renderSports();
+const catalog = JSON.parse(read('i18n/site-keys.json'));
+for (const [lang, bytes] of Object.entries(locales)) {
+  const source = read('i18n/' + lang + '.json');
+  const market = JSON.parse(siteLocale('stocks', source)).strings;
+  const boards = JSON.parse(bytes).strings;
+  assert.deepEqual({ ...market, ...boards }, JSON.parse(source).strings);
+  assert.deepEqual(Object.keys(boards).filter(k => k in market).sort(), [...catalog.shared].sort());
+  assert.deepEqual(Object.keys(boards).filter(k => !(k in market)).sort(), [...catalog.sportsOnly].sort());
+  assert(boards['Pick Builder'] && boards['Last {0} games'] && !boards['Add ticker']);
+  assert(market['Add ticker'] && !market['Pick Builder'] && !market['Sports']);
+  assert(!Object.keys(market).some(key => /\b(?:sports|NBA|NFL|MLB|PrizePicks|Pick Builder)\b/i.test(key)));
+}
 // Run the actual Stocks URL writer so old entry links cannot follow a share.
 const syncTab = read("app.js").match(/function syncTabToUrl\(name, replace\)\{[\s\S]*?\n    \}/)[0];
 for (const tab of ["news", "home", "stock"]) {

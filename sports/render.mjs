@@ -6,6 +6,7 @@ import { SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { chartHoverJs, chartHoverCss } from '../scripts/render/chart-hover.mjs';
 import { renderSportsCss } from '../scripts/render/sports-css.mjs';
 import { contentAssetVersion } from '../lib/asset-version.mjs';
+import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
 
@@ -41,7 +42,7 @@ const aliases = {
 
 export function renderSports() {
   const locales = Object.fromEntries(I18N_LANGS.filter(l => l.code !== 'en').map(({ code }) =>
-    [code, readFileSync(new URL(`../i18n/${code}.json`, import.meta.url), 'utf8')]));
+    [code, siteLocale('sports', readFileSync(new URL(`../i18n/${code}.json`, import.meta.url), 'utf8'))]));
   const styles = readFileSync(new URL('./shell.css', import.meta.url), 'utf8') + renderI18nCss() + chartHoverCss + renderSportsCss();
   const app = `(() => {
   "use strict";
