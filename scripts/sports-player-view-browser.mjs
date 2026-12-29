@@ -91,7 +91,7 @@ const slates = Object.fromEntries(Object.keys(STATS).map((s) => [s, slate(s)]));
 // Baseball has no game ahead in the fixture: the page without any posted line.
 assert(slates.nba.rows.length > 20 && slates.nfl.rows.length > 4 && slates.soccer.rows.length > 4 && !slates.mlb.rows.length, 'the made-up slates');
 const wrongDay = [];
-let slowBooks = null;
+let slowBooks = null, slowLines = null;
 const PRICES = [['draftkings', 0, -118, -112, 0.51], ['fanduel', 0, -125, -105, 0.54], ['betmgm', 1, 105, -135, 0.45], ['pinnacle', 0, -120, -102, 0.53], ['betrivers', 0, -150, 115, 0.58]];
 function grid(sport, player) {
   return { state: 'ok', sport, updated_utc: '2026-11-02T17:37:00Z', since: '2026-10-03', note: '', players: slates[sport].rows.filter((r) => String(r.p) === String(player)).map((r) => ({ date: r.start.slice(0, 10), game_id: r.g, player_id: r.p, stat: r.s,
@@ -115,7 +115,7 @@ const server = createServer(async (req, res) => {
     query.action = 'me'; req.query = query; req.headers['x-forwarded-proto'] = 'http';
     if (query.sports && fail.has(query.sports)) return json({ error: 'made-up failure' }, 500);
     const owner = String(req.headers.cookie || '').includes(SESSION_COOKIE);
-    if (owner && query.sports === 'lines') { const s = slates[query.sport]; return json({ sport: query.sport, state: s.rows.length ? 'ok' : 'needs_refresh', generated_utc: '2026-11-02T17:37:00Z', saved: { age_minutes: 23 }, games: s.games, stats: STATS[query.sport], stat_order: STATS[query.sport], rows: s.rows, sources: { lines: 'ok' }, team_names: {} }); }
+    if (owner && query.sports === 'lines') { await slowLines; const s = slates[query.sport]; return json({ sport: query.sport, state: s.rows.length ? 'ok' : 'needs_refresh', generated_utc: '2026-11-02T17:37:00Z', saved: { age_minutes: 23 }, games: s.games, stats: STATS[query.sport], stat_order: STATS[query.sport], rows: s.rows, sources: { lines: 'ok' }, team_names: {} }); }
     // One stored day is asked for: the next game's date in New York.
     if (owner && query.sports === 'book-grid') {
       const mine = slates[query.sport].rows.find((r) => r.p === query.player), day = mine && new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(mine.start));
@@ -306,6 +306,28 @@ try {
     await page.locator(V + '[data-sp-part="cv-chart"]').filter({ hasText: 'Line 12.5' }).waitFor();
     same([await box.inputValue(), errors], ['12.5', []], 'the typed line survives a late read');
     await context.close();
+  }
+  // "Player cards", then a player opened by hand while the lines still load:
+  // his page stays open and the strip is drawn. Closed again, nothing opens.
+  for (const stays of [true, false]) {
+    let linesGo; slowLines = new Promise((r) => { linesGo = r; });
+    const { page, context, errors } = await open({ width: 1440, theme: 'dark', saved: 'card', url: '/?tab=sports-nba' }), R = '#sports-nba-root ', V = R + '.sp-cv ';
+    await page.locator(R + '[data-sp-cv-open]').click();
+    await page.locator(R + '[data-sp-part="cv-say"]').filter({ hasText: 'Finding players' }).waitFor();
+    await page.locator(R + '[data-sp-view="players"]').first().click();
+    const row = page.locator(R + '[data-sp-part="lead-body"] [data-sp-player]').first();
+    await row.waitFor();
+    const id = await row.getAttribute('data-sp-player');
+    await row.click();
+    await page.locator(V + '.sp-pp-name').waitFor();
+    if (!stays) await page.locator(R + '[data-sp-close="player"]').first().click();
+    const read = page.waitForResponse((r) => r.url().includes('sports=lines'));
+    linesGo(); await read; await page.waitForTimeout(400);
+    const at = new URL(page.url()).searchParams.get('player');
+    if (stays) same([at, await page.locator(V + '[data-sp-cv-player]').count() > 0], [id, true], 'opened by hand while the lines load: he stays, with the strip');
+    else same([at, await page.locator(V).count()], [null, 0], 'closed again before the lines came: no player opens by itself');
+    same(errors, [], 'no page error with late lines');
+    slowLines = null; await context.close();
   }
   same(wrongDay, [], 'the books are read for the next game’s day only');
 console.log(`Sports card view browser: ${checks} checks passed. Pictures in ${output}.`);

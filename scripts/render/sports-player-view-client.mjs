@@ -27,7 +27,12 @@ export function sportsCardViewFactory(host, doc, H) {
     mode = next === 'card' ? 'card' : 'classic';
     try { host.localStorage.setItem(KEY, mode); } catch (_) {}
   }
-  const toggleHtml = () => H.seg('data-sp-pview', VIEWS, on() ? 'card' : 'classic', 'Player page layout');
+  // Drawn on every player page: once one is open, "Player cards" has nothing
+  // left to open when the lines arrive.
+  function toggleHtml() {
+    want = null;
+    return H.seg('data-sp-pview', VIEWS, on() ? 'card' : 'classic', 'Player page layout');
+  }
 
   // Kept while moving from player to player: the side, the span of games and
   // the open panel. The typed line, season and team belong to one player.
@@ -459,7 +464,7 @@ export function sportsCardViewFactory(host, doc, H) {
   }
   // The strip once the saved props board is in.
   function linesReady(page, lg) {
-    if (want === lg) { want = null; openFirst(page, lg); return; }
+    if (want === lg && !league(lg).playerId) { want = null; openFirst(page, lg); return; }
     if (!on() || state.page !== page || !league(lg).playerId) return;
     const el = H.part(page, 'cv-strip'), strip = stripHtml(lg);
     if (el) { put(page, 'cv-strip', strip); el.hidden = !strip; const card = el.closest('.sp-cv'); if (card) card.classList.toggle('has-strip', !!strip); }
