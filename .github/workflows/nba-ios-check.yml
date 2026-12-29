@@ -19,7 +19,7 @@ jobs:
       - name: Install WebKit
         run: |
           npm install --prefix "$RUNNER_TEMP/test" --no-audit --no-fund playwright@1.64.1
-          "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps webkit
+          "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps webkit chromium
           echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/test/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
       - name: Render the simulated boards
         run: |
@@ -35,5 +35,14 @@ jobs:
               Path('scripts/'+name+'-ios.mjs').write_text(pre+tail.replace('/*cookie*/',extra).replace('/*routes*/',routes).replace('/*board*/',str(int(name=='board'))))
           PY
           cp sports/public/favicon.svg sports/public/fixture.svg
-          node scripts/board-ios.mjs
+          node scripts/board-ios.mjs || BOARD_FAILED=1
           node scripts/player-ios.mjs
+          test -z "$BOARD_FAILED"
+      - name: Browser regression
+        if: always()
+        run: |
+          npm run test:sites
+          node scripts/sports-props-browser.mjs &
+          PID=$!
+          node scripts/sports-browser.mjs
+          wait "$PID"

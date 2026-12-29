@@ -73,6 +73,7 @@ export function sportsFactory(host, doc, options) {
 
   const nbaView = options?.nbaWorkspace?.({ escape, label, league, api,
     time: iso => fmtWhen(iso, zone()), season: y => seasonLabel('nba', y) });
+  const plays = options?.nbaPlays?.({ escape, label, playerLink, league, hitDistribution:options.oddsCalc.hitDistribution, add:addNBAPlays });
   let nbaControls;
   function playerLink(lg, p, quote) {
     const nba = lg === 'nba' && nbaView;
@@ -466,9 +467,30 @@ export function sportsFactory(host, doc, options) {
   function nbaSlatePayoutHtml(day, R) {
     if (!R.pair_id) return '';
     const d = nbaPayoutState(R.pair_id), value = d.value ?? R.payout?.multiplier ?? '';
-    return '<div data-sp-slate-check="' + R.pair_id + '"><label>Actual 2-pick Power payout (× total return) <input type="number" min="1.01" max="100" step="0.01" inputmode="decimal" data-sp-slate-payout="' + R.pair_id + '" value="' + escape(value) + '" placeholder="From your app"></label> ' +
+    return '<div data-sp-slate-check="' + R.pair_id + '"><label>Actual 2-pick Power payout (× total return) <input type="number" min="1.01" max="100" step="0.01" inputmode="decimal" data-sp-slate-payout="' + R.pair_id + '" value="' + escape(value) + '" placeholder="Payout ×"></label> ' +
       '<button type="button" class="sp-btn" data-sp-slate-check-payout="' + R.pair_id + '" data-sp-slate-day="' + day + '"' + (nbaSlateExpired(R) || d.pending ? ' disabled' : '') + '>' + (d.pending ? 'Checking…' : 'Check payout & rank') + '</button>' +
       '<p class="sp-note" data-sp-slate-ev role="status">' + escape(d.error || nbaSlateEV(R)) + '</p></div>';
+  }
+  function addNBAPlays(picks, payouts, expires) {
+    const d = draft(), games = league('nba').board?.games || [];
+    if (payouts && d.legs.length) return 'Your draft already has picks. Save or clear it before opening this Flex entry.';
+    if (d.legs.length + picks.length > MAX_PICKS) return 'The entry already has six picks.';
+    if (picks.some(p => d.legs.some(l => l.sport === 'nba' && l.game_id === p.game_id && l.player_id === p.player_id && l.stat === p.stat)))
+      return 'That player and stat are already in Pick Builder.';
+    const legs = picks.map(p => {
+      const g = games.find(game => game.game_id === p.game_id);
+      return { sport:'nba', player_id:p.player_id, player_name:p.player_name, team:p.team, game_id:g.game_id,
+        matchup:g.away_team + '@' + g.home_team, game_start_utc:g.start_utc, stat:p.stat, side:p.side,
+        threshold:p.threshold, offer_type:'standard', probability:p.low, probability_source:'book' };
+    });
+    if (!d.legs.length) { d.operator = 'prizepicks'; d.format = payouts ? 'flex' : 'power'; delete d.promo; }
+    d.legs.push(...legs);
+    d.payouts = payouts || {};
+    delete d.payout_quote;
+    if (payouts) d.payout_quote = { signature:payoutSignature(d), expires_utc:new Date(expires).toISOString() };
+    pb.evaluation = null;
+    saveDraft();
+    if (payouts) options.go(BUILDER);
   }
   function nbaSlateHtml(day) {
     const S = nbaSlateRow(day), focused = day.startsWith('opportunity_');
@@ -480,17 +502,16 @@ export function sportsFactory(host, doc, options) {
     return '<section class="sp-nba-pair sp-slate" data-sp-slate="' + day + '"><h4>' + (focused ? 'Rebounds &amp; assists picker' + (best ? ' · best checked value' : '') :
       best ? 'Best value among checked pairs' : 'Best two-player pair across the slate') + '</h4>' +
       (focused ? '<p class="sp-note">Uses rebound chances and potential assists, conversion rates, and confirmed playing roles. The tracking model and sportsbook comparison must favor the same side.</p>' : '') +
-      '<p class="sp-note">Compared ' + S.eligible_count + ' supported standard and Goblin selections. ' + (S.payout_checked_count || 0) + ' pairs have current app payouts. Expected value ranks checked pairs; hit probability breaks ties.</p>' +
-      (!best && S.picks.length === 2 ? '<p class="sp-note">Check the actual payout to evaluate this research pair.</p>' : '') +
+      '<p class="sp-note">' + S.eligible_count + ' eligible lines · ' + (S.payout_checked_count || 0) + ' pairs priced</p>' +
       (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + (p.player_id ? playerLink('nba', p, p) : escape(p.player_name)) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> ' + (OFFER_TEXT[p.offer_type] ? lineBadge(p.offer_type) : '<span class="sp-muted">Standard</span>') + '<br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p>' + aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
         (stale ? '<p role="status">' + (league('nba').props?.saved ? 'These prices have run out. Press Refresh lines & injuries before adding this pair.' : 'Updating lines & injuries. Previous pair shown; wait for fresh inputs before adding.') + '</p>' : '') + nbaSlatePayoutHtml(day, primary) +
-        '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '"' + (stale ? ' disabled' : '') + '>Add both to Pick Builder</button><p class="sp-note">Adds the exact lines and available market chances. A checked payout carries into an empty entry. Save in Pick Builder to track the combination; the standard per-game record remains separate.</p>' :
+        '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '"' + (stale ? ' disabled' : '') + '>Add both to Pick Builder</button><p class="sp-note">Only an empty entry can carry over a checked payout. Save in Pick Builder to track this pair separately.</p>' :
         '<p role="status">Pass. ' + (focused ? 'Fewer than two players from different teams cleared the lineup, market and tracking checks.' : 'Fewer than two players from different teams cleared the lineup and market checks.') + '</p>') +
       (others.length ? '<details><summary>Compare more pairs (' + others.length + ')</summary>' + others.map((R) => '<section class="sp-nba-pair" data-sp-slate-alternative="' + R.pair_id + '"><p>' + R.picks.map((p) => '<b>' + escape(nbaOfferLabel(p)) + '</b>').join('<br>') + '</p><p>Both hit: ' + nbaPct(R.pair.low) + '–' + nbaPct(R.pair.high) + (R.pair.probability != null ? ' · central ' + nbaPct(R.pair.probability) : '') + '</p>' + nbaSlatePayoutHtml(day, R) + '<button type="button" class="sp-btn" data-sp-slate-add="' + day + '" data-sp-slate-pair-id="' + R.pair_id + '"' + (nbaSlateExpired(R) ? ' disabled' : '') + '>Add both to Pick Builder</button></section>').join('') + '</details>' : '') +
       (S.offers?.length ? '<details><summary>Compare your own two-player pair</summary><p class="sp-note">Search all supported offers for this day. Enter the exact two-pick Power payout shown by PrizePicks.</p>' + [0, 1].map((i) => '<label>Player ' + (i + 1) + '<input type="search" data-sp-slate-search="' + day + '-' + i + '" placeholder="Search player, stat or Goblin" value="' + escape(D.search[i]) + '"><select data-sp-slate-offer="' + day + '-' + i + '">' + nbaSlateOptions(day, i) + '</select></label>').join('') + '<label>Actual total payout (×) <input type="number" min="1.01" max="100" step="0.01" data-sp-slate-custom-payout="' + day + '" value="' + escape(D.value) + '"></label><button type="button" class="sp-btn" data-sp-slate-custom-check="' + day + '"' + (D.pending ? ' disabled' : '') + '>Check payout & compare</button><p role="status">' + escape(D.error || '') + '</p></details>' : '') +
-      '<p class="sp-note">Enter the total payout shown in PrizePicks for each exact pair; Goblin payouts vary by combination. Value estimates count both picks winning; refunds for pushes or voids are not modeled. Confirmations expire after five minutes or tipoff, and changing either selection requires a new payout.</p></section>';
+      '<details><summary>Payout rules</summary><p class="sp-note">Use the total PrizePicks payout for this exact pair. Goblin payouts vary. Estimates count both picks winning and exclude refunds. A new quote is required after five minutes, at tipoff or if either selection changes.</p></details></section>';
   }
   function checkNBASlatePayout(page, day, id) {
     const R = nbaSlateRow(day, id), D = id ? nbaPayoutState(id) : nbaSlateDraft(day);
@@ -524,7 +545,7 @@ export function sportsFactory(host, doc, options) {
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
-    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">' + (P.saved ? 'Prices checked at ' + escape(fmtClock(P.saved.saved_utc, zone())) + '. Refresh lines & injuries to check them again; adding or evaluating waits for that.' : 'Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.') + '</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
+    return '<div class="sp-props">' + (stale ? '<p class="sp-prop-empty">' + (P.saved ? 'Prices checked at ' + escape(fmtClock(P.saved.saved_utc, zone())) + '. Refresh lines & injuries to check them again; adding or evaluating waits for that.' : 'Updating lines & injuries. Previous analysis shown; adding or evaluating waits for fresh inputs.') + '</p>' : '') + (game.weather ? '<p class="sp-note sp-wx-board">Weather: ' + wxTagHtml(game.weather) + ' Open the game for the forecast and how both teams and their players did in games like it.</p>' : '') + picks + (lg === 'nba' && plays ? plays.more(g,G.picks || []) : '') + (lg === 'nba' && !focused ? nbaPairHtml(G, P) : '') + (G.message ? '<p class="sp-prop-empty">' + escape(G.message) + '</p>' : '') + availability +
       (picks ? '<p class="sp-note">Individual picks. Same-game outcomes are linked; use Pick Builder to evaluate an entry with its actual payout.</p>' : '') + '</div>';
   }
   function gameRow(g, tz, selected, lg) {
@@ -545,10 +566,10 @@ export function sportsFactory(host, doc, options) {
     const groups = [['today', 'Today'], ['tomorrow', 'Tomorrow']];
     const tf = boardTeams(lg, L.query), keep = (g) => !tf || tf.some((t) => t === fold(g.away_team) || t === fold(g.home_team));
     const filterNote = tf ? '<p class="sp-note">Showing games with ' + tf.map((t) => team(t)).join(', ') + '. <button type="button" class="sp-link" data-sp-search-clear>Show every game</button></p>' : '';
-    return (lg === 'nba' && nbaView ? nbaView.board(games.filter(keep)) : '') + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
+    return (lg === 'nba' && nbaView ? nbaView.board(games.filter(keep),plays) : '') + propsHeader(lg) + filterNote + groups.map(([day, name]) => {
       const list = games.filter((g) => g.day === day && keep(g));
       return '<div class="sp-day-group"><h4>' + name + ' <span>' + escape(fmtDay(L.board.window[day])) + '</span></h4>' +
-        (lg === 'nba' && list.length ? nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
+        (lg === 'nba' && list.length ? ((!tf && plays?.flex(day)) || '') + nbaSlateHtml(L.nbaStatPicker === 'opportunity' ? 'opportunity_' + day : day) : '') + (list.length ? '<ul class="sp-games">' + list.map((g) => gameRow(g, tz, g.game_id === L.gameId, lg)).join('') + '</ul>' : '<p class="sp-muted sp-none">No games.</p>') + '</div>';
     }).join('');
   }
 
@@ -1586,7 +1607,7 @@ export function sportsFactory(host, doc, options) {
     return '<h5>Last games</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th>Date</th><th>Game</th><th>Result</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') +
       ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' +
       list.map((g) => '<tr' + (g.played ? '' : ' class="sp-dnp"') + '><td>' + escape(fmtDay(g.date)) + '</td><td>' + (g.home ? 'vs ' : '@ ') + team(g.opponent) + (g.played ? '' : ' <span class="sp-muted">did not play</span>') + '</td><td>' + resultHtml(g) + '</td>' +
-        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n" data-stat="' + escape(SHORT[st] || st) + '">' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n" ' + (lg === 'nba' ? 'data-stat="' + escape(SHORT[st] || st) + '"' : '') + '>' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   }
   function upcomingHtml(P, lg) {
     const U = P.upcoming || [];
@@ -4946,7 +4967,7 @@ export function sportsFactory(host, doc, options) {
     if (!el || state.bound[page]) return;
     state.bound[page] = true;
     const lg = leagueOf(page);
-    if (lg === 'nba' && nbaView) nbaControls = nbaView.bind(el);
+    if (lg === 'nba' && nbaView) { nbaControls = nbaView.bind(el); plays?.bind(el); }
     el.addEventListener('keydown', (event) => {
       const ct = event.target && event.target.closest ? event.target.closest('[data-sp-calc-tab]') : null;
       if (ct && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) >= 0) {

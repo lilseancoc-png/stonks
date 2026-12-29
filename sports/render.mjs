@@ -9,6 +9,7 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
+import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
 
 import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scripts/render/i18n-client.mjs';
@@ -53,6 +54,7 @@ export function renderSports() {
   ${chartHoverJs}
   (${startSports.toString()})(${sportsFactory.toString()}, {
     nbaWorkspace: ${nbaWorkspace.toString()},
+    nbaPlays: ${nbaPlays.toString()},
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
     statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},

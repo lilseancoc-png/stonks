@@ -237,7 +237,7 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-data-chip i { flex:none }
   #sports-nba-root .sp-state-ok i { color:var(--pos) }
   #sports-nba-root .sp-league-nav { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; margin-bottom:10px; position:relative }
-  #sports-nba-root .sp-league-nav .sp-seg { flex-wrap:nowrap; padding:0; background:none; border:0; gap:4px; width:100%; scroll-padding:8px; overscroll-behavior-x:contain }
+  #sports-nba-root .sp-league-nav .sp-seg { mask-image:linear-gradient(to left, transparent, black 22px); flex-wrap:nowrap; padding:0 22px 0 0; background:none; border:0; gap:4px; width:100%; scroll-padding:8px; overscroll-behavior-x:contain }
   #sports-nba-root .sp-league-nav .sp-seg button { font-size:14px; padding:0 11px; border-radius:9px }
   #sports-nba-root .sp-league-nav button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); box-shadow:none }
   #sports-nba-root .sp-nav-edit { position:absolute; top:0; right:0; z-index:4 }
@@ -402,4 +402,44 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   .nb-overview table { font-size:12px }
   .nb-overview :is(th,td) { padding-inline:2px }
   .nb-title h4 { font-size:14px }
+}
+
+/* NBA offers and payout check. Prices belong to a specific set of legs. */
+.nb-offers,.nb-flex { background:var(--nb-panel); padding:16px; margin:10px 0; border:1px solid var(--border); border-radius:14px; font-variant-numeric:tabular-nums }
+.nb-flex-head,.nb-flex-head > div,.nb-offer { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.nb-flex-head h4 { margin:0; font-size:16px }
+.nb-flex-head button { width:44px; height:44px; background:var(--nb-field); border:1px solid var(--border); font-size:14px }
+.nb-flex-head button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:var(--accent) }
+.nb-offer { border-top:1px solid var(--border); padding:9px 0; gap:12px }
+.nb-offer > div { min-width:0; flex:1 }
+.nb-offer strong { color:var(--nb-hit); font-size:15px }
+.nb-offer small { margin-left:40px; font-size:13px; display:block; color:var(--muted-strong) }
+.nb-offer button[data-nb-extra] { width:44px; height:44px; font-size:20px; padding:0 }
+.nb-flex summary,.nb-offers summary { cursor:pointer; color:var(--accent); padding-block:11px; font-size:14px; font-weight:600 }
+.nb-tiers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; max-width:440px; margin-bottom:12px }
+.nb-tiers label { display:grid; gap:4px; font-size:13px; font-weight:650 }
+.nb-tiers input { width:100%; min-width:0 }
+.nb-tiers small { font-size:11px; color:var(--muted-strong); font-weight:400 }
+.nb-flex [role=status]:not(:empty),.nb-offers [role=status]:not(:empty) { padding-block:10px; font-size:14px }
+.nb-flex .sp-btn { min-height:44px; margin-block:4px; margin-right:6px }
+@media(max-width:720px) {
+  .nb-offers,.nb-flex { padding:12px }
+  .nb-flex-head { flex-wrap:wrap }
+  .nb-flex-head > div { gap:3px }
+  .nb-offer { padding-block:7px; gap:7px }
+  #sports-nba-root .nb-offer button[data-sp-player] { font-size:14px }
+  .nb-offer small { margin-left:0 }
+  .nb-tiers input { padding:6px }
+  .nb-overview .nb-ranks { white-space:nowrap; overflow-wrap:normal; font-size:12px }
+  .nb-ranks .nb-meter { width:auto; min-width:48px }
+  .nb-ranks th:nth-child(3) { white-space:normal }
+  #sports-nba-root input[type=number] { appearance:textfield }
+  #sports-nba-root input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0 }
+  #sports-nba-root .sp-nba-pair input[type=number] { width:130px }
+  #sports-nba-root .sp-nba-pair > details { margin-top:0 }
+  #sports-nba-root .sp-nba-pair summary { padding-block:11px; min-height:44px; cursor:pointer; font-size:13px }
+  #sports-nba-root .sp-nba-pair { margin-bottom:10px }
+  #sports-nba-root .sp-nba-pair .sp-btn { margin-block:6px }
+  #sports-nba-root .sp-nba-pair [data-sp-slate-check] label { display:grid; grid-template-columns:minmax(0,1fr) auto }
+  #sports-nba-root .nb-plot .nb-game { min-width:0 }
 }

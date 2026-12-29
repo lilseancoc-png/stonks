@@ -28,7 +28,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       (src ? '<img alt="" referrerpolicy="no-referrer" decoding="async" loading="' + (size === 'nb-hero' ? 'eager' : 'lazy') + '" src="' + src + '">' : '') +
       (size ? logo(p.team) : '') + '</span>';
   }
-  function board(games) {
+  function board(games, plays) {
     const l = L(), players = new Map();
     for (const g of games) {
       const snapshot = l.props?.games?.find(x => x.game_id === g.game_id);
@@ -37,6 +37,12 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       for (const pick of scan.picks || []) {
         if (!pick.player_id || !n(pick.threshold) || players.has(pick.player_id)) continue;
         players.set(pick.player_id,pick);
+      }
+    }
+    if (plays) {
+      const visible = new Set(games.map(g => g.game_id));
+      for (const day of ['today','tomorrow']) for (const pick of plays.poolFor(day)) {
+        if (visible.has(pick.game_id) && !players.has(pick.player_id)) players.set(pick.player_id,pick);
       }
     }
     if (!players.size) return '';
