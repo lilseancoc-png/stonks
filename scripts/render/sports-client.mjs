@@ -109,7 +109,11 @@ export function sportsFactory(host, doc, options) {
       if (binary && res.ok) { if (!res.headers.get('content-type')?.includes('application/gzip')) throw new Error('Unexpected research download'); return res.blob(); }
       return res.json().catch(() => null).then((data) => {
       const reason = data && typeof data.error === 'string' ? data.error : '';
-      if (res.status === 401 || (res.status === 403 && (!body || /unavailable for this session/.test(reason)))) throw Object.assign(new Error('signed-out'), { code: 'auth' });
+      // A same-origin write check also returns 403. It does not end a session.
+      if (res.status === 401 || (res.status === 403 && reason === 'Sports is unavailable for this session')) {
+        options.onSessionExpired?.();
+        throw Object.assign(new Error('signed-out'), { code: 'auth' });
+      }
       if (res.status === 404 && !body) throw Object.assign(new Error('not found'), { code: 'missing' });
       if (!res.ok) throw Object.assign(new Error(reason || 'HTTP ' + res.status), { status: res.status, detail: reason });
       if (!data || data.schema_version !== 1) throw new Error('Unexpected Sports response');

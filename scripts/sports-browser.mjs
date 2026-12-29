@@ -1,4 +1,4 @@
-// Sports pages in a real browser: an Owner sees the Sports group and all three
+// Sports pages in a real browser: an Owner sees the Sports navigation and all five
 // pages at desktop and phone widths in both themes; a signed-out visitor and a
 // non-Owner never see the group, a pane or a Sports request. Screenshots go to
 // QA_OUTPUT (default: a temp folder). Needs Playwright (PLAYWRIGHT_MODULE).
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { store } from '../lib/datastore.mjs';
 import { SESSION_COOKIE, signSession } from '../lib/session.mjs';
-import authHandler from '../api/auth/[action].js';
+import authHandler from '../sports/api/auth/[action].js';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { NFLVERSE_URLS, NFL_SOURCE } from '../lib/sports/nflverse.mjs';
 import { GAMES, PLAYERS, WEEK_2025, WEEK_2026, SNAPS_2026, INJURIES_2026 } from './fixtures/sports-nfl.mjs';
@@ -30,7 +30,7 @@ import { SOCCER_SOURCE } from '../lib/sports/espn-soccer.mjs';
 import { mlbFiles, socFiles } from './fixtures/sports-mlb-soccer.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../sports/public/', import.meta.url)));
 const now = new Date('2026-11-02T18:00:00Z');
 process.env.PRIVATE_DATA_ENABLED = '1';
 process.env.SESSION_SECRET = 'sports-browser-fixture-only';
@@ -209,7 +209,7 @@ const RANGE_FIXTURE = await (async () => {
 try {
   for (const role of ['anonymous', 'member', 'owner']) for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
-    if (role !== 'anonymous') await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ sub: 'fixture-' + role, tr: role === 'owner', tp: role === 'owner' }), url: base, httpOnly: true }]);
+    if (role !== 'anonymous') await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ site: 'sports', sub: 'fixture-' + role, tr: role === 'owner', tp: role === 'owner' }), url: base, httpOnly: true }]);
     const page = await context.newPage(), errors = [], requests = [];
     await page.clock.install({ time: now });
     await page.addInitScript((t) => localStorage.setItem('stonks-theme', t), theme);
@@ -880,7 +880,7 @@ try {
         assert(!requests.some((u) => /prizepicks|betr\.app|sportsbook|odds/i.test(new URL(u).hostname)), 'no request leaves the site');
         checks += 18;
       }
-      assert.equal(await page.locator('[data-nav-group="sports"]').isVisible(), width > 760 ? true : await page.locator('[data-nav-group="sports"]').isVisible());
+      assert(await page.locator('[data-nav-group="sports"]').isVisible(), 'Sports navigation visible at ' + width);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (id === 'sports-nfl') await page.screenshot({ path: resolve(output, `${id}-log-${width}-${theme}.png`), fullPage: true, animations: 'disabled' });
       assert(overflow <= 1, id + ' has no sideways scroll at ' + width);

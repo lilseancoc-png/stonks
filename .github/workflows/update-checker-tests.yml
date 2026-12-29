@@ -2,7 +2,7 @@ name: Update Checker verification
 on:
   pull_request:
   push:
-    branches: [main, Update-Checker]
+    branches: [main, Update-Checker, mingstreet-sports-preview]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,7 @@ jobs:
           npm run test:owner-brief
           npm run test:site-catalog
           npm run test:api
+          npm run test:sites
           npm run test:contact
           npm run test:sports
           npm run test:picks-outcomes
@@ -201,3 +202,42 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/track-rule-dots-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/stale-ticker-copy-browser.mjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/checker-browser/node_modules/playwright/index.mjs" node scripts/site-ui-browser.mjs
+
+  split-preview:
+    if: github.ref == 'refs/heads/mingstreet-sports-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify both builds and the separate API surfaces
+        run: |
+          node scripts/prepare-vercel.mjs
+          npm run build:sports
+          npm run test:sites
+      - name: Exercise Linux schedules and local mock servers
+        run: |
+          npm run test:workflow-schedules
+          node scripts/collect-or-lose-smoke.mjs
+          node scripts/site-down-smoke.mjs
+      - name: Install the browser for fixture checks
+        if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/split-browser" --no-audit --no-fund playwright@1.64.1
+          "$RUNNER_TEMP/split-browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/split-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Check all Sports pages on desktop and mobile
+        if: always()
+        run: npm run test:sports-browser
+      - name: Check the Sports props board
+        if: always()
+        run: npm run test:sports-props-browser
+      - name: Check Stocks workspaces and navigation
+        if: always()
+        run: node scripts/mission-control-browser.mjs

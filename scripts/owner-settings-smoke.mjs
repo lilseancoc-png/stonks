@@ -194,8 +194,9 @@ eq(runtimeEnvOverrides({ values: { MCP_ENABLED: false, WEBULL_MIRROR: false, CON
   eq(siteSwitches.filter((k) => offAll[k] == null), [], "every site switch turns its feature off");
   // And every one reaches the request (the sports market check is read by the data job instead).
   const apiSrc = readFileSync(new URL("../api/auth/[action].js", import.meta.url), "utf8");
+  const sportsSrc = readFileSync(new URL("../sports/api/auth/[action].js", import.meta.url), "utf8");
   const keysBlock = /const SITE_SWITCH_KEYS = \[([\s\S]*?)\];/.exec(apiSrc)?.[1] || "";
-  eq(siteSwitches.filter((k) => k !== "SPORTS_MARKET_CHECK" && !keysBlock.includes(`"${k}"`)), [], "every request-time site switch is in SITE_SWITCH_KEYS");
+  eq(siteSwitches.filter((k) => k !== "SPORTS_MARKET_CHECK" && !(k.startsWith("SPORTS_") ? sportsSrc : keysBlock).includes(`"${k}"`)), [], "every request-time site switch is in SITE_SWITCH_KEYS");
 }
 
 // --- storage / access ---------------------------------------------------------------------
@@ -228,7 +229,7 @@ out = await call("DELETE"); eq(out.statusCode, 405, "method");
 out = await call("POST", { act: "set", values: { PICKS_COUNT: 2 } }, owner, "https://evil.test"); eq(out.statusCode, 403, "cross-site POST refused");
 out = await call("POST", { act: "set", values: { PICKS_COUNT: 99 } }); eq(out.statusCode, 400, "bad value refused"); ok(!mem.has(OWNER_SETTINGS_KEY), "nothing stored on a bad value");
 out = await call("POST", { act: "set", values: { SELF_TUNE: "off" } }); eq(out.statusCode, 400, "confirm needed"); ok(out.body.needsConfirm, "needsConfirm flag");
-out = await call("GET"); eq(out.statusCode, 200, "owner GET"); eq(out.body.settings.length, OWNER_SETTINGS.length, "catalog returned");
+out = await call("GET"); eq(out.statusCode, 200, "owner GET"); eq(out.body.settings.length, OWNER_SETTINGS.filter(d => !d.key.startsWith("SPORTS_")).length, "stock catalog returned");
 const prevMcp = process.env.MCP_ENABLED;
 out = await call("POST", { act: "set", values: { PICKS_COUNT: 2, MCP_ENABLED: false } });
 eq(out.statusCode, 400, "big-impact switch refused without confirm"); ok(out.body.needsConfirm && !mem.has(OWNER_SETTINGS_KEY), "nothing stored before the are-you-sure");

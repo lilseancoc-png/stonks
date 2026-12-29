@@ -298,7 +298,7 @@ ok(bookGridOn({}) && underdogOn({}) && payoutCompareOn({}) && bookStudyOn({}) &&
 ok(!bookGridOn({ SPORTS_BOOK_GRID: '0' }) && !underdogOn({ SPORTS_UNDERDOG: '0' }) && !payoutCompareOn({ SPORTS_PAYOUT_COMPARE: '0' }) && !bookStudyOn({ SPORTS_BOOK_STUDY: '0' }) && bookRecalOn({ SPORTS_BOOK_RECAL: '1' }), '0 turns each off; 1 turns recalibration on');
 const keys = ['SPORTS_BOOK_GRID', 'SPORTS_UNDERDOG', 'SPORTS_PAYOUT_COMPARE', 'SPORTS_BOOK_STUDY'];
 ok(keys.every((k) => OWNER_SETTINGS.some((s) => s.key === k && s.scope === 'site')), 'each is an Owner Settings site switch');
-const api = readFileSync(new URL('../api/auth/[action].js', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../sports/api/auth/[action].js', import.meta.url), 'utf8');
 ok(keys.every((k) => new RegExp(`SITE_SWITCH_KEYS = \\[[^\\]]*"${k}"`).test(api)), 'and reaches the request (SITE_SWITCH_KEYS)');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_UNDERDOG'/.test(readFileSync(new URL('./refresh-sports-props.mjs', import.meta.url), 'utf8')), 'the props scan reads SPORTS_UNDERDOG');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_BOOK_STUDY'/.test(readFileSync(new URL('./sports-ingest.mjs', import.meta.url), 'utf8')), 'the data job reads SPORTS_BOOK_STUDY');

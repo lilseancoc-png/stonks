@@ -7,6 +7,11 @@ request-time application), `scripts/render/owner-settings-client.mjs` (page),
 `api/auth/[action].js` action `owner-settings`, `scripts/owner-settings-env.mjs`
 (build preload). Test: `npm run test:owner-settings`.
 
+The [Sports site](sports-deployment.md) has its own Settings dialog and owner
+session. Stocks and Sports share the underlying file. Each site exposes its
+own settings, editor information and history through its settings route.
+A release on one site preserves values added by a newer version of the other.
+
 ## What can change
 
 The page is laid out like a game's settings menu: tabs down the side (a
@@ -44,7 +49,7 @@ to a default never needs it.
 | Engine hooks | Crowd squeeze veto, crowd lines in the grader, prediction odds in the grader, Cboe put/call source, self-tuning (shadow / off / on) | next Top Picks run; all off by default, each is big impact (confirm). These were refused before 2026-12-07 until the Owner lifted that lock on 2026-11-16 |
 | Account limits | Owner controls (the kill switch for Stop new trades, Avoid, Watch closely, catalysts and the risk dial; off = nothing saved applies, the file is kept), cap on open option premium, daily loss stop, cap per stock across engines, most new trades a day (all 0 = off), cap on open engine stock (`ACCOUNT_LIMIT_SHARES_USD`, $1,000,000 unless set, 0 = off, since 2026-11-23) (strategy engines and the Webull paper mirror; see [owner-controls.md](owner-controls.md)); smallest and largest engine stock order at Webull (`WEBULL_STOCK_MIN_USD` $10,000, `WEBULL_STOCK_MAX_USD` $250,000 since 2026-11-23; Webull paper mirror only, see [webull-paper-controls.md](webull-paper-controls.md) "Stock order range"); the most contracts and premium a Top Pick buys at Webull (`WEBULL_PICKS_MAX_QTY` 1 to 200, default 200, and `WEBULL_PICKS_MAX_PREMIUM_USD` $200,000; a put `WEBULL_PICKS_PUT_MAX_QTY` 100 and `WEBULL_PICKS_PUT_MAX_PREMIUM_USD` $100,000; since 2026-11-23) | engines from the next Top Picks run; the Webull mirror at its next run (it reads the saved value, a Vercel value wins) |
 | Costs | AI budget per trading day (default $6 since 2026-12-07, $4.50 from 2026-12-03, $4 from 2026-11-30), Claude credit per month ($100), who pays for each service (Claude, Gemini, Vercel, Cloudflare R2, GitHub, the domain, other subscriptions) and each plan's price. The budget draws a line and a warning on Owner · Admin → Running costs and is also the build's hard daily dollar cap (bulk calls stop $0.20 short; see [running-costs.md](running-costs.md)). Also edited on the Running costs page itself, through the same history and undo | the page at once; the build saves a copy into `ai-cost-history.json` |
-| Live site | Message box, public MCP tools, Sports, MCP server, intuition journal (`JOURNAL_ENABLED`; off hides the panel, its API and `get_journal`, entries are kept), Sports line history (`SPORTS_LINE_HISTORY`; off stops new steps, stored days stay readable, the hourly props scan reads it from the store), Webull paper mirror | within 30 seconds; these can only turn a feature OFF on top of Vercel |
+| Live site | Message box, public MCP tools, MCP server, intuition journal (`JOURNAL_ENABLED`; off hides the panel, its API and `get_journal`, entries are kept), Sports line history (`SPORTS_LINE_HISTORY`; off stops new steps, stored days stay readable, the hourly props scan reads it from the store), Webull paper mirror | within 30 seconds; these can only turn a feature OFF on top of Vercel |
 | Display (this device) | Theme, text size, layout density, motion, start page | at once, this browser only (`stonks-display-v1` + `stonks-theme` in localStorage, applied by `ownerDisplayBoot` at the top of app.js) |
 | History | The newest 50 changes | |
 
@@ -67,7 +72,7 @@ Picks per run is capped at today's 6 so the AI grader never reads more names.
 
 - `owner-settings.json` (Owner-only, request-time-exclusive: no workflow pushes
   or deletes it) holds only values that differ from the default, plus the
-  newest 50 changes (`{ id, at, by, kind, changes: [{ key, from, to }] }`).
+  newest 50 changes per site (`{ id, at, by, kind, changes: [{ key, from, to }] }`).
   Saves run under the R2 lease `owner-settings`.
 - Requests: `{ act: "set", values, confirm? }`, `{ act: "reset", key }`,
   `{ act: "reset-all" }`, `{ act: "undo", confirm? }` (reverses the newest
@@ -92,7 +97,7 @@ Picks per run is capped at today's 6 so the AI grader never reads more names.
   trades from before this page. The record is never reset.
 - Live site switches: the auth function reads the file (30-second cache per
   warm instance) for `contact`, `contact-inbox`, `webull-mirror`, the MCP
-  routes and `me?sports=`, and forces the env value off on that warm
+  routes and, in the Sports deployment, `me?sports=`. It forces the env value off on that warm
   instance. The forced value stays in place between requests and is put back
   only when the saved settings change (or on a save), so two requests running
   at once never see a half-restored env.

@@ -12,13 +12,13 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 // The saved-board note (2026-12-22) ships with the next site build: until then
 // the committed app.js trails the renderer, and an older page is checked
 // against the served board instead of the note.
-const savedUi = (await readFile(resolve(new URL('..', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-saved');
+const savedUi = (await readFile(resolve(new URL('../sports/public/', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-saved');
 if (!savedUi) console.log('NOTE: the committed app.js has no saved-board note yet (next site build); checking what an older page does with a served board');
 // The refresh-only page (2026-12-24, lib/sports/saved-board.mjs) also ships with
 // the next site build; an older page shows the same reason in its own header.
-const pressUi = (await readFile(resolve(new URL('..', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-needs-refresh');
+const pressUi = (await readFile(resolve(new URL('../sports/public/', import.meta.url).pathname, 'app.js'), 'utf8')).includes('data-sp-needs-refresh');
 let pressOnly = false; // the flows below build on open, as with the switch off
-const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z');
+const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z');
 const at = new Date(now).toISOString(); let serverNow = now;
 const game = { game_id: 'g1', season: 2026, local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'lal', away_team: 'gs', status: 'scheduled' };
 const players = ['One', 'Two', 'Out'].map((n, i) => ({ sport: 'nba', player_id: 'p' + i, name: 'Fixture ' + n, position: 'G', team: i === 1 ? 'gs' : 'lal', provider_ids: { espn: String(i + 1) } }));
