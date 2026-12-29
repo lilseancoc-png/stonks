@@ -1637,7 +1637,7 @@ async function webullMirror(req, res) {
         // is about to sell (2026-12-24, Owner Settings WEBULL_OWNER_ORDERS)?
         if (ot && envOn(process.env.WEBULL_OWNER_ORDERS)) ownerSells = ot.ownerSellReader({ accountId: WEBULL_PAPER_ACCOUNT_ID, record: known });
       }
-      const { summary } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
+      const { summary, marks } = await mirror.runWebullMirror({ client, accountId: WEBULL_PAPER_ACCOUNT_ID, acc, ledger, quoteFn, checkpoint, guard, endOfDayOnly: req.query?.mode === "eod", enginesUnavailable, openGate,
         sizing: mirror.navMirrorSizing({ ...sizing, riskUsd: sizing.riskUsd ?? mirror.DEFAULT_RISK_USD }, ledger, Date.now()), contractCheck: data.contractCheck ? makeContractCheck(client) : null, owner, ownerSells,
         // Exit chase and resting stops (built 2026-12-02, live 2026-12-04): on
         // unless Vercel or the Owner Settings "Live site" tab turns them off.
@@ -1659,12 +1659,16 @@ async function webullMirror(req, res) {
       // record, and the old orders not read yet are read with the calls the run
       // left over. The run is done: a lost lease only means it is not written.
       const found = known ? ownerSells?.updates() || [] : [];
-      if (found.length || handReads) {
+      // An option the Owner held to its expiry leaves Webull without an order:
+      // its last price there closes it in their record (2026-12-29).
+      let aged = known;
+      try { if (known) aged = ot.noteOwnerExpiries(known, marks, Date.now()); } catch { aged = known; }
+      if (found.length || handReads || aged !== known) {
         try {
-          const late = found.length ? ot.applyOrderUpdates(known, found) : known;
+          const late = found.length ? ot.applyOrderUpdates(aged, found) : aged;
           // Not after a slow run: the function stops at 60 seconds.
           const rest = handReads && !summary.skipped && Date.now() - leaseAt < 40000 ? await ot.followOldOrders({ client: handReads.client, accountId: WEBULL_PAPER_ACCOUNT_ID, record: late, ledger, list: false, spare: handReads.left, check: guard }) : { record: late, asked: 0 };
-          if (found.length || rest.asked) { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(rest.record)); }
+          if (found.length || rest.asked || aged !== known) { guard(); await store.rawPut(ot.OWNER_TRADES_KEY, JSON.stringify(rest.record)); }
         } catch (err) { console.error("owner trades update failed", { message: String(err?.message || err) }); }
       }
       // Counts and the session name only (this reply reaches a public log).
