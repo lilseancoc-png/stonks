@@ -1791,12 +1791,15 @@ Rest days in every Sports view count only gaps of 30 days or less; a longer
 gap (the first game of a season) shows as "first game of the season" and
 gives no rest edge.
 
-**Card view (since 2026-12-29, optional; NFL, MLB and soccer).** The Classic /
+**Card view (since 2026-12-29, optional; NBA, NFL, MLB and soccer).** The Classic /
 Card view switch on a player page, or "Player cards" on a sport's page, opens a
 second layout (`sports/player-view.mjs` and `player-view.css`, pasted in by
-`sports/render.mjs`). NBA pages keep their own workspace and do not offer it
-(`cardsFor` in `sports-client.mjs`). The choice is kept on the
+`sports/render.mjs`). The choice is kept on the
 device (`stonks-sports-player-view`); Classic is the default and the off switch.
+On NBA, Classic is the player workspace (`sports/nba.mjs`): the switch sits above
+it, outside its header (`ownPage` in `sports-client.mjs`), and NBA's choice is saved
+apart (`stonks-sports-player-view-nba`), so Card view picked for another sport never
+replaces that page. NBA faces and team logos come from the workspace's own `photo`.
 
 | Part | Reads | Rule |
 |---|---|---|
@@ -1804,15 +1807,16 @@ device (`stonks-sports-player-view`); Classic is the default and the off switch.
 | Line | PrizePicks', else the line most books post, else the half point by his average (marked) | a typed line wins; a line a book took down is not offered |
 | Bars | the player record | green past the line on the chosen side; the outlined box is the count behind it (targets, attempts) only when both share an axis |
 | Place over a bar | `teams` for that game's season | the opponent's place at allowing the stat to his position; 1st = fewest, ties share a place |
-| Hit rates | the player record | hits of all games played, as on the Props board; a tie is in the games and not a hit |
+| Hit rates | the player record | hits of all games played, as on the Props board; a tie is in the games and not a hit. On NBA a game that lands on the line is left out, as on the NBA player page |
 | Odds | `book-grid` for the next game's New York date (one stored day) | prices as posted; an exchange's fee is not taken out, so no price is called best |
 | Right panel | `teams`, the forecast, the last games | a stat allowed under once in three games is never the softest or toughest spot |
 
 Left out because no source we use has it: quarters and halves, photos and
-logos, coverage, alignment, a player rating (our own forecast is shown
+logos outside NBA, coverage, alignment, a player rating (our own forecast is shown
 instead). No AI and no new kind of request; nothing feeds a pick. Server time:
 about one player read and one stored day of lines for each player opened, plus
-one team table a season a visit. Tests: `node scripts/sports-player-view-smoke.mjs`
+one team table a season a visit; on NBA also the stored line history that the
+workspace reads for each player. Tests: `node scripts/sports-player-view-smoke.mjs`
 and, after `node sports/build.mjs`, `node scripts/sports-player-view-browser.mjs`
 (needs `PLAYWRIGHT_MODULE`).
 

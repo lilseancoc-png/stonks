@@ -26,11 +26,15 @@ const S = make({ cardView: sportsCardViewFactory }), V = S.pageTest.cards, T = V
 
 // Off until chosen, kept on this device, and a missing option changes nothing.
 eq(make({}).pageTest.cards, null, 'Sports works without the card view');
-eq(['nba', 'nfl', 'mlb', 'soccer'].filter((lg) => make({ cardView: sportsCardViewFactory, nbaWorkspace }).pageTest.cardsFor(lg)), ['nfl', 'mlb', 'soccer'], 'NBA keeps its own workspace; the others offer the view');
-eq(V.on(), false, 'today’s pages are the default');
-ok(/aria-pressed="true"[^>]*>Classic|Classic/.test(V.toggleHtml()) && /Card view/.test(V.toggleHtml()), 'both layouts are offered');
-T.setMode('card');
-eq([V.on(), saved['stonks-sports-player-view']], [true, 'card'], 'the choice is saved on the device');
+const LEAGUES = ['nba', 'nfl', 'mlb', 'soccer'];
+eq(LEAGUES.filter((lg) => make({ cardView: sportsCardViewFactory, nbaWorkspace }).pageTest.cardsFor(lg)), LEAGUES, 'every sport offers the view');
+eq(LEAGUES.map((lg) => V.on(lg)), [false, false, false, false], 'today’s pages are the default');
+ok(/data-sp-pview="classic" aria-pressed="true"/.test(V.toggleHtml('nfl')) && /Card view/.test(V.toggleHtml('nfl')), 'both layouts are offered');
+T.setMode('card', 'nfl');
+eq([LEAGUES.map((lg) => V.on(lg)), { ...saved }], [[false, true, true, true], { 'stonks-sports-player-view': 'card' }], 'the choice is saved on the device, and NBA keeps its own page');
+T.setMode('card', 'nba'); T.setMode('classic', 'mlb');
+eq([LEAGUES.map((lg) => V.on(lg)), { ...saved }], [[true, false, false, false], { 'stonks-sports-player-view': 'classic', 'stonks-sports-player-view-nba': 'card' }], 'NBA’s choice is a separate one');
+T.setMode('classic', 'nba'); T.setMode('card', 'nfl');
 
 // A tight end: 12 games, a next game, a slip line, five books (one gone).
 const rec = [3, 7, 4, 6, 4, 2, 6, 7, 5, 5, 5, 3], opps = ['sf', 'la', 'chi', 'hou', 'ari', 'no', 'jax', 'tb', 'nyg', 'dal', 'was', 'kc'];
@@ -66,6 +70,21 @@ const win = Object.fromEntries(T.windowsOf(P, 'nfl', 'receptions').map((w) => [w
 eq(win, { season: 9, last: 3, opp: 1, l5: 5, l10: 10, l20: 12 }, 'spans leave out the game he missed');
 ok(/disabled/.test(T.winsHtml({ ...P, games: played.filter((g) => g.season === 2026) }, 'nfl')), 'a span with no games cannot be chosen');
 
+// On NBA the hit rates are the NBA page's own: a game that lands on the line is
+// left out there, so switching layout never changes a rate.
+{
+  const nba = nbaWorkspace({ league: () => ({}), escape: String, label: String, time: String, season: String });
+  const pts = [20, 24, 20, 31, 8, 20, 27, 19, 22, 20, 15, 33, 20, 11, 26, 20, 18, 29, 21, 20, 25, 9];
+  const N = { player: { player_id: '9', name: 'N B', team: 'okc', position: 'G' }, stats: ['points'], context_stats: [], next_game: { game_id: 'n', home_team: 'okc', away_team: 'bos' }, upcoming: [{ game_id: 'n', opponent: 'bos', home: true }],
+    games: pts.map((v, i) => ({ game_id: 'n' + i, season: i < 14 ? 2026 : 2025, season_type: i === 3 ? 'CUP' : 'REG', date: '2026-11-01', team: 'okc', opponent: i % 3 ? 'ny' : 'bos', home: i % 2 === 0, played: i !== 5, stats: i === 5 ? {} : { points: v } })) };
+  const L = S.pageTest.league('nba'); L.playerId = '9'; L.player = N;
+  for (const side of ['over', 'under']) for (const line of [20, 20.5]) {
+    const theirs = nba.data(N, { stat: 'points', side, venue: 'all', range: '10', custom: line }, {}).windows.map((w) => [w.key, w.rows.length, w.hits, w.graded]);
+    const mine = Object.fromEntries(T.windowsOf(N, 'nba', 'points').map((w) => [w.id, T.hitsOf(w.games, 'points', side, line, 'nba')]));
+    eq([['5', 'l5'], ['10', 'l10'], ['20', 'l20'], ['h2h', 'opp'], ['season', 'season']].map(([key, id]) => [key, mine[id].games, mine[id].hits, mine[id].n]), theirs, 'NBA ' + side + ' ' + line + ': the same games and rates as the NBA page');
+  }
+  L.playerId = null; L.player = null;
+}
 // Ranks: 1st = fewest allowed, ties share a place, thirds as on the page.
 const codes = 'ari atl bal buf car chi cin cle dal den det gb hou ind jax kc la lac lv mia min ne no nyg nyj phi pit sea sf tb ten was'.split(' ');
 const teams = codes.map((team, i) => ({ team, games: 13, points_against: 17 + i * 0.3, against: { receptions: 20 + (i % 8), receiving_yards: 200 + i }, against_by: { TE: { receptions: 4 + Math.floor(i / 2) * 0.2, receiving_yards: 40 + i, receiving_tds: 0.3 + (i % 4) * 0.1, targets: 6 + i * 0.1, passing_yards: 0 } } }));
@@ -157,6 +176,20 @@ eq([flat(mp('hits')), flat(mp('pitcher_strikeouts'))], [['hits', 'home_runs'], [
   ok(/No games are stored/.test(T.opponentHtml(none, 'soccer')) && !/undefined|NaN|class="sp-loading"/.test(page0), 'a player with no games is not left loading');
 }
 
+// NBA faces come from the NBA page's own picture helper; the other sports, and
+// a site without that page, show initials.
+{
+  const W = make({ cardView: sportsCardViewFactory, nbaWorkspace }), cards = W.pageTest.cards, face = (site, lg) => {
+    const X = site.pageTest.league(lg);
+    X.playerId = '77'; X.player = { player: { player_id: '77', name: 'Test Guard', team: 'atl', position: 'G' }, stats: ['points'], context_stats: [], upcoming: [], next_game: null, games: [] };
+    X.lines.data = { state: 'ok', games: [], rows: [{ p: '77', n: 'Test Guard', t: 'atl', g: 'g', st: 'points' }] };
+    const out = site.pageTest.cards.html(lg, '', '');
+    return [(out.match(/class="nb-photo/g) || []).length, (out.match(/class="sp-cv-av"/g) || []).length];
+  };
+  eq([face(W, 'nba'), face(W, 'mlb'), face(S, 'nba')], [[2, 0], [0, 2], [0, 2]], 'pictures on NBA, initials elsewhere');
+  ok(!/<nav/.test(cards.html('nba', '', '')), 'the players’ row is not a site menu, so no menu rule hides it on a phone');
+}
+
 // A failed read waits for Try again instead of asking on every redraw.
 ok(/B\.pending \|\| B\.err/.test(sportsCardViewFactory.toString()), 'a failed books read is not repeated by itself');
 
@@ -168,7 +201,7 @@ ok(!/refresh/.test(src.match(/H\.loadLines\([^)]*\)/g).join('')) && !/loadLines\
 const css = readFileSync(new URL('../sports/player-view.css', import.meta.url), 'utf8');
 eq(css.split('{').length, css.split('}').length, 'CSS braces close');
 ok(!/#[0-9a-f]{3,8}\b/i.test(css), 'site colors only');
-// Every rule names the card view, its entry button or the view switch, so NBA's pages keep their own look.
+// Every rule names the card view, its entry button or the view switch, so today's pages keep their own look.
 eq([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].trim().startsWith('@') ? [] : m[1].split(/,(?![^(]*\))/)).map((s) => s.trim()).filter((s) => !/\.sp-cv|data-sp-pview|data-sp-cv/.test(s)), [], 'no rule reaches a page without the view');
 const { app, styles } = renderSports();
 ok(app.includes("'stonks-sports-player-view'") && styles.includes(css), 'the Sports site gets the view and its styles');

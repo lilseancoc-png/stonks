@@ -11,28 +11,35 @@
 // view is open and kept for the visit. No AI, no pick, no saved record; the
 // choice of view lives in localStorage on this device.
 export function sportsCardViewFactory(host, doc, H) {
-  const KEY = 'stonks-sports-player-view';
+  // NBA has a page of its own as "Classic" (sports/nba.mjs), so its choice is
+  // kept apart: Card view picked for another sport never replaces that page.
+  const keyOf = (lg) => 'stonks-sports-player-view' + (lg === 'nba' ? '-nba' : '');
   const VIEWS = [['classic', 'Classic'], ['card', 'Card view']];
   const SIDES = [['over', 'Over'], ['under', 'Under']];
   const PANELS = [['opponent', 'Opponent'], ['forecast', 'Forecast'], ['games', 'Last games']];
   const FRESH_MS = 300000;
   const { escape, team, label, unitWord, isNum, gv, f1, fv, state, league } = H;
-  let mode = null, chartW = 0;
+  const modes = {};
+  let chartW = 0;
 
-  function on() {
-    if (mode == null) { try { mode = host.localStorage.getItem(KEY) === 'card' ? 'card' : 'classic'; } catch (_) { mode = 'classic'; } }
-    return mode === 'card';
+  function on(lg) {
+    const key = keyOf(lg);
+    if (!modes[key]) { try { modes[key] = host.localStorage.getItem(key) === 'card' ? 'card' : 'classic'; } catch (_) { modes[key] = 'classic'; } }
+    return modes[key] === 'card';
   }
-  function setMode(next) {
-    mode = next === 'card' ? 'card' : 'classic';
-    try { host.localStorage.setItem(KEY, mode); } catch (_) {}
+  function setMode(next, lg) {
+    const key = keyOf(lg);
+    modes[key] = next === 'card' ? 'card' : 'classic';
+    try { host.localStorage.setItem(key, modes[key]); } catch (_) {}
   }
   // Drawn on every player page: once one is open, "Player cards" has nothing
   // left to open when the lines arrive.
-  function toggleHtml() {
+  function toggleHtml(lg) {
     want = null;
-    return H.seg('data-sp-pview', VIEWS, on() ? 'card' : 'classic', 'Player page layout');
+    return H.seg('data-sp-pview', VIEWS, on(lg) ? 'card' : 'classic', 'Player page layout');
   }
+  // Above the NBA page, whose own header is left as it is.
+  function switchHtml(lg) { return '<div class="sp-cv-switch">' + toggleHtml(lg) + '</div>'; }
 
   // Kept while moving from player to player: the side, the span of games and
   // the open panel. The typed line, season and team belong to one player.
@@ -96,12 +103,14 @@ export function sportsCardViewFactory(host, doc, H) {
       ['l5', 'Last 5', list.slice(0, 5)], ['l10', 'Last 10', list.slice(0, 10)], ['l20', 'Last 20', list.slice(0, 20)]]
       .map(([id, name, games]) => ({ id, name, games }));
   }
-  // Same count as the Props board: games past the line on the chosen side, of
-  // all games played; a tie counts in the games and is named in the tip.
-  function hitsOf(games, st, side, line) {
-    const vals = games.map((g) => gv(g, st));
-    return { n: vals.length, hits: vals.filter((v) => (side === 'over' ? v > line : v < line)).length, ties: vals.filter((v) => v === line).length };
+  // Same count as the sport's own pages: games past the line on the chosen side,
+  // of all games played (as on the Props board), and on NBA of the games that did
+  // not land on the line (as on the NBA player page). The tip names the ties.
+  function hitsOf(games, st, side, line, lg) {
+    const vals = games.map((g) => gv(g, st)), ties = vals.filter((v) => v === line).length;
+    return { n: vals.length - (lg === 'nba' ? ties : 0), games: vals.length, ties, hits: vals.filter((v) => (side === 'over' ? v > line : v < line)).length };
   }
+  const tiesWord = (h, lg) => (h.ties ? h.ties + ' landed exactly on the line' + (lg === 'nba' ? (h.ties === 1 ? ' and is' : ' and are') + ' not counted' : '') : '');
   const rateOf = (h) => (h.n ? h.hits / h.n : null);
   const pctOf = (r) => (r == null ? 'N/A' : Math.round(r * 100) + '%');
   const toneOf = (r) => (r == null ? '' : r >= 0.6 ? ' is-good' : r <= 0.4 ? ' is-bad' : '');
@@ -178,7 +187,7 @@ export function sportsCardViewFactory(host, doc, H) {
   // the opponent's, and those of the games drawn as bars.
   function need(page, lg) {
     const L = league(lg), P = L.player;
-    if (!on() || !L.playerId) return;
+    if (!on(lg) || !L.playerId) return;
     const N = L.lines;
     if (!N.pending && !N.err && !N.data) H.loadLines(page, lg);
     if (!P) return;
@@ -217,7 +226,7 @@ export function sportsCardViewFactory(host, doc, H) {
       const head = p.game === game ? '' : '<span class="sp-cv-sg">' + (G ? team(G.away_team) + ' @ ' + team(G.home_team) : 'Game') + '</span>';
       game = p.game;
       return head + '<button type="button" data-sp-cv-player="' + escape(p.id) + '"' + (p.id === L.playerId ? ' aria-current="true"' : '') + ' title="' + escape(p.name + ', ' + String(p.team || '').toUpperCase() + ': ' + p.lines + ' posted line' + (p.lines === 1 ? '' : 's')) + '">' +
-        avatar(p.name, null) + '<span class="sp-cv-sn"><b>' + escape(shortName(p.name)) + '</b><small>' + team(p.team) + '</small></span></button>';
+        (H.photo(lg, { player_id: p.id, name: p.name }) || avatar(p.name, null)) + '<span class="sp-cv-sn"><b>' + escape(shortName(p.name)) + '</b><small>' + team(p.team) + '</small></span></button>';
     }).join('');
   }
 
@@ -244,9 +253,9 @@ export function sportsCardViewFactory(host, doc, H) {
     const cur = statOf(P, lg), C = own(lg);
     return statsOf(P, lg).map((st) => {
       const X = lineOf(lg, P, st), real = X.from === 'posted' || X.from === 'typed';
-      const h = real ? hitsOf(played(P, st).slice(0, 10), st, C.side, X.line) : null, r = h ? rateOf(h) : null;
+      const h = real ? hitsOf(played(P, st).slice(0, 10), st, C.side, X.line, lg) : null, r = h ? rateOf(h) : null;
       return '<button type="button" data-sp-cv-stat="' + escape(st) + '" aria-pressed="' + (st === cur ? 'true' : 'false') + '"><span>' + escape(label(st)) + '</span>' +
-        (real ? '<small class="sp-cv-pct' + toneOf(r) + '" title="' + escape((C.side === 'over' ? 'Over ' : 'Under ') + fv(X.line) + ' in ' + h.hits + ' of his last ' + h.n) + '">' + pctOf(r) + '</small>' : '<small class="sp-muted">no line</small>') + '</button>';
+        (real ? '<small class="sp-cv-pct' + toneOf(r) + '" title="' + escape((C.side === 'over' ? 'Over ' : 'Under ') + fv(X.line) + ' in ' + h.hits + ' of his last ' + h.games + (h.ties ? '. ' + tiesWord(h, lg) : '')) + '">' + pctOf(r) + '</small>' : '<small class="sp-muted">no line</small>') + '</button>';
     }).join('');
   }
 
@@ -326,8 +335,8 @@ export function sportsCardViewFactory(host, doc, H) {
         text += '<text class="sp-ch-axis" x="' + cx.toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="' + (j === 0 ? 'start' : j === k - 1 ? 'end' : 'middle') + '">' + escape(H.shortDate(g.date) + '/' + String(g.date).slice(2, 4)) + '</text>';
       }
     }
-    const h = hitsOf(w.games, st, C.side, ln), who = groupWord(lg, group);
-    const svg = H.svgOpen(f, label(st) + ', ' + w.name + ': ' + (ln == null ? '' : (C.side === 'over' ? 'over ' : 'under ') + fv(ln) + ' in ' + h.hits + ' of ' + h.n + ' games, ') + 'average ' + f1(avg), H.hoverAttr(pts)) + ax.grid +
+    const h = hitsOf(w.games, st, C.side, ln, lg), who = groupWord(lg, group);
+    const svg = H.svgOpen(f, label(st) + ', ' + w.name + ': ' + (ln == null ? '' : (C.side === 'over' ? 'over ' : 'under ') + fv(ln) + ' in ' + h.hits + ' of ' + h.games + ' games, ') + 'average ' + f1(avg), H.hoverAttr(pts)) + ax.grid +
       bars + H.refLines(f, y, { avg, line: ln }) + text + '</svg>';
     return '<div class="sp-ch-wrap">' + svg + '</div><p class="sp-ch-legend">' +
       (ln == null ? '' : '<span><i class="sp-swatch is-over"></i>' + (C.side === 'over' ? 'Over ' : 'Under ') + escape(fv(ln)) + '</span><span><i class="sp-swatch is-under"></i>Missed</span>') +
@@ -342,8 +351,8 @@ export function sportsCardViewFactory(host, doc, H) {
     if (!st) return '';
     const ln = lineOf(lg, P, st).line, W = windowsOf(P, lg, st), cur = spanOf(P, lg, st).id;
     return '<div class="sp-cv-wins" role="group" aria-label="Hit rates; choose the games in the chart">' + W.map((w) => {
-      const h = ln == null ? { n: w.games.length, hits: 0, ties: 0 } : hitsOf(w.games, st, C.side, ln), r = ln == null ? null : rateOf(h);
-      return '<button type="button" data-sp-cv-win="' + w.id + '" aria-pressed="' + (w.id === cur ? 'true' : 'false') + '"' + (h.n ? '' : ' disabled') + (h.ties ? ' title="' + h.ties + ' landed exactly on the line"' : '') + '><span>' + escape(w.name) + '</span> <small>' + (h.n ? h.hits + '/' + h.n : 'no games') + '</small> <b class="sp-cv-pct' + toneOf(r) + '">' + pctOf(r) + '</b></button>';
+      const h = ln == null ? { n: w.games.length, games: w.games.length, hits: 0, ties: 0 } : hitsOf(w.games, st, C.side, ln, lg), r = ln == null ? null : rateOf(h);
+      return '<button type="button" data-sp-cv-win="' + w.id + '" aria-pressed="' + (w.id === cur ? 'true' : 'false') + '"' + (h.games ? '' : ' disabled') + (h.ties ? ' title="' + tiesWord(h, lg) + '"' : '') + '><span>' + escape(w.name) + '</span> <small>' + (h.games ? h.hits + '/' + h.n : 'no games') + '</small> <b class="sp-cv-pct' + toneOf(r) + '">' + pctOf(r) + '</b></button>';
     }).join('') + '</div>';
   }
 
@@ -439,9 +448,9 @@ export function sportsCardViewFactory(host, doc, H) {
     if (old) { S.top = old.scrollTop; S.left = old.scrollLeft; }
     const box = (name, cls, tag) => '<' + (tag || 'div') + ' class="' + cls + '" data-sp-part="' + name + '">' + PARTS[name](P, lg) + '</' + (tag || 'div') + '>';
     const body = L.playerErr ? '<div class="sp-cv-main">' + H.errorBox(L.playerErr, 'player') + '</div>' : !P ? '<div class="sp-cv-main"><p class="sp-loading">Loading the player…</p></div>'
-      : '<div class="sp-cv-head"><div class="sp-cv-who">' + avatar(P.player.name, P.player.team) + '<div><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).map(escape).join(' · ') + listed + '</p></div></div>' + box('cv-tiles', 'sp-cv-tiles') + '</div>' +
+      : '<div class="sp-cv-head"><div class="sp-cv-who">' + (H.photo(lg, P.player, 'nb-hero') || avatar(P.player.name, P.player.team)) + '<div><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).map(escape).join(' · ') + listed + '</p></div></div>' + box('cv-tiles', 'sp-cv-tiles') + '</div>' +
         '<div class="sp-cv-main">' + box('cv-stats', 'sp-cv-stats') + gameLineHtml(P, lg) + box('cv-lines', 'sp-cv-lines') + box('cv-chart', 'sp-cv-chart') + box('cv-wins', 'sp-cv-winbox') + box('cv-odds', 'sp-cv-odds') + '</div>' + box('cv-side', 'sp-cv-side', 'aside');
-    return '<div class="sp-panel sp-ppage sp-cv' + (strip ? ' has-strip' : '') + '" data-sp-panel="player">' + back + '<div class="sp-cv-grid"><nav class="sp-cv-strip" data-sp-part="cv-strip" aria-label="Players with posted lines"' + (strip ? '' : ' hidden') + '>' + strip + '</nav>' + body + '</div></div>';
+    return '<div class="sp-panel sp-ppage sp-cv' + (strip ? ' has-strip' : '') + '" data-sp-panel="player">' + back + '<div class="sp-cv-grid"><div class="sp-cv-strip" role="navigation" data-sp-part="cv-strip" aria-label="Players with posted lines"' + (strip ? '' : ' hidden') + '>' + strip + '</div>' + body + '</div></div>';
   }
   // Redraw one part and keep the reader's place: focus on the same control and
   // the sideways scroll of the stat row.
@@ -457,7 +466,7 @@ export function sportsCardViewFactory(host, doc, H) {
   }
   function refresh(page, lg, skip) {
     const L = league(lg);
-    if (!on() || state.page !== page || !L.playerId || !L.player || !H.part(page, 'cv-chart')) return;
+    if (!on(lg) || state.page !== page || !L.playerId || !L.player || !H.part(page, 'cv-chart')) return;
     Object.keys(PARTS).forEach((name) => { if (name !== skip) put(page, name, PARTS[name](L.player, lg)); });
     if (skip === 'cv-lines') put(page, 'cv-from', escape(FROM_WORD[lineOf(lg, L.player, statOf(L.player, lg)).from]));
     fit(page);
@@ -465,7 +474,7 @@ export function sportsCardViewFactory(host, doc, H) {
   // The strip once the saved props board is in.
   function linesReady(page, lg) {
     if (want === lg && !league(lg).playerId) { want = null; openFirst(page, lg); return; }
-    if (!on() || state.page !== page || !league(lg).playerId) return;
+    if (!on(lg) || state.page !== page || !league(lg).playerId) return;
     const el = H.part(page, 'cv-strip'), strip = stripHtml(lg);
     if (el) { put(page, 'cv-strip', strip); el.hidden = !strip; const card = el.closest('.sp-cv'); if (card) card.classList.toggle('has-strip', !!strip); }
     showCurrent(page, lg);
@@ -484,13 +493,13 @@ export function sportsCardViewFactory(host, doc, H) {
   // chart is drawn at the width of its box.
   function fit(page) {
     const lg = H.leagueOf(page);
-    if (!lg || !on() || !league(lg).playerId) return;
+    if (!lg || !on(lg) || !league(lg).playerId) return;
     const el = H.part(page, 'cv-chart'), w = el ? el.clientWidth : 0;
     if (w > 0 && Math.abs(w - chartW) >= 16) { chartW = w; put(page, 'cv-chart', chartHtml(league(lg).player, lg)); }
   }
   function painted(page) {
     const lg = H.leagueOf(page);
-    if (!lg || !on() || !league(lg).playerId) return;
+    if (!lg || !on(lg) || !league(lg).playerId) return;
     showCurrent(page, lg);
     fit(page);
     need(page, lg);
@@ -506,9 +515,9 @@ export function sportsCardViewFactory(host, doc, H) {
     const L = league(lg), C = own(lg), hit = (a) => t.closest('[data-sp-cv-' + a + ']'), val = (b, a) => b.getAttribute('data-sp-cv-' + a);
     let b;
     if ((b = t.closest('[data-sp-pview]'))) {
-      setMode(b.getAttribute('data-sp-pview'));
+      setMode(b.getAttribute('data-sp-pview'), lg);
       H.repaintPlayer(page, lg);
-      H.focusIn(page, '.sp-pp-top [data-sp-pview="' + (on() ? 'card' : 'classic') + '"]');
+      H.focusIn(page, ':is(.sp-pp-top, .sp-cv-switch) [data-sp-pview="' + (on(lg) ? 'card' : 'classic') + '"]');
       return true;
     }
     if (t.closest('[data-sp-cv-open]')) { openFirst(page, lg); return true; }
@@ -562,10 +571,10 @@ export function sportsCardViewFactory(host, doc, H) {
     const first = stripList(lg)[0], failed = N.err;
     if (!first) { if (failed) N.err = null; say(failed ? 'The players could not be loaded. Try again.' : 'No player lines are posted yet. Open any player, then choose Card view.'); return; }
     say('');
-    setMode('card');
+    setMode('card', lg);
     H.openPlayer(page, lg, first.id);
   }
 
-  return { on, html, toggleHtml, entryHtml, fit, painted, click, change, input, retry, linesReady,
+  return { on, html, toggleHtml, switchHtml, entryHtml, fit, painted, click, change, input, retry, linesReady,
     test: { setMode, own, lineOf, postedOf, windowsOf, hitsOf, placeOf, zoneOf, stripList, volumeOf, statsOf, groupOf, sectionsOf, chartHtml, opponentHtml, oddsHtml, winsHtml, tabsHtml, tilesHtml, sideHtml } };
 }

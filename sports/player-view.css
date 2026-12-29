@@ -1,9 +1,12 @@
 /* Styles for the optional card view of a Sports player page (player-view.mjs).
    Site tokens only. The page measures its own box (a container query), so it
    also fits a split-view pane. */
-/* Only a back-button row that holds the view switch: NBA's row stays as nba.css draws it. */
+/* Only a back-button row that holds the view switch: the NBA page's own row stays as nba.css draws it. */
 .sp-pp-top:has([data-sp-pview]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .sp-pp-top .sp-seg:has([data-sp-pview]), .sp-cv .sp-seg { margin: 0; }
+.sp-cv-switch { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+.sp-cv-switch .sp-seg { margin: 0; }
+@media (max-width: 720px) { .sp-cv-switch, #sports-nba-root .sp-cv { margin-top: 10px; } }
 .sp-cv-entry { margin: 0 0 12px; }
 .sp-cv-say { display: inline; margin-left: 10px; font-size: 13px; }
 .sp-cv { container: sp-cv / inline-size; }

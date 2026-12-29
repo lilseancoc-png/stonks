@@ -28,9 +28,10 @@ export function sportsFactory(host, doc, options) {
       board: null, boardErr: null, boardSeq: 0, gameId: null, game: null, gameErr: null, gb: null, gbMsg: null },
   };
   let cards = null;
-  // The NBA page is its own workspace (nbaView), so the card view is offered on
-  // the other sports' player pages.
-  const cardsFor = (lg) => (lg === 'nba' && nbaView ? null : cards);
+  // The NBA player page is a workspace of its own (nbaView): it stays the
+  // default there, with the card view's switch above it, outside its header.
+  const cardsFor = (lg) => (lg ? cards : null);
+  const ownPage = (lg) => lg === 'nba' && !!nbaView;
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   // The props scan's saved Claude Haiku paragraph (lib/sports/ai-notes.mjs,
   // 2026-12-10): plain words over the numbers shown beside it.
@@ -1696,10 +1697,11 @@ export function sportsFactory(host, doc, options) {
   function playerPanelHtml(lg) {
     const L = league(lg);
     if (!L.playerId) return '';
-    const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button>' + (cardsFor(lg) ? cards.toggleHtml() : '') + '</div>';
-    if (cardsFor(lg) && cards.on()) return cards.html(lg, back, listedHtml(L.player));
-    if (L.playerErr) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + errorBox(L.playerErr, 'player') + '</div>';
-    if (!L.player) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + '<p class="sp-loading">Loading the player…</p></div>';
+    const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button>' + (cardsFor(lg) && (!ownPage(lg) || cards.on(lg)) ? cards.toggleHtml(lg) : '') + '</div>';
+    if (cardsFor(lg) && cards.on(lg)) return cards.html(lg, back, listedHtml(L.player));
+    const above = ownPage(lg) && cardsFor(lg) ? cards.switchHtml(lg) : '';
+    if (L.playerErr) return above + '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + errorBox(L.playerErr, 'player') + '</div>';
+    if (!L.player) return above + '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + '<p class="sp-loading">Loading the player…</p></div>';
     const TABS = ptabsFor(lg), P = L.player, tab = TABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
     const meta = [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).join(' · ');
     const listed = listedHtml(P);
@@ -1707,7 +1709,7 @@ export function sportsFactory(host, doc, options) {
     const heading = nba ? nba.header(P, back, listed) : back +
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg);
-    return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + heading +
+    return above + '<div class="sp-panel sp-ppage" data-sp-panel="player">' + heading +
       (nba ? '<div class="nb-page-tabs">' : '') + '<div class="sp-ptabs" role="tablist" aria-label="Player page">' + TABS.map(([k, t]) => '<button type="button" role="tab" data-sp-ptab="' + k + '" aria-selected="' + (k === tab ? 'true' : 'false') + '" tabindex="' + (k === tab ? '0' : '-1') + '">' + escape(t) + '</button>').join('') + '</div>' +
       (nba ? nba.pageMenu(TABS) + '</div>' : '') +
       '<div class="sp-ptab-body" role="tabpanel" aria-label="' + escape((TABS.find(([k]) => k === tab) || TABS[0])[1]) + '" data-sp-part="ptab">' + playerTabHtml(lg, tab) + '</div>' + (nba ? '</div></div>' : '') + '</div>';
@@ -5439,7 +5441,7 @@ export function sportsFactory(host, doc, options) {
   // The optional card view of a player page (sports/player-view.mjs).
   cards = options.cardView ? options.cardView(host, doc, { state, league, leagueOf, api, part, escape, team, label, unitWord, isNum, gv, f1, fv, avgOf, gamesN, pct0, ord, STAT_SETS, statGroup, UNIT_MANY,
     keyStats, latestSeason, seasonLabel, opportunityStat, groupName, scoreWord, fmtDay, fmtWhen, shortDate, etDate: etDateOf, zone, bookName, lhOdds, frame, axisTicks, yAxis, svgOpen, refLines, hoverAttr, tipAttr,
-    seg, selectHtml, emptyBox, errorBox, forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
+    seg, selectHtml, emptyBox, errorBox, photo: (lg, p, size) => (ownPage(lg) ? nbaView.photo(p, size) : ''), forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
     pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor } };

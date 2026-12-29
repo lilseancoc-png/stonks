@@ -1,7 +1,8 @@
 // The optional card view of a Sports player page in a real browser, on the
 // built Sports site (node sports/build.mjs first): off until the Owner turns it
-// on, remembered on the device, NFL, MLB and soccer, desktop and phone, dark and
-// light. NBA pages keep their own workspace (sports/nba.mjs) and never offer it.
+// on, remembered on the device, all four sports, desktop and phone, dark and
+// light. The NBA page (sports/nba.mjs) stays its sport's default, with a choice
+// of its own and the switch outside its header.
 // Records come from the shared fixtures through the real ingest and routes; the posted lines and book prices are made up here.
 // Pictures go to QA_OUTPUT (default: a temp folder). Needs Playwright
 // (PLAYWRIGHT_MODULE).
@@ -189,7 +190,7 @@ const layout = (page, sel) => page.evaluate((s) => {
 }, sel);
 const clean = async (page, sel, what) => same(await layout(page, sel), { page: 0, cut: [], over: [] }, what + ': nothing cut off, nothing on top of something else');
 
-const PEOPLE = { nfl: '00-0003', mlb: '660271', soccer: '1003' };
+const PEOPLE = { nba: '1966', nfl: '00-0003', mlb: '660271', soccer: '1003' };
 try {
   // A signed-out visitor never gets the view, even with the choice saved.
   {
@@ -200,32 +201,38 @@ try {
     same(errors, [], 'no page error for a visitor');
     await context.close();
   }
-  // NBA has its own workspace: no switch, no "Player cards", none of the card
-  // view's reads, even with the card view chosen for the other sports.
+  // Card view chosen for the other sports never replaces the NBA page: it opens
+  // as itself, its header holds no switch, and none of the card view's reads go
+  // out. Chosen on NBA, it leaves the other sports' choice alone.
   for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
-    const { page, context, errors, ops } = await open({ width, theme, saved: 'card', url: '/?tab=sports-nba&player=1966' }), R = '#sports-nba-root ';
+    const { page, context, errors, ops } = await open({ width, theme, saved: 'card', url: '/?tab=sports-nba&player=1966' }), R = '#sports-nba-root ', at = 'NBA ' + width;
     await page.locator(R + '.nb-overview').waitFor();
-    same(await page.locator('.sp-cv, [data-sp-pview], [data-sp-cv-open]').count(), 0, 'NBA ' + width + ': no card view');
+    same([await page.locator('.sp-cv').count(), await page.locator(R + '.nb-workspace [data-sp-pview], ' + R + '.nb-head .sp-seg').count(), await page.locator(R + '.sp-cv-switch [data-sp-pview="classic"][aria-pressed="true"]').count()], [0, 0, 1], at + ': its own page opens, the switch outside it');
     await page.locator(R + '[data-sp-close="player"]').first().click();
     await page.locator(R + '[data-sp-view="players"]').first().click();
     await page.locator(R + '[data-sp-part="lead-body"] [data-sp-player]').first().waitFor();
-    same([await page.locator('[data-sp-cv-open]').count(), ops.filter((o) => /^(book-grid|teams|lines)$/.test(o))], [0, []], 'NBA ' + width + ': no entry and no extra read');
+    same(ops.filter((o) => /^(book-grid|teams|lines)$/.test(o)), [], at + ': no extra read');
     // The choice still opens the next NFL player in the card view.
     await page.locator('[data-page-tab="sports-nfl"]').click();
     await page.locator('#sports-nfl-root [data-sp-view="players"]').first().click();
     await page.locator('#sports-nfl-root [data-sp-part="lead-body"] [data-sp-player]').first().click();
     await page.locator('#sports-nfl-root .sp-cv .sp-pp-name').waitFor();
-    // And back on NBA his page is the workspace again.
+    // And back on NBA it is the NBA page again, until chosen there too.
     await page.locator('[data-page-tab="sports-nba"]').click();
     await page.locator(R + '[data-sp-part="lead-body"] [data-sp-player]').first().click();
     await page.locator(R + '.nb-overview').waitFor();
-    same([await page.locator(R + '.sp-cv').count(), errors], [0, []], 'NBA ' + width + ': its own page after an NFL card');
+    same(await page.locator(R + '.sp-cv').count(), 0, at + ': its own page after an NFL card');
+    await page.locator(R + '.sp-cv-switch [data-sp-pview="card"]').click();
+    await page.locator(R + '.sp-cv .sp-pp-name').waitFor();
+    await page.locator(R + '.sp-cv [data-sp-pview="classic"]').first().click();
+    await page.locator(R + '.nb-overview').waitFor();
+    same([await page.evaluate(() => [localStorage.getItem('stonks-sports-player-view'), localStorage.getItem('stonks-sports-player-view-nba')]), await page.locator(R + '.sp-cv').count(), errors], [['card', 'classic'], 0, []], at + ': each choice is kept apart');
     checks++;
     await context.close();
   }
-  // The three sports side by side, each at its own sizes one after another.
+  // The four sports side by side, each at its own sizes one after another.
   await Promise.all(Object.entries(PEOPLE).map(async ([lg, id]) => { for (const [width, theme] of [[1440, 'dark'], [1440, 'light'], [1100, 'light'], [390, 'dark'], [390, 'light']]) {
-    const at = lg + ' ' + width + ' ' + theme, R = '#sports-' + lg + '-root ', V = R + '.sp-cv', full = width === 1440 && theme === 'dark' || width === 390 && theme === 'light';
+    const key = 'stonks-sports-player-view' + (lg === 'nba' ? '-nba' : ''), at = lg + ' ' + width + ' ' + theme, R = '#sports-' + lg + '-root ', V = R + '.sp-cv', full = width === 1440 && theme === 'dark' || width === 390 && theme === 'light';
     const { page, context, errors, ops } = await open({ width, theme, url: '/?tab=sports-' + lg + '&player=' + id });
     // Classic until asked, and Classic asks for nothing new.
     await page.locator(R + '[data-sp-ptab]').first().waitFor();
@@ -235,9 +242,9 @@ try {
     await page.locator(R + '[data-sp-pview="card"]').click();
     await page.locator(V + ' [data-sp-part="cv-chart"]').waitFor();
     await page.waitForFunction((s) => !/Loading/.test(document.querySelector(s).innerText), V);
-    same(await page.evaluate(() => [localStorage.getItem('stonks-sports-player-view'), document.activeElement.getAttribute('data-sp-pview')]), ['card', 'card'], at + ': the choice is saved and the focus stays on the switch');
+    same(await page.evaluate((k) => [localStorage.getItem(k), document.activeElement.getAttribute('data-sp-pview')], key), ['card', 'card'], at + ': the choice is saved and the focus stays on the switch');
     same((await page.locator(V + ' .sp-pp-name').innerText()).trim(), name, at + ': same player');
-    ok(!ops.some((o) => /refresh/.test(o)) && ops.every((o) => /^(status|board|props|lines|player|teams|book-grid)$/.test(o)), at + ': only saved reads: ' + ops.join(','));
+    ok(!ops.some((o) => /refresh/.test(o)) && ops.every((o) => /^(status|board|props|lines|player|teams|book-grid)$/.test(o) || lg === 'nba' && o === 'line-history'), at + ': only saved reads: ' + ops.join(','));
     await clean(page, V, at);
     if (process.env.QA_PICTURES !== '0') await page.locator(V).screenshot({ path: resolve(output, `card-${lg}-${width}-${theme}.png`), animations: 'disabled' });
     if (full) {
@@ -299,7 +306,7 @@ try {
       await page.locator(V + ' .sp-pp-name').waitFor();
       await page.locator(R + '[data-sp-pview="classic"]').first().click();
       await page.locator(R + '[data-sp-ptab]').first().waitFor();
-      same([await page.locator(V).count(), await page.evaluate(() => localStorage.getItem('stonks-sports-player-view'))], [0, 'classic'], at + ': back to Classic');
+      same([await page.locator(V).count(), await page.evaluate((k) => localStorage.getItem(k), key)], [0, 'classic'], at + ': back to Classic');
       // From the games list: Player cards opens the first posted player.
       await page.locator(R + '[data-sp-close="player"]').first().click();
       const entry = page.locator(R + '[data-sp-cv-open]');
