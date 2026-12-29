@@ -642,10 +642,20 @@ try {
         // NBA-only dashboard. The fixture games predate the archive, so supply
         // a deterministic mixed sample with a missing quote and an exact push.
         const nbaPlayerURL = '**/api/auth/me?sports=player&sport=nba&id=1966';
+        const historyURL = '**/api/auth/me?sports=line-history&sport=nba&player=1966*';
+        const scanned = '2026-11-02T17:40:00Z';
+        await page.route(historyURL, route => route.fulfill({ json: { updated_utc: scanned, series: [{
+          game_id: '401900004', player_id: '1966', stat: 'points',
+          summary: { prizepicks: { first: 25.5, latest: 26.5, latest_utc: scanned, move: 1 } },
+          books: { fixture: [{ time_utc: scanned, line: 26.5, over: -110, under: -105 }] }
+        }] } }));
         await page.route(nbaPlayerURL, async route => {
           const response = await route.fetch(), payload = await response.json();
           payload.games.filter(g => g.played).slice(0,10).forEach((g,i) => {
-            if (i !== 2) g.prop_lines = { points: i === 1 ? g.stats.points : 25.5 + i % 3 };
+            if (i !== 2) {
+              g.prop_lines = { points: i === 1 ? g.stats.points : 25.5 + i % 3 };
+              g.opening_lines = { points: 24.5 + i % 3 };
+            }
           });
           await route.fulfill({ response, json: payload });
         });
@@ -654,6 +664,9 @@ try {
         await page.locator('#sports-nba-root [data-sp-panel="player"] .sp-fc').waitFor();
         assert(/Back to games/.test(await page.locator(PL + '[data-sp-close="player"]').innerText()));
         const nba = page.locator(PL + '.nb-overview');
+        await nba.locator('.nb-quote').waitFor();
+        assert.equal(await nba.locator('[data-nb-line]').inputValue(), '26.5');
+        await nba.locator('[data-nb="mode"][data-val="archive"]').click();
         await nba.locator('.nb-game').first().waitFor();
         assert(requests.some(u => u === 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png'));
         assert.equal(await nba.locator('.nb-game').count(), 10);
@@ -676,7 +689,8 @@ try {
         await nba.locator('[data-nb="panel"][data-val="splits"]').click();
         assert.match(await nba.locator('.nb-defense').innerText(), /Back-to-back/);
         await page.unroute(nbaPlayerURL);
-        checks += 12;
+        await page.unroute(historyURL);
+        checks += 13;
         const fcText = await page.locator('#sports-nba-root [data-sp-panel="player"]').innerText();
         assert(/Model forecast for the next game/i.test(fcText) && /@ PHX/.test(fcText) && /80% range/i.test(fcText) && /Passed the check/.test(fcText) && /minutes expected/.test(fcText), 'LeBron gets a forecast for his next game: ' + fcText.slice(0, 600));
         assert.equal(await page.locator('#sports-nba-root .sp-fc tbody tr').first().locator('.sp-lines span').count(), 5, 'five lines with the chance of the over');

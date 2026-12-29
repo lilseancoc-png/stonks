@@ -22,17 +22,36 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     const src = /^\d{1,10}$/.test(espn) ? 'https://a.espncdn.com/i/headshots/nba/players/full/' + espn + '.png'
       : /^\d{1,10}$/.test(nba) ? 'https://cdn.nba.com/headshots/nba/latest/260x190/' + nba + '.png' : '';
     const names = String(p.name || p.player_name || '?').trim().split(/\s+/);
-    const letters = cap(names[0][0] + (names.length > 1 ? names.at(-1)[0] : ''));
+    const letters = cap((names[0][0] || '?') + (names.length > 1 ? names.at(-1)[0] : ''));
     return '<span aria-hidden="true" class="nb-photo ' + size + '" data-initials="' + esc(letters) + '">' +
       (src ? '<img alt="" referrerpolicy="no-referrer" decoding="async" loading="' + (size === 'nb-hero' ? 'eager' : 'lazy') + '" src="' + src + '">' : '') +
       (size ? logo(p.team) : '') + '</span>';
+  }
+  function board(games) {
+    const l = L(), players = new Map();
+    for (const g of games) {
+      const snapshot = l.props?.games?.find(x => x.game_id === g.game_id);
+      const scan = l.nbaStatPicker === 'opportunity' ? snapshot?.opportunity : snapshot;
+      if (!scan || g.status !== 'scheduled' || Date.parse(g.start_utc) <= Date.now()) continue;
+      for (const pick of scan.picks || []) {
+        if (!pick.player_id || !n(pick.threshold) || players.has(pick.player_id)) continue;
+        players.set(pick.player_id,pick);
+      }
+    }
+    if (!players.size) return '';
+    return '<section class="nb-board"><div class="nb-board-title"><b>Player lines</b><span>Last scan · Select a player for game history</span></div>' +
+      '<div class="nb-cards">' + [...players.values()].slice(0,16).map(p =>
+        '<button type="button" data-sp-player="' + esc(p.player_id) + '" data-nb-stat="' + esc(p.stat) + '" data-nb-side="' + esc(p.side) +
+        '" data-nb-quote="' + fmt(p.threshold) + '">' + photo(p,'nb-mini') + '<span><small>' + esc(cap(p.team) + ' vs ' + cap(p.opponent)) +
+        '</small><b>' + esc(p.player_name) + '</b><strong>' + (p.side === 'under' ? 'Under ' : 'Over ') + fmt(p.threshold) + ' ' +
+        esc(statName[p.stat] || label(p.stat)) + '</strong></span></button>').join('') + '</div></section>';
   }
   function start(id, from) {
     const l = L();
     if (l.player) l.recentNBA = [l.player.player, ...(l.recentNBA || [])].slice(0, 12);
     const value = from?.dataset?.nbQuote;
     l.nba = { id, stat: from?.dataset?.nbStat, side: from?.dataset?.nbSide === 'under' ? 'under' : 'over',
-      board: value && n(+value) ? +value : null, fixed: value ? true : null, custom: null, range: '10', venue: 'all', detail: null };
+      board: value && n(+value) ? +value : null, fixed: value ? true : null, custom: null, range: '10', venue: 'all' };
   }
   function rail(P) {
     const l = L(), pool = new Map();
@@ -70,7 +89,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
   // Keep the observed pregame threshold attached to its original game. Never
   // count missed games, unanswered quotes or pushes as losses.
   function data(P, c, history) {
-    const stats = P.stats.concat(P.context_stats).filter(st => P.games.some(g => g.played && n(g.stats?.[st])));
+    const stats = P.stats.concat(P.context_stats || []).filter(st => P.games.some(g => g.played && n(g.stats?.[st])));
     const stat = stats.includes(c.stat) ? c.stat : stats.includes('points') ? 'points' : stats[0];
     const u = P.upcoming?.[0], opp = u?.opponent || P.forecast?.opponent;
     const gameId = P.next_game?.game_id || u?.game_id;
@@ -86,7 +105,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       const ref = fixed ? line : original;
       const diff = n(ref) ? v - ref : null;
       const outcome = diff === null ? 'na' : diff === 0 ? 'push' : (diff > 0) === (c.side === 'over') ? 'hit' : 'miss';
-      return { g, v, original, ref, outcome };
+      return { g, v, original, opening: g.opening_lines?.[stat], ref, outcome };
     });
     const filtered = games.filter(x => c.venue === 'all' || (c.venue === 'home') === x.g.home);
     const latest = P.games[0]?.season;
@@ -109,7 +128,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
   const pct = d => n(d.rate) ? d.rate + '%' : '—';
   const side = c => c.side === 'under' ? 'Under' : 'Over';
   const openTab = (tab, title) => '<button type="button" class="nb-jump" data-nb-jump="' + tab + '">' + title + ' ↗</button>';
-  function chart(d, c) {
+  function chart(d) {
     if (!d.rows.length) return '<p class="nb-blank">No appearances for this selection.</p>';
     const rows = d.rows.slice().reverse();
     const hi = Math.max(1, ...rows.flatMap(x => [x.v, x.ref, x.original]));
@@ -122,7 +141,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       return '<button type="button" class="nb-game ' + outcome + '" data-nb-game="' + i + '" aria-label="' + desc + '" aria-pressed="' + (i === rows.length-1) + '">' +
         '<span class="nb-bar" style="height:' + height(v) + '"><b>' + fmt(v) + '</b></span>' +
         (n(original) ? '<i class="nb-tick" style="bottom:' + height(original) + '"></i>' : '') +
-        '<span class="nb-x">' + vs(g) + '<small>' + date(g.date) + '</small><strong>' + fmt(original) + '</strong></span></button>';
+        '<span class="nb-x"><span>' + (g.home ? '<span class="nb-vs">vs </span>' : '@') + esc(cap(g.opponent)) + '</span><small>' + date(g.date) + '</small><strong>' + fmt(original) + '</strong></span></button>';
     }).join('');
     const ref = (y, key) => '<div class="nb-guide ' + key + '" style="bottom:' + height(y) + '"></div>';
     return '<div class="nb-chart"><div class="nb-axis">' + axis + '</div><div class="nb-scroll"><div class="nb-plot" style="--nb-games:' + rows.length + ';min-width:' + rows.length * 44 + 'px">' +
@@ -151,12 +170,12 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       '<div class="nb-caption">' + (d.fixed ? esc(d.source) : 'Each game’s last recorded PrizePicks line') + '</div>' +
       '<div class="nb-summary">' + [['Graph avg',one(d.mean)],['Avg minutes',one(d.minutes)],['Model',forecast?.status === 'ok' ? one(forecast.mean) : '—'],[side(c) + ' hit rate',pct(d)]].map(([k,v]) =>
         '<div><small>' + k + '</small><b>' + v + '</b></div>').join('') + '</div>' +
-      chart(d,c) +
-      '<div class="nb-keys"><span class="hit">Hit</span><span class="miss">Miss</span><span class="na">No line</span><span class="old">Pregame</span><span class="avg">Average</span>' +
+      chart(d) +
+      '<div class="nb-keys"><span class="hit">Hit</span><span class="miss">Miss</span>' + (d.pushes ? '<span class="push">Push</span>' : '') + '<span class="na">No line</span><span class="old">Pregame</span><span class="avg">Average</span>' +
       (d.fixed && n(d.line) ? '<span class="ref">Fixed ' + fmt(d.line) + '</span>' : '') + '</div>' +
       '<div class="nb-windows">' + d.windows.map(w => btn('range',w.key, '<span>' + w.name + '</span><b>' + pct(w) + '</b><small>' + (w.graded ? w.hits + '/' + w.graded : '—') + '</small>',w.key===d.key,
         (!w.rows.length && w.key !== d.key ? 'disabled ' : '') + 'class="' + (!n(w.rate) ? 'na' : w.rate >= 50 ? 'hit' : 'miss') + '"')).join('') +
-      '</div><div class="nb-caption">' + d.rows.length + ' games · ' + d.graded + ' graded · ' + d.pushes + ' pushes · ' + missing + ' without a line' +
+      '</div><div class="nb-caption">' + d.rows.length + ' games · ' + d.graded + ' graded · ' + d.pushes + (d.pushes === 1 ? ' push · ' : ' pushes · ') + missing + ' without a line' +
       (d.key === 'season' ? ' · ' + esc(season(P.games[0]?.season)) + ' excluding Cup final' : '') +
       (!d.graded && !d.pushes && d.rows.length ? '. Enter a comparison line to see hit rates.' : '') + '</div></section>';
   }
@@ -207,11 +226,11 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
   }
   function table(rows, limit) {
     if (!rows.length) return '<p class="nb-blank">No games on file.</p>';
-    return '<table><thead><tr><th>Date</th><th>Opp</th><th>Actual</th><th>PP line</th><th>Diff</th></tr></thead><tbody>' +
-      rows.slice(0,limit).map(({g, v, original}) => {
+    return '<table><thead><tr><th>Date</th><th>Opp</th><th>Open</th><th>Last</th><th>Actual</th><th>Diff</th></tr></thead><tbody>' +
+      rows.slice(0,limit).map(({g, v, original, opening}) => {
         const diff = n(original) ? v - original : null;
-        return '<tr><td>' + esc(date(g.date)) + '<small>/' + esc(String(g.date).slice(2,4)) + '</small></td><td>' + vs(g) + '</td><td><b>' + fmt(v) +
-          '</b></td><td>' + fmt(original) + '</td><td class="' + (!n(diff) ? 'na' : diff > 0 ? 'hit' : diff < 0 ? 'miss' : 'push') + '"><strong>' + delta(diff) + '</strong></td></tr>';
+        return '<tr><td>' + esc(date(g.date)) + '<small>/' + esc(String(g.date).slice(2,4)) + '</small></td><td>' + vs(g) + '</td><td>' + fmt(opening) + '</td><td>' + fmt(original) +
+          '</td><td><b>' + fmt(v) + '</b></td><td class="' + (!n(diff) ? 'na' : diff > 0 ? 'hit' : diff < 0 ? 'miss' : 'push') + '"><strong>' + delta(diff) + '</strong></td></tr>';
       }).join('') + '</tbody></table>';
   }
   function moves(d, h) {
@@ -237,7 +256,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
       '<div class="nb-right"><section class="nb-card nb-defense">' + defense(P,d,c) + '</section>' +
       '<section class="nb-card nb-lines"><div class="nb-title"><h4>Previous lines</h4>' +
       (history.length > 5 ? btn('expanded','more',c.expanded ? 'Show fewer' : 'Show all', !!c.expanded) : '') + '</div><div class="nb-caption">' +
-      esc(label(d.stat)) + ' · Last recorded pregame PrizePicks line · ' + history.length + '/' + d.rows.length + ' games</div>' +
+      esc(label(d.stat)) + ' · First and last pregame PrizePicks lines · ' + history.length + '/' + d.rows.length + ' games</div>' +
       (history.length ? table(history,c.expanded ? history.length : 5) : '<p class="nb-blank">No archived lines in this sample.</p>') + '</section></div>';
   }
 
@@ -363,5 +382,5 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     });
     return { latest, refresh };
   }
-  return { photo, logo, start, header, overview, data, bind };
+  return { photo, logo, board, start, header, overview, data, bind };
 }

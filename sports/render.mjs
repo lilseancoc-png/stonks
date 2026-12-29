@@ -31,7 +31,7 @@ const labels = {
   "sports-pick-builder": "Pick Builder"
 };
 const introductions = {
-  "sports-nba": "Compare two-player PrizePicks combinations across the NBA slate, plus per-game analysis and a win/bust track record. Private research and paper picks only.",
+  "sports-nba": "Find a player to compare game logs, previous lines and opponent defense. Private research and paper picks only.",
   "sports-nfl": "One PrizePicks prop from each team per game, player analysis and a win/bust track record. Private research and paper picks only.",
   "sports-mlb": "The best PrizePicks props per game, hitter and pitcher analysis, team bets and a win/bust track record. Private research and paper picks only.",
   "sports-soccer": "Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, MLS and the Champions League: player props, team bets with the draw, player analysis and a win/bust track record. Private research and paper picks only.",

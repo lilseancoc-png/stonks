@@ -1,5 +1,6 @@
 // Exercise both Vercel entry points offline, even with identical signing secrets.
 import assert from "node:assert/strict";
+import "./nba-overview-smoke.mjs";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { renderSports } from "../sports/render.mjs";

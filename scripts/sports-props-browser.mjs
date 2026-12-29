@@ -91,6 +91,8 @@ try {
     const pane = page.locator('#sports-nba-root');
     await pane.locator('.sp-prop').nth(1).waitFor();
     assert.equal(await pane.locator('.sp-prop').count(), 2);
+    assert.equal(await pane.locator('.nb-cards [data-nb-quote]').count(), 2);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'NBA game board fits the viewport');
     assert.ok(!(await pane.locator('.sp-props').innerText()).includes('Fixture Out\nMore'), 'Out player excluded');
     await pane.locator('.sp-prop details summary').first().click();
     assert.match(await pane.locator('.sp-prop').first().innerText(), /Workload & rest/);
