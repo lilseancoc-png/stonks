@@ -367,6 +367,17 @@ and, where appropriate, replayed with that same identifier and contents. It is
 never replaced under a new identifier because of a timeout. An acknowledged
 order that later disappears requires review. Unverified orders pause new entries.
 
+Two dead ends that held every buy until someone cleared them by hand close by
+themselves since 2027-01-02:
+
+- **An entry Webull never took in** (`neverArrived`). It ends as missed only
+  when Webull never acknowledged it, says again in this run that it has no order
+  with that ID, ten minutes or more have passed since it was last sent, its time
+  to buy is over, and the holdings show nothing beyond confirmed fills. One that
+  Webull once accepted still needs review.
+- **A refused order whose own read had failed** (`refusedUnread`). It is read
+  again at the next run instead of staying unverified.
+
 The endpoint acquires an account-wide R2 lease with conditional ETag writes
 before reading the ledger, then checkpoints before broker mutations and after
 state transitions. Overlapping build/manual calls cannot both mutate the
@@ -408,7 +419,9 @@ occur before the cutoff; the holdings comparison detects resulting discrepancies
 Expired positions remain `settlement-pending`. A position disappearing outside
 tracked fills also enters this review state, covering manual closes. Two broker snapshots at least a
 minute apart must show all owned legs flat, no live tracked orders, and unchanged
-stock holdings before the mirror records `settled`. That proves observed flat
+stock holdings before the mirror records `settled`. Shares that the engines
+hold in the same stock count as expected holdings there (2027-01-02: they kept
+an expired option from ever settling, which paused every buy). That proves observed flat
 exposure; it does **not** fabricate execution prices, settlement cash, or realized
 P&L. Such trades remain outside closed-fill performance statistics.
 
