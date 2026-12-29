@@ -371,6 +371,39 @@ try {
     same(errors, [], 'no page error with late lines');
     slowLines = null; await context.close();
   }
+  // 2026-12-29: a hidden chance says why, work handed on by a ruled-out
+  // teammate is named, and a player who is out has no forecast on the tile.
+  for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) for (const saved of ['card', 'classic']) for (const out of [false, true]) {
+    const { page, context, errors } = await open({ width, theme, saved, url: '/?tab=sports-nfl' }), R = '#sports-nfl-root ', at = saved + ' ' + width + (out ? ' out' : ' hidden');
+    await page.route((u) => u.searchParams.get('sports') === 'player', async (route) => {
+      const response = await route.fetch(), body = await response.json(), F = body.forecast.forecasts;
+      F.receptions = { status: 'ok', quality: 'experimental', mean: 5.1, low: 2, high: 8, games: 14, expected_opportunity: 7.4, unit: 'targets', opponent_factor: 1.02, regular_role: true, as_of_date: '2026-10-25', lines: null,
+        chance_hidden: { reason: 'live_record', n: 44, brier: 0.29, note: 'Our chance for this stat is not shown: on 44 graded picks it scored Brier 0.290, worse than a coin flip (0.25). Use the books\u2019 chance.' },
+        redistributed: { added: 2.4, carries: 0, targets: 2.4, from: ['Marquise Longname-Brown'] } };
+      if (out) body.availability = { state: 'ok', status: 'not listed', detail: null, out: true, unsure: false, teammates_out: [], teammates_unsure: [], roster_status: { code: 'RES', label: 'reserve list (injured reserve)' } };
+      await route.fulfill({ response, json: body });
+    });
+    await page.evaluate(() => { history.pushState(null, '', '/?tab=sports-nfl&player=00-0003'); dispatchEvent(new PopStateEvent('popstate')); });
+    await page.locator(R + (saved === 'card' ? '.sp-cv ' : '') + '.sp-pp-name').waitFor();
+    if (saved === 'card') {
+      await page.locator(R + '[data-sp-part="cv-stats"] [data-sp-cv-stat="receptions"]').click();
+      const tiles = await page.locator(R + '[data-sp-part="cv-tiles"]').innerText();
+      ok(out ? /\bOut\b\s*5\.1 if he plays/.test(tiles) : /5\.1\s*chance not shown/.test(tiles), at + ': the tile: ' + tiles.replace(/\s+/g, ' '));
+      await page.locator(R + '[data-sp-cv-panel="forecast"]').click();
+    }
+    await page.locator(R + '.sp-fc').first().waitFor();
+    const text = (await page.locator(R + (saved === 'card' ? '[data-sp-part="cv-side"]' : '[data-sp-panel="player"]')).innerText()).replace(/\s+/g, ' ');
+    ok(/not shown: over 44 graded picks it did worse than a coin flip/.test(text), at + ': the hidden chance says why');
+    ok(/Marquise Longname-Brown ruled out: about 2\.4 targets of that work added to his usual role\. Used for Receptions/i.test(text), at + ': the work handed on is named');
+    ok(/his own injury does not lower it/.test(text), at + ': the note');
+    ok(!/undefined|NaN|\[object/.test(text), at + ': nothing unfilled');
+    same(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, at + ': the page does not run off the screen');
+    if (saved === 'card') await clean(page, R + '.sp-cv', at);
+    if (saved === 'card') ok(await page.locator(R + '[data-sp-part="cv-side"] [data-sp-chance-hidden]').evaluate((el) => el.getBoundingClientRect().right <= el.closest('.sp-fc').getBoundingClientRect().right + 1), at + ': the reason is not cut off');
+    if (process.env.QA_PICTURES !== '0') await page.locator(R + (saved === 'card' ? '.sp-cv' : '[data-sp-panel="player"]')).screenshot({ path: resolve(output, `chance-${saved}-${width}-${out ? 'out' : 'hidden'}.png`), animations: 'disabled' });
+    same(errors, [], at + ': no page error');
+    await context.close();
+  }
   same(wrongDay, [], 'the books are read for the next game’s day only');
 console.log(`Sports card view browser: ${checks} checks passed. Pictures in ${output}.`);
 } finally {

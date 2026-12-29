@@ -244,7 +244,11 @@ export function sportsCardViewFactory(host, doc, H) {
     }
     if (F && F.status === 'ok') {
       const at = (F.lines || []).find((x) => x.threshold === ln);
-      h += tile('Our forecast', f1(Number(F.mean)), (at && isNum(at.over) ? 'Over ' + escape(fv(ln)) + ': ' + H.pct0(at.over) + ' · ' : '') + escape(F.quality === 'validated' ? 'tested' : String(F.quality || 'experimental').replace(/_/g, ' ')));
+      // A player who is out gets no forecast here: the number assumes he plays.
+      const A = P.availability || {}, off = A.roster_status && !['ACT', 'DEV'].includes(A.roster_status.code);
+      const said = [A.status, (A.official || {}).game_status].filter(Boolean).join(' '), doubtful = !off && /doubtful/i.test(said) && !/\bout\b|reserve|suspended|inactive/i.test(said);
+      if (A.out) h += tile('Our forecast', doubtful ? 'Doubtful' : 'Out', escape(f1(Number(F.mean))) + ' if he plays');
+      else h += tile('Our forecast', f1(Number(F.mean)), (at && isNum(at.over) ? 'Over ' + escape(fv(ln)) + ': ' + H.pct0(at.over) + ' · ' : F.chance_hidden ? 'chance not shown · ' : '') + escape(F.quality === 'validated' ? 'tested' : String(F.quality || 'experimental').replace(/_/g, ' ')));
     }
     return h;
   }

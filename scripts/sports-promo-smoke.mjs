@@ -13,6 +13,7 @@ import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
 import { encodePrefill, decodePrefill } from '../lib/sports/prefill.mjs';
 import { mirrorLinesFrom, loadMirrorLines, mirrorSeedPath, MIRROR_FIELDS } from '../lib/sports/mirror-seed.mjs';
 import { seedFromSnapshots, teamOf } from './sports-mirror-seed.mjs';
+import { MODEL_SPECS } from '../lib/sports/models.mjs';
 import { legPriceType, legText, payoutLogView, payoutRecord } from '../lib/sports/payout-log.mjs';
 import { SCHEDULE_2026, SCHEDULE_2027, BOX_2026, BOX_2027 } from './fixtures/sports-nba.mjs';
 
@@ -254,6 +255,16 @@ const lebron = (extra = {}) => ({ sport: 'nba', player_id: '1966', game_id: '401
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop(), prop({ line: '30.5' })])], games: [game], rows, players }).rows, [], 'two lines for one player on one board: dropped');
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop()]), snap([prop({ line: '31.5' })], '2026-11-19T18:00:00Z', '2026-11-19T18:00:04Z')], games: [game], rows, players }).rows[0][4], 29.5, 'the first line seen is kept');
   eq(seedFromSnapshots({ sport: 'nba', snapshots: [snap([prop({ startTimeIso: '2026-11-19T22:00:00.000-05:00' })])], games: [game], rows, players }).audit.schedule_mismatch, 1, 'a start two hours off is another game');
+  // MLB (2026-12-29): the committed seed, team names, and a doubleheader told apart by its start.
+  const mlb = await loadMirrorLines('mlb');
+  ok(mlb.length > 25000 && mlb.every((l) => MODEL_SPECS.mlb[l.stat] && /^\d+$/.test(l.game_id) && /^\d+$/.test(l.player_id)), 'the committed MLB seed loads: modeled stats, MLB game and player ids');
+  const mt = teamOf('mlb');
+  eq([mt('AZ'), mt('Athletics'), mt('Oakland Athletics'), mt('CWS'), mt('St. Louis Cardinals'), mt('WSH')], ['az', 'ath', 'ath', 'cws', 'stl', 'wsh'], 'MLB team codes and names');
+  const twin = [{ game_id: '1', home_team: 'bos', away_team: 'nyy', start_utc: '2026-06-06T17:05:00Z' }, { game_id: '2', home_team: 'bos', away_team: 'nyy', start_utc: '2026-06-06T22:35:00Z' }];
+  const mp = (o) => ({ player: 'Aaron Judge', stat: 'Total Bases', line: 1.5, oddsType: 'standard', startTimeIso: '2026-06-06T18:35:00.000-04:00', teamCode: 'NYY', opponentCode: 'BOS', ...o });
+  const day = seedFromSnapshots({ sport: 'mlb', snapshots: [snap([mp(), mp({ stat: 'Singles' }), mp({ stat: 'Hits+Runs+RBIS', line: 2.5 })], '2026-06-06T12:07:02Z', '2026-06-06T12:07:05Z')], games: twin, rows: [{ player_id: '592450', date: '2026-06-05', team: 'nyy' }], players: [{ player_id: '592450', name: 'Aaron Judge' }] });
+  eq([day.rows, day.audit.other_stat], [[['2026-06-06', '2', '592450', 'hits_runs_rbis', 2.5], ['2026-06-06', '2', '592450', 'total_bases', 1.5]], 1], 'the second game of a doubleheader, matched by its start; singles have no model');
+  assert.throws(() => mirrorSeedPath('soccer'), /must be one of/, 'no soccer lines to seed'); checks++;
 }
 
 // --- payout log line-type labels (2026-12-13 audit F8) ---------------------
