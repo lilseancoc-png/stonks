@@ -171,6 +171,11 @@ export async function startSports(factory, options, labels, aliases) {
 
   gate.replaceWith(el('boards').content.cloneNode(true));
   const pages = Object.keys(labels);
+  const menu = el('nb-menu');
+  if (menu) {
+    menu.hidden = false;
+    menu.onclick = () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  }
   const sports = factory(window, document, { ...options, owner: () => owner, onSessionExpired: sessionEnded, go: navigate });
   function current() {
     const tab = new URLSearchParams(location.search).get('tab')?.toLowerCase();
@@ -179,6 +184,7 @@ export async function startSports(factory, options, labels, aliases) {
   function show() {
     if (!owner) return;
     const page = current();
+    menu?.setAttribute('aria-expanded', 'false');
     document.title = labels[page] + ' · Mingstreet Sports';
     document.body.dataset.activeTab = page;
     for (const id of pages) {

@@ -11,6 +11,7 @@ import { contentAssetVersion } from '../lib/asset-version.mjs';
 import { siteLocale } from '../lib/site-locales.mjs';
 import { readFileSync } from 'node:fs';
 import { startSports } from './browser.mjs';
+import { nbaPlays } from './nba-plays.mjs';
 import { nbaWorkspace } from './nba.mjs';
 
 import { I18N_LANGS, i18nPickerHtml, renderI18nJs, renderI18nCss } from '../scripts/render/i18n-client.mjs';
@@ -55,6 +56,7 @@ export function renderSports() {
   ${chartHoverJs}
   (${startSports.toString()})(${sportsFactory.toString()}, {
     nbaWorkspace: ${nbaWorkspace.toString()},
+    nbaPlays: ${nbaPlays.toString()},
     cardView: ${sportsCardViewFactory.toString()},
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
@@ -80,6 +82,9 @@ export function renderSports() {
 </head><body>
 <header class="mast"><div class="frame">
   <a href="/" class="brand"><img src="/favicon.svg" alt="" width="32" height="32">Mingstreet <strong>Sports</strong></a>
+  <button type="button" id="nb-menu" aria-label="Site menu" aria-expanded="false" hidden>
+    <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
   ${i18nPickerHtml()}
   <button id="theme">Theme</button>
   <button id="settings" hidden>Settings</button><button id="logout" hidden>Log out</button>
