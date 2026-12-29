@@ -253,7 +253,10 @@ proven edge.
 **"No edge" label.** `propEdge` (`lib/sports/prop-record.mjs`) reads the
 record: the current rule set is the newest pick's `rank_version`, and the
 label reads "Edge shown" only when that rule set's whole Wilson 95% range is
-above the 57.7% break-even with 30 or more decided picks (`PROP_EDGE_MIN`).
+above the 57.7% break-even with 300 or more decided picks (`PROP_EDGE_MIN`,
+30 until 2026-12-29). From 30 (`PROP_AHEAD_MIN`) the same range reads "Ahead
+so far, not proven", as for the best bets' record: luck gets a new chance on
+every game day. The MCP keeps its `NO_EDGE` warning until the edge is shown.
 It shows on the NFL board, on every NFL pick, on the prop track record and in
 the MCP (`edge`, warning `NO_EDGE`). The record also splits `by_rules` (never
 reset; each rule set counted apart) and `by_book` (books at or above
