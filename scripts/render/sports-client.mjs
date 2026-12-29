@@ -80,11 +80,11 @@ export function sportsFactory(host, doc, options) {
     time: iso => fmtWhen(iso, zone()), season: y => seasonLabel('nba', y) });
   const plays = options?.nbaPlays?.({ escape, label, playerLink, league, hitDistribution:options.oddsCalc.hitDistribution, add:addNBAPlays });
   let nbaControls;
-  function playerLink(lg, p, quote) {
+  function playerLink(lg, p, quote, size) {
     const nba = lg === 'nba' && nbaView;
     const attrs = nba && quote ? ' data-nb-stat="' + escape(quote.stat) + '" data-nb-quote="' + escape(quote.threshold) + '" data-nb-side="' + escape(quote.side) + '"' : '';
     return '<button type="button" class="sp-link" data-sp-player="' + escape(p.player_id) + '"' + attrs + '>' +
-      (nba ? nba.photo(p) : '') + escape(p.name || p.player_name) + '</button>';
+      (nba ? nba.photo(p, size) : '') + escape(p.name || p.player_name) + '</button>';
   }
 
   function savedZone() {
@@ -1504,7 +1504,7 @@ export function sportsFactory(host, doc, options) {
   const PTABS = [['overview', 'Overview'], ['upcoming', 'Upcoming games'], ['charts', 'Charts'], ['range', 'Range'], ['lines', 'Line moves'], ['books', 'Books'], ['log', 'Game log'], ['opponents', 'Vs teams'], ['weather', 'Weather'], ['seasons', 'Seasons'], ['pick', 'Add a pick']];
   // The NBA plays indoors: no Weather tab.
   const ptabsFor = (lg) => (lg === 'nba' ? PTABS.filter(([k]) => k !== 'weather') : PTABS);
-  const BACK_TO = { games: 'games', players: 'player stats', teams: 'team stats', record: 'prop track record' };
+  const BACK_TO = { games: 'games', 'best-bets': 'rankings', players: 'player stats', teams: 'team stats', record: 'prop track record' };
   const KEY_BY_GROUP = {
     nba: ['points', 'rebounds', 'assists', 'threes', 'steals', 'blocks'],
     QB: ['passing_yards', 'passing_tds', 'completions', 'interceptions', 'rushing_yards'],
@@ -2692,6 +2692,9 @@ export function sportsFactory(host, doc, options) {
 
   // ---- Player and team stats views ------------------------------------------
   const VIEWS_LIST = [['games', 'Games'], ['lines', 'Props board'], ['best-bets', 'Best bets'], ['players', 'Player stats'], ['teams', 'Team stats'], ['futures', 'Futures'], ['record', 'Prop track record'], ['sources', 'Data sources']];
+  function viewTab(lg, key) {
+    return lg === 'nba' && key === 'best-bets' ? [key, 'Rankings'] : VIEWS_LIST.find(([id]) => id === key);
+  }
   function savedViewOrder(lg) {
     const keys = VIEWS_LIST.map(([key]) => key);
     try {
@@ -2703,7 +2706,7 @@ export function sportsFactory(host, doc, options) {
 
   function leagueNav(lg, editing = !!part('sports-' + lg, 'league-nav')?.querySelector('details.sp-nav-edit')?.open, said = '') {
     const L = league(lg);
-    const tabs = L.viewOrder.map((key) => VIEWS_LIST.find(([id]) => id === key));
+    const tabs = L.viewOrder.map((key) => viewTab(lg, key));
     const move = (key, title, step, disabled) => '<button type="button" class="sp-btn" data-sp-move-tab="' + key +
       '" data-step="' + step + '" aria-label="Move ' + title + (step < 0 ? ' earlier' : ' later') + '"' +
       (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
@@ -3064,16 +3067,26 @@ export function sportsFactory(host, doc, options) {
     ['outlier_book', 'Outlier-book bets', 'One book far from the other 3+ books’ consensus while our model sides with the consensus: the bet toward the consensus at that book. Check the book first: a line this far off is often old or reacting to news.']];
   const BB_TIER = { clears: ['Clears break-even', 'sp-tag-soft'], best_of_today: ['Best of today', ''], better_than_fair: ['Better than fair', 'sp-tag-soft'], model_lean: ['Model lean', ''], best_price: ['Best price', ''], price_assumed: ['Price assumed', ''], check_line: ['Check the line', 'sp-tag-tough'] };
   function bbAm(p) { return p == null ? '' : (p > 0 ? '+' : '') + Math.round(p); }
+  const rankings = options?.nbaRankings?.({ escape, pct, odds: bbAm, playerLink, logo: nbaView.logo,
+    aiNoteHtml, time: iso => fmtTime(iso, zone()), selectHtml, lists: BB_LISTS, tiers: BB_TIER });
   function bestBetsHtml(lg) {
     const L = league(lg), B = L.best;
     if (L.bestErr) return errorBox(L.bestErr, 'best-bets');
-    if (!B) return '<p class="sp-loading">Loading today’s best bets…</p>';
+    if (!B) return '<p class="sp-loading">Loading rankings…</p>';
     if (B.state === 'off') return emptyBox('The best-bets summary is switched off.', escape(B.message || ''));
     // 2026-12-23: a day with no game left offers the next day with games
     // (NFL from Tuesday to Thursday); a later day offers the way back.
     const back = L.bestDate ? ' <button type="button" class="sp-retry" data-sp-bb-day="">Back to today</button>' : '';
     if (!B.games) return emptyBox(L.bestDate ? 'No game left on ' + fmtDay(L.bestDate) + '.' : 'No game left today.', 'The summary ranks games that have not started.') +
       (B.next_day ? '<p><button type="button" class="sp-retry" data-sp-bb-day="' + escape(B.next_day) + '">Open ' + escape(fmtDay(B.next_day)) + '’s list</button>' + back + '</p>' : back ? '<p>' + back.trim() + '</p>' : '');
+    const R = B.record;
+    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + (R.closing && R.closing.note && R.closing.by_list && Object.keys(R.closing.by_list).length ? ' ' + escape(R.closing.note) : '') + '</p>'
+      : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
+    const warn = [];
+    if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
+    if (B.venues && !B.venues.fresh) warn.push('Kalshi and Polymarket prices are over 2 hours old and are left out of the ranking.');
+    const warnings = warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '';
+    if (lg === 'nba' && rankings) return rankings.render(B, L.bestList, back, rec, warnings);
     const tz = zone();
     const item = (p, i) => {
       const t = BB_TIER[p.tier] || null;
@@ -3096,15 +3109,9 @@ export function sportsFactory(host, doc, options) {
         (L.bestList && L.bestList !== 'all' && L.bestList !== k ? ' hidden' : '') + '><h4>' + escape(title) + ' <span class="sp-muted">' + list.length + '</span></h4><p class="sp-muted">' + escape(note) + '</p>' +
         (list.length ? '<ol class="sp-bb-ol">' + list.map(item).join('') + '</ol>' : '<p class="sp-muted">Nothing to rank yet' + (B.line_history === 'ok' ? '.' : ': no lines stored for today yet (the hourly scan writes them from 9:37 AM ET).') + '</p>') + '</section>';
     }).join('');
-    const R = B.record;
-    const rec = R ? '<p class="sp-bb-record"><b>Track record:</b> ' + escape(R.verdict || '') + (R.graded ? ' ' + R.graded + ' frozen picks graded so far.' : '') + (R.outlier_book && R.outlier_book.verdict ? ' ' + escape(R.outlier_book.verdict) + (R.outlier_book.chance_check && R.outlier_book.chance_check.note ? ' ' + escape(R.outlier_book.chance_check.note) : '') : '') + (R.closing && R.closing.note && R.closing.by_list && Object.keys(R.closing.by_list).length ? ' ' + escape(R.closing.note) : '') + '</p>'
-      : '<p class="sp-bb-record"><b>Track record:</b> nothing graded yet. The props scan freezes the first copy after 10 AM ET and the last before each game; the data job grades them after the games.</p>';
-    const warn = [];
-    if (B.injuries && B.injuries !== 'ok') warn.push('The injury report could not be read, so Out players may still be listed.');
-    if (B.venues && !B.venues.fresh) warn.push('Kalshi and Polymarket prices are over 2 hours old and are left out of the ranking.');
     return '<h3>Best bets <span class="sp-muted">' + escape(B.date || '') + '</span>' + back + '</h3>' +
       '<p class="sp-bb-headline">' + escape(B.headline || '') + '</p>' + rec +
-      (warn.length ? '<p class="sp-model-warn">' + warn.map(escape).join(' ') + '</p>' : '') +
+      warnings +
       '<p><button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button> <span class="sp-muted" data-sp-bb-copied aria-live="polite"></span></p>' +
       selectHtml('data-sp-bb-list', 'Show picks', [['all', 'All categories']].concat(BB_LISTS.map(([key, title]) => [key, title])), L.bestList || 'all') +
       '<div class="sp-bb-grid">' + blocks + '</div>' +
@@ -4952,7 +4959,7 @@ export function sportsFactory(host, doc, options) {
       if (from < 0 || Math.abs(step) !== 1 || to < 0 || to >= L.viewOrder.length) return true;
       [L.viewOrder[from], L.viewOrder[to]] = [L.viewOrder[to], L.viewOrder[from]];
       try { host.localStorage.setItem('stonks-sports-tabs-' + lg, JSON.stringify(L.viewOrder)); } catch (_) {}
-      const title = (VIEWS_LIST.find(([id]) => id === key) || [key, key])[1];
+      const title = (viewTab(lg, key) || [key, key])[1];
       paint(page, 'league-nav', leagueNav(lg, true, title + ' moved to position ' + (to + 1) + ' of ' + L.viewOrder.length));
       const row = '[data-sp-move-tab="' + key + '"]';
       const next = part(page, 'league-nav')?.querySelector(row + '[data-step="' + step + '"]:enabled') ||
@@ -5212,9 +5219,9 @@ export function sportsFactory(host, doc, options) {
       const bbCopy = t.closest('[data-sp-bb-copy]');
       if (bbCopy && lg) {
         const B = league(lg).best, note = el.querySelector('[data-sp-bb-copied]');
-        const text = (B && B.share_text) || '';
+        const text = B && lg === 'nba' && rankings ? rankings.summary(B, league(lg).bestList) : (B && B.share_text) || '';
         const clip = globalThis.navigator && globalThis.navigator.clipboard;
-        if (text && clip && clip.writeText) clip.writeText(text).then(() => { if (note) note.textContent = 'Copied.'; }, () => { if (note) note.textContent = 'Copy failed; the MCP has the same text.'; });
+        if (text && clip && clip.writeText) clip.writeText(text).then(() => { if (note) note.textContent = 'Copied.'; }, () => { if (note) note.textContent = 'Could not copy summary.'; });
         else if (note) note.textContent = 'Copy is not available here.';
         return;
       }

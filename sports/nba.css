@@ -447,3 +447,64 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-nba-pair [data-sp-slate-check] label { display:grid; grid-template-columns:minmax(0,1fr) auto }
   #sports-nba-root .nb-plot .nb-game { min-width:0 }
 }
+
+/* Rankings keep the decision beside the market it applies to. */
+#page-pane-sports-nba:has(.nb-rankings) > .use-intro { display:none }
+#page-pane-sports-nba:has(.nb-rankings) h1 { margin-bottom:12px }
+.nb-rankings { font-variant-numeric:tabular-nums; font-size:14px; line-height:1.4 }
+.nb-rank-tools { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap }
+.nb-rank-tools .sp-field { flex-direction:row; align-items:center; gap:8px }
+.nb-rank-tools .sp-retry { font-size:13px }
+.nb-rank-tools [data-sp-bb-copy] { margin-left:auto }
+.nb-rank-tools [role=status]:empty { display:none }
+.nb-rankings .sp-bb-grid { gap:18px; margin:16px 0 }
+.nb-rankings .sp-bb-list { margin:0; min-width:0; background:var(--nb-field); border:1px solid var(--border); border-radius:14px; padding:15px 16px 4px }
+.nb-rankings h4 { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:17px; letter-spacing:-.02em }
+.nb-rank-tag { font-size:12px; font-weight:650; letter-spacing:0; padding:4px 10px; border-radius:7px; background:var(--nb-track); color:var(--muted-strong) }
+.nb-rankings [data-sp-bb-group="player"] .nb-rank-tag:not(.is-good) { color:var(--warn); background:color-mix(in srgb,var(--warn) 12%,transparent) }
+.nb-rank-tag.is-good { color:var(--nb-hit); background:color-mix(in srgb,var(--nb-hit) 12%,transparent) }
+.nb-rankings .sp-bb-list > p { margin:3px 0 12px }
+.nb-rankings .sp-bb-ol { gap:0; margin:0; display:block }
+.nb-rankings .sp-bb-item { position:relative; padding:14px 0 12px; border:none; border-top:1px solid var(--border); border-radius:0; overflow-wrap:anywhere }
+.nb-rank-line { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:start }
+.nb-rank-name { position:relative; padding-left:64px; min-width:0 }
+#sports-nba-root .nb-rank-name .sp-link,.nb-rank-game { font-size:15px; line-height:1.3; letter-spacing:-.01em; text-decoration:none; min-height:0 }
+#sports-nba-root .nb-rank-name .sp-link:hover { text-decoration:underline }
+.nb-rank-name .nb-photo,.nb-rank-game .nb-logo { position:absolute; left:0; top:3px; width:48px; height:48px }
+.nb-rank-game .nb-logo:not(:only-of-type) { width:34px; height:34px; top:0 }
+.nb-rank-game .nb-logo + .nb-logo { left:18px; top:19px }
+.nb-rank-desc strong { font-size:14px; color:var(--nb-lilac); font-weight:600; margin-top:2px }
+.nb-rank-line small { display:block; font-size:12px; color:var(--muted-strong); margin-top:3px }
+.nb-rank-value { text-align:right; font-size:12px; max-width:13em; color:var(--muted-strong) }
+.nb-rank-value b { display:block; font-size:17px; color:var(--text); line-height:1.2 }
+.nb-rank-value.is-good :is(b,span) { color:var(--nb-hit) }
+.nb-rank-value span { font-weight:600 }
+.nb-rankings summary { cursor:pointer; font-size:13px; font-weight:550; color:var(--accent); padding-block:8px }
+.nb-rank-why { font-size:13px; color:var(--muted-strong) }
+.nb-rank-why summary { margin-left:64px; padding-block:4px 0; width:fit-content; font-size:12px }
+.nb-rank-why ul { padding-left:18px }
+.nb-rank-why li { margin:6px 0 }
+.nb-rank-rest[open] > summary span:first-child,.nb-rank-rest:not([open]) > summary span:last-child { display:none }
+.nb-rank-rest { border-top:1px solid var(--border) }
+.nb-rank-rest summary { text-align:center; padding-block:12px }
+.nb-rank-method { max-width:85ch; font-size:13px; color:var(--muted-strong) }
+.nb-rank-method .sp-bb-record { line-height:1.6 }
+@media(max-width:600px) {
+  .nb-rank-tools { gap:6px; display:grid; grid-template-columns:minmax(0,1fr) auto }
+  .nb-rank-tools .sp-field span { position:absolute; clip-path:inset(50%); width:1px }
+  .nb-rank-tools .sp-field select { width:100% }
+  .nb-rank-tools [data-sp-bb-copy] { grid-column:2; grid-row:1 }
+  .nb-rank-tools > .sp-muted { font-size:12px }
+  .nb-rankings .sp-bb-list { padding:12px 10px 0; background:var(--nb-panel) }
+  .nb-rankings .sp-bb-item { padding:12px 0 0 }
+  .nb-rankings .sp-bb-grid { margin-top:10px; gap:12px }
+  .nb-rank-name { padding-left:51px }
+  .nb-rank-name .nb-photo,.nb-rank-game .nb-logo { width:39px; height:39px }
+  .nb-rank-game .nb-logo:not(:only-of-type) { width:27px; height:27px }
+  .nb-rank-game .nb-logo + .nb-logo { left:12px }
+  .nb-rank-value { max-width:7.5em }
+  .nb-rank-line small { font-size:11px }
+  .nb-rank-why summary { margin-left:51px; line-height:36px; font-size:13px }
+  .nb-rank-name .sp-link:after { content:""; position:absolute; inset:0 }
+  .nb-rank-desc { padding-top:2px }
+}
