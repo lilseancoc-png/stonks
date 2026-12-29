@@ -502,7 +502,7 @@ export function sportsFactory(host, doc, options) {
     return '<section class="sp-nba-pair sp-slate" data-sp-slate="' + day + '"><h4>' + (focused ? 'Rebounds &amp; assists picker' + (best ? ' · best checked value' : '') :
       best ? 'Best value among checked pairs' : 'Best two-player pair across the slate') + '</h4>' +
       (focused ? '<p class="sp-note">Uses rebound chances and potential assists, conversion rates, and confirmed playing roles. The tracking model and sportsbook comparison must favor the same side.</p>' : '') +
-      '<p class="sp-note">' + S.eligible_count + ' eligible lines · ' + (S.payout_checked_count || 0) + ' pairs priced</p>' +
+      '<p class="sp-note">' + S.eligible_count + ' eligible lines · ' + (S.payout_checked_count || 0) + (S.payout_checked_count === 1 ? ' pair has a current app payout' : ' pairs have current app payouts') + '</p>' +
       (S.picks.length === 2 ? S.picks.map((p) => '<article class="sp-slate-prop"><p><b>' + (p.player_id ? playerLink('nba', p, p) : escape(p.player_name)) + ' · ' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</b> ' + (OFFER_TEXT[p.offer_type] ? lineBadge(p.offer_type) : '<span class="sp-muted">Standard</span>') + '<br>' + team(p.team) + ' vs ' + team(p.opponent) + ' · ' + escape(fmtTime(p.game_start_utc || p.start_utc, zone())) + ' · market ≥' + nbaPct(p.market.low) + playableTag(p.market) + '</p>' + aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + nbaComparisonHtml(p) + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl></details></article>').join('') +
         '<p>Chance both hit: <b>' + nbaPct(P.low) + '–' + nbaPct(P.high) + '</b>' + (P.probability != null ? ' · central ' + nbaPct(P.probability) : '') + '. ' + (P.method === 'independent_games' ? 'Different games; assumes independent outcomes.' : P.method === 'copula_sensitivity' ? 'Same game; includes measured links.' : 'Same game; uses bounds without assuming independence.') + '</p>' +
         '<p class="sp-note">' + escape(P.state === 'pass' ? 'Research only: ' + P.reason : S.payout ? 'Uses your confirmed ' + S.payout.multiplier + '× total payout.' : 'Check the exact payout before using this pair.') + ' Estimates are experimental, not a proven win rate.</p>' +
@@ -1607,7 +1607,7 @@ export function sportsFactory(host, doc, options) {
     return '<h5>Last games</h5><div class="sp-table-wrap"><table class="sp-table sp-log" data-nosort><thead><tr><th>Date</th><th>Game</th><th>Result</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') +
       ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') + '</tr></thead><tbody>' +
       list.map((g) => '<tr' + (g.played ? '' : ' class="sp-dnp"') + '><td>' + escape(fmtDay(g.date)) + '</td><td>' + (g.home ? 'vs ' : '@ ') + team(g.opponent) + (g.played ? '' : ' <span class="sp-muted">did not play</span>') + '</td><td>' + resultHtml(g) + '</td>' +
-        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n" ' + (lg === 'nba' ? 'data-stat="' + escape(SHORT[st] || st) + '"' : '') + '>' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+        (hasMinutes(lg) ? '<td class="sp-n">' + num(g.minutes) + '</td>' : '') + ks.map((st) => '<td class="sp-n"' + (lg === 'nba' ? ' data-stat="' + escape(SHORT[st] || st) + '"' : '') + '>' + (g.played ? num(gv(g, st)) : '—') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   }
   function upcomingHtml(P, lg) {
     const U = P.upcoming || [];
@@ -2666,8 +2666,8 @@ export function sportsFactory(host, doc, options) {
       '" data-step="' + step + '" aria-label="Move ' + title + (step < 0 ? ' earlier' : ' later') + '"' +
       (disabled ? ' disabled' : '') + '>' + (step < 0 ? '↑' : '↓') + '</button>';
     return seg('data-sp-view', tabs, L.view, 'View') + '<details class="sp-nav-edit"' + (editing ? ' open' : '') +
-      '><summary>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
-        '<li><span>' + title + '</span>' + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
+      '><summary' + (lg === 'nba' && nbaView ? ' title="Choose or arrange views"' : '') + '>Arrange tabs</summary><ol>' + tabs.map(([key, title], i) =>
+        '<li>' + (lg === 'nba' && nbaView ? '<button type="button" class="nb-short" data-nb-view="' + key + '">' + title + '</button><span class="nb-long">' + title + '</span>' : '<span>' + title + '</span>') + move(key, title, -1, i === 0) + move(key, title, 1, i === tabs.length - 1) + '</li>'
       ).join('') + '</ol><p class="sr-only" aria-live="polite">' + escape(said) + '</p></details>';
   }
 

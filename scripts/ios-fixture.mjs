@@ -36,10 +36,17 @@ try {
  for(const w of [320,375,390,430]) {
    await page.setViewportSize({width:w,height:844});
    const dims=await page.evaluate(()=>[innerWidth,document.body.scrollWidth,document.documentElement.scrollWidth,document.querySelector('.nb-plot,.nb-cards')?.getBoundingClientRect().top]);
-   console.log('Dimensions',name,w,dims)
+   console.log('Dimensions',name,w,dims);
+   assert(dims[1]<=w+1 && dims[2]<=w+1);
+   if(!board){
+     const widths=await page.locator('.nb-more .sp-fc,.nb-more .sp-log,.nb-more .sp-lines,.nb-ranks,.nb-trends .nb-stats').evaluateAll(els=>els.map(el=>[el.className,el.clientWidth,el.scrollWidth]));
+     console.log('Dimensions internal',w,JSON.stringify(widths));
+   }
  }
  await page.setViewportSize({width:390,height:844});
  if(board){
+   await page.locator('.sp-nav-edit summary').tap();
+   await page.locator('[data-nb-view=games]').tap();
    console.log('Extras count',await page.locator('[data-nb-extra]').count(), 'Flex count',await page.locator('[data-nb-size]').count());
    await page.locator('.nb-flex [data-nb-size="4"]').tap();
    await page.locator('.nb-flex summary').tap();
@@ -51,7 +58,7 @@ try {
    await page.locator('[data-nb-check]').tap();
    await page.locator('[data-nb-transfer]').tap();
    const draft=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('stonks-sports-draft-v1')));
-   assert.equal(draft.legs.length,4);assert.equal(draft.format,'flex');assert.equal(draft.payouts[4],10);
+   assert.equal(draft.legs.length,4);assert.equal(draft.format,'flex');assert.equal(draft.payouts[4],10); assert.equal(new Set(draft.legs.map(x=>x.game_id)).size,4);assert.equal(draft.legs[0].threshold,15.5);
    console.log("Flex passed",draft.legs.length);
  }else{
    await page.locator('.nb-phone-find').tap();

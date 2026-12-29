@@ -319,7 +319,15 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     root.addEventListener('click',inspect);
     root.addEventListener('focusin',inspect);
     root.addEventListener('click',e => {
-      const selected = e.target.closest('.sp-ptabs [data-sp-ptab],.sp-league-nav [data-sp-view]');
+      const shortcut = e.target.closest('[data-nb-view]');
+      if (shortcut) {
+        shortcut.closest('details').open = false;
+        const view = [...root.querySelectorAll('.sp-league-nav [data-sp-view]')].find(b => b.dataset.spView === shortcut.dataset.nbView);
+        view?.click();
+        view?.focus({preventScroll:true});
+        return;
+      }
+      const selected = e.target.closest('.sp-ptabs [data-sp-ptab]');
       if (selected) reveal(selected);
       if (e.target.closest('[data-nb-find]')) {
         const search = find('.nb-search');

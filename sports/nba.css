@@ -237,16 +237,18 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   #sports-nba-root .sp-data-chip i { flex:none }
   #sports-nba-root .sp-state-ok i { color:var(--pos) }
   #sports-nba-root .sp-league-nav { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; margin-bottom:10px; position:relative }
-  #sports-nba-root .sp-league-nav .sp-seg { mask-image:linear-gradient(to left, transparent, black 22px); flex-wrap:nowrap; padding:0 22px 0 0; background:none; border:0; gap:4px; width:100%; scroll-padding:8px; overscroll-behavior-x:contain }
-  #sports-nba-root .sp-league-nav .sp-seg button { font-size:14px; padding:0 11px; border-radius:9px }
+  #sports-nba-root .sp-league-nav .sp-seg { scroll-snap-type:x mandatory; flex-wrap:nowrap; padding:0; background:none; border:0; gap:4px; width:100%; overscroll-behavior-x:contain }
+  #sports-nba-root .sp-league-nav .sp-seg button { scroll-snap-align:start; flex:0 0 calc((100% - 8px)/3); white-space:normal; min-width:0; line-height:1.25; font-size:13px; padding:0 3px; border-radius:9px }
   #sports-nba-root .sp-league-nav button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); box-shadow:none }
   #sports-nba-root .sp-nav-edit { position:absolute; top:0; right:0; z-index:4 }
   #sports-nba-root .sp-nav-edit[open] { position:static; grid-column:1/-1; margin:0 }
   #sports-nba-root .sp-nav-edit summary { position:absolute; top:0; right:0; width:44px; height:44px; font-size:0; clip-path:none; border-radius:8px; background:var(--nb-panel); border:1px solid var(--border); list-style:none }
   #sports-nba-root .sp-nav-edit summary::-webkit-details-marker { display:none }
-  #sports-nba-root .sp-nav-edit summary:before { content:"⇅"; display:grid; place-items:center; height:100%; font-size:20px; line-height:1; color:var(--accent) }
+  #sports-nba-root .sp-nav-edit summary:before { content:"⌄"; display:grid; place-items:center; height:100%; font-size:20px; line-height:1; color:var(--accent) }
   #sports-nba-root .sp-nav-edit[open] summary:before { content:"×" }
   #sports-nba-root .sp-nav-edit button { width:44px }
+  #sports-nba-root .sp-nav-edit [data-nb-view] { width:auto; flex:1; background:none; color:var(--text); text-align:left; border:0; font-size:14px }
+  #sports-nba-root .sp-nav-edit .nb-long { display:none }
   #sports-nba-root .sp-board-tools { margin-bottom:14px }
   #sports-nba-root .sp-board-tools .sp-search { width:100% }
   #sports-nba-root .sp-find input { width:100%; border-radius:12px; padding-inline:14px; background:var(--nb-panel) }
@@ -383,8 +385,10 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
   .nb-more .sp-fc .sp-n:before,.nb-more .sp-log .sp-n:before { display:block; color:var(--muted-strong); font-size:11px; font-weight:500 }
   .nb-more .sp-fc .sp-n:nth-child(2):before { content:"Expected" }
   .nb-more .sp-fc .sp-n:nth-child(3):before { content:"80% range" }
-  #sports-nba-root .nb-more .sp-lines { display:flex; gap:4px 12px; font-weight:400 }
-  .nb-more .sp-lines:before { content:"Over chance by line"; width:100%; font-size:11px }
+  #sports-nba-root .nb-more .sp-fc td.sp-lines { display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:6px; font-weight:400 }
+  .nb-more .sp-lines span { display:flex; justify-content:space-between; padding:5px; background:var(--nb-panel); border-radius:5px; font-size:12px }
+  .nb-more .sp-lines small { grid-column:1/-1 }
+  .nb-more .sp-lines:before { content:"Over chance by line"; grid-column:1/-1; font-size:11px }
   .nb-more .sp-fc tr:has([colspan]) { grid-template-columns:1fr 1fr; align-items:center }
   .nb-more .sp-fc tr:has([colspan]) td:first-child { grid-column:1 }
   .nb-more .sp-log tr { grid-template-columns:repeat(6,minmax(0,1fr)) }
