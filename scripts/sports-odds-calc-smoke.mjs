@@ -196,7 +196,7 @@ eq([C.parseChance('55'), C.parseChance('55%'), C.parseChance('0.55'), C.parseCha
   const pk = page.calcOutHtml();
   ok(pk.includes('data-hover="4"') && pk.includes('3 hit 21.6%'), 'the pick’em hit chart uses the shared hover with each bar');
   eq(sportsFactory({}, { addEventListener() {}, getElementById() { return null; } }, {}).calcHtml(), '', 'no calculator without the math module');
-  const app = readFileSync(new URL('./render/app-js.mjs', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../sports/render.mjs', import.meta.url), 'utf8');
   ok(/oddsCalc: \(\$\{oddsCalcFactory\.toString\(\)\}\)\(\)/.test(app), 'app.js bundles the same factory');
   ok(!/\bimport\b/.test(oddsCalcFactory.toString()) && !/require\(/.test(oddsCalcFactory.toString()), 'the factory is self-contained for bundling');
 }

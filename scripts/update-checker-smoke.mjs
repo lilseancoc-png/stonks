@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { cancelledByDesign,UPDATE_FEATURES,UPDATE_STATUS_KEY,MONITORED_WORKFLOWS,inspectFeature,summarizeWorkflowRun,mergeWorkflowReports,assessWorkflows,expectedBuildSlot,heartbeatLimitMinutes,inspectPublishedFeatures,checkFeatureCadence } from '../lib/update-checker.mjs';
 import { inspectWorkflowLog,scanPublishedArtifacts,DIAGNOSTICS_VERSION } from '../lib/update-checker-diagnostics.mjs';
 import { handleUpdateChecker } from '../lib/update-checker-http.mjs';
-import { collectUpdateStatus,RESCAN_PER_PASS } from './collect-update-status.mjs';
+import { collectUpdateStatus,RESCAN_PER_PASS,stockDeploymentStatus } from './collect-update-status.mjs';
 import { signSession,SESSION_COOKIE } from '../lib/session.mjs';
 import handler from '../api/auth/[action].js';
 import { serveDataKey } from '../lib/data-response.mjs';
@@ -103,10 +103,63 @@ const deps={env:{PRIVATE_DATA_ENABLED:'1'},getSession:async()=>({tr:true,tp:true
 for(const query of [{checker:'status',data:'grades.json'},{checker:'summary',lab:'sources'}]){const res=makeRes();await handleUpdateChecker({method:'GET',query},res,deps);assert.equal(res.statusCode,400);}
 let res=makeRes();await handleUpdateChecker({method:'POST',query:{checker:'status'}},res,deps);assert.equal(res.statusCode,405);
 res=makeRes();await handleUpdateChecker({method:'GET',query:{checker:'status'}},res,deps);assert.equal(res.body.features.length,UPDATE_FEATURES.length);assert.equal(writes,0);
+{
+  // A shared scan can contain a failed Sports run, a stuck job and findings
+  // in addition to a healthy Stocks build. Test both the page and boot badge.
+  const retired = { id: 'mcp-sports', label: 'Sports', status: 'down', detail: 'HTTP 402.', httpStatus: 402 };
+  const mixed = { ...healthy, runs: [
+    { ...fail, workflow: 'nba-prop-research.yml', fullBuild: false },
+    { ...active, workflow: 'sports-data.yml', fullBuild: false },
+    { ...healthy.runs[0], workflow: 'sports-props.yml', fullBuild: false, diagnostics: inspectWorkflowLog('AI health: DOWN') },
+    ...healthy.runs,
+  ], endpoints: { rows: [retired, { id: 'home', status: 'up' }], down: 1 },
+    siteAlarm: { state: 'down', paused: true, rows: [retired] },
+    serverTime: { version: 1, estimate: { usedMin: 10, limitMin: 240 }, days: {
+      '2026-10-30': { parts: { 'sports board': [1, 1200], 'site data': [1, 900] } },
+    } } };
+  const getChecker = async (checker, input) => {
+    const out = makeRes();
+    const isolated = { ...store, rawGet: async () => Buffer.from(JSON.stringify(input)) };
+    await handleUpdateChecker({ method: 'GET', query: { checker } }, out, { ...deps, store: isolated });
+    assert.equal(out.statusCode, 200);
+    return out.body.monitor;
+  };
+  assert.equal(assessWorkflows(mixed, now).status, 'failed', 'repository still sees the Sports failure');
+  for (const kind of ['summary', 'status']) {
+    const monitor = await getChecker(kind, mixed);
+    assert.equal(monitor.status, 'available');
+    assert(!JSON.stringify(monitor).match(/sports|nba-prop-research/i));
+    assert(monitor.workflows.some(row => row.path === 'daily.yml'));
+    assert.deepEqual(monitor.stuck, []);
+    assert.equal(monitor.endpoints.down, 0);
+    assert.equal(monitor.siteAlarm, null);
+    assert.equal(monitor.serverTime.usedMin, 10);
+    assert.equal(monitor.serverTime.parts[0].part, 'site data');
+    assert.equal((await getChecker(kind, report)).status, 'failed', 'Stocks failures still alert');
+  }
+  const home = { ...retired, id: 'home', label: 'Home', httpStatus: 503, detail: 'HTTP 503.' };
+  const down = await getChecker('status', { ...mixed, endpoints: { rows: [home, retired] },
+    siteAlarm: { ...mixed.siteAlarm, rows: [home, retired] } });
+  assert.equal(down.status, 'endpoint');
+  assert.equal(down.siteAlarm.paused, false);
+  assert.deepEqual(down.siteAlarm.rows, [home]);
+  assert.equal(down.endpoints.down, 1);
+}
 const old={PRIVATE_DATA_ENABLED:process.env.PRIVATE_DATA_ENABLED,SESSION_SECRET:process.env.SESSION_SECRET};process.env.PRIVATE_DATA_ENABLED='1';process.env.SESSION_SECRET='fixture-update-checker-only';
 for(const claims of [null,{sub:'test',tr:true},{sub:'test',tp:true}]){res=makeRes();await handler({method:'GET',query:{action:'me',checker:'status'},headers:{cookie:claims?SESSION_COOKIE+'='+await signSession(claims):''}},res);assert.equal(res.statusCode,401);}
 res=makeRes();await serveDataKey({headers:{},query:{}},res,UPDATE_STATUS_KEY);assert.equal(res.statusCode,400);
 for(const [k,v]of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;
+{
+  const stock = { context: "Vercel – stonks", state: "failure" };
+  const other = { context: "Vercel – mingstreet-sports", state: "success" };
+  const legacy = { context: "Vercel", state: "pending" };
+  for (const rows of [[stock, other], [other, stock], [legacy, other, stock]]) {
+    assert.equal(stockDeploymentStatus(rows), stock);
+  }
+  assert.equal(stockDeploymentStatus([other]), null);
+  assert.equal(stockDeploymentStatus([other, legacy]), null);
+  assert.equal(stockDeploymentStatus([legacy]), legacy);
+}
 const fakeFetch=async url=>{
   if(url.endsWith('/logs'))return {ok:true,text:async()=>('AI health: DOWN '+sensitive)};
   const data=url.includes('/jobs?')?{jobs:failed.jobs,total_count:failed.jobs.length}:url.endsWith('/commits/main')?{sha:'abc'}:url.includes('/status')?{statuses:[{context:'Vercel',state:'success',created_at:clock}]}:{workflow_runs:url.includes('/daily.yml/')?[failed.run]:[]};

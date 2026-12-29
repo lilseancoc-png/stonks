@@ -107,7 +107,7 @@ let weatherCalls = 0;
 const fakeWeather = async (games) => { weatherCalls++; return { state: 'ok', source: 'open-meteo', games: Object.fromEntries(games.filter((g) => g.roof === 'outdoors').map((g) => [g.game_id, { temp_f: 28, feels_f: 18, wind_mph: 17, gust_mph: 30, precip_chance: 70, precip_in: 0.2, snow_in: 1.2, condition: 'snow' }])) }; };
 async function rpc(method, params, { token = ownerToken, env = {}, now = NOW } = {}) {
   const res = mkRes();
-  await handleMcpRequest({ method: 'POST', url: '/mcp/sports', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
+  await handleMcpRequest({ method: 'POST', url: '/mcp', query: {}, headers: { host: HOST, 'x-forwarded-proto': 'https', 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: { jsonrpc: '2.0', id: 1, method, params } }, res, { scope: 'sports', env: { ...ENV, ...env }, store, now: () => now, loadPropSources: fakeSources, nflWeather: fakeWeather });
   return res.body;
 }
 const ro0 = sportsReadOnlyStore(store);
@@ -117,6 +117,8 @@ const SPORTS_TOOLS = ['sports_get_board', 'sports_build_entry', 'sports_size_ent
 // --- who sees the tools ------------------------------------------------------------
 const names = (await rpc('tools/list', {})).result.tools.map((t) => t.name);
 ok(SPORTS_TOOLS.every((n) => names.includes(n)), 'the Owner sees the Sports tools');
+ok(names.every(n => n.startsWith('sports_')), 'no stock tools on Sports');
+ok(Array.isArray((await tool('sports_get_data_health', {})).structuredContent.results.rows), 'Sports has its own feed health');
 ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name.startsWith('sports_') && t.name !== 'sports_evaluate_entry').every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'all marked read-only but the entry check');
 ok((await rpc('tools/list', {})).result.tools.filter((t) => t.name === 'sports_evaluate_entry').every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint), 'the entry check writes the payout log (not destructive)');
 eq((await rpc('tools/list', {}, { token: guestToken })).result.tools.filter((t) => t.name.startsWith('sports_')), [], 'a non-owner token sees none');

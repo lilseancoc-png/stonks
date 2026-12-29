@@ -9,7 +9,7 @@ import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { sportsKey } from '../lib/sports/store.mjs';
 import { normalizeQuotes } from '../lib/sports/nba-market.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(new URL('..', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
+const root = resolve(new URL('../sports/public/', import.meta.url).pathname), now = Date.parse('2026-11-05T18:00Z'), at = new Date(now).toISOString();
 const game = { sport: 'nfl', game_id: 'g', season: 2026, season_type: 'REG', week: 10, status: 'scheduled', local_date: '2026-11-05', start_utc: '2026-11-05T23:00Z', home_team: 'la', away_team: 'sea' };
 const HOME = 'Los Angeles Rams', AWAY = 'Seattle Seahawks';
 const players = ['One', 'Two'].map((name, i) => ({ sport: 'nfl', player_id: 'p' + i, name: 'Test ' + name, position: 'WR', team: i === 0 ? 'la' : 'sea', status: 'ACT', provider_ids: { espn: String(i + 1) } }));

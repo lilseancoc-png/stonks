@@ -1,4 +1,4 @@
-// Sports pages in a real browser: an Owner sees the Sports group and all three
+// Sports pages in a real browser: an Owner sees the Sports navigation and all five
 // pages at desktop and phone widths in both themes; a signed-out visitor and a
 // non-Owner never see the group, a pane or a Sports request. Screenshots go to
 // QA_OUTPUT (default: a temp folder). Needs Playwright (PLAYWRIGHT_MODULE).
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { SPORTS_PAGE_IDS } from '../lib/owner-access-policy.mjs';
 import { store } from '../lib/datastore.mjs';
 import { SESSION_COOKIE, signSession } from '../lib/session.mjs';
-import authHandler from '../api/auth/[action].js';
+import authHandler from '../sports/api/auth/[action].js';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { NFLVERSE_URLS, NFL_SOURCE } from '../lib/sports/nflverse.mjs';
 import { GAMES, PLAYERS, WEEK_2025, WEEK_2026, SNAPS_2026, INJURIES_2026 } from './fixtures/sports-nfl.mjs';
@@ -30,7 +30,7 @@ import { SOCCER_SOURCE } from '../lib/sports/espn-soccer.mjs';
 import { mlbFiles, socFiles } from './fixtures/sports-mlb-soccer.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../sports/public/', import.meta.url)));
 const now = new Date('2026-11-02T18:00:00Z');
 process.env.PRIVATE_DATA_ENABLED = '1';
 process.env.SESSION_SECRET = 'sports-browser-fixture-only';
@@ -209,7 +209,7 @@ const RANGE_FIXTURE = await (async () => {
 try {
   for (const role of ['anonymous', 'member', 'owner']) for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
-    if (role !== 'anonymous') await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ sub: 'fixture-' + role, tr: role === 'owner', tp: role === 'owner' }), url: base, httpOnly: true }]);
+    if (role !== 'anonymous') await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ site: 'sports', sub: 'fixture-' + role, tr: role === 'owner', tp: role === 'owner' }), url: base, httpOnly: true }]);
     const page = await context.newPage(), errors = [], requests = [];
     await page.clock.install({ time: now });
     await page.addInitScript((t) => localStorage.setItem('stonks-theme', t), theme);
@@ -639,10 +639,61 @@ try {
         assert(await modelCardEl.locator('.sp-rel-svg').count() >= 1 && await modelCardEl.locator('.sp-rel-dot').count() >= 3, 'the model card draws a calibration chart');
         await modelCardEl.screenshot({ path: resolve(output, `model-calibration-${width}-${theme}.png`), animations: 'disabled' });
         await page.locator('#sports-nba-root [data-sp-view="games"]').click();
+        // NBA-only dashboard. The fixture games predate the archive, so supply
+        // a deterministic mixed sample with a missing quote and an exact push.
+        const nbaPlayerURL = '**/api/auth/me?sports=player&sport=nba&id=1966';
+        const historyURL = '**/api/auth/me?sports=line-history&sport=nba&player=1966*';
+        const scanned = '2026-11-02T17:40:00Z';
+        await page.route(historyURL, route => route.fulfill({ json: { schema_version: 1, updated_utc: scanned, series: [{
+          game_id: '401900004', player_id: '1966', stat: 'points',
+          summary: { prizepicks: { first: 25.5, latest: 26.5, latest_utc: scanned, move: 1 } },
+          books: { fixture: [{ time_utc: scanned, line: 26.5, over: -110, under: -105 }] }
+        }] } }));
+        await page.route(nbaPlayerURL, async route => {
+          const response = await route.fetch(), payload = await response.json();
+          payload.games.filter(g => g.played).slice(0,10).forEach((g,i) => {
+            if (i !== 2) {
+              g.prop_lines = { points: i === 1 ? g.stats.points : 25.5 + i % 3 };
+              g.opening_lines = { points: 24.5 + i % 3 };
+            }
+          });
+          await route.fulfill({ response, json: payload });
+        });
         await page.locator('#sports-nba-root [data-sp-search]').fill('lebron');
         await page.locator('#sports-nba-root [data-sp-part="results"] [data-sp-player="1966"]').click();
         await page.locator('#sports-nba-root [data-sp-panel="player"] .sp-fc').waitFor();
         assert(/Back to games/.test(await page.locator(PL + '[data-sp-close="player"]').innerText()));
+        const nba = page.locator(PL + '.nb-overview');
+        await nba.locator('.nb-quote').waitFor();
+        assert.equal(await nba.locator('[data-nb-line]').inputValue(), '26.5');
+        await nba.locator('[data-nb="mode"][data-val="archive"]').click();
+        await nba.locator('.nb-game').first().waitFor();
+        assert(requests.some(u => u === 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png'));
+        assert.equal(await nba.locator('.nb-game').count(), 10);
+        assert.equal(await nba.locator('.nb-tick').count(), 9);
+        const firstLine = await nba.locator('.nb-right .nb-lines tbody tr').first().locator('td').allTextContents();
+        assert.deepEqual(firstLine.slice(2,4), ['24.5','25.5'], 'first and last lines from the same game');
+        assert(await nba.locator('.nb-x > span').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)), 'NBA opponent labels fit the bars');
+        assert.equal(await nba.locator('.nb-game.push').count(), 1);
+        assert.equal(await nba.locator('.nb-game.na').count(), 1);
+        assert.equal(await nba.locator('.nb-ranks tbody tr').count() > 0, true);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'NBA overview fits viewport');
+        await page.locator(PL + '.nb-workspace').screenshot({ path: resolve(output, 'nba-overview-' + width + '.jpg'), type:'jpeg', quality:78, animations:'disabled' });
+        await nba.locator('[data-nb="expanded"]').click();
+        assert.equal(await nba.locator('.nb-right .nb-lines tbody tr').count(), 9);
+        await nba.locator('[data-nb-line]').fill('27.5');
+        assert.equal(await nba.locator('.nb-game.na').count(), 0);
+        assert.equal(await nba.locator('.nb-game.hit').count() + await nba.locator('.nb-game.miss').count(), 10);
+        await nba.locator('[data-nb="side"][data-val="under"]').click();
+        await nba.locator('[data-nb="range"][data-val="5"]').click();
+        assert.equal(await nba.locator('.nb-game').count(), 5);
+        await nba.locator('[data-nb="stat"][data-val="rebounds"]').click();
+        assert.equal(await nba.locator('[data-nb-line]').inputValue(), '', 'manual line never carries to another stat');
+        await nba.locator('[data-nb="panel"][data-val="splits"]').click();
+        assert.match(await nba.locator('.nb-defense').innerText(), /Back-to-back/);
+        await page.unroute(nbaPlayerURL);
+        await page.unroute(historyURL);
+        checks += 15;
         const fcText = await page.locator('#sports-nba-root [data-sp-panel="player"]').innerText();
         assert(/Model forecast for the next game/i.test(fcText) && /@ PHX/.test(fcText) && /80% range/i.test(fcText) && /Passed the check/.test(fcText) && /minutes expected/.test(fcText), 'LeBron gets a forecast for his next game: ' + fcText.slice(0, 600));
         assert.equal(await page.locator('#sports-nba-root .sp-fc tbody tr').first().locator('.sp-lines span').count(), 5, 'five lines with the chance of the over');
@@ -880,7 +931,7 @@ try {
         assert(!requests.some((u) => /prizepicks|betr\.app|sportsbook|odds/i.test(new URL(u).hostname)), 'no request leaves the site');
         checks += 18;
       }
-      assert.equal(await page.locator('[data-nav-group="sports"]').isVisible(), width > 760 ? true : await page.locator('[data-nav-group="sports"]').isVisible());
+      assert(await page.locator('[data-nav-group="sports"]').isVisible(), 'Sports navigation visible at ' + width);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (id === 'sports-nfl') await page.screenshot({ path: resolve(output, `${id}-log-${width}-${theme}.png`), fullPage: true, animations: 'disabled' });
       assert(overflow <= 1, id + ' has no sideways scroll at ' + width);
