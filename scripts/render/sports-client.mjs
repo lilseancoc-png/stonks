@@ -603,7 +603,7 @@ export function sportsFactory(host, doc, options) {
         const vsCell = vs && vs.values && vs.values[st] != null
           ? '<td class="sp-n" title="' + escape(label(st) + ' against ' + String(opp).toUpperCase() + ', ' + vs.games + ' game' + (vs.games === 1 ? '' : 's') + ' this season and last') + '">' + num(vs.values[st]) + ' <small class="sp-muted">' + vs.games + 'g</small></td>'
           : '<td class="sp-n sp-muted">—</td>';
-        return '<tr><td class="sp-pl">' + playerLink(lg, p) + (p.out_last_game ? ' <span class="sp-out">out last game</span>' : '') + '</td><td>' + escape(p.position || '') + '</td>' +
+        return '<tr><td class="sp-pl">' + playerLink(lg, p) + (p.new_team ? ' <span class="sp-muted">new to the team</span>' : p.out_last_game ? ' <span class="sp-out">out last game</span>' : '') + '</td><td>' + escape(p.position || '') + '</td>' +
           (statCol ? '<td>' + escape(SHORT[st] || st) + '</td>' : '') + '<td class="sp-spark-cell">' + sparkSvg((p.recent || {})[st], p.name + ' · ' + label(st), st, (p.recent_games || []).filter((g) => isNum(g.stats[st]))) + '</td>' +
           '<td class="sp-n">' + num(s.last5) + '</td><td class="sp-n">' + num(s.last10) + '</td><td class="sp-n">' + num(s.average) + '</td>' + vsCell + '<td class="sp-n">' + num(s.high) + '</td><td class="sp-n">' + num(s.games) + '</td></tr>';
       }).join('');
@@ -1709,10 +1709,15 @@ export function sportsFactory(host, doc, options) {
     if (lg !== 'nba' || !nbaView) return summary;
     return '<div class="nb-overview">' + nbaView.overview() + '</div><div class="nb-more">' + playerTilesHtml(P, lg) + summary + '</div>';
   }
-  // The injury list's word beside the name; nothing when he is not listed.
+  // The word beside the name (2026-12-29): the injury list's, or the NFL
+  // roster's when he is off the active roster, or that he is on no team.
+  // Nothing when he is not listed, or listed only as active.
   function listedHtml(P) {
-    const a = P && P.availability;
-    return a && a.state === 'ok' && a.status && a.status !== 'not listed' ? ' <span class="sp-out">' + escape(a.status) + '</span>' : '';
+    const a = P && P.availability, rs = a && a.roster_status;
+    const said = a && a.state === 'ok' && a.status && !/^(not listed|active|available)$/i.test(a.status) ? a.status : '';
+    const off = rs && ['ACT', 'DEV'].indexOf(rs.code) < 0 ? rs.label.charAt(0).toUpperCase() + rs.label.slice(1) : '';
+    const word = off && !/^(out|injured reserve|ir|pup|suspended|reserve)$/i.test(said) ? off : said || (P && P.player && P.player.on_roster === false ? 'Not on a roster now' : '');
+    return word ? ' <span class="sp-out">' + escape(word) + '</span>' : '';
   }
   function playerPanelHtml(lg) {
     const L = league(lg);
@@ -2888,7 +2893,8 @@ export function sportsFactory(host, doc, options) {
     ['model', 'Model chance'], ['books', 'Books’ chance'], ['line', 'Line'], ['l5', 'Last 5 past the line'], ['l20', 'Last 20 past the line'], ['avg', 'Last-10 average'], ['time', 'Start time'], ['name', 'Player name']];
   const LN_ROWS = 100;
   const LN_OFFERS = [['all', 'All lines'], ['standard', 'Standard'], ['goblin', 'Goblin (lower line)'], ['demon', 'Demon (higher line)']];
-  const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const PLAIN = { ø: 'o', æ: 'ae', œ: 'oe', ß: 'ss', ə: 'e', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
+  const fold = (s) => String(s == null ? '' : s).replace(/[øæœßəłđðþı]/gi, (c) => PLAIN[c.toLowerCase()] || c).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const tokens = (q) => fold(q).replace(/[^a-z0-9@.+ ]+/g, ' ').split(/\s+/).filter(Boolean);
   // h: [hits, games that did not tie, ties]. The sort keeps counting a tie as a
   // game: 3 of 3 with seven ties says less than 9 of 10.
@@ -5500,5 +5506,5 @@ export function sportsFactory(host, doc, options) {
     seg, selectHtml, emptyBox, errorBox, photo: (lg, p, size) => (ownPage(lg) ? nbaView.photo(p, size) : ''), forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
-    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml, playerTabHtml, linesBody, legChartHtml, hitText, tiesText } };
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml, playerTabHtml, linesBody, legChartHtml, hitText, tiesText, listedHtml, tokens } };
 }

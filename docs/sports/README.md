@@ -35,7 +35,9 @@ One Sports league covers seven competitions: Premier League (`eng.1`),
 LaLiga (`esp.1`), Bundesliga (`ger.1`), Serie A (`ita.1`), Ligue 1 (`fra.1`),
 MLS (`usa.1`) and the Champions League (`uefa.champions`); every game and
 row carries its `league`, and Player stats and Team stats take a Competition
-filter (the team table leaves the Champions League out). A season runs July
+filter (the team table leaves the Champions League out). The MLS All-Star
+game, which ESPN lists among the league's, is left out (2026-12-29); a
+finished season that still holds one is read again. A season runs July
 to June. Games come from one scoreboard per competition per calendar year;
 player lines from one match summary per finished match (about 430 KB each),
 read at most 1,200 a run, newest first, so the first runs fill the two
@@ -381,6 +383,57 @@ as `not_on_active_roster`. The props job logs how many lines matched by id,
 by name and by variant, and how many names matched no one (counts only).
 An explicit clearance such as "no minutes restriction" does not exclude an
 available player; actual restrictions still do.
+
+**Teams today, and who is out** (`lib/sports/rosters.mjs`, 2026-12-29; Owner
+Settings site switch `SPORTS_ROSTERS`, `0` = as before; no AI, no PropLine
+request):
+
+- NBA and MLB: the data job reads each player's team now, from ESPN's 30
+  roster files (`readNbaRosters`) and from MLB's own people list, 100 players
+  a request (`readMlbTeams`, about 19 requests). A farm club counts for the
+  big-league club that holds his rights. Stored on the player: `team`,
+  `roster_team` (null: on none) and `roster_date`. Before, a player's team was
+  the team of his last game, so a trade, a waiver or a winter move did not
+  show until he played again. MLB keeps listing some unsigned free agents
+  with their last club.
+- A roster counts only when it was read on a later day than his last game
+  (`rosterTeam`). A line for a player who has moved is skipped as
+  `team_changed`; the page shows the new team and its next game; an upcoming
+  game's panel drops him from the old team and lists him with the new one
+  (`new_team`). On no roster: "Not on a roster now" and no next game, but his
+  lines still match by name (`currentTeam` falls back to his last team).
+- When a source is down or half read, nobody is moved or marked out: "on no
+  roster" needs all 30 NBA files, a name on two rosters is ignored, the read
+  stops after three misses or 90 seconds, and players keep the last good
+  answer until they play again. The job's status counts it
+  (`integrity.rosters`) with a warning.
+- NFL: a regular who is off the active roster in `players.csv` (injured
+  reserve, PUP, suspended, released) or now on another team counts as out
+  for his teammates even when ESPN's report, 25 names a team, leaves him out
+  (`nflRosterAbsence`). A report that lists him wins, and a practice-squad
+  player is never counted. The board lists him with `status_source: 'roster'`.
+- NBA missed games: box scores have no line for most injured players, so a
+  finished team game without one counts as missed when it falls between two
+  of his games for that team, or after his last one while today's roster
+  still has him there (`missedGames`). Never before his first game, between
+  two teams, or for a game whose box score is not in. Worked out when read,
+  never stored: "Without this teammate" splits, the role check, the page's
+  log, `games_missed` and the season table's missed count use it. Averages,
+  charts and the forecast model do not.
+- What that does to NBA picks: a game with a rotation player out was nearly
+  always passed on (`role_uncertain`), because fewer than three games without
+  him were on record. Many now have them. Replayed on 21,402 PrizePicks
+  mirror lines (December 2025 to November 2026, only earlier games used, the
+  day's real absences as the report): lines past the role check go from
+  4,044 to 7,401. The forecast's side was right on 52.2% (± 0.8) of the new
+  ones and 50.1% (± 0.8) of the ones that passed before, so they are no
+  worse; the rank score and the minutes scenario score the same as before.
+- A saved board does not check `SPORTS_ROSTERS`, `SPORTS_NFL_QB_STARTS` or
+  `SPORTS_NFL_FILL_IN`: it changes at the next scan or Refresh.
+
+Player search and the page fold ø, æ, œ, ß, ə, ł, đ, ð, þ and ı to plain
+letters (`foldName`), and a name with an apostrophe or dots is found without
+them ("deaaron", "cj").
 
 Each candidate uses a sample-discounted last-20 hit rate; where a fresh
 fitted model covers the stat, the rank combines that history with the model's
