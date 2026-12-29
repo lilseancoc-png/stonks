@@ -1,6 +1,7 @@
 # Mingstreet site split review
 
-**Decision on December 28, 2026** — Both websites have separate previews. Hold production until the credentialed checks in [the deployment guide](sports-deployment.md) pass.
+This is the December 28 preview review, before the production storage split.
+See [current deployments and recovery](sports-deployment.md) for the production configuration.
 
 The review uses GitHub revision `2805821538ed12a7c4e30aad74fa5866034f90f7`.
 The public review branch is `mingstreet-sports-preview`. There is no change to
@@ -47,14 +48,3 @@ cross-site route rejection and both signed-out shells on phone and desktop.
 The hosted previews have no private data or real owner sessions. No live
 Discord callback, private feed, production journal write or authenticated
 connector was exercised there.
-
-## Before production
-
-1. Set up isolated preview storage, a unique Sports session secret, the owner role and the registered Discord callback. Keep the existing Stocks callback.
-2. Check hosted login, logout, journal and settings with test accounts. Verify connector discovery and data completeness on both hosts.
-3. Recheck the current GitHub revision for generated asset drift. Regenerate if necessary. Remove branch-only CI triggers when preparing the release.
-4. Once release is approved, follow the branch and domain steps in the deployment guide. Verify Sports first and keep the prior Stocks deployment available for rollback.
-
-The websites and their request handlers are independent. The planned production
-configuration shares a repository, R2 bucket, scheduled jobs, backups and AI
-spending limit. The previews have no connection to that production bucket.
