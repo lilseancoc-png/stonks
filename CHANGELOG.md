@@ -31,6 +31,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **Who controls Congress is filled in from January 3, 2027** (Party tracker, the Valuation lab's party line, and the politics line and macro fit in Top Picks; Owner-only, $0 AI). Democrats hold the House (260 to 175) and the Senate (54 plus two independents who caucus with them, to 44) after the 2026 elections. The tables ended on January 3, so the Party tracker would have lost its "who is in office" line after the January 4 close, and Top Picks would have kept reading a Republican Congress. Every date before January 3 reads as before. Top Picks reads control on the day of the build instead of the last close. In a replay of December 24 the change moves the macro fit of 36 of 69 stocks by 0.03 point at most, changes no grade and blocks no new call or put. A stretch that opened less than 90 days ago shows its total return without a yearly rate. A new test fails when the two tables disagree.
 - NFL stats whose chance has done worse than a coin flip on our graded picks are hidden again. When a stat also failed the test on real lines (receptions, receiving yards, carries), its chance was still shown and still counted in the props ranking.
 - The NFL player page, Pick Builder and connector now give a fill-in the same share of a ruled-out teammate's work as the props board; they gave him none.
 - Card view shows "Out" or "Doubtful" in place of a forecast for a player who is not expected to play, and the MLB and soccer forecast notes say what the model really reads.

@@ -333,8 +333,8 @@ export function partyTrackerFactory(host, doc, options) {
       const health = (stretch.sectors || []).find((row) => row.id === 'XLV');
       const energy = (stretch.sectors || []).find((row) => row.id === 'XLE');
       const who = active.whole ? active.term.name : (partyWord(stretch.house) + ' House and ' + partyWord(stretch.senate) + ' Senate');
-      const blurb = who + ', ' + stretch.start + ' to ' + stretch.end + '. The S&P 500 returned ' + pct(stretch.totalPct) + ' (' + pct(stretch.annPct) + ' a year' + (finite(stretch.years) ? ' over ' + stretch.years.toFixed(1) + ' years' : '') + ').';
-      const sectorLine = (row, label) => row ? label + ' returned ' + pct(row.totalPct) + ' in this stretch (' + pct(row.annPct) + ' a year), ' + excess(row.excessTotalPct) + ' on the total result.' + (finite(row.years) && row.years >= 1 ? ' Annualized, that is ' + excess(row.excessAnnPct) + '.' : '') : label + ' does not cover this stretch.';
+      const blurb = who + ', ' + stretch.start + ' to ' + stretch.end + '. The S&P 500 returned ' + pct(stretch.totalPct) + (finite(stretch.annPct) ? ' (' + pct(stretch.annPct) + ' a year' + (finite(stretch.years) ? ' over ' + stretch.years.toFixed(1) + ' years' : '') + ')' : '') + '.';
+      const sectorLine = (row, label) => row ? label + ' returned ' + pct(row.totalPct) + ' in this stretch' + (finite(row.annPct) ? ' (' + pct(row.annPct) + ' a year)' : '') + ', ' + excess(row.excessTotalPct) + ' on the total result.' + (finite(row.years) && row.years >= 1 ? ' Annualized, that is ' + excess(row.excessAnnPct) + '.' : '') : label + ' does not cover this stretch.';
       analysis = '<h3>This stretch</h3><p class="pty-now">' + escape(blurb) + '</p>' +
         pathChart(stretch.path, 'S&P 500 through ' + who, 'Monthly closes and period endpoints. Move along the line to read the date, the value of $1, and who held each office. Drag across the line to compare two dates.', stretch.start) +
         '<div class="pty-reads"><p>' + escape(sectorLine(health, 'Health care')) + '</p><p>' + escape(sectorLine(energy, 'Energy')) + '</p></div>' +

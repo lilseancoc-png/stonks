@@ -8,7 +8,7 @@ The window starts at George W. Bush’s inauguration on January 20, 2001 and run
 
 The market is SPY. Nasdaq-100 (QQQ), Dow 30 (DIA), and Russell 2000 (IWM) are shown the same way. Sectors are the SPDR ETFs: technology, financials, health care, energy, industrials, consumer discretionary, consumer staples, materials, utilities, real estate, and communication services.
 
-The headline number is the annualized return. Total return and years are beside it. A party that held an office longer is not treated as better just for serving more time.
+The headline number is the annualized return. Total return and years are beside it. A party that held an office longer is not treated as better just for serving more time. A stretch that opened less than 90 days ago shows its total return and no annual rate, because a few sessions of a new Congress would read as hundreds of percent a year.
 
 Health care and energy are written out in sentences for the office on screen. The table can be sorted by the Democratic edge, which is the Democratic annualized return minus the Republican one. Clicking the same column again reverses the order.
 
@@ -27,6 +27,9 @@ Ranges are half-open. The close on a handover day belongs to the new president o
 - The Senate follows the Senate Historical Office party-division dates. A 50–50 Senate counts for the vice president’s party. Independents who caucused with a party count with that party.
 - Jim Jeffords’s switch counts from June 6, 2001. A Republican seat majority counts from November 12, 2002, with a note that the Senate did not reorganize before the next Congress.
 - Republicans kept the Senate from January 3 to January 20, 2021. Democrats took it the day Jon Ossoff, Raphael Warnock, and Vice President Harris were sworn in.
+- Democrats hold the House and the Senate from January 3, 2027. The seat counts come from the 2026 elections, so a late seat or a Speaker vote does not leave a gap.
+
+The tables end on January 3, 2029. Before then, add the next Congress to `lib/party-tracker.mjs` and the same change of party to `PARTY_SEGMENTS` in `lib/macro-context.mjs`. The macro context test fails when the two disagree.
 
 Sources are linked on the page: the Senate Historical Office party division, the House party-division history, and Yahoo Finance.
 
@@ -46,6 +49,6 @@ A build before the 16:00 ET close drops the session still in progress, so every 
 
 ## What this is not
 
-Seven presidential terms across five presidencies and thirteen Congresses is a small sample. The 2008, 2020, and 2022 declines move the averages. The page records what prices did. It does not show that a party caused the result.
+Seven presidential terms across five presidencies and fourteen Congresses (the fourteenth from January 3, 2027) is a small sample. The 2008, 2020, and 2022 declines move the averages. The page records what prices did. It does not show that a party caused the result.
 
 The payload is `data/party-tracker.json`. It is Owner-only. The bake refreshes it. There is no AI call.
