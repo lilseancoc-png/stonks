@@ -28,7 +28,8 @@ Ways to move around:
 - **Sidebar** of sections. Older page names still work in search
   (typing "Fear & Greed" finds Market mood).
 - **Search** (⌘K / Ctrl+K, or the magnifier) jumps to any stock, market theme
-  or page. With an empty search it lists what you viewed recently.
+  or page. Everyday words work ("insider buying", "rate cut odds"), and with an
+  empty search it lists what you viewed recently.
 - **Page header**: every page opens with a "Home / Section / Page" trail, a
   one-line summary of what the page shows, and chips for the other pages in
   its section.

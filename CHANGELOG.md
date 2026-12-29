@@ -51,6 +51,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ## 2026-12-28
 
+### Added
+
+- **Search finds a page by everyday words** ($0, no AI call, no extra request; no pick, grade or trade reads it): the Ctrl+K search, the sidebar's page filter and Mission Control's page finder now match each typed word against a page's name, its everyday names, its group and its description, so "insider buying" opens Who owns what and "rate cut odds" opens Rates & the dollar. A ticker or company name typed in full still leads, small typing slips are forgiven, and Owner pages stay hidden from visitors. Off switch: Owner Settings, "Search matches each word". New tests: `site-search-smoke`, `site-search-browser`.
+
 ### Changed
 
 - **The data health check names every source that is not fresh, and why** ($0, no AI call): the build log and the `data-health` issue show a reason from a fixed word list ("HTTP 429", "timed out", "not updated by the provider"), never a ticker or an address. Three false alarms end: a company news feed that misses one build but was read within 26 hours counts as late, not failed; unchanged corporate actions are fine; central bank gold is judged as the quarterly series it is. The Leadership collector's log line also says what its errors were. (#1174)
@@ -58,6 +62,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Fixed
 
+- **A page switch turned off in Owner Settings stays off** ($0, no AI call): only the main build read the saved settings, while the page files are rendered again at the end of that build and after every flow and open interest scan, which put the feature back. That render now reads the same settings, and leaves a switch as the page has it when it can't read them. Of the older settings only "Shorter contracts" shows on a page (the day range in one sentence on the option chain), and it now stays right too.
 - **The open-interest tracker says when open interest did not update** ($0; no pick, grade or engine reads these change numbers): on Dec 24 the provider served the Dec 23 numbers all day and every strike read "no change". The tracker now compares each scan with the last session's, leaves the change blank, says since when, and the next morning says its change covers two sessions. (#1174)
 - **Kalshi's odds ladders stop dropping out of Crowd & positioning**: the reads are spaced out and a "too many requests" answer is tried again; jobless claims and the 10-year yield had been missing on most builds since Dec 21. (#1174)
 - The forced-liquidation SEC scan asks once more when EDGAR's search answers with a server error, which left 8 of 10 builds on Dec 23 and 24 with a partial scan. (#1174)

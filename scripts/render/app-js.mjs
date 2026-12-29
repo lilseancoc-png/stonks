@@ -45,6 +45,7 @@ import { unifiedSignalClientFactory } from './unified-signal-client.mjs';
 import { unifiedSignalDisplayFactory } from '../../lib/unified-signal-display.mjs';
 import { renderSinceLookJs } from './since-look-client.mjs';
 import { renderStateBoxJs } from './state-box.mjs';
+import { searchByWord, siteSearchFactory } from '../../lib/site-search.mjs';
 import { renderWorkspaceBindings, renderWorkspaceHelpers } from './workspace-js.mjs';
 import { renderWayfindingBindings, renderWayfindingHelpers } from './wayfinding-js.mjs';
 import { renderSplitViewBindings, renderSplitViewHelpers } from './split-view-js.mjs';
@@ -159,6 +160,8 @@ ${currentNewsSentiment.toString()}
 ${validNewsFeedPayload.toString()}
   var marketAnalysis = (${marketAnalysisFactory.toString()})(function () { return { holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS }; });
   var RISK_STACK = (${riskStackFactory.toString()})();
+  // Search by word (site-search.mjs). null = the old whole-phrase match.
+  var SITE_SEARCH = ${searchByWord() ? `(${siteSearchFactory.toString()})()` : 'null'};
   // One shock-to-move rule for the scenario paths and the What-if dials (source: lib/scenario-engine.mjs).
   var SCENARIO_IMPACT = (${scenarioImpactFactory.toString()})();
   // Insider cluster-buying rule (source: lib/insider-cluster.mjs), the same one the bake stamps on 13f.json.
@@ -4556,7 +4559,8 @@ ${renderExportBindings()}
         var groupName = label ? label.textContent.toLowerCase() : '';
         group.querySelectorAll('[data-page-tab]').forEach(function(btn){
           var allowed = valid.indexOf(btn.getAttribute('data-page-tab')) !== -1 && !group.hidden && !btn.hidden && !btn.hasAttribute('data-nav-hidden') && !btn.hasAttribute('data-hub-member');
-          var match = allowed && (!query || (btn.textContent.toLowerCase() + ' ' + (btn.getAttribute('data-nav-alias') || '').toLowerCase() + ' ' + groupName).indexOf(query) !== -1);
+          var navText = btn.textContent + ' ' + (btn.getAttribute('data-nav-alias') || '') + ' ' + groupName;
+          var match = allowed && (!query || (SITE_SEARCH ? SITE_SEARCH.has(navText, query) : navText.toLowerCase().indexOf(query) !== -1));
           btn.classList.toggle('nav-filter-hidden', !!query && !match);
           if (match) { count++; navMatches.push(btn); }
         });
@@ -46951,7 +46955,10 @@ ${renderBookRiskJs()}
     var TABS = [];
     SITE_MAP.forEach(function(sec){
       sec[5].forEach(function(it){
-        if (it[0] !== 'home') TABS.push([it[0], it[1], sec[1] + (it[5] && SITE_HUBS[it[5]] ? ' · ' + SITE_HUBS[it[5]][0] : '') + (it[2] ? ' · ' + it[2] : '')]);
+        var group = sec[1] + (it[5] && SITE_HUBS[it[5]] ? ' · ' + SITE_HUBS[it[5]][0] : '');
+        // Search by word shows what the page is for; its everyday names are only searched.
+        var sub = SITE_SEARCH ? group + (it[3] ? ' · ' + it[3] : '') : group + (it[2] ? ' · ' + it[2] : '');
+        if (it[0] !== 'home' || SITE_SEARCH) TABS.push([it[0], it[1], sub, it[2], group, it[3]]);
       });
     });
 
@@ -46970,7 +46977,7 @@ ${renderBookRiskJs()}
       });
       TABS.forEach(function(tt){
         if (OWNER_TABS[tt[0]] && !HAS_OWNER_ACCESS) return;
-        out.push({ type:'tab', label: tt[1], sub: tt[2], action:'open-tab', payload: tt[0] });
+        out.push({ type:'tab', label: tt[1], sub: tt[2], alias: tt[3], group: tt[4], blurb: tt[5], action:'open-tab', payload: tt[0] });
       });
       return out;
     }
@@ -46992,6 +46999,30 @@ ${renderBookRiskJs()}
       if (i === q.length) return 20;
       return -1;
     }
+    // Search by word: rank inside each group, then show the group with the best
+    // match first (a ticker typed in full always leads). Pages come only from
+    // the corpus, so a visitor never sees an Owner page here.
+    var SEARCH_ROWS = { stock: 6, grade: 6, tab: 10, narrative: 5 };
+    function searchWords(q){
+      var tabs = corpus.filter(function(it){ return it.type === 'tab'; });
+      var pages = SITE_SEARCH.findPages(SITE_SEARCH.pageIndex(tabs), q).map(function(x){ return { it: x.page, score: x.score }; });
+      function ranked(type, score){
+        return corpus.filter(function(it){ return it.type === type; })
+          .map(function(it, i){ return { it: it, score: score(it), i: i }; })
+          .filter(function(x){ return x.score > 0; })
+          .sort(function(a, b){ return (b.score - a.score) || (a.i - b.i); });
+      }
+      function stock(it){ return SITE_SEARCH.stockScore(it.payload, STOCK_PAGE.nameOf(it.payload), INDUSTRIES[it.payload], q); }
+      var groups = [
+        pages.slice(0, SEARCH_ROWS.tab),
+        ranked('ticker', stock).slice(0, SEARCH_ROWS.stock).concat(ranked('grade', stock).slice(0, SEARCH_ROWS.grade)),
+        ranked('narrative', function(it){ return SITE_SEARCH.textScore(it.label, it.sub, q); }).slice(0, SEARCH_ROWS.narrative)
+      ].filter(function(g){ return g.length; });
+      if (!groups.length) return corpus.filter(function(it){ return it.type !== 'grade' && SITE_SEARCH.close(it.type === 'ticker' ? STOCK_PAGE.nameOf(it.payload) : it.label + ' ' + (it.alias || ''), q); }).slice(0, 10);
+      return groups.map(function(g, i){ return { g: g, i: i }; })
+        .sort(function(a, b){ return (b.g[0].score - a.g[0].score) || (a.i - b.i); })
+        .reduce(function(out, x){ return out.concat(x.g.map(function(r){ return r.it; })); }, []);
+    }
     function update(){
       var q = (input.value || '').trim();
       if (!q){
@@ -47006,6 +47037,8 @@ ${renderBookRiskJs()}
         });
         recent = recent.slice(0, 5);
         filtered = recent.concat(corpus.filter(function(it){ return recent.indexOf(it) < 0; })).slice(0, 30);
+      } else if (SITE_SEARCH){
+        filtered = searchWords(q);
       } else {
         filtered = corpus.map(function(it){ return { it: it, score: scoreMatch(it, q) }; })
           .filter(function(x){ return x.score >= 0; })
@@ -47015,7 +47048,7 @@ ${renderBookRiskJs()}
       }
       // Group the matches: Stocks, then Pages, then Themes (best match first
       // inside each group). Recently viewed keeps its own order.
-      if (q){
+      if (q && !SITE_SEARCH){
         var rank = { ticker: 0, grade: 1, tab: 2, narrative: 3 };
         filtered = filtered.map(function(it, i){ return { it: it, i: i }; })
           .sort(function(a, b){ return (rank[a.it.type] - rank[b.it.type]) || (a.i - b.i); })
