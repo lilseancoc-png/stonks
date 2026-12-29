@@ -68,8 +68,9 @@ await ok("cache: a new company story can force a read, an analyst note alone can
 await ok("switches: on by default, each off on its own", () => {
   assert.ok(newsReadStoriesOn({}) && newsFactCheckOn({})); assert.ok(!newsReadStoriesOn({ NEWS_READ_STORIES: "0" }) && !newsFactCheckOn({ NEWS_FACT_CHECK: "off" }));
   // The stamp on new record trades, each with a Track Record divider.
-  const stamps = [newsReadVersion({}), newsReadVersion({ NEWS_FACT_CHECK: "0" }), newsReadVersion({ NEWS_READ_STORIES: "0" })];
-  assert.deepEqual(stamps, ["2026-12-22", "2026-12-22-stories", "2026-12-22-facts"]); assert.equal(newsReadVersion({ NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" }), null);
+  const C = { NEWS_TITLE_CLEANUP: "0" }, both = { NEWS_READ_STORIES: "0", NEWS_FACT_CHECK: "0" };
+  const stamps = [newsReadVersion(C), newsReadVersion({ ...C, NEWS_FACT_CHECK: "0" }), newsReadVersion({ ...C, NEWS_READ_STORIES: "0" }), newsReadVersion({}), newsReadVersion({ NEWS_FACT_CHECK: "0" }), newsReadVersion({ NEWS_READ_STORIES: "0" }), newsReadVersion(both)];
+  assert.deepEqual(stamps, ["2026-12-22", "2026-12-22-stories", "2026-12-22-facts", "2026-12-22-titles", "2026-12-22-stories-titles", "2026-12-22-facts-titles", "titles-only"]); assert.equal(newsReadVersion({ ...C, ...both }), null);
   const js = readFileSync(new URL("./render/app-js.mjs", import.meta.url), "utf8"); const block = js.slice(js.indexOf("    newsread: {")); for (const v of stamps) assert.ok(block.includes(`'${v}': { note:`), v); assert.ok(js.includes("key:'newsread'"));
 });
 
