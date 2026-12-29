@@ -546,7 +546,7 @@ export function sportsFactory(host, doc, options) {
     const books = lg === 'nfl' && bookPicks(P);
     const picks = (G.picks || []).map((p, i) => '<article class="sp-prop"><div class="sp-prop-title"><span class="sp-prop-number">' + (i + 1) + '</span><div>' + playerLink(lg, p, p) +
       '<strong>' + (p.side === 'over' ? 'More' : 'Less') + ' than ' + num(p.threshold) + ' ' + escape(label(p.stat).toLowerCase()) + '</strong></div><span class="sp-prop-score">' + ((lg === 'nba' || books) && p.market?.low != null ? (books ? 'Books ≥' : 'Market ≥') + nbaPct(p.market.low) + (lg === 'nba' ? playableTag(p.market) : '') : 'Rank ' + num(p.rank_score) + '/100') + '<small>' + (lg === 'nba' ? (p.market?.book_count || 0) + ' books · estimate' : books ? (p.market?.book_count || 0) + ' books · ' + (p.market?.low >= edgeBar(P) ? 'at or above' : 'under') + ' ' + nbaPct(edgeBar(P)) + ' break-even' : p.basis === 'model_and_history' ? 'Model + history' : 'History only') + '</small>' + (lg === 'nfl' && P.edge?.state === 'no_edge' ? '<span class="sp-badge sp-badge-review" title="' + escape(P.edge.text) + '">No edge</span>' : '') + '</span></div>' +
-      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + p.last10.hits + '/' + p.last10.games + ' last 10 · line checked ' + escape(fmtTime(p.observed_utc, zone())) + (p.swing ? ' ' + swingBadge(p.swing, 'with this team') : '') + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
+      '<p class="sp-note">' + team(p.team) + ' vs ' + team(p.opponent) + ' · cleared ' + hitText(p.last10) + ' last 10' + tiesText(p.last10.pushes) + ' · line checked ' + escape(fmtTime(p.observed_utc, zone())) + (p.swing ? ' ' + swingBadge(p.swing, 'with this team') : '') + '</p>' + sleeperTagHtml(p) + outlierTagHtml(p) +
       aiNoteHtml(p.ai_note) + '<details><summary>Why this pick</summary>' + (lg === 'nba' || books ? nbaComparisonHtml(p) : '') + '<dl>' + p.evidence.map((e) => '<dt>' + escape(e.label) + '</dt><dd>' + escape(e.text) + '</dd>').join('') + '</dl><p class="sp-note">History through ' + escape(p.latest_game_date) + '. ' + (books ? 'The books\u2019 price chose this pick; the model and history are context. ' : '') + (p.model ? 'Model through ' + escape(p.model.as_of_date) + '.' : 'This stat has no current fitted forecast; the rank uses historical evidence.') + '</p></details>' +
       '<button type="button" class="sp-btn" data-sp-prop-add="' + escape(g.game_id) + '" data-sp-prop-index="' + i + '"' + (stale ? ' disabled' : '') + '>Add to Pick Builder</button></article>').join('');
     const availability = (G.availability || []).length ? '<details class="sp-prop-injuries"><summary>Players in / out & injury reports (' + G.availability.length + ')</summary><ul>' + G.availability.map((p) => '<li><b>' + escape(p.name) + '</b> · ' + team(p.team) + ' · ' + escape(p.status) + '<p>' + escape(p.detail) + (p.report_utc ? ' (' + escape(fmtWhen(p.report_utc, zone())) + ')' : '') + '</p></li>').join('') + '</ul></details>' : '';
@@ -1547,7 +1547,7 @@ export function sportsFactory(host, doc, options) {
     if (!list.length) return '';
     // The NBA Cup final does not count toward season totals (as on the
     // Player stats table); the last 5 and the bars keep every game played.
-    const seasonList = lg === 'nba' ? list.filter((g) => g.season_type !== 'CUP') : list, cupOut = list.length - seasonList.length;
+    const seasonList = list.filter((g) => !isCupFinal(lg, g)), cupOut = list.length - seasonList.length;
     const stats = keyStats(P, lg).slice(0, lg === 'nba' || lg === 'mlb' ? 6 : 5).concat(hasMinutes(lg) && list.some((g) => isNum(g.minutes)) ? ['minutes'] : []);
     return '<div class="sp-pp-tiles">' + stats.map((st) => {
       const a = avgStat(seasonList, st), l5 = avgStat(list.slice(0, 5), st), d = l5 != null && a != null ? l5 - a : null;
@@ -1676,7 +1676,7 @@ export function sportsFactory(host, doc, options) {
     const ks = keyStats(P, lg).slice(0, 5), seasons = [...new Set(P.games.map((g) => g.season))].sort((a, b) => b - a);
     if (!seasons.length) return '<p class="sp-muted">No games stored.</p>';
     const rows = seasons.map((y) => {
-      const gs = P.games.filter((g) => g.season === y), pl = gs.filter((g) => g.played);
+      const gs = P.games.filter((g) => g.season === y && !isCupFinal(lg, g)), pl = gs.filter((g) => g.played);
       const home = pl.filter((g) => g.home), away = pl.filter((g) => !g.home), st0 = ks[0];
       return '<tr><td>' + escape(seasonLabel(lg, y)) + '</td><td class="sp-n">' + pl.length + (gs.length > pl.length ? ' <small class="sp-muted">+' + (gs.length - pl.length) + ' missed</small>' : '') + '</td>' +
         (hasMinutes(lg) ? '<td class="sp-n">' + escape(f1(avgStat(pl, 'minutes'))) + '</td>' : '') + ks.map((st) => '<td class="sp-n">' + escape(f1(avgStat(pl, st))) + '</td>').join('') +
@@ -1684,7 +1684,7 @@ export function sportsFactory(host, doc, options) {
     }).join('');
     return '<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Season</th><th class="sp-n">Games</th>' + (hasMinutes(lg) ? '<th class="sp-n">Min</th>' : '') + ks.map((st) => '<th class="sp-n" title="' + escape(label(st)) + '">' + escape(SHORT[st] || st) + '</th>').join('') +
       (ks[0] ? '<th class="sp-n" title="' + escape(label(ks[0]) + ' at home and away') + '">' + escape(SHORT[ks[0]] || ks[0]) + ' home · away</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="sp-note">Per-game averages in the games stored here' + (P.total_games > P.games.length ? ' (the newest ' + P.games.length + ' of ' + P.total_games + ', so the oldest season may be partial)' : '') + '. Playoff games count in their season.</p>';
+      '<p class="sp-note">Per-game averages in the games stored here' + (P.total_games > P.games.length ? ' (the newest ' + P.games.length + ' of ' + P.total_games + ', so the oldest season may be partial)' : '') + '. Playoff games count in their season' + (P.games.some((g) => isCupFinal(lg, g)) ? '; the NBA Cup final is left out, as in the NBA’s season totals' : '') + '.</p>';
   }
   function playerTabHtml(lg, tab) {
     const L = league(lg), P = L.player;
@@ -1892,8 +1892,8 @@ export function sportsFactory(host, doc, options) {
     const LG = D.ladder || { rows: [], games: {} }, cols = [['last10', 'Last 10'], ['last20', 'Last 20'], ['last50', 'Last 50'], ['season', 'Season']].filter(([k]) => LG.games && LG.games[k]);
     const ladder = LG.rows.length ? '<h5>Over each line</h5><div class="sp-table-wrap"><table class="sp-table" data-nosort><thead><tr><th class="sp-n">Line</th><th>Posted by</th>' + cols.map(([k, t]) => '<th class="sp-n">' + t + ' <small class="sp-muted">' + num(LG.games[k]) + '</small></th>').join('') + '<th class="sp-n">Our model</th><th class="sp-n">Market</th></tr></thead><tbody>' +
       LG.rows.map((r) => '<tr' + (r.posted ? ' class="sp-rg-posted"' : '') + '><td class="sp-n"><b>' + escape(fv(r.line)) + '</b></td><td>' + escape((r.posted || []).map((x) => (x === 'prizepicks' ? 'PrizePicks' : x === 'goblin' ? 'Goblin' : x === 'demon' ? 'Demon' : bookName(x))).join(', ')) + '</td>' +
-        cols.map(([k]) => '<td class="sp-n">' + pctW(r.over[k]) + '</td>').join('') + '<td class="sp-n">' + pctW(r.model_over) + (isNum(r.model_league_over) ? ' <small class="sp-muted" title="At the league’s usual width">' + pctW(r.model_league_over) + '</small>' : '') + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<p class="sp-note">Share of games over each line (a push on a whole line counts as not over). Posted lines are the newest the hourly scan stored for his next game.' +
+        cols.map(([k]) => { const t = (r.pushes || {})[k]; return '<td class="sp-n"' + (t ? ' title="' + tiesTip(t) + '"' : '') + '>' + pctW(r.over[k]) + (t ? ' <small class="sp-muted">' + tiesN(t) + '</small>' : '') + '</td>'; }).join('') + '<td class="sp-n">' + pctW(r.model_over) + (isNum(r.model_league_over) ? ' <small class="sp-muted" title="At the league’s usual width">' + pctW(r.model_league_over) + '</small>' : '') + '</td><td class="sp-n">' + pctW(r.market_over) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sp-note">Share of games over each line; a game that landed exactly on a whole line is a tie and is left out. Posted lines are the newest the hourly scan stored for his next game.' +
         (M && M.player_width ? ' Our model uses his own width at lines far from the forecast (' + escape(M.player_width.sides.join(' and ')) + ', ×' + escape(M.player_width.factor) + ' over his last ' + escape(M.player_width.games) + ' games); the small number beside it is the chance at the league’s usual width.' : '') + '</p>' :
       '<h5>Over each line</h5><p class="sp-muted">Shows once he has 5+ stored games or a posted line for his next game.</p>';
     return picker + lead + rangeSvg(D) + ranges + windows + ladder + '<p class="sp-note">' + escape((D.notes || []).join(' ')) + '</p>';
@@ -2199,6 +2199,14 @@ export function sportsFactory(host, doc, options) {
   const medianOf = (xs) => { if (!xs.length) return null; const s = xs.slice().sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
   const f1 = (v) => (isNum(v) ? (Math.round(v * 10) / 10).toFixed(1) : '—');
   const fv = (v) => (isNum(v) ? (Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1)) : '—');
+  // The NBA Cup final counts in no season total, as on NBA.com and Player stats.
+  const isCupFinal = (lg, g) => lg === 'nba' && g.season_type === 'CUP';
+  // A game exactly on a whole-number line is a tie (the pick comes out or the
+  // stake comes back): every count leaves it out and names it (2026-12-29).
+  const hitText = (x) => x.hits + '/' + (x.games - (x.pushes || 0));
+  const tiesN = (n) => n + (n === 1 ? ' tie' : ' ties');
+  const tiesText = (n) => (n ? ' <span class="sp-muted">(' + tiesN(n) + ')</span>' : '');
+  const tiesTip = (n) => n + ' landed exactly on the line, not counted';
   const sideCls = (v, ref) => (ref == null ? 'is-at' : v > ref ? 'is-over' : v < ref ? 'is-under' : 'is-at');
   const unitWord = (st) => ({ threes: 'threes', touchdowns: 'TDs', fantasy: 'fantasy points' })[st] || (statGroup(st) === 'combo' ? SHORT[st] : label(st).toLowerCase());
   const seasonLabel = (lg, y) => (crossYear(lg) ? y + '–' + String(y + 1).slice(2) : String(y));
@@ -2415,13 +2423,14 @@ export function sportsFactory(host, doc, options) {
     const near = lines.reduce((best, t) => (Math.abs(t - D.avg) < Math.abs(best - D.avg) ? t : best), lines[0]);
     const rows = lines.map((t) => {
       const over = vals.filter((v) => v > t).length, under = vals.filter((v) => v < t).length, push = n - over - under;
-      const po = (over / n) * 100, pu = (under / n) * 100;
-      const tip = 'Over ' + fv(t) + ' ' + unitWord(D.stat) + (t === D.line ? ' (your line)' : '') + '\nOver in ' + over + ' of ' + n + ' games (' + Math.round(po) + '%)\nUnder in ' + under + ' (' + Math.round(pu) + '%)' + (push ? '\nOn the line in ' + push : '');
+      // A game on the line is a tie: named, and left out of the share.
+      const of = n - push, po = of ? (over / of) * 100 : 0, pu = of ? (under / of) * 100 : 0;
+      const tip = 'Over ' + fv(t) + ' ' + unitWord(D.stat) + (t === D.line ? ' (your line)' : '') + '\nOver in ' + over + ' of ' + of + ' games (' + Math.round(po) + '%)\nUnder in ' + under + ' (' + Math.round(pu) + '%)' + (push ? '\n' + tiesTip(push) : '');
       return '<li class="sp-hit' + (t === D.line ? ' is-line' : '') + '"' + tipAttr(tip, true) + '><span class="sp-hit-t">Over ' + escape(fv(t)) + (t === near ? ' <small>near avg</small>' : '') + '</span>' +
         '<span class="sp-hit-bar" role="img" aria-label="' + over + ' over, ' + under + ' under' + (push ? ', ' + push + ' on the line' : '') + '"><i class="is-over" style="width:' + po.toFixed(1) + '%"></i><i class="is-under" style="width:' + pu.toFixed(1) + '%"></i></span>' +
-        '<span class="sp-hit-n"><b>' + over + '/' + n + '</b> ' + Math.round(po) + '%' + (push ? ' <small>' + push + ' push</small>' : '') + '</span></li>';
+        '<span class="sp-hit-n"><b>' + over + '/' + of + '</b> ' + (of ? Math.round(po) + '%' : '—') + (push ? ' <small class="sp-ties">' + tiesN(push) + '</small>' : '') + '</span></li>';
     }).join('');
-    return '<ul class="sp-hits">' + rows + '</ul><p class="sp-note">Share of these ' + n + ' games above each line (green) and below it (red). What happened, not a forecast.</p>';
+    return '<ul class="sp-hits">' + rows + '</ul><p class="sp-note">Share of these ' + n + ' games above each line (green) and below it (red); a game that landed exactly on a line is a tie and is left out of its share. What happened, not a forecast.</p>';
   }
 
   // Splits: the same games grouped by place, role, rest, opponent and season.
@@ -2429,7 +2438,7 @@ export function sportsFactory(host, doc, options) {
   // one bar per row (the average of the games in it), the reference marked.
   function splitBlocksHtml(D, it, groups) {
     const built = groups.map(([name, defs, ranked]) => {
-      const rows = defs.map(([lab, fn]) => { const v = it.filter(fn).map((x) => x.v); return { lab, n: v.length, avg: avgOf(v), over: D.ref == null ? 0 : v.filter((a) => a > D.ref).length }; }).filter((x) => x.n);
+      const rows = defs.map(([lab, fn]) => { const v = it.filter(fn).map((x) => x.v); return { lab, n: v.length, avg: avgOf(v), over: D.ref == null ? 0 : v.filter((a) => a > D.ref).length, ties: isNum(D.line) ? v.filter((a) => a === D.line).length : 0 }; }).filter((x) => x.n);
       if (ranked) rows.sort((a, b) => b.avg - a.avg || b.n - a.n);
       return [name, rows];
     });
@@ -2438,11 +2447,11 @@ export function sportsFactory(host, doc, options) {
     const word = isNum(D.line) ? 'over ' + fv(D.line) : 'above avg';
     const refName = isNum(D.line) ? 'line ' + fv(D.line) : 'average ' + f1(D.ref);
     const splitTip = (name, x) => x.lab + ' · ' + name + '\nAverage ' + f1(x.avg) + ' ' + unitWord(D.stat) + ' over ' + x.n + ' game' + (x.n === 1 ? '' : 's') +
-      (isNum(D.ref) ? '\n' + signed1(x.avg - D.ref) + ' against the ' + refName + '\n' + x.over + ' of ' + x.n + ' ' + word : '');
+      (isNum(D.ref) ? '\n' + signed1(x.avg - D.ref) + ' against the ' + refName + '\n' + x.over + ' of ' + (x.n - x.ties) + ' ' + word + (x.ties ? ', ' + tiesTip(x.ties) : '') : '');
     return built.filter((g) => g[1].length).map(([name, rows]) => '<div class="sp-split"><h6>' + escape(name) + '</h6><ul>' + rows.map((x) =>
       '<li' + tipAttr(splitTip(name, x), true) + '><span class="sp-split-name">' + escape(x.lab) + '</span><span class="sp-split-track"><i class="sp-split-bar ' + sideCls(x.avg, D.ref) + '" style="width:' + Math.max(1, (Math.max(0, x.avg) / max) * 100).toFixed(1) + '%"></i>' +
       (refPct != null ? '<i class="sp-split-ref" style="left:' + refPct.toFixed(1) + '%"></i>' : '') + '</span>' +
-      '<span class="sp-split-val"><b>' + escape(f1(x.avg)) + '</b> <small>' + x.n + ' g · ' + x.over + ' ' + escape(word) + '</small></span></li>').join('') + '</ul></div>').join('');
+      '<span class="sp-split-val"><b>' + escape(f1(x.avg)) + '</b> <small>' + x.n + ' g · ' + x.over + ' ' + escape(word) + '</small>' + (x.ties ? ' <small class="sp-ties">' + tiesN(x.ties) + '</small>' : '') + '</span></li>').join('') + '</ul></div>').join('');
   }
   function splitsHtml(D, lg) {
     const it = D.items;
@@ -2457,10 +2466,10 @@ export function sportsFactory(host, doc, options) {
     const opps = [...new Set(it.map((x) => x.opp))];
     groups.push(['Opponent', opps.map((o) => ['vs ' + String(o).toUpperCase(), (x) => x.opp === o]), true]);
     const seasons = [...new Set(it.map((x) => x.g.season))];
-    if (seasons.length > 1) groups.push(['Season', seasons.sort().map((s) => [seasonLabel(lg, s), (x) => x.g.season === s])]);
+    if (seasons.length > 1) groups.push(['Season', seasons.sort().map((s) => [seasonLabel(lg, s), (x) => x.g.season === s && !isCupFinal(lg, x.g)])]);
     return splitBlocksHtml(D, it, groups) +
       '<p class="sp-note">Average in each group of the games shown; the thin mark is ' + (isNum(D.line) ? 'the line' : 'the average of all of them') + '. Small groups swing a lot.' +
-      (lg === 'nba' ? ' Rest counts days since the team’s previous game; a back-to-back is the second of two days in a row.' : ' Rest is days since the team’s previous game.') + '</p>';
+      (lg === 'nba' ? ' Rest counts days since the team’s previous game; a back-to-back is the second of two days in a row.' + (seasons.length > 1 && it.some((x) => isCupFinal(lg, x.g)) ? ' The Season group leaves out the NBA Cup final.' : '') : ' Rest is days since the team’s previous game.') + '</p>';
   }
 
   // Game script: the same games grouped by how the team's game went (final
@@ -2558,12 +2567,13 @@ export function sportsFactory(host, doc, options) {
     const v = D.vals, n = v.length;
     const ref = isNum(D.line) ? D.line : D.avg;
     const over = v.filter((x) => x > ref).length;
+    const ties = isNum(D.line) ? v.filter((x) => x === D.line).length : 0, of = n - ties;
     const recent = D.items.slice(-5).map((x) => x.v);
     const facts = [
       ['Games', n + (D.missed ? ' <small>+' + D.missed + ' missed</small>' : '')],
       ['Average', escape(f1(D.avg))], ['Median', escape(fv(medianOf(v)))],
       ['Low – high', escape(fv(Math.min(...v))) + '–' + escape(fv(Math.max(...v)))], ['Std dev', escape(f1(sdOf(v)))],
-      [isNum(D.line) ? 'Over ' + escape(fv(D.line)) : 'Above avg', over + ' of ' + n + ' <small>' + Math.round((over / n) * 100) + '%</small>'],
+      [isNum(D.line) ? 'Over ' + escape(fv(D.line)) : 'Above avg', over + ' of ' + of + ' <small>' + (of ? Math.round((over / of) * 100) + '%' : '—') + (ties ? ' · ' + tiesN(ties) : '') + '</small>'],
     ];
     // The current run of games over (or under) the reference, newest back,
     // and the longest run over it in the games shown.
@@ -2595,7 +2605,7 @@ export function sportsFactory(host, doc, options) {
     const all = P.games;
     const played = all.filter((g) => g.played && isNum(gv(g, stat)));
     const latest = all.length ? all[0].season : null;
-    const list = C.n === 'season' ? played.filter((g) => g.season === latest) : C.n === 'all' ? played : played.slice(0, C.n);
+    const list = C.n === 'season' ? played.filter((g) => g.season === latest && !isCupFinal(lg, g)) : C.n === 'all' ? played : played.slice(0, C.n);
     const items = list.map((g) => {
       const i = played.indexOf(g), w = played.slice(i, i + 5).map((x) => gv(x, stat));
       return { g, v: gv(g, stat), home: g.home, opp: g.opponent, date: g.date, when: fmtDay(g.date) + ' ' + String(g.date).slice(0, 4) + ' · ' + (g.home ? 'vs ' : '@ ') + String(g.opponent).toUpperCase(), roll: avgOf(w) };
@@ -2611,7 +2621,8 @@ export function sportsFactory(host, doc, options) {
     if (!D) return '';
     if (!D.items.length) return '<p class="sp-muted">No games with ' + escape(label(D.stat).toLowerCase()) + ' in this window.</p>';
     const kind = NEEDS_VOLUME[L.chart.kind] && !opportunityStat(lg, D.stat) ? 'bars' : L.chart.kind;
-    const short = typeof L.chart.n === 'number' && D.items.length < L.chart.n ? '<p class="sp-note">Only ' + D.items.length + ' stored game' + (D.items.length === 1 ? '' : 's') + ' with this stat.</p>' : '';
+    const short = typeof L.chart.n === 'number' && D.items.length < L.chart.n ? '<p class="sp-note">Only ' + D.items.length + ' stored game' + (D.items.length === 1 ? '' : 's') + ' with this stat.</p>'
+      : L.chart.n === 'season' && P.games.some((g) => g.played && g.season === P.games[0].season && isCupFinal(lg, g)) ? '<p class="sp-note">The season leaves out the NBA Cup final, as the NBA’s season totals do.</p>' : '';
     let body;
     if (kind === 'trend') body = legendHtml(D, '<span><i class="sp-key-line sp-key-roll"></i>5-game average</span>') + trendSvg(D);
     else if (kind === 'hits') body = hitsHtml(D);
@@ -2873,7 +2884,9 @@ export function sportsFactory(host, doc, options) {
   const LN_OFFERS = [['all', 'All lines'], ['standard', 'Standard'], ['goblin', 'Goblin (lower line)'], ['demon', 'Demon (higher line)']];
   const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const tokens = (q) => fold(q).replace(/[^a-z0-9@.+ ]+/g, ' ').split(/\s+/).filter(Boolean);
-  const hitRate = (h) => (h && h[1] > 0 ? h[0] / h[1] : null);
+  // h: [hits, games that did not tie, ties]. The sort keeps counting a tie as a
+  // game: 3 of 3 with seven ties says less than 9 of 10.
+  const hitRate = (h) => { const n = h ? h[1] + (h[2] || 0) : 0; return n > 0 ? h[0] / n : null; };
   function lnMargin(r, side) { const a = r.av && r.av[10]; return isNum(a) ? (side === 'over' ? a - r.l : r.l - a) : null; }
   // The value a sort ranks by; an array ranks key by key (performance).
   function lnKey(r, sort, side, start) {
@@ -2973,7 +2986,7 @@ export function sportsFactory(host, doc, options) {
     const sorted = lnSorted(rows, N, games), shown = N.all ? sorted : sorted.slice(0, LN_ROWS);
     const side = N.side, sideWord = side === 'over' ? 'More' : 'Less';
     const th = (k, t, title, cls) => sortTh('data-sp-lnsort', k, t, N.sort, N.dir, title, cls);
-    const hitCell = (h, key) => '<td class="sp-n' + (N.sort === key ? ' is-sorted' : '') + '"' + (h ? ' title="' + escape(sideWord + ' than the line in ' + h[0] + ' of ' + h[1] + ' games (' + Math.round((h[0] / h[1]) * 100) + '%)') + '"' : '') + '>' + (h ? escape(h[0] + '/' + h[1]) : '—') + '</td>';
+    const hitCell = (h, key) => '<td class="sp-n' + (N.sort === key ? ' is-sorted' : '') + '"' + (h ? ' title="' + escape(sideWord + ' than the line in ' + h[0] + ' of ' + h[1] + ' games' + (h[1] ? ' (' + Math.round((h[0] / h[1]) * 100) + '%)' : '') + (h[2] ? '. ' + tiesTip(h[2]) : '')) + '"' : '') + '>' + (h ? escape(h[0] + '/' + h[1]) + (h[2] ? ' <small class="sp-muted sp-ln-time">' + tiesN(h[2]) + '</small>' : '') : '—') + '</td>';
     const body = shown.map((r, i) => {
       const s = r[side] || {}, g = games.get(r.g) || {}, m = lnMargin(r, side);
       const tag = r.k === 'goblin' ? ' <span class="sp-tag" title="Goblin: a lower line that pays less">Goblin</span>' : r.k === 'demon' ? ' <span class="sp-tag" title="Demon: a higher line that pays more">Demon</span>' : '';
@@ -2994,7 +3007,7 @@ export function sportsFactory(host, doc, options) {
       th('model', 'Model', 'Mingstreet’s model chance of ' + sideWord) + th('books', 'Books', 'Sportsbooks’ chance of ' + sideWord + ', vig removed, with the number of books') + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       (sorted.length > shown.length ? '<button type="button" class="sp-btn sp-more" data-sp-ln-all>Show all ' + sorted.length + ' lines</button>' : '') +
       '<p class="sp-note">PrizePicks lines read ' + escape(fmtTime(D.generated_utc, tz)) + (D.saved ? ' by the hourly props scan (' + escape(lnAgo(D.saved.age_minutes)) + '; Refresh lines reads them now)' : '') + (D.truncated ? ', first ' + D.rows.length + ' of ' + D.truncated : '') + '. Hit counts, the model and the books are for the ' + sideWord + ' side; switch to see the other. ' +
-      'Performance ranks by how often the player went past this line in the last 10 games, then the last 20, then how far the last-10 average sits past the line. A push counts as a miss. Nothing here is a pick; open a player for the full picture.</p>' +
+      'Performance ranks by how often the player went past this line in the last 10 games, then the last 20, then how far the last-10 average sits past the line. A game that landed exactly on the line is a tie: the counts leave it out and name it, and the sort still counts it as a game. Nothing here is a pick; open a player for the full picture.</p>' +
       (missingStars.length ? '<details class="sp-prop-injuries"><summary>Regular players with no line yet (' + missingStars.length + ')</summary><ul>' + missingStars.map((x) => '<li><b>' + escape(x.name) + '</b> · ' + team(x.team) + (x.why ? '<p>' + escape(x.why) + '</p>' : '') + '</li>').join('') + '</ul></details>' : '');
   }
 
@@ -3583,11 +3596,14 @@ export function sportsFactory(host, doc, options) {
   }
   // A history rate can be copied only from 5+ games and only when it is not
   // 0% or 100%: a tiny or one-sided sample is shown, never offered as a chance.
+  // It is the share of ALL the games that won, ties included: the entry's price
+  // reads it as the chance to win, and a tie does not win.
   const MIN_RATE_GAMES = 5;
   function rateOf(c) {
     if (!c || c.games < MIN_RATE_GAMES || c.hits === 0 || c.hits === c.games) return null;
     return Math.min(99, Math.max(1, Math.round((c.hits / c.games) * 100)));
   }
+  const rateTip = (c) => (c.pushes ? ' title="Won ' + c.hits + ' of all ' + c.games + ' games: a tie does not win"' : '');
   function modelReason(m, lg) {
     const r = m && m.reason;
     if (r === 'too_few_games') return 'Model: fewer than 5 stored games with this stat.';
@@ -3642,15 +3658,15 @@ export function sportsFactory(host, doc, options) {
       hov.push({ x: cx, y: top, label: fmtDay(x.date) + ' ' + String(x.date).slice(0, 4) + ' · ' + (x.home ? 'vs ' : '@ ') + String(x.opponent).toUpperCase() + '\n' + fv(x.value) + ' ' + label(e.stat || '').toLowerCase() + ' · ' + sideWord(e.side) + ' ' + fv(t) + ' · ' + word[res(x.value)] });
       return '<rect class="sp-bar ' + res(x.value) + '" x="' + (cx - slot / 2 + 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + (slot - 4).toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y(x.value) - y(0))).toFixed(1) + '" rx="1.5"/>';
     }).join('');
-    const won = r.filter((x) => res(x.value) === 'is-over').length;
+    const won = r.filter((x) => res(x.value) === 'is-over').length, tied = r.filter((x) => x.value === t).length;
     return '<span class="sp-leg-chart"><svg class="sp-legspark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + escape('Last ' + n + ' games, oldest first: ' + vals.join(', ') + '; line ' + fv(t)) + '"' + hoverAttr(hov) + '>' + bars +
       '<line class="sp-ch-ref" x1="0" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/></svg>' +
-      '<small>' + (what ? escape(what) + ': ' : 'Last ' + n + ' against ' + escape(sideWord(e.side)) + ' ' + escape(fv(t)) + ': ') + '<b>' + won + ' of ' + n + '</b> would have won (green).</small></span>';
+      '<small>' + (what ? escape(what) + ': ' : 'Last ' + n + ' against ' + escape(sideWord(e.side)) + ' ' + escape(fv(t)) + ': ') + '<b>' + won + ' of ' + (n - tied) + '</b> would have won (green)' + (tied ? ', ' + tiesN(tied) + ' left out' : '') + '.</small></span>';
   }
   // Last 20 / last 50 only when there are more games than the smaller window
   // (an older saved entry has neither).
   function deeper(h) {
-    const c = (name, x) => name + ' <b>' + x.hits + '/' + x.games + '</b>';
+    const c = (name, x) => name + ' <b>' + hitText(x) + '</b>' + tiesText(x.pushes);
     return (h.last20 && h.last20.games > 10 ? ' · ' + c('last 20', h.last20) : '') + (h.last50 && h.last50.games > 20 ? ' · ' + c('last 50', h.last50) : '');
   }
   function histHtml(i) {
@@ -3660,12 +3676,11 @@ export function sportsFactory(host, doc, options) {
     const h = e.history;
     if (!h.all.games) return '<span class="sp-muted">No stored games before this one.</span>' + promoLineHtml(i, e) + modelLineHtml(i, e) + legAvailHtml(e);
     // The 95% range of the hit rate (decided games only) as a hover note.
-    const c = (name, x) => name + ' <b' + (x.range ? ' title="' + escape('Likely true rate ' + pct(x.range.low) + ' to ' + pct(x.range.high) + ' (95% range from ' + (x.games - x.pushes) + ' decided games)') + '"' : '') + '>' + x.hits + '/' + x.games + '</b>';
+    const c = (name, x) => name + ' <b' + (x.range ? ' title="' + escape('Likely true rate ' + pct(x.range.low) + ' to ' + pct(x.range.high) + ' (95% range from ' + (x.games - x.pushes) + ' decided games)') + '"' : '') + '>' + hitText(x) + '</b>' + tiesText(x.pushes);
     const rangeAll = h.all.range && h.all.games >= 5 ? '<span class="sp-muted sp-hist-range">All stored: likely ' + pct(h.all.range.low) + '–' + pct(h.all.range.high) + ' (95% range; few games make it wide).</span>' : '';
-    const pushes = h.all.pushes ? ' <span class="sp-muted">(' + h.all.pushes + ' push' + (h.all.pushes === 1 ? '' : 'es') + ')</span>' : '';
-    const use = (key, name) => { const r = rateOf(h[key]); return r == null ? '' : '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r + '">Use ' + r + '% (' + name + ')</button>'; };
+    const use = (key, name) => { const r = rateOf(h[key]); return r == null ? '' : '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r + '"' + rateTip(h[key]) + '>Use ' + r + '% (' + name + ')</button>'; };
     const uses = use('last10', 'last 10') + use('all', 'all stored');
-    return legChartHtml(e) + '<span class="sp-hist-line">Cleared ' + sideWord(e.side) + ' ' + escape(e.threshold) + ' before this game: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all stored', h.all) + pushes + '</span>' + rangeAll +
+    return legChartHtml(e) + '<span class="sp-hist-line">Cleared ' + sideWord(e.side) + ' ' + escape(e.threshold) + ' before this game: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all stored', h.all) + '</span>' + rangeAll +
       (uses ? '<span class="sp-hist-use">' + uses + '</span>' : h.all.games < MIN_RATE_GAMES ? '<span class="sp-muted">Too few games to copy a rate.</span>' : '') + promoLineHtml(i, e) + modelLineHtml(i, e) + legAvailHtml(e);
   }
   // A promo line's measured hit rate (lib/sports/promo.mjs): how often real
@@ -3811,12 +3826,11 @@ export function sportsFactory(host, doc, options) {
     const l = draft().legs[i], h = e.history, m = e.model, T = String(l.team || '').toUpperCase();
     const subject = l.market === 'total' ? 'Both teams’ last ' + (e.recent || []).length + ' game totals' : l.market === 'team_total' ? T + '’s last ' + (e.recent || []).length + ' scores' : T + '’s last ' + (e.recent || []).length + ' margins';
     const chart = e.chart ? legChartHtml({ recent: e.recent, threshold: e.chart.threshold, side: e.chart.side }, subject) : '';
-    const c = (name, x) => name + ' <b>' + x.hits + '/' + x.games + '</b>';
-    const hist = h && h.all.games ? '<span class="sp-hist-line">This bet in ' + (l.market === 'total' ? 'their' : T + '’s') + ' games this season: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all', h.all) +
-      (h.all.pushes ? ' <span class="sp-muted">(' + h.all.pushes + ' push' + (h.all.pushes === 1 ? '' : 'es') + ')</span>' : '') + '</span>' : '<span class="sp-muted">No finished games this season yet.</span>';
+    const c = (name, x) => name + ' <b>' + hitText(x) + '</b>' + tiesText(x.pushes);
+    const hist = h && h.all.games ? '<span class="sp-hist-line">This bet in ' + (l.market === 'total' ? 'their' : T + '’s') + ' games this season: ' + c('last 5', h.last5) + ' · ' + c('last 10', h.last10) + deeper(h) + ' · ' + c('all', h.all) + '</span>' : '<span class="sp-muted">No finished games this season yet.</span>';
     const r10 = h ? rateOf(h.last10) : null, rAll = h ? rateOf(h.all) : null;
-    const uses = (r10 != null ? '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r10 + '">Use ' + r10 + '% (last 10)</button>' : '') +
-      (rAll != null ? '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + rAll + '">Use ' + rAll + '% (season)</button>' : '');
+    const uses = (r10 != null ? '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + r10 + '"' + rateTip(h.last10) + '>Use ' + r10 + '% (last 10)</button>' : '') +
+      (rAll != null ? '<button type="button" class="sp-chip" data-sp-usehist="' + i + '" data-rate="' + rAll + '"' + rateTip(h.all) + '>Use ' + rAll + '% (season)</button>' : '');
     let model;
     if (!m || m.status !== 'ok') model = '<span class="sp-model-line sp-muted">Model: ' + escape(TEAM_REASON[m && m.reason] || 'no forecast for this bet') + '.</span>';
     else {
@@ -5463,5 +5477,5 @@ export function sportsFactory(host, doc, options) {
     seg, selectHtml, emptyBox, errorBox, photo: (lg, p, size) => (ownPage(lg) ? nbaView.photo(p, size) : ''), forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
-    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml } };
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml, playerTabHtml, linesBody, legChartHtml, hitText, tiesText } };
 }

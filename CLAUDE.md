@@ -66,8 +66,9 @@ that page, outside its header), pasted into `sportsFactory` through `options.car
 the slate's players, one stat against its line, hit rates, each book's price and
 what the opponent allows, from stored reads only (`lines`, `book-grid` for the next
 game's New York date, `teams`); no AI, no new request, nothing feeds a pick. Its
-hit rates count like the Props board (on NBA like the NBA player page: a game that
-lands on the line is left out) and 1st stays "allows the fewest". Tests:
+hit rates count like every other page: a game that lands exactly on the line is a tie,
+left out and named (`lib/sports/ties.mjs`, 2026-12-29; display only, the props ranking
+keeps ties in its games) and 1st stays "allows the fewest". Tests:
 `node scripts/sports-player-view-smoke.mjs` (run by `sports-nba-smoke`),
 `node scripts/sports-player-view-browser.mjs` (after `node sports/build.mjs`).
 `SPORTS_ENABLED=0` is the kill switch. GitHub's cron starts the sports

@@ -442,6 +442,8 @@ export function renderSportsCss() {
 .sp-split-ref { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .7; }
 .sp-split-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-split-val small { color: var(--muted-strong); font-size: 11px; }
+/* Games that landed exactly on a line (ties.mjs): their own small line, so the count beside them never runs past its column. */
+.sp-ties { display: block; }
 .sp-hbars { margin-bottom: 6px; }
 .sp-hbars li { display: grid; grid-template-columns: 24px minmax(120px, 210px) minmax(0, 1fr) 52px; align-items: center; gap: 8px; }
 .sp-hb-rank { color: var(--muted-strong); text-align: right; font-variant-numeric: tabular-nums; }

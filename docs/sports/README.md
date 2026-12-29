@@ -1133,7 +1133,7 @@ no new request: everything comes from stored records.
   last 5, 10, 20 and 50 games and this season. An sd or skew needs 10+ games;
   a longer window shows only once he has more games than the shorter one. His
   hit rate at half-point lines across his usual range (plus every posted
-  line); a push on a whole line is counted apart. Per 36 minutes (NBA, games of
+  line); a push on a whole line is left out and counted apart. Per 36 minutes (NBA, games of
   10+ minutes) beside it.
 - **Swing tag.** Steady (0.85x or less) / usual / swingy (1.15x or more): his
   last 20-50 games' sd against the model's usual sd at his average
@@ -1789,7 +1789,24 @@ tabs below, keyboard-reachable (arrow keys, Home, End):
 
 Rest days in every Sports view count only gaps of 30 days or less; a longer
 gap (the first game of a season) shows as "first game of the season" and
-gives no rest edge.
+gives no rest edge. `rest_days` is the days between two game dates: 1 is a
+back-to-back and 3 is two days off.
+
+**How the numbers are counted (since 2026-12-29).** The same on every page, card
+and MCP tool, and `node scripts/sports-counts-smoke.mjs` holds it there:
+
+- **Ties.** A game that lands exactly on a whole-number line is a tie: neither a
+  hit nor a miss. The count leaves it out and says how many (`3/5`, 5 ties;
+  `ties_last10` in the MCP, `lib/sports/ties.mjs`). Display only: the props
+  ranking (`lowerRate` in `props.mjs`), the Props board's sort and the "Use X%"
+  chips in the Pick Builder still count a tie as a game, so no pick moved.
+- **Average against the next opponent.** The header, the Upcoming tab and the Vs
+  teams tab all read every stored game against that team (the newest 200 games).
+- **Defense places.** Teams are ranked on the exact average and shown rounded, so
+  two teams share a place only when they are really level. The Teams view sends
+  the places (`allowed_places`), and the Card view uses them.
+- **NBA Cup final.** Left out of season averages, the season chart and the
+  team averages, as the NBA does; last-N windows and the game log keep it.
 
 **Card view (since 2026-12-29, optional; NBA, NFL, MLB and soccer).** The Classic /
 Card view switch on a player page, or "Player cards" on a sport's page, opens a
@@ -1807,7 +1824,7 @@ replaces that page. NBA faces and team logos come from the workspace's own `phot
 | Line | PrizePicks', else the line most books post, else the half point by his average (marked) | a typed line wins; a line a book took down is not offered |
 | Bars | the player record | green past the line on the chosen side; the outlined box is the count behind it (targets, attempts) only when both share an axis |
 | Place over a bar | `teams` for that game's season | the opponent's place at allowing the stat to his position; 1st = fewest, ties share a place |
-| Hit rates | the player record | hits of all games played, as on the Props board; a tie is in the games and not a hit. On NBA a game that lands on the line is left out, as on the NBA player page |
+| Hit rates | the player record | hits of the games that did not land on the line, as on every page; ties are left out and named |
 | Odds | `book-grid` for the next game's New York date (one stored day) | prices as posted; an exchange's fee is not taken out, so no price is called best |
 | Right panel | `teams`, the forecast, the last games | a stat allowed under once in three games is never the softest or toughest spot |
 
@@ -1863,7 +1880,7 @@ stored games; the page asks the route for every stored game, `CHART_LIMIT`):
 |---|---|
 | Bars | One bar per game, oldest first, a dashed line at the average of the games shown. Green above it, red below. With a typed line, colors follow the line instead and both lines are drawn |
 | Trend | The game-by-game line with a five-game moving average |
-| Hit rates | For a ladder of half-point lines around the average (and the typed line): how many of the games went over |
+| Hit rates | For a ladder of half-point lines around the average (and the typed line): how many of the games went over; a tie is left out of its share and named |
 | Spread | How many games landed in each range of values |
 | Vs minutes / volume | The stat against minutes (NBA) or pass attempts, targets or carries (NFL), with the per-minute or per-target rate the stat model also uses |
 | Splits | Home or away, started or bench (NBA), rest before the game, each opponent and each season |

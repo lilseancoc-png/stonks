@@ -204,7 +204,7 @@ export function nbaWorkspace({ escape: esc, label, league, time, season, api }) 
     }
     if (tab === 'splits') {
       const groups = [['Home',g => g.home],['Away',g => !g.home],['Starter',g => g.starter === true],['Bench',g => g.starter === false],
-        ['Back-to-back',g => g.rest_days === 0],['2+ days off',g => g.rest_days >= 2]];
+        ['Back-to-back',g => g.rest_days === 1],['2+ days off',g => g.rest_days >= 3]];
       return tabs + '<div class="nb-subtitle">' + esc(label(d.stat)) + ' · Last 20 appearances</div><table><thead><tr><th>Split</th><th>Games</th><th>Avg</th><th>Min</th></tr></thead><tbody>' +
         groups.map(([title, f]) => {
           const list = d.games.slice(0,20).filter(x => f(x.g));
