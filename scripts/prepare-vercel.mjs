@@ -58,3 +58,8 @@ if (minifyOn()) {
   }
   await writeFile(page, html, "utf8");
 }
+
+if (process.env.VERCEL_ENV === 'production') {
+  const { deploymentBackup } = await import('../lib/site-storage.mjs');
+  await deploymentBackup('stocks');
+}

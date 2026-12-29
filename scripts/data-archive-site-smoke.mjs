@@ -185,10 +185,10 @@ eq(["_stonks/sports/v1/nba/props-board.json", "_stonks/sports/v1/soccer/mcp-slat
   store.site.set("transcript-AAA.json", '{"brief":"q3"}');
   store.site.set("picks-run-2026-12-04.json", '{"once":1}');
   // Private records: an undated model, a dated capture, a backed-up journal.
-  await store.rawPut("_stonks/sports/v1/nba/model.json", Buffer.from('{"fit":0.125}'));
+  await store.rawPut("_stonks/test/v1/market/model.json", Buffer.from('{"fit":0.125}'));
   await store.rawPut("_stonks/sports/v1/nba/lines/2026-12-04.json", Buffer.from('{"l":1}'));
   await store.rawPut("_stonks/sports/v1/journal/entries.json", Buffer.from('{"events":[]}'));
-  await store.rawPut("_stonks/sports/v1/nba/players.json.gz", gzipSync(Buffer.from('{"p":["x"]}')));
+  await store.rawPut("_stonks/test/v1/market/players.json.gz", gzipSync(Buffer.from('{"p":["x"]}')));
   const dir = await mkdtemp(join(tmpdir(), "das-"));
   const write = (k, v) => mkdir(join(dir, k, ".."), { recursive: true }).then(() => writeFile(join(dir, k), typeof v === "string" ? v : JSON.stringify(v)));
   const build = async (at, picks, close) => {
@@ -208,7 +208,7 @@ eq(["_stonks/sports/v1/nba/props-board.json", "_stonks/sports/v1/soccer/mcp-slat
   await build("2026-12-04T21:10:00Z", { picks: [{ symbol: "AAA", side: "call", total: 6.5 }] }, true);
   const site1 = unpackArchive(store.objs.get(archiveKey("site", "2026-12-04")));
   eq(site1.files["picks.json"], { picks: [{ symbol: "AAA", side: "call", total: 6.5 }] }, "the day keeps the last build's page file");
-  eq([site1.files["ram-prices.json"], site1.files["_stonks/sports/v1/nba/model.json"], site1.files["_stonks/sports/v1/nba/players.json.gz"]], [{ spot: [1, 2] }, { fit: 0.125 }, { p: ["x"] }], "a file another job publishes and the private records (gzipped ones unpacked) are kept");
+  eq([site1.files["ram-prices.json"], site1.files["_stonks/test/v1/market/model.json"], site1.files["_stonks/test/v1/market/players.json.gz"]], [{ spot: [1, 2] }, { fit: 0.125 }, { p: ["x"] }], "a file another job publishes and the private records (gzipped ones unpacked) are kept");
   ok(!("picks-run-2026-12-04.json" in site1.sha) && !("_stonks/sports/v1/nba/lines/2026-12-04.json" in site1.sha) && !("_stonks/sports/v1/journal/entries.json" in site1.sha), "written-once, dated and backed-up files are not copied again");
   const stocks1 = unpackArchive(store.objs.get(archiveKey("stocks", "2026-12-04")));
   eq([stocks1.files["AAA.json"].chainsIn, "chains" in stocks1.files["AAA.json"], stocks1.files["AAA.json"].spot, stocks1.files["transcript-AAA.json"], stocks1.files["iv-history/AAA.json"]], ["chains archive", false, 100.25, { brief: "q3" }, { iv: [0.31, 0.32] }], "the stock file without its chains (kept by the chains kind), the published transcript, the IV history");
@@ -216,11 +216,11 @@ eq(["_stonks/sports/v1/nba/props-board.json", "_stonks/sports/v1/soccer/mcp-slat
   const runs1 = unpackArchive(store.objs.get(archiveKey("runs", "2026-12-04")));
   eq([runs1.count, runFile(runs1, "2026-12-04T16:00:00Z", "picks.json").picks[0].total, runFile(runs1, "2026-12-04T21:10:00Z", "picks.json").picks[0].total], [2, 5, 6.5], "both builds' picks are kept");
   // Next day: only the picks and the model change.
-  await store.rawPut("_stonks/sports/v1/nba/model.json", Buffer.from('{"fit":0.25}'));
+  await store.rawPut("_stonks/test/v1/market/model.json", Buffer.from('{"fit":0.25}'));
   store.site.delete("ram-prices.json");
   await build("2026-12-07T21:10:00Z", { picks: [] }, true);
   const site2 = unpackArchive(store.objs.get(archiveKey("site", "2026-12-07")));
-  eq([Object.keys(site2.files).sort(), site2.same["heatmap.json"], site2.same["_stonks/sports/v1/nba/players.json.gz"], site2.removed], [["_stonks/sports/v1/nba/model.json", "engines.json", "grades.json", "picks.json"], "2026-12-04", "2026-12-04", ["ram-prices.json"]], "the next day stores only what changed and names the rest");
+  eq([Object.keys(site2.files).sort(), site2.same["heatmap.json"], site2.same["_stonks/test/v1/market/players.json.gz"], site2.removed], [["_stonks/test/v1/market/model.json", "engines.json", "grades.json", "picks.json"], "2026-12-04", "2026-12-04", ["ram-prices.json"]], "the next day stores only what changed and names the rest");
   ok(site2.files["engines.json"].checks.iso === "2026-12-07T21:10:00Z", "a file whose content changed is stored again");
   // The Mac copy, its receipt, and the whole day rebuilt from it.
   const { runExport } = await import("./archive-export.mjs");
@@ -234,7 +234,7 @@ eq(["_stonks/sports/v1/nba/props-board.json", "_stonks/sports/v1/soccer/mcp-slat
   const opened = await openDay({ date: "2026-12-07", roots: [mac], to: join(mac, "open"), log: quiet });
   eq(opened.missing, [], "every file of the day is found");
   const back = async (rel) => JSON.parse(await readFile(join(mac, "open", "2026-12-07", rel), "utf8"));
-  eq([await back("site/heatmap.json"), await back("site/picks.json"), await back("site/private/sports/v1/nba/model.json"), await back("stocks/AAA.json")].map((x) => JSON.stringify(x)),
+  eq([await back("site/heatmap.json"), await back("site/picks.json"), await back("site/private/test/v1/market/model.json"), await back("stocks/AAA.json")].map((x) => JSON.stringify(x)),
     [JSON.stringify({ tiles: [1, 2, 3] }), JSON.stringify({ picks: [] }), JSON.stringify({ fit: 0.25 }), JSON.stringify((({ chainsIn, ...x }) => ({ ...x, news: { ...x.news, builtAt: "2026-12-07T21:10:00Z" }, chains: { 1798761600: { c: [{ s: 100, b: 1, a: 1.1 }], p: [] } }, chainsFrom: { kind: "chains", date: "2026-12-07", at: "2026-12-07T21:10:00Z" } }))(stocks1.files["AAA.json"]))], "the rebuilt day: unchanged files from the day that holds them, changed ones from this day, the stock's option chains put back from the close");
   ok(!(await exists(join(mac, "open", "2026-12-07", "site", "ram-prices.json"))), "a file gone that day is not brought back");
   ok(await exists(join(mac, "open", "2026-12-07", "runs", "16-10 ET", "picks.json")), "each build's decisions in a folder named for its time");

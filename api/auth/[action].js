@@ -129,7 +129,7 @@ const SITE_SWITCH_ACTIONS = new Set(["contact", "contact-inbox", "journal", "jou
 // The part of the site a request belongs to, for the server time meter. The
 // address is a visitor's own text, so only names listed here are kept; the
 // rest count as "other" (cpu-meter-smoke compares the lists with the code).
-const METER_ACTIONS = new Set(["discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
+const METER_ACTIONS = new Set(["discord-verify", "discord-login", "discord-callback", "logout", "picks-feed", "picks-fills", "webull-mirror", "webull-data", "track-record-reset", "track-record-data", "owner-watchlist", "top-picks-mode", "owner-controls", "ai-disruption-review", "picks-loop", "event-desk", "data-archive", "owner-settings", "calendar-ics", "contact", "contact-inbox", "journal", "journal-shot", "owner-trades", "top-picks", "schwab-login", "schwab-callback", "schwab-status", "mcp", "mcp-meta", "mcp-oauth"]);
 export function meterPart(req) {
   const q = req.query || {}, action = mcpRouteOf(req)?.action || q.action;
   if (action !== "me") return METER_ACTIONS.has(action) ? action : "other";
@@ -147,6 +147,8 @@ async function handler(req, res) {
   }
   if (SITE_SWITCH_ACTIONS.has(mcpRoute?.action || req.query?.action)) await stockSettings.refresh();
   switch (mcpRoute?.action || req.query?.action) {
+    case "discord-verify":
+      return (await import("../../lib/discord-verifier.mjs")).verifyDiscord(req, res);
     case "discord-login":
       return login(req, res);
     case "discord-callback":

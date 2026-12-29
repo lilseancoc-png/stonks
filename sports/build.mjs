@@ -14,3 +14,8 @@ for (const [name, bytes] of Object.entries({ 'index.html': html, 'app.js': app, 
 }
 await copyFile(new URL('./favicon.svg', import.meta.url), new URL('favicon.svg', out));
 console.log('Mingstreet Sports built in sports/public/');
+
+if (process.env.VERCEL_ENV === 'production') {
+  const { deploymentBackup } = await import('../lib/site-storage.mjs');
+  await deploymentBackup('sports');
+}
