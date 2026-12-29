@@ -773,27 +773,64 @@ try {
         checks += 17;
         await page.locator(PP + '[data-sp-close="player"]').click();
         const NR = '#sports-nba-root ';
-        // Best bets (2026-12-10): the day's ranked lists with their reasons.
+        // NBA rankings separate standard lines, variable payouts and sportsbook prices.
         {
-          const BB = { schema_version: 1, version: 'best-bets-1', sport: 'nba', state: 'ok', date: '2026-12-10', generated_utc: '2026-12-10T20:00:00.000Z', games: 2, line_history: 'ok', injuries: 'ok',
-            headline: '1 PrizePicks line where even the lowest of 3+ books clears the 57.7% break-even. No book price beats the other books\u2019 fair chance by 1%+.',
-            lists: { player: [{ list: 'player', label: 'Alpha One Over 20.5 Pts', tier: 'clears', chance: 0.61, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', player_id: 'p1',
-              why: ['3 sportsbooks price over 20.5: the lowest of them gives 61% (median 62%), no-vig.', 'PrizePicks has not moved since the books went to 22.5.'] }],
-              goblin: [], demon: [], book_prop: [], spread: [], total: [],
-              moneyline: [{ list: 'moneyline', label: 'NY to win', tier: 'best_price', book: 'kalshi', book_name: 'Kalshi', price: 203, matchup: 'NY @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', why: ['NY to win at Kalshi at +203, after the fee.'] }] },
-            counts: {}, skipped: { out: 1, no_books: 0 }, venues: { fetched_utc: '2026-12-10T19:30:00.000Z', fresh: true }, record: null, share_text: 'NBA best bets for 2026-12-10' };
+          const line = { list: 'player', player_name: 'LeBron James', team: 'lal', player_id: '1966', label: 'LeBron James Over 20.5 Pts',
+            side: 'over', line: 20.5, stat: 'points', stat_short: 'Pts', tier: 'best_of_today', book_count: 3, lowest: 0.557, chance: 0.557,
+            matchup: 'LAL @ BOS', start_utc: '2026-12-11T00:30:00Z', game_id: 'g1', injury: { status: 'GTD' },
+            ai_note: { text: 'A long ranking explanation.' }, why: ['Three books supplied prices.'] };
+          const BB = { schema_version: 1, sport: 'nba', state: 'ok', date: '2026-12-10', generated_utc: '2026-12-10T20:00:00.000Z', games: 2, line_history: 'ok', injuries: 'ok',
+            headline: 'Best of today', share_text: 'NBA best bets for 2026-12-10',
+            lists: { player: [line, { ...line, player_name: 'Stephen Curry', player_id: '3975', team: 'gs', chance: 0.62, book_count: 2, push: 0.13, injury: null },
+              { ...line, player_name: 'Giannis Antetokounmpo', player_id: '3032977', team: 'mil' },
+              { ...line, player_name: 'Fixture Four', player_id: 'nbacom:12345' }],
+              goblin: [{ ...line, list: 'goblin', chance: 0.82, tier: null }],
+              moneyline: [{ list: 'moneyline', label: 'NY to win', team: 'ny', tier: 'better_than_fair', book: 'kalshi', book_name: 'Kalshi', price: 203, matchup: 'NY @ BOS', start_utc: line.start_utc, game_id: 'g1', why: ['NY to win after the fee.'] }] },
+            record: { verdict: 'Historical results.', graded: 45 } };
           let asked = '';
-          await page.route('**/api/auth/me?sports=best-bets*', (route) => { asked = route.request().url(); return route.fulfill({ contentType: 'application/json', body: JSON.stringify(BB) }); });
-          await page.locator(NR + '[data-sp-view="best-bets"]').click();
-          await page.locator(NR + '.sp-bb-item').first().waitFor();
-          const bt = await page.locator(NR + '[data-sp-part="view"]').innerText();
-          assert(/sport=nba/.test(asked) && /Alpha One Over 20\.5 Pts/.test(bt) && /Clears break-even/.test(bt) && /lowest of them gives 61%/.test(bt) && /NY to win/.test(bt) && /\+203 at Kalshi/.test(bt) && /nothing graded yet/.test(bt) && /not a guarantee/.test(bt), 'best bets: the lists, tiers, reasons, price and the honest record line: ' + bt.slice(0, 900));
-          assert.equal(await page.locator(NR + '[data-sp-bb-copy]').count(), 1, 'best bets: a copy button');
-          if (width > 760) await page.locator(NR + '[data-sp-part="view"]').screenshot({ path: resolve(output, `best-bets-${width}-${theme}.png`), animations: 'disabled' });
+          await page.route('**/api/auth/me?sports=best-bets*', (route) => { asked = route.request().url(); return route.fulfill({ json: BB }); });
+          // Preserve images in this offline browser test, including team badges.
+          const imageRoute = route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><circle cx="25" cy="25" r="23" fill="#8f73ba"/></svg>' });
+          await page.route('https://a.espncdn.com/**', imageRoute);
+          await nav.getByRole('button', { name: 'Rankings', exact: true }).click();
+          const board = page.locator(NR + '.nb-rankings');
+          const standard = board.locator('[data-sp-bb-group="player"]');
+          await standard.locator('.sp-bb-item').first().waitFor();
+          const bt = await board.innerText();
+          assert(/sport=nba/.test(asked) && /Pass/.test(bt) && /Best 55\.7%/.test(bt) && /57\.7% break-even/.test(bt) && /Below target/.test(bt));
+          assert(!/Best of today|Historical results|long ranking explanation|Three books supplied/.test(bt));
+          assert(/NY to win/.test(bt) && /\+203/.test(bt) && /Kalshi/.test(bt) && /GTD/.test(bt) && /Needs 3 books/.test(bt) && /Excl. ties/.test(bt));
+          assert.equal(await board.locator('[data-sp-bb-copy]').count(), 1);
+          const lebron = standard.locator('[data-sp-player="1966"]');
+          assert.equal(await lebron.getAttribute('data-nb-quote'), '20.5');
+          assert.equal(await lebron.locator('.nb-photo img').first().getAttribute('src'), 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png');
+          assert.equal(await board.locator('[data-sp-bb-group="moneyline"] .nb-logo').count(), 1);
+          assert.equal(await standard.locator('.sp-bb-item:visible').count(), 3);
+          await board.screenshot({ path: resolve(output, `best-bets-${width}-${theme}.png`), animations: 'disabled' });
+          await standard.locator('.nb-rank-rest > summary').click();
+          assert.equal(await standard.locator('.sp-bb-item:visible').count(), 4);
+          await standard.locator('.nb-rank-why summary').first().click();
+          assert.match(await standard.innerText(), /long ranking explanation[\s\S]*Three books supplied/);
+          await board.locator('.nb-rank-method summary').click();
+          assert.match(await board.innerText(), /Historical results/);
+          await board.locator('[data-sp-bb-list]').selectOption('player');
+          assert.equal(await board.locator('[data-sp-bb-group]:visible').count(), 1);
+          await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async text => { window.copiedRankings = text; }
+          } }));
+          await board.locator('[data-sp-bb-copy]').click();
+          const copied = await page.evaluate(() => { delete navigator.clipboard; return window.copiedRankings; });
+          assert.match(copied, /PrizePicks lines · Pass · Best 55\.7%/);
+          assert.doesNotMatch(copied, /best bets|NBA best|LeBron|Moneylines|Goblin/);
+          await lebron.click();
+          await page.locator(NR + '.nb-who').waitFor();
+          await page.getByRole('button', { name: /Back to rankings/ }).click();
+          await standard.waitFor();
           const overBB = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          assert(overBB <= 1, 'no sideways scroll on Best bets: ' + overBB);
+          assert(overBB <= 1, 'no sideways scroll on Rankings: ' + overBB);
+          await page.unroute('https://a.espncdn.com/**', imageRoute);
           await page.unroute('**/api/auth/me?sports=best-bets*');
-          checks += 3;
+          checks += 16;
         }
         // Team stats: records and what each defense allows; a team opens its players.
         await page.locator(NR + '[data-sp-view="teams"]').click();
