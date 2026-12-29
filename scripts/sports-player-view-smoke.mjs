@@ -108,6 +108,35 @@ ok(/data-sp-retry="cv-teams"/.test((C.teams[2026] = { err: new Error('x') }, T.o
 // Tiles, forecast and the page itself.
 const tiles = T.tilesHtml(P, 'nfl');
 ok(/4\.9/.test(tiles) && /20% of the team’s targets/.test(tiles) && /4\.6/.test(tiles) && /Over 4\.5: 48%/.test(tiles) && !/rating/i.test(tiles), 'average, targets and our forecast; no rating we cannot stand behind');
+// 2026-12-29: a player who is out has no forecast on the tile, by the listing
+// or by injured reserve (no ESPN status at all); a stat whose chance is hidden
+// says why; a teammate's work and a quarterback's starts are named.
+{
+  const F = P.forecast, f = F.forecasts.receptions, was = { ...f }, side = () => { C.panel = 'forecast'; const h = T.sideHtml(P, 'nfl'); C.panel = 'opponent'; return h; };
+  for (const availability of [{ state: 'ok', status: 'Out', out: true }, { state: 'ok', status: null, out: true, roster_status: { code: 'RES', label: 'reserve list' } }]) {
+    P.availability = availability;
+    const out = T.tilesHtml(P, 'nfl');
+    ok(/<b>Out<\/b><small>4\.6 if he plays/.test(out) && !/Over 4\.5: 48%/.test(out), 'out: no forecast and no chance on the tile');
+  }
+  P.availability = { state: 'ok', status: 'not listed', out: true, official: { state: 'ok', game_status: 'Doubtful' } };
+  ok(/<b>Doubtful<\/b><small>4\.6 if he plays/.test(T.tilesHtml(P, 'nfl')), 'doubtful is called doubtful');
+  P.availability = { state: 'ok', status: 'Questionable', out: false, unsure: true };
+  ok(/Over 4\.5: 48%/.test(T.tilesHtml(P, 'nfl')), 'questionable keeps the forecast');
+  delete P.availability;
+  Object.assign(F, { opponent: 'sf' });
+  Object.assign(f, { low: 2, high: 7, games: 12, expected_opportunity: 6.1, unit: 'targets', opponent_factor: 1, regular_role: true, as_of_date: '2026-12-08' });
+  ok(!/not shown/.test(side()) && /his own injury does not lower it/.test(side()), 'a chance on show has no such note; the NFL note says what is left out');
+  Object.assign(f, { lines: null, chance_hidden: { n: 44, note: 'Our chance for this stat is not shown.' }, redistributed: { added: 2.4, carries: 1.2, targets: 2.4, from: ['Gone Guy'] }, starts_only: { games: 3, attempts: 10 } });
+  const h = side();
+  ok(/data-sp-chance-hidden[^>]*>not shown: over 44 graded picks it did worse than a coin flip/.test(h), 'the hidden chance says why');
+  ok(/chance not shown/.test(T.tilesHtml(P, 'nfl')) && /4\.6/.test(T.tilesHtml(P, 'nfl')), 'the tile keeps the forecast and says the chance is not shown');
+  ok(/Gone Guy ruled out: about 1\.2 carries and 2\.4 targets of that work added to his usual role\. Used for Receptions/i.test(h), 'the work handed on is named');
+  ok(/only from games where he threw 10 or more passes \(3 of them\)/.test(h), 'and the quarterback’s starts');
+  F.forecasts.receptions = was;
+  const notes = (lg) => S.pageTest.forecastBlock({ ...P, stats: ['hits'], forecast: { home: true, opponent: 'bos', forecasts: { hits: { ...was, low: 0, high: 2, games: 60, expected_opportunity: 4, unit: 'plate appearances', opponent_factor: 1, regular_role: true, as_of_date: '2026-09-08' } } } }, lg);
+  ok(/the opposing starter, the ballpark, his spot in the batting order/.test(notes('mlb')) && !/are not in the data; the game’s moneyline/.test(notes('mlb')), 'MLB: the note names what the model reads');
+  ok(/a regular starter can read about a fifth too low/.test(notes('soccer')), 'soccer: before the line-ups, starters read low');
+}
 const page = V.html('nfl', '<div class="sp-pp-top"></div>', '');
 ok(['cv-strip', 'cv-tiles', 'cv-stats', 'cv-lines', 'cv-chart', 'cv-wins', 'cv-odds', 'cv-side'].every((x) => page.includes('data-sp-part="' + x + '"')), 'every part is on the page');
 ok(!/\bundefined\b|\bNaN\b|\[object/.test(page), 'nothing unfilled is printed');

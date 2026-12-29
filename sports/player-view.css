@@ -161,6 +161,7 @@
 .sp-cv-side .sp-fc tbody td:nth-child(4)::before { content: 'Over '; color: var(--muted-strong); }
 .sp-cv-side .sp-fc tbody td:nth-child(4):not(.sp-wrap) { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .sp-cv-side .sp-fc tbody td:nth-child(4) > * { white-space: nowrap; margin: 0; }
+.sp-cv-side .sp-fc tbody td:nth-child(4) > [data-sp-chance-hidden] { white-space: normal; }
 .sp-cv-side .sp-log th, .sp-cv-side .sp-log td { padding: 5px 4px; font-size: 12.5px; }
 .sp-cv-side .sp-log td:first-child { white-space: normal; min-width: 3.9em; }
 

@@ -2544,6 +2544,16 @@ experimental and carry `real_lines_check`; that is the honest read, since
 PrizePicks' own lines already hold what the model knows. `real_lines.sources`
 counts `mirror` beside `issued` and `archive`.
 
+**MLB seed (2026-12-29).** The same mirror's MLB file, matched the same way
+(`--sport mlb`; a doubleheader is told apart by its start): 28,519 lines of
+the 2026 season (March 25 to October 28). Until then every MLB stat read
+"Passed the check" with no real line behind it. On these lines nine of the
+thirteen stats lose it (total bases, runs, hitter strikeouts, walks, pitcher
+strikeouts, pitching outs, hits allowed, earned runs, walks allowed); hits
+keeps it by a hair (Brier 0.2493 on 2,213 held-out lines), and RBIs (97
+lines), pitches thrown (222) and hits + runs + RBIs (none) have too few to
+be tested. The seed is refreshed by hand: run the script again after a season.
+
 **Teammates out (NBA, since 2026-11-11).** A regular is a player whose latest
 game was for that team within 12 days, who played 3 of his last 5, and who
 averaged 15+ minutes over his last 10 played. When regulars are missing, a
@@ -2747,6 +2757,34 @@ passed on one holdout and not the other:
   (carries beta +0.52). Forecasts carry `vacated: { targets_share,
   carries_share, factor, applied }` when a share is above 0, and the NFL
   teammates out list each regular's targets and carries.
+- Work handed to a fill-in (NFL, since 2026-12-13; the share since
+  2026-12-29): when a runner or receiver is ruled out (not just Doubtful),
+  40% of his recent carries and targets a game go to the active players of
+  his position group, by their own recent share (`redistributeVolume`,
+  `REDISTRIBUTE.keep`), and the vacated factor is left out for them. It was
+  80%: over 75 games this season for backs with a teammate officially out it
+  projected 55.6 rushing yards, 40% projects 45.3 and they ran for 46.9
+  (receiving yards, 311 games: 32.6, 28.1 and 28.6). The same number now
+  reaches the board, the player page, the Pick Builder and the MCP; before,
+  the player's own page handed him nothing (`nflTeamAbsence` read his oldest
+  game as his last). Forecasts carry `redistributed: { added, carries,
+  targets, from }`. Owner Settings site switch `SPORTS_NFL_FILL_IN` (`0`
+  brings 80% back).
+- Starting quarterbacks (`sports-model-13`, 2026-12-29): a quarterback listed
+  as the starter (`liveDepthFlag`) is projected only from games where he threw
+  10 or more passes, once he has two (`quarterbackGames`, `QB_STARTS`); no
+  carries are handed to him on top. Replayed week by week with only earlier
+  games: at his 2nd to 4th start in a row (83 games with a line of 150+,
+  December 2025 to December 2026) the forecast went from 158.7 to 183.0
+  passing yards against an actual 220.4, and its miss from 82.5 to 67.2 (the
+  line: 210.6, 53.8). Over every listed starter the miss went from 63.3 to
+  60.2 in 2026 and from 59.1 to 58.9 in 2025. A first or second start still
+  reads low (every stored game counts until he has two), and so does a
+  starter the depth chart does not list yet. The fit and its check read
+  every game, as before: fitting on starts too did slightly worse on both
+  seasons. Forecasts carry `starts_only: {
+  games, attempts }` when games were left out. Owner Settings site switch
+  `SPORTS_NFL_QB_STARTS`.
 - `rest` (NFL): a short week (5 days or less since the team's last finished
   game) and 12+ days off (`REST`, `teamRestDays`). It passes completions and
   pass attempts on both holdouts, with the same direction both times: a

@@ -1461,6 +1461,15 @@ export function sportsFactory(host, doc, options) {
       const used = usedBy('vacated');
       parts.push('Regulars listed out hold ' + Math.round(vac.targets_share * 100) + '% of the team’s targets and ' + Math.round(vac.carries_share * 100) + '% of its carries. ' + (used.length ? 'Used for ' + escape(used.join(', ')) + '.' : 'Shown only; no change passed the model check for these stats.'));
     }
+    // NFL: a ruled-out teammate's carries and targets handed to him, and a
+    // starting quarterback read from his own starts (2026-12-29).
+    const RD = fcs.filter(([, f]) => f.redistributed);
+    if (RD.length) {
+      const r = RD.map(([, f]) => f.redistributed).sort((a, b) => b.added - a.added)[0];
+      parts.push('<span data-sp-handed>' + handedText(r) + ' Used for ' + escape(RD.map(([st]) => label(st)).join(', ')) + '.</span>');
+    }
+    const so = fcs.map(([, f]) => f.starts_only).find(Boolean);
+    if (so) parts.push('<span data-sp-starts-only>' + startsText(so) + '</span>');
     // NFL: a short week or 12+ days off since the last game (sports-model-7).
     const rest = fcs.map(([, f]) => f.rest).find(Boolean);
     if (rest) {
@@ -1473,6 +1482,13 @@ export function sportsFactory(host, doc, options) {
       parts.push(teamContextText(tc) + ' ' + (used.length ? 'Used for ' + escape(used.join(', ')) + '.' : 'Shown as context; no adjustment passed the model check.'));
     }
     return parts.length ? '<p class="sp-muted sp-fc-inputs">' + parts.join(' ') + '</p>' : '';
+  }
+  function handedText(r) {
+    const work = [r.carries > 0 ? f1(r.carries) + ' carries' : '', r.targets > 0 ? f1(r.targets) + ' targets' : ''].filter(Boolean).join(' and ');
+    return escape((r.from || []).join(', ') || 'A teammate') + ' ruled out: about ' + escape(work) + ' of that work added to his usual role.';
+  }
+  function startsText(s) {
+    return 'Listed as the starter, so his passing and rushing are projected only from games where he threw ' + escape(s.attempts) + ' or more passes (' + escape(s.games) + ' of them).';
   }
   function teamContextText(t) {
     const ratings = (x) => 'offense ' + escape(f1(x.offensive_rating)) + ', defense ' + escape(f1(x.defensive_rating)) + ', net ' + escape(f1(x.net_rating));
@@ -1572,6 +1588,7 @@ export function sportsFactory(host, doc, options) {
       if (f.status !== 'ok') return '<tr><td>' + escape(label(st)) + '</td><td colspan="3" class="sp-muted sp-wrap">' + escape(modelReason(f, lg)) + '</td></tr>';
       return '<tr><td>' + escape(label(st)) + ' ' + qualityBadge(f.quality) + '</td><td class="sp-n"><b>' + escape(Number(f.mean).toFixed(1)) + '</b></td><td class="sp-n">' + escape(f.low) + ' – ' + escape(f.high) + (typeof f.range_tested === 'number' ? '<small class="sp-range-held" title="How often the 80% range held on games the model was not fitted on, against the chance the curve gave it there (whole-number ends can carry more than 80%)">held ' + pct(f.range_tested) + (typeof f.range_expected === 'number' ? ' of ' + pct(f.range_expected) + ' expected' : '') + '</small>' : '') + '</td><td class="sp-lines">' +
         (f.lines || []).map((x) => '<span>' + escape(x.threshold) + ' <b>' + pct(x.over) + '</b></span>').join('') +
+        (f.chance_hidden ? '<small class="sp-muted" data-sp-chance-hidden title="' + escape(f.chance_hidden.note) + '">not shown: over ' + escape(f.chance_hidden.n) + ' graded picks it did worse than a coin flip</small>' : '') +
         (f.player_width ? '<small class="sp-muted" data-sp-own-width title="Chances at lines far from his forecast (from half a spread out, fully from one spread) use how widely his own results have swung around our forecasts over his last ' + escape(f.player_width.games) + ' games">own width ×' + escape(f.player_width.factor) + ' ' + escape(f.player_width.sides.join(' / ')) + '</small>' : '') + '</td></tr>';
     }).join('');
     const offNote = offPos.length ? '<p class="sp-muted sp-fc-off">Not modeled for this player: ' + escape(offPos.map(label).join(', ')) + '. ' +
@@ -1585,9 +1602,9 @@ export function sportsFactory(host, doc, options) {
       (any ? '<p class="sp-note">Built from ' + escape(any.games) + ' stored games: about ' + escape(any.expected_opportunity) + ' ' + escape(any.unit) + ' expected' + (any.regular_role ? '' : ' (a smaller role than the check covers, so it stays experimental)') +
         ', opponent factor ' + escape(any.opponent_factor) + ', ' + (F.home ? 'home' : 'away') + '. Model fitted on games through ' + escape(any.as_of_date ? fmtDay(any.as_of_date) + ' ' + any.as_of_date.slice(0, 4) : '—') + '. A forecast, not a promise: ' +
         (lg === 'nba' ? 'rest and role changes are not in the data; regular teammates listed out are counted for the stats where that helped in testing.'
-          : lg === 'mlb' ? 'the batting order, the opposing starter and the ballpark are not in the data; the game’s moneyline and total count only for the stats where that helped in testing.'
-          : lg === 'soccer' ? 'line-ups and injuries are not in the data (there is no free injury report); the game’s odds and a first game back count only for the stats where that helped in testing.'
-          : 'the player’s own injury and rest are not in the data; the game’s spread and total and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
+          : lg === 'mlb' ? 'the opposing starter, the ballpark, his spot in the batting order and the game’s moneyline and total count only for the stats where that helped in testing, and only once each is posted. Injuries are not in the data.'
+          : lg === 'soccer' ? 'until the line-ups are posted it allows for him not starting, so a regular starter can read about a fifth too low; once posted, the line-up counts for the stats where that helped in testing, as do the game’s odds and a first game back. Injuries are not in the data (there is no free injury report).'
+          : 'it assumes he plays his usual role: his own injury does not lower it. Work a ruled-out teammate leaves, the game’s spread and total, days of rest and his recent snap share count only for the stats where that helped in testing.') + '</p>' : '');
   }
   // NFL advanced read-out (nflverse adapter 4): last 4 games and the season,
   // plus the newest depth chart. Only the figures the player carries.
@@ -3685,6 +3702,8 @@ export function sportsFactory(host, doc, options) {
     if (m && m.return_from_absence) out.push('<span class="sp-model-line">First game back after missing ' + escape(m.return_from_absence.games_missed) + ' of the team’s games' + (m.return_from_absence.applied ? ': the forecast is moved \u00d7' + escape(m.return_from_absence.factor) + '.' : '. Shown only; no change passed the model check for this stat.') + '</span>');
     if (m && m.rest) out.push('<span class="sp-model-line">' + (m.rest.short_week ? 'Short week' : 'Rested') + ' (' + escape(m.rest.days) + ' days since the last game)' + (m.rest.applied ? ': the forecast is moved \u00d7' + escape(m.rest.factor) + '.' : '. Shown only; no change passed the model check for this stat.') + '</span>');
     if (m && m.vacated) out.push('<span class="sp-model-line">Regulars listed out' + (m.vacated.players && m.vacated.players.length ? ' (' + m.vacated.players.map(escape).join(', ') + ')' : '') + ' hold ' + Math.round(m.vacated.targets_share * 100) + '% of the team’s targets and ' + Math.round(m.vacated.carries_share * 100) + '% of its carries' + (m.vacated.applied ? ': the forecast is moved \u00d7' + escape(m.vacated.factor) + '.' : '. Shown only; no change passed the model check for this stat.') + '</span>');
+    if (m && m.redistributed) out.push('<span class="sp-model-line" data-sp-handed>' + handedText(m.redistributed) + '</span>');
+    if (m && m.starts_only) out.push('<span class="sp-model-line" data-sp-starts-only>' + startsText(m.starts_only) + '</span>');
     const lu = m && m.lineup;
     if (lu && lu.applied && lu.factor !== 1) out.push('<span class="sp-model-line">' + (lu.starting ? 'Starts tonight' : 'Comes off the bench tonight') + (lu.usual_start_share != null ? ' (started ' + Math.round(lu.usual_start_share * 100) + '% of the last 10 games)' : '') + ': the forecast is moved \u00d7' + escape(lu.factor) + '.</span>');
     else if (lu && lu.starting == null && lu.usual_start_share >= 0.8) out.push('<span class="sp-model-line">Usually starts (' + Math.round(lu.usual_start_share * 100) + '% of the last 10 games). The forecast assumes the usual role; if the lineup shows this player coming off the bench, set Starting to “Off the bench”.</span>');
@@ -5442,5 +5461,5 @@ export function sportsFactory(host, doc, options) {
     seg, selectHtml, emptyBox, errorBox, forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
-    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor } };
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards, cardsFor, forecastBlock: forecastBlockHtml } };
 }
