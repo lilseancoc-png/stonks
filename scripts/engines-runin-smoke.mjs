@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// An open run-in trade follows its report date (2026-12-30,
-// lib/engines/report-reread.mjs, Owner Settings ENGINES_RUNIN_REREAD).
+// The Earnings engine's run-ins (2026-12-30): an open run-in trade follows its
+// report date (lib/engines/report-reread.mjs, Owner Settings
+// ENGINES_RUNIN_REREAD), and very rich options buy shares instead of nothing
+// (rules step 37, Owner Settings ENGINES_RUNIN_DEAR_SHARES).
 // Runs the live hook itself: a run-in is bought by runEngines, the company
 // moves its report, and the next runs must sell before it.
 // No network, no store, no AI: made-up bars, reports and option chains.
@@ -8,8 +10,10 @@
 import assert from "node:assert/strict";
 import { runEngines } from "../lib/engines/index.mjs";
 import { emptyRecord, emptyState, tradeLedger } from "../lib/engines/book.mjs";
-import { ENGINES, engineSpecs, isSharesTrade } from "../lib/engines/config.mjs";
+import { ENGINES, ENGINE_FIXES, engineSpecs, engineSwitches, isSharesTrade } from "../lib/engines/config.mjs";
 import { followReportDate, runInRereadOn } from "../lib/engines/report-reread.mjs";
+import { cardFor, cardProblems } from "../lib/engines/rule-cards.mjs";
+import { accountLimits } from "../lib/owner-controls.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
 import { bsPrice } from "../lib/greeks.mjs";
 
@@ -38,11 +42,12 @@ const chainFor = (spot, nowMs, iv = 0.35) => {
 // Five past reports with a rise into each one, so the run-in rule holds.
 const PAST = ["2025-08-20", "2025-11-19", "2026-02-18", "2026-05-20", "2026-08-19"].map((date) => ({ date, session: "PM", epsActual: 1.1, epsEstimate: 1, movePct: 0.02, week1Pct: 0.01, pre10Pct: 0.04 }));
 // next: the date our main source has (null = none); reports: what is on file.
-const go = (loaded, date, hhmm, { next = { date: OLD, session: "PM" }, extra = [], reportDates = null, env = {} } = {}) => {
+const go = (loaded, date, hhmm, { next = { date: OLD, session: "PM" }, extra = [], reportDates = null, env = {}, pctile = 40, rv30 = 0.33, sharesUsd = null } = {}) => {
   const bars = barsTo(date), spot = bars.at(-1).c, events = [...PAST, ...extra];
   const r = runEngines({
     loaded, builtAtIso: at(date, hhmm), tickers: ["AAA"], barsOf: () => bars, env: { ENGINES_VARIANTS: "0", ENGINES_EV_GATE: "0", ...env }, macroState: "neutral", regime: { cell: "up-calm" }, reportDates,
-    chains: { AAA: { spot, chains: chainFor(spot, Date.parse(at(date, hhmm))), ivRank: { pctile: 40, iv: 0.35 }, technicals: { volRegime: { rv30: 0.33 } }, earningsHx: { events, next } } },
+    ...(sharesUsd ? { controls: { stop: false, avoid: new Map(), watch: new Set(), catalysts: [], catalystSyms: new Set(), dial: null, any: false, limits: accountLimits({ ACCOUNT_LIMIT_SHARES_USD: String(sharesUsd) }) } } : {}),
+    chains: { AAA: { spot, chains: chainFor(spot, Date.parse(at(date, hhmm))), ivRank: { pctile, iv: 0.35 }, technicals: { volRegime: { rv30 } }, earningsHx: { events, next } } },
     earningsStore: { tickers: { AAA: { events } } },
   });
   assert.ok(!r.skipped, String(r.skipped)); assert.ok(!r.errors?.length, JSON.stringify(r.errors));
@@ -144,6 +149,69 @@ ok("one Owner Settings switch, one dated line in the change log, no rules step",
   const x = buy(), lines = () => x.state.changesLog.filter((c) => c.kind === "timing" && c.engine === "earnings" && /report/.test(c.text));
   assert.equal(lines().length, 1); assert.match(lines()[0].text, /sale day now follows the report date/); go(x, "2026-11-17", "10:00"); assert.equal(lines().length, 1, "said once");
   go(x, "2026-11-17", "12:00", { env: { ENGINES_RUNIN_REREAD: "0" } }); assert.equal(lines().length, 2);
+});
+
+// ---- very rich options buy shares (rules step 37) ----------------------------
+const OFF = { ENGINES_RUNIN_DEAR_SHARES: "0" };
+const at1 = (o = {}) => { const x = { record: emptyRecord(), state: emptyState() }; go(x, BUY, "12:00", o); return { ...x, got: runIns(x.record.open) }; };
+const cost = (t) => t.contract.shares * t.entrySpot;
+
+ok("very rich options: the run-in buys shares alone, one budget, still sold before the report", () => {
+  const dear = at1({ pctile: 95 }), t = dear.got[0];
+  assert.equal(dear.got.length, 1); assert.ok(isSharesTrade(t)); assert.equal(t.side, "call"); assert.equal(t.exitBy, OLD);
+  assert.equal(t.twinOf, undefined); assert.equal(t.twin, undefined); assert.match(JSON.stringify(t), /options very-rich: shares only/);
+  assert.match(t.reasons.join(" "), /very rich against the stock's own history: buys shares instead of a call/);
+  // The same trade "rich" options already bought, share for share: the whole budget once, never a call's half beside it.
+  const rich = at1({ pctile: 85 }).got; assert.equal(rich.length, 1);
+  assert.equal(t.contract.shares, rich[0].contract.shares); assert.equal(t.contract.size?.twinShare, undefined);
+  const both = at1().got, twin = both.find(isSharesTrade); assert.equal(both.length, 2); assert.ok(t.contract.shares >= twin.contract.shares);
+  // An engine set to shares only had the same gap.
+  const only = { ENGINES_INSTRUMENT_EARNINGS: "shares" }; assert.equal(at1({ pctile: 95, env: only }).got.length, 1); assert.equal(at1({ pctile: 95, env: { ...only, ...OFF } }).got.length, 0);
+  // It is sold at the report like any run-in, and one stock is bought once.
+  go(dear, "2026-11-17", "12:00", { pctile: 95 }); assert.equal(runIns(dear.record.open).length, 1);
+  go(dear, "2026-11-24", "10:00", { pctile: 95 }); assert.equal(runIns(dear.record.open).length, 0); assert.equal(runIns(dear.record.closed).length, 1);
+});
+
+ok("the share limits hold: the most one stock trade may cost, and room under the open-shares limit", () => {
+  const free = cost(at1({ pctile: 95 }).got[0]);
+  const lim = Math.floor(free / 2), t = at1({ pctile: 95, env: { ENGINES_SHARES_MAX_USD: String(lim) } }).got[0];
+  assert.ok(t && cost(t) <= lim * 1.001, `${cost(t)} over ${lim}`);
+  assert.equal(at1({ pctile: 95, sharesUsd: free - 1000 }).got.length, 0); assert.equal(at1({ pctile: 95, sharesUsd: free + 1000 }).got.length, 1);
+});
+
+ok("switched off, or with no share buys allowed, very rich options buy nothing, as before", () => {
+  assert.equal(at1({ pctile: 95, env: OFF }).got.length, 0);
+  assert.equal(at1({ pctile: 95, env: { ENGINES_SHARES: "0" } }).got.length, 0);
+  assert.equal(at1({ pctile: 95, env: { ENGINES_INSTRUMENT_EARNINGS: "options" } }).got.length, 0);
+  assert.equal(at1({ pctile: 95, env: { ENGINES_RUNIN_BY_IV: "0" } }).got.length, 0);
+  // The run-in's own rule also holds with the other share rule (ENGINES_IV_VEHICLE) off.
+  const own = at1({ pctile: 95, env: { ENGINES_IV_VEHICLE: "0" } }).got; assert.equal(own.length, 1); assert.ok(isSharesTrade(own[0]));
+});
+
+ok("every other run-in is the same trade with the repair on or off", () => {
+  // The list of switches that are off differs, and at rich options the trade
+  // (shares alone either way) now also says why.
+  const strip = (l) => JSON.stringify(l, (k, v) => (["fixesOff", "rulesKey"].includes(k) ? undefined : k === "reasons" ? v.filter((x) => !/^Options are rich against/.test(x)) : v));
+  for (const o of [{}, { pctile: 10 }, { pctile: 85 }, { pctile: 95, rv30: 0.5 }, { pctile: null }, { pctile: 40, env: { ENGINES_INSTRUMENT_EARNINGS: "shares" } }, { pctile: 95, env: { ENGINES_INSTRUMENT_EARNINGS: "default" } }]) {
+    const a = at1(o).got, b = at1({ ...o, env: { ...o.env, ...OFF } }).got;
+    assert.ok(a.length, JSON.stringify(o)); assert.equal(strip(a), strip(b), JSON.stringify(o));
+  }
+});
+
+ok("which past reports it reads: the eight before the newest one, and the words say so", () => {
+  // A newest report the stock fell into does not change the pick (owner, 2026-12-29: "Leave it out").
+  const t = buy().record.open.find((x) => x.setup === "run-in"); assert.match(t.reasons.join(" "), /Rose into \d of the \d reports before its newest one/);
+  assert.match(ENGINES.earnings.setups["run-in"].how, /most of the 8 reports before its newest one/);
+});
+
+ok("the repair is rules step 37 on Earnings alone, with a rule card and its own switch", () => {
+  const d = ownerSettingDef("ENGINES_RUNIN_DEAR_SHARES"); assert.ok(d && d.kind === "switch" && d.default === true && d.scope === "build" && d.group === "Strategy engines"); assert.match(d.help, /Changes no Top Pick/);
+  assert.equal(engineSwitches({}).fixes.runInDear, true); assert.equal(engineSwitches(OFF).fixes.runInDear, false);
+  const R = ENGINES.earnings.rules; assert.equal(R.date, "2026-12-30"); assert.match(R.note, /^New rules \(run-in repair\)/); assert.equal(R.n, R.before.n + 1); assert.match(R.key, /\|runin:runInDear$/);
+  assert.equal(ENGINE_FIXES.find((f) => f.id === "runInDear").step, 37);
+  const card = cardFor("earnings", R); assert.equal(card?.id, "runindear"); assert.deepEqual(cardProblems(card), []);
+  const on = engineSpecs(engineSwitches({}).fixes), off = engineSpecs(engineSwitches(OFF).fixes); assert.equal(off.earnings.rules.n, on.earnings.rules.n - 1); assert.match(off.earnings.rules.switchNote, /very rich.*is switched off/); assert.equal(off.earnings.setups["run-in"].bothShares, false);
+  for (const id of Object.keys(ENGINES)) if (id !== "earnings") { assert.deepEqual(off[id], on[id], id); assert.doesNotMatch(String(ENGINES[id].rules?.key || ""), /runin:/, id); }
 });
 
 console.log(`engines run-in smoke ${process.exitCode ? "FAILED" : "passed"} (${n} checks)`);

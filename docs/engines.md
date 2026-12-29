@@ -470,7 +470,8 @@ and each flip is logged as a rules change.
   Earnings). When the options are rich or very rich against the stock's own
   history, the run-in's up side buys shares instead of a call (`buyShares`),
   still closed before the report. Very rich used to skip the setup.
-  `facts.ivBand` keeps the band.
+  `facts.ivBand` keeps the band. (From 2026-12-02 to 2026-12-30 very rich
+  skipped it again: "Run-ins with very rich options" below.)
 - **Setup score out of the size** (`ENGINES_CONV_NO_SCORE`, rules 7 on
   Reversion and Macro, `convScore: false`). In the 2007-2026 test their
   higher scores did worse (Reversion 80-84 lost 5.2%, Macro 75-79 lost 4.1%),
@@ -1697,6 +1698,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_OPTION_MIDDAY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = engine option trades open from the 12:00 ET run, and an option's time limit and days-to-expiry exit wait for it that day. `0` / off = options trade at every run. See "Midday options and close entries" below |
 | `ENGINES_CLOSE_ENTRY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / off = Reversion's channel-low paper trial buys the next morning. `1` / on = it buys its shares at the 16:10 ET run on that day's finished bar; needs `ENGINES_EXTENDED=entries` |
 | `ENGINES_RUNIN_REREAD` | Owner Settings → Data & desks | Added 2026-12-30. Unset / on = an open run-in trade's sale day follows its report date at every run. `0` / off = the day set when it was bought. See "Run-ins follow the report date" below |
+| `ENGINES_RUNIN_DEAR_SHARES` | Owner Settings → Data & desks | Added 2026-12-30 (rules step 37 on Earnings). Unset / on = the earnings run-in buys the shares alone when options are very rich. `0` / off = it buys nothing then. See "Run-ins with very rich options" below |
 | `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
@@ -2117,7 +2119,7 @@ The share trades the history test favoured keep running; the calls give live
 results to set beside them. Everything that already applied to "both" still
 does: a paper trial buys shares only, a contract over 2x the risk budget
 keeps only the shares half, the run-in's IV swap is off (the twin is already
-there), and the record logs the change as an Owner Settings rule change (the
+there; this made very rich options buy nothing until 2026-12-30), and the record logs the change as an Owner Settings rule change (the
 record splits there). Puts are unchanged. Owner Settings → Data & desks,
 "what its trades buy", takes any engine back to each setup's own (`default`),
 options only or shares only. $0 AI.
@@ -3125,6 +3127,38 @@ report dates, so a date that moves after the 16:10 ET run is seen at 10:00 ET
 the next session; and a move that none of our sources knows about cannot be
 seen. Switch: Owner Settings `ENGINES_RUNIN_REREAD` (on). No AI, no new request.
 Test: `node scripts/engines-runin-smoke.mjs` (run by engines-smoke).
+
+## Run-ins with very rich options (2026-12-30)
+
+The same audit found a second gap. The run-in's text says "calls, or shares when
+the stock's options are rich or very rich". Since every signal engine buys a
+call plus a shares twin (2026-12-02), a stock with very rich options was
+dropped before anything was bought: the check asked whether the call could be
+swapped for shares, and "both" answered no.
+
+**The rule.** `RUNIN_PACK` in `lib/engines/config.mjs` (step 37, key
+`|runin:`, Earnings only): the run-in carries `bothShares`, and the book then
+lets a very rich stock through and buys the shares alone. One signal still
+risks one budget, and the share limits, slots and account limits are those of
+every other share trade. Puts still wait when options are very rich. Off:
+Owner Settings `ENGINES_RUNIN_DEAR_SHARES`, or "options only" for the engine.
+
+**What it is worth.** It is a repair, not an edge. All 628 up-side run-ins on
+75 stocks since 2018, bought as shares, made 0.66% each after costs (t 2.5),
+and any stock in an uptrend made 0.81% over the same days. The ones with very
+rich options cannot be split out, because option prices are stored since May
+2026 only. The rule card (`runindear`) holds it to a gain by June 2028.
+
+**Checked.** On 13,860 stored readings (2018 to 2026, each with normal, rich
+and very rich options) the switch off gives exactly the old picks, and the
+switch on changes only the very rich up side.
+
+**The newest report.** The audit also noted that the rule reads the eight
+reports before the newest one. Counting the newest made the past trades a
+little worse (0.09% against 0.47% each, both sides together), so the picks stay
+as they are (owner, 2026-12-29) and only the text now says so.
+
+No AI, no new request. Test: `node scripts/engines-runin-smoke.mjs`.
 
 ## Webull settles the record (2026-12-11)
 

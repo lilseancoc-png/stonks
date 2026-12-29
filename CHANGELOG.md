@@ -49,6 +49,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Fixed
 
 - **Earnings run-in trades are sold before the report even when the company moves it earlier** ($0, no extra request; entries, sizes and stops do not change): the sale day was set once, at the buy. Every engine run now reads the report date again and moves the sale day up with it, and sells at once if the report is already out. No run-in trade was open. Owner Settings `ENGINES_RUNIN_REREAD` (on).
+- **The earnings run-in buys shares again when a stock's options are very rich** ($0; Owner's yes): its rule says so, but since the engines began buying a call plus shares on December 2 it bought nothing then. It now buys the shares alone, on one risk budget and the usual share limits. A repair, not a proven gain. No other pick changes: checked on 13,860 stored readings since 2018. A dated rules step on Earnings with a rule card. The page also says now that the run-in reads the eight reports before the newest one, as it always has. Owner Settings `ENGINES_RUNIN_DEAR_SHARES` (on).
 
 ## 2026-12-29
 
