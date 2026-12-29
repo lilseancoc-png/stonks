@@ -241,3 +241,10 @@ jobs:
       - name: Check Stocks workspaces and navigation
         if: always()
         run: node scripts/mission-control-browser.mjs
+      - name: Check Stocks spending warnings and remaining owner pages
+        if: always()
+        run: |
+          node scripts/running-costs-browser.mjs
+          node scripts/track-rule-dots-browser.mjs
+          node scripts/stale-ticker-copy-browser.mjs
+          node scripts/site-ui-browser.mjs
