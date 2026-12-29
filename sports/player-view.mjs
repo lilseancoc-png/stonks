@@ -103,14 +103,13 @@ export function sportsCardViewFactory(host, doc, H) {
       ['l5', 'Last 5', list.slice(0, 5)], ['l10', 'Last 10', list.slice(0, 10)], ['l20', 'Last 20', list.slice(0, 20)]]
       .map(([id, name, games]) => ({ id, name, games }));
   }
-  // Same count as the sport's own pages: games past the line on the chosen side,
-  // of all games played (as on the Props board), and on NBA of the games that did
-  // not land on the line (as on the NBA player page). The tip names the ties.
-  function hitsOf(games, st, side, line, lg) {
+  // Same count as every Sports page: games past the line on the chosen side, of
+  // the games that did not land exactly on it. The tip names the ties.
+  function hitsOf(games, st, side, line) {
     const vals = games.map((g) => gv(g, st)), ties = vals.filter((v) => v === line).length;
-    return { n: vals.length - (lg === 'nba' ? ties : 0), games: vals.length, ties, hits: vals.filter((v) => (side === 'over' ? v > line : v < line)).length };
+    return { n: vals.length - ties, games: vals.length, ties, hits: vals.filter((v) => (side === 'over' ? v > line : v < line)).length };
   }
-  const tiesWord = (h, lg) => (h.ties ? h.ties + ' landed exactly on the line' + (lg === 'nba' ? (h.ties === 1 ? ' and is' : ' and are') + ' not counted' : '') : '');
+  const tiesWord = (h) => (h.ties ? h.ties + ' landed exactly on the line and ' + (h.ties === 1 ? 'is' : 'are') + ' not counted' : '');
   const rateOf = (h) => (h.n ? h.hits / h.n : null);
   const pctOf = (r) => (r == null ? 'N/A' : Math.round(r * 100) + '%');
   const toneOf = (r) => (r == null ? '' : r >= 0.6 ? ' is-good' : r <= 0.4 ? ' is-bad' : '');
@@ -150,14 +149,18 @@ export function sportsCardViewFactory(host, doc, H) {
   }
   const allowedBy = (t, group, st) => (group === 'all' ? t.against : (t.against_by || {})[group] || {})[st];
   // 1st = fewest allowed, ties share a place, as everywhere on the site.
-  // Soccer clubs are placed inside their own league.
-  function placeOf(D, code, get) {
+  // Soccer clubs are placed inside their own league. The server sends the places
+  // (`allowed_places`, from exact averages: the ones here are rounded, so two
+  // teams can look level); a table without them is counted here.
+  // `what`: 'points' for points allowed, or [position group, stat].
+  function placeOf(D, code, what) {
     const T = D && (D.teams || []).find((t) => t.team === code);
     if (!T) return null;
-    const v = get(T);
+    const get = what === 'points' ? (t) => t.points_against : (t) => allowedBy(t, what[0], what[1]), v = get(T);
     if (!isNum(v)) return null;
+    const A = T.allowed_places, sent = A && (what === 'points' ? A.points : (A[what[0]] || [])[(D.stats || []).indexOf(what[1])]);
     const vals = D.teams.filter((t) => t.games > 0 && (!T.league || t.league === T.league)).map(get).filter(isNum);
-    return { v, rank: 1 + vals.filter((x) => x < v).length, of: vals.length, avg: H.avgOf(vals), games: T.games };
+    return { v, rank: isNum(sent) ? sent : 1 + vals.filter((x) => x < v).length, of: vals.length, avg: H.avgOf(vals), games: T.games };
   }
   const zoneOf = (p) => (!p || p.of < 6 ? 'mid' : p.rank <= p.of / 3 ? 'tough' : p.rank > (p.of * 2) / 3 ? 'soft' : 'mid');
   const ZONE_WORD = { tough: 'Tough matchup', mid: 'Average matchup', soft: 'Soft matchup' };
@@ -257,9 +260,9 @@ export function sportsCardViewFactory(host, doc, H) {
     const cur = statOf(P, lg), C = own(lg);
     return statsOf(P, lg).map((st) => {
       const X = lineOf(lg, P, st), real = X.from === 'posted' || X.from === 'typed';
-      const h = real ? hitsOf(played(P, st).slice(0, 10), st, C.side, X.line, lg) : null, r = h ? rateOf(h) : null;
+      const h = real ? hitsOf(played(P, st).slice(0, 10), st, C.side, X.line) : null, r = h ? rateOf(h) : null;
       return '<button type="button" data-sp-cv-stat="' + escape(st) + '" aria-pressed="' + (st === cur ? 'true' : 'false') + '"><span>' + escape(label(st)) + '</span>' +
-        (real ? '<small class="sp-cv-pct' + toneOf(r) + '" title="' + escape((C.side === 'over' ? 'Over ' : 'Under ') + fv(X.line) + ' in ' + h.hits + ' of his last ' + h.games + (h.ties ? '. ' + tiesWord(h, lg) : '')) + '">' + pctOf(r) + '</small>' : '<small class="sp-muted">no line</small>') + '</button>';
+        (real ? '<small class="sp-cv-pct' + toneOf(r) + '" title="' + escape((C.side === 'over' ? 'Over ' : 'Under ') + fv(X.line) + ' in ' + h.hits + ' of his last ' + h.games + (h.ties ? '. ' + tiesWord(h) : '')) + '">' + pctOf(r) + '</small>' : '<small class="sp-muted">no line</small>') + '</button>';
     }).join('');
   }
 
@@ -320,7 +323,7 @@ export function sportsCardViewFactory(host, doc, H) {
         const inside = v > 0 && h >= 20 && bw >= String(fv(v)).length * 7.5;
         text += '<text class="' + (inside ? 'sp-cv-in' : 'sp-ch-val sp-cv-out') + '" x="' + cx.toFixed(1) + '" y="' + (inside ? top + 14 : v >= 0 ? top - 4 : top + h + 11).toFixed(1) + '" text-anchor="middle">' + escape(fv(v)) + '</text>';
       }
-      const D = teamsData(lg, g.season), R = placeOf(D, g.opponent, (t) => allowedBy(t, group, st));
+      const D = teamsData(lg, g.season), R = placeOf(D, g.opponent, [group, st]);
       if (R) ranked++;
       if (showRank && R) text += '<text class="sp-cv-rk is-' + zoneOf(R) + '" x="' + cx.toFixed(1) + '" y="14" text-anchor="middle">' + R.rank + '</text>';
       const base = f.H - f.B;
@@ -339,8 +342,8 @@ export function sportsCardViewFactory(host, doc, H) {
         text += '<text class="sp-ch-axis" x="' + cx.toFixed(1) + '" y="' + (f.H - f.B + 14) + '" text-anchor="' + (j === 0 ? 'start' : j === k - 1 ? 'end' : 'middle') + '">' + escape(H.shortDate(g.date) + '/' + String(g.date).slice(2, 4)) + '</text>';
       }
     }
-    const h = hitsOf(w.games, st, C.side, ln, lg), who = groupWord(lg, group);
-    const svg = H.svgOpen(f, label(st) + ', ' + w.name + ': ' + (ln == null ? '' : (C.side === 'over' ? 'over ' : 'under ') + fv(ln) + ' in ' + h.hits + ' of ' + h.games + ' games, ') + 'average ' + f1(avg), H.hoverAttr(pts)) + ax.grid +
+    const h = hitsOf(w.games, st, C.side, ln), who = groupWord(lg, group);
+    const svg = H.svgOpen(f, label(st) + ', ' + w.name + ': ' + (ln == null ? '' : (C.side === 'over' ? 'over ' : 'under ') + fv(ln) + ' in ' + h.hits + ' of ' + h.n + ' games, ' + (h.ties ? tiesWord(h) + ', ' : '')) + 'average ' + f1(avg), H.hoverAttr(pts)) + ax.grid +
       bars + H.refLines(f, y, { avg, line: ln }) + text + '</svg>';
     return '<div class="sp-ch-wrap">' + svg + '</div><p class="sp-ch-legend">' +
       (ln == null ? '' : '<span><i class="sp-swatch is-over"></i>' + (C.side === 'over' ? 'Over ' : 'Under ') + escape(fv(ln)) + '</span><span><i class="sp-swatch is-under"></i>Missed</span>') +
@@ -355,8 +358,8 @@ export function sportsCardViewFactory(host, doc, H) {
     if (!st) return '';
     const ln = lineOf(lg, P, st).line, W = windowsOf(P, lg, st), cur = spanOf(P, lg, st).id;
     return '<div class="sp-cv-wins" role="group" aria-label="Hit rates; choose the games in the chart">' + W.map((w) => {
-      const h = ln == null ? { n: w.games.length, games: w.games.length, hits: 0, ties: 0 } : hitsOf(w.games, st, C.side, ln, lg), r = ln == null ? null : rateOf(h);
-      return '<button type="button" data-sp-cv-win="' + w.id + '" aria-pressed="' + (w.id === cur ? 'true' : 'false') + '"' + (h.games ? '' : ' disabled') + (h.ties ? ' title="' + tiesWord(h, lg) + '"' : '') + '><span>' + escape(w.name) + '</span> <small>' + (h.games ? h.hits + '/' + h.n : 'no games') + '</small> <b class="sp-cv-pct' + toneOf(r) + '">' + pctOf(r) + '</b></button>';
+      const h = ln == null ? { n: w.games.length, games: w.games.length, hits: 0, ties: 0 } : hitsOf(w.games, st, C.side, ln), r = ln == null ? null : rateOf(h);
+      return '<button type="button" data-sp-cv-win="' + w.id + '" aria-pressed="' + (w.id === cur ? 'true' : 'false') + '"' + (h.games ? '' : ' disabled') + (h.ties ? ' title="' + tiesWord(h) + '"' : '') + '><span>' + escape(w.name) + '</span> <small>' + (h.games ? h.hits + '/' + h.n : 'no games') + '</small> <b class="sp-cv-pct' + toneOf(r) + '">' + pctOf(r) + '</b></button>';
     }).join('') + '</div>';
   }
 
@@ -408,14 +411,14 @@ export function sportsCardViewFactory(host, doc, H) {
     const team0 = (D.teams || []).find((t) => t.team === opp);
     const head = '<div class="sp-cv-tools">' + pick + '</div>' + chips;
     if (!team0 || !(team0.games > 0)) return head + '<p class="sp-muted">' + (opp ? team(opp) + ' has no stored games in ' + escape(H.seasonLabel(lg, season)) + '. Choose another season.' : 'Choose a team to see what it allows.') + '</p>';
-    const place = (s) => placeOf(D, opp, (t) => allowedBy(t, group, s));
+    const place = (s) => placeOf(D, opp, [group, s]);
     const secs = sectionsOf(P, lg, D, group).map(([n, l]) => [n, l.map((s) => [s, place(s)]).filter(([, p]) => p)]);
     const flat = secs.reduce((a, [, l]) => a.concat(l), []);
     if (!flat.length) return head + '<p class="sp-muted">Nothing stored for this position.</p>';
     // Yes / no stats and ones a team allows less than once in three games say
     // little about a matchup, so they are never the softest or toughest spot.
     const usual = flat.filter(([s, p]) => p.avg >= 1 / 3 && !/^(double|triple)_double$/.test(s));
-    const by = (usual.length ? usual : flat).slice().sort((a, b) => a[1].rank - b[1].rank), low = by[0], high = by[by.length - 1], pts = placeOf(D, opp, (t) => t.points_against), mine = st ? place(st) : null;
+    const by = (usual.length ? usual : flat).slice().sort((a, b) => a[1].rank - b[1].rank), low = by[0], high = by[by.length - 1], pts = placeOf(D, opp, 'points'), mine = st ? place(st) : null;
     const of = flat[0][1].of, third = Math.floor(of / 3), who = groupWord(lg, group);
     const card = (t, name, p, z) => '<div class="sp-cv-spot is-' + z + '"><span>' + escape(t) + '</span><b>' + escape(name) + '</b><small>' + escape(H.ord(p.rank) + ' of ' + p.of + ' · ' + f1(p.v) + ' a game') + '</small></div>';
     const line = ([s, p]) => {

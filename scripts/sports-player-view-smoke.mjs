@@ -60,11 +60,12 @@ eq(T.lineOf('nfl', P, 'receptions'), { line: 4.5, from: 'posted' }, 'PrizePicksâ
 eq(T.lineOf('nfl', P, 'receiving_yards').from, 'average', 'no posted line: a stand-in, marked');
 ok(/no line/.test(T.tabsHtml(P, 'nfl')), 'a stat with no posted line shows no hit rate');
 
-// The same count as the Props board (ties stay in the games).
+// The same count as every Sports page: a game on the line is left out and named.
 const played = games.filter((g) => g.played), vals = played.slice(0, 10).map((g) => g.stats.receptions);
 for (const line of [4.5, 4, 5]) {
   const mine = ['over', 'under'].map((side) => T.hitsOf(played.slice(0, 10), 'receptions', side, line));
   eq(mine.map((h) => h.hits), [vals.filter((v) => v > line).length, vals.filter((v) => v < line).length], 'hits at ' + line);
+  eq(mine.map((h) => [h.n, h.ties]), [0, 1].map(() => [vals.filter((v) => v !== line).length, vals.filter((v) => v === line).length]), 'of the games that did not land on ' + line);
 }
 const win = Object.fromEntries(T.windowsOf(P, 'nfl', 'receptions').map((w) => [w.id, w.games.length]));
 eq(win, { season: 9, last: 3, opp: 1, l5: 5, l10: 10, l20: 12 }, 'spans leave out the game he missed');
@@ -89,10 +90,16 @@ ok(/disabled/.test(T.winsHtml({ ...P, games: played.filter((g) => g.season === 2
 const codes = 'ari atl bal buf car chi cin cle dal den det gb hou ind jax kc la lac lv mia min ne no nyg nyj phi pit sea sf tb ten was'.split(' ');
 const teams = codes.map((team, i) => ({ team, games: 13, points_against: 17 + i * 0.3, against: { receptions: 20 + (i % 8), receiving_yards: 200 + i }, against_by: { TE: { receptions: 4 + Math.floor(i / 2) * 0.2, receiving_yards: 40 + i, receiving_tds: 0.3 + (i % 4) * 0.1, targets: 6 + i * 0.1, passing_yards: 0 } } }));
 const D = { sport: 'nfl', season: 2026, seasons: [2026, 2025], stats: ['passing_yards', 'receptions', 'receiving_yards', 'touchdowns', 'rush_rec_yards', 'pass_rush_yards', 'receiving_tds', 'targets', 'carries'], groups: ['QB', 'RB', 'WR', 'TE'], teams };
-const te = (st) => (t) => (t.against_by.TE || {})[st];
+const te = (st) => ['TE', st];
 eq([T.placeOf(D, 'ari', te('receptions')).rank, T.placeOf(D, 'atl', te('receptions')).rank, T.placeOf(D, 'bal', te('receptions')).rank], [1, 1, 3], 'ties share a place');
 eq([1, 10, 11, 21, 22, 32].map((rank) => T.zoneOf({ rank, of: 32 })), ['tough', 'tough', 'mid', 'mid', 'soft', 'soft'], 'thirds of the league');
 eq(T.placeOf(D, 'xyz', te('receptions')), null, 'an unknown team has no place');
+// The server's places come from exact averages: two teams level at one decimal
+// are apart there, and the page shows its place.
+{
+  const at = D.stats.indexOf('receptions'), sent = { ...D, teams: teams.map((t) => (t.team === 'atl' ? { ...t, allowed_places: { points: 2, TE: D.stats.map((_, i) => (i === at ? 2 : null)) } } : t)) };
+  eq([T.placeOf(sent, 'ari', te('receptions')).rank, T.placeOf(sent, 'atl', te('receptions')).rank, T.placeOf(sent, 'atl', te('targets')).rank, T.placeOf(sent, 'atl', 'points').rank], [1, 2, 2, 2], 'the serverâ€™s place leads; without one the page counts');
+}
 C.teams[2026] = { data: D }; C.teams[2025] = { data: { ...D, season: 2025 } };
 const O = T.opponentHtml(P, 'nfl');
 ok(/SF defense allows/.test(O) && /Softest spot/.test(O) && /Toughest spot/.test(O) && /1st = allows the fewest/.test(O), 'the opponent panel names the next opponent and its rank rule');

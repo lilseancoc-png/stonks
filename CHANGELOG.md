@@ -45,6 +45,10 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - **NBA player pages offer the Card view too** (#1191, Mingstreet Sports, Owner-only, $0 AI, no new data request). The NBA page stays the default and does not change: the Classic / Card view switch sits above it, NBA's choice is saved apart from the other sports, and "Player cards" on the NBA page opens the first player with a posted line. What it adds there: the opponent's place at allowing the stat over every past game, everyone with a posted line down the side, minutes under each bar, a last-10 hit rate on every stat, last season's hit rate, each book's price and the books' fair chance side by side, and any team and season in the opponent panel.
 - **Sports player pages have an optional Card view** for NFL, MLB and soccer (Mingstreet Sports, Owner-only, $0 AI, no new data request): one screen with the slate's players down the side, one stat against its posted line, the last games as bars with the opponent's place at allowing that stat, hit rates (seasons, vs the next opponent, last 5 / 10 / 20), every stored book price, and what the opponent allows by position. Turn it on with "Player cards" on a sport's page or the Classic / Card view switch on a player; Classic stays the default, the choice is kept on the device, and NBA keeps its own workspace. (#1188)
 
+### Fixed
+
+- **Five Sports counts now match the box scores on every page** (#1192, Mingstreet Sports, $0 AI, display only: the pick ranking, its scores and every pick stay the same). NBA page Splits count back-to-backs and two or more days off correctly. The average against the next opponent uses every stored game against that team in the header, the Upcoming tab and Vs teams. Defense places rank the exact average, so two teams share a place only when they are really level. A game that lands exactly on a whole-number line is a tie: hit counts leave it out and say how many, on every page, card and MCP tool. The NBA Cup final is left out of every season average. New test: `node scripts/sports-counts-smoke.mjs`.
+
 ## 2026-12-28
 
 ### Changed
