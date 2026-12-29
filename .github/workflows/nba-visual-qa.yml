@@ -39,7 +39,13 @@ jobs:
                   await page.locator(PL + '.nb-workspace').screenshot""")
           p.write_text(s)
           PY
-      - run: npm run test:sports-browser
+      - name: Test player dashboards and props
+        run: |
+          npm run build:sports
+          node scripts/sports-props-browser.mjs &
+          PID=$!
+          node scripts/sports-browser.mjs
+          wait "$PID"
       - name: Review NBA layout with public fixture data only
         if: always()
         run: |
@@ -49,4 +55,4 @@ jobs:
               base64 -w 2000 "$file" | sed 's/^/NBAfixture:/'
             fi
           done
-      - run: npm run test:sports-props-browser
+

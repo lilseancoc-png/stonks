@@ -644,7 +644,7 @@ try {
         const nbaPlayerURL = '**/api/auth/me?sports=player&sport=nba&id=1966';
         const historyURL = '**/api/auth/me?sports=line-history&sport=nba&player=1966*';
         const scanned = '2026-11-02T17:40:00Z';
-        await page.route(historyURL, route => route.fulfill({ json: { updated_utc: scanned, series: [{
+        await page.route(historyURL, route => route.fulfill({ json: { schema_version: 1, updated_utc: scanned, series: [{
           game_id: '401900004', player_id: '1966', stat: 'points',
           summary: { prizepicks: { first: 25.5, latest: 26.5, latest_utc: scanned, move: 1 } },
           books: { fixture: [{ time_utc: scanned, line: 26.5, over: -110, under: -105 }] }
@@ -671,6 +671,9 @@ try {
         assert(requests.some(u => u === 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png'));
         assert.equal(await nba.locator('.nb-game').count(), 10);
         assert.equal(await nba.locator('.nb-tick').count(), 9);
+        const firstLine = await nba.locator('.nb-right .nb-lines tbody tr').first().locator('td').allTextContents();
+        assert.deepEqual(firstLine.slice(2,4), ['24.5','25.5'], 'first and last lines from the same game');
+        assert(await nba.locator('.nb-x > span').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)), 'NBA opponent labels fit the bars');
         assert.equal(await nba.locator('.nb-game.push').count(), 1);
         assert.equal(await nba.locator('.nb-game.na').count(), 1);
         assert.equal(await nba.locator('.nb-ranks tbody tr').count() > 0, true);
@@ -690,7 +693,7 @@ try {
         assert.match(await nba.locator('.nb-defense').innerText(), /Back-to-back/);
         await page.unroute(nbaPlayerURL);
         await page.unroute(historyURL);
-        checks += 13;
+        checks += 15;
         const fcText = await page.locator('#sports-nba-root [data-sp-panel="player"]').innerText();
         assert(/Model forecast for the next game/i.test(fcText) && /@ PHX/.test(fcText) && /80% range/i.test(fcText) && /Passed the check/.test(fcText) && /minutes expected/.test(fcText), 'LeBron gets a forecast for his next game: ' + fcText.slice(0, 600));
         assert.equal(await page.locator('#sports-nba-root .sp-fc tbody tr').first().locator('.sp-lines span').count(), 5, 'five lines with the chance of the over');
