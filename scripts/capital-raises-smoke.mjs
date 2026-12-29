@@ -119,6 +119,10 @@ assert.equal(pulled.state, "stopped");
 // Totals: sold apart from announced; stopped and talked-about deals nowhere.
 const tot = raiseTotals([apple, oracle[0], pulled, only(mu)]);
 assert.deepEqual([tot.sold.debt, tot.announced.debt, tot.authorized, tot.sold.convertible], [7.5e9, 10e9, 33e9, undefined]);
+// "$66 billion in debt" is a sale only beside a word that sells it.
+assert.deepEqual(["AVGO has $66 billion in debt", "Meta carries $30 billion of debt as sales slow", "Meta stock falls on worries over $30 billion in debt"].map((h) => read("META", "debt", h.replace("AVGO", "Meta")).own), [false, false, false]);
+assert.deepEqual([only([row("META", "debt", "2026-11-04", "Meta sells $25 billion of bonds in eight parts")]).state, only([row("META", "debt", "2026-11-04", "Meta sells $25 billion of bonds in eight parts")]).amountUsd], ["sold", 25e9]);
+assert.deepEqual([raiseKindOf("Meta sells $25 billion of bonds in eight parts"), only([row("META", "debt", "2026-11-04", "Meta Raises €9 Billion in Euro Bond Sale")]).state], ["debt", "sold"]);
 // The result does not depend on the order of the rows.
 const mixed = [...mu, ...[["2026-11-05", "Apple seeks to raise up to $7 billion in seven-tranche bond offering"], ["2026-11-06", "Apple Is Borrowing $7.5 Billion, Its First Bond Sale Since 2025"]].map(([d, h]) => row("AAPL", "debt", d, h))];
 assert.deepEqual(fold(mixed), fold(mixed.slice().reverse()));
