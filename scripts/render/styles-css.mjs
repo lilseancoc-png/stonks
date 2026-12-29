@@ -25,6 +25,7 @@ import { renderRecoveryCss } from './recovery-css.mjs';
 import { renderHistoricalDataCss } from './historical-data-css.mjs';
 import { renderPartyTrackerCss } from './party-tracker-css.mjs';
 import { renderSportsCss } from './sports-css.mjs';
+import { renderSportsPlayerViewCss } from './sports-player-view-css.mjs';
 import { renderEarningsForecastCss } from './earnings-forecast-css.mjs';
 import { renderForcedLiquidationCss } from './forced-liquidation-css.mjs';
 import { renderUnifiedSignalCss } from './unified-signal-css.mjs';
@@ -74,6 +75,7 @@ ${renderRecoveryCss()}
 ${renderHistoricalDataCss()}
 ${renderPartyTrackerCss()}
 ${renderSportsCss()}
+${renderSportsPlayerViewCss()}
 ${renderEarningsForecastCss()}
 ${renderForcedLiquidationCss()}
 ${renderUnifiedSignalCss()}

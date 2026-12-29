@@ -56,7 +56,16 @@ held-out check per kind of bet; refit by the data job into
 (`tbPrice` in `sports-client.mjs`) copies `priceTeamBet`; change one, change
 the other (`sports-team-smoke` compares them). Clicking a player opens a full
 player page (`?player=<id>`, seven tabs incl. the team's next five games),
-not a side panel.
+not a side panel. **Card view (2026-12-29, optional; `scripts/render/sports-player-view-client.mjs`
++ `sports-player-view-css.mjs`):** a second layout of the player page, chosen per
+device (`stonks-sports-player-view` in localStorage; Classic is the default and the
+off switch), pasted into `sportsFactory` through `options.cardView`; one screen with
+the slate's players, one stat against its line, hit rates, each book's price and
+what the opponent allows, from stored reads only (`lines`, `book-grid` for the next
+game's New York date, `teams`); no AI, no new request, nothing feeds a pick. Its
+hit rates count like the Props board and 1st stays "allows the fewest". Tests:
+`node scripts/sports-player-view-smoke.mjs` (run by `sports-nba-smoke`),
+`node scripts/sports-player-view-browser.mjs` (after `node scripts/regen-sports.mjs`).
 `SPORTS_ENABLED=0` is the kill switch. GitHub's cron starts the sports
 workflows hours late, so since 2026-11-20 the hourly flow scan and every Daily
 dispatch run `scripts/sports-on-time.mjs` (`lib/sports-on-time.mjs`), which

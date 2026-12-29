@@ -27,6 +27,7 @@ export function sportsFactory(host, doc, options) {
     add: { mode: 'player', sport: 'nba', query: '', results: null, searchErr: null, playerId: null, player: null, playerErr: null, msg: null,
       board: null, boardErr: null, boardSeq: 0, gameId: null, game: null, gameErr: null, gb: null, gbMsg: null },
   };
+  let cards = null;
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   // The props scan's saved Claude Haiku paragraph (lib/sports/ai-notes.mjs,
   // 2026-12-10): plain words over the numbers shown beside it.
@@ -1643,15 +1644,21 @@ export function sportsFactory(host, doc, options) {
     if (tab === 'pick') return pickFormHtml(lg, P, 'league');
     return forecastBlockHtml(P, lg) + advancedHtml(P, lg) + recentGamesHtml(P, lg);
   }
+  // The injury list's word beside the name; nothing when he is not listed.
+  function listedHtml(P) {
+    const a = P && P.availability;
+    return a && a.state === 'ok' && a.status && a.status !== 'not listed' ? ' <span class="sp-out">' + escape(a.status) + '</span>' : '';
+  }
   function playerPanelHtml(lg) {
     const L = league(lg);
     if (!L.playerId) return '';
-    const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button></div>';
+    const back = '<div class="sp-pp-top"><button type="button" class="sp-back" data-sp-close="player">← Back to ' + escape(BACK_TO[L.view] || 'games') + '</button>' + (cards ? cards.toggleHtml() : '') + '</div>';
+    if (cards && cards.on()) return cards.html(lg, back, listedHtml(L.player));
     if (L.playerErr) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + errorBox(L.playerErr, 'player') + '</div>';
     if (!L.player) return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back + '<p class="sp-loading">Loading the player…</p></div>';
     const TABS = ptabsFor(lg), P = L.player, tab = TABS.some(([k]) => k === L.ptab) ? L.ptab : 'overview';
     const meta = [P.player.position, P.player.team ? String(P.player.team).toUpperCase() : null].filter(Boolean).join(' · ');
-    const a = P.availability, listed = a && a.state === 'ok' && a.status && a.status !== 'not listed' ? ' <span class="sp-out">' + escape(a.status) + '</span>' : '';
+    const listed = listedHtml(P);
     return '<div class="sp-panel sp-ppage" data-sp-panel="player">' + back +
       '<div class="sp-pp-head"><div class="sp-pp-who"><h3 class="sp-pp-name">' + escape(P.player.name) + '</h3><p class="sp-muted">' + escape(meta) + listed + '</p></div>' + nextGameBoxHtml(P, lg) + '</div>' +
       playerTilesHtml(P, lg) +
@@ -2153,6 +2160,7 @@ export function sportsFactory(host, doc, options) {
     return { narrow, W, H: narrow ? 230 : W >= 900 ? 280 : 260, L: 38, R: 46, T: 14, B: 36 };
   }
   function fitCharts(page) {
+    if (cards) cards.fit(page);
     const lg = leagueOf(page), el = lg && league(lg).player ? part(page, 'chart-body') : null;
     const w = el ? el.clientWidth : 0;
     if (!(w > 0) || Math.abs(w - chartW) < 16) return;
@@ -2852,7 +2860,7 @@ export function sportsFactory(host, doc, options) {
       if (!N.stat || (N.stat !== 'all' && (data.stats || []).indexOf(N.stat) < 0)) N.stat = (data.stats || [])[0] || 'all';
       if (N.game && !(data.games || []).some((g) => g.game_id === N.game)) N.game = '';
     }, (err) => { if (seq === N.seq) N.err = err; })
-      .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); } });
+      .then(() => { if (seq === N.seq) { N.pending = false; if (state.page === page && league(lg).view === 'lines') paint(page, 'view', viewHtml(lg)); if (cards) cards.linesReady(page, lg); } });
   }
   function lnAgo(n) { return n < 1 ? 'just now' : n === 1 ? '1 min ago' : n < 120 ? n + ' min ago' : Math.round(n / 60) + ' hours ago'; }
   function lnRefreshHtml(N) {
@@ -3164,7 +3172,7 @@ export function sportsFactory(host, doc, options) {
     const name = leagueName(lg);
     const connected = src.state !== 'not_connected';
     const board = connected
-      ? '<div class="sp-league-nav" data-sp-part="league-nav">' + leagueNav(lg) + '</div><div data-sp-part="view">' + viewHtml(lg) + '</div>'
+      ? '<div class="sp-league-nav" data-sp-part="league-nav">' + leagueNav(lg) + '</div>' + (cards ? cards.entryHtml() : '') + '<div data-sp-part="view">' + viewHtml(lg) + '</div>'
       : '<h3>Games</h3>' + emptyBox('No ' + name + ' games loaded yet.', escape(lg === 'nfl'
         ? 'The daily nflverse job has not written its first records yet.'
         : lg === 'mlb' ? 'The daily MLB Stats API job has not written its first records yet.'
@@ -4479,6 +4487,7 @@ export function sportsFactory(host, doc, options) {
     const el = part(page, name);
     if (el) el.innerHTML = html;
     if (el && (name === 'player' || name === 'chart' || name === 'chart-body' || name === 'view')) fitCharts(page);
+    if (el && cards && name === 'player') cards.painted(page);
   }
 
   function render(page) {
@@ -4495,6 +4504,7 @@ export function sportsFactory(host, doc, options) {
     el.innerHTML = page === 'sports-pick-builder' ? builderHtml(state.status) : leagueHtml(state.status, leagueOf(page));
     if (leagueOf(page)) { syncPlayerMode(page, leagueOf(page)); refocus(page, league(leagueOf(page))); }
     fitCharts(page);
+    if (cards && part(page, 'player')) cards.painted(page);
   }
   // A player closed by Back is followed by a full redraw, which drops the
   // focus put back on the name; the redraws in the next few seconds restore it.
@@ -4594,16 +4604,18 @@ export function sportsFactory(host, doc, options) {
     if (!wasOpen) L.returnY = fromUrl ? null : host.scrollY || 0;
     if (!fromUrl) { const pushed = setPlayerUrl(id, !wasOpen); if (!wasOpen) L.playerPushed = pushed; }
     L.playerId = id; L.player = null; L.playerErr = null; L.logAll = false; L.ptab = 'overview'; L.lh = null; L.pwx = null;
+    // From the card view's player strip the reader stays where they are.
+    const strip = how === 'strip', first = strip ? '[data-sp-cv-player="' + String(id).replace(/["\\]/g, '') + '"]' : '[data-sp-close="player"]';
     paint(page, 'player', playerPanelHtml(lg));
     syncPlayerMode(page, lg);
-    scrollToPage(page);
-    if (!fromUrl) focusIn(page, '[data-sp-close="player"]');
+    if (!strip) scrollToPage(page);
+    if (!fromUrl) focusIn(page, first);
     api('player', { sport: lg, id }).then((data) => { if (L.playerId === id) L.player = data; }, (err) => { if (L.playerId === id) L.playerErr = err; })
       .then(() => {
         if (state.page !== page || L.playerId !== id) return;
         const r = part(page, 'player'), had = !fromUrl && r && r.contains(doc.activeElement);
         paint(page, 'player', playerPanelHtml(lg));
-        if (had || (!fromUrl && focusLost())) focusIn(page, '[data-sp-close="player"]');
+        if (had || (!fromUrl && focusLost())) focusIn(page, first);
       });
   }
   // `fromUrl`: the address already changed (Back, a link). `direct`: close
@@ -4696,6 +4708,7 @@ export function sportsFactory(host, doc, options) {
   // League page controls (charts, game panel, player and team stats).
   function leagueChange(page, lg, t) {
     const L = league(lg);
+    if (cards && cards.change(page, lg, t)) return;
     if (t.matches('[data-sp-bb-list]')) {
       L.bestList = t.value;
       root(page).querySelectorAll('[data-sp-bb-group]').forEach((group) => {
@@ -4739,6 +4752,7 @@ export function sportsFactory(host, doc, options) {
   function leagueClick(page, lg, t) {
     const L = league(lg), Q = L.leaders, T = L.teams;
     let b;
+    if (cards && cards.click(page, lg, t)) return true;
     if ((b = t.closest('[data-sp-ptab]'))) {
       L.ptab = b.getAttribute('data-sp-ptab');
       root(page)?.querySelectorAll('[data-sp-ptab]').forEach((x) => { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); x.setAttribute('tabindex', x === b ? '0' : '-1'); });
@@ -5040,6 +5054,7 @@ export function sportsFactory(host, doc, options) {
       const box = t.closest('[data-sp-search]');
       if (box && lg) { search(page, lg, box.value); return; }
       if (t.matches('[data-sp-tb]') && lg) { tbChange(page, lg, t); return; }
+      if (cards && lg && cards.input(page, lg, t)) return;
       if (t.matches('[data-sp-chart-line]') && lg) {
         league(lg).chart.line = t.value;
         host.clearTimeout(lineTimer);
@@ -5127,6 +5142,7 @@ export function sportsFactory(host, doc, options) {
         else if (what === 'lines' && L) { L.lines.err = null; loadLines(page, lg); paint(page, 'view', viewHtml(lg)); }
         else if (what === 'game' && L) openGame(page, lg, L.gameId);
         else if (what === 'player' && L) openPlayer(page, lg, L.playerId);
+        else if (L && cards && cards.retry(page, lg, what)) return;
         else if (what === 'player-lines' && L) { L.lh = null; loadPlayerLines(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'lines')); }
         else if (what === 'player-books' && L) { L.pb = null; loadPlayerBooks(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'books')); }
         else if (what === 'player-range' && L) { L.pr = null; loadPlayerRange(page, lg); paint(page, 'ptab', playerTabHtml(lg, 'range')); }
@@ -5361,7 +5377,11 @@ export function sportsFactory(host, doc, options) {
     leaders(lg, data, set) { const Q = league(lg).leaders; Q.data = data; Object.assign(Q, set || {}); return leadersBody(lg); },
     leadMatch,
   };
+  // The optional card view of a player page (sports-player-view-client.mjs).
+  cards = options.cardView ? options.cardView(host, doc, { state, league, leagueOf, api, part, escape, team, label, unitWord, isNum, gv, f1, fv, avgOf, gamesN, pct0, ord, STAT_SETS, statGroup, UNIT_MANY,
+    keyStats, latestSeason, seasonLabel, opportunityStat, groupName, scoreWord, fmtDay, fmtWhen, shortDate, etDate: etDateOf, zone, bookName, lhOdds, frame, axisTicks, yAxis, svgOpen, refLines, hoverAttr, tipAttr,
+    seg, selectHtml, emptyBox, errorBox, forecastBlockHtml, advancedHtml, recentGamesHtml, loadLines, openPlayer, focusIn, repaintPlayer: (page, lg) => paint(page, 'player', playerPanelHtml(lg)) }) : null;
   return { load, priceOf, neverBoth, evCheckHtml, availHtml, fcInputsHtml, legAvailHtml, linesTest, calcHtml, calcSet, calcOutHtml, calc,
     // For the smoke test only (2026-12-23).
-    pageTest: { dataChip, bestBetsHtml, teamsBody, league } };
+    pageTest: { dataChip, bestBetsHtml, teamsBody, league, cards } };
 }

@@ -20,6 +20,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
      (same format, plus the archive preamble) and add that month to the
      "Older changelogs" index below. -->
 
+## 2026-12-29
+
+### Added
+
+- **Sports player pages have an optional Card view** (Owner-only, $0 AI, no new data request): one screen with the slate's players down the side, one stat against its posted line, the last games as bars with the opponent's place at allowing that stat, hit rates (seasons, vs the next opponent, last 5 / 10 / 20), every stored book price, and what the opponent allows by position. Turn it on with "Player cards" on a sport's page or the Classic / Card view switch on any player; Classic stays the default and the choice is kept on the device. Quarters and halves, player photos, coverage and alignment are left out because no free source we use has them.
+
 ## 2026-12-28
 
 ### Changed

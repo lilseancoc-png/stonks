@@ -1791,6 +1791,29 @@ Rest days in every Sports view count only gaps of 30 days or less; a longer
 gap (the first game of a season) shows as "first game of the season" and
 gives no rest edge.
 
+**Card view (since 2026-12-29, optional).** The Classic / Card view switch on a
+player page, or "Player cards" on a sport's page, opens a second layout
+(`scripts/render/sports-player-view-client.mjs`). The choice is kept on the
+device (`stonks-sports-player-view`); Classic is the default and the off switch.
+
+| Part | Reads | Rule |
+|---|---|---|
+| Players down the side | the saved props board (`lines`) | everyone with a posted line, game by game |
+| Line | PrizePicks', else the line most books post, else the half point by his average (marked) | a typed line wins; a line a book took down is not offered |
+| Bars | the player record | green past the line on the chosen side; the outlined box is the count behind it (targets, attempts) only when both share an axis |
+| Place over a bar | `teams` for that game's season | the opponent's place at allowing the stat to his position; 1st = fewest, ties share a place |
+| Hit rates | the player record | hits of all games played, as on the Props board; a tie is in the games and not a hit |
+| Odds | `book-grid` for the next game's New York date (one stored day) | prices as posted; an exchange's fee is not taken out, so no price is called best |
+| Right panel | `teams`, the forecast, the last games | a stat allowed under once in three games is never the softest or toughest spot |
+
+Left out because no source we use has it: quarters and halves, photos and
+logos, coverage, alignment, a player rating (our own forecast is shown
+instead). No AI and no new kind of request; nothing feeds a pick. Server time:
+about one player read and one stored day of lines for each player opened, plus
+one team table a season a visit. Tests: `node scripts/sports-player-view-smoke.mjs`
+and, after `node scripts/regen-sports.mjs`, `node scripts/sports-player-view-browser.mjs`
+(needs `PLAYWRIGHT_MODULE`).
+
 ## Stats
 
 One catalog, `SPORTS_STATS` in `lib/sports/schema.mjs`, lists every stat the

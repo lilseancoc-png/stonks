@@ -33,6 +33,7 @@ import {topPicksMarketClientFactory} from './top-picks-market-client.mjs';
 import { historicalDataFactory } from './historical-data-client.mjs';
 import { partyTrackerFactory } from './party-tracker-client.mjs';
 import { sportsFactory } from './sports-client.mjs';
+import { sportsCardViewFactory } from './sports-player-view-client.mjs';
 import { oddsCalcFactory } from '../../lib/sports/odds-calc.mjs';
 import { decodePrefill as sportsDecodePrefill } from '../../lib/sports/prefill.mjs';
 import { SPORTS_STATS, SOCCER_LEAGUES } from '../../lib/sports/schema.mjs';
@@ -26115,6 +26116,7 @@ ${renderExportBindings()}
     hover: chHoverAttr,
     oddsCalc: (${oddsCalcFactory.toString()})(),
     decodePrefill: ${sportsDecodePrefill.toString()},
+    cardView: ${sportsCardViewFactory.toString()},
     statCatalog: ${JSON.stringify(SPORTS_STAT_CATALOG)},
     soccerLeagues: ${JSON.stringify(SOCCER_LEAGUES.map((l) => ({ id: l.id, label: l.label, short: l.short })))}
   });
