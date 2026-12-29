@@ -170,7 +170,7 @@ let readable = true;
 try { await ro.rawGet('_stonks/sports/v1/soccer/venue-games.json'); } catch { readable = false; }
 ok(readable, 'the MCP can read the record');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PM_GAMES", scope: "site"/.test(settings) && /SPORTS_PM_GAMES: "0"/.test(settings) && /"SPORTS_PM_GAMES"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_PM_GAMES", scope: "site"/.test(settings) && /SPORTS_PM_GAMES: "0"/.test(settings) && /"SPORTS_PM_GAMES"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_GAMES'/.test(read('./refresh-sports-props.mjs')), 'the props scan reads SPORTS_PM_GAMES');
 ok(/venues: TB\.venues/.test(read('../lib/mcp/sports-tools.mjs')) && /venue_prices/.test(read('../lib/mcp/sports-tools.mjs')) && /tbVenuesHtml\(TB\)/.test(read('../scripts/render/sports-client.mjs')), 'MCP team odds and the game panel show the venues');
 ok(/load\('venue-games'/.test(read('../lib/sports/read.mjs')) && /venueVsModel\(fc/.test(read('../lib/sports/team-bets.mjs')), 'the game view reads the record and sets it beside the model');

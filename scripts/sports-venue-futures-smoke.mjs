@@ -213,7 +213,7 @@ ok(sportsKey('venue-futures', { sport: 'nba' }).endsWith('nba/venue-futures.json
 const store = { rawGet: async (k) => (k.endsWith('venue-futures.json') ? '{}' : null) };
 ok(await sportsReadOnlyStore(store).rawGet(sportsKey('venue-futures', { sport: 'mlb' })) != null, 'the MCP store may read it');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_PM_FUTURES", scope: "site"/.test(settings) && /SPORTS_PM_FUTURES: "0"/.test(settings) && /"SPORTS_PM_FUTURES"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_PM_FUTURES", scope: "site"/.test(settings) && /SPORTS_PM_FUTURES: "0"/.test(settings) && /"SPORTS_PM_FUTURES"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 const ingest = read('./sports-ingest.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_PM_FUTURES'/.test(ingest) && /readVenueFutures\(\{ sport, teams, prior,/.test(ingest) && /!args\['source-dir'\]\) \{\n\s+try \{\n\s+const \{ readVenueFutures/.test(ingest), 'the data job reads the switch and the futures (never offline)');
 ok(/name: "sports_futures"/.test(read('../lib/mcp/sports-books-tools.mjs')) && /sports_futures/.test(read('../docs/mcp.md')), 'MCP sports_futures and its docs row');

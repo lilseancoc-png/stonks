@@ -1743,13 +1743,13 @@ fields).
 |---|---|---|
 | NBA | `sports-nba` | Today's and tomorrow's games, player charts and game logs, player and team stats |
 | NFL | `sports-nfl` | The same for the NFL |
+| MLB | `sports-mlb` | Baseball games, teams, players and lines |
+| Soccer | `sports-soccer` | Matches, competitions, teams and players |
 | Pick Builder | `sports-pick-builder` | A 1 to 6 pick entry with its real payout, the odds, and a paper journal |
 
-The three pages sit in their own **Sports** sidebar group (`SITE_SECTIONS` in
-`scripts/render/site-map.mjs`) and in `OWNER_PAGE_IDS`
-(`lib/owner-access-policy.mjs`), so they follow the same Owner gate as every
-other Owner page: no group, pane, palette entry or request unless
-`/api/auth/me` reports both Owner claims. `SPORTS_PAGE_IDS` lists them.
+The [Sports project](../sports-deployment.md) serves all five pages.
+`sports/render.mjs` builds the navigation from `SPORTS_PAGE_IDS`. `sports/browser.mjs`
+mounts the boards after `/api/auth/me` verifies an Owner session for Sports.
 
 **Today and Tomorrow** are calendar days in `America/Los_Angeles` by default
 (`lib/sports/time.mjs`). The picker offers Pacific, Mountain, Central and
@@ -1791,9 +1791,11 @@ Rest days in every Sports view count only gaps of 30 days or less; a longer
 gap (the first game of a season) shows as "first game of the season" and
 gives no rest edge.
 
-**Card view (since 2026-12-29, optional).** The Classic / Card view switch on a
-player page, or "Player cards" on a sport's page, opens a second layout
-(`scripts/render/sports-player-view-client.mjs`). The choice is kept on the
+**Card view (since 2026-12-29, optional; NFL, MLB and soccer).** The Classic /
+Card view switch on a player page, or "Player cards" on a sport's page, opens a
+second layout (`scripts/render/sports-player-view-client.mjs`, pasted in by
+`sports/render.mjs`). NBA pages keep their own workspace and do not offer it
+(`cardsFor` in `sports-client.mjs`). The choice is kept on the
 device (`stonks-sports-player-view`); Classic is the default and the off switch.
 
 | Part | Reads | Rule |
@@ -1811,7 +1813,7 @@ logos, coverage, alignment, a player rating (our own forecast is shown
 instead). No AI and no new kind of request; nothing feeds a pick. Server time:
 about one player read and one stored day of lines for each player opened, plus
 one team table a season a visit. Tests: `node scripts/sports-player-view-smoke.mjs`
-and, after `node scripts/regen-sports.mjs`, `node scripts/sports-player-view-browser.mjs`
+and, after `node sports/build.mjs`, `node scripts/sports-player-view-browser.mjs`
 (needs `PLAYWRIGHT_MODULE`).
 
 ## Stats
@@ -1839,7 +1841,7 @@ rebounds minus offensive rebounds. The fantasy score uses PrizePicks'
 published NBA weights: points 1, rebounds 1.2, assists 1.5, steals 3,
 blocks 3, turnovers −1. Settlement uses the same sums.
 
-The page gets the catalog's names and groups from `app-js.mjs`
+The page gets the catalog's names and groups from `sports/render.mjs`
 (`statCatalog`); every stat picker is grouped Main / Combos / More, and the
 player panel's averages and game log and the Player stats table each have a
 **Main / Combos / More / All** switch for their columns.
@@ -1918,10 +1920,8 @@ model section, which is labeled.
 
 ## Server route
 
-`GET /api/auth/me?sports=<op>` inside `api/auth/[action].js`
-(`lib/sports/http.mjs`). It rides in the existing auth function, like the
-Update checker's `?checker=`, so Sports adds no Vercel function (the Hobby plan caps
-the project at 12).
+The Sports site's `sports/api/auth/[action].js` handles `/api/auth/me?sports=<op>`
+through `lib/sports/http.mjs`. Stocks rejects Sports operations.
 
 - Needs `PRIVATE_DATA_ENABLED=1` and a signed session carrying both Owner
   claims (`tr` + `tp`) and a subject (`lib/sports/access.mjs`).
@@ -3071,9 +3071,9 @@ the line the hourly props scan archived for that game day.
 
 ## MCP tools
 
-The Mingstreet MCP (`/mcp/sports` since 2026-12-23, `/mcp` before; docs/mcp.md) has nine Owner-only Sports tools (all
-four leagues since 2026-12-01) in
-`lib/mcp/sports-tools.mjs`: `sports_list_games`, `sports_find_players`,
+The Sports connector at `<sports-origin>/mcp` exposes Owner-only tools for
+all four leagues. `lib/mcp/sports-tools.mjs` includes `sports_get_data_health`,
+`sports_list_games`, `sports_find_players`,
 `sports_get_game`, `sports_team_odds`, `sports_get_player`,
 `sports_evaluate_entry`, `sports_get_model_check`, `sports_get_prop_record`
 and `sports_get_league_stats`. They call the same functions as the pages
@@ -3327,7 +3327,7 @@ node scripts/sports-mlb-soccer-smoke.mjs   # MLB and soccer adapters, ingest, ro
 node scripts/sports-kalshi-props-smoke.mjs   # Kalshi NBA ladders: labels, tight markets, event join, three-book rule, kill switch (also run by sports-nba-smoke)
 node scripts/sports-stale-line-smoke.mjs     # stale-line flag, grading, rule, record split, model check block (also run by sports-nba-smoke)
 node scripts/sports-line-history-smoke.mjs   # line history: steps, provider times, book price rule, Goblin / Demon, pulled lines, caps, kill switch, size (also run by sports-line-archive-smoke)
-node scripts/regen-sports.mjs # rebuild index.html / app.js / styles.css without data/
+npm run build:sports # generate sports/public/ offline
 node scripts/sports-nfl-book-picks-smoke.mjs   # NFL book picks, the No edge label, the record splits (also run by sports-props-smoke)
 node scripts/sports-nfl-book-browser.mjs       # the NFL board and record in a real browser at 1440 and 390
 node scripts/sports-promo-smoke.mjs   # promos, promo tables, the parlay check, the mirror seed (also run by sports-pick-smoke)

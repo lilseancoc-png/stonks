@@ -15,7 +15,7 @@ export function renderSportsPlayerViewCss() {
 .sp-cv button:focus-visible, .sp-cv input:focus-visible, .sp-cv select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* players with a posted line */
-.sp-cv-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.sp-cv-strip { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 6px; margin: 0; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
 .sp-cv-strip[hidden] { display: none; }
 .sp-cv-strip button { font: inherit; display: flex; align-items: center; gap: 8px; flex: none; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 5px 10px 5px 6px; cursor: pointer; }
 .sp-cv-strip button:hover { border-color: var(--border-strong); background: var(--surface-2); }
@@ -186,7 +186,7 @@ export function renderSportsPlayerViewCss() {
   .sp-cv.has-strip .sp-cv-head { grid-column: 2 / -1; }
   .sp-cv.has-strip .sp-cv-main { grid-column: 2; }
   .sp-cv.has-strip .sp-cv-side { grid-column: 3; }
-  .sp-cv-strip { flex-direction: column; grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow: hidden auto; padding: 2px 6px 2px 2px; }
+  .sp-cv-strip { flex-direction: column; grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: hidden auto; padding: 2px 6px 2px 2px; }
   .sp-cv-strip .sp-cv-sg { align-self: flex-start; padding: 8px 0 0 2px; }
   .sp-cv-strip .sp-cv-sg:first-child { padding-top: 0; }
   .sp-cv-strip button { width: 100%; gap: 7px; padding: 5px 6px 5px 5px; }

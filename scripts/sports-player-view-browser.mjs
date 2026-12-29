@@ -1,7 +1,8 @@
-// The optional card view of a Sports player page in a real browser: off until
-// the Owner turns it on, remembered on the device, all four sports, desktop
-// and phone, dark and light. Records come from the shared fixtures through the
-// real ingest and routes; the posted lines and book prices are made up here.
+// The optional card view of a Sports player page in a real browser, on the
+// built Sports site (node sports/build.mjs first): off until the Owner turns it
+// on, remembered on the device, NFL, MLB and soccer, desktop and phone, dark and
+// light. NBA pages keep their own workspace (sports/nba.mjs) and never offer it.
+// Records come from the shared fixtures through the real ingest and routes; the posted lines and book prices are made up here.
 // Pictures go to QA_OUTPUT (default: a temp folder). Needs Playwright
 // (PLAYWRIGHT_MODULE).
 import assert from 'node:assert/strict';
@@ -12,11 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { store } from '../lib/datastore.mjs';
 import { SESSION_COOKIE, signSession } from '../lib/session.mjs';
-import authHandler from '../api/auth/[action].js';
+import authHandler from '../sports/api/auth/[action].js';
 import { ingestLeague } from '../lib/sports/ingest.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
 import { SPORTS_PREFIX } from '../lib/sports/store.mjs';
-import { unpackRows } from '../lib/sports/rows.mjs';
+import { packRows, unpackRows } from '../lib/sports/rows.mjs';
 import { statValue } from '../lib/sports/schema.mjs';
 import { buildBookGrid } from '../lib/sports/book-grid.mjs';
 import { NFLVERSE_URLS, NFL_SOURCE } from '../lib/sports/nflverse.mjs';
@@ -25,12 +26,10 @@ import { MLB_SOURCE } from '../lib/sports/mlb-statsapi.mjs';
 import { SOCCER_SOURCE } from '../lib/sports/espn-soccer.mjs';
 import { GAMES, PLAYERS, WEEK_2025, WEEK_2026, SNAPS_2026, INJURIES_2026 } from './fixtures/sports-nfl.mjs';
 import { SCHEDULE_2026, SCHEDULE_2027, BOX_2026, BOX_2027 } from './fixtures/sports-nba.mjs';
-import { nbaModelLeague } from './fixtures/sports-model.mjs';
-import { packRows } from '../lib/sports/rows.mjs';
 import { mlbFiles, socFiles } from './fixtures/sports-mlb-soccer.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../sports/public/', import.meta.url)));
 const now = new Date('2026-11-02T18:00:00Z'), started = Date.now(), fixtureNow = () => now.getTime() + (Date.now() - started);
 process.env.PRIVATE_DATA_ENABLED = '1';
 process.env.SESSION_SECRET = 'sports-player-view-fixture-only';
@@ -45,18 +44,29 @@ for (const [adapter, files] of [[NFL_SOURCE, nflFiles], [NBA_SOURCE, nbaFiles], 
 }
 const read = (key) => JSON.parse(objects.get(SPORTS_PREFIX + key));
 {
-  // Twenty-four made-up games for LeBron and a made-up league behind them, so
-  // the longer spans and the team ranks have something to count.
-  const key = SPORTS_PREFIX + 'nba/player-games/2025.json', rec = JSON.parse(objects.get(key)), rows = unpackRows(rec), league = nbaModelLeague({});
-  for (let i = 0; i < 24; i++) {
-    const date = new Date(Date.UTC(2026, 1, 2 + i * 2)).toISOString().slice(0, 10);
-    rows.push({ sport: 'nba', season: 2025, player_id: '1966', game_id: 'made-lal-' + i, date, team: 'lal', opponent: i % 2 ? 'gs' : 'phx', home: i % 3 === 0, played: true, starter: true, minutes: 31 + (i % 6), position: 'F', week: null,
-      season_type: 'REG', dnp_reason: null, stats: { points: 18 + ((i * 7) % 15), rebounds: 5 + (i % 6), assists: 4 + (i % 7), threes: i % 4, steals: 1, blocks: i % 2, turnovers: 3 } });
+  // A made-up 2025 NFL season behind the fixture: twelve teams, seventeen weeks,
+  // four positions, so the longer spans and the team ranks have something to
+  // count. Kelce is Kansas City's tight end in it.
+  const TEAMS = ['kc', 'buf', 'cin', 'dal', 'den', 'det', 'gb', 'hou', 'mia', 'min', 'phi', 'sf'], rows = [], games = [];
+  const stat = { QB: (n) => ({ passing_yards: 180 + n * 9, completions: 16 + (n % 11), attempts: 28 + (n % 11), passing_tds: n % 4, interceptions: n % 2, rushing_yards: n % 23, carries: n % 5 }),
+    RB: (n) => ({ rushing_yards: 40 + (n * 7) % 71, carries: 11 + (n % 9), rushing_tds: n % 2, receptions: n % 5, targets: (n % 5) + 1, receiving_yards: (n % 5) * 8 }),
+    WR: (n) => ({ receptions: 3 + (n % 6), targets: 5 + (n % 8), receiving_yards: 35 + (n * 11) % 78, receiving_tds: n % 2 }), TE: (n) => ({ receptions: 2 + (n % 7), targets: 4 + (n % 8), receiving_yards: 20 + (n * 9) % 64, receiving_tds: (n % 3) === 0 ? 1 : 0 }) };
+  const zero = { completions: 0, attempts: 0, passing_yards: 0, passing_tds: 0, interceptions: 0, carries: 0, rushing_yards: 0, rushing_tds: 0, receptions: 0, targets: 0, receiving_yards: 0, receiving_tds: 0 };
+  for (let week = 1; week <= 17; week++) for (let k = 0; k < 6; k++) {
+    // Round robin: the first team stays, the others turn.
+    const ring = TEAMS.slice(1), at = (x) => (x === 0 ? TEAMS[0] : ring[(x - 1 + week) % 11]), pair = [at(k), at(11 - k)];
+    if (week % 2) pair.reverse();
+    const date = new Date(Date.UTC(2025, 8, 14 + (week - 1) * 7)).toISOString().slice(0, 10), id = 'made-' + week + '-' + pair.join('-');
+    games.push({ game_id: id, sport: 'nfl', season: 2025, season_type: 'REG', week, home_team: pair[0], away_team: pair[1], start_utc: date + 'T18:00:00Z', local_date: date, status: 'final', home_score: 17 + ((week * k) % 18), away_score: 13 + ((week + k * 5) % 20) });
+    pair.forEach((team, side) => ['QB', 'RB', 'WR', 'TE'].forEach((position, p) => {
+      const n = week * 5 + TEAMS.indexOf(team) * 3 + TEAMS.indexOf(pair[1 - side]) * 2 + p;
+      rows.push({ sport: 'nfl', season: 2025, player_id: team === 'kc' && position === 'TE' ? '00-0003' : 'made-' + team + position, game_id: id, date, team, opponent: pair[1 - side], home: side === 0, played: true, starter: null, minutes: null, position, week, season_type: 'REG', dnp_reason: null, stats: { ...zero, ...stat[position](n) } });
+    }));
   }
-  rows.push(...league.rows);
-  objects.set(key, JSON.stringify({ ...rec, ...packRows(rows) }));
-  const gk = SPORTS_PREFIX + 'nba/games/2025.json', g = JSON.parse(objects.get(gk));
-  objects.set(gk, JSON.stringify({ ...g, games: g.games.concat(league.games) }));
+  const key = SPORTS_PREFIX + 'nfl/player-games/2025.json', rec = JSON.parse(objects.get(key)), kept = unpackRows(rec);
+  objects.set(key, JSON.stringify({ ...rec, ...packRows(kept.concat(rows)) }));
+  const gk = SPORTS_PREFIX + 'nfl/games/2025.json', g = JSON.parse(objects.get(gk));
+  objects.set(gk, JSON.stringify({ ...g, games: g.games.concat(games) }));
 }
 store.rawGet = memory.rawGet;
 store.get = async () => Buffer.from('{}');
@@ -89,7 +99,7 @@ function slate(sport) {
 }
 const slates = Object.fromEntries(Object.keys(STATS).map((s) => [s, slate(s)]));
 // Baseball has no game ahead in the fixture: the page without any posted line.
-assert(slates.nba.rows.length > 20 && slates.nfl.rows.length > 4 && slates.soccer.rows.length > 4 && !slates.mlb.rows.length, 'the made-up slates');
+assert(slates.nfl.rows.length > 4 && slates.soccer.rows.length > 4 && !slates.mlb.rows.length, 'the made-up slates');
 const wrongDay = [];
 let slowBooks = null, slowLines = null;
 const PRICES = [['draftkings', 0, -118, -112, 0.51], ['fanduel', 0, -125, -105, 0.54], ['betmgm', 1, 105, -135, 0.45], ['pinnacle', 0, -120, -102, 0.53], ['betrivers', 0, -150, 115, 0.58]];
@@ -99,9 +109,8 @@ function grid(sport, player) {
       rows: PRICES.map(([book, d, over_price, under_price, over_no_vig]) => ({ book, line: r.l + d, over_price, under_price, over_no_vig, observed_utc: '2026-11-02T17:37:00Z', ...(book === 'betrivers' ? { not_seen: true } : {}) })) }) })) };
 }
 
-// The committed app.js is only redrawn by the next site build.
-if (!(await readFile(resolve(root, 'app.js'), 'utf8')).includes('stonks-sports-player-view')) {
-  console.error('app.js does not have the card view yet: run node scripts/regen-sports.mjs first (and do not commit what it writes).');
+if (!(await readFile(resolve(root, 'app.js'), 'utf8').catch(() => '')).includes('stonks-sports-player-view')) {
+  console.error('sports/public/ does not have the card view: run node sports/build.mjs first.');
   process.exit(1);
 }
 
@@ -145,7 +154,7 @@ const ok = (v, m) => { assert(v, m); checks++; }, same = (a, b, m) => { assert.d
 
 async function open({ width, theme, owner = true, saved = null, url }) {
   const phone = width < 500, context = await browser.newContext({ viewport: { width, height: 1000 }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
-  if (owner) await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ sub: 'fixture-owner', tr: true, tp: true }), url: base, httpOnly: true }]);
+  if (owner) await context.addCookies([{ name: SESSION_COOKIE, value: await signSession({ site: 'sports', sub: 'fixture-owner', tr: true, tp: true }), url: base, httpOnly: true }]);
   const page = await context.newPage(), errors = [], ops = [];
   await page.clock.install({ time: now });
   await page.addInitScript(([t, v]) => { localStorage.setItem('stonks-theme', t); if (v && !localStorage.getItem('stonks-sports-player-view')) localStorage.setItem('stonks-sports-player-view', v); }, [theme, saved]);
@@ -163,6 +172,9 @@ const layout = (page, sel) => page.evaluate((s) => {
   for (const el of box.querySelectorAll('*')) if (!scrolls(el) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') out.cut.push(el.className + ':' + el.scrollWidth + '>' + el.clientWidth);
   const right = box.getBoundingClientRect().right;
   for (const el of box.querySelectorAll('button, p, td, h3, h4, b, small')) { const r = el.getBoundingClientRect(); if (!scrolls(el) && r.width && r.right > right + 1) out.cut.push('past the edge: ' + (el.className || el.tagName) + ' ' + el.textContent.slice(0, 30)); }
+  // One line of players: a row on a phone, a column beside the page.
+  const ends = [...box.querySelectorAll('.sp-cv-strip button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => Math.round(innerWidth < 1000 ? r.top : r.left));
+  if (new Set(ends).size > 1) out.cut.push('the players are not in one line');
   const svg = box.querySelector('[data-sp-part="cv-chart"] svg'), rows = {};
   if (svg) {
     const frame = svg.getBoundingClientRect();
@@ -177,7 +189,7 @@ const layout = (page, sel) => page.evaluate((s) => {
 }, sel);
 const clean = async (page, sel, what) => same(await layout(page, sel), { page: 0, cut: [], over: [] }, what + ': nothing cut off, nothing on top of something else');
 
-const PEOPLE = { nba: '1966', nfl: '00-0003', mlb: '660271', soccer: '1003' };
+const PEOPLE = { nfl: '00-0003', mlb: '660271', soccer: '1003' };
 try {
   // A signed-out visitor never gets the view, even with the choice saved.
   {
@@ -188,7 +200,30 @@ try {
     same(errors, [], 'no page error for a visitor');
     await context.close();
   }
-  // The four sports side by side, each at its own sizes one after another.
+  // NBA has its own workspace: no switch, no "Player cards", none of the card
+  // view's reads, even with the card view chosen for the other sports.
+  for (const [width, theme] of [[1440, 'dark'], [390, 'light']]) {
+    const { page, context, errors, ops } = await open({ width, theme, saved: 'card', url: '/?tab=sports-nba&player=1966' }), R = '#sports-nba-root ';
+    await page.locator(R + '.nb-overview').waitFor();
+    same(await page.locator('.sp-cv, [data-sp-pview], [data-sp-cv-open]').count(), 0, 'NBA ' + width + ': no card view');
+    await page.locator(R + '[data-sp-close="player"]').first().click();
+    await page.locator(R + '[data-sp-view="players"]').first().click();
+    await page.locator(R + '[data-sp-part="lead-body"] [data-sp-player]').first().waitFor();
+    same([await page.locator('[data-sp-cv-open]').count(), ops.filter((o) => /^(book-grid|teams|lines)$/.test(o))], [0, []], 'NBA ' + width + ': no entry and no extra read');
+    // The choice still opens the next NFL player in the card view.
+    await page.locator('[data-page-tab="sports-nfl"]').click();
+    await page.locator('#sports-nfl-root [data-sp-view="players"]').first().click();
+    await page.locator('#sports-nfl-root [data-sp-part="lead-body"] [data-sp-player]').first().click();
+    await page.locator('#sports-nfl-root .sp-cv .sp-pp-name').waitFor();
+    // And back on NBA his page is the workspace again.
+    await page.locator('[data-page-tab="sports-nba"]').click();
+    await page.locator(R + '[data-sp-part="lead-body"] [data-sp-player]').first().click();
+    await page.locator(R + '.nb-overview').waitFor();
+    same([await page.locator(R + '.sp-cv').count(), errors], [0, []], 'NBA ' + width + ': its own page after an NFL card');
+    checks++;
+    await context.close();
+  }
+  // The three sports side by side, each at its own sizes one after another.
   await Promise.all(Object.entries(PEOPLE).map(async ([lg, id]) => { for (const [width, theme] of [[1440, 'dark'], [1440, 'light'], [1100, 'light'], [390, 'dark'], [390, 'light']]) {
     const at = lg + ' ' + width + ' ' + theme, R = '#sports-' + lg + '-root ', V = R + '.sp-cv', full = width === 1440 && theme === 'dark' || width === 390 && theme === 'light';
     const { page, context, errors, ops } = await open({ width, theme, url: '/?tab=sports-' + lg + '&player=' + id });
@@ -277,7 +312,7 @@ try {
   // A failed read says so, does not ask again by itself, and Try again works.
   {
     fail.add('book-grid'); fail.add('teams');
-    const { page, context, errors, ops } = await open({ width: 1440, theme: 'dark', saved: 'card', url: '/?tab=sports-nba&player=1966' }), V = '#sports-nba-root .sp-cv ';
+    const { page, context, errors, ops } = await open({ width: 1440, theme: 'dark', saved: 'card', url: '/?tab=sports-nfl&player=00-0003' }), V = '#sports-nfl-root .sp-cv ';
     await page.locator(V + '[data-sp-part="cv-odds"] [data-sp-retry]').waitFor();
     await page.locator(V + '[data-sp-part="cv-side"] [data-sp-retry]').first().waitFor();
     ok(await page.locator(V + '.sp-bar').count() > 0, 'the chart draws without the two reads');
@@ -297,7 +332,7 @@ try {
   // Books that arrive while a line is being typed leave the typing alone.
   {
     let go; slowBooks = new Promise((r) => { go = r; });
-    const { page, context, errors } = await open({ width: 1440, theme: 'light', saved: 'card', url: '/?tab=sports-nba&player=1966' }), V = '#sports-nba-root .sp-cv ', box = page.locator(V + '[data-sp-cv-line]');
+    const { page, context, errors } = await open({ width: 1440, theme: 'light', saved: 'card', url: '/?tab=sports-nfl&player=00-0003' }), V = '#sports-nfl-root .sp-cv ', box = page.locator(V + '[data-sp-cv-line]');
     await box.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('12');
     await page.locator(V + '[data-sp-part="cv-chart"]').filter({ hasText: 'Line 12' }).waitFor();
     go(); slowBooks = null;
@@ -311,7 +346,7 @@ try {
   // his page stays open and the strip is drawn. Closed again, nothing opens.
   for (const stays of [true, false]) {
     let linesGo; slowLines = new Promise((r) => { linesGo = r; });
-    const { page, context, errors } = await open({ width: 1440, theme: 'dark', saved: 'card', url: '/?tab=sports-nba' }), R = '#sports-nba-root ', V = R + '.sp-cv ';
+    const { page, context, errors } = await open({ width: 1440, theme: 'dark', saved: 'card', url: '/?tab=sports-nfl' }), R = '#sports-nfl-root ', V = R + '.sp-cv ';
     await page.locator(R + '[data-sp-cv-open]').click();
     await page.locator(R + '[data-sp-part="cv-say"]').filter({ hasText: 'Finding players' }).waitFor();
     await page.locator(R + '[data-sp-view="players"]').first().click();

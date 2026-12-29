@@ -194,7 +194,7 @@ ok(sportsKey('sleeper', { sport: 'nfl' }).endsWith('nfl/sleeper.json'), 'store k
 const st = { rawGet: async (k) => (k.endsWith('sleeper.json') ? '{}' : null) };
 ok(await sportsReadOnlyStore(st).rawGet(sportsKey('sleeper', { sport: 'nba' })) != null, 'the MCP store may read it');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_SLEEPER", scope: "site"/.test(settings) && /SPORTS_SLEEPER: "0"/.test(settings) && /"SPORTS_SLEEPER"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
+ok(/key: "SPORTS_SLEEPER", scope: "site"/.test(settings) && /SPORTS_SLEEPER: "0"/.test(settings) && /"SPORTS_SLEEPER"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch, its off value and the site switch list');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_SLEEPER'/.test(scan) && /readSleeper\(\{ sport, prior/.test(scan) && /checkNewsBeforeBooks\(rec,/.test(scan) && /sleeperOn\(\)/.test(scan), 'the props scan reads the switch, the feed and runs the check');
 const rd = read('../lib/sports/read.mjs');

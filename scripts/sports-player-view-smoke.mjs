@@ -4,11 +4,12 @@
 // stand-in line posted, it leaves out a book that took its line down, and each
 // chart keeps its hover readout. No network, no store.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { sportsFactory } from './render/sports-client.mjs';
 import { sportsCardViewFactory } from './render/sports-player-view-client.mjs';
 import { renderSportsPlayerViewCss } from './render/sports-player-view-css.mjs';
+import { renderSports } from '../sports/render.mjs';
+import { nbaWorkspace } from '../sports/nba.mjs';
 import { SPORTS_STATS } from '../lib/sports/schema.mjs';
 import { positionGroup } from '../lib/sports/models.mjs';
 
@@ -25,6 +26,7 @@ const S = make({ cardView: sportsCardViewFactory }), V = S.pageTest.cards, T = V
 
 // Off until chosen, kept on this device, and a missing option changes nothing.
 eq(make({}).pageTest.cards, null, 'Sports works without the card view');
+eq(['nba', 'nfl', 'mlb', 'soccer'].filter((lg) => make({ cardView: sportsCardViewFactory, nbaWorkspace }).pageTest.cardsFor(lg)), ['nfl', 'mlb', 'soccer'], 'NBA keeps its own workspace; the others offer the view');
 eq(V.on(), false, 'today’s pages are the default');
 ok(/aria-pressed="true"[^>]*>Classic|Classic/.test(V.toggleHtml()) && /Card view/.test(V.toggleHtml()), 'both layouts are offered');
 T.setMode('card');
@@ -166,6 +168,7 @@ ok(!/refresh/.test(src.match(/H\.loadLines\([^)]*\)/g).join('')) && !/loadLines\
 const css = renderSportsPlayerViewCss();
 eq(css.split('{').length, css.split('}').length, 'CSS braces close');
 ok(!/#[0-9a-f]{3,8}\b/i.test(css), 'site colors only');
-const app = await readFile(new URL('./render/app-js.mjs', import.meta.url), 'utf8');
-ok(/cardView: \$\{sportsCardViewFactory\.toString\(\)\}/.test(app), 'the page gets the view');
+const { app, styles } = renderSports();
+ok(app.includes("'stonks-sports-player-view'") && styles.includes(css), 'the Sports site gets the view and its styles');
+
 console.log('Sports card view smoke: ' + n + ' checks passed.');
