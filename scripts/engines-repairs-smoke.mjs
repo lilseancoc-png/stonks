@@ -5,6 +5,8 @@
 //   part sales         account caps read what is still held, not the first lot
 //   net the book       a trade of the same engine never halves a new one
 //   fundCore           the year-ago quarter is found by its date
+//   ENGINES_SKIPPED_MOVES  the entry EV gate's forecast counts how the stocks
+//                      of skipped trades moved, one skipped trade per stock
 // No network, no store, no AI: made-up bars, chains and reports only.
 // Run: node scripts/engines-repairs-smoke.mjs (engines-smoke runs it too).
 import assert from "node:assert/strict";
@@ -20,6 +22,7 @@ import { navPlan, navSpecs, navLimitWhy, tradeRiskUsd } from "../lib/engines/nav
 import { accountLimits, activeControls } from "../lib/owner-controls.mjs";
 import { ownerSettingDef } from "../lib/owner-settings.mjs";
 import { bsPrice } from "../lib/greeks.mjs";
+import { engineForecast } from "../lib/trade-pop.mjs";
 
 let n = 0;
 const ok = (name, fn) => { try { fn(); n++; console.log(`  ✓ ${name}`); } catch (err) { process.exitCode = 1; console.log(`FAIL ${name}`); console.log(err?.stack || err); } };
@@ -171,6 +174,30 @@ ok("fundamentals: a missing report never makes a quarter from another season the
   assert.ok(Math.abs(core([row("2026-11-20", 2.2), ...q.slice(1)])[key] - 10) < 1e-9);
   assert.equal(core([row("bad", 2.2), ...q.slice(1)])[key], null);
 });
+// Options only, so a refused call is not swapped to shares: it becomes a
+// shadow trade.
+const REFUSE = { entryCheck: () => ({ ev: -20, better: "option" }) }, OPT = { ...LIVE, reversion: { ...LIVE.reversion, instrument: "options" } };
+ok("an idea the expected-gain check refuses again is not tracked twice on one stock", () => {
+  const x = fresh(), go = (views, date, o = {}) => step(x.st, x.rec, views, date, "12:00", { specs: OPT, ...REFUSE, ...o }), sh = () => x.st.engines.reversion.shadow;
+  const one = go(bounce(), DAY); assert.equal(one.shadowOpened, 1, whyOf(one)); assert.equal(sh().open[0].shadowWhy, "entry EV gate");
+  const f = washout({ date: DAY, z20: -2.6 }), two = go({ AAA: V("AAA", f) }, NEXT);
+  assert.equal(two.shadowOpened, 0, "the fault: a second copy of the same stock"); assert.equal(sh().open.length, 1); assert.match(whyOf(two), /entry EV gate.*already tracked as a shadow trade/);
+  // The refused signal is spent, as it was before: a later run the same day buys nothing.
+  assert.equal(go({ AAA: V("AAA", f) }, NEXT, { entryCheck: () => ({ ev: 9 }) }).opened.length, 0);
+  // Another stock still gets its own.
+  assert.equal(go({ AAA: V("AAA", f), BBB: V("BBB", washout({ date: DAY })) }, NEXT).shadowOpened, 1);
+});
+ok("a skipped trade keeps its stock's move when it closes, and the forecast counts it", () => {
+  const x = fresh(); step(x.st, x.rec, bounce(), DAY, "12:00", { specs: OPT, ...REFUSE });
+  const t = x.st.engines.reversion.shadow.open[0]; assert.equal(t.entrySpot, 90);
+  const r = step(x.st, x.rec, { AAA: V("AAA", baseF({ c: 108, date: "2027-01-15" }), { spot: 108 }) }, "2027-01-19", "12:00", { specs: OPT, data: { AAA: { spot: 108, chains: {} } } });
+  assert.equal(r.shadowClosed, 1); const c = x.st.engines.reversion.shadow.closed[0]; assert.equal(c.entrySpot, 90); assert.equal(c.exitSpot, 108);
+  const trade = { engine: "reversion", setup: c.setup, side: "call", entryDate: at("2027-01-20", "12:00") }, read = (l) => engineForecast(trade, { closedLists: [[], l] });
+  assert.equal(read([c]).n, 1); assert.ok(Math.abs(read([c]).raw - 20) < 0.01);
+  const { entrySpot, exitSpot, ...old } = c; assert.equal(read([old]).n, 0, "a row from before has no prices: it stays out");
+  assert.equal(read([{ ...c, gateHold: true }]).n, 0, "a standing engine's gate shadow never reaches a decision");
+  assert.equal(engineForecast({ ...trade, side: "put" }, { closedLists: [[{ ...c, side: "put" }]] }).raw, -20, "a put loses when the stock rises");
+});
 ok("live hook: the switch reaches the book and is said once in the change log", () => {
   const go = (env, hhmm, loaded) => { const r = runEngines({ loaded, builtAtIso: at(DAY, hhmm), chains: { BBB: { spot: 100, chains: chainFor(100, Date.parse(at(DAY, hhmm))) } }, tickers: ["BBB"], barsOf: () => [], env, macroState: "neutral", regime: { cell: "up-calm" } }); assert.ok(!r.skipped, r.skipped); return loaded.state.changesLog.filter((c) => c.kind === "timing" && c.iso === at(DAY, hhmm) && /left over after their option closed/.test(c.text)); };
   const x = { record: emptyRecord(), state: emptyState() };
@@ -183,6 +210,14 @@ ok("live hook: the switch reaches the book and is said once in the change log", 
     const r = runEngines({ loaded, builtAtIso: at(DAY, "13:30"), chains: { BBB: { spot, chains: chainFor(spot, Date.parse(at(DAY, "13:30"))) } }, tickers: ["BBB"], barsOf: (x) => (x === "BBB" ? bars : []), env, macroState: "neutral", regime: { cell: "up-calm" } }); assert.ok(!r.skipped, r.skipped);
     return loaded.record.open.filter((t) => t.engine === "reversion" && t.setup === "oversold-bounce" && t.tradeId !== "REV:BBB-S").length; };
   assert.equal(live({}), 0, "held as left-over shares"); assert.ok(live({ ENGINES_HELD_HALF: "0" }) >= 1, "off: bought again");
+  // Skipped trades with their stock moves: the forecast on a new trade's own
+  // stamp counts them; switched off, or saved before the repair, it does not.
+  const seenBy = (env, prices = true) => { const row = (k) => ({ engine: "reversion", setup: "oversold-bounce", symbol: `S${k}`, side: "call", entryDate: at("2026-10-05", "12:00"), exitDate: at("2026-10-20", "12:00"), status: "time-limit", outcome: "loss", optionPnlPct: -30, shadowWhy: "entry EV gate", ...(prices ? { entrySpot: 100, exitSpot: 95 } : {}), contract: { strike: 100, expiry: 1, mid: 2, optionType: "call" } });
+    const loaded = { record: emptyRecord(), state: emptyState() }; go(env, "10:00", loaded); loaded.state.engines.reversion.shadow = { open: [], closed: [1, 2, 3, 4].map(row) };
+    const r = runEngines({ loaded, builtAtIso: at(DAY, "13:30"), chains: { BBB: { spot, chains: chainFor(spot, Date.parse(at(DAY, "13:30"))) } }, tickers: ["BBB"], barsOf: (x) => (x === "BBB" ? bars : []), env, macroState: "neutral", regime: { cell: "up-calm" } }); assert.ok(!r.skipped, r.skipped);
+    const t = loaded.record.open.find((y) => y.engine === "reversion" && y.setup === "oversold-bounce"); assert.ok(t?.pop?.eg?.fc, JSON.stringify(t?.pop)); assert.equal(loaded.state.engines.reversion.shadow.closed.filter((c) => c.entrySpot === 100).length, prices ? 4 : 0, "the stored rows are never changed"); return t.pop.eg.fc; };
+  const on = seenBy({}), offNow = seenBy({ ENGINES_SKIPPED_MOVES: "0" }), old = seenBy({}, false);
+  assert.equal(on.n, offNow.n + 4); assert.ok(on.move < offNow.move); assert.deepEqual(old, offNow);
 });
 
 console.log(`engine repairs smoke ${process.exitCode ? "FAILED" : "passed"} (${n} checks)`);
