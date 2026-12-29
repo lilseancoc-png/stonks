@@ -55783,7 +55783,8 @@ function scenarioEventPhase(ev, now = Date.now()) {
     fetch(dataUrl('calendar.json'), { cache: 'no-cache' })
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(json){
-        calendarState.data = calendarForDisplay((json && Array.isArray(json.events)) ? json : { events: [] }, CALENDAR_SYMBOLS, CALENDAR_STOCKS);
+        if (!json || !Array.isArray(json.events)) throw new Error('Missing calendar events');
+        calendarState.data = calendarForDisplay(json, CALENDAR_SYMBOLS, CALENDAR_STOCKS);
         // Compatibility with snapshots produced before holidays had their own type.
         calendarState.data.events = calendarState.data.events.map(function(e){
           return /holiday/i.test(String(e.category || '') + ' ' + String(e.title || '')) && (e.type === 'fed' || e.type === 'holiday')
@@ -56260,6 +56261,14 @@ function scenarioEventPhase(ev, now = Date.now()) {
   function renderCalendarBriefing(data){
     var host = $('calendar-briefing');
     if (!host) return;
+    var contextSummary = $('calendar-context-summary');
+    // A failed fetch is different from a calendar with no scheduled events.
+    if (!data || data.loadError || !Array.isArray(data.events)){
+      host.hidden = true;
+      host.textContent = '';
+      if (contextSummary) contextSummary.textContent = 'Event coverage is unavailable.';
+      return;
+    }
     var b = buildCalendarBriefing(data, calEtTodayMs());
     var focus = b.focus;
     var showLabel = focus
@@ -56272,7 +56281,6 @@ function scenarioEventPhase(ev, now = Date.now()) {
     }
     host.hidden = false;
     host.className = 'cal-briefing is-' + b.tone;
-    var contextSummary = $('calendar-context-summary');
     if (contextSummary) contextSummary.textContent = b.activeLabel + ': ' + b.activeSummary;
     host.innerHTML = '<div class="cal-brief-main">' +
         '<span class="cal-brief-eyebrow">' + escapeHtml(b.eyebrow) + '</span>' +

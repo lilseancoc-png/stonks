@@ -1,8 +1,19 @@
 # Deploying Mingstreet Sports separately
 
-This is a review plan. The proposed Sports address is `mingstreet-sports.vercel.app`.
-Check availability in the intended Vercel team before using that address. Nothing in
-the site depends on that hostname.
+The [Sports preview](https://mingstreet-sports.vercel.app) and
+[Stocks preview](https://stonks-git-mingstreet-sports-preview-lilseancoc-pngs-projects.vercel.app)
+track `mingstreet-sports-preview`. The live Stocks site still serves the original
+combined product. Both previews have private data disabled. Vercel may ask
+reviewers to sign in. The Sports access screen keeps the boards private while
+the preview lacks a Discord connection. Stock data panels can report missing data.
+
+In the Sports project the domain is assigned to the Preview environment for
+this branch. The Ignored Build Step skips other branches with
+`test "$VERCEL_GIT_COMMIT_REF" != "mingstreet-sports-preview"`. Keep this filter
+in place during review. Before an approved launch, choose the production
+branch, update the filter, move the Sports address to Production and rebuild
+with the production environment. Keep the existing Stocks project unchanged
+until the new Sports deployment has passed its checks.
 
 | | Stocks | Sports |
 |---|---|---|
@@ -55,9 +66,9 @@ HTTP entry points, cross-site cookie rejection, settings, consent and tool lists
 For visual checks with Playwright and Chromium installed, run
 `npm run test:sports-browser` and `npm run test:sports-props-browser`.
 
-## Preview setup after approval
+## Preview configuration
 
-1. Import the same Git repository as a **new** Vercel project. Keep the existing
+1. The two Vercel projects use the same Git repository. Keep the existing
    Stocks root, domains and settings intact. Choose `sports` as the new root.
    Enable **Include source files outside of the Root Directory in the Build Step**
    so the [monorepo build](https://vercel.com/docs/monorepos/monorepo-faq) can
@@ -65,6 +76,8 @@ For visual checks with Playwright and Chromium installed, run
 2. Use the checked-in `sports/vercel.json` with the Other framework preset.
    It installs with `cd .. && npm ci`, runs `node build.mjs` in `sports/` and
    publishes `public` relative to that root. It serves one API function.
+   Keep `sports/package.json` in the build so Vercel treats it as an ES module.
+   Dependencies remain in the repository root and use the shared lockfile.
    Use a review branch containing the split before updating the main branch.
 3. Confirm the Sports hostname belongs to this project. Use its actual HTTPS
    origin in place of `<sports-origin>` throughout. Register
@@ -103,7 +116,7 @@ Keep brokerage, trading and stock data provider credentials out of Sports.
    must return 404. Inspect `/.well-known/mcp.json` on both domains and
    confirm each connector lists only its own tools.
 3. Once approved, configure the Sports production environment with the existing
-   private bucket, promote Sports first and verify the owner login and journal.
+   private bucket, deploy Sports from the reviewed revision and verify the owner login and journal.
    Then release the Stocks change. Merging to `main` can deploy Stocks immediately.
 4. Replace the old Stocks connector path `/mcp/sports` with `<sports-origin>/mcp`
    and sign in again. For saved Sports links, retain the query string and change

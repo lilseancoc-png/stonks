@@ -1,10 +1,10 @@
 # Mingstreet site split review
 
-**Decision on December 28, 2026** — Ready for a private preview. Hold production until the two hosted sites pass the checks in [the deployment guide](sports-deployment.md).
+**Decision on December 28, 2026** — Both websites have separate previews. Hold production until the credentialed checks in [the deployment guide](sports-deployment.md) pass.
 
 The review uses GitHub revision `2805821538ed12a7c4e30aad74fa5866034f90f7`.
-The reviewed patch includes the entire split and all corrections. Apply it to that base once.
-The original draft is preserved separately. No remote project, branch, domain, data or sign-in settings changed.
+The public review branch is `mingstreet-sports-preview`. There is no change to
+`main`, the live Stocks project, private data, scheduled jobs or provider credentials.
 
 ## Findings corrected
 
@@ -17,6 +17,9 @@ The original draft is preserved separately. No remote project, branch, domain, d
 | Owner access | Retrying a failed Discord login could lose the original link. A denied request could leave cached boards mounted. | Sports restores the intended link, accepts mixed-case tabs and clears the boards on confirmed session loss. |
 | Controls | The initial Sports split lost the history and reset controls. | The Sports settings dialog supports undo, individual resets, reset all and recent history. |
 | Connectors | Shared descriptions could mention brokerage or investment activity on Sports. | Sports presents its own consent, research language and payout-log disclosure. Each server advertises and dispatches only its own tools. |
+| Sports runtime | The first Vercel build loaded a CommonJS function as an ES module. | The Sports root declares the module type. The hosted session API responds and the unconfigured login link stays hidden. |
+| Phone layout | The parlay table stretched beyond a 390 px screen. | The label and source wrap while the numeric columns stay visible. |
+| Stocks calendar | A failed fetch could display a clear calendar alongside an error. | The briefing waits for a valid calendar. The retry control stays available. |
 
 ## Coverage
 
@@ -30,17 +33,28 @@ Three independent reviews covered Stocks, Sports and the shared backend. A separ
 | APIs and connectors | Mocked Discord role decisions and OAuth flows, logout, session separation, API routing, data restrictions, cross-site writes and tool visibility. The owner fixture exposed 49 Stocks tools and 29 Sports tools. |
 | Delivery | Both builds ran locally. Checked the 11 Stocks functions and bundled the Sports handler locally. Confirmed the Stocks catalog and ran 338 accessibility assertions. |
 
-**314 automated test scripts passed** in the clean review copy. The run used cached dependencies and synchronous child-process output to avoid truncated test JSON on macOS. The package cache lacked a locked dependency for a clean offline install. Vercel must still install from the lockfile.
+The original local review passed 314 offline scripts on macOS. GitHub Actions
+ran the four remaining checks on Linux. The workflow schedule and two local
+server checks passed. The [single paid Claude run](https://github.com/lilseancoc-png/stonks/actions/runs/52435263319)
+passed on synthetic inputs with live Gemini failover disabled. The manual
+trigger was restored. Both Vercel builds installed dependencies from the lockfile.
 
-Four additional scripts could not complete here. Two require a local listening server, one requires GNU `date`, and one requires a paid Claude API key. The original snapshot had the same limitations. No paid request was made.
-
-The browser checks used a simulated DOM with fixtures, including missing-data responses on Stocks. They test navigation and behavior. They do not verify pixel layout, live market or sports feeds, every calculation, real Discord redirects, or the Vercel routing layer.
+[The split preview job](https://github.com/lilseancoc-png/stonks/actions/runs/52435601289)
+passed 504 Sports browser checks at 390 and 1440 pixels with guest, member
+and owner fixtures, the separate props checks, and 104 Stocks workspace
+checks. Hosted checks confirmed the locked Sports site on its own address,
+cross-site route rejection and both signed-out shells on phone and desktop.
+The hosted previews have no private data or real owner sessions. No live
+Discord callback, private feed, production journal write or authenticated
+connector was exercised there.
 
 ## Before production
 
-1. Verify that the team can claim `mingstreet-sports.vercel.app`. Configure the separate Sports project, test storage, unique session secret and registered preview callback.
-2. Preview both projects from the same revision. Check desktop and phone layouts in a real browser, hosted login and logout, deep links, the private journal, isolated settings and connector discovery.
-3. Confirm the current GitHub market build has not changed the generated assets. Regenerate them on the release branch if it has.
-4. Once release is approved, verify Sports first. Then remove Sports from the live Stocks deployment. Keep the previous Stocks deployment available for rollback.
+1. Set up isolated preview storage, a unique Sports session secret, the owner role and the registered Discord callback. Keep the existing Stocks callback.
+2. Check hosted login, logout, journal and settings with test accounts. Verify connector discovery and data completeness on both hosts.
+3. Recheck the current GitHub revision for generated asset drift. Regenerate if necessary. Remove branch-only CI triggers when preparing the release.
+4. Once release is approved, follow the branch and domain steps in the deployment guide. Verify Sports first and keep the prior Stocks deployment available for rollback.
 
-This split separates the websites and their request handlers. The repository, R2 bucket, scheduled jobs, backups and AI spending limit remain shared. Independent storage and billing would be a separate migration.
+The websites and their request handlers are independent. The planned production
+configuration shares a repository, R2 bucket, scheduled jobs, backups and AI
+spending limit. The previews have no connection to that production bucket.
