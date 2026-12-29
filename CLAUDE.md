@@ -57,15 +57,17 @@ held-out check per kind of bet; refit by the data job into
 the other (`sports-team-smoke` compares them). Clicking a player opens a full
 player page (`?player=<id>`, seven tabs incl. the team's next five games),
 not a side panel. **Card view (2026-12-29, optional; `sports/player-view.mjs`
-+ `player-view.css`):** a second layout of the NFL, MLB and soccer player
-pages on the Sports deployment (NBA keeps its workspace, `sports/nba.mjs`), chosen per
-device (`stonks-sports-player-view` in localStorage; Classic is the default and the
-off switch), pasted into `sportsFactory` through `options.cardView` by
++ `player-view.css`):** a second layout of the NBA, NFL, MLB and soccer player
+pages on the Sports deployment, chosen per device (`stonks-sports-player-view` in
+localStorage; Classic is the default and the off switch; NBA's Classic is its workspace,
+`sports/nba.mjs`, so its choice is saved apart under `...-nba` and its switch sits above
+that page, outside its header), pasted into `sportsFactory` through `options.cardView` by
 `sports/render.mjs`; one screen with
 the slate's players, one stat against its line, hit rates, each book's price and
 what the opponent allows, from stored reads only (`lines`, `book-grid` for the next
 game's New York date, `teams`); no AI, no new request, nothing feeds a pick. Its
-hit rates count like the Props board and 1st stays "allows the fewest". Tests:
+hit rates count like the Props board (on NBA like the NBA player page: a game that
+lands on the line is left out) and 1st stays "allows the fewest". Tests:
 `node scripts/sports-player-view-smoke.mjs` (run by `sports-nba-smoke`),
 `node scripts/sports-player-view-browser.mjs` (after `node sports/build.mjs`).
 `SPORTS_ENABLED=0` is the kill switch. GitHub's cron starts the sports

@@ -42,6 +42,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Added
 
+- **NBA player pages offer the Card view too** (#1191, Mingstreet Sports, Owner-only, $0 AI, no new data request). The NBA page stays the default and does not change: the Classic / Card view switch sits above it, NBA's choice is saved apart from the other sports, and "Player cards" on the NBA page opens the first player with a posted line. What it adds there: the opponent's place at allowing the stat over every past game, everyone with a posted line down the side, minutes under each bar, a last-10 hit rate on every stat, last season's hit rate, each book's price and the books' fair chance side by side, and any team and season in the opponent panel.
 - **Sports player pages have an optional Card view** for NFL, MLB and soccer (Mingstreet Sports, Owner-only, $0 AI, no new data request): one screen with the slate's players down the side, one stat against its posted line, the last games as bars with the opponent's place at allowing that stat, hit rates (seasons, vs the next opponent, last 5 / 10 / 20), every stored book price, and what the opponent allows by position. Turn it on with "Player cards" on a sport's page or the Classic / Card view switch on a player; Classic stays the default, the choice is kept on the device, and NBA keeps its own workspace. (#1188)
 
 ## 2026-12-28
