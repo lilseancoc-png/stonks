@@ -25,6 +25,7 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 ### Changed
 
 - Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
+- Every Mingstreet Sports tab and the sign-in card use the NBA page's purple, in dark and light. NFL, MLB, Soccer and Pick Builder were green, so the page changed color on a tab switch. Colors only: no layout, number or pick changes.
 
 ### Fixed
 
