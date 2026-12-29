@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   biggestDays, buildStockDrivers, closeRows, confidenceOf, distanceParts, DRIVER_RULES, driversLogCheck, estimateGaps, estimateSeries, ESTIMATE_SEED_PATH, holdLabels,
-  leaderOf, peersThatDecide, REPORT_DATE_FIXES, resultsRows, SIGNED_DEALS, splitDays, stockDriversOn, storiesFor, undoSplits, updateDriversLog, wholeParts, withEstimates,
+  leaderOf, peersThatDecide, resultsRows, SIGNED_DEALS, splitDays, stockDriversOn, storiesFor, undoSplits, updateDriversLog, wholeParts, withEstimates,
 } from "../lib/stock-drivers.mjs";
 import { DRIVER_GROUPS, DRIVER_GROUP_OF, DRIVER_SKIP, driverGroupOf } from "../lib/stock-driver-groups.mjs";
 import { DAYS, gauss, madeUpDrivers, N, rnd, walk } from "./fixtures/stock-drivers.mjs";
@@ -90,15 +90,18 @@ await t("the past is never rewritten by tomorrow's prices", () => {
 
 await t("results days: before the open is that day, after the close the next, unknown is the busier day", () => {
   const rows = DAYS.slice(0, 10).map((d, i) => ({ t: d, c: 10, v: i === 4 ? 900 : 100 }));
-  const on = (e, fix) => [...resultsRows(rows, [e], fix).flag].map((v, i) => (v ? i : null)).filter((v) => v != null);
+  const on = (e, deal) => [...resultsRows(rows, [e], deal).flag].map((v, i) => (v ? i : null)).filter((v) => v != null);
   assert.deepEqual(on({ date: DAYS[3], session: "AM" }), [3, 4]);
   assert.deepEqual(on({ date: DAYS[3], session: "PM" }), [4, 5]);
   assert.deepEqual(on({ date: DAYS[3], session: "TBD" }), [4, 5]);
   assert.deepEqual(on({ date: DAYS[4], session: "TBD" }), [4, 5]);
   assert.deepEqual(on({ date: DAYS[9], session: "PM" }), [], "tonight's report has not traded yet");
   assert.deepEqual(on({ date: "2020-01-02" }), []);
-  assert.deepEqual(on({ date: DAYS[2], session: "AM" }, { [DAYS[2]]: { date: DAYS[6], session: "AM" } }), [6, 7], "a corrected date");
-  assert.equal(REPORT_DATE_FIXES.ZS["2026-11-23"].date, "2026-12-02");
+  // From the day a takeover is signed, a report is not what moves the price.
+  assert.deepEqual(on({ date: DAYS[3], session: "AM" }, DAYS[3]), [], "results published with the offer");
+  assert.deepEqual(on({ date: DAYS[2], session: "PM" }, DAYS[4]), [3], "the evening before: only the day before the offer");
+  assert.deepEqual(on({ date: DAYS[3], session: "AM" }, DAYS[5]), [3, 4], "well before the offer");
+  assert.equal(resultsRows(rows, [{ date: DAYS[3], session: "AM" }], DAYS[3]).last.date, DAYS[3], "the date itself is still known");
 });
 
 await t("estimates explain the own move only in its direction and never past it", () => {
@@ -157,6 +160,11 @@ await t("a signed deal sets the label from its date", () => {
   assert.equal(x.label, "Deal"); assert.equal(x.since, DAYS[485]); assert.equal(x.confidence, "High"); assert.ok(!x.pending);
   assert.equal(build([stock(m)], { deals: { ZS: { since: "2099-01-01" } } }).file.stocks.ZS.label, "Re-priced", "not signed yet");
   for (const d of Object.values(SIGNED_DEALS)) assert.ok(d.source && d.since && d.by);
+  // Results on the day of the offer: the jump stays with the stock (the deal), never with fundamentals.
+  const j = quiet(); j[485] += 0.3; const ev = [{ date: DAYS[485], session: "AM" }], deals = { ZS: { since: DAYS[485], by: "AAA", text: "x" } };
+  const signed = build([stock(j, { events: ev })], { deals }).file.stocks.ZS, not = build([stock(j, { events: ev })], { deals: {} }).file.stocks.ZS;
+  assert.ok(signed.parts[3] > 20 && Math.abs(signed.parts[2]) < 1, String(signed.parts)); assert.ok(not.parts[2] > 20 && Math.abs(not.parts[3]) < 1, String(not.parts));
+  assert.equal(signed.last, DAYS[485]);
 });
 
 await t("a peer list a day behind never becomes the stock's own move", () => {

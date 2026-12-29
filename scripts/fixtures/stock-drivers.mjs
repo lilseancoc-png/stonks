@@ -18,7 +18,7 @@ export function madeUpDrivers() {
   const story = { threads: [{ subject: "contract", label: "Contracts and customers", status: "developing", severity: 3, dir: 1, openedAt: `${DAYS[460]}T12:00:00Z`, lastAt: `${DAYS[490]}T12:00:00Z`, items: [{ title: "A <b>big</b> customer signs", dir: 1, impact: "high", at: DAYS[461] }] }] };
   const stocks = ["NVDA", "CSCO", "NKE", "ZS", "WMT", "CRWD", "PANW", "FTNT", "OKTA"].map((sym) => ({ sym, name: `${sym} test`, bars: bars[sym], events: sym === "NKE" ? [{ date: DAYS[470], session: "AM" }] : [], next: "2027-02-03", iv: { now: 40, usual: 36 }, storyline: sym === "CSCO" ? story : null }));
   stocks.push({ sym: "SPCX", name: "SPCX test", bars: bars.WMT.slice(-120), events: [] });
-  const out = buildStockDrivers({ stocks, spy: bars.SPY, barsOf: (s) => bars[s] || null, builtAt: "2026-12-28T14:00:00Z", dateFixes: {}, deals: { ZS: { since: DAYS[480], by: "CRWD", text: "A made-up offer in shares", source: "test" } } });
+  const out = buildStockDrivers({ stocks, spy: bars.SPY, barsOf: (s) => bars[s] || null, builtAt: "2026-12-28T14:00:00Z", deals: { ZS: { since: DAYS[480], by: "CRWD", text: "A made-up offer in shares", source: "test" } } });
   out.file.log = driversLogCheck(updateDriversLog(null, out.days).log);
   return { ...out, bars };
 }

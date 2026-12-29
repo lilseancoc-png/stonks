@@ -9,7 +9,7 @@ It answers three questions for each covered stock: what holds the price away fro
 ## The split
 
 1. **Each day's move.** A stock's log move is split into market (beta × SPY), group (load × the median peer's move less SPY) and its own. Both numbers are fitted on the 252 sessions before that day, so no day helps explain itself. The first 126 sessions of the history share one fit.
-2. **Results days.** The own move on the session that reacted to results and on the next one goes to fundamentals. When the report time is unknown, the busier of the two days counts as the reaction.
+2. **Results days.** The own move on the session that reacted to results and on the next one goes to fundamentals. When the report time is unknown, the busier of the two days counts as the reaction. From the day a takeover is signed, reports no longer count here, because the offer sets the price.
 3. **The distance.** The price's distance from its plain 200-day average is the average of its distance from each of the 200 closes. The logarithmic mean turns each of those into log moves with nothing left over, so the four parts always add up to the distance the site shows.
 4. **Estimates.** Yearly profit estimates are compared with their own average over the same 200 sessions, and then with the typical covered stock. A change that points the same way as the unexplained part moves that much of it to fundamentals: only what results days have not already shown, and never more than is there.
 
@@ -56,4 +56,4 @@ So these are **not** to be built on it: a trade signal from the label, an alert 
 
 - Estimates near zero or below cannot give a percentage, so a company around break-even shows less under fundamentals.
 - News that moves a whole group counts as Sector, even when it began with this company.
-- `REPORT_DATE_FIXES` corrects report dates that the site's earnings history has wrong, for this page only.
+- A results day counts as fundamentals even when something else happened that day, except for a company that signed to be bought.
