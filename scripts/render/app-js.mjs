@@ -32337,6 +32337,12 @@ ${renderExportBindings()}
     if (e.type === 'market') return 'market';
     return 'macro';
   }
+  // "12 events and 3 news headlines": the day's headlines sit in the list, but
+  // nobody scheduled them, so they are counted apart.
+  function calCountText(list){
+    var news = list.filter(function(e){ return e.observed; }).length, n = list.length - news;
+    return n + ' event' + (n === 1 ? '' : 's') + (news ? ' and ' + news + ' news headline' + (news === 1 ? '' : 's') : '');
+  }
   // Translate the date list into an entry-risk posture. This deliberately uses
   // only scheduled facts: it warns about gaps without pretending to forecast
   // the event's direction.
@@ -32350,7 +32356,9 @@ ${renderExportBindings()}
     // that survive ingestion filters. Keep them visible in month/day detail, but do
     // not let a low-importance row manufacture a binary-risk warning or crowd
     // a genuinely market-moving release out of "First scheduled risk".
-    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday'; });
+    // A news headline of the day (observed) was never scheduled, so it is no
+    // event risk either; it stays readable in the day list.
+    var riskFuture = future.filter(function(x){ return x.event.importance !== 'low' && x.event.type !== 'holiday' && !x.event.observed; });
     var today = riskFuture.filter(function(x){ return x.days === 0; }).map(function(x){ return x.event; });
     var tomorrow = riskFuture.filter(function(x){ return x.days === 1; }).map(function(x){ return x.event; });
     var first = riskFuture.length ? riskFuture[0].event : null;
@@ -33526,7 +33534,7 @@ ${renderExportBindings()}
     // the VIEWED MONTH) so the badges match the list or grid.
     var counts = { all: 0, earnings: 0, catalysts: 0, reports: 0, fomc: 0, macro: 0, market: 0 };
     data.events.forEach(function(e){
-      if (!inScope(e)) return;
+      if (e.observed || !inScope(e)) return;
       counts.all++;
       if (e.type === 'earnings') counts.earnings++;
       else if (e.type === 'catalyst') counts.catalysts++;
@@ -33548,8 +33556,7 @@ ${renderExportBindings()}
     // Eyebrow keeps the whole-window horizon context; the month bar (below)
     // owns the current-month label + count.
     if (eyebrow){
-      var totalAll = data.events.length;
-      eyebrow.textContent = totalAll + ' event' + (totalAll === 1 ? '' : 's') +
+      eyebrow.textContent = calCountText(data.events) +
         (data.windowEnd ? ' · through ' + fmtCalendarDateShort(data.windowEnd) : '');
     }
     // Filter by type, then group the VIEWED MONTH's events by every covered
@@ -33570,7 +33577,7 @@ ${renderExportBindings()}
     });
     Object.keys(groups).forEach(function(date){ groups[date].sort(calEventPriorityCompare); });
     dateOrder.sort();
-    var monthCount = filtered.length;
+    var monthCount = calCountText(filtered);
     // Last four earnings-day moves as tiny bars, scaled together with the
     // implied move so "usually moves more than priced" is visible.
     function calLastMovesHtml(list, implied){
@@ -33632,7 +33639,7 @@ ${renderExportBindings()}
             confPill +
             ' <span class="cal-chip-text">' + escapeHtml(e.title || 'Catalyst') + '</span>';
         } else {
-          label = '<span class="cal-chip-tag">' + escapeHtml(calendarTypeLabel(e.type)) + '</span> ' +
+          label = '<span class="cal-chip-tag">' + escapeHtml(e.observed ? 'News' : calendarTypeLabel(e.type)) + '</span> ' +
             (e.time ? '<span class="cal-chip-time">' + escapeHtml(e.time) + '</span> ' : '') +
             '<span class="cal-chip-text">' + escapeHtml(e.title) + '</span>' +
             // Market dates (lib/market-dates.mjs) carry a one-line why.
@@ -33679,7 +33686,7 @@ ${renderExportBindings()}
     if (layout === 'agenda'){
       var agenda = {};
       var agendaDates = [];
-      var agendaCount = 0;
+      var agendaList = [];
       data.events.forEach(function(e){
         if (!calendarTypeMatches(e.type, calendarState.type)) return;
         var hit = false;
@@ -33689,12 +33696,12 @@ ${renderExportBindings()}
           if (!agenda[date]){ agenda[date] = []; agendaDates.push(date); }
           agenda[date].push(e);
         });
-        if (hit) agendaCount++;
+        if (hit) agendaList.push(e);
       });
       agendaDates.sort();
       Object.keys(agenda).forEach(function(date){ agenda[date].sort(calEventPriorityCompare); });
       var agendaBar = '<div class="cal-monthbar cal-agendabar">' + layoutToggle +
-          '<span class="cal-monthbar-count">' + agendaCount + ' event' + (agendaCount === 1 ? '' : 's') + ' in the next 14 days</span>' +
+          '<span class="cal-monthbar-count">' + calCountText(agendaList) + ' in the next 14 days</span>' +
         '</div>';
       var agendaBody;
       if (agendaDates.length){
@@ -33750,7 +33757,7 @@ ${renderExportBindings()}
         '<span class="cal-monthbar-label">' + escapeHtml(fmtCalendarMonth(viewYm)) + '</span>' +
         '<button type="button" class="cal-nav-btn" data-cal-nav="next"' + (viewYm >= maxYm ? ' disabled' : '') + ' aria-label="Next month">›</button>' +
         (viewYm !== todayYm ? '<button type="button" class="cal-today-btn" data-cal-nav="today">Today</button>' : '') +
-        '<span class="cal-monthbar-count">' + monthCount + ' event' + (monthCount === 1 ? '' : 's') + '</span>' +
+        '<span class="cal-monthbar-count">' + monthCount + '</span>' +
       '</div>';
     var grid = '<div class="cal-grid" role="grid" aria-label="' + escapeHtml(fmtCalendarMonth(viewYm)) + ' calendar">' +
         WD.map(function(w){ return '<span class="cal-grid-wd" role="columnheader">' + w + '</span>'; }).join('') +
@@ -33760,7 +33767,7 @@ ${renderExportBindings()}
     var detail;
     if (sel && groups[sel] && groups[sel].length){
       detail = '<div class="cal-detail">' + renderDayRow(sel) + '</div>';
-    } else if (monthCount === 0){
+    } else if (!filtered.length){
       var what = calendarState.type === 'all' ? '' : '“' + escapeHtml(calendarPillLabel(calendarState.type)) + '” ';
       detail = '<div class="cal-detail cal-detail-empty">' +
         (data.loadError
