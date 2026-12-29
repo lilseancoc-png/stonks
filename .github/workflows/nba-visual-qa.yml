@@ -1,0 +1,36 @@
+name: NBA display checks
+on:
+  push:
+    branches: [codex/nba-player-overview]
+permissions:
+  contents: read
+jobs:
+  nba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:sites
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.64.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+          echo "QA_OUTPUT=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
+      - run: npm run test:sports-browser
+      - name: Review NBA layout with public fixture data only
+        if: always()
+        run: |
+          for file in "$QA_OUTPUT"/nba-overview-*.jpg; do
+            if test -f "$file"; then
+              echo "Layout $(basename "$file")"
+              base64 -w 2000 "$file" | sed 's/^/NBAfixture:/'
+            fi
+          done
+      - run: npm run test:sports-props-browser

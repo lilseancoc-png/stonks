@@ -1,4 +1,4 @@
-// Serialized by render.mjs. All requests stay on this deployment's origin.
+// Serialized by render.mjs. All API requests stay on this deployment's origin.
 export async function startSports(factory, options, labels, aliases) {
   const el = id => document.getElementById(id);
   const gate = el('gate');
