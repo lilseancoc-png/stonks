@@ -20,49 +20,6 @@ export function splitSettings(body, sports) {
     updatedAt:history[0]?.at || null, by:history[0]?.by || null}));
 }
 
-export async function migrate(src, dst, {seal = false, workers = 12} = {}) {
-  if (src === dst || src.backend !== 'r2' || dst.backend !== 'r2') throw Error('Separate R2 stores required');
-  if (await dst.rawGet(readyKey) || await dst.rawGet('_stonks/published.json')) throw Error('Destination already active');
-  const prior = JSON.parse(await dst.rawGet(checkpoint) || '{}');
-  const list = async () => (await src.rawList(SPORTS_PREFIX)).sort((a,b) => a.key.localeCompare(b.key));
-  const before = await list();
-  if (!before.length || before.some(o => !isSportsKey(o.key) || !o.size)) throw Error('Invalid source listing');
-  const inventory = new Set(before.map(o=>o.key));
-  for (const k of ['nba','mlb','nfl','soccer']) if (!inventory.has(SPORTS_PREFIX+k+'/players.json')) throw Error('Incomplete league data');
-  const existing = new Set((await dst.rawList('')).map(o=>o.key));
-  for (const key of existing) if (![checkpoint, OWNER_SETTINGS_KEY].includes(key) && !inventory.has(key)) throw Error('Unexpected destination record');
-  const receipts = {}, stats = {objects:before.length, bytes:0, written:0, verified:0};
-  const copy = async (key, body) => {
-    if (!body) throw Error('Source record missing');
-    const digest = sha(body);
-    let other = existing.has(key) ? await dst.rawGet(key) : null;
-    if (!other || sha(other)!==digest) {
-      if (other && prior[key]!==sha(other)) throw Error('Destination changed independently');
-      await dst.rawPut(key, body);
-      other = await dst.rawGet(key);
-      stats.written++;
-    }
-    if (!other || sha(other)!==digest) throw Error('Readback mismatch');
-    receipts[key]=digest;
-    stats.bytes+=body.length;
-    if (++stats.verified % 1000 === 0) console.log('Verified',stats.verified);
-  };
-  let i=0;
-  await Promise.all(Array.from({length:workers},async()=>{
-    while(i<before.length) {
-      const {key}=before[i++];
-      await copy(key, await src.rawGet(key));
-    }
-  }));
-  const settings = splitSettings(await src.rawGet(OWNER_SETTINGS_KEY),true);
-  await copy(OWNER_SETTINGS_KEY,settings);
-  await dst.rawPut(checkpoint,JSON.stringify(receipts));
-  if (JSON.stringify(before)!==JSON.stringify(await list()) ||
-      !settings.equals(splitSettings(await src.rawGet(OWNER_SETTINGS_KEY),true))) throw Error('Source changed, repeat before launch');
-  if ((await dst.rawList(SPORTS_PREFIX)).length!==before.length) throw Error('Count mismatch');
-  if (seal) await dst.rawPut(readyKey,JSON.stringify({v:1,at:new Date().toISOString(),...stats}));
-  return {...stats, sealed:seal};
-}
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const env=process.env;
   const fields=['ACCOUNT_ID','BUCKET','ACCESS_KEY_ID','SECRET_ACCESS_KEY'];
@@ -71,5 +28,20 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       env.SPORTS_R2_ACCOUNT_ID!==env.R2_ACCOUNT_ID || env.R2_ENDPOINT) throw Error('Check bucket scopes');
   const dst=createStore({r2AccountId:env.SPORTS_R2_ACCOUNT_ID,r2Bucket:env.SPORTS_R2_BUCKET,
     r2AccessKeyId:env.SPORTS_R2_ACCESS_KEY_ID,r2SecretAccessKey:env.SPORTS_R2_SECRET_ACCESS_KEY});
-  console.log(await migrate(store,dst,{seal:process.argv.includes('--seal')}));
+  // Read-only reconciliation after the domain switch. Never overwrite live Sports edits.
+  const verified = JSON.parse(await dst.rawGet(checkpoint));
+  const seal = JSON.parse(await dst.rawGet(readyKey));
+  if(!seal?.verified || seal.verified!==Object.keys(verified).length) throw Error("No matching receipt");
+  const rows = await store.rawList(SPORTS_PREFIX);
+  const changed = rows.filter(o=>!verified[o.key] || !o.uploadedAt || Date.parse(o.uploadedAt)>=Date.parse(seal.at)-300000);
+  let mismatches=0;
+  for(const {key} of changed) {
+    if(!isSportsKey(key)) throw Error("Invalid record");
+    const src = await store.rawGet(key);
+    if(sha(src)!==verified[key] && sha(src)!==sha(await dst.rawGet(key) || Buffer.alloc(0))) mismatches++;
+  }
+  const settings=splitSettings(await store.rawGet(OWNER_SETTINGS_KEY),true);
+  if(sha(settings)!==verified[OWNER_SETTINGS_KEY]) mismatches++;
+  console.log({sealedCount:seal.objects, legacyCount:rows.length, recentlyWritten:changed.length, mismatches});
+  if (mismatches || rows.length!==seal.objects) throw Error('Reconcile the late writes before archiving');
 }
