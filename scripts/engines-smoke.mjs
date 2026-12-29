@@ -3627,6 +3627,9 @@ ok("variants: judged once, after the end date, at t 3; before it the read is onl
   // The one pass rule (2026-12-23): random signals pass at most 1 time in 20.
   const pr = spawnSync(process.execPath, [new URL("./pass-rule-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (pr.status !== 0) { console.log("FAIL pass rule smoke"); process.exitCode = 1; }
+  // Open run-in trades follow their report date (2026-12-30).
+  const ri = spawnSync(process.execPath, [new URL("./engines-runin-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
+  if (ri.status !== 0) { console.log("FAIL engines run-in smoke"); process.exitCode = 1; }
   // Report dates the sources disagree on (2026-12-26).
   const rd = spawnSync(process.execPath, [new URL("./report-dates-smoke.mjs", import.meta.url).pathname], { stdio: "inherit" });
   if (rd.status !== 0) { console.log("FAIL report dates smoke"); process.exitCode = 1; }

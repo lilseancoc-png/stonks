@@ -38,6 +38,12 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
 
+## 2026-12-30
+
+### Fixed
+
+- **Earnings run-in trades are sold before the report even when the company moves it earlier** ($0, no extra request; entries, sizes and stops do not change): the sale day was set once, at the buy. Every engine run now reads the report date again and moves the sale day up with it, and sells at once if the report is already out. No run-in trade was open. Owner Settings `ENGINES_RUNIN_REREAD` (on).
+
 ## 2026-12-29
 
 ### Added

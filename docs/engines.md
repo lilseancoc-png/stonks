@@ -1696,6 +1696,7 @@ w = expected / 4, clamped to 0.1x-2x.
 | `ENGINES_EXTENDED` | Owner Settings → Data & desks | Added 2026-12-07. `entries` (default) = the 16:10 build and the pre-market passes open and close share trades, after-hours and pre-market passes sell. `exits` = the extended passes sell only. `off` = regular hours only. Overnight (20:00-04:00 ET) is always sell-only; options, puts and core engines never trade outside 09:30-16:00 |
 | `ENGINES_OPTION_MIDDAY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / on = engine option trades open from the 12:00 ET run, and an option's time limit and days-to-expiry exit wait for it that day. `0` / off = options trade at every run. See "Midday options and close entries" below |
 | `ENGINES_CLOSE_ENTRY` | Owner Settings → Data & desks | Added 2026-12-22. Unset / off = Reversion's channel-low paper trial buys the next morning. `1` / on = it buys its shares at the 16:10 ET run on that day's finished bar; needs `ENGINES_EXTENDED=entries` |
+| `ENGINES_RUNIN_REREAD` | Owner Settings → Data & desks | Added 2026-12-30. Unset / on = an open run-in trade's sale day follows its report date at every run. `0` / off = the day set when it was bought. See "Run-ins follow the report date" below |
 | `ENGINES_CLOCK` | GitHub repo variable | Added 2026-12-07. Unset = the slot chain runs (`engines-clock.yml`: the 12:00 / 14:30 builds and the extended-hours passes). `off` = no slot is dispatched; the regular cron-job.org builds are unaffected |
 | `TRADE_POP` | Owner Settings → Research | Unset / on = every new engine trade (and every Top Picks trade) gets a stated chance of profit at entry and its outcome at the close, shown on Open picks with a Why and graded in the Chance of profit check (`docs/trade-pop.md`). Off = no new stamps. Changes no trade |
 | Owner controls | Strategy engines page → Controls; kill switch Owner Settings → Account limits → `OWNER_CONTROLS` | Stop new trades, Avoid (optionally closing open trades as `owner-avoid`), Watch closely, Flag a catalyst and the Risk dial, from the next Top Picks run. Off = nothing saved applies. See "Owner controls" below |
@@ -3063,6 +3064,40 @@ other report-date sources it is not a rules step, and the history test never
 passes it. No AI. Top Picks uses the same read (docs/top-picks.md "Report
 dates that disagree"). Test: `node scripts/report-dates-smoke.mjs` (run by
 engines-smoke).
+
+## Run-ins follow the report date (2026-12-30)
+
+An audit on December 28, 2026 found that the Earnings engine's run-in trades
+could be held through a report. The setup buys 4 to 9 sessions before a report
+and promises "always closed before the report", but the sale day (`exitBy`) was
+worked out once, when the trade opened. A company that then moved its report
+earlier would have reported while we still held. No run-in trade had opened yet.
+
+`lib/engines/report-reread.mjs` (`followReportDate`) now reads the stock's next
+report again at every run, before the exits are checked, for real trades, shadow
+trades and paper variants. The sale day is the earlier of the one set at entry
+and the one the newest date gives:
+
+| What changed | What the trade does |
+|---|---|
+| The report moves to an earlier day, or from after the close to before the open | The sale day moves up with it |
+| Another source names an earlier day ("Report dates that disagree" above) | The sale day moves up with it |
+| The report moves back later | The sale day goes back too, never past the first one |
+| Only the time of day is missing this run, or there is no date at all | Nothing |
+| The report is already out (its row is on file, or the next date is 45+ days later) | Sold at this run |
+
+It sells as `event-exit`, like before, at the first run of its sale day. The
+trade keeps the first day in `exitMove` and its card says that the report moved.
+
+It opens nothing and changes no entry, size, stop or target, so it is not a
+rules step: the engine's rule stays the same and is now kept. The Earnings
+engine's change log says it once. The history test knows every report date and
+never passes it. Straddles and event desk trades have their own sale days and
+are not touched. Limits: the overnight and pre-market price passes read no
+report dates, so a date that moves after the 16:10 ET run is seen at 10:00 ET
+the next session; and a move that none of our sources knows about cannot be
+seen. Switch: Owner Settings `ENGINES_RUNIN_REREAD` (on). No AI, no new request.
+Test: `node scripts/engines-runin-smoke.mjs` (run by engines-smoke).
 
 ## Webull settles the record (2026-12-11)
 
