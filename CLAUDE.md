@@ -516,6 +516,8 @@ Reuse these in `app-js.mjs` instead of drawing a new one-off:
 - **Owner pages** share one sub-tab style; the Unified Signal Engine lays out as a matrix; the Owner brief's changes carry a `kind` and `changesSince` (`lib/owner-market-brief.mjs`).
 - **Trading volume** keeps its legends in the chart headers (`.vol-head-legend`) and sets its own type sizes under `#page-pane-volume` in `polish-css.mjs`; `.vol-cal-cell` stays on the unscaled tokens.
 
+**Whole-screen pages (2026-12-28):** from 1,200 px up, every page fills the space beside the sidebar. It is one block, [`scripts/render/wide-pages-css.mjs`](scripts/render/wide-pages-css.mjs): it raises `--w-content` / `--w-shell`, keeps running text at 88 characters and stops scaled drawings at their old size, with `:where()` so any rule of a page's own still wins. A new page needs nothing special; give it no fixed width of its own. Switch: `PAGES_WIDE` (Owner Settings). **Top Picks score bars:** [`lib/score-bars.mjs`](lib/score-bars.mjs) (`scoreBarsFactory`, pasted into `app.js`) splits each pick's stored `total` into its four pillars, option cost and the market step, turned toward the trade; it reads the picks the Owner page already loaded, adds no request and changes no score. A new step in the score needs a part there, or it lands in "Market". Switch: `PICKS_SCORE_BARS`. Both switches live in [`lib/site-display.mjs`](lib/site-display.mjs) and take effect at the next full build. Tests: `node scripts/wide-pages-smoke.mjs`, `node scripts/score-bars-smoke.mjs`, and the two `-browser` files beside them.
+
 ### One rule per idea (site audit, 2026-10-26)
 
 The audit found the same question answered four different ways in four places.

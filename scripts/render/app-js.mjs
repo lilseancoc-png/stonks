@@ -45,6 +45,8 @@ import { unifiedSignalClientFactory } from './unified-signal-client.mjs';
 import { unifiedSignalDisplayFactory } from '../../lib/unified-signal-display.mjs';
 import { renderSinceLookJs } from './since-look-client.mjs';
 import { renderStateBoxJs } from './state-box.mjs';
+import { picksScoreBars } from '../../lib/site-display.mjs';
+import { scoreBarsFactory } from '../../lib/score-bars.mjs';
 import { renderWorkspaceBindings, renderWorkspaceHelpers } from './workspace-js.mjs';
 import { renderWayfindingBindings, renderWayfindingHelpers } from './wayfinding-js.mjs';
 import { renderSplitViewBindings, renderSplitViewHelpers } from './split-view-js.mjs';
@@ -159,6 +161,8 @@ ${currentNewsSentiment.toString()}
 ${validNewsFeedPayload.toString()}
   var marketAnalysis = (${marketAnalysisFactory.toString()})(function () { return { holidays: MARKET_HOLIDAYS, halfDays: MARKET_HALF_DAYS }; });
   var RISK_STACK = (${riskStackFactory.toString()})();
+  // Top Picks score bars (Owner page; score-bars.mjs). null = switched off.
+  var SCORE_BARS = ${picksScoreBars() ? `(${scoreBarsFactory.toString()})()` : 'null'};
   // One shock-to-move rule for the scenario paths and the What-if dials (source: lib/scenario-engine.mjs).
   var SCENARIO_IMPACT = (${scenarioImpactFactory.toString()})();
   // Insider cluster-buying rule (source: lib/insider-cluster.mjs), the same one the bake stamps on 13f.json.
@@ -46395,6 +46399,25 @@ ${renderBookRiskJs()}
       });
     }
   }
+  // What each score is made of, above the ideas. Reads only the picks this page
+  // already holds; hidden with no picks and beside the Risk map, a chart itself.
+  function renderScoreBars(picks){
+    var box = $('picks-score-bars');
+    if (!box) return;
+    var numbers = box.querySelector('.sb-numbers');
+    var html = SCORE_BARS && picks.length && VIEWS.viewMode('picks', PICKS_VIEW_EXTRAS) !== 'chart' ? SCORE_BARS.html(picks, !!(numbers && numbers.open)) : '';
+    if (box._html === html) return;
+    box._html = html;
+    box.hidden = !html;
+    box.innerHTML = html;
+    if (!box._bound){
+      box._bound = true;
+      box.addEventListener('click', function(ev){
+        var row = ev.target && ev.target.closest ? ev.target.closest('[data-sb-open]') : null;
+        if (row) openPickDetail(row.getAttribute('data-sb-open'));
+      });
+    }
+  }
   function renderPicks(keepView){
     bindPicksControls();
     bindPicksNav();
@@ -46408,6 +46431,7 @@ ${renderBookRiskJs()}
         '<span class="skel skel-block" style="height:118px"></span>' +
         '<span class="skel skel-block" style="height:118px"></span>' +
         '<span class="skel skel-block" style="height:118px"></span>';
+      renderScoreBars([]);
       if (summaryEl) summaryEl.innerHTML = '';
       if (empty) empty.hidden = true;
       return;
@@ -46444,6 +46468,7 @@ ${renderBookRiskJs()}
     var watchlistHtml = buildWatchlistGroupHtml();
     var picks = sortPicks(picksRaw, picksState.sort);
     picksState.sorted = picks;
+    try { renderScoreBars(picks); } catch (_){}
     if (eyebrow){
       var readyCount = picks.filter(function(p){ return pickDisplayDecision(p).ready; }).length;
       eyebrow.textContent = readyCount + ' ready · ' + (picks.length - readyCount) + ' watching · refreshed 11:00 & 15:30 ET';
