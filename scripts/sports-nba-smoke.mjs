@@ -305,3 +305,4 @@ await import('./sports-nba-official-smoke.mjs');
 await import('./sports-stale-line-smoke.mjs');
 await import('./sports-kalshi-props-smoke.mjs');
 await import('./sports-lines-board-smoke.mjs');
+await import('./sports-player-view-smoke.mjs');
