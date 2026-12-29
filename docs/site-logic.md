@@ -1305,6 +1305,18 @@ The headline supplies timeliness and disclosed transaction size; recent SEC fact
 
 Trade posture prioritizes dilution first, then debt/refinancing, then buyback support. A buyback authorization is not treated as completed repurchases.
 
+**One entry per deal (2026-12-29).** One bond sale makes many headlines: the plan, the order book, the pricing, the commentary. Added up, they counted the same money several times and took order books for money raised. `lib/raise-deals.mjs` now folds the headlines into deals, and the timeline and the risk desk read those:
+
+- A headline counts only when it reports the company's own deal. Left out: order books, stakes, insider sales, weekly buyback notices, redemptions and debt bought back, funds, tokenized shares, and a sale by another company the headline also names.
+- Rows of one company and kind within 14 days are one deal (60 days for "completes", 200 for the same buyback amount named again). A sale in euros or another money is its own deal.
+- The amount is the one from the latest step: closed, then priced, then planned. A size stated for stock and bonds together is not given to either.
+- State: `sold`, `announced` (shown apart, not in the bars), `talks` (no amount counted), `authorized` (a buyback limit, not shares bought) or `stopped`.
+- `CHECKED_DEALS` holds the few deals whose size no headline gave, each looked up by hand with a link to the SEC filing or the company's own release.
+- `collectRaiseDealRows` keeps every matching public headline of a build (`raises.universe.dealRows` in `ipo-credit.json`); the deals are rebuilt from the rows on each build, so a better rule also mends old rows. The licensed Owner-only news feed is never read here, since the page is public.
+- Display only. The grades, the Top Picks grader, the Valuation lab and the Briefs go on reading the scan's own rows (`events`, `capital-raises.json`), unchanged. No AI call. A file saved before this list shows the old headline view.
+- Limit: a deal no public headline named is missing.
+- Test: `node scripts/capital-raises-smoke.mjs` (also run by `npm run test:features-next`).
+
 ### Capital markets: IPOs and credit
 
 The second half of the same page. The composite combines:

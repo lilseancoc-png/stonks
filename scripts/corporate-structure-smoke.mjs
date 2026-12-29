@@ -1,11 +1,12 @@
 // Offline checks for the stock page's Leadership data (lib/corporate-structure/).
 // Run: node scripts/corporate-structure-smoke.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseOwnershipXml, samePerson, prettySecName, shareClassOf, parseDisplayName, parseEftsHits, officerTitle, prettyCompanyName, isEntityName, matchScore, foldName, tidyPersonName } from '../lib/corporate-structure/forms.mjs';
-import { foldFiling, holdingTotals } from '../lib/corporate-structure/holdings.mjs';
+import { foldFiling, holdingTotals, lineKey, upgradeLines, LINES_VERSION } from '../lib/corporate-structure/holdings.mjs';
 import { htmlToText, sliceProxy, slice20F, checkProxyFacts, hasInteger, hasPercent, hasName, PROXY_SCHEMA, extractProxyFacts, refersToAnnualReport, parseFilingIndex, annualReportExhibit, sliceAnnualReport, salvageJson, BOARD_ROLES, PROXY_SLICE_VERSION } from '../lib/corporate-structure/proxy.mjs';
 import { refreshCorporateStructure, readSubmissions, chooseFilings, needsReslice, errorCounts } from '../lib/corporate-structure/collector.mjs';
-import { buildCorporateViews, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
+import { buildCorporateViews, votesOf, buildCompanyView, voteMath, shareClasses, tidyTitle, companyKey, crossCheckCovered, isoDate } from '../lib/corporate-structure/assemble.mjs';
 import { leadershipSentences, leadershipRead, isBackground, applyEightKChanges, readLeadershipSentence, effectiveDate, EIGHTK_READ_VERSION } from '../lib/corporate-structure/eightk.mjs';
 import { insiderFromStructure } from '../lib/shadow-signals.mjs';
 import { form4Xml, fakeSec, fakeAi, TECH_CIK, SOCIAL_CIK, TECH_PROXY_HTML, TECH_PROXY_AI, SOCIAL_PROXY_AI } from './fixtures/corporate-structure.mjs';
@@ -52,6 +53,62 @@ t = holdingTotals(co.owners['0002000001']);
 ok(t.total === 125000, 'older filing does not overwrite newer holdings');
 ok(co.owners['0002000001'].roles.title === 'CEO' && co.owners['0002000001'].form3 === '2026-09-01', 'role stays newest; form 3 date kept');
 ok(co.owners['0002000001'].tx.length === 2 && co.owners['0002000001'].tx[0].code === 'S', 'transactions newest first');
+
+// --- numbered holdings stay apart (2026-12-29) -----------------------------------
+// NVDA Huang, Form 3 of 2026-12-02: ten lines, 811,175,412 shares. Six
+// numbered companies were one line, so 707,910,078 were kept.
+const HUANG = [['D', null, 69754918], ['I', 'By Trust', 467693547], ['I', 'By Irrevocable Trust', 31421011], ['I', 'By Irrevocable Remainder Trust', 109040602],
+  ...[6632667, 6632667, 30000000, 30000000, 30000000, 30000000].map((x, i) => ['I', 'By Limited Liability Company ' + (i + 1), x])];
+const formOf = (rows, o = {}) => parseOwnershipXml(form4Xml({ issuerCik: TECH_CIK, ownerCik: '0002000009', ownerName: 'HUANG EXAMPLE', officer: true, title: 'CEO', holdings: rows.map(([di, nature, post]) => ({ di, nature, post })), ...o }));
+const sumOf = (c) => holdingTotals(c.owners['0002000009']).total;
+{
+  const c = { owners: {} };
+  foldFiling(c, formOf(HUANG, { form: '3' }), { acc: 'H3', filed: '2026-12-02', form: '3' });
+  ok(Object.keys(c.owners['0002000009'].lines).length === 10 && sumOf(c) === 811175412, 'ten lines, all six numbered companies counted');
+  // The September Form 4 read afterwards adds nothing and changes nothing.
+  foldFiling(c, formOf(HUANG.map(([d, n, x]) => [d, n, x + 1])), { acc: 'H2', filed: '2026-09-18', form: '4' });
+  ok(sumOf(c) === 811175412, 'an older filing read later changes no line');
+  // A trust that ended is not in the newest filing: it goes, the others stay.
+  const grats = (list) => formOf([['D', null, 1000], ['I', 'By Spouse', 50], ...list.map(([n, x]) => ['I', 'By GRAT ' + n, x])]);
+  const g = { owners: {} };
+  foldFiling(g, grats([['25-1', 10], ['25-2', 20], ['26-1', 30]]), { acc: 'G1', filed: '2026-08-01', form: '4' });
+  ok(sumOf(g) === 1110, 'three GRATs kept apart');
+  foldFiling(g, grats([['25-2', 15], ['26-1', 30], ['26-2', 40]]), { acc: 'G2', filed: '2026-11-09', form: '4' });
+  ok(sumOf(g) === 1135 && !Object.keys(g.owners['0002000009'].lines).some((k) => /25 1/.test(k)), 'an ended GRAT leaves with the newest filing');
+  foldFiling(g, grats([['25-1', 10], ['25-2', 20]]), { acc: 'G0', filed: '2026-05-01', form: '4' });
+  ok(sumOf(g) === 1135, 'and an older filing does not bring it back');
+  // An amendment may list only the line it corrects.
+  foldFiling(g, formOf([['I', 'By GRAT 26-2', 45]], { form: '4/A' }), { acc: 'G3', filed: '2026-11-12', form: '4/A' });
+  ok(sumOf(g) === 1140, 'an amendment corrects its line and drops nothing');
+  ok(lineKey({ title: 'Common Stock', di: 'I', nature: 'By Trust (1)' }) === lineKey({ title: 'Common Stock', di: 'I', nature: 'By Trust' }), 'a footnote mark is not a number');
+  ok(lineKey({ title: 'Common Stock', di: 'I', nature: 'See Footnote', natureNote: 'Held by Trust 1 since 2019.' }) === lineKey({ title: 'Common Stock', di: 'I', nature: 'See footnote (2)', natureNote: 'Held by Trust 3 since 2020.' }), 'a bare footnote still keys on its words');
+}
+{
+  // Lines saved under the old keys: re-keyed, their filing queued once.
+  const old = { cik: TECH_CIK, owners: { '0002000009': { cik: '0002000009', filings: 2, tx: [{ acc: 'X', i: 0, code: 'S', date: '2026-11-22' }], roles: { officer: true }, last: '2026-12-02', lines: {
+    'common|D|': { title: 'Common Stock', cls: 'common', di: 'D', nature: null, note: null, shares: 69754918, asOf: '2026-11-22', filed: '2026-12-02', acc: 'H3' },
+    'common|I|by limited liability company': { title: 'Common Stock', cls: 'common', di: 'I', nature: 'By Limited Liability Company 6', note: null, shares: 30000000, asOf: '2026-11-22', filed: '2026-12-02', acc: 'H3' },
+    'common|I|by k': { title: 'Common Stock', cls: 'common', di: 'I', nature: 'By 401(k)', note: null, shares: 7, asOf: '2026-11-22', filed: '2026-10-02', acc: 'K1' } } } } };
+  const before = sumOf(old), tx = JSON.stringify(old.owners['0002000009'].tx);
+  ok(upgradeLines(old) === 2 && sumOf(old) === before && old.linesV === LINES_VERSION, 'old lines re-keyed, no share lost or added');
+  const o = old.owners['0002000009'];
+  ok(o.again.find((a) => a.acc === 'H3').numbered && !o.again.find((a) => a.acc === 'K1').numbered, 'numbered holdings are queued first; 401(k) is not a number');
+  ok(upgradeLines(old) === 0, 'once only');
+  foldFiling(old, formOf(HUANG, { form: '3' }), { acc: 'H3', filed: '2026-12-02', form: '3', linesOnly: true });
+  ok(sumOf(old) === 811175412 + 7, 'the second read brings back the five missing companies');
+  ok(o.filings === 2 && JSON.stringify(o.tx) === tx && o.roles.officer === true && o.last === '2026-12-02', 'and touches no trade, role or date');
+}
+
+{
+  // One voting figure a person; many holdings fold into one last line.
+  ok(votesOf({ pctVoting: 2.91, proxy: { votingPercent: 3.58 } }) === 3.58 && votesOf({ pctVoting: 2.91, proxy: { votingPercent: null } }) === 2.91 && votesOf({ pctVoting: null }) === null, 'the proxy vote figure wins on every view');
+  const client = readFileSync(new URL('./render/leadership-client.mjs', import.meta.url), 'utf8');
+  ok((client.match(/p\.pctVoting/g) || []).length === 1, 'the page reads a person\'s votes in one place');
+  const many = { symbol: 'EXT', cik: TECH_CIK, sub: { section16: true }, sweep: { at: '2026-12-02T00:00:00Z', through: '2026-12-02', pending: [] }, read: {}, owners: {} };
+  foldFiling(many, formOf([['D', null, 500], ...Array.from({ length: 14 }, (_, i) => ['I', 'By Trust ' + (i + 1), 100 + i])]), { acc: 'M1', filed: '2026-12-01', form: '4' });
+  const p = buildCorporateViews({ version: 2, companies: { EXT: many }, people: {} }, { nowMs: Date.parse('2026-12-03T00:00:00Z') }).EXT.people[0];
+  ok(p.holdings.lines.length === 12 && p.holdings.lines[11].how === '4 smaller holdings' && p.holdings.lines.reduce((a, l) => a + l.shares, 0) === p.holdings.total, 'the lines shown add to the total');
+}
 
 // --- proxy text and the fact checker -------------------------------------------
 const text = htmlToText(TECH_PROXY_HTML);
@@ -245,6 +302,26 @@ const resignNoRole = leadershipSentences("Item 5.02 On October 1, 2026, Ben Mone
 ok(resignNoRole.length === 0, 'a resignation without the seat after it is left as a note (no guessing)');
 // Budget stop keeps what it has and says why.
 const sec3 = fakeSec();
+{
+  // The one-time second read: the filing's text file, holding lines only.
+  const aged = structuredClone(state);
+  delete aged.companies.EXT.linesV;
+  const ada = aged.companies.EXT.owners['0002000001'];
+  const key = Object.keys(ada.lines).find((k) => /\|I\|/.test(k));
+  ada.lines[key] = { ...ada.lines[key], nature: 'By Trust 2' };
+  const secA = fakeSec();
+  const url = `https://www.sec.gov/Archives/edgar/data/900001/${ada.lines[key].acc.replace(/-/g, '')}/${ada.lines[key].acc}.txt`;
+  const body = '<SEC-DOCUMENT>\n<XML>\n' + form4Xml({ issuerCik: TECH_CIK, ownerCik: '0002000001', ownerName: 'Example Ada', officer: true, title: 'CEO', holdings: [{ post: 25000, di: 'D' }, { post: 40000, di: 'I', nature: 'By Trust 1' }, { post: 100000, di: 'I', nature: 'By Trust 2' }] }) + '\n</XML>';
+  const asked = [];
+  const fetchA = async (u, o) => { asked.push(String(u)); return String(u) === url ? new Response(body) : secA.fetchImpl(u, o); };
+  const short = await refreshCorporateStructure({ prior: aged, universe: ['EXT', 'EXS'], cikMap, fetchImpl: fetchA, nowMs: nowMs + 3_600_000, gapMs: 0, maxRequests: 60, ai: { enabled: false } });
+  ok(!asked.includes(url) && short.companies.EXT.owners['0002000001'].again?.length === 1, 'a short Top Picks run leaves the second read for later');
+  const read = await refreshCorporateStructure({ prior: short, universe: ['EXT', 'EXS'], cikMap, fetchImpl: fetchA, nowMs: nowMs + 7_200_000, gapMs: 0, ai: { enabled: false } });
+  const o = read.companies.EXT.owners['0002000001'];
+  ok(asked.filter((u) => u === url).length === 1 && !o.again && holdingTotals(o).indirect === 140000, 'a regular run reads it once and keeps both trusts');
+  assert.deepEqual([o.tx, o.roles, o.filings, o.last], [ada.tx, ada.roles, ada.filings, ada.last]); n++;
+  assert.deepEqual(insiderFromStructure(read, '2026-11-12T20:00:00Z'), insiderFromStructure(aged, '2026-11-12T20:00:00Z')); n++;
+}
 const capped = await refreshCorporateStructure({ universe: ['EXT', 'EXS'], cikMap, fetchImpl: sec3.fetchImpl, nowMs, gapMs: 0, maxRequests: 3 });
 ok(capped.lastRun.stoppedBy === 'build request budget' && sec3.calls.length === 3, 'stops at the request budget');
 // Keyless: no AI call, the document stays pending.

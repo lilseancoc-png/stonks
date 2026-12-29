@@ -147,7 +147,25 @@ const cycleClock = buildCycleTrail({ series, calendar: cal, months: 12 });
 ok('G4: the synthetic cycle trail has a year of points', cycleClock && cycleClock.points.length >= 12);
 const marketAnalysis = regime ? { builtAtIso: new Date(Date.now() - 3600e3).toISOString(), macroRegime: regime, scenarioEngine, cycleClock } : null;
 
+// Capital markets: two debt stories of one deal, an announced sale and a
+// buyback, folded by the build's own function (lib/raise-deals.mjs).
+const capNow = Date.now(), capDay = (d) => new Date(capNow - d * 86400000).toISOString();
+const capEvents = [
+  ['MSFT', 'debt', 4, 'Microsoft plans $5 billion bond sale', 5e9], ['MSFT', 'debt', 3, 'Microsoft prices $6 billion bond offering', 6e9],
+  ['MSFT', 'debt', 2, 'Microsoft bond sale drew $30 billion in orders', 30e9], ['NVDA', 'equity', 2, 'Nvidia announces $2 billion stock offering', 2e9],
+  ['AAPL', 'buyback', 5, 'Apple authorizes $10 billion share buyback', 10e9], ['AAPL', 'buyback', 4, 'Is Apple a buy after its $10 billion buyback plan?', 10e9],
+].map(([ticker, kind, ago, headline, amount]) => ({ ticker, kind, headline, amount, publishedAt: capDay(ago), day: capDay(ago).slice(0, 10) }));
+const capNames = { MSFT: 'Microsoft Corporation', NVDA: 'NVIDIA Corporation', AAPL: 'Apple Inc.' };
+const capQ = (() => { const d = new Date(capNow); return `${d.getUTCFullYear()}Q${Math.floor(d.getUTCMonth() / 3) + 1}`; })();
+const capFold = build.icRaiseDeals({ events: capEvents, chains: Object.fromEntries(Object.entries(capNames).map(([k, name]) => [k, { fundamentals: { name } }])), tickers: Object.keys(capNames), curKey: capQ });
+const capMine = capFold.deals.filter((d) => capEvents.some((e) => e.ticker === d.ticker && Math.abs(Date.parse(e.publishedAt) - Date.parse(d.publishedAt)) < 6 * 86400000));
+const capRaises = { builtAtIso: capDay(0), events: capEvents.map((e) => ({ ...e, name: capNames[e.ticker], headlineAmount: e.amount, link: 'https://example.com/story' })) };
+const capIpo = (deals) => ({ builtAtIso: capDay(0), raises: { universe: { events: capEvents, ...(deals ? { deals } : {}) } }, ipos: { byQuarter: [] } });
+
+const shippedHasDeals = (await readFile(resolve(ROOT, 'app.js'), 'utf8')).includes('capDealNote');
 const synthetic = new Map([
+  ['capital-raises.json', capRaises],
+  ['ipo-credit.json', capIpo(capMine)],
   ['valuation-bands.json', valuationBands],
   ['earnings-tracker.json', tracker],
   ...(f13Synthetic ? [['13f.json', f13Synthetic]] : []),
@@ -210,8 +228,37 @@ try {
       ok(`F6 ${width}: the AAPL cluster card shows on Who owns what`, clusters === 1, 'cards=' + clusters);
       const text = clusters ? await s.page.locator('.f4-clusters').innerText() : '';
       ok(`F6 ${width}: the card names three insiders`, /3 insiders/.test(text), text.slice(0, 120));
+      // A manager's biggest moves open on a click or a tap, not only on hover.
+      const row = s.page.locator('details.f13mv-item').first();
+      if (await row.count()) {
+        const before = await row.locator('.f13mv-more').isVisible();
+        await row.locator('summary').click();
+        const more = await row.locator('.f13mv-more').innerText();
+        ok(`f13 ${width}: a manager's row opens its biggest moves`, !before && /largest/.test(more) && !/largest —/.test(more), more.slice(0, 140));
+      }
       const problems = await pageProblems(s);
       ok(`f13 ${width}: clean page`, problems.length === 0, problems.join(' | '));
+      await s.context.close();
+    }
+    // Public: Capital markets counts a deal once, at the size it sold for.
+    // The harness serves the committed app.js, which trails until the next build.
+    if (!shippedHasDeals && width === 390) console.log('NOTE shipped app.js trails its renderer (one entry per deal); the next build regenerates it');
+    for (const folded of shippedHasDeals ? [true, false] : [false]) {
+      synthetic.set('ipo-credit.json', capIpo(folded ? capMine : null));
+      const s = await openTab(browser, server.base, { width, tab: 'capital-raises' });
+      await settle(s.page, 1500);
+      const kpis = (await s.page.locator('.cap-tl-kpis').innerText()).replace(/\s+/g, ' ');
+      const mix = (await s.page.locator('.cr-mix').innerText()).replace(/\s+/g, ' ');
+      if (folded) {
+        ok(`capital ${width}: one deal, once, at the priced size; an announced sale stands apart`, /Raised \$6\.00B plus \$2\.00B announced, not confirmed sold/.test(kpis) && /Buybacks approved \$10\.00B/.test(kpis), kpis);
+        ok(`capital ${width}: the desk counts deals too`, /1 \$6\.00B stated/.test(mix) && /1 \$10\.00B stated/.test(mix), mix);
+        const text = await s.page.locator('#cap-timeline-root').innerText();
+        ok(`capital ${width}: a deal says how many headlines it came from`, /one deal, 3 headlines/.test(text) && !/drew \$30 billion/.test(text), text.slice(0, 200));
+      } else {
+        ok(`capital ${width}: a stored file without the list still shows the headlines`, /Raised \(stated\)/.test(kpis) && !/approved/.test(kpis), kpis);
+      }
+      const problems = await pageProblems(s);
+      ok(`capital ${width}: clean page`, problems.length === 0, problems.join(' | '));
       await s.context.close();
     }
     // Public: Earnings results by-sector scorecard.

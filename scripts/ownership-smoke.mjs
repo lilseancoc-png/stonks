@@ -14,6 +14,10 @@ const { data, f, map, chains, raw } = ownershipFixture(), model = ownershipExplo
 const fund = data.perFirm['Atlas Capital'];
 assert.equal(fund.holdings.filter(r => !r.isExit).length, 94, 'all holdings retained, beyond top 20');
 assert.equal(model.positions(data, { query: 'Small unchanged 89' }).length, 1);
+// "SEC filing" opens the readable filing page, not the raw cover file.
+assert.equal(model.filingPage('https://www.sec.gov/Archives/edgar/data/1350694/000135069426000004/primary_doc.xml'), 'https://www.sec.gov/Archives/edgar/data/1350694/000135069426000004/0001350694-26-000004-index.html');
+assert.equal(model.filingPage('https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm'), 'https://www.sec.gov/Archives/edgar/data/1/000000000126000002/report.htm', 'a readable page stays');
+assert.equal(model.filingPage(null), null);
 assert.equal(model.positions(data, { query: '$atls', type: 'stock' }).length, 2);
 const shortTicker = { perFirm: { Test: { holdings: [{ ticker: 'A', name: 'Agilent', cusip: '1', type: 'stock', valueNow: 1 }, { ticker: 'B', name: 'Atlas', cusip: '2', type: 'stock', valueNow: 1 }] } } };
 assert.equal(model.positions(shortTicker, { query: 'A' }).length, 1, 'known short tickers do not match every issuer name');
