@@ -24,6 +24,8 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 
 ### Changed
 
+- On phones, NBA and player tabs fit in two rows. Rankings and Props have one-tap filters, larger text and more room for players. The Other menu keeps its arrow beside the label.
+
 - NBA Rankings adds player photos and team logos, marks a pass when no standard PrizePicks line qualifies, and puts the full analysis and track record behind expandable controls.
 
 - Give Mingstreet Sports its own Vercel site, Discord session, owner controls and AI connector. Move the five Sports pages and their API off Stocks while preserving saved entries.
@@ -48,12 +50,28 @@ Categories: **Added** (new features), **Changed** (changes to existing behavior)
 - Clear retired Sports links and empty Sports workspaces from Stocks. Keep valid saved windows.
 - Restore Sports links after a Discord retry and hide cached boards when owner access expires.
 
+## 2026-12-30
+
+### Changed
+- **New picks no longer wait for producer prices** (Owner's yes on build 39 of the December build list): Top Picks held every new pick for the two sessions before a producer price report, but one-day S&P 500 options priced only 2 to 7% more for that day from 2022 to 2026, against 20 to 36% for inflation, Fed and jobs days, whose waits stay. In 2026 the gate held 87 of 244 sessions at 11:00 ET; without this report it is 71. Grades, the spread choice and the market tape are unchanged, the AI grader still sees the report on its calendar, and each run, pick and trade keeps what the old rule would have done. New trades carry a dated Track Record divider. Owner Settings `PICKS_PPI_WAIT` brings the wait back. No new AI call. (#1145)
+- **The Macro engine only logs the event desk's reaction trade** (same yes): after an inflation or jobs surprise the desk still writes its SPY idea down at its price and scores it at 11:00 ET the next day, but the engine no longer buys it, because it could only buy at 11:00 ET, after most of the move. Replayed on past reports it won 1 of 10, which is too few to prove it loses, so the log goes on. A dated rules step on Macro with a rule card; protective puts are untouched. Owner Settings `ENGINES_REACTION_LOG_ONLY` (off trades it again). $0 AI. (#1145)
+
+### Fixed
+- **The audit's public log no longer prints two averages of the Owner-only record** ($0; no pick, grade or engine reads them): the model-against-real-fills check printed the average modeled and the average real result per trade, because their names missed the rule of 2026-12-23 that keeps results out of that log. They stay in the Owner's report, and a test now fails on any such number under another name. The count of journal calls marked right leaves the log too, and the log guard also hides a stock written as `$AAA`. (#1180)
+
+### Docs
+- Owner Settings states the measured extra cost of the Briefs on Sonnet 5.6, about $0.05 a trading day; it said $0.03. (#1180)
+
 ## 2026-12-29
 
 ### Added
 
 - **NBA player pages offer the Card view too** (#1191, Mingstreet Sports, Owner-only, $0 AI, no new data request). The NBA page stays the default and does not change: the Classic / Card view switch sits above it, NBA's choice is saved apart from the other sports, and "Player cards" on the NBA page opens the first player with a posted line. What it adds there: the opponent's place at allowing the stat over every past game, everyone with a posted line down the side, minutes under each bar, a last-10 hit rate on every stat, last season's hit rate, each book's price and the books' fair chance side by side, and any team and season in the opponent panel.
 - **Sports player pages have an optional Card view** for NFL, MLB and soccer (Mingstreet Sports, Owner-only, $0 AI, no new data request): one screen with the slate's players down the side, one stat against its posted line, the last games as bars with the opponent's place at allowing that stat, hit rates (seasons, vs the next opponent, last 5 / 10 / 20), every stored book price, and what the opponent allows by position. Turn it on with "Player cards" on a sport's page or the Classic / Card view switch on a player; Classic stays the default, the choice is kept on the device, and NBA keeps its own workspace. (#1188)
+
+### Changed
+
+- **The sign-in check for connecting an AI app is tightened** on both sites (mingstreet.app and Mingstreet Sports). Apps that are already connected and website sign-ins stay signed in. No pick, trade or data read changes; $0 AI.
 
 ### Fixed
 

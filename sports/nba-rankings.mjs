@@ -1,6 +1,6 @@
 // Serialized by render.mjs. Use the server's tier, never a rounded percentage,
 // to decide which standard lines qualify. Other markets have different payouts.
-export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHtml, time, selectHtml, lists, tiers }) {
+export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHtml, time, selectHtml, quickTabs, lists, tiers }) {
   const notes = {
     goblin: 'Lower payout. Check the multiplier in the app.',
     demon: 'Higher payout. Check the multiplier in the app.',
@@ -36,7 +36,7 @@ export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHt
     const flags = [p.injury?.status, p.stale_risk && p.tier !== 'check_line' && 'Check line',
       p.price_assumed && p.tier !== 'price_assumed' && 'Price assumed'].filter(Boolean);
     const detail = [(price || pickem) && book, pickem && p.need != null && pct(p.need) + ' needed',
-      !price && p.push > 0 && 'Excl. ties', standard && p.book_count && p.book_count + (p.book_count === 1 ? ' book' : ' books')].filter(Boolean).join(' · ');
+      !price && p.push > 0 && 'Excl. ties', standard && p.book_count && p.book_count + (p.book_count === 1 ? ' book' : ' books')].filter(Boolean);
     return { value, label, detail, flags };
   }
 
@@ -55,7 +55,7 @@ export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHt
       flags.map(f => '<span class="sp-tag sp-tag-tough">' + esc(f) + '</span>').join('') +
       '<small>' + esc(matchup) + '</small></div></div>' +
       '<div class="nb-rank-value' + (positive ? ' is-good' : '') + '"><b>' + esc(value) + '</b><span>' + esc(label) + '</span>' +
-      (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div></div>' +
+      (detail.length ? '<small>' + detail.map(text => '<span>' + esc(text) + '</span>').join('<span class="nb-long"> · </span>') + '</small>' : '') + '</div></div>' +
       (analysis ? '<details class="nb-rank-why"><summary>Details</summary>' + analysis + '</details>' : '') + '</li>';
   }
 
@@ -74,7 +74,8 @@ export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHt
   function render(B, filter = 'all', back, record, warnings) {
     const active = lists.filter(([key]) => key === 'player' || key === filter || B.lists?.[key]?.length);
     const options = [['all', 'All markets'], ...active.map(([key, title]) => [key, title])];
-    const controls = selectHtml('data-sp-bb-list', 'Market', options, filter);
+    const quick = [['all', 'All'], ['player', 'PrizePicks'], ['moneyline', 'Moneylines']].filter(([key]) => options.some(([k]) => k === key));
+    const controls = quickTabs('Market', quick, filter, selectHtml('data-sp-bb-list', 'Market', options, filter));
     return '<div class="nb-rankings"><div class="nb-rank-tools">' + controls +
       '<span class="sp-muted">' + esc(B.date) + ' · ' + esc(time(B.generated_utc)) + '</span>' + back +
       '<button type="button" class="sp-retry" data-sp-bb-copy>Copy summary</button><span role="status" data-sp-bb-copied></span></div>' +
@@ -99,7 +100,7 @@ export function nbaRankings({ escape: esc, pct, odds, playerLink, logo, aiNoteHt
         const m = metrics(p);
         const book = p.book_name || p.book;
         const name = book && p.label.endsWith(' at ' + book) ? p.label.slice(0, -book.length - 4) : p.label;
-        lines.push([name, m.value, m.detail, m.label, ...m.flags].filter(Boolean).join(' · '));
+        lines.push([name, m.value, ...m.detail, m.label, ...m.flags].filter(Boolean).join(' · '));
       }
     }
     return lines.join('\n');
