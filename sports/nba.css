@@ -338,7 +338,7 @@ body[data-active-tab="sports-nba"] nav a[aria-current] { background:var(--accent
     padding:0 3px; font:inherit; font-size:clamp(12px,3.4vw,14px); font-weight:600; cursor:pointer;
     color:var(--muted-strong); background:var(--nb-panel); border:1px solid var(--border); border-radius:9px;
   }
-  #sports-nba-root .nb-quick .nb-quick-more { position:relative; flex-basis:0; min-width:54px; overflow-wrap:anywhere; line-height:1.15 }
+  #sports-nba-root .nb-quick .nb-quick-more { position:relative; flex-basis:0; min-width:4.75em; text-align:center; overflow-wrap:anywhere; line-height:1.15 }
   #sports-nba-root .nb-quick-more > span { display:inline }
   #sports-nba-root .nb-quick-more .sp-field { display:contents }
   #sports-nba-root .nb-quick-more .sp-field span { position:absolute; clip-path:inset(50%); width:1px }

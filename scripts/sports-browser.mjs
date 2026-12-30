@@ -818,10 +818,15 @@ try {
           const box = await first.boundingBox();
           assert(box.y + box.height <= 667, 'First player fits on a phone at ' + (box.y + box.height));
           const viewport = page.viewportSize();
-          await page.setViewportSize({ width: 320, height: 670 });
-          assert(await first.locator('td:nth-child(5)').evaluate(el => el.getBoundingClientRect().right <= innerWidth), 'The line is visible beside the stat at 320px');
+          for (const w of [320, 390, 430]) {
+            await page.setViewportSize({ width: w, height: 670 });
+            assert(await first.locator('td:nth-child(5)').evaluate(el => el.getBoundingClientRect().right <= innerWidth), 'The line is visible beside the stat at ' + w);
+            assert(await page.locator(NR + '.nb-quick-more > span').evaluate(el =>
+              el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)) && el.getBoundingClientRect().right <= innerWidth),
+            'The Other label and arrow fit together at ' + w);
+            checks += 2;
+          }
           await page.setViewportSize(viewport);
-          checks++;
           const filters = page.locator(NR + '[data-nb-filters]');
           await filters.click();
           await page.locator(NR + '[data-sp-ln-offer]').selectOption('standard');
