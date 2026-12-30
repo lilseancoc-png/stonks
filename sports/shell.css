@@ -1,0 +1,67 @@
+/* One purple palette for every tab and the sign-in card. nba.css repeats the
+   same values for its own tab, so change a color in both files. */
+:root {
+  color-scheme: light;
+  --bg:#f3f6f7; --surface:#fff; --surface-2:#f4f7f9; --border:#dce4e7; --border-strong:#b8c8ce;
+  --text:#182832; --muted:#5a6b76; --muted-strong:#435661; --accent:#7642aa; --accent-soft:#f1e8fc;
+  --info:#175ab1; --pos:#00734f; --neg:#b32643; --warn:#945000;
+  --text-strong:var(--text); --line:var(--border); --r-2:8px;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#101013; --surface:#18181d; --surface-2:#202026; --border:#32323c; --border-strong:#484756;
+  --text:#f6f5fa; --muted:#aaa9b8; --muted-strong:#c5c4d0; --accent:#c39af9; --accent-soft:#31253f;
+  --info:#91c9ff; --pos:#62dfab; --neg:#ff8c98; --warn:#ffd085;
+}
+* { box-sizing:border-box }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+[hidden] { display:none !important }
+body { margin:0; background:var(--bg); color:var(--text) }
+a { color:var(--accent) }
+button,select,input,textarea { color:inherit; font:inherit; background:var(--surface); border:1px solid var(--border-strong); border-radius:7px; padding:6px 10px }
+button,select { cursor:pointer }
+button:disabled { cursor:default; opacity:.6 }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+.frame { width:min(1380px,94%); margin-inline:auto }
+.mast { background:var(--surface); border-bottom:1px solid var(--border) }
+.mast .frame,.brand,nav,nav a { display:flex; align-items:center; gap:8px }
+.mast .frame { padding-block:16px; flex-wrap:wrap }
+.brand { color:var(--text); font-size:20px; font-weight:700; letter-spacing:-.8px; margin-right:auto; text-decoration:none; gap:5px }
+.brand strong { color:var(--accent) }
+.brand img { margin-right:4px }
+.mast button,dialog button { font-weight:600; font-size:13px }
+nav { margin:20px 0; flex-wrap:wrap }
+nav a,.login { font-size:14px; font-weight:650; text-decoration:none; padding:10px 14px; border-radius:9px; color:var(--muted-strong) }
+nav svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.65 }
+nav a:hover,.mast button:hover { color:var(--accent); background:var(--accent-soft) }
+nav a[aria-current] { background:var(--accent-soft); color:var(--accent) }
+.login { background:var(--accent); color:var(--surface) }
+.gate,.page-pane,dialog { padding:clamp(16px,2.4vw,36px); background:var(--surface); border:1px solid var(--border); border-radius:16px; color:inherit }
+.gate { max-width:490px; margin:14vh auto 0; box-shadow:0 12px 40px #08242f09; border-top:4px solid var(--accent) }
+.eyebrow { color:var(--accent); text-transform:uppercase; font-weight:750; font-size:12px; letter-spacing:.1em; margin:0 0 8px }
+.login { display:inline-block; margin-top:10px }
+h1 { font-size:clamp(25px,3vw,34px); margin:0; line-height:1.2; letter-spacing:-.04em }
+.use-intro,#status { color:var(--muted-strong); margin:8px 0 20px; max-width:80ch }
+.page-pane { margin-bottom:40px }
+dialog { width:min(94%,640px); max-height:85vh }
+dialog::backdrop { background:#07101aaa }
+dialog form { float:right }
+dialog h2 { margin:0 }
+.settings-actions { display:flex; flex-wrap:wrap; gap:8px }
+#switches details { padding-block:12px; font-size:14px }
+#switches summary { cursor:pointer; font-weight:600 }
+#switches ol { padding-left:20px }
+#switches li { margin-block:8px; overflow-wrap:anywhere }
+.setting { display:flex; align-items:flex-start; gap:8px; padding-block:12px; border-top:1px solid var(--border) }
+.setting label { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600 }
+dialog input { margin:0 10px 0 0; accent-color:var(--accent) }
+dialog small { display:block; font-weight:400; color:var(--muted); margin:5px 0 0 24px }
+@media(max-width:620px) {
+  .brand { font-size:17px; width:100% }
+  .mast .frame { padding-block:10px }
+  nav { gap:4px; margin:12px 0 }
+  nav a { font-size:13px; padding:8px 10px; gap:4px }
+  nav svg { width:16px; height:16px }
+  .page-pane { padding:14px 10px }
+}

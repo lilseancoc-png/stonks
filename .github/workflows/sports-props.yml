@@ -15,7 +15,7 @@ name: Sports prop picks
 # writes short reason paragraphs from the numbers each best bet, issued pick,
 # game-day card, book study and Sleeper flag already shows, only when those
 # numbers change (lib/sports/ai-notes.mjs). Hard cap $0.25 an ET day
-# (SPORTS_AI_MAX_USD), inside the site's daily AI budget; off with the Owner
+# (SPORTS_AI_MAX_USD), on the separate Sports ledger; off with the Owner
 # Settings switch SPORTS_AI_NOTES. No key = template reasons only.
 on:
   schedule:
@@ -46,10 +46,10 @@ jobs:
       - run: npm run test:sports-props
       - name: Record pregame picks
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.SPORTS_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.SPORTS_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.SPORTS_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.SPORTS_R2_BUCKET }}
           PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
           SPORTS_NBA_SLIM: ${{ vars.SPORTS_NBA_SLIM }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

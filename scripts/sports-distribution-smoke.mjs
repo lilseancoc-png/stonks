@@ -48,7 +48,8 @@ ok(lines.includes(12.5) && lines.every((l) => l % 1 === 0.5) && lines.length <= 
 const yards = ladderLines(Array.from({ length: 30 }, (_, i) => 20 + i * 5), []);
 ok(yards.every((l) => (l + 0.5) % 10 === 0) && yards.length <= DIST.maxLines, 'yards: round steps (9.5, 19.5 ...)');
 const H = hitLadder([10, 12, 15, 12, 9], [10, 12], [11.5, 12]);
-near(H.rows[0].over.last10, 0.6, 'over 11.5 in 3 of 5'); ok(H.rows[1].pushes.last10 === 2 && H.rows[1].over.last10 === 0.2, 'a whole line: pushes counted apart, not as overs');
+near(H.rows[0].over.last10, 0.6, 'over 11.5 in 3 of 5'); ok(H.rows[1].pushes.last10 === 2, 'a whole line: ties counted apart'); near(H.rows[1].over.last10, 0.333, 'and left out of the share: over 12 in 1 of the 3 games that did not tie');
+ok(hitLadder([12, 12], [], [12]).rows[0].over.last10 === null, 'only ties: no share');
 ok(H.games.season === 2, 'season column');
 
 // ---- swing tag against the model's usual spread -------------------------------
@@ -310,7 +311,7 @@ ok(/'distribution'/.test(http.match(/const GET_OPS = [^\n]+/)[0]) && /'distribut
 ok(/name: "sports_distribution"/.test(read('../lib/mcp/sports-books-tools.mjs')) && /sports_distribution/.test(read('../docs/mcp.md')), 'MCP tool and its docs row');
 ok(/distributions\|distribution-record/.test(read('../lib/mcp/read-only-store.mjs')), 'the MCP reader may read both records');
 const settings = read('../lib/owner-settings.mjs');
-ok(/key: "SPORTS_DISTRIBUTIONS", scope: "site"/.test(settings) && /SPORTS_DISTRIBUTIONS: "0"/.test(settings) && /"SPORTS_DISTRIBUTIONS"/.test(read('../api/auth/[action].js')), 'Owner Settings site switch');
+ok(/key: "SPORTS_DISTRIBUTIONS", scope: "site"/.test(settings) && /SPORTS_DISTRIBUTIONS: "0"/.test(settings) && /"SPORTS_DISTRIBUTIONS"/.test(read('../sports/api/auth/[action].js')), 'Owner Settings site switch');
 const scan = read('./refresh-sports-props.mjs');
 ok(/SITE_KEYS = \[[^\]]*'SPORTS_DISTRIBUTIONS'/.test(scan) && /freezeDistributions\(/.test(scan), 'the props scan freezes the curves');
 ok(/updateDistributionRecord\(/.test(read('../lib/sports/ingest.mjs')) && /SITE_KEYS = \[[^\]]*'SPORTS_DISTRIBUTIONS'/.test(read('./sports-ingest.mjs')), 'the data job grades them');

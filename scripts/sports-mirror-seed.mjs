@@ -6,6 +6,7 @@
 //   git clone https://github.com/enkday/prizepicks-data-mirror /tmp/mirror
 //   node --env-file=r2.env scripts/sports-mirror-seed.mjs --mirror /tmp/mirror
 //   node scripts/sports-mirror-seed.mjs --mirror /tmp/mirror --store DIR   (a local copy of the records)
+//   ... --sport mlb   (one sport; without it nba and nfl)
 //
 // It matches each pregame standard line to a stored game (both teams, start
 // within 10 minutes) and player (name among the players whose last stored
@@ -27,6 +28,7 @@ import { MODEL_SPECS } from '../lib/sports/models.mjs';
 import { teamCode } from '../lib/sports/prop-sources.mjs';
 import { playerFor } from '../lib/sports/props.mjs';
 import { foldName } from '../lib/sports/read.mjs';
+import { MLB_TEAM_NAMES } from '../lib/sports/mlb-statsapi.mjs';
 import { localDate } from '../lib/sports/time.mjs';
 import { MIRROR_SOURCE, MIRROR_FIELDS, mirrorSeedPath } from '../lib/sports/mirror-seed.mjs';
 
@@ -38,15 +40,19 @@ export const MIRROR_STATS = Object.freeze({
     'Pts+Rebs+Asts': 'pra', 'Pts+Rebs': 'pts_reb', 'Pts+Asts': 'pts_ast', 'Rebs+Asts': 'reb_ast', 'Blks+Stls': 'blk_stl' },
   nfl: { 'Pass Yards': 'passing_yards', Receptions: 'receptions', 'Rush Yards': 'rushing_yards', 'Receiving Yards': 'receiving_yards', 'Pass Completions': 'completions',
     'Pass Attempts': 'attempts', 'Rush Attempts': 'carries', 'Rush+Rec Yds': 'rush_rec_yards', 'Pass+Rush Yds': 'pass_rush_yards' },
+  mlb: { Hits: 'hits', 'Total Bases': 'total_bases', Runs: 'runs', RBIs: 'rbis', 'Hitter Strikeouts': 'batter_strikeouts', Walks: 'walks', 'Hits+Runs+RBIs': 'hits_runs_rbis', 'Hits+Runs+RBIS': 'hits_runs_rbis',
+    'Pitcher Strikeouts': 'pitcher_strikeouts', 'Pitching Outs': 'pitching_outs', 'Hits Allowed': 'hits_allowed', 'Earned Runs Allowed': 'earned_runs', 'Walks Allowed': 'walks_allowed', 'Pitches Thrown': 'pitches_thrown' },
 });
 // Mirror team codes that differ from the stored ids.
-const FIXED = { nba: { SAS: 'sa', GSW: 'gs', NOP: 'no', NYK: 'ny', UTA: 'utah', WAS: 'wsh', PHX: 'phx', BKN: 'bkn' }, nfl: { LAR: 'la', WAS: 'was', JAC: 'jax' } };
+const FIXED = { nba: { SAS: 'sa', GSW: 'gs', NOP: 'no', NYK: 'ny', UTA: 'utah', WAS: 'wsh', PHX: 'phx', BKN: 'bkn' }, nfl: { LAR: 'la', WAS: 'was', JAC: 'jax' }, mlb: {} };
 const FULL = {
   nba: ['atl|Atlanta Hawks','bkn|Brooklyn Nets','bos|Boston Celtics','cha|Charlotte Hornets','chi|Chicago Bulls','cle|Cleveland Cavaliers','dal|Dallas Mavericks','den|Denver Nuggets','det|Detroit Pistons','gs|Golden State Warriors','hou|Houston Rockets','ind|Indiana Pacers','lac|Los Angeles Clippers','lal|Los Angeles Lakers','mem|Memphis Grizzlies','mia|Miami Heat','mil|Milwaukee Bucks','min|Minnesota Timberwolves','no|New Orleans Pelicans','ny|New York Knicks','okc|Oklahoma City Thunder','orl|Orlando Magic','phi|Philadelphia 76ers','phx|Phoenix Suns','por|Portland Trail Blazers','sa|San Antonio Spurs','sac|Sacramento Kings','tor|Toronto Raptors','utah|Utah Jazz','wsh|Washington Wizards'],
   nfl: ['ari|Arizona Cardinals','atl|Atlanta Falcons','bal|Baltimore Ravens','buf|Buffalo Bills','car|Carolina Panthers','chi|Chicago Bears','cin|Cincinnati Bengals','cle|Cleveland Browns','dal|Dallas Cowboys','den|Denver Broncos','det|Detroit Lions','gb|Green Bay Packers','hou|Houston Texans','ind|Indianapolis Colts','jax|Jacksonville Jaguars','kc|Kansas City Chiefs','lv|Las Vegas Raiders','lac|Los Angeles Chargers','la|Los Angeles Rams','mia|Miami Dolphins','min|Minnesota Vikings','ne|New England Patriots','no|New Orleans Saints','nyg|New York Giants','nyj|New York Jets','phi|Philadelphia Eagles','pit|Pittsburgh Steelers','sea|Seattle Seahawks','sf|San Francisco 49ers','tb|Tampa Bay Buccaneers','ten|Tennessee Titans','was|Washington Commanders'],
+  mlb: Object.entries(MLB_TEAM_NAMES).map(([code, name]) => code + '|' + name),
 };
 // Short names the mirror also uses.
-const ALIASES = { nba: ['lac|LA Clippers', 'lal|LA Lakers'], nfl: ['la|LA Rams', 'lac|LA Chargers'] };
+const ALIASES = { nba: ['lac|LA Clippers', 'lal|LA Lakers'], nfl: ['la|LA Rams', 'lac|LA Chargers'], mlb: ['ath|Oakland Athletics'] };
+const FILES = { nba: 'nba-today', nfl: 'nfl', mlb: 'mlb' };
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 
 export function teamOf(sport) {
@@ -110,7 +116,7 @@ export function seedFromSnapshots({ sport, snapshots, games, rows, players }) {
 }
 
 function readSnapshots(mirror, sport) {
-  const file = 'data/prizepicks-' + (sport === 'nba' ? 'nba-today' : 'nfl') + '.json';
+  const file = 'data/prizepicks-' + FILES[sport] + '.json';
   const git = (args) => execFileSync('git', args, { cwd: mirror, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const commits = git(['log', '--reverse', '--format=%H %cI', '--', file]).split('\n').filter(Boolean);
   const out = [];
