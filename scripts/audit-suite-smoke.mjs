@@ -271,7 +271,7 @@ await t("coverage: reads are booked to the check that made them", async () => {
   assert.equal(normalizeDataKey("picks-run-{DATE}.json"), "picks-run-<date>.json");
   assert.equal(endpointIdOf("/.well-known/oauth-authorization-server"), "/api/auth/mcp-meta");
   assert.equal(endpointIdOf("/api/data/manifest.json"), "/api/data");
-  assert.equal(endpointIdOf("/mcp/sports"), "/api/auth/mcp", "the Sports MCP address is the MCP function");
+  assert.notEqual(endpointIdOf("/mcp/sports"), "/api/auth/mcp", "the market site cannot serve Sports");
 });
 await t("coverage map: inventory, live and test touches, earlier runs, never", async () => {
   const at = "2026-12-01T02:00:00.000Z", before = "2026-11-28T02:00:00.000Z", stale = "2026-10-01T02:00:00.000Z";
@@ -370,6 +370,20 @@ await t("the paper book's dollar sizes and the record's win rate stay out of the
   // book and the stress total must go under a key that ends in Usd.
   const src = await readFile(new URL("../lib/audit/store.mjs", import.meta.url), "utf8");
   for (const m of src.matchAll(/([A-Za-z0-9_]+): (?:b\.[a-z0-9_]+_usd\b|worstLoss\b)/g)) assert.match(m[1], /Usd$/, m[0]);
+});
+await t("the record's average results stay out of the public log too", async () => {
+  // The fixture's record has an average modeled and an average real result.
+  assert.deepEqual(results["bias.model-vs-real"].counts, { modelPct: -3.3, realPct: -16.7, realFills: 30 });
+  assert.ok(!("right" in results["psych.journal"].counts), "how many journal calls were right is said in the report only");
+  const text = publicLines(report).join("\n");
+  assert.match(text, /^\w+ +bias\.model-vs-real {2}realFills=30$/m);
+  assert.ok(!/3\.3\b|16\.7\b|\bright=/.test(text), text);
+  // A count that is not a whole number is an age or our AI spend; anything
+  // else is a result, and its key must end in Usd, Pct or Rate.
+  const src = await readFile(new URL("../lib/audit/store.mjs", import.meta.url), "utf8");
+  const rounded = [...src.matchAll(/counts(?: = |: )\{([^}]*)\}/g)].flatMap((m) => [...m[1].matchAll(/([A-Za-z0-9_]+): round\(/g)].map((x) => x[1]));
+  assert.ok(rounded.length >= 7, `found ${rounded.length}`);
+  for (const k of rounded) assert.ok(/(?:Usd|Pct|Rate|Days|Hours|HoursAgo)$/.test(k) || k === "avg10", `${k} would print in the public log`);
 });
 await t("markdown lists failures first with their items", () => {
   const m = reportMarkdown(report);

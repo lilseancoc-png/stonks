@@ -189,21 +189,23 @@ const authQuery = { client_id: clientId, redirect_uri: REDIRECT, response_type: 
   assert.equal(badResource.headers.location, undefined);
 }
 
+const consentOf = (r) => decodeURIComponent(/consent=([^"]+)"/.exec(r.body)[1]);
 async function fullLogin(query = authQuery) {
   const consentPage = await call(oauth.authorize, { query });
   assert.equal(consentPage.statusCode, 200);
   assert.match(consentPage.body, /Connect “ChatGPT” to Mingstreet/);
   assert.match(consentPage.body, /chatgpt\.com/);
-  const consent = decodeURIComponent(/consent=([^"]+)"/.exec(consentPage.body)[1]);
-  const toDiscord = await call(oauth.authorize, { query: { consent } });
+  const consent = consentOf(consentPage);
+  const opened = cookiesFrom(consentPage);
+  const toDiscord = await call(oauth.authorize, { query: { consent }, headers: { cookie: cookieHeader(opened) } });
   assert.equal(toDiscord.statusCode, 302);
   const discordUrl = new URL(toDiscord.headers.location);
   assert.equal(discordUrl.hostname, "discord.com");
   assert.equal(discordUrl.searchParams.get("redirect_uri"), `${ORIGIN}/api/auth/discord-callback`);
-  const jar = cookiesFrom(toDiscord);
+  const jar = { ...opened, ...cookiesFrom(toDiscord) };
   assert.ok(jar.stonks_mcp_pending && jar.stonks_oauth_state);
   const cb = await call(authHandler, { query: { action: "discord-callback", code: "discord-code", state: discordUrl.searchParams.get("state") }, headers: { cookie: cookieHeader(jar) } });
-  return { cb, jar, discordState: discordUrl.searchParams.get("state") };
+  return { cb, jar, consent, discordState: discordUrl.searchParams.get("state") };
 }
 
 let accessToken, refreshToken;
@@ -228,6 +230,69 @@ let accessToken, refreshToken;
   assert.equal(tok.body.token_type, "Bearer");
   accessToken = tok.body.access_token;
   refreshToken = tok.body.refresh_token;
+}
+
+// The connect page and the Discord step belong to one browser.
+{
+  const COOKIE = oauth.connectCookie(true);
+  const open = (cookie, extra = {}) => call(oauth.authorize, { query: authQuery, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const next = (consent, cookie, extra = {}) => call(oauth.authorize, { query: { consent }, headers: { ...(cookie ? { cookie } : {}), ...extra } });
+  const refused = (r, why) => {
+    assert.equal(r.statusCode, 400, why);
+    assert.equal(r.headers.location, undefined, why);
+    assert.equal(r.headers["set-cookie"], undefined, why);
+    assert.match(r.body, /Start again from your AI app/, why);
+  };
+  const one = await open(), two = await open();
+  assert.match(String(one.headers["set-cookie"]), /^__Host-stonks_mcp_connect=[A-Za-z0-9_-]{43}; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  assert.equal(one.headers["cache-control"], "no-store");
+  const id = cookiesFrom(one)[COOKIE], id2 = cookiesFrom(two)[COOKIE];
+  assert.notEqual(id, id2, "each browser gets its own id");
+  assert.ok(!one.body.includes(id), "the page never shows the id");
+  refused(await next(consentOf(one)), "no cookie");
+  refused(await next(consentOf(one), cookieHeader({ [COOKIE]: id2 })), "the cookie of another browser");
+  for (const bad of ["", "x", id + "x", id.slice(1), "undefined"]) refused(await next(consentOf(one), cookieHeader({ [COOKIE]: bad })), "a made-up cookie " + bad);
+  refused(await next(consentOf(one), cookieHeader({ stonks_mcp_connect: id })), "the name without its prefix, on https");
+  const { tokens, hashId } = await import("../lib/mcp/tokens.mjs");
+  const { br, ...bare } = await tokens.verifyConsent(ENV, consentOf(one));
+  assert.equal(br, hashId(id));
+  refused(await next(await tokens.signConsent(ENV, bare), cookieHeader({ [COOKIE]: id })), "a page from before this check");
+  assert.equal((await next("not-a-token", cookieHeader({ [COOKIE]: id }))).statusCode, 400);
+  const go = await next(consentOf(one), cookieHeader({ [COOKIE]: id }));
+  assert.equal(go.statusCode, 302);
+  assert.equal(new URL(go.headers.location).hostname, "discord.com");
+  const pending = await tokens.verifyPending(ENV, cookiesFrom(go).stonks_mcp_pending);
+  assert.equal(pending.br, undefined);
+  assert.equal(pending.ruri, REDIRECT);
+  // Two connect pages open in one browser both work, and so does a double click.
+  const again = await open(cookieHeader({ [COOKIE]: id }));
+  assert.equal(cookiesFrom(again)[COOKIE], id);
+  for (const c of [consentOf(again), consentOf(one), consentOf(one)]) assert.equal((await next(c, cookieHeader({ [COOKIE]: id }))).statusCode, 302);
+  // Discord's answer counts only in the browser that was sent to Discord.
+  const state = new URL(go.headers.location).searchParams.get("state");
+  const answer = (cookie) => call(authHandler, { query: { action: "discord-callback", code: "discord-code", state }, headers: cookie ? { cookie } : {} });
+  for (const cookie of [undefined, cookieHeader({ [COOKIE]: id2 }), cookieHeader({ stonks_oauth_state: "0".repeat(32) })]) {
+    const r = await answer(cookie);
+    assert.match(r.headers.location, /denied=state/);
+    assert.ok(!cookiesFrom(r).stonks_session);
+  }
+  // Discord down at that moment: no code, no session, and a later try works.
+  discordDown = true;
+  const down = await answer(cookieHeader({ [COOKIE]: id, ...cookiesFrom(go) }));
+  assert.match(down.headers.location, /^\/welcome\.html\?denied=/);
+  assert.ok(!cookiesFrom(down).stonks_session);
+  discordDown = false;
+  const done = await fullLogin();
+  assert.ok(new URL(done.cb.headers.location).searchParams.get("code"));
+  assert.equal(cookiesFrom(done.cb)[COOKIE], "", "the id is cleared once the app is connected");
+  assert.match([].concat(done.cb.headers["set-cookie"]).find((c) => c.startsWith(COOKIE)), /Max-Age=0; Path=\/; HttpOnly; Secure/);
+  refused(await next(done.consent, cookieHeader(cookiesFrom(done.cb))), "after it is cleared");
+  // A local copy on http has no __Host- cookies.
+  const http = { "x-forwarded-proto": "http" };
+  const local = await call(oauth.authorize, { query: { ...authQuery, resource: undefined }, headers: http });
+  assert.deepEqual(Object.keys(cookiesFrom(local)), ["stonks_mcp_connect"]);
+  assert.doesNotMatch(String(local.headers["set-cookie"]), /Secure/);
+  assert.equal((await next(consentOf(local), cookieHeader(cookiesFrom(local)), http)).statusCode, 302);
 }
 
 // A stale pending cookie never hijacks an ordinary site login.
@@ -308,8 +373,7 @@ let accessToken, refreshToken;
   const { readFile } = await import("node:fs/promises");
   const vercel = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
   const mcpRewrites = vercel.rewrites.filter((r) => r.destination.startsWith("/api/auth/mcp"));
-  for (const need of ["/mcp", "/mcp/", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/mcp/.well-known/openid-configuration",
-    "/mcp/sports", "/mcp/sports/", "/.well-known/oauth-protected-resource/mcp/sports", "/.well-known/oauth-authorization-server/mcp/sports", "/.well-known/openid-configuration/mcp/sports", "/mcp/sports/.well-known/openid-configuration"]) {
+  for (const need of ["/mcp", "/mcp/", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/mcp/.well-known/openid-configuration"]) {
     assert.ok(mcpRewrites.some((r) => r.source === need), "vercel.json rewrites " + need);
   }
   for (const r of mcpRewrites) {
@@ -401,21 +465,19 @@ async function rpc(method, params, { headers = auth, extra = {}, scope } = {}) {
   assert.deepEqual(both.body, { jsonrpc: "2.0", id: both.body.id, result: {} }, "JSON when the client takes both");
   assert.deepEqual((await rpc("logging/setLevel", { level: "info" })).body.result, {});
 
-  // Two addresses (2026-12-23): /mcp lists every tool but Sports, /mcp/sports
-  // only the sports_* tools; together they are the whole catalog, and with
-  // MCP_SPLIT_SPORTS=0 /mcp lists everything again.
+  // Each website has its own catalog, even with a stale pre-split setting.
   const stockList = await rpc("tools/list", {});
   const sportsList = await rpc("tools/list", {}, { scope: "sports" });
   const stockNames = stockList.body.result.tools.map((t) => t.name);
   const sportsNames = sportsList.body.result.tools.map((t) => t.name);
   assert.ok(stockNames.length > 30 && !stockNames.some((n) => n.startsWith("sports_")), "/mcp has no Sports tool");
-  assert.ok(sportsNames.length >= 28 && sportsNames.every((n) => n.startsWith("sports_")), "/mcp/sports has only Sports tools");
+  assert.ok(sportsNames.length >= 28 && sportsNames.every((n) => n.startsWith("sports_")), "the Sports endpoint has only Sports tools");
   assert.deepEqual([...stockNames, ...sportsNames].sort(), TOOLS.map((t) => t.name).sort(), "the two lists are the whole catalog");
   const joined = await rpc("tools/list", {}, { extra: { MCP_SPLIT_SPORTS: "0" } });
-  assert.deepEqual(joined.body.result.tools.map((t) => t.name).sort(), TOOLS.map((t) => t.name).sort(), "MCP_SPLIT_SPORTS=0 puts every tool back on /mcp");
-  assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.tools.map((t) => t.name), sportsNames, "/mcp/sports works either way");
+  assert.deepEqual(joined.body.result.tools, stockList.body.result.tools, "a stale switch cannot join catalogs");
+  assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.tools.map((t) => t.name), sportsNames, "the Sports endpoint works either way");
   assert.deepEqual((await rpc("tools/list", {}, { scope: "sports", extra: { SPORTS_ENABLED: "0" } })).body.result.tools, [], "Sports off empties /mcp/sports");
-  const stockBytes = Buffer.byteLength(JSON.stringify(stockList.body.result.tools)), allBytes = Buffer.byteLength(JSON.stringify(joined.body.result.tools));
+  const stockBytes = Buffer.byteLength(JSON.stringify(stockList.body.result.tools)), allBytes = Buffer.byteLength(JSON.stringify([...stockList.body.result.tools, ...sportsList.body.result.tools]));
   assert.ok(stockBytes < allBytes * 0.6, `the stock list is under 60% of the joined list (${stockBytes} of ${allBytes} bytes)`);
   const list = { body: { result: { tools: [...stockList.body.result.tools, ...sportsList.body.result.tools] } } };
   // Every tool is read-only except the Sports entry check, which appends to the payout log (2026-12-02).
@@ -1609,14 +1671,14 @@ async function tool(name, args, opts) {
   const pKey = "p".repeat(20) + randomBytes(16).toString("hex");
   const po = { headers: { authorization: `Bearer ${pKey}` }, extra: { MCP_OWNER_KEY: pKey } };
   const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
-  // The Sports prompts sit with the Sports tools at /mcp/sports (2026-12-23).
+  // The Sports prompts sit with the Sports tools at the Sports endpoint (2026-12-23).
   const ps = { ...po, scope: "sports" };
   const stockPrompts = (await rpc("prompts/list", {}, po)).body.result.prompts;
   const sportsPrompts = (await rpc("prompts/list", {}, ps)).body.result.prompts;
   assert.ok(!stockPrompts.some((p) => p.name.startsWith("sports_")) && sportsPrompts.length && sportsPrompts.every((p) => p.name.startsWith("sports_")), "each address lists its own prompts");
   const ownerList = [...stockPrompts, ...sportsPrompts];
   assert.equal(ownerList.length, PROMPTS.length, "the Owner sees every prompt across the two addresses");
-  assert.equal((await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, MCP_SPLIT_SPORTS: "0" } })).body.result.prompts.length, PROMPTS.length, "joined again with the switch off");
+  assert.equal((await rpc("prompts/list", {}, { ...po, extra: { ...po.extra, MCP_SPLIT_SPORTS: "0" } })).body.result.prompts.length, stockPrompts.length, "a stale switch cannot mix prompts");
   for (const p of ownerList) {
     assert.ok(p.name && p.title && p.description && Array.isArray(p.arguments), p.name);
     for (const a of p.arguments) assert.deepEqual(Object.keys(a).sort(), ["description", "name", "required"], "no internal fields leak");
@@ -1713,7 +1775,7 @@ async function tool(name, args, opts) {
     }
   }
   const aKey = "a".repeat(20) + randomBytes(16).toString("hex");
-  // With every tool on one address (MCP_SPLIT_SPORTS=0) the Owner sees every card.
+  // An old switch cannot restore the merged card list.
   const ao = { headers: { authorization: `Bearer ${aKey}` }, extra: { MCP_OWNER_KEY: aKey, MCP_SPLIT_SPORTS: "0" } };
   const pub = { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } };
   const metaOf = (list, name) => list.find((t) => t.name === name)?._meta;
@@ -1722,14 +1784,14 @@ async function tool(name, args, opts) {
   const stockCards = (await rpc("resources/list", {}, splitOwner)).body.result.resources.map((r) => r.uri);
   const sportsCards = (await rpc("resources/list", {}, { ...splitOwner, scope: "sports" })).body.result.resources.map((r) => r.uri);
   assert.ok(!stockCards.includes("ui://mingstreet/game-day.html") && stockCards.length === APP_CARDS.length - 1, "/mcp has the stock cards");
-  assert.deepEqual(sportsCards, ["ui://mingstreet/game-day.html"], "/mcp/sports has the game-day card");
+  assert.deepEqual(sportsCards, ["ui://mingstreet/game-day.html"], "the Sports endpoint has the game-day card");
   assert.equal((await rpc("resources/read", { uri: "ui://mingstreet/game-day.html" }, splitOwner)).body.error.code, -32002, "and only there");
-  const ownerTools = (await rpc("tools/list", {}, ao)).body.result.tools;
+  const ownerTools = [...(await rpc("tools/list", {}, ao)).body.result.tools, ...(await rpc("tools/list", {}, { ...ao, scope: "sports" })).body.result.tools];
   for (const c of APP_CARDS) {
     assert.deepEqual(metaOf(ownerTools, c.tool), { ui: { resourceUri: c.uri }, "ui/resourceUri": c.uri }, `${c.tool} links its card`);
   }
   assert.equal(ownerTools.filter((t) => t._meta).length, APP_CARDS.length, "only the card tools carry _meta");
-  const ownerRes = (await rpc("resources/list", {}, ao)).body.result.resources;
+  const ownerRes = [...(await rpc("resources/list", {}, ao)).body.result.resources, ...(await rpc("resources/list", {}, { ...ao, scope: "sports" })).body.result.resources];
   assert.deepEqual(ownerRes.map((r) => r.uri).sort(), APP_CARDS.map((c) => c.uri).sort());
   for (const r of ownerRes) assert.equal(r.mimeType, UI_MIME);
   const pubRes = (await rpc("resources/list", {}, pub)).body.result.resources.map((r) => r.uri);
@@ -1762,43 +1824,29 @@ async function tool(name, args, opts) {
   assert.equal(writeAttempts.length, 0, "cards write nothing");
 }
 
-// ---- /mcp/sports, the second address (2026-12-23) ----
+// ---- Independent deployments, each with its own /mcp ----
 {
   const route = (url) => mcpRouteOf({ url, query: {} });
-  assert.deepEqual(route("/mcp/sports"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/mcp/sports/"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/api/auth/mcp?scope=sports"), { action: "mcp", scope: "sports" });
-  assert.deepEqual(route("/.well-known/oauth-protected-resource/mcp/sports"), { action: "mcp-meta", kind: "resource", scope: "sports" });
-  assert.deepEqual(route("/.well-known/oauth-authorization-server/mcp/sports"), { action: "mcp-meta", kind: "as" }, "one authorization server for both");
-  assert.deepEqual(route("/mcp"), { action: "mcp" });
-  // Each address has its own resource URL and metadata; one token audience.
-  const meta = await call(authHandler, { query: { action: "mcp-meta", kind: "resource", scope: "sports" } });
-  assert.equal(meta.body.resource, `${ORIGIN}/mcp/sports`);
-  assert.equal(meta.body.resource_name, "Mingstreet Sports");
-  assert.deepEqual(meta.body.authorization_servers, [ORIGIN]);
-  assert.equal((await call(authHandler, { query: { action: "mcp-meta", kind: "resource" } })).body.resource, `${ORIGIN}/mcp`, "the stock address is unchanged");
-  assert.ok(oauth.resourceAllowed(`${ORIGIN}/mcp/sports`, ORIGIN) && oauth.resourceAllowed(`${ORIGIN}/mcp/sports/`, ORIGIN), "a sign-in may ask for /mcp/sports");
-  assert.ok(!oauth.resourceAllowed(`${ORIGIN}/mcp/other`, ORIGIN) && !oauth.resourceAllowed("https://evil.example/mcp/sports", ORIGIN));
+  assert.equal(route("/mcp/sports"), null);
+  assert.equal(route("/.well-known/oauth-protected-resource/mcp/sports"), null);
+  assert.deepEqual(route("/mcp?scope=sports"), { action: "mcp" });
+  assert.ok(!oauth.resourceAllowed(`${ORIGIN}/mcp/sports`, ORIGIN));
+  assert.ok(!oauth.resourceAllowed("https://other.test/mcp", ORIGIN));
   const anon = await rpc("tools/list", {}, { headers: {}, scope: "sports" });
   assert.equal(anon.statusCode, 401);
-  assert.match(anon.headers["www-authenticate"], /resource_metadata="https:\/\/mingstreet\.test\/\.well-known\/oauth-protected-resource\/mcp\/sports"/);
-  // The same access token works at both addresses.
-  assert.equal((await rpc("tools/list", {}, { scope: "sports" })).statusCode, 200);
-  // initialize: each address names itself and points at the other.
+  assert.ok(anon.headers["www-authenticate"].includes(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`));
   const iStock = (await rpc("initialize", { protocolVersion: "2025-06-18" })).body.result;
   const iSports = (await rpc("initialize", { protocolVersion: "2025-06-18" }, { scope: "sports" })).body.result;
   assert.equal(iStock.serverInfo.name, "mingstreet");
   assert.equal(iSports.serverInfo.name, "mingstreet-sports");
   assert.equal(iSports.serverInfo.version, iStock.serverInfo.version);
   assert.match(iStock.instructions, /list_features/);
-  assert.match(iStock.instructions, /\/mcp\/sports/);
   assert.ok(!/sports_/.test(iStock.instructions), "the stock text names no Sports tool");
   assert.match(iSports.instructions, /NBA, NFL, MLB and soccer/);
   assert.match(iSports.instructions, /sports_game_day/);
-  assert.match(iSports.instructions, /separate server at https:\/\/mingstreet\.test\/mcp\./);
   for (const name of ["sports_best_bets", "sports_evaluate_entry", "sports_get_board"]) assert.ok(iSports.instructions.includes(name), `the Sports text names ${name}`);
   const joinedInit = (await rpc("initialize", { protocolVersion: "2025-06-18" }, { extra: { MCP_SPLIT_SPORTS: "0" } })).body.result.instructions;
-  assert.match(joinedInit, /sports_game_day/, "switch off: /mcp describes both");
+  assert.equal(joinedInit, iStock.instructions);
   // Every tool the instructions name is a real tool.
   for (const text of [iStock.instructions, iSports.instructions]) {
     for (const n of text.match(/\b(?:get|sports|list|value|evaluate|stress|scan|price|schwab)_[a-z_]+\b/g) || []) {
@@ -1806,22 +1854,20 @@ async function tool(name, args, opts) {
       assert.ok(TOOLS.some((t) => t.name === n), `instructions name a real tool: ${n}`);
     }
   }
-  // A Sports tool called at /mcp says where it lives; a caller who may not
-  // use it gets the plain unknown-tool answer.
+  // Neither site advertises or executes the other catalog.
   const misplaced = await rpc("tools/call", { name: "sports_list_games", arguments: { sport: "nba" } });
-  assert.match(misplaced.body.error.message, /sports_list_games is on the Sports server at https:\/\/mingstreet\.test\/mcp\/sports/);
+  assert.equal(misplaced.body.error.message, "Unknown tool: sports_list_games");
   const back = await rpc("tools/call", { name: "list_features", arguments: {} }, { scope: "sports" });
-  assert.match(back.body.error.message, /on the stock server at https:\/\/mingstreet\.test\/mcp$/);
+  assert.equal(back.body.error.message, "Unknown tool: list_features");
   const pubCall = await rpc("tools/call", { name: "sports_list_games", arguments: { sport: "nba" } }, { headers: {}, extra: { MCP_PUBLIC_ACCESS: "1" } });
   assert.equal(pubCall.body.error.message, "Unknown tool: sports_list_games", "no hint for a tool the caller cannot use");
-  // A browser opening /mcp/sports gets its own page; the card lists it.
+  // Sports identifies only its own connector.
   const page = await call((req, res) => handleMcpRequest(req, res, { ...deps(), scope: "sports" }), { method: "GET", headers: { accept: "text/html" } });
   assert.match(String(page.body), /Mingstreet Sports MCP server/);
-  assert.match(String(page.body), /https:\/\/mingstreet\.test\/mcp\/sports/);
+  assert.ok(String(page.body).includes(`${ORIGIN}/mcp`));
   assert.ok(!/sports_/.test(String(page.body)));
   const card = await call(authHandler, { query: { action: "mcp-meta", kind: "card" } });
-  assert.deepEqual(card.body.related[0].remotes, [{ type: "streamable-http", url: `${ORIGIN}/mcp/sports` }]);
-  assert.equal(card.body.related[0].protectedResourceMetadata, `${ORIGIN}/.well-known/oauth-protected-resource/mcp/sports`);
+  assert.equal(card.body.related, undefined);
 }
 
 console.log("mcp-smoke: ok");

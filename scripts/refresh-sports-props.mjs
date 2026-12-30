@@ -35,10 +35,9 @@ import { bestBetItems, pickItems, sleeperItems, studyItems, gameItems, applySlee
 import { slateGameDay, slateBoard, slateSafeOvers } from '../lib/mcp/sports-more-tools.mjs';
 import { buildMcpSlate, writeMcpSlate, mcpSlateLine, mcpSlateOn } from '../lib/sports/mcp-slate.mjs';
 import { bestBetsView } from '../lib/sports/best-bets.mjs';
-import { readOwnerSettingsDoc } from '../lib/owner-settings.mjs';
-import { COST_BUDGET_DEFAULT } from '../lib/running-costs.mjs';
 if (!process.env.PROPLINE_API_KEY) throw new Error('PROPLINE_API_KEY is required');
 if (store.backend !== 'r2') throw new Error('The prop record requires R2');
+await (await import('../lib/site-storage.mjs')).requireSportsStorage(store);
 // The Owner Settings switch "Sports line history" (a site switch): read
 // once from the store; an env value already set wins. Never blocks the run.
 // Same for "Kalshi NBA player props", "Sports stale-line flag" and
@@ -46,7 +45,7 @@ if (store.backend !== 'r2') throw new Error('The prop record requires R2');
 // and "Kalshi and Polymarket player props", and "Prediction-market signals",
 // "Sleeper injury news" and "Sports best-bets summary", and since 2026-12-11
 // "Sports probability ranges", "Sports player width (far lines)" and "Sports game-day weather".
-const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_PROPLINE_BUDGET'];
+const SITE_KEYS = ['SPORTS_LINE_HISTORY', 'SPORTS_KALSHI_PROPS', 'SPORTS_STALE_LINE', 'SPORTS_NBA_LOOSE_FLOOR', 'SPORTS_NBA_LINEUP_FALLBACK', 'SPORTS_NBA_OFFICIAL_INJURIES', 'SPORTS_UNDERDOG', 'SPORTS_PICKEM_APPS', 'SPORTS_PM_GAMES', 'SPORTS_PM_PROPS', 'SPORTS_PM_SIGNALS', 'SPORTS_SLEEPER', 'SPORTS_WEATHER', 'SPORTS_BEST_BETS', 'SPORTS_OUTLIER_BOOK', 'SPORTS_AI_NOTES', 'SPORTS_DISTRIBUTIONS', 'SPORTS_PLAYER_WIDTH', 'SPORTS_NFL_QB_STARTS', 'SPORTS_NFL_FILL_IN', 'SPORTS_ROSTERS', 'SPORTS_SAVED_BOARD', 'SPORTS_MCP_SLATE', 'SPORTS_PROPLINE_BUDGET'];
 if (SITE_KEYS.some((k) => process.env[k] == null)) {
   try {
     const o = runtimeEnvOverrides(await store.get(OWNER_SETTINGS_KEY));
@@ -106,20 +105,13 @@ async function readWeatherFor(sport) {
 // haiku reason paragraph on best bets and for any other use case"): Claude
 // Haiku writes a short paragraph from the numbers each best bet, issued pick,
 // game-day card, book study and Sleeper flag already shows, only when those
-// numbers changed. Sports' own daily cap (SPORTS_AI_MAX_USD, $0.25) and the
-// site's AI budget (its ai-usage.json, read only) bound it. No key = no call.
-let notesClient, notesSiteUsage = null, notesSiteCap = Infinity;
+// numbers changed. The private Sports ledger enforces SPORTS_AI_MAX_USD.
+let notesClient;
 async function notesSetup() {
   if (notesClient !== undefined) return notesClient;
   notesClient = null;
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return null;
   try { const { createInsightClient } = await import('./insight-provider.mjs'); notesClient = createInsightClient(30000, 'claude'); } catch { notesClient = null; }
-  try { const raw = await store.get('ai-usage.json'); notesSiteUsage = raw ? JSON.parse(Buffer.from(raw).toString('utf8')) : null; } catch { notesSiteUsage = null; }
-  // The site's daily AI budget: the build's own cap rule (aiUsdCapFrom in build.mjs).
-  const envCap = Number(process.env.AI_DAILY_USD_CAP);
-  let cap = String(process.env.AI_DAILY_USD_CAP ?? '').trim() !== '' && Number.isFinite(envCap) && envCap >= 0 ? envCap : null;
-  if (cap == null) { try { const v = Number(readOwnerSettingsDoc(await store.get(OWNER_SETTINGS_KEY)).values?.COST_BUDGET_DAY_USD); if (Number.isFinite(v) && v >= 0) cap = v; } catch { /* default below */ } }
-  notesSiteCap = cap ?? COST_BUDGET_DEFAULT;
   return notesClient;
 }
 async function notesFor(sport, { summary, sources }) {
@@ -137,7 +129,7 @@ async function notesFor(sport, { summary, sources }) {
     ...(sources ? await gameItems({ slateGameDay, ctx: { now: () => nowMs, sportsStore: store, env: process.env, loadPropSources: async () => sources }, sport }) : []),
     ...bestBetItems(sport, summary),
   ];
-  const r = await writeNotes({ store, sport, items, client, now: nowMs, siteUsage: notesSiteUsage, siteCap: notesSiteCap, deadline: Date.now() + 75000, teamName: teamNamer(sport, people) });
+  const r = await writeNotes({ store, sport, items, client, now: nowMs, deadline: Date.now() + 75000, teamName: teamNamer(sport, people) });
   // The flags carry their paragraph in sleeper.json itself. A fresh,
   // editable copy: `load` returns the shared deep-frozen record
   // (lib/sports/read-cache.mjs), and the same object again for the same key.

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "public",
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/mcp",
+      "destination": "/api/auth/mcp"
+    },
+    {
+      "source": "/mcp/",
+      "destination": "/api/auth/mcp"
+    },
+    {
+      "source": "/.well-known/mcp.json",
+      "destination": "/api/auth/mcp-meta?kind=card"
+    },
+    {
+      "source": "/.well-known/mcp/server-card.json",
+      "destination": "/api/auth/mcp-meta?kind=card"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/auth/mcp-meta?kind=resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "/api/auth/mcp-meta?kind=resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/auth/mcp-meta?kind=as"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/mcp",
+      "destination": "/api/auth/mcp-meta?kind=as"
+    },
+    {
+      "source": "/.well-known/openid-configuration",
+      "destination": "/api/auth/mcp-meta?kind=as"
+    },
+    {
+      "source": "/.well-known/openid-configuration/mcp",
+      "destination": "/api/auth/mcp-meta?kind=as"
+    },
+    {
+      "source": "/mcp/.well-known/openid-configuration",
+      "destination": "/api/auth/mcp-meta?kind=as"
+    },
+    {
+      "source": "/oauth/:step(register|authorize|token)",
+      "destination": "/api/auth/mcp-oauth?step=:step"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/welcome.html",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
+  "functions": {
+    "api/auth/[action].js": {
+      "maxDuration": 60
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com https://cdn.nba.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/(index\\.html)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=120, s-maxage=300, stale-while-revalidate=3600"
+        }
+      ]
+    },
+    {
+      "source": "/(app\\.js|styles\\.css)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ],
+  "installCommand": "cd .. && npm ci"
+}

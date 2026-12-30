@@ -116,9 +116,10 @@ async function windowsOnScreen() {
 async function spacesAndEditing() {
   const s = await open({ tab: 'mission-control', height: 900, theme: 'dark' }), p = s.page;
   await ready(p, 6);
-  await button(p, 'Sports').click();
-  await ready(p, 5);
-  same(await inside(p), [], 'five windows fit');
+  same(await button(p, 'Sports').count(), 0, 'no Sports workspace on Stocks');
+  await button(p, 'Morning').click();
+  await ready(p, 6);
+  same(await inside(p), [], 'six windows fit');
   same(await p.locator('.mc-tile.is-off').count(), 6, 'the other space waits out of sight');
   await button(p, 'New space').click();
   await p.locator('[data-mc-find]').fill('heat');
@@ -152,13 +153,13 @@ async function spacesAndEditing() {
   await button(p, 'Desk').click();
   check(await p.locator('.mc-toast').isHidden(), 'moving on puts Undo away');
   // A deleted starting space can be had again in a new one.
-  await button(p, 'Sports').click();
+  await button(p, 'Morning').click();
   await button(p, 'Edit').click();
   await button(p, 'Delete this space').click();
   await button(p, 'New space').click();
-  await p.locator('[data-mc-fill="sports"]').click();
-  await ready(p, 5);
-  check(await button(p, 'Sports').isVisible(), 'a ready-made set fills an empty space and names it');
+  await p.locator('[data-mc-fill="morning"]').click();
+  await ready(p, 6);
+  check(await button(p, 'Morning').isVisible(), 'a ready-made set fills an empty space and names it');
   // Nine is the most, and every count fits.
   await button(p, 'Research').click();
   await button(p, 'Add window').click();

@@ -13,7 +13,7 @@ import {
 } from '../lib/sports/models.mjs';
 import { modelChance } from '../lib/sports/prop-record.mjs';
 import { SPORTS_STATS } from '../lib/sports/schema.mjs';
-import { teamAbsence, PROP_RANK_VERSION } from '../lib/sports/props.mjs';
+import { teamAbsence, fillInShare, PROP_RANK_VERSION } from '../lib/sports/props.mjs';
 import { packRows } from '../lib/sports/rows.mjs';
 import { sportsKey, SPORTS_PREFIX } from '../lib/sports/store.mjs';
 import { handleSportsRequest } from '../lib/sports/http.mjs';
@@ -113,7 +113,7 @@ eq(summary.stats.assists.reason, 'not enough past games to check yet', 'a stat t
 eq(model.evaluation.pts_reb.forecasts > 0, true, 'combos are summed from the stored stats and modeled');
 // Every stat the catalog marks as modeled has a spec, in catalog order.
 for (const sp of ['nba', 'nfl']) eq(SPORTS_STATS[sp].filter((x) => x.model).map((x) => x.id), Object.keys(MODEL_SPECS[sp]), sp + ' catalog and model specs agree');
-eq(SPORTS_MODEL_VERSION, 'sports-model-12');
+eq(SPORTS_MODEL_VERSION, 'sports-model-13');
 eq(PROP_RANK_VERSION, 'props-rank-4');
 const empty = buildModel({ sport: 'nfl', rows: [], now: NOW });
 eq([empty.evaluation.passing_yards.status, empty.evaluation.receptions.reason], ['experimental', 'not enough past games to check yet'], 'no data: experimental, never validated');
@@ -301,13 +301,29 @@ ok(GAME_FACTORS.nba.includes('return') && GAME_FACTORS.nfl.includes('return') &&
     }
     const pl = [['rbA', 'Back A'], ['rbB', 'Back B'], ['rbC', 'Back C'], ['wrA', 'Wide A']].map(([player_id, name]) => ({ player_id, name, team: 'cle' }));
     const abs = teamAbsence({ sport: 'nfl', team: 'cle', date: '2026-10-09', reports: [{ name: 'Back A', team: 'cle', status: 'Out', detail: '' }], players: pl, rows: rowsR, exclude: 'rbB' });
-    eq(abs.redistributed.rbB, { carries: 9.6, targets: 1.2, from: ['Back A'] }, '0.8 of 16 carries split 6:2, 3 targets split 1:1');
-    eq(abs.redistributed.rbC.carries, 3.2);
+    eq(abs.redistributed.rbB, { carries: 4.8, targets: 0.6, from: ['Back A'] }, '0.4 of 16 carries split 6:2, 3 targets split 1:1');
+    eq(abs.redistributed.rbC.carries, 1.6);
+    // One number on every page (2026-12-29): the board (nobody excluded), and
+    // the player page, Pick Builder and MCP (the player himself excluded),
+    // whatever order the stored games come in.
+    const same = { sport: 'nfl', team: 'cle', date: '2026-10-09', reports: [{ name: 'Back A', team: 'cle', status: 'Out', detail: '' }], players: pl };
+    for (const rows of [rowsR, rowsR.slice().reverse()]) {
+      eq(teamAbsence({ ...same, rows }).redistributed.rbB, abs.redistributed.rbB, 'the board hands him the same work');
+      eq(teamAbsence({ ...same, rows, exclude: 'rbB' }).redistributed.rbB, abs.redistributed.rbB, 'and so does his own page');
+    }
+    // He moved here mid-season: games for his old team come first in the file.
+    const moved = [1, 2].map((i) => ({ player_id: 'rbB', team: 'nyj', game_id: 'old' + i, date: '2026-08-0' + i, played: true, position: 'RB', stats: { targets: 2, carries: 9 } })).concat(rowsR);
+    eq(teamAbsence({ ...same, rows: moved, exclude: 'rbB' }).redistributed.rbB, abs.redistributed.rbB, 'his last game decides his team, not his first');
+    // The switch (SPORTS_NFL_FILL_IN=0) brings the old 80% back.
+    eq([fillInShare({}), fillInShare({ SPORTS_NFL_FILL_IN: '0' })], [0.4, 0.8], 'the share and its switch');
+    { const was = process.env.SPORTS_NFL_FILL_IN; process.env.SPORTS_NFL_FILL_IN = '0';
+      try { eq(teamAbsence({ ...same, rows: rowsR, exclude: 'rbB' }).redistributed.rbB, { carries: 9.6, targets: 1.2, from: ['Back A'] }, 'switch off: 0.8 of it'); }
+      finally { if (was === undefined) delete process.env.SPORTS_NFL_FILL_IN; else process.env.SPORTS_NFL_FILL_IN = was; } }
     ok(!abs.redistributed.wrA, 'another position group gets none');
     const doubtful = teamAbsence({ sport: 'nfl', team: 'cle', date: '2026-10-09', reports: [{ name: 'Back A', team: 'cle', status: 'Doubtful', detail: '' }], players: pl, rows: rowsR });
     eq(doubtful.redistributed, {}, 'Doubtful is not ruled out: nothing handed on');
-    eq(extraOpportunity('nfl', 'carries', abs.redistributed.rbB), 9.6);
-    near(extraOpportunity('nfl', 'rush_rec_yards', abs.redistributed.rbB), 10.8, 'carries + targets');
+    eq(extraOpportunity('nfl', 'carries', abs.redistributed.rbB), 4.8);
+    near(extraOpportunity('nfl', 'rush_rec_yards', abs.redistributed.rbB), 5.4, 'carries + targets');
     eq(extraOpportunity('nfl', 'receptions', null), 0);
     eq(extraOpportunity('nba', 'points', abs.redistributed.rbB), 0, 'NFL only');
     // In the forecast: his expected carries rise by the handed-on carries, and
@@ -317,9 +333,9 @@ ok(GAME_FACTORS.nba.includes('return') && GAME_FACTORS.nfl.includes('return') &&
     const nflModel = { model_version: 'x', context: { groups: { carries: { RB: { rate: 1 } } }, spread: { carries: { a: 0, b: 1.2 } }, factors: { carries: { vacated: { betas: [0, 0.5] } } } }, evaluation: {} };
     const base = forecastStat({ sport: 'nfl', stat: 'carries', history: histB, home: true, opponent: 'pit', group: 'RB', model: nflModel, side: 'over', threshold: 12.5, vacated: [0, 0.6] });
     const handed = forecastStat({ sport: 'nfl', stat: 'carries', history: histB, home: true, opponent: 'pit', group: 'RB', model: nflModel, side: 'over', threshold: 12.5, vacated: [0, 0.6], redistributed: abs.redistributed.rbB });
-    near(handed.expected_opportunity, base.expected_opportunity + 9.6, 'expected carries +9.6', 0.051);
-    ok(handed.redistributed?.added === 9.6 && handed.redistributed.from[0] === 'Back A' && !handed.vacated, 'shown, and the vacated factor is not applied on top: ' + JSON.stringify(handed.redistributed));
-    ok(base.probability < 0.3 && handed.probability > 0.6, 'the over 12.5 carries is no longer a long shot: ' + base.probability + ' -> ' + handed.probability);
+    near(handed.expected_opportunity, base.expected_opportunity + 4.8, 'expected carries +4.8', 0.051);
+    ok(handed.redistributed?.added === 4.8 && handed.redistributed.from[0] === 'Back A' && !handed.vacated, 'shown, and the vacated factor is not applied on top: ' + JSON.stringify(handed.redistributed));
+    ok(base.probability < 0.3 && handed.probability > base.probability + 0.1, 'the over 12.5 carries is no longer a long shot: ' + base.probability + ' -> ' + handed.probability);
   }
   // NFL rest: days since the team's last finished game (sports-model-7).
   ok(GAME_FACTORS.nfl.includes('rest') && !GAME_FACTORS.nba.includes('rest'), 'rest is served for NFL only (NBA rest stays a research input)');
@@ -571,6 +587,13 @@ ok(!asked.includes(NFLVERSE_URLS.weekly(2023)));
   eq(liveRecordCheck({ live_record: { n: 40, brier: 0.25 } }), null, 'a coin flip itself is not hidden');
   eq(realLinesCheck({ live_record: { n: 40, brier: 0.306 } })?.source, 'prop_record', 'the real-lines consumers read it as trailing');
   const hiddenModel = { ...model, evaluation: { ...model.evaluation, points: { ...model.evaluation.points, live_record: { n: 40, brier: 0.306 } } } };
+  // Failing both checks (2026-12-29): the live record still hides the chance
+  // (the real-lines check used to answer first, and nothing was hidden).
+  const both = { live_record: { n: 40, brier: 0.306 }, real_lines: { n: 1200, brier: { model: 0.262, even: 0.25, last10_hit_rate: 0.27 } } };
+  eq([realLinesCheck(both)?.source, realLinesCheck({ real_lines: both.real_lines })?.source, realLinesCheck({ ...both, live_record: { n: 29, brier: 0.4 } })?.source], ['prop_record', 'real_lines', 'real_lines'], 'the live record is named first, and only once it has 30 picks');
+  const bothModel = { ...model, evaluation: { ...model.evaluation, points: { ...model.evaluation.points, ...both } } };
+  const hb = forecastStat({ sport: 'nba', stat: 'points', history: hist(star.player_id), home: true, opponent: SOFT_DEFENSE, group: 'G', model: bothModel, side: 'over', threshold: 20.5, lines: true });
+  ok(hb.probability === null && hb.lines === null && hb.chance_hidden && hb.mean === fc.mean && overChanceAt(bothModel, 'nba', 'points', fc.mean, 20.5) === null, 'failing both checks: no chance shown, the forecast stays');
   const h = forecastStat({ sport: 'nba', stat: 'points', history: hist(star.player_id), home: true, opponent: SOFT_DEFENSE, group: 'G', model: hiddenModel, side: 'over', threshold: 20.5, lines: true });
   eq([h.status, h.probability, h.push, h.sensitivity, h.lines], ['ok', null, null, null, null], 'no chance, push, workload check or line table');
   eq(h.mean, fc.mean, 'the forecast itself stays');
